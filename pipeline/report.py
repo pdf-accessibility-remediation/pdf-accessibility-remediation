@@ -1333,9 +1333,14 @@ if ow_forms or digest.get('ocr_words'):
                            + ', '.join(f'{x["text"]} → {x["note"]}' for x in kept) + '.', entry=False))
     says = {x['text']: x.get('note') or x.get('reads') for x in ow_forms}
     for g in ow.get('run_together') or []:
-        pair = [says.get(g['form'], g['form']), g['word']] if g['text'].startswith(g['form']) else [g['word'], says.get(g['form'], g['form'])]
+        pair = [says.get(g['form'], g['form']), g['word']] if g['text'].startswith(g['form']) else [g['word'], says.get(g['form'], g['form'])]      # a log from before 161r may hold the form first
         L.append(line(f'- {pg(g["page"])}: the OCR ran two words together, "{g["text"]}". They now read "{" ".join(pair)}". A person checks this against the scan.',
                       pages=[g['page']], entry=False))
+    left = {}                                    # 161r: one line per word, since a real word ("aniitman") looks the same as two run together
+    for g in ow.get('run_together_left') or []: left.setdefault((g['text'], g['form'], g['word']), []).append(g['page'])
+    for (t_, f_, w_), ps in left.items():
+        L.append(line(f'- "{t_}" ({len(ps)} place{"" if len(ps) == 1 else "s"}: {pgs(ps)}) holds the misread form "{f_}" beside "{w_}". It may be one word, or two that the OCR ran together, '
+                      'so it was left as it is. A person checks it against the scan.', pages=sorted(set(ps)), entry=False))
     unread = (ow_run.get('not_sent') or 0) + (digest.get('ocr_words_not_sent') or 0)
     if unread: L.append(line(f'- **{unread} suspect forms were not read by the AI** (over the image limit, or past the audit\'s cap). A person checks them against the scan.', entry=False))
     L.append('')

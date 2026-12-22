@@ -4642,6 +4642,7 @@ def _respelled(cand, conts, st, subs, words, loose=(), keep_span=()):
     for k, t in new.items(): wrap[cand[k][0]][cand[k][1]] = t or ' '
     return wrap
 COMMON = 20                                              # a word the OCR ran together with a form must stand alone this often in the book
+GLUE, GLUED = ('the', 'of', 'and'), 5                    # split only after one of these words, and only from a form of this many letters (161r)
 def op_ocr_words(spec):
     """Each work-order item names an OCR word form ("nibbiina") and how the scan prints it ("nibbāna"). The page's words are the
     audit's (ocrwords.words), each followed to the text operators that draw it (_page_words, #224): one operator or several, a
@@ -4649,7 +4650,8 @@ def op_ocr_words(spec):
     operator is wrapped in /Span <</ActualText (…)>> BDC … EMC or, in an OCR layer that allows it, rewritten (_write_fixes).
     Only operators inside marked content with an MCID, not inside an artifact and not already inside an ActualText span are
     changed: on the page, or in a form XObject drawn from that one place (_page_text_ops: OCRmyPDF 17's OCR layer). A place
-    that can't be followed is counted by page (not_placed), and a form run together with a common word is listed (run_together)."""
+    that can't be followed is counted by page (not_placed). A form run together with a common word is listed: split
+    from it when that is sure (run_together), else left as it is (run_together_left)."""
     fixes = {it['text']: it['reads'] for it in spec or [] if isinstance(it, dict) and it.get('text') and it.get('reads')}
     fixes = {t: r for t, r in fixes.items() if pagereads.with_note(t, r) != t}      # only its note number was left out: the OCR's text is right
     for t in [t for t, r in fixes.items() if ocrwords.added_marks(t, r)]:            # a work order that skipped lib/workorder_check.py
@@ -4658,7 +4660,7 @@ def op_ocr_words(spec):
     expected = {it['text']: it.get('count') for it in spec if isinstance(it, dict) and it.get('text') in fixes}
     reads = {t: pagereads.with_note(t, r) for t, r in fixes.items()}
     found, covered, hidden, exact = (collections.Counter() for _ in range(4))      # covered: met in text a page reading or a person already gave its spelling
-    missed, glued, per_page, no_decoder = collections.defaultdict(collections.Counter), [], {}, set(); n_rewritten = n_split = 0
+    missed, glued, whole, per_page, no_decoder = collections.defaultdict(collections.Counter), [], [], {}, set(); n_rewritten = n_split = 0
     chars_of = lambda pg: PL.pages[pg - 1].chars
     def form(t):
         """The form the word t is: (form, start, end) of the part to respell, or None."""
@@ -4682,15 +4684,18 @@ def op_ocr_words(spec):
         return [(t[a:b], p[a:b]) for a, b in out] or [(t, p)]
     seen, ends = None, tuple(fixes)
     def run_together(t):
-        """A form the OCR ran together with a common word ("thejhiinas"): (form, its start, its end, that word), or None. Only when one
-        form alone fits, at the word's start or end, and the rest is a word the book has COMMON times or more."""
+        """A form at the start or end of a longer word whose rest is a word the book has COMMON times or more ("thejhiinas"): (form, its start,
+        its end, that word, whether the two are surely two words), or None. Real words look the same ("aniitman" is anātman, not "an ātman"), so
+        sure (161r) is only one of GLUE in front of a form of GLUED letters or more, when no other form fits and the book has the longer word once."""
         nonlocal seen
         c = ocrwords.core(t)
         if not c.startswith(ends) and not c.endswith(ends): return None
         if seen is None: seen = collections.Counter(ocrwords.core(''.join(x['text'] for x in w)).lower() for pg in range(1, len(pages) + 1) for w in ocrwords.words(chars_of(pg), chars_of))
         a = t.find(c); fits = [(f, a, a + len(f), c[len(f):]) for f in fixes if c.startswith(f)] + [(f, a + len(c) - len(f), a + len(c), c[:-len(f)]) for f in fixes if c.endswith(f)]
-        fits = [x for x in fits if len(x[3]) > 1 and x[3].isalpha() and seen[x[3].lower()] >= COMMON]
-        return fits[0] if len(fits) == 1 else None
+        fits = sorted((x for x in fits if len(x[3]) > 1 and x[3].isalpha() and seen[x[3].lower()] >= COMMON), key=lambda x: -len(x[0]))
+        if not fits: return None
+        f, x, y, w = fits[0]
+        return f, x, y, w, len(fits) == 1 and x > a and w.lower() in GLUE and sum(ch.isalpha() for ch in f) >= GLUED and seen[c.lower()] == 1
     for pno, page in enumerate(pages, 1):
         sp, st = [], {}; cand, conts = _page_text_ops(page, no_decoder, sp, st)
         hid = [{**c, 'mcid': 0 if c.get('tag') == 'Artifact' else None} for c in chars_of(pno)]
@@ -4703,18 +4708,17 @@ def op_ocr_words(spec):
             f = form(t); glue = None
             if not f:
                 glue = run_together(t)
-                if not glue or p is None: continue
+                if not glue: continue
                 f = glue[:3]
             c, a, b = f; exact[c] += c == ocrwords.core(t)
-            if p is None: un[c] += 1; continue
-            rs = opwords.runs(p[a:b])
+            rs = opwords.runs(p[a:b]) if p is not None else []
             if any(k >= len(cand) or k in done for k, *_ in rs): here[c] += not glue; continue
-            parts = opwords.share_out([cand[k][2][x:y] for k, x, y in rs], reads[c])
-            if parts is None: un[c] += 1; continue
+            parts = opwords.share_out([cand[k][2][x:y] for k, x, y in rs], reads[c]) if rs else None
             if glue:
-                if t[a - 1:a].isalnum(): parts[0] = ' ' + parts[0]
-                else: parts[-1] += ' '
-                glued.append({'page': pno, 'text': ocrwords.core(t), 'form': c, 'word': glue[3]})
+                (glued if glue[4] and parts else whole).append({'page': pno, 'text': ocrwords.core(t), 'form': c, 'word': glue[3]})
+                if not glue[4] or parts is None: continue
+                parts[0] = ' ' + parts[0]
+            if parts is None: un[c] += 1; continue
             for (k, x, y), s_ in zip(rs, parts): subs[k].append((x, y, s_))
             found[c] += 1; n_split += len(rs) > 1
         # an operator whose run can't be followed letter by letter is read on its own, as is the text a page reading left as it was
@@ -4739,7 +4743,7 @@ def op_ocr_words(spec):
                 **({'note': reads[t]} if reads[t] != r else {}), **({'hidden': gone} if gone else {}),
                 **({'not_placed': sum(missed[t].values()), 'not_placed_pages': sorted(missed[t])} if missed[t] else {})}
     log['ocr_words'] = {'forms': len(fixes), 'operators': sum(per_page.values()), 'pages': sorted(per_page), 'by_form': [row(t, r) for t, r in fixes.items()],
-                        'fonts_without_map': sorted(no_decoder), **({'words_in_pieces': n_split} if n_split else {}), **({'run_together': glued} if glued else {})}
+                        'fonts_without_map': sorted(no_decoder), **({'words_in_pieces': n_split} if n_split else {}), **({'run_together': glued} if glued else {}), **({'run_together_left': whole} if whole else {})}
     if per_page: ok('OCR words: printed spelling written into the OCR text' if n_rewritten else 'OCR words: printed spelling given as ActualText', sum(found.values()))
     rows = log['ocr_words']['by_form']; short = [x for x in rows if x.get('not_placed')]
     missing = [x['text'] for x in rows if not x['found'] and not any(x.get(k) for k in ('in_page_readings', 'hidden', 'not_placed'))]      # met only on pages read whole, or hidden: handled there
@@ -5295,7 +5299,7 @@ def op_ocr_corrections(_spec=None):
             if isinstance(u, tuple):
                 parts = (opwords.share_out([cand[k][2][a:b] for k, a, b in rs], new) if new else None) or [new] + [''] * (len(rs) - 1)
                 for (k, a, b), s_ in zip(rs, parts): subs[k].append((a, b, s_))
-            else: subs[u].append((0, end, (new + (' ' if t[-1:].isspace() else '')) if new else ' '))
+            else: subs[u].append((len(t) - len(t.lstrip()), end, new + (' ' if t[-1:].isspace() else '')) if new else (0, end, ' '))      # " Period": its own space before the word stays (161r)
             if len(share) > len(own[u]): off_print.append(((ckey, i), [was, new]))   # more words than it read
         for k, xs in subs.items():
             if not share_fits(cand[k][2], _put(cand[k][2], xs)): long_.add(cand[k][:2])

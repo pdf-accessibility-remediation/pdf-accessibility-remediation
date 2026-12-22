@@ -180,11 +180,15 @@ def accept(ocr, reading):
 
 def with_note(ocr, reads):
     """#224: an ocr_words reading with the note number the AI left out put back, as the OCR has it: "kappanii).11" read as "kappanā)"
-    gives "kappanā).11". Digits that stand for letters are no note: "va;1" read as "vaṇ" stays "vaṇ"."""
+    gives "kappanā).11". Digits that stand for letters are no note: "va;1" read as "vaṇ" stays "vaṇ". Nor are they after a square bracket, a
+    quotation mark, or another bracket right before them, when the word before ends in another letter than the reading (161r): "gahakiirakal]1"
+    is a misread "gahakārakaṃ". An "ii" there may stand for a long vowel ("matii]1", "matā")."""
     m = re.search(r'\W+\d+\W*$', ocr)
     if not m or not m.start() or re.search(r'\d\W*$', reads): return reads
-    tail = m.group(0)
-    if tail[0] not in ',.)]"\'’”' and len(key(ocr[:m.start()])) < len(key(reads)): return reads
+    tail, a, b = m.group(0), key(ocr[:m.start()]), key(reads)
+    if re.match(r'[\]"\'’”]|[)}]\d', tail):
+        if a[-1:] != b[-1:] and not (a.endswith('ii') and b[-1:] in ('a', 'u')): return reads
+    elif tail[0] not in ',.)' and len(a) < len(b): return reads
     n = next(n for n in range(len(tail), -1, -1) if reads.endswith(tail[:n]))      # ")" is there already: only ".11" is added
     return reads + tail[n:]
 

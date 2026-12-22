@@ -103,6 +103,17 @@ def test_every_piece_is_wrapped_also_one_that_did_not_change(tmp_path, cut):
     src, out, log, v = pieces_run(tmp_path, 'fox jumped over', lines=[['fox', cut, 'over']])
     acts = form_ops(out)[1]; assert len(acts) == cut.count('|') + 1 and ''.join(acts) == 'jumped ' and heard(out) == 'fox jumped over '; unharmed(v)
 
+def test_a_piece_two_words_share_brings_in_the_second_words_other_pieces(tmp_path):
+    """One piece ends "jumpd" and begins "over": its span makes "over" a word in pieces too, so the rest of "over" gets one."""
+    src, out, log, v = pieces_run(tmp_path, 'fox jumped over it', lines=[['fox', 'ju|mpd ov|er', 'it']])
+    assert form_ops(out)[1] == ['ju', 'mped ov', 'er '] and heard(out).split() == ['fox', 'jumped', 'over', 'it']; unharmed(v)
+
+@pytest.mark.parametrize('rewritable', [False, True], ids=['spans', 'rewritten'])
+def test_a_piece_that_begins_with_its_own_space_keeps_it(tmp_path, rewritable):
+    """161r: some OCR layers draw " Period" in one piece. Without its space the corrected word was read as one with the word before it."""
+    src, out, log, v = pieces_run(tmp_path, 'The Period ends', lines=[['The~', ' Peri0d', 'ends']], rewritable=rewritable)
+    assert heard(src) == 'The Peri0d ends ' and heard(out) == 'The Period ends '; unharmed(v)
+
 def test_a_word_changed_one_added_and_one_removed_on_one_page(tmp_path):
     text = 'The quick brown big fox\njumped over the dog.'
     src, out, log, v = pieces_run(tmp_path, text)
@@ -169,7 +180,11 @@ def test_a_compound_with_numbers_between_its_parts(tmp_path):
 
 @pytest.mark.parametrize('ocr, reads, want', [
     ('kappanii).11', 'kappanā)', 'kappanā).11'), ('viida.3', 'vāda.3', 'vāda.3'), ('viida,”12', 'vāda', 'vāda,”12'),       # the number the reading left out
-    ('va;1', 'vaṇ', 'vaṇ'), ('TrifJ1sikii', 'Triṃśikā', 'Triṃśikā'), ('Siil).k', 'Sāṅk', 'Sāṅk'), ('viida', 'vāda', 'vāda')])   # digits OCR made of letters
+    ('va;1', 'vaṇ', 'vaṇ'), ('TrifJ1sikii', 'Triṃśikā', 'Triṃśikā'), ('Siil).k', 'Sāṅk', 'Sāṅk'), ('viida', 'vāda', 'vāda'),   # digits OCR made of letters
+    ('Anekajatisalrzsiiral]1', 'Anekajātisaṃsāraṃ', 'Anekajātisaṃsāraṃ'), ('gahakiirakal]1', 'gahakārakaṃ', 'gahakārakaṃ'),      # 161r: "ṃ" read as "l]1"
+    ('tarhiinal]1', 'taṇhānaṃ', 'taṇhānaṃ'), ("sattiina'11", 'sattānaṃ', 'sattānaṃ'),
+    ('matii]1', 'matā', 'matā]1'), ('matii).1', 'matā', 'matā).1'), ('riijadhiinif11).6', 'rājadhāniṃ', 'rājadhāniṃ).6'),        # and the numbers beside them that are notes
+    ('catuyiimasal11vara}.14', 'catuyāmasaṃvara', 'catuyāmasaṃvara}.14'), ('ajjhagii.)3', 'ajjhagā', 'ajjhagā.)3'), ('niimadheyaf11);4', 'nāmadheyaṃ', 'nāmadheyaṃ);4')])
 def test_only_a_note_number_is_put_back(ocr, reads, want): assert pagereads.with_note(ocr, reads) == want
 
 def test_a_reading_that_only_leaves_out_a_note_number_changes_nothing(tmp_path):
@@ -183,6 +198,27 @@ def test_a_form_run_together_with_a_common_word_is_corrected_and_listed(tmp_path
     assert heard(out).split()[-4:] == ['the', 'nibbāna', 'nibbiinaxqz', 'end'] and by['nibbiina']['found'] == 1
     assert log['ocr_words']['run_together'] == [{'page': 1, 'text': 'thenibbiina', 'form': 'nibbiina', 'word': 'the'}]; unharmed(v)
     src, out, log, by, v = words_run(tmp_path, lines[1:], NIB, verify=False); assert 'run_together' not in log['ocr_words']      # 10 times is too few
+
+@pytest.mark.parametrize('ocr, form, reads, common', [
+    ('aniitman', 'iitman', 'ātman', 'an'), ('kanaka', 'kana', 'kāna', 'ka'),               # real words: only "the", "of" and "and" are split off
+    ('themii', 'mii', 'mā', 'the'), ('nibbiinathe', 'nibbiina', 'nibbāna', 'the')])          # a short form, and a form in front
+def test_a_word_that_may_be_one_word_stays_whole_and_is_listed(tmp_path, ocr, form, reads, common):
+    src, out, log, by, v = words_run(tmp_path, [[common] * 10] * 2 + [[ocr, 'end']], {form: reads})
+    assert heard(out) == heard(src) and by[form]['found'] == 0 and 'run_together' not in log['ocr_words']; unharmed(v)
+    assert log['ocr_words']['run_together_left'] == [{'page': 1, 'text': ocr, 'form': form, 'word': common}]
+
+def test_a_joined_word_the_book_has_twice_or_two_forms_fit_stays_whole(tmp_path):
+    """The OCR runs two words together by accident: the same join twice is more likely a word. Where two forms fit, neither is sure."""
+    src, out, log, by, v = words_run(tmp_path, [['the'] * 10] * 2 + [['thenibbiina', 'x', 'thenib|biina']], NIB, verify=False)
+    assert heard(out) == heard(src) and [g['text'] for g in log['ocr_words']['run_together_left']] == ['thenibbiina'] * 2
+    lines = [['the', 'thenib'] * 5] * 4 + [['thenibbiina', 'x']]
+    src, out, log, by, v = words_run(tmp_path, lines, {**NIB, 'biina': 'bāna'}, verify=False)
+    assert heard(out) == heard(src) and log['ocr_words']['run_together_left'] == [{'page': 1, 'text': 'thenibbiina', 'form': 'nibbiina', 'word': 'the'}]
+
+def test_two_words_run_together_that_cannot_be_followed_are_listed(tmp_path):
+    """The reading has fewer letters than the form has pieces."""
+    src, out, log, by, v = words_run(tmp_path, [['the'] * 10] * 2 + [['the|v|i|i|d|a', 'end']], {'viida': 'vāda'}, verify=False)
+    assert heard(out) == heard(src) and 'run_together' not in log['ocr_words'] and [g['text'] for g in log['ocr_words']['run_together_left']] == ['theviida']
 
 def test_a_place_on_a_line_the_same_run_hides_counts_as_hidden(tmp_path):
     src = layer(str(tmp_path / 'src.pdf'), [['nib|biina', 'one'], ['nibbiina', 'two']])
@@ -236,7 +272,7 @@ def test_the_executor_refuses_a_reading_that_adds_punctuation(tmp_path):
 # ------------------------------------------------------------------ what a person is told
 def test_review_md_says_where_each_word_was_corrected_and_where_it_was_not(tmp_path):
     R, A = tmp_path / 'run', tmp_path / 'audit'; R.mkdir(); A.mkdir()
-    lines = [['the'] * 10] * 2 + [['nib|biina', 'thenibbiina', 'v|i|i|d', 'viid', 'kappanii).11']]
+    lines = [['the'] * 10] * 2 + [['nib|biina', 'thenibbiina', 'v|i|i|d', 'viid', 'kappanii).11'], ['nibbiinathe', 'end', 'nibbiinathe']]
     src = layer(str(tmp_path / 'src.pdf'), lines); wo = R / 'workorder.json'
     items = [('nibbiina', 'nibbāna', 2), ('viid', 'vād', 2), ('kappanii).11', 'kappanā)', 1), ('nowhere', 'nowhēre', 1)]
     wo.write_text(json.dumps({'schema': 'workorder/0.2', 'source': {'file': 'src.pdf'},
@@ -247,7 +283,8 @@ def test_review_md_says_where_each_word_was_corrected_and_where_it_was_not(tmp_p
     assert '**CHECK**' in row and '4 misread forms given their printed spelling in 4 places · not corrected in 1 more place: PDF 1 · 1 not found' in row
     for s in ('| viid | vād | AI | 1 of 2 |', '| nibbiina | nibbāna | AI | 2 |', '| nowhere | nowhēre | AI | **not found** |',
               '**"viid" was corrected in 1 of 2 places.** A person checks PDF 1.', 'kappanii).11 → kappanā).11',
-              'the OCR ran two words together, "thenibbiina". They now read "the nibbāna". A person checks this against the scan.'): assert s in md, s
+              'the OCR ran two words together, "thenibbiina". They now read "the nibbāna". A person checks this against the scan.',
+              '"nibbiinathe" (2 places: PDF 1) holds the misread form "nibbiina" beside "the". It may be one word, or two that the OCR ran together, so it was left as it is.'): assert s in md, s
 
 def test_the_words_card_shows_its_places(tmp_path):
     from review import core

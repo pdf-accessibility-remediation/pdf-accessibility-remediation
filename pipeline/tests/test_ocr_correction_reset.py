@@ -170,6 +170,32 @@ def test_the_page_of_an_approved_ai_reading_stays_ended(tmp_path):
     b = Book(tmp_path, [NOISE, GOOD], {1: DRAFT, 2: READ}); b.first(); b.verdict(drafts=[1]); typed(b, 1, 'Kaldrin', 'Kaldrine')
     assert ended(remove(b.R))
 
+# 161r: each condition of give_back that no test above needed
+def test_an_approval_that_could_not_be_compared_stays_ended(tmp_path):
+    """Its `covers` was written without a comparison, so what it was given for isn't known."""
+    from review import ocrcover as C
+    R = run_folder(tmp_path); approve(R); it = core.load(ij(R)); it['review']['ocr_text_approved'][C.NOTE] = '2026-12-02'; core.save(ij(R), it)
+    correct(R); assert ended(remove(R))
+
+def test_the_approval_stays_ended_when_other_corrections_are_not_the_ones_it_named(tmp_path):
+    """The list names PDF 1 alone although PDF 3 has a correction too: the corrections left are compared with the approved ones all the same."""
+    R = run_folder(tmp_path, intake(added=(1, 2, 3))); approve(R); correct(R, 1); correct(R, 3)
+    it = core.load(ij(R)); r = it['review']['ocr_text_reset']
+    for k in ('on', 'pages', 'more'): r.pop(k)
+    core.save(ij(R), it); assert r['page'] == 1 and ended(remove(R, 1))
+
+def test_a_page_whose_correction_the_approval_named_stays_on_the_list(tmp_path):
+    R = run_folder(tmp_path, intake(added=(1, 2, 3))); correct(R, 1); approve(R); correct(R, 1, FIXED.replace('lazy', 'sleepy')); correct(R, 3)
+    rv = remove(R, 1); assert ended(rv) and rv['ocr_text_reset']['pages'] == [1, 3]
+
+def test_the_history_of_an_ended_ai_reading_is_enough(tmp_path):
+    """The reading's own approval ended with the correction. The approval of the text may not name it (an older record)."""
+    from review import ocrcover as C
+    from test_ocr_approval_text import Book, DRAFT, GOOD, NOISE, READ
+    b = Book(tmp_path, [NOISE, GOOD], {1: DRAFT, 2: READ}); b.first(); b.verdict(drafts=[1])
+    it = core.load(ij(b.R)); v = it['review']['ocr_text_approved']; v.pop('cjk_drafts'); v[C.COVERS].pop('drafts'); core.save(ij(b.R), it)
+    typed(b, 1, 'Kaldrin', 'Kaldrine'); rv = remove(b.R); assert rv[C.READ_HISTORY] and ended(rv)
+
 # ------------------------------------------------------------------ #224: what the Finish dialog and the section say
 def test_the_finish_check_names_the_pages_whose_words_changed(tmp_path):
     from review import ocrcover as C
