@@ -62,7 +62,8 @@ The tests in `pipeline/tests/` call one function at a time with hand-made inputs
   read as entries inside a list that goes on; the next chapter, part, appendix or glossary, also one with references of its
   own; such a title with a closing period, "CHAPTER III."; three paragraphs of prose), introductory prose and a list of names
   left as paragraphs, a page whose lower part is in two columns, an author's name printed over two or more lines joined with its
-  works, and a marked note under a column kept as one paragraph while entries led by the same mark stay entries.
+  works, and a marked note under a column kept as one paragraph while entries led by the same mark, a work listed by its title
+  and an indented line with no mark stay entries.
 - `test_colorder.py` (#227, scanned pages in columns): `lib/colorder.py`'s decision on made-up pages (moved, or left alone with
   each of its reasons; a table without table tags, a glossary that only looks like one, a figure beside its caption, columns
   cut at a blank line they share, a running head, and a page number, note or table title at the edge of the page that stays

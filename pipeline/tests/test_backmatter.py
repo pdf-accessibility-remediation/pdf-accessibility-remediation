@@ -1935,8 +1935,12 @@ def _over(rows, note, pg=50):
     (MARKED[:4], MARKED[4:], [('entry', 2)] * 3),                                                            # an entry led by the mark
     (MARKED[:5], [('* Books.', 90), ('The Harbor Record. Hilo: Bay Press.', 72)], [('entry', 2)] * 3 + [('entry', 1)]),   # a turnover led by it,
     (MARKED[:5] + [('* Books, for the', 90), ('The Harbor Record. Hilo: Bay Press.', 72)], [], [('entry', 2)] * 3 + [('entry', 1)]),   # close under its line
-    (MARKED[:5], [('* North Books, for the', 90), ('Dunn, Ruth. 1953. Rivers. Hilo: Bay Press.', 72)], [('entry', 2)] * 3 + [('entry', 1)])],
-    ids=['three lines', 'two lines', 'an entry with the mark', 'a turnover with the mark', 'a turnover close by', 'an entry below'])
+    (MARKED[:5], [('* North Books, for the', 90), ('Dunn, Ruth. 1953. Rivers. Hilo: Bay Press.', 72)], [('entry', 2)] * 3 + [('entry', 1)]),
+    (MARKED[:5], [('* Books, for the', 90), ('The Harbor Record. Hilo: Bay Press.', 72)], [('entry', 2)] * 3 + [('entry', 1)]),   # it cites
+    (MARKED[:5], [('•Books, for the', 90), ('harbor record. Hilo: Bay Press.', 72)], [('entry', 2)] * 3 + [('entry', 1)]),
+    (MARKED[:5], [(NOTE[0][0][2:], 90)] + NOTE[1:2], [('entry', 2)] * 3 + [('entry', 1)])],                  # no mark: no note
+    ids=['three lines', 'two lines', 'an entry with the mark', 'a turnover with the mark', 'a turnover close by', 'an entry below',
+         'a work listed by title below', 'a bullet for the mark', 'no mark'])
 def test_a_note_under_a_column_of_a_bibliography_is_no_entry(rows, note, entries):
     r = BM.read_entries('bib', _words(_over(rows, note)), _spaced)
     assert [(e['kind'], e['lines']) for e in r['entries']] == entries and r['fit'] == 1.0 and not r['tangled']

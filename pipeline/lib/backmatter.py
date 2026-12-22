@@ -616,8 +616,8 @@ def column_notes(lines, txt, lv, edge):
     """A note under a column of a hanging-indent bibliography ("* An asterisk marks …"), told by its shape: its first line is
     indented and its others stand on the margin, the other way round from an entry (#227). {first line: [its lines]}, for a note of
     two lines or more that ends its column, below more space than its own lines have. An entry led by the same mark starts on the
-    margin; a turnover led by one stands close under its line or ends its entry's sentence; and a line below that opens as an entry
-    makes it no note."""
+    margin; a turnover led by one stands close under its line or ends its entry's sentence; and a line below that opens as an entry,
+    or a publisher's or journal's words in it (CITE: a turnover over a work listed by title), makes it no note."""
     out, by_col = {}, {}
     for i, l in enumerate(lines):
         if i not in edge: by_col.setdefault((l['pg'], l['col']), []).append(i)
@@ -626,7 +626,7 @@ def column_notes(lines, txt, lv, edge):
         if a is None or a == len(ii) - 1 or not lv[ii[a]] or not NOTE_MARK.match(txt[ii[a]]) or txt[ii[a]].endswith('.'): continue
         above, first, last = (lines[ii[k]]['top'] for k in (a - 1, a, -1))
         if first - above < NOTE_SPACE * (last - first) / (len(ii) - 1 - a): continue
-        if not any(opens_entry(txt[i]) for i in ii[a + 1:]): out[ii[a]] = ii[a:]
+        if not any(opens_entry(txt[i]) for i in ii[a + 1:]) and not CITE.search(' '.join(txt[i] for i in ii[a:])): out[ii[a]] = ii[a:]
     return out
 
 def read_entries(kind, units, text_of, author_heads=False, visual=None):
