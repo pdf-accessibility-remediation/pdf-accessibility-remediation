@@ -163,8 +163,9 @@ book, under "Left for a Person by the Pipeline" and on the report page's "To-Do"
   A head with a hiding rule's words on pages the rule leaves out is counted in the apply step's own row, **"Running heads still
   read aloud on pages their hiding rule leaves out"**, which names each rule and page. A line that may be the section's own title
   is said to be one there; a line that is probably the title is only listed with the rule, and should stay;
-- **"Structure to check"**, under **"Tags and Structure"**: in one row, a contents page with no contents tags, notes tagged as
-  lists, index or bibliography pages without their entry tags, and chapter labels read apart from their titles.
+- **"Structure to check"**, under **"Tags and Structure"**: in one row, a contents page with no contents tags, contents entries that
+  appear to hold several entries, notes tagged as lists, index or bibliography pages without their entry tags, and chapter labels
+  read apart from their titles.
 
 They are not decisions to approve here; they are fixed on the PDF, or noted, like the executor's other items.
 

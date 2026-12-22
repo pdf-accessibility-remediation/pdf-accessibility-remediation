@@ -21,6 +21,7 @@ A character is read when its run has an MCID, is no artifact and an element owns
     backmatter   a page of an index section with no Index element, or of a bibliography, references or works-cited section
                  with no BibEntry (after the middle of the book)
     labels       a read line that is only "chapter/part/appendix/book + a number", owned by a P, directly above a heading
+    items        a contents item (TOCI) that appears to hold several entries: crowded(), from the characters verify.py gives it
 A section runs from its heading to the next heading of another kind, or to a page that opens with another H1–H3. The same PDF
 always gives the same result. A line's text has spaces from the gaps between its glyphs (lib/gaptext.py, as apply.py reads a
 line: 137b Fix 2), since most PDFs draw no space glyphs: "46 BOMBS FALL", "Chapter 3", "Table of Contents"."""
@@ -269,14 +270,54 @@ PREFIXES = ("Pages with text a screen reader can't reach: ", 'Running heads stil
             'Structure to check: ', 'Running heads still read aloud although a hiding rule names them: ')
 
 
+ENTRY = re.compile(r'^(.*?[^\W\d_]{2}.*?)[\s./|]*?(?:(\d{1,4})|(?<=[\s.])([ivxl]{1,7}))$')      # words, dot leaders, then the page number
+RUNS_ON = 50                                            # a printed page number may pass the PDF's page count by this much
+
+
+def entry_page(text, npages):
+    """The page number a printed contents line ends with, as (0, roman) or (1, arabic) so that the front matter sorts first, or None
+    when the line is no entry: no words before the number, only a chapter label ("Chapter 3"), the "Contents" heading or running
+    head, or a number no page of the book can carry (a year)."""
+    t = re.sub(r'\s+', ' ', text or '').strip()
+    m = None if LABEL.match(clean(t)) or re.match(r'^\W*contents\b', t, re.I) else ENTRY.match(t)
+    if not m: return None
+    if m[3]: return (0, value(m[3])[1])
+    return (1, int(m[2])) if 0 < int(m[2]) <= npages + RUNS_ON else None
+
+
+def crowded(chars, npages):
+    """Contents items (TOCI) that appear to hold several entries (#227, 181c): [{'page', 'entries'}], one per item, in reading order
+    of the pages. chars: (item, page, character) for every character an item holds, the nearest one when items stand inside items.
+    An item's printed lines are read top to bottom, and it is listed when at least two of its entry lines have page numbers in
+    rising order (or equal): two are enough, also when another of its lines breaks the order (9, 3, 12). 'entries' is the longest
+    such run. A long title over two lines whose first line happens to end in a small number is listed too ("The Journals, Volume 2 /
+    and the Letters 45"); an item whose page numbers were recognized as letters is missed. It is an aid for a person, never proof."""
+    items = {}
+    for it, p, c in chars:
+        if c['text'].strip(): items.setdefault(it, []).append((p, c))
+    out = []
+    for cs in items.values():
+        lines = []                                       # [page, top, bottom, chars]
+        for p, c in sorted(cs, key=lambda z: (z[0], z[1]['top'], z[1]['x0'])):
+            L = lines[-1] if lines else None
+            if L and L[0] == p and min(L[2], c['bottom']) - max(L[1], c['top']) > 0.4 * (c['bottom'] - c['top']): L[3].append(c); L[2] = max(L[2], c['bottom'])
+            else: lines.append([p, c['top'], c['bottom'], [c]])
+        at = [e for L in lines if (e := entry_page(gaptext.gap_text(sorted(L[3], key=lambda c: c['x0'])), npages))]
+        run = []
+        for i, e in enumerate(at): run.append(1 + max((run[j] for j in range(i) if at[j] <= e), default=0))
+        if max(run, default=0) > 1: out.append({'page': lines[0][0], 'entries': max(run)})
+    return sorted(out, key=lambda x: x['page'])
+
+
 OPENS_CONTENTS = re.compile(r'^\W*(?:the\s+)?(?:table\s+of\s+)?contents\b', re.I)
 
 
-def contents_said(found, deferrals):
-    """{number of an AI deferral (from 0): the contents pages the check found that it names too}. deferrals: the work order's as it
+def contents_said(found, deferrals, what='contents'):
+    """{number of an AI deferral (from 0): the contents pages the check found that it names too}. what: 'contents', the pages with no
+    contents tags, or 'items', the pages where items appear to hold several entries (crowded()). deferrals: the work order's as it
     was applied, so one a person took out no longer counts. The deferral is under "Headings and Contents", opens with the contents
     pages and names the page; each page goes to the first that does."""
-    out, left = {}, set((found or {}).get('contents') or [])
+    out, left = {}, {x['page'] if isinstance(x, dict) else x for x in (found or {}).get(what) or []}
     for i, d in enumerate(deferrals or []):
         if not isinstance(d, dict) or d.get('topic') != 'Headings and Contents' or not OPENS_CONTENTS.match(str(d.get('what') or '')): continue
         pr = d.get('page_range'); ps = set(p for p in d.get('pages') or [] if isinstance(p, int))
@@ -301,16 +342,20 @@ def _pdfs(ps):
 
 def page_notes(found, deferrals, labels=None):
     """{number of an AI deferral (from 0): what the pipeline found on its pages}, for the deferrals that say pages have no tagged
-    text (#227). The AI's words stay as written and the deferral still counts: a page that looks blank to a check can hold print too
-    faint for it. labels: {page: its printed number}: the AI sometimes gives a page's printed number for its place in the PDF, which
-    is said only when exactly one other page carries that number and holds no tagged text. {} for a record made before the page
-    states were kept."""
+    text, and for those about the contents pages where items appear to hold several entries (#227). The AI's words stay as written
+    and the deferral still counts: a page that looks blank to a check can hold print too faint for it. labels: {page: its printed
+    number}: the AI sometimes gives a page's printed number for its place in the PDF, which is said only when exactly one other page
+    carries that number and holds no tagged text. {} for a record made before these were kept."""
+    said = {}
+    for i, ps in contents_said(found, deferrals, 'items').items():
+        k = sum(x['page'] in ps for x in found['items'])
+        said[i] = f"The pipeline's check also found {k} contents {'entry that appears' if k == 1 else 'entries that appear'} to hold several entries, on {_pdfs(ps)}."
     states = (found or {}).get('page_state') or {}
     at = {p: s for s, ps in states.items() if s != 'text' for p in ps}
     def state(p): return at.get(p) or ('text' if any(a <= p <= b for a, b in states.get('text') or []) else None)
     printed = collections.defaultdict(list)
     for p, l in (labels or {}).items(): printed[str(l)].append(int(p))
-    out = {}
+    out = said
     for i, d in enumerate(deferrals or []) if states else ():
         if not isinstance(d, dict) or not NO_TEXT.search(str(d.get('what') or '')): continue
         ps = {p for p in d.get('pages') or [] if isinstance(p, int) and not isinstance(p, bool)}; pr = d.get('page_range')
@@ -335,7 +380,7 @@ def page_notes(found, deferrals, labels=None):
         for s in SAYS:
             if by[s]: say.append(f'{_pdfs(by[s])} {SAYS[s][0 if len(by[s]) == 1 else 1]}.')
         if by['hidden']: say.append(f'The only text on {_pdfs(by["hidden"])} is hidden from screen readers.')
-        if say: out[i] = ' '.join(say) if by['blank'] else "The pipeline's check: " + re.sub('^The ', 'the ', ' '.join(say))
+        if say: out[i] = (' '.join(say) if by['blank'] else "The pipeline's check: " + re.sub('^The ', 'the ', ' '.join(say))) + (f' {said[i]}' if i in said else '')
     return out
 
 
@@ -350,17 +395,18 @@ def _outside(line, band_rules):
     return False
 
 
-def rows(found, rules, band_rules, cite, cite_range, counted_any=frozenset(), said=None):
+def rows(found, rules, band_rules, cite, cite_range, counted_any=frozenset(), said=None, items_said=None):
     """The counted items for report.py: one for unreachable text, one for running heads no band rule names, one "Structure to
-    check" for contents, notes, back matter and chapter labels. Running heads a band rule names go to that rule's result:
+    check" for contents, contents items that hold several entries, notes, back matter and chapter labels. Running heads a band rule names go to that rule's result:
     returned apart as {rule number: [lines]}, never counted twice. counted_any: the numbers of rules without a top or bottom
     band that already have a counted "was not hidden" item; a running head one of them names is counted there, not again
     (135c). A line a band rule's result lists as standing outside the rule's pages ('outside', #227) is counted by apply.py's own
-    item, or is probably the section's title, so it isn't counted here either. said: contents_said(), whose pages are the AI's row, not counted twice. cite(page) and cite_range(a, b) write pages
-    for staff."""
+    item, or is probably the section's title, so it isn't counted here either. said and items_said: contents_said() for the two
+    contents checks, whose pages are the AI's row, not counted twice. cite(page) and cite_range(a, b) write pages for staff."""
     out, by_rule = [], collections.defaultdict(list)
-    ai_says = {p for ps in (said or {}).values() for p in ps}
+    ai_says, ai_items = ({p for ps in (x or {}).values() for p in ps} for x in (said, items_said))
     contents = [p for p in found.get('contents') or [] if p not in ai_says]
+    items = [x['page'] for x in found.get('items') or [] if x['page'] not in ai_items]
     if found.get('unreachable'):
         ps = found['unreachable']
         out.append({'what': PREFIXES[0] + first_pages(ps, cite), 'pages': sorted(ps), 'structure_rule': 'unreachable',
@@ -388,6 +434,7 @@ def rows(found, rules, band_rules, cite, cite_range, counted_any=frozenset(), sa
                            'Check them on the page and mark them as decoration'})
     parts = []
     if contents: parts.append(f'contents page not tagged as contents ({first_pages(contents, cite)})')
+    if items: parts.append(f'contents entries that appear to hold several entries ({len(items)} on {first_pages(items, cite)})')
     if found.get('notes'): parts.append(f'notes tagged as lists, not as notes ({spans(found["notes"], cite, cite_range)})')
     for kind, words in (('index', 'index pages not tagged as an index'), ('bibliography', 'bibliography pages with no entry tags')):
         ps = [x['page'] for x in found.get('backmatter') or [] if x['kind'] == kind]
@@ -396,7 +443,7 @@ def rows(found, rules, band_rules, cite, cite_range, counted_any=frozenset(), sa
         ps = [x['page'] for x in found['labels']]
         parts.append(f'chapter labels read apart from their titles ({len(ps)}: {first_pages(ps, cite)})')
     if parts:
-        ps = sorted(set(contents) | set(found.get('notes') or []) | {x['page'] for x in found.get('backmatter') or []}
+        ps = sorted(set(contents) | set(items) | set(found.get('notes') or []) | {x['page'] for x in found.get('backmatter') or []}
                     | {x['page'] for x in found.get('labels') or []})
         out.append({'what': PREFIXES[2] + '; '.join(parts), 'pages': ps, 'structure_rule': 'structure',
                     'why': 'the same result on the same PDF every time; each is structure a person can improve on the review page or in the PDF'})

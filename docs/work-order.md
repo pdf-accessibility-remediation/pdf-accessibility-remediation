@@ -459,8 +459,8 @@ under "Left for a Person by the Pipeline":
   not hidden on PDF …"); a line it names is counted there, not again in this row (135c). One that hid some of its lines but not
   these gets its own counted row, "Running heads still read aloud although a hiding rule names them: rule N …" (140r L1). A line that holds only a page number is the page-number report's (below), never this row's; the page
   numbers this check finds in the book's page sequence join that report as one more group, so a book keeps one page-number item.
-- **"Structure to check"** (topic "Tags and Structure"), one row for: a contents page with no contents tags (TOC/TOCI); the pages
-  of a notes section tagged as lists with no Note; index pages with no Index element and bibliography pages with no entry tags
+- **"Structure to check"** (topic "Tags and Structure"), one row for: a contents page with no contents tags (TOC/TOCI); contents
+  entries that appear to hold several entries (below); the pages of a notes section tagged as lists with no Note; index pages with no Index element and bibliography pages with no entry tags
   (BibEntry); and chapter labels ("Chapter 3", "Part II") read as a paragraph just above their heading. A section runs from its
   heading to the next heading of another kind, or to a page that opens with another heading. Section names of several words
   ("Table of Contents", "Selected Bibliography", "Notes to Chapter 4") are recognized.
@@ -469,6 +469,20 @@ under "Left for a Person by the Pipeline":
   "Headings and Contents" opens with the contents pages and names that page, and the deferral's own row then says "The
   pipeline's check found the same: no contents tags on …". Pages are compared one by one, so a page the AI missed stays here.
   Only the deferrals in the work order as it was applied count: when a person took the deferral out, the page is back in this row.
+
+  **Contents entries that appear to hold several entries** (#227). An auto-tagger often puts many printed entries into one contents
+  item (TOCI), so a screen reader reads them as one. The check reads each item's printed lines from top to bottom. A line is an
+  entry when it has words and ends with a page number, arabic or roman. A chapter label alone ("Chapter 3"), the "Contents"
+  heading and a number more than 50 past the PDF's page count (a year) are no entries. **Two entries with page numbers in rising
+  order, or equal, are enough to list an item,** also when another of its lines breaks the order. The row gives how many items
+  there are and the pages they start on.
+
+  - **A false alarm:** a title over two lines whose first line ends in a small number ("The Journals, Volume 2 / and the Letters
+    45") is listed.
+  - **A miss:** an item whose page numbers were recognized as letters.
+  - **Counted once:** the same comparison with the AI's deferrals applies, page by page. A deferral about the contents pages keeps
+    its own row, which then says "The pipeline's check also found … contents entries that appear to hold several entries, on …". A
+    deferral about something else on the page, such as its recognized text, changes nothing.
 
   Every check reads a line with spaces from the gaps between its glyphs (`lib/gaptext.py`, as the executor reads a line), since
   most PDFs draw no space glyphs (#227, 137b).

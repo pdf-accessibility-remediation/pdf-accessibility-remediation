@@ -483,12 +483,13 @@ def nc(v): return 'not counted' if v is None else v      # a count the verify fi
 # band rule names joins that rule's result (70c A-report) as "still read", never a second item
 SR_BY_RULE = {}
 SR_SAID = structrows.contents_said(ver.get('structure_rules'), wo.get('deferrals'))     # contents pages an AI deferral names too: its row says so
-PAGE_NOTES = structrows.page_notes(ver.get('structure_rules'), wo.get('deferrals'), PLAB)     # what stands on the pages an AI deferral says have no tagged text
+SR_ITEMS = structrows.contents_said(ver.get('structure_rules'), wo.get('deferrals'), 'items')     # the same for contents items that hold several entries (#227)
+PAGE_NOTES = structrows.page_notes(ver.get('structure_rules'), wo.get('deferrals'), PLAB)     # what the pipeline found on an AI deferral's pages: no tagged text, or such items
 if ver.get('structure_rules') and not any(str(d.get('what', '')).startswith(structrows.PREFIXES) for d in log.get('deferred') or []):
     _tr = (wo.get('artifacts') or {}).get('text_rules') or []       # 135c: an any-band rule's own "was not hidden" item counts its heads
     _any = frozenset(d['rule'] for d in log.get('deferred') or [] if isinstance(d.get('rule'), int) and 0 < d['rule'] <= len(_tr)
                      and (_tr[d['rule'] - 1].get('band') or 'any') == 'any')
-    _sr_rows, SR_BY_RULE = structrows.rows(ver['structure_rules'], _tr, log.get('band_rules'), pg, pgr, _any, SR_SAID)
+    _sr_rows, SR_BY_RULE = structrows.rows(ver['structure_rules'], _tr, log.get('band_rules'), pg, pgr, _any, SR_SAID, SR_ITEMS)
     if _sr_rows: log.setdefault('deferred', []).extend(_sr_rows); record['apply']['deferred'] = log['deferred']
     _guard = {(g.get('index'), g.get('page')) for g in log.get('text_rule_guard') or []}
     for _b in log.get('band_rules') or []:

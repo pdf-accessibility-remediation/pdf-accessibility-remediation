@@ -1432,6 +1432,25 @@ out['structure_rules'] = structrows.find(_SRPAGES, _sr_own, _chain_of, _types_on
 out['structure_rules']['page_state'] = structrows.page_states(
     _SRPAGES, _sr_own, lambda p_: {t for og in owners_on.get(p_, set()) | _stm_on.get(p_, set()) for t in _chain_of(og)}, lambda p_, boxes: _ink(p_, 200, boxes))
 if _ink_doc: _ink_doc[0].close()
+# #227 (181c): contents items that appear to hold several entries. Only the pages that hold a contents item are read again
+_ITEM = {}
+def _item_of(og):
+    """The nearest contents item (TOCI) over a tag, itself included, or None."""
+    if og not in _ITEM:
+        n = pdf.get_object(og) if 'TOCI' in _chain_of(og) else None
+        while n is not None and mapped(str(n.S).lstrip('/')) != 'TOCI': n = n.get('/P')
+        _ITEM[og] = None if n is None else n.objgen
+    return _ITEM[og]
+_tocp = sorted(p_ for p_ in set(owners_on) | set(_stm_on) if any(_item_of(og) for og in owners_on.get(p_, set()) | _stm_on.get(p_, set())))
+_tocc = []
+if _tocp:
+    with pdfplumber.open(B) as pb:
+        for p_ in _tocp:
+            for c in pb.pages[p_ - 1].chars:
+                og = own_of((p_, c['mcid'])) if c.get('mcid') is not None and c.get('tag') != 'Artifact' else None
+                if og is not None and _item_of(og): _tocc.append((_item_of(og), p_, c))
+            pb.pages[p_ - 1].close()
+out['structure_rules']['items'] = structrows.crowded(_tocc, len(pages))
 # 124b R2(a): page numbers in the book's page sequence that the zones above miss (OCR'd pages whose numbers drift in height) join
 # the page-number report as one more group, so a line is listed once and the book keeps one page-number item
 _have = {(x['page'], x['zone']) for x in _pn}
