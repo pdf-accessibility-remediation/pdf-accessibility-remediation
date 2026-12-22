@@ -121,14 +121,13 @@ def test_split_line_with_extra_text_on_same_line_hides_nothing_and_records_pages
     assert b['rule'] == 1 and not b['hidden'] and not b['left'] and b['visible_in_band'] == [1]
 
 
-def test_split_line_tag_also_owning_body_run_hides_nothing(tmp_path, monkeypatch):
-    """L3: all-or-nothing tag guard — when a tag owning a split running head also owns a body run, nothing is hidden."""
+def _shared_tag(tmp_path, order, monkeypatch):
+    """The split running head's /P (MCIDs 0 and 1) also owns the body run (MCID 2), its runs read in this order."""
     src = _make_split_rh_pdf(str(tmp_path / 'shared_tag.pdf'), multi_tag=False, extra_on_line=False)
-    # Put body run (MCID 2) into the SAME /P tag as the running head (MCIDs 0 and 1)
     with pikepdf.open(src, allow_overwriting_input=True) as pdf:
         st = pdf.Root.StructTreeRoot; doc = st.K[0]
         p01 = doc.K[0]
-        p01.K = pikepdf.Array([0, 1, 2])
+        p01.K = pikepdf.Array(order)
         doc.K = pikepdf.Array([p01])
         st.ParentTree.Nums[1] = pdf.make_indirect(pikepdf.Array([p01, p01, p01]))
         pdf.save(src)
@@ -136,12 +135,25 @@ def test_split_line_tag_also_owning_body_run_hides_nothing(tmp_path, monkeypatch
         {'label': 'In Conclusion', 'regex': r'In Conclusion \d+', 'band': 'top', 'pages': [1, 1], 'type': 'Pagination', 'subtype': 'Header'}
     ]}}
     out = tmp_path / 'out_shared.pdf'
-    log = _run_apply(src, wo, out, monkeypatch)
+    return _run_apply(src, wo, out, monkeypatch), out
+
+
+def test_split_line_tag_also_owning_body_run_hides_nothing(tmp_path, monkeypatch):
+    """L3: all or nothing per line — a split running head read after body text of its own tag stays, all of it."""
+    log, out = _shared_tag(tmp_path, [2, 0, 1], monkeypatch)
     assert _artifact_count(out) == 0
     with pikepdf.open(out) as p:
         assert len(p.Root.StructTreeRoot.K[0].K) == 1
     defs = [d for d in log.get('deferred') or [] if 'In Conclusion' in (d.get('what') or '')]
     assert len(defs) == 1 and defs[0].get('pages') == [1]
+
+
+def test_split_line_first_in_a_tag_with_body_text_leaves_it(tmp_path, monkeypatch):
+    """147b: the same head read before the body text of its tag is hidden, both runs, and the tag keeps the body text."""
+    log, out = _shared_tag(tmp_path, [0, 1, 2], monkeypatch)
+    assert _artifact_count(out) == 2 and not [d for d in log.get('deferred') or [] if 'In Conclusion' in (d.get('what') or '')]
+    with pikepdf.open(out) as p:
+        (tag,) = p.Root.StructTreeRoot.K[0].K; assert [int(k) for k in tag.K] == [2]
 
 
 def test_running_head_label_strips_redundant_prefix(tmp_path, monkeypatch):

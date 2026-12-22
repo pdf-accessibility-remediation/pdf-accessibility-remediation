@@ -398,6 +398,7 @@ record = {
               **({'band_rules': log['band_rules']} if log.get('band_rules') else {}),          # 70c A-report: each band rule's result
               **({'text_rules_refused': log['text_rules_refused']} if log.get('text_rules_refused') else {}),
               **({'band_lines_closed': log['band_lines_closed']} if log.get('band_lines_closed') else {}),   # 70c A-executor: lines hidden whole
+              **({'band_lines_released': log['band_lines_released']} if log.get('band_lines_released') else {}),   # 147b: lines taken out of a shared tag
               **({'language_parts': {k: v for k, v in log['language_parts'].items() if k != 'spans'}       # #118: counts, refusals, the render check;
                                     | {'spans': len(log['language_parts'].get('spans') or []),         # each Span is in the PDF and checked by verify.py
                                        'by_language': dict(collections.Counter(x['lang'] for x in log['language_parts'].get('spans') or [])),
@@ -1399,6 +1400,14 @@ if art.get('elements') or art.get('text_rules') or art.get('untagged'):
         cl_ = [x for x in log.get('band_lines_closed') or [] if i_ in x['rules']]       # 70c A-executor
         if cl_: L.append(f'  - Of these, {len(cl_)} line{"" if len(cl_) == 1 else "s"} on {page_ranges(sorted({x["page"] for x in cl_}))} '
                          f'{"was" if len(cl_) == 1 else "were"} hidden whole: the tag that held only that line was removed from the tag tree.')
+        rl_ = [x for x in log.get('band_lines_released') or [] if i_ in x['rules']]     # 147b: the tag stays, so never "hidden whole"
+        if rl_: L.append(f'  - Of these, {len(rl_)} line{"" if len(rl_) == 1 else "s"} on {page_ranges(sorted({x["page"] for x in rl_}))} '
+                         f'{"was" if len(rl_) == 1 else "were"} taken out of a tag shared with other text. Only the line left the tag; '
+                         'a tag left with no text was removed.')
+        rh_ = [x for x in rl_ if x.get('heading')]                                       # 149r: each one named, none cut off
+        if rh_: L.append(f'  - {len(rh_)} of the lines taken out of a shared tag {"was" if len(rh_) == 1 else "were"} part of a heading '
+                         '(not counted; check on the page that the heading kept all its words): '
+                         + '; '.join(f'{pg(x["page"])} "{x["text"]}"' for x in rh_) + '.')
         if alr_: L.append(f'  - Already hidden before this run on {page_ranges(alr_)} (not counted).')
         for st_, say_, also_ in (('hidden', 'Hid its part of', ''), ('withdrawn', 'Kept its part of', ' visible, with the whole line,')):
             pt_ = [x for x in b_.get('part') or [] if x['state'] == st_]

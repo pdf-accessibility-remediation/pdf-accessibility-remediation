@@ -22,6 +22,7 @@ import re, collections
 from lib import runheads, bands
 
 ZONE, SAME_HEIGHT, RECUR = 100, 1.0, 3                     # 137b: the band itself is lib/bands.py's, shared with apply.py
+EDGE = 2.0      # pt: a lone number is the first (last) line only this close to it; 147b widened bands.EDGE_TOL for matched rules, not for this
 STRUCTURE = {'TOC', 'TOCI', 'L', 'LI', 'Lbl', 'LBody', 'Table', 'TR', 'TD', 'TH', 'THead', 'TBody', 'TFoot', 'Note', 'Link',
              'Reference', 'BibEntry', 'Annot', 'Form', 'Figure', 'Caption', 'Index', 'Quote', 'BlockQuote', 'Code', 'Formula'}
 GROUPS = ('probable', 'outside', 'sequence', 'mismatch', 'nolabels', 'numeral', 'structure')
@@ -52,7 +53,7 @@ def zone_line(chars, page, vt, vh, edges=(None, None)):
     if not (top < ZONE or top > vh - ZONE): return None
     t = number(''.join(c['text'] for c in cs))
     if t is None: return None
-    first, last = (e is not None and abs(top0 - e) < bands.EDGE_TOL for e in edges)
+    first, last = (e is not None and abs(top0 - e) < EDGE for e in edges)
     return {'page': page, 'text': t, 'top': round(top, 2), 'bottom': round(bot, 2), 'vh': round(vh, 2), 'first': first, 'last': last,
             'size': round(max(c.get('size') or 0 for c in cs), 1),
             'runs': sorted({(c.get('mcs'), c.get('mcid'), c.get('tag') == 'Artifact') for c in cs}, key=str)}

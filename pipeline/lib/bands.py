@@ -28,7 +28,8 @@ MARGIN = 2                  # pt: how far outside the nearby text block a line m
 # its bottom band when it starts within BOTTOM pt of the bottom, or when it is the page's last printed line and starts within
 # EDGE_BOTTOM of the height. Scans set their running heads below 70 pt (71–83 pt on cov8v18's books), born-digital books
 # above it. The leftover-text step above keeps its fixed TOP/BOTTOM zones: it decides untagged lines, not rule targets.
-EDGE_TOP, EDGE_BOTTOM, EDGE_TOL = 0.15, 0.12, 2.0
+# EDGE_TOL (147b): a run is part of the first (last) line within 3 pt; one end of a skewed scan's head sits 2.0-2.8 pt lower.
+EDGE_TOP, EDGE_BOTTOM, EDGE_TOL = 0.15, 0.12, 3.0
 
 
 def edge_tops(chars, vt, vb):

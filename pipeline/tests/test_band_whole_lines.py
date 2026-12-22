@@ -94,11 +94,12 @@ def test_a_head_with_a_number_rule_and_a_words_rule_is_closed_under_both(tmp_pat
 
 
 def test_a_withdrawn_number_is_noted_and_the_line_counted_once(tmp_path, monkeypatch):
-    """The same two rules, with the running-head tag also holding a run on another line: no closure, the number's target is
-    withdrawn (all or none), and the line is counted once, under the words rule that could not hide its part."""
+    """The same two rules, with the running-head tag also holding a run on another line, read before the head: no closure, and
+    the head stands in the middle of its tag (147b), so the number's target is withdrawn (all or none), and the line is counted
+    once, under the words rule that could not hide its part."""
     runs = [(0, '216', 72, 760, None), (1, ' Notes to Pages 15-23', 92, 760, None), (2, 'Next line words', 72, 300, None),
             (3, 'Note text in the band', 72, 735, None), BODY]
-    src = book(str(tmp_path / 'm.pdf'), [runs], [('RHV', 1, [('el', ('Span', 1, [0], {})), 1, 2]), ('P', 1, [3]), ('P', 1, [9])], rolemap={'RHV': 'P'})
+    src = book(str(tmp_path / 'm.pdf'), [runs], [('RHV', 1, [2, ('el', ('Span', 1, [0], {})), 1]), ('P', 1, [3]), ('P', 1, [9])], rolemap={'RHV': 'P'})
     rules = [dict(HEAD, label='running head, Notes', regex=r'Notes to Pages \d+[–-]\d+'), dict(HEAD, label='page number', regex=r'\d+')]
     log, out = apply(tmp_path, src, rules, monkeypatch)
     b1, b2 = log['band_rules']
@@ -208,18 +209,12 @@ def test_a_ref_held_in_the_same_array_object_as_a_parents_children_is_refused(tm
     assert 'another part of the PDF points to its tag' in log['band_rules'][0]['left'][0]['why'], log['band_rules'][0]['left']
 
 
-def test_review_md_names_a_withdrawn_part_once(tmp_path):
-    """131r L1: the withdrawn "its part" line reads "Kept its part of N lines visible, with the whole line, on PDF …"."""
+def report(tmp_path, rules, log):
+    """(review.md, record.json) of a made-up two-page run with this executor log."""
     ad = tmp_path / 'audit'; ad.mkdir(); rd = tmp_path / 'run'; rd.mkdir()
-    rules = [dict(HEAD, label='running head, Notes', regex=r'Notes to Pages \d+', pages=[1, 2]), dict(HEAD, label='page number', regex=r'\d+', pages=[1, 2])]
     dg = {'source': {'file': 'b.pdf', 'sha256': '0' * 64, 'pages': 2}, 'document': {'title': 'T', 'lang': 'en'},
           'figures': [], 'headings': [], 'styles': [], 'page_map': ['1|1|hi', '2|2|hi'], 'tables': [], 'lists': []}
-    left = [{'page': p, 'text': f'{p} Notes to Pages 1', 'why': 'part of the line is in another tag (no element owns part of the line)'} for p in (1, 2)]
-    log = {'applied': [], 'rejected': [], 'failed': [], 'deferred': [], 'ok': {},
-           'band_rules': [{'rule': 1, 'label': 'running head, Notes', 'band': 'top', 'pages': [1, 2], 'hidden': {}, 'already': {}, 'part': [],
-                           'left': left, 'nothing': [], 'visible_in_band': []},
-                          {'rule': 2, 'label': 'page number', 'band': 'top', 'pages': [1, 2], 'hidden': {}, 'already': {}, 'left': [], 'nothing': [],
-                           'visible_in_band': [], 'part': [{'page': p, 'state': 'withdrawn', 'rules': [1]} for p in (1, 2)]}]}
+    log = {'applied': [], 'rejected': [], 'failed': [], 'deferred': [], 'ok': {}, **log}
     ver = {'pixel_pages_differing': [], 'text_pages_changed': [], 'untagged_chars': 0, 'untagged_objects': {'total': 0},
            'tree': {'root_children': {'Document': 1}, 'parenttree_missing': 0, 'parenttree_mismatched': 0, 'content_mcids_not_in_tree': 0,
                     'annotations_unresolved': 0, 'annotations_without_Contents': 0, 'stale_OBJRs': 0, 'nested_Link_in_Link': 0},
@@ -238,5 +233,30 @@ def test_review_md_names_a_withdrawn_part_once(tmp_path):
     (rd / 'b.pdf.verify.json').write_text(json.dumps(ver), encoding='utf-8')
     (rd / 'b.pdf').write_bytes(b'%PDF-1.7\n')
     subprocess.run([sys.executable, os.path.join(PIPE, 'report.py'), str(rd), str(ad), '--keep'], check=True, capture_output=True, text=True)
-    md = (rd / 'review.md').read_text(encoding='utf-8')
+    return (rd / 'review.md').read_text(encoding='utf-8'), json.loads((rd / 'record.json').read_text(encoding='utf-8'))
+
+
+def test_review_md_names_a_withdrawn_part_once(tmp_path):
+    """131r L1: the withdrawn "its part" line reads "Kept its part of N lines visible, with the whole line, on PDF …"."""
+    rules = [dict(HEAD, label='running head, Notes', regex=r'Notes to Pages \d+', pages=[1, 2]), dict(HEAD, label='page number', regex=r'\d+', pages=[1, 2])]
+    left = [{'page': p, 'text': f'{p} Notes to Pages 1', 'why': 'part of the line is in another tag (no element owns part of the line)'} for p in (1, 2)]
+    md, _rec = report(tmp_path, rules, {
+        'band_rules': [{'rule': 1, 'label': 'running head, Notes', 'band': 'top', 'pages': [1, 2], 'hidden': {}, 'already': {}, 'part': [],
+                        'left': left, 'nothing': [], 'visible_in_band': []},
+                       {'rule': 2, 'label': 'page number', 'band': 'top', 'pages': [1, 2], 'hidden': {}, 'already': {}, 'left': [], 'nothing': [],
+                        'visible_in_band': [], 'part': [{'page': p, 'state': 'withdrawn', 'rules': [1]} for p in (1, 2)]}]})
     assert '  - Kept its part of 2 lines visible, with the whole line, on PDF 1–2; the rest of each line stays visible under rule 1, ' in md, md
+
+
+def test_review_md_tells_a_line_hidden_whole_from_one_taken_out_of_a_shared_tag(tmp_path):
+    """147b, 149r section 5: a line is in one of the two lists only; one that was part of a heading is named with its page."""
+    closed = [{'page': 1, 'rules': [1], 'text': 'Introduction 1', 'element': 'P', 'runs': 2}]
+    released = [{'page': 2, 'rules': [1], 'text': 'Introduction 2', 'band': 'top', 'elements': ['H1'], 'runs': 2, 'heading': True}]
+    md, rec = report(tmp_path, [dict(HEAD, pages=[1, 2])], {
+        'band_lines_closed': closed, 'band_lines_released': released,
+        'band_rules': [{'rule': 1, 'label': 'running head', 'band': 'top', 'pages': [1, 2], 'hidden': {'1': 1, '2': 1}, 'already': {}, 'part': [],
+                        'left': [], 'nothing': [], 'visible_in_band': []}]})
+    assert rec['apply']['band_lines_closed'] == closed and rec['apply']['band_lines_released'] == released
+    assert '  - Of these, 1 line on PDF 1 was hidden whole: ' in md and md.count('hidden whole') == 1
+    assert '  - Of these, 1 line on PDF 2 was taken out of a tag shared with other text. Only the line left the tag; ' in md
+    assert '  - 1 of the lines taken out of a shared tag was part of a heading (not counted; ' in md and ': PDF 2 "Introduction 2".' in md

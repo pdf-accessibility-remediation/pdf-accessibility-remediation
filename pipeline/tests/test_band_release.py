@@ -1,0 +1,216 @@
+"""147b (#227): a running head or page number that shares its tag with the page's text. The line's runs leave the tag and become
+artifacts, on the page or inside its form; the tag keeps its other text. Every case that isn't plainly furniture stays readable:
+a line in a heading must look like other pages' running heads, a lone number must fit the page numbers around it (149r).
+
+    python -m pytest tests/test_band_release.py -q
+"""
+import os, sys
+import pikepdf, pytest
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from test_band_rules import book, apply, artifacts  # noqa: E402
+from test_form_steps import apply_verify, five  # noqa: E402
+from test_strays import Book, slot  # noqa: E402
+from lib import bands, pagenums  # noqa: E402
+
+HEAD = {'label': 'running head', 'regex': r'(\d+ )?RUNNING HEAD', 'band': 'top', 'pages': [1, 1], 'type': 'Pagination', 'subtype': 'Header'}
+NUM = {'label': 'page number', 'regex': r'\d+', 'band': 'top', 'pages': [1, 1], 'type': 'Pagination'}
+FOLIO = dict(NUM, band='bottom')
+BODY = [(10 + i, f'Body line {i} of the page.', 72, 720 - 14 * i, None) for i in range(8)]
+IDS = [r[0] for r in BODY]
+
+
+def tags(out):
+    with pikepdf.open(out) as p: return [(str(k.S), [int(x) for x in k.K]) for k in p.Root.StructTreeRoot.K[0].K]
+
+
+def go(tmp_path, monkeypatch, runs, tree, rules, others=()):
+    """others: the head or page number of each page after the first, (text, y), in a tag of its own above or below the body."""
+    pages = [runs] + [[(0, t, 72, y, None), *BODY] for t, y in others]
+    tree = tree + [x for i in range(len(others)) for x in (('P', i + 2, [0]), ('P', i + 2, IDS))]
+    rules = [dict(r, pages=[1, len(pages)]) for r in rules]
+    log, out = apply(tmp_path, book(str(tmp_path / 's.pdf'), pages, tree), rules, monkeypatch)
+    return log, out
+
+
+def hid(out):
+    """Artifact runs on each page."""
+    with pikepdf.open(out) as p: n = len(p.pages)
+    return [artifacts(out, i + 1) for i in range(n)]
+
+
+def left(log): return [(x['page'], x['why']) for b in log['band_rules'] for x in b['left']]
+
+
+def test_a_head_and_its_number_leave_the_paragraphs_tag(tmp_path, monkeypatch):
+    runs = [(0, '46', 72, 760, None), (1, 'RUNNING', 100, 760, None), (2, 'HEAD', 160, 760, None), *BODY]
+    log, out = go(tmp_path, monkeypatch, runs, [('P', 1, [0, 1, 2, *IDS])], [HEAD, NUM])
+    assert artifacts(out) == 3 and tags(out) == [('/P', IDS)]
+    assert [(x['page'], x['runs'], x['elements']) for x in log['band_lines_released']] == [(1, 3, ['P'])]
+    assert not any('left visible' in d['what'] for d in log['deferred']) and not log['rejected']
+    with pikepdf.open(out) as p: assert [i for i, x in enumerate(p.Root.StructTreeRoot.ParentTree.Nums[1]) if x is not None and str(type(x)) != "<class 'NoneType'>"] == IDS
+
+
+HEADS = [('RUNNING HEAD', 760)] * 3                                                   # the same head on the next three pages
+
+
+def test_a_head_split_over_a_heading_of_its_own_and_the_paragraph(tmp_path, monkeypatch):
+    runs = [(0, 'RUNNING', 72, 760, None), (1, 'HEAD', 140, 760, None), *BODY]
+    log, out = go(tmp_path, monkeypatch, runs, [('H2', 1, [0]), ('P', 1, [1, *IDS])], [HEAD], HEADS)
+    assert hid(out) == [2, 1, 1, 1] and tags(out) == [('/P', IDS)] * 4                   # the emptied H2 is gone
+    assert log['band_lines_released'][0]['elements'] == ['H2', 'P']
+
+
+def test_a_folio_at_the_end_of_the_tag(tmp_path, monkeypatch):
+    log, out = go(tmp_path, monkeypatch, [*BODY, (0, '46', 300, 40, None)], [('P', 1, [*IDS, 0])], [FOLIO], [('47', 40), ('48', 40)])
+    assert hid(out) == [1, 1, 1] and tags(out) == [('/P', IDS)] * 3 and not log['rejected']
+
+
+def test_a_folio_in_the_other_band_than_its_neighbours(tmp_path, monkeypatch):
+    """149r M2: a chapter's first page has its number at the foot, the pages after it in the head."""
+    log, out = go(tmp_path, monkeypatch, [*BODY, (0, '46', 300, 40, None)], [('P', 1, [*IDS, 0])], [FOLIO, HEAD],
+                  [('47 RUNNING HEAD', 760), ('48 RUNNING HEAD', 760)])
+    assert hid(out) == [1, 1, 1] and [x['page'] for x in log['band_lines_released']] == [1]
+
+
+@pytest.mark.parametrize('others', [[], [('1849', 40)], [('12', 40), ('13', 40), ('14', 40)], [('1848', 40)] * 3])
+def test_a_number_the_pages_around_it_do_not_confirm_stays(tmp_path, monkeypatch, others):
+    """149r M2: no numbers near it, one only, another sequence, or the same number again on every page."""
+    log, out = go(tmp_path, monkeypatch, [*BODY, (0, '1848', 300, 40, None)], [('P', 1, [*IDS, 0])], [FOLIO], others)
+    assert hid(out) == [0] + [1] * len(others) and tags(out)[0] == ('/P', [*IDS, 0]) and not log.get('band_lines_released')
+    (page, why), = left(log); assert page == 1 and 'does not fit the page numbers' in why
+
+
+def test_a_year_that_ends_a_paragraph_at_the_top_of_a_page_stays(tmp_path, monkeypatch):
+    """149r M2: the paragraph runs over the page; its last word, a year, stands alone before a paragraph gap."""
+    new = [(20 + i, f'New paragraph line {i}.', 72, 706 - 14 * i, None) for i in range(8)]
+    pages = [[(0, '46', 72, 760, None), *BODY], [(0, '1848', 72, 740, None), *new], [(0, '48', 72, 760, None), *BODY], [(0, '49', 72, 760, None), *BODY]]
+    tree = [('P', 1, [0]), ('P', 1, [*IDS, ('mcr', 2, 0)]), ('P', 2, [r[0] for r in new])] + [x for q in (3, 4) for x in (('P', q, [0]), ('P', q, IDS))]
+    log, out = apply(tmp_path, book(str(tmp_path / 's.pdf'), pages, tree), [dict(NUM, pages=[1, 4])], monkeypatch)
+    assert hid(out) == [1, 0, 1, 1] and not log.get('band_lines_released')
+    (page, why), = left(log); assert page == 2 and 'does not fit the page numbers' in why
+    with pikepdf.open(out) as p: assert int(p.Root.StructTreeRoot.K[0].K[0].K[-1].MCID) == 0       # the paragraph keeps its last word
+
+
+def title(kind, y=730):
+    """A chapter opener's one H1: a title whose first line has the running head's words, or a chapter number over its title."""
+    first = 'RUNNING HEAD' if kind == 'title' else '3'
+    body = [(m, t, x, yy - 120, e) for m, t, x, yy, e in BODY]
+    return [(0, first, 200, y, None), (1, 'in the Kingdom', 200, 706, None), *body], [('H1', 1, [0, 1]), ('P', 1, IDS)]
+
+
+@pytest.mark.parametrize('kind, others', [('title', []), ('title', HEADS[:2]), ('number', []), ('number', [('4', 760), ('5', 760), ('6', 760)])])
+def test_a_chapter_title_keeps_its_first_line(tmp_path, monkeypatch, kind, others):
+    """149r M1: too few running heads to compare it with, or running heads that stand 30 pt higher."""
+    runs, tree = title(kind)
+    log, out = go(tmp_path, monkeypatch, runs, tree, [HEAD, NUM], others)
+    assert tags(out)[0] == ('/H1', [0, 1]) and hid(out) == [0] + [1] * len(others) and not log.get('band_lines_released')
+    whys = {w for p_, w in left(log) if p_ == 1}
+    assert whys and all(('part of a heading' if kind == 'title' or others else 'does not fit the page numbers') in w for w in whys), whys
+
+
+def test_a_title_in_larger_type_at_the_heads_height_keeps_its_first_line(tmp_path, monkeypatch):
+    runs, tree = title('title', 757)
+    src = book(str(tmp_path / 's.pdf'), [runs] + [[(0, 'RUNNING HEAD', 72, 760, None), *BODY]] * 3,
+               tree + [x for q in (2, 3, 4) for x in (('P', q, [0]), ('P', q, IDS))])
+    with pikepdf.open(src, allow_overwriting_input=True) as p:
+        c = p.pages[0].obj.Contents; c.write(c.read_bytes().replace(b'/F1 10 Tf 200', b'/F1 16 Tf 200')); p.save(src)
+    log, out = apply(tmp_path, src, [dict(HEAD, pages=[1, 4])], monkeypatch)
+    assert tags(out)[0] == ('/H1', [0, 1]) and hid(out) == [0, 1, 1, 1] and 'part of a heading' in left(log)[0][1]
+
+
+def test_chapter_openers_alike_do_not_speak_for_each_other(tmp_path, monkeypatch):
+    """Four openers with the same first line at the same height, each in its H1: none is a running head."""
+    runs, _ = title('title')
+    tree = [x for q in (1, 2, 3, 4) for x in (('H1', q, [0, 1]), ('P', q, IDS))]
+    log, out = apply(tmp_path, book(str(tmp_path / 's.pdf'), [runs] * 4, tree), [dict(HEAD, pages=[1, 4])], monkeypatch)
+    assert hid(out) == [0] * 4 and tags(out) == [('/H1', [0, 1]), ('/P', IDS)] * 4 and len(left(log)) == 4
+
+
+def test_a_running_head_inside_a_heading_leaves_it(tmp_path, monkeypatch):
+    runs = [(0, 'RUNNING HEAD', 72, 760, None), (1, 'A real heading', 72, 706, None), *[(m, t, x, y - 40, e) for m, t, x, y, e in BODY]]
+    log, out = go(tmp_path, monkeypatch, runs, [('H1', 1, [0, 1]), ('P', 1, IDS)], [HEAD], HEADS)
+    assert hid(out) == [1, 1, 1, 1] and tags(out)[:2] == [('/H1', [1]), ('/P', IDS)]
+    assert [(x['page'], x['elements'], x['text']) for x in log['band_lines_released']] == [(1, ['H1'], 'RUNNING HEAD')]
+    assert log['band_lines_released'][0]['heading'] and not log.get('band_lines_closed')
+
+
+@pytest.mark.parametrize('case', ['a year ends the paragraph', 'a row of numbers', 'a list label', 'spoken text', 'mid tag', 'half matched'])
+def test_what_stays_readable(tmp_path, monkeypatch, case):
+    low = [(i, t, x, y - 575, e) for i, t, x, y, e in BODY]                          # the text runs down to 47 pt from the bottom
+    if case == 'a year ends the paragraph':
+        runs, tree, rules = [*low, (0, '1945', 72, 33, None)], [('P', 1, [*IDS, 0])], [FOLIO]
+    elif case == 'a row of numbers':
+        runs, tree, rules = [(0, '12', 72, 760, None), (1, '34', 140, 760, None), (2, '56', 200, 760, None), *BODY], [('P', 1, [0, 1, 2, *IDS])], [NUM]
+    elif case == 'a list label':
+        runs, tree, rules = [(0, '46', 72, 760, None), *BODY], [('LBody', 1, [0, *IDS])], [NUM]
+    elif case == 'spoken text':
+        runs, tree, rules = [(0, '46', 72, 760, None), *BODY], [('P', 1, [0, *IDS], {'ActualText': 'forty-six'})], [NUM]
+    elif case == 'mid tag':
+        runs, tree, rules = [(0, '46', 72, 760, None), *BODY], [('P', 1, [*IDS[:3], 0, *IDS[3:]])], [NUM]
+    else:
+        runs, tree, rules = [(0, 'RUNNING HEAD', 72, 760, None), (1, 'and more words', 180, 760, None), *BODY], [('P', 1, [0, 1, *IDS])], [HEAD]
+    log, out = go(tmp_path, monkeypatch, runs, tree, rules)
+    assert artifacts(out) == 0 and tags(out) == [('/' + tree[0][0], list(tree[0][2]))] and not log.get('band_lines_released')
+
+
+def test_a_line_kept_because_its_tag_would_be_emptied_is_counted_once(tmp_path, monkeypatch):
+    """149r M3, the later refusal: head and foot are the only text of one tag that another tag refers to, so the tag can't go
+    and the head stays. The number, which had a Span of its own, is noted; the line is counted under the words rule only."""
+    runs = [(0, '216', 72, 760, None), (1, 'RUNNING HEAD', 100, 760, None), (2, 'RUNNING FOOT', 72, 40, None), *BODY]
+    src = book(str(tmp_path / 's.pdf'), [runs], [('P', 1, [('el', ('Span', 1, [0])), 1, 2]), ('P', 1, IDS)])
+    with pikepdf.open(src, allow_overwriting_input=True) as p:
+        k = p.Root.StructTreeRoot.K[0].K; k[1].Ref = pikepdf.Array([k[0]]); p.save(src)
+    rules = [dict(HEAD, regex='RUNNING HEAD'), NUM, dict(HEAD, label='running foot', regex='RUNNING FOOT', band='bottom')]
+    log, out = apply(tmp_path, src, rules, monkeypatch)
+    b1, b2, b3 = log['band_rules']
+    assert artifacts(out) == 1 and b3['hidden'] == {'1': 1}
+    assert len(b1['left']) == 1 and 'another part of the PDF points to its tag' in b1['left'][0]['why']
+    assert not b2['left'] and b2['part'] == [{'page': 1, 'state': 'withdrawn', 'rules': [1]}]
+
+
+def form(b_text):
+    ops = [f'/P <</MCID {m}>> BDC BT /F1 9 Tf {x} {y} Td ({t}) Tj ET EMC' for m, t, x, y, _ in b_text]
+    return '\n'.join(ops)
+
+
+FRUNS = [(0, '46', 72, 760, None), (1, 'RUNNING HEAD', 100, 760, None), *BODY]
+
+
+def test_inside_a_form_the_five_checks_hold(tmp_path):
+    b = Book([{'form': form(FRUNS)}]); p = b.el('P', 1, [b.stm(1, r[0]) for r in FRUNS])
+    for r in FRUNS: b.index(100, r[0], p)
+    src, out, log, v = apply_verify(tmp_path, b, {'artifacts': {'text_rules': [HEAD, NUM]}})
+    assert five(v) and v['tree']['kids_not_drawn'] == 0 and len(log['band_lines_released']) == 1
+    with pikepdf.open(out) as pdf:
+        assert slot(pdf, 100, 0) is None and slot(pdf, 100, 1) is None and slot(pdf, 100, 10) is not None
+        assert [int(k.MCID) for k in pdf.Root.StructTreeRoot.K[0].K[0].K] == IDS
+
+
+def test_a_head_alone_in_its_tags_inside_a_form_is_hidden_whole(tmp_path):
+    """149r L2: a line split over a Span and its P, all of it in a form, is closed as on a page: the P goes."""
+    b = Book([{'form': form(FRUNS)}])
+    p = b.el('P', 1, [b.stm(1, 1)]); sp = b.pdf.make_indirect(pikepdf.Dictionary(Type=pikepdf.Name.StructElem, S=pikepdf.Name.Span, P=p, Pg=b.pdf.pages[0].obj))
+    sp.K = pikepdf.Array([b.stm(1, 0)]); p.K = pikepdf.Array([sp, *p.K]); q = b.el('P', 1, [b.stm(1, i) for i in IDS])
+    b.index(100, 0, sp); b.index(100, 1, p)
+    for i in IDS: b.index(100, i, q)
+    src, out, log, v = apply_verify(tmp_path, b, {'artifacts': {'text_rules': [HEAD]}})
+    assert five(v) and [(x['element'], x['runs']) for x in log['band_lines_closed']] == [('P', 2)] and not log.get('band_lines_released')
+    with pikepdf.open(out) as pdf: assert len(pdf.Root.StructTreeRoot.K[0].K) == 1 and slot(pdf, 100, 0) is None and slot(pdf, 100, 1) is None
+
+
+def test_a_form_drawn_on_two_pages_is_not_changed(tmp_path):
+    b = Book([{'form': form(FRUNS)}, {'content': 'BT /F1 9 Tf 72 500 Td /P <</MCID 0>> BDC (Second page) Tj EMC ET'}])
+    b.pdf.pages[1].obj.Resources.XObject = pikepdf.Dictionary(Fm0=b.forms[0])
+    b.pdf.pages[1].obj.Contents = b.pdf.make_stream(b'BT /F1 9 Tf 72 500 Td /P <</MCID 0>> BDC (Second page) Tj EMC ET\nq /Fm0 Do Q')
+    p = b.el('P', 1, [b.stm(1, r[0]) for r in FRUNS]); q = b.el('P', 2, [0]); b.index(1, 0, q)
+    for r in FRUNS: b.index(100, r[0], p)
+    src, out, log, v = apply_verify(tmp_path, b, {'artifacts': {'text_rules': [HEAD, NUM]}})
+    assert not any('artifact' in k for k in log['applied']) and not log.get('band_lines_released')
+    assert any('left visible' in d['what'] for d in log['deferred'])
+
+
+def test_the_page_number_report_keeps_its_own_distance():
+    """147b C: rules reach a first line 3 pt out of true (a skewed scan); a lone number is the first line only within 2 pt."""
+    def line(top): return pagenums.zone_line([{'text': '7', 'x0': 0, 'top': top, 'bottom': top + 9, 'size': 9}], 1, 0, 792, (80, None))
+    assert bands.EDGE_TOL == 3.0 and line(81.9)['first'] and not line(82.5)['first']
+    assert bands.reach('top', 82.5, 0, 792, (80, None)) == 'zone' and bands.reach('top', 83.5, 0, 792, (80, None)) is None
