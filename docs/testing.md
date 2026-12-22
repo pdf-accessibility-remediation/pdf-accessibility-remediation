@@ -65,14 +65,16 @@ The tests in `pipeline/tests/` call one function at a time with hand-made inputs
   works, and a marked note under a column kept as one paragraph while entries led by the same mark, a work listed by its title
   and an indented line with no mark stay entries.
 - `test_blank_page_notes.py` (#227, pages the AI says have no tagged text): each page state, a faint picture, a hidden page number
-  painted over, a page on the untagged list; the sentence for blank pages, pictures, a printed number given for the PDF page (and
-  none when two pages carry it), a page range; an older record; the deferral still counted.
+  painted over (both also through verify.py), a page on the untagged list; the sentence for blank pages, pictures, a printed number
+  given for the PDF page (none when two pages carry it, and one sentence when the deferral names both pages), a page range; an older
+  record; the deferral still counted.
 - `test_toc_item_entries.py` (#227, contents items that hold several entries): two entries in rising order are enough, also with one
   out of order; roman before arabic page numbers; lines that are no entry; an item over two pages; the known false alarm and miss;
   the row, and the AI's deferral about the same pages counted once, back in the row when a person took it out.
 - `test_equations.py` (#227, pages with numbered equations): the number at the edge of the page or of a column; what is no equation,
-  with a table's row "Total (N = 120) 45.0 (46)"; the known misses; an equation already described left out by verify.py; the row,
-  and the AI's deferral about math counted once; the evaluation's "Formulas" item, whose "Not Applicable" requires a note then.
+  with the table rows "Total (N = 120) 45.0 (46)" and "≥ 65 years 120 (12.3)"; the known misses and the known false alarm; an
+  equation already described left out by verify.py; the row, and the AI's deferral about math counted once; the evaluation's
+  "Formulas" item, whose "Not Applicable" requires a note then.
 - `test_ocr_word_count_once.py` (#227, the OCR words row and the pipeline's item counted once): each cause alone, both, a cause with
   no item, a saved reply not used, and the same total in the Overview, review.md and the report page, also for an older record.
 - `test_colorder.py` (#227, scanned pages in columns): `lib/colorder.py`'s decision on made-up pages (moved, or left alone with

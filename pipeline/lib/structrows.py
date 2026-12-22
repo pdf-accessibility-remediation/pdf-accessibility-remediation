@@ -382,6 +382,7 @@ def page_notes(found, deferrals, labels=None):
             s = state(p); by[s].append(p)
             other = [q for q in printed[str(p)] if q != p] if s == 'text' else []
             if len(other) == 1 and state(other[0]) not in (None, 'text'): swapped[state(other[0])].append((p, other[0]))
+        for s, xs in swapped.items(): told = {q for _p, q in xs}; by[s] = [p for p in by[s] if p not in told]       # said once, beside the printed number
         say = []
         if by['blank']:
             it = 'it is' if len(by['blank']) == 1 else 'they are'

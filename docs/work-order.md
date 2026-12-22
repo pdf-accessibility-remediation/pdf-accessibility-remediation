@@ -487,9 +487,10 @@ under "Left for a Person by the Pipeline":
 - **"Numbered equations on at least N pages"** (topic "OCR and Text"), one row a book (#227, `lib/equations.py`). Math goes to a
   person: each equation requires a description written by a person, and nothing is described or transcribed here. A page is listed
   when a printed line holds a relation sign (=, <, ≥, ∈ and the like) and a number in parentheses, "(3)", "(2.4)" or "(A7)", that
-  stands apart at the right edge of the page or of its column. A sign inside a count in parentheses, "(N = 120)", isn't one, so a
-  table's row "Total (N = 120) 45.0 (46)" isn't listed. An equation on a Formula tag that already has alt text or spoken text is
-  left out.
+  stands apart at the right edge of the page or of its column. A sign inside a count in brackets, "(N = 120)" or "[n = 12; p < .05]",
+  isn't one, and neither is a sign that opens a row's name before a figure, so the table rows "Total (N = 120) 45.0 (46)" and
+  "≥ 65 years 120 (12.3)" aren't listed. A row such as "r = .45 45.0 (46)" can't be told from an equation and is listed. An equation
+  on a Formula tag that already has alt text or spoken text is left out.
 
   - **An empty result is no proof that a book has no equations.** Five of six open math samples give 0 pages. The check misses
     equations with no number or with the number at the left, a relation sign or number that the text layer lost, and a number

@@ -1,9 +1,13 @@
 """#227: beside an AI deferral that says pages have no tagged text, the report says what the pipeline found there: probably blank, a
 picture, print no tag holds, hidden text, or tagged text (lib/structrows.py page_states(), page_notes()). The deferral still counts.
 Synthetic."""
-import os, sys
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import os, sys, json, shutil, subprocess
+import pikepdf
+import pytest
+PIPE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, PIPE)
 from lib import glance as G, sections as S, structrows as R
+from test_verify_inline import build
 
 NO = {'what': 'Pages have no tagged text', 'why': 'They may be blank.', 'topic': 'Other'}
 def ai(*pages, **kw): return dict(NO, pages=list(pages), **kw)
@@ -40,6 +44,19 @@ def test_a_hidden_page_number_is_not_tagged_text_nor_ink():
     assert got == {'hidden': [1]} and seen == [[(10, 700, 20, 710)]]
     assert note(got, ai(1)) == "The pipeline's check: the only text on PDF 1 is hidden from screen readers."
 
+def test_verify_counts_light_grey_and_leaves_hidden_text_out(tmp_path):
+    """verify.py's own drawing of the page: a light grey block is print, a hidden page number is not, also beside no other print."""
+    number, grey = b'/Artifact BMC BT /F1 14 Tf 100 100 Td (1234567) Tj ET EMC', b'/Artifact BMC 0.7 g 60 160 90 90 re f EMC'
+    content = [b'BT /F1 14 Tf 60 200 Td (Words) Tj ET', grey, number, number + b' ' + grey, b'']
+    def bare(pdf, pages, res):                                  # build() starts each page with a tagged word: only page 1 keeps it
+        for pg, c in list(zip(pages, content))[1:]: pg.Contents = pdf.make_stream(c)
+        for n in list(pdf.Root.StructTreeRoot.K.K)[1:]: n.K = pikepdf.Array()
+    a = build(str(tmp_path / 'a.pdf'), content, 'inline', extra=bare); b = str(tmp_path / 'b.pdf'); shutil.copyfile(a, b)
+    r = subprocess.run([sys.executable, os.path.join(PIPE, 'verify.py'), a, b], env=dict(os.environ, VERAPDF='off'), capture_output=True, text=True, cwd=PIPE)
+    assert r.returncode == 0, r.stderr[-2000:]
+    with open(b + '.verify.json', encoding='utf-8') as f: got = json.load(f)['structure_rules']['page_state']
+    assert got == {'text': [[1, 1]], 'ink': [2, 4], 'hidden': [3], 'blank': [5]}
+
 # ---------------------------------------------------------------- what the report says
 def test_all_blank():
     assert note({'blank': [3, 9]}, ai(3, 9)) == "The pipeline's check found almost no ink on these pages, so they are probably blank."
@@ -57,6 +74,13 @@ def test_a_printed_number_given_for_the_pdf_page():
     assert note(st, ai(4), labels) == "The pipeline's check: PDF 4 has tagged text. The page printed 4 is PDF 10, which is probably blank."
     assert note(st, ai(5), labels) == "The pipeline's check: PDF 5 has tagged text."             # printed 5 has text as well: no guess
     assert note(st, ai(4)) == "The pipeline's check: PDF 4 has tagged text."                     # no printed numbers known
+
+@pytest.mark.parametrize('state, says', [('hidden', 'has only text that is hidden from screen readers'), ('blank', 'is probably blank'),
+                                         ('Figure', 'holds a picture and no tagged text')])
+def test_a_page_named_by_its_number_and_by_its_place_is_explained_once(state, says):
+    st, labels = {'text': [[1, 9]], state: [12]}, {12: '4'}
+    assert note(st, ai(4, 12), labels) == f"The pipeline's check: PDF 4 has tagged text. The page printed 4 is PDF 12, which {says}."
+    assert '13' in note({'text': [[1, 9]], state: [12, 13]}, ai(4, 12, 13), labels)                  # another page keeps its own sentence
 
 def test_two_pages_with_the_same_printed_number_name_neither():
     st = {'text': [[1, 9]], 'blank': [10, 20]}

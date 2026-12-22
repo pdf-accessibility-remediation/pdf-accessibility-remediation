@@ -328,7 +328,7 @@ def counted_below(name, detail, whats):
     if name != OCRW_ROW: return False
     causes = [c for c in detail.replace('*', '').split(' · ')[1:] if c != COUNTED_BELOW]
     return bool(causes) and all(any(rc.match(c) and any(ri.match(str(w or '')) for w in whats) for rc, ri in OCRW_CAUSES) for c in causes)
-SAFETY_VERA ='no WCAG rule newly failing (veraPDF)'   # the sixth safety check of glance/0.4 (a finding from 0.5): dropped on read
+SAFETY_VERA = 'no WCAG rule newly failing (veraPDF)'   # the sixth safety check of glance/0.4 (a finding from 0.5): dropped on read
 SHIP_LANG = 'Language tags'             # #118: the language step's tags, approved one by one (review 06, H2)
 SHIP_OCR = 'OCR text approved'
 SHIP_BASE = ('Work order approved on the review page', SHIP_OCR, 'Safety checks', SHIP_LANG)   # from the run; the rest from release/

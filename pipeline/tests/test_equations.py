@@ -49,6 +49,24 @@ def test_a_tables_row_with_a_count_is_no_equation():
     assert found([('y (N = 120) = a + b', 72), ('(46)', None)]) == ['(46)']                 # its own sign still counts
     assert found([('f (x = 3y)', 72), ('(46)', None)]) == ['(46)']                          # more than a count
 
+@pytest.mark.parametrize('name', ['Total (n = 12; p < .05)', 'Total [N = 120]', 'Total (n = 1,200)'])
+def test_a_tables_row_with_several_counts_or_square_brackets(name):
+    assert found([(name, 72), ('45.0', 280), ('(46)', None)]) == []
+
+def test_a_tables_row_named_by_a_comparison():
+    """The second review's false alarm: "≥ 65 years" names the row, and its figure stands before the share in parentheses."""
+    for name in ('≥ 65 years', '< 20', '≥ 65'):
+        assert found([(name, 72), ('120', 250), ('(12.3)', None)]) == []
+    assert found([('≥ 65 years 120', 72), ('(12.3)', None)]) == [] == found([('Men', 72), ('≥ 65 years', 120), ('120', 250), ('(12.3)', None)])
+    assert found([('y', 72), ('≥ 0', 120), ('(3)', None)]) == ['(3)']                       # no figure after it: an equation set wide
+    assert found([('y', 72), ('≥ 0', 120), ('for all n', 180), ('(3)', None)]) == ['(3)']   # words after it, not a figure
+    assert found([('≥ 3x + 2', 72), ('(3)', None)]) == ['(3)'] == found([('> 2 = a', 72), ('5', 250), ('(3)', None)])
+    assert found([('r = .45', 72), ('45.0', 250), ('(46)', None)]) == ['(46)']              # reads like an equation: a known false alarm
+
+def test_the_number_must_end_at_the_pages_right_edge():
+    """No column ends there either: a number in the middle of the page is a figure or a mention."""
+    assert found([('y = a + b', 72), ('(3)', 200)]) == []
+
 def test_characters_drawn_out_of_order():
     L = page([('y = a + b', 120), ('(3)', None)]); L[-1][2].reverse()
     assert [x['number'] for x in E.numbered(L)] == ['(3)']
@@ -89,6 +107,9 @@ def test_a_deferral_about_math_takes_the_pages_it_names():
     assert row(F, [dict(AI, pages=[4])]) == [('Numbered equations on at least 2 pages: PDF 5, PDF 9', [5, 9])]
     assert row(F, [dict(AI, what='Garbled text', why='The formulae are misread.', pages=[4, 5, 9])]) == []
     assert row(F, []) == ALONE                                                      # taken out in review: counted again
+
+def test_a_page_two_deferrals_name_goes_to_the_first():
+    assert SR.equations_said(F, [dict(AI, pages=[4, 5]), dict(AI, pages=[5, 9]), dict(AI, pages=[4])]) == {0: [4, 5], 1: [9]}
 
 def test_a_deferral_about_something_else_or_with_no_page_does_not():
     other = dict(AI, what='Tables have no headers', why='Check the aftermath section.', pages=[4, 5, 9])
