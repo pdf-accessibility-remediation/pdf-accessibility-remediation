@@ -112,7 +112,7 @@ The page image is unchanged, so `verify.py`'s pixel check holds, and its text ch
 **A reading can't add punctuation** (#224). A reading with more punctuation marks than the OCR word has marks is dropped: `viida` read as `vada.`, `coop` as `co-op`, `dont` as `don't`. The same check (`ocrwords.added_marks`) runs on the AI's reply, on what a person types on the word's card, on [pages read whole](#pages-read-whole), and once more in `apply.py`.
 
 - One mark may stand for another: an apostrophe or a dash of another kind, or a printed mark where the OCR has junk (`;`, `¢`).
-- An ʻokina is a letter: `ʻ` (U+02BB) anywhere, and `‘` (U+2018) before a vowel. `'` and `’` always count as marks. Romanization's `ʼ ʾ ʿ` and combining marks are letters too.
+- An ʻokina is a letter: `ʻ` (U+02BB) anywhere, and `‘` (U+2018) before a vowel. `'` and `’` always count as marks. Romanization's `ʼ ʾ ʿ` and combining marks are letters too. An OCR apostrophe that an ʻokina took the place of makes no room for another mark: `Koke'e` read as `Kōkeʻe.` is dropped.
 - A mark the page prints and the OCR missed is added with "Correct the Text" on that page (see [Correcting a page's text](review-ocr.md#correcting-a-pages-text)), where a person types what the page shows. This check doesn't apply there.
 - **Limits:** one mark can still replace another (`a;b` read as `a.b`), and `‘` before a vowel can also be an opening quotation mark. The word's card shows both spellings to the reviewer.
 
@@ -151,6 +151,7 @@ OCRmyPDF 17 draws each page's OCR layer in a form XObject. It is followed when o
 - **Around the word.** Punctuation, brackets and a possessive *'s* around the form stay as they are. The form is never changed inside a longer word.
 - **Words run together** (`thenibbiina`): corrected only when the rest is a word that stands alone at least 20 times in the PDF, and given the missing space. Each one is listed in `review.md` for a person.
 - **Note numbers.** When the AI's reading leaves out the note number at the word's end (`kappanii).11` read as *kappanā)*), the OCR's number is kept. A number counts as one after closing punctuation (a comma, period, bracket or quote mark). A digit the OCR made of a letter (`va;1` for *vaṇ*) is still replaced.
+- **Numbers beside the word.** A raised tone or note number drawn as its own piece right beside the word (`3`, `k'e`, `4`) stays as it is, and the word is corrected.
 - **Not corrected:** a piece whose text can't be matched with the page's characters, or a reading with fewer letters than the word has pieces.
 
 The log's `ocr_words.by_form` counts each form's places: `found` (corrected), `in_page_readings`, `hidden`, `not_placed` with `not_placed_pages`, and `note` when a note number was kept. `expected` is the audit's own count. The audit doesn't count possessives or words with a note number, so `found` can be higher. `words_in_pieces` counts the corrected words drawn in pieces, and `run_together` lists the words that were run together.

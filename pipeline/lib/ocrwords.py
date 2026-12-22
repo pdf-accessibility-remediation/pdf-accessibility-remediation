@@ -13,7 +13,7 @@ One reading is applied to every occurrence of a form, so a form must stand for o
 dropped (Māui → Maui) leaves a normal-looking word, and in Hawaiian the same letters can be two words (na / nā, ʻaina /
 ʻāina), so such words are not suspects: fixing them needs a reading per occurrence.
 """
-import re, unicodedata
+import difflib, re, unicodedata
 from lib import gaptext
 
 SUSPECT = re.compile(r'(?<=[A-Za-z])ii|ii(?=[a-z])|[A-Za-z][;:¢£·|][A-Za-z¢£]|[¢£]')
@@ -68,13 +68,19 @@ def okina_lookalike(w):
     return hawaiian_shape(w) and any(ch in OKINA_LIKE for ch in w)
 
 LETTER_MARKS = 'ʻʼʾʿ'                        # romanization's letters that look like an apostrophe: in a reading they are letters, never added marks
+APOSTROPHES = LETTER_MARKS + OKINA_LIKE + '´′'      # what the OCR prints for one
 def added_marks(ocr, reads):
     """True when an AI reading has more punctuation than the OCR word has marks for (#224): "viida" read as "vada.", "coop" as "co-op",
     "dont" as "don't". An AI reading may correct letters, never add punctuation (sponsor rule 1). One mark may stand for another (an
-    apostrophe or dash of another kind, a real one for OCR junk such as ; or ¢), and ‘ before a vowel is an ʻokina, a letter."""
+    apostrophe or dash of another kind, a real one for OCR junk such as ; or ¢), and ‘ before a vowel is an ʻokina, a letter. An OCR
+    apostrophe that such a letter took the place of is used up: "Koke'e" read as "Kōkeʻe." adds its period."""
     mark = lambda ch: unicodedata.category(ch)[0] in 'PS'
     vowel = lambda ch: unicodedata.normalize('NFD', ch.lower())[:1] in tuple('aeiou')
-    return sum(mark(ch) and not (ch == '‘' and vowel(reads[i + 1:i + 2])) for i, ch in enumerate(reads)) > sum(mark(ch) or ch in LETTER_MARKS for ch in ocr)
+    fold = lambda t: ["'" if ch in APOSTROPHES else (unicodedata.normalize('NFD', ch)[:1] or ch).lower() for ch in t]
+    letter = [ch in LETTER_MARKS or ch == '‘' and vowel(reads[i + 1:i + 2]) for i, ch in enumerate(reads)]
+    used = sum(letter[j + k] and ocr[i + k] in APOSTROPHES
+               for i, j, n in difflib.SequenceMatcher(None, fold(ocr), fold(reads), autojunk=False).get_matching_blocks() for k in range(n))
+    return sum(mark(ch) and not x for ch, x in zip(reads, letter)) > sum(mark(ch) or ch in LETTER_MARKS for ch in ocr) - used
 
 URL = re.compile(r'@|://|www\.|\.(?:com|org|net|edu|gov)\b', re.I)
 

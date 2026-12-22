@@ -50,6 +50,7 @@ def test_short_words_do_not_count():
     ('hoi', 'hoʻi no', 'not one word'),
     ('Hawaiis', 'Hawaii’s', 'added punctuation'), ('coop', 'co-op', 'added punctuation'),      # #224: the letters are the same, a mark is new
     ('letat', "l'état", 'added punctuation'), ('kanaka', 'kānaka.', 'added punctuation'),
+    ("Koke'e", 'Kōkeʻe.', 'added punctuation'), ("Koke'e", 'Kōkeʻe', None),
     ('aina', '‘āina', None),                 # ‘ before a vowel is an ʻokina
 ])
 def test_accept(ocr, reading, why):

@@ -4668,6 +4668,15 @@ def op_ocr_words(spec):
             if not m or m.group(2) not in fixes: return None
             c, a = m.group(2), len(m.group(1))
         return c, a - bool(reads[c].startswith(ocrwords.OKINA) and a and t[a - 1] in pagereads.OKINA_LIKE), a + len(c)     # ‘ina → ʻāina, never ‘ʻāina
+    def beside_numbers(t, p):
+        """The form a word is once the pieces at its ends that hold no letter are left out, or None: a raised tone or note number drawn on
+        its own right beside the word ("3", "k'e", "4"). Digits in the word's own pieces stay part of it: the OCR makes them of letters."""
+        at, rs = 0, []
+        for _k, x, y in opwords.runs(p): rs.append((at, at + y - x)); at += y - x
+        full = [r for r in rs if any(ch.isalpha() for ch in t[slice(*r)])]
+        if not full or (full[0], full[-1]) == (rs[0], rs[-1]): return None
+        s = full[0][0]; f = form(t[s:full[-1][1]])
+        return f and (f[0], s + f[1], s + f[2])
     seen, ends = None, tuple(fixes)
     def run_together(t):
         """A form the OCR ran together with a common word ("thejhiinas"): (form, its start, its end, that word), or None. Only when one
@@ -4688,7 +4697,7 @@ def op_ocr_words(spec):
         words, loose, done = _page_words(pno, ocrwords.words(chars_of(pno), chars_of), cand, conts, st, sp)
         subs, here, un = collections.defaultdict(list), collections.Counter(), collections.Counter()
         for t, p in words:
-            f = form(t); glue = None
+            f = form(t) or (beside_numbers(t, p) if p else None); glue = None
             if not f:
                 glue = run_together(t)
                 if not glue or p is None: continue

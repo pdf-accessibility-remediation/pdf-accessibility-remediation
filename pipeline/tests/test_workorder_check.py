@@ -72,7 +72,9 @@ MARKS = [('viida', 'vada.', True), ('coop', 'co-op', True), ('dont', 'don\'t', T
          ('letat', 'l\'état', True), ('letat', 'l’état', True), ('Hawaii', 'Hawai\'i', True), ('viida', '‘vāda', True), ('viida', '(vāda)', True),
          ('don;t', 'don\'t', False), ('don`t', 'don’t', False), ('co–op', 'co-op', False), ('put;l¢arlka', 'puṇḍarīka', False), ('a;bcd', 'a.bcd', False),
          ('Hawaii', 'Hawaiʻi', False), ('Hawaii', 'Hawai‘i', False), ('aina', '‘Āina', False), ('Hawai‘i', 'Hawaiʻi', False), ('Mamiin', 'Maʼmūn', False),
-         ('Abdiil', 'ʿAbdūl', False), ('viida', 'vāda', False), ('kappanii).11', 'kappanā)', False)]
+         ('Abdiil', 'ʿAbdūl', False), ('viida', 'vāda', False), ('kappanii).11', 'kappanā)', False),
+         ("Koke'e", 'Kōkeʻe.', True), ("Koke'e", 'Kōkeʻe,', True), ('Koke`e', 'Kōke‘e.', True), ("Hawai'is", 'Hawaiʻi’s', True),      # the apostrophe became the ʻokina
+         ("Koke'e", 'Kōkeʻe', False), ("Lana'i,", 'Lānaʻi,', False), ('Lanai,', 'Lānaʻi,', False), ("Hawaii's", 'Hawaiʻi’s', False), ('Koke;e', 'Kōkeʻe', False)]
 @pytest.mark.parametrize('ocr, reads, refused', MARKS)
 def test_a_reading_that_adds_punctuation(ocr, reads, refused):
     """As the AI's reply (decide.py) and, from "Finish Review", as a person's choice on the card (review/core.py): the same check."""

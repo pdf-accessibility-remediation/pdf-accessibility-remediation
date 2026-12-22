@@ -157,6 +157,11 @@ def test_punctuation_a_possessive_and_a_note_number_stay(tmp_path):
     assert heard(out).split() == ['(nibbāna)', "nibbāna's", 'nibbāna.11', 'vāda).26']
     assert by['nibbiina']['found'] == 3 and by['viida).26']['note'] == 'vāda).26'; unharmed(v)
 
+def test_a_number_drawn_on_its_own_beside_the_word_stays(tmp_path):
+    """A raised tone or note number right beside the word. Letters beside it make another word; digits in the word's own piece are left alone."""
+    src, out, log, by, v = words_run(tmp_path, [["3|k'e|4", "-k'e|1", "k'|e|2"], ["ta|k'e|4", "3k'e4", "4|x|k'e"]], {"k'e": "k'ê"})
+    assert heard(out).split() == ["3k'ê4", "-k'ê1", "k'ê2", "tak'e4", "3k'e4", "4xk'e"] and by["k'e"]['found'] == 3; unharmed(v)
+
 @pytest.mark.parametrize('ocr, reads, want', [
     ('kappanii).11', 'kappanā)', 'kappanā).11'), ('viida.3', 'vāda.3', 'vāda.3'), ('viida,”12', 'vāda', 'vāda,”12'),       # the number the reading left out
     ('va;1', 'vaṇ', 'vaṇ'), ('TrifJ1sikii', 'Triṃśikā', 'Triṃśikā'), ('Siil).k', 'Sāṅk', 'Sāṅk'), ('viida', 'vāda', 'vāda')])   # digits OCR made of letters
