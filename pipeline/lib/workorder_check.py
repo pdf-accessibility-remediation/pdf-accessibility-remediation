@@ -219,11 +219,13 @@ def check(wo, digest, not_sent, words_sent, order=None, tables=None, check_topic
     if 'captions' in wo and not any(s_.startswith(wo['captions'].get('style', '\0')) for s_ in styles): drop('captions', wo.pop('captions'), 'no such style')
     if 'toc' in wo:                                     # #227: a bad `pages` drops the whole entry. Taken out alone, it left the styles
         t_ = wo['toc']                                  # with no page limit: every paragraph of a book became a contents entry
-        if not isinstance(t_, dict): drop('toc', wo.pop('toc'), 'not a contents entry')
+        if not isinstance(t_, dict) or not isinstance(t_.get('item_styles') or [], list) or not isinstance(t_.get('item_prefix') or '', str):
+            drop('toc', wo.pop('toc'), 'not a contents entry')
         elif 'pages' in t_ and range_why(t_['pages']): drop('toc', wo.pop('toc'), range_why(t_['pages']))
         else:
-            bad_ = [x for x in t_.get('item_styles') or [] if x not in styles]
-            if bad_: drop('toc', bad_, 'unknown styles'); t_['item_styles'] = [x for x in t_['item_styles'] if x in styles]
+            known = lambda x: isinstance(x, str) and x in styles          # a list or an object in item_styles is no style name
+            bad_ = [x for x in t_.get('item_styles') or [] if not known(x)]
+            if bad_: drop('toc', bad_, 'unknown styles'); t_['item_styles'] = [x for x in t_['item_styles'] if known(x)]
             named = {*(t_.get('item_styles') or []), *(s_ for s_ in styles if t_.get('item_prefix') and s_.startswith(t_['item_prefix']))}
             if not named: drop('toc', wo.pop('toc'), 'no such style')
             elif 'pages' not in t_ and named & STANDARD_TYPES: drop('toc', wo.pop('toc'), 'standard tag style in toc requires a pages range')

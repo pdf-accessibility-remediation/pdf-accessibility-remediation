@@ -668,6 +668,13 @@ not_shown = {'settled_lists': [l['obj'] for l in settled], 'lists': unseen(open_
 not_shown = {k: v for k, v in not_shown.items() if v}
 hidden = {k: set(v) for k, v in not_shown.items()}
 FULL['lists_not_shown'] = [{k: l[k] for k in ('obj', 'page', 'label', 'items', 'first_items')} for l in lists if l['obj'] in hidden.get('lists', ())]
+sent_lists = {l['obj'] for l in lists_sent}
+def outer_shown(e):                             # flattening any list around it would flatten it too
+    p = e['par']
+    while p is not None and ref(p) not in sent_lists: p = info[p.objgen]['par']
+    return p is not None
+nested_unseen = sum(not outer_shown(by_ref[l['obj']]) for l in nested)      # 150r L2: for the report only; left_out's total stays the open lists'
+if nested_unseen: FULL['lists_inside_not_shown'] = nested_unseen
 FULL['headings_not_shown'] = [{k: h[k] for k in ('obj', 'page', 'label', 'level', 'text')} for h in headings if h['obj'] in hidden.get('headings', ())]
 
 af = pdf.Root.get('/AcroForm')

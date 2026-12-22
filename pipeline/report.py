@@ -1404,7 +1404,11 @@ if art.get('elements') or art.get('text_rules') or art.get('untagged'):
         if rl_: L.append(f'  - Of these, {len(rl_)} line{"" if len(rl_) == 1 else "s"} on {page_ranges(sorted({x["page"] for x in rl_}))} '
                          f'{"was" if len(rl_) == 1 else "were"} taken out of a tag shared with other text. Only the line left the tag; '
                          'a tag left with no text was removed.')
-        rh_ = [x for x in rl_ if x.get('heading')]                                       # 149r: each one named, none cut off
+        rg_ = [x for x in rl_ if x.get('heading_removed')]                               # 154r F4: no heading is left to check
+        if rg_: L.append(f'  - {len(rg_)} of the lines taken out of a shared tag {"was" if len(rg_) == 1 else "were"} in a heading that held only '
+                         'running heads or page numbers, so the heading was removed too (not counted): '
+                         + '; '.join(f'{pg(x["page"])} "{x["text"]}"' for x in rg_) + '.')
+        rh_ = [x for x in rl_ if x.get('heading') and not x.get('heading_removed')]      # 149r: each one named, none cut off
         if rh_: L.append(f'  - {len(rh_)} of the lines taken out of a shared tag {"was" if len(rh_) == 1 else "were"} part of a heading '
                          '(not counted; check on the page that the heading kept all its words): '
                          + '; '.join(f'{pg(x["page"])} "{x["text"]}"' for x in rh_) + '.')

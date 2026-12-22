@@ -157,10 +157,13 @@ class Resp:
     def __enter__(self): return self
     def __exit__(self, *a): return False
 
-def fake_openrouter(calls):
+def fake_openrouter(calls, late=None):
     """urlopen for decide.py, in this process: prices and limits for one Claude model, plenty of credit, and replies that
-    write alt text for every figure a request was shown; the first figure request is refused once with a 429."""
-    import io, re as re_, urllib.error
+    write alt text for every figure a request was shown; the request for the 30 later figures is refused once with a 429.
+    It is told by its figures, never by its place: the probe is sent at the same time and may arrive first (#227).
+    late: the first request showing so many figures arrives only after the other one sent with it."""
+    import io, re as re_, threading, urllib.error
+    other = threading.Event()
     def urlopen(req, timeout=None):
         url = req.full_url if hasattr(req, 'full_url') else req
         if url.endswith('/models'):
@@ -171,9 +174,11 @@ def fake_openrouter(calls):
         if url.endswith('/credits'): return Resp({'data': {'total_credits': 100, 'total_usage': 0}})
         body = json.loads(req.data); first = body['messages'][0]['content'].startswith('You are the decision-maker')
         objs = [m.group(1) for c in body['messages'][1]['content'] if c.get('type') == 'text' for m in [re_.match(r'Figure obj "([^"]+)"', c['text'])] if m]
+        if not first and len(objs) == late: assert other.wait(60), 'the two requests were not sent at the same time'
         calls.append({'first': first, 'n': len(objs), 'auth': req.headers.get('Authorization'), 'max_tokens': body['max_tokens'],
                       'data': body['messages'][1]['content'][0].get('text', '')})
-        if not first and sum(1 for c in calls if not c['first']) == 1:
+        if not first and len(objs) != late: other.set()
+        if not first and len(objs) == 30 and sum(1 for c in calls if c['n'] == 30) == 1:
             raise urllib.error.HTTPError(url, 429, 'rate limited', {}, io.BytesIO(b'{"error": {"message": "rate limited"}}'))
         wo = {'alt': [{'obj': o, 'alt': ('First: ' if first else 'Figure: ') + o} for o in objs]}
         if first: wo['captions'] = {'style': 'NoSuchStyle'}          # the checks drop it: a figure request must not be told about it (06 L2)
@@ -181,14 +186,16 @@ def fake_openrouter(calls):
                      'usage': {'prompt_tokens': 1000, 'completion_tokens': 100, 'cost': 0.01}})
     return urlopen
 
-def test_a_live_run_sends_the_figure_requests_and_merges_them(book, tmp_path, monkeypatch):
+@pytest.mark.parametrize('late', [30, 5], ids=['the probe arrives first', 'the figure request arrives first'])
+def test_a_live_run_sends_the_figure_requests_and_merges_them(book, tmp_path, monkeypatch, late):
     """The code that runs only on a live call: the first request, one figure request (a 429, then its retry), the probe,
-    the saves along the way, the merge and the saved split. urlopen is replaced in this process; nothing leaves it."""
+    the saves along the way, the merge and the saved split, whichever of the two sent together arrives first. urlopen is
+    replaced in this process; nothing leaves it."""
     import runpy, time, urllib.request
     calls = []
-    monkeypatch.setattr(urllib.request, 'urlopen', fake_openrouter(calls)); monkeypatch.setattr(time, 'sleep', lambda s: None)
+    monkeypatch.setattr(urllib.request, 'urlopen', fake_openrouter(calls, late)); monkeypatch.setattr(time, 'sleep', lambda s: None)
     for k, v in env().items(): monkeypatch.setenv(k, v)
-    R = tmp_path / 'r'
+    monkeypatch.setenv('AI_PARALLEL', '2'); R = tmp_path / 'r'
     monkeypatch.setattr(sys, 'argv', ['decide.py', str(book[1]), str(R), '--figure-probe', '5'])
     monkeypatch.chdir(HERE)
     runpy.run_path(os.path.join(HERE, 'decide.py'), run_name='__main__')

@@ -58,7 +58,7 @@
   "deferred": 1,
   "empty_notes_removed": 0,
   "failed": 0,
-  "rejected": 37
+  "rejected": 0
  },
  "validation_dropped": [
   "move_section: the audit finds no section read out of place in these pages or where it lands",

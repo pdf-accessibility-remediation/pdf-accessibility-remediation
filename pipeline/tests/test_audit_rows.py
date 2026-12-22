@@ -87,8 +87,27 @@ def test_the_report_lists_them_once_each(tmp_path):
     mine = {i['text'].split(':')[0]: i for i in rec['glance']['issues'] if i['where']['title'] == A.SECTION}
     assert set(mine) == {'Printed tables with no table tag', 'Note tags with nothing inside'} and all(i['pages'] == [1] and i.get('item') for i in mine.values()), mine
 
-# ---- the column names a table prints again (Pearl), and a table that prints none (Virtual)
 import test_synthetic as S  # noqa: E402
+
+@pytest.mark.parametrize('shown, n, said', [(200, 169, 'the other 246, and 169 lists inside them, on PDF 9'), (445, 1, 'the other 1, and 1 list inside it, on PDF 9')])
+def test_lists_inside_the_left_out_lists_are_told_apart(shown, n, said):
+    d = {'left_out': {'lists': {'total': 446, 'shown': shown, 'pages_not_shown': [[9, 9]]}, 'headings': {'total': 500, 'shown': 400}}}
+    f, = A.findings(d, {}, {}, pages, {'lists_inside_not_shown': n}); lists, heads = [t for t, _ in f['lines']]
+    assert lists == f'446 lists, {shown} shown to the AI. The AI was not shown {said}' and heads.endswith('The AI was not shown the other 100')
+    assert f['detail'].startswith(f'446 lists, {shown} shown to the AI; ')
+
+def test_a_saved_answer_that_flattens_a_list_not_shown_is_quoted_with_its_page(tmp_path):
+    """150r L1: the list stands in fulltext.json only (lists_not_shown), not in the digest."""
+    objs = S.nested_lists_pdf(tmp_path / 'book.pdf')
+    order = {'document': {'lang': 'en', 'title': 'Synthetic test'}, 'flatten': [{'obj': objs['inner'], 'why': 'a sentence'}]}
+    (tmp_path / 'reply.txt').write_text(json.dumps({'model': 'm', 'choices': [{'message': {'content': json.dumps(order)}, 'finish_reason': 'stop'}],
+                                                    'usage': {'prompt_tokens': 1000, 'completion_tokens': 100, 'cost': 0.3}}))
+    R = tmp_path / 'run'; run_api(tmp_path, R, LANG_TAGS='off', KEEP='1'); dg = json.loads(next(R.rglob('digest.json')).read_text())
+    assert objs['inner'] not in [x['obj'] for x in dg['lists']]
+    line, = [x for x in (R / 'review.md').read_text().splitlines() if x.startswith('- Flattened ')]
+    assert line.startswith('- Flattened list on PDF 1') and 'First inner item.' in line and line.endswith('(a sentence)')
+
+# ---- the column names a table prints again (Pearl), and a table that prints none (Virtual)
 on2 = lambda *ts: [{'text': t, 'page': 2} for t in ts]
 AGAIN = [['Name', 'Job'], ['Ann', 'diver'], ['Bo', 'cook'], on2('Name', 'Job'), on2('Cy', 'pilot')]
 

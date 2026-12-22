@@ -2,13 +2,13 @@
 
 Result: `romanization-ocr_remediated.pdf`
 
-49 pages · run December 21, 2026, at 5:13 AM · model `anthropic/claude-sonnet-5.5` · work-order prompt v17 (64354f59ddd8a805) · AI cost $0.262 ($0.0053 per page), from the original AI request on December 14, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+49 pages · run December 21, 2026, at 6:28 PM · model `anthropic/claude-sonnet-5.5` · work-order prompt v17 (64354f59ddd8a805) · AI cost $0.262 ($0.0053 per page), from the original AI request on December 14, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: 1 picture page without OCR text · auto-tagged · text layer: not enough pages scored · OCR layer doubtful · OCR layer lacks diacritics · tagged by OpenDataLoader 2.5.12 · the pipeline worked on `_intake/intake.pdf`; the original was not changed
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 0.3s · audit 9.5s · reuse saved reply 1.8s · apply 4.3s · verify 11.4s · total 27.3s
+Time: intake 0.2s · audit 26.7s · reuse saved reply 1.9s · apply 13.2s · verify 29.2s · total 71.2s
 
 ## Overview
 
@@ -26,7 +26,7 @@ Time: intake 0.3s · audit 9.5s · reuse saved reply 1.8s · apply 4.3s · verif
 **Safety checks:** OK ✔ pages look the same · OK ✔ text unchanged · OK ✔ all content tagged or decoration · OK ✔ tag-tree index points into the tree · OK ✔ every font readable  
 **Needs a person:** 15 (5 deferred by the AI · 4 deferred by the executor · 6 CHECK rows)  
 **AI decisions:** 113 in the work order, applied without review by a person  
-**Fixed automatically (no AI):** one-item lists turned into paragraphs 38 · bookmarks built 22 · empty tags removed 9 · title shown in the window 2 · OCR fonts given defined glyphs 2 · marked as tagged 1  
+**Fixed automatically (no AI):** one-item lists turned into paragraphs 41 · bookmarks built 22 · empty tags removed 9 · title shown in the window 2 · OCR fonts given defined glyphs 2 · marked as tagged 1  
 **veraPDF (WCAG 2.2 machine checks):** 4 WCAG rules failing before (67 checks) → 0 after (0 checks) · 0 newly failing
 
 Automated checks are evidence, not sign-off.
@@ -92,7 +92,7 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 | Alt text: none like a file name or repeated on many figures (1.1.1) | OK | 0 of 5 figures flagged |
 | Tables: every table has header cells (1.3.1) | OK | none without |
 | Reading order: no page jumps back up a column (1.3.2) | **CHECK** | 3 of 48 pages flagged |
-| Reading order: no section moved away from its printed place by this run (1.3.2) | OK | 0 new · 0 already in the original, of 32 sections and blocks |
+| Reading order: no section moved away from its printed place by this run (1.3.2) | OK | 0 new · 0 already in the original, of 35 sections and blocks |
 | Title is not a file name or placeholder (2.4.2) | OK | "Chinese Romanization Self-Study Guide: Comparison of Yale and Pinyin Romanizations; Comparison of Pinyin and Wade-Giles Romanizations" |
 | Link text: none like "click here" (2.4.4) | OK | 0 generic |
 | Headings: none empty, very long or repeated in a row (2.4.6) | OK | 0 empty · 0 long · 0 repeated |
@@ -264,9 +264,11 @@ The pipeline changes no other font: it never embeds one, replaces a visible one,
 - **Not embedded** (8): Helvetica, Helvetica-Bold, Helvetica-BoldOblique, Helvetica-Oblique, Times-Bold, Times-BoldItalic, Times-Italic, Times-Roman. PDF/UA requires embedded fonts (7.21.4.1); a person must embed them with a PDF tool (e.g. Acrobat Preflight) and check that no page changes.
 - **No ToUnicode map** (8): Helvetica, Helvetica-Bold, Helvetica-BoldOblique, Helvetica-Oblique, Times-Bold, Times-BoldItalic, Times-Italic, Times-Roman. Text in these fonts may not be read correctly; a map can only be added where every character code's meaning is certain.
 
-### 10. One-item Lists Turned Into Paragraphs by Rule (38)
+### 10. One-item Lists Turned Into Paragraphs by Rule (41)
 
 A list with one item whose label is not a list marker (the auto-tagger took a paragraph's first word or a year for a label) was made one paragraph, label and text together. Listen to a few; a real one-item list can be kept with `keep_lists`.
+
+In 3 of them, the item also held tags of its own, such as a list of chapters. The label and the text before those tags became a paragraph; the tags follow it, in the same order and unchanged.
 
 - PDF 13: label "m": "m min ming mou"
 - PDF 13: label "f": "f fou"
@@ -294,6 +296,7 @@ A list with one item whose label is not a list marker (the auto-tagger took a pa
 - PDF 32: label "5": "5. Comparative Table of PY and WG Initials. PY: b p m f"
 - PDF 32: label "Exercise 5": "Exercise 5. Review of Initials Comparison."
 - PDF 33: label "Exercise 5": "Exercise 5B. Rewrite the following WG syllables into PY equiva-lents."
+- PDF 34: label "Exercise 6": "Exercise 6A. PY: ge e sheng ren le ke meng WG:" (what it held follows it)
 - PDF 36: label "Exercise 1": "Exercise 1 lA. PY: mie tie qie nie WG:"
 - PDF 36: label "Exercise 1": "Exercise 1 lB."
 - PDF 39: label "Exercise 14": "Exercise 14. Review of Finals Comparison. Exercise 14A. Rewrite the following PY syllables into WG"
@@ -304,12 +307,10 @@ A list with one item whose label is not a list marker (the auto-tagger took a pa
 - PDF 42: label "Exercise 16": "Exercise 16B. Rewrite the following WG syllables into PY equiv-alents."
 - PDF 43: label "Exercise 1 7": "Exercise 1 7 A. Rewrite the following PY combinations into WG equivalents."
 - PDF 44: label "Exercise 1 7": "Exercise 1 7B. Rewrite the following WG words and combina tions into PY equivalents."
+- PDF 45: label "Exercise 2": "Exercise 2A. chiang1 ch'iu2 hsia4 chin3 ch'iao4 hsing1" (what it held follows it)
+- PDF 46: label "Exercise 6": "Exercise 6A. ke1 04 sheng1 jen4 le k'o3 meng4" (what it held follows it)
 - PDF 47: label "Exercise 15A": "Exercise 15A. ch'ang4 ke1-erh p'i2-pao1-erh"
 - PDF 48: label "Exercise 15B": "Exercise 15B. xiao tur haomar kour shengr"
-- Not changed: PDF 13 "m": label or body holds tags of its own
-- Not changed: PDF 34 "Exercise 6": label or body holds tags of its own
-- Not changed: PDF 45 "Exercise 2": label or body holds tags of its own
-- Not changed: PDF 46 "Exercise 6": label or body holds tags of its own
 
 ### 11. Empty Tags (9 removed, 0 kept)
 
@@ -369,6 +370,7 @@ Reviewer note from the AI: Scanned book (OCR text layer over page images). Every
 | retype → H3 | 9 |
 | retype → H4 | 4 |
 | one-item list → paragraph (rule) | 38 |
+| one-item list → paragraph and what it holds (rule) | 3 |
 | flatten: false list → paragraphs | 7 |
 | flatten: nested list/table already flattened with its parent | 1 |
 | table: header cells marked (work order) | 4 |

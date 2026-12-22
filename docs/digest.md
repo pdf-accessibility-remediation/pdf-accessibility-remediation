@@ -30,7 +30,7 @@ A list also says what can be seen in its own words (`lib/listrule.py`), so a rea
 
 These are facts, not decisions: nothing is changed because of them.
 
-The object numbers of everything not shown are in `not_shown_objects`. That key stays on the machine: it lets `lib/workorder_check.py` accept an answer saved from an earlier digest. Their texts are in `fulltext.json` (`lists_not_shown`, `headings_not_shown`).
+The object numbers of everything not shown are in `not_shown_objects`. That key stays on the machine: it lets `lib/workorder_check.py` accept an answer saved from an earlier digest. Their texts are in `fulltext.json` (`lists_not_shown`, `headings_not_shown`). `lists_inside_not_shown` there counts the lists inside a list that `left_out` leaves out, so review.md and the review page can name them too ("The AI was not shown the other 90, and 169 lists inside them").
 
 ## Running heads on scanned books
 

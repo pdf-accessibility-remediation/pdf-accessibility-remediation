@@ -61,7 +61,9 @@ def findings(digest, wo, log, pages, full=None):
         lines = []
         for k, v in left.items():
             ps = sorted({p for r in v.get('pages_not_shown') or [] for p in span(r)}); one, many = KINDS.get(k, (k, k))
-            lines.append((f'{n_of(v["total"], one, many)}, {v["shown"]:,} shown to the AI. The AI was not shown the other {v["total"] - v["shown"]:,}' + (f', on {pages(ps)}' if ps else ''), ps))
+            rest = v['total'] - v['shown']; inside = ((full or {}).get('lists_inside_not_shown') or 0) if k == 'lists' else 0        # 150r L2: lists inside those
+            lines.append((f'{n_of(v["total"], one, many)}, {v["shown"]:,} shown to the AI. The AI was not shown the other {rest:,}'
+                          + (f', and {n_of(inside, one, many)} inside {"it" if rest == 1 else "them"}' if inside else '') + (f', on {pages(ps)}' if ps else ''), ps))
         add(LISTS, 'lists', '; '.join(t.split('. The AI')[0] for t, _ in lines), 'Not shown to the AI',
             'the book has more of these than one request shows, so nothing was decided about the rest. They keep the tags they had; check them on these pages.', lines)
     st = list(digest.get('scan_tables') or [])

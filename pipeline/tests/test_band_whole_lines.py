@@ -251,12 +251,14 @@ def test_review_md_names_a_withdrawn_part_once(tmp_path):
 def test_review_md_tells_a_line_hidden_whole_from_one_taken_out_of_a_shared_tag(tmp_path):
     """147b, 149r section 5: a line is in one of the two lists only; one that was part of a heading is named with its page."""
     closed = [{'page': 1, 'rules': [1], 'text': 'Introduction 1', 'element': 'P', 'runs': 2}]
-    released = [{'page': 2, 'rules': [1], 'text': 'Introduction 2', 'band': 'top', 'elements': ['H1'], 'runs': 2, 'heading': True}]
+    released = [{'page': 2, 'rules': [1], 'text': 'Introduction 2', 'band': 'top', 'elements': ['H1'], 'runs': 2, 'heading': True},
+                {'page': 1, 'rules': [1], 'text': 'Preface 1', 'band': 'top', 'elements': ['H2'], 'runs': 2, 'heading': True, 'heading_removed': True}]
     md, rec = report(tmp_path, [dict(HEAD, pages=[1, 2])], {
         'band_lines_closed': closed, 'band_lines_released': released,
         'band_rules': [{'rule': 1, 'label': 'running head', 'band': 'top', 'pages': [1, 2], 'hidden': {'1': 1, '2': 1}, 'already': {}, 'part': [],
                         'left': [], 'nothing': [], 'visible_in_band': []}]})
     assert rec['apply']['band_lines_closed'] == closed and rec['apply']['band_lines_released'] == released
     assert '  - Of these, 1 line on PDF 1 was hidden whole: ' in md and md.count('hidden whole') == 1
-    assert '  - Of these, 1 line on PDF 2 was taken out of a tag shared with other text. Only the line left the tag; ' in md
-    assert '  - 1 of the lines taken out of a shared tag was part of a heading (not counted; ' in md and ': PDF 2 "Introduction 2".' in md
+    assert '  - Of these, 2 lines on PDF 1–2 were taken out of a tag shared with other text. Only the line left the tag; ' in md
+    assert '  - 1 of the lines taken out of a shared tag was part of a heading (not counted; ' in md and 'kept all its words): PDF 2 "Introduction 2".' in md
+    assert '  - 1 of the lines taken out of a shared tag was in a heading that held only running heads or page numbers, so the heading was removed too (not counted): PDF 1 "Preface 1".' in md

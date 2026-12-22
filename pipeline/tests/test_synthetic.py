@@ -116,9 +116,10 @@ def test_one_item_list_kept_when_the_work_order_says_so(tmp_path):
     assert doc_kids(out) == ['P', 'L', 'L']
 
 # ---- lists inside lists (#227): one inside a list the AI decides about is not shown, one inside a list the rule settles is
-def nested_lists_pdf(path, more=0):
+def nested_lists_pdf(path, more=0, within=False):
     """An open list whose second item holds a list, whose second item holds another; a list the rule settles ("as"), whose text holds a
-    list; then `more` plain lists. Returns the obj of each: {'outer', 'inner', 'deepest', 'settled', 'child', 'more': [...]}."""
+    list; then `more` plain lists, each with a list in its second item when `within`. Returns the obj of each: {'outer', 'inner',
+    'deepest', 'settled', 'child', 'more': [...]} (`more` in tree order, the lists inside included)."""
     texts = []
     def tagged(pdf, page):
         root = pdf.make_indirect(pikepdf.Dictionary(Type=pikepdf.Name.StructTreeRoot)); leaves = []
@@ -137,7 +138,9 @@ def nested_lists_pdf(path, more=0):
         lst(body, ('i.', 'First deepest item.'), ('ii.', 'Second deepest item.'))
         body = lst(doc, ('as', 'the river rose, the village packed two things:'))
         lst(body, ('1.', 'Rope.'), ('2.', 'Rice.'))
-        for i in range(more): lst(doc, ('1.', f'First thing {i}.'), ('2.', f'Second thing {i}.'))
+        for i in range(more):
+            body = lst(doc, ('1.', f'First thing {i}.'), ('2.', f'Second thing {i}.'))
+            if within: lst(body, ('a.', f'First part {i}.'), ('b.', f'Second part {i}.'))
         root.ParentTree = pdf.make_indirect(pikepdf.Dictionary(Nums=pikepdf.Array([0, pikepdf.Array(leaves)])))
         page.obj.StructParents = 0; page.obj.Contents = pikepdf.Stream(pdf, ''.join(
             f'/{s} <</MCID {i}>> BDC BT /F1 6 Tf {(40 if s == "Lbl" else 56) + 200 * (i // 2 // 90 % 2)} {560 - 6 * (i // 2 % 90)} Td ({t}) Tj ET EMC\n'
@@ -165,10 +168,17 @@ def test_a_list_inside_an_open_list_is_not_shown(tmp_path):
     assert [x['obj'] for x in full['lists_not_shown']] == [objs['inner'], objs['deepest']]
 
 def test_lists_inside_lists_take_no_place_and_are_not_counted_as_left_out(tmp_path):
-    objs = nested_lists_pdf(tmp_path / 'long.pdf', more=201); digest, _ = audited(tmp_path / 'long.pdf', tmp_path)
+    objs = nested_lists_pdf(tmp_path / 'long.pdf', more=201); digest, full = audited(tmp_path / 'long.pdf', tmp_path)
     assert len(digest['lists']) == 200 and (digest['left_out']['lists']['total'], digest['left_out']['lists']['shown']) == (203, 200)
     hid = digest['not_shown_objects']['lists']
     assert hid[-2:] == [objs['inner'], objs['deepest']] and len(hid) == 5 and set(hid[:3]) <= set(objs['more'])
+    assert 'lists_inside_not_shown' not in full                                            # both stand inside a list that is shown
+
+def test_lists_inside_a_left_out_list_are_counted_for_the_report(tmp_path):
+    objs = nested_lists_pdf(tmp_path / 'long.pdf', more=201, within=True); digest, full = audited(tmp_path / 'long.pdf', tmp_path)
+    assert (digest['left_out']['lists']['total'], digest['left_out']['lists']['shown']) == (203, 200)
+    hid = digest['not_shown_objects']['lists']; assert set(hid[:3]) <= set(objs['more'][::2]) and len(hid) == 3 + 2 + 201
+    assert full['lists_inside_not_shown'] == 3 and 'lists_inside_not_shown' not in digest  # one inside each of the 3 left out; not sent
 
 def test_a_saved_answer_may_still_flatten_a_list_inside_a_list(tmp_path):
     src = tmp_path / 'nested.pdf'; objs = nested_lists_pdf(src); digest, _ = audited(src, tmp_path)
@@ -692,7 +702,8 @@ def test_a_standard_tag_with_no_page_range_changes_nothing(tmp_path, toc):      
     assert kids == sum(BOOK, []) and refused == ['standard tag style requires a page range']
 
 @pytest.mark.parametrize('pages, toc, why', [
-    ([['TX']] * 26, {'item_styles': ['TX'], 'pages': [1, 26]}, '26 entries on 26 pages'),                          # over the 25 pages
+    ([['TX']] * 26, {'item_styles': ['TX'], 'pages': [1, 26]}, '26 entries on 26 pages'),                          # the whole of a short file
+    ([['TX']] * 26 + [['P']] * 84, {'item_styles': ['TX'], 'pages': [1, 26]}, '26 entries on 26 pages'),           # under a quarter (27 of 110): over 25 pages alone
     ([['TX']] * 11 + [['P']] * 10, {'item_styles': ['TX']}, '11 entries on 11 pages'),                             # over a quarter, and over 10
     ([['TX']] * 11 + [['P']] * 10, {'item_styles': ['TX'], 'pages': [1, 21]}, '11 entries on 11 pages'),
     ([['TX'] * 41] * 5, {'item_styles': ['TX']}, '205 entries on 5 pages')])                                       # no range, over 200 entries
@@ -703,6 +714,7 @@ def test_a_contents_over_too_much_of_the_book_changes_nothing(tmp_path, pages, t
 @pytest.mark.parametrize('pages, toc', [
     ([['TX']] * 10 + [['P']] * 10, {'item_styles': ['TX']}),                                                       # exactly 10 of 20 pages
     ([['TX']] * 15, {'item_styles': ['TX']}),                                                                      # a short file: no share of its pages
+    ([['TX']] * 25 + [['P']] * 85, {'item_styles': ['TX'], 'pages': [1, 25]}),                                     # exactly 25 pages, under a quarter
     ([['TX'] * 41] * 5, {'item_styles': ['TX'], 'pages': [1, 5]})])                                                # many entries, with a range
 def test_a_contents_at_the_limits_is_built(tmp_path, pages, toc):
     kids, refused = apply_toc(tmp_path, pages, toc)

@@ -2,13 +2,13 @@
 
 Result: `teika_remediated.pdf`
 
-281 pages · run December 21, 2026, at 1:20 AM · model `anthropic/claude-sonnet-5.5` · work-order prompt v17 (64354f59ddd8a805) · AI cost $0.215 ($0.0008 per page), from the original AI request on December 14, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+281 pages · run December 21, 2026, at 6:48 PM · model `anthropic/claude-sonnet-5.5` · work-order prompt v17 (64354f59ddd8a805) · AI cost $0.215 ($0.0008 per page), from the original AI request on December 14, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: none (already tagged)
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 0.7s · audit 30.6s · reuse saved reply 1.4s · apply 58.9s · verify 58.9s · total 150.5s
+Time: intake 1.3s · audit 62.4s · reuse saved reply 1.5s · apply 84.9s · verify 77.8s · total 227.9s
 
 ## Overview
 
@@ -24,7 +24,7 @@ Time: intake 0.7s · audit 30.6s · reuse saved reply 1.4s · apply 58.9s · ver
 - Accessibility Evaluation: Not Completed
 
 **Safety checks:** OK ✔ pages look the same · OK ✔ text unchanged · NOT MET all content tagged or decoration · OK ✔ tag-tree index points into the tree · OK ✔ every font readable  
-**Needs a person:** 8 (4 deferred by the AI · 1 deferred by the executor · 3 CHECK rows)  
+**Needs a person:** 7 (4 deferred by the AI · 1 deferred by the executor · 2 CHECK rows)  
 **AI decisions:** 53 in the work order, applied without review by a person  
 **Fixed automatically (no AI):** links tied and described 1,648 · note IDs 411 · pages given tab order 194 · decorative lines marked 47 · title shown in the window 2 · marked as tagged 1 · whole-page figures wrapped 1 · empty tags removed 1 · tag-tree index entries 1  
 **veraPDF (WCAG 2.2 machine checks):** 9 WCAG rules failing before (3,433 checks) → 1 after (1 check) · 0 newly failing
@@ -34,11 +34,11 @@ Automated checks are evidence, not sign-off.
 | Top issues | Pages | Where |
 |---|---|---|
 | Untagged content: Not met by the original: 1 untagged object (1 image) on PDF 5 (printed iv). Nothing was damaged. | PDF 5 (printed iv) | [Automated Checks](#automated-checks) |
-| Work-order decisions not applied: 37 rejected · 0 failed (listed under "Decisions Not Applied") | see §18 | [§18](#18-decisions-not-applied-40) |
 | Content neither tagged nor marked as decoration (veraPDF 7.1-3, 1 check) | PDF 5 (printed iv) | [§14](#14-verapdf-wcag-22-machine-profile-before-and-after) |
 | 68 runs of text only in Han characters (used in Chinese, and as kanji in Japanese and hanja in Korean) have no language tag (the language step was not run) | 19 pages, PDF 60 (printed 47) to PDF 247 (printed 234) | [§17](#17-deferred-by-the-executor) |
 | Body text on these pages has no tags at all, so a screen reader skips it. It includes the copyright and cata… | PDF 5 (printed iv), PDF 85 (printed 72), PDF 157 (printed 144), PDF 158 (printed 145) | [§16](#16-deferred-by-the-ai) |
-| … and 3 more | | §16 |
+| Index entries have missing or scrambled page numbers in the text layer (for example 'calligraphy, , , –, ,'… | PDF 270–278 (printed 257–265) | [§16](#16-deferred-by-the-ai) |
+| … and 2 more | | §16 |
 
 Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and everything under "For a Person to Check", need a human.
 
@@ -70,7 +70,7 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 | Every Note has a unique ID | OK | 411 notes · 0 without ID · 0 duplicate · 0 not in the ID tree |
 | Bookmarks present (documents over 9 pages) | OK | 36 bookmarks |
 | Model reply held one work order | OK | one |
-| Executor applied every decision | **CHECK** | 37 rejected · 0 failed (listed under "Decisions Not Applied") |
+| Executor applied every decision | OK | 0 rejected · 0 failed (listed under "Decisions Not Applied") |
 | Nothing deferred by the executor | **CHECK** | 1 deferred (listed under "Deferred by the Executor") |
 | Fonts: every glyph defined (no .notdef) | OK | none found |
 | Fonts: every embedded font program could be read | OK | all read |
@@ -283,59 +283,10 @@ Reviewer note from the AI: Chapter number lines (Chapter One … Five) are merge
 
 - **68 runs of text only in Han characters (used in Chinese, and as kanji in Japanese and hanja in Korean)** have no language tag: the language step, which names their language, was not run.
 
-### 18. Decisions Not Applied (40)
+### 18. Decisions Not Applied (3)
 
 Rejected by validation or by the executor; nothing was half-applied.
 
-| What | Why | Count |
-|---|---|---:|
-| artifact running head, Notes | element is not a single marked-content run | 28 |
-| move_section | the audit finds no section read out of place in these pages or where it lands | 3 |
-| artifact running head, Introduction | element is not a single marked-content run | 2 |
-| artifact running head, Chapter One | element is not a single marked-content run | 2 |
-| artifact running head, Index | element is not a single marked-content run | 2 |
-| artifact running head, Index of Poems Cited | element is not a single marked-content run | 2 |
-| artifact running head, Acknowledgments | element is not a single marked-content run | 1 |
-
-Each one:
-
-- **artifact running head, Notes (5344, 0)**: element is not a single marked-content run
-- **artifact running head, Notes (5342, 0)**: element is not a single marked-content run
-- **artifact running head, Notes (5340, 0)**: element is not a single marked-content run
-- **artifact running head, Notes (5338, 0)**: element is not a single marked-content run
-- **artifact running head, Notes (5336, 0)**: element is not a single marked-content run
-- **artifact running head, Notes (5334, 0)**: element is not a single marked-content run
-- **artifact running head, Notes (5332, 0)**: element is not a single marked-content run
-- **artifact running head, Notes (5330, 0)**: element is not a single marked-content run
-- **artifact running head, Notes (5328, 0)**: element is not a single marked-content run
-- **artifact running head, Notes (5326, 0)**: element is not a single marked-content run
-- **artifact running head, Notes (5324, 0)**: element is not a single marked-content run
-- **artifact running head, Notes (5322, 0)**: element is not a single marked-content run
-- **artifact running head, Notes (5320, 0)**: element is not a single marked-content run
-- **artifact running head, Notes (5318, 0)**: element is not a single marked-content run
-- **artifact running head, Notes (5316, 0)**: element is not a single marked-content run
-- **artifact running head, Notes (5314, 0)**: element is not a single marked-content run
-- **artifact running head, Notes (5312, 0)**: element is not a single marked-content run
-- **artifact running head, Notes (5310, 0)**: element is not a single marked-content run
-- **artifact running head, Notes (5308, 0)**: element is not a single marked-content run
-- **artifact running head, Notes (5306, 0)**: element is not a single marked-content run
-- **artifact running head, Notes (5304, 0)**: element is not a single marked-content run
-- **artifact running head, Notes (5302, 0)**: element is not a single marked-content run
-- **artifact running head, Notes (5300, 0)**: element is not a single marked-content run
-- **artifact running head, Notes (5298, 0)**: element is not a single marked-content run
-- **artifact running head, Notes (5296, 0)**: element is not a single marked-content run
-- **artifact running head, Notes (5294, 0)**: element is not a single marked-content run
-- **artifact running head, Notes (5292, 0)**: element is not a single marked-content run
-- **artifact running head, Notes (5290, 0)**: element is not a single marked-content run
-- **artifact running head, Acknowledgments (10916, 0)**: element is not a single marked-content run
-- **artifact running head, Introduction (10863, 0)**: element is not a single marked-content run
-- **artifact running head, Introduction (10861, 0)**: element is not a single marked-content run
-- **artifact running head, Chapter One (10859, 0)**: element is not a single marked-content run
-- **artifact running head, Chapter One (10857, 0)**: element is not a single marked-content run
-- **artifact running head, Index (5288, 0)**: element is not a single marked-content run
-- **artifact running head, Index (5286, 0)**: element is not a single marked-content run
-- **artifact running head, Index of Poems Cited (5284, 0)**: element is not a single marked-content run
-- **artifact running head, Index of Poems Cited (5282, 0)**: element is not a single marked-content run
 - **move_section (pages: [94, 94], before_page: 95, why: Table 1 is read after the whole main text; it belongs with page 94)**: the audit finds no section read out of place in these pages or where it lands
 - **move_section (pages: [95, 95], before_page: 96, why: Table 2 is read after the whole main text; it belongs with page 95)**: the audit finds no section read out of place in these pages or where it lands
 - **move_section (pages: [96, 96], before_page: 97, why: Table 3 is read after the whole main text; it belongs with page 96)**: the audit finds no section read out of place in these pages or where it lands

@@ -267,10 +267,18 @@ def test_a_contents_with_a_bad_page_range_is_dropped_whole(pages, style):
     wo, why = toc_check({'item_styles': [style], 'pages': pages})
     assert 'toc' not in wo and why == ['bad page range']    # one page is never read as a range of one
 
-@pytest.mark.parametrize('toc', [['P'], 'P', None, 3])
-def test_a_contents_that_is_no_object_is_dropped(toc):
+@pytest.mark.parametrize('toc', [['P'], 'P', None, 3, {'item_styles': 3}, {'item_styles': 'TOC 1'}, {'item_styles': {'TOC 1': 1}, 'pages': [2, 3]},
+                                 {'item_prefix': 3}, {'item_prefix': ['TOC ']}, {'item_styles': ['TOC 1'], 'item_prefix': 3}])
+def test_a_contents_that_is_no_object_or_names_no_styles_is_dropped(toc):
     wo, why = toc_check(toc)
     assert 'toc' not in wo and why == ['not a contents entry']
+
+@pytest.mark.parametrize('bad', [['TOC 2'], {'style': 'TOC 2'}, 3, None])
+def test_a_contents_style_that_is_no_name_is_dropped_and_the_rest_kept(bad):
+    wo, why = toc_check({'item_styles': ['TOC 1', bad]})
+    assert why == ['unknown styles'] and wo['toc'] == {'item_styles': ['TOC 1']}
+    wo, why = toc_check({'item_styles': [bad]})
+    assert why == ['unknown styles', 'no such style'] and 'toc' not in wo
 
 @pytest.mark.parametrize('toc', [{'item_styles': ['P']}, {'item_styles': ['LI']}, {'item_styles': ['TOC 1', 'P']}, {'item_prefix': 'P'},
                                  {'item_styles': ['TOC 1'], 'item_prefix': 'L'}])

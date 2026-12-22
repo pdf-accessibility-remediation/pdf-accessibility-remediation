@@ -396,9 +396,9 @@ and Bibliography structure by shape and tag Index / BibEntry); checklist 7.x str
   - each of those tags is plain text or a heading (`P`, `Span`, `NonStruct`, `Private`, `H`, `H1`–`H6` after the role map), with no contents, list, table, note, link or similar above it, and no `/Alt`, `/ActualText` or `/E` on it or above it;
   - the tag tree and its index agree on the one owner of each run, and a form that draws the line can be changed;
   - **a line in a heading** looks like the running heads of other pages: on at least 3 other pages, a line that band rules matched whole has the same type size (within 25%) and stands at the same height (within 12 pt). Matched lines that are in a heading tag themselves don't count. A chapter title that repeats the running head's words, or a chapter number, so stays in its heading;
-  - **a lone number** fits the page numbers around it: on at least 2 of the 8 pages before and the 8 after, a matched line in either band starts or ends with a number the same distance from its page's place in the file. A year that ends a paragraph at the top of a page so stays readable.
+  - **a lone number** fits the page numbers around it: on at least 2 of the 8 pages before and the 8 after, a matched line in either band starts or ends with a number the same distance from its page's place in the file. Dashes around it ("- 46 -") don't count. A year that ends a paragraph at the top of a page so stays readable.
 
-  A tag left with no text by this is removed whole, under the same conditions as a line hidden whole (nothing points to it, and so on); when it can't be removed, the line stays readable. A refused line is listed under its rule with the reason and counted once. Each line taken out is in `band_lines_released` in the log and the record (page, rules, text, band, the tags it left, its number of runs, and `heading` when one of those tags is a heading or inside one); a line is in this list or in `band_lines_closed`, never in both. review.md says under each rule how many lines were taken out of a shared tag and on which pages, and names every one that was part of a heading, with its page and text, for a person to check. They are not counted.
+  A tag left with no text by this is removed whole, under the same conditions as a line hidden whole (nothing points to it, and so on); when it can't be removed, the line stays readable. A refused line is listed under its rule with the reason and counted once. The reason says "its tag holds other text too" when one tag owns the whole line, and "the line is split across tags" when several do. A line that is hidden in the end is never listed under "Decisions Not Applied". Each line taken out is in `band_lines_released` in the log and the record (page, rules, text, band, the tags it left, its number of runs, `heading` when one of those tags is a heading or inside one, and `heading_removed` when every such heading held only running heads or page numbers and went with them); a line is in this list or in `band_lines_closed`, never in both. review.md says under each rule how many lines were taken out of a shared tag and on which pages, and names every one that was part of a heading, with its page and text, for a person to check. The headings that were removed are named apart, since no words are left in them to check. None of these are counted.
 
 ### Possible page numbers still read as text
 
@@ -731,6 +731,7 @@ The executor's own sentences, rejections and deferral reasons use the same form;
   - a `toc` that would reach past the contents pages (#227), dropped whole:
     - its `pages` is anything but a first and a last page in the book, in order ("bad page range"): one page is written `[8, 8]`, and `[8]`, `[]` or `null` is refused, not repaired. Before, only `pages` was dropped, and the styles then matched the whole book;
     - it has no `pages`, and `item_styles` or `item_prefix` names a standard tag such as `P` or `LI` ("standard tag style in toc requires a pages range"). A publisher's own contents styles may still leave `pages` out;
+    - it isn't an object, its `item_styles` isn't a list, or its `item_prefix` isn't text ("not a contents entry"). An entry of `item_styles` that isn't a name is dropped alone ("unknown styles");
   - a `move_section` whose `before_page` is inside its own pages ("it lands inside its own pages");
   - `alt` for a figure the same order marks as decoration in `artifacts.elements` ("the same order marks this figure as decoration").
 - **`apply.py` checks `toc` again** (#227), whatever the order's source, and refuses it whole before it changes a tag. The contents pages then keep the tags they had, and the refusal is listed for a person. It refuses:
@@ -739,7 +740,7 @@ The executor's own sentences, rejections and deferral reasons use the same form;
   - in a book of 20 pages or more, entries on more than 10 pages and more than a quarter of the book;
   - with no `pages`, more than 200 entries.
 
-  The longest real contents measured covers 9 pages and 85 entries.
+  The longest real contents measured covers 9 pages and 85 entries. These limits stop a contents that takes in the whole book, not a page range that is a few pages too wide.
 
 ### Deferral topics (`workorder_v14.md`–`workorder_v17.md`)
 

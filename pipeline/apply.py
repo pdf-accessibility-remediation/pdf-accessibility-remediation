@@ -763,7 +763,9 @@ def whole_lines(spec, by_obj, elems_at, targets, target_rule, why_left, in_band,
         vt, vb = PL.pages[pno - 1].vis[1], PL.pages[pno - 1].vis[3]; sizes = sorted(c.get('size') or 0 for c in L['chars'])
         return sizes[len(sizes) // 2], L['top'] - vt if band == 'top' else vb - L['bot']
     def numbered(pno, words):
-        """How far each number at the start or end of a line is from its page's place in the file: {(arabic or roman, distance)}."""
+        """How far each number at the start or end of a line is from its page's place in the file: {(arabic or roman, distance)}.
+        Words with no letter or digit don't count: "- 46 -" starts and ends with its number (154r F2)."""
+        words = [w for w in words if any(c.isalnum() for c in w)]
         vs = [runheads.value(w) for w in {words[0], words[-1]}] if words else []
         return {(v[0], v[1] - pno) for v in vs if v}
     found_ = {}
@@ -863,13 +865,17 @@ def whole_lines(spec, by_obj, elems_at, targets, target_rule, why_left, in_band,
     def same_tags(pno, tk, gone_el):                       # the line's targets and every other target in the same tags
         return [k for k in on_page[pno] if k in target_rule and k in targets
                 and (k in tk or (targets[k][0] is not None and targets[k][0].objgen in gone_el))]
-    def withdraw(pno, tk, gone_el, split, why):
+    def withdraw(pno, tk, gone_el, split, why, keys, untagged=False):
         """The line stays readable: its targets go (with every other run of the same tags), and each run gets its reason. Only a
-        run that was a target is "withdrawn" (149r M3): band_outcomes tells by it which rule counts the line."""
+        run that was a target is "withdrawn" (149r M3): band_outcomes tells by it which rule counts the line. A line that one tag
+        owns whole is not "split across tags" (154r F3): that tag holds other text too, or the reason stands alone."""
         for k in same_tags(pno, tk, gone_el):
             targets.pop(k, None); r_ = target_rule.pop(k, None)
             if r_ is not None: why_left[(r_, k)] = f'{WITHDRAWN} ({why})'
-        for r_, k in split: why_left[(r_, k)] = f'{WITHDRAWN} ({why})' if k in tk else f'the line is split across tags ({why})'
+        own = [[e[0].objgen for e in elems_at.get(k) or []] for k in keys]
+        whole = not untagged and all(len(o) == 1 and o == own[0] for o in own); more = why.removeprefix(NOT_ALONE[1] + '; ')
+        said = f'the line is split across tags ({why})' if not whole else f'{SHARED_TAG} ({more})' if more != why else why
+        for r_, k in split: why_left[(r_, k)] = f'{WITHDRAWN} ({why})' if k in tk else said
     for pno in pages_:
         rp = rule_pages.get(pno) or []
         if not rp: continue
@@ -909,7 +915,7 @@ def whole_lines(spec, by_obj, elems_at, targets, target_rule, why_left, in_band,
                 if owners: rel.append({'pno': pno, 'owners': owners, 'tk': tk, 'ri': ri, 'text': line_text, 'bands': bands_}); continue
                 why = f'{why}; {why2}'
             gone_el = {targets[k][0].objgen for k in tk if targets[k][0] is not None}   # all or none: every target on the line goes,
-            withdraw(pno, tk, gone_el, split, why)
+            withdraw(pno, tk, gone_el, split, why, keys, L['untagged'])
     # a tag every run of which is hidden, line by line, would stay as an empty tag: it is taken out whole, or its lines stay
     while True:
         off = {k for x in rel for k in x['owners']} | set(targets); emptied, bad = {}, None
@@ -928,7 +934,7 @@ def whole_lines(spec, by_obj, elems_at, targets, target_rule, why_left, in_band,
         if not bad: break
         x, why = bad; rel = [y for y in rel if y is not x]
         withdraw(x['pno'], x['tk'], {targets[k][0].objgen for k in x['tk'] if k in targets and targets[k][0] is not None},
-                 [(r_, k) for r_, k in split_runs.get(x['pno'], ()) if k in x['owners']], why)
+                 [(r_, k) for r_, k in split_runs.get(x['pno'], ()) if k in x['owners']], why, x['owners'])
     for x in rel:
         by_rule = {}
         for k, n in x['owners'].items():
@@ -941,9 +947,12 @@ def whole_lines(spec, by_obj, elems_at, targets, target_rule, why_left, in_band,
             e, par = emptied.get(k, (None, None))
             targets[k] = (e, par, by_rule[r_], rule.get('label', 'text rule')); target_rule[k] = r_
             if e is None: released[k] = n
+        # the headings the line was in, each with whether its tag goes with the line (154r F4): it does when the tag taken out is it or above it
+        heads = [targets[k][0] is not None and any(y.objgen == targets[k][0].objgen for y in [h] + chain_up(h))
+                 for k, n in x['owners'].items() for h in [n] + chain_up(n) if mapped(S(h)) in HEADING_TYPES]
         log.setdefault('band_lines_released', []).append({'page': x['pno'], 'rules': sorted({target_rule[k] + 1 for k in x['owners']}), 'text': x['text'], 'band': x['bands'][0],
                                                           'elements': sorted({mapped(S(n)) for n in x['owners'].values()}), 'runs': len(x['owners']),
-                                                          **({'heading': True} if any(in_heading(n) for n in x['owners'].values()) else {})})
+                                                          **({'heading': True} if heads else {}), **({'heading_removed': True} if heads and all(heads) else {})})
     if not log_cl: log.pop('band_lines_closed', None)
 def band_outcomes(spec, targets, target_rule, why_left, form_mcids, in_band, guarded=frozenset(), reach_of=None):
     """70c A-report (64c section 2, 69a section 4): what each top or bottom band rule did, page by page, judged from the
@@ -1039,12 +1048,12 @@ def op_artifacts(spec):
     by_obj = {n.objgen: (n, par, ms) for n, par, ms in elems}
     targets = {}
     target_rule = {}                                  # 70c A-report: run -> the index of the band rule that targeted it
-    released, shared = {}, {}                         # 147b: run -> the tag it is taken out of; run -> its refusal in take()
+    released, shared = {}, {}                         # 147b: run -> the tag it is taken out of; run -> its refusals in take()
     def take(n, par, ms, props, label, ri=None, at=None):
         """Targets element n's one run; returns why it can't (and rejects it), or None."""
         if len(ms) != 1 or len(kids(n)) != 1:
             reject(f'artifact {label} {n.objgen}', 'element is not a single marked-content run')
-            if ri is not None: shared[ms[0] if at is None else at] = log['rejected'][-1]
+            if ri is not None: shared.setdefault(ms[0] if at is None else at, []).append(log['rejected'][-1])
             return SHARED_TAG
         why = form_run_why(ms[0]) if ms[0][1] is not None else None      # #166: a form run only when it can be hidden in its form
         if why: reject(f'artifact {label} {n.objgen}', why); return why
@@ -1259,8 +1268,8 @@ def op_artifacts(spec):
                                         'why': 'nothing was hidden by this rule; check its pattern against the page (spacing, split runs)',
                                         'pages': list(range(rule['pages'][0], rule['pages'][1] + 1)), 'rule': ri + 1})
     whole_lines(spec, by_obj, elems_at, targets, target_rule, why_left, in_band, band_match, guard, guarded, released)
-    drop = {id(shared[k]) for k in released if k in shared}
-    log['rejected'][:] = [x for x in log['rejected'] if id(x) not in drop]     # refused by its tag, then hidden with its line
+    drop = {id(x) for k, xs in shared.items() if k in targets for x in xs}     # refused by its tag, then hidden with its line, by whatever rule
+    log['rejected'][:] = [x for x in log['rejected'] if id(x) not in drop]     # or path (154r F1): not a decision that wasn't applied
     band_outcomes(spec, targets, target_rule, why_left, form_mcids, in_band, guarded, reach_of)
     gone = set().union(*forms_done.values()) if forms_done else set()
     if gone:                                          # no ParentTree entry may point at an element that left the tree
