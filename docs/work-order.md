@@ -450,7 +450,19 @@ Each row names its first pages and a count. verify.json keeps the findings (`str
 
 A one-item list whose label is not a list marker becomes one paragraph: auto-taggers sometimes take a paragraph's first word ("as", "at", a year) for a list label. A marker is a bullet on its own, or a number, letter or roman numeral followed by "." or ")", or in parentheses (`lib/listrule.py`).
 
-The digest marks such lists `flattened_by_rule`. The AI can keep one as a list with `keep_lists`, and a `flatten` of the same list from the AI is logged as already done. review.md lists every list changed.
+When the item also holds tags of its own after that text (a list of chapters under "Part I", more paragraphs, a table), the label and the text before them become a paragraph and the tags follow it, in the same order and unchanged (#227). A `/Lang` on a tag that goes is written on the pieces.
+
+The rule leaves the list as it is, for the AI and a person, when:
+
+- the label holds a block, or a link or another inline tag holds one (a list, a paragraph)
+- text follows a block
+- a tag that would go has its own spoken text (`/ActualText`, `/Alt` or `/E`)
+- the label and the text are in different languages
+- blocks follow the text, and the label comes after the text or the parent tag can't hold a group (a list right inside a list or a paragraph)
+- the label is a number whose period stands in the text ("3", then ". Smith …"), so it is likely a real numbered note or entry. A number on a page with a tagged picture is a caption's number, and the caption becomes a paragraph. When blocks follow the text, a letter counts as well as a number
+- the text is drawn inside a form and can't move (see "Moving" under "Text drawn inside a form")
+
+The audit and the executor ask the same function (`listrule.plan`). The digest marks the lists the rule handles `flattened_by_rule` and shows the others. The AI can keep one as a list with `keep_lists`, and a `flatten` of a list that is already a paragraph is logged as already done. A `flatten` of a list that holds blocks, or of a list around it, comes first: everything inside is flattened, as before. review.md lists every list changed, and each one left alone with its reason.
 
 ### Bookmarks
 

@@ -83,7 +83,8 @@ def line_boxes(chars, fr=None):
             for ln in lines]
 
 
-def _parent_tree(pdf):
+def parent_tree(pdf):
+    """{key: entry} of the file's tag-tree index."""
     out = {}
     def walk(node, d=0):
         if d > 40 or node is None: return

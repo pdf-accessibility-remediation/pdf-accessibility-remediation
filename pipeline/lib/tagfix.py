@@ -144,6 +144,51 @@ def form_has_mcids(x, res=None, data=None):
     return b'/MCID' in data or (names_props(data) and bool(form_mcids(x, res, data)))
 
 
+# The forms a file draws, and why a tag's run inside one can't move to another tag (#166; shared with audit.py from #227).
+DO_RX = re.compile(rb'/([^\s/\[\]<>(){}%]+)\s+Do\b')
+WHY_SHARED = 'the text is drawn inside a form used in more than one place'
+WHY_NO_ENTRY = 'the form has no tag entry'
+
+
+def inherited(page, key):
+    """A page's own value for key, or the one it takes from the page tree."""
+    n = page.obj
+    for _ in range(50):
+        if n is None: return None
+        if key in n: return n[key]
+        n = n.get('/Parent')
+    return None
+
+
+def xforms(res):
+    return {str(k): v for k, v in ((res or {}).get('/XObject') or {}).items() if isinstance(v, pikepdf.Stream) and str(v.get('/Subtype')) == '/Form'}
+
+
+def form_draws(pages, read):
+    """How many times each form XObject is drawn in the whole document, from a page or from another form (any depth), by
+    object number. read(form): its bytes."""
+    n = collections.Counter()
+    def walk(raw, res, depth):
+        xs = xforms(res)
+        for nm in DO_RX.findall(raw):
+            x = xs.get('/' + nm.decode('latin-1'))
+            if x is None: continue
+            n[x.objgen] += 1
+            if depth < 4: walk(read(x), x.get('/Resources') or res, depth + 1)
+    for pg in pages:
+        c = pg.obj.get('/Contents')
+        try: raw = b'' if c is None else b'\n'.join(x.read_bytes() for x in (c if isinstance(c, pikepdf.Array) else [c]))
+        except Exception: raw = b''
+        walk(raw, inherited(pg, '/Resources') or {}, 0)
+    return n
+
+
+def form_run_why(form, entry, draws):
+    """Why the form's index entry can't follow a run that moves, or None. entry(form): its ParentTree array, or None; draws(): form_draws."""
+    if '/StructParents' not in form or entry(form) is None: return WHY_NO_ENTRY
+    return WHY_SHARED if draws().get(form.objgen, 0) > 1 else None
+
+
 def _spans(ops, res, empty=None):
     """Spans carrying RESTORE_KEYS: [(props {key: value}, glyph start, glyph end)], the stream's glyph bytes, and whether
     it uses ' or ". empty: a list that receives the props of each such span holding no glyph bytes (an image, a path or

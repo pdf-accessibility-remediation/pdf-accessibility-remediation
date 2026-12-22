@@ -26,6 +26,7 @@ The tests in `pipeline/tests/` call one function at a time with hand-made inputs
 
 - `test_gaptext.py`: where word breaks go in text that has no space characters. This covers a wide gap, letter-spaced type, a gap filled by another glyph, line ends with and without a hyphen, and vertical text.
 - `test_listrule.py`: real list markers (`•`, `1.`, `(a)`, `iv)`), and the false one-item list made from a paragraph's first word.
+- `test_one_item_lists.py`: the one-item list rule on lists that hold tags of their own (links, lists, tables, figures), through `audit.py` and `apply.py`: the tags it leaves, each reason to leave a list alone, the language that moves to the pieces, and that the audit hides exactly the lists the executor handles.
 - `test_docs_rules.py` (#202): the rules below that a script can check: the pipeline diagram the same in the README and Overview, every page with a parent and listed on its group or parent page, no checklist step numbers, and every link between docs pages landing on a page and a heading.
 - `test_langtag.py`: language tags that are tidied (`en_US` → `en-US`), and values that are not tags (`english`).
 - `test_workorder_check.py`: one test for each reason the work-order checks drop an item:

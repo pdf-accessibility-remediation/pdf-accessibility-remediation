@@ -381,7 +381,7 @@ record = {
               **{k: log[k] for k in ('tables_from_scans', 'text_pages', 'cjk_checked') if log.get(k)},                   # #227: what a person approved, done or refused
               **({'leftover_text': log['leftover_text']} if (log.get('leftover_text') or {}).get('tagged') or (log.get('leftover_text') or {}).get('left') else {}),   # #223
               **({'offpage': log['offpage']} if any((log.get('offpage') or {}).get(k) for k in ('artifacted', 'left', 'rejected', 'already')) else {}),
-              **({'list_rule': log['list_rule']} if any((log.get('list_rule') or {}).get(k) for k in ('flattened', 'kept', 'skipped')) else {}),
+              **({'list_rule': log['list_rule']} if any((log.get('list_rule') or {}).get(k) for k in ('flattened', 'opened', 'kept', 'skipped')) else {}),
               **({'actual_text_checked': log['actual_text_checked']} if log.get('actual_text_checked') else {}),
               **({'spoken_text': {k: v for k, v in log['spoken_text'].items() if k != 'written'}                 # #180: each item's outcome
                                  | {'items': [{k: v for k, v in x.items() if k != 'keys'} for x in log['spoken_text'].get('items') or []],
@@ -1240,8 +1240,8 @@ if rt:
         t_ = (fulltext.get('elements') or {}).get(r['obj']) or e.get('text')
         L.append(xl(lambda X: f'| {pg(e.get("page"))} | {X(t_) if t_ else "(no text)"} | {e.get("level") or e.get("style") or "(no style)"} | {r["type"]} |'))
     L.append('')
-fl = wo.get('flatten', [])
-kept_tables = [t for o, t in tables_.items() if o not in {f['obj'] for f in fl}]
+fl = wo.get('flatten', []); flat_ = {f['obj'] for f in fl}
+kept_tables = [t for o, t in tables_.items() if o not in flat_]
 if fl or kept_tables:
     n += 1; L += [f'### {n}. Lists and tables', '']
     for f in fl:
@@ -1619,12 +1619,14 @@ if fm.get('fonts') or fm.get('skipped'):
     L += [f'- **For a person:** {x["font"]} code {x["code"]} (glyph {x["glyph"]}): the name says {x["expected"]}, rendering read "{x["read"]}" '
           f'({x.get("confidence", "")}%); left as {x["mapped_to"]}' for x in fm.get('review') or []] + ['']
 lr = (log.get('list_rule') or {})
-if lr.get('flattened') or lr.get('kept') or lr.get('skipped'):
-    fl = lr.get('flattened') or []
-    n += 1; L += [f'### {n}. One-item lists turned into paragraphs by rule ({len(fl)})', '',
+if lr.get('flattened') or lr.get('opened') or lr.get('kept') or lr.get('skipped'):
+    fl, op = lr.get('flattened') or [], lr.get('opened') or []; opened_ = {x['obj'] for x in op}
+    n += 1; L += [f'### {n}. One-item lists turned into paragraphs by rule ({len(fl) + len(op)})', '',
                   'A list with one item whose label is not a list marker (the auto-tagger took a paragraph\'s first word or a year for a label) '
                   'was made one paragraph, label and text together. Listen to a few; a real one-item list can be kept with `keep_lists`.', '']
-    L += [xl(lambda X: f'- {pg(x["page"])}: label "{x["label"]}": "{X(x.get("text", ""))}"') for x in by_page(fl)]
+    if op: L += [f'In {"one" if len(op) == 1 else len(op)} of them, the item also held tags of its own, such as a list of chapters. The label and the text before those '
+                 'tags became a paragraph; the tags follow it, in the same order and unchanged.', '']
+    L += [xl(lambda X: f'- {pg(x["page"])}: label "{x["label"]}": "{X(x.get("text", ""))}"' + (' (what it held follows it)' if x['obj'] in opened_ else '')) for x in by_page(fl + op)]
     L += [f'- Kept as a list (work order): {pg(x["page"])} "{x["label"]}"' for x in by_page(lr.get('kept') or [])]
     L += [line(f'- Not changed: {pg(x["page"])} "{x["label"]}": {x["why"]}', entry=False) for x in by_page(lr.get('skipped') or [])] + ['']
 ua = log.get('untagged_artifacts') or []

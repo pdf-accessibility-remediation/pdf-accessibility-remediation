@@ -15,7 +15,7 @@ Doesn't import the report, the review page or the executor. Rows and columns are
 """
 import collections, hashlib, json, os, re, statistics
 import pikepdf
-from lib import scantables, tablegrid
+from lib import listrule, scantables, tablegrid
 
 VERSION, FILE = 1, 'table_offers.json'
 DPI, CROP_MAX, AROUND = 130, 1500, 26              # the rendering the rules are read from; the picture's longest side; the page shown above and below a table, in points
@@ -392,7 +392,7 @@ def check(offer, header_rows, header_cols):
     except Refused as e: return str(e)
 
 # ---- building an approved table
-INLINE = {'Span', 'Link', 'Quote', 'Code', 'Reference', 'Em', 'Strong', 'Sub', 'Annot', 'BibEntry'}
+INLINE = listrule.INLINE
 HOSTS = {'Document', 'DocumentFragment', 'Part', 'Art', 'Sect', 'Div', 'StructTreeRoot'}
 
 def _ids(node, out):

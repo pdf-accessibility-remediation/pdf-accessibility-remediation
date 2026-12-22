@@ -2781,13 +2781,11 @@ def count_fits(pno, m, got, n):
 # depth, holds it, (3) that form is drawn once in the whole document, directly from this page, (4) an /MCR … /Stm names it,
 # (5) the form's Do is outside any marked content on the page, (6) no page-level reference names the same (page, MCID), and
 # (7) the form's own content shows exactly the characters pdfplumber lists for it. Anything else is refused, with its reason.
-DO_RX = re.compile(rb'/([^\s/\[\]<>(){}%]+)\s+Do\b')
+DO_RX, _xforms = tagfix.DO_RX, tagfix.xforms
 _FBYTES, _FINS, _PF, _FORM_OBJ, _FCOUNT, _FPROPS = {}, {}, {}, {}, {}, {}
 _FUSES = []
 _STREAM = {}            # (page, MCID) -> None (the page's content) or the form XObject: where each run the language path touches is
                         # drawn, filled only by run_at() and by kid_key() for a phrase's blank runs; never a default (review 09)
-def _xforms(res):
-    return {str(k): v for k, v in ((res or {}).get('/XObject') or {}).items() if isinstance(v, pikepdf.Stream) and str(v.get('/Subtype')) == '/Form'}
 def _fbytes(x):
     if x.objgen not in _FBYTES:
         try: _FBYTES[x.objgen] = x.read_bytes()
@@ -2803,21 +2801,7 @@ def _form_ins(f):
 def _form_uses_all():
     """How many times each form XObject is drawn in the whole document, from a page or from another form (any depth).
     Apart from _form_uses(), which counts page-level draws for _page_text_ops."""
-    if not _FUSES:
-        n = collections.Counter()
-        def walk(raw, res, depth):
-            xs = _xforms(res)
-            for nm in DO_RX.findall(raw):
-                x = xs.get('/' + nm.decode('latin-1'))
-                if x is None: continue
-                n[x.objgen] += 1
-                if depth < 4: walk(_fbytes(x), x.get('/Resources') or res, depth + 1)
-        for pg in pages:
-            c = pg.obj.get('/Contents')
-            try: raw = b'' if c is None else b'\n'.join(x.read_bytes() for x in (c if isinstance(c, pikepdf.Array) else [c]))
-            except Exception: raw = b''
-            walk(raw, _inherited(pg, '/Resources') or {}, 0)
-        _FUSES.append(n)
+    if not _FUSES: _FUSES.append(tagfix.form_draws(pages, _fbytes))
     return _FUSES[0]
 def _page_forms(pno):
     """The page's MCIDs, the forms its content draws (each with its uses here and whether a Do sits inside marked content),
@@ -3454,7 +3438,7 @@ def op_links(spec):
     reindex(); describe_url_links(live)
 
 URL_ONLY = re.compile(r'\s*(?:https?://|www\.)\S+\s*')
-INLINE = {'Link', 'Span', 'Reference', 'Quote', 'Note', 'Code', 'Lbl', 'Em', 'Strong', 'Sub', 'BibEntry'}
+INLINE = listrule.INLINE - {'Annot'} | {'Note', 'Lbl'}
 # Review 06 R2 as Patrick settled it (07): a URL that ended its sentence "where the remaining words only point to it" is
 # listed for a person. The words that only point or fill in such a sentence; any other word (a name, "record", "license",
 # a title) says where the link goes, and the sentence stays the description.
@@ -3729,13 +3713,8 @@ def moved_kids(part, epg):
 # #166: a run drawn inside a form keeps its index entry in the form's own ParentTree array. A move that carries it sets that
 # entry; it can't when the form has no tag entry, or when the form is drawn in several places (its one array would name
 # one element for every draw). One wording per cause across the steps (review 02, stage C).
-WHY_SHARED = 'the text is drawn inside a form used in more than one place'
-WHY_NO_ENTRY = 'the form has no tag entry'
-def form_slot_why(k):
-    f = k.Stm
-    if '/StructParents' not in f or pt_form_arr(f) is None: return WHY_NO_ENTRY
-    if _form_uses_all().get(f.objgen, 0) > 1: return WHY_SHARED
-    return None
+WHY_SHARED, WHY_NO_ENTRY = tagfix.WHY_SHARED, tagfix.WHY_NO_ENTRY
+def form_slot_why(k): return tagfix.form_run_why(k.Stm, pt_form_arr, _form_uses_all)
 def run_owner(pno, r):
     """The element over run r = (stream, MCID) on page pno: its page kid's (stream None), or the one element whose
     /MCR … /Stm into that form names it (#166); None when none, or two, do."""
@@ -3765,35 +3744,58 @@ LIST_RULE = set()                             # lists the one-item list rule tur
 def op_list_rule(_spec=None):
     """One-item lists that are really paragraphs: OpenDataLoader sometimes takes a paragraph's first word ("as", "at",
     a year) for a list label. An L with exactly one LI made of one Lbl and one LBody, whose label is not a list marker
-    (listrule.py), becomes one P holding the label and body content in reading order. Always runs; a list the work order
-    names in keep_lists stays a list. The list keeps its ID; the ParentTree points its content at the new P."""
+    (listrule.py), becomes one P holding the label and body content in reading order. When the body goes on with blocks of its
+    own (a list of chapters under "Part I"), the label and the text before them become a P, and the blocks follow it unchanged
+    in a plain group (#227). listrule.plan() decides, for the audit too. Always runs; a list the work order names in keep_lists
+    stays a list, and one it flattens is left to op_flatten when the rule would open it or leave it. The list keeps its ID;
+    the ParentTree points its content at the new P."""
+    reindex()
     keep = set()
     for it in wo.get('keep_lists') or []:
         try: keep.add(obj(it['obj']).objgen)
         except Exception: reject(f'keep_lists {it}', 'not an object in the file')
-    res = log['list_rule'] = {'flattened': [], 'kept': [], 'skipped': []}
+    asked = set()                                         # what the work order flattens: that takes everything inside with it
+    for it in wo.get('flatten') or []:
+        try: asked.add(obj(it['obj']).objgen)
+        except Exception: pass                            # op_flatten reports it
+    def by_work_order(n):
+        while n is not None and n.objgen not in asked: n = parent_of.get(n.objgen)
+        return n is not None
+    res = log['list_rule'] = {'flattened': [], 'opened': [], 'kept': [], 'skipped': []}
     for el, par in all_elems():
         if mapped(S(el)) != 'L': continue
-        lis = [k for k in kids(el) if is_elem(k)]
-        if len(lis) != 1 or len(kids(el)) != 1 or mapped(S(lis[0])) != 'LI': continue
-        li = lis[0]; parts = [k for k in kids(li) if is_elem(k)]
-        if len(parts) != len(kids(li)): continue
-        lbl = next((k for k in parts if mapped(S(k)) == 'Lbl'), None)
-        label = norm_ws(elem_text(lbl)) if lbl is not None else ''
-        if not listrule.is_false_one_item_list(1, [mapped(S(k)) for k in parts], label): continue
-        body = next(k for k in parts if mapped(S(k)) == 'LBody'); epg = eff_pg.get(el.objgen)
-        entry = {'obj': f'{el.objgen[0]} {el.objgen[1]}', 'page': epg, 'label': label}
+        plan = listrule.plan(el, mapped(S(par)), kids, is_elem, lambda n: mapped(S(n)), elem_text, stm_refusal,   # #166: its form runs' index entry must follow them
+                             lambda n: eff_pg.get(n.objgen) in PICTURE_PAGES)
+        if plan is None: continue
+        li, lbl, body, epg = plan.li, plan.lbl, plan.body, eff_pg.get(el.objgen)
+        entry = {'obj': f'{el.objgen[0]} {el.objgen[1]}', 'page': epg, 'label': plan.label}
         if el.objgen in keep: res['kept'].append(entry); ok('one-item list kept as a list (work order)'); continue
-        if any(is_elem(k) for k in kids(lbl) + kids(body)):
-            res['skipped'].append({**entry, 'why': 'label or body holds tags of its own'}); continue
-        why = stm_refusal(kids(lbl) + kids(body))         # #166: its form runs' index entry must follow them
-        if why: res['skipped'].append({**entry, 'why': why}); continue
-        new = moved_kids(lbl, epg) + moved_kids(body, epg)
-        set_kids(el, new); el.S = pikepdf.Name('/P')
-        if '/A' in el: del el['/A']
-        point_at(el, new, epg)
-        LIST_RULE.add(el.objgen)
-        res['flattened'].append({**entry, 'text': elem_gaptext(el)}); ok('one-item list → paragraph (rule)')
+        if plan.case != listrule.PARAGRAPH and asked and by_work_order(el): res.setdefault('by_work_order', []).append(entry); continue
+        if plan.case == listrule.LEAVE: res['skipped'].append({**entry, 'why': plan.why}); continue
+        if plan.case == listrule.PARAGRAPH:
+            new = moved_kids(lbl, epg) + moved_kids(body, epg); tops = [el]
+            for k in new:
+                if is_elem(k): tree_set(k, '/P', el)
+            set_kids(el, new); el.S = pikepdf.Name('/P'); point_at(el, new, epg)
+        else:
+            lpg, bpg = eff_pg.get(li.objgen), eff_pg.get(body.objgen)
+            lead = moved_kids(lbl, lpg) + moved_kids(body, lpg)[:plan.cut]; blocks = kids(body)[plan.cut:]
+            for k in blocks:                              # tags only: one without its own page takes the body's with it
+                if '/Pg' not in k and bpg and bpg != epg: tree_set(k, '/Pg', pages[bpg - 1].obj)
+                tree_set(k, '/P', el)
+            for k in lead:
+                if is_elem(k): tree_set(k, '/P', li)
+            set_kids(li, lead); li.S = pikepdf.Name('/P'); point_at(li, lead, lpg)
+            set_kids(el, [li] + blocks); el.S = pikepdf.Name('/Div'); tops = [li, *blocks]
+        for x in (el, li):
+            if '/A' in x: del x['/A']
+        if plan.lang:                                     # the tag that named the language is gone: each piece keeps it
+            for x in tops:
+                if x.objgen in (el.objgen, li.objgen) or '/Lang' not in x: x.Lang = pikepdf.String(plan.lang)
+        if plan.case == listrule.PARAGRAPH:
+            LIST_RULE.add(el.objgen)
+            res['flattened'].append({**entry, 'text': elem_gaptext(el)}); ok('one-item list → paragraph (rule)')
+        else: res['opened'].append({**entry, 'text': elem_gaptext(li)}); ok('one-item list → paragraph and what it holds (rule)')
     reindex()
 
 # ================================================================== tables: header cells (work order) and their direction (always)
@@ -5679,13 +5681,7 @@ def fix_font_maps():
                              'fixed': {str(c): bytes.fromhex(v).decode('utf-16-be') for c, v in fixed.items()}})
 
 # ================================================================== after fix_paths: the language step's content edits (#118)
-def _inherited(page, key):
-    n = page.obj
-    for _ in range(50):
-        if n is None: return None
-        if key in n: return n[key]
-        n = n.get('/Parent')
-    return None
+_inherited = tagfix.inherited
 def _render_pages(items, texts=None):
     """[RGB image at verify.py's scale] for (page, contents[, {form objgen: content bytes}]) items, in order, drawn from a
     scratch PDF holding only those pages (their size, rotation, resources and the given contents). A form given new content
@@ -7916,6 +7912,7 @@ STEPS = [('leftover_text', op_leftover_text), ('artifacts', op_artifacts), ('off
          ('move_section', op_move_section), ('fix_figure_order', op_fix_figure_order),
          ('toc', op_toc_finalize), ('remove_empty_containers', op_remove_empty_containers)]
 wo.setdefault('links', {})                 # links are always tied to their text and described
+PICTURE_PAGES = {eff_pg.get(el.objgen) for el, _ in all_elems() if mapped(S(el)) == 'Figure'} - {None}   # as audit.py read them: a step may hide a picture before op_list_rule asks
 for fn in (fix_root, fix_flags):
     try: fn()
     except Exception as e: log['failed'].append({'op': fn.__name__, 'error': f'{type(e).__name__}: {e}'[:300]})

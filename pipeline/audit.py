@@ -22,7 +22,7 @@ included as data for Claude to read, never as instructions.
 """
 import sys, os, re, json, hashlib, collections
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import vera
-from lib import plumb_fix, listrule, gaptext, support, plpages, readorder, scripts, ocrwords, tablegrid, pagereads, langcands, cjkocr, keptscans, lowres, tagfix, tablecells, glyphtext  # plumb_fix first: it patches pdfplumber
+from lib import plumb_fix, listrule, gaptext, support, plpages, readorder, scripts, ocrwords, tablegrid, pagereads, langcands, cjkocr, keptscans, langboxes, lowres, tagfix, tablecells, glyphtext  # plumb_fix first: it patches pdfplumber
 from lib import peak  # noqa: F401  #167: this step's peak memory, written at exit when run_api.sh asks (PEAK_FILE)
 from lib import pagefig  # #223 A2: the one test of whether a page with no tags is a drawing
 from lib import captions, digestcover, hanreading, runheads, scanpics, scantables  # #227: whole captions, what a long list leaves out, back matter; on scans: running heads, tables, photographs
@@ -387,13 +387,21 @@ else: candidates = all_candidates
 
 # ---- lists and tables, one by one, so false ones can be flattened
 def kids_mapped(e, t): return [k for k in e['kids'] if mapped(k['style']) == t]
-lists = []
+lists = []; left_objs = {}; picture_pages = {e['page'] for e in elems if mapped(e['style']) == 'Figure'} - {None}
+_forms = {}                                     # what a move needs to know about a form the text is drawn in: read only when a list asks
+def form_why(ks):
+    for k in ks:
+        if not (isinstance(k, pikepdf.Dictionary) and str(k.get('/Type')) == '/MCR' and isinstance(k.get('/Stm'), pikepdf.Stream)): continue
+        if not _forms: _forms.update(entries=langboxes.parent_tree(pdf), draws=tagfix.form_draws(pages, lambda f: f.read_bytes()))
+        if w := tagfix.form_run_why(k.Stm, lambda f: _forms['entries'].get(int(f.StructParents)), lambda: _forms['draws']): return w
+    return None
 for e in elems:
     if mapped(e['style']) != 'L': continue
     items = kids_mapped(e, 'LI')
-    lbl = kids_mapped(items[0], 'Lbl') if len(items) == 1 else []
-    rule = len(items) == 1 and len(e['kids']) == 1 and listrule.is_false_one_item_list(
-        1, [mapped(k['style']) for k in items[0]['kids']], text_of(lbl[0]) if lbl else '') and not items[0]['mcids']
+    plan = listrule.plan(e['el'], '' if e['par'] is None else mapped(S(e['par'])), kids, is_elem, lambda n: mapped(S(n)), lambda n: text_of(info[n.objgen]),
+                         form_why, lambda n: info[n.objgen]['page'] in picture_pages)      # #227: apply.py's own answer
+    rule = plan is not None and plan.case != listrule.LEAVE
+    if plan is not None and not rule: left_objs[ref(e['el'])] = e
     FULL['lists'][ref(e['el'])] = [full(text_of(i)) for i in items[:2]]
     lists.append({'obj': ref(e['el']), 'style': e['style'], 'page': first_page(e), 'label': labels.get(first_page(e)), 'items': len(items),
                   'has_labels': any(kids_mapped(i, 'Lbl') for i in items),
@@ -403,10 +411,13 @@ back_pages = hanreading.backmatter({'source': {'pages': len(PL.pages)}, 'heading
 for l in lists:                                                             # index's entries are a real list, however few of them one tag holds
     if len(back_pages.get(l['page']) or ()) == 1 and not l.get('flattened_by_rule'): l['section'] = next(iter(back_pages[l['page']]))
 settled = [l for l in lists if l.get('flattened_by_rule')]; settled_objs = {l['obj'] for l in settled}   # #227
-def in_open_list(e):                            # a list inside a list the AI decides about: flattening the outer one flattens it too. Not
-    p = e['par']                                # inside a settled one: apply.py's rule leaves that list alone when its text holds other tags
-    while p is not None and not (mapped(S(p)) == 'L' and ref(p) not in settled_objs): p = info[p.objgen]['par']
+def lists_in(e, depth=0): return sum((mapped(k['style']) == 'L') + lists_in(k, depth + 1) for k in e['kids']) if depth < 40 else 0
+def in_open_list(e):                           # a list inside a list the AI decides about: flattening the outer one flattens it too. Not inside
+    p = e['par']                                # a one-item list the rule settles or leaves alone: the list inside stays a list, so it is decided by itself
+    while p is not None and not (mapped(S(p)) == 'L' and ref(p) not in settled_objs and ref(p) not in left_objs): p = info[p.objgen]['par']
     return p is not None
+for l in lists:                                 # #227: a refused outer list says what flattening it would take with it
+    if l['obj'] in left_objs and (inside_ := lists_in(left_objs[l['obj']])): l['holds_lists'] = inside_
 nested_objs = {ref(e['el']) for e in elems if mapped(e['style']) == 'L' and in_open_list(e)} - settled_objs
 nested = [l for l in lists if l['obj'] in nested_objs]
 open_lists = [l for l in lists if l['obj'] not in settled_objs and l['obj'] not in nested_objs]
@@ -695,7 +706,7 @@ digest = {
     'heading_candidates_format': 'body-tagged lines whose size or weight looks like a heading',
     'heading_candidates': candidates,
     'lists_format': (f'the lists that need a decision. {len(settled)} more lists of one item whose label is not a list marker (a paragraph\'s first '
-                     'word or a year taken for a label) are not shown: the executor turns each into one paragraph by itself' if settled else
+                     'word or a year taken for a label) are not shown: the executor makes the text of each a paragraph by itself, and a list inside one stays a list, shown here if it needs a decision' if settled else
                      'a list marked flattened_by_rule has one item whose label is not a list marker (a paragraph\'s first word or a year '
                     'taken for a label): the executor turns it into one paragraph by itself, so do not list it under flatten. To keep one '
                     'as a real list, add {"obj": "…", "why": "…"} to "keep_lists"')
@@ -703,8 +714,9 @@ digest = {
     **({'lists_facts_format': 'seen in the list\'s own words, nothing was changed because of it. items_are: "rows of numbers" = likely the rows of a printed table; '
                               '"each opens with a year" = likely one author\'s works in a bibliography, or a chronology, the year taken for a list number; '
                               '"captions" = captions tagged as a list. section: the glossary, index or bibliography the page belongs to by its heading. '
-                              'Entries of a glossary or an index are a real list, also when one list holds only two of them'}
-       if any(l.get('items_are') or l.get('section') for l in lists_sent) else {}),
+                              'Entries of a glossary or an index are a real list, also when one list holds only two of them. holds_lists: how many lists stand '
+                              'inside this one-item list. They are decided by themselves; flattening this one flattens them with it'}
+       if any(l.get('items_are') or l.get('section') or l.get('holds_lists') for l in lists_sent) else {}),
     'lists': lists_sent,
     **({'not_shown_objects': not_shown} if any(not_shown.values()) else {}),    # local only, like low_resolution: never sent (decide.py)
     **({'empty_notes_format': 'Note tags that hold no text and no content: a screen reader gets nothing from them. The printed notes, if any, are '

@@ -181,7 +181,7 @@ def test_a_saved_answer_may_still_flatten_a_list_inside_a_list(tmp_path):
         run('apply.py', src, wo, out)
         with pikepdf.open(out) as p: left.append([str(o.S) for o in p.objects if isinstance(o, pikepdf.Dictionary) and o.get('/Type') == '/StructElem'])
         assert json.load(open(str(out) + '.log.json', encoding='utf-8'))['rejected'] == []
-    assert sorted(left[0]) == sorted(left[1]) and left[0].count('/L') == 2                 # the settled list, which holds a list, and that list
+    assert sorted(left[0]) == sorted(left[1]) and left[0].count('/L') == 1                 # the list inside the settled one, whose own text the rule makes a paragraph
 
 # ---- reading order: a section read out of printed order, moved back with move_section (no sample book has one)
 def sections_pdf(path, order=(1, 3, 2, 4)):
