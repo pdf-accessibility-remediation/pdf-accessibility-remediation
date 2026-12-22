@@ -48,7 +48,7 @@ Each part is a section headed "PAC 2026" or "Screen-Reader Test". It holds a for
 - one group per item, with **Pass** / **Fail** / **Not Applicable** (PAC's WCAG check: Pass or Fail) and **Notes**
 - **Pages Checked**, optional
 
-A note becomes required when the choice asks for one (see [The rules for each item](#the-rules-for-each-item)). When the pipeline found something, the hint says so ("This book has 12 tables"). When it found none, the hint says that too: 'No formulas were found in this book, so this check may be marked "Not Applicable."' The same goes for figures, tables, links and lists, and 'No pages in this book have text from character recognition (OCR), …'. The help lines keep the WCAG numbers, as PAC's report shows them.
+A note becomes required when the choice asks for one (see [The rules for each item](#the-rules-for-each-item)). When the pipeline found something, the hint says so ("This book has 12 tables"). When it found none, the hint says that too: 'No tables were found in this book, so this check may be marked "Not Applicable."' The same goes for figures, links and lists, and 'No pages in this book have text from character recognition (OCR), …'. For formulas the hint is more careful: 'No formulas were detected in this book, but some may have been missed. If the book has none, this check may be marked "Not Applicable."' The help lines keep the WCAG numbers, as PAC's report shows them.
 
 **Saving is automatic,** as on the review page: about a second after each change, one save at a time, with the browser keeping a copy. "All changes saved" / "Saving…" sits beside the Record button, and is not announced. A failed save is announced (not when the page is leaving after a Record). A draft older than the one saved is never written over it, for example from a second tab.
 
@@ -120,7 +120,7 @@ Each item is **Pass**, **Fail** or **Not Applicable**, with notes. The list is d
 ### The rules for each item
 
 - **A Fail needs a note.**
-- **Not Applicable needs a note when the pipeline found the thing:** figures, tables, links, lists or formulas in the tag tree, or OCR text on some pages, read from `record.json`.
+- **Not Applicable needs a note when the pipeline found the thing:** figures, tables, links, lists or formulas in the tag tree, pages with [numbered equations](work-order.md#the-pipelines-own-structure-checks) (#227), or OCR text on some pages, read from `record.json`. The hint then reads, for example, "This book has numbered equations on at least 104 pages." Results recorded before the equations were looked for stay as they are.
 - **A Pass needs a note when the same item failed** in the latest results of the same file, so a Fail is never overturned without a reason.
 - **Text limits:** names and fields at most 80 characters, item notes 1,000, Other Notes 4,000. Control characters and direction overrides are removed, and `|` and `](` are refused, as on the OCR form.
 

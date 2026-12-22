@@ -328,10 +328,12 @@ def test_the_hints_when_the_pipeline_found_nothing(tmp_path):
     R = make_run(str(tmp_path / 'r'), record_sha=True)                               # a synthetic book: no figures, tables, OCR, formulas
     page = html.unescape(MP.page(R, 'r'))
     for kind, words in (('ocr_pages', 'No pages in this book have text from character recognition (OCR)'),
-                        ('formulas', 'No formulas were found in this book'), ('tables', 'No tables were found in this book'),
+                        ('tables', 'No tables were found in this book'),
                         ('links', 'No links were found in this book'), ('figures', 'No figures were found in this book'),
                         ('lists', 'No lists were found in this book')):
         assert MP.none_found(kind) == f'{words}, so this check may be marked "Not Applicable."', kind
+    assert MP.none_found('formulas') == ('No formulas were detected in this book, but some may have been missed. If the book has none, this check '
+                                         'may be marked "Not Applicable."') and MP.none_found('formulas') in page        # #227 (181c)
     assert 'so this check may be marked "Not Applicable."' in page and 'usually Not Applicable' not in page
     used = {x['found'] for s in REL.CHECKLIST.values() for x in s if x.get('found')}
     assert used <= set(MP.NONE_FOUND), used - set(MP.NONE_FOUND)                     # every item with such a hint has its words

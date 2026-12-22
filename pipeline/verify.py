@@ -5,6 +5,7 @@ from lib import plumb_fix, readorder, fontname, langtag, strays, tagfix, hyphens
 from lib import backmatter  # noqa: E402  review 08 §3 A: verify's own reading of a rebuilt section's lines
 from lib import pagenums  # noqa: E402  70c B-report: number lines still read as text where page numbers stand
 from lib import structrows  # noqa: E402  124b: the pipeline's own checks of what the AI reports only sometimes
+from lib import equations  # noqa: E402  #227 (181c): the pages with numbered equations
 from lib import bands  # noqa: E402  137b: the one band area the rules, the number lines and the structure checks share
 from lib import peak  # noqa: F401  #167: this step's peak memory, written at exit when run_api.sh asks (PEAK_FILE)
 import pikepdf, pdfplumber, pypdfium2 as pdfium
@@ -155,6 +156,7 @@ _UIN, _UADD, _CMA = {}, {}, set()                  # #223: per page, the input's
                                                    #   (count, opening text); the input's marked (page, MCID)s (review 02 L5)
 def _cpos(c): return (c['text'], round(float(c['x0']), 1), round(float(c['top']), 1))
 _NUMLINES = []                                     # 70c B-report: every page's lines that hold only a number, in the zones
+_EQS = []                                          # #227 (181c): (page, numbered equation) on every page (lib/equations.py)
 _SRPAGES = []                                      # 124b: every page's first and last lines and runs (lib/structrows.py)
 with pdfplumber.open(A) as pa, pdfplumber.open(B) as pb:
     for i in range(len(pa.pages)):
@@ -194,6 +196,7 @@ with pdfplumber.open(A) as pa, pdfplumber.open(B) as pb:
         _edg = bands.edge_tops(cb, vt, vb)            # 137b: the page's first and last line, for lib/bands.py's one band area
         _NUMLINES.extend(x for x in (pagenums.zone_line(l_[2], i + 1, vt, vb - vt, _edg) for l_ in _ln) if x)
         _SRPAGES.append(structrows.page_entry(_ln, i + 1, vt, vb - vt, _edg, vx0))   # 124b: the same lines, for the structure checks
+        _EQS.extend((i + 1, x) for x in equations.numbered(_ln))      # #227 (181c)
         for c in cb:
             if c.get('tag') == 'Artifact': continue
             t = c['text']
@@ -1451,6 +1454,16 @@ if _tocp:
                 if og is not None and _item_of(og): _tocc.append((_item_of(og), p_, c))
             pb.pages[p_ - 1].close()
 out['structure_rules']['items'] = structrows.crowded(_tocc, len(pages))
+# #227 (181c): the pages with numbered equations, less the equations a person has already described on a Formula tag
+def _described(og):
+    n = pdf.get_object(og) if og is not None and 'Formula' in _chain_of(og) else None
+    while n is not None:
+        if mapped(str(n.S).lstrip('/')) == 'Formula' and any(str(n.get(k) or '').strip() for k in ('/Alt', '/ActualText')): return True
+        n = n.get('/P')
+        if not isinstance(n, pikepdf.Dictionary) or '/S' not in n: break
+    return False
+_eqn = collections.Counter(p_ for p_, x in _EQS if not all(m_ is not None and _described(own_of((p_, m_))) for _, m_ in x['runs']))
+out['structure_rules']['equations'] = [{'page': p_, 'equations': n_} for p_, n_ in sorted(_eqn.items())]
 # 124b R2(a): page numbers in the book's page sequence that the zones above miss (OCR'd pages whose numbers drift in height) join
 # the page-number report as one more group, so a line is listed once and the book keeps one page-number item
 _have = {(x['page'], x['zone']) for x in _pn}

@@ -437,7 +437,7 @@ Chapter numbers printed where page numbers stand are listed apart, under "Probab
 
 After the run, verify.py also checks the finished PDF, on every book and the same way every time, for problems the AI's deferrals
 mention only on some runs (`lib/structrows.py`, #227, 124b). A character counts as read when an element in the tag tree owns it
-and it is no decoration. Nothing is changed because of these checks; report.py turns them into at most four counted items a book
+and it is no decoration. Nothing is changed because of these checks; report.py turns them into at most five counted items a book
 under "Left for a Person by the Pipeline":
 
 - **"Pages with text a screen reader can't reach"** (topic "Tags and Structure"): a page with printed ink where nothing is read and
@@ -484,7 +484,22 @@ under "Left for a Person by the Pipeline":
     its own row, which then says "The pipeline's check also found … contents entries that appear to hold several entries, on …". A
     deferral about something else on the page, such as its recognized text, changes nothing.
 
-  Every check reads a line with spaces from the gaps between its glyphs (`lib/gaptext.py`, as the executor reads a line), since
+- **"Numbered equations on at least N pages"** (topic "OCR and Text"), one row a book (#227, `lib/equations.py`). Math goes to a
+  person: each equation requires a description written by a person, and nothing is described or transcribed here. A page is listed
+  when a printed line holds a relation sign (=, <, ≥, ∈ and the like) and a number in parentheses, "(3)", "(2.4)" or "(A7)", that
+  stands apart at the right edge of the page or of its column. A sign inside a count in parentheses, "(N = 120)", isn't one, so a
+  table's row "Total (N = 120) 45.0 (46)" isn't listed. An equation on a Formula tag that already has alt text or spoken text is
+  left out.
+
+  - **An empty result is no proof that a book has no equations.** Five of six open math samples give 0 pages. The check misses
+    equations with no number or with the number at the left, a relation sign or number that the text layer lost, and a number
+    printed on another line than its equation. "At least" in the row says so.
+  - **Counted once:** when an AI deferral mentions equations, formulas or math and names the page, the page stays with that
+    deferral, which then says "The pipeline's check also found numbered equations on …".
+  - The accessibility evaluation's "Formulas" item gives the number of pages, and "Not Applicable" then requires a note
+    ([the rules](evaluation.md#the-rules-for-each-item)).
+
+  Every check but the last reads a line with spaces from the gaps between its glyphs (`lib/gaptext.py`, as the executor reads a line), since
   most PDFs draw no space glyphs (#227, 137b).
 
 **Pages the AI says have no tagged text** (#227). The AI sees no page image, so it often leaves blank pages to a person as "pages

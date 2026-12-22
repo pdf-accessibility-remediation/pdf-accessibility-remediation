@@ -267,7 +267,7 @@ def first_pages(ps, cite):
 
 
 PREFIXES = ("Pages with text a screen reader can't reach: ", 'Running heads still read aloud near the top or bottom of the page: ',
-            'Structure to check: ', 'Running heads still read aloud although a hiding rule names them: ')
+            'Structure to check: ', 'Running heads still read aloud although a hiding rule names them: ', 'Numbered equations on at least ')
 
 
 ENTRY = re.compile(r'^(.*?[^\W\d_]{2}.*?)[\s./|]*?(?:(\d{1,4})|(?<=[\s.])([ivxl]{1,7}))$')      # words, dot leaders, then the page number
@@ -317,9 +317,23 @@ def contents_said(found, deferrals, what='contents'):
     contents tags, or 'items', the pages where items appear to hold several entries (crowded()). deferrals: the work order's as it
     was applied, so one a person took out no longer counts. The deferral is under "Headings and Contents", opens with the contents
     pages and names the page; each page goes to the first that does."""
+    return _said(found, deferrals, what, lambda d: d.get('topic') == 'Headings and Contents' and OPENS_CONTENTS.match(str(d.get('what') or '')))
+
+
+MATH = re.compile(r'\b(?:equations?|formula(?:s|e)?|math(?:s|ematics|ematical)?)\b', re.I)
+
+
+def equations_said(found, deferrals):
+    """The same for the pages with numbered equations (lib/equations.py): the deferral mentions equations, formulas or math, in what
+    it leaves or why, and names the page."""
+    return _said(found, deferrals, 'equations', lambda d: MATH.search(f'{d.get("what") or ""} {d.get("why") or ""}'))
+
+
+def _said(found, deferrals, what, same):
+    """{number of an AI deferral: the found pages it names}, for the deferrals `same` accepts; each page goes to the first."""
     out, left = {}, {x['page'] if isinstance(x, dict) else x for x in (found or {}).get(what) or []}
     for i, d in enumerate(deferrals or []):
-        if not isinstance(d, dict) or d.get('topic') != 'Headings and Contents' or not OPENS_CONTENTS.match(str(d.get('what') or '')): continue
+        if not isinstance(d, dict) or not same(d): continue
         pr = d.get('page_range'); ps = set(p for p in d.get('pages') or [] if isinstance(p, int))
         if isinstance(pr, list) and len(pr) == 2 and all(isinstance(p, int) for p in pr): ps |= {p for p in left if pr[0] <= p <= pr[1]}
         if left & ps: out[i] = sorted(left & ps); left -= ps
@@ -342,7 +356,8 @@ def _pdfs(ps):
 
 def page_notes(found, deferrals, labels=None):
     """{number of an AI deferral (from 0): what the pipeline found on its pages}, for the deferrals that say pages have no tagged
-    text, and for those about the contents pages where items appear to hold several entries (#227). The AI's words stay as written
+    text, for those about the contents pages where items appear to hold several entries, and for those about math on pages with
+    numbered equations (#227). The AI's words stay as written
     and the deferral still counts: a page that looks blank to a check can hold print too faint for it. labels: {page: its printed
     number}: the AI sometimes gives a page's printed number for its place in the PDF, which is said only when exactly one other page
     carries that number and holds no tagged text. {} for a record made before these were kept."""
@@ -350,6 +365,8 @@ def page_notes(found, deferrals, labels=None):
     for i, ps in contents_said(found, deferrals, 'items').items():
         k = sum(x['page'] in ps for x in found['items'])
         said[i] = f"The pipeline's check also found {k} contents {'entry that appears' if k == 1 else 'entries that appear'} to hold several entries, on {_pdfs(ps)}."
+    for i, ps in equations_said(found, deferrals).items():
+        said[i] = (said[i] + ' ' if i in said else '') + f"The pipeline's check also found numbered equations on {_pdfs(ps)}."
     states = (found or {}).get('page_state') or {}
     at = {p: s for s, ps in states.items() if s != 'text' for p in ps}
     def state(p): return at.get(p) or ('text' if any(a <= p <= b for a, b in states.get('text') or []) else None)
@@ -395,16 +412,17 @@ def _outside(line, band_rules):
     return False
 
 
-def rows(found, rules, band_rules, cite, cite_range, counted_any=frozenset(), said=None, items_said=None):
-    """The counted items for report.py: one for unreachable text, one for running heads no band rule names, one "Structure to
-    check" for contents, contents items that hold several entries, notes, back matter and chapter labels. Running heads a band rule names go to that rule's result:
+def rows(found, rules, band_rules, cite, cite_range, counted_any=frozenset(), said=None, items_said=None, math_said=None):
+    """The counted items for report.py: one for unreachable text, one for running heads no band rule names, one for pages with
+    numbered equations, one "Structure to check" for contents, contents items that hold several entries, notes, back matter and
+    chapter labels. Running heads a band rule names go to that rule's result:
     returned apart as {rule number: [lines]}, never counted twice. counted_any: the numbers of rules without a top or bottom
     band that already have a counted "was not hidden" item; a running head one of them names is counted there, not again
     (135c). A line a band rule's result lists as standing outside the rule's pages ('outside', #227) is counted by apply.py's own
     item, or is probably the section's title, so it isn't counted here either. said and items_said: contents_said() for the two
-    contents checks, whose pages are the AI's row, not counted twice. cite(page) and cite_range(a, b) write pages for staff."""
+    contents checks, and math_said: equations_said(), whose pages are the AI's row, not counted twice. cite(page) and cite_range(a, b) write pages for staff."""
     out, by_rule = [], collections.defaultdict(list)
-    ai_says, ai_items = ({p for ps in (x or {}).values() for p in ps} for x in (said, items_said))
+    ai_says, ai_items, ai_math = ({p for ps in (x or {}).values() for p in ps} for x in (said, items_said, math_said))
     contents = [p for p in found.get('contents') or [] if p not in ai_says]
     items = [x['page'] for x in found.get('items') or [] if x['page'] not in ai_items]
     if found.get('unreachable'):
@@ -432,6 +450,11 @@ def rows(found, rules, band_rules, cite, cite_range, counted_any=frozenset(), sa
         out.append({'what': PREFIXES[3] + f'rule {n} ("{lbl}") on {first_pages(ps, cite)}', 'pages': ps, 'structure_rule': 'heads',
                     'why': f'rule {n} names these lines, but they were not hidden on these pages, so a screen reader reads them. '
                            'Check them on the page and mark them as decoration'})
+    math = sorted({x['page'] for x in found.get('equations') or []} - ai_math)
+    if math:
+        out.append({'what': PREFIXES[4] + f'{len(math)} page{"" if len(math) == 1 else "s"}: {first_pages(math, cite)}', 'pages': math, 'structure_rule': 'equations',
+                    'why': 'math goes to a person: each equation requires a description written by a person. Equations without a number at the '
+                           'right are not found by this check'})
     parts = []
     if contents: parts.append(f'contents page not tagged as contents ({first_pages(contents, cite)})')
     if items: parts.append(f'contents entries that appear to hold several entries ({len(items)} on {first_pages(items, cite)})')

@@ -423,6 +423,8 @@ def found(record):
                               ('links', 'Link', 'link', 'links'), ('lists', 'L', 'list', 'lists'), ('formulas', 'Formula', 'formula', 'formulas')):
         t = n(k, one, many)
         if t: out[key] = t
+    eq = len({x['page'] for x in ((record.get('verify') or {}).get('structure_rules') or {}).get('equations') or []})      # #227 (181c): printed but not tagged as formulas
+    if eq: out['formulas'] = (out['formulas'] + ' and ' if 'formulas' in out else '') + f'numbered equations on at least {eq:,} page{"" if eq == 1 else "s"}'
     if ocr: out['ocr_pages'] = f'OCR text on {len(ocr):,} page{"" if len(ocr) == 1 else "s"}'
     return out
 

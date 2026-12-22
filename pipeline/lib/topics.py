@@ -306,6 +306,7 @@ EXEC_PATTERNS = (
     (re.compile(r'^Running heads still read aloud near the top or bottom of the page: '), 'Page Furniture'),
     (re.compile(r'^Running heads still read aloud although a hiding rule names them: '), 'Page Furniture'),   # 140r L1
     (re.compile(r'^Structure to check: '), 'Tags and Structure'),
+    (re.compile(r'^Numbered equations on at least '), 'OCR and Text'),   # #227 (181c)
     (re.compile(r'^running (?:head|foot) ".*" \(rule \d+\) still read near the (?:top|bottom) of the page'), 'Page Furniture'),
     (re.compile(r'^text rule ".+" matched no text on '), 'Page Furniture'),
     (re.compile(r'^text rule ".+" hid nothing on '), 'Page Furniture'),

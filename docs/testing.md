@@ -70,6 +70,9 @@ The tests in `pipeline/tests/` call one function at a time with hand-made inputs
 - `test_toc_item_entries.py` (#227, contents items that hold several entries): two entries in rising order are enough, also with one
   out of order; roman before arabic page numbers; lines that are no entry; an item over two pages; the known false alarm and miss;
   the row, and the AI's deferral about the same pages counted once, back in the row when a person took it out.
+- `test_equations.py` (#227, pages with numbered equations): the number at the edge of the page or of a column; what is no equation,
+  with a table's row "Total (N = 120) 45.0 (46)"; the known misses; an equation already described left out by verify.py; the row,
+  and the AI's deferral about math counted once; the evaluation's "Formulas" item, whose "Not Applicable" requires a note then.
 - `test_ocr_word_count_once.py` (#227, the OCR words row and the pipeline's item counted once): each cause alone, both, a cause with
   no item, a saved reply not used, and the same total in the Overview, review.md and the report page, also for an older record.
 - `test_colorder.py` (#227, scanned pages in columns): `lib/colorder.py`'s decision on made-up pages (moved, or left alone with

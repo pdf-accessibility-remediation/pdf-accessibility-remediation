@@ -163,10 +163,13 @@ def lang_words(b):
 
 NOUN = {'figures': 'figures', 'tables': 'tables', 'links': 'links', 'lists': 'lists', 'formulas': 'formulas', 'ocr_pages': 'OCR text'}
 # the hint when the pipeline found none (Patrick, 2026-11-01): what was not found, then that the check may be Not Applicable
-NONE_FOUND = {'ocr_pages': 'No pages in this book have text from character recognition (OCR)', 'formulas': 'No formulas were found in this book',
+NONE_FOUND = {'ocr_pages': 'No pages in this book have text from character recognition (OCR)', 'formulas': 'No formulas were detected in this book',
               'figures': 'No figures were found in this book', 'tables': 'No tables were found in this book',
               'links': 'No links were found in this book', 'lists': 'No lists were found in this book'}
-def none_found(kind): return f'{NONE_FOUND[kind]}, so this check may be marked "Not Applicable."'
+def none_found(kind):
+    # formulas (#227, 181c): most equations carry no formula tag and only those with a number at the right are found, so none found is no proof
+    if kind == 'formulas': return f'{NONE_FOUND[kind]}, but some may have been missed. If the book has none, this check may be marked "Not Applicable."'
+    return f'{NONE_FOUND[kind]}, so this check may be marked "Not Applicable."'
 PARENT_GONE = 'The run this edit came from is no longer in its folder, so its results can\'t be shown here.'
 PARENT_UNREADABLE = 'The results recorded in the run this edit came from can\'t be read.'
 PARENT_NONE = 'No results were recorded in the run this edit came from.'

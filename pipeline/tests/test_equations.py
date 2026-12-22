@@ -1,0 +1,136 @@
+"""#227 (181c): pages with numbered equations (lib/equations.py), counted in one row a book, or with the AI's own deferral about math,
+and stated on the evaluation page's "Formulas" item. Synthetic."""
+import os, sys, json, shutil, subprocess
+import pikepdf
+import pytest
+PIPE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, PIPE)
+from lib import equations as E, release as REL, structrows as SR, topics
+from test_structrows import cite, cite_range, glyphs
+from test_verify_inline import build
+
+BODY = 'The quick brown fox jumps over the lazy dog and runs away from the river'       # its right edge: where the numbers end
+RIGHT = glyphs(BODY, 72, 0, 0)[-1]['x1']
+def page(*lines):
+    """Printed lines as verify.py groups them: (text, x0) pieces side by side; a piece with x0 None ends at the page's right edge."""
+    out = [[y, y + 10, glyphs(BODY, 72, y, 0)] for y in range(400, 500, 14)]
+    for n, L in enumerate(lines):
+        cs = []
+        for t, x in L:
+            if x is None: x = RIGHT - (glyphs(t, 0, 0, 0)[-1]['x1'])
+            cs += glyphs(t, x, 100 + 14 * n, n + 1)
+        out.append([100 + 14 * n, 110 + 14 * n, cs])
+    return out
+def found(*lines): return [x['number'] for x in E.numbered(page(*lines))]
+
+# ---------------------------------------------------------------- the rule
+@pytest.mark.parametrize('number', ['(3)', '(2.4)', '(14a)', '(A7)', '(3).'])
+def test_an_equation_with_its_number_at_the_right_edge(number):
+    assert found([('y = a + b', 120), (number, None)]) == [number]
+
+def test_what_is_no_numbered_equation():
+    assert found([('y = a + b', 120)]) == []                                         # no number: a known miss
+    assert found([('(3)', 72), ('y = a + b', 160)]) == []                            # the number at the left: a known miss
+    assert found([('as shown in the text', 120), ('(3)', None)]) == []                # no relation sign
+    assert found([('where y = a + b as in (3)', 72)]) == []                          # a mention in a sentence
+    assert found([('y = a + b', 120), ('(1998)', None)]) == [] == found([('(3)', None)])
+
+def test_the_number_at_the_edge_of_a_column():
+    """Two columns: the equation's number ends where the left column's lines end, with other text beside it."""
+    left = [('The harbor and the road beyond', 72), ('the hill was long and very steep', 260)]
+    end = glyphs(left[0][0], 72, 0, 0)[-1]['x1']; at = end - 15
+    assert found(left, [('y = a', 90), ('(4)', at), ('and further on', 260)]) == ['(4)']
+    assert found(left, [('y = a', 90), ('b', 140), ('(4)', at), ('and further on', 260)]) == []        # the sign isn't just before it
+
+def test_a_tables_row_with_a_count_is_no_equation():
+    """The review's false alarm: the sign in "(N = 120)" is the count's own."""
+    assert found([('Total (N = 120)', 72), ('45.0', 250), ('(46)', None)]) == []
+    assert found([('Sample (p < .05)', 72), ('45.0', 250), ('(46)', None)]) == []
+    assert found([('y (N = 120) = a + b', 72), ('(46)', None)]) == ['(46)']                 # its own sign still counts
+    assert found([('f (x = 3y)', 72), ('(46)', None)]) == ['(46)']                          # more than a count
+
+def test_characters_drawn_out_of_order():
+    L = page([('y = a + b', 120), ('(3)', None)]); L[-1][2].reverse()
+    assert [x['number'] for x in E.numbered(L)] == ['(3)']
+    assert E.numbered(L)[0]['runs'] == [(None, 1)] and E.numbered([]) == []
+
+# ---------------------------------------------------------------- verify.py
+def test_verify_leaves_out_an_equation_with_its_description(tmp_path):
+    """Page 1: in a paragraph; page 2: a Formula with no description; page 3: a Formula a person described; page 4: no number."""
+    eq = b'/P <</MCID 1>> BDC BT /F1 10 Tf 40 200 Td (a = b + c) Tj 230 0 Td (\\(3\\)) Tj ET EMC'
+    def tags(pdf, pages, res):
+        doc = pdf.Root.StructTreeRoot.K; nums = pdf.Root.StructTreeRoot.ParentTree.Nums
+        for i, (s, alt) in enumerate([('/P', None), ('/Formula', None), ('/Formula', 'a equals b plus c'), ('/P', None)]):
+            el = pdf.make_indirect(pikepdf.Dictionary(Type=pikepdf.Name.StructElem, S=pikepdf.Name(s), P=doc, Pg=pages[i], K=1))
+            if alt: el.Alt = pikepdf.String(alt)
+            doc.K.append(el); nums[2 * i + 1].append(el)
+    a = build(str(tmp_path / 'a.pdf'), [eq, eq, eq, eq.replace(b'\\(3\\)', b'')], 'inline', extra=tags)
+    b = str(tmp_path / 'b.pdf'); shutil.copyfile(a, b)
+    r = subprocess.run([sys.executable, os.path.join(PIPE, 'verify.py'), a, b], env=dict(os.environ, VERAPDF='off'), capture_output=True, text=True, cwd=PIPE)
+    assert r.returncode == 0, r.stderr[-2000:]
+    with open(b + '.verify.json', encoding='utf-8') as f: got = json.load(f)['structure_rules']['equations']
+    assert got == [{'page': 1, 'equations': 1}, {'page': 2, 'equations': 1}]
+
+# ---------------------------------------------------------------- one row, never counted twice
+F = {'equations': [{'page': p, 'equations': 2} for p in (4, 5, 9)]}
+AI = {'what': 'Equations have no description', 'why': 'A person has to write them.', 'topic': 'OCR and Text'}
+def row(found, deferrals=()):
+    out, _ = SR.rows(dict({'heads': []}, **found), [], [], cite, cite_range, math_said=SR.equations_said(found, deferrals))
+    return [(r['what'], r['pages']) for r in out]
+ALONE = [('Numbered equations on at least 3 pages: PDF 4, PDF 5, PDF 9', [4, 5, 9])]
+
+def test_the_row_and_its_topic():
+    assert row(F) == ALONE and topics.for_exec(ALONE[0][0]) == 'OCR and Text' and ALONE[0][0].startswith(SR.PREFIXES)
+    assert row({'equations': F['equations'][:1]}) == [('Numbered equations on at least 1 page: PDF 4', [4])]
+    assert row({'heads': []}) == []                                                 # a run verified before this check
+
+def test_a_deferral_about_math_takes_the_pages_it_names():
+    assert row(F, [dict(AI, pages=[4, 5, 9])]) == [] == row(F, [dict(AI, page_range=[1, 20])])
+    assert row(F, [dict(AI, pages=[4])]) == [('Numbered equations on at least 2 pages: PDF 5, PDF 9', [5, 9])]
+    assert row(F, [dict(AI, what='Garbled text', why='The formulae are misread.', pages=[4, 5, 9])]) == []
+    assert row(F, []) == ALONE                                                      # taken out in review: counted again
+
+def test_a_deferral_about_something_else_or_with_no_page_does_not():
+    other = dict(AI, what='Tables have no headers', why='Check the aftermath section.', pages=[4, 5, 9])
+    assert row(F, [other]) == ALONE == row(F, [dict(AI)]) and SR.page_notes(F, [other]) == {}
+
+def test_the_deferral_says_what_the_check_found():
+    assert SR.page_notes(F, [dict(AI, pages=[4, 5])]) == {0: "The pipeline's check also found numbered equations on PDF 4–5."}
+
+def test_the_report(tmp_path):
+    from test_band_whole_lines import report
+    f = {'equations': [{'page': 1, 'equations': 1}, {'page': 2, 'equations': 3}]}
+    (tmp_path / 'a').mkdir(); md, rec = report(tmp_path / 'a', [], {}, {'structure_rules': f}, [dict(AI, pages=[1])])
+    assert "A person has to write them. The pipeline's check also found numbered equations on PDF 1. [PDF 1" in md
+    assert [(d['what'], d['pages']) for d in rec['apply']['deferred']] == [('Numbered equations on at least 1 page: PDF 2', [2])]
+    assert 'Numbered equations on at least 1 page: PDF 2' in md and 'a description written by a person' in md
+
+# ---------------------------------------------------------------- the evaluation page
+def rec(pages=0, tags=0): return {'verify': {'tree': {'types': {'Formula': tags}}, 'structure_rules': {'equations': [{'page': p + 1, 'equations': 1} for p in range(pages)]}}}
+
+def test_the_formulas_item_says_what_was_found():
+    assert REL.found(rec(104))['formulas'] == 'numbered equations on at least 104 pages'
+    assert REL.found(rec(1))['formulas'] == 'numbered equations on at least 1 page'
+    assert REL.found(rec(2, 3))['formulas'] == '3 formulas and numbered equations on at least 2 pages'
+    assert REL.found(rec(0, 1))['formulas'] == '1 formula' and 'formulas' not in REL.found(rec())
+    assert 'formulas' not in REL.found({'verify': {'structure_rules': {'contents': [3]}}})        # an older record
+
+def test_not_applicable_needs_a_note_when_equations_are_listed():
+    ok = {x['key']: {'result': 'pass'} for x in REL.CHECKLIST['screen_reader']}
+    def check(r, note=None):
+        d = {'by': 'Kim', 'fields': {'screen_reader': 'NVDA 2026.1'}, 'items': dict(ok, formulas=dict({'result': 'na'}, **({'note': note} if note else {})))}
+        return REL.validate('screen_reader', d, {'n_pages': 200, 'found': REL.found(r)})
+    with pytest.raises(REL.Invalid) as e: check(rec(2))
+    assert 'items.formulas.note' in dict(e.value.errors)
+    assert check(rec(2), 'They are examples in a table.')['items']['formulas']['result'] == 'na'
+    assert check(rec())['items']['formulas'] == {'result': 'na'}
+
+def test_a_result_saved_before_this_check_still_loads(tmp_path):
+    """Not Applicable without a note, recorded when the record listed no equations: reading it never validates it again."""
+    from test_release import chk, SR_OK, A
+    d = tmp_path / 'release'; d.mkdir()
+    c = chk(A, dict(SR_OK, formulas={'result': 'na'}))
+    (d / 'checks.json').write_text(json.dumps(dict(REL.empty()['checks'], screen_reader=[c])), encoding='utf-8')
+    rel = REL.load(str(tmp_path))
+    assert rel['checks']['screen_reader'][0]['items']['formulas'] == {'result': 'na'}
+    assert REL.complete(rel['checks']['screen_reader'][0], 'screen_reader') and REL.issues(rel['checks']['screen_reader'][0], 'screen_reader') == []
