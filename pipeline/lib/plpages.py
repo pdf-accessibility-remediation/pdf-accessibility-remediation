@@ -15,11 +15,18 @@ def _print_of(i, small=18.0):
     if i['x1'] - i['x0'] > small or i['bottom'] - i['top'] > small: return None
     try: return hashlib.sha1(i['stream'].get_data()).hexdigest()[:10]
     except Exception: return None                      # a picture that can't be read: it stands alone
+def visible(p):
+    """The visible area (CropBox within the MediaBox) of a pdfplumber page: left, top, right, bottom in the coordinates of its
+    characters and images, y down. pdfplumber gives both boxes from the top left, but swaps only the sides of a turned page's crop
+    box, without turning it: its left and right (/Rotate 180, 270) and its top and bottom (90, 180) are measured from the other side."""
+    mb, (l, t, r, b) = p.mediabox, p.cropbox
+    if p.rotation in (180, 270): l, r = mb[0] + mb[2] - r, mb[0] + mb[2] - l
+    if p.rotation in (90, 180): t, b = mb[1] + mb[3] - b, mb[1] + mb[3] - t
+    return max(l, mb[0]), max(t, mb[1]), min(r, mb[2]), min(b, mb[3])
 class Page:
     def __init__(self, p):
         self.width, self.height = float(p.width), float(p.height)
-        mb, cb = p.mediabox, p.cropbox                 # the visible area (CropBox), in the reader's top-left coordinates
-        self.vis = (max(cb[0], mb[0]) - mb[0], mb[3] - min(cb[3], mb[3]), min(cb[2], mb[2]) - mb[0], mb[3] - max(cb[1], mb[1]))
+        self.vis = visible(p)
         self.chars = [{k: c.get(k) for k in KEEP_KEYS} for c in p.chars]
         self.images = [{**{k: i.get(k) for k in ('x0', 'x1', 'top', 'bottom', 'mcid', 'tag', 'srcsize', 'mcs')}, 'print': _print_of(i)} for i in p.images]
 class Pages:

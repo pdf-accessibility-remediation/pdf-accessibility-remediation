@@ -75,6 +75,10 @@ The tests in `pipeline/tests/` call one function at a time with hand-made inputs
   with the table rows "Total (N = 120) 45.0 (46)" and "≥ 65 years 120 (12.3)"; the known misses and the known false alarm; an
   equation already described left out by verify.py; the row, and the AI's deferral about math counted once; the evaluation's
   "Formulas" item, whose "Not Applicable" requires a note then.
+- `test_visible_area.py` (#227, a page whose crop box cuts more on one side than on the other): at every `/Rotate`, the visible area
+  against what PDFium draws, also with the sheet's corner away from 0, 0; verify.py's count of text outside the page, audit.py's
+  figure crop and repeated top and bottom lines, and apply.py's off-page step, leftover-text step and top and bottom rules, each
+  with a line just inside and one just outside the top and bottom edges.
 - `test_ocr_word_count_once.py` (#227, the OCR words row and the pipeline's item counted once): each cause alone, both, a cause with
   no item, a saved reply not used, and the same total in the Overview, review.md and the report page, also for an older record.
 - `test_colorder.py` (#227, scanned pages in columns): `lib/colorder.py`'s decision on made-up pages (moved, or left alone with

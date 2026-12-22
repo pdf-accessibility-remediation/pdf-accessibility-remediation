@@ -1534,9 +1534,7 @@ def fix_offpage_text(_spec=None):
     for pno, page in enumerate(pages, 1):
         chars = PL.pages[pno - 1].chars
         if not chars: continue
-        mb = [float(v) for v in page.mediabox]; cb = [float(v) for v in page.cropbox]
-        vx0, vx1 = max(cb[0], mb[0]) - mb[0], min(cb[2], mb[2]) - mb[0]          # visible area, reader coordinates
-        vt, vb = mb[3] - min(cb[3], mb[3]), mb[3] - max(cb[1], mb[1])
+        vx0, vt, vx1, vb = PL.pages[pno - 1].vis
         def outside(c): return c['x1'] <= vx0 or c['x0'] >= vx1 or c['bottom'] <= vt or c['top'] >= vb
         def live(i): return chars[i]['text'].strip() and chars[i].get('tag') != 'Artifact'
         hidden = [c for c in chars if c['text'].strip() and c.get('tag') == 'Artifact' and outside(c)]
@@ -1776,9 +1774,7 @@ def _leftover_page(pno):
     if any(s['emc'] is None for s in spans.values()):
         bad.append('a span of spoken text or language (ActualText, Lang) is not closed')
     if bad: return {'why': bad[0]}
-    mb = [float(v) for v in page.mediabox]; cb = [float(v) for v in page.cropbox]
-    vx0, vx1 = max(cb[0], mb[0]) - mb[0], min(cb[2], mb[2]) - mb[0]
-    vt, vb = mb[3] - min(cb[3], mb[3]), mb[3] - max(cb[1], mb[1])
+    vx0, vt, vx1, vb = PL.pages[pno - 1].vis
     def off(c): return c['x1'] <= vx0 or c['x0'] >= vx1 or c['bottom'] <= vt or c['top'] >= vb
     free, blank = [], []
     for idx, take in op_chars.items():

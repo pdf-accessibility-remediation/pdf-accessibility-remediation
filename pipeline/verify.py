@@ -11,7 +11,7 @@ from lib import peak  # noqa: F401  #167: this step's peak memory, written at ex
 import pikepdf, pdfplumber, pypdfium2 as pdfium
 import fontTools.cffLib, fontTools.ttLib  # noqa: F401  required: a font that can't be read must not pass as OK
 from PIL import ImageChops, ImageDraw
-from lib import inputrole
+from lib import inputrole, plpages
 # #223 (review 02 H2): the input's role (`--role=original|intake|handedit`, from run_api.sh and a session's re-apply) is
 # recorded with the input's sha256; without one the role is null, and the report never reads that as the original
 ROLE, _args = inputrole.take(sys.argv[1:], 'verify.py')
@@ -183,8 +183,7 @@ with pdfplumber.open(A) as pa, pdfplumber.open(B) as pb:
                     if was[k_]: was[k_] -= 1
                     else: add.append(j)
             if add: _UADD[i + 1] = (len(add), ''.join(cb[j]['text'] for j in add[:60]))
-        mb, crop = PB.mediabox, PB.cropbox            # text outside the visible page area that is not an artifact
-        vx0, vx1, vt, vb = max(crop[0], mb[0]) - mb[0], min(crop[2], mb[2]) - mb[0], mb[3] - min(crop[3], mb[3]), mb[3] - max(crop[1], mb[1])
+        vx0, vt, vx1, vb = plpages.visible(PB)        # text outside the visible page area that is not an artifact
         n_off = sum(1 for c in cb if c['text'].strip() and c.get('tag') != 'Artifact'
                     and (c['x1'] <= vx0 or c['x0'] >= vx1 or c['bottom'] <= vt or c['top'] >= vb))
         if n_off: offp[i + 1] = n_off
