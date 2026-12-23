@@ -592,7 +592,8 @@ under "Left for a Person by the Pipeline":
     deferral about something else on the page, such as its recognized text, changes nothing.
 
   **An AI deferral about contents pages that were built since** (#227, [the step](#contents-pages-built-from-their-printed-lines)). Its
-  row then says "The pipeline has since tagged PDF 6–7 as a table of contents, with 24 entries built from the printed lines." It stops
+  row then says "The pipeline has since tagged PDF 6–7 as a table of contents, with 24 entries built from the printed lines." The number
+  counts entries with a page number, as "Contents Pages Read from Their Printed Lines" does, so a part title isn't one. The row stops
   counting only when all of these hold:
 
   - every page it names was built
@@ -640,7 +641,7 @@ under "Left for a Person by the Pipeline":
     footnotes that aren't tagged.
 
 **Pages the AI says have no tagged text** (#227). The AI sees no page image, so it often leaves blank pages to a person as "pages
-with no tagged text". verify.py now records what stands on every page (`structure_rules.page_state`): tagged text, text no tag
+with no tagged text" or "no text is tagged on these pages" ("not tagged as a heading" is another matter). verify.py now records what stands on every page (`structure_rules.page_state`): tagged text, text no tag
 holds, a figure, formula or table, print held by another tag or by none, only text hidden from screen readers, or nothing. The
 report adds what it found after the AI's own words, for example "The pipeline's check found almost no ink on these pages, so they
 are probably blank" or "PDF 23 holds a picture and no tagged text". When the AI gave a page's printed number for its place in the

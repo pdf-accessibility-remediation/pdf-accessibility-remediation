@@ -91,9 +91,12 @@ def test_a_page_range():
 
 def test_only_a_deferral_that_says_so_gets_a_note():
     st = {'blank': [3]}
-    for what in ('Tables are untagged text', 'Some text may be tagged in the wrong order', 'Pages hold no text of interest'):
-        assert note(st, dict(ai(3), what=what)) is None
-    assert note(st, dict(ai(3), what='These pages are without tagged text'))
+    for what in ('Tables are untagged text', 'Some text may be tagged in the wrong order', 'Pages hold no text of interest',
+                 'The text is not tagged as a heading', 'No text is tagged as a list', 'The text was not tagged as body text'):
+        assert note(st, dict(ai(3), what=what)) is None, what
+    for what in ('These pages are without tagged text', 'No text is tagged on these pages', 'No text has been tagged here', 'Text is not tagged on PDF 3',
+                 'The text was not tagged.'):
+        assert note(st, dict(ai(3), what=what)), what
 
 def test_a_record_made_before_the_states_gets_no_note():
     assert R.page_notes({'unreachable': []}, [ai(3)]) == {} == R.page_notes(None, [ai(3)])

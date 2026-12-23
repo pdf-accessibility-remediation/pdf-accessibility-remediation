@@ -1567,7 +1567,7 @@ if _ctb:
                 its_ = {keys_[si_][u][0] for u in e_['parts']}; held_.update(its_)
                 if len(its_) > 1: bad_.append(f'an entry in {len(its_)} items: {e_["text"][:40]}')
         bad_ += [f'an item with {n_} entries' for n_ in held_.values() if n_ > 1] + ([f'not read again: {r_["why"]}'] if 'why' in r_ else [])
-        out['structure_rules']['built'].append({'page': p_, 'items': len({it_ for it_, _ in _ctp[p_]}), 'no_page': len(x['no_number']) + len(x['unread']), 'problems': len(bad_), 'examples': bad_[:5]})
+        out['structure_rules']['built'].append({'page': p_, 'items': len({it_ for it_, _ in _ctp[p_]}), 'entries': x['entries'], 'no_page': len(x['no_number']) + len(x['unread']), 'problems': len(bad_), 'examples': bad_[:5]})
 _ctr = {x['page'] for x in _ctl.get('refused') or [] if x['why'] not in ('too_many_pages', 'no_lines', 'own_heading', 'index_start', 'notes_pages')
         and (not x.get('between') or x.get('entries', 0) >= contents.ENTRIES_MIN)} - set(_tocp)
 if _ctr: out['structure_rules']['contents'] = sorted(_ctr | set(out['structure_rules'].get('contents') or []))

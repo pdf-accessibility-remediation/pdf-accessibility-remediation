@@ -26,7 +26,8 @@ A character is read when its run has an MCID, is no artifact and an element owns
     labels       a read line that is only "chapter/part/appendix/book + a number", owned by a P, directly above a heading
     items        a contents item (TOCI) that appears to hold several entries: crowded(), from the characters verify.py gives it
     built        the contents pages apply.py built from their printed lines (lib/contents.py), read again by verify.py: {'page',
-                 'items', 'no_page' (items without a page number that could be read), 'problems'}. Those it left as they were join 'contents'
+                 'items', 'entries' (the items with a page number, also one that could not be read: review.md's count), 'no_page' (items
+                 without a page number that could be read), 'problems'}. Those it left as they were join 'contents'
     notes_built  the endnotes apply.py built from their printed lines (lib/notelines.py), read again by verify.py: {'pages', 'notes',
                  'tag_pages', 'headed', 'left' (the pages of notes left as paragraphs), 'problems', 'problem_pages', 'after',
                  'tagged_early' (pages printed after the first note, with text tagged before it)}
@@ -489,7 +490,7 @@ def _said(found, deferrals, what, same):
     return out
 
 
-NO_TEXT = re.compile(r'\b(?:no|without)\s+(?:any\s+)?tagged\s+text\b', re.I)
+NO_TEXT = re.compile(r'\b(?:no|without)\s+(?:any\s+)?tagged\s+text\b|\b(?:no\s+text\s+(?:is|was|has\s+been)|text\s+(?:is|was)\s+not)\s+tagged\b(?!\s+as\b)', re.I)   # not "is not tagged as a heading"
 SAYS = {'loose': ('has text that no tag holds', 'have text that no tag holds'), 'Figure': ('holds a picture and no tagged text', 'hold a picture and no tagged text'),
         'Formula': ('holds a formula and no tagged text', 'hold a formula and no tagged text'), 'Table': ('holds a table and no tagged text', 'hold a table and no tagged text'),
         'held': ('has something printed on it but no tagged text', 'have something printed on them but no tagged text'),
@@ -518,7 +519,7 @@ def page_notes(found, deferrals, labels=None):
         said[i] = f"The pipeline's check also found {k} contents {'entry that appears' if k == 1 else 'entries that appear'} to hold several entries, on {_pdfs(ps)}."
     full, by = answered(found, deferrals), {x['page']: x for x in (found or {}).get('built') or []}
     for i, ps in built_said(found, deferrals).items():
-        k, odd = sum(by[p]['items'] for p in ps), [p for p in ps if by[p]['problems']]
+        k, odd = sum(by[p].get('entries', by[p]['items']) for p in ps), [p for p in ps if by[p]['problems']]
         said[i] = (f"The pipeline has since tagged {_pdfs(ps)} as a table of contents, with {k} {'entry' if k == 1 else 'entries'} built from the printed lines."
                    + (f' Its check could not confirm every entry on {_pdfs(odd)}.' if odd else '')
                    + (' This answers the item, so it is listed here and not counted.' if i in full else '') + (f' {said[i]}' if i in said else ''))

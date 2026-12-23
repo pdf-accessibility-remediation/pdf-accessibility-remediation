@@ -175,7 +175,7 @@ def test_a_paragraph_of_entries_becomes_one_item_for_each(tmp_path):
     pdf, c, sr = case(tmp_path, [ONE], TOC2)
     assert c == {'built': [{'page': 2, 'entries': 8, 'no_number': [], 'unread': [], 'layout': 'number_last'}], 'refused': []}
     assert shape(els(doc(pdf))[0]) == ('TOC', [ITEM] * 8)
-    assert sr['built'] == [{'page': 2, 'items': 8, 'no_page': 0, 'problems': 0, 'examples': []}] and not sr['contents']
+    assert sr['built'] == [{'page': 2, 'items': 8, 'entries': 8, 'no_page': 0, 'problems': 0, 'examples': []}] and not sr['contents']
     pt = dict(zip(*[iter(pdf.Root.StructTreeRoot.ParentTree.Nums)] * 2))[1]                         # each run belongs to its entry
     refs = [els(k)[0] for k in els(tocs(pdf)[0])]
     assert [pt[i].objgen for i in range(8)] == [r.objgen for r in refs] and all(str(k.P.S) == '/TOC' for k in els(tocs(pdf)[0]))

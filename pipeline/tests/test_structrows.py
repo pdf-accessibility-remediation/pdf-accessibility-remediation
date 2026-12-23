@@ -364,6 +364,8 @@ def test_the_answered_deferral_keeps_its_words_and_says_why_it_is_not_counted():
     assert n(built(6, 7), d) == head + ' This answers the item, so it is listed here and not counted.'
     assert n(built(6, 7, no_page=2), d) == head
     assert n(built(6, 7, problems=1), d) == head + ' Its check could not confirm every entry on PDF 6–7.'
+    # part titles are items too, but not entries: the same number as review.md's "Contents Pages Read from Their Printed Lines"
+    assert n(built(6, 7, entries=9), d).startswith(head.replace('24 entries', '18 entries'))
 
 
 def test_an_answered_deferral_is_listed_and_not_counted(tmp_path):
