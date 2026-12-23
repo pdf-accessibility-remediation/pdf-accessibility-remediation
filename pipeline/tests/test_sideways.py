@@ -66,8 +66,53 @@ def test_a_clean_book_is_recorded_as_before():
     assert S.find({1: BODY, 2: BODY}, [1, 2], lambda p: 1 / 0) is None and S.say(None) == []
 
 
+# ---- pages with little or no text (#227, 185s item 5)
+FULL = BODY + 'chapter village school church road river field house market harbor mountain garden'      # 28 different words: a page that reads well
+def little(texts, best, ink=lambda p: 0.05):
+    """find() with an ink reading; best: {page: the angle its words are read at}."""
+    seen = []
+    def read(p): seen.append(p); return {a: tsv(WORDS if a == best.get(p) else []) for a in TURNS}
+    book = {1: FULL, 2: FULL, **texts}; return S.find(book, sorted({*book, *best}), read, ink), seen
+
+
+@pytest.mark.parametrize('text', [None, '', 'Fig 3', 'a b c 1 2', ' '.join(WORDS[:12])])
+def test_a_sideways_page_with_little_or_no_text_is_found(text):
+    f, seen = little({} if text is None else {3: text}, {3: 90}); assert seen == [3] and f['pages'] == {'3': {'direction': 90, 'known_words': 16, 'little_text': True}}
+    (what, why, pages), = S.say(f); assert what == 'OCR layer: sideways pages with little text' and pages == [3] and 'little or no usable text' in why and 'letters and digits' not in why
+    assert S.say(f, new=True)[0][0] == 'New OCR text: sideways pages with little text'
+
+
+@pytest.mark.parametrize('best', [0, None])
+def test_a_page_with_little_text_and_no_sideways_direction_adds_nothing(best):
+    f, seen = little({3: ''}, {3: best}); assert f is None and seen == [3]              # looked at, and the book is recorded as before
+
+
+def test_blank_pages_and_pages_in_another_script_are_not_opened():
+    assert little({3: '', 4: '国家図書館蔵書目録' * 6}, {3: 90, 4: 90}, lambda p: 0.004 if p == 3 else 0.05) == (None, [])
+
+
+def test_nothing_is_opened_when_the_book_has_too_few_words_to_tell_a_direction():
+    assert S.find({1: 'one two', 2: 'one two', 3: ''}, [1, 2, 3], lambda p: 1 / 0, lambda p: 0.05) is None
+
+
+def test_the_garbled_pages_are_recorded_the_same_beside_pages_with_little_text():
+    f, seen = little({3: SALAD, 4: SALAD, 5: '', 6: 'Map'}, {3: 90, 4: None, 5: 0, 6: None}); g = S.find({1: FULL, 2: FULL, 3: SALAD, 4: SALAD}, [1, 2, 3, 4], lambda p: {a: tsv(WORDS if (p, a) == (3, 90) else []) for a in TURNS})
+    assert {**f, 'seconds': 0} == {**g, 'seconds': 0} and sorted(seen) == [3, 4, 5, 6] and set(f) == {'pages', 'unclear', 'upright', 'not_looked_at', 'seconds'}
+
+
+def test_each_kind_of_page_has_its_own_limit():
+    n, m = S.PAGES_MAX, S.LITTLE_MAX; bad = {3 + i: SALAD for i in range(n + 2)}; few = {500 + i: '' for i in range(m + 3)}
+    f, seen = little({**bad, **few}, {p: 90 for p in (*bad, *few)}); assert len(seen) == n + m and f['not_looked_at'] == [n + 3, n + 4] and f['little_text_not_looked_at'] == [500 + m, 501 + m, 502 + m]
+    said = S.say(f); assert [w for w, _, _ in said][-1] == 'OCR layer: direction not checked' and sorted(p for _, _, ps in said for p in ps) == sorted({*bad, *few})
+
+
+def test_ink_is_the_dark_share_of_the_page():
+    import pypdfium2 as pdfium
+    doc = pdfium.PdfDocument.new(); assert S.ink_of(doc.new_page(400, 400)) == 0
+
+
 def test_words_never_claim_more_than_was_seen():
-    text = ' '.join(w + why for w, why, _ in S.say(find(90)[0]) + S.say(find(None)[0])); assert ' we ' not in text.lower() and 'correct' not in text
+    text = ' '.join(w + why for w, why, _ in S.say(find(90)[0]) + S.say(find(None)[0]) + S.say(little({3: ''}, {3: 90})[0])); assert ' we ' not in text.lower() and 'correct' not in text
 
 
 def test_intake_reports_the_page_and_changes_nothing(tmp_path, monkeypatch):

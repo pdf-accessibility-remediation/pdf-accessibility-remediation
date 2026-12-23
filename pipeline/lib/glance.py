@@ -557,7 +557,7 @@ FAIL_LABEL = {
     'Figures: one picture in each page scan': 'Several photographs under one description',
     'Figures: no page of plain text kept as a picture': 'Pictures that look like pages of plain text',
     'Symbols inside words have text': 'Symbols inside words with no text',
-    'OCR text: every page read in the direction it is printed': 'Pages printed sideways, with OCR text in no order',     # #227: lib/intakerows.py
+    'OCR text: every page read in the direction it is printed': 'Pages printed sideways, with OCR text missing or in no order',    # #227: lib/intakerows.py
     'OCR text: no page in single letters and digits': 'Pages whose OCR text is in pieces',
     'OCR text read again: note numbers kept': 'Note numbers that may be lost in the new OCR text',
     'OCR text read again: missing characters found': 'Characters that may still be missing from the new OCR text',

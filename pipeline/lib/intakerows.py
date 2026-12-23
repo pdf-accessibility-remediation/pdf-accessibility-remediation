@@ -19,6 +19,7 @@ SECTION = 'OCR Text to Check'
 LEAD = 'These are likely findings from comparing the text with the page images. No page was changed because of them, and a page that isn\'t listed may still hold errors.'
 PACKS = {'chi_tra': 'Chinese (Traditional)', 'chi_sim': 'Chinese (Simplified)', 'jpn': 'Japanese', 'kor': 'Korean'}
 OLD, NEW = 'the PDF\'s own OCR text', 'the new OCR text'
+LITTLE = 'with little or no usable text for a screen reader to speak'
 NO_PACK = re.compile(r'no language pack for ([\w, +/-]+?):')
 
 def n_of(n, one, many=None): return f'{n:,} {one if n == 1 else many or one + "s"}'
@@ -36,14 +37,14 @@ def _ints(xs): return sorted({int(x) for x in xs or [] if str(x).isdigit()})
 def _dict(x): return x if isinstance(x, dict) else {}
 
 def _turned(intake):
-    """[(source, {'sideways', 'upside', 'pieces', 'unread'})] for the PDF's own OCR text and for intake's."""
+    """[(source, {'sideways', 'upside', 'pieces', 'unread', 'little', 'little_upside', 'little_unread'})] for the PDF's own OCR text and for intake's."""
     o, layer, out = _dict(intake.get('ocr')), _dict(intake.get('ocr_layer_test')), []
     again = set(_ints(_dict(intake.get('reread')).get('read'))) | set(_ints(o.get('pages_with_ocr_text')))
     for src, x, skip in ((OLD, _dict(layer.get('sideways')), again), (NEW, _dict(o.get('sideways')), set())):
-        at = {int(p): _dict(v).get('direction') for p, v in _dict(x.get('pages')).items() if str(p).isdigit() and int(p) not in skip}
-        keep = lambda k: [p for p in _ints(x.get(k)) if p not in skip and p not in at]
-        out.append((src, {'sideways': sorted(p for p, d in at.items() if d != 180), 'upside': sorted(p for p, d in at.items() if d == 180),
-                          'pieces': sorted(set(keep('unclear')) | set(keep('upright'))), 'unread': keep('not_looked_at')}))
+        at = {int(p): (_dict(v).get('direction') == 180, bool(_dict(v).get('little_text'))) for p, v in _dict(x.get('pages')).items() if str(p).isdigit() and int(p) not in skip}
+        keep = lambda k: [p for p in _ints(x.get(k)) if p not in skip and p not in at]; way = lambda *k: sorted(p for p, v in at.items() if v == k)
+        out.append((src, {'sideways': way(False, False), 'upside': way(True, False), 'little': way(False, True), 'little_upside': way(True, True),
+                          'pieces': sorted(set(keep('unclear')) | set(keep('upright'))), 'unread': keep('not_looked_at'), 'little_unread': keep('little_text_not_looked_at')}))
     return out
 
 def _saw(v):
@@ -152,6 +153,8 @@ def _cover(intake):
     layer = _dict(intake.get('ocr_layer_test'))
     if layer and isinstance(have, list) and have and 'eng' not in have and not layer.get('sideways_checked'):
         out.append(('Pages printed sideways were not looked for: the English language pack is not installed on this computer', []))
+    many = sorted({p for _, t in _turned(intake) for p in t['little_unread']})
+    if many: out.append(('Pages with little text whose direction of print was not checked, because the PDF has many of them: {pages}. Some may be printed sideways', many))
     r = _dict(intake.get('reread')); read, kept = set(_ints(r.get('read'))), set(_ints(r.get('kept')))
     if read:
         by = [p for p, why in _dict(r.get('proposed')).items() if why == 'next to a named page' and str(p).isdigit()]
@@ -176,9 +179,12 @@ def findings(intake, pages):
         lines = [(f'{words} ({src}): {pages(t[k])}', t[k]) for src, t in turned for k, words in kinds if t[k]]
         return lines, sorted({p for _, ps in lines for p in ps})
     lines, ps = row((('sideways', 'Printed sideways'), ('upside', 'Printed upside down')))
+    little = [(f'{words}, {LITTLE}: {pages(q)}', q) for k, words in (('little', 'Printed sideways'), ('little_upside', 'Printed upside down')) for q in [sorted({p for _, t in turned for p in t[k]} - set(ps))] if q]
+    why = ' '.join((['OCR read them as if they were upright, so their text is single letters and digits in no order, and a screen reader speaks it that way.'] if lines else [])
+                   + ([f'{"Others have" if lines else "They have"} little or no text that a screen reader can speak as words.'] if little else []))
+    lines += little; ps = sorted({p for _, q in lines for p in q})
     if ps: add(SIDEWAYS, 'sideways', f'{n_of(len(ps), "page")} ({pages(ps)})', 'Pages Printed Sideways',
-               'OCR read them as if they were upright, so their text is single letters and digits in no order, and a screen reader speaks it that way. '
-               'The printed page is unchanged. Each page requires a person to type or correct its text, or to describe the page.', lines)
+               f'{why} The printed page is unchanged. Each page requires a person to type or correct its text, or to describe the page.', lines)
     lines, ps = row((('pieces', 'The direction of the print is unclear'), ('unread', 'The direction of the print was not checked, because too many pages were like this')))
     if ps: add(PIECES, 'pieces', f'{n_of(len(ps), "page")} ({pages(ps)})', 'Pages Whose Text Is in Pieces',
                'their OCR text is mostly single letters and digits. They may hold a table, a chart or a formula, or print set in more than one direction. Compare each page with its text.', lines)
@@ -218,6 +224,7 @@ def page_notes(intake):
     if not isinstance(intake, dict): return out
     for _, t in _turned(intake):
         say(t['sideways'], 'printed sideways, and read as if upright: the text is in no order'); say(t['upside'], 'printed upside down, and read as if upright: the text is in no order')
+        say(t['little'], f'printed sideways, {LITTLE}'); say(t['little_upside'], f'printed upside down, {LITTLE}')
         say(t['pieces'] + t['unread'], 'the text is mostly single letters and digits: compare it with the page')
     for p, words in _notes(intake)[0].items(): say([p], f'note numbers compared with the earlier text: {words}')
     r = _dict(intake.get('reread'))
@@ -231,6 +238,7 @@ def said(intake):
     """Intake writes the same findings as notes of its own (its `flags`). Those a row here says in full are left out of the report's intake list."""
     names = {f['name'] for f in findings(intake, lambda ps: '')}
     rows = {'OCR layer: pages printed sideways': SIDEWAYS, 'New OCR text: pages printed sideways': SIDEWAYS, 'OCR layer: text in pieces': PIECES, 'New OCR text: text in pieces': PIECES,
+            'OCR layer: sideways pages with little text': SIDEWAYS, 'New OCR text: sideways pages with little text': SIDEWAYS, 'OCR layer: direction not checked': COVER, 'New OCR text: direction not checked': COVER,
             'OCR text read again: note numbers lost': NOTES, 'OCR text read again: not repaired': MISSING, 'OCR text read again: characters to compare': MISSING,
             'OCR layer: CJK not checked': COVER, 'CJK check not run': COVER, 'Hawaiian beside English': HAWAIIAN}
     return [f for f in intake.get('flags') or [] if isinstance(f, dict)                  # "OCR language" also says that no pack was chosen, which no row says

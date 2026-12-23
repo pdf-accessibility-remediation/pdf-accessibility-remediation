@@ -29,7 +29,7 @@ FONT = next((p for p in (os.environ.get('INTAKE_CASES_FONT') or '', '/System/Lib
                           '/Library/Fonts/Arial Unicode.ttf', '/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc',
                           '/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc') if p and os.path.exists(p)), None)
 FONT_CASES = {'japanese-scan', 'japanese-vertical-scan', 'korean-scan', 'japanese-scan-14', 'english-scan-cjk-on-13',   # need FONT: the
-              'ocr-layer-missing-marks', 'cjk-under-latin-layer', 'sideways-table', 'cjk-short-under-latin-layer', 'cjk-page-among-english-layer',
+              'ocr-layer-missing-marks', 'cjk-under-latin-layer', 'sideways-table', 'sideways-little-text', 'cjk-short-under-latin-layer', 'cjk-page-among-english-layer',
               'plate-scan', 'english-scan-halftone-noise', 'latin-layer-grid', 'column-pages'}   # default font draws no CJK and no breves, and its text is too small to OCR
 LATIN_CASES = {'ocr-layer-missing-marks', 'ocr-layer-matching'}   # scored with Tesseract's script/Latin model
 
@@ -246,6 +246,11 @@ def build(out):
     side = Image.new('L', (H_IN * DPI, W_IN * DPI), 255); d_ = ImageDraw.Draw(side); f_ = ImageFont.truetype(FONT, 40) if FONT else ImageFont.load_default()
     for k in range(12): d_.text((150, 150 + 80 * k), f'{words[k % 4]}   {1910 + k}   {431 + 37 * k}   {12 + k}.5', fill=0, font=f_)
     new_page(pdf, FULL_IMAGE + each(['a b c 1 d e f 2 g h i jk 3 l m n o'] * 12), [side.transpose(Image.ROTATE_90)], font=True); save('sideways-table', pdf)
+    # #227: the same page with next to no text, beside an upright page with next to no text (nothing to report) and a blank one
+    pdf = pikepdf.new()
+    for _ in range(3): new_page(pdf, FULL_IMAGE + each(words * 3), [text_image(words)], font=True)
+    for im_ in (side.transpose(Image.ROTATE_90), text_image(words), Image.new('L', (W_IN * DPI, H_IN * DPI), 255)): new_page(pdf, FULL_IMAGE + each(['12']), [im_], font=True)
+    save('sideways-little-text', pdf)
     # #227: a song printed beside its English in a scanned book (made-up lines)
     song = ['Ua ala ka manu nui The large bird is awake', 'Ke kani nei ka pahu And the drum is sounding', 'E komo i ka hale nei Come into this house',
             'Ua malu ke kula The field is quiet now', 'He wai no ka mahina Water for the moon', 'E hele aku kaua i uka Let us walk upland']
@@ -367,6 +372,10 @@ CASES = [  # (case, pdf, OCR_LANG, what is expected, test on intake.json)
     ('a table printed sideways in a scanned book, read as if upright → listed for a person, its text left as it was (#227)', 'sideways-table', None,
      'planned; CHECK on page 4 only, turned 90',
      lambda j: j['status'] == 'planned' and [(f['pages'], f['check']) for f in j['flags'] if f['what'] == 'OCR layer: pages printed sideways'] == [([4], True)]
+     and j['ocr_layer_test']['sideways']['pages']['4']['direction'] == 90),
+    ('a page printed sideways whose OCR layer holds almost nothing → listed for a person; an upright one and a blank one are not (#227)', 'sideways-little-text', None,
+     'planned; CHECK on page 4 only, turned 90',
+     lambda j: j['status'] == 'planned' and [(f['what'], f['pages'], f['check']) for f in j['flags'] if 'sideways' in f['what'] or 'in pieces' in f['what']] == [('OCR layer: sideways pages with little text', [4], True)]
      and j['ocr_layer_test']['sideways']['pages']['4']['direction'] == 90),
     ('a short Chinese page (12 characters) under a Latin-only OCR layer → stops for a re-OCR (review 04 M3)', 'cjk-short-under-latin-layer', None,
      'stopped: CJK text the existing OCR text lacks',

@@ -2431,8 +2431,9 @@ def main():
                 rec['reocr_suggested'] = {'why': (['diacritics'] if ol.get('diacritics') else []) + (['cjk'] if ol.get('cjk_on_images') else []),
                                           'pages': (ol.get('diacritics') or {}).get('pages') or (ol.get('cjk_on_images') or {}).get('pages')}
             if not settings['REOCR'] and 'eng' in tv['tesseract_langs']:      # #227: pages read as if upright; reported, never changed
-                side = sideways.find({i: doc[i - 1].get_textpage().get_text_bounded(*doc[i - 1].get_cropbox()) for i in ocrl}, [i for i in ocrl if i not in only_],
-                                     lambda p_: four_ways(doc, p_, tmp, tesseract_jobs()))
+                side = sideways.find({i: doc[i - 1].get_textpage().get_text_bounded(*doc[i - 1].get_cropbox()) for i in ocrl},
+                                     [i for i in ocrl if i not in only_] + (scan_pages if settings['OCR'] == 'off' else []),      # else OCR reads them, and they are looked at afterwards
+                                     lambda p_: four_ways(doc, p_, tmp, tesseract_jobs()), lambda p_: sideways.ink_of(doc[p_ - 1]))
                 ol['sideways_checked'] = True            # nothing found is not the same as nobody looked (audit.py's tables need to know)
                 if side: ol['sideways'] = side
                 for w_, y_, pp_ in sideways.say(side): flag(w_, y_, pp_)
@@ -2667,10 +2668,11 @@ def main():
             else:
                 rec['ocr'] = {'mode': 'force', 'pages_with_ocr_text': plan['ocr_pages']}
             ocr_pages = rec['ocr']['pages_with_ocr_text']
-            if ocr_pages and 'eng' in tv['tesseract_langs']:       # #227: new OCR text can read a sideways page as if upright too
+            looked = ocr_pages + (rec['ocr'].get('image_pages_without_text') or [])      # a sideways page can come back with no text at all
+            if looked and 'eng' in tv['tesseract_langs']:          # #227: new OCR text can read a sideways page as if upright too
                 od = pdfium.PdfDocument(out)
-                side = sideways.find({i: od[i - 1].get_textpage().get_text_range() for i in range(1, len(od) + 1)}, ocr_pages,
-                                     lambda p_: four_ways(od, p_, tmp, tesseract_jobs())); od.close()
+                side = sideways.find({i: od[i - 1].get_textpage().get_text_range() for i in range(1, len(od) + 1)}, looked,
+                                     lambda p_: four_ways(od, p_, tmp, tesseract_jobs()), lambda p_: sideways.ink_of(od[p_ - 1])); od.close()
                 rec['ocr']['sideways_checked'] = True
                 if side: rec['ocr']['sideways'] = side
                 for w_, y_, pp_ in sideways.say(side, new=True): flag(w_, y_, pp_)

@@ -1,10 +1,10 @@
-"""sideways.py: pages of an existing OCR layer that are printed sideways and were read as if upright, so that their hidden text is
-single letters and digits in no order (#227, checklist 3.1 and 5.9). Local, no model. It finds and reports: the old text stays, since two
+"""sideways.py: scanned pages that are printed sideways and were read as if upright, so that their hidden text is single letters and digits in
+no order, or that have little or no text at all (#227, checklist 3.1 and 5.9). Local, no model. It finds and reports: the old text stays, since two
 local readings of such a table can agree on a wrong number (handoff 227-deferrals/12).
 
     garbled(text)        -> the page's hidden text is mostly one- and two-letter pieces: worth a look
     direction(scores)    -> the way the page is printed (0, 90, 180, 270: how far to turn it counterclockwise), or None when unclear
-    find(texts, pages, read) -> {'pages': {page: {'direction', 'known_words'}}, 'unclear': […], 'not_looked_at': […], 'seconds'}
+    find(texts, pages, read, ink) -> {'pages': {page: {'direction', 'known_words', 'little_text'}}, 'unclear': […], 'not_looked_at': […], 'seconds'}
 """
 import collections, re, time
 
@@ -16,6 +16,8 @@ READS, HOLDS = 10, 20               # the old text holds this many different wor
                                     #   reported) · it reads well (not looked at: 1 of 486 sideways pages had 20, 441 of 443 under 10)
 WORD, CONF = 3, 20                  # a word counts from 3 letters and Tesseract confidence 20 on
 PAGES_MAX = 60                      # looked at per book; the rest are listed, never left out in silence
+INK, LITTLE_MAX = 0.005, 100        # a page with fewer than HOLDS words of the book, and at least 0.5% ink, is looked at too. Its own limit: 65 scanned
+                                    #   books had 842 such pages, 84 at most in one book, 56 of them sideways
 DPI = 200
 
 def garbled(text):
@@ -42,26 +44,46 @@ def known_words(tsv, vocab):
         if len(x) == 12 and x[11].strip() and float(x[10]) > CONF: out |= words_of(x[11], vocab)
     return len(out)
 
-def find(texts, pages, read):
-    """texts: {page: its hidden text}; pages: the pages with an OCR layer; read(page) -> {angle: Tesseract TSV of the page
-    turned by angle, in a layout mode that never turns it}. None when no page is garbled, so a book without one is recorded as before."""
-    t0 = time.time(); bad = [p for p in pages if garbled(texts.get(p))]
-    if not bad: return None
-    b = set(bad); vocab = vocabulary(t for p, t in texts.items() if p not in b); old = {p: len(words_of(texts[p], vocab)) for p in bad}
-    bad = sorted((p for p in bad if old[p] < HOLDS), key=lambda p: (old[p], p)); look = sorted(bad[:PAGES_MAX]); out, unclear, upright = {}, [], []
-    if not bad: return None
-    for p in look:
+def other_script(text): return sum(c.isalpha() for c in LETTERS.sub('', text or '')) >= PIECES
+
+def find(texts, pages, read, ink=None):
+    """texts: {page: its hidden text}; pages: the scanned pages, with or without text; read(page) -> {angle: Tesseract TSV of the page
+    turned by angle, in a layout mode that never turns it}; ink(page) -> the dark share of the page, asked only for a page with little text (None: such
+    pages are not looked at). A page with little text is reported only when it is clearly turned (`little_text`), or when there are too many to look
+    at (`little_text_not_looked_at`). None when there is nothing to say, so a book without such pages is recorded as before."""
+    t0 = time.time(); garbage = {p for p in pages if garbled(texts.get(p))}
+    if not garbage and ink is None: return None
+    vocab = vocabulary(t for p, t in texts.items() if p not in garbage); old = {p: len(words_of(texts.get(p), vocab)) for p in pages}
+    first = lambda ps: sorted(ps, key=lambda p: (old[p], p)); few = [p for p in pages if old[p] < HOLDS]
+    bad = first(p for p in few if p in garbage); out, unclear, upright = {}, [], []
+    little = first(p for p in few if p not in garbage and not other_script(texts.get(p)) and ink(p) >= INK) if ink and len(vocab) >= KNOWN else []
+    for p in sorted(bad[:PAGES_MAX]):
         s = {a: known_words(t, vocab) for a, t in read(p).items()}; d = direction(s)
         if d: out[str(p)] = {'direction': d, 'known_words': s[d]}
         elif old[p] < READS or d is None and max(s.get(90, 0), s.get(270, 0)) >= max(KNOWN, LEANS * s.get(0, 0)): (unclear if d is None else upright).append(p)
-    return {'pages': out, 'unclear': unclear, 'upright': upright, 'not_looked_at': sorted(bad[PAGES_MAX:]), 'seconds': round(time.time() - t0, 1)}
+    for p in sorted(little[:LITTLE_MAX]):
+        s = {a: known_words(t, vocab) for a, t in read(p).items()}; d = direction(s)
+        if d: out[str(p)] = {'direction': d, 'known_words': s[d], 'little_text': True}
+    over = sorted(little[LITTLE_MAX:])
+    if not bad and not out and not over: return None
+    return {'pages': out, 'unclear': unclear, 'upright': upright, 'not_looked_at': sorted(bad[PAGES_MAX:]), **({'little_text_not_looked_at': over} if over else {}),
+            'seconds': round(time.time() - t0, 1)}
+
+def ink_of(page):
+    """The dark share of a pypdfium2 page, from a small image of it."""
+    h = page.render(scale=0.25).to_pil().convert('L').histogram(); return sum(h[:160]) / max(sum(h), 1)
 
 def say(found, new=False):
     """[(what, why, pages)] for the report, in plain words. new: the text is intake's own OCR, not the PDF's."""
     if not found: return []
-    name, text = ('New OCR text', 'the new OCR text') if new else ('OCR layer', 'the existing OCR text'); turned = sorted(int(p) for p in found['pages']); rest = sorted(found['unclear'] + found['upright'] + found['not_looked_at']); out = []
+    name, text = ('New OCR text', 'the new OCR text') if new else ('OCR layer', 'the existing OCR text'); rest = sorted(found['unclear'] + found['upright'] + found['not_looked_at']); out = []
+    little = sorted(int(p) for p, v in found['pages'].items() if v.get('little_text')); turned = sorted(int(p) for p, v in found['pages'].items() if not v.get('little_text'))
     if turned: out.append((f'{name}: pages printed sideways', f'{text} of these pages was read as if they were upright: it is single letters and digits in no order, and a screen reader '
                            'speaks it that way. The printed page is fine. The text was left as it is: these pages require a person to type or check the text, or to describe the page', turned))
     if rest: out.append((f'{name}: text in pieces', f'{text} of these pages is mostly single letters and digits. They may hold a table, a chart or a formula, or be printed in more than one direction. '
                          'Compare them with the printed page', rest))
+    if little: out.append((f'{name}: sideways pages with little text', 'these pages are printed sideways, with little or no usable text for a screen reader to speak. The printed page is fine, and nothing was '
+                           'changed: these pages require a person to type or check the text, or to describe the page', little))
+    if found.get('little_text_not_looked_at'): out.append((f'{name}: direction not checked', f'the direction of the print was not checked on these pages with little text: this PDF has more than {LITTLE_MAX} of them. '
+                                                           'Some may be printed sideways', found['little_text_not_looked_at']))
     return out

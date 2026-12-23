@@ -127,7 +127,9 @@ Up to 10 of the scanned pages (spread through the PDF, past the front matter) ar
   - A clear sideways direction is a CHECK "OCR layer: pages printed sideways". With no clear direction, a page that only leans sideways, or an upright page whose text doesn't read, it is a CHECK "OCR layer: text in pieces".
   - **The text is left as it is.** Reading such a table again gives text that looks right and can hold a wrong number, so nothing is replaced. A person types or checks the text, or describes the page. Recorded as `ocr_layer_test.sideways`.
   - Text that intake's own OCR adds or replaces gets the same check afterwards ("New OCR text: …", recorded as `ocr.sideways`).
-  - A sideways page whose hidden text is very short, or that the first OCR turned correctly, is not listed.
+  - **Pages with little or no text:** a sideways page can also have come out of OCR nearly empty. So a scanned page is read the same four ways when it holds fewer than 20 different words of the PDF's other pages and at least 0.5% of it is ink. It is listed only when a sideways direction is clear, as a CHECK "OCR layer: sideways pages with little text" (`little_text` in the record). An upright page or an unclear one, such as a map or a photograph, adds nothing. Scanned pages with no text layer are looked at after intake's own OCR, or straight away with `OCR=off`.
+  - Up to 100 pages with little text are looked at in one PDF, beside the 60 above. Any others are a CHECK "OCR layer: direction not checked" (`little_text_not_looked_at`). A page with 40 or more letters of another script, such as Japanese, is left out, since only English words are read.
+  - A sideways page that the first OCR turned correctly is not listed when its text holds 20 or more of those words.
 
 - **Chinese, Japanese or Korean missing (#121, #227):** when the layer is in Latin letters, CJK packs read four groups of pages, and no page twice:
   - up to 3 of the sample page images.

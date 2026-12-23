@@ -56,9 +56,26 @@ def test_a_page_is_never_in_two_kinds_of_the_same_text():
             ps = [p for _, x in rows(it).get(name, {'lines': []})['lines'] for p in x]; assert len(ps) == len(set(ps))
     assert rows(it)[I.SIDEWAYS]['lines'][0][1] == [5] and rows(it)[I.PIECES]['lines'][0][1] == [6]
 
+thin = lambda d: {**turn(d), 'little_text': True}
+def side(pages, **more): return {'pages': pages, 'unclear': [], 'upright': [], 'not_looked_at': [], **more}
+
+def test_sideways_pages_with_little_text_have_their_own_words():
+    """#227 (185s item 5): one row for every page printed sideways, and only what is true of each kind is said."""
+    it = scan(ocr={'pages_with_ocr_text': [9], 'image_pages_without_text': [8], 'sideways': side({'8': thin(90)})}); it['ocr_layer_test']['sideways'] = side({'4': thin(90), '5': thin(180), '9': thin(90)})
+    f = rows(it)[I.SIDEWAYS]; assert f['detail'] == '3 pages (PDF 4, PDF 5, PDF 8)'            # 9 was read by OCR since
+    assert f['lines'] == [(f'Printed sideways, {I.LITTLE}: PDF 4, PDF 8', [4, 8]), (f'Printed upside down, {I.LITTLE}: PDF 5', [5])] and 'letters and digits' not in f['intro'] and f['intro'].startswith('They have little')
+    n = I.page_notes(it); assert n[4] == n[8] == [f'printed sideways, {I.LITTLE}'] and 'upside down' in n[5][0] and 9 not in n
+    it['ocr_layer_test']['sideways']['pages']['6'] = turn(90); f = rows(it)[I.SIDEWAYS]
+    assert [ps for _, ps in f['lines']] == [[6], [4, 8], [5]] and 'letters and digits in no order' in f['intro'] and 'Others have little or no text' in f['intro']
+    it['flags'] = [flag('OCR layer: sideways pages with little text', 'x', [4, 5]), flag('New OCR text: sideways pages with little text', 'x', [8]), flag('OCR layer: direction not checked', 'x', [70])]
+    assert I.said(it) == it['flags'][:2]
+    it['ocr_layer_test']['sideways']['little_text_not_looked_at'] = [70]; f = rows(it)
+    assert [ps for _, ps in f[I.COVER]['lines']] == [[70]] and 'direction of print was not checked' in f[I.COVER]['lines'][0][0] and I.said(it) == it['flags'] and I.PIECES not in f
+
 def test_every_row_has_its_topic_and_plain_words():
     for name in I.NAMES: assert topics.for_check(name) == 'OCR and Text' and name in glance.FAIL_LABEL
-    it = mixed(); it['tools']['tesseract_langs'] = ['eng']; it['flags'].append(flag('CJK check not run'))
+    it = mixed(); it['ocr_layer_test']['sideways'].update(little_text_not_looked_at=[72]); it['ocr_layer_test']['sideways']['pages']['12'] = thin(90)
+    it['tools']['tesseract_langs'] = ['eng']; it['flags'].append(flag('CJK check not run'))
     said = json.dumps(list(rows(it).values()), ensure_ascii=False) + json.dumps(I.page_notes(it), ensure_ascii=False)
     assert not re.search(r'\b(we|We|None|unknown|tesseract|brew|chi_tra|jpn|OCR_LANG)\b', said), said
 
@@ -131,7 +148,7 @@ def test_the_report_lists_a_finding_once_and_links_to_its_pages(finished):
     assert 'the note intake wrote' not in md and 'kept as it is' in md
     mine = [i for i in rec['glance']['issues'] if i['where']['title'] == I.SECTION]; assert len(mine) == 1
     assert mine[0]['pages'] == [1] and mine[0]['topic'] == 'OCR and Text' and mine[0]['item'] and mine[0]['text'].startswith('Pages printed sideways')
-    assert 'Pages printed sideways, with OCR text in no order' in page
+    assert 'Pages printed sideways, with OCR text missing or in no order' in page
 
 def test_a_report_with_nothing_found_has_no_section_and_the_same_readiness(finished):
     it = small(); del it['ocr_layer_test']['sideways']; it['flags'] = []

@@ -305,7 +305,7 @@ def directions(intake):
     out, looked = {}, False
     for part in ('ocr_layer_test', 'ocr'):
         rec = (intake or {}).get(part) or {}; s = rec.get('sideways') or {}; looked |= bool(rec.get('sideways_checked'))
-        for key, why in (('not_looked_at', 'the direction of its print was not checked'), ('unclear', 'the direction of its print is not clear'), ('upright', 'its words were read in pieces')):
+        for key, why in (('not_looked_at', 'the direction of its print was not checked'), ('little_text_not_looked_at', 'the direction of its print was not checked'), ('unclear', 'the direction of its print is not clear'), ('upright', 'its words were read in pieces')):
             out.update({int(p): why for p in s.get(key) or []})
         out.update({int(p): 'printed sideways' for p in s.get('pages') or {}})
     return out if looked else None

@@ -92,7 +92,8 @@ def test_what_speaks_against_the_reading_goes_to_the_manual_list(tmp_path, case,
     got = offer_of(getattr(sp, case)(str(tmp_path / 'a.pdf')))
     assert got['offers'] == [] and len(got['not_offered']) == 1 and re.search(why, got['not_offered'][0]['why']), got['not_offered']
 
-@pytest.mark.parametrize('side, why', [({'checked': False}, 'was not checked'), ({'pages': {'1': {'direction': 90}}}, 'printed sideways'), ({'unclear': [1]}, 'not clear'), ({'upright': [1]}, 'in pieces'), ({'not_looked_at': [1]}, 'not checked')])
+@pytest.mark.parametrize('side, why', [({'checked': False}, 'was not checked'), ({'pages': {'1': {'direction': 90}}}, 'printed sideways'), ({'unclear': [1]}, 'not clear'), ({'upright': [1]}, 'in pieces'), ({'not_looked_at': [1]}, 'not checked'),
+    ({'pages': {'1': {'direction': 90, 'little_text': True}}}, 'printed sideways'), ({'little_text_not_looked_at': [1]}, 'not checked')])
 def test_a_page_whose_print_may_not_run_upright_is_never_offered(tmp_path, side, why):
     got = offer_of(sp.plain(str(tmp_path / 'a.pdf')), **side)
     assert got['offers'] == [] and why in got['not_offered'][0]['why'] and not list(tmp_path.glob('figures/*'))
