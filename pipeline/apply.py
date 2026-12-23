@@ -1272,16 +1272,16 @@ def op_artifacts(spec):
         found, usual_ = {}, set()
         for ri, rule in enumerate(spec.get('text_rules', [])):
             if rule.get('band', 'any') not in ('top', 'bottom') or rule.get('orphans'): continue      # what no tag owns is never read
-            sizes, words = {}, {}
+            sizes, texts = {}, {}
             for pno in range(rule['pages'][0], rule['pages'][1] + 1):
                 if not hits_of[(ri, pno)]: continue
                 for L in visible_lines(pno):
                     ks = tuple(L['keys'])
                     if L['untagged'] or not ks or not band_match[pno].issuperset(ks): continue
-                    cs = [c for c in L['chars'] if (pno, c.get('mcs'), c.get('mcid')) in hits_of[(ri, pno)]]; own = bandlines.letter_sizes(cs)
-                    if len(own) >= bandlines.TITLE_LETTERS: sizes[ks] = statistics.median(own); words[ks] = ''.join(c['text'] for c in cs if c['text'].isalpha()).casefold()
+                    own = bandlines.letter_sizes(c for c in L['chars'] if (pno, c.get('mcs'), c.get('mcid')) in hits_of[(ri, pno)])
+                    if len(own) >= bandlines.TITLE_LETTERS: sizes[ks] = statistics.median(own); texts[ks] = GT(sorted(L['text_chars'], key=lambda c: c['x0']))      # the whole line's: its number may be a run of its own
             big = bandlines.outsized(sizes, lambda ks: body_size(ks[0][0]))
-            big -= bandlines.in_a_row({ks: (ks[0][0], sizes[ks], words[ks]) for ks in big})
+            big -= bandlines.in_a_row({ks: (ks[0][0], sizes[ks], texts[ks]) for ks in big})
             for ks in big: found.setdefault(ks, ri)
             if len(sizes) > 1: usual_ |= sizes.keys() - big
         return {k: ri for ks, ri in found.items() if ks not in usual_ for k in ks}
@@ -2872,7 +2872,7 @@ def op_drop_caps(_spec=None):
         for sk, m in dict.fromkeys((c.get('mcs'), c['mcid']) for c in chars):
             f = None if sk is None else next(f for _o, f in fowner[(pg, m)] if skey(f) == sk)
             own, lang = run_marks(pg, m, f); spoken = spoken or own
-            langs.add((lang or next((str(n.Lang) for n in up(run_owner(pg, (sk, m))) if '/Lang' in n), str(pdf.Root.get('/Lang', '')))).lower())
+            langs.add(scripts.primary(lang or next((n.Lang for n in up(run_owner(pg, (sk, m))) if '/Lang' in n), pdf.Root.get('/Lang', ''))))      # "en-US" is "en" (194r R2)
         return spoken, langs
     def why_left(pg, cap, par, word):
         a, b = list(up(cap)), list(up(par))

@@ -6,7 +6,7 @@ same words (#227, 169d and 171r). It only reads and compares: no tag, page or te
     alike(a, b, own)              the same head, allowing for OCR slips in its letters
     signs(x, u, pages)            what makes line x look like a title among such heads: [] for an ordinary running head
     outsized(sizes, body)         which of one rule's lines are set as a title is: far larger than the rule's others and than the text
-    in_a_row(lines)               which of those are running heads after all: the same words, as large, page after page
+    in_a_row(lines)               which of those are running heads after all: the same words and numbers, as large, page after page
 
 A section often opens with a title that has the running head's own words, in the same place on the page. No one sign tells them apart, so
 four are read: the title lacks the page number the heads carry ('no number'), is larger ('larger type'), or is printed in other capitals
@@ -50,15 +50,31 @@ def outsized(sizes, body):
 
 
 def in_a_row(lines):
-    """lines: {line: (its page, its type size, its letters)}, the outsized ones of one rule. Those that are running heads after all: one
-    part of the book sets its heads larger and shows them page after page, while a title opens its section and stands alone (192r F1)."""
-    rows = []
-    for k, (page, size, letters) in sorted(lines.items(), key=lambda x: x[1][0]):
+    """lines: {line: (its page, its type size, its text)}, the outsized ones of one rule. Those that are running heads after all: one
+    part of the book sets its heads larger and shows them page after page, while a title opens its section and stands alone (192r F1).
+    "Lesson 1" and "Lesson 2" are two titles, and so are "Appendix A" and "Appendix B" (194r R1): the letters must be the same, with no
+    slip allowed, since a hidden title is worse than a head that is still read."""
+    rows, says = [], {k: words_and_numbers(text) for k, (_page, _size, text) in lines.items()}
+    def one_head(j, k):
+        (a, m), (b, n) = says[j], says[k]; moved = [(v, w) for v, w in zip(m, n) if v != w]
+        return a == b != '' and len(m) == len(n) and len(moved) < 2 and all(v[0] == w[0] and w[1] - v[1] == lines[k][0] - lines[j][0] for v, w in moved)
+    for k, (page, size, _text) in sorted(lines.items(), key=lambda x: x[1][0]):
         for row in rows:
-            p, s, w = lines[row[-1]]
-            if page - p <= ROW_NEAR and max(s, size) <= LARGER * min(s, size) and same_letters(w, letters): row.append(k); break
+            p, s, _t = lines[row[-1]]
+            if page - p <= ROW_NEAR and max(s, size) <= LARGER * min(s, size) and one_head(row[0], k) and one_head(row[-1], k): row.append(k); break
         else: rows.append([k])
     return {k for row in rows if len({lines[k][0] for k in row}) >= ROW for k in row}
+
+
+def words_and_numbers(text):
+    """A line's letters, and its numbers in order, roman ones too. A number is found without a space before it as well ("Lesson1")."""
+    letters, numbers = '', []
+    for t in text.split():
+        for part in [t] if runheads.value(t) else re.findall(r'\d+|[^\W\d_]+', t):
+            v = runheads.value(part)
+            if v: numbers.append(v)
+            else: letters += part.casefold()
+    return letters, numbers
 
 
 def usual(lines):

@@ -206,9 +206,9 @@ def test_tags_inside_the_two(tmp_path, monkeypatch, cap, par, why):
 @pytest.mark.parametrize('on, why', [
     ({1: {'ActualText': 'This boat'}}, IN_MARKS), ({0: {'ActualText': 'This'}}, IN_MARKS), ({0: {'Alt': 'A large T'}}, IN_MARKS), ({1: {'E': 'This boat'}}, IN_MARKS),
     ({1: {'Lang': 'haw'}}, APART), ({0: {'Lang': 'haw'}}, APART), ({0: {'Lang': 'en-US'}, 1: {'Lang': 'en-US'}, 2: {'Lang': 'en-US'}}, None), ({0: {'Lang': 'en'}}, None),
-    ({2: {'ActualText': REST}}, None), ({2: {'Lang': 'haw'}}, None),
+    ({2: {'ActualText': REST}}, None), ({2: {'Lang': 'haw'}}, None), ({0: {'Lang': 'en-US'}}, None), ({0: {'Lang': 'en-US'}, 1: {'Lang': 'en-GB'}}, None),
 ], ids=['the first words spoken', 'the letter spoken', 'the letter described', 'an expansion', 'the word in Hawaiian', 'the letter in Hawaiian', 'one language on every run',
-        "the book's own language", 'later words spoken', 'later words in Hawaiian'])
+        "the book's own language", 'later words spoken', 'later words in Hawaiian', "a region of the book's own language", 'two regions of one language'])      # the last two: 194r R2
 def test_marks_in_the_page_content(tmp_path, monkeypatch, on, why):
     page = [(*r[:4], {**(r[4] or {}), **on.get(r[0], {})}) for r in runs('T', 'his boat')]
     log, _ = apply(tmp_path, page, NEXT, monkeypatch)

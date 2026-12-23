@@ -98,6 +98,32 @@ def test_titles_that_stand_apart_are_kept(tmp_path, monkeypatch):
     assert row((7, 14, 'town'), (3, 14.5, 'town'), (5, 14, 'town'), (4, 14, 'roads'), (40, 14, 'town')) == {0, 1, 2}
 
 
+@pytest.mark.parametrize('names, split', [
+    (['Lesson 1', 'Lesson 2', 'Lesson 3', 'Lesson 4'], False), (['Lesson 1', 'Lesson 2', 'Lesson 3', 'Lesson 4'], True),
+    ([f'Supplementary Appendix {c}' for c in 'ABCD'], False), ([f'Supplementary Lesson {c}' for c in ('I', 'II', 'III', 'IV')], False),
+], ids=['numbers', 'a number in a run of its own', 'letters', 'roman numerals'])
+def test_numbered_titles_close_together_are_kept(tmp_path, monkeypatch, names, split):
+    """194r R1: one rule takes the heads and the titles, and a title opens every fourth page."""
+    def title(t): return [(t.split()[0], 72, 16), (t.split()[1], 200, 16)] if split else [(t, 72, 16)]
+    src = pages(tmp_path, [title(names[i // 4]) if i % 4 == 0 else head(i + 1) for i in range(16)])
+    rule = dict(RULE, regex=r'The Old Town \d+|Lesson' if split else r'(The Old Town|Lesson|Supplementary \w+) \w+', pages=[1, 16])
+    log, out = apply(tmp_path, src, [rule, dict(RULE, label='number', regex=r'\d+', pages=[1, 16])], monkeypatch)
+    assert titles(log) == {1: [1, 5, 9, 13]} and hidden(out, 16) == [p for p in range(1, 17) if p % 4 != 1]
+
+
+@pytest.mark.parametrize('texts, heads', [
+    ('Town|Town|Town', True), ('Town 7|Town 9|Town 11', True), ('7 Town|9 Town|11 Town', True), ('Town xii|Town xiv|Town xvi', True),
+    ('Lesson 1 Boats 7|Lesson 1 Boats 9|Lesson 1 Boats 11', True), ('Town7|TOWN 9|Town  11', True),
+    ('Lesson 1|Lesson 2|Lesson 3', False), ('Lesson1|Lesson2|Lesson3', False), ('Lesson 1 7|Lesson 3 9|Lesson 5 11', False), ('Lesson 1|Lesson 3|Lesson 3', False), ('Lesson 1|Lesson 3|Lesson 1', False),
+    ('Town|Town 9|Town 11', False), ('Town 7|Town ix|Town 11', False), ('The Second Supplementary Lesson One|The Second Supplementary Lesson Two|The Second Supplementary Lesson Six', False),
+    ('Supplementary Appendix A 7|Supplementary Appendix B 9|Supplementary Appendix C 11', False), ('7|9|11', False),
+])
+def test_what_makes_large_lines_running_heads(texts, heads):
+    """Three lines two pages apart: the same words, and the same numbers but for one that moves with the pages."""
+    lines = {i: (7 + 2 * i, 14, t) for i, t in enumerate(texts.split('|'))}
+    assert bandlines.in_a_row(lines) == (set(lines) if heads else set())
+
+
 def test_a_title_is_never_a_head_the_rules_missed(tmp_path, monkeypatch):
     """Neither among the lines outside a rule's pages, nor among those still read although a rule names them."""
     src = pages(tmp_path, [head(1), head(2), [('The Old Town', 72, 14)], head(4), head(5)])
