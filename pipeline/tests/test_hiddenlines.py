@@ -173,6 +173,54 @@ def test_the_same_words_on_three_pages_are_listed(tmp_path):
     assert [x['why'] for x in rec['left']] == ['words'] * 3 and not rec['restored']
 
 
+HEAD = [T('Island Seasons', 200, tag=None), *BODY]
+
+
+def test_the_title_of_a_part_repeated_in_smaller_running_heads_comes_back(tmp_path):
+    """Alone on its page, so it is read between the pages around it."""
+    rec, path, was = step(tmp_path, [BODY, [T('Island Seasons', 250, tag=None, size=24)], *[HEAD] * 4])
+    assert [(x['page'], x['text'], x['tag'], x['joined']) for x in rec['restored']] == [(2, 'Island Seasons', '/P', False)] and 'error' not in rec
+    assert [(x['page'], x['why']) for x in rec['left']] == [(p, 'words') for p in (3, 4, 5, 6)]
+    assert [t for _, t in heard(path)][:2] == [heard(was)[0][1], 'Island Seasons'] and len(heard(path)) == 6
+    cmp = intake.compare(was, path); assert not cmp['pixels'] and not cmp['text'] and not cmp['page_count']
+
+
+@pytest.mark.parametrize('size, like', [(9, 'words'), (13, 'words'), (13.5, ''), (0, 'words')])
+def test_only_much_smaller_words_are_left_out_of_the_count(size, like):
+    line = lambda page, z, letters='islandseasons': {'page': page, 'letters': letters, 'numbers': [], 'size': z}
+    others = [line(p, 9) for p in (2, 3)] + [line(4, 9, 'islandseasonx')]            # one more with a letter misread
+    x = line(1, size); assert hiddenlines._like_head(x, hiddenlines._said([x, *others]), 9) == like
+    x = line(1, 24); assert hiddenlines._like_head(x, hiddenlines._said([x] + [line(p, 0) for p in (2, 3)]), 9) == 'words'       # a size that isn't known
+
+
+@pytest.mark.parametrize('pages', [
+    [[T('The boats came back late', 120)], None, [T('and the market was closed.', 120, new=False)]],     # a paragraph goes on across the page
+    [None, BODY], [BODY, None]])                                                                           # nothing before it, nothing after it
+def test_a_line_alone_on_a_page_without_a_clear_place_is_listed(tmp_path, pages):
+    rec, path, was = step(tmp_path, [p or [T('Drawn by the pilot', 250, tag=None)] for p in pages])
+    assert [x['why'] for x in rec['left']] == ['place'] and not rec['restored'] and heard(path) == heard(was)
+
+
+def test_pages_read_in_another_order_give_no_place_between_them():
+    at = lambda *pages: [(p, None, 0, None, k, 0) for k, p in enumerate(pages)]
+    assert hiddenlines._between(3, at(1, 2, 4, 5)) == {'slot': 2, 'after': (2, None, 0)}
+    assert hiddenlines._between(3, at(1, 4, 2, 5)) is None and hiddenlines._between(3, at(2, 1, 4)) is None
+
+
+def test_lines_of_two_pages_at_one_place_are_read_in_page_order(tmp_path):
+    """The first page's line stands lower than the second's."""
+    rec, path, _ = step(tmp_path, [BODY, [T('Drawn by the pilot', 400, tag=None)], [T('Printed on the island', 200, tag=None)], BODY])
+    assert [t for _, t in heard(path)[1:3]] == ['Drawn by the pilot', 'Printed on the island'] and len(rec['restored']) == 2
+
+
+@pytest.mark.parametrize('beside, listed', [(T('47', 82, x=350, tag=None), False), (T('xiv', 82, x=350, tag=None), False), (T('47', 300, x=350, tag=None), True),
+                                            (T('1931', 82, x=350, tag=None), True), (T('47 boats', 82, x=350, tag=None), True)])
+def test_a_misread_head_beside_its_page_number_is_not_listed(tmp_path, beside, listed):
+    pages = [[T('Island Seasons', 78, tag=None), *BODY] for _ in range(5)] + [[T('lsl nd S as ns oi', 79, tag=None), beside, *BODY]]
+    rec, path, was = step(tmp_path, pages)
+    assert ((6, 'height') in [(x['page'], x['why']) for x in rec['left']]) == listed and heard(path) == heard(was)
+
+
 def test_text_that_cannot_be_seen_stays_hidden(tmp_path):
     rec, *_ = step(tmp_path, [CAPTION + [T(CREDIT, 502, tag=None)]], color='1 1 1 rg'); assert [x['why'] for x in rec['left']] == ['unseen']
 

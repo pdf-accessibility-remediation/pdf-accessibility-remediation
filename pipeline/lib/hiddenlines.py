@@ -10,13 +10,16 @@ intake.py therefore looks at every line the tagger hid, and gives a line that st
     flags(record)                 -> what intake.md and the report say about it: [(what, why, pages, check)]
 
 A hidden line is looked at when it stands outside the margins (lib/bands.py) and is no running head or foot: a line at a height where lines
-are hidden on HEADS pages or more, with a page number at one end or words hidden on WORDS pages or more. Up to ALONE such lines on a page
+are hidden on HEADS pages or more, with a page number at one end or words hidden on WORDS pages or more. Pages where the words are much
+smaller don't count: a part's title is repeated in the running heads of its pages. Up to ALONE such lines on a page
 are given back; more of them are a map or a diagram, whose labels only a person can judge, so the page is listed. A line that may still be
-a running head is listed too, never given back. A single letter (a stray mark that OCR read as one) stays in intake.json only.
+a running head is listed too, never given back, unless a hidden page number stands beside it: then it is one. A single letter (a stray mark
+that OCR read as one) stays in intake.json only.
 
 A line that directly follows a paragraph (one line below it, at the same left edge) goes into that paragraph's tag, at its place there; any
-other becomes a paragraph of its own after what stands above it. Each hidden piece of the line gets the next free number of its own stream
-(the page's or the form's), with its entry in the tag-tree index. Nothing that is drawn changes.
+other becomes a paragraph of its own after what stands above it, or, on a page where nothing else is read, between the pages around it. Each
+hidden piece of the line gets the next free number of its own stream (the page's or the form's), with its entry in the tag-tree index.
+Nothing that is drawn changes.
 """
 import collections, os, tempfile
 import pikepdf
@@ -28,6 +31,7 @@ from lib import bandlines, bands, colorder, plpages, reread, strays, tagfix
 HEADS = 5                   # lines hidden at one height (within bandlines.HEIGHT) on this many pages may be running heads or feet
 ALONE = 2                   # hidden lines on a page that may be given back; more of them are listed
 WORDS = 3                   # the same words hidden on this many pages may be a running head
+LARGER = 1.5                # a line this many times as large as the same words on another page is no running head like them
 LETTERS = 3                 # letters a line needs to be told from a stray mark
 APART = 3                   # em: a wider space parts two columns, so a line hidden beside other text is found too
 STEP, EDGE = 1.6, 4         # a line directly follows another: at most so many times the type size lower, its left edge within EDGE pt
@@ -104,21 +108,39 @@ def _heads(every, said, pages):
 
 
 def _like_head(x, said, pages):
-    """'number' or 'words' (WHY) for a line that has what a running head has, else ''. said: {letters: the pages of the hidden lines with them}."""
-    if any(n['end'] and n['value'] <= max(999, 2 * pages) for n in x['numbers']): return 'number'       # a year at the end of a credit is no page number
+    """'number' or 'words' (WHY) for a line that has what a running head has, else ''. said: _said()."""
+    if _page_number(x, pages): return 'number'
     if len(x['letters']) < 2: return ''                             # one letter is no words: a stray mark, the N of a map
-    on = {x['page']} | said[x['letters']]
+    def alike(ps): return {p for p, z in ps.items() if z * LARGER > x['size']}
+    on = {x['page']} | alike(said[x['letters']])
     for t, ps in said.items():
         if len(on) >= WORDS: return 'words'
-        if not ps <= on and bandlines.same_letters(x['letters'], t): on |= ps
+        if not ps.keys() <= on and bandlines.same_letters(x['letters'], t): on |= alike(ps)
     return 'words' if len(on) >= WORDS else ''
+
+
+def _said(every):
+    """{letters: {page: the largest type size of the hidden lines with them; no limit when a size isn't known}}."""
+    said = collections.defaultdict(dict)
+    for x in every: ps = said[x['letters']]; ps[x['page']] = max(ps.get(x['page'], 0), x['size'] or float('inf'))
+    return said
+
+
+def _page_number(x, pages):
+    """A number at one end that can be a page number: a year at the end of a credit is none."""
+    return any(n['end'] and n['value'] <= max(999, 2 * pages) for n in x['numbers'])
+
+
+def _numbered_head(x, every, pages):
+    """A hidden line that holds only a page number stands beside the line."""
+    return any(y['page'] == x['page'] and y is not x and y['top'] < x['bottom'] and x['top'] < y['bottom'] and _page_number(y, pages)
+               and sum(any(c.isalnum() for c in t) for t in y['text'].split()) == 1 for y in every)
 
 
 def find(path, own=None):
     """See the top. lines: each with why ('' to be given back, else a key of WHY); crowded: {page: its number of lines}; own: the pages with
     lines that the PDF itself marks as decoration, which stay so."""
-    every, pages = hidden(path); by, said = collections.defaultdict(list), collections.defaultdict(set)
-    for x in every: said[x['letters']].add(x['page'])
+    every, pages = hidden(path); by, said = collections.defaultdict(list), _said(every)
     heads, near = _heads(every, said, pages)
     for i, x in enumerate(every):
         x['near'] = i in near
@@ -133,7 +155,9 @@ def find(path, own=None):
                 by[n] = keep
     for n, xs in sorted(by.items()):
         if len(xs) > ALONE: out['crowded'][n] = len(xs); continue
-        for x in sorted(xs, key=lambda x: x['top']): x['why'] = _doubt(x, said, pages); out['lines'].append(x)
+        for x in sorted(xs, key=lambda x: x['top']):
+            x['why'] = _doubt(x, said, pages)
+            if x['why'] != 'height' or not _numbered_head(x, every, pages): out['lines'].append(x)
     _look(path, [x for x in out['lines'] if not x['why']])
     return out
 
@@ -316,7 +340,20 @@ def _place(x, g, walked):
         slot = min(walked[k][4] for k in min(down, key=lambda p: p['top'])['ks'])
         if any(w[0] != n for w in on(slot)): return None     # it begins on the page before
         return {'slot': slot, 'before': on(slot)[0][:3]}
-    return None
+    return None if any(w[0] == n for w in walked) else _between(n, walked)
+
+
+def _between(n, walked):
+    """_place() for a line on page n, where nothing is read: after the last tag of the pages before it, when the next tag is the first of the pages
+    after it. None when a tag goes on across the page, or the pages around it aren't read one after the other."""
+    by = {}
+    for w in walked: by.setdefault(w[4], set()).add(w[0] or 0)
+    if any(min(ps) < n < max(ps) for ps in by.values()): return None
+    read = {p for ps in by.values() for p in ps if p}; p, q = max((p for p in read if p < n), default=None), min((p for p in read if p > n), default=None)
+    if p is None or q is None: return None
+    a = max(k for k, ps in by.items() if p in ps); b = min(k for k, ps in by.items() if q in ps)
+    if a > b or any(a < k < b for k in by): return None
+    return {'slot': a + 1, 'after': [w for w in walked if w[4] == a][-1][:3]}
 
 
 def _write(pdf, doc, done):
@@ -333,7 +370,7 @@ def _write(pdf, doc, done):
         out.append({'page': d['page'], 'text': ' '.join(x['text'] for x in d['lines']), 'lines': len(d['lines']), 'tag': d['tag'], 'joined': joined, 'index': st.key,
                     'runs': [(d['page'], st.key if st.form is not None else None, m) for m in runs], **{k: _key(pdf, d[k]) for k in ('after', 'before') if k in d}})
     for st in {id(d['stream']): d['stream'] for d in done}.values(): st.write(pdf, st.ops)
-    last_first = lambda k: sorted((d for d in done if k in d), key=lambda d: (d[k], d['lines'][0]['top']), reverse=True)
+    last_first = lambda k: sorted((d for d in done if k in d), key=lambda d: (d[k], d['page'], d['lines'][0]['top']), reverse=True)
     for d in last_first('at'): ks = _kids(d['el']); tree_set(d['el'], '/K', pikepdf.Array(ks[:d['at']] + d['kids'] + ks[d['at']:]))
     ks = list(doc.K)
     for d in last_first('slot'): tree_set(d['el'], '/K', pikepdf.Array(d['kids'])); ks.insert(d['slot'], d['el'])
