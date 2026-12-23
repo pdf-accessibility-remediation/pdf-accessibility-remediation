@@ -67,6 +67,39 @@ def test_a_head_owned_by_a_heading_or_a_link_or_hidden_is_not_listed():
         assert book(ps, ch)['heads'] == [], typ
 
 
+def test_a_line_with_its_page_number_is_a_possible_running_head():
+    """#227, 199d Gap 2: a head on too few pages to repeat, or tagged as a heading, is listed; the page numbers that set the sequence are
+    mostly hidden ones, since the finished PDF hides most heads."""
+    def lines(heads, typ='P', **k):
+        ch = {}; ps = [body(n, chains=ch, head=f'Hidden Head {n + 4}', pno=False) for n in range(1, 21)]
+        for n in range(1, 21): ps[n - 1]['first'][0]['runs'] = [(None, None, True)]
+        for n, t in heads.items(): ps[n - 1] = body(n, chains=ch, head=t, pno=False, **k); ch[(n, 1)] = [typ, 'Document']
+        return book(ps, ch)
+    assert [(x['page'], x['text']) for x in lines({7: 'A Quiet Harbor 11', 9: '13 Boats'})['maybe']] == [(7, 'A Quiet Harbor 11'), (9, '13 Boats')]
+    assert [x['page'] for x in lines({7: 'A Quiet Harbor 11'}, 'H2')['maybe']] == [7]
+    for t in ('A Quiet Harbor', 'A Quiet Harbor 12', 'Chapter 11', '11 Oh', 'In the year 1911'): assert lines({7: t})['maybe'] == [], t
+    assert lines({7: 'A Quiet Harbor 11'}, 'TOCI')['maybe'] == []
+    f = lines({7: 'A Quiet Harbor', 8: 'A Quiet Harbor'}); assert f['read_edges']['top'] == [[7, 8]]
+    ch = {}; ps = [body(n, chains=ch, head=f'{n} Opening Words' if n == 1 else f'Hidden Head {n}', pno=False) for n in range(1, 6)]
+    assert [x['page'] for x in book(ps, ch)['maybe']] == [2, 3, 4, 5]                                 # "1 Opening Words" on page 1: the chapter's number
+
+
+def test_possible_running_heads_are_one_row_without_the_titles_and_the_lines_named_elsewhere():
+    L = lambda p, t, zone='top': {'page': p, 'zone': zone, 'text': t}
+    found = {'maybe': [L(5, 'A Quiet Harbor 9'), L(6, '10 The Boats'), L(7, 'The Old Town 11'), L(8, 'The Rule 12'), L(9, 'The Rule 13')], 'heads': [L(9, 'The Rule 13')],
+             'read_edges': {'top': [[5, 9], [30, 31]]}}
+    scan = [{'line': 'The Old Town', 'position': 'top', 'title_on': [7], 'unclear': [30, 40]}, {'line': 'Foot', 'position': 'bottom', 'unclear': [31]}]
+    band = [{'rule': 1, 'band': 'top', 'left': [{'page': 8, 'text': 'The Rule 12'}]}]
+    got = SR.possible_heads(found, scan, band); assert [x['page'] for x in got] == [5, 6, 30]          # 40: hidden by now; 31: its foot is hidden
+    row, = SR.rows({k: v for k, v in found.items() if k != 'heads'}, [], band, cite, cite_range, possible=got)[0]
+    assert row['what'] == 'Possible running heads still read aloud: "A Quiet Harbor 9" on PDF 5 and 2 more pages' and row['pages'] == [5, 6, 30]
+    assert row['what'].startswith(SR.PREFIXES) and topics.for_exec(row['what'], strict=True) == 'Page Furniture'
+    assert SR.possible_heads({}, scan, band) == [] and SR.possible_heads(found, None, band)[-1]['page'] == 7      # a record made before; no scan
+    rule = [{'band': 'any', 'pages': [1, 50], 'regex': r'The Boats', 'label': 'r'}]
+    one = [L(6, 'The Boats')]; assert SR.rows({}, rule, [], cite, cite_range, frozenset({1}), possible=one)[0] == []      # that rule's own item counts it
+    assert 'this line stands' in SR.rows({}, rule, [], cite, cite_range, possible=one)[0][0]['why']
+
+
 def test_unreachable_text_only_with_ink_and_no_figure_and_not_already_listed():
     INKED.clear(); INKED.update({5, 7})
     ch = {}; ps = [body(n, chains=ch) for n in range(1, 21)]

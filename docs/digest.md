@@ -49,8 +49,11 @@ A marked heading stays in `headings`. Nothing is hidden or retyped because of a 
 - A head needs three nearby pages (within 16 pages of each other), or five when no page number stands on its line. A page number on a line of its own above or below the head is stepped over.
 - `pages` gives the PDF pages a rule may use, in ranges. A range is split wherever the same words are the section's own title.
 - `title_on` gives those title pages. There the line has no page number although the head usually has one, and it is also larger or in other capitals.
-- `unclear` gives the pages where the line may be the title: one of those signs alone, another height when no page number stands on it, the first page of a head that never has a page number, the same words twice on a page, or a line tagged as a heading that isn't marked `likely`. They are left out of `pages` too, so a rule made from `pages` leaves the line for a person.
+- `unclear` gives the pages where the line may be the title: one of those signs alone, another height when no page number stands on it, the first page of a head that never has a page number, the same words twice on a page, or a line tagged as a heading that isn't marked `likely`. A heading marked `unclear` still counts as a running head when it can't be the title: it carries its page number, at least four more lines stand on the page, it doesn't say "(continued)", and the same words stand at the same edge, or in a heading, within the 16 pages before it. The others are left out of `pages` too, so a rule made from `pages` leaves the line for a person.
 - `orphan` counts the lines that no tag owns.
+- Running heads that intake already hid are never listed. They only show that a line still read has been used before, and only at the same edge and with a page number that fits their page.
+
+The report lists the lines still read at the end that may be running heads, `unclear` ones included ("Possible running heads still read aloud", [the checks](work-order.md#the-pipelines-own-structure-checks)).
 
 ## Page numbers in the tags
 

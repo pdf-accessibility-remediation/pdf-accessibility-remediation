@@ -14,6 +14,9 @@ A character is read when its run has an MCID, is no artifact and an element owns
                  at least two words or 8 letters) are the top or bottom line of at least 4 pages: a running head still read.
                  A bottom line close to the text that isn't in one place on at least 4 pages goes to 'close' instead (feet()):
                  probably the text's own last line, so report.py lists it and doesn't count it
+    maybe        a top or bottom line that carries the page's own number and whose words don't come back often enough for 'heads', or
+                 that a heading owns (one_page()); report.py adds the pages the digest calls unclear (possible_heads()).
+                 'read_edges': the pages whose first or last line is read
     contents     a page in the first fifth of the book with "contents" or "table of contents" among its first 4 lines and no
                  TOC or TOCI element
     notes        a page of a notes section (after the first third: a first-4-lines line "notes", "endnotes" or "notes to …"),
@@ -106,7 +109,7 @@ def page_entry(lines, page, vt, vh, edges=(None, None), vx=0):
     labels = [(x, ls[j + 1] if j + 1 < len(ls) else None) for j, x in enumerate(ls) if LABEL.match(clean(x['text']))]
     runs = sorted({r for x in ls for r in x['runs']}, key=str)
     star = _starred(ls)
-    return {'page': page, 'first': ls[:4], 'last': ls[-1:], 'labels': labels, 'runs': runs, **({'star': star['runs']} if star else {}),
+    return {'page': page, 'first': ls[:4], 'last': ls[-1:], 'above_last': ls[-2:-1], 'labels': labels, 'runs': runs, **({'star': star['runs']} if star else {}),
             **({'hidden': [(c['x0'] - vx, c['top'] - vt, c['x1'] - vx, c['bottom'] - vt) for L in lines for c in L[2] if c['text'].strip()]}
                if runs and all(a for _s, _m, a in runs) else {})}
 
@@ -176,6 +179,42 @@ def page_states(pages, owner_of, held, light):
     return out
 
 
+def _edge(x, where):
+    """The page's first or last line that holds more than a page number, or None."""
+    ls = x['first'][:2] if where == 'top' else [*(x.get('last') or []), *(x.get('above_last') or [])]
+    return next((L for L in ls if not PAGENUM.match(clean(L['text']).replace(' ', ''))), None)
+
+
+def _ends(L):
+    """The page numbers a line may carry: the figure at either end of it."""
+    w = clean(L['text']).split(); return {v for t in (w[:1] + w[-1:]) if PAGENUM.match(t) and (v := value(t))[0]}
+
+
+def one_page(pages, read, chain):
+    """(the lines that look like a running head although their words don't come back on REPEAT pages, the pages whose first or last line
+    is read, {'top'|'bottom': [[first, last]]}) (#227, 199d Gap 2). Such a line has at least 4 letters and, at one end, the page's own
+    number in the book's sequence, which every page's first and last line sets, the hidden ones too. Not a chapter's label, a contents
+    entry, or the text's own last line; and page 1 carries no running head, so a 1 there is the chapter's. A report only."""
+    seq = collections.defaultdict(set)
+    for x in pages:
+        for L in x['first'][:2] + (x.get('last') or []) + (x.get('above_last') or []):
+            for c, v in _ends(L): seq[(c, v - x['page'])].add(x['page'])
+    off = {}
+    for c in ('a', 'r'):
+        o, ps = max(((o, ps) for (k, o), ps in seq.items() if k == c), key=lambda t: (len(t[1]), -t[0]), default=(None, ()))
+        if len(ps) >= 3: off[c] = o
+    out, on = [], {'top': [], 'bottom': []}
+    for x in pages:
+        for where in on:
+            L = _edge(x, where)
+            if not L or not (L.get('reach') or {}).get(where) or not read(x['page'], L['runs']): continue
+            on[where].append(x['page'])
+            if sum(ch.isalpha() for ch in strip_num(L['text'])) < 4 or LABEL.match(clean(L['text'])) or where == 'bottom' and not L.get('apart', True): continue
+            if not any(v - x['page'] == off.get(c) and (c, v) != ('a', 1) for c, v in _ends(L)) or {'TOC', 'TOCI'} & set(chain(x['page'], L['runs'])): continue
+            out.append({'page': x['page'], 'zone': where, 'text': L['text'][:80]})
+    return out, {w: _ranges(ps) for w, ps in on.items() if ps}
+
+
 def find(pages, owner_of, chain_of, page_types, skip=frozenset(), ink=None):
     """pages: page_entry() for every page, in order. owner_of(page, stream, mcid) -> the element over a run or None;
     chain_of(element) -> its standard types from itself up to the root; page_types(page) -> the types of every element owning
@@ -228,6 +267,7 @@ def find(pages, owner_of, chain_of, page_types, skip=frozenset(), ink=None):
         if t is None or HEADING.fullmatch(t) or t == 'Link': continue
         close = where == 'bottom' and k not in foot and not L.get('apart', True)     # probably the text's own last line: listed, not counted
         out['close' if close else 'heads'].append({'page': p, 'zone': where, 'text': L['text'][:80]})
+    out['maybe'], out['read_edges'] = one_page(pages, read, own_chain)
     # contents
     for x in pages[:max(3, N // 5)]:
         if any(CONTENTS.match(strip_num(L['text'])) for L in x['first']) and not ({'TOC', 'TOCI'} & types(x)): out['contents'].append(x['page'])
@@ -286,6 +326,20 @@ def close(found, rules):
     return [L for L in (found or {}).get('close') or [] if named(L, rules, every) is None]
 
 
+def possible_heads(found, repeated, band_rules):
+    """The lines still read that may be running heads (#227, 199d Gap 2): find()'s 'maybe', and on a scan the pages the digest's
+    repeated_lines call unclear, while their first or last line is still read. Not the pages where the line is the section's title,
+    nor a line another item or a hiding rule's own result already names. repeated: the digest's, only when it holds whole lines."""
+    on = (found or {}).get('read_edges') or {}; lines = {(L['page'], L['zone']): L for L in (found or {}).get('maybe') or []}
+    for r in repeated or []:
+        for p in r.get('unclear') or []:
+            if any(a <= p <= b for a, b in on.get(r['position']) or []): lines.setdefault((p, r['position']), {'page': p, 'zone': r['position'], 'text': r['line'][:80]})
+    told = {(p, r['position']) for r in repeated or [] for p in r.get('title_on') or []}
+    told |= {(x['page'], b.get('band')) for b in band_rules or [] for k in ('left', 'outside', 'titles', 'still_read') for x in b.get(k) or []}
+    told |= {(L['page'], L['zone']) for k in ('heads', 'close') for L in (found or {}).get(k) or []}
+    return [lines[k] for k in sorted(set(lines) - told)]
+
+
 def first_pages(ps, cite):
     """"PDF 55 (printed 41), PDF 151 and 1 more page": the first pages and a count."""
     ps = sorted(set(ps)); shown = ', '.join(cite(p) for p in ps[:SHOWN])
@@ -295,7 +349,8 @@ def first_pages(ps, cite):
 
 PREFIXES = ("Pages with text a screen reader can't reach: ", 'Running heads still read aloud near the top or bottom of the page: ',
             'Structure to check: ', 'Running heads still read aloud although a hiding rule names them: ', 'Numbered equations on at least ',
-            'Paragraphs that open with a large first letter: ', 'Endnotes built from their printed lines: ', 'Notes marked * on ')
+            'Paragraphs that open with a large first letter: ', 'Endnotes built from their printed lines: ', 'Notes marked * on ',
+            'Possible running heads still read aloud: ')
 
 
 ENTRY = re.compile(r'^(.*?[^\W\d_]{2}.*?)[\s./|]*?(?:(\d{1,4})|(?<=[\s.])([ivxl]{1,7}))$')      # words, dot leaders, then the page number
@@ -535,8 +590,9 @@ def reference_pages(sections, backmatter):
     return out | ({s['index_from']} if isinstance(s.get('index_from'), int) else set())
 
 
-def rows(found, rules, band_rules, cite, cite_range, counted_any=frozenset(), said=None, items_said=None, math_said=None, drop_caps=None, apart_from=frozenset()):
-    """The counted items for report.py: one for unreachable text, one for running heads no band rule names, one for pages with
+def rows(found, rules, band_rules, cite, cite_range, counted_any=frozenset(), said=None, items_said=None, math_said=None, drop_caps=None, apart_from=frozenset(), possible=()):
+    """The counted items for report.py: one for unreachable text, one for running heads no band rule names, one for lines that may be
+    running heads (possible: possible_heads()), one for pages with
     numbered equations, one for large first letters (drop_caps: apply.py's own list of them), one for what is left of the endnotes
     built from their printed lines, one for notes marked * (apart_from: contents, notes, index and bibliography pages, where a star
     is no such note), one "Structure to check" for contents, contents items that hold several entries, notes, back matter and
@@ -576,6 +632,14 @@ def rows(found, rules, band_rules, cite, cite_range, counted_any=frozenset(), sa
         out.append({'what': PREFIXES[3] + f'rule {n} ("{lbl}") on {first_pages(ps, cite)}', 'pages': ps, 'structure_rule': 'heads',
                     'why': f'rule {n} names these lines, but they were not hidden on these pages, so a screen reader reads them. '
                            'Check them on the page and mark them as decoration'})
+    said_any = {(L['page'], L['zone']) for n in counted_any for L in possible if named(L, rules, any_all) == n}     # the rule's own item counts it
+    possible = [L for L in possible if (L['page'], L['zone']) not in said_any]
+    if possible:
+        ps = sorted({L['page'] for L in possible}); one = len(possible) == 1
+        out.append({'what': PREFIXES[8] + f'"{possible[0]["text"]}" on {cite(possible[0]["page"])}' + (f' and {len(ps) - 1} more page{"" if len(ps) == 2 else "s"}' if len(ps) > 1 else ''),
+                    'pages': ps, 'structure_rule': 'possible_heads',
+                    'why': f'{"this line stands" if one else "these lines stand"} where a running head stands, and {"it carries" if one else "each carries"} the page\'s number or the words of a running head '
+                           f'nearby, but {"it" if one else "each"} can also be a section\'s own title. Mark it as decoration only if it is a running head'})
     math = sorted({x['page'] for x in found.get('equations') or []} - ai_math)
     if math:
         out.append({'what': PREFIXES[4] + f'{len(math)} page{"" if len(math) == 1 else "s"}: {first_pages(math, cite)}', 'pages': math, 'structure_rule': 'equations',

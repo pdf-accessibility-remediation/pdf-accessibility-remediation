@@ -3,20 +3,21 @@ and 2, 171r conditions 1-11). It only tells the AI what stands at the top and bo
 
     page_lines(chars, page, vis, chain_of)  the lines of one page a hiding rule can reach (lib/bands.py)
     page_numbers(lines)                     the digest's page_number_lines, or {}
-    heads(lines, headings)                  a scanned book's repeated_lines: whole lines, not the single words OCR draws
+    heads(lines, headings, hidden)          a scanned book's repeated_lines: whole lines, not the single words OCR draws
 
 A hiding rule hides every line its pattern takes on its pages. So the pages given here for a pattern are only those where such a rule
 hides page numbers or running heads and nothing else: they are split around a chapter number, a note number, a section's own title and
 any line that can't be told from one. Those are named beside them.
 """
 import collections, re, statistics
-from lib import bandlines, bands, gaptext, pagenums, runheads
+from lib import bandlines, bands, gaptext, pagenums, runheads, scantables
 
 MIN, BARE = 3, 5                                             # pages a sequence or a running head needs; a head with no page number beside it (a caption comes back too)
 DRIFT = 6                                                    # pt: a page number's place on a skewed scan (E216: up to 5.8 from the usual height)
 LEFT = 18                                                    # pt: a number this close to where the text's lines start may be a note's
 LISTED = {'L', 'LI', 'Lbl', 'LBody'}                         # an auto-tagger puts some page numbers in a list: they join a sequence, never make one
-LETTERS, CAP, SPELLINGS, SHOWN = 4, 25, 5, 40                # letters a head needs; heads, spellings and numbers the digest lists at most
+UNDER = 4                                                    # other lines a page needs, or its head may be a part's title (runheads.mark's measure)
+LETTERS, CAP, SPELLINGS, SHOWN = 4, 25, 5, 40               # letters a head needs; heads, spellings and numbers the digest lists at most
 NUMBERS_FORMAT = ('lines that hold only a number, at the top or bottom of the page, and are still in the tags. sequences: page numbers that rise with the '
                   'pages. pages lists PDF page ranges, not printed numbers. Each range is already split around the chapter, note and other numbers in the same '
                   'place, so write one text rule per range, with its position as band and its pattern as regex, and never join two ranges. '
@@ -150,9 +151,24 @@ def _letters(words): return ''.join(c for c in ' '.join(words).casefold() if c.i
 def _figures(words, fixed=frozenset()): return tuple(next((f for f in fixed if _slip(t, f)), t) for t in words if _digits(t))
 
 
-def heads(lines, headings=()):
+def _split(words, i, page, own):
+    """A piece of a number OCR put a space in, so no part of the head: two single digits side by side ("Notes to Pages 1 0 - 15"), unless one
+    is the page number, or two figures that make a fitting page number ("2 45"). The 2 of "World War 2 14" is neither."""
+    fits = lambda t: (v := _value(t)) and (v[0], v[1] - page) in own
+    for a in (i - 1, i):
+        two = words[a:a + 2] if a >= 0 else []
+        if len(two) == 2 and (fits(''.join(two)) or all(len(t) == 1 and t.isdigit() for t in two) and not any(map(fits, two))): return True
+    return False
+
+
+def _fits(x, own): return any(n['end'] and n['off'] in own for n in x['numbers'])
+
+
+def heads(lines, headings=(), hidden=()):
     """headings: [(page, text, the running_head mark lib/runheads.py gave it or None)]. A page whose own heading is the line, and isn't
-    marked 'likely', is unclear."""
+    marked 'likely', is unclear, unless the mark is 'unclear' and the line is no first one: it carries its page number, the same words
+    stand within the 16 pages before it, and text follows. hidden: page_lines() of what intake already hid. Those with a fitting page
+    number, at the same edge, only count as earlier uses: they are never listed."""
     cands = [x for x in _candidates(lines) if len(x['letters']) >= LETTERS]
     offs = collections.defaultdict(set)
     for x in lines:
@@ -162,9 +178,10 @@ def heads(lines, headings=()):
     seen = collections.defaultdict(set)                      # a figure at an end that comes back with the same words is part of the head
     for x in cands:
         k = _letters(_words(x, own)[0])
-        for t in x['text'].split():
+        ts = x['text'].split()
+        for i, t in enumerate(ts):
             v = _value(t)
-            if _digits(t) and not (v and (v[0], v[1] - x['page']) in own): seen[(k, t)].add(x['page'])
+            if _digits(t) and not (v and (v[0], v[1] - x['page']) in own) and not _split(ts, i, x['page'], own): seen[(k, t)].add(x['page'])
     known = collections.defaultdict(set)
     for (k, t), ps in seen.items():
         if len(ps) >= MIN: known[k].add(t)
@@ -182,12 +199,20 @@ def heads(lines, headings=()):
         else: joined.append({'key': key, 'lines': list(xs), 'letters': {key[2]}})
     said = collections.defaultdict(list)
     for p, text, mark in headings: said[p].append((_letters(text.split()), mark))
+    gone = [h for h in hidden if _fits(h, own)]; uses = [*cands, *gone, *({**bandlines.line([], t, p, 0), 'where': None} for p, t, _mark in headings)]
+    def follows(x):
+        """A running head after all, although runheads can't tell: not the first use of its words, which may be the section's title. "Lesson 2"
+        is no use of "Lesson 3"."""
+        if not _fits(x, own) or (x['rows'] - 1 - x['row'] if x['where'] == 'top' else x['row']) < UNDER or scantables.CONT.search(x['text']): return False
+        return any(0 < x['page'] - y['page'] <= runheads.NEAR and y['where'] in (None, x['where']) and bandlines.alike(x, y, own) for y in uses)
+    gone = [(h['page'], h['where'], *read(h)[::2]) for h in gone]
     out = []
     for g in joined:
         where, figures, _k = g['key']; xs = g['lines']; pages = {x['page'] for x in xs}
         bare = {id(x): not told[id(x)][1] for x in xs}
         numbered = 2 * sum(not b for b in bare.values()) >= len(xs); least = MIN if numbered else BARE
-        near = [(a, b) for a, b in ranges(pages, (), runheads.NEAR) if sum(a <= p <= b for p in pages) >= least]
+        used = pages | {p for p, at, w, f in gone if numbered and (at, f) == (where, figures) and any(bandlines.same_letters(k, _letters(w)) for k in g['letters'])}
+        near = [(a, b) for a, b in ranges(used, (), runheads.NEAR) if sum(a <= p <= b for p in used) >= least]      # with those hidden at intake
         if not near: continue
         keep = {x['page'] for x in xs if not bare[id(x)] or any(a <= x['page'] <= b for a, b in near)}      # far from the others: only with a page number
         xs = [x for x in xs if x['page'] in keep]; u = {**bandlines.usual(xs), 'numbered': numbered}
@@ -199,7 +224,8 @@ def heads(lines, headings=()):
             if u['numbered'] and bare[id(x)] and 'no number' not in signs: signs.append('no number')
             if bandlines.clear(signs): title.add(x['page'])
             elif signs or bare[id(x)] and abs(x['at'] - u['at']) > bandlines.HEIGHT: unclear.add(x['page'])
-            elif any(mark != 'likely' and (mark or not changing) and k in (x['letters'], _letters(words(x))) for k, mark in said.get(x['page'], ())): unclear.add(x['page'])
+            elif any(mark != 'likely' and (mark or not changing) and k in (x['letters'], _letters(words(x))) and not (mark == 'unclear' and follows(x))
+                     for k, mark in said.get(x['page'], ())): unclear.add(x['page'])
         mine = {id(x) for x in xs}                           # the same words on another line in the rule's reach: hidden with it, so not on these pages
         for x in lines:
             if id(x) in mine or x['where'] != where or x['page'] in title or not min(keep) <= x['page'] <= max(keep): continue

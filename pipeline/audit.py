@@ -546,7 +546,10 @@ for e in elems: types_[e['el'].objgen] = [mapped(e['style']), *(types_[e['par'].
 over_ = {pm: types_[e['el'].objgen] for e in elems for pm in e['mcids']}
 edge_lines = [x for n, p in enumerate(PL.pages, 1) for x in edgelines.page_lines(p.chars, n, p.vis, lambda sk, m: over_.get((n, sk, m)))]
 page_number_lines = edgelines.page_numbers(edge_lines)
-if is_scan: repeated = edgelines.heads(edge_lines, [(h['page'], h['text'], h.get('running_head')) for h in headings])
+if is_scan:                                                # the lines intake hid are only earlier uses of a head's words: they are never listed
+    hidden_ = [x for n, p in enumerate(PL.pages, 1) for x in edgelines.page_lines([dict(c, tag=None, mcid=c.get('mcid') or 0) for c in p.chars if c.get('tag') == 'Artifact'],
+                                                                                  n, p.vis, lambda sk, m: ())]
+    repeated = edgelines.heads(edge_lines, [(h['page'], h['text'], h.get('running_head')) for h in headings], hidden_)
 # Note tags that hold nothing (#227): a book can carry a Note tag a reader hears nothing from, while its notes are plain paragraphs
 notes_ = [e for e in elems if mapped(e['style']) == 'Note']; empty_notes = [e for e in notes_ if not page_span(e) and not raw_text(e).strip()]
 if is_scan:

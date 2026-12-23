@@ -304,7 +304,7 @@ EXEC_PATTERNS = (
     (re.compile(r'^Possible page numbers still read as text: '), 'Page Furniture'),
     # 124b: the pipeline's own structure checks (lib/structrows.py), and a band rule's lines outside its band
     (re.compile(r"^Pages with text a screen reader can't reach: "), 'Tags and Structure'),
-    (re.compile(r'^Running heads still read aloud near the top or bottom of the page: '), 'Page Furniture'),
+    (re.compile(r'^(?:Running heads still read aloud near the top or bottom of the page|Possible running heads still read aloud): '), 'Page Furniture'),
     (re.compile(r'^Running heads still read aloud although a hiding rule names them: '), 'Page Furniture'),   # 140r L1
     (re.compile(r'^Structure to check: '), 'Tags and Structure'),
     (re.compile(r'^Numbered equations on at least '), 'OCR and Text'),   # #227 (181c)

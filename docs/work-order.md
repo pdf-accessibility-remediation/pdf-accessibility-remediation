@@ -532,7 +532,7 @@ Chapter numbers printed where page numbers stand are listed apart, under "Probab
 
 After the run, verify.py also checks the finished PDF, on every book and the same way every time, for problems the AI's deferrals
 mention only on some runs (`lib/structrows.py`, #227, 124b). A character counts as read when an element in the tag tree owns it
-and it is no decoration. Nothing is changed because of these checks; report.py turns them, with the large first letters below, into at most six counted items a book
+and it is no decoration. Nothing is changed because of these checks; report.py turns them, with the large first letters below, into at most nine counted items a book
 under "Left for a Person by the Pipeline":
 
 - **"Pages with text a screen reader can't reach"** (topic "Tags and Structure"): a page with printed ink where nothing is read and
@@ -554,6 +554,16 @@ under "Left for a Person by the Pipeline":
   not hidden on PDF …"); a line it names is counted there, not again in this row (135c). One that hid some of its lines but not
   these gets its own counted row, "Running heads still read aloud although a hiding rule names them: rule N …" (140r L1). A line that holds only a page number is the page-number report's (below), never this row's; the page
   numbers this check finds in the book's page sequence join that report as one more group, so a book keeps one page-number item.
+- **"Possible running heads still read aloud"** (topic "Page Furniture"), one row a book (#227): lines the row above can't count as
+  running heads, but that may be ones. Nothing is hidden because of it. Listed are:
+
+  - a top or bottom line with at least 4 letters and, at either end, the page's own number in the book's page sequence. Its words can
+    stand on that one page only (a chapter of two pages), or be tagged as a heading;
+  - on a scan, a page whose line the digest calls `unclear` ([The digest](digest.md)), while the page's first or last line is still read.
+
+  - **Left out:** a line another item or a hiding rule's result already names, a line the digest gives as the section's title, a chapter
+    label ("Chapter 5"), a contents entry, a last line as close to the text as the lines above it, and a 1 on page 1.
+  - **Misses:** a head on fewer than 4 pages whose page number was lost or misread by OCR, unless the digest calls it `unclear`.
 - **"Structure to check"** (topic "Tags and Structure"), one row for: a contents page with no contents tags (TOC/TOCI); contents
   entries that appear to hold several entries (below); the pages of a notes section tagged as lists with no Note; index pages with no Index element and bibliography pages with no entry tags
   (BibEntry); and chapter labels ("Chapter 3", "Part II") read as a paragraph just above their heading. A section runs from its

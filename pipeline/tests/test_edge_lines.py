@@ -172,11 +172,58 @@ def test_a_heading_with_the_heads_words_is_left_out_unless_marked_a_running_head
     xs = [ln(p, f'The Old Town {p + 10}') for p in range(1, 8)]
     said = lambda mark: edgelines.heads(xs, [(4, 'The Old Town', mark)])[0]
     assert said(None)['unclear'] == [4] and said(None)['pages'] == [[1, 3], [5, 7]]
-    assert said('unclear')['unclear'] == [4] and 'unclear' not in said('likely')
-    notes = [ln(p, f'Notes to Pages {3 * p}-{3 * p + 2} {p + 60}') for p in range(1, 8)]                       # no two alike: runheads marks none of them
-    said = lambda mark: edgelines.heads(notes, [(4, notes[3]['text'], mark)])[0]
-    assert (said(None)['count'], said(None)['pages']) == (7, [[1, 7]]) and said('unclear')['unclear'] == [4]
+    assert 'unclear' not in said('likely') and 'unclear' not in said('unclear')          # not the first use of its words, and it carries its page number
+    notes =[ln(p, f'Notes to Pages {3 * p}-{3 * p + 2} {p + 60}') for p in range(1, 8)]                       # no two alike: runheads marks none of them
+    said = lambda mark, p=4: edgelines.heads(notes, [(p, notes[p - 1]['text'], mark)])[0]
+    assert (said(None)['count'], said(None)['pages']) == (7, [[1, 7]]) and 'unclear' not in said('unclear') and said('unclear', 1)['unclear'] == [1]
     h, = edgelines.heads([*notes, ln(8, 'Notes to Pages', size=14)], [(8, 'Notes to Pages', None)]); assert h['title_on'] == [8]
+
+
+def test_an_unclear_heading_is_released_only_when_it_can_not_be_the_title():
+    """runheads can't tell a heading marked 'unclear' from the section's title: it is a head only with its page number, an earlier use of
+    its words nearby at the same edge, and text below it (#227, 199d Gap 2)."""
+    town = lambda p, **k: ln(p, f'The Old Town {p + 10}', **k)
+    def out(page, x=None, others=range(1, 8), mark='unclear', hidden=()):
+        x = x or town(page); h, = edgelines.heads([*(town(p) for p in others if p != page), x], [(page, x['text'], mark)], hidden)
+        return page in [*h.get('unclear', ()), *h.get('title_on', ())]
+    assert not out(4)
+    assert out(4, mark=None) and out(1)                                                  # no mark; the first page of the run
+    assert out(30, others=[*range(1, 8), *range(31, 36)])                                # the last use is 23 pages before it
+    assert out(4, town(4, size=14)) and out(4, ln(4, 'THE OLD TOWN 14'))                 # the title's look
+    assert out(4, ln(4, 'The Old Town')) and out(4, ln(4, 'The Old Town 77'))            # no page number, or another figure
+    assert out(4, town(4, rows=4)) and not out(4, town(4, rows=5))                       # a part's title page holds little else
+    foot = lambda p, **k: ln(p, f'The Old Town {p + 10}', 'bottom', row=5, **k)
+    h, = edgelines.heads([foot(p) for p in range(1, 8)], [(4, 'The Old Town', 'unclear')]); assert 'unclear' not in h
+
+
+def test_a_table_carried_over_and_a_numbered_title_stay_with_a_person():
+    xs = [ln(p, f'The Old Town (continued) {p + 10}') for p in range(1, 8)]
+    h, = edgelines.heads(xs, [(4, 'The Old Town (continued)', 'unclear')]); assert h['unclear'] == [4]
+    xs = [ln(p, f'Lesson {2 if p < 8 else 3} The Harbor {p + 10}') for p in range(1, 15)]
+    two, three = sorted(edgelines.heads(xs, [(8, 'Lesson 3 The Harbor', 'unclear')]), key=lambda h: h['pages'])
+    assert 'unclear' not in two and three['unclear'] == [8]                              # "Lesson 2" is no earlier use of "Lesson 3"
+
+
+def test_heads_hidden_at_intake_only_count_as_earlier_uses():
+    """The tagger hid part of the running heads itself: two left over are heads too, and are listed; the hidden ones never are."""
+    town = lambda p, t='The Old Town', **k: ln(p, f'{t} {p + 10}', **k)
+    left = [town(4), town(6)]; assert edgelines.heads([*left, *(ln(p, f'{p + 10}') for p in range(8, 12))]) == []
+    own = [ln(p, f'{p + 10}') for p in range(8, 12)]                                     # the book's page numbers, so that "14" is one
+    h, = edgelines.heads([*left, *own], hidden=[town(5)]); assert (h['pages'], h['count']) == ([[4, 6]], 2)
+    for other in (ln(5, 'The Old Town'), ln(5, 'The Old Town 77'), ln(5, 'The Old Town 15', 'bottom'), town(5, 'Another Head')):
+        assert edgelines.heads([*left, *own], hidden=[other]) == []                      # no fitting page number, another edge, other words
+    said = [(4, 'The Old Town', 'unclear')]
+    h, = edgelines.heads([*left, town(7), *own], said, [town(3)]); assert 'unclear' not in h
+    for other in (ln(3, 'The Old Town'), ln(3, 'The Old Town 13', 'bottom'), town(5)):   # an ornament, another edge, a later page
+        h = edgelines.heads([*left, town(7), *own], said, [other]); assert h[0]['unclear'] == [4]
+
+
+def test_a_page_number_with_a_space_in_it_is_no_part_of_the_head():
+    xs = [ln(p, 'The Old Town ' + (' '.join(str(p + 8)) if p < 12 else str(p + 8))) for p in range(2, 18)]              # "The Old Town 1 0"
+    assert [h['line'] for h in edgelines.heads(xs)] == ['The Old Town']
+    xs = [ln(p, f'Notes to Pages {" ".join(str(p + 8))} - 9{p} {p + 60}') for p in range(2, 12)]                        # the head's own numbers
+    assert [h['line'] for h in edgelines.heads(xs)] == ['Notes to Pages']
+    war = edgelines.heads([ln(p, f'World War 2 {p + 10}') for p in range(1, 9)]); assert [h['line'] for h in war] == ['World War 2']
 
 
 def test_ocr_spellings_are_one_head_before_its_pages_are_counted():

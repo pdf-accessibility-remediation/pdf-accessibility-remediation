@@ -153,7 +153,7 @@ These are decisions in categories where a mistake is likely or affects much of t
 ### The pipeline's own structure checks
 
 Besides the AI's deferrals, the report lists a few problems the pipeline checks by itself on every book, with the same result on
-the same PDF (#227; [the checks](work-order.md#the-pipelines-own-structure-checks)). They are counted items, at most six a
+the same PDF (#227; [the checks](work-order.md#the-pipelines-own-structure-checks)). They are counted items, at most nine a
 book, under "Left for a Person by the Pipeline" and on the report page's "To-Do":
 
 - **"Pages with text a screen reader can't reach"**, under the topic **"Tags and Structure"**;
@@ -163,6 +163,9 @@ book, under "Left for a Person by the Pipeline" and on the report page's "To-Do"
   A head with a hiding rule's words on pages the rule leaves out is counted in the apply step's own row, **"Running heads still
   read aloud on pages their hiding rule leaves out"**, which names each rule and page. A line that may be the section's own title
   is said to be one there; a line that is probably the title is only listed with the rule, and should stay;
+- **"Possible running heads still read aloud"**, under **"Page Furniture"**: lines at the top or bottom of a page that carry its page
+  number, or the words of a running head nearby, but can also be a section's own title. A person looks at each page and marks the line
+  as decoration only when it is a running head;
 - **"Structure to check"**, under **"Tags and Structure"**: in one row, a contents page with no contents tags, contents entries that
   appear to hold several entries, notes tagged as lists, index or bibliography pages without their entry tags, and chapter labels
   read apart from their titles;
