@@ -373,7 +373,7 @@ def page(s, q='', n=25, test=False, added=None, bn=25, renamed=None, view='runs'
              '<input type="file" id="hm-file" accept="application/pdf,.pdf" multiple hidden tabindex="-1" aria-hidden="true"></div>'
              '<div id="hm-msg" class="pp-msg" tabindex="-1" hidden></div>')
     ab = [b for b in bk if b['key'] in new]
-    if ab: B.append('<p id="hm-added" hidden>' + (f'Added "{E(ab[0]["name"])}"' if len(ab) == 1 else f'Added {len(ab)} PDFs') + '</p>')   # R7
+    if ab: B.append('<p id="hm-added" hidden>' + (f'Added "{E(ab[0]["name"])}"' if len(ab) == 1 else f'Added {len(ab)} PDFs') + '</p>')   # R7: shown only with an upload's problems (home.js)
     elif renamed and next((b for b in bk if b['key'] == renamed), None):
         B.append(f'<p id="hm-added" hidden>The PDF is now named "{E(next(b for b in bk if b["key"] == renamed)["name"])}".</p>')
     elif trashed:                                           # #93 (Patrick's test of the app): what was moved, by its name

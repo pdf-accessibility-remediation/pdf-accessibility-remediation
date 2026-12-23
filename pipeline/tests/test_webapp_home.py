@@ -429,6 +429,30 @@ def test_home_js_menu_and_drop_zone():
     tj = open(os.path.join(HERE, 'webapp', 'trash.js'), encoding='utf-8').read()
     assert "if (m) b = m.querySelector('.hm-more');" in tj                          # the dialog gives focus back to "⋯"
 
+@pytest.mark.parametrize('query,text,notes,rows,want', [
+    ('added', 'Added "Book B"', [], 1, ['', True, None, [True]]),                          # a clean upload: no message, the first name box takes focus
+    ('added', 'Added 2 PDFs', [], 2, ['', True, None, [True, False]]),
+    ('added', 'Added "Book B"', ['"x.txt": this file isn\'t a PDF.'], 1,
+     ['Added "Book B" "x.txt": this file isn\'t a PDF.', False, None, [False]]),
+    ('renamed', 'The PDF is now named "Book C".', [], 0, ['The PDF is now named "Book C".', True, None, []]),
+    ('trashed', 'Moved to the Trash: Book C.', [], 0, ['Moved to the Trash: Book C.', True, 'm1', []]),
+    ('restored', 'Put back: Book C.', [], 0, ['Put back: Book C.', True, None, []])])
+def test_a_clean_upload_shows_no_message(tmp_path, query, text, notes, rows, want):
+    """home.js's startAdded(): the message shown (its look, its Undo) and which new name box takes the focus."""
+    import subprocess, test_dates
+    js = open(os.path.join(HERE, 'webapp', 'home.js'), encoding='utf-8').read()
+    code = f'''const Q = {{{query}: 'k'}}, qp = {{get: k => Q[k] || null, delete: k => {{ delete Q[k]; }}, toString: () => ''}};
+const history = {{replaceState: () => {{}}}}, sessionStorage = {{getItem: () => {json.dumps(json.dumps(notes))}, removeItem: () => {{}}}};
+const line = {{textContent: {json.dumps(text)}, dataset: {json.dumps({'undo': 'm1'} if query == 'trashed' else {})}}}, $ = () => line;
+const document = {{querySelectorAll: () => Array({rows}).fill({{querySelector: () => 1}})}};
+let shown = ['', true, null]; const boxes = [], msg = (t, ok, focus, undo) => {{ if (focus !== true) throw new Error('focus'); shown = [t, ok, undo]; }}, edit = (b, f) => boxes.push(f);
+''' + js[js.index('function startAdded() {'):js.index('function startRest() {')] + '\nstartAdded();\n(typeof print === "function" ? print : console.log)(JSON.stringify([...shown, boxes]));'
+    cmd = test_dates.js_file_cmd(code, tmp_path)
+    if cmd is None: pytest.skip('no JavaScript engine (node or jsc) runs here')
+    r = subprocess.run(cmd, capture_output=True, text=True, timeout=30)
+    assert r.returncode == 0, r.stderr
+    assert json.loads(r.stdout) == want
+
 def test_workspace_columns_pages_and_no_cost(app):
     """Q5: single runs show the pill alone (no small status beside it), Pages right of Status, Date Created after it, no AI
     Cost; batches keep the status words, show their total pages, and have no PDFs or AI Cost column."""

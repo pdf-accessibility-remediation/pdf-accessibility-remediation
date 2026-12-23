@@ -31,7 +31,7 @@ const qp = new URLSearchParams(location.search);
 
 // 15 (Patrick, 2026-11-11: page changes in one step): this script is loaded in the head and only defines. The home page
 // calls Pdfrem.homeActive() right after "Running or Open" and its first answer, Pdfrem.homeAdded() right after "Upload a
-// PDF" (the line after an upload, a new name or a move to the Trash, and the new PDFs' name boxes), and Pdfrem.home() at
+// PDF" (the line after an upload with a problem, a new name or a move to the Trash, and the new PDFs' name boxes), and Pdfrem.home() at
 // the end (everything that waits for the person, and the pop-up a saved batch's address opens). All of it runs while the
 // page is read, so the first frame shown is the whole page.
 function startHome() {
@@ -100,7 +100,8 @@ if (added && $('hm-added')) {
   ['added', 'renamed', 'trashed', 'undo', 'restored'].forEach(k => qp.delete(k)); history.replaceState(null, '', '/' + (qp.toString() ? '?' + qp : ''));
   let notes = []; try { notes = JSON.parse(sessionStorage.getItem('hm-upload-notes') || '[]'); sessionStorage.removeItem('hm-upload-notes'); } catch (err) {}
   const fresh = [...document.querySelectorAll('tr[data-new]')];
-  msg($('hm-added').textContent + (notes.length ? ' ' + notes.join(' ') : ''), !notes.length, !fresh.length || !!notes.length, $('hm-added').dataset.undo || null);
+  // every PDF added without a problem: no message, its row and open name box right below say it
+  if (!fresh.length || notes.length) msg($('hm-added').textContent + (notes.length ? ' ' + notes.join(' ') : ''), !notes.length, true, $('hm-added').dataset.undo || null);
   fresh.forEach((tr, i) => edit(tr.querySelector('[data-edit]'), !notes.length && i === 0));   // the name boxes open; the first takes focus
 }
 }
