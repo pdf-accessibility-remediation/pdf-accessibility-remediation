@@ -113,7 +113,10 @@ The page has five parts, in this order (#223 (Report page: make the page cleaner
    All three filters work together (ANDed); one visually hidden polite live region announces the count shown
    (debounced while typing). It turns green once this version's evaluation marks "What Needs a Person" as Pass
    ("Considered during the evaluation"). The last line counts the deferred findings by source (and notes any findings
-   under "To-Do" or "Language Tags").
+   under "To-Do" or "Language Tags"). Below the table, "Deferred by the AI and since answered by the pipeline, not
+   counted (N)" lists the AI's items about contents pages that were built since, when nothing is left in them for a
+   person ([the rule](work-order.md#the-pipelines-own-structure-checks)). record.json keeps them in `glance.answered`,
+   and the pages built or left in `apply.contents`.
 5. **"Record"**, five folded rows, each with a one-line summary:
    - **Pages**: the page strip (see [The page strip](#the-page-strip)) and the same as a plain list. A page link
      anywhere on the page opens this row and pins that page.

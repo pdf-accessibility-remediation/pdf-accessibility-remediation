@@ -42,6 +42,7 @@ from lib import spokenwords as spokenwords_
 from lib import ocrwords as ocrwords_
 from lib import pagereads as pagereads_
 from lib import structrows  # 124b: the structure checks' counted items
+from lib import contents  # #227: why a contents page was not built, in words
 from lib import topics  # 124b: a band rule's label as staff read it
 
 COUNT_WORDS = {'accepted_unreviewed': 'accepted without review'}   # the stored key stays; these are review.html's and the review page's words
@@ -417,6 +418,7 @@ record = {
               **({'split_words': {k: v for k, v in log['split_words'].items() if k not in ('written', 'left_examples')}   # #177: counts and reasons
                                  | {'written': len(log['split_words'].get('written') or [])}} if log.get('split_words') else {}),
               **({'backmatter': log['backmatter']} if log.get('backmatter') else {}),    # #209: sections tagged, refusals with their reasons
+              **({'contents': log['contents']} if any((log.get('contents') or {}).values()) else {}),    # #227: contents pages built from their printed lines, and those left as they were
               **({'hyphens': {k: v for k, v in log['hyphens'].items() if k != 'written'}            # #176: counts and reasons, and every word joined
                              | {'written': [{'page': x['page'], 'text': x['text'], 'spoken': x['spoken'], **({'lang': x['lang']} if x.get('lang') else {}),
                                              **({'case': x['case']} if x.get('case') else {})} for x in log['hyphens'].get('written') or []]}}
@@ -488,6 +490,7 @@ SR_BY_RULE = {}
 SR_SAID = structrows.contents_said(ver.get('structure_rules'), wo.get('deferrals'))     # contents pages an AI deferral names too: its row says so
 SR_ITEMS = structrows.contents_said(ver.get('structure_rules'), wo.get('deferrals'), 'items')     # the same for contents items that hold several entries (#227)
 SR_MATH = structrows.equations_said(ver.get('structure_rules'), wo.get('deferrals'))     # and for pages with numbered equations an AI deferral about math names
+SR_DONE = structrows.answered(ver.get('structure_rules'), wo.get('deferrals'))     # AI deferrals the built contents pages answer in full: listed, not counted (#227)
 PAGE_NOTES = structrows.page_notes(ver.get('structure_rules'), wo.get('deferrals'), PLAB)     # what the pipeline found on an AI deferral's pages: no tagged text, such items, or equations
 if ver.get('structure_rules') and not any(str(d.get('what', '')).startswith(structrows.PREFIXES) for d in log.get('deferred') or []):
     _tr = (wo.get('artifacts') or {}).get('text_rules') or []       # 135c: an any-band rule's own "was not hidden" item counts its heads
@@ -1684,6 +1687,21 @@ if _close:
                   'not in one place. They are probably part of the text (for example the name that closes a letter), not running feet, so '
                   'they are listed here and not counted.', '']
     L += [xl(lambda X: f'- {pg(x["page"])}: "{X(x["text"])}"') for x in by_page(_close)] + ['']
+_ct = log.get('contents') or {}                    # #227: a person can find the wrong ones (191r's C6): an item without a page number is a heading, or an entry read wrongly
+if _ct.get('built') or _ct.get('refused'):
+    n += 1; L += [f'### {n}. Contents pages read from their printed lines ({len(_ct.get("built") or [])} built, {len(_ct.get("refused") or [])} left as they were)', '',
+                  'The contents tags on these pages were built from the printed lines, one entry for each title and its page number. The text and the '
+                  'page look the same. An item without a page number can be a heading, such as a part title, or a piece of the entry beside '
+                  'it, such as an author\'s name or a second line. Compare those items with the page. This list is not counted. A page left as it was '
+                  'that should have contents tags is counted once: under "Left for a Person by the Pipeline", or in the AI\'s own item when it names the page.', '']
+    for x in by_page(_ct.get('built') or []):
+        L.append(line(f'- {pg(x["page"])}: {x["entries"]} {"entry" if x["entries"] == 1 else "entries"} built'
+                      + ('' if x['no_number'] or x['unread'] else ', each with a page number that could be read'), pages=[x['page']]))
+        for k_, w_ in (('no_number', 'Without a page number'), ('unread', 'With a page number that could not be read')):
+            if x[k_]: L.append(xl(lambda X: f'  - {w_} ({len(x[k_])}): ' + ', '.join(f'"{X(t_)}"' for t_ in x[k_]), pages=[x['page']]))
+    L += [line(f'- {pg(x["page"])}: left as it was, because {contents.SAID.get(x["why"], "it could not be read clearly")}'
+               + (' (the AI did not name this page as contents; it stands between two that it did)' if x.get('between') else ''), pages=[x['page']])
+          for x in by_page(_ct.get('refused') or [])] + ['']
 tg = {}                                            # one row per line, whatever number of runs OCR drew its number in
 for x in by_page(log.get('text_rule_guard') or []): tg.setdefault((x['page'], x.get('index'), x['rule'], x['line']), []).append(x['text'])
 if tg:
@@ -1918,7 +1936,7 @@ if d_ai or wo.get('notes_for_reviewer'):
         L.append(line(f'- **{d.get("what") or "(not described)"}**: {d.get("why") or "(no reason given)"}'
                       + (f' The pipeline\'s check found the same: no contents tags on {structrows.first_pages(SR_SAID[i], pg)}.' if i in SR_SAID else '')
                       + (f' {PAGE_NOTES[i]}' if i in PAGE_NOTES else '') + tag_p,
-                      key=f'ai:{i}', pages=all_p))
+                      key=f'{"answered" if i in SR_DONE else "ai"}:{i}', pages=all_p))
     if wo.get('notes_for_reviewer'): L += ['', f'Reviewer note from the AI: {wo["notes_for_reviewer"]}']
     L.append('')
 d_ex = [d for d in log.get('deferred', []) if d.get('what') != 'Han-only runs (ja vs zh)']

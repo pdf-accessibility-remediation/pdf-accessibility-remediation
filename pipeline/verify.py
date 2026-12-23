@@ -6,6 +6,7 @@ from lib import backmatter  # noqa: E402  review 08 §3 A: verify's own reading 
 from lib import pagenums  # noqa: E402  70c B-report: number lines still read as text where page numbers stand
 from lib import structrows  # noqa: E402  124b: the pipeline's own checks of what the AI reports only sometimes
 from lib import equations  # noqa: E402  #227 (181c): the pages with numbered equations
+from lib import contents  # noqa: E402  #227 (193b): the contents pages built from their printed lines, read again
 from lib import bands  # noqa: E402  137b: the one band area the rules, the number lines and the structure checks share
 from lib import peak  # noqa: F401  #167: this step's peak memory, written at exit when run_api.sh asks (PEAK_FILE)
 import pikepdf, pdfplumber, pypdfium2 as pdfium
@@ -1463,6 +1464,29 @@ def _described(og):
     return False
 _eqn = collections.Counter(p_ for p_, x in _EQS if not all(m_ is not None and _described(own_of((p_, m_))) for _, m_ in x['runs']))
 out['structure_rules']['equations'] = [{'page': p_, 'equations': n_} for p_, n_ in sorted(_eqn.items())]
+# #227: the contents pages apply.py built from their printed lines, read again from the finished file: each entry must stand in one
+# item and each item must hold one entry. lib/contents.py reads both times, so this proves the writing, not the reading; the check
+# of crowded items above is the independent one. A page apply.py left as it was joins the pages with no contents tags
+_ctl = _alog.get('contents') or {}; _ctb = {x['page']: x for x in _ctl.get('built') or []}; _ctp = collections.defaultdict(list)
+for it_, p_, c in _tocc:
+    if p_ in _ctb: _ctp[p_].append((it_, c))
+if _ctb:
+    out['structure_rules']['built'] = []
+    for p_, x in sorted(_ctb.items()):
+        tocs_ = {}                                         # contents list -> {(item, run): its characters}
+        for it_, c in _ctp[p_]: tocs_.setdefault(pdf.get_object(it_).P.objgen, {}).setdefault((it_, c.get('mcs'), c['mcid']), []).append({**c, 'pg': p_})
+        keys_ = [list(us) for us in tocs_.values()]
+        r_ = contents.read_page([list(us.values()) for us in tocs_.values()], len(pages), gaptext.gap_text, bool(x.get('after')))
+        held_, bad_ = collections.Counter(), []
+        for si_, s_ in enumerate(r_.get('segments') or []):
+            for e_ in s_:
+                its_ = {keys_[si_][u][0] for u in e_['parts']}; held_.update(its_)
+                if len(its_) > 1: bad_.append(f'an entry in {len(its_)} items: {e_["text"][:40]}')
+        bad_ += [f'an item with {n_} entries' for n_ in held_.values() if n_ > 1] + ([f'not read again: {r_["why"]}'] if 'why' in r_ else [])
+        out['structure_rules']['built'].append({'page': p_, 'items': len({it_ for it_, _ in _ctp[p_]}), 'no_page': len(x['no_number']) + len(x['unread']), 'problems': len(bad_), 'examples': bad_[:5]})
+_ctr = {x['page'] for x in _ctl.get('refused') or [] if x['why'] not in ('too_many_pages', 'no_lines', 'own_heading', 'index_start', 'notes_pages')
+        and (not x.get('between') or x.get('entries', 0) >= contents.ENTRIES_MIN)} - set(_tocp)
+if _ctr: out['structure_rules']['contents'] = sorted(_ctr | set(out['structure_rules'].get('contents') or []))
 # 124b R2(a): page numbers in the book's page sequence that the zones above miss (OCR'd pages whose numbers drift in height) join
 # the page-number report as one more group, so a line is listed once and the book keeps one page-number item
 _have = {(x['page'], x['zone']) for x in _pn}

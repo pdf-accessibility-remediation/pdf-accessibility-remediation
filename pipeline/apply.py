@@ -23,6 +23,7 @@ from lib import peak  # noqa: F401  #167: this step's peak memory, written at ex
 from lib import tablereview, textpages, scantables  # #227: what a person approved beside the page
 from lib import pagefig, inputrole, bands, topics, runheads  # #223: the one page-figure test; the input's role, band rule, and running-head labels
 from lib import bandlines, structrows  # #227: a running head's whole line, and its words without the page number
+from lib import contents               # #227: a contents page read from its printed lines (fix_contents)
 from lib import dropcaps  # #227: a paragraph's large first letter in a tag of its own
 from lib.sections import excerpt
 from lib.workorder_check import STANDARD_TYPES
@@ -2746,6 +2747,7 @@ def op_lists(spec):
         reindex()
         for el in [e for e, _ in all_elems() if S(e) == rule['first_style']]: build_list(el, rule)
 
+TOC_MADE = set()                              # the contents lists op_toc makes: fix_contents() may write these again, never another tool's
 @guarded('toc')
 def op_toc(spec):
     """Contents entries → TOC/TOCI. Entries are chosen by style (item_styles list, or item_prefix) and optionally limited
@@ -2779,7 +2781,7 @@ def op_toc(spec):
         for k in ks[i:]:
             if is_elem(k) and is_entry(k): run.append(k)
             else: break
-        toc = new_elem('TOC', par, [], pg=eff_pg.get(first.objgen))
+        toc = new_elem('TOC', par, [], pg=eff_pg.get(first.objgen)); TOC_MADE.add(toc.objgen)
         for k in run: k.S = pikepdf.Name('/TOCI'); tree_set(k, '/P', toc); done.add(k.objgen)
         set_kids(toc, run); set_kids(par, ks[:i] + [toc] + ks[i + len(run):]); reindex(); built += 1
         ok('contents: TOC entries', len(run))
@@ -4316,11 +4318,12 @@ def fix_notes():
 TABLE_PARTS = {'TR', 'TH', 'TD', 'THead', 'TBody', 'TFoot'}
 NOTABLE_EMPTY = {'Caption', 'Figure', 'Link', 'LI', 'Lbl', 'LBody', 'TOCI', 'Note', 'Reference'}
 LIST_PARTS = {'L', 'LI', 'LBody', 'Lbl'}           # an ID keeps an empty one of these only when something names that ID (172r item 9)
-def _reference_map():
+def _reference_map(drawn_read=True):
     """(refs, ids, dests). refs: {objgen: [what refers to it]} for every reference to a structure element other than its
     parent's /K and its children's /P: ParentTree entries (each marked stale when the marked content it maps is no longer
     drawn, or no page, form or annotation uses the key) and any other object (a /Ref, a bookmark, an annotation, …).
-    ids: {objgen: [the names the IDTree gives it]}. dests: the IDs that structure destinations name."""
+    ids: {objgen: [the names the IDTree gives it]}. dests: the IDs that structure destinations name. drawn_read=False: the
+    pages' content isn't read, so a ParentTree entry may say stale when it isn't (for a caller that skips those entries)."""
     refs, ids, dests = collections.defaultdict(list), collections.defaultdict(list), set()
     skip = set()
     # who uses each ParentTree key, and which MCIDs each page / form really draws
@@ -4333,6 +4336,7 @@ def _reference_map():
             if isinstance(x, pikepdf.Stream) and '/StructParents' in x: key_form[int(x.StructParents)] = (i, x)
     drawn = {}
     def drawn_in(stream_like, key):
+        if not drawn_read: return ()
         if key not in drawn:
             try:
                 r_ = stream_like.get('/Resources') if isinstance(stream_like, pikepdf.Stream) else (_inherited(stream_like, '/Resources') or {})
@@ -4400,18 +4404,18 @@ def _reference_map():
             scan(o, is_se(o) or st_root, holder_name(o) if not st_root else None)
     return refs, ids, dests
 def _ids_named():
-    """Every ID that an attribute of a tag in the tree names (a cell's /Headers, one ID or a list; a list's
-    /ContinuedFrom), from the tag's own /A or the class map: each string in them, so one too many, never one too few."""
-    out = set()
-    def strings(o, depth=0):
-        if isinstance(o, pikepdf.String): out.add(bytes(o))
+    """{ID: the tags (objgen; None for the class map) with an attribute that names it} (a cell's /Headers, one ID or a list; a
+    list's /ContinuedFrom), from the tag's own /A or the class map: each string in them, so one too many, never one too few."""
+    out = collections.defaultdict(set)
+    def strings(o, who, depth=0):
+        if isinstance(o, pikepdf.String): out[bytes(o)].add(who)
         elif depth < 8 and isinstance(o, pikepdf.Array):
-            for v in o: strings(v, depth + 1)
+            for v in o: strings(v, who, depth + 1)
         elif depth < 8 and isinstance(o, (pikepdf.Dictionary, pikepdf.Stream)):
-            for v in o.values(): strings(v, depth + 1)
-    if '/ClassMap' in st: strings(st.ClassMap)
+            for v in o.values(): strings(v, who, depth + 1)
+    if '/ClassMap' in st: strings(st.ClassMap, None)
     for el, _ in all_elems():
-        if '/A' in el: strings(el.A)
+        if '/A' in el: strings(el.A, el.objgen)
     return out
 def fix_empty_tags():
     """A tag is removed when it is proven empty: nothing under it holds content (marked content, an annotation), it
@@ -4430,7 +4434,7 @@ def fix_empty_tags():
         why = [f'carries {k} "{str(n[k])}"' for k in ('/Alt', '/ActualText', '/E') if k in n]
         by_id = ([f'carries /ID "{str(n.ID)}"'] if '/ID' in n else []) + [f'IDTree "{x.decode("latin-1")}"' for x in ids.get(n.objgen, [])]
         if by_id and mapped(S(n)) in LIST_PARTS:
-            if not named: named.append(_ids_named() | dests)
+            if not named: named.append(set(_ids_named()) | dests)
             own = {bytes(n.ID)} if isinstance(n.get('/ID'), pikepdf.String) else set()
             if not named[0] & own.union(ids.get(n.objgen, [])): by_id = []
         return why + by_id + refs.get(n.objgen, [])
@@ -8241,6 +8245,212 @@ def _bm_chars(belem):
             if is_elem(k) and _bm_type(k) == 'Lbl': out_ += elem_chars(k)
         return out_
     return lambda i: lbl(belem[i]) + elem_chars(belem[i])
+
+# ================================================================== #227: contents pages built from their printed lines (lib/contents)
+# op_toc makes whole tags into entries, so a contents page that an auto-tagger read as lists or many-line paragraphs gets no
+# contents tags, or items holding several entries. Here each such page is read from its printed lines and written again as TOC >
+# TOCI > Reference: the marked content is moved, never changed, and the page looks the same. Every check comes before the first
+# write; a page that fails one keeps its tags and is listed for a person. APPLY_CONTENTS=off turns the step off.
+CT_STEP = os.environ.get('APPLY_CONTENTS', '') != 'off'
+CT_CHAIN = {'TOC', 'TOCI', 'Reference', 'L', 'LI', 'Lbl', 'LBody', 'P'}      # tags taken apart; what stands in them moves whole
+CT_INLINE = {'Span', 'Link', 'Reference', 'Quote', 'Code'}
+CT_SPOKEN = ('/ActualText', '/Alt', '/E')
+CT_SAID = 120                                    # an item named in the report: its text is cut after this many characters
+def _ct_holder(n):
+    t = _bm_listtype(n); return t in BM_HOLDERS and n.objgen not in FLAT_ORIG and not (t == 'Div' and any(not is_elem(x) for x in kids(n)))
+def _ct_blocks(e, out, lang, spoken):
+    """The document's blocks in reading order: {'e': tag, 'par': its parent, 'kind', 'lang', 'spoken'}. kind: 'chain' (can be
+    taken apart) or 'other' (a heading, a figure, a table: left where it is, and a boundary between two parts of a contents
+    page). lang: the language the tags around it give it; spoken: one of those tags carries spoken text, alt text or an expansion."""
+    for k in kids(e):
+        if not is_elem(k): continue
+        if _ct_holder(k): _ct_blocks(k, out, str(k.get('/Lang', '')) or lang, spoken or any(x in k for x in CT_SPOKEN)); continue
+        out.append({'e': k, 'par': e, 'kind': 'chain' if _bm_listtype(k) in ('TOC', 'L', 'P') else 'other', 'lang': lang, 'spoken': spoken})
+    return out
+def _ct_units(top):
+    """The content of one block, kid by kid: ([{'kid', 'chars', 'pg', 'page', 'item', 'lang'}], the tags taken apart, None) or
+    (None, None, why). item: the number of the block's own child it stands in (a list's item), so that a list can keep the items
+    of another page; lang: a language set inside the block."""
+    units, tags, why = [], [], []
+    def go(n, pg, lang, item, depth):
+        if depth > 12 or any(k in n for k in CT_SPOKEN): why.append('spoken_text'); return
+        pg = eff_pg.get(n.objgen) or pg; lang = str(n.get('/Lang', '')) or lang; tags.append(n)
+        for j, k in enumerate(kids(n)):
+            it = j if depth == 0 and S(top) != 'P' else item
+            if is_elem(k) and _bm_listtype(k) in CT_CHAIN: go(k, pg, lang, it, depth + 1); continue
+            if is_elem(k):
+                if _bm_listtype(k) not in CT_INLINE: why.append('holds_other_tags'); return
+                cs = elem_chars(k); page = next((c['pg'] for c in cs if c.get('pg')), eff_pg.get(k.objgen) or pg)
+            else:
+                r = run_of(k, pg); cs = RI.chars_at(*r) if r and r[0] else []; page = r[0] if r and r[0] else pg
+            units.append({'kid': k, 'chars': cs, 'pg': pg, 'page': page, 'item': it, 'lang': lang})
+    go(top, eff_pg.get(top.objgen), '', 0, 0)
+    return (None, None, why[0]) if why else (units, tags, None)
+def _ct_top_line(p):
+    """The page's first printed line with words, whether it is tagged or hidden as a running head: "INDEX" names the page either way."""
+    cs = [{**c, 'pg': p} for c in PL.pages[p - 1].chars]
+    for l in contents.rows([cs]):
+        t = ' '.join(GT(backmatter.line_chars(l, [cs])).split())
+        if sum(c.isalpha() for c in t) >= 3: return t
+    return ''
+def _ct_leads(s, us, blocks):
+    """The block each item of one part of a page is written at. Items under tags of one language go to the first of that
+    language's blocks, never under a tag with another. None when the languages take turns, so an item would leave its place."""
+    out, seen, now = [], [], None
+    for it in s:
+        bi = us[it['order'][0]][0]; la = blocks[bi]['lang'].lower()
+        if now is None or la != now[0]:
+            if la in seen or now is not None and bi <= now[1]: return None
+            seen.append(la); now = (la, bi)
+        out.append(now[1])
+    return out
+def fix_contents():
+    out = log['contents'] = {'built': [], 'refused': []}
+    if not CT_STEP: out['off'] = True; return
+    if DOC is None: return
+    page_no = lambda p: isinstance(p, int) and not isinstance(p, bool) and 1 <= p <= len(pages)
+    pr = (wo.get('toc') or {}).get('pages') if isinstance(wo.get('toc'), dict) else None
+    want = {p for p in TOC_PAGES if page_no(p)}
+    if isinstance(pr, list) and len(pr) == 2 and all(page_no(p) for p in pr) and 0 <= pr[1] - pr[0] < contents.PAGES_MAX: want |= set(range(pr[0], pr[1] + 1))
+    if not want: return
+    if len(want) > contents.PAGES_MAX or len(pages) >= 20 and len(want) > max(10, len(pages) // 4):
+        out['refused'] = [{'page': p, 'why': 'too_many_pages'} for p in sorted(want)]; return
+    between = {p for p in range(1, len(pages) + 1) if p not in want and p - 1 in want and p + 1 in want}   # a page left out of the middle
+    reindex()
+    lang0, blocks, on = str(DOC.get('/Lang', '')) or str(pdf.Root.get('/Lang', '')), [], collections.defaultdict(list)   # on: page -> the numbers of its blocks, in reading order
+    for b in _ct_blocks(DOC, [], lang0, any(k in DOC for k in CT_SPOKEN)):
+        e = b['e']; ps = pp(e) & (want | between)
+        if not ps: continue
+        b.update(units=[], tags=[], why='spoken_text' if b['spoken'] else None, made=e.objgen in TOC_MADE)
+        if S(e) == 'TOC' and not b['made']: b['kind'], b['why'] = 'other', 'own_contents'      # the publisher's, or another tool's
+        elif b['kind'] == 'chain':
+            us, tags, why = _ct_units(e); b['why'] = b['why'] or why
+            if us is not None: b['units'], b['tags'] = us, tags; ps = {u['page'] for u in us} & (want | between)
+        blocks.append(b)
+        for p in ps: on[p].append(len(blocks) - 1)
+    plan, refused, stands, nums, after = {}, {}, set(), {}, None      # stands: op_toc's result is kept; nums: a page's own page numbers
+    def has(bi, p): return [u for u in blocks[bi]['units'] if u['page'] == p]
+    for p in sorted(want | between):
+        bs = on.get(p, []); bad = [blocks[i]['why'] for i in bs if blocks[i]['why']]
+        if 'own_contents' in bad: continue
+        if p >= INDEX_FROM or p in NOTES: refused[p] = {'why': 'index_start' if p >= INDEX_FROM else 'notes_pages'}; continue
+        if bad: refused[p] = {'why': bad[0]}; continue
+        segs, cur, heads = [], [], [(_ct_top_line(p), 0)]    # [[(block, unit)]]: the page's content between its headings
+        for i in bs:
+            if blocks[i]['kind'] == 'other':
+                if cur: segs.append(cur)
+                cur = []
+                if _bm_type(blocks[i]['e']) in BM_HEADS: heads.append((' '.join(elem_gaptext(blocks[i]['e']).split()), len(segs)))
+            else: cur += [(i, u) for u in has(i, p)]
+        if cur: segs.append(cur)
+        r = contents.read_page([[[c for c in u['chars'] if c.get('pg') == p] for _, u in s] for s in segs], len(pages), GT, after == p - 1, heads, p)
+        if 'why' in r: refused[p] = {k: r[k] for k in ('why', 'kind', 'entries', 'items', 'lines') if k in r}; continue
+        nums[p] = r['numbers']
+        made = [i for i in bs if blocks[i]['made']]
+        if made:                                         # op_toc's own result stands when each of its items holds one entry
+            held = {id(u) for i in made for u in has(i, p)}
+            loose = sum(1 for si, s in enumerate(r['segments']) for it in s if it['kind'] == 'entry' and not any(id(segs[si][u][1]) in held for u in it['parts']))
+            crowd = structrows.crowded([((i, u['item']), p, c) for i in made for u in has(i, p) for c in u['chars']], len(pages))
+            if not crowd and loose < contents.ENTRIES_MIN: stands.add(p); after = p; continue
+        got, why, x = [], None, {}
+        for si, s in enumerate(r['segments']):
+            own, us = {}, segs[si]
+            for ii, it in enumerate(s):
+                for u in it['parts']: own.setdefault(u, []).append(ii)
+            for u in range(len(us)):                     # content with no characters goes with what stands before it in its block
+                if u in own: continue
+                near = [v for v in (*range(u - 1, -1, -1), *range(u + 1, len(us))) if v in own]
+                v = next((v for v in near if us[v][0] == us[u][0]), near[0] if near else None)
+                if v is None: why = 'nothing_read'; break
+                own[u] = [own[v][-1]]; s[own[v][-1]]['order'].append(u)
+            crossed = sum(len(o) > 1 for o in own.values())
+            if crossed: why, x = 'run_across_entries', {'runs': crossed}
+            if why: break
+            tongue = lambda u: (us[u][1]['lang'] or blocks[us[u][0]]['lang']).lower()
+            leads = _ct_leads(s, us, blocks)             # an item in two languages, or one that would move under another language
+            if leads is None or any(len({(blocks[us[u][0]]['lang'].lower(), tongue(u)) for u in it['order']}) > 1 for it in s): why = 'mixed_languages'; break
+            if stm_refusal([u['kid'] for _, u in us if isinstance(u['kid'], pikepdf.Dictionary)]): why = 'form_content'; break
+            got += [{'item': it, 'us': [us[u] for u in it['order']], 'at': bi} for it, bi in zip(s, leads)]
+        if why: refused[p] = {'why': why, 'entries': r['entries'], **x}; continue
+        plan[p] = {'r': r, 'got': got, 'after': after == p - 1}; after = p
+    def leave(p, why): refused[p] = {'why': why, 'entries': plan.pop(p)['r']['entries']}
+    refs, _, dests = _reference_map(drawn_read=False) if plan else ({}, None, set()); named = _ids_named() if plan else {}
+    def going():                                         # the tags that are taken apart whole: a list that says it goes on from another names nothing once both go
+        return {n.objgen for b in blocks if b['units'] and all(u['page'] in plan for u in b['units']) for n in b['tags']}
+    def named_by(n, gone):                               # by a bookmark, a tag that stays or a destination: it must stay (the ParentTree follows by itself)
+        i = bytes(n.ID) if '/ID' in n else None
+        return i is not None and (i in dests or bool(named.get(i, set()) - gone)) or any(not x.startswith('ParentTree') for x in refs.get(n.objgen, ()))
+    # a page between two others goes with them; and a list or paragraph that also stands on a page not built: the list keeps that
+    # page's items, at its start or end, anything else refuses the page. One page refused can refuse the next: until none is
+    def left_out():
+        for p in sorted(plan):
+            near = [q in plan or q in stands for q in (p - 1, p + 1)]
+            if p in between and not (all(near) and contents.carries_on(nums[p], nums[p - 1], nums[p + 1])): return [p], 'not_carrying_on'
+            if not near[0] and plan[p]['r']['entries'] < contents.ENTRIES_MIN: return [p], 'few_entries'
+        gone = going()
+        for b in blocks:
+            mine = {u['page'] for u in b['units']} & set(plan)
+            if not mine: continue
+            if any(named_by(n, gone) for n in b['tags']): return sorted(mine), 'named_elsewhere'
+            by = collections.defaultdict(set)
+            for u in b['units']: by[u['item']].add(u['page'] in plan)
+            flags = [min(v) for _, v in sorted(by.items())]
+            if any(len(v) > 1 for v in by.values()) or sum(a != c for a, c in zip(flags, flags[1:])) > 1: return sorted(mine), 'shared_tag'
+        return [], None
+    ps, why = left_out()
+    while ps:
+        for p in ps: leave(p, why)
+        ps, why = left_out()
+    gone = going()
+    new, at = set(), collections.defaultdict(list)       # at: block -> the new tags that take its place, in order
+    for p in sorted(plan):
+        for g in plan[p]['got']:
+            us, par = g['us'], blocks[g['at']]['par']; ks = []
+            pg0 = next((c['pg'] for _, u in us for c in u['chars'] if c.get('pg')), p)
+            for _, u in us:
+                k = u['kid']
+                if isinstance(k, int): k = mcr(u['pg'], k)
+                elif '/Pg' not in k and u['pg'] and u['pg'] != pg0: tree_set(k, '/Pg', pages[u['pg'] - 1].obj)
+                ks.append(k)
+            lang = next((u['lang'] for _, u in us if u['lang']), ''); ex = {'Lang': pikepdf.String(lang)} if lang else {}      # set inside the block: kept on the item
+            if g['item']['kind'] == 'keep': el = hold = new_elem('P', par, ks, pg=pg0, **ex)
+            else: el = new_elem('TOCI', par, [], pg=pg0, **ex); hold = new_elem('Reference', el, ks, pg=pg0); set_kids(el, [hold]); new.add(hold.objgen)
+            for k in ks:
+                if is_elem(k): tree_set(k, '/P', hold)
+            point_at(hold, [k for k in ks if not is_elem(k)], pg0)
+            new.add(el.objgen); at[g['at']].append(el)
+    pars = {}
+    for bi, b in enumerate(blocks):
+        if not any(u['page'] in plan for u in b['units']): continue
+        e, par = b['e'], b['par']; here = []; pars[par.objgen] = par
+        for el in at.get(bi, []):                        # entries side by side stand in one TOC; a page number or running head stays out
+            if S(el) == 'P': here.append(el); continue
+            if not (here and S(here[-1]) == 'TOC'): here.append(new_elem('TOC', par, [], pg=pidx[el.Pg.objgen])); new.add(here[-1].objgen)
+            tree_set(el, '/P', here[-1]); set_kids(here[-1], kids(here[-1]) + [el])
+        stay = {u['item'] for u in b['units'] if u['page'] not in plan}
+        if stay:
+            first_ = min(u['item'] for u in b['units'] if u['page'] in plan) > max(stay)
+            set_kids(e, [k for j, k in enumerate(kids(e)) if j in stay]); here = [e] + here if first_ else here + [e]
+        lk = kids(par); pos = next(i for i, k in enumerate(lk) if is_elem(k) and k.objgen == e.objgen)
+        set_kids(par, lk[:pos] + here + lk[pos + 1:])
+    for par in pars.values():                            # contents that go on from one page to the next, side by side: one TOC
+        lk, res = kids(par), []
+        for k in lk:
+            if res and is_elem(k) and k.objgen in new and S(k) == 'TOC' and is_elem(res[-1]) and res[-1].objgen in new and S(res[-1]) == 'TOC':
+                for t in kids(k): tree_set(t, '/P', res[-1])
+                set_kids(res[-1], kids(res[-1]) + kids(k))
+            else: res.append(k)
+        if len(res) != len(lk): set_kids(par, res)
+        while not kids(par) and _bm_type(par) in BM_HOLDERS and par.objgen != DOC.objgen and not named_by(par, gone):      # its whole content moved to the entries before it
+            up = parent_of[par.objgen]; set_kids(up, without(kids(up), par)); par = up      #   fix_index drops its ID, if it had one
+    if plan: reindex(); _bm_refresh_parents(new)
+    said = lambda t: t if len(t) <= CT_SAID else t[:CT_SAID].rstrip() + '…'
+    for p in sorted(plan):
+        its = [g['item'] for g in plan[p]['got'] if g['item']['kind'] != 'keep']; n = sum(i['kind'] == 'entry' for i in its)
+        out['built'].append({'page': p, 'entries': n, 'no_number': [said(i['text']) for i in its if i['kind'] == 'heading'], 'unread': [said(i['text']) for i in its if i['unread']],
+                             'layout': plan[p]['r']['layout'], **{k: True for k, on_ in (('after', plan[p]['after']), ('between', p in between)) if on_}})
+        ok('contents: entries built from the printed lines', n)
+    out['refused'] = [{'page': p, **x, **({'between': True} if p in between else {})} for p, x in sorted(refused.items()) if not (p in between and x['why'] == 'no_lines')]
 def fix_backmatter():
     import time
     t0 = time.time()
@@ -8388,7 +8598,9 @@ for fn in (fix_rolemap_cycles, fix_standard_remaps, fix_th_scope, fix_lang_value
     except Exception as e: log['failed'].append({'op': fn.__name__, 'error': f'{type(e).__name__}: {e}'[:300]})
 if not (LANG['spans'] or LANG['refused'] or LANG.get('existing_removed') or LANG.get('existing_kept') or LANG.get('names_converted') or LANG.get('names_not_converted') or LANG.get('restored_pages') or LANG.get('explicit_overridden') or LANG.get('fallback')) and not any(f['op'].startswith('fix_language_parts') for f in log['failed']): log.pop('language_parts')      # nothing tagged, refused or converted (fix_lang_values, M4 of 08): no entry
 trial_stop('lang')
-try: fix_backmatter()                      # #209: after every Span is written (review 02 H1), before the tag-tree index is rebuilt
+try: fix_contents()                        # #227: before the back matter, so that its step finds the contents pages' tags as they stay
+except Exception as e: log['failed'].append({'op': 'fix_contents', 'error': f'{type(e).__name__}: {e}'[:300]})
+try: fix_backmatter()                     # #209: after every Span is written (review 02 H1), before the tag-tree index is rebuilt
 except Exception as e: log['failed'].append({'op': 'fix_backmatter', 'error': f'{type(e).__name__}: {e}'[:300]})
 if TREE_CHECK and BM_KEPT:                 # #220: what the check compared, for the tests and regression.py (stderr, check mode only)
     print('tree check: back-matter kept answers compared: ' + ', '.join(f'{k} {v}' for k, v in sorted(BM_KEPT.items())), file=sys.stderr, flush=True)

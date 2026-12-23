@@ -174,6 +174,10 @@ book, under "Left for a Person by the Pipeline" and on the report page's "To-Do"
 
 They are not decisions to approve here; they are fixed on the PDF, or noted, like the executor's other items.
 
+Contents pages are built from their printed lines after the decisions are applied, so the previews on this page don't show the new
+entries ([the step](work-order.md#contents-pages-built-from-their-printed-lines)). The report lists every page built, with the items to
+compare with the page.
+
 ### The cards
 
 Each card has labeled lines:

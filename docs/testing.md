@@ -72,6 +72,11 @@ The tests in `pipeline/tests/` call one function at a time with hand-made inputs
 - `test_toc_item_entries.py` (#227, contents items that hold several entries): two entries in rising order are enough, also with one
   out of order; roman before arabic page numbers; lines that are no entry; an item over two pages; the known false alarm and miss;
   the row, and the AI's deferral about the same pages counted once, back in the row when a person took it out.
+- `test_contents_lines.py` (#227, contents pages built from their printed lines): what the reader takes and refuses (an index, a
+  bibliography, notes, prose with numbers, columns), headings joined to the entry below, misread page numbers; then `apply.py`,
+  `verify.py` and `report.py` on made-up PDFs: languages and spoken text on the tags around, the page between two contents pages, a
+  page that is also a notes page, an emptied `Div` with an ID, links, the IDTree and the ParentTree. When an AI deferral stops
+  counting is in `test_structrows.py`.
 - `test_equations.py` (#227, pages with numbered equations): the number at the edge of the page or of a column; what is no equation,
   with the table rows "Total (N = 120) 45.0 (46)" and "≥ 65 years 120 (12.3)"; the known misses and the known false alarm; an
   equation already described left out by verify.py; the row, and the AI's deferral about math counted once; the evaluation's

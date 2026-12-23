@@ -379,6 +379,49 @@ and Bibliography structure by shape and tag Index / BibEntry); checklist 7.x str
   where each sits (for information: not one of the five safety checks); it compares its counts with apply's only when the
   original held no `BibEntry` or `Index` tags of its own. `APPLY_BACKMATTER=off` turns the step off.
 
+### Contents pages built from their printed lines
+
+The work order's `toc` turns whole tags into contents entries. An auto-tagger often puts many printed entries into one list item or
+paragraph, so those tags can't become one entry each. The executor therefore reads each contents page from its printed lines and
+builds the tags again (`lib/contents.py`, `fix_contents()`, #227). It runs just before the bibliography step.
+
+- **Which pages:** those the work order names (`toc_pages`, `toc.pages`). A page left out between two of them is built too, when its
+  page numbers carry on from the page before to the page after.
+- **How an entry is read:** a printed line ends (on some pages, starts) with its page number. A title over several lines, and an
+  author's name under it, go with the entry. A line without a page number is an item of its own, such as a part title. When a page has
+  at least 5 of those and at least 80% of them each stand above exactly one entry (a country above its author), each joins the entry
+  below it.
+- **What is written:** `TOC > TOCI > Reference`. The marked content is moved into the new tags and never changed, so the text and the
+  page look the same. A language on the old tags is kept, and a `Link` moves whole. No link is added. Contents that go on from one page to
+  the next share one `TOC` when nothing stands between them. An entry printed over a page break gives two items.
+- **Reading order in an entry:** printed order, with the page number after the whole title when the title goes on in the next line. A
+  number moves whole or not at all: when its first digit shares a piece of text with the title, it is read where its line ends.
+- **Left alone:** a publisher's own `TOC`, and a `TOC` the `toc` operation made when each of its items holds one entry.
+- **Refused, and left as it was,** when any of these holds:
+  - the page is in the index or the notes, or its own heading names an index, a bibliography or notes
+  - its entries stand side by side, or read as an index, a bibliography, notes or running text
+  - fewer than 3 entries have a page number (2 on a page that goes on from a built one), or fewer than half of the items do
+  - too many page numbers can't be read, or they go back too often
+  - a tag there, or one around it, has its own spoken text (`/ActualText`, `/Alt` or `/E`)
+  - an entry is in two languages, or would move under a tag with another language
+  - a tag also holds a table, a figure, or text of a page that isn't built, or one piece of text holds parts of two entries
+  - a bookmark, a destination or another tag points at a tag that would go
+  - the text is drawn inside a form and can't move
+  - the work order names more than 25 pages, or in a book of 20 pages or more, over 10 pages and more than a quarter of the book
+
+A list of names with rising amounts has the same shape as a contents page and can't be told apart. That is why only the pages above are
+read.
+
+review.md lists every page under "Contents Pages Read from Their Printed Lines": the entries built, each item without a page number,
+each page number that couldn't be read, and the reason for each page left as it was. A person can find a wrongly read entry there. The
+list isn't counted. A refused page that should have contents tags is counted once, under "Structure to check" or in the AI's own item.
+
+`verify.py` reads each built page again from the finished PDF: each entry must stand in one item, and each item must hold one entry
+(`structure_rules.built`). It uses the same reader, so this shows the tags were written as planned, not that the reading is right. The
+check for items that hold several entries (below) reads the built pages in its own way.
+
+`APPLY_CONTENTS=off` turns the step off. The review page's previews are made before this step, so they don't show it.
+
 ### Text rules
 
 - **Matching ignores spacing:** a pattern fits the text as stored, with spaces normalised, or with spaces from gaps (`lib/gaptext.py`). Every space in a pattern is optional, so patterns written against spaceless or spaced text both match. In an exclusion ("(?!PART ONE)"), the spaces between its words are optional too, so a title the rule leaves out stays readable when the PDF draws it without spaces ("PARTONE"), and when it draws it in pieces that would each fit the pattern ("PAR", "T", "ONE"). A space at the exclusion's start or end stays as written: "(?!A )" is about the word "A", never about "Asia" (#227).
@@ -485,6 +528,18 @@ under "Left for a Person by the Pipeline":
   - **Counted once:** the same comparison with the AI's deferrals applies, page by page. A deferral about the contents pages keeps
     its own row, which then says "The pipeline's check also found … contents entries that appear to hold several entries, on …". A
     deferral about something else on the page, such as its recognized text, changes nothing.
+
+  **An AI deferral about contents pages that were built since** (#227, [the step](#contents-pages-built-from-their-printed-lines)). Its
+  row then says "The pipeline has since tagged PDF 6–7 as a table of contents, with 24 entries built from the printed lines." It stops
+  counting only when all of these hold:
+
+  - every page it names was built
+  - every item on those pages has a page number that could be read
+  - no item appears to hold several entries, and verify.py found no problem
+  - its words raise nothing else, such as misread text, links, headings, page labels or page numbers that don't match
+
+  Any doubt keeps it counting. One that stops counting stays in the report in the AI's own words, with the note, and the Overview says
+  how many there are ("1 more deferred by the AI and since answered by the pipeline, not counted").
 
 - **"Numbered equations on at least N pages"** (topic "OCR and Text"), one row a book (#227, `lib/equations.py`). Math goes to a
   person: each equation requires a description written by a person, and nothing is described or transcribed here. A page is listed
