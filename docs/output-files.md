@@ -77,6 +77,8 @@ The page has five parts, in this order (#223 (Report page: make the page cleaner
    ("Accessibility Evaluation: 2 Issues Noted") and opens it. The app's run page shows it too
    (see [In the report](evaluation.md#in-the-report)).
 4. **"Deferred (N)"**: every other finding, in full, with its source, its topic (below the source) and its pages.
+   The rows are grouped by topic, in the order of the topic buttons; within a topic, the automated checks come before
+   what the AI deferred.
    Repeating executor findings (such as running heads that were not hidden, unmatched orphan rules, unclear header cells, or flagged language tags) group
    into one row that lists up to 5 items directly (with "and N more" linked to the section when there are more); the
    section heading, the "All (N)" button, the topic counts, the by-source line and the screen-reader announcement all
@@ -96,7 +98,7 @@ The page has five parts, in this order (#223 (Report page: make the page cleaner
    - **Tags and Structure:** empty tags, untagged content, pages with no tagged text, notes and endnotes, elements outside the document's main container, Form XObjects, tag nesting.
    - **Checks:** veraPDF as a whole, document metadata, a digest cut short, and review or check-level items.
    All three filters work together (ANDed); one visually hidden polite live region announces the count shown
-   (debounced while typing). It starts with a green line once this version's evaluation marks "What Needs a Person" as Pass
+   (debounced while typing). Its title has a green line beside it once this version's evaluation marks "What Needs a Person" as Pass
    ("Considered during the evaluation"), or an amber one on a Fail. The last line counts the deferred findings by source (and notes any findings
    under "To-Do" or "Language Tags").
 5. **"Record"**, five folded rows, each with a one-line summary:

@@ -249,7 +249,7 @@ html, body { background: var(--bg); }
 .pp .pp-row label { font-weight: 600; }
 .pp .pp-row select { font: inherit; font-size: 14px; line-height: 1.3; min-height: 32px; padding: 1px 6px 3px; border: 1px solid var(--edge); border-radius: var(--r); background: var(--field); color: var(--ink); max-width: 100%; }
 /* Patrick's test, 2026-11-07: the drop zone (Q1), the narrow Select column (Q3), the "⋯" menus (Q4), Edit Name in place */
-.hm-drop { display: flex; gap: 12px; align-items: center; border: 2px dashed var(--edge); border-radius: var(--r); padding: 14px 16px; margin: 8px 0; background: var(--field); }
+.hm-drop { display: flex; gap: 12px; align-items: center; border: 2px dashed var(--edge); border-radius: var(--r); padding: 14px 16px; margin: 20px 0 8px; background: var(--field); }   /* the space above it as below it (8px + the card's 12px) */
 .hm-drop.hm-over { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, var(--panel)); }
 .hm-drop-i { flex: none; color: var(--accent); }
 .hm-drop-r { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; }
@@ -258,6 +258,7 @@ html, body { background: var(--bg); }
 .hm-t .hm-sel { width: 1%; text-align: center; vertical-align: middle; white-space: nowrap; padding-left: 8px; padding-right: 8px; }   /* the box centred in its row (2026-11-14) */
 .hm-t .hm-sel input { margin: 0; }
 .hm-acts { white-space: nowrap; }
+@media (min-width: 601px) { .hm-t:not(:has(.hm-why)) .hm-acts { width: 1%; } }   /* as wide as its buttons (Patrick, 2026-12-23); a reason in the Trash keeps its room */
 .hm-acts .hm-why { display: inline-block; min-width: 16em; max-width: 26em; white-space: normal; }   /* #96: why an item can't be put back */
 .pp .pp-msg .pp-undo { align-self: center; }                     /* #96: "Undo" in the message after a move */
 .hm-menu { position: relative; display: inline-block; }
@@ -275,7 +276,7 @@ html, body { background: var(--bg); }
 .hm-rename input { font: inherit; padding: 4px 6px; min-width: 14em; flex: 1 1 14em; border: 1px solid var(--edge); border-radius: var(--r); background: var(--field); color: var(--ink); }
 .hm-rename .pp-warn-t { flex-basis: 100%; }
 @media (max-width: 600px) { .pp .hm-mlist button, .pp .hm-more, .pp .hm-rename button { width: auto; } .hm-acts, .pp td.hm-acts { white-space: normal; }
-  .hm-acts .hm-why { min-width: 0; } }   /* #203: beats ".pp td:last-child" (nowrap), so the Action column wraps when narrow */
+  .hm-drop { margin-top: 18px; } .hm-acts .hm-why { min-width: 0; } }   /* #203: beats ".pp td:last-child" (nowrap), so the Action column wraps when narrow */
 .hm-t .hm-book[hidden], .hm-t .hm-run[hidden] { display: none; }
 /* Patrick's test, 2026-11-07 (Q6, Q8, Q9): the run and batch pages' header at the top of the screen, "Home Page" (and the
    side list's button) on its right; under the name, the run's details on one line and a batch PDF's batch */

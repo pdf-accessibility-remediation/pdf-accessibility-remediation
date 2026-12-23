@@ -347,7 +347,7 @@ def test_deferred_topic_buttons_search_and_folds_markup(tmp_path):
     assert 'class="found' not in h.split('id="other-h"')[1].split('id="rec-h"')[0]   # P7: one live region (#shown) only
     # each row's topic, as its button names it, on its own line right below the source; no column of its own (Patrick, 2026-12-23)
     t = h[h.index('<table id="issues">'):]; t = t[:t.index('</table>')]
-    assert re.findall(r'</span><span class="topic">([^<]+)</span></td>', t) == ['Running Heads and Page Numbers', 'Headings and Contents', 'Other']
+    assert re.findall(r'</span><span class="topic">([^<]+)</span></td>', t) == ['Headings and Contents', 'Running Heads and Page Numbers', 'Other']
     rule = re.search(r'#main #issues \.topic \{([^}]*)\}', H._css('report-page.css')).group(1)
     assert all(x in rule for x in ('display:block', 'margin-top:3px', 'font-size:13px', 'font-style:italic', 'color:var(--muted)'))
     # Without any "Other" findings, the Other button is not drawn
@@ -356,6 +356,34 @@ def test_deferred_topic_buttons_search_and_folds_markup(tmp_path):
     H.review_html(str(R), out=str(out))
     h2 = out.read_text(encoding='utf-8')
     assert 'data-topic="other"' not in h2 and 'All (4)</button>' in h2
+
+def test_deferred_rows_stay_together_by_topic_in_the_buttons_order(tmp_path):
+    """Patrick, 2026-12-23: one topic's rows are never split by source; within a topic, the automated checks come before the
+    executor's findings, and those before the AI's."""
+    from lib import sections as S
+    R = tmp_path / 'run'; R.mkdir()
+    rec_ = {'document': {'file': 'b.pdf', 'pages': 10},
+            'workorder': {'deferrals': [{'what': 'No topic given', 'pages': [3]},
+                                        {'what': 'The chart needs a longer description', 'topic': 'Figures and Alt Text', 'pages': [4]},
+                                        {'what': 'Check the heading levels', 'topic': 'Headings and Contents', 'pages': [2]}]},
+            'apply': {'deferred': [{'what': 'caption', 'page': 5}]},
+            'sections': [{'title': 'Automated Checks', 'level': 2, 'anchor': 'automated-checks', 'key': 'automated-checks', 'items': [
+                             {'id': 'chk-0', 'kind': 'row', 'text': '| Work order reviewed by a person before it was applied | CHECK | not reviewed |'},
+                             {'id': 'chk-1', 'kind': 'row', 'text': '| Figures: none with empty or placeholder alt | CHECK | 3 figures have no alt text |'}]},
+                         {'title': '1. Deferred by the executor', 'level': 3, 'anchor': '1-deferred-by-the-executor', 'key': 'deferred-by-the-executor', 'items': []},
+                         {'title': '2. Deferred by the AI', 'level': 3, 'anchor': '2-deferred-by-the-ai', 'key': 'deferred-by-the-ai', 'items': []}],
+            'sections_version': S.VERSION}
+    (R / 'record.json').write_text(json.dumps(rec_), encoding='utf-8')
+    (R / 'review.md').write_text('# b\n\n## Automated Checks\n', encoding='utf-8')
+    out = tmp_path / 'page.html'
+    H.review_html(str(R), out=str(out))
+    h = out.read_text(encoding='utf-8')
+    rows = re.findall(r'<tr data-kind="(\w+)" data-topic="([\w-]+)"', h)
+    buttons = [b for b in re.findall(r'data-topic="([\w-]*)" data-label=', h) if b]
+    topics = [t for _, t in rows]
+    assert topics == sorted(topics, key=buttons.index) and len(set(topics)) < len(topics)
+    kinds = [k for k, t in rows if t == 'figures']
+    assert {'check', 'ai'} <= set(kinds) and kinds == sorted(kinds, key=['safety', 'ship', 'check', 'executor', 'ai'].index), rows
 
 def test_by_source_counts_match_listed_findings_on_grouped_exec_and_vera_dedupe(tmp_path):
     """Review 15 M1 + round 20 item 3 (survey 4): glance.needs_person, summary.html, review.html intro, by-source line,

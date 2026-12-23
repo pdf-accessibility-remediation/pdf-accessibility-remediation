@@ -874,11 +874,14 @@ def review_html(R, rec=None, md=None, labels=None, banner=None, out=None):
         mc[-1] = '</div></details>' + mc[-1]
         B += mc
     considered = bool(looked and lk.get('result') == 'pass')
-    B.append(f'<section aria-labelledby="other-h" class="band {"green" if considered else "amber"}"><h2 id="other-h">Deferred <span class="cnt">({len(rest)})</span></h2><div class="body">')
-    if considered: B.append(f'<p class="considered">✓ {E(looked)}</p>')
-    elif looked: B.append(f'<p class="considered">{E(looked[0].upper() + looked[1:])}</p>')
+    head = f'<h2 id="other-h">Deferred <span class="cnt">({len(rest)})</span></h2>'
+    if looked:                                                # the evaluation's answer beside the title, in its bar (Patrick, 2026-12-23)
+        head = f'<div class="hbar">{head}<p class="considered">{"✓ " + E(looked) if considered else E(looked[0].upper() + looked[1:])}</p></div>'
+    B.append(f'<section aria-labelledby="other-h" class="band {"green" if considered else "amber"}">{head}<div class="body">')
     if rest:                                                  # 11 (Patrick): the findings shown, never folded
         frows = TP.fold_issues(rest)                          # proposal 12 + P3/P6: repeating executor templates fold, counting findings
+        order = {t: i for i, t in enumerate((*TP.TOPICS, TP.OTHER))}   # by topic, as the buttons go (Patrick, 2026-12-23); within one, the checks stay first
+        frows.sort(key=lambda r: order.get(r['topic'], order[TP.OTHER]))
         kinds = [k for k in KIND if any(x['kind'] == k for x in rest)]
         t_counts = {t: sum(r['count'] for r in frows if r['topic'] == t) for t in TP.TOPICS}
         other_n = sum(r['count'] for r in frows if r['topic'] == TP.OTHER)

@@ -188,7 +188,10 @@ body:has(#pdfrem-panel) .filebit {display:none}
 #main .band ul.group-issue>li {padding:7px 2px;border-top:1px solid var(--line)}
 #main .band ul.tied>li {padding:0;border:0}
 #main .band ul.tied>li+li {margin-top:10px}
-#main .band p.considered {font-size:15px;margin:4px 0}
+/* "Deferred": the evaluation's answer on the title's line, as the ship card's status; under the title when there is no room */
+#main .band>.hbar {display:flex;flex-wrap:wrap;align-items:baseline;gap:0 12px;padding:6px 20px 5px;border-bottom:1px solid var(--line);background:var(--sunk)}
+#main .band>.hbar>h2:not(#pdfrem-checks h2) {margin:0;font-size:18px;line-height:27px;letter-spacing:0}
+#main .band p.considered {font-size:16px;line-height:24px;margin:0}
 #main .band details.fold>summary,#main .band details.sec>summary {font-size:15px}
 #main .noted h3 {font-size:16px}
 #main .band details.rec:first-of-type {border-top:1px solid var(--line)}
@@ -200,6 +203,7 @@ body:has(#pdfrem-panel) .filebit {display:none}
 #main .fixed h3+p {margin-top:0}
 @media(max-width:650px){
  #main .band>.body,#main #mc-fold>.body {padding:8px 12px 10px}
+ #main .band>.hbar {padding:6px 12px 5px}
  #main .band .steps {margin:0 -12px}
  #main .band .steps>li {padding:13px 12px 13px 38px}
  #main .band .steps>li::before {left:13px;top:17px}

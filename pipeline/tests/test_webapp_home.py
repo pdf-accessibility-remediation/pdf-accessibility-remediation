@@ -506,6 +506,14 @@ def test_an_empty_upload_card_has_only_its_button(app):
     page = get(app['port'], '/')[1].decode()
     assert 'class="hm-t hm-pdfs"' not in page and '>Choose PDFs</button>' in page and 'None yet' not in page and 'adds one' not in page
 
+def test_the_upload_box_has_even_space_and_the_action_column_fits_its_buttons():
+    """Patrick, 2026-12-23: the space above the dashed box is the space below it (its margin + the card's padding), and the
+    Action column is no wider than its buttons, but for a Trash table that says why an item can't be put back."""
+    css = open(os.path.join(HERE, 'webapp', 'panel.css'), encoding='utf-8').read()
+    top, bottom = map(int, re.search(r'\.hm-drop \{[^}]*margin: (\d+)px 0 (\d+)px;', css).groups())
+    assert top == bottom + int(re.search(r'^\.pp \{[^}]*padding: (\d+)px 16px', css, re.M).group(1))
+    assert '@media (min-width: 601px) { .hm-t:not(:has(.hm-why)) .hm-acts { width: 1%; } }' in css
+
 def test_the_icon_buttons_have_spoken_names(app):
     """The gear, the PDF list's three lines and the review page's arrows: a drawing hidden from screen readers, with the words
     as hidden text and on hover."""
