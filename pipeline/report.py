@@ -1480,6 +1480,10 @@ if art.get('elements') or art.get('text_rules') or art.get('untagged'):
                          f'{"first" if b_["band"] == "top" else "last"} line, set {"lower" if b_["band"] == "top" else "higher"} than the '
                          f'usual {"top" if b_["band"] == "top" else "bottom"} band (not counted; check them on the page): '
                          + '; '.join(f'{pg(x["page"])} "{x["text"]}"' for x in zn_[:12]) + ('; …' if len(zn_) > 12 else '') + '.')
+        ti_ = b_.get('titles') or []                # #227: far larger type than the rule's other lines and the text
+        if ti_: L.append(f'  - {len(ti_)} line{"" if len(ti_) == 1 else "s"} kept visible: set in much larger type than the running heads and the text, so '
+                         + ('it is probably the section\'s title and should stay' if len(ti_) == 1 else 'they are probably section titles and should stay')
+                         + ' (not counted): ' + '; '.join(f'{pg(x["page"])} "{x["text"]}"' for x in ti_[:12]) + ('; …' if len(ti_) > 12 else '') + '.')
         for t_ in (None, 'unclear', 'likely'):      # #227: the same words on pages the rule leaves out; a section's own title is said to be one
             ou_ = [x for x in b_.get('outside') or [] if x.get('title') == t_]
             if ou_: L.append(f'  - {len(ou_)} line{"" if len(ou_) == 1 else "s"} outside the rule\'s pages with the same words, still read '
@@ -1493,7 +1497,7 @@ if art.get('elements') or art.get('text_rules') or art.get('untagged'):
                      f'({len(b_["still_read"])} line{"" if len(b_["still_read"]) == 1 else "s"}, counted under "Left for a Person by the Pipeline"): '
                      + '; '.join(f'{pg(x["page"])} "{x["text"]}"' + (f': {x["why"]}' if x.get('why') else '') for x in b_['still_read'][:12])
                      + ('; …' if len(b_['still_read']) > 12 else '') + '.')
-        if not (hid_ or alr_ or b_['left'] or b_.get('part')):
+        if not (hid_ or alr_ or b_['left'] or b_.get('part') or ti_):
             L.append('  - Matched nothing in its band' + (f'; other text stands visible in its band on {page_ranges(b_["visible_in_band"])} (counted under "Left for a Person by the Pipeline").'
                                                            if b_['visible_in_band'] else '; no text stands visible there (not counted).'))
         elif b_['nothing'] and len(b_['nothing']) < (b_['pages'][1] - b_['pages'][0] + 1):

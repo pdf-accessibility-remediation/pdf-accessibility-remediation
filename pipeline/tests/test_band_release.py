@@ -109,13 +109,19 @@ def test_a_chapter_title_keeps_its_first_line(tmp_path, monkeypatch, kind, other
 
 
 def test_a_title_in_larger_type_at_the_heads_height_keeps_its_first_line(tmp_path, monkeypatch):
+    """Over 10 pt text it is kept as the section's title (test_band_titles.py); over 14 pt text, too close to its size for that, as a part
+    of its heading."""
     runs, tree = title('title', 757)
-    src = book(str(tmp_path / 's.pdf'), [runs] + [[(0, 'RUNNING HEAD', 72, 760, None), *BODY]] * 3,
-               tree + [x for q in (2, 3, 4) for x in (('P', q, [0]), ('P', q, IDS))])
-    with pikepdf.open(src, allow_overwriting_input=True) as p:
-        c = p.pages[0].obj.Contents; c.write(c.read_bytes().replace(b'/F1 10 Tf 200', b'/F1 16 Tf 200')); p.save(src)
-    log, out = apply(tmp_path, src, [dict(HEAD, pages=[1, 4])], monkeypatch)
-    assert tags(out)[0] == ('/H1', [0, 1]) and hid(out) == [0, 1, 1, 1] and 'part of a heading' in left(log)[0][1]
+    for text in (10, 14):
+        src = book(str(tmp_path / f's{text}.pdf'), [runs] + [[(0, 'RUNNING HEAD', 72, 760, None), *BODY]] * 3,
+                   tree + [x for q in (2, 3, 4) for x in (('P', q, [0]), ('P', q, IDS))])
+        with pikepdf.open(src, allow_overwriting_input=True) as p:
+            c = p.pages[0].obj.Contents
+            c.write(c.read_bytes().replace(b'/F1 10 Tf 200', b'/F1 16 Tf 200').replace(b'/F1 10 Tf 72', b'/F1 %d Tf 72' % text)); p.save(src)
+        log, out = apply(tmp_path, src, [dict(HEAD, pages=[1, 4])], monkeypatch)
+        assert tags(out)[0] == ('/H1', [0, 1]) and hid(out) == [0, 1, 1, 1]
+        if text == 10: assert [x['page'] for x in log['band_rules'][0]['titles']] == [1] and not left(log)
+        else: assert 'titles' not in log['band_rules'][0] and 'part of a heading' in left(log)[0][1]
 
 
 def test_chapter_openers_alike_do_not_speak_for_each_other(tmp_path, monkeypatch):

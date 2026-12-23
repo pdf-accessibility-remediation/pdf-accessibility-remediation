@@ -134,3 +134,22 @@ def rule_patterns(regex):
         try: out.append(re.compile(p, re.S))
         except re.error: pass
     return tuple(out) or (re.compile(regex, re.S),)
+
+@functools.lru_cache(maxsize=None)
+def _without_exclusions(regex):
+    """rule_patterns() of a rule's regex without its exclusions, or () when it has none."""
+    toks, keep, i = _TOKEN.findall(regex), [], 0
+    while i < len(toks):
+        if toks[i] != '(?!': keep.append(toks[i]); i += 1; continue
+        depth = 1; i += 1
+        while i < len(toks) and depth: depth += (toks[i][0] == '(') - (toks[i] == ')'); i += 1
+    if len(keep) == len(toks): return ()
+    try: return rule_patterns(''.join(keep))
+    except re.error: return ()
+
+def excluded(regex, texts):
+    """True when only an exclusion keeps a running-head rule from one of these readings of a line. OCR may draw a title in pieces
+    ("GATEWA", "Y"): a piece, or the pieces with a space between each two, slips past "(?!GATEWAY )", so the line is asked as a whole."""
+    bare = _without_exclusions(regex); rxs = rule_patterns(regex)
+    return bool(bare) and any(any(r.fullmatch(f) for r in bare) and not any(r.fullmatch(f) for r in rxs)
+                              for t in texts for f in (t, re.sub(r'\s+', '', t)))

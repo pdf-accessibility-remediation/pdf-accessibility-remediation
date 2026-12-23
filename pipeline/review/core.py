@@ -627,9 +627,13 @@ def run_rules(e, wo):
     for i, r in enumerate(((wo or {}).get('artifacts') or {}).get('text_rules') or []):
         ps = r.get('pages') if isinstance(r, dict) else None
         if not (isinstance(ps, list) and len(ps) == 2 and ps[0] <= e['first'] <= ps[1]): continue
-        try: rules.append((f'artifacts.text_rules:{i}', gaptext.rule_patterns(r.get('regex', '.*'))))
+        try: rules.append((f'artifacts.text_rules:{i}', gaptext.rule_patterns(r.get('regex', '.*')), r.get('regex', '.*')))
         except re.error: continue
-    return [[rid for rid, rx in rules if any(x.fullmatch(t) or x.fullmatch(re.sub(r'\s+', ' ', t)) for x in rx)] for t in runs]
+    hits = [[rid for rid, rx, _ in rules if any(x.fullmatch(t) or x.fullmatch(re.sub(r'\s+', ' ', t)) for x in rx)] for t in runs]
+    for rid, _, rx in rules:                           # a title in several runs that the rule's exclusion leaves out as a whole (apply.py left_out())
+        own = [t for t, ids in zip(runs, hits) if rid in ids]
+        if len(own) > 1 and gaptext.excluded(rx, [' '.join(own)]): hits = [[i for i in ids if i != rid] for ids in hits]
+    return hits
 
 def whole(p):
     """True when the text rules match every run of an entry (run_rules' result): apply.py removes it whole."""

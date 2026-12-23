@@ -6,25 +6,25 @@ an already-hidden line and a band holding nothing are notes; a matched run on a 
     python -m pytest tests/test_band_rules.py -q
 """
 import contextlib, io, json, os, runpy, sys
-import pikepdf
-PIPE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+import pikepdf, pytest
+PIPE =os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, PIPE)
 
 
 def book(path, pages, tree, rolemap=None):
     """pages: [[(mcid or None or 'art', text, x, y, extra BDC dict entries)]] in page order (y from the bottom of a 612 x 792
-    page). tree: [(type, page, [kid]), ...] top-level elements under Document; a kid is an MCID (int), ('el', (type, page, kids,
+    page); the entry '_size' is the type size (10 pt without it). tree: [(type, page, [kid]), ...] top-level elements under Document; a kid is an MCID (int), ('el', (type, page, kids,
     extra)), or ('mcr', page, mcid). Returns the saved path. The ParentTree names the direct owner of every MCID."""
     pdf = pikepdf.new()
     font = pikepdf.Dictionary(Type=pikepdf.Name.Font, Subtype=pikepdf.Name.Type1, BaseFont=pikepdf.Name.Helvetica, Encoding=pikepdf.Name.WinAnsiEncoding)
     for i, runs in enumerate(pages):
         ops = []
         for mc, text, x, y, extra in runs:
-            show = f'BT /F1 10 Tf {x} {y} Td ({text}) Tj ET'
+            show = f'BT /F1 {(extra or {}).get("_size", 10)} Tf {x} {y} Td ({text}) Tj ET'
             if mc == 'art': ops.append(f'/Artifact <</Type /Pagination>> BDC {show} EMC')
             elif mc is None: ops.append(show)
             else:
-                ex = ''.join(f' /{k} ({v})' for k, v in (extra or {}).items())
+                ex = ''.join(f' /{k} ({v})' for k, v in (extra or {}).items() if k[0] != '_')
                 ops.append(f'/Span <</MCID {mc}{ex}>> BDC {show} EMC')
         pg = pdf.add_blank_page(page_size=(612, 792))
         pg.obj.Resources = pikepdf.Dictionary(Font=pikepdf.Dictionary(F1=font))
@@ -179,6 +179,23 @@ def test_an_excluded_title_drawn_without_spaces_stays_readable(tmp_path, monkeyp
     assert [structrows.named({'page': 1, 'zone': 'top', 'text': t}, [rule]) for t in ('PARTONE', 'PART ONE', 'WARANDPEACE 4')] == [None, None, 1]
     hits = core.run_rules({'first': 1, 'runs': ['PARTONE', 'WARANDPEACE 4']}, {'artifacts': {'text_rules': [rule]}})
     assert hits == [[], ['artifacts.text_rules:0']]
+
+
+@pytest.mark.parametrize('title', [[('PART', 72), ('ONE', 105)], [('PAR', 72), ('T', 93), ('ON', 105), ('E', 120)]])
+def test_an_excluded_title_drawn_in_pieces_stays_readable(tmp_path, monkeypatch, title):
+    """Each piece fits the pattern on its own, and so do the pieces with a space between each two ("PAR T ON E"): the line as a whole is
+    what the rule leaves out. A head in pieces is hidden as before, and so is one beside a name that another rule reads."""
+    from review import core
+    ps = [[(i, t, x, 760, None) for i, (t, x) in enumerate(title)] + [BODY], [(0, 'WAR', 72, 760, None), (1, 'AND', 100, 760, None), (2, '4', 300, 760, None), BODY],
+          [(0, 'PART ONE', 72, 760, None), (1, 'WAR AND', 300, 760, None), BODY]]
+    tree = [('H1', 1, list(range(len(title)))), ('P', 1, [9]), ('P', 2, [0, 1, 2]), ('P', 2, [9]), ('P', 3, [0]), ('P', 3, [1]), ('P', 3, [9])]
+    rules = [dict(HEAD, regex=r'(?!PART ONE)[A-Z ]+(?: \d+)?', pages=[1, 3]), dict(HEAD, label='part', regex='PART ONE', pages=[3, 3])]
+    log, out = apply(tmp_path, book(str(tmp_path / 'x.pdf'), ps, tree), rules, monkeypatch)
+    b = log['band_rules'][0]
+    assert [artifacts(out, p) for p in (1, 2, 3)] == [0, 3, 2] and set(b['hidden']) == {'2', '3'} and b['nothing'] == [1] and not log['deferred']
+    assert not log['text_rule_guard'] and not log['rejected']
+    hits = core.run_rules({'first': 1, 'runs': [t for t, _ in title]}, {'artifacts': {'text_rules': rules}})
+    assert hits == [[]] * len(title)
 
 
 def test_a_genuine_orphan_under_a_rule_for_tags_is_counted(tmp_path, monkeypatch):

@@ -92,6 +92,14 @@ def test_a_look_behind_and_a_form_that_does_not_compile():
         except re.error: continue
         raise AssertionError(bad)
 
+def test_excluded():
+    """Only an exclusion keeps the rule from the line: "PAR T ON E" reads as "PART ONE" without its spaces."""
+    ex = lambda rx, *lines: [gaptext.excluded(rx, [t]) for t in lines]
+    assert ex(r'(?!PART ONE)[A-Z ]+(?: \d+)?', 'PART ONE', 'PARTONE', 'PAR T ON E', 'WAR AND PEACE 12', 'part one') == [True, True, True, False, False]
+    assert ex(r'(?!A |THE )[A-Za-z ]+ \d+', 'THE WAR 3', 'THESIS 3', 'Asia 3') == [True, False, False]
+    assert ex(r'(?!X(?:Y|Z))[A-Z]+', 'XY', 'XA') == [True, False] and ex(r'[A-Z ]+', 'PART ONE', 'x') == [False, False]
+    assert gaptext.excluded(r'(?!PART ONE)[A-Z ]+', ['PAR T ONE', 'WAR']) and ex(r'(?i)(?!part one)[a-z ]+', 'PART ONE') == [True]
+
 def test_no_other_place_compiles_a_running_head_rule():
     """apply.py, the running-head rows and the review page must read a rule the same way. Two places test a rule as written on purpose."""
     import pathlib

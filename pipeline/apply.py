@@ -16,7 +16,7 @@ APPLY_DRAFT=1 (set by the review page's Build a Draft PDF, review/core.py draft_
 /RemediationDraft entry in its document information, which says it is not final. Screen readers never read it (the
 title, the XMP and the tags are the same as without it); Acrobat shows it under Properties > Custom.
 """
-import sys, os, json, re, collections, hashlib, itertools, unicodedata, difflib
+import sys, os, json, re, collections, hashlib, itertools, statistics, unicodedata, difflib
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from lib import plumb_fix, listrule, gaptext, langtag, support, plpages, readorder, scripts, fontname, tablegrid, pagereads, mcsplit, langreq, keptscans, strays, tagfix, langjoin, hyphens, ocrwords, spokenwords, tablecells, glyphtext, backmatter, ocrfix, ocrgap, opwords  # plumb_fix first: it patches pdfplumber
 from lib import peak  # noqa: F401  #167: this step's peak memory, written at exit when run_api.sh asks (PEAK_FILE)
@@ -980,7 +980,7 @@ def whole_lines(spec, by_obj, elems_at, targets, target_rule, why_left, in_band,
                                                           'elements': sorted({mapped(S(n)) for n in x['owners'].values()}), 'runs': len(x['owners']),
                                                           **({'heading': True} if heads else {}), **({'heading_removed': True} if heads and all(heads) else {})})
     if not log_cl: log.pop('band_lines_closed', None)
-def band_outcomes(spec, targets, target_rule, why_left, form_mcids, in_band, guarded=frozenset(), reach_of=None, owned=None):
+def band_outcomes(spec, targets, target_rule, why_left, form_mcids, in_band, guarded=frozenset(), reach_of=None, owned=None, titles=None):
     """70c A-report (64c section 2, 69a section 4): what each top or bottom band rule did, page by page, judged from the
     evidence once every rule is planned and before any page changes. Writes log['band_rules'] (one entry per rule, keyed by
     its 1-based index in the order's text rules) and one counted executor deferral per rule that left a line it matched
@@ -994,8 +994,9 @@ def band_outcomes(spec, targets, target_rule, why_left, form_mcids, in_band, gua
     and a page with none of these "matched nothing". A matched run on a body line (the line guard) is listed, never counted:
     it is no page furniture. 137b: a line hidden only because it is the page's first (last) line inside lib/bands.py's wider
     area, not inside the fixed 70 pt (60 pt), is also listed under 'zone' (page and text), for a person to check; not counted.
-    owned: the runs a tag owns. #227: with it, a rule's lines on pages outside its range are listed too (off_range())."""
-    cache, out = {}, []
+    owned: the runs a tag owns. #227: with it, a rule's lines on pages outside its range are listed too (off_range()).
+    titles: the runs of the lines kept as the section's title, each with its rule: under 'titles' there, and nowhere else."""
+    cache, out, titles = {}, [], titles or {}
     pats = [gaptext.rule_patterns(r.get('regex', '.*')) for r in spec.get('text_rules', [])]
     hid = collections.defaultdict(list)                 # rule -> the lines it hid, as lib/bandlines.py reads them
     left_by = collections.defaultdict(set)              # run -> the rules that matched it and could not hide it
@@ -1030,6 +1031,9 @@ def band_outcomes(spec, targets, target_rule, why_left, form_mcids, in_band, gua
                 mine = [k for k in tk if target_rule.get(k) == ri]
                 run_by_run = bool(keys) and not L['untagged'] and all(target_rule.get(k) == ri or (ri, k) in why_left for k in keys)
                 refused_here = not whole and any((ri, k) in why_left for k in keys)    # it matched a run here and could not hide it
+                if keys and keys[0] in titles and not tk:          # the section's title: named once, by the rule it was found with
+                    if titles[keys[0]] == ri: res.setdefault('titles', []).append({'page': pno, 'text': excerpt(f[2])})
+                    seen = True; continue
                 if guarded & set(keys) and not mine: continue    # a body line the line guard kept: listed there, never counted
                 if not (full or spaced or mine or run_by_run or refused_here):     # run_by_run: the rule matched each run on its own
                     if not whole: other = True      # visible text in its band this rule doesn't account for: no evidence it's empty
@@ -1066,7 +1070,7 @@ def band_outcomes(spec, targets, target_rule, why_left, form_mcids, in_band, gua
             else: log['deferred'].append({'what': f'running foot "{lbl}" (rule {ri + 1}) hid nothing on {pages_text(ps)}', 'why': why, 'pages': ps, 'rule': ri + 1})
         out.append(res)
     if out: log['band_rules'] = out
-    if out and owned is not None: off_range(spec.get('text_rules', []), pats, out, hid, cache, targets, form_mcids, in_band, guarded, owned, forms_of, as_line)
+    if out and owned is not None: off_range(spec.get('text_rules', []), pats, out, hid, cache, {**targets, **titles}, form_mcids, in_band, guarded, owned, forms_of, as_line)
 NONSENSE = ('Qzx jjq wvu', 'QZX JJQ WVU')               # a pattern that takes these takes any words: it names no head
 def off_range(rules, pats, out, hid, cache, targets, form_mcids, in_band, guarded, owned, forms_of, as_line):
     """#227 (169d Gap 6): a rule's running head still read aloud on pages its range leaves out. Nothing is hidden and no range is
@@ -1201,7 +1205,8 @@ def op_artifacts(spec):
             out.append({'ms': ms_s, 'chars': ordered, 'cands': (GT(ordered), sp_j, cat_j), 'text': sp_j})
         return out
     def rule_hits(rule, pno, by):
-        """The runs on page pno that this rule's pattern, band and top_max match (single runs and split visual lines)."""
+        """The runs on page pno that this rule's pattern, band and top_max match (single runs and split visual lines), and those it
+        would match but for its exclusion (left_out())."""
         rxs = gaptext.rule_patterns(rule.get('regex', '.*')); out = set()
         band, top_max = rule.get('band', 'any'), rule.get('top_max', 1e9)
         for m, cs in by.items():
@@ -1210,12 +1215,24 @@ def op_artifacts(spec):
                     any(r.fullmatch(x) for r in rxs for x in (raw.strip(), norm_ws(raw), GT(cs))): out.add(m)
         for cl in band_lines(pno, by, band, top_max):
             if any(r.fullmatch(x) for r in rxs for x in cl['cands']): out.update(cl['ms'])
+        kept = left_out(rule, pno, by, out)
+        return out - kept, kept
+    def left_out(rule, pno, by, hits):
+        """The runs of these that make up a line the rule's exclusion leaves out ("(?!GATEWAY TO)"), drawn as several runs: each
+        run, or the runs with a space between each two, may match on its own (187c item 1). The rule's own runs are asked too: a
+        head beside a chapter's name that another rule reads is hidden as before."""
+        rx, out = rule.get('regex', '.*'), set()
+        if '(?!' not in rx: return out
+        for cl in band_lines(pno, by, rule.get('band', 'any'), rule.get('top_max', 1e9)):
+            own = [m for m in cl['ms'] if m in hits]
+            if own and gaptext.excluded(rx, [GT(sorted((c for m in own for c in by[m]), key=lambda c: c['x0']))]): out.update(own)
         return out
     band_match = collections.defaultdict(set)          # page -> MCIDs any band rule matches: a running head may need two rules
-    for rule in spec.get('text_rules', []):
+    hits_of, excluded_of = {}, {}                     # (rule index, page) -> the MCIDs that rule matches there, and those its exclusion leaves out
+    for ri, rule in enumerate(spec.get('text_rules', [])):
         if rule.get('band', 'any') not in ('top', 'bottom'): continue
         for pno in range(rule['pages'][0], rule['pages'][1] + 1):
-            band_match[pno] |= rule_hits(rule, pno, runs_by_cached(pno))
+            hits_of[(ri, pno)], excluded_of[(ri, pno)] = rule_hits(rule, pno, runs_by_cached(pno)); band_match[pno] |= hits_of[(ri, pno)]
     def line_blocker(pno, m, cs, allowed):
         """A band rule may hide a run only when everything else on its line is matched too (or already decoration): a
         superscript note number on a body line near the top or bottom is matched by a page-number pattern, but the body
@@ -1233,6 +1250,38 @@ def op_artifacts(spec):
     def visible_lines(pno):
         if pno not in lines_on: lines_on[pno] = band_lines_of(pno)[0]
         return lines_on[pno]
+    def text_sizes(pno):
+        """The type size of every letter that is still read on a page once the band rules have hidden their lines."""
+        ks = band_match.get(pno) or ()
+        return bandlines.letter_sizes(c for c in PL.pages[pno - 1].chars if c.get('tag') != 'Artifact' and (pno, c.get('mcs'), c.get('mcid')) not in ks)
+    book_size = []
+    def body_size(pno):
+        """The usual type size of a page's text, or the book's for a page that holds nothing but the line (188r C2)."""
+        sizes = text_sizes(pno)
+        if sizes: return statistics.median(sizes)
+        if not book_size: book_size.append(statistics.median([s for q in range(1, len(PL.pages) + 1) for s in text_sizes(q)] or [0]))
+        return book_size[0]
+    def section_titles():
+        """#227 (187c item 2): {run: the rule that names it} for each whole line a band rule matches that is set as the section's
+        title is, far larger than the rule's other lines and than the text (bandlines.outsized()). The title has the running
+        head's words and place, so the pattern takes it too. A line that is an ordinary one for another rule is no title."""
+        found, usual_ = {}, set()
+        for ri, rule in enumerate(spec.get('text_rules', [])):
+            if rule.get('band', 'any') not in ('top', 'bottom') or rule.get('orphans'): continue      # what no tag owns is never read
+            sizes = {}
+            for pno in range(rule['pages'][0], rule['pages'][1] + 1):
+                if not hits_of[(ri, pno)]: continue
+                for L in visible_lines(pno):
+                    ks = tuple(L['keys'])
+                    if L['untagged'] or not ks or not band_match[pno].issuperset(ks): continue
+                    own = bandlines.letter_sizes(c for c in L['chars'] if (pno, c.get('mcs'), c.get('mcid')) in hits_of[(ri, pno)])
+                    if len(own) >= bandlines.TITLE_LETTERS: sizes[ks] = statistics.median(own)
+            big = bandlines.outsized(sizes, lambda ks: body_size(ks[0][0]))
+            for ks in big: found.setdefault(ks, ri)
+            if len(sizes) > 1: usual_ |= sizes.keys() - big
+        return {k: ri for ks, ri in found.items() if ks not in usual_ for k in ks}
+    titles = section_titles()
+    for k in titles: band_match[k[0]].discard(k)      # no rule hides it, or counts on it to hide the rest of a line
     def matched_numbers(pno):
         """The numbers any band rule matched on a page, raised ones aside, whatever else stands on their lines."""
         if pno not in numbers_on:
@@ -1265,8 +1314,8 @@ def op_artifacts(spec):
         props = pikepdf.Dictionary(Type=pikepdf.Name('/' + rule.get('type', 'Pagination')))
         if rule.get('subtype'): props.Subtype = pikepdf.Name('/' + rule['subtype'])
         for pno in range(rule['pages'][0], rule['pages'][1] + 1):
-            by = runs_by_cached(pno); hit_on_page = set()
-            if band == 'any':                       # decoration drawn by a shared Form XObject (e.g. a junk text grid)
+            by = runs_by_cached(pno); hit_on_page = set(); not_its = excluded_of.get((ri, pno), ())
+            if band == 'any':                      # decoration drawn by a shared Form XObject (e.g. a junk text grid)
                 for form in page_forms(pno, forms_done):
                     if form.objgen in forms_done:
                         form_mcids[pno] |= {(pno, skey(form), m_) for m_ in form_runs(form, pages[pno - 1])}; continue
@@ -1279,7 +1328,7 @@ def op_artifacts(spec):
                 cands = (t, norm_ws(raw), GT(cs))       # as found, spaces normalised, spaces from gaps
                 if top >= rule.get('top_max', 1e9) or not any(r.fullmatch(x) for r in rxs for x in cands): continue
                 if not in_band(band, top, pno): continue
-                if m in form_mcids[pno]: continue
+                if m in form_mcids[pno] or m in not_its or m in titles and band in ('top', 'bottom'): continue
                 hit = [] if orphans else list(elems_at.get(m, ()))
                 if band in ('top', 'bottom'):        # the rest of the line must be matched too (the run's own tag counts)
                     own = {r for _, _, ms_ in hit[:1] for r in ms_ if r[0] == pno and r in by        # its own tag's other runs count,
@@ -1315,7 +1364,7 @@ def op_artifacts(spec):
                 if len(hit) != 1:                   # 70c (line 708): matched, but no single element to hide: counted as left visible
                     leave(ri, [m], 'no element owns the run' if not hit else 'the run is claimed by several elements'); continue
                 n, par, ms = hit[0]
-                if len(ms) > 1 and band != 'any' and len(kids(n)) == len(ms) and all(r[0] == pno and r in by and
+                if len(ms) > 1 and band != 'any' and len(kids(n)) == len(ms) and all(r[0] == pno and r in by and r not in titles and
                         in_band(band, min(c['top'] for c in by[r]), pno) and (r[1] is None or not form_run_why(r)) for r in ms):
                     for pm in ms: targets[pm] = (n, par, props, label); target_rule[pm] = ri; hit_on_page.add(pm)      # a running head split into several runs, all in the band
                     matched += 1
@@ -1323,8 +1372,8 @@ def op_artifacts(spec):
                     tw = take(n, par, ms, props, label, ri, m)
                     if tw: leave(ri, [m], tw)
                     else: matched += 1
-            for cl in band_lines(pno, by, band, rule.get('top_max', 1e9), skip=form_mcids[pno]):   # survey 5: running head split across runs
-                if all(m in hit_on_page for m in cl['ms']): continue
+            for cl in band_lines(pno, by, band, rule.get('top_max', 1e9), skip=form_mcids[pno] | titles.keys()):   # survey 5: running head split across runs
+                if all(m in hit_on_page for m in cl['ms']) or any(m in not_its for m in cl['ms']): continue
                 if not any(r.fullmatch(x) for r in rxs for x in cl['cands']): continue
                 cl_set = set(cl['ms'])
                 blocker = line_blocker(pno, None, cl['chars'], band_match[pno] | cl_set)
@@ -1387,7 +1436,7 @@ def op_artifacts(spec):
     whole_lines(spec, by_obj, elems_at, targets, target_rule, why_left, in_band, band_match, guard, guarded, released)
     drop = {id(x) for k, xs in shared.items() if k in targets for x in xs}     # refused by its tag, then hidden with its line, by whatever rule
     log['rejected'][:] = [x for x in log['rejected'] if id(x) not in drop]     # or path (154r F1): not a decision that wasn't applied
-    band_outcomes(spec, targets, target_rule, why_left, form_mcids, in_band, guarded, reach_of, owned_now)
+    band_outcomes(spec, targets, target_rule, why_left, form_mcids, in_band, guarded, reach_of, owned_now, titles)
     gone = set().union(*forms_done.values()) if forms_done else set()
     if gone:                                          # no ParentTree entry may point at an element that left the tree
         def clear(node):

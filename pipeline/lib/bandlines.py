@@ -5,6 +5,7 @@ same words (#227, 169d and 171r). It only reads and compares: no tag, page or te
     usual(lines)                  what the running heads of one rule or one group have in common
     alike(a, b, own)              the same head, allowing for OCR slips in its letters
     signs(x, u, pages)            what makes line x look like a title among such heads: [] for an ordinary running head
+    outsized(sizes, body)         which of one rule's lines are set as a title is: far larger than the rule's others and than the text
 
 A section often opens with a title that has the running head's own words, in the same place on the page. No one sign tells them apart, so
 four are read: the title lacks the page number the heads carry ('no number'), is larger ('larger type'), or is printed in other capitals
@@ -16,6 +17,8 @@ from lib import runheads
 SLIP, SLIP_MIN = .10, 10    # an OCR slip: at most this share of the letters differs, and never in a head with fewer letters
 HEIGHT = 4                  # pt: how far a running head stands from the usual height of its like
 LARGER = 1.18               # times the usual type size: larger type (runheads.mark's measure)
+TITLE_HEAD, TITLE_BODY = 1.3, 1.2      # times the rule's other lines, and times the text: a line this large is the section's title (187c: a head
+TITLE_LETTERS = 3                      # reaches 1.23, the smallest title is 1.4); a line with fewer letters, a number, has no size to judge
 CASED = 4                   # letters with a capital form a line needs before its capitals say anything
 TITLE = ('no number', 'larger type', 'other capitals', 'first page')
 
@@ -26,9 +29,22 @@ def line(chars, text, page, at):
         v = runheads.value(t)
         if v: numbers.append({'end': i in (0, len(words) - 1), 'kind': v[0], 'value': v[1], 'off': (v[0], v[1] - page)})
     cased = [c for c in text if c.upper() != c.lower()]; up = sum(c == c.upper() for c in cased) / len(cased) if len(cased) >= CASED else None
-    sizes = [c.get('size') or 0 for c in chars if c['text'].strip() and c['text'].isalpha()]
+    sizes = letter_sizes(chars)
     return {'page': page, 'text': text, 'at': at, 'letters': ''.join(c for c in text.casefold() if c.isalpha()), 'numbers': numbers,
             'size': statistics.median(sizes) if sizes else 0, 'capitals': None if up is None else 'all' if up >= .9 else 'some' if up <= .5 else None}
+
+
+def letter_sizes(chars): return [c.get('size') or 0 for c in chars if c['text'].isalpha()]
+
+
+def outsized(sizes, body):
+    """sizes: {line: the type size of its letters}, every line one rule would hide. body(line): the size of the text left on its page. The
+    lines the rule also takes but that are printed as a title is; a rule's only line has nothing to be compared with."""
+    out = set()
+    for k, s in sizes.items():
+        rest = [x for j, x in sizes.items() if j != k]
+        if rest and s > TITLE_HEAD * statistics.median(rest) and (b := body(k)) and s > TITLE_BODY * b: out.add(k)
+    return out
 
 
 def usual(lines):
