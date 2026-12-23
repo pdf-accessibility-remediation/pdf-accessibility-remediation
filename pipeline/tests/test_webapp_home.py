@@ -511,7 +511,8 @@ def test_the_upload_box_has_even_space_and_the_action_column_fits_its_buttons():
     Action column is no wider than its buttons, but for a Trash table that says why an item can't be put back."""
     css = open(os.path.join(HERE, 'webapp', 'panel.css'), encoding='utf-8').read()
     top, bottom = map(int, re.search(r'\.hm-drop \{[^}]*margin: (\d+)px 0 (\d+)px;', css).groups())
-    assert top == bottom + int(re.search(r'^\.pp \{[^}]*padding: (\d+)px 16px', css, re.M).group(1))
+    assert top == bottom + int(re.search(r'^\.pp \{[^}]*padding: (\d+)px 16px', css, re.M).group(1)) == 14
+    assert '  .hm-drop { margin-top: 12px; }' in css and '.hm-drop + .pp-msg { margin-top: 8px; }' in css   # narrow: 2px + the card's 10px
     assert '@media (min-width: 601px) { .hm-t:not(:has(.hm-why)) .hm-acts { width: 1%; } }' in css
 
 def test_the_icon_buttons_have_spoken_names(app):

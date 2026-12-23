@@ -62,7 +62,7 @@ th { background: var(--sunk); } td.num, th.num { text-align: right; white-space:
 .bar { height: 12px; background: var(--line); border-radius: 3px; overflow: hidden; } .bar i { display: block; height: 100%; background: var(--accent); }
 .bar i.after { background: var(--change); }
 .tag { display: inline-block; font-size: 12px; font-weight: 600; padding: 0 6px; border-radius: 4px; border: 1px solid var(--line); white-space: nowrap; }
-.tag { color: var(--ink); background: var(--line); border-color: transparent; }   /* sources: soft grey pills, like the item badges */
+.tag { color: var(--ink); background: var(--line); border-color: transparent; }   /* categories: soft grey pills, like the item badges */
 .tag.safety { color: var(--reject); background: transparent; border-color: var(--reject); }   /* a failed safety check: the strip's red */
 .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--change); margin-right: 6px; vertical-align: middle; }
 li.need { list-style: none; position: relative; } li.need > .dot { position: absolute; left: -1.05em; top: .5em; margin: 0; }   /* the dot is the bullet */
@@ -901,7 +901,7 @@ def review_html(R, rec=None, md=None, labels=None, banner=None, out=None):
                          + (' data-empty="1"' if c_ == 0 else '') + f'>{E(lbl)} ({c_})</button>')
         if other_n:
             tbtns.append(f'<button type="button" aria-pressed="false" data-topic="{TP.SLUGS[TP.OTHER]}" data-label="{TP.OTHER}">{TP.OTHER} ({other_n})</button>')
-        B.append('<div class="topics" role="group" aria-label="Filter by Topic" hidden id="topicbox">' + ''.join(tbtns) + '</div>')
+        B.append('<div class="topics" role="group" aria-label="Filter by Category" hidden id="topicbox">' + ''.join(tbtns) + '</div>')
         def fold_target(r):
             w = r['where'] or {'anchor': 'deferred-by-the-executor'}
             hb = by_anchor.get(w['anchor'])
@@ -912,7 +912,7 @@ def review_html(R, rec=None, md=None, labels=None, banner=None, out=None):
             return (f'<a href="#{E(anc)}">Details{" in Section " + hn.group(1) if hn else ""}'
                     f'<span class="vh">: {E(r["text"])}' + (f' (in {E(hb["title"])})' if hb and not hn else '') + '</span></a>')
         B.append('<div class="tw" id="isswrap"><table id="issues"><colgroup><col class="col-iss"><col class="col-src"><col class="col-pg"><col class="col-det"></colgroup>'
-                 '<tr><th scope="col">Issue</th><th scope="col">Source</th><th scope="col">Pages</th><th scope="col">Details</th></tr>')
+                 '<tr><th scope="col">Issue</th><th scope="col">Category</th><th scope="col">Pages</th><th scope="col">Details</th></tr>')
         for r in frows:
             slug = TP.SLUGS.get(r['topic'], TP.SLUGS[TP.OTHER])
             ptxt = (G.pages_text(r['pages'], labels) if r['pages'] else '') if r['folded'] else r['first']['pages_text']
@@ -928,7 +928,7 @@ def review_html(R, rec=None, md=None, labels=None, banner=None, out=None):
                 cell = E(r['text'])
                 lnk = link_of(r['first'])
             B.append(f'<tr data-kind="{r["kind"]}" data-topic="{slug}" data-count="{r["count"]}">'
-                     f'<td>{cell}</td><td><span class="tag {r["kind"]}">{E(KIND[r["kind"]])}</span><span class="topic">{E(TP.display(r["topic"]))}</span></td>'
+                     f'<td>{cell}</td><td><span class="tag">{E(TP.display(r["topic"]))}</span><span class="src {r["kind"]}">{E(KIND[r["kind"]])}</span></td>'
                      f'<td>{page_links(E(ptxt)) or "see the details"}</td><td class="nw">{lnk}</td></tr>')
         B.append('</table></div><p id="defempty" class="defempty" hidden></p>')
     else: B.append('<p>Nothing is deferred.</p>')
@@ -1047,11 +1047,11 @@ def review_html(R, rec=None, md=None, labels=None, banner=None, out=None):
       return ((r.cells[0] ? r.cells[0].textContent : '') + ' ' + (r.cells[2] ? r.cells[2].textContent : '')).toLowerCase();
     }
     function emptyMsg(tp, src, v) {
-      if (tp && src && v) return 'No findings for this topic and source matching this search.';
-      if (tp && src) return 'No findings for this topic and source.';
-      if (tp && v) return 'No findings for this topic matching this search.';
+      if (tp && src && v) return 'No findings for this category and source matching this search.';
+      if (tp && src) return 'No findings for this category and source.';
+      if (tp && v) return 'No findings for this category matching this search.';
       if (src && v) return 'No findings from this source matching this search.';
-      if (tp) return 'No findings for this topic.';
+      if (tp) return 'No findings for this category.';
       if (src) return 'No findings from this source.';
       return 'No findings match this search.';
     }

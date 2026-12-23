@@ -335,7 +335,7 @@ def test_deferred_topic_buttons_search_and_folds_markup(tmp_path):
     h = out.read_text(encoding='utf-8')
     assert '<h2 id="other-h">Deferred <span class="cnt">(5)</span></h2>' in h                # P6: 3 grouped text rules + 2 AI = 5 findings
     assert '<label for="defq">Search<span class="vh"> Deferred</span></label> <input type="search" id="defq">' in h
-    assert '<div class="topics" role="group" aria-label="Filter by Topic" hidden id="topicbox">' in h
+    assert '<div class="topics" role="group" aria-label="Filter by Category" hidden id="topicbox">' in h
     assert 'aria-pressed="true" data-topic="" data-label="All">All (5)</button>' in h
     for t_ in TP.TOPICS:                                             # all 10 always shown, with (0) when empty
         assert f'data-topic="{TP.SLUGS[t_]}"' in h and f'>{TP.display(t_)} (' in h
@@ -345,10 +345,14 @@ def test_deferred_topic_buttons_search_and_folds_markup(tmp_path):
     assert 'details class="folded"' not in h                         # round 20 item 5: no fold-out
     assert 'data-count="3"' in h and 'disabled' not in h.split('<select id="kind">')[1].split('</select>')[0]
     assert 'class="found' not in h.split('id="other-h"')[1].split('id="rec-h"')[0]   # P7: one live region (#shown) only
-    # each row's topic, as its button names it, on its own line right below the source; no column of its own (Patrick, 2026-12-23)
+    # each row's category, as its button names it, is the pill; its source is on its own line right below (Patrick, 2026-12-23)
     t = h[h.index('<table id="issues">'):]; t = t[:t.index('</table>')]
-    assert re.findall(r'</span><span class="topic">([^<]+)</span></td>', t) == ['Headings and Contents', 'Running Heads and Page Numbers', 'Other']
-    rule = re.search(r'#main #issues \.topic \{([^}]*)\}', H._css('report-page.css')).group(1)
+    assert '<th scope="col">Category</th>' in t and '>Source</th>' not in t
+    assert re.findall(r'<td><span class="tag">([^<]+)</span><span class="src (\w+)">([^<]+)</span></td>', t) == [
+        ('Headings and Contents', 'ai', 'Deferred by the AI'), ('Running Heads and Page Numbers', 'executor', 'Deferred by the executor'),
+        ('Other', 'ai', 'Deferred by the AI')]
+    assert '#main #issues .tag {white-space:normal;' in H._css('report-page.css')      # a long category wraps inside its pill
+    rule = re.search(r'#main #issues \.src \{([^}]*)\}', H._css('report-page.css')).group(1)
     assert all(x in rule for x in ('display:block', 'margin-top:3px', 'font-size:13px', 'font-style:italic', 'color:var(--muted)'))
     # Without any "Other" findings, the Other button is not drawn
     rec_['workorder']['deferrals'].pop()
@@ -567,12 +571,12 @@ res.cleared = {li0Hidden: lis[0].hidden, li5Hidden: lis[5].hidden, li6Hidden: li
 """
     out = subprocess.run(js_file_cmd(harness, tmp_path), capture_output=True, text=True, timeout=60, check=True).stdout
     r = json.loads(out)
-    assert r['emptyTopic'] == {'pressed': 'true', 'allPressed': 'false', 'emptyHidden': False, 'emptyText': 'No findings for this topic.',
+    assert r['emptyTopic'] == {'pressed': 'true', 'allPressed': 'false', 'emptyHidden': False, 'emptyText': 'No findings for this category.',
                                'wrapHidden': True, 'optAll': 'All sources (0)', 'optEx': 'Deferred by the executor (0)',
                                'optAi': 'Deferred by the AI (0)', 'shown': '0 findings shown: Links'}
     assert r['furn'] == {'shown': '7 findings shown: Running Heads and Page Numbers', 'optEx': 'Deferred by the executor (7)',
                          'optAi': 'Deferred by the AI (0)', 'r1Hidden': False, 'r2Hidden': True}
-    assert r['furnAi'] == {'emptyText': 'No findings for this topic and source.', 'wrapHidden': True,
+    assert r['furnAi'] == {'emptyText': 'No findings for this category and source.', 'wrapHidden': True,
                            'shown': '0 findings shown: Running Heads and Page Numbers, Deferred by the AI'}
     assert r['searchBeforeTimer'] == {'r1Hidden': False, 'r2Hidden': False, 'li0Hidden': False, 'li1Hidden': True,
                                       'moreHidden': True, 'shownBefore': '8 findings shown', 'pendingTimers': 1}

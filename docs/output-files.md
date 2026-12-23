@@ -76,16 +76,16 @@ The page has five parts, in this order (#223 (Report page: make the page cleaner
    Results" in a pop-up (in place, in print). It starts folded (open in print): its heading carries the result
    ("Accessibility Evaluation: 2 Issues Noted") and opens it. The app's run page shows it too
    (see [In the report](evaluation.md#in-the-report)).
-4. **"Deferred (N)"**: every other finding, in full, with its source, its topic (below the source) and its pages.
-   The rows are grouped by topic, in the order of the topic buttons; within a topic, the automated checks come before
-   what the AI deferred.
+4. **"Deferred (N)"**: every other finding, in full, with its category, its source (below the category) and its pages.
+   The rows are grouped by category, in the order of the category buttons; within a category, the automated checks come
+   before what the AI deferred. (The code and the work order call a category a "topic".)
    Repeating executor findings (such as running heads that were not hidden, unmatched orphan rules, unclear header cells, or flagged language tags) group
    into one row that lists up to 5 items directly (with "and N more" linked to the section when there are more); the
-   section heading, the "All (N)" button, the topic counts, the by-source line and the screen-reader announcement all
+   section heading, the "All (N)" button, the category counts, the by-source line and the screen-reader announcement all
    count listed findings, agreeing with `review.md` and `summary.html`. Above the table are a filter by source (whose
-   options stay enabled with "(0)" when empty for the chosen topic), a "Search" box (always shown; searching a grouped
-   row shows its matching items directly and counts only matching items), and a row of topic buttons: "All (N)" plus the
-   ten topics, always shown with "(0)" when empty, and "Other (N)" shown only when findings land there (for example AI
+   options stay enabled with "(0)" when empty for the chosen category), a "Search" box (always shown; searching a grouped
+   row shows its matching items directly and counts only matching items), and a row of category buttons: "All (N)" plus the
+   ten categories, always shown with "(0)" when empty, and "Other (N)" shown only when findings land there (for example AI
    deferrals from older work orders):
    - **OCR and Text:** text layer quality, OCR readings, fonts, character mappings, split drop caps, garbled index text.
    - **Languages:** language tags, passages in another language, Han-only runs.
@@ -146,8 +146,8 @@ The veraPDF section says, in one sentence, how many WCAG rules failed before, by
 - **The look:** each section is a card with a thin outline, rounded corners and a neutral title bar. Links and the keyboard's outline are blue. The other colors are kept for meaning. Every color has words beside it.
 - **Amber**, the page strip's "needs a person" color, marks what waits on a person (also "Pending Evaluation" and an evaluation's Fail), what veraPDF newly fails, and warnings: at least 4.5:1 as text and 3:1 as a dot, in light and dark mode.
 - **Green** is for a requirement met, Ready and Shipped, and red for Not Ready and a failed safety check.
-- **Source tags** (Ship condition, Automated check, Deferred by the AI, Deferred by the executor) are soft gray pills like the item badges, and so is summary.html's "No".
-- **The "Safety" tag** is in the page strip's red, because a failed safety check means the PDF may have been damaged. It is at least 4.5:1 in light and dark mode.
+- **Category tags** in "Deferred" are soft gray pills like the item badges, and so is summary.html's "No". The source under each (Ship condition, Automated check, Deferred by the AI, Deferred by the executor) is in muted italics.
+- **The "Safety" source** (and summary.html's failed safety tag) is in the page strip's red, because a failed safety check means the PDF may have been damaged. It is at least 4.5:1 in light and dark mode.
 - **Tables:** status, number, rule-ID, page and header cells don't wrap; other text wraps between words only. On a narrow screen a table scrolls sideways in its box, which is then a Tab stop.
 - **Search:** a section with 20 items or more has a search box. It hides the rows and list items without the words typed, and says how many are shown.
 

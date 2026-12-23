@@ -236,7 +236,8 @@ body:has(#pdfrem-panel) .filebit {display:none}
 #main #issues col.col-det {width:15%}
 #main #issues td:first-child {overflow-wrap:break-word}
 #main #issues .tag {white-space:normal;line-height:1.3;padding:1px 6px}
-#main #issues .topic {display:block;margin-top:3px;font-size:13px;font-style:italic;color:var(--muted)}   /* the topic it is filed under */
+#main #issues .src {display:block;margin-top:3px;font-size:13px;font-style:italic;color:var(--muted)}   /* the source, under the category's pill */
+#main #issues .src.safety {color:var(--reject)}
 #main #issues td.nw,#main #issues a.pg {white-space:normal}
 @media(min-width:1081px){#main #issues a.pg {white-space:nowrap}}   /* wide enough: a page link stays on one line */
 #main .band ul.grouped {margin:4px 0 0;padding-left:18px;font-size:13px;color:var(--ink)}
