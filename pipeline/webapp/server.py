@@ -842,6 +842,7 @@ def make(s, setup, code=None):
                 c = M.record(R, sec, body.get('data'), shown_sha=body.get('shown_sha256') or None, via='page', wait=runlock.REQUEST_WAIT,
                              say=lambda *a: applog(f'{run}: ' + ' '.join(str(x) for x in a)), draft_saved_at=body.get('draft_saved_at'), batch=False)
             except REL.Invalid as e: return self.send(400, {'errors': [{'field': f, 'message': m} for f, m in e.errors]})
+            except M.Stale as e: return self.send(409, {'error': str(e), 'stale': True})   # the page doesn't try this one again
             except S.Refused as e: return self.send(409, {'error': str(e)})
             except ValueError as e: return self.send(400, {'error': str(e)})
             self.send(200, {'recorded': {'id': c['id'], 'section': sec}})

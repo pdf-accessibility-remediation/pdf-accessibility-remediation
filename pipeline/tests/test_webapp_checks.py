@@ -173,6 +173,31 @@ def test_drafts_newer_wins_and_a_late_one_after_record_is_refused(mapp):
     st, s = js(port, 'GET', f'/api/run/{RUN}/checks')
     assert s['sections']['pac']['draft'] is None and s['sections']['pac']['current']['by'] == 'Kim'
 
+def test_a_draft_sent_again_after_a_lost_answer_is_saved(mapp):
+    """Review 33: the save worked but its answer was lost, so the page sends the same draft again. Only that is "saved":
+    other answers with the same time, and anything after a Record, are refused, and the page is told not to try again."""
+    port, path = mapp['port'], f'/api/run/{RUN}/checks/draft'
+    sha = js(port, 'GET', f'/api/run/{RUN}/checks')[1]['sha']
+    d = {'section': 'pac', 'data': {'by': 'Kim', 'items': {'contrast': {'result': 'fail', 'note': 'p. 3'}}}, 'saved_at': '2026-11-01T10:00:02.000Z', 'for_sha256': sha}
+    assert js(port, 'POST', path, d) == (200, {'saved_at': d['saved_at']})
+    kept = open(M.drafts_path(mapp['R']), encoding='utf-8').read()
+    assert js(port, 'POST', path, d) == (200, {'saved_at': d['saved_at']})
+    stale = (409, {'error': M.STALE, 'stale': True})
+    assert js(port, 'POST', path, {**d, 'data': {'items': {'contrast': {'result': 'pass'}}}}) == stale
+    assert js(port, 'POST', path, {**d, 'for_sha256': 'f' * 64}) == stale
+    assert open(M.drafts_path(mapp['R']), encoding='utf-8').read() == kept
+    assert js(port, 'POST', f'/api/run/{RUN}/checks/record', {'section': 'pac', 'data': PAC, 'shown_sha256': sha, 'draft_saved_at': d['saved_at']})[0] == 200
+    assert js(port, 'POST', path, d) == stale
+
+def test_a_busy_lock_is_not_a_stale_draft(tmp_path):
+    R = make_run(str(tmp_path / 'r')); got = []
+    def save():
+        try: M.save_draft(R, 'pac', {}, '2026-11-01T10:00:00Z', None, wait=0)
+        except S.Refused as e: got.append(type(e))
+    with runlock.record_lock(R, 1):
+        t = threading.Thread(target=save); t.start(); t.join(30)
+    assert got == [S.Refused]                                                           # not M.Stale: the page tries this one again
+
 def test_a_draft_from_an_earlier_version_is_offered_as_notes_only(tmp_path):
     R = make_run(str(tmp_path / 'r'), record_sha=True)
     M.save_draft(R, 'pac', {'by': 'Kim', 'items': {'contrast': {'result': 'fail', 'note': 'p. 3'}}}, '2026-11-01T10:00:00Z', 'f' * 64, wait=1)

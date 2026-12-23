@@ -178,6 +178,7 @@ for (const [key, cfg] of Object.entries(D.sections)) {
 
   // the save status in the bar: nothing before the person's first change, then "Saving…" and "All changes saved" (it stays).
   // A failed save says why, in the error color, until one works; the save is tried again by itself every RETRY ms
+  // when the same answers can still be saved
   const RETRY = 5000;
   const status = (t, bad) => { const l = $(sec.p + '-save'); l.textContent = bad || sec.edited ? t : ''; l.classList.toggle('mc-unsaved', !!bad); };
   function notSaved(why, how) {                                  // announced once, not at each try
@@ -193,7 +194,8 @@ for (const [key, cfg] of Object.entries(D.sections)) {
     let ok = false, retry = true;
     try {
       const [c, b] = await post(API + '/checks/draft', { section: key, data: sec.collect(), saved_at: sec.saved_at, for_sha256: D.sha });
-      ok = c === 200; retry = c !== 400;                         // 400: an answer to change (a text too long), which the change itself saves
+      ok = c === 200; retry = c !== 400 && !b.stale;             // 400: an answer to change (a text too long), which the change itself saves;
+                                                                 // stale: another tab saved newer answers, so the same try can't work
       if (!ok) notSaved(b.error ? b.error : (b.errors || []).map(x => x.message).join(' ') || 'the app refused your answers.');
     } catch (e) { notSaved('the app is not running. Your answers are saved once it runs again.', START); }
     sec.inflight = false;

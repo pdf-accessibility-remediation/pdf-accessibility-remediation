@@ -370,7 +370,8 @@ dialog.pp-zoom-dlg::backdrop { background: rgba(0, 0, 0, .75); }
 .pp-page .hm-top h1 { flex: 1; min-width: 0; margin: 0; padding-top: 1px; font-size: 24px; line-height: 32px; font-weight: 700; letter-spacing: -.02em; overflow-wrap: anywhere; text-wrap: balance; }
 @media (max-width: 650px) { .hm-top .hd-in { padding-left: 12px; padding-right: 12px; } .pp-page .hm-top h1 { font-size: 21px; line-height: 27px; padding-top: 3px; } }
 .hm-top + main > .hm-card:first-of-type { margin-top: 11px; } @media (max-width: 600px) { .hm-top + main > .hm-card:first-of-type { margin-top: 7px; } }
-/* the Settings page (webapp/prefs.py) */
+/* the Settings page (webapp/prefs.py): its first card as far from the header as Home's */
+.st-intro { margin-top: 11px; } @media (max-width: 600px) { .st-intro { margin-top: 7px; } }
 .st-sec { margin-top: 16px; }
 .st-field { margin: 14px 0 0; padding-top: 10px; border-top: 1px solid var(--line); }
 .pp > h2 + .st-field { margin-top: 0; padding-top: 0; border-top: 0; }   /* right under the title bar, which has its own line */

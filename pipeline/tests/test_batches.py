@@ -125,8 +125,10 @@ def test_the_review_page_links_home():
     assert "house(o + '/', 'home')" in p and "new URL(RETURN_TO).origin" in p and p.count('homeLink(') == 3     # the review page and the OCR-only page; a house (#223)
     assert "a.title = name;" in p and """'</svg><span class="vh">' + name + '</span>';""" in p and "icon(href, 'Home Page'," in p and "icon(href, 'Back to the Run Page'," in p
     # "Home Page" and right below it "Back to the Run Page" at the title's left, as on the evaluation page; a copy of both
-    # beside "Show Header" while the header is hidden; the header's foot keeps only the note
-    assert "stack.append(house(o + '/', 'home'), runPage(back, 'backTop'));" in p and "getElementById('title').insertAdjacentElement('beforebegin', stack)" in p
+    # beside "Show Header" while the header is hidden; "Hide Header" at the right end of the title's line
+    assert "stack.append(house(o + '/', 'home'), runPage(back, 'backTop'));" in p and "getElementById('title').parentNode.insertAdjacentElement('beforebegin', stack)" in p
+    line = p[p.index('<div class="hd-line">'):]; line = line[:line.index('</div>')]
+    assert '<h1 id="title"' in line and 'id="hideHdr"' in line and p.count('id="hideHdr"') == 1
     assert "document.getElementById('miniLinks').append(house(o + '/'), runPage(back));" in p
     assert '<div class="hdr-mini" id="hdrMini" hidden><span id="miniLinks"' in p and "document.getElementById('hdrMini').hidden = shown;" in p
     assert '<p id="back" hidden>This review stays open when you go back to the run page; continue it from there.</p>' in p

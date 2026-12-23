@@ -9,13 +9,13 @@
 #main .mc ul.mcfail {margin:0;padding:0;list-style:none}
 #main .mc ul.mcfail>li {padding:9px 0;border-top:1px solid var(--rule)}
 #main .mc .sc-part {margin-left:8px;font-size:14px;color:var(--muted)}
-#main .mc :is(button.mcopen,button.sc-all) {margin:0;padding:0;font-size:14px}
+#main .mc :is(button.mcopen,button.sc-all) {margin:0;padding:0;font-size:14px;text-decoration:underline}
 #main .mc .sc-limits{margin:0;padding-left:20px}
 /* a completed part's full results repeat the details of the matrix: only their button is needed */
 #main .mc .sc-shown>.mcfull {display:none}
 
 /* the matrix */
-#main table.sc {table-layout:fixed;border-collapse:separate;border-spacing:0;border:1px solid var(--rule);border-radius:var(--r);overflow:clip}
+#main table.sc {width:100%;table-layout:fixed;border-collapse:separate;border-spacing:0;border:1px solid var(--rule);border-radius:var(--r);overflow:clip}
 #main .sc :is(th,td) {border:0;border-top:1px solid var(--rule);padding:6px 10px;vertical-align:middle;white-space:normal;overflow-wrap:anywhere}
 #main .sc thead th {width:23%;border-top:0;padding:6px 10px;font-size:14px}
 #main .sc thead th:first-child {width:31%}
@@ -25,7 +25,7 @@
 #main .sc .sc-person {color:var(--change);font-weight:600}
 #main .sc .sc-fail {color:var(--reject);font-weight:600}
 #main .sc .sc-info {color:var(--ink)}
-#main .sc .sc-none {color:var(--muted)}
+#main .sc .sc-none {color:var(--muted);font-weight:600}
 #main .sc .sc-name {font-size:16px;line-height:24px;font-weight:700}
 #main .sc button.sc-name {display:flex;align-items:center;gap:9px;width:100%;min-height:28px;padding:0;border:0;background:none;color:inherit;font-family:inherit;text-align:left;cursor:pointer}
 #main .sc button.sc-name:hover {text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px}

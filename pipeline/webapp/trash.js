@@ -69,9 +69,9 @@ async function ask(req, opener, after) {
   if (c !== 200) return show('<h2 id="tr-dlg-h">' + title + '</h2><p class="pp-warn-t">' + esc(p.error || 'The app refused this.') + '</p><div><button type="button" value="no">Close</button></div>', opener);
   if (p.refused) return show('<h2 id="tr-dlg-h">' + title + '</h2>' + body(Object.assign({}, p, { words: [] })).replace(/<p class="pp-note tr-note">.*$/, '') +
     '<p class="pp-warn-t">This can\'t be moved now. ' + esc(p.refused) + '</p><div><button type="button" value="no">Close</button></div>', opener);
-  show('<h2 id="tr-dlg-h">' + title + '</h2>' + body(p) + '<div id="tr-msg" class="pp-msg" hidden></div><div><button type="button" class="pp-primary" value="yes">Move to Trash</button>' +
+  show('<h2 id="tr-dlg-h">' + title + '</h2>' + body(p) + '<div id="tr-msg" class="pp-msg" role="alert" hidden></div><div><button type="button" class="pp-primary" value="yes">Move to Trash</button>' +
        '<button type="button" value="no">Cancel</button></div>', opener, async () => {
-    const say = t => { const m = $('tr-msg'); m.hidden = false; m.textContent = t; m.setAttribute('role', 'alert'); return false; };
+    const say = t => { const m = $('tr-msg'); m.hidden = false; m.textContent = t; return false; };   // an alert from the start, so its first words are announced too
     let c2, r;
     try { [c2, r] = await post('/api/trash/move', req); }
     catch (e) { lost = true; return say('The app is not running, so nothing can be moved.'); }

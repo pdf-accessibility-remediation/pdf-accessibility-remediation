@@ -10,6 +10,8 @@
 :is(#pdfrem-panel, #pdfrem-version, #pdfrem-checks, .pp-dlg, .pp-run-hd, .pp-page) :is(button:not([hidden], .pp-link, .pp-x, .warn-x, .pp-nx, .pp-thumb), a.pp-btn:not([hidden])):hover:not(:disabled) { background: var(--btn-hover); }
 :is(#pdfrem-panel, #pdfrem-version, #pdfrem-checks, .pp-dlg, .pp-run-hd, .pp-page) :is(button, a.pp-btn).pp-primary.pp-primary.pp-primary { background: var(--primary); border-color: var(--primary); color: var(--on-primary); font-weight: 600; }
 :is(#pdfrem-panel, #pdfrem-version, #pdfrem-checks, .pp-dlg, .pp-run-hd, .pp-page) :is(button, a.pp-btn).pp-primary.pp-primary.pp-primary:hover:not(:disabled) { background: var(--primary-hover); border-color: var(--primary-hover); }
+/* on a phone, where panel.css makes them as wide as their box: the words at the left */
+@media (max-width: 600px) { :is(#pdfrem-panel, #pdfrem-version, #pdfrem-checks, .pp-dlg, .pp-run-hd, .pp-page) .pp :is(button:not([hidden], .pp-link, .pp-x, .warn-x, .pp-nx, .pp-thumb), a.pp-btn:not([hidden])) { justify-content: flex-start; } }
 /* fields and selects */
 :is(#pdfrem-panel, #pdfrem-checks, .pp-dlg.pp-dlg) :where(select, input[type=text], textarea) { border: 1px solid var(--edge); border-radius: var(--r); background-color: var(--field); color: var(--ink); }
 :is(#pdfrem-panel, #pdfrem-checks) :where(select, input[type=text]) { min-height: 32px; padding: 2px 6px; font-size: 14px; }

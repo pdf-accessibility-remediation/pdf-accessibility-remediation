@@ -42,7 +42,7 @@ header.top { position: sticky; top: 0; z-index: 5; background: var(--bg); border
 /* opened from the app: the house above the run page's icon at the window's left edge, the header's lines in the column beside them */
 header.top:has(> .hd-stack):not([hidden]) { display: grid; grid-template-columns: 34px minmax(0, 1fr); column-gap: 10px; align-content: start; }
 .hd-stack { grid-column: 1; grid-row: 1 / span 9; display: flex; flex-direction: column; gap: 5px; align-self: start; } .hd-stack ~ * { grid-column: 2; min-width: 0; }
-.hd-stack + #title { display: block; margin: 4px 0 6px; } .hd-stack ~ #msg:empty { margin: 0; }   /* in a grid an empty line's margin takes space */
+.hd-stack + .hd-line #title { margin: 4px 0 6px; } .hd-stack ~ #msg:empty { margin: 0; }   /* in a grid an empty line's margin takes space */
 .row { display: flex; flex-wrap: wrap; gap: 10px 32px; align-items: center; }
 .actions { display: flex; gap: 10px; }
 .show label { margin-left: 8px; white-space: nowrap; display: inline-block; } .show label[hidden] { display: none; }   /* #58: a view and its count never break apart */
@@ -74,12 +74,11 @@ button.primary:hover:not(:disabled) { background: var(--primary-hover); border-c
 .hdr-mini { position: fixed; top: 8px; right: 16px; z-index: 6; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
 .hdr-mini[hidden] { display: none; } .mini-links { display: contents; }
 .hdr-mini a.btnlink { background: var(--panel); } .hdr-mini a.btnlink:hover { background: var(--btn-hover); }   /* over the page's text */
-/* Hide Header (an up arrow) at the header's bottom right; while hidden, Show Header (a down arrow) at the window's top right,
-   placed by .hdr-mini (#203): squares the house's size */
-.hdr-foot { display: flex; align-items: flex-end; gap: 12px; margin-top: 6px; }
+/* Hide Header (an up arrow) at the right end of the title's line, level with the house; while hidden, Show Header (a down arrow)
+   at the window's top right, placed by .hdr-mini (#203): squares the house's size */
+.hd-line { display: flex; align-items: flex-start; gap: 12px; } .hd-line h1 { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .hdr-toggle { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 34px; height: 34px; padding: 0; line-height: 0; }
 .hdr-toggle svg { display: block; flex: none; } .hdr-mini .hdr-toggle { width: 28px; height: 28px; }
-#hideHdr { margin-left: auto; }
 header.top[hidden], #showHdr[hidden] { display: none; }
 /* the notepad: the session's notes beside the page (not modal), moved by its title bar, resized from its corner */
 dialog.npad { position: fixed; margin: 0; padding: 0; inset: auto; width: min(420px, 92vw); height: 280px; min-width: 220px; min-height: 140px;
@@ -443,7 +442,7 @@ function homeLink() {
     a.title += '. ' + document.getElementById('back').textContent; a.setAttribute('aria-describedby', 'back'); return a; };
   const back = RETURN_TO.split('?')[0], stack = document.createElement('div'); stack.className = 'hd-stack';
   stack.append(house(o + '/', 'home'), runPage(back, 'backTop'));
-  document.getElementById('title').insertAdjacentElement('beforebegin', stack);
+  document.getElementById('title').parentNode.insertAdjacentElement('beforebegin', stack);
   document.getElementById('miniLinks').append(house(o + '/'), runPage(back));
 }
 
@@ -3729,7 +3728,8 @@ else if (DATA.mode !== 'ocr') saveNow();               // nothing new: one quiet
 <body>
 <div class="hdr-mini" id="hdrMini" hidden><span id="miniLinks" class="mini-links"></span><button type="button" id="showHdr" class="hdr-toggle" aria-expanded="false" aria-controls="top" title="Show Header" hidden><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 9l7 7 7-7"/></svg><span class="vh">Show Header</span></button></div>
 <header class="top" id="top">
-  <h1 id="title" tabindex="-1">Work Order Review</h1>
+  <div class="hd-line"><h1 id="title" tabindex="-1">Work Order Review</h1>
+  <button type="button" id="hideHdr" class="hdr-toggle" aria-expanded="true" aria-controls="top" title="Hide Header"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 15l7-7 7 7"/></svg><span class="vh">Hide Header</span></button></div>
   <div class="row">
     <span class="who"><label>Reviewer <input type="text" id="reviewer" placeholder="Your Name" size="18"></label>
     <span class="sname"><label for="sessionName">Session Name</label><input type="text" id="sessionName" maxlength="80" size="18"><button type="button" id="notesBtn" aria-expanded="false" aria-controls="notepad">Session Notes</button></span></span>
@@ -3755,8 +3755,7 @@ else if (DATA.mode !== 'ocr') saveNow();               // nothing new: one quiet
   <div id="draftLine" class="draft-line" aria-live="polite" hidden></div>
   <div id="msg" role="status"></div>
   <div id="session" hidden></div>
-  <div class="hdr-foot"><p id="back" hidden>This review stays open when you go back to the run page; continue it from there.</p>
-  <button type="button" id="hideHdr" class="hdr-toggle" aria-expanded="true" aria-controls="top" title="Hide Header"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 15l7-7 7 7"/></svg><span class="vh">Hide Header</span></button></div>
+  <p id="back" hidden>This review stays open when you go back to the run page; continue it from there.</p>
 </header>
 <!-- the session's notes as a notepad beside the page: the same note as the Session Notes box (typing in either updates both) -->
 <dialog id="notepad" class="npad" aria-labelledby="npadTitle">

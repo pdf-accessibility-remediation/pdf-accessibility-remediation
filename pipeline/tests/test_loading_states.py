@@ -168,7 +168,28 @@ def test_loading_is_shown_only_when_a_pop_up_takes_longer():
 def test_the_trash_says_when_the_app_stopped():
     t = src('webapp', 'trash.js')
     assert "catch (e) { lost = true; return say('The app is not running, so nothing can be moved.'); }" in t
-    assert 'if (c2 !== 200 && lost &&' in t and "m.setAttribute('role', 'alert')" in t
+    assert 'if (c2 !== 200 && lost &&' in t
+    assert '<div id="tr-msg" class="pp-msg" role="alert" hidden></div>' in t and "setAttribute('role'" not in t     # an alert before its first words
+
+def test_a_draft_save_is_tried_again_only_when_it_can_work(tmp_path):
+    """manual.js's save(): what the bar says and whether another try is set, for each answer to the save."""
+    code = r'''const out = [], line = {textContent: '', classList: {toggle: () => {}}}, $ = () => line, API = '', key = 'pac', D = {sha: 'x'}, START = '', live = () => {}, alarm = () => {};
+let leaving = false, tries = 0, answer = null; const setTimeout = () => { tries++; return 0; }, clearTimeout = () => {};
+const post = async () => { if (!answer) throw new Error('down'); return answer; };
+const sec = {p: 'pac', edited: true, saved_at: 't', collect: () => ({})};
+''' + part(src('webapp', 'manual.js'), '  const RETRY = 5000;', '  sec.changed = () => {') + r'''
+(async () => {
+  for (const a of [null, [409, {error: 'Busy.'}], [409, {error: 'Newer.', stale: true}], [400, {error: 'Too long.'}], [200, {}]]) {
+    answer = a; tries = 0; await sec.save(); out.push([line.textContent.split('.')[0], tries]);
+  }
+  (typeof print === 'function' ? print : console.log)(JSON.stringify(out));
+})();'''
+    cmd = test_dates.js_file_cmd(code, tmp_path)
+    if cmd is None: pytest.skip('no JavaScript engine (node or jsc) runs here')
+    r = subprocess.run(cmd, capture_output=True, text=True, timeout=30)
+    assert r.returncode == 0, r.stderr
+    assert json.loads(r.stdout) == [['Not saved: the app is not running', 1], ['Not saved: Busy', 1], ['Not saved: Newer', 0],
+                                    ['Not saved: Too long', 0], ['All changes saved', 0]]
 
 def test_reset_says_its_result_beside_the_button(app):
     page = get(app['port'], '/settings')[1].decode()
