@@ -210,8 +210,14 @@ approved.
        Balinese (`ban`), Sundanese (`su`), Minangkabau (`min`), Alyawarr (`aly`), Batak Toba (`bbc`), Makasar
        (`mak`), Rarotongan (`rar`), Kashmiri (`ks`), Kazakh (`kk`), and the romanizations `ryu-Latn`, `bo-Latn`,
        `hi-Latn`, `ar-Latn`, `ks-Latn`, `kk-Latn`.
+     - So are the 33 languages the AI named in later paid runs (#227), checked the same way, most of them languages of
+       the Pacific and Southeast Asia: Tuamotuan (`pmt`), Yapese (`yap`), Hakka Chinese (`hak`), Icelandic
+       (`is`), Tamil (`ta`) and others, with nine romanizations (`lo-Latn`, `th-Latn`, `ru-Latn`, `nan-Latn`, …). A
+       free rerun with a book's saved language answers (`LANG_REPLY`) uses the ones refused before.
      - A specific language is written as itself, never as its macrolanguage: Central Bikol is `bcl`, not `bik`. A
-       collection code (`btk`, "Batak languages") is no language and stays refused.
+       collection code (`btk`, "Batak languages"; `nah`, "Nahuatl languages") is no language and stays refused. The
+       review page and review.md then say "the AI named a language that is not in the pipeline's list, or a group of
+       languages", and a person can choose the language itself.
      - A `-Latn` the registry calls redundant for that language (its Suppress-Script is Latn: `ms-Latn`, `vi-Latn`,
        `tl-Latn`) is left out, so `ms-Latn` is written `ms`. A romanization keeps it (`ja-Latn`), and so does a
        language with no Suppress-Script: Javanese is also written in its own script, so `jv-Latn` stays as written

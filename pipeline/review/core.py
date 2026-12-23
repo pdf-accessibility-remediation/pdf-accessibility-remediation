@@ -1259,7 +1259,7 @@ def language_contexts(R):
     return {}
 
 def language_refused(R):
-    """{form key: the language tag the AI answered that could not be written into the PDF} (Patrick, 6f), from the language
+    """{form key: the language tag the AI answered that is not in the pipeline's list, or names a group} (Patrick, 6f), from the language
     step's own record of dropped answers (code 'tag'). {} when there is none."""
     x = load(os.path.join(R, 'language_run.json'))
     out = {}

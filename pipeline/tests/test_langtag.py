@@ -66,6 +66,27 @@ def test_the_languages_the_ladder_named_are_written():
         assert langtag.valid_part(t) and langtag.name(t) == n, t
     assert langtag.name('bcl') != langtag.name('bik')
 
+def test_the_languages_later_runs_named_are_written():
+    """#227: the languages and romanizations the AI named in the paid runs and the table lacked. The three-letter code of
+    one that has a two-letter code is shortened; Icelandic needs no -Latn; piv is Vaeakau-Taumako."""
+    for t, n in (('is', 'Icelandic'), ('sr', 'Serbian'), ('ta', 'Tamil'), ('te', 'Telugu'), ('yi', 'Yiddish'), ('cr', 'Cree'),
+                 ('piv', 'Vaeakau-Taumako'), ('pmt', 'Tuamotuan'), ('yap', 'Yapese'), ('hak', 'Hakka Chinese'), ('hmn', 'Hmong'),
+                 ('lo-Latn', 'Lao (Romanized)'), ('nan-Latn', 'Min Nan Chinese (Romanized)'), ('kaw-Latn', 'Kawi (Romanized)')):
+        assert langtag.valid_part(t) and langtag.name(t) == n, t
+    for long, short in (('isl', 'is'), ('ice', 'is'), ('srp', 'sr'), ('tam', 'ta'), ('tel', 'te'), ('yid', 'yi'), ('cre', 'cr')):
+        assert langtag.shortest(long) == short and not langtag.valid_part(long), long
+    assert langtag.without_suppressed_script('is-Latn') == 'is' and langtag.without_suppressed_script('ta-Latn') == 'ta-Latn'
+
+def test_every_tag_in_the_table_is_one_registered_language():
+    """Each tag is in the IANA registry in this spelling: no group of languages (nah, btk) and no tag out of use. A
+    macrolanguage (Chinese, Malay, Hmong) is a language. qaa is the placeholder, for local use."""
+    assert {t: langtag.custom_why(t) for t in langtag.NAMES if t != 'qaa' and langtag.custom_why(t) != (t, None)} == {}
+    assert langtag.custom_why('nah') == (None, 'collection') and 'nah' not in langtag.NAMES and not langtag.valid_part('nah')
+    reg = langtag._registry()['language']
+    latn = {t for t in langtag.NAMES if '-' not in t and isinstance(reg.get(t), dict) and reg[t].get('suppress') == 'Latn'}
+    assert latn == langtag.SUPPRESS_LATN
+    assert all(v in langtag.NAMES for v in langtag.SHORT.values())
+
 def test_a_latn_subtag_the_registry_suppresses_is_left_out():
     """BCP 47: a script subtag equal to the language's Suppress-Script is left out. ms-Latn is ms; a romanization of a
     language written in another script keeps it, and so does a language with no Suppress-Script (jv)."""

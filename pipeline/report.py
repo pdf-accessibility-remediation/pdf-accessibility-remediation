@@ -75,7 +75,8 @@ def no_reading_():
     return ((record.get('language_status') or {}).get('no_reading') if isinstance(record.get('language_status'), dict) else None) or {}
 code_conflicts_ = _langtag.code_conflicts(((wo or {}).get('language_parts') or {}).get('forms'))   # #227: codes their explanations contradict
 LANG_REFUSED_SHOWN = 20                       # refused language-tag places listed in review.md under each reason; the rest are in the record
-NO_ANSWER_WORDS = {'echo': 'the reply could not be matched to', 'tag': 'the AI gave a language that cannot be written into the PDF for',   # #137
+NO_ANSWER_WORDS = {'echo': 'the reply could not be matched to',    # #137
+                   'tag': "the AI named a language that is not in the pipeline's list, or a group of languages, for",      # #227
                    'invalid': 'the answer was not in the expected form for', 'not_answered': 'the reply skipped',
                    'cut_off': "the AI's reply stopped before", 'failed': 'the request did not finish for',
                    'unreadable': 'the reply could not be read for'}                               # #151 (review 22 M3)

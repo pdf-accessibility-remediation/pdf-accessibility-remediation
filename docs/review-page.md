@@ -329,8 +329,10 @@ It opens with one paragraph, the same on every PDF:
   - The row then reads "Tagged: <the language's name> · <the tag>", or the tag alone when it has no name
     here. It is recorded and applied like any other choice (the work order marks it `custom`, which the check accepts for
     a registered tag), and verify and review.md treat it the same.
-- **An AI answer that can't be written:** when the AI answered with a tag the PDF can't take, the row says so with the
-  answer ("The AI's answer, Greek (Romanized), cannot be written into the PDF") instead of "No AI answer".
+- **An AI answer that is not used:** when the AI named a language that is not in the pipeline's list, or a group of
+  languages, the row says so with the answer ("The AI's answer, nah, is not in the pipeline's list of languages, or names
+  a group of languages") instead of "No AI answer". A language that is missing from the list can still be written: choose
+  "Custom Tag".
 - **Dictionary marks** (#141, Latin only; see [Dictionary Marks](languages.md#dictionary-marks)): a row the AI tagged
   Latin whose every word is in the Latin list shows "Also found in a Latin dictionary."; a form the AI left untagged
   inside a whole known Latin phrase becomes a row under "Left Untagged by the AI" and shows "Part of the Latin phrase
@@ -465,8 +467,8 @@ It opens with one paragraph, the same on every PDF:
     - The executor tags it and verify checks it like any word form; review.md lists it as "added by a person". No AI
       request is made.
 - **A form with no AI answer at all** (#137) says "No AI answer", never that the AI left it untagged, with the reason
-  the run recorded: "its reply could not be matched to this word", "the AI gave a language that cannot be written into the PDF",
-  "its answer was not in the expected form", "the reply skipped this word", "the AI’s reply stopped before this word"
+  the run recorded: "its reply could not be matched to this word", "the AI named a language that is not in the
+  pipeline’s list, or a group of languages", "its answer was not in the expected form", "the reply skipped this word", "the AI’s reply stopped before this word"
   or "its request did not finish". A run made before these reasons were recorded shows "No AI answer" alone.
 - **A form decided by the reading rule** (#123: Han characters alone, the characters used in Chinese and as kanji in Japanese and hanja in Korean, with a reading printed beside every place)
   says "The reading printed beside it tags it as Japanese (a fixed rule, not the AI: every place has the reading)". A

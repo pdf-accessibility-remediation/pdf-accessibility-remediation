@@ -2641,11 +2641,11 @@ function langReading(r) {
 const LANG_WHY = { name: 'a name', english: 'part of English', indeterminate: 'not a word of a known language', unsure: 'not sure', varies: 'it varies' };
 // A form with no AI answer at all (#137): not the AI's choice, so never "The AI left it untagged"; the reason in staff
 // words when the run recorded one (review 02, L3)
-const LANG_NO_ANSWER = { echo: 'its reply could not be matched to this word', tag: 'the AI gave a language that cannot be written into the PDF',
+const LANG_NO_ANSWER = { echo: 'its reply could not be matched to this word', tag: 'the AI named a language that is not in the pipeline’s list, or a group of languages',
   invalid: 'its answer was not in the expected form', not_answered: 'the reply skipped this word',
   cut_off: 'the AI’s reply stopped before this word', failed: 'its request did not finish', unreadable: 'its reply could not be read' };
 function langUntagged(r) {
-  if (r.no_answer === 'tag' && r.refused_lang) return 'The AI\'s answer, ' + esc(r.refused_name || r.refused_lang) + ', cannot be written into the PDF';   // Patrick, 6f
+  if (r.no_answer === 'tag' && r.refused_lang) return 'The AI\'s answer, ' + esc(r.refused_name || r.refused_lang) + ', is not in the pipeline’s list of languages, or names a group of languages';   // Patrick, 6f
   if (!r.confidence && !r.rule) return 'No AI answer' + (LANG_NO_ANSWER[r.no_answer] ? ' (' + LANG_NO_ANSWER[r.no_answer] + ')' : '');
   const bits = [];
   if (LANG_WHY[r.why]) bits.push(LANG_WHY[r.why]);

@@ -275,15 +275,17 @@ def test_a_form_with_no_ai_answer_says_so():
     def chunk(start, end): i = page.index(start); return page[i:page.index(end, i)]
     code = (chunk('const esc = ', '\n') + '\n' + chunk('const LANG_WHY = ', 'function langRowHtml(')
             + '\nconst cases = ' + json.dumps([{'no_answer': c} for c in ('echo', 'tag', 'invalid', 'not_answered', 'cut_off', 'failed')]
-                                              + [{}, {'confidence': 'medium', 'why': 'name'}, {'confidence': 'low', 'why': 'language', 'guess': 'ja', 'guess_name': 'Japanese'}])
+                                              + [{}, {'confidence': 'medium', 'why': 'name'}, {'confidence': 'low', 'why': 'language', 'guess': 'ja', 'guess_name': 'Japanese'},
+                                                 {'no_answer': 'tag', 'refused_lang': 'nah'}])
             + ';\n(typeof print === "function" ? print : console.log)(JSON.stringify(cases.map(langUntagged)));')
     out = subprocess.run(run + [code], capture_output=True, text=True, timeout=30)
     assert out.returncode == 0, out.stderr
     assert json.loads(out.stdout) == [
-        'No AI answer (its reply could not be matched to this word)', 'No AI answer (the AI gave a language that cannot be written into the PDF)',
+        'No AI answer (its reply could not be matched to this word)', 'No AI answer (the AI named a language that is not in the pipeline’s list, or a group of languages)',
         'No AI answer (its answer was not in the expected form)', 'No AI answer (the reply skipped this word)',
         'No AI answer (the AI’s reply stopped before this word)', 'No AI answer (its request did not finish)', 'No AI answer',
-        'The AI left it untagged (a name)', 'The AI left it untagged (low confidence; its guess: Japanese)']
+        'The AI left it untagged (a name)', 'The AI left it untagged (low confidence; its guess: Japanese)',
+        "The AI's answer, nah, is not in the pipeline’s list of languages, or names a group of languages"]
 
 def test_the_status_sits_under_the_form_outside_its_language():
     """review 14, 4-6: "label: value" under the word form, outside the lang-attributed element, with role status; Kept and

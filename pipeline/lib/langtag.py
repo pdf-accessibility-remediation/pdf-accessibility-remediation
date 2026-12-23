@@ -58,13 +58,24 @@ NAMES = {'en': 'English', 'fr': 'French', 'de': 'German', 'es': 'Spanish', 'pt':
          'ryu-Latn': 'Okinawan (Romanized)', 'bo-Latn': 'Tibetan (Romanized)', 'hi-Latn': 'Hindi (Romanized)',
          'ar-Latn': 'Arabic (Romanized)', 'ks-Latn': 'Kashmiri (Romanized)', 'kk-Latn': 'Kazakh (Romanized)',
          'el-Latn': 'Greek (Romanized)',                  # Patrick (6f): "pharmakon" answered el-Latn on cadaverous, refused before
+         # #227 (deferral variance): languages the AI named in the paid runs' answers and the table lacked, checked in the same
+         # registry. Not added: nah, a collection code ("Nahuatl languages"), and hwc (Hawaiʻi Creole English, left out by #137).
+         'cr': 'Cree', 'is': 'Icelandic', 'sr': 'Serbian', 'ta': 'Tamil', 'te': 'Telugu', 'yi': 'Yiddish', 'aut': 'Austral',
+         'bug': 'Buginese', 'ckt': 'Chukot', 'enm': 'Middle English', 'hak': 'Hakka Chinese', 'hmn': 'Hmong', 'kaw': 'Kawi',
+         'kpg': 'Kapingamarangi', 'kue': 'Kuman', 'ljp': 'Lampung Api', 'mad': 'Madurese', 'meu': 'Motu', 'mgu': 'Mailu',
+         'mrl': 'Mortlockese', 'nan': 'Min Nan Chinese', 'nci': 'Classical Nahuatl', 'non': 'Old Norse', 'piv': 'Vaeakau-Taumako',
+         'pkp': 'Pukapuka', 'pmt': 'Tuamotuan', 'puw': 'Puluwatese', 'rkh': 'Rakahanga-Manihiki', 'sco': 'Scots', 'tkp': 'Tikopia',
+         'uli': 'Ulithian', 'woe': 'Woleaian', 'yap': 'Yapese',
+         'lo-Latn': 'Lao (Romanized)', 'hmn-Latn': 'Hmong (Romanized)', 'th-Latn': 'Thai (Romanized)', 'te-Latn': 'Telugu (Romanized)',
+         'ta-Latn': 'Tamil (Romanized)', 'ru-Latn': 'Russian (Romanized)', 'hak-Latn': 'Hakka Chinese (Romanized)',
+         'kaw-Latn': 'Kawi (Romanized)', 'nan-Latn': 'Min Nan Chinese (Romanized)',
          'qaa': 'Placeholder (local use)'}
 
 # The table's languages whose Suppress-Script in the IANA registry is Latn (File-Date 2026-09-17): for them a "-Latn"
 # script subtag says nothing (BCP 47 says to leave it out), so "ms-Latn" is read as "ms" (#137, round 11). Romanizations of
 # languages written in another script keep it (ja-Latn, bo-Latn, ryu-Latn), as does a language with no Suppress-Script.
-SUPPRESS_LATN = {'ch', 'cs', 'da', 'de', 'en', 'es', 'fi', 'fj', 'fr', 'hu', 'id', 'it', 'la', 'mh', 'ms', 'nl', 'no', 'pl',
-                 'pt', 'sm', 'sv', 'tl', 'to', 'tpi', 'tr', 'vi'}
+SUPPRESS_LATN = {'ch', 'cs', 'da', 'de', 'en', 'es', 'fi', 'fj', 'fr', 'hu', 'id', 'is', 'it', 'la', 'mh', 'ms', 'nl', 'no',
+                 'pl', 'pt', 'sm', 'sv', 'tl', 'to', 'tpi', 'tr', 'vi'}
 
 def without_suppressed_script(tag):
     """'ms-Latn' → 'ms' (the script the registry suppresses for that language); any other value unchanged."""
@@ -82,7 +93,8 @@ SHORT = {'eng': 'en', 'fra': 'fr', 'fre': 'fr', 'deu': 'de', 'ger': 'de', 'spa':
          'ell': 'el', 'gre': 'el', 'tha': 'th', 'san': 'sa', 'pli': 'pi', 'mah': 'mh', 'cha': 'ch', 'tah': 'ty', 'fij': 'fj',
          'bod': 'bo', 'tib': 'bo', 'mon': 'mn', 'hin': 'hi', 'urd': 'ur', 'fas': 'fa', 'per': 'fa', 'tur': 'tr', 'khm': 'km',
          'mya': 'my', 'bur': 'my', 'lao': 'lo', 'uig': 'ug', 'swe': 'sv', 'dan': 'da', 'nor': 'no', 'pol': 'pl', 'ces': 'cs',
-         'cze': 'cs', 'hun': 'hu', 'fin': 'fi', 'jav': 'jv'}
+         'cze': 'cs', 'hun': 'hu', 'fin': 'fi', 'jav': 'jv', 'isl': 'is', 'ice': 'is', 'srp': 'sr', 'tam': 'ta', 'tel': 'te',
+         'yid': 'yi', 'cre': 'cr'}
 DEPRECATED = {'iw', 'in', 'jw', 'ji', 'mo'}      # replaced by he, id, jv, yi, ro
 
 def shortest(tag):
