@@ -70,6 +70,8 @@ body:has(#pdfrem-panel) .edits, body:has(#pdfrem-panel) .linked { display: none;
 .pp .pp-msg { border-left: 4px solid var(--reject); border-radius: var(--r); padding: 4px 4px 4px 10px; background: var(--flag); }   /* an error */
 .pp .pp-msg:not([hidden]) { display: flex; align-items: center; gap: 8px; } .pp .pp-msg-t { flex: 1; }   /* the words, "Undo" and × level (Patrick, 2026-12-23) */
 .pp .pp-msg.pp-okmsg { border: 1px solid var(--edge); background: var(--panel); }   /* a message: neutral, no coloured border */
+/* #96: "Undo" as underlined words, still underlined under the mouse's highlight, and as wide as its word when narrow (Patrick, 2026-12-23) */
+.pp .pp-msg button.pp-undo { flex: none; width: auto; min-height: 28px; padding: 4px 8px; border: 0; color: var(--ink); text-decoration: underline; text-underline-offset: 2px; }
 .pp button.pp-x { flex: none; width: 28px; min-height: 28px; min-width: 28px; padding: 0 6px; border: 0; background: none; color: var(--ink); font-size: 18px; line-height: 1; }
 .pp .pp-job { border: 1px solid var(--line); border-radius: var(--r); padding: 8px 12px; margin: 8px 0; }
 .pp .pp-state { font-weight: 600; } .pp .pp-failed { color: var(--reject); } .pp .pp-done { color: var(--ok); }
@@ -401,6 +403,7 @@ a.pp-btn.hd-home, .pp-btn.hd-home { display: inline-flex !important; align-items
 .pp-btn.hd-home svg { display: block; flex: none; width: 20px; height: 20px; margin: 0 !important; }
 .pp-btn.hd-home[hidden] { display: none !important; }
 #hm-bulk { margin: 0 0 0 auto; }                                    /* "Move selected PDFs to Trash", at the right end of New Batch's row */
+@media (min-width: 601px) { #hm-bulk { margin-right: 9px; } }       /* its right edge under the "⋯" buttons': the table's border (1px) + the cell's padding (8px) */
 header.top.pp-run-hd.hdr-bl { padding: 0 !important; position: static; }
 header.top.pp-run-hd.hdr-bl .hd-in { max-width: 1168px; margin: 0 auto; padding: 12px 16px; box-sizing: content-box; }
 header.top.pp-run-hd.hdr-bl h1 { margin: 0; font-size: 21px; line-height: 30px; letter-spacing: -.01em; overflow-wrap: anywhere; }

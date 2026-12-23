@@ -554,6 +554,16 @@ def test_ticked_pdfs_show_move_to_trash(app):
     assert 'data-trash="pdfs" aria-label="Move selected PDFs to Trash" title="Move selected PDFs to Trash" hidden>' + HM.TRASH in b and 'aria-hidden="true"' in HM.TRASH
     css = open(os.path.join(HERE, 'webapp', 'panel.css'), encoding='utf-8').read()
     assert '.pp-btn.hd-home[hidden] { display: none !important; }' in css and '#hm-bulk { margin: 0 0 0 auto; }' in css
+    # its right edge under the "⋯" buttons': the table box's border + the Action cell's padding
+    right = int(re.search(r'@media \(min-width: 601px\) \{ #hm-bulk \{ margin-right: (\d+)px; \} \}', css).group(1))
+    assert right == int(re.search(r'^\.hm-page \.pp-tw \{[^}]*border: (\d+)px', css, re.M).group(1)) + int(re.search(r'^\.pp th, \.pp td \{[^}]*padding: \d+px (\d+)px;', css, re.M).group(1))
+
+def test_undo_in_a_message_is_underlined_words():
+    """Patrick, 2026-12-23: no border, the text's own colour, underlined; as wide as its word when the other buttons fill the row."""
+    css = open(os.path.join(HERE, 'webapp', 'panel.css'), encoding='utf-8').read()
+    undo = re.search(r'^\.pp \.pp-msg button\.pp-undo \{([^}]*)\}', css, re.M).group(1)
+    for want in ('border: 0;', 'color: var(--ink);', 'text-decoration: underline;', 'text-underline-offset: 2px;', 'width: auto;', 'min-height: 28px;'): assert want in undo, want
+    assert 'background' not in undo and 'outline' not in undo                          # the mouse's highlight and the keyboard's ring stay the other buttons'
 
 @pytest.mark.parametrize('ticked,want', [
     (0, ['Select two or more PDFs first.', True, 'Move selected PDFs to Trash']),
