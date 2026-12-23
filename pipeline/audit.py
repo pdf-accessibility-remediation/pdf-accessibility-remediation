@@ -25,7 +25,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import vera
 from lib import plumb_fix, listrule, gaptext, support, plpages, readorder, scripts, ocrwords, tablegrid, pagereads, langcands, cjkocr, keptscans, langboxes, lowres, tagfix, tablecells, glyphtext  # plumb_fix first: it patches pdfplumber
 from lib import peak  # noqa: F401  #167: this step's peak memory, written at exit when run_api.sh asks (PEAK_FILE)
 from lib import pagefig  # #223 A2: the one test of whether a page with no tags is a drawing
-from lib import captions, digestcover, edgelines, hanreading, runheads, scanpics, scantables  # #227: whole captions, what a long list leaves out, page numbers, back matter; on scans: running heads, tables, photographs
+from lib import captions, colorder, digestcover, edgelines, hanreading, runheads, scanpics, scantables  # #227: whole captions, what a long list leaves out, page numbers, back matter; on scans: running heads, tables, photographs
 from lib import tablereview, textpages  # #227: what a person may approve beside the page: a table read from a scan, a page picture that is only text
 import pikepdf, pdfplumber, pypdfium2 as pdfium
 from PIL import Image
@@ -176,15 +176,19 @@ def container_above(e):
     return p
 # the page check verify.py makes after the changes (1.3.2, lib/readorder.py), on the original: tagged text runs in
 # tag-tree order, each with its block, the runs inside notes, figures and captions left out
-jump_seq, stk = collections.defaultdict(list), [(k, None, False, None, False) for k in reversed(kids(st))]
+jump_seq, jump_apart, in_tables = collections.defaultdict(list), collections.Counter(), set()   # jump_apart: the characters left out, by page; in_tables: a table's runs
+stk = [(k, None, False, None, False) for k in reversed(kids(st))]
 while stk:
     n, pg, out_of_flow, blk, tab = stk.pop()
     if isinstance(n, int) or (isinstance(n, pikepdf.Dictionary) and str(n.get('/Type')) == '/MCR'):     # form runs too (#166)
         p, sk, m = (pg, None, n) if isinstance(n, int) else (pidx[n.Pg.objgen] if '/Pg' in n else pg,
                                                             n.Stm.objgen[0] if isinstance(n.get('/Stm'), pikepdf.Stream) else None, int(n.MCID))
         cs = mc_chars.get((p, sk, m))
-        if not out_of_flow and cs and ''.join(c['text'] for c in cs).strip():
-            r = readorder.of_chars(cs); r.tag, r.table = blk, tab; jump_seq[p].append(r)
+        if cs and ''.join(c['text'] for c in cs).strip():
+            r = readorder.of_chars(cs); r.tag, r.table = blk, tab
+            if out_of_flow: jump_apart[p] += r.n
+            else: jump_seq[p].append(r)
+            if tab: in_tables.add((p, sk, m))
         continue
     if not is_elem(n): continue
     pg = pidx[n.Pg.objgen] if '/Pg' in n else pg
@@ -304,17 +308,24 @@ for pno, p in enumerate(PL.pages, 1):
                          'image_px': crop(pno, [p.vis[0], p.vis[1], p.vis[2], p.vis[3]], name)})
 
 # ---- page map, repeated top/bottom lines, front matter
-def lines(pno, tagged_only=True):
-    cs = [c for c in PL.pages[pno - 1].chars if (c.get('mcid') is not None) or not tagged_only]
+def printed(pno):
+    """The characters of each printed line of a page's tagged text, across its columns."""
     rows = []
-    for c in sorted(cs, key=lambda c: (round(c['top']), c['x0'])):
+    for c in sorted((c for c in PL.pages[pno - 1].chars if c.get('mcid') is not None), key=lambda c: (round(c['top']), c['x0'])):
         if rows and abs(rows[-1][0] - c['top']) < 3: rows[-1][1].append(c)
         else: rows.append([c['top'], [c]])
-    return [(top, GT(sorted(r, key=lambda x: x['x0']))) for top, r in rows]
-page_map, rep = [], collections.defaultdict(list)
+    return [sorted(r, key=lambda x: x['x0']) for _, r in rows]
+def lines(pno): return [GT(r) for r in printed(pno)]
+def read_lines(pno, contents=False):
+    """The same lines as they are read (#227): on a page in columns, down one column, then the next. Whole lines there run two columns together, which looks like a wrong order."""
+    body = [r for r in jump_seq.get(pno) or [] if not r.table]
+    if readorder.turned(sum(r.across for r in body), sum(r.down for r in body)): return lines(pno)
+    return [GT(r) for r in readorder.in_columns(printed(pno), readorder.blocks(body)[0], contents, lambda c: (pno, c.get('mcs'), c['mcid']) in in_tables)]
+page_map, first_line, rep = [], {}, collections.defaultdict(list)
 for pno in range(1, len(pages) + 1):
-    ls = lines(pno)
-    page_map.append(f'{pno}|{labels[pno]}|{clip(ls[0][1], 70) if ls else "(no tagged text)"}')
+    ls, rl = lines(pno), read_lines(pno)
+    first_line[pno] = clip(ls[0], 70) if ls else ''
+    page_map.append(f'{pno}|{labels[pno]}|{clip(rl[0], 70) if rl else "(no tagged text)"}')
     by = collections.defaultdict(list)
     for c in PL.pages[pno - 1].chars:
         if c.get('mcid') is not None: by[(pno, c.get('mcs'), c['mcid'])].append(c)
@@ -324,11 +335,11 @@ for pno in range(1, len(pages) + 1):
             rep[(re.sub(r'[0-9ivxlc]+', '#', t.lower()), band(pno, top))].append((pno, t, m))
 repeated = [{'pattern': k[0], 'position': k[1], 'count': len(v), 'pages': [v[0][0], v[-1][0]], 'example': v[0][1], 'runs': [x[2] for x in v]}
             for k, v in rep.items() if len(v) >= 3 and len(re.sub(r'[^a-z]', '', k[0])) >= 3]
-front = [{'page': p, 'label': labels[p], 'text': clip(' / '.join(t for _, t in lines(p)), 900)} for p in range(1, min(12, len(pages)) + 1)]
-contents_pages = digestcover.contents({int(x.split('|')[0]): x.split('|', 2)[2] for x in page_map}, lambda p: [t for _, t in lines(p)])   # #227: nesting is read from them
+front = [{'page': p, 'label': labels[p], 'text': clip(' / '.join(read_lines(p)), 900)} for p in range(1, min(12, len(pages)) + 1)]
+contents_pages = digestcover.contents(first_line, lines)   # #227: nesting is read from them. Found from whole lines, each entry beside its number
 for p in contents_pages:
     front = [x for x in front if x['page'] != p]
-    front.append({'page': p, 'label': labels[p], 'text': clip(' / '.join(t for _, t in lines(p)), 2500), 'why': 'contents page'})
+    front.append({'page': p, 'label': labels[p], 'text': clip(' / '.join(read_lines(p, True)), 2500), 'why': 'contents page'})
 
 # ---- CJK and links (summaries only; the executor handles them by rule)
 cjk = collections.Counter(); cjk_ex = []                    # the same script test as apply.py's language step (lib/scripts.py)
@@ -688,9 +699,10 @@ FULL['headings_not_shown'] = [{k: h[k] for k in ('obj', 'page', 'label', 'level'
 
 af = pdf.Root.get('/AcroForm')
 with pdf.open_metadata(set_pikepdf_as_editor=False, update_docinfo=False) as meta: xmp_title = meta.get('dc:title')
+src_sha = hashlib.sha256(open(SRC, 'rb').read()).hexdigest()
 digest = {
     'schema': 'digest/0.2',
-    'source': {'file': os.path.basename(SRC), 'sha256': hashlib.sha256(open(SRC, 'rb').read()).hexdigest(), 'pages': len(pages),
+    'source': {'file': os.path.basename(SRC), 'sha256': src_sha, 'pages': len(pages),
                'creator': str(pdf.docinfo.get('/Creator', '')), 'producer': str(pdf.docinfo.get('/Producer', ''))},
     'document': {'title': str(pdf.docinfo.get('/Title', '')), 'xmp_title': str(xmp_title) if xmp_title else None,
                  'lang': str(pdf.Root.get('/Lang', '')),
@@ -779,6 +791,7 @@ digest = {
     'repeated_lines': sorted(repeated, key=lambda r: -r['count'])[:25],
     'page_map_format': 'page|printed label|first tagged line',
     'page_map': page_map,
+    **colorder.for_digest((tablereview.intake_record(SRC, src_sha) or {}).get('column_order'), readorder.in_order(jump_seq, jump_apart)[0]),   # #227
     'front_matter': front,
     # only when a figure is flagged: a PDF with none keeps the digest it had before #97, so its older runs still pin (review/sessions.py)
     **({'low_resolution_rule': f'figures whose images are drawn below {lowres.LOW_PPI} ppi (stored pixels over drawn inches); '

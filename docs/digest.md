@@ -114,6 +114,17 @@ When the bookmarks nest (parts with chapters under them, chapters with sections)
 
 The printed contents are shown whole, up to 2,500 characters a page (`front_matter`, "contents page"). A page counts when it opens with "Contents" in any usual form ("Table of Contents", "viii Contents"), and so do the pages after it while most of their lines end with a page number.
 
+## Pages printed in columns
+
+The first line of each page (`page_map`) and the text of the first pages (`front_matter`) are the page's printed lines from the top down. On a page printed in columns, a whole printed line runs two columns together, which looks like text in the wrong order even when the tags are right. There, a line is cut between the columns, and the lines are listed as the tags are read: down one column, then the next (#227). A page whose tags read the right column first still shows it.
+
+- A line above both columns comes first. A page number stays on its line above the columns and on the page's first and last line.
+- On a contents page every entry keeps its page number, also when all the numbers are one tag. Contents pages are found from the whole printed lines, as before.
+- The rows of a tagged table are not cut. A page printed sideways, or with no columns found, is shown line by line.
+- A list of names in two columns, such as a country and its member, is shown one column after the other when it is tagged so.
+
+When intake put scanned pages in column order ([Intake](intake.md)), `columns_put_in_order` tells the model: `in_order` for the pages that a check of the tags found right, `to_check` for the pages whose order is not confirmed.
+
 Bookmarks made by a tool can be wrong, so they are evidence to check against the printed contents, not an answer. Flat bookmarks say nothing about nesting, so they are not sent.
 
 ## Empty Note tags

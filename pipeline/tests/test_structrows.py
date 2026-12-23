@@ -360,6 +360,18 @@ def starred(ps, ch, **k):
     return f['starred'], [r for r in rows if r['structure_rule'] == 'starred']
 
 
+def test_a_deferral_about_the_reading_order_is_answered_only_when_no_page_is_in_doubt():
+    """#227: the AI saw the book before the changes. The sentence is said only when it is true of every page the deferral names."""
+    found = {'column_order': {'in_order': [3, 4, 5, 9], 'in_doubt': [12]}}
+    ai = lambda what='The columns of many pages look run together.', topic='Reading Order', **k: [dict({'topic': topic, 'what': what}, **k)]
+    said = lambda *a, **k: SR.page_notes(found, ai(*a, **k)).get(0)
+    all_ = "In the finished PDF, the pipeline's check found {} printed in columns and read down one column, then the next"
+    assert said(page_range=[2, 11]) == all_.format('4 of these pages') + ', and found no columns on the others.'
+    assert said(pages=[3, 4]) == all_.format('these pages') + '.' and said(pages=[9]) == all_.format('this page') + '.'
+    for k in (dict(page_range=[2, 12]), dict(pages=[2]), dict(), dict(pages=[3], topic='Tables'), dict(pages=[3], what='A sidebar is read after the chapter.')): assert said(**k) is None, k
+    assert SR.page_notes({}, ai(pages=[3])) == {}                    # a record made before this check
+
+
 def test_starred_notes_on_five_pages_are_one_row_and_on_four_none():
     ch = {}; ps = [star_page(n, ch) if n % 4 == 0 else star_page(n, ch, text='Plain text at the foot of the page') for n in range(1, 21)]
     pages_, rows = starred(ps, ch)

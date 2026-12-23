@@ -64,7 +64,10 @@ Each run writes its results to its own folder, beside `pipeline/`. This page lis
   them (`page`, and `blocks`: how many blocks come late). A run made before this check says so.
   Beside it, `in_order` lists the pages in columns whose text is read down one column, then the next, with nothing left to
   doubt, and `in_doubt` the other pages in columns (they may still be right). Intake's "Column pages to check" leaves out the
-  pages of `in_order`, and "Column pages put right later" names them (see [Intake](intake.md)); `intake.json` keeps its own list
+  pages of `in_order`, and "Column pages put right later" names them (see [Intake](intake.md)); `intake.json` keeps its own list.
+  An AI deferral about the reading order gets a sentence beside it ("In the finished PDF, the pipeline's check found …
+  printed in columns and read down one column, then the next") when at least one page it names is in `in_order` and none is in
+  doubt. The deferral still counts: a person decides
 - when they apply: the OCR text a reviewer corrected, the pages the AI read (Hawaiian and CJK), figures at a low resolution, what a hand edit changed and which earlier decisions were carried onto it, and the language tags
 
 It opens with an Overview (see [The Overview](#the-overview)).

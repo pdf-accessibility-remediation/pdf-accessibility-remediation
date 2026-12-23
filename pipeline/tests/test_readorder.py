@@ -205,6 +205,46 @@ def test_a_page_with_much_text_the_check_leaves_out_is_not_judged():
     assert fine({7: s + [R('t', 50, 710, 550, 760, n=300, table=True)]}) == [7]
     assert fine({7: s + [R('t', 50, 710, 550, 760, n=300, table=True)]}, {7: 1}) == []
 
+# in_columns: a page's printed lines, in the order they are read
+def chars(text, x0, top, w=5, tag=None):
+    """Characters w wide on a line of 10-point type; '~' is a gap of 20 points."""
+    out, x = [], x0
+    for t in text:
+        if t == '~': x += 20; continue
+        out.append({'text': t, 'x0': x, 'x1': x + w, 'top': top, 'bottom': top + 10, 'size': 10, 'mcid': tag}); x += w
+    return out
+def read(rows, bs, *a): return [''.join(c['text'] for c in r).strip() for r in ro.in_columns(rows, bs, *a)]
+def two(k): return chars(f'left {k}', 50, 100 + 12 * k) + chars(f'right {k}', 310, 100 + 12 * k)
+TWO = ro.blocks([R('l', 50, 100, 290, 130), R('l2', 50, 136, 290, 400), R('r', 310, 100, 550, 400)])[0]
+
+def test_the_lines_of_a_page_in_columns_are_read_down_one_column_then_the_next():
+    assert read([two(0), two(1), two(2)], TWO) == ['left 0', 'left 1', 'left 2', 'right 0', 'right 1', 'right 2']
+    assert read([two(0), two(1)], TWO[2:] + TWO[:2]) == ['right 0', 'right 1', 'left 0', 'left 1']      # tagged the wrong way round, and it shows
+    one = ro.blocks([R('a', 60, 100, 550, 250), R('b', 60, 260, 550, 400), R('c', 60, 410, 550, 700)])[0]
+    assert ro.in_columns([two(0), two(1)], one) == [two(0), two(1)]
+
+def test_a_line_above_the_columns_comes_first_and_keeps_its_page_number():
+    head = lambda s, x=50: chars(s, x, 60)
+    assert read([head('The harbor road'), two(0)], TWO) == ['The harbor road', 'left 0', 'right 0']
+    assert read([head('12', 540), two(0)], TWO)[0] == '12'                  # over the right column alone
+    assert read([head('The harbor road, a book~~~~~~~~~12'), two(0)], TWO)[0] == 'The harbor road, a book12'
+    assert read([head('a short entry of the index in the first column~next')], TWO) == ['a short entry of the index in the first column', 'next']      # two short lines, one of each column
+
+def test_a_page_number_beside_the_last_line_stays_with_it():
+    last = chars('left 9', 50, 390) + chars('12', 320, 390)
+    assert read([two(0), last, two(24)], TWO)[1:3] == ['left 9', 'left 24'] and read([two(0), last], TWO) == ['left 0', 'right 0', 'left 912']
+
+def test_the_entries_of_a_contents_page_keep_their_numbers():
+    """The page numbers of a contents page can be one tag, a column of its own: each stays on its entry's line."""
+    rows = [chars(f'Harbor {k}', 50, 100 + 12 * k) + chars(str(k + 10), 320, 100 + 12 * k) for k in range(3)]
+    assert read(rows, TWO, True) == ['Harbor 010', 'Harbor 111', 'Harbor 212']
+    low = [chars('Harbor', 50, 100), chars('10', 320, 104), chars('Island', 50, 112), chars('11', 320, 116)]       # each number a line of its own, a little lower
+    assert read(low, TWO, True) == ['Harbor', '10', 'Island', '11']
+
+def test_the_rows_of_a_table_are_not_cut():
+    rows = [chars('cell', 50, 112, tag=3) + chars('other', 310, 112, tag=3), two(3)]
+    assert read(rows, TWO, False, lambda c: c['mcid'] == 3) == ['cellother', 'left 3', 'right 3'] and read(rows, TWO)[1] == 'left 3'
+
 def test_block_groups_the_runs_of_a_paragraph_and_of_a_list():
     p = ro.block(None, 'P', 'p1')
     assert p == ('p1', 'P') and ro.block(p, 'Span', 's') == p and ro.block(p, 'BibEntry', 'b')[0] == 'b'

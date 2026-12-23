@@ -1516,6 +1516,8 @@ out['structure_rules'] = structrows.find(_SRPAGES, _sr_own, _chain_of, _types_on
 out['structure_rules']['page_state'] = structrows.page_states(
     _SRPAGES, _sr_own, lambda p_: {t for og in owners_on.get(p_, set()) | _stm_on.get(p_, set()) for t in _chain_of(og)}, lambda p_, boxes: _ink(p_, 200, boxes))
 if _ink_doc: _ink_doc[0].close()
+# the pages in columns found in order, and every page where the order is in doubt: report.py says it beside an AI deferral about the reading order
+out['structure_rules']['column_order'] = {'in_order': in_order_, 'in_doubt': sorted(set(in_doubt_) | {x['page'] for x in ro + ra})}
 # #227 (181c): contents items that appear to hold several entries. Only the pages that hold a contents item are read again
 _ITEM = {}
 def _item_of(og):

@@ -9,6 +9,7 @@ and this module gives the book's own tags the order found there, page by page. T
     unwrap(path)                       -> makes the tagged copy without page images readable by look()
     transfer(path, dst, first, second) -> writes dst: path with the order found in `second` ({'moved', 'left', 'ok'})
     flags(record, fine)                -> what intake.md and the report say about it: [(what, why, pages, check)]
+    for_digest(record, fine)           -> the digest's fields: which pages were put in order, and which are not confirmed
     notes(intake, fine)                -> intake's notes for the report, without the pages found in order since
 
 A page is changed only when every tag on it is found in the second reading by its text and place, no table without table
@@ -19,7 +20,7 @@ import collections, re, statistics
 import pikepdf
 from lib import plumb_fix  # noqa: F401  (patches pdfplumber; import before it)
 import pdfplumber
-from lib import readorder, reread, scantables
+from lib import edgelines, readorder, reread, scantables
 
 NEAR = 2.0                  # the same tag stands within this many points in both readings
 SCAN = 0.85                 # an image over this share of the page is the scan itself (as intake.artifact_page_scans)
@@ -385,6 +386,19 @@ def transfer(path, dst, first, second, pages):
     return out
 
 
+def for_digest(co, fine):
+    """The digest's fields on this step, from intake's record: which pages it put in column order. in_order: those of them whose order
+    is found right (fine, readorder.in_order on the tagged file); to_check: the others, and those intake left. {} when it moved none."""
+    moved, left = set((co or {}).get('moved') or []), {int(n) for n in (co or {}).get('left') or {}}
+    if not moved: return {}
+    good = (moved & set(fine)) - left
+    return {'columns_put_in_order_format': 'scanned book printed in columns. The auto-tagger read these PDF pages straight across their columns, and the tags were put in '
+            'column order before this digest was made. in_order: a check of the tags found each page read down one column, then the next, so don\'t defer the reading order of '
+            'these pages only because the book is a scan in columns; still defer a page where other evidence here shows a wrong order. to_check: the order is not confirmed. '
+            'Pages as [first, last]',
+            'columns_put_in_order': {k: edgelines.ranges(ps, (), 1) for k, ps in (('in_order', good), ('to_check', (moved | left) - good)) if ps}}
+
+
 def settled(co, fine):
     """The pages of intake's record to be checked whose order in the finished PDF is found right. fine: verify's list (readorder.in_order)."""
     fine = set(fine or [])
@@ -402,7 +416,7 @@ def flags(co, fine=()):
                     'columns. A temporary copy without the page images was tagged, and the tags of these pages took the order found there: down one column, then the next. '
                     'The page, its text and its tags are the same', co['moved'], False))
     if right:
-        out.append((LATER,'intake could not put these scanned pages in column order in full. In the finished PDF their text is read down one column, '
+        out.append((LATER, 'intake could not put these scanned pages in column order in full. In the finished PDF their text is read down one column, '
                     'then the next, so they are no longer listed to be checked', right, False))
     if by:
         out.append((TO_CHECK, 'these scanned pages may be read across their columns, or in another wrong order, and were not corrected'

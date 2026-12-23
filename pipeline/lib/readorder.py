@@ -12,6 +12,7 @@ it works on plain entries and on callables the caller passes, so each script kee
     readorder.read_across(seq)                     # pages in columns whose text is read straight across them (audit, verify)
     readorder.across(blocks)                       # the same measure for one page's blocks (lib/colorder.py, intake)
     readorder.in_order(seq, apart)                 # pages in columns whose text is read in column order, with nothing left to doubt (verify)
+    readorder.in_columns(rows, blocks)             # a page's printed lines in the order its text is read (audit, the digest's page text)
 
 An entry is {id, parent, style, first, last, depth, text, skip}: one container, in tree order (a parent before its
 children). parent is the id of the nearest container above it (None at the top). first/last are its PDF pages (None
@@ -258,6 +259,55 @@ def in_order(seq, apart=None):
         ok = got == (0, 0) and left <= APART * n and not turned(sum(r.across for r in body), sum(r.down for r in body)) and not _jumps(s) and not _mixed(body)
         (fine if ok else other).append(p)
     return fine, other
+
+def _pieces(row, gutters, number, table):
+    """One printed line cut at the space between two columns: a wide one, or any space where both columns stand at its height.
+    number: a part that is only a page number stays with the text beside it. table: as for in_columns."""
+    out, last = [[]], None
+    for c in row:
+        if c['text'].strip():
+            if last is not None and not (table(last) and table(c)):
+                a, b, gap, size = (last['x0'] + last['x1']) / 2, (c['x0'] + c['x1']) / 2, c['x0'] - last['x1'], max(c['size'], 6); y = (c['top'] + c['bottom']) / 2
+                if any(a < (l[2] + r[0]) / 2 < b and (gap > GUTTER * size or gap > size / 4 and max(l[1], r[1]) - 2 <= y <= min(l[3], r[3]) + 2) for l, r in gutters): out.append([])
+            last = c
+        out[-1].append(c)
+    kept = out[:1]
+    for q in out[1:]:
+        if number and (_number(q) or _number(kept[-1])): kept[-1] = kept[-1] + q
+        else: kept.append(q)
+    return kept
+
+NUMBER = re.compile(r'\W*(?:[ivxlcdm]{1,7}|\d{1,4})\W*', re.I)
+def _number(cs): return NUMBER.fullmatch(''.join(c['text'] for c in cs)) is not None
+
+def in_columns(rows, bs, contents=False, table=lambda c: False):
+    """The printed lines of a page in the order its text is read. rows: the characters of each printed line, left to right, from
+    the top down; bs: the page's blocks, in tag order, tables left out; table(c): the character stands in a table, whose rows are
+    never cut. On a page in columns a line is cut between them, and the lines of one block come before those of the next, so a page
+    tagged out of order still looks it. A line above both columns comes first, and any other line that belongs to no column keeps its
+    place before the block below it. A page number stays on its line above the columns, at the top and the foot of the page, and on
+    every line of a contents page. Any other page: rows as they are."""
+    cols = columns(bs)
+    if cols is None: return rows
+    nar = [b.box for b in cols[0]]; gutters = [(a.box, b.box) for a in cols[0] for b in cols[0] if beside(a, b)]; out, before = [], None
+    head = min(b[1] for b in nar); side = [[c.box for c in cols[0] if c is b or _over(b, c)] for b in cols[0]]
+    span = [(min(b[0] for b in bs_), max(b[2] for b in bs_)) for bs_ in side]        # each block's column, from side to side
+    for i, row in enumerate(rows):
+        above = all((c['top'] + c['bottom']) / 2 < head for c in row if c['text'].strip())
+        parts = _pieces(row, gutters, contents or above or i in (0, len(rows) - 1), table)
+        if above and len(parts) == 1: out.append((-1, i, row)); continue
+        for q in parts:
+            real = [c for c in q if c['text'].strip()]
+            if not real: continue
+            x0, x1, top, pad = min(c['x0'] for c in real), max(c['x1'] for c in real), min(c['top'] for c in real), max(c['size'] for c in real)
+            mine = [(max(b[1] - top, top - b[3], 0), k) for k, b in enumerate(nar) if span[k][0] - pad <= x0 and x1 <= span[k][1] + pad]
+            if contents and before is not None and _number(q): at = before        # its number, a little lower than the entry
+            elif mine: at = min(mine)[1]
+            else:
+                over = [k for k, b in enumerate(nar) if min(b[2], x1) > max(b[0], x0)] or range(len(nar))
+                at = next((k - .5 for k in over if nar[k][1] > top), max(over) + .5)
+            before = at; out.append((at, i, q))
+    return [q for _, _, q in sorted(out, key=lambda x: x[:2])]
 
 LATE_PAGES = 5            # read_late: how many pages past its own a small entry may be read before it is listed
 def read_late(entries, flagged=None, small=2, n=LATE_PAGES):

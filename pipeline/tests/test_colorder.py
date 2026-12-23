@@ -4,7 +4,7 @@ invisible text, the tags one flat list), and a stand-in for the auto-tagger: no 
 
     python -m pytest tests/test_colorder.py -q
 """
-import json, os, shutil, subprocess, sys, zlib
+import hashlib, json, os, shutil, subprocess, sys, zlib
 PIPE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, PIPE)
 import pikepdf
@@ -358,6 +358,30 @@ def test_the_reports_intake_notes_drop_the_pages_found_in_order():
     assert colorder.notes({'flags': was}, [5]) == was and colorder.notes({}, [5]) == []
 
 
+def test_the_digest_says_which_pages_were_put_in_order():
+    co = {'moved': [3, 4, 5, 9], 'left': {'7': 'alike', '9': 'still'}}
+    d = colorder.for_digest(co, [3, 4, 7, 9])                           # 9 was put in order and is still partly read across: to check
+    assert d['columns_put_in_order'] == {'in_order': [[3, 4]], 'to_check': [[5, 5], [7, 7], [9, 9]]} and 'not confirmed' in d['columns_put_in_order_format']
+    assert colorder.for_digest({'moved': [3], 'left': {}}, [3])['columns_put_in_order'] == {'in_order': [[3, 3]]}
+    assert colorder.for_digest(None, [3]) == colorder.for_digest({}, [3]) == colorder.for_digest({'moved': [], 'left': {'7': 'alike'}}, [7]) == {}
+
+
+def test_the_digest_shows_a_page_in_columns_as_it_is_read(tmp_path):
+    """The first line and the front matter of a page in columns are one column's, and the record beside the file is used only when it is this file's."""
+    (tmp_path / '_intake').mkdir(); src = book(str(tmp_path / '_intake' / 'intake.pdf'), [COLS, COLS, ONE], {1: DOWN})
+    def digest(sha):
+        (tmp_path / '_intake' / 'intake.json').write_text(json.dumps({'status': 'done', 'result': {'sha256': sha}, 'column_order': {'moved': [1, 2], 'left': {}}}))
+        r = subprocess.run([sys.executable, os.path.join(PIPE, 'audit.py'), src, str(tmp_path / 'audit')], cwd=PIPE, env=dict(os.environ, VERAPDF='off'), capture_output=True, text=True)
+        assert r.returncode == 0, r.stderr[-3000:]
+        return json.loads((tmp_path / 'audit' / 'digest.json').read_text())
+    d = digest(hashlib.sha256(open(src, 'rb').read()).hexdigest()); first = {n: words('LA0', 50) for n in (1, 2)}
+    assert d['page_map'][:2] == [f'{n}|{n}|{first[n].strip()}' for n in (1, 2)]
+    texts = [x['text'].split(' / ') for x in d['front_matter']]
+    assert [t[:2] for t in texts[0][:16]] == ['LA'] * 15 + ['LB'] and texts[2][0].startswith('OA0')
+    assert d['columns_put_in_order'] == {'in_order': [[1, 1]], 'to_check': [[2, 2]]}
+    assert 'columns_put_in_order' not in digest('0' * 64)
+
+
 def test_intake_md_names_the_pages_and_the_time(tmp_path):
     rec = {'status': 'done', 'pages': 9, 'kinds': {}, 'flags': [], 'steps': [], 'checks': {}, 'input': 'x.pdf', 'plan': {},
            'column_order': {'moved': [3, 4, 5], 'left': {'7': 'table'}, 'seconds': 98.4, 'autotag': {'seconds': 29.7}}}
@@ -382,6 +406,7 @@ def test_the_report_names_the_pages_read_across_their_columns(tmp_path):
     assert '- 1.3.2 the text is read across the columns on 1 page: ' in md and 'first column first: PDF 1' in md
     i, = [i for i in json.loads((R / 'record.json').read_text())['glance']['issues'] if i['text'].startswith('Text read across')]
     assert (i['text'], i['pages'], i['topic']) == ('Text read across the columns (1 page)', [1], 'Reading Order')
+    assert json.loads((R / 'book.pdf.verify.json').read_text())['structure_rules']['column_order'] == {'in_order': [2], 'in_doubt': [1]}
     co = {'moved': [], 'left': {'1': 'alike', '2': 'not better'}}               # intake left both pages: only page 1 is still to check
     (R / '_intake').mkdir(); (R / '_intake' / 'intake.json').write_text(json.dumps({'status': 'done', 'pages': 3, 'original': {'pages': 3}, 'tools': {}, 'column_order': co,
         'flags': [{'what': w, 'why': y, 'pages': p, 'check': c} for w, y, p, c in colorder.flags(co)]}))

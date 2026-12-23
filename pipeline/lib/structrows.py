@@ -411,6 +411,18 @@ def equations_said(found, deferrals):
     return _said(found, deferrals, 'equations', lambda d: MATH.search(f'{d.get("what") or ""} {d.get("why") or ""}'))
 
 
+COLUMNS = re.compile(r'\bcolumns?\b|\breading order\b|\bread (?:straight )?across\b', re.I)
+
+
+def columns_said(found, deferrals):
+    """{number of an AI deferral (from 0): (the pages in columns read in column order among those it names, all it names)}, for the
+    deferrals about the reading order (#227): the AI reads the book before the changes, and verify.py's 'column_order' is the finished
+    PDF. Only when the order is in doubt on none of the pages named, so that the sentence is true of all of them."""
+    x = (found or {}).get('column_order') or {}; good, doubt = set(x.get('in_order') or []), set(x.get('in_doubt') or [])
+    return {i: (sorted(ps & good), sorted(ps)) for i, d in enumerate(deferrals or []) if good and isinstance(d, dict) and d.get('topic') == 'Reading Order'
+            and COLUMNS.search(str(d.get('what') or '')) and (ps := _cited(d)) & good and not ps & doubt}
+
+
 def _said(found, deferrals, what, same):
     """{number of an AI deferral: the found pages it names}, for the deferrals `same` accepts; each page goes to the first."""
     out, left = {}, {x['page'] if isinstance(x, dict) else x for x in (found or {}).get(what) or []}
@@ -439,7 +451,8 @@ def _pdfs(ps):
 def page_notes(found, deferrals, labels=None):
     """{number of an AI deferral (from 0): what the pipeline found on its pages}, for the deferrals that say pages have no tagged
     text, for those about contents pages that were built from their printed lines since, or where items appear to hold several entries,
-    for those about endnotes built the same way, and for those about math on pages with numbered equations (#227). The AI's words stay as written
+    for those about endnotes built the same way, for those about math on pages with numbered equations, and for those about the reading
+    order of pages in columns that are read in column order (#227). The AI's words stay as written
     and the deferral still counts, unless the built pages answer all of it (answered()): a page that looks blank to a check can hold
     print too faint for it. labels: {page: its printed
     number}: the AI sometimes gives a page's printed number for its place in the PDF, which is said only when exactly one other page
@@ -460,6 +473,10 @@ def page_notes(found, deferrals, labels=None):
                                                           'built from the printed lines.')
     for i, ps in equations_said(found, deferrals).items():
         said[i] = (said[i] + ' ' if i in said else '') + f"The pipeline's check also found numbered equations on {_pdfs(ps)}."
+    for i, (ps, named) in columns_said(found, deferrals).items():
+        on = 'this page' if len(named) == 1 else 'these pages' if ps == named else f'{len(ps)} of these pages'
+        said[i] = (said[i] + ' ' if i in said else '') + (f"In the finished PDF, the pipeline's check found {on} printed in columns and read down one column, then the next"
+                                                          + ('.' if ps == named else ', and found no columns on the others.'))
     states = (found or {}).get('page_state') or {}
     at = {p: s for s, ps in states.items() if s != 'text' for p in ps}
     def state(p): return at.get(p) or ('text' if any(a <= p <= b for a, b in states.get('text') or []) else None)
