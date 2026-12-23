@@ -61,7 +61,10 @@ Each run writes its results to its own folder, beside `pipeline/`. This page lis
   `review.md`; it stays in `intake.json`. Runs whose intake came before a check have no row for it (`lib/intakerows.py`)
 - "Reading order: no page in columns is read across them (1.3.2)" (#227): the pages printed in columns where text of one
   column comes after text of the column to its right. record.json's `verify.wcag_checks.reading_order.read_across` holds
-  them (`page`, and `blocks`: how many blocks come late). A run made before this check says so
+  them (`page`, and `blocks`: how many blocks come late). A run made before this check says so.
+  Beside it, `in_order` lists the pages in columns whose text is read down one column, then the next, with nothing left to
+  doubt, and `in_doubt` the other pages in columns (they may still be right). Intake's "Column pages to check" leaves out the
+  pages of `in_order`, and "Column pages put right later" names them (see [Intake](intake.md)); `intake.json` keeps its own list
 - when they apply: the OCR text a reviewer corrected, the pages the AI read (Hawaiian and CJK), figures at a low resolution, what a hand edit changed and which earlier decisions were carried onto it, and the language tags
 
 It opens with an Overview (see [The Overview](#the-overview)).

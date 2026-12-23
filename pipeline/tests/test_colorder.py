@@ -338,6 +338,26 @@ def test_a_look_that_fails_is_said_once(tmp_path, monkeypatch):
     assert co['error'].startswith('ValueError') and co['moved'] == [] and [f[0] for f in intake.column_flags(co)] == ['Column pages not checked']
 
 
+def test_pages_found_in_order_later_are_no_longer_listed_to_be_checked():
+    co = {'moved': [3, 9], 'left': {'5': 'not better', '6': 'alike', '7': 'table', '8': 'turned', '9': 'still'}}
+    assert [f[2] for f in colorder.flags(co)] == [[3, 9], [5, 6, 7, 8, 9]]
+    done, later, check = colorder.flags(co, [3, 5, 7, 8, 9])            # a table without table tags and turned text stay with a person
+    assert done == colorder.flags(co)[0]
+    assert later[0] == 'Column pages put right later' and later[2:] == ([5, 9], False)
+    assert check[0] == 'Column pages to check' and check[2:] == ([6, 7, 8], True) and 'PDF 5' not in check[1] and 'in full' not in check[1]
+    assert [f[0] for f in colorder.flags({'moved': [], 'left': {'5': 'failed'}, 'error': 'x'}, [5])] == ['Column pages put right later']
+
+
+def test_the_reports_intake_notes_drop_the_pages_found_in_order():
+    co = {'moved': [3], 'left': {'5': 'not better', '6': 'alike'}}
+    was = [{'what': 'Text layer', 'why': 'x', 'check': False}] + [{'what': w, 'why': y, 'pages': p, 'check': c} for w, y, p, c in colorder.flags(co)]
+    names = lambda fine: [(f['what'], f.get('pages')) for f in colorder.notes({'flags': was, 'column_order': co}, fine)]
+    assert names([5]) == [('Text layer', None), ('Column pages put in order', [3]), ('Column pages put right later', [5]), ('Column pages to check', [6])]
+    assert names([5, 6])[-1] == ('Column pages put right later', [5, 6])
+    for fine in (None, [], [3]): assert colorder.notes({'flags': was, 'column_order': co}, fine) == was      # None: a run made before that check
+    assert colorder.notes({'flags': was}, [5]) == was and colorder.notes({}, [5]) == []
+
+
 def test_intake_md_names_the_pages_and_the_time(tmp_path):
     rec = {'status': 'done', 'pages': 9, 'kinds': {}, 'flags': [], 'steps': [], 'checks': {}, 'input': 'x.pdf', 'plan': {},
            'column_order': {'moved': [3, 4, 5], 'left': {'7': 'table'}, 'seconds': 98.4, 'autotag': {'seconds': 29.7}}}
@@ -356,9 +376,16 @@ def test_the_report_names_the_pages_read_across_their_columns(tmp_path):
     found = [{'page': 1, 'blocks': 2}]
     assert json.loads((A / 'fulltext.json').read_text())['read_across'] == found
     ro = json.loads((R / 'book.pdf.verify.json').read_text())['wcag']['reading_order']
-    assert ro['read_across'] == found and ro['flagged'] == []
-    md = (R / 'review.md').read_text(encoding='utf-8')
+    assert ro['read_across'] == found and ro['flagged'] == [] and (ro['in_order'], ro['in_doubt']) == ([2], [1])
+    md =(R / 'review.md').read_text(encoding='utf-8')
     assert '| Reading order: no page in columns is read across them (1.3.2) | **CHECK** | 1 of 3 pages flagged |' in md
     assert '- 1.3.2 the text is read across the columns on 1 page: ' in md and 'first column first: PDF 1' in md
     i, = [i for i in json.loads((R / 'record.json').read_text())['glance']['issues'] if i['text'].startswith('Text read across')]
     assert (i['text'], i['pages'], i['topic']) == ('Text read across the columns (1 page)', [1], 'Reading Order')
+    co = {'moved': [], 'left': {'1': 'alike', '2': 'not better'}}               # intake left both pages: only page 1 is still to check
+    (R / '_intake').mkdir(); (R / '_intake' / 'intake.json').write_text(json.dumps({'status': 'done', 'pages': 3, 'original': {'pages': 3}, 'tools': {}, 'column_order': co,
+        'flags': [{'what': w, 'why': y, 'pages': p, 'check': c} for w, y, p, c in colorder.flags(co)]}))
+    r = subprocess.run([sys.executable, os.path.join(PIPE, 'report.py'), str(R), str(A), '--keep'], cwd=PIPE, env=dict(os.environ, VERAPDF='off'), capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr[-3000:]
+    note = {l.split('**')[1]: l for l in (R / 'review.md').read_text(encoding='utf-8').splitlines() if l.startswith('- **Column pages')}
+    assert note['Column pages to check'].endswith('(PDF 1)') and note['Column pages put right later'].endswith('(PDF 2)')

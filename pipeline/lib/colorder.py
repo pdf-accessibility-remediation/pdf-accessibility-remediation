@@ -8,6 +8,8 @@ and this module gives the book's own tags the order found there, page by page. T
     candidates(looks)                  -> ([pages in columns read across them], {page: why it is left alone})
     unwrap(path)                       -> makes the tagged copy without page images readable by look()
     transfer(path, dst, first, second) -> writes dst: path with the order found in `second` ({'moved', 'left', 'ok'})
+    flags(record, fine)                -> what intake.md and the report say about it: [(what, why, pages, check)]
+    notes(intake, fine)                -> intake's notes for the report, without the pages found in order since
 
 A page is changed only when every tag on it is found in the second reading by its text and place, no table without table
 tags spans its columns, and the new order is read across the columns less than the old one (readorder.across). Where the second
@@ -17,7 +19,7 @@ import collections, re, statistics
 import pikepdf
 from lib import plumb_fix  # noqa: F401  (patches pdfplumber; import before it)
 import pdfplumber
-from lib import readorder, scantables
+from lib import readorder, reread, scantables
 
 NEAR = 2.0                  # the same tag stands within this many points in both readings
 SCAN = 0.85                 # an image over this share of the page is the scan itself (as intake.artifact_page_scans)
@@ -39,6 +41,8 @@ WHY = {'table': 'a table without table tags spans the columns',
        'still': 'put in column order, and still partly read across the columns',
        'failed': 'the second reading could not be made',
        'check': 'the new order did not pass its own check'}
+TO_CHECK, LATER = 'Column pages to check', 'Column pages put right later'
+STAY = ('table', 'turned')  # reasons no order found later takes back: a table without table tags is wrong when read column by column
 
 
 class Page:
@@ -378,4 +382,42 @@ def transfer(path, dst, first, second, pages):
         out['ok'] = (sorted(to) == sorted(went) and [str(k.get('/S')) for k in doc.K] == kinds
                      and tally(owners(pdf, doc)) == tally({k: went.get(s, s) for k, s in own.items()})
                      and indexed(pdf, doc) == collections.Counter({(a, m, went.get(s, s)): n for (a, m, s), n in index.items()}))
+    return out
+
+
+def settled(co, fine):
+    """The pages of intake's record to be checked whose order in the finished PDF is found right. fine: verify's list (readorder.in_order)."""
+    fine = set(fine or [])
+    return sorted(int(n) for n, w in ((co or {}).get('left') or {}).items() if int(n) in fine and w not in STAY)
+
+
+def flags(co, fine=()):
+    """[(what, why, pages, check)]: what the report says about intake's record of this step (`column_order`). fine: as for
+    settled(); its pages are no longer listed to be checked."""
+    out = []; by = collections.defaultdict(list); right = settled(co, fine)
+    for n, w in co['left'].items():
+        if int(n) not in right: by[w].append(int(n))
+    if co['moved']:
+        out.append(('Column pages put in order', 'these scanned pages are printed in columns, and the auto-tagger read straight across them because the page image fills the space between the '
+                    'columns. A temporary copy without the page images was tagged, and the tags of these pages took the order found there: down one column, then the next. '
+                    'The page, its text and its tags are the same', co['moved'], False))
+    if right:
+        out.append((LATER,'intake could not put these scanned pages in column order in full. In the finished PDF their text is read down one column, '
+                    'then the next, so they are no longer listed to be checked', right, False))
+    if by:
+        out.append((TO_CHECK, 'these scanned pages may be read across their columns, or in another wrong order, and were not corrected'
+                    + (' in full' if 'still' in by else '') + ': ' + '; '.join(f'PDF {reread.spell(by[w])}: {t}' for w, t in WHY.items() if w in by)
+                    + '. A person checks the reading order there', sorted(n for ns in by.values() for n in ns), True))
+    if co.get('error') and not by and not right:
+        out.append(('Column pages not checked', 'the scanned pages could not be checked for text read across its columns: a person listens to a few pages printed in columns', None, True))
+    return out
+
+
+def notes(intake, fine):
+    """intake's own notes (`flags` of intake.json) for the report: pages whose order the finished PDF has right leave the list of
+    column pages to check, and a note says so. fine: as for settled(); None for a run made before that check."""
+    out, co = [], intake.get('column_order') or {}; now = flags(co, fine) if settled(co, fine) else None
+    for f in intake.get('flags') or []:
+        if now is None or f.get('what') != TO_CHECK: out.append(f); continue
+        out += [{'what': w, 'why': why, 'pages': ps, 'check': check} for w, why, ps, check in now if w in (TO_CHECK, LATER)]
     return out

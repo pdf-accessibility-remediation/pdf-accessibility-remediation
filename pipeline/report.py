@@ -32,6 +32,7 @@ from lib.glance import WCAG_NAMES
 from lib import glance as G0
 from lib import dates as DT
 from lib import readorder
+from lib import colorder
 from lib import pagemap
 from lib import tagdiff
 from lib import origin
@@ -1088,7 +1089,8 @@ if intake and intake.get('status') == 'done':
               'it is the page itself, not a figure (checklist 5.1).' + (f' {len(ps_.get("kept_as_figure") or {})} such pages kept their figure: their image holds more than text.'
                                                                      if ps_.get('kept_as_figure') else '')]
     said_ = intakerows.said(intake)                    # #227: listed page by page under "OCR Text to Check", so not twice
-    for f in [x for x in intake.get('flags') or [] if x not in said_]:
+    fine_ = ((wc or {}).get('reading_order') or {}).get('in_order')   # #227: pages in columns that verify.py found in order since
+    for f in [x for x in colorder.notes(intake, fine_) if x not in said_]:
         L.append(line(f'- **{f["what"]}**: ', nolink(f['why']), f' ({pgs(f["pages"])})' if f.get('pages') else '', pages=f.get('pages')))   # why: general text
     L.append('')
 if he:                                                # handedit.py import: what the person changed, and what it needs now

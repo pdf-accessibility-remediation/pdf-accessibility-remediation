@@ -1387,7 +1387,11 @@ seq = collections.defaultdict(list)
 for r, (blk, tab) in run_seq.items():          # tag-tree order (3), page and form runs (#166), each run once
     if r in _POSS and r not in placed and ''.join(_TXS[r]).strip(): _POSS[r].tag, _POSS[r].table = blk, tab; seq[r[0]].append(_POSS[r])
 ro = readorder.page_jumps(seq); ra = readorder.read_across(seq)   # read_across (#227): pages in columns read straight across them
-wc['reading_order'] = {'pages_checked': len(seq), 'flagged': ro, 'flagged_count': len(ro), 'read_across': ra}
+apart_ = collections.Counter()                 # the text the order check leaves out, by page: in_order (#227) judges no page that holds much of it
+for r in placed:
+    if r in _POSS: apart_[r[0]] += _POSS[r].n
+in_order_, in_doubt_ = readorder.in_order(seq, apart_)
+wc['reading_order'] = {'pages_checked': len(seq), 'flagged': ro, 'flagged_count': len(ro), 'read_across': ra, 'in_order': in_order_, 'in_doubt': in_doubt_}
 # 1.3.2 across the book: a section (or Div) read away from its printed place among its siblings (lib/readorder.py),
 #   in the result and in the original, so a person can tell what this run caused from what the book already had:
 #   state new (not out of place in the original), moved (out of place there too, but now read somewhere else) or original

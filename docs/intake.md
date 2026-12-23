@@ -317,6 +317,13 @@ A page is left as the tagger read it when:
 
 `intake.md` lists the pages put in order as a note ("Column pages put in order") and every page left alone, or only partly put in order, as a CHECK ("Column pages to check") with the reason. A second auto-tagging that fails never stops the PDF: the first order stays and the pages are listed. Spread pages have their own order (above) and are left out here.
 
+Later steps can put such a page right. `verify.py` looks at the order again in the finished PDF, and `review.md` then moves a page from "Column pages to check" to a note, "Column pages put right later", when nothing is left to doubt:
+- the page's columns are found, and no text comes late, goes back to an earlier column or jumps back up inside one
+- its text isn't printed sideways, and no tag reads straight across two columns
+- at most a fifth of its tagged text is in notes, captions, figures or tables, which this check leaves out
+
+A page listed for a table without table tags, or for sideways text or text recognized in small pieces, always stays listed. `intake.md` is never changed.
+
 Every PDF with scanned pages gets the first look at its tags. The copy is made and tagged only when a scanned page is read across its columns. The whole step then took about half a minute to under 3 minutes on nine test books of 149 to 481 pages (several running at once), about a third of it for the second auto-tagging.
 
 **Spoken text the tagger drops.** Some PDFs mark how a piece of text is spoken with "ActualText". The sponsors' generated cover pages use it for small capitals: the cover's font gives its small capitals the lowercase letters, so the true capitals carry ActualText ("N" where the glyph reads "n"). Some PDFs use it to keep a line-end hyphen from being spoken (a soft hyphen, or a zero-width space).

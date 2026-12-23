@@ -11,6 +11,7 @@ it works on plain entries and on callables the caller passes, so each script kee
     readorder.page_jumps(seq)                      # pages whose text, in tag order, jumps back up a column (audit, verify)
     readorder.read_across(seq)                     # pages in columns whose text is read straight across them (audit, verify)
     readorder.across(blocks)                       # the same measure for one page's blocks (lib/colorder.py, intake)
+    readorder.in_order(seq, apart)                 # pages in columns whose text is read in column order, with nothing left to doubt (verify)
 
 An entry is {id, parent, style, first, last, depth, text, skip}: one container, in tree order (a parent before its
 children). parent is the id of the nearest container above it (None at the top). first/last are its PDF pages (None
@@ -98,6 +99,8 @@ WIDE = 0.6                               # a block wider than this share of the 
 BODY = 40                                # a block with fewer characters is a label, a number or a heading, not column text
 ENTRIES = 5                              # so many short entries read after the column on their right are a page read across
 UPRIGHT, STEPS = 0.7, 20                # text is read across the page when at least this share of its letter steps go across
+APART = 0.2                              # in_order: at most this share of a page's tagged text may be text the order check leaves out
+GUTTER, PIECE = 0.65, 5                  # a space wider than GUTTER times the type size ends a piece of a line (a typewriter's word space is 0.6); a piece of column text is at least PIECE times it wide
 
 def block(above, mapped, me):
     """The block a tag's text belongs to, for a walk down the tree: (id, type). above is the parent's block (None at the
@@ -106,10 +109,11 @@ def block(above, mapped, me):
 
 class Run:
     """One marked text run: its first character (top, x0, size), the box and the number of its characters, and how many of
-    its letter steps go across or down the page. tag is the block it belongs to and table says it stands in a table; the caller sets both."""
-    __slots__ = ('top', 'x0', 'size', 'box', 'n', 'across', 'down', 'last', 'tag', 'table')
+    its letter steps go across or down the page. pieces: its lines, cut where a space is as wide as a gap between columns, each
+    [x0, middle, x1, size]. tag is the block it belongs to and table says it stands in a table; the caller sets both."""
+    __slots__ = ('top', 'x0', 'size', 'box', 'n', 'across', 'down', 'last', 'pieces', 'tag', 'table')
     def __init__(self):
-        self.top = self.x0 = self.size = self.box = self.last = self.tag = None; self.n = self.across = self.down = 0; self.table = False
+        self.top = self.x0 = self.size = self.box = self.last = self.tag = None; self.n = self.across = self.down = 0; self.pieces = []; self.table = False
     def add(self, c):
         x0, top, x1, bottom = c['x0'], c['top'], c['x1'], c['bottom']; b = self.box
         if b is None: self.top, self.x0, self.size, self.box = top, x0, c['size'], [x0, top, x1, bottom]
@@ -122,6 +126,9 @@ class Run:
                 if dx > dy: self.across += 1
                 else: self.down += 1
         self.last = (x0, top)
+        mid, size, q = (top + bottom) / 2, max(c['size'], 6), self.pieces[-1] if self.pieces else None
+        if q and abs(mid - q[1]) <= size / 2 and -size <= x0 - q[2] <= GUTTER * size: q[2] = max(q[2], x1)
+        else: self.pieces.append([x0, mid, x1, size])
 
 def of_chars(chars):
     """The Run of these characters."""
@@ -192,6 +199,16 @@ def turned(across_, down):
     """The text runs down or up the page, not across it (a page printed sideways, vertical Chinese or Japanese)."""
     return across_ + down >= STEPS and across_ < UPRIGHT * (across_ + down)
 
+def _jumps(s):
+    """How many jumps (page_jumps) the runs of one page make."""
+    up, at = 0, blocks(s)[1]
+    for a, b, p, q in zip(s, s[1:], at, at[1:]):
+        if not _up(a, b) or abs(b.x0 - a.x0) >= 72: continue
+        if p is not q:
+            if a.tag == b.tag or not _over(p, q): continue        # the same tag, on in its next column; or another column
+        up += 1
+    return up
+
 def page_jumps(seq):
     """seq: {page: [Run of each tagged text run, in tag-tree order]}, leaving out runs in PLACED_ELSEWHERE tags. A jump is
     a run that starts more than two lines above the previous one (twice its size, at least 6 pt) in the same column: within
@@ -199,12 +216,7 @@ def page_jumps(seq):
     of the next is no jump. Pages with 2+ jumps: [{page, jumps_up, runs}], most jumps first."""
     ro = []
     for p, s in sorted(seq.items()):
-        up, at = 0, blocks(s)[1]
-        for a, b, p_, q in zip(s, s[1:], at, at[1:]):
-            if not _up(a, b) or abs(b.x0 - a.x0) >= 72: continue
-            if p_ is not q:
-                if a.tag == b.tag or not _over(p_, q): continue    # the same tag, on in its next column; or another column
-            up += 1
+        up = _jumps(s)
         if up >= 2: ro.append({'page': p, 'jumps_up': up, 'runs': len(s)})
     return sorted(ro, key=lambda x: -x['jumps_up'])
 
@@ -219,6 +231,33 @@ def read_across(seq):
         got = across(blocks(s)[0])
         if got and got[0]: out.append({'page': p, 'blocks': got[0]})
     return sorted(out, key=lambda x: -x['blocks'])
+
+def _mixed(s):
+    """A tag reads straight across two columns: on two or more lines it goes on at the same height past the same gap, with
+    text of PIECE times the type size or more on both sides (a number or a label is no column). A tag that goes down a
+    column first and then on in the next has no such line."""
+    gaps, last = [], {}
+    for r in s:
+        for q in r.pieces:
+            o = last.get(r.tag); last[r.tag] = q
+            if o is None or abs(o[1] - q[1]) > max(o[3], q[3]) / 2 or min(o[2] - o[0], q[2] - q[0]) < PIECE * max(o[3], q[3]): continue
+            a, b = sorted((o, q)); gaps.append((a[2], b[0]))
+    return any(min(a[1], b[1]) > max(a[0], b[0]) for i, a in enumerate(gaps) for b in gaps[:i])
+
+def in_order(seq, apart=None):
+    """seq as for page_jumps. (The pages in columns whose text is read in column order, the other pages in columns). On the
+    first nothing is left to doubt, so that no person has to look at the order there: no block comes late or goes back (across),
+    no jump at all inside a column, the text is not turned, and no tag reads straight across two columns. A page where the text
+    left out of this check (tables, and apart: {page: characters in PLACED_ELSEWHERE tags}) is over APART of the tagged text can't
+    be judged. A page of the second list is not known to be wrong, and one in neither list may still hold columns that were not found."""
+    fine, other = [], []
+    for p, s in sorted(seq.items()):
+        body = [r for r in s if not r.table]; got = across(blocks(body)[0])
+        if got is None: continue
+        n = sum(r.n for r in s) + (apart or {}).get(p, 0); left = n - sum(r.n for r in body)
+        ok = got == (0, 0) and left <= APART * n and not turned(sum(r.across for r in body), sum(r.down for r in body)) and not _jumps(s) and not _mixed(body)
+        (fine if ok else other).append(p)
+    return fine, other
 
 LATE_PAGES = 5            # read_late: how many pages past its own a small entry may be read before it is listed
 def read_late(entries, flagged=None, small=2, n=LATE_PAGES):

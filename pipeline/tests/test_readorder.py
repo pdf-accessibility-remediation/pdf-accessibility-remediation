@@ -159,6 +159,52 @@ def test_tables_and_sideways_pages_are_left_out():
     side = [R(r.tag, *r.box, upright=False) for r in across]
     assert ro.read_across({7: cells, 8: side}) == []
 
+# in_order (#227): pages in columns where no person has to check the order
+def L(tag, x0, x1, tops, size=10):
+    """One run built from its characters: a line of text from x0 to x1 at each of these heights."""
+    r = ro.of_chars([{'text': 'a', 'x0': x, 'x1': x + 5, 'top': t, 'bottom': t + size, 'size': size} for t in tops for x in range(x0, x1, 5)])
+    r.tag = tag; return r
+
+def fine(*a): return ro.in_order(*a)[0]
+
+def test_a_page_read_down_its_columns_is_in_order():
+    assert fine({7: LEFT + RIGHT, 9: LEFT + RIGHT}) == [7, 9]
+    assert fine({7: [L('l', 50, 290, range(100, 700, 12)), L('l2', 50, 290, range(702, 730, 12)), L('r', 310, 550, range(100, 700, 12))]}) == [7]
+
+def test_a_page_read_across_or_that_cannot_be_judged_is_not_in_order():
+    across = [r for pair in zip(LEFT, RIGHT) for r in pair]
+    one = [R('a', 60, 100, 550, 250), R('b', 60, 260, 550, 400), R('c', 60, 410, 550, 700)]
+    side = [R(r.tag, *r.box, upright=False) for r in LEFT + RIGHT]
+    grid = [R(f'g{k}{x}', x, 100 + 150 * k, x + 240, 240 + 150 * k) for k in range(3) for x in (50, 310)]
+    assert ro.in_order({1: across, 2: one, 3: side, 4: grid, 5: RIGHT + LEFT, 6: []}) == ([], [1, 3, 4, 5])      # 2 and 6 have no columns
+
+def test_one_jump_inside_a_column_is_enough_to_doubt_the_order():
+    """page_jumps lists a page from two jumps on; in_order needs none."""
+    s = [LEFT[0], LEFT[2], LEFT[1]] + RIGHT
+    assert ro.page_jumps({7: s}) == [] and ro.read_across({7: s}) == [] and fine({7: s}) == []
+
+def test_a_tag_that_reads_straight_across_both_columns_is_not_in_order():
+    """The page's other tags stand in columns, in order. One tag holds lines of both columns, left and right in turn."""
+    under = [L('l', 50, 290, range(300, 700, 12)), L('l2', 50, 290, range(702, 730, 12)), L('r', 310, 550, range(300, 700, 12))]
+    lines = lambda tops, tag='m': [L(tag, x, x + 240, [t]) for t in tops for x in (50, 310)]
+    assert fine({7: lines([100, 112, 124]) + under}) == []
+    whole = L('m', 0, 0, []); whole.tag = 'm'                         # the same lines, all in one run
+    for t in (100, 112):
+        for x in (*range(50, 290, 5), *range(310, 550, 5)): whole.add({'text': 'a', 'x0': x, 'x1': x + 5, 'top': t, 'bottom': t + 10, 'size': 10})
+    assert fine({7: [whole] + under}) == []
+    assert fine({7: lines([100]) + under}) == [7]              # one line: a running head with a gap in it
+    assert fine({7: [L('m', 50, 550, range(100, 200, 12))] + under}) == [7]    # full-width text without a gap
+
+def test_a_tag_that_goes_on_in_the_next_column_is_in_order():
+    s = [L('p', 50, 290, [t]) for t in range(100, 700, 12)] + [L('p', 310, 550, [t]) for t in range(100, 400, 12)] + [L('q', 310, 550, range(420, 700, 12))]
+    assert fine({7: s}) == [7]
+
+def test_a_page_with_much_text_the_check_leaves_out_is_not_judged():
+    s = LEFT + RIGHT                                                  # 1,200 characters
+    assert fine({7: s}, {7: 300}) == [7] and fine({7: s}, {7: 301}) == []
+    assert fine({7: s + [R('t', 50, 710, 550, 760, n=300, table=True)]}) == [7]
+    assert fine({7: s + [R('t', 50, 710, 550, 760, n=300, table=True)]}, {7: 1}) == []
+
 def test_block_groups_the_runs_of_a_paragraph_and_of_a_list():
     p = ro.block(None, 'P', 'p1')
     assert p == ('p1', 'P') and ro.block(p, 'Span', 's') == p and ro.block(p, 'BibEntry', 'b')[0] == 'b'

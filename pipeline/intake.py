@@ -1646,21 +1646,7 @@ def column_order(path, src, pages, tmp, autotag):
         out['error'] = f'{type(e).__name__}: {e}'[-600:]; out['left'].update({n: why for n in go if colorder.late(first[n])})
     out['left'] = {str(n): out['left'][n] for n in sorted(out['left'])}; out['seconds'] = round(time.time() - t0, 1)
     return out
-def column_flags(co):
-    """[(what, why, pages, check)]: what the report says about column_order's record."""
-    out = []; by = collections.defaultdict(list)
-    for n, w in co['left'].items(): by[w].append(int(n))
-    if co['moved']:
-        out.append(('Column pages put in order', 'these scanned pages are printed in columns, and the auto-tagger read straight across them because the page image fills the space between the '
-                    'columns. A temporary copy without the page images was tagged, and the tags of these pages took the order found there: down one column, then the next. '
-                    'The page, its text and its tags are the same', co['moved'], False))
-    if by:
-        out.append(('Column pages to check', 'these scanned pages may be read across their columns, or in another wrong order, and were not corrected'
-                    + (' in full' if 'still' in by else '') + ': ' + '; '.join(f'PDF {reread.spell(by[w])}: {t}' for w, t in colorder.WHY.items() if w in by)
-                    + '. A person checks the reading order there', sorted(int(n) for n in co['left']), True))
-    if co.get('error') and not by:
-        out.append(('Column pages not checked', 'the scanned pages could not be checked for text read across its columns: a person listens to a few pages printed in columns', None, True))
-    return out
+column_flags = colorder.flags
 
 # ------------------------------------------------------------------ intake.md: the record for a person
 def _pages(ps, labels):
