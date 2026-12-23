@@ -309,7 +309,7 @@ def test_a_form_drawn_on_two_pages_is_not_changed(tmp_path):
 
 
 def test_the_page_number_report_keeps_its_own_distance():
-    """147b C: rules reach a first line 3 pt out of true (a skewed scan); a lone number is the first line only within 2 pt."""
+    """147b C, 212b: rules reach a first line 4 pt out of true (a skewed scan); a lone number is the first line only within 2 pt."""
     def line(top): return pagenums.zone_line([{'text': '7', 'x0': 0, 'top': top, 'bottom': top + 9, 'size': 9}], 1, 0, 792, (80, None))
-    assert bands.EDGE_TOL == 3.0 and line(81.9)['first'] and not line(82.5)['first']
-    assert bands.reach('top', 82.5, 0, 792, (80, None)) == 'zone' and bands.reach('top', 83.5, 0, 792, (80, None)) is None
+    assert bands.EDGE_TOL == 4.0 and line(81.9)['first'] and not line(82.5)['first']
+    assert bands.reach('top', 83.5, 0, 792, (80, None)) == 'zone' and bands.reach('top', 84.5, 0, 792, (80, None)) is None

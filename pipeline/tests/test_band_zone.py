@@ -71,6 +71,15 @@ def test_the_second_line_inside_15_percent_is_not_reached(tmp_path, monkeypatch)
     assert r['Introduction 3'] and r['Introduction 4'] is False and log['band_rules'][0]['hidden'] == {'1': 1}
 
 
+def test_a_head_whose_end_sits_lower_is_hidden_whole_or_not_at_all(tmp_path, monkeypatch):
+    """212b: on a crooked scan the number sits lower than the words. Up to 4 pt it is the same line; further off, the line isn't all in
+    reach, so nothing of it is hidden. The body line under it never is."""
+    for low, hidden in ((3.5, True), (4.5, False)):
+        src = page(tmp_path, f'low{low}', [(0, 'Introduction', 72, Y76), (1, '3', 200, Y76 - low), (2, 'Introduction of the plants 3', 72, Y76 - 14)])
+        _log, out = apply(tmp_path, src, [TOP_RULE], monkeypatch, name=f'out{low}'); assert artifacts(out) == (2 if hidden else 0)
+        assert read(out)['Introduction of the plants 3'] is False
+
+
 def test_a_hidden_folio_above_a_title_keeps_the_title_out_of_reach(tmp_path, monkeypatch):
     """The page's first line counts artifacts too: a folio already hidden above a chapter title is the first line."""
     src = page(tmp_path, 'f', [('art', '12', 300, Y76), (0, 'CHAPTER ONE', 72, 690)])               # title top about 94 pt
