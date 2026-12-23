@@ -109,12 +109,14 @@ def _log_lock(s):
         finally:
             held.pop(p, None); fcntl.flock(f, fcntl.LOCK_UN)
 
-def log(s, entry):
+def log(s, *entries):
+    """These entries into the log in one write: all of them, or (an error) none."""
     with _log_lock(s):
         d = _load(_log_path(s)) or []
-        d.append({**entry, 'at': now()})
+        d += [{**e, 'at': now()} for e in entries]
         tmp = _log_path(s) + f'.{os.getpid()}.tmp'
-        json.dump(d, open(tmp, 'w', encoding='utf-8'), indent=1, ensure_ascii=False); os.replace(tmp, _log_path(s))
+        with open(tmp, 'w', encoding='utf-8') as f: json.dump(d, f, indent=1, ensure_ascii=False)   # closed first: a full disk can show only then
+        os.replace(tmp, _log_path(s))
 
 def _ino(p):
     try: return os.lstat(p).st_ino
@@ -481,7 +483,8 @@ def move_pdf(s, key):
     return {'moved': r['moved'][0], 'id': r['id']}
 
 def move_pdfs(s, keys):
-    """One move, one id (one "Undo"), an entry in the log per PDF. All or nothing: an error halfway returns those moved."""
+    """One move, one id (one "Undo"), an entry in the log per PDF. All or nothing: an error halfway, or in writing the log,
+    returns those moved."""
     mid, T, done = new_id(), trash_dir(s), []                # done: (its plan, its old path, its place in the Trash, its note's)
     with _log_lock(s):
         with BK._uploads_lock(s['uploads']):
@@ -494,16 +497,17 @@ def move_pdfs(s, keys):
                     done.append([p, path, os.path.join(T, name), None])
                     note = path[:-4] + '.json'              # its note from "Upload a PDF" goes with it
                     if os.path.isfile(note): done[-1][3] = os.path.join(T, _rename(s, note, name[:-4] + '.json' if name.lower().endswith('.pdf') else name + '.json'))
+                log(s, *({'what': 'pdf', 'move': mid, 'sha256': p['key'], 'file': os.path.basename(path), 'name': p['pdf'], 'from': path, 'to': to,
+                          'ino': _ino(to), 'note_to': noted, 'runs': [r['name'] for r in p['runs']]} for p, path, to, noted in done))
             except (OSError, Refused) as x:
                 for _, path, to, noted in reversed(done):
                     os.rename(to, path)
                     if noted: os.rename(noted, path[:-4] + '.json')
                 if isinstance(x, Refused): raise
                 raise Refused(f'The move to the Trash failed ({type(x).__name__}), so nothing was moved.')
-        for p, path, to, noted in done:
-            BK._seed(s, path, to)                           # its sha256 stays known in the Trash: Recover checks it without a second read
-            log(s, {'what': 'pdf', 'move': mid, 'sha256': p['key'], 'file': os.path.basename(path), 'name': p['pdf'], 'from': path, 'to': to,
-                    'ino': _ino(to), 'note_to': noted, 'runs': [r['name'] for r in p['runs']]})
+        try:
+            for _, path, to, _ in done: BK._seed(s, path, to)   # its sha256 stays known in the Trash: Recover checks it without a second read
+        except OSError: pass                                # moved and logged already: Recover reads the PDF again
     _drop_home_cache(s)
     return {'moved': [os.path.basename(to) for _, _, to, _ in done], 'id': mid}
 

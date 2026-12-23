@@ -5,7 +5,7 @@ so and refuses "Review Again" in plain words. No book, no model.
 
     python -m pytest tests/test_trash.py -q
 """
-import os, re, sys, json, errno, shutil
+import io, os, re, sys, json, errno, shutil
 import pytest
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))            # pipeline/
@@ -472,6 +472,34 @@ def test_several_uploaded_pdfs_stay_together_when_a_step_fails(setup, monkeypatc
     assert tree(setup / 'uploads') == {} and tree(setup / 'Trash') == trash and the_log(s) == log
     shutil.copyfile(setup / 'Trash' / 'b.pdf', setup / 'uploads' / 'again.pdf')
     refused(s, mid, '"Book b": the same PDF is in the upload list already, as "Book b", so this copy stays in the Trash.')
+
+@pytest.mark.parametrize('at', ['write', 'close'])
+def test_several_uploaded_pdfs_stay_in_the_list_when_the_log_cannot_be_written(setup, monkeypatch, at):
+    """A full disk, seen while the log is written or only when its file is closed: nothing moved, the log as it was."""
+    s = S(setup); first, *ks = uploads(setup, s, 'z', 'a', 'b', 'c'); TR.move_pdf(s, first)
+    ups, trash, log = tree(setup / 'uploads'), tree(setup / 'Trash'), the_log(s)
+    class Full(io.TextIOWrapper):
+        def write(self, x):
+            if at == 'write' and 'b.pdf' in x: raise OSError(errno.ENOSPC, 'disk full')
+            return super().write(x)
+        def close(self):
+            was = self.closed; super().close()
+            if at == 'close' and not was: raise OSError(errno.ENOSPC, 'disk full')
+    def full(p, mode='r', **k): return Full(open(p, 'wb'), **k) if mode == 'w' and 'trash-log.json' in str(p) else open(p, mode, **k)
+    with monkeypatch.context() as m:
+        m.setattr(TR, 'open', full, raising=False)
+        with pytest.raises(TR.Refused, match=r'failed \(OSError\), so nothing was moved'): TR.move_pdfs(s, ks)
+    assert tree(setup / 'uploads') == ups and tree(setup / 'Trash') == trash and the_log(s) == log and TR.count(s) == 1
+    mid = TR.move_pdfs(s, ks)['id']                                            # room again: the same move works
+    assert [e['file'] for e in the_log(s) if e['move'] == mid] == ['a.pdf', 'b.pdf', 'c.pdf']
+
+def test_uploaded_pdfs_moved_and_logged_stay_moved_when_their_sha256_cannot_be_kept(setup, monkeypatch):
+    s = S(setup); ks = uploads(setup, s, 'a', 'b'); ups = tree(setup / 'uploads')
+    def full(*x): raise OSError(errno.ENOSPC, 'disk full')
+    with monkeypatch.context() as m:
+        m.setattr(BK, '_seed', full); mid = TR.move_pdfs(s, ks)['id']
+    assert len(the_log(s)) == 2 and BK.listing(s) == []
+    TR.put_back(s, mid); assert tree(setup / 'uploads') == ups
 
 def refused(s, mid, why):
     """The view says why, put_back() raises the same words, and nothing changes: the Trash, the log."""
