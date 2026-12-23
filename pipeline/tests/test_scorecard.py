@@ -10,6 +10,7 @@ from review import core, manual as M
 from webapp import manualpage as MP, pages as PG, server as W
 from test_evaluation import make_run, PAC, SR, _read
 from test_webapp_checks import edited_pair
+from test_loading_states import js, part
 
 PIPE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CHOSEN = r'<input[^>]*\schecked'
@@ -46,7 +47,8 @@ def test_one_part_shows_first_and_it_is_chosen_on_the_server(tmp_path):
     record(R, 'pac', PAC); page = MP.page(R, 'r')
     assert off(page) == ['pac'] and re.search(r'data-part="screen_reader" aria-current="true"', page)   # the first one not completed
     assert off(MP.page(R, 'r', recorded='pac')) == ['screen-reader']                                    # the one just recorded
-    assert '<span class="mc-ps">Completed</span>' in page and '<span class="mc-ps">0 of 10</span>' in page and '>Screen-Reader Test: <span' in page
+    nav = page[page.index('<nav class="mc-switch"'):]; nav = nav[:nav.index('</nav>')]
+    assert re.findall(r'<a [^>]*>(.*?)</a>', nav) == ['PAC 2026', 'Screen-Reader Test'] and 'mc-ps' not in page + src('webapp', 'manual.js')   # the names alone
     css = src('webapp', 'evaluation.css'); assert re.search(r'@media screen \{\s*html\.js \.mc-off \{', css) and css.count('mc-off') == 1    # hidden only when the script runs, and never in print
 
 def test_every_note_is_optional_and_the_form_has_no_extra_buttons(tmp_path):
@@ -94,6 +96,45 @@ def test_not_applicable_in_one_step_only_where_nothing_was_found(tmp_path):
     assert bulk and 'tables' not in bulk and all(ev[k]['label'] == V.NONE_FOUND for k in bulk)
     page = html.unescape(MP.page(R, 'r')); assert 'Remaining as' not in page and 'Remaining as' not in src('webapp', 'manual.js')
 
+# the page's own functions, on a stand-in of a check's row: its radio buttons only
+ROWS = r'''
+const radios = {}, said = {}; const res = ['pass', 'fail', 'na'];
+const cfg = { items: [['tables', 'Tables Read with Their Headers', true], ['formulas', 'Formulas', true], ['links', 'Links', false]].map(([key, label, bulk]) => ({ key, label, bulk })) };
+const label = {}, rowOf = {}; for (const i of cfg.items) { label[i.key] = i.label; const rs = res.map(value => ({ value, checked: false })); rowOf[i.key] = { rs, querySelectorAll: () => rs }; }
+const row = k => rowOf[k], chosen = tr => (tr.rs.find(r => r.checked) || { value: '' }).value, set = (k, v) => { row(k).rs.forEach(r => { r.checked = r.value === v; }); bulk(); };
+const p = {}, b = { addEventListener(t, f) { this.click = f; } }, box = { hidden: true, querySelector: s => s === 'p' ? p : b }, $ = () => box, sec = { p: 'sr', changed() {} };
+const many = (n, one, more) => n + ' ' + (n === 1 ? one : more || one + 's'), live = () => {}, noteBox = () => {}, progress = () => bulk();
+const out = [], see = () => out.push([b.textContent, chosen(row('tables')), chosen(row('formulas')), chosen(row('links')), box.hidden, p.textContent]);
+'''
+
+def test_the_not_applicable_line_and_button_always_stay(tmp_path):
+    """Patrick (2026-12-23): after a click and after any answer changed since, both are there; Undo puts back what was."""
+    code = ROWS + part(src('webapp', 'manual.js'), '  const bulkBox = ', "  form.addEventListener('click', e => {") + '''
+bulk(); see(); b.click(); see(); b.click(); see();
+set('tables', 'fail'); see(); b.click(); see(); set('formulas', 'pass'); see(); b.click(); see(); b.click(); see();
+set('tables', 'na'); set('formulas', 'na'); see();'''
+    r = js(tmp_path, code, 'out')
+    assert {(x[4], x[5]) for x in r} == {(False, 'This book has nothing to check for "Tables Read with Their Headers", "Formulas."')}
+    two, one, undo = 'Mark 2 Checks as Not Applicable', 'Mark 1 Check as Not Applicable', 'Undo'
+    assert [x[:4] for x in r] == [[two, '', '', ''], [undo, 'na', 'na', ''], [two, '', '', ''],
+                                  [one, 'fail', '', ''], [undo, 'fail', 'na', ''],                        # the unanswered one first
+                                  [two, 'fail', 'pass', ''], [undo, 'na', 'na', ''], [two, 'fail', 'pass', ''],   # all answered otherwise: those; and their answers come back
+                                  [undo, 'na', 'na', '']]
+
+def test_returning_to_the_window_never_moves_the_page(tmp_path):
+    """The browser focuses the field again when the window is returned to: only a key press since then brings a field clear
+    of the bar."""
+    t = src('webapp', 'manual.js')
+    code = r'''
+const on = {}, window = { me: 1 }; let moved = 0; function addEventListener(t, f) { (on[t] = on[t] || []).push(f); }
+const fire = (t, e) => (on[t] || []).forEach(f => f(e || {})), requestAnimationFrame = f => f(), scrollBy = () => { moved++; };
+const box = bottom => ({ getBoundingClientRect: () => ({ top: bottom, bottom }), contains: () => false });
+const dock = box(500), field = { ...box(600), matches: () => true, closest: () => null }, form = { addEventListener(t, f) { this.focus = () => f({ target: field }); } };
+''' + part(t, 'let byKey = false;', 'const secs = []') + part(t, "  form.addEventListener('focusin'", '  // ----') + '''
+const out = [], go = f => { moved = 0; f(); form.focus(); out.push(moved); };
+go(() => {}); go(() => fire('keydown')); go(() => fire('blur', { target: window })); go(() => fire('keydown')); go(() => fire('blur', { target: field })); go(() => fire('pointerdown'));'''
+    assert js(tmp_path, code, 'out') == [0, 1, 0, 1, 1, 0]
+
 # ------------------------------------------------------------------ one copy of the script and the styles
 def test_the_app_serves_the_scorecards_files_and_the_page_loads_them(tmp_path):
     R = make_run(tmp_path, True); page = MP.page(R, 'r'); head = page.split('</head>')[0]
@@ -122,8 +163,29 @@ def test_a_run_page_shows_the_results_in_one_place(tmp_path):
     R = make_run(tmp_path, True); record(R, 'pac', PAC); record(R, 'screen_reader', SR)
     page = W.with_panel(_read(os.path.join(R, 'review.html')), 'r', None)
     assert page.count('id="mc-h"') == 1 and page.count('class="sc"') == 1 and 'data-scorecard="1"' in page
-    pj = src('webapp', 'panel.js'); short = pj[pj.index("if (card) return '<div class=\"pp-mc-res\">'"):]; short = short[:short.index('</div>')]
-    assert 'href="#mc-h">View the Full Evaluation</a>' in short and 'View Full Results' not in short and 'ships' not in short
+    pj = src('webapp', 'panel.js'); assert 'View the Full Evaluation' not in pj
+    r = {'parts': [{'key': 'pac', 'name': 'PAC 2026', 'words': 'Completed by Kim on November 1, 2026', 'full': ''}], 'ships': ['Shipment 1 by Lee']}
+    code = 'const esc = s => String(s);\n' + part(pj, 'function resultsBlock(r, card) {', '\nlet mcMsg') + f'\nconst r = {json.dumps(r)};'
+    with_card, without = js(tmp_path, code, '[resultsBlock(r, true), resultsBlock(r, false)]')
+    assert with_card == '' and 'Completed by Kim' in without and 'View Full Results' in without     # a report from before the scorecard: the box still has them
+
+def test_new_results_keep_the_cards_fold_as_it_was(tmp_path):
+    """The heading's words change with the result, so the card's own fold is known by its id, any other by its words."""
+    pj = src('webapp', 'panel.js')
+    code = part(pj, 'const nameOf = x', '\n') + "\nconst s = (id, t) => ({ matches: () => true, parentElement: { id }, textContent: t }), b = { matches: () => false, parentElement: { id: 'x' }, textContent: 'Links' };"
+    assert js(tmp_path, code, "[s('mc-fold', 'Evaluation: Pending'), s('mc-fold', 'Evaluation: Completed'), s('', 'Other Notes'), b].map(nameOf)") == ['mc-fold', 'mc-fold', 'Other Notes', 'Links']
+
+def test_full_results_are_modal_and_notes_are_not():
+    """Patrick (2026-12-23): the page behind "View Full Results" does not scroll; beside a session's notes it does."""
+    s = src('review', 'scorecard.js') + src('report_html.py'); p = src('webapp', 'panel.js')
+    for t in (s, p): assert re.search(r'\.showModal\(\)', t) and re.search(r'\bd\.show\(\)', t)
+
+def test_the_two_controls_of_the_card_look_like_what_they_are():
+    """"View Full Results" is an outlined button; "Show All Details" is plain text with a triangle that says open or closed."""
+    c = src('review', 'scorecard.css'); rule = lambda sel: re.search(re.escape(sel) + r' \{([^}]*)\}', c).group(1)
+    assert 'border:1px solid var(--edge)' in rule('button.mcopen') and 'text-decoration:none' in rule('button.mcopen')
+    assert 'color:var(--ink)' in rule('button.sc-all:not([hidden])') and 'rotate(45deg)' in rule(':is(button.sc-name,button.sc-all)[aria-expanded="true"]::before')
+    assert "all.setAttribute('aria-expanded', on);" in src('review', 'scorecard.js')
 
 def test_the_run_page_brings_in_new_results_without_a_reload():
     pj = src('webapp', 'panel.js'); f = pj[pj.index('async function syncCards(s)'):]; f = f[:f.index('\n}\n')]

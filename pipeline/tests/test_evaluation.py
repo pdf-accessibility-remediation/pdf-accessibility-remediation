@@ -101,9 +101,9 @@ def _read(path):
     with open(path, encoding='utf-8') as f: return f.read()
 
 def test_the_app_box_sums_up_the_evaluation_section(tmp_path):
-    """11 (Patrick), then the scorecard: the run page's evaluation box has one line per part, and the scorecard stays on the
-    page below it. Only an older stored report's section (no scorecard) is dropped: the box then draws its lines with "View
-    Full Results" (Fails' notes in it) and the shipments. review.html keeps it either way."""
+    """11 (Patrick), then the scorecard: the results are in the scorecard, which stays on the run page. Only an older stored
+    report's section (no scorecard) is dropped: the evaluation box then has one line per part with "View Full Results"
+    (Fails' notes in it) and the shipments. review.html keeps it either way."""
     from webapp import manualpage as MP, server as W
     R = make_run(tmp_path, True)
     rec = json.loads(_read(os.path.join(R, 'record.json')))
@@ -113,7 +113,7 @@ def test_the_app_box_sums_up_the_evaluation_section(tmp_path):
     rec = json.loads(_read(os.path.join(R, 'record.json')))
     r = MP.results_data(R, rec)
     pac, sr = r['parts']
-    assert pac['name'] == 'PAC 2026' and pac['words'].startswith('Completed by Kim on ') and pac['words'].endswith(' items · 1 issue noted')
+    assert pac['name'] == 'PAC 2026' and re.fullmatch(r'Completed by Kim on \w+ \d+, \d{4}', pac['words'])   # no counts (Patrick, 2026-12-23)
     assert 'two &lt;b&gt; left' in pac['full'] and '<b> left' not in pac['full'] and '<table>' in pac['full']   # the note, escaped
     assert pac['for'] == 'for PAC 2026'                                              # review 13 L1: each button names its part
     assert sr == {'key': 'screen_reader', 'name': 'Screen-Reader Test', 'for': 'for the Screen-Reader Test', 'words': 'Not completed for this version', 'full': None}
@@ -143,7 +143,7 @@ def status_now(tmp_path, m, page, ready_state='complete'):
     import html as _h, subprocess
     from test_dates import js_file_cmd
     t = _read(os.path.join(os.path.dirname(H.__file__), 'webapp', 'panel.js'))
-    a = t.index('function cardShown(m) {'); b = t.index('\n// One line per part, as the report words it', a)
+    a = t.index('function cardShown(m) {'); b = t.index('\n// Nothing with the scorecard on the page', a)
     c = re.search(r'<section class="ship[^"]*" aria-labelledby="ship-h">.*?(<p class="st">(.*?)</p>)', page or '', re.S)
     el = json.dumps({'textContent': _h.unescape(re.sub(r'<[^>]+>', '', c.group(2)))}) if c and c.group(1) else 'null'
     code = (f'const document = {{readyState: {json.dumps(ready_state)}, querySelector: () => ({el})}}, esc = s => String(s);\n' + t[a:b] +

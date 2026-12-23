@@ -345,6 +345,11 @@ def test_deferred_topic_buttons_search_and_folds_markup(tmp_path):
     assert 'details class="folded"' not in h                         # round 20 item 5: no fold-out
     assert 'data-count="3"' in h and 'disabled' not in h.split('<select id="kind">')[1].split('</select>')[0]
     assert 'class="found' not in h.split('id="other-h"')[1].split('id="rec-h"')[0]   # P7: one live region (#shown) only
+    # each row's topic, as its button names it, on its own line right below the source; no column of its own (Patrick, 2026-12-23)
+    t = h[h.index('<table id="issues">'):]; t = t[:t.index('</table>')]
+    assert re.findall(r'</span><span class="topic">([^<]+)</span></td>', t) == ['Running Heads and Page Numbers', 'Headings and Contents', 'Other']
+    rule = re.search(r'#main #issues \.topic \{([^}]*)\}', H._css('report-page.css')).group(1)
+    assert all(x in rule for x in ('display:block', 'margin-top:3px', 'font-size:13px', 'font-style:italic', 'color:var(--muted)'))
     # Without any "Other" findings, the Other button is not drawn
     rec_['workorder']['deferrals'].pop()
     (R / 'record.json').write_text(json.dumps(rec_), encoding='utf-8')

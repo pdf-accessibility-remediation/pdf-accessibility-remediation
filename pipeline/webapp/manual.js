@@ -49,6 +49,11 @@ function partOfHash() {                                          // #pac, #scree
   return hit ? hit[0] : null;
 }
 
+// whether the person last used a key (then a focused field is moved clear of the bar), not the mouse, and has not left the window since
+let byKey = false;
+addEventListener('keydown', () => { byKey = true; }, true);
+for (const ev of ['pointerdown', 'blur']) addEventListener(ev, e => { if (ev !== 'blur' || e.target === window) byKey = false; }, true);
+
 const secs = [];
 function start() {
 if (!D) {
@@ -106,7 +111,7 @@ for (const [key, cfg] of Object.entries(D.sections)) {
   }
   const openNote = tr => { opened.set(tr, true); noteBox(tr); };
 
-  // ---------------------------------------------------------------- how far it is (the bar, the areas' counts, the switcher)
+  // ---------------------------------------------------------------- how far it is (the bar, the areas' counts)
   const dock = form.querySelector('.mc-dock');
   function progress() {
     const done = rows.filter(chosen).length, issues = rows.filter(tr => chosen(tr) === 'fail').length;
@@ -115,40 +120,40 @@ for (const [key, cfg] of Object.entries(D.sections)) {
     form.querySelectorAll('.mc-n').forEach(s => {
       const ks = s.dataset.area.split(' '); s.textContent = ks.filter(k => chosen(row(k))).length + ' of ' + ks.length;
     });
-    const a = partLink(key);
-    if (a && !cfg.done) a.querySelector('.mc-ps').textContent = done + ' of ' + rows.length;
     bulk();
   }
   // a field reached with the keyboard is wholly above the bar (the browser brings only a note's first line into view). Never
-  // on a click of a choice: the page would move under it
-  form.addEventListener('focusin', e => requestAnimationFrame(() => {
+  // on a click of a choice, which would move the page under it, nor when the window is returned to, which focuses the field again
+  form.addEventListener('focusin', e => { if (byKey) requestAnimationFrame(() => {
     const t = e.target; if (dock.contains(t) || !t.matches(':focus-visible')) return;
     const over = (t.closest('label') || t).getBoundingClientRect().bottom + 8 - dock.getBoundingClientRect().top;
     if (over > 0) scrollBy(0, over);
-  }));
+  }); });
 
   // ---------------------------------------------------------------- "Not Applicable" in one step, for the checks the record
-  // shows this book has nothing for, and only those with no result yet. Undo takes back what it set and nothing else
+  // shows this book has nothing for. The line and its button always stay: the button is for the checks with no result yet;
+  // when they all have one, for those marked otherwise; and once there is nothing left to mark, it is Undo, which puts back
+  // what each check had before
   const bulkBox = $(sec.p + '-bulk'), can = cfg.items.filter(i => i.bulk).map(i => i.key);
-  let marked = null;
+  let marked = null;                                             // the checks the button marked → the result each had before
+  function toMark() {
+    const none = can.filter(k => !chosen(row(k)));
+    return none.length ? none : can.filter(k => chosen(row(k)) !== 'na');
+  }
   function bulk() {
     if (!bulkBox) return;
-    const t = bulkBox.querySelector('p'), b = bulkBox.querySelector('button');
-    if (marked) marked = marked.filter(k => chosen(row(k)) === 'na');
-    if (marked && marked.length) {
-      t.textContent = many(marked.length, 'check was', 'checks were') + ' marked "Not Applicable": ' + marked.map(k => label[k]).join(', ') + '.';
-      b.textContent = 'Undo'; bulkBox.hidden = false; return;
-    }
-    const ks = can.filter(k => !chosen(row(k)));
-    t.textContent = 'This book has nothing to check for ' + ks.map(k => label[k]).join(', ') + '.';
-    b.textContent = 'Mark ' + many(ks.length, 'Check') + ' as Not Applicable'; bulkBox.hidden = !ks.length;
+    if (marked) { for (const k of [...marked.keys()]) if (chosen(row(k)) !== 'na') marked.delete(k); if (!marked.size) marked = null; }   // answered otherwise since
+    if (!marked && !toMark().length) marked = new Map(can.map(k => [k, '']));   // all marked before this visit, or one by one
+    bulkBox.querySelector('p').textContent = 'This book has nothing to check for "' + can.map(k => label[k]).join('", "') + '."';
+    bulkBox.querySelector('button').textContent = marked ? 'Undo' : 'Mark ' + many(toMark().length, 'Check') + ' as Not Applicable';
+    bulkBox.hidden = false;
   }
   if (bulkBox) bulkBox.querySelector('button').addEventListener('click', () => {
-    const undo = marked && marked.length, ks = undo ? marked : can.filter(k => !chosen(row(k)));
-    ks.forEach(k => { const tr = row(k); tr.querySelector('input[value=na]').checked = !undo; noteBox(tr); });
-    marked = undo ? null : ks;
+    const undo = marked, ks = undo ? [...undo.keys()] : toMark();
+    marked = undo ? null : new Map(ks.map(k => [k, chosen(row(k))]));
+    ks.forEach(k => { const tr = row(k); tr.querySelectorAll('input[type=radio]').forEach(r => { r.checked = r.value === (undo ? undo.get(k) : 'na'); }); noteBox(tr); });
     progress(); sec.changed();                                   // the same button stays under the person's focus: Undo, or the offer again
-    live(undo ? many(ks.length, 'check has', 'checks have') + ' no result again.' : many(ks.length, 'check') + ' marked "Not Applicable".');
+    live(undo ? many(ks.length, 'check') + ' put back as before.' : many(ks.length, 'check') + ' marked "Not Applicable".');
   });
 
   form.addEventListener('click', e => {

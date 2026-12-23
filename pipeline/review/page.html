@@ -6,8 +6,8 @@
 <meta name="color-scheme" content="light dark">
 <title>Work Order Review</title>
 <style>
-/* the app's one set of colours: a copy of review/palette.css's two blocks, word for word (this page is one file and loads no
-   other). tests/test_webapp_home.py fails when the two differ */
+/* the app's one set of colours: a copy of review/palette.css, with its scrollbars and pop-ups, word for word (this page is one
+   file and loads no other). tests/test_webapp_home.py fails when the two differ */
 :root {
   color-scheme: light dark;            /* scrollbars and form controls follow the theme */
   --bg: #f7f7f9; --panel: #ffffff; --sunk: #e8e8ee; --line: #e2e2e8; --edge: #84848f; --ink: #0f1419; --muted: #5b5f68;
@@ -25,6 +25,15 @@
     --arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%239b9ba8' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 9l7 7 7-7'/%3E%3C/svg%3E");
   }
 }
+/* every scrollbar: a thin rounded thumb alone, with no track behind it. The second rule: browsers without the standard properties */
+@supports (scrollbar-color: auto) { * { scrollbar-width: thin; scrollbar-color: var(--edge) transparent; } }
+@supports not (scrollbar-color: auto) {
+  ::-webkit-scrollbar { width: 10px; height: 10px; } ::-webkit-scrollbar:is(:horizontal, :vertical), ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--edge) content-box; border: 2px solid transparent; border-radius: 99px; }
+}
+/* the page behind a modal pop-up doesn't scroll. Never for the notes boxes, which are not modal: the page stays usable beside
+   them. On html alone: on body too, body would scroll instead of the window and a sticky header would leave its place */
+html:has(dialog:modal) { overflow: hidden; }
 /* this page's own names: the orange of a note, the word form's pill, and the lines and outcome the dictionary and OCR parts use */
 :root { --warn: #9a4f0a; --pill-bg: var(--line); --pill-line: var(--edge); --border: var(--rule); --accept: var(--ok); }
 @media (prefers-color-scheme: dark) { :root { --warn: #d98c3f; } }
@@ -47,6 +56,7 @@ header.top:has(> .hd-stack):not([hidden]) { display: grid; grid-template-columns
 .actions { display: flex; gap: 10px; }
 .show label { margin-left: 8px; white-space: nowrap; display: inline-block; } .show label[hidden] { display: none; }   /* #58: a view and its count never break apart */
 .bar { width: 160px; height: 8px; background: var(--rule); border-radius: 4px; overflow: hidden; display: inline-block; vertical-align: middle; }
+.prog { margin-left: -2px; } #progress { margin-left: 2px; }
 .bar i { display: block; height: 100%; background: var(--primary); }
 button { font: inherit; padding: 5px 12px; border-radius: var(--r); border: 1px solid var(--edge); background: var(--panel); color: var(--ink); cursor: pointer; }
 .top button { background: transparent; }
@@ -74,9 +84,11 @@ button.primary:hover:not(:disabled) { background: var(--primary-hover); border-c
 .hdr-mini { position: fixed; top: 8px; right: 16px; z-index: 6; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
 .hdr-mini[hidden] { display: none; } .mini-links { display: contents; }
 .hdr-mini a.btnlink { background: var(--panel); } .hdr-mini a.btnlink:hover { background: var(--btn-hover); }   /* over the page's text */
-/* Hide Header (an up arrow) at the right end of the title's line, level with the house; while hidden, Show Header (a down arrow)
-   at the window's top right, placed by .hdr-mini (#203): squares the house's size */
-.hd-line { display: flex; align-items: flex-start; gap: 12px; } .hd-line h1 { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+/* Hide Header (an up arrow) at the header's bottom right, over room kept at the end of its last lines, so it never takes a line
+   of its own; while hidden, Show Header (a down arrow) at the window's top right, placed by .hdr-mini (#203): squares the house's size */
+.hd-line h1 { overflow-wrap: anywhere; }
+.top > .hdr-toggle { position: absolute; grid-column: auto; right: 16px; bottom: 10px; }
+.top :is(.actions, .save-alert, .draft-line, #msg, #session, #back) { padding-right: 46px; }
 .hdr-toggle { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 34px; height: 34px; padding: 0; line-height: 0; }
 .hdr-toggle svg { display: block; flex: none; } .hdr-mini .hdr-toggle { width: 28px; height: 28px; }
 header.top[hidden], #showHdr[hidden] { display: none; }
@@ -139,7 +151,7 @@ nav a:hover { background: var(--btn-hover); }
 dialog { background: var(--panel); color: var(--ink); border: 1px solid var(--edge); border-radius: 8px; max-width: min(680px, 94vw); padding: 14px 18px; }
 dialog::backdrop { background: rgb(0 0 0 / .6); }
 dialog h2 { font-size: 16px; margin: 0 0 6px; }
-dialog .gap { border-top: 1px solid var(--rule); padding: 8px 0; }
+dialog .gap { border-top: 1px solid var(--rule); padding: 8px 0; } dialog .gap textarea { margin-top: 2px; }
 dialog .buttons { display: flex; flex-wrap: wrap; gap: 10px; justify-content: flex-end; margin-top: 8px; }
 #msg a { color: var(--accent); }
 #gapErr { color: var(--reject); }
@@ -377,7 +389,7 @@ button.clear { padding: 1px 8px; font-size: 13px; color: var(--muted); }
 #ocrFixed a { white-space: nowrap; }
 @media (max-width: 800px) {
   main { flex-direction: column; padding: 16px; }
-  header.top { position: static; }
+  header.top { position: relative; }   /* scrolls away with the page; Hide Header is placed in it */
   .actions { flex-wrap: wrap; }       /* no sideways scroll at 375 px (round 24); desktop keeps one line */
   .navbar { display: block; position: sticky; top: 0; z-index: 5; background: var(--bg); border-bottom: 1px solid var(--line); padding: 8px 16px; }
   /* the side list becomes a drawer over the page: the cards never move */
@@ -493,14 +505,14 @@ function persist() { state.saved_at = new Date().toISOString(); try { localStora
 // /keep: review_decisions.json, under the server's write lock, refused once Finish has started); the browser's copy above
 // stays as a backup. One save at a time: an edit made while a save is in flight marks the draft dirty, and the save after
 // it (which sends the whole draft) carries it, so no edit is lost. The header says "Saving…" and "All changes saved" (not
-// announced) from the first change on, and nothing before it; only a failed save is announced, as an alert saying what to do.
-let saveTimer = null, saving = false, dirty = false, edited = false;
+// announced), also as it opens, so nothing beside it moves at the first change; only a failed save is announced, as an alert saying what to do.
+let saveTimer = null, saving = false, dirty = false;
 const saveState = t => { const el = document.getElementById('saveState'); if (el) el.textContent = t; };
-const allSaved = () => { if (edited) saveState('All changes saved'); };
-function saveAlert(t) { document.getElementById('saveAlert').textContent = t || ''; if (t) { edited = true; saveState('Not saved'); } }
+const allSaved = () => saveState('All changes saved');
+function saveAlert(t) { document.getElementById('saveAlert').textContent = t || ''; if (t) saveState('Not saved'); }
 function saveSoon() {
   if (finished || DATA.mode === 'ocr') return;         // the OCR-only page has no draft to save
-  dirty = edited = true; saveState('Saving…'); clearTimeout(saveTimer); saveTimer = setTimeout(saveNow, 500);
+  dirty = true; saveState('Saving…'); clearTimeout(saveTimer); saveTimer = setTimeout(saveNow, 500);
 }
 async function saveNow() {
   clearTimeout(saveTimer); saveTimer = null;
@@ -1360,7 +1372,7 @@ function explain(it) {
     case 'move_section': return 'Moves the section on these pages so a screen reader reaches it just before the page named, inside the section that holds the pages around it. Nothing on the page changes. The executor makes the move only when exactly one section holds exactly these pages.';
     case 'move_to_document_start': return 'Moves this element to the start of the reading order, so a screen reader reaches it first (for a cover figure read at the end). Nothing on the page changes.';
     case 'adopt_orphans': return 'Adds the text on these pages that no tag owns to the tags, as paragraphs in the order it is drawn, after the last tagged block on each page, so screen readers can reach it. Right for notes, references or body text; running heads and page numbers should be decoration instead. Listen through these pages in the finished file: this changes the reading order.';
-    case 'language': return Object.keys(a || {}).every(k => k === 'kana_runs') && (a || {}).kana_runs === 'ja'   // apply.py op_language tags kana ja without it
+    case 'language': return Object.entries(a || {}).every(([k, v]) => k === 'kana_runs' || k === 'runs' && !(v || []).length) && (a || {}).kana_runs === 'ja'   // apply.py op_language tags kana ja without it
       ? 'Reads Japanese kana (hiragana and katakana) as Japanese. The pipeline always does this, because only Japanese uses kana, so the PDF is the same if you approve or reject this card.'
       : KEY_WORDS.language;
     case 'deferrals': return 'The AI did not decide this and left it to a person. Nothing is applied; mark it Seen once you have looked.';
@@ -2006,7 +2018,7 @@ function openAdd(kind, target) {
     'A decision the AI made is changed on its own card. Only the elements, figures, tables and styles the audit listed can be chosen; other kinds of decisions can\'t be added here.</div>' +
     '<div class="pick"><label>Kind <select data-add="kind">' + kinds.map(k => '<option value="' + esc(k) + '"' + (k === addKind ? ' selected' : '') + '>' +
       esc(ADD_KINDS[k] + (k === 'page_figures' ? ' (whole page)' : k === 'alt' ? ' (figure)' : '')) + ' (' + addTargets(k).length + ')</option>').join('') + '</select></label>' +
-    '<label>Find <input type="text" data-add="filter" placeholder="text, page or object" size="24"></label></div>' +
+    '<label>Find <input type="text" data-add="filter" placeholder="Text, page, or object" size="24"></label></div>' +
     '<select data-add="target" size="8" aria-label="Target"></select><div id="addDetail"></div>';
   panel.hidden = false; fillTargets(); fillDetail();
   panel.scrollIntoView({ block: 'start' });
@@ -3741,19 +3753,18 @@ render();
 // card's marks are drawn now; the quiet save below then finds the same
 if (DATA.check && !(state.saved_at && state.saved_at !== (srv.saved_at || ''))) { gotCheck(DATA.check, state.saved_at); refreshMoves(DATA.check.move_previews); }
 if (state.saved_at && state.saved_at !== (srv.saved_at || '')) saveSoon();   // this browser's copy is newer than the run's: save it
-else if (DATA.mode !== 'ocr') saveNow();               // nothing new: one quiet save, which also brings the count of open gaps
+else if (DATA.mode !== 'ocr') { allSaved(); saveNow(); }   // nothing new: one quiet save, which also brings the count of open gaps
 }
 </script>
 </head>
 <body>
 <div class="hdr-mini" id="hdrMini" hidden><span id="miniLinks" class="mini-links"></span><button type="button" id="showHdr" class="hdr-toggle" aria-expanded="false" aria-controls="top" title="Show Header" hidden><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 9l7 7 7-7"/></svg><span class="vh">Show Header</span></button></div>
 <header class="top" id="top">
-  <div class="hd-line"><h1 id="title" tabindex="-1">Work Order Review</h1>
-  <button type="button" id="hideHdr" class="hdr-toggle" aria-expanded="true" aria-controls="top" title="Hide Header"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 15l7-7 7 7"/></svg><span class="vh">Hide Header</span></button></div>
+  <div class="hd-line"><h1 id="title" tabindex="-1">Work Order Review</h1></div>
   <div class="row">
     <span class="who"><label>Reviewer <input type="text" id="reviewer" placeholder="Your Name" size="18"></label>
     <span class="sname"><label for="sessionName">Session Name</label><input type="text" id="sessionName" maxlength="80" size="18"><button type="button" id="notesBtn" aria-expanded="false" aria-controls="notepad">Session Notes</button></span></span>
-    <span><span class="bar"><i id="bar"></i></span> <span id="progress"></span></span>
+    <span class="prog"><span class="bar"><i id="bar"></i></span> <span id="progress"></span></span>
     <span class="show" role="radiogroup" aria-label="Show">Show:
       <label><input type="radio" name="view" value="priority" checked> Check First</label>
       <label><input type="radio" name="view" value="all"> All</label>
@@ -3776,6 +3787,7 @@ else if (DATA.mode !== 'ocr') saveNow();               // nothing new: one quiet
   <div id="msg" role="status"></div>
   <div id="session" hidden></div>
   <p id="back" hidden>This review stays open when you go back to the run page; continue it from there.</p>
+  <button type="button" id="hideHdr" class="hdr-toggle" aria-expanded="true" aria-controls="top" title="Hide Header"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 15l7-7 7 7"/></svg><span class="vh">Hide Header</span></button>
 </header>
 <!-- the session's notes as a notepad beside the page: the same note as the Session Notes box (typing in either updates both) -->
 <dialog id="notepad" class="npad" aria-labelledby="npadTitle">

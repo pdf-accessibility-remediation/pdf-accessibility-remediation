@@ -113,7 +113,25 @@ async function main() {
   await once(() => { during = () => { busy = true; }; });
   await once(() => { during = () => { asked++; }; });
 }'''
-    assert _async(tmp_path, stub, '[out, urls]') == [[[True, 'new'], [False, 'old'], [False, 'old'], [False, 'old'], [True, 'old']], ['/?show=ready'] * 3]
+    assert _async(tmp_path, stub, '[out, urls]') == [[[True, 'new'], [False, 'old'], [False, 'old'], [False, 'old'], [False, 'old']], ['/?show=ready'] * 3]
+
+def test_a_refresh_never_draws_over_a_filter_chosen_meanwhile(tmp_path):
+    """The two overlap both ways: a refresh asked for before the click, and one asked for while the filter's own answer is on
+    its way (at the address before the click). Either one's answer, coming last, is dropped, and the next look tries again."""
+    home = src('webapp', 'home.js')
+    code = '''
+let refreshWs = null, asked = 0, waits = []; const location = { pathname: '/', search: '' }, history = { replaceState() {} };
+const document = { activeElement: null, querySelector: () => null }, q = { value: '', defaultValue: '' }, $ = () => q, live = () => {}, closeMenu = () => {};
+const ws = { innerHTML: 'old', contains: () => false, querySelector: () => null };
+function fetchWs(u) { return new Promise(done => waits.push(x => done({ innerHTML: x }))); }
+''' + part(home, 'function wsInUse() {', "if (ws) {\n  ws.addEventListener('submit'") + part(home, 'async function swap(', '\n}\n') + '''
+}
+const out = [];
+async function main() {
+  let r = refreshWs(), s = swap('/?show=ready'); waits[1]('filtered'); await s; waits[0]('all'); out.push(await r, ws.innerHTML);
+  waits = []; s = swap('/?show=ready'); r = refreshWs(); waits[0]('filtered'); await s; waits[1]('all'); out.push(await r, ws.innerHTML);
+}'''
+    assert _async(tmp_path, code, 'out') == [False, 'filtered', False, 'filtered']
 
 # ------------------------------------------------------------------ N2: the batch's side list follows the PDF's status
 def test_shipping_changes_the_pdfs_key_and_the_side_list_is_asked_at_once(tmp_path):
@@ -184,6 +202,7 @@ SAME = 'made no difference to the PDF'
 
 @pytest.mark.parametrize('change,same', [
     ({'where': 'language', 'change': 'removed', 'ai': {'kana_runs': 'ja'}}, True),
+    ({'where': 'language', 'change': 'removed', 'ai': {'kana_runs': 'ja', 'runs': []}}, True),
     ({'where': 'language', 'change': 'edited', 'ai': {'kana_runs': 'ja'}, 'person': {'kana_runs': 'ko'}}, False),
     ({'where': 'language', 'change': 'removed', 'ai': {'kana_runs': 'ja', 'runs': [{'pages': '1', 'lang': 'zh'}]}}, False),
     ({'where': 'figures', 'id': 'f1', 'change': 'removed', 'ai': {'alt': 'A map'}}, False)])
@@ -192,9 +211,14 @@ def test_the_report_says_when_a_rejected_language_decision_changed_nothing(tmp_p
     row = next(l for l in md.splitlines() if l.startswith(f'| {change["where"]}'))
     assert (f'| {change["change"]} (the PDF is the same) |' in row) is same and (SAME in md) is same
 
-def test_the_language_card_says_the_pdf_is_the_same_either_way():
+def test_the_language_card_says_the_pdf_is_the_same_either_way(tmp_path):
+    """The same decisions as the report's: an empty list of runs is no list."""
     page = src('review', 'page.html'); case = part(page, "    case 'language': return", "    case 'deferrals': return")
-    assert 'so the PDF is the same if you approve or reject this card.' in case and 'KEY_WORDS.language' in case
+    code = "const KEY_WORDS = { language: 'general' };\nfunction words(a) { switch ('language') {\n" + case + '} }'
+    asks = [{'kana_runs': 'ja'}, {'kana_runs': 'ja', 'runs': []}, {'kana_runs': 'ko'}, {'kana_runs': 'ja', 'runs': [{'pages': '1', 'lang': 'zh'}]}, {'runs': []}, None]
+    said = js(tmp_path, code, json.dumps(asks) + '.map(words)')
+    assert ['so the PDF is the same if you approve or reject this card.' in s for s in said] == [True, True, False, False, False, False]
+    assert said[2:] == ['general'] * 4
 
 # ------------------------------------------------------------------ N11: an approval withdrawn after the PDF shipped
 def _report(tmp_path, shipped, other=False):

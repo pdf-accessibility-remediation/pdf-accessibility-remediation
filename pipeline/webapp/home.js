@@ -139,7 +139,7 @@ async function fetchWs(url) {
 async function swap(url, focusSel) {
   asked++;
   try {
-    const nw = await fetchWs(url);
+    const nw = await fetchWs(url); asked++;                      // a refresh begun meanwhile asked for the old address: dropped too
     closeMenu(false);
     ws.innerHTML = nw.innerHTML; history.replaceState(null, '', url);
     const f = focusSel && ws.querySelector(focusSel); if (f) f.focus();
@@ -166,7 +166,7 @@ if (ws) refreshWs = async () => {
   const n = ++asked;
   try {
     const nw = await fetchWs(location.pathname + location.search);
-    if (n !== asked) return true;                                  // the person's own change drew them meanwhile
+    if (n !== asked) return false;                                 // the person's own change drew them meanwhile; the next poll looks again
     if (wsInUse()) return false;
     const ae = document.activeElement, sel = ae && ws.contains(ae) ? sameSpot(ae) : null, at = ae && ae.id === 'hm-q' ? ae.selectionStart : null;
     const tw = ws.querySelector('.pp-tw'), x = tw ? tw.scrollLeft : 0;

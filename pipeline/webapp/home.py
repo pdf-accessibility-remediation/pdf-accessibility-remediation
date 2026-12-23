@@ -384,8 +384,7 @@ def page(s, q='', n=25, test=False, added=None, bn=25, renamed=None, view='runs'
         t = str(restored).strip()[:200]
         B.append('<p id="hm-added" hidden>' + (f'Put back: {E(t)}.' if t and t != '1' else 'Put back from the Trash.') + '</p>')
     B.append('<form id="hm-batch" method="get" action="/new-batch">')
-    if not bk: B.append('<p>None yet. "Choose PDFs" adds one.</p>')
-    else:
+    if bk:
         B.append(f'<div class="pp-tw" tabindex="0" role="region" aria-labelledby="hm-books-h"><table class="hm-t hm-pdfs"><thead><tr>'
                  '<th scope="col" class="hm-sel">Select</th><th scope="col">PDF</th><th scope="col">Pages</th><th scope="col">Size</th><th scope="col">Action</th></tr></thead><tbody>')
         for i, b in enumerate(bk):

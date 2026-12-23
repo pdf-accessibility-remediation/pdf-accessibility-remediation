@@ -16,6 +16,7 @@
 :is(#pdfrem-panel, #pdfrem-checks, .pp-dlg.pp-dlg) :where(select, input[type=text], textarea) { border: 1px solid var(--edge); border-radius: var(--r); background-color: var(--field); color: var(--ink); }
 :is(#pdfrem-panel, #pdfrem-checks) :where(select, input[type=text]) { min-height: 32px; padding: 2px 6px; font-size: 14px; }
 .pp-dlg.pp-dlg select { min-height: 28px; font-size: 15px; }
+:is(#pdfrem-panel, #pdfrem-checks) .pp-dl select { background-color: var(--panel); }   /* the version to download: as the buttons under it */
 :is(#pdfrem-panel, #pdfrem-checks, .pp-dlg) ::placeholder { color: var(--muted); opacity: 1; }
 :is(#pdfrem-panel, #pdfrem-checks, .pp-dlg) select { appearance: none; -webkit-appearance: none; padding: 3px 30px 3px 8px; background-image: var(--arrow); background-repeat: no-repeat;
   background-position: right 9px center; background-size: 14px; }
@@ -40,12 +41,12 @@ header.top.pp-run-hd.hdr-bl h1 { font-weight: 700; }
 /* a page with no report (a run before its result, or without a dashboard): Run Actions is outside #main, so the report's card
    rules never reach it; the same card and title bar here */
 #pdfrem-panel > section.pp.pp:first-of-type { border-top-width: 1px; border-radius: var(--r); overflow: clip; }
-body > #pdfrem-panel > section.pp.pp:first-of-type { margin-top: 15px; }
+body > #pdfrem-panel > section.pp.pp:first-of-type { margin-top: 14px; }
 #pdfrem-panel > .pp { padding: 12px 20px 10px; }
 #pdfrem-panel > .pp > h2 { margin: -12px -20px 6px; padding: 6px 20px 5px; border-bottom: 1px solid var(--line); background: var(--sunk); color: var(--ink);
   font-size: 18px; line-height: 27px; font-weight: 700; letter-spacing: 0; }
 #pdfrem-panel > .pp h3 { margin: 8px 0 3px; }
-@media (max-width: 650px) { body > #pdfrem-panel > section.pp.pp:first-of-type { margin-top: 9px; } #pdfrem-panel > .pp { padding: 10px 12px; } #pdfrem-panel > .pp > h2 { margin: -10px -12px 6px; padding: 6px 12px 5px; } }
+@media (max-width: 650px) { body > #pdfrem-panel > section.pp.pp:first-of-type { margin-top: 8px; } #pdfrem-panel > .pp { padding: 10px 12px; } #pdfrem-panel > .pp > h2 { margin: -10px -12px 6px; padding: 6px 12px 5px; } }
 
 /* a job, and messages: an error, a neutral one (also "cleared"), a warning: panel.css's own edge and spacing, on the card's colour.
    An error line still empty (a dialog's, before any error) shows nothing */

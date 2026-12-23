@@ -115,7 +115,8 @@ def test_an_apply_counts_as_running_only_while_it_runs():
 def test_the_review_page_finishes_once():
     p = src('review', 'page.html')
     assert 'Finishing the review…' in p and 'finishing' in p
-    assert "const allSaved = () => { if (edited) saveState('All changes saved'); };" in p
+    assert "const allSaved = () => saveState('All changes saved');" in p
+    assert "else if (DATA.mode !== 'ocr') { allSaved(); saveNow(); }" in p                   # said from the start: nothing moves at the first change
 
 # ------------------------------------------------------------------ the batch page
 def test_a_pdf_whose_turn_has_not_come_reads_waiting(two):
@@ -203,6 +204,6 @@ def test_run_actions_distance_and_the_palettes_own_names():
     assert '--rp-' not in c and '--rp-' not in src('webapp', 'panel.css')
     box = 'body > #pdfrem-panel > section.pp.pp:first-of-type'
     phone = [x for x in c.splitlines() if x.startswith('@media (max-width: 650px)')]
-    assert any(f'{box} {{ margin-top: 9px; }}' in x for x in phone) and re.search(r'(?m)^' + re.escape(box) + r' \{[^}]*margin-top: 15px', c)
+    assert any(f'{box} {{ margin-top: 8px; }}' in x for x in phone) and re.search(r'(?m)^' + re.escape(box) + r' \{[^}]*margin-top: 14px', c)
     names = set(re.findall(r'(?<![\w-])(--[\w-]+)\s*:', src('review', 'palette.css') + src('webapp', 'panel.css') + c))
     assert set(re.findall(r'var\((--[\w-]+)', c)) <= names                                   # every color it uses is defined

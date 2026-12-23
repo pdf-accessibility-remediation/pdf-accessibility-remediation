@@ -85,7 +85,7 @@ function confirmDlg(title, text, yes, opener) {
 // panel may have redrawn it meanwhile). Moving it is never needed to read the notes, which scroll inside it.
 let notesTop = 50;                                              // the z-index of the box in front
 // html: the evaluation's full results (11), escaped by the server (report_html.eval_view): drawn as the page's own table,
-// focus on the box's heading (a read-only table follows it), as the report's "View Full Results" did
+// focus on the box's heading (a read-only table follows it), and modal, as the report's "View Full Results"
 function notesBox(title, text, opener, key, html) {
   const id = 'pp-notes-box-' + key;
   let d = $(id);
@@ -118,7 +118,7 @@ function notesBox(title, text, opener, key, html) {
     if (html) { nb.innerHTML = text; nb.classList.add('html'); d.querySelector('.pp-nx').setAttribute('aria-label', 'Close the full results'); }
     else nb.textContent = text;
     const n = document.querySelectorAll('dialog.pp-ndlg[open]').length;   // each new box a little lower and to the right
-    d.show();
+    if (html) d.showModal(); else d.show();                    // full results: the page behind waits and doesn't scroll
     d.style.left = Math.max(0, (innerWidth - d.offsetWidth) / 2 + 24 * n) + 'px'; d.style.top = Math.max(0, (innerHeight - d.offsetHeight) / 3 + 24 * n) + 'px';
     nb.scrollTop = 0;
   }
@@ -511,7 +511,7 @@ function historyBlock(s) {
 // (webapp/server.py with_strip() places its box; a page with no card gets it at the end of this panel). The card above it
 // says each requirement, so the strip has no line per part (Patrick, 2026-11-01); it says the live status when it differs
 // from the card the page shows (review 13 M1: cardShown), so the page never shows two answers without saying which is current.
-// `card`: the page shows the scorecard (server.py with_strip marks the box), so the box only sums it up.
+// `card`: the page shows the scorecard (server.py with_strip marks the box), so the box says nothing of the results.
 function stripBlock(s, inPanel, card) {
   const m = s.manual; if (!m) return '';
   const hx = inPanel ? 'h3' : 'h2';                  // inside the panel's own h2 section: one level down (review 12 G2)
@@ -544,14 +544,12 @@ function statusNowLine(m, card) {
   if (!m.status || card === null || now === card) return '';
   return '<p><b>Status now:</b> ' + esc(now) + ' <span class="pp-note">(the report on this page was written before this)</span></p>';
 }
-// One line per part, as the report words it ("Completed by Kim on November 1, 2026 · 7 items · 1 issue noted", or "Not
-// completed for this version"). With the scorecard on the page: then one link to it, which has the rest. Without it (a
-// report made before the scorecard, whose section the server drops; 11, Patrick): "View Full Results" beside each line, in
-// the notes box, then the shipments, on one line, or a short list when there are more than two
+// Nothing with the scorecard on the page, which has the results. Without it (a report made before the scorecard, whose
+// section the server drops; 11, Patrick): one line per part, as the report words it ("Completed by Kim on November 1, 2026",
+// or "Not completed for this version"), "View Full Results" beside each, in the notes box, then the shipments, on one line,
+// or a short list when there are more than two
 function resultsBlock(r, card) {
-  if (!r) return '';
-  if (card) return '<div class="pp-mc-res">' + r.parts.map(p => '<p><b>' + esc(p.name) + ':</b> ' + esc(p.words) + '</p>').join('') +
-    '<p><a id="pp-mc-card" href="#mc-h">View the Full Evaluation</a></p></div>';
+  if (!r || card) return '';
   let h = '<div class="pp-mc-res">' + r.parts.map(p => '<p><b>' + esc(p.name) + ':</b> ' + esc(p.words) +
     (p.full != null ? ' <button type="button" class="pp-link" id="pp-mc-full-' + esc(p.key) + '" data-full="' + esc(p.key) + '">View Full Results' +
       (p.for ? '<span class="vh"> ' + esc(p.for) + '</span>' : '') + '</button>' : '') + '</p>').join('');   // review 13 L1: its part, for a list of buttons
@@ -660,13 +658,14 @@ const cardOf = (d, id) => d.querySelector('main section[aria-labelledby="' + id 
 const focusables = el => [...el.querySelectorAll('a[href], button:not([hidden]), summary')];
 function swapCard(old, neu) {                                     // its open folds and areas stay open, and focus stays in it
   const names = el => [...el.querySelectorAll('details > summary, button.sc-name')];
+  const nameOf = x => x.matches('summary') && x.parentElement.id || x.textContent;   // the card's own fold by its id: its words change with the result
   const isOpen = x => x.matches('summary') ? x.parentElement.open : x.getAttribute('aria-expanded') === 'true';
-  const open = names(old).filter(isOpen).map(x => x.textContent);
-  const at = document.activeElement, had = old.contains(at), i = had ? focusables(old).indexOf(at) : -1, said = had ? at.textContent : '';
+  const open = names(old).filter(isOpen).map(nameOf);
+  const at = document.activeElement, had = old.contains(at), i = had ? focusables(old).indexOf(at) : -1, said = had ? nameOf(at) : '';
   old.replaceWith(neu); window.PdfremCard(neu);
-  names(neu).forEach(x => { if (open.includes(x.textContent) && !isOpen(x)) { if (x.matches('summary')) x.parentElement.open = true; else x.click(); } });
+  names(neu).forEach(x => { if (open.includes(nameOf(x)) && !isOpen(x)) { if (x.matches('summary')) x.parentElement.open = true; else x.click(); } });
   if (!had) return;
-  const to = focusables(neu), same = to[i] && to[i].textContent === said ? to[i] : to.find(x => x.textContent === said), hd = neu.querySelector('h2');
+  const to = focusables(neu), same = to[i] && nameOf(to[i]) === said ? to[i] : to.find(x => nameOf(x) === said), hd = neu.querySelector('h2');
   if (!same) hd.tabIndex = -1;
   (same || hd).focus({ preventScroll: true });
 }

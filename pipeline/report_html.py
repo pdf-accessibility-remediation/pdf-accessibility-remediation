@@ -100,16 +100,16 @@ td.nowrap, span.nowrap { white-space: nowrap; }
 p.sumline { margin-bottom: 0; } p.snotes { margin-top: 0; }   /* a session's Session Notes button, right under its line */
 td.notes { vertical-align: middle; }
 button.nopen { font: inherit; color: var(--accent); background: none; border: 0; padding: 0 2px; min-height: 24px; text-decoration: underline; cursor: pointer; }
-/* a session's notes: a pop-up box (the script's notes box), not modal, moved by its title bar, resized from its corner */
+/* a session's notes: a pop-up box (the script's notes box), not modal (a part's full results are, in the same box), moved by its title bar, resized from its corner */
 dialog.ndlg { position: fixed; margin: 0; padding: 0; inset: auto; width: min(520px, 92vw); height: 300px; min-width: 220px; min-height: 120px;
               max-width: 100vw; max-height: 100vh; resize: both; overflow: hidden; z-index: 50; border: 1px solid var(--muted); border-radius: 6px;
               background: var(--panel); color: var(--ink); box-shadow: 0 6px 24px rgba(0, 0, 0, .35); }
-dialog.ndlg[open] { display: flex; flex-direction: column; }
+dialog.ndlg[open] { display: flex; flex-direction: column; } dialog.ndlg::backdrop { background: rgb(0 0 0 / .6); }
 .nbar { display: flex; align-items: center; gap: 4px; padding: 4px 6px 4px 12px; background: var(--bg); border-bottom: 1px solid var(--line); cursor: move; user-select: none; touch-action: none; }
 .nbar h2 { flex: 1; font-size: 15px; margin: 0; padding: 0; border: 0; overflow-wrap: anywhere; }
 .nbar h2:focus { outline: none; }                   /* the full results' heading, focused when the box opens */
 dialog.ndlg button { min-width: 28px; min-height: 28px; padding: 0 6px; border: 0; background: none; color: var(--ink); font-size: 18px; line-height: 1; cursor: pointer; }
-.nbody { flex: 1; overflow: auto; padding: 10px 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.nbody { flex: 1; overflow: auto; overscroll-behavior: contain; padding: 10px 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
 dialog.ndlg :focus-visible { outline: 3px solid var(--accent); outline-offset: -3px; }
 hr.thin { border: 0; border-top: 1px solid var(--line); margin: 14px 0 8px; } h3.rev-sub { font-size: 15px; margin: 0 0 4px; }
 ul.checks { list-style: none; padding-left: 4px; margin: 4px 0 0; }
@@ -469,7 +469,7 @@ def scorecard_sentence(parts):
     S_ = [f'The {x["name"]} part is completed' for x in done] + [f'The {x["name"]} part {why[x["state"]]}' for x in rest]
     if not rest: S_ = ['Both parts of the evaluation are completed']
     elif len(rest) > 1 and all(x['state'] == 'earlier version' for x in rest): S_ = ['Both parts of the evaluation were completed on a previous version and do not count for this one']
-    if rest: S_[-1] += ', so this picture is incomplete'
+    if rest: S_[-1] += ', so this assessment is incomplete'
     n = {r: sum(x['results'].count(r) for x in done) for r in ('pass', 'fail', 'na')}; total = sum(n.values())
     if total and n['pass'] == total: S_.append(f'All {total} checks passed')
     elif total:
@@ -553,7 +553,7 @@ def eval_view(R, rec):
     (None while nothing is recorded); then the shipments. For the scorecard, also `items` (the checklist's own), their
     `results`, `with` (the programs and pages used), `notes`, and `shown`: all of its full results are in the scorecard too.
     scorecard() draws review.html's section from it; the app's evaluation box (webapp/manualpage.py strip(), panel.js)
-    draws the same words in one line per part (11, Patrick)."""
+    draws the same words in one line per part only beside a report made before the scorecard."""
     from lib import release as REL
     rel = REL.load(REL.run_dir_of(R)); cur = (rec.get('document') or {}).get('output_sha256')
     if not REL.any_recorded(rel) and not rel.get('shipped'): return None
@@ -564,8 +564,7 @@ def eval_view(R, rec):
             parts.append({'sec': sec, 'name': name, 'for': FOR_PART.get(sec, f'for {name}'), 'state': p['state'], 'words': 'Not completed for this version', 'issues': 0, 'fails': [], 'full': None,
                           'items': {}, 'results': [], 'with': [], 'notes': '', 'shown': False}); continue
         ses = f'Session {int(c["pdf"]["session"])}' if str((c.get('pdf') or {}).get('session') or '').isdigit() else None
-        words = {'completed': f'Completed by {c.get("by")} on {D.day(c.get("recorded"))} · {p["n_items"]} items'
-                              + (f' · {REL.noted(len(p["issues"]))}' if p['issues'] else ''),
+        words = {'completed': f'Completed by {c.get("by")} on {D.day(c.get("recorded"))}',
                  'could not be read': f'Recorded by {c.get("by")} on {D.day(c.get("recorded"))}, but it could not be read in full: record it again',
                  'earlier version': f'Completed on a previous version{" (" + ses + ")" if ses else ""} by {c.get("by")} on {D.day(c.get("recorded"))} · '
                                     'it does not count for this version'}[p['state']]
@@ -870,8 +869,9 @@ def review_html(R, rec=None, md=None, labels=None, banner=None, out=None):
         n_iss = re.search(r'(\d+) issues? noted', st.get('text') or '')
         ev = next((s_ for s_ in g['ship'] if s_['what'] == G.SHIP_EVAL), None)
         name = f'Accessibility Evaluation: {TC(n_iss.group(0))}' if n_iss else f'Accessibility Evaluation: {TD.split(ev["text"])[0]}' if ev else 'Accessibility Evaluation'
-        mc[0] = mc[0].replace('<section class="mc"', '<section class="mc band teal"').replace('>Accessibility Evaluation</h2>', f'>{E(name)}</h2><div class="body">')
-        mc[-1] = '</div>' + mc[-1]
+        # folded until it is opened (Patrick's hands-on review); print shows it open (report-page.css)
+        mc[0] = '<section class="mc band teal" aria-labelledby="mc-h"><details id="mc-fold"><summary>' + mc[0][mc[0].index('<h2'):].replace('>Accessibility Evaluation</h2>', f'>{E(name)}</h2></summary><div class="body">')
+        mc[-1] = '</div></details>' + mc[-1]
         B += mc
     considered = bool(looked and lk.get('result') == 'pass')
     B.append(f'<section aria-labelledby="other-h" class="band {"green" if considered else "amber"}"><h2 id="other-h">Deferred <span class="cnt">({len(rest)})</span></h2><div class="body">')
@@ -925,7 +925,7 @@ def review_html(R, rec=None, md=None, labels=None, banner=None, out=None):
                 cell = E(r['text'])
                 lnk = link_of(r['first'])
             B.append(f'<tr data-kind="{r["kind"]}" data-topic="{slug}" data-count="{r["count"]}">'
-                     f'<td>{cell}</td><td><span class="tag {r["kind"]}">{E(KIND[r["kind"]])}</span></td>'
+                     f'<td>{cell}</td><td><span class="tag {r["kind"]}">{E(KIND[r["kind"]])}</span><span class="topic">{E(TP.display(r["topic"]))}</span></td>'
                      f'<td>{page_links(E(ptxt)) or "see the details"}</td><td class="nw">{lnk}</td></tr>')
         B.append('</table></div><p id="defempty" class="defempty" hidden></p>')
     else: B.append('<p>Nothing is deferred.</p>')

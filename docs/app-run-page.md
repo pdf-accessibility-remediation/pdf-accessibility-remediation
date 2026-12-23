@@ -35,19 +35,18 @@ warning comes back when the page is loaded again.
 **The evaluation box** (11, Patrick) holds, in this order:
 - its own message line, under the heading, with the same look, **×** and focus as **Run Actions**' (the **×** moves
   focus to the box's heading). "Mark as Shipped" sends its messages here ("Marked as shipped: Shipment 2.");
-- once anything is recorded or shipped, one line per part ("PAC 2026: Completed by Kim on November 1, 2026 · 7 items ·
-  1 issue noted"; a part not recorded keeps its words, "Screen-Reader Test: Not completed for this version"), then
-  **View the Full Evaluation**, which goes to the scorecard in the report below
-  ([In the report](evaluation.md#in-the-report)). The failed checks, the full results and the shipments are there only,
-  so the page never shows them twice;
 - **Complete Evaluation**, always the filled (main) button;
 - **Available Downloads**;
 - **Mark as Shipped** and "Records that this version was reviewed and shipped.", or the line saying why it isn't
   offered ("This version was shipped on …").
 
+The results, who recorded them and the shipments are only in the scorecard in the report below
+([In the report](evaluation.md#in-the-report)), so the page never shows them twice.
+
 A report made before the scorecard, which the app cannot draw with the current code, has no scorecard. Its page leaves out
-that report's own "Accessibility Evaluation" section, and the box shows the results instead: **View Full Results** beside
-each part's line, and the shipments. `review.html` on disk and in the record ZIP keep the section.
+that report's own "Accessibility Evaluation" section, and the box shows the results instead: one line per part ("PAC
+2026: Completed by Kim on November 1, 2026") with **View Full Results** beside it, and the shipments.
+`review.html` on disk and in the record ZIP keep the section.
 
 **The report follows the box.** When results are recorded in another tab, or the version is marked as shipped, the box
 changes at its next check (within about 5 seconds), and so do "Ready to Ship?", "To-Do" and the scorecard, with no reload. Only

@@ -140,7 +140,7 @@ def test_home_page_lists_books_and_runs(app):
     assert 'aria-label="App"' not in page and '>Home Page<' not in page                # P1: no way home on the home page itself
     assert '<script src="/app/home.js"></script>' in page.split('</head>')[0] and "script-src 'self'" in h['Content-Security-Policy']   # 15: in the head
     assert page.index('id="hm-books-h"') < page.index('id="hm-first"') < page.index('<script>Pdfrem.homeActive()</script>') < page.index('id="hm-runs-h"')   # drawn right there; #203: after Upload a PDF
-    assert 'My Workspace' in page and '/run/book/r1/' in page and 'None' not in page.replace('None yet', '')
+    assert 'My Workspace' in page and '/run/book/r1/' in page and 'None' not in page
     assert get(app['port'], '/app/home.js')[0] == 200
     st, b, _ = get(app['port'], '/?q=nothing-matches-this')
     assert st == 200 and '0 runs matching' in b.decode()
@@ -480,8 +480,9 @@ def test_home_page_sits_beside_each_pages_name(app):
         assert get(app['port'], path)[2].get('Location') == '/'
 
 def test_the_review_page_has_the_apps_colours_word_for_word():
-    """page.html is one self-contained file, so it keeps its own copy of palette.css's two blocks: the same text, before any
-    colour of its own; and no other palette is set after them, except the page's few own names."""
+    """page.html is one self-contained file, so it keeps its own copy of palette.css's rules (the two blocks of colours, the
+    scrollbars and the page held behind a pop-up): the same text, before any colour of its own; and no other palette is set
+    after them, except the page's few own names."""
     read = lambda *p: open(os.path.join(HERE, 'review', *p), encoding='utf-8').read()
     pal, page = read('palette.css'), read('page.html')
     blocks = pal[pal.index(':root {'):].strip()
@@ -491,6 +492,19 @@ def test_the_review_page_has_the_apps_colours_word_for_word():
     names = set(re.findall(r'(--[\w-]+):', blocks))
     own = ''.join(re.findall(r':root\s*\{(.*?)\}', style[style.index(blocks) + len(blocks):], re.S))
     assert '--warn' in own and not names & set(re.findall(r'(--[\w-]+):', own))        # none of the shared colours changed again
+    assert '* { scrollbar-width: thin; scrollbar-color: var(--edge) transparent; }' in blocks and 'html:has(dialog:modal) { overflow: hidden; }' in blocks
+
+def test_every_page_has_the_thin_scrollbars_and_none_sets_its_own(app):
+    for path in ('/', '/settings', '/run/book/r1/'):
+        assert 'palette.css' in get(app['port'], path)[1].decode().split('</head>')[0], path
+    for d in ('webapp', 'review'):
+        for f in os.listdir(os.path.join(HERE, d)):
+            if f.endswith('.css') and f != 'palette.css':
+                with open(os.path.join(HERE, d, f), encoding='utf-8') as fh: assert not re.search(r'scrollbar-(?:width|color)|::-webkit-scrollbar', fh.read()), f
+
+def test_an_empty_upload_card_has_only_its_button(app):
+    page = get(app['port'], '/')[1].decode()
+    assert 'class="hm-t hm-pdfs"' not in page and '>Choose PDFs</button>' in page and 'None yet' not in page and 'adds one' not in page
 
 def test_the_icon_buttons_have_spoken_names(app):
     """The gear, the PDF list's three lines and the review page's arrows: a drawing hidden from screen readers, with the words

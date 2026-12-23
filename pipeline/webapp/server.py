@@ -224,7 +224,7 @@ RESULTS = '<section class="mc band teal" aria-labelledby="mc-h">'
 SCORECARD = '<p class="sc-sum">'
 def without_results(page):
     """(page, scorecard?): the report's "Accessibility Evaluation" section on a run page that has the evaluation box. A
-    scorecard stays, and the box then says one line per part with a link to it. A section of a stored report made before the
+    scorecard stays, and the box then says nothing of the results. A section of a stored report made before the
     scorecard is dropped, as in 11: the box shows its lines, "View Full Results" and the shipments (panel.js resultsBlock,
     manualpage.results_data), so a page never shows the results twice. review.html on disk, and in the record ZIP, keeps it.
     str.find: the section holds no nested section, and a person's notes are escaped."""

@@ -56,7 +56,7 @@ While a choice needs fixing, the dialog's **Finish Review** button is turned off
 
 **The header:**
 - **Home Page** (a house) and **Back to the Run Page** (a page) right below it (from the app) look like buttons and are links, at the title's left, as on the Accessibility Evaluation page. Their names are spoken and shown on hover. The text on **Back to the Run Page** also says that the review stays open when you go back.
-- **Hide Header** (top right, beside the title, an arrow up) folds the header away for more room; **Show Header** (top right, an arrow down) brings it back; from the app, **Home Page** and **Back to the Run Page** stay beside it. Their names are spoken and shown on hover. Each says to screen readers whether the header is shown, and this browser remembers the choice.
+- **Hide Header** (at the header's bottom right, an arrow up) folds the header away for more room; **Show Header** (top right, an arrow down) brings it back; from the app, **Home Page** and **Back to the Run Page** stay beside it. Their names are spoken and shown on hover. Each says to screen readers whether the header is shown, and this browser remembers the choice.
 - The status line of a review again says where the session started, and "OCR Text: Approved" (the verdict by its choice's name).
 
 ### 4. Apply the reviewed work order
@@ -195,7 +195,7 @@ Artifact rules, reading-order decisions other than a section move, and the remai
 
 Every change (a decision, a note, the name, the notes) is saved to the run about half a second after it is made, and at once when you leave its card. The browser keeps a copy as a backup. When you open the page, whichever copy is newer is used; a newer browser copy is saved to the run at once.
 
-The header says **All changes saved** or **Saving…**, right of **Finish Review**, in a fixed-width space so nothing moves when it changes. It says nothing until your first change. It is not announced. A failed save is announced, as an alert that says what to do.
+The header says **All changes saved** or **Saving…**, right of **Finish Review**, in a fixed-width space so nothing moves when it changes. It says **All changes saved** from the start, before any change. It is not announced. A failed save is announced, as an alert that says what to do.
 
 **No edit is lost.** One save runs at a time; an edit made while a save is under way is carried by the next save, which sends the whole draft. A draft older than the one already on disk is never written over it. Stop or Ctrl+C while a save is being written waits for it: it is written whole.
 

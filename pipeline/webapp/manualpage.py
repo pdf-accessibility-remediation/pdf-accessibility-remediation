@@ -414,7 +414,7 @@ def _form(st, s, p):
     if s['fields']:
         out.append('<div class="mc-sign">' + ''.join(field(f'fields.{f["key"]}', f['label'], f['required'], fv.get(f['key'])) for f in s['fields']) + '</div>')
     failed_last = set(s.get('failed_last') or []); by = {it['key']: it for it in s['items']}
-    # the checks the record shows the book has nothing for: "Not Applicable" in one step (manual.js shows it while any has no result)
+    # the checks the record shows the book has nothing for: "Not Applicable" in one step (manual.js fills it)
     none = [it['label'] for it in s['items'] if _bulk(it, failed_last)]
     if none:
         out.append(f'<div class="mc-bulk" id="{p}-bulk" hidden><p id="{p}-bulk-t"></p><button type="button" data-bulk aria-describedby="{p}-bulk-t"></button></div>')
@@ -500,14 +500,6 @@ def message(st, recorded):
          + (f' {REL.noted(n).capitalize()}: {"it is" if n == 1 else "they are"} kept in the report for future reference and further review.' if n else ''))
     return t, bool(n)
 
-def part_words(s):
-    """A part's state on the switcher: completed for this version, or how many of its checks have a result (manual.js
-    progress() says the same in the same words as they are chosen)."""
-    c = s['current']
-    if c and c.get('state') == 'completed': return 'Completed' + (f', {TC(REL.noted(len(c["failed"])))}' if c.get('failed') else '')
-    iv = ((s['draft'] or {}).get('data') or {}).get('items') or {}
-    return f'{sum(bool((iv.get(i["key"]) or {}).get("result")) for i in s["items"])} of {len(s["items"])}'
-
 def page(R, run, recorded=None):
     st, card = _state(R, run); p_of = {'pac': 'pac', 'screen_reader': 'sr'}
     msg = message(st, recorded) if recorded in REL.SECTIONS else None
@@ -540,7 +532,7 @@ def page(R, run, recorded=None):
     first = recorded if msg else next((k for k in REL.SECTIONS if not done[k]), REL.SECTIONS[0])
     # right above the parts it switches: the foot of the first card, or on its own below the recorded results
     B.append('<nav class="mc-switch" aria-label="Parts of the Evaluation">' + ''.join(
-        f'<a href="#{v["id"]}" data-part="{E(k)}"{" aria-current=" + chr(34) + "true" + chr(34) if k == first else ""}>{E(v["name"])}: <span class="mc-ps">{E(part_words(v))}</span></a>'
+        f'<a href="#{v["id"]}" data-part="{E(k)}"{" aria-current=" + chr(34) + "true" + chr(34) if k == first else ""}>{E(v["name"])}</a>'
         for k, v in st['sections'].items()) + '</nav>' + ('' if card else '</section>'))
     first_sec = len(B)                                                  # 15: the page's data goes here, before the forms
     for key in REL.SECTIONS:

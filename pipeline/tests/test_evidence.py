@@ -183,7 +183,7 @@ def area(c, name):
 def test_one_part_recorded_is_incomplete_and_says_so(tmp_path):
     R = make_run(tmp_path, True); record(R, 'pac', PAC)
     h, c = card(R)
-    assert 'The PAC 2026 part is completed. The Screen-Reader Test part is not recorded yet, so this picture is incomplete. All 7 checks passed.' in c
+    assert 'The PAC 2026 part is completed. The Screen-Reader Test part is not recorded yet, so this assessment is incomplete. All 7 checks passed.' in c
     assert area(c, 'Color and Contrast')[1:] == ['3 Pass', 'Not Asked in This Part'] and area(c, 'Figures and Math')[1:] == ['Not Asked in This Part', 'Not Recorded Yet']
     assert 'Issues Noted' not in c
 
@@ -213,7 +213,7 @@ def test_results_that_do_not_count_are_named_and_not_counted(tmp_path):
     H.review_html(R); _, c = card(R)
     assert area(c, 'Whole Document')[1] == 'On a Previous Version' and area(c, 'Title and Language')[1:] == ['On a Previous Version', 'Could Not Be Read in Full']
     s = re.search(r'sc-sum">(.*?)</p>', c).group(1)
-    assert ' passed' not in s and s.endswith('so this picture is incomplete.') and c.count('View Full Results') == 2 and 'sc-shown' not in c
+    assert ' passed' not in s and s.endswith('so this assessment is incomplete.') and c.count('View Full Results') == 2 and 'sc-shown' not in c
 
 def test_the_page_stays_one_file_with_one_script_the_app_allows(tmp_path):
     R = make_run(tmp_path, True); record(R, 'pac', PAC); h, c = card(R)
@@ -231,3 +231,13 @@ def test_the_details_are_in_the_page_without_the_script_and_in_print(tmp_path):
     assert all(f'role="{r}"' in c for r in ('table', 'rowgroup', 'row', 'columnheader', 'rowheader', 'cell')) and c.count('data-h="Automated Checks"') == 6
     assert '#' not in re.sub(r'/\*.*?\*/', '', css, flags=re.S).replace('#main', '')                      # colors only from the palette
     for x in re.findall(r'href="#([^"]+)"', c): assert f'id="{x}"' in h
+
+def test_the_card_starts_folded_with_its_heading_as_the_fold(tmp_path):
+    """Patrick (2026-12-23): folded in review.html and on the run page; the heading (with the status) stays, and printing
+    shows it all. The parts' lines carry no counts, which the summary line has."""
+    R = make_run(tmp_path, True); record(R, 'pac', PAC, contrast={'result': 'fail'}); h, c = card(R)
+    assert re.search(r'<details id="mc-fold"><summary><h2 id="mc-h">Accessibility Evaluation: [^<]+</h2></?summary>', c) and c.rstrip().endswith('</details>')
+    assert re.search(r'<strong>PAC 2026:</strong> Completed by Kim on \w+ \d+, \d{4}(?! ·)', c) and ' items' not in c and 'noted' not in c.split('sc-sum')[0]
+    css = H._css('report-page.css')
+    assert css.count('#main .band>.body,#main #mc-fold>.body {padding:') == 2   # wide and narrow: its text keeps the other cards' inset
+    assert re.search(r'#mc-fold::details-content \{[^}]*content-visibility:visible[^}]*height:auto', css[css.index('@media print'):])

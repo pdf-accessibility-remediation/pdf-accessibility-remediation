@@ -24,7 +24,7 @@ Both parts are recorded on the app's **Accessibility Evaluation** page (below), 
 
 ## The Accessibility Evaluation page (in the app)
 
-**Opening it.** The run page has a box beside **Run Actions**, at the top of the page (#223 (Report page: make the page cleaner and easier to read)), headed **Accessibility Evaluation (PAC 2026 & Screen-Reader Test)**. It has a **Complete Evaluation** button, "Mark as Shipped" when it is offered, and "Available Downloads". **Complete Evaluation** is the run page's main button until the PDF can ship; then **Mark as Shipped** is (#203). Once anything is recorded, it has one line per part and **View the Full Evaluation**, a link to the scorecard further down the page (see [In the report](#in-the-report)). The "Ready to Ship?" card and the report's "To-Do" say each requirement, so the box does not repeat "This version is not ready to ship".
+**Opening it.** The run page has a box beside **Run Actions**, at the top of the page (#223 (Report page: make the page cleaner and easier to read)), headed **Accessibility Evaluation (PAC 2026 & Screen-Reader Test)**. It has a **Complete Evaluation** button, "Mark as Shipped" when it is offered, and "Available Downloads". **Complete Evaluation** is the run page's main button until the PDF can ship; then **Mark as Shipped** is (#203). The results themselves are in the scorecard further down the page (see [In the report](#in-the-report)), so the box does not sum them up. The "Ready to Ship?" card and the report's "To-Do" say each requirement, so the box does not repeat "This version is not ready to ship".
 
 The box also says, in plain words (a warning there can be dismissed for the visit with its **×**):
 - the status as it is now, when the report's card was written before a change (a session opened after shipping, or a session finished but not applied)
@@ -47,7 +47,7 @@ Once anything is recorded, a second card follows, **Recorded Results**: the same
 
 ### One part at a time
 
-Two links, **PAC 2026** and **Screen-Reader Test**, choose the part shown, each with how far it is ("PAC 2026: 3 of 9", "Completed, 1 Issue Noted"). They are at the foot of the first card, or right below **Recorded Results** once anything is recorded. The page opens on the part just recorded, else the first one not completed. Changing the part loses nothing: both are on the page, and both are saved. Both are printed, and both are shown without JavaScript.
+Two links, **PAC 2026** and **Screen-Reader Test**, choose the part shown. The bar at the bottom of the window says how far it is. They are at the foot of the first card, or right below **Recorded Results** once anything is recorded. The page opens on the part just recorded, else the first one not completed. Changing the part loses nothing: both are on the page, and both are saved. Both are printed, and both are shown without JavaScript.
 
 ### Filling in a part
 
@@ -64,7 +64,7 @@ A row has the check, what the automated checks found ("Passed", "Found", "None F
 
 **Notes from before** are beside their check: what was noted on a previous version, or in the run a hand edit came from. **Use This Note** copies that text into **Notes**, after anything already typed. It never copies the result or the name, and it never cuts a note: when the text would pass 1,000 characters, nothing is added and the page says so.
 
-**What the book does not have:** when no figures, tables, links, lists or formulas were found for some checks, one button marks those checks "Not Applicable", and **Undo** puts back what was there. It skips a check that already has a result, one that failed before on the same version, and one whose findings the report still lists for a person. A check on tables or lists is also left out when some in the original were turned into paragraphs, or when a refused or failed change mentions them. Nothing marks the rest as "Pass": a person does that, one check at a time.
+**What the book does not have:** when no figures, tables, links, lists or formulas were found for some checks, a line names them ('This book has nothing to check for "Lists", "Formulas."') and one button marks them "Not Applicable". The line and the button stay as long as the form is open. The button marks the checks that have no result yet; when all of them have one, it marks those answered otherwise. Once there is nothing left to mark, it is **Undo**, which puts back the result each check had before. The line leaves out a check that failed before on the same version, and one whose findings the report still lists for a person. A check on tables or lists is also left out when some in the original were turned into paragraphs, or when a refused or failed change mentions them. Nothing marks the rest as "Pass": a person does that, one check at a time.
 
 **The bar at the bottom** of the window says how many checks have a result, how many issues are noted ("4 of 7 Checked · 1 Issue Noted") and whether the changes are saved.
 
@@ -214,17 +214,17 @@ A newly failing rule is often one that only became checkable after tagging, not 
 
 The section is redrawn on every refresh once anything is recorded, and nothing else in review.md changes. A re-apply's review.md shows the run's previous results ("Completed on a previous version (Session 5) …").
 
-**review.html** shows an "Accessibility Evaluation" section once anything is recorded (nothing before). It is a scorecard, in this order:
+**review.html** shows an "Accessibility Evaluation" section once anything is recorded (nothing before). It starts folded: its heading says the result ("Accessibility Evaluation: 1 Issue Noted") and opens it. It is a scorecard, in this order:
 - a sentence that says which parts are completed, and how many of their checks passed, have an issue noted or do not apply
-- one line per part: "PAC 2026: Completed by Kim on October 31, 2026 · 7 items · 1 issue noted", the versions it was checked with, and **View Full Results**, which opens the full results in the page's notes box: a pop-up where Escape and × close it and focus returns to the button
+- one line per part: "PAC 2026: Completed by Kim on October 31, 2026", the versions it was checked with, and the **View Full Results** button, which opens the full results in a pop-up. The page behind waits and does not scroll; Escape and × close the pop-up, and focus returns to the button
 - **Issues Noted (N):** the failed checks with their notes, or "No note was added."
-- **Condition by Area:** the 17 checks in six areas, with what the automated checks found beside what a person recorded in each part. An area's name opens its checks, each with the automated check's sentence, the result and the note; **Show All Details** opens them all
+- **Condition by Area:** the 17 checks in six areas, with what the automated checks found beside what a person recorded in each part. An area's name opens its checks, each with the automated check's sentence, the result and the note; **Show All Details** opens them all, and **Hide All Details** closes them
 - the other notes and the shipments
 - **What This Does Not Tell You:** for example, that "Not Checked" does not mean that a check passed
 
-Every state is said in words and counted, never by color alone. Only a part completed for this version is counted: a part recorded on a previous version is named as such. The automated findings are worked out from the record each time the page is drawn (`lib/evidence.py`) and are never stored with a person's results. Without the script, and in print, all details are shown in place.
+Every state is said in words and counted, never by color alone. Only a part completed for this version is counted: a part recorded on a previous version is named as such. The automated findings are worked out from the record each time the page is drawn (`lib/evidence.py`) and are never stored with a person's results. In print, the section is open and all details are shown in place. Without the script, its heading still opens it, with all details in place.
 
-The app's run page shows the same scorecard, and its evaluation box, at the top, only sums it up and links to it (see [The run page](app-run-page.md)). The Accessibility Evaluation page shows it too, as "Recorded Results".
+The app's run page shows the same scorecard, folded too (see [The run page](app-run-page.md)). The Accessibility Evaluation page shows it as "Recorded Results", always open.
 
 While nothing is recorded, review.md's own section is drawn as a fold at the end (the instructions). Once something is, it is not, so nothing appears twice.
 

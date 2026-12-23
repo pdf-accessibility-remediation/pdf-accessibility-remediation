@@ -9,7 +9,11 @@
 #main .mc ul.mcfail {margin:0;padding:0;list-style:none}
 #main .mc ul.mcfail>li {padding:9px 0;border-top:1px solid var(--rule)}
 #main .mc .sc-part {margin-left:8px;font-size:14px;color:var(--muted)}
-#main .mc :is(button.mcopen,button.sc-all) {margin:0;padding:0;font-size:14px;text-decoration:underline}
+/* "View Full Results": an outlined button, as the app's own. "Show All Details": its words beside a triangle, as an area's name */
+#main .mc button.mcopen {margin:0;min-height:32px;padding:6px 12px;border:1px solid var(--edge);border-radius:var(--r);background:none;color:var(--ink);font-size:14px;line-height:21px;text-decoration:none}
+#main .mc button.mcopen:hover {background:var(--btn-hover)}
+#main .mc button.sc-all:not([hidden]) {display:inline-flex;align-items:center;gap:9px;margin:0;padding:0;color:var(--ink);font-size:14px}
+#main .mc button.sc-all:hover {text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px}
 #main .mc .sc-limits{margin:0;padding-left:20px}
 /* a completed part's full results repeat the details of the matrix: only their button is needed */
 #main .mc .sc-shown>.mcfull {display:none}
@@ -30,8 +34,8 @@
 #main .sc button.sc-name {display:flex;align-items:center;gap:9px;width:100%;min-height:28px;padding:0;border:0;background:none;color:inherit;font-family:inherit;text-align:left;cursor:pointer}
 #main .sc button.sc-name:hover {text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px}
 #main .sc button.sc-name:focus-visible {outline:3px solid var(--accent);outline-offset:2px}
-#main .sc button.sc-name::before {content:"";flex:none;width:7px;height:7px;margin:0 2px 0 1px;border:solid currentColor;border-width:0 1.75px 1.75px 0;transform:rotate(-45deg)}
-#main .sc button.sc-name[aria-expanded="true"]::before {transform:translateY(-2px) rotate(45deg)}
+#main .mc :is(button.sc-name,button.sc-all)::before {content:"";flex:none;width:7px;height:7px;margin:0 2px 0 1px;border:solid currentColor;border-width:0 1.75px 1.75px 0;transform:rotate(-45deg)}
+#main .mc :is(button.sc-name,button.sc-all)[aria-expanded="true"]::before {transform:translateY(-2px) rotate(45deg)}
 #main .sc .sc-det>td {padding:2px 10px 6px 29px;background:var(--bg)}
 #main .sc .sc-det.shut {display:none}
 #main .sc .sc-det ul {margin:0;padding:0;list-style:none}
@@ -52,11 +56,11 @@
   #main .sc tbody tr.sc-det {padding:2px 12px 4px;background:var(--bg)}
   #main .sc .sc-det>td {padding:0;background:none}
 }
-@media (forced-colors:active) {#main .sc button.sc-name::before {border-color:ButtonText}}
+@media (forced-colors:active) {#main .mc :is(button.sc-name,button.sc-all)::before {border-color:ButtonText}}
 @media print {
   #main .sc .sc-det.shut {display:table-row}
   #main .mc .sc-tools {display:none}
-  #main .sc button.sc-name::before {display:none}
+  #main .mc button.sc-name::before {display:none}
   #main table.sc {overflow:visible}
   #main .sc thead {display:table-header-group}
   #main .sc :is(.sc-area,li),#main .mc .mcfail>li {break-inside:avoid}

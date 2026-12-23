@@ -4,9 +4,10 @@
 (function () {
   // a session's notes in a pop-up box, read-only (the app's run page has the same box, webapp/panel.js notesBox). One box
   // per session, several open at once; opening one already open brings it to the front. Not modal: the page stays usable
-  // beside them. A box moves by its title bar, resizes from its corner, and closes with × or Escape (Escape closes the box
-  // that has focus). Focus goes into its text on open and back to the button that opened it on close. Moving it is never
-  // needed to read the notes, which scroll inside it.
+  // beside them. A part's full results open in the same box, but modal: the page behind waits and doesn't scroll. A box
+  // moves by its title bar, resizes from its corner, and closes with × or Escape (Escape closes the box that has focus).
+  // Focus goes into its text on open and back to the button that opened it on close. Moving it is never needed to read the
+  // notes, which scroll inside it.
   var boxes = {}, top = 50, openers = new WeakMap();    // a box → the button that opened it last (no expando on the element)
   function make(key) {
     var d = document.createElement('dialog'), id = 'ndlg-' + key;   // openers.get(d): the button that opened it last
@@ -49,7 +50,7 @@
           if (b.hasAttribute('data-html')) { nb.innerHTML = b.nextElementSibling.innerHTML; nb.className = 'nbody html'; }   // full results: the page's own escaped table
           else nb.textContent = b.nextElementSibling.textContent;
           var n = document.querySelectorAll('dialog.ndlg[open]').length;   // each new box a little lower and to the right
-          d.show();
+          if (b.hasAttribute('data-html')) d.showModal(); else d.show();
           d.style.left = Math.max(0, (innerWidth - d.offsetWidth) / 2 + 24 * n) + 'px'; d.style.top = Math.max(0, (innerHeight - d.offsetHeight) / 3 + 24 * n) + 'px';
           d.querySelector('.nbody').scrollTop = 0;
         }
@@ -62,7 +63,10 @@
     // the scorecard: each area's name becomes a button for its details, which are all shown without the script and in print
     Array.prototype.forEach.call(root.querySelectorAll('table.sc'), function (t) {
       var all = t.parentNode.querySelector('.sc-all'), list = [];
-      function sync() { all.textContent = list.every(function (b) { return b.getAttribute('aria-expanded') === 'true'; }) ? 'Hide All Details' : 'Show All Details'; }
+      function sync() {
+        var on = list.every(function (b) { return b.getAttribute('aria-expanded') === 'true'; });
+        all.textContent = on ? 'Hide All Details' : 'Show All Details'; all.setAttribute('aria-expanded', on);
+      }
       function show(b, on) { b.setAttribute('aria-expanded', on); document.getElementById(b.getAttribute('aria-controls')).classList.toggle('shut', !on); }
       Array.prototype.forEach.call(t.querySelectorAll('.sc-name'), function (s) {
         var b = document.createElement('button'); b.type = 'button'; b.className = 'sc-name'; b.textContent = s.textContent;

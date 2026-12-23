@@ -73,11 +73,11 @@ The page has five parts, in this order (#223 (Report page: make the page cleaner
    when that button isn't there.
 3. **"Accessibility Evaluation"**, once a result is recorded: a scorecard with a summary line per part, the failed checks
    and their notes, "Condition by Area" (what the automated checks found beside what a person recorded), and "View Full
-   Results" in a pop-up (in place, in print). Its heading carries the result ("Accessibility Evaluation: 2 Issues
-   Noted"). The app's run page shows it too, and its evaluation box links to it
+   Results" in a pop-up (in place, in print). It starts folded (open in print): its heading carries the result
+   ("Accessibility Evaluation: 2 Issues Noted") and opens it. The app's run page shows it too
    (see [In the report](evaluation.md#in-the-report)).
-4. **"Deferred (N)"**: every other finding, in full, with its source and pages. Repeating executor findings (such as
-   running heads that were not hidden, unmatched orphan rules, unclear header cells, or flagged language tags) group
+4. **"Deferred (N)"**: every other finding, in full, with its source, its topic (below the source) and its pages.
+   Repeating executor findings (such as running heads that were not hidden, unmatched orphan rules, unclear header cells, or flagged language tags) group
    into one row that lists up to 5 items directly (with "and N more" linked to the section when there are more); the
    section heading, the "All (N)" button, the topic counts, the by-source line and the screen-reader announcement all
    count listed findings, agreeing with `review.md` and `summary.html`. Above the table are a filter by source (whose
