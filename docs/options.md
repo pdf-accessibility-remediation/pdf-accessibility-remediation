@@ -223,7 +223,7 @@ When intake's text-layer test says a PDF's text layer is unusable, the PDF stops
 
 ### veraPDF settings
 
-`VERAPDF=off` runs without veraPDF, and review.md says its rows were not run. `VERAPDF=/path/to/verapdf` uses a launcher that is not on `PATH`. `VERAPDF_TIMEOUT` (seconds, default 900) limits each veraPDF run.
+`VERAPDF=off` runs without veraPDF, and review.md says its rows were not run. `VERAPDF=/path/to/verapdf` uses a launcher that is not on `PATH`. `VERAPDF_TIMEOUT` (whole seconds, default 900) limits each veraPDF run. The default also applies when the setting is not a whole number above 0, such as `15m`.
 
 ## If a run stops partway
 

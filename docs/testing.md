@@ -135,14 +135,15 @@ The tests in `pipeline/tests/` call one function at a time with hand-made inputs
   - End to end with no AI request, review.md's safety-check row and "Untagged Content" section name it, one object in the singular.
 - `test_contrast.py`: the text contrast check (#226), on made-up pages with known colors (`tests/contrastpdf.py`):
   - drawn text: the limits by size and weight, tints, gradients, pictures, opacity, forms, turned and cropped pages, and text that cannot be seen; the same result with and without tags, and with and without the shortcut for plain letters
-  - scanned pages: a colored heading is found; grey print, panels, yellowed paper and short words are not listed; a very large page is rendered at a lower scale
+  - scanned pages: a colored heading is found; gray print, panels, yellowed paper and short words are not listed; a very large page is rendered at a lower scale
   - the book's result: pages not measured (OCR text under the page picture too), measured pages that are mostly pictures, pages the check could not read, separators, covered letters and stray letters, and the words of the row, the section and the evaluation page for each
-  - what is no stray letter: pale note numbers, short words, Chinese, Japanese and Korean characters, and strays on more than two pages
+  - what is no stray letter: pale note numbers, short words (also right beside a dark mark), Chinese, Japanese and Korean characters, and strays on more than two pages
   - the process: a crash, the time limit and a wrong setting for it, a full disk, `CONTRAST=off`, and a stop when `verify.py` stops
   - end to end with no AI request: each result through `review.md`, `review.html` and `summary.html`, with equal counts and "Ready to Ship?" unchanged; a version applied after a review; a missing numpy
 - `test_evidence.py`: what the automated checks found for each check of the evaluation (`lib/evidence.py`), and the scorecard by area in the report:
   - every one of the 17 checks is answered; no result is never "Passed" or 0; a kind the AI deferred is never "None Found"; nothing is suggested as a result
-  - "Not Applicable" on "OCR Pages" requires a note when the PDF came with its own OCR text
+  - never "None Found": tables or lists turned into paragraphs, a kind that a refused or failed change mentions, and words in another language that could not be tagged
+  - no note is ever required; when no words in another language were found, a book with OCR text says that OCR may have misread it
   - the six areas hold each check once; one part recorded, "Not Checked", results from a previous version, and the details without the script and in print
 - `test_scorecard.py`: the evaluation page's form and the scorecard on the app's pages:
   - each check is one row under its area, with what was found said with its choices, no result filled in and no letter shortcuts; one part shows first, chosen before the page is sent; "Record Again" folds a completed part's form, and a draft opens it

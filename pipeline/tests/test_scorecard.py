@@ -46,8 +46,19 @@ def test_one_part_shows_first_and_it_is_chosen_on_the_server(tmp_path):
     record(R, 'pac', PAC); page = MP.page(R, 'r')
     assert off(page) == ['pac'] and re.search(r'data-part="screen_reader" aria-current="true"', page)   # the first one not completed
     assert off(MP.page(R, 'r', recorded='pac')) == ['screen-reader']                                    # the one just recorded
-    assert '<span class="mc-ps">Completed</span>' in page and '<span class="mc-ps">0 of 10 Checks</span>' in page
-    assert '.js .mc-off' in src('webapp', 'evaluation.css')                                             # hidden only when the script runs
+    assert '<span class="mc-ps">Completed</span>' in page and '<span class="mc-ps">0 of 10</span>' in page and '>Screen-Reader Test: <span' in page
+    css = src('webapp', 'evaluation.css'); assert re.search(r'@media screen \{\s*html\.js \.mc-off \{', css) and css.count('mc-off') == 1    # hidden only when the script runs, and never in print
+
+def test_every_note_is_optional_and_the_form_has_no_extra_buttons(tmp_path):
+    """Patrick (2026-12-22): notes are always optional; "Show What to Check" and "Next Unfinished Check" are gone; the
+    house and the way back to the run are one above the other; the list of problems closes with its x."""
+    R = make_run(tmp_path, True); page = MP.page(R, 'r'); js = src('webapp', 'manual.js')
+    assert all('Notes<span class="vh"> for ' in r and '<span class="mc-opt">(optional)</span></label><textarea' in r for r in rows(page).values())
+    for gone in ('Show What to Check', 'Next Unfinished', 'data-next', 'requires a note'): assert gone not in page + js, gone
+    bar = page[page.index('<header class="top'):page.index('<h1>')]; assert bar.index('title="Home Page"') < bar.index('title="Back to the Run Page"')
+    assert 'Fix These Before Recording' in js and '<button type="button" class="pp-x" data-dismiss aria-label="Dismiss"' in js
+    record(R, 'pac', PAC, contrast={'result': 'fail'})                                                 # recorded without a note, and the report says so
+    assert '<p class="sc-no">No note was added.</p>' in _read(os.path.join(R, 'review.html'))
 
 def test_a_completed_part_folds_its_form_and_a_draft_opens_it(tmp_path):
     R = make_run(tmp_path, True); assert 'mc-again' not in MP.page(R, 'r')
@@ -87,7 +98,7 @@ def test_not_applicable_in_one_step_only_where_nothing_was_found(tmp_path):
 def test_the_app_serves_the_scorecards_files_and_the_page_loads_them(tmp_path):
     R = make_run(tmp_path, True); page = MP.page(R, 'r'); head = page.split('</head>')[0]
     for f in re.findall(r'/app/([\w.-]+)', head): assert os.path.isfile(W.STATIC[f]), f
-    order = [head.index(f'/app/{f}') for f in ('palette.css', 'report-palette.css', 'panel.css', 'scorecard.css', 'evaluation.css', 'scorecard.js', 'manual.js')]
+    order = [head.index(f'/app/{f}') for f in ('palette.css', 'panel.css', 'scorecard.css', 'evaluation.css', 'scorecard.js', 'manual.js')]
     assert order == sorted(order)
     record(R, 'pac', PAC); h = _read(os.path.join(R, 'review.html'))
     assert src('review', 'scorecard.js') in h and src('review', 'scorecard.css') in h and 'PdfremCard(document);' in h

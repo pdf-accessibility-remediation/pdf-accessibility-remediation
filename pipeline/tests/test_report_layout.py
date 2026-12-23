@@ -205,7 +205,7 @@ def test_requirements_share_one_line_height_and_the_downloads_keep_their_gap():
     R = dict(_rules(read(HERE, '..', 'review', 'report-page.css')))
     assert R['#main .metline .why'].strip() == 'display:inline;margin:0;font-size:inherit'
     assert R['#main .toprow #pdfrem-checks .pp-dl p[hidden]+.pp-row'].strip() == 'margin-top:6px'
-    assert R['#main .toprow #pdfrem-checks .pp-dl .pp-note'].strip() == 'margin:6px 0 6px'   # the gap under the line
+    assert R['#main .toprow #pdfrem-checks .pp-dl .pp-note'].strip() == 'margin:4px 0 6px'   # the gap under the line
     assert not any('allmet summary' in s for s in R)
 
 def test_the_finish_reviews_accepted_check_is_green():
@@ -244,24 +244,26 @@ def test_back_to_the_run_page_is_a_page_button_with_its_spoken_name():
     assert '>Back to the Run Page</a>' not in W.md_page('t', 'a/r1', None, '/run/a/r1/')
     assert '<a class="pp-btn" href="/run/a/r1/">Back to the Run Page</a>' in W.refused_page('Not yet.', '/run/a/r1/')
 
-# ---------------------------------------------------------------- the Report Page's own colours and look
-def test_the_status_word_is_green_amber_or_red(tmp_path, monkeypatch):
+# ---------------------------------------------------------------- the Report Page's colours and look
+def test_the_status_word_is_green_amber_red_or_gray(tmp_path, monkeypatch):
     """The card's class says which colour the status word has; server.card_border finds the green one by its exact tag."""
     from lib import glance as G
     R, _ = page(tmp_path, rec()); real = H.glance_of
     for name, warning, cls in (('Ready', None, 'ship yes'), ('Shipped', None, 'ship yes'), ('Shipped', 'changed', 'ship'),
-                               ('Pending Evaluation', None, 'ship pending'), ('Not Ready', None, 'ship')):
+                               ('Pending Evaluation', None, 'ship pending'), ('Not Ready', None, 'ship'), ('Previous version', None, 'ship previous')):
         monkeypatch.setattr(H, 'glance_of', lambda *a, **k: dict(real(*a, **k), status={'name': name, 'text': name, 'warning': warning}))
         H.review_html(R); h = read(R, 'review.html')
         assert f'<section class="{cls}" aria-labelledby="ship-h">' in h, name
     css = read(HERE, '..', 'review', 'report-page.css')
-    assert '.ship .st strong {font-weight:650;color:var(--reject)}' in css and '.ship.pending .st strong,.flagged,.band.amber .considered {color:var(--change)}' in css   # an evaluation's Fail too
+    assert '.ship .st strong {color:var(--reject)}' in css and '.ship.previous .st strong {color:var(--muted)}' in css and '.ship.pending .st strong,.flagged,.band.amber .considered {color:var(--change)}' in css   # an evaluation's Fail too
     assert '.ship.yes .st strong' in css and '<section class="ship yes" aria-labelledby="ship-h">' in read(WEB, 'server.py')
 
-def test_the_report_has_its_own_colours_and_the_batch_summary_has_not():
-    own = read(HERE, '..', 'review', 'report-palette.css'); pal = read(HERE, '..', 'review', 'palette.css')
-    assert H.CSS.index(pal) < H.CSS.index(own) < H.CSS.index(read(HERE, '..', 'review', 'report-page.css'))   # the later one wins
-    assert pal in H.SUMMARY_CSS and own not in H.SUMMARY_CSS and '--sunk' not in H.SUMMARY_CSS and '.toprow' not in H.SUMMARY_CSS
+def test_the_report_and_the_batch_summary_have_the_same_colours():
+    pal = read(HERE, '..', 'review', 'palette.css'); assert not os.path.exists(os.path.join(HERE, '..', 'review', 'report-palette.css'))
+    assert H.CSS.index(pal) < H.CSS.index(read(HERE, '..', 'review', 'report-page.css')) and pal in H.SUMMARY_CSS and '.toprow' not in H.SUMMARY_CSS
+    light, dark = re.search(r':root\s*\{(.*?)\}', pal, re.S).group(1), re.search(r'prefers-color-scheme:\s*dark\)\s*\{\s*:root[^{]*\{(.*?)\}', pal, re.S).group(1)
+    named = lambda css: {n for n in re.findall(r'(--[\w-]+)\s*:\s*(?:#|rgb)', css)}
+    assert named(light) == named(dark) and len(named(light)) > 10                                       # each colour has its light and its dark value
 
 def test_the_run_page_look_leaves_hidden_empty_and_picture_buttons_alone():
     """run-page.css: a button rule that also sets `display` must leave out a hidden button (the paid "Ask the AI"), a page

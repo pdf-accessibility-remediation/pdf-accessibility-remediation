@@ -13,8 +13,8 @@ the letters; what stays is the true background beside them: a tint, a picture, a
     not_drawn        covered, clipped or fully transparent
 
 Scanned pages: only colored words, found with the positions of the OCR text and measured on the page picture (scan_words).
-Black and grey scanned text, and scanned text on grey or colored panels, is not measured: OCR gives no true size, weight
-or color, and scan noise makes grey print look lower than it is.
+Black and gray scanned text, and scanned text on gray or colored panels, is not measured: OCR gives no true size, weight
+or color, and scan noise makes gray print look lower than it is.
 """
 import sys, os, re, json, time, ctypes, collections, unicodedata
 import numpy as np, pypdfium2 as pdfium, pypdfium2.raw as R

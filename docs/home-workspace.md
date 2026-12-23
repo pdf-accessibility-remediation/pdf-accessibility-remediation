@@ -187,7 +187,7 @@ A finished run's status in the list is worked out from its record and `release/`
 
 Before names were applied at read time, a rename threw the whole cache away. On 750 runs and 227 batches, the next home page then took 3.0 s to rebuild, against 0.03 s warm; now it takes 0.05 s after a rename.
 
-The "⋯" menus are menu buttons (`aria-haspopup="menu"`, `aria-expanded`). Buttons keep the keyboard's focus ring with `:focus-visible`. The list's view is kept in the address with `history.replaceState`. The side list's choice is kept in a cookie and local storage, and the page layout is one CSS block in panel.css. Colors come from review/palette.css; a run's page takes review/report-palette.css's after it.
+The "⋯" menus are menu buttons (`aria-haspopup="menu"`, `aria-expanded`). Buttons keep the keyboard's focus ring with `:focus-visible`. The list's view is kept in the address with `history.replaceState`. The side list's choice is kept in a cookie and local storage, and the page layout is one CSS block in panel.css. Colors come from review/palette.css.
 
 ### Test mode
 

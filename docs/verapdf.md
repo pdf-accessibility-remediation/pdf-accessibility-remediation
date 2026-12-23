@@ -107,13 +107,13 @@ WCAG 2.1 AA (1.4.3) requires at least 4.5 to 1 between text and its background, 
 
 A page counts as measured when it has at least as many visible letters as hidden ones, and at least 50 of them when pictures cover half of the page or more. Hidden letters are invisible OCR text, and text covered by something else, such as OCR text under the page picture. One printed line on a scanned page is therefore not enough. Measured pages that are mostly pictures are named, because only their printed text was measured.
 
-**What the report shows.** The "Text Contrast" section lists each kind of text once, with its colors, lowest ratio, required ratio, an example and all its pages. "Deferred" has one item at most, which links to the section. In "Pages", only pages with unclear contrast and pages the check could not read are marked. Two things are counted but not listed: marks such as "|" between links, and stray letters. A stray is one or two letters that differ from the rest of their word (its punctuation included), with no space between them. Digits, such as note numbers, and Chinese, Japanese and Korean characters are never strays, and strays on more than two pages are listed like other text. "Not Measured" also gives the number of covered letters. The evaluation page shows the result beside "Contrast (1.4.3)", and the person still decides.
+**What the report shows.** The "Text Contrast" section lists each text style once, with its colors, lowest ratio, required ratio, an example and all its pages. "Deferred" has one item at most, which links to the section. In "Pages", only pages with unclear contrast and pages the check could not read are marked. Two things are counted but not listed: marks such as "|" between links, and stray letters. A stray is one or two letters that differ from the rest of their word, with no space between them. A mark beside them, such as a bracket, counts as part of their word only when their contrast is unclear: a pale "of" before a dark comma is listed. Digits, such as note numbers, and Chinese, Japanese and Korean characters are never strays, and strays on more than two pages are listed like other text. "Not Measured" also gives the number of covered letters. The evaluation page shows the result beside "Contrast (1.4.3)", and the person still decides.
 
 **Not covered.** An OK row is not proof that every word has enough contrast. These are not measured:
 
 - text inside pictures
 - text in form fields
-- black and grey scanned text, and scanned text on grey or colored panels
+- black and gray scanned text, and scanned text on gray or colored panels
 - scanned words that are missing from the OCR text
 
 The scan rules were set on a sample of 65 scanned books. It cannot show everything the check misses: a look at 48 of its pages found colored headings missing from the OCR text in 2 books. It also held no colored headings in Chinese, Japanese or Korean, so the 2-character limit is tested only on made-up pages.

@@ -318,9 +318,8 @@ def test_no_name_field_is_prefilled(tmp_path):
     for f in ('pp-ship-by', 'pp-prune-by'):                                                # the two dialogs: no value
         assert f'<input type="text" id="{f}" autocomplete="name"></p>' in pj, f
     assert "if (results || f !== 'by') el.value = v || '';" in mj
-    assert '<div class="mc-lines"><p>These results are recorded for' in page                # the lines under the status: one block, no gap
-    assert ('Every check requires a result, and a "Fail" requires a note. A "Fail" does not hold the book back; it is kept in the report '
-            'with its note for future reference and further review.</p></div>') in page
+    assert ('Every check requires a result; notes are optional. A "Fail" does not hold the book back; it is kept in the report '
+            'for future reference and further review.</p>') in page
 
 
 # ------------------------------------------------------------------ the record ZIP for staff (Patrick, 2026-11-01): four files, working links

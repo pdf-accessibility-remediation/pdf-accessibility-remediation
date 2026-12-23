@@ -9,8 +9,8 @@ the code), shipments and the book's status, with no web server and no writing (r
 
 The rule (decided 2026-10-31, after testing the page; 13-builder-stage2-revisions-proposal.md): the evaluation is a
 report, not a gate on its results. A part is completed for a file when its latest result on that file has, for every item
-the checklist asks, one of that item's own choices. A Fail never blocks: it needs a note, and it is counted as an issue
-noted in the status ("Ready · 2 issues noted").
+the checklist asks, one of that item's own choices. A Fail never blocks: it is counted as an issue noted in the status
+("Ready · 2 issues noted"). Every note is optional (2026-12-22).
 
 Every check and shipment records the sha256 of the remediated PDF it was made on (`pdf.sha256`). A check counts only for
 the file with that hash: `cur_sha` is the record's `document.output_sha256` (offline dashboards) or the hash the app read
@@ -37,7 +37,7 @@ PAGES = re.compile(r'\d+(-\d+)?(, ?\d+(-\d+)?)*')
 
 # The checklist, once: the Manual Checks page, manual_checks.py and review.md's PAC section read it.
 # results: the choices; pages: offers the pages checked (fields.pages_checked, optional);
-# found: the thing the pipeline counted (Not Applicable then needs a note).
+# found: the thing the pipeline counted (lib/evidence.py KINDS).
 P3 = ('pass', 'fail', 'na')
 CHECKLIST = {
     'pac': [
@@ -420,27 +420,6 @@ def replace_section_md(md, lines):
     tail = L[j:] if j < len(L) else ['']
     return '\n'.join(L[:i] + lines + ([''] if j < len(L) else []) + tail)
 
-# ------------------------------------------------------------------ what the pipeline found (Not Applicable needs a note)
-def found(record):
-    """{item key: what was found, in words} from record.json: an item the pipeline found something for needs a note to be
-    Not Applicable. OCR text is either kind: the app's own, or a layer the PDF came with (intake's ocr_layer_test). Read
-    only when a result is recorded, so one recorded before the PDF's own OCR text counted still loads as completed."""
-    record = record or {}
-    types = (((record.get('verify') or {}).get('tree') or {}).get('types') or {})
-    ocr = ((record.get('intake') or {}).get('ocr') or {}).get('pages_with_ocr_text') or []
-    out = {}
-    def n(k, one, many):
-        c = types.get(k) or 0
-        if c: return f'{c:,} {one if c == 1 else many}'
-    for key, k, one, many in (('figures', 'Figure', 'figure', 'figures'), ('tables', 'Table', 'table', 'tables'),   # keyed as CHECKLIST's `found`
-                              ('links', 'Link', 'link', 'links'), ('lists', 'L', 'list', 'lists'), ('formulas', 'Formula', 'formula', 'formulas')):
-        t = n(k, one, many)
-        if t: out[key] = t
-    said = ([f'OCR text on {len(ocr):,} page{"" if len(ocr) == 1 else "s"}'] if ocr else []) \
-        + (['OCR text that came with the PDF'] if (record.get('intake') or {}).get('ocr_layer_test') else [])
-    if said: out['ocr_pages'] = ' and '.join(said)
-    return out
-
 # ------------------------------------------------------------------ checking a check before it is recorded
 class Invalid(ValueError):
     """Every problem with a check, each tied to its field: [(field, message)] in `errors`."""
@@ -461,11 +440,11 @@ def _text(errors, field, name, s, limit, required=False, one_line=True, msg=None
     return s or None
 
 def validate(section, data, ctx=None):
-    """The check as it will be recorded (by, fields, items, notes), or Invalid with every problem. ctx: n_pages (the
-    book's PDF pages), found (found(record)), previous (the latest check of this section on the same file, if any)."""
+    """The check as it will be recorded (by, fields, items, notes), or Invalid with every problem. Every check needs a
+    result; no note is required. ctx: n_pages (the book's PDF pages)."""
     if section not in SECTIONS: raise Invalid([('section', f'unknown section {section!r}')])
     ctx = ctx or {}; data = data if isinstance(data, dict) else {}
-    errors = []; spec = SPEC[section]; fnd = ctx.get('found') or {}; prev = ctx.get('previous')
+    errors = []; spec = SPEC[section]
     by = _text(errors, 'by', 'Checked By', data.get('by'), NAME_MAX, True, msg='Enter your name in "Checked By."')
     fields_in = data.get('fields') if isinstance(data.get('fields'), dict) else {}
     fields = {}
@@ -478,7 +457,6 @@ def validate(section, data, ctx=None):
     for k in items_in:
         if k not in spec: errors.append((f'items.{k}', f'unknown item {k!r}'))
     items = {}
-    prev_bad = set(issues(prev, section)) if prev else set()    # a Pass after a Fail on the same file still needs a note (S3)
     for x in CHECKLIST[section]:
         k, name = x['key'], x['label']
         it = items_in.get(k) if isinstance(items_in.get(k), dict) else {}
@@ -489,12 +467,6 @@ def validate(section, data, ctx=None):
             errors.append((f'items.{k}.result', f'Choose {choices.replace(" or ", ", ", len(x["results"]) - 2)} for "{name}."')); continue
         if res not in x['results']:
             errors.append((f'items.{k}.result', f'"{name}" can\'t be "{RESULT_NAMES.get(res, res)}."')); continue
-        if res == 'fail' and not note:
-            errors.append((f'items.{k}.note', f'Add a note to "{name}": a failed item requires one.'))
-        elif res == 'na' and x.get('found') in fnd and not note:
-            errors.append((f'items.{k}.note', f'Add a note to "{name}": this book has {fnd[x["found"]]}, so say why it does not apply.'))
-        elif res == 'pass' and k in prev_bad and not note:
-            errors.append((f'items.{k}.note', f'Add a note to "{name}": it failed in the last results recorded for this version, so say what changed.'))
         items[k] = {'result': res, **({'note': note} if note else {})}
     pg = _clean(fields_in.get('pages_checked'), True)
     if pg:                                                       # optional (2026-10-31); checked when given

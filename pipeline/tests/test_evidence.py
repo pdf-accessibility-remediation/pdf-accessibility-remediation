@@ -1,5 +1,5 @@
 """test_evidence.py: what the automated checks found for each of the evaluation's 17 checks (lib/evidence.py), the six areas
-and the OCR note rule (lib/release.py), and the Read Scorecard drawn from them (report_html.scorecard, review/scorecard.css).
+and the optional notes (lib/release.py), and the Read Scorecard drawn from them (report_html.scorecard, review/scorecard.css).
 Synthetic records; no model, nothing sent.
 
     python -m pytest tests/test_evidence.py -q
@@ -77,6 +77,29 @@ def test_a_kind_the_ai_deferred_is_never_none_found(kind, tag, words, where):
     e = ev(rec, kind)
     assert e['label'] == V.PERSON and e['none'] is False and e['section'] == 'other-h' and 'Check "Deferred."' in e['text']
 
+@pytest.mark.parametrize('kind,tag,done,said', [
+    ('tables', 'Table', {'flatten: false table → paragraphs': 2}, '2 tables from the original were turned into paragraphs.'),
+    ('lists', 'L', {'flatten: false list → paragraphs': 1}, '1 list from the original was turned into paragraphs.'),
+    ('lists', 'L', {'flatten: false list → paragraphs': 1, 'one-item list → paragraph (rule)': 3}, '4 lists from the original were turned into paragraphs.')])
+def test_what_was_turned_into_paragraphs_is_said_and_never_none_found(kind, tag, done, said):
+    rec = full_rec(); rec['apply']['applied'] = dict(done, **{'table header cells': 5})
+    e = ev(rec, kind); assert e['label'] in (V.PASSED, V.FOUND) and e['text'].endswith(said)            # some are still tagged
+    del rec['verify']['tree']['types'][tag]
+    e = ev(rec, kind); assert e['label'] == V.PERSON and e['none'] is False and e['text'] == f'No {kind} are tagged. {said}'
+    rec['workorder']['deferrals'] = [{'topic': kind, 'what': 'left as text', 'why': 'unclear'}]
+    e = ev(rec, kind); assert e['section'] == 'other-h' and said in e['text'] and e['text'].endswith('Check "Deferred."')
+    other = 'lists' if kind == 'tables' else 'tables'; assert 'turned into' not in ev(rec, other)['text']
+
+@pytest.mark.parametrize('apply', [{'rejected': [{'op': 'fix_tables', 'why': 'two rows overlap'}]}, {'rejected': [{'op': 'retag', 'why': 'not a table'}]},
+                                   {'failed': [{'op': 'fix_tables', 'args': {}, 'error': 'x'}]}])
+def test_a_refused_or_failed_change_is_never_none_found(apply):
+    rec = full_rec(); del rec['verify']['tree']['types']['Table']; rec['apply'] = apply
+    e = ev(rec, 'tables'); assert e['label'] == V.PERSON and e['none'] is False and e['section'] == 'other-h'
+
+def test_an_errors_own_words_are_not_a_mention():
+    rec = full_rec(); del rec['verify']['tree']['types']['L']; rec['apply'] = {'failed': [{'op': 'retag', 'args': {}, 'error': 'list index out of range'}]}
+    assert ev(rec, 'lists')['none'] is True
+
 def test_no_tag_and_no_list_of_deferrals_is_not_none():
     rec = without(full_rec(), 'workorder'); del rec['verify']['tree']['types']['Table']
     e = ev(rec, 'tables'); assert e['label'] == V.NOT_CHECKED and e['none'] is False
@@ -90,6 +113,18 @@ def test_the_language_step_turned_off_is_not_no_other_language(state, waiting, b
     assert e['label'] == label and e['none'] is False
     if by: assert 'French (2)' in e['text'] and 'may not be tagged' in e['text']
     if state == 'off' and label == V.NOT_CHECKED: assert e['text'] == 'No passages are tagged: the language step was turned off.'
+
+def test_words_that_could_not_be_tagged_are_never_none_found():
+    rec = full_rec(); st = rec['language_status']; st['unplaced'] = {'count': 12, 'forms': [{'pages': [7, 3]}, {'pages': [3]}, {}]}
+    said = '12 words that may be in another language could not be tagged.'
+    e = ev(rec, 'languages'); assert (e['label'], e['text'], e['pages']) == (V.PERSON, 'No passages are tagged. ' + said, [3, 7])
+    rec['verify']['language']['by_language'] = {'fr': 2}; e = ev(rec, 'languages'); assert e['label'] == V.FOUND and e['text'].endswith(said)
+
+def test_no_words_found_says_when_the_text_is_from_ocr():
+    rec = full_rec(); rec['language_status'] = {'state': 'decided', 'candidates': 0}; plain = 'The automated check found no words in another language.'
+    e = ev(rec, 'languages'); assert (e['label'], e['text']) == (V.NONE_FOUND, plain)
+    for ocr in ({'ocr': {'pages_with_ocr_text': [2]}}, {'ocr': {'pages_with_ocr_text': []}, 'ocr_layer_test': {'pages': [{'page': 1}]}}):
+        rec['intake'] = dict(ocr, status='done'); e = ev(rec, 'languages'); assert e['label'] == V.NONE_FOUND and e['text'].startswith(plain) and '(OCR) may have misread it' in e['text']
 
 # ------------------------------------------------------------------ Must-fix #4: "Passed" needs every result
 @pytest.mark.parametrize('kind,path', [('tables', ('verify', 'wcag', 'tables_without_header')), ('alt_text', ('verify', 'wcag', 'alt_text')),
@@ -124,15 +159,10 @@ def test_ocr_text_of_either_kind_is_found():
     e = ev(rec, 'ocr_pages'); assert e['pages'] == [2, 5] and 'The original also has' in e['text']
     assert ev(without(full_rec(), 'intake'), 'ocr_pages')['label'] == V.NOT_CHECKED
 
-def test_not_applicable_needs_a_note_when_the_pdf_came_with_ocr_text(tmp_path):
-    rec = full_rec(); rec['intake']['ocr_layer_test'] = OWN
-    assert REL.found(rec)['ocr_pages'] == 'OCR text that came with the PDF'
-    items = dict(SR['items'], ocr_pages={'result': 'na'}); ctx = {'n_pages': 9, 'found': REL.found(rec)}
-    with pytest.raises(REL.Invalid) as e: REL.validate('screen_reader', dict(SR, items=items), ctx)
-    assert list(dict(e.value.errors)) == ['items.ocr_pages.note']
-    items['ocr_pages']['note'] = 'The OCR text is on blank pages.'
-    assert REL.validate('screen_reader', dict(SR, items=items), ctx)['items']['ocr_pages']['result'] == 'na'
-    assert REL.complete({'items': dict(SR['items'], ocr_pages={'result': 'na'})}, 'screen_reader')      # recorded before the rule: still completed
+def test_not_applicable_needs_no_note_when_the_pdf_came_with_ocr_text(tmp_path):
+    items = dict(SR['items'], ocr_pages={'result': 'na'}, links={'result': 'fail'})                     # nor does a Fail (Patrick, 2026-12-22)
+    assert REL.validate('screen_reader', dict(SR, items=items), {'n_pages': 9})['items']['ocr_pages'] == {'result': 'na'}
+    assert REL.complete({'items': items}, 'screen_reader')
 
 # ------------------------------------------------------------------ the areas, and the scorecard
 def test_the_six_areas_hold_each_check_once():

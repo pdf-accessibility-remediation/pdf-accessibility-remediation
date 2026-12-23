@@ -68,21 +68,23 @@ def visible(page):
     return re.sub(r'<[^>]+>', ' ', page)
 
 # ------------------------------------------------------------------ serving
-def test_the_page_is_served_with_the_csp_and_names_no_file(mapp):
+def test_the_page_is_served_with_the_csp_and_names_only_the_source_pdf(mapp):
     st, b, h = req(mapp['port'], 'GET', f'/run/{RUN}/checks'); page = unver(b)
     import base64, hashlib                                                            # no inline script but the app's own call (15)
     assert st == 200 and h['Content-Security-Policy'] == "frame-ancestors 'none'; script-src 'self' 'sha256-" + base64.b64encode(hashlib.sha256(b'Pdfrem.checks()').digest()).decode() + "'"
     assert '<script src="/app/manual.js"></script>' in page.split('</head>')[0] and '<script type="application/json" id="mc-data">' in page
     assert page.index('id="mc-data"') < page.index('class="mc-form" data-section=') < page.index('</form></section><script>Pdfrem.checks()</script>') < page.index('</body>')   # data first, each form then filled
     text = visible(page)
-    assert 'The Clan Records' in text and 'Language: English' in text                 # the remediated PDF's title (Q2, F8)
+    assert '<dt>PDF Title</dt><dd lang="en-US">The Clan Records</dd></div><div class="hd-f"><dt>Source PDF</dt><dd>sample.pdf</dd>' in page
+    text = text.replace('sample.pdf', '', 1)                                            # the header's facts, as the run page's (Patrick, 2026-12-22); nowhere else
+    assert 'The Clan Records' in text and 'Language: English' in text             # the remediated PDF's title (Q2, F8)
     for bad in ('.pdf', 'review.md', 'release/', 'sha256', 'batches/d1', 'sample_remediated'): assert bad not in text, bad
     assert page.count('href="#pac"') == 1 and page.count('href="#screen-reader"') == 1   # only the part switcher links to them
     assert 'WCAG 1.4.3' in text                                                         # the WCAG numbers stay (Q1)
-    nav = page[page.index('<nav class="pp-wrap" aria-label="This page" data-appbar="bar">'):]; nav = nav[:nav.index('</nav>')]
-    assert nav.count(HM.home_btn()) == 1 and re.search(r'<a class="pp-btn hd-home hd-run" href="/run/[^"]+/" title="Back to the Run Page">.*?</a>' + re.escape(HM.home_btn()), nav)   # right after it (Patrick, 2026-11-11); a house (#223)
-    assert page.count(HM.home_btn()) == 1 and 'aria-label="App"' not in page and 'pp-appbar-gap' not in page   # none above the title
-    assert W.SKIP + '<header>' in page                                                  # and no gap there (review 18 R1)
+    assert W.SKIP + '<header class="top pp-head pp-hd pp-run-hd hdr-bl">' in page        # the run page's header, with no bar or gap above it
+    nav = page[page.index('<nav class="pp-appbar" aria-label="App">'):]; nav = nav[:nav.index('</nav>')]
+    assert re.search(re.escape(HM.home_btn()) + r'<a class="pp-btn hd-home hd-run" href="/run/[^"]+/" title="Back to the Run Page">.*?</a>$', nav)   # the house above the run's icon (Patrick, 2026-12-22)
+    assert page.count(HM.home_btn()) == 1 and page.count('aria-label="App"') == 1 and 'pp-appbar-gap' not in page
     assert req(mapp['port'], 'GET', '/app/manual.js')[0] == 200
 
 def test_the_name_falls_back_to_the_original_without_pdf(tmp_path):
@@ -222,8 +224,9 @@ def test_the_page_in_the_words_decided_after_try_rv1(tmp_path):
     optional, an h3 over the previous results (G2), and the message after a Record (green, no Review Again: Patrick, 2026-11-01)."""
     R = make_run(str(tmp_path / 'r'), record_sha=True)
     page = MP.page(R, 'r'); text = re.sub(r'\s+', ' ', visible(page))
-    assert '<h1>Accessibility Evaluation (PAC 2026 &amp; Screen-Reader Test)</h1>' in page and 'PDF Title: ' in text and '<title>Accessibility Evaluation: The Clan Records</title>' in page
-    assert 'Overall Status: Not Ready · Unsatisfied Requirements: Work Order Approval, Safety Checks, Accessibility Evaluation' in text
+    assert '<h1>Accessibility Evaluation (PAC 2026 &amp; Screen-Reader Test)</h1>' in page and '<dt>PDF Title</dt><dd lang="en-US">The Clan Records</dd>' in page and '<title>Accessibility Evaluation: The Clan Records</title>' in page
+    assert '>Overall Status</h2><p class="mc-status"><strong class="st-bad">Not Ready</strong></p>' in page
+    assert 'Unsatisfied Requirements: Work Order Approval, Safety Checks, Accessibility Evaluation' in text
     assert '>PAC 2026</h2>' in page and '>Screen-Reader Test</h2>' in page and 'Manual Check' not in text and 'Sanity' not in text
     assert 'PAC Version' not in text and 'PDF/UA' not in text and 'For example NVDA' not in text and 'Pages Checked (optional)' in text
     assert 'Record the PAC 2026 Results' in text and 'Record the Screen-Reader Test Results' in text
@@ -243,7 +246,7 @@ def test_the_page_in_the_words_decided_after_try_rv1(tmp_path):
     assert 'id="mc-review"' not in page and 'Review Again' not in page                  # it stays on the run page
     assert '<div id="mc-msg" class="pp-msg pp-okmsg mc-recorded" tabindex="-1">' in page
     css = open(os.path.join(HERE, 'webapp', 'evaluation.css'), encoding='utf-8').read()
-    assert '.mc .pp-msg.mc-recorded { border: 0; border-left: 4px solid var(--ok); }' in css
+    assert '.mc .pp-msg.mc-recorded { border: 0; border-left: 4px solid var(--ok); background: none; }' in css
     mj = open(os.path.join(HERE, 'webapp', 'manual.js'), encoding='utf-8').read()
     assert 'mc-review' not in mj and 'Review Again' not in mj
     js_src = open(os.path.join(HERE, 'webapp', 'panel.js'), encoding='utf-8').read()

@@ -128,8 +128,7 @@ def record(R, section, data, shown_sha=None, via='manual_checks.py', wait=runloc
             if not doc.get('output_sha256'): adopt_hash(R, rec, disk)
             elif doc['output_sha256'] != disk: raise S.Refused(NOT_DESCRIBED)
             rel = REL.load(R)
-            clean = REL.validate(section, data, {'n_pages': doc.get('pages'), 'found': REL.found(rec),
-                                                 'previous': REL.latest(rel, section, disk)})
+            clean = REL.validate(section, data, {'n_pages': doc.get('pages')})
             xs = rel['checks'][section]
             sid = (rec.get('review') or {}).get('session')
             c = {'id': len(xs) + 1, 'recorded': now(), **clean, 'via': via, 'code': code(),

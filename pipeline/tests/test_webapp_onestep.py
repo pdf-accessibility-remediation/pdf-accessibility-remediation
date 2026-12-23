@@ -42,11 +42,11 @@ def test_the_apps_own_files_are_kept_by_their_version(app):
     port = app['port']
     page = get(port, '/run/book/r1/')[1].decode('utf-8') + get(port, '/run/old/r0/')[1].decode('utf-8')
     found = re.findall(r'="/app/([\w.-]+)\?v=([0-9a-f]{12})"', page)
-    assert {'panel.css', 'panel.js', 'run-page.css', 'palette.css', 'report-palette.css'} <= {n for n, _ in found} and not re.search(r'="/app/[\w.-]+"', page)
+    assert {'panel.css', 'panel.js', 'run-page.css', 'palette.css'} <= {n for n, _ in found} and not re.search(r'="/app/[\w.-]+"', page)
     for n, v in set(found):
         st, b, h = get(port, f'/app/{n}?v={v}')
         assert st == 200 and h['Cache-Control'] == 'max-age=31536000, immutable' and hashlib.sha256(b).hexdigest()[:12] == v
-        assert b == open(os.path.join(HERE, 'review' if n in ('palette.css', 'report-palette.css') else 'webapp', n), 'rb').read()
+        assert b == open(os.path.join(HERE, 'review' if n == 'palette.css' else 'webapp', n), 'rb').read()
         for q in ('', '?v=000000000000'):
             st2, b2, h2 = get(port, f'/app/{n}{q}')
             assert st2 == 200 and h2['Cache-Control'] == 'no-store' and b2 == b

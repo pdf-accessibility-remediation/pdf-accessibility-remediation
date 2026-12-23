@@ -115,10 +115,11 @@ def is_letter(c): return c.isalpha() and not is_cjk(c)
 
 
 def same_word(q, run):
-    """True when run touches q, no space between them, at a letter or a mark: "wor" beside "d" or "]" beside "a", not a digit or a
-    Chinese, Japanese or Korean character. The letters' indexes in the page's text leave a gap at every space."""
+    """True when run touches q, no space between them, at a letter: "wor" beside "d", not a digit or a Chinese, Japanese or Korean
+    character. A mark joins them only when run's contrast is unclear ("]" beside a symbol): a pale "of" before a dark comma is a
+    word below the limit. The letters' indexes in the page's text leave a gap at every space."""
     a, b = q['ids'], run['ids']; c = q['text'][-1] if b[0] == a[-1] + 1 else q['text'][0] if b[-1] == a[0] - 1 else None
-    return c is not None and (is_letter(c) or not c.isalnum())
+    return c is not None and (is_letter(c) or run['result'] == 'cant_tell' and not c.isalnum())
 
 
 def is_stray(run, body):
@@ -140,7 +141,7 @@ def kind_of(run, body):
 
 
 def entries(runs, result):
-    """The runs with this result, one entry per kind of text: same source, kind and limit, and like colors; the lowest ratio
+    """The runs with this result, one entry per text style: same source, kind and limit, and like colors; the lowest ratio
     first. Text that cannot be decided is one entry per kind, since its colors are not certain."""
     out, lowest = [], lambda x: 99 if x['ratio'] is None else x['ratio']           # None: no clear ink to measure, always cant_tell
     for r in sorted((r for r in runs if r['result'] == result), key=lambda r: (lowest(r), r['page'])):
@@ -258,12 +259,12 @@ HUES = ((15, 'red'), (40, 'orange'), (65, 'yellow'), (160, 'green'), (195, 'teal
 
 
 def color_name(c):
-    """A plain name for a color: black, grey, white, red, orange, brown, yellow, green, teal, blue, purple or pink, with "light"
+    """A plain name for a color: black, gray, white, red, orange, brown, yellow, green, teal, blue, purple or pink, with "light"
     or "dark"."""
     if c is None: return 'a color that could not be read'
     r, g, b = c; hi, lo = max(c), min(c); d = hi - lo; mid = (hi + lo) / 510
     if d <= 20:
-        return 'white' if lo >= 243 else 'black' if hi <= 45 else 'dark grey' if mid < .36 else 'light grey' if mid > .68 else 'grey'
+        return 'white' if lo >= 243 else 'black' if hi <= 45 else 'dark gray' if mid < .36 else 'light gray' if mid > .68 else 'gray'
     h = 60 * (((g - b) / d) % 6 if hi == r else (b - r) / d + 2 if hi == g else (r - g) / d + 4)
     name = next(n for top, n in HUES if h < top)
     if name in ('red', 'orange', 'yellow') and 12 <= h < 55 and mid < .85 and (hi < 180 or d / hi < .5): return ('light ' if mid > .5 else 'dark ' if mid < .2 else '') + 'brown'
@@ -300,11 +301,11 @@ def unmeasured(con, ranges=None):
     return ', '.join(f'{short_ranges(ps, ranges, 3) if ranges else f"{len(ps):,}"} {WHY[k][len(ps) > 1]}' for k in WHY if (ps := nm.get(k)))
 
 
-def printed_only(con, ranges=None):
+def printed_only(con, ranges=None, every=False):
     """The measured pages that are mostly pictures, or '': "PDF 1–5 are mostly pictures; only their printed text was measured"
-    (without ranges "5 pages are …")."""
+    (without ranges "5 pages are …"). every: all of them, for the section, not the first three ranges."""
     ps = con['pages'].get('printed_only') or []; one = len(ps) == 1
-    return ps and f'{short_ranges(ps, ranges, 3) if ranges else many(len(ps), "page")} {WHY["mostly_picture"][not one]}; only {"its" if one else "their"} printed text was measured' or ''
+    return ps and f'{many(len(ps), "page") if not ranges else ranges(ps) if every else short_ranges(ps, ranges, 3)} {WHY["mostly_picture"][not one]}; only {"its" if one else "their"} printed text was measured' or ''
 
 
 def not_measured(con): return con['pages']['with_content'] - con['pages']['measured']
@@ -332,8 +333,8 @@ def row(con, ranges):
     p, err, bits = con['pages'], error_pages(con), []
     if st == 'not_measurable':
         return 'Not Checked', ('there is no text to measure' if not p['with_content'] else
-                               'most of this book is scanned or pictures; black and grey scanned text is not measured')
-    if st == 'below_limit': bits.append(f'{many(len(con["below_limit"]), "kind")} of text below the limit on {many(len(pages_of(con["below_limit"])), "page")}')
+                               'most of this book is scanned or pictures; black and gray scanned text is not measured')
+    if st == 'below_limit': bits.append(f'{many(len(con["below_limit"]), "text style")} below the limit on {many(len(pages_of(con["below_limit"])), "page")}')
     elif st == 'cant_tell': bits.append('none below the limit')
     else: bits.append(f'none found on the {many(p["measured"], "page")} measured')
     if con['cant_tell']: bits.append(f'contrast is unclear on {many(len(pages_of(con["cant_tell"])), "page")}')
@@ -355,11 +356,11 @@ def log_line(con):
 def item_text(con):
     """The words of the one item under "Deferred" (lib/glance.py), for a row that needs a look."""
     st = state(con) if con else 'not_run'; err = len(error_pages(con)) if con and st != 'not_run' else 0
-    if st == 'below_limit': return f'Text below the contrast limit ({many(len(con["below_limit"]), "kind")} of text)'
+    if st == 'below_limit': return f'Text below the contrast limit ({many(len(con["below_limit"]), "text style")})'
     if st == 'cant_tell':
         bad = f'{many(err, "page")} could not be checked'
         if not con['cant_tell']: return f'Text contrast: {bad}'
-        return f'Text whose contrast could not be determined ({many(len(con["cant_tell"]), "kind")} of text)' + (f'; {bad}' if err else '')
+        return f'Text whose contrast could not be determined ({many(len(con["cant_tell"]), "text style")})' + (f'; {bad}' if err else '')
     return 'Text contrast was not checked'
 
 
@@ -369,10 +370,10 @@ def has_section(con):
                                                         or con['letters']['not_visible']['same_color'] or con['letters']['not_visible']['covered'])
 
 
-INTRO = ('Low-contrast text is hard to read for people with low vision. Each kind of text is listed once, with the lowest contrast first. '
+INTRO = ('Low-contrast text is hard to read for people with low vision. Each text style is listed once, with the lowest contrast first. '
          'WCAG 2.1 AA requires at least 4.5 to 1, or 3 to 1 for large text (18 pt, or 14 pt in bold). The pipeline does not change the colors '
          'of a published book, so this list is for information and does not affect "Ready to Ship?"')
-SCAN_GAP = ('Black and grey scanned text, scanned text on grey or colored panels, scanned words of fewer than 3 letters '
+SCAN_GAP = ('Black and gray scanned text, scanned text on gray or colored panels, scanned words of fewer than 3 letters '
             '(2 characters in Chinese, Japanese or Korean), and scanned words missing from the OCR text are not measured')
 
 
@@ -396,7 +397,7 @@ def section(con, ranges, line):
     if nm['error']: N.append(line(f'- {many(len(nm["error"]), "page")} could not be read by the contrast check: {on(nm["error"])}.', key='contrast:error', pages=nm['error']))
     if not mostly_measured(con): N.append(line(f'- {LOW[0].upper() + LOW[1:]}: {con["pages"]["measured"]:,} of {many(con["pages"]["with_content"], "page")} with text or pictures.', entry=False))
     N.append(line('- Text inside pictures and in form fields is not measured.' + ''.join(f' {on(nm[k])} {WHY[k][len(nm[k]) > 1]}.' for k in ('picture_only', 'mostly_picture') if nm[k])
-                  + (f' {printed_only(con, on)}.' if printed_only(con) else ''), entry=False))
+                  + (f' {printed_only(con, on, every=True)}.' if printed_only(con) else ''), entry=False))
     if nm['scanned']: N.append(line(f'- {SCAN_GAP} ({many(len(nm["scanned"]), "scanned page")}: {on(nm["scanned"])}).', entry=False))
     if nm['hidden_text']: N.append(line(f'- {on(nm["hidden_text"])} {WHY["hidden_text"][len(nm["hidden_text"]) > 1]}.', entry=False))
     for k, one, eg_ in (('separators', 'separator mark', ', such as "|",'), ('strays', 'stray letter', ' beside text that passes')):

@@ -2,8 +2,8 @@
    time, each a form: its answers are saved by themselves about a second after each change (one save at a time; the browser
    keeps a copy too), and "Record …" sends them to review/manual.py, the one writer. The rules are the server's
    (lib/release.py validate()): a refused Record comes back with each problem tied to its field, shown under it and in a
-   summary that takes focus. The page itself marks a note as required, and opens it, when the choice asks for one, and
-   counts what is left. On a run made from a hand-edited PDF, Start from These Notes also copies from the results of the
+   summary that takes focus and can be dismissed. Every note is optional; a "Fail" opens its note, ready to write in. The
+   page itself counts how far it is. On a run made from a hand-edited PDF, Start from These Notes also copies from the results of the
    run it came from (#99). Notes are copied, never a result or "Checked By".
 
    Accessibility (WCAG 2.1 AA): real inputs, radio groups in fieldsets with legends, errors tied to their fields
@@ -13,7 +13,7 @@
 'use strict';
 // 15 (Patrick, 2026-11-11: page changes in one step): this script is loaded in the head and only defines. The page's data
 // comes before the forms, and the page calls Pdfrem.checks() right after each form, so each one is filled (a draft kept in
-// this browser, the notes each choice requires) while the page is read, before its first frame. Each call sets up the
+// this browser, the notes that are open) while the page is read, before its first frame. Each call sets up the
 // forms read so far that are not set up yet; the page-wide parts are set up once, at the first call.
 const $ = id => document.getElementById(id);
 const START = 'To start the app again, open a terminal in the project\'s pipeline folder and type python3 app.py; this page then works again.';
@@ -65,13 +65,11 @@ for (const [key, cfg] of Object.entries(D.sections)) {
   const sec = { key, cfg, form, p: cfg.p, ls: 'checks:' + D.run + ':' + key, saved_at: cfg.draft_saved_at || null,
                 dirty: false, inflight: false, again: false, timer: null, unsaved: false };   // unsaved: the last save failed
   secs.push(sec);
-  const found = new Set(cfg.items.filter(i => i.found).map(i => i.key)), failedLast = new Set(cfg.failed_last || []);
   const rows = [...form.querySelectorAll('tr[data-item]')], label = {};
   cfg.items.forEach(i => { label[i.key] = i.label; });
   const row = k => rows.find(tr => tr.dataset.item === k);
   const chosen = tr => { const r = tr.querySelector('input[type=radio]:checked'); return r ? r.value : ''; };
   const noteOf = tr => tr.querySelector('textarea[data-note]');
-  const required = tr => noteOf(tr).getAttribute('aria-required') === 'true';
 
   sec.collect = () => {
     const d = { by: '', fields: {}, items: {}, notes: '' };
@@ -92,63 +90,33 @@ for (const [key, cfg] of Object.entries(D.sections)) {
       const it = (d.items || {})[tr.dataset.item] || {};
       tr.querySelectorAll('input[type=radio]').forEach(r => { r.checked = results && r.value === it.result; });
       noteOf(tr).value = it.note || ''; opened.delete(tr);
-      need(tr);
+      noteBox(tr);
     });
     progress();
   };
-  // a note required by the choice: Fail; Not Applicable on a thing the pipeline found; Pass after a Fail on this version.
-  // Its field is then open, with the reason in its label; `tell`: the person just made the choice, so it is said once too
-  function need(tr, tell) {
-    const k = tr.dataset.item, v = chosen(tr), was = required(tr);
-    const why = v === 'fail' ? '(required)' : v === 'na' && found.has(k) ? '(required: say why it does not apply)' :
-                v === 'pass' && failedLast.has(k) ? '(required: say what changed)' : '(optional)';
-    tr.querySelector('[data-req-for]').textContent = why;
-    noteOf(tr).setAttribute('aria-required', why === '(optional)' ? 'false' : 'true');
-    tr.classList.toggle('mc-req', why !== '(optional)');
-    noteBox(tr);
-    if (tell && !was && required(tr)) live('A note is now required for "' + label[k] + '"' + (why === '(required)' ? '' : ': ' + why.slice(11, -1)) + '.');
-  }
-  // a check's note field: open while it is required; else as the person left it, or open when it holds text
+  // a check's note field, always optional: as the person left it, else open when it holds text or the check failed
   const opened = new Map();                                      // row → true or false: opened or closed by the person
   function noteBox(tr) {
-    const text = !!noteOf(tr).value.trim(), b = tr.querySelector('.mc-nt'), must = required(tr);
-    const open = must || (opened.has(tr) ? opened.get(tr) : text);
-    $(b.getAttribute('aria-controls')).hidden = !open; b.hidden = must; b.setAttribute('aria-expanded', String(open));
+    const text = !!noteOf(tr).value.trim(), b = tr.querySelector('.mc-nt');
+    const open = opened.has(tr) ? opened.get(tr) : text || chosen(tr) === 'fail';
+    $(b.getAttribute('aria-controls')).hidden = !open; b.hidden = false; b.setAttribute('aria-expanded', String(open));
     b.firstElementChild.textContent = open ? 'Hide the Note' : text ? 'Show the Note' : 'Add a Note';
   }
   const openNote = tr => { opened.set(tr, true); noteBox(tr); };
 
-  // ---------------------------------------------------------------- what is left (the bar, the areas' counts, the switcher)
-  const record = form.querySelector('button[type=submit]');
-  const dock = form.querySelector('.mc-dock'), nextB = dock.querySelector('[data-next]');
-  const wants = tr => !chosen(tr) || (required(tr) && !noteOf(tr).value.trim());
+  // ---------------------------------------------------------------- how far it is (the bar, the areas' counts, the switcher)
+  const dock = form.querySelector('.mc-dock');
   function progress() {
     const done = rows.filter(chosen).length, issues = rows.filter(tr => chosen(tr) === 'fail').length;
-    const notes = rows.filter(tr => required(tr) && !noteOf(tr).value.trim()).length;
-    dock.querySelector('.mc-count b').textContent = done + ' of ' + rows.length;
-    dock.querySelector('.mc-left').textContent = [issues ? many(issues, 'issue') + ' noted' : '', notes ? many(notes, 'note') + ' still required' : ''].filter(Boolean).join(' · ');
+    dock.querySelector('.mc-count').textContent = done + ' of ' + rows.length + ' Checked' + (issues ? ' · ' + many(issues, 'Issue') + ' Noted' : '');
     dock.querySelector('.mc-meter i').style.width = 100 * done / rows.length + '%';
     form.querySelectorAll('.mc-n').forEach(s => {
       const ks = s.dataset.area.split(' '); s.textContent = ks.filter(k => chosen(row(k))).length + ' of ' + ks.length;
     });
     const a = partLink(key);
-    if (a && !cfg.done) a.querySelector('.mc-ps').textContent = done + ' of ' + rows.length + ' Checks';
-    const [t, words] = nextUp();
-    nextB.textContent = words; nextB.hidden = !t;
+    if (a && !cfg.done) a.querySelector('.mc-ps').textContent = done + ' of ' + rows.length;
     bulk();
   }
-  // the next thing to do, in the page's order: a check with no result or no required note, a required field, then Record
-  function nextUp() {
-    const tr = rows.find(wants);
-    if (tr) return [chosen(tr) ? noteOf(tr) : tr.querySelector('input[type=radio]'), 'Next Unfinished Check'];
-    const f = [...form.querySelectorAll('.mc-sign [aria-required="true"]')].find(x => !x.value.trim());
-    if (f) return [f, 'Go to "' + form.querySelector('label[for="' + f.id + '"]').textContent.trim() + '"'];
-    return record.disabled ? [null, ''] : [record, 'Go to "' + record.textContent + '"'];
-  }
-  nextB.addEventListener('click', () => {
-    const [t] = nextUp(); if (!t) return;
-    (t.closest('tr') || t).scrollIntoView({ block: 'center' }); t.focus({ preventScroll: true });
-  });
   // a field reached with the keyboard is wholly above the bar (the browser brings only a note's first line into view). Never
   // on a click of a choice: the page would move under it
   form.addEventListener('focusin', e => requestAnimationFrame(() => {
@@ -175,7 +143,7 @@ for (const [key, cfg] of Object.entries(D.sections)) {
   }
   if (bulkBox) bulkBox.querySelector('button').addEventListener('click', () => {
     const undo = marked && marked.length, ks = undo ? marked : can.filter(k => !chosen(row(k)));
-    ks.forEach(k => { const tr = row(k); tr.querySelector('input[value=na]').checked = !undo; need(tr); });
+    ks.forEach(k => { const tr = row(k); tr.querySelector('input[value=na]').checked = !undo; noteBox(tr); });
     marked = undo ? null : ks;
     progress(); sec.changed();                                   // the same button stays under the person's focus: Undo, or the offer again
     live(undo ? many(ks.length, 'check has', 'checks have') + ' no result again.' : many(ks.length, 'check') + ' marked "Not Applicable".');
@@ -204,7 +172,7 @@ for (const [key, cfg] of Object.entries(D.sections)) {
     const err = e.target.matches('textarea[data-note]') && $(e.target.id + '-err');
     if (err && err.dataset.full) { delete err.dataset.full; err.hidden = true; err.textContent = ''; }
   });
-  rows.forEach(tr => need(tr)); progress();
+  rows.forEach(noteBox); progress();
 
   const status = t => { $(sec.p + '-save').textContent = t; };
   sec.save = async () => {
@@ -228,7 +196,7 @@ for (const [key, cfg] of Object.entries(D.sections)) {
     status('Saving…'); clearTimeout(sec.timer); sec.timer = setTimeout(sec.save, 1000);
   };
   form.addEventListener('input', () => { progress(); sec.changed(); });
-  form.addEventListener('change', e => { if (e.target.type === 'radio') need(e.target.closest('tr'), true); progress(); sec.changed(); });
+  form.addEventListener('change', e => { if (e.target.type === 'radio') noteBox(e.target.closest('tr')); progress(); sec.changed(); });
   sec.open = () => { const f = $(sec.p + '-again'); if (f) f.open = true; };   // "Record Again" on a part already completed
 
   // the browser's copy, when it is newer than the run's (same version, not older than a recorded check's tombstone)
@@ -246,8 +214,8 @@ for (const [key, cfg] of Object.entries(D.sections)) {
     form.querySelectorAll('[aria-invalid]').forEach(x => x.removeAttribute('aria-invalid'));
   }
   function showErrors(list, text) {
-    errs.innerHTML = '<h4 id="' + sec.p + '-errs-h">' + (text ? 'Not Recorded' : 'Fix These Before Recording') + '</h4>' +
-      (text ? '<p></p>' : '<ul></ul>');
+    errs.innerHTML = '<div class="mc-errh"><h4 id="' + sec.p + '-errs-h">' + (text ? 'Not Recorded' : 'Fix These Before Recording') + '</h4>' +
+      '<button type="button" class="pp-x" data-dismiss aria-label="Dismiss" title="Dismiss"><span aria-hidden="true">×</span></button></div>' + (text ? '<p></p>' : '<ul></ul>');
     if (text) errs.querySelector('p').textContent = text;
     for (const x of list || []) {
       const t = target(x.field), li = document.createElement('li');
@@ -262,6 +230,8 @@ for (const [key, cfg] of Object.entries(D.sections)) {
     errs.hidden = false; errs.focus();
   }
   errs.addEventListener('click', e => {                          // a summary link: focus the field (a group: its first choice)
+    // ×: the box goes, each problem stays said under its field; the focus it held goes to the part's heading
+    if (e.target.closest('[data-dismiss]')) { errs.hidden = true; $(sec.p + '-h').focus({ preventScroll: true }); return; }
     const a = e.target.closest('a[href^="#"]'); if (!a) return;
     const t = $(a.getAttribute('href').slice(1)); if (!t) return;
     e.preventDefault(); if (t.matches('textarea[data-note]')) openNote(t.closest('tr'));   // the person may have closed it since
@@ -299,7 +269,7 @@ document.addEventListener('click', e => {
           : sec.cfg.starts[Number(which)]; if (!d) return;
   sec.fill(d, false); sec.open(); sec.changed();
   live('Versions, pages and notes copied. Enter your name in "Checked By" and choose each result again for this version.');
-  const f = sec.form.querySelector('[data-field="by"]'); if (f) f.focus();
+  const f = sec.form.querySelector('input'); if (f) f.focus();     // the form's first field, or its first choice
 });
 
 // the switcher: links to the two parts, shown one at a time. Focus goes to the part's heading, which says which one it is

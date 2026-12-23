@@ -69,7 +69,7 @@ It is on by default in `run_api.sh` and in the app's runs and batches, where the
 | `handedit.py` | A PDF edited by hand in Acrobat: exports a copy, and brings an edited one back as a new run (see [handedit.py](#handeditpy)) |
 | `handedit_check.py` | The AI's check of a PDF edited by hand: drafts for the figures it touched and opinions on the changed text, reading order and tables (see [handedit_check.py](#handedit_checkpy)) |
 | `app.py` | The app: one start command, then a run's page in the browser with buttons that run `review_workorder.py`'s own commands as queued jobs. See [The app](app.md) |
-| `review/` | The review step's code: `core.py` (items, priority groups, decisions, diff, record; no web code), `server.py` (standard-library web server on 127.0.0.1), `page.html` (the page; no external libraries), `palette.css`, `report-palette.css`, `report-page.css`, `scorecard.css` and `scorecard.js` (see [review/](#review)) |
+| `review/` | The review step's code: `core.py` (items, priority groups, decisions, diff, record; no web code), `server.py` (standard-library web server on 127.0.0.1), `page.html` (the page; no external libraries), `palette.css`, `report-page.css`, `scorecard.css` and `scorecard.js` (see [review/](#review)) |
 | `review/sessions.py` | The review loop's records, with no server and no HTML (see [review/sessions.py](#reviewsessionspy)) |
 | `review/ocr.py` | The OCR text verdict: the one writer for the review page and `review_ocr.py` (see [review/ocr.py](#reviewocrpy)) |
 | `review/manual.py` | The one writer of the accessibility evaluation's results (see [review/manual.py](#reviewmanualpy)) |
@@ -124,9 +124,9 @@ After a finished check, `--ask alt:<figure id> [--hint TEXT]`, `--ask alt_long:<
 
 ### review/
 
-`palette.css` holds the dashboards' colors, light and dark, copied from `page.html`. `report_html.py` inlines it. Keep the two in step.
+`palette.css` holds the app's one set of colors, light and dark. `report_html.py` inlines it in `review.html` and `summary.html`, and every page of the app loads it. The review page (`page.html`) is the exception: it still has its own colors.
 
-`report-palette.css` holds the report page's own colors, light and dark. `report_html.py` inlines it in `review.html` after `palette.css`, so its values win, and the app's evaluation page and its page for a run with no report yet load it the same way. `summary.html`, the review page and the app's other pages don't use it. `report-page.css` is `review.html`'s layout and look.
+`report-page.css` is `review.html`'s layout and look.
 
 `scorecard.css` and `scorecard.js` are the evaluation's scorecard and the pop-up boxes for notes and full results. `report_html.py` inlines both in `review.html` (the script inside its one script), and the app's evaluation page loads them as files, so there is one copy. On the run page, `panel.js` calls the script's `PdfremCard` for a scorecard it brings in.
 
@@ -180,7 +180,7 @@ It records PAC 2026 or screen-reader test results under the record lock. It refu
 
 ### webapp/manualpage.py
 
-Its data and HTML, escaped, with its data in a JSON block with `<`, `>` and `&` escaped. It also holds the display-only hash of the remediated PDF, and the run page's strip after "Ready to Ship?". What the automated checks found comes from `lib/evidence.py`, the areas from `lib/release.py` (`AREAS`), and the scorecard from `report_html.py`. The script (`manual.js`) shows one part at a time, opens the notes a choice requires, counts what is left, and saves drafts and records through `review/manual.py`; every rule is checked again there. See [The accessibility evaluation](evaluation.md).
+Its data and HTML, escaped, with its data in a JSON block with `<`, `>` and `&` escaped. It also holds the display-only hash of the remediated PDF, and the run page's strip after "Ready to Ship?". What the automated checks found comes from `lib/evidence.py`, the areas from `lib/release.py` (`AREAS`), and the scorecard from `report_html.py`. The script (`manual.js`) shows one part at a time, opens the note of a "Fail", counts what is done, and saves drafts and records through `review/manual.py`; every rule is checked again there. See [The accessibility evaluation](evaluation.md).
 
 ### webapp/downloads.py
 

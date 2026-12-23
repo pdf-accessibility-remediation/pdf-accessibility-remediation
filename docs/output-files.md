@@ -59,10 +59,10 @@ The page has five parts, in this order (#223 (Report page: make the page cleaner
 
 1. **"Ready to Ship?"**, with the PDF's status (see ["Ready to ship?"](evaluation.md#ready-to-ship)) beside the
    heading, or under it on a narrow screen: green for Ready and Shipped, amber for Pending Evaluation, red for Not
-   Ready and for a PDF that changed after its report was made. It lists only the requirements already met, each with a check mark, under a tally ("3 of 5 requirements met"). On a Ready PDF the
+   Ready and for a PDF that changed after its report was made, and gray for a previous version. It lists only the requirements already met, each with a check mark, under a tally ("3 of 5 requirements met"). On a Ready PDF the
    tally reads "All 5 requirements met" and the list stays open under it, with "The 5 Safety Checks" folded after it.
 2. **"To-Do (N)"**: one step per requirement not yet met, the safety checks first. Each step gives the requirement and
-   its value ("Safety Checks: Not Met"), the reason in grey, and what to do. The findings that belong to that
+   its value ("Safety Checks: Not Met"), the reason in gray, and what to do. The findings that belong to that
    requirement are listed under it, each with a "Details" link that opens the folded section at that very item. The
    intro states how many steps remain and how many findings need a person, naming each place that has any ("3 steps to
    complete before shipping; 10 findings need a person: 1 linked below, 7 under "Deferred", 2 under "Language Tags"."). A failed safety step reads "Failed check: …" (the checks'

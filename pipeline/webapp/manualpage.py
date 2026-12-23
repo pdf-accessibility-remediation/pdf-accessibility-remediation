@@ -7,17 +7,17 @@ the app adds no rule of its own: lib/release.py's checklist and validate() are t
     parent_results(R, rec)  a run made from a hand-edited PDF (#99): the results recorded in the run it came from, read
                          only, for Previous Results and Start from These Notes; never in `rel`, so they never count here
     page(R, run, msg)    the page's HTML: escaped throughout, its data in a JSON block (<, > and & escaped), /app/manual.js.
-                         In order: the status, the scorecard (report_html.py scorecard(), once anything is recorded), the
-                         switcher, then PAC 2026 and the Screen-Reader Test, one shown at a time: each a grid of its checks by
-                         area (release.AREAS), what the automated checks found (lib/evidence.py) beside each one, and a bar
-                         that says what is left. Its styles are webapp/evaluation.css; the areas, the evidence and the progress
-                         are worked out when the page is drawn, never stored
+                         In order: the header with the book's facts, the status, the scorecard (report_html.py scorecard(), once
+                         anything is recorded), the switcher, then PAC 2026 and the Screen-Reader Test, one shown at a time: each
+                         a grid of its checks by area (release.AREAS), what the automated checks found (lib/evidence.py) beside
+                         each one, and a bar that says how far it is. Its styles are webapp/evaluation.css; the areas, the
+                         evidence and the progress are worked out when the page is drawn, never stored
     strip(R, rec)        the strip's data for /api/run/<run> (webapp/runs.py state(): manual)
     disk_sha(path)       the remediated PDF's sha256 for display only, cached by (path, size, mtime_ns, ino, ctime_ns);
                          Record never uses it: review/manual.py hashes the file afresh under the record lock
 
-Plain words for library staff: no file names, hashes, folder or option names on the page; a version is "the version from
-Session 6"; a language is named, never shown as its code.
+Plain words for library staff: no hashes, folder or option names on the page, and no file name but the header's "Source
+PDF"; a version is named by its session; a language is named, never shown as its code.
 """
 import os, json, html, threading, urllib.parse
 from lib import release as REL, glance as G, contrast, evidence as V, langtag, dates as D, editlinks
@@ -156,6 +156,12 @@ def book(rec):
     lang = doc.get('lang')
     return {'title': title or 'this book', 'lang': langtag.norm(lang) if lang else None, 'lang_name': langtag.name(lang) if lang else None}
 
+def facts(rec, v):
+    """The header's facts after the PDF's title, as the run page's: [(label, value)]; one the record doesn't have is left out."""
+    doc = rec.get('document') or {}; n = doc.get('pages')
+    return [(k, x) for k, x in (('Source PDF', doc.get('file')), ('Pages', f'{n:,}' if isinstance(n, int) else n),
+                                ('Version', f'Session {int(v["session"])}' if v['session'] else 'Applied Without a Review')) if x]
+
 def lang_words(b):
     if not b['lang']: return 'not set'
     return b['lang_name'] or 'a language the app can\'t name; it is in the report'
@@ -258,7 +264,7 @@ def _state(R, run):
     labels = H.labels_of(R, rec)
     try: g = app_glance(R, rec, H.glance_of(R, rec, labels), rel)
     except Exception: g = app_glance(R, rec, rec.get('glance') or {'ship': []}, rel)
-    fnd = REL.found(rec); drafts = M.load_drafts(R)
+    drafts = M.load_drafts(R)
     par = parent_results(R, rec)                             # read only; never joins rel (#99)
     seen = contrast.evidence(rec)                            # #226: what the automated check found, shown beside the item; it selects nothing
     ev = V.evidence(rec, g)                                  # the same for every check (lib/evidence.py)
@@ -275,7 +281,7 @@ def _state(R, run):
         for x in REL.CHECKLIST[sec]:
             e = ev[x['key']]
             items.append({'key': x['key'], 'label': x['label'], 'help': x['help'], 'pages': bool(x.get('pages')), 'optional': bool(x.get('optional')),
-                          'results': [{'value': r, 'label': REL.RESULT_NAMES[r]} for r in x['results']], 'found': x.get('found') in fnd,
+                          'results': [{'value': r, 'label': REL.RESULT_NAMES[r]} for r in x['results']],
                           'hint': f'{e["label"]}: {none_found(x["found"]) if e["none"] else e["text"]}', 'evidence': e['label'], 'none': e['none'],
                           'where': G.pages_text(e['pages'], labels) if e['pages'] else '', 'section': e['section'],
                           'prev': prev_notes(x['key'], current, earlier, (draft_earlier or {}).get('data'), parent)})
@@ -293,7 +299,8 @@ def _state(R, run):
     base = '/run/' + '/'.join(urllib.parse.quote(x, safe='') for x in run.split('/')) + '/'
     try: card = H.scorecard(R, rec, g, labels, base)
     except (OSError, ValueError, KeyError, TypeError): card = []   # as results_data(): the form still works without it
-    return ({'run': run, 'base': base, 'book': book(rec), 'version': version(R, rec), 'sha': disk['sha'], 'disk': {'same': disk['same']},
+    v = version(R, rec)
+    return ({'run': run, 'base': base, 'book': book(rec), 'version': v, 'facts': facts(rec, v), 'sha': disk['sha'], 'disk': {'same': disk['same']},
             'status': st.get('text') or ('Ready' if g.get('ready') else 'Not Ready'), 'status_name': st.get('name'), 'newer': st.get('newer'),
             'ready': {'answer': 'Yes' if g.get('ready') else 'No', 'lines': [{'what': x['what'], 'name': G.ship_name(x), 'ok': x['ok'], 'text': x['text']} for x in g.get('ship') or []]},
             'needs': (g.get('needs_person') or {}).get('total'), 'contrast': seen, 'refusal': refusal(R, rec, disk), 'sections': secs,
@@ -401,10 +408,8 @@ def _form(st, s, p):
                 f'<input type="text" id="{fid}" data-field="{E(key)}" value="{E(value or "")}" autocomplete="{"name" if key == "by" else "off"}"'
                 + (' aria-required="true"' if required else '') + f' aria-describedby="{fid}-err' + (f' {fid}-help' if hint else '') + '">'
                 f'<p class="mc-err" id="{fid}-err" hidden></p></div>')
-    out.append('<div class="mc-sign">' + field('by', 'Checked By', True, None))    # never from a draft: it carries no name (Patrick, 2026-11-01)
-    for f in s['fields']:
-        out.append(field(f'fields.{f["key"]}', f['label'], f['required'], fv.get(f['key'])))
-    out.append('</div>')
+    if s['fields']:
+        out.append('<div class="mc-sign">' + ''.join(field(f'fields.{f["key"]}', f['label'], f['required'], fv.get(f['key'])) for f in s['fields']) + '</div>')
     failed_last = set(s.get('failed_last') or []); by = {it['key']: it for it in s['items']}
     # the checks the record shows the book has nothing for: "Not Applicable" in one step (manual.js shows it while any has no result)
     none = [it['label'] for it in s['items'] if _bulk(it, failed_last)]
@@ -426,15 +431,17 @@ def _form(st, s, p):
                    f'<textarea id="{nid}" data-field="notes" rows="4" aria-describedby="{nid}-err">{E(d.get("notes") or "")}</textarea><p class="mc-err" id="{nid}-err" hidden></p></div>')
     dis = ' disabled aria-describedby="mc-refusal"' if st.get('refusal') else ''
     n = sum(bool((iv.get(it['key']) or {}).get('result')) for it in s['items'])
-    out.append(f'<div class="mc-actions"><button type="submit" class="pp-primary"{dis}>{E(s["record"])}</button></div>'
-               # the bar that stays in view: what is left, and the way to it. Not a live region: it never talks over the person's work
-               f'<div class="mc-dock" role="group" aria-label="Progress: {E(s["name"])}"><span class="mc-count"><b>{n} of {len(s["items"])}</b> Checks</span>'
-               f'<span class="mc-left"></span><span class="mc-meter" aria-hidden="true"><i></i></span><span class="mc-save" id="{p}-save"></span>'
-               '<button type="button" data-next>Next Unfinished Check</button></div></form>')
+    out.append('<div class="mc-sign mc-actions">' + field('by', 'Checked By', True, None)    # never from a draft: it carries no name (Patrick, 2026-11-01)
+               + f'<div><button type="submit" class="pp-primary"{dis}>{E(s["record"])}</button></div></div>'
+               '<p class="mc-help">Everything except "Checked By" is saved as a draft. The two parts are recorded separately, by the same person or by different people.</p>'
+               # the bar that stays in view: how far it is. Not a live region: it never talks over the person's work
+               f'<div class="mc-dock" role="group" aria-label="Progress: {E(s["name"])}"><b class="mc-count">{n} of {len(s["items"])} Checked</b>'
+               f'<span class="mc-meter" aria-hidden="true"><i></i></span><span class="mc-save" id="{p}-save"></span></div></form>')
     return ''.join(out)
 
 GRID = ('Check', 'Automated Evidence', 'Result', 'Notes')
 EV_CLASS = {V.PASSED: 'pass', V.PERSON: 'person', V.NOT_CHECKED: 'none'}   # a color only repeats what the label says
+STATUS_CLASS = {REL.READY: 'ok', REL.SHIPPED: 'ok', REL.PENDING: 'wait'}    # any other (Not Ready): bad
 MARK = {'pass': '✓', 'fail': '✕', 'na': '–'}
 
 def _bulk(it, failed_last): return it['none'] and it['key'] not in failed_last and any(r['value'] == 'na' for r in it['results'])
@@ -459,7 +466,7 @@ def _row(st, p, it, v, fv, failed):
                  f'<label class="r-{E(r["value"])}"><input type="radio" name="{base}-r" value="{E(r["value"])}" data-item="{E(k)}"{" checked" if v.get("result") == r["value"] else ""}>'
                  f'<i aria-hidden="true">{MARK[r["value"]]}</i><span data-t="{E(r["label"])}">{E(r["label"])}</span></label>' for r in it['results'])
              + f'</div></fieldset><p class="mc-err" id="{base}-result-err" hidden></p>')
-    if failed: h.append(f'<p class="mc-hint" id="{base}-last">This item failed in the last results recorded for this version: say in its notes what changed.</p>')
+    if failed: h.append(f'<p class="mc-hint" id="{base}-last">This item failed in the last results recorded for this version.</p>')
     h.append(f'</td><td role="cell" data-h="{GRID[3]}">')
     if it['pages']:
         pid = _fid(p, 'fields.pages_checked')
@@ -467,7 +474,7 @@ def _row(st, p, it, v, fv, failed):
                  f'<input type="text" id="{pid}" data-field="fields.pages_checked" value="{E(fv.get("pages_checked") or "")}" autocomplete="off" aria-describedby="{pid}-err {pid}-help">'
                  f'<p class="mc-err" id="{pid}-err" hidden></p></div>')
     h.append(f'<button type="button" class="pp-link mc-nt" aria-expanded="true" aria-controls="{base}-nb" hidden><span>Add a Note</span><span class="vh">: {lab}</span></button>'
-             f'<div class="mc-field" id="{base}-nb"><label for="{nid}">Notes<span class="vh"> for {lab}</span> <span class="mc-opt" data-req-for="{E(k)}">(optional)</span></label>'
+             f'<div class="mc-field" id="{base}-nb"><label for="{nid}">Notes<span class="vh"> for {lab}</span> {opt}</label>'
              f'<textarea id="{nid}" data-note="{E(k)}" rows="2" aria-describedby="{nid}-err">{E(v.get("note") or "")}</textarea>'
              f'<p class="mc-err" id="{nid}-err" hidden></p></div>')
     for i, x in enumerate(it['prev']):
@@ -496,41 +503,42 @@ def part_words(s):
     c = s['current']
     if c and c.get('state') == 'completed': return 'Completed' + (f', {TC(REL.noted(len(c["failed"])))}' if c.get('failed') else '')
     iv = ((s['draft'] or {}).get('data') or {}).get('items') or {}
-    return f'{sum(bool((iv.get(i["key"]) or {}).get("result")) for i in s["items"])} of {len(s["items"])} Checks'
+    return f'{sum(bool((iv.get(i["key"]) or {}).get("result")) for i in s["items"])} of {len(s["items"])}'
 
 def page(R, run, recorded=None):
     st, card = _state(R, run); p_of = {'pac': 'pac', 'screen_reader': 'sr'}
     msg = message(st, recorded) if recorded in REL.SECTIONS else None
     b = st['book']; lang = f' lang="{E(b["lang"])}"' if b['lang'] else ''
     ready = st['ready']; why = [x for x in ready['lines'] if not x['ok']]
-    B = [f'<header><h1>Accessibility Evaluation (PAC 2026 &amp; Screen-Reader Test)</h1><p class="mc-book">PDF Title: <span{lang}>{E(b["title"])}</span></p></header>',
-         f'<nav class="pp-wrap" aria-label="This page" {HM.HOME_IN_BAR}><p class="pp pp-bar mc-nav">'
-         + HM.run_btn(st['base']) + HM.home_btn() + '</p></nav>',   # Home Page right after it, not above the title (Patrick, 2026-11-11); a house (#223)
-         '<main id="main" tabindex="-1"><div class="pp mc"><div class="mc-card">',
-         f'<p class="mc-status">Overall Status: <strong>{E(st["status"])}</strong>' + (f' · {E(st["newer"])}' if st.get('newer') else '')   # right after "Back to the Run Page" (Patrick, 2026-11-01)
-         + (f' · Unsatisfied Requirements: {E(", ".join(x["name"] for x in why))}' if st.get('status_name') == REL.NOT_READY and why else '') + '</p>']
+    name = st.get('status_name') or ''; name = name if name and st['status'].startswith(name) else st['status']   # the word that takes the colour; the rest follows it
+    B = ['<header class="top pp-head pp-hd pp-run-hd hdr-bl"><div class="hd-in"><div class="hd-row">'
+         + HM.appbar(extra=HM.run_btn(st['base']))                 # the house, and right below it the way back to the run (Patrick, 2026-12-22)
+         + '<h1>Accessibility Evaluation (PAC 2026 &amp; Screen-Reader Test)</h1></div><dl class="hd-facts">'
+         f'<div class="hd-f"><dt>PDF Title</dt><dd{lang}>{E(b["title"])}</dd></div>'
+         + ''.join(f'<div class="hd-f"><dt>{E(k)}</dt><dd>{E(x)}</dd></div>' for k, x in st['facts']) + '</dl></div></header>',
+         '<main id="main" tabindex="-1"><div class="pp mc"><section class="mc-card" aria-labelledby="mc-st"><div class="mc-bar"><h2 id="mc-st">Overall Status</h2>'
+         f'<p class="mc-status"><strong class="st-{STATUS_CLASS.get(name, "bad")}">{E(name)}</strong>{E(st["status"][len(name):])}'
+         + (f' · {E(st["newer"])}' if st.get('newer') else '') + '</p></div>']
     if msg:
         B.append(f'<div id="mc-msg" class="pp-msg pp-okmsg mc-recorded" tabindex="-1"><span class="pp-msg-t">{E(msg[0])}</span></div>')   # green: recorded
-    v = st['version']
-    B.append(f'<div class="mc-lines"><p>These results are recorded for {E(v["label"])}' + (f', {E(v["when"])}' if v['when'] else '') + '.</p>'   # consecutive lines, no gap (Patrick, 2026-11-01)
-             '<p class="mc-help">Complete the evaluation after the last review is applied: a new version requires its own evaluation.</p>'
-             '<p class="mc-help">Every check requires a result, and a "Fail" requires a note. A "Fail" does not hold the book back; it is kept in the report '
-             'with its note for future reference and further review.</p></div>')
+    if st.get('status_name') == REL.NOT_READY and why: B.append(f'<p>Unsatisfied Requirements: {E(", ".join(x["name"] for x in why))}</p>')
+    B.append('<p class="mc-help">Every check requires a result; notes are optional. A "Fail" does not hold the book back; it is kept in the report '
+             'for future reference and further review.</p>')
     if st.get('parent_line'): B.append(f'<p class="mc-hint mc-parent-fails">{E(st["parent_line"])}</p>')   # checked first (#99)
     if (st.get('parent') or {}).get('why'): B.append(f'<p class="mc-hint mc-parent-why">{E(st["parent"]["why"])}</p>')   # a page-wide fact: said once
     if st['refusal']: B.append(f'<p id="mc-refusal" class="mc-refusal">{E(st["refusal"])} Your answers are still saved as you type.</p>')
     dl = downloads_form(st['base'], st['downloads'], 'mc', 'h2')     # the PDF to take to PAC 2026 and the screen reader (stage 3)
     if dl: B.append(f'<section id="downloads" class="mc-sec" aria-labelledby="mc-dl-h">{dl}</section>')
-    B.append('</div>')
-    if card: B.append('<section id="mc-card" class="mc-card" aria-labelledby="mc-h"><h2 id="mc-h">Recorded Results</h2>' + '\n'.join(card) + '</section>')
-    first_sec = len(B)                                                  # 15: the page's data goes here, before the forms
+    if card: B.append('</section><section id="mc-card" class="mc-card" aria-labelledby="mc-h"><h2 id="mc-h">Recorded Results</h2>' + '\n'.join(card) + '</section>')
     # the part shown first: the one just recorded, else the first one not completed. The other is hidden by a class that only
     # counts when the script runs, so it is never drawn and then taken away; without the script both parts are shown
     done = {k: (v['current'] or {}).get('state') == 'completed' for k, v in st['sections'].items()}
     first = recorded if msg else next((k for k in REL.SECTIONS if not done[k]), REL.SECTIONS[0])
+    # right above the parts it switches: the foot of the first card, or on its own below the recorded results
     B.append('<nav class="mc-switch" aria-label="Parts of the Evaluation">' + ''.join(
-        f'<a href="#{v["id"]}" data-part="{E(k)}"{" aria-current=" + chr(34) + "true" + chr(34) if k == first else ""}><b>{E(v["name"])}</b> <span class="mc-ps">{E(part_words(v))}</span></a>'
-        for k, v in st['sections'].items()) + '</nav>')
+        f'<a href="#{v["id"]}" data-part="{E(k)}"{" aria-current=" + chr(34) + "true" + chr(34) if k == first else ""}>{E(v["name"])}: <span class="mc-ps">{E(part_words(v))}</span></a>'
+        for k, v in st['sections'].items()) + '</nav>' + ('' if card else '</section>'))
+    first_sec = len(B)                                                  # 15: the page's data goes here, before the forms
     for key in REL.SECTIONS:
         s = st['sections'][key]; p = p_of[key]
         B.append(f'<section id="{s["id"]}" class="mc-card mc-sec{"" if key == first else " mc-off"}" aria-labelledby="{p}-h"><h2 id="{p}-h" tabindex="-1">{E(s["name"])}</h2>')
@@ -570,13 +578,13 @@ def page(R, run, recorded=None):
         return [{'fields': e.get('fields') or {}, 'items': {ik: {'note': (iv or {}).get('note') or ''} for ik, iv in (e.get('items') or {}).items()},
                  'notes': e.get('notes') or ''} for e in xs]
     data['sections'] = {k: {'id': v['id'], 'p': p_of[k], 'draft_saved_at': (v['draft'] or {}).get('saved_at'), 'tombstone': v['tombstone'],
-                            'items': [{'key': i['key'], 'label': i['label'], 'found': i['found'], 'bulk': _bulk(i, set(v['failed_last']))} for i in v['items']],
-                            'failed_last': v['failed_last'], 'done': done[k],
+                            'items': [{'key': i['key'], 'label': i['label'], 'bulk': _bulk(i, set(v['failed_last']))} for i in v['items']],
+                            'done': done[k],
                             'starts': starts(v['earlier']), 'parent_starts': starts(v['parent']),
                             'start_draft': (v['draft_earlier'] or {}).get('data'), 'has_draft': bool(v['draft'])} for k, v in st['sections'].items()}
     B.insert(first_sec, f'<script type="application/json" id="mc-data">{_json_block(data)}</script>')
     return ('<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
             f'<title>Accessibility Evaluation: {E(b["title"])}</title>'
-            + ''.join(f'<link rel="stylesheet" href="/app/{f}.css">' for f in ('palette', 'report-palette', 'panel', 'scorecard', 'evaluation')) +
+            + ''.join(f'<link rel="stylesheet" href="/app/{f}.css">' for f in ('palette', 'panel', 'scorecard', 'evaluation')) +
             '<script src="/app/scorecard.js"></script><script src="/app/manual.js"></script></head>'   # 15: in the head; a call after each form draws it
             '<body class="pp-page mc-page"><a class="skip" href="#main">Skip to the content</a>' + ''.join(B) + '</body></html>')

@@ -5,8 +5,8 @@
 
 Every number comes from the run's `glance` in record.json (lib/glance.py), the same numbers as review.md's
 "Overview"; a run made before glance existed gets it computed from its record.json and review.md. Each page is one
-file: the CSS is inlined (colours from review/palette.css, copied from the review page's; review.html's own, on top of
-those, from review/report-palette.css), there are no external scripts, and it reads in full without JavaScript. JavaScript only adds the issue filter, the keyboard page strip and sorting.
+file: the CSS is inlined (colours from review/palette.css, the app's one set), there are no external scripts, and it
+reads in full without JavaScript. JavaScript only adds the issue filter, the keyboard page strip and sorting.
 The pages quote book text as review.md does, so they stay under runs/ and are never committed.
 """
 import sys, os, re, json, html, tempfile, threading
@@ -132,8 +132,8 @@ button.ftb[aria-expanded="true"] .tri::before { content: "▾"; }               
 @media print { .js .mcfull { display: block; } button.nopen.mcopen { display: none; } }
 @media (max-width: 600px) { .mcfull td.item { min-width: 6em; width: auto; } }   /* the inline full results at 320 px, script off (J4) */
 """
-CSS = PALETTE + _css('report-palette.css') + _BASE + _css('report-page.css') + _css('scorecard.css')   # review.html: its own colours, #223's design
-# summary.html keeps palette.css's colours: none of the Report Page's, only the few layout rules the two pages share
+CSS = PALETTE + _BASE + _css('report-page.css') + _css('scorecard.css')   # review.html: #223's design
+# summary.html: none of the Report Page's design, only the few layout rules the two pages share
 SUMMARY_CSS = PALETTE + _BASE + """
 header.top {padding:16px max(16px, (100% - 1120px)/2)}
 header.top h1 {font-size:21px;letter-spacing:-.02em}
@@ -502,7 +502,7 @@ def scorecard(R, rec, g=None, labels=None, base='', hx=3):
     fails = [(x['name'], lab, note) for x in v['parts'] for lab, note in x['fails']]
     if fails:
         B.append(f'<h{hx}>Issues Noted ({len(fails)})</h{hx}><ul class="mcfail" role="list">' + ''.join(
-            f'<li><strong>{E(lab)}</strong> <span class="sc-part">{E(name)}</span><p class="pre">{E(note)}</p></li>' for name, lab, note in fails) + '</ul>')
+            f'<li><strong>{E(lab)}</strong> <span class="sc-part">{E(name)}</span>' + (f'<p class="pre">{E(note)}</p></li>' if note else '<p class="sc-no">No note was added.</p></li>') for name, lab, note in fails) + '</ul>')
     cols = ['Automated Checks'] + [REL.SECTION_NAMES[s] for s in REL.SECTIONS]
     rows = []
     for a, name, keys in REL.AREAS:
@@ -771,7 +771,7 @@ def review_html(R, rec=None, md=None, labels=None, banner=None, out=None):
         return (f'<li class="met"><span class="mark" aria-hidden="true">✓</span><span class="n">{E(G.ship_name(s))}:</span> <strong>{E(value)}</strong>'
                 + (f'<span class="why">{E(why)}</span>' if why else '') + '</li>')
     all_met = len(met) == len(g['ship'])
-    tone = ' yes' if green else ' pending' if st.get('name') == 'Pending Evaluation' else ''   # the status word's colour (report-page.css)
+    tone = ' yes' if green else {'Pending Evaluation': ' pending', 'Previous version': ' previous'}.get(st.get('name'), '')   # the status word's colour (report-page.css)
     B.append(f'<section class="ship{tone}" aria-labelledby="ship-h"><h2 id="ship-h">Ready to Ship?</h2>'
              + (f'<p class="st">Status: <strong>{E(st["text"])}</strong>' + (f' · {E(st["newer"])}' if st.get('newer') else '') + '</p>' if st else '')
              # role="list": Safari drops a list's role when its bullets are styled away; the marks are hidden (the words say it)

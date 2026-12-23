@@ -8,7 +8,7 @@ pages: each a string of content operators (made with text, box, pic and shade be
     scan      a list of text() keyword dicts: drawn into a picture of the whole page, with the same words as hidden OCR text
               over it; under: operators drawn into the picture below them (paper, panels, shapes)
 Fonts: F1 Helvetica, F2 Helvetica-Bold, F3 Helvetica whose letters A to F read as Chinese characters. Pictures: Flat (one
-grey), Check (a checkered one), White. Settings: A0, A40, A90 (opacity in percent). Forms: Inner (grey text), Nest (Inner
+gray), Check (a checkered one), White. Settings: A0, A40, A90 (opacity in percent). Forms: Inner (gray text), Nest (Inner
 drawn at half size inside another form). contrast(a, b) is the ratio of two colors in 0..1.
 """
 import io

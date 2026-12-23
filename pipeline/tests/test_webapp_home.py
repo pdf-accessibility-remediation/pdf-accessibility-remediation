@@ -180,7 +180,6 @@ def test_home_page_sits_in_the_bar_of_three_pages(app):
     assert 'pp-appbar-gap' not in css and '@media (min-width: 601px) { #pp-vback { margin-left: 3px; } }' in css
     assert '@media (min-width: 601px) { #pp-vreview, #pp-vhome, .pp-vbusy { margin-left: 9px; } }' in css   # the busy sentence too (review 20 L1)
     assert '<span class="pp-vbusy">· A job for this run is running or waiting: see the current result.</span>' in js
-    assert '.mc-nav { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }' in css   # the evaluation page's two square buttons
     text = W.with_appbar('<body>' + W.SKIP + '<main><p>a note: data-appbar="bar"</p></main></body>')        # escaped book text
     assert 'aria-label="App"' in text
 

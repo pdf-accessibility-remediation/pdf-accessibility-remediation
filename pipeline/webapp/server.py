@@ -142,7 +142,7 @@ STATIC = {'panel.js': os.path.join(config.HERE, 'panel.js'), 'panel.css': os.pat
           'manual.js': os.path.join(config.HERE, 'manual.js'), 'home.js': os.path.join(config.HERE, 'home.js'), 'batch.js': os.path.join(config.HERE, 'batch.js'),
           'trash.js': os.path.join(config.HERE, 'trash.js'), 'settings.js': os.path.join(config.HERE, 'settings.js'), 'shared.js': os.path.join(config.HERE, 'shared.js'), 'palette.css': os.path.join(config.PIPELINE, 'review', 'palette.css'),
           'evaluation.css': os.path.join(config.HERE, 'evaluation.css'), 'scorecard.css': os.path.join(config.PIPELINE, 'review', 'scorecard.css'), 'scorecard.js': os.path.join(config.PIPELINE, 'review', 'scorecard.js'),
-          'run-page.css': os.path.join(config.HERE, 'run-page.css'), 'report-palette.css': os.path.join(config.PIPELINE, 'review', 'report-palette.css')}
+          'run-page.css': os.path.join(config.HERE, 'run-page.css')}
 SKIP = '<a class="skip" href="#main">Skip to the content</a>'
 # #203: a run page's actions come before <main> (the panel follows the header), so "Skip to the content" passes them: a
 # first skip link goes to the Run Actions heading (panel.js draws #pp-h, tabindex="-1"); the second still goes to <main>
@@ -258,8 +258,8 @@ PANEL_HEAD = '<link rel="stylesheet" href="/app/panel.css">\n<script src="/app/p
 # the Report Page's look for what the app adds to a run's page (with_panel, with_version); after panel.css, whose rules it replaces.
 # Not in PANEL_HEAD: review.md's page has that too, and keeps the app's own look
 RUN_HEAD = '<link rel="stylesheet" href="/app/run-page.css">\n'
-# a run's page with no report in it: the report's colours, after palette.css (a page with one has them inlined)
-RUN_COLOURS = '<link rel="stylesheet" href="/app/palette.css"><link rel="stylesheet" href="/app/report-palette.css">'
+# a run's page with no report in it loads the colours (a page with one has them inlined)
+RUN_COLOURS = '<link rel="stylesheet" href="/app/palette.css">'
 
 def with_version(page, run, sid, first=None):
     """A previous result's review.html (reviews/versions/<id>/) as served: a bar after its header saying it is a previous
@@ -305,8 +305,8 @@ HOME_IN_BAR = HM.HOME_IN_BAR
 HOME_IN_BAR_TAG = re.compile(r'<(?:nav|div) [^<>]*' + HOME_IN_BAR)   # inside a tag: escaped text never holds "<"
 def with_appbar(page):
     """Every HTML page the app serves carries the app bar (the way home), right after its skip link, else right after
-    <body>; a page that has one already is left as it is. A page whose own bar holds "Home Page" (HOME_IN_BAR: the
-    evaluation page, a previous result's dashboard and review.md in a page, Patrick 2026-11-11) gets none, and no gap in
+    <body>; a page that has one already is left as it is. A page whose own bar holds "Home Page" (HOME_IN_BAR: a
+    previous result's dashboard and review.md in a page, Patrick 2026-11-11) gets none, and no gap in
     its place: its title starts at the top (Patrick's decision on round 17, review 18 R1)."""
     if APPBAR_MARK in page or 'data-home="1"' in page[:2000]: return page          # the home page has none (P1)
     if HOME_IN_BAR_TAG.search(page): return page

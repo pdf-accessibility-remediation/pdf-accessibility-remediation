@@ -1,12 +1,21 @@
-/* Colours for the dashboards only (review.html, summary.html): report_html.py inlines this file, so each page stays one
-   offline file. They are copied from the :root blocks of review/page.html (the review page, which keeps its own copy):
-   keep the two in step when either changes. */
+/* The app's one set of colours: grays for the surfaces, blue for links, main buttons and selected choices, and a status
+   colour only where a status is said in words. report_html.py inlines this file in review.html and summary.html, so each
+   stays one offline file, and every page of the app loads it. The review page (review/page.html) keeps its own copy.
+   Text meets 4.5:1 and the outlines of controls 3:1 in both themes. */
 :root {
   color-scheme: light dark;            /* scrollbars and form controls follow the theme */
-  --bg: #f7f7f5; --panel: #ffffff; --ink: #1d1d1b; --muted: #5f5f5a; --line: #d9d9d4;
-  --accent: #1f5fae; --ok: #1d7a3e; --change: #9a5b00; --reject: #b3261e; --seen: #5a4fa8; --flag: #fff4d6;
+  --bg: #f7f7f9; --panel: #ffffff; --sunk: #e8e8ee; --line: #e2e2e8; --edge: #84848f; --ink: #0f1419; --muted: #5b5f68;
+  --btn-hover: #efeff3; --field: #ffffff; --primary: #1f5fae; --primary-hover: #1c5293; --on-primary: #ffffff;
+  --accent: #1f5fae; --ok: #17693c; --change: #8a5200; --change-t: #fdf1dc; --reject: #b3261e; --seen: #5a4fa8;
+  --arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%235b5f68' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 9l7 7 7-7'/%3E%3C/svg%3E");
+  --r: 8px; --flag: var(--change-t);
+  --rule: color-mix(in srgb, var(--line) 65%, var(--edge));   /* the header's dividers and the tables' grids: between the two */
 }
 @media (prefers-color-scheme: dark) {
-  :root { --bg: #161615; --panel: #1f1f1e; --ink: #ecece8; --muted: #a3a39c; --line: #3a3a37;
-          --accent: #7fb0f0; --ok: #6fcf8f; --change: #f0b45c; --reject: #f08a80; --seen: #b3a9f5; --flag: #3a3220; }
+  :root {
+    --bg: #0d0d11; --panel: #15151b; --sunk: #0f0f14; --line: #262630; --edge: #6b6b78; --ink: #f4f4f7; --muted: #9b9ba8;
+    --btn-hover: #22222b; --field: #101015; --primary: #7fb0f0; --primary-hover: #94bcf1; --on-primary: #0d0d11;
+    --accent: #7fb0f0; --ok: #57d08f; --change: #f2b552; --change-t: #2e2516; --reject: #ff8074; --seen: #b3a9f5;
+    --arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%239b9ba8' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 9l7 7 7-7'/%3E%3C/svg%3E");
+  }
 }

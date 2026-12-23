@@ -109,7 +109,7 @@ def test_a_colored_heading_in_a_scan(tmp_path, turn):
     r, = page['scanned']; assert r['result'] == 'fail' and r['need'] == 3 and r['ratio'] == pytest.approx(ratio_of(CYAN, 1), abs=.2)
 
 @pytest.mark.parametrize('spec', [
-    {'scan': scan_body(color=.6)},                                                           # grey print
+    {'scan': scan_body(color=.6)},                                                           # gray print
     {'scan': scan_body(), 'under': box((.5, .75, .95), 60, 430, 420, 240)},                  # a colored panel
     {'scan': [dict(t='HEADING', color=(.2, .3, .6))], 'under': box((.55, .7, .9))},          # colored text on it: out of scope, never listed
     {'scan': scan_body(), 'under': box((.95, .88, .68), 0, 0, 612, 792)},                    # yellowed paper
@@ -168,7 +168,7 @@ def test_a_clean_book_passes_and_names_what_was_not_measured(tmp_path):
 def test_a_book_mostly_not_measured_never_passes(tmp_path, specs, content):
     con = book(tmp_path, specs); r, detail = row(con)
     assert con['state'] == 'not_measurable' and con['pages']['with_content'] == content and r == 'Not Checked'
-    assert detail == ('most of this book is scanned or pictures; black and grey scanned text is not measured' if content else 'there is no text to measure')
+    assert detail == ('most of this book is scanned or pictures; black and gray scanned text is not measured' if content else 'there is no text to measure')
     assert C.evidence({'verify': {'contrast': con}})['label'] == 'Not Checked' and not G.needs_look(r, C.ROW)
 
 def test_a_page_mostly_picture_needs_fifty_letters(tmp_path):
@@ -191,6 +191,11 @@ def test_measured_pages_that_are_mostly_pictures_are_named(tmp_path, n, said):
     con['not_listed']['strays'].update(below_limit=1, pages=[1])                                          # something to list: the section names them too
     assert any(said.split('; ')[1] in l for l in C.section(con, ranges, lambda t, **k: t))
     del con['pages']['printed_only']; assert row(con)[1].startswith(f'none found on the {n + 1} pages measured · 1 stray')     # an older record
+
+def test_the_section_gives_every_page_that_is_mostly_a_picture(tmp_path):
+    con = book(tmp_path, [pic('Flat', 0, 0, 612, 792) + FOOTER, body()] * 5 + [text('A pale line', color=.62)])
+    assert any('PDF 1, 3, 5, 7, 9 are mostly pictures' in l for l in C.section(con, ranges, lambda t, **k: t)), C.section(con, ranges, lambda t, **k: t)
+    assert 'PDF 1, 3, 5' in C.printed_only(con, ranges) and '9' not in C.printed_only(con, ranges)         # the row keeps the first three
 
 def test_covered_letters_are_named_in_the_section(tmp_path):
     con = book(tmp_path, [text('unseen') + box(1) + '\n' + body()] * 2); assert con['state'] == 'passes' and C.has_section(con)
@@ -217,7 +222,7 @@ UNCLEAR = pic('Check', y=690) + text('unclear words', color=.2) + '\n' + body()
 def test_page_errors_and_unclear_text_together(tmp_path):
     con = book(tmp_path, [UNCLEAR] + [body()] * 11, page_of=breaks_on(3, 4))
     assert row(con) == ('CHECK', 'none below the limit · contrast is unclear on 1 page · 2 pages could not be read by the check · ' + C.LOW)   # 10 of 12
-    assert C.item_text(con) == 'Text whose contrast could not be determined (1 kind of text); 2 pages could not be checked'
+    assert C.item_text(con) == 'Text whose contrast could not be determined (1 text style); 2 pages could not be checked'
     t = C.evidence({'verify': {'contrast': con}})['text']
     assert 'could not decide on 1 page.' in t and '2 pages could not be read by the check.' in t and t.endswith('Most of this book was not measured.')
 
@@ -229,7 +234,7 @@ def test_low_coverage_is_said_in_every_state(tmp_path, first, state):
 
 # ------------------------------------------------------------------ letters counted without an entry
 def test_the_end_of_a_real_word_in_small_capitals_and_a_drop_capital_are_listed(tmp_path):
-    one = text('O', size=18, color=.55) + text('NE', x=87, size=12, color=.55)      # the same grey: large passes, small does not
+    one = text('O', size=18, color=.55) + text('NE', x=87, size=12, color=.55)      # the same gray: large passes, small does not
     drop = text('T', y=560, size=40, color=.75) + text('he story begins here', x=100, y=560)
     con = book(tmp_path, [one + '\n' + body(5), drop + '\n' + body(5)])
     assert {(e['pages'][0], e['letters']) for e in con['below_limit']} == {(1, 2), (2, 1)} and con['not_listed']['strays']['pages'] == []
@@ -261,11 +266,16 @@ def test_pale_note_numbers_and_short_words_are_listed(tmp_path, t, kw, n):
     assert sum(e['letters'] for e in con['below_limit']) == n * (15 if t is None else 12 * len(t)) == con['letters']['below_limit']
 
 @pytest.mark.parametrize('line, stray', [
-    (text(r'the last \(') + text('a', x=118.2, color=.7) + text(r'\)', x=125), True),         # its own bracket
+    (text(r'the last \(') + text('a', x=118.2, color=.7) + text(r'\)', x=125), False),        # its own bracket: a word below the limit
+    (text(r'the last \(') + box(.35, 118, 695, 3.2, 14) + text('a', x=118.2, color=.3) + text(r'\)', x=125), True),      # unclear: part of its brackets
     (text('the last 1') + text('a', x=120.8, color=.7), False), (text('ABC', font='F3') + text('a', x=96.5, color=.7), False)])
 def test_what_a_stray_letter_must_touch(tmp_path, line, stray):
     a, b = pages(tmp_path, [line])[0]['runs'][:2]; assert b['text'] == 'a' and b['ids'] == [a['ids'][-1] + 1]      # they touch
     con = book(tmp_path, [line + '\n' + body(5)]); assert con['not_listed']['strays']['pages'] == ([1] if stray else []) and len(con['below_limit']) == (0 if stray else 1)
+
+def test_a_pale_short_word_before_a_dark_comma_is_listed(tmp_path):
+    con = book(tmp_path, [text('the last') + text('of', x=118, color=.7) + text(', and the rest', x=128) + '\n' + body(5)])
+    assert con['state'] == 'below_limit' and con['below_limit'][0]['letters'] == 2 and con['not_listed']['strays']['pages'] == []
 
 def test_separators_are_counted_not_listed(tmp_path):
     con = book(tmp_path, [text('Home') + text('|', x=120, color=.7) + text('Index', x=140) + '\n' + body()] * 3)
@@ -277,7 +287,7 @@ def test_like_text_is_one_entry_with_its_pages_and_an_example(tmp_path):
     a, b = con['below_limit']; assert (a['pages'], a['required'], b['pages'], b['required']) == ([4], 3, [1, 2, 3], 4.5)
     assert b['example'] == {'page': 1, 'text': 'A pale line'} and b['letters'] == 27
     L = C.section(con, ranges, lambda t, **k: t)
-    assert '- Other text, grey on white: 2.67 to 1, requires 4.5 to 1. For example "A pale line". PDF 1–3.' in L, L
+    assert '- Other text, gray on white: 2.67 to 1, requires 4.5 to 1. For example "A pale line". PDF 1–3.' in L, L
     assert any('requires 3 to 1 (large text). For example "Large and pale". PDF 4.' in l for l in L)
 
 # ------------------------------------------------------------------ words
@@ -346,6 +356,11 @@ def test_the_time_limit_grows_with_the_book_unless_one_is_set(monkeypatch, set_,
 def test_a_wrong_time_limit_does_not_stop_the_app():
     r = subprocess.run([sys.executable, '-c', 'from lib import contrast'], cwd=HERE, env=env(CONTRAST_TIMEOUT='15m'), capture_output=True, text=True); assert r.returncode == 0, r.stderr
 
+@pytest.mark.parametrize('set_, most', [('', 900), ('60', 60), ('15m', 900), ('-5', 900), ('1.5', 900), ('0', 900)])
+def test_a_wrong_verapdf_time_limit_is_read_as_the_default(monkeypatch, set_, most):
+    import vera
+    monkeypatch.setenv('VERAPDF_TIMEOUT', set_); assert vera.time_limit() == most
+
 def test_a_full_disk_gives_not_checked(tmp_path, monkeypatch):
     def full(*a, **k): raise OSError(28, 'No space left on device')
     p = P.build(tmp_path / 'a.pdf', [body()]); monkeypatch.setattr(C.tempfile, 'TemporaryFile', full)
@@ -379,7 +394,7 @@ def finished(tmp_path_factory):
     d = tmp_path_factory.mktemp('contrast'); pale = [text('A pale line', y=700, color=.62)] + [body(4)]
     src = P.build(d / 'pale.pdf', [[body(4)], pale, pale] + [[body(4)]] * 21, tagged=True); before = sha(src); R = d / 'run'
     r = run_api(src, R, KEEP=1); assert r.returncode == 0, r.stdout + r.stderr
-    assert sha(src) == before and 'text contrast: CHECK: 1 kind of text below the limit on 2 pages' in r.stdout + r.stderr
+    assert sha(src) == before and 'text contrast: CHECK: 1 text style below the limit on 2 pages' in r.stdout + r.stderr
     return R
 
 def reported(finished, tmp_path, con):
@@ -398,17 +413,17 @@ def test_the_run_records_the_result_and_the_report_lists_it(finished):
     rec = json.loads(read(finished, 'record.json')); con = C.of(rec)
     assert con['state'] == 'below_limit' and con['below_limit'][0]['pages'] == [2, 3] and con['tool']['numpy']
     md = read(finished, 'review.md')
-    assert f'| {C.ROW} | **CHECK** | 1 kind of text below the limit on 2 pages |' in md
+    assert f'| {C.ROW} | **CHECK** | 1 text style below the limit on 2 pages |' in md
     assert re.search(r'### \d+\. Text Contrast\n', md) and '**Below the Limit**' in md and 'For example "A pale line"' in md
     e = C.evidence(rec); assert e['label'] == 'Requires a Person' and e['pages'] == [2, 3] and f'id="{e["section"]}"' in read(finished, 'review.html')
 
 @pytest.mark.parametrize('con, result, item', [
     (con_of(24, 24), 'OK', None),
-    (con_of(24, 24, below=list(range(1, 24, 2))), '**CHECK**', 'Text below the contrast limit (1 kind of text)'),
-    (con_of(24, 24, below=[2], unclear=[5]), '**CHECK**', 'Text below the contrast limit (1 kind of text)'),
-    (con_of(24, 24, unclear=[5]), '**CHECK**', 'Text whose contrast could not be determined (1 kind of text)'),
+    (con_of(24, 24, below=list(range(1, 24, 2))), '**CHECK**', 'Text below the contrast limit (1 text style)'),
+    (con_of(24, 24, below=[2], unclear=[5]), '**CHECK**', 'Text below the contrast limit (1 text style)'),
+    (con_of(24, 24, unclear=[5]), '**CHECK**', 'Text whose contrast could not be determined (1 text style)'),
     (con_of(23, 24, error=[24]), '**CHECK**', 'Text contrast: 1 page could not be checked'),
-    (con_of(3, 24, unclear=[5]), '**CHECK**', 'Text whose contrast could not be determined (1 kind of text)'),      # mostly scanned, one unclear word
+    (con_of(3, 24, unclear=[5]), '**CHECK**', 'Text whose contrast could not be determined (1 text style)'),      # mostly scanned, one unclear word
     (con_of(1, 24), 'Not Checked', None), (NOT_RUN, '**CHECK**', 'Text contrast was not checked'),
     (None, 'Not Checked', None),
 ])
@@ -451,7 +466,7 @@ def test_the_evaluation_page_shows_what_the_check_found(finished, tmp_path):
     from webapp import manualpage as MP
     st = MP.state(str(finished), 'book/x'); assert st['contrast'] == C.evidence(json.loads(read(finished, 'record.json')))
     it, = [x for x in st['sections']['pac']['items'] if x['key'] == 'contrast']
-    assert it['hint'] == f'Requires a Person: {st["contrast"]["text"]}' and not it['found']                # shown, nothing selected
+    assert it['hint'] == f'Requires a Person: {st["contrast"]["text"]}' and not st['sections']['pac']['draft']         # shown, nothing selected
 
 def test_a_version_applied_after_a_review_has_its_own_result(tmp_path):
     src = P.build(tmp_path / 'b.pdf', [[text('A pale line', color=.62), body(4)]] * 2, tagged=True); R = tmp_path / 'run'

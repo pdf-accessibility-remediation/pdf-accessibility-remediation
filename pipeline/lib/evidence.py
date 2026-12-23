@@ -56,12 +56,21 @@ def own_ocr(rec):
     return bool(_d(rec, 'intake', 'ocr_layer_test'))
 
 def deferred_text(rec):
-    """What the report lists as deferred: by the AI, with its note to the reviewer, and by the executor. None when the record
-    has nothing from the AI to read."""
+    """What the report lists as deferred: by the AI, with its note to the reviewer, and by the executor, with the changes it
+    refused or could not make (a table it could not tag). None when the record has nothing from the AI to read."""
     wo = _d(rec, 'workorder')
     if not isinstance(wo, dict) or not ('deferrals' in wo or 'notes_for_reviewer' in wo): return None
-    ds = [' '.join(str(d.get(k) or '') for k in ('topic', 'what', 'why')) if isinstance(d, dict) else str(d) for d in _l(wo.get('deferrals')) or []]
-    return '\n'.join(ds + [str(wo.get('notes_for_reviewer') or '')] + [str(x) for x in _l(_d(rec, 'apply', 'deferred')) or []])
+    def words(d, *ks): return ' '.join(str(d.get(k) or '') for k in ks) if isinstance(d, dict) else str(d)
+    ds = [words(d, 'topic', 'what', 'why') for d in _l(wo.get('deferrals')) or []]
+    # an operation's name joins its words with "_" ("fix_tables"); an error's text is Python's ("list index out of range"), so it is not read
+    refused = [words(x, 'op', *ks).replace('_', ' ') for name, ks in (('rejected', ('why',)), ('failed', ('args',))) for x in _l(_d(rec, 'apply', name)) or []]
+    return '\n'.join(ds + [str(wo.get('notes_for_reviewer') or '')] + [str(x) for x in _l(_d(rec, 'apply', 'deferred')) or []] + refused)
+
+FLATTENED = re.compile(r'(?:flatten: false|one-item) (list|table) → paragraph')   # apply.py's count of each kind it turned into paragraphs
+def flattened(rec, kind):
+    """How many tables or lists of the original this version turned into paragraphs: no longer tagged, and a decision to look at."""
+    done = _d(rec, 'apply', 'applied')
+    return sum(_n(n) or 0 for k, n in done.items() if (m := FLATTENED.match(k)) and m.group(1) == KINDS[kind][1]) if isinstance(done, dict) and kind in KINDS else 0
 
 def mentioned(rec, kind):
     """True when the report mentions this kind among what was deferred; None when the record has no deferrals to read.
@@ -71,7 +80,7 @@ def mentioned(rec, kind):
 
 def nothing_found(rec, kind):
     """True only when the record shows there is none. Anything it can't show is False."""
-    return count(rec, kind) == 0 and (kind == 'ocr_pages' or mentioned(rec, kind) is False)
+    return count(rec, kind) == 0 and not flattened(rec, kind) and (kind == 'ocr_pages' or mentioned(rec, kind) is False)
 
 # ------------------------------------------------------------------ one function per check: (label, text[, pages[, section]])
 def _vera(rec, g):
@@ -135,19 +144,22 @@ def _languages(rec, g):
     if not isinstance(la, dict) or _n(la.get('mismatches')) is None: return NOT_CHECKED, 'This version was made before language tags were checked.'
     if la['mismatches']: return PERSON, f'{many(la["mismatches"], "language tag")} {_be(la["mismatches"], "does", "do")} not match the text.'
     state, waiting = _d(st, 'state'), _d(st, 'candidates')
-    held = _n(_d(st, 'held_back', 'count'))
+    held, lost = _n(_d(st, 'held_back', 'count')), _n(_d(st, 'unplaced', 'count'))     # lost: words it could not put under one tag
     why = (f'{many(held, "word form")} {_be(held, "was", "were")} not sent to the language step' if held else None if state == 'decided' or waiting == 0 else
            G.LANG_NOT_DONE.get(state, 'this version does not say whether other languages were looked for'))
+    untagged = f' {many(lost, "word")} that may be in another language could not be tagged.' if lost else ''
     by = {}
     for k, v in (la.get('by_language') or {}).items(): by[langtag.name(k) or 'Other'] = by.get(langtag.name(k) or 'Other', 0) + v
     if la.get('haw_elements'): by['Hawaiian'] = by.get('Hawaiian', 0) + la['haw_elements']
     if by:
         top = sorted(by.items(), key=lambda x: (-x[1], x[0]))
         return FOUND, ('Tagged: ' + ', '.join(f'{k} ({v:,})' for k, v in top[:4]) + (f' and {many(len(top) - 4, "more language")}' if len(top) > 4 else '') + '.'
-                       + (f' Other passages may not be tagged: {why}.' if why else ''))
-    if why: return NOT_CHECKED, f'No passages are tagged: {why}.'
-    if state == 'decided': return NONE_FOUND, 'The language step ran and tagged no passages.'
-    return NONE_FOUND, 'The automated check found no words in another language.'
+                       + (f' Other passages may not be tagged: {why}.' if why else '') + untagged)
+    if why: return NOT_CHECKED, f'No passages are tagged: {why}.{untagged}'
+    if lost: return PERSON, f'No passages are tagged.{untagged}', sorted({p for f in _l(_d(st, 'unplaced', 'forms')) or [] for p in _l(_d(f, 'pages')) or [] if _n(p)})
+    if waiting != 0: return NONE_FOUND, 'The language step ran and tagged no passages.'
+    return NONE_FOUND, 'The automated check found no words in another language.' + (
+        ' Only the text in the PDF was checked, and character recognition (OCR) may have misread it.' if count(rec, 'ocr_pages') or own_ocr(rec) else '')
 
 def _headings(rec, g):
     c, w, sk = _d(rec, 'verify', 'headings', 'counts'), _d(rec, 'verify', 'wcag', 'headings'), _l(_d(rec, 'verify', 'headings', 'skipped_levels'))
@@ -182,8 +194,12 @@ def _kind(rec, kind):
     if kind == 'ocr_pages': return _ocr(rec)
     n = count(rec, kind); one = KINDS[kind][1]; w = _d(rec, 'verify', 'wcag')
     if n is None: return NOT_CHECKED, f'This version has no count of {one}s.'
+    flat = flattened(rec, kind)
+    turned = f' {many(flat, one)} from the original {_be(flat, "was", "were")} turned into paragraphs.' if flat else ''
     if not n:
         said = mentioned(rec, kind)
+        if flat and said: return PERSON, f'No {one}s are tagged.{turned} The report also mentions {one}s. Check "Deferred."', [], DEFERRED
+        if flat: return PERSON, f'No {one}s are tagged.{turned}'
         if said: return PERSON, f'No {one}s are tagged, but the report mentions {"math" if kind == "formulas" else one + "s"}. Check "Deferred."', [], DEFERRED
         if said is None: return NOT_CHECKED, f'No {one}s are tagged. Whether any were left for a person was not recorded.'
         return NONE_FOUND, f'No {one}s are tagged' + ('. No automated check looks for formulas that are not tagged.' if kind == 'formulas' else ', and the report mentions none.')
@@ -197,9 +213,9 @@ def _kind(rec, kind):
         return PASSED, f'{many(n, "figure")}, {_be(n, "with", "all with")} alt text. Whether it is accurate is not checked.'
     if kind == 'tables':
         bad = _l(_d(w, 'tables_without_header'))
-        if bad is None: return NOT_CHECKED, f'{many(n, "table")}. Header cells were not checked in this version.'
-        if bad: return PERSON, f'{len(bad):,} of {many(n, "table")} {_be(len(bad), "has", "have")} no header cells.', _pages(bad)
-        return PASSED, f'{many(n, "table")}, {_be(n, "with", "all with")} header cells. Whether they are the right ones is not checked.'
+        if bad is None: return NOT_CHECKED, f'{many(n, "table")}. Header cells were not checked in this version.{turned}'
+        if bad: return PERSON, f'{len(bad):,} of {many(n, "table")} {_be(len(bad), "has", "have")} no header cells.{turned}', _pages(bad)
+        return PASSED, f'{many(n, "table")}, {_be(n, "with", "all with")} header cells. Whether they are the right ones is not checked.{turned}'
     if kind == 'links':
         nc, gen = _n(_d(rec, 'verify', 'tree', 'annotations_without_Contents')), _l(_d(w, 'links_generic'))
         if nc or gen:
@@ -209,7 +225,7 @@ def _kind(rec, kind):
         if nc is None: return FOUND, f'{many(n, "link")}. None has unclear text such as "click here." Descriptions were not checked.'
         if gen is None: return FOUND, f'{many(n, "link")}, {_be(n, "with", "all with")} a description. Unclear text was not checked.'
         return PASSED, f'{many(n, "link")}, {_be(n, "with", "all with")} a description. None has unclear text such as "click here."'
-    if kind == 'lists': return FOUND, f'{many(n, "list")}. How they are announced is not checked.'
+    if kind == 'lists': return FOUND, f'{many(n, "list")}. How they are announced is not checked.{turned}'
     return FOUND, f'{many(n, "formula")}. Whether {_be(n, "it is", "they are")} read correctly is not checked.'
 
 RULES = {'pac_wcag': _vera, 'title_language': _title, 'spot_check': _safety, 'colour': _colour, 'contrast': _contrast, 'images_of_text': _images,
