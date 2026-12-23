@@ -190,7 +190,7 @@ def test_the_page_stays_one_file_with_one_script_the_app_allows(tmp_path):
     s = re.findall(r'<script>\n(.*?)\n</script>', h, re.S)
     assert h.count('<script') - h.count('<script type="application/json"') == 1 and len(s) == 1           # a data block is not a script and "querySelectorAll('table.sc')" in s[0] and "script-src 'self' 'sha256-" in W.csp(h)
     assert H._css('scorecard.css') in h and '<link' not in h and ' src=' not in c and '<section' not in c[1:]
-    assert 'sc-h' not in W.without_results(h) and 'aria-labelledby="other-h"' in W.without_results(h)     # the app's Run Page still drops it whole
+    assert W.without_results(h) == (h, True)                                                              # the app's Run Page keeps it
 
 def test_the_details_are_in_the_page_without_the_script_and_in_print(tmp_path):
     R = make_run(tmp_path, True); record(R, 'pac', PAC); h, c = card(R)

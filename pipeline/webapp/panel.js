@@ -502,7 +502,8 @@ function historyBlock(s) {
 // (webapp/server.py with_strip() places its box; a page with no card gets it at the end of this panel). The card above it
 // says each requirement, so the strip has no line per part (Patrick, 2026-11-01); it says the live status when it differs
 // from the card the page shows (review 13 M1: cardShown), so the page never shows two answers without saying which is current.
-function stripBlock(s, inPanel) {
+// `card`: the page shows the scorecard (server.py with_strip marks the box), so the box only sums it up.
+function stripBlock(s, inPanel, card) {
   const m = s.manual; if (!m) return '';
   const hx = inPanel ? 'h3' : 'h2';                  // inside the panel's own h2 section: one level down (review 12 G2)
   // 11 (Patrick): the heading takes focus when the box's message is dismissed (tabindex="-1": no outline, report-page.css)
@@ -512,7 +513,7 @@ function stripBlock(s, inPanel) {
   // #223 B3: the warning can be dismissed for this visit ("x", spoken "Dismiss this message"); it returns on reload
   if (m.refusal && warnGone !== m.refusal) h += '<p class="pp-warn-t dismissible" id="pp-mc-warn"><span class="warn-text">' + esc(m.refusal) + '</span>' +
     '<button type="button" class="warn-x" id="pp-mc-warn-x" aria-label="Dismiss this message" title="Dismiss this message"><span aria-hidden="true">×</span></button></p>';
-  h += resultsBlock(m.results);
+  h += resultsBlock(m.results, card);
   if (!(st && st.cleared)) h += '<div class="pp-row"><a class="pp-btn pp-primary" id="pp-mc-open" href="checks">Complete Evaluation</a></div>';   // 11 (Patrick): always the main (filled) one
   h += dlForm(m.downloads, inPanel ? 'h4' : 'h3') + shipBlock(m.ship) + '</section>';   // 11 (Patrick): "Mark as Shipped" under the downloads
   return h;
@@ -532,12 +533,14 @@ function statusNowLine(m, card) {
   if (!m.status || card === null || now === card) return '';
   return '<p><b>Status now:</b> ' + esc(now) + ' <span class="pp-note">(the report on this page was written before this)</span></p>';
 }
-// 11 (Patrick): the report's "Accessibility Evaluation" section, taken in here (the server drops it from the run page): one
-// line per part, as the report words it ("Completed by Kim on November 1, 2026 · 7 items · 1 issue noted", or "Not completed
-// for this version"), with "View Full Results" (each item's result and notes, Fails' notes included) in the notes box; then
-// the shipments, on one line, or a short list when there are more than two
-function resultsBlock(r) {
+// One line per part, as the report words it ("Completed by Kim on November 1, 2026 · 7 items · 1 issue noted", or "Not
+// completed for this version"). With the scorecard on the page: then one link to it, which has the rest. Without it (a
+// report made before the scorecard, whose section the server drops; 11, Patrick): "View Full Results" beside each line, in
+// the notes box, then the shipments, on one line, or a short list when there are more than two
+function resultsBlock(r, card) {
   if (!r) return '';
+  if (card) return '<div class="pp-mc-res">' + r.parts.map(p => '<p><b>' + esc(p.name) + ':</b> ' + esc(p.words) + '</p>').join('') +
+    '<p><a id="pp-mc-card" href="#mc-h">View the Full Evaluation</a></p></div>';
   let h = '<div class="pp-mc-res">' + r.parts.map(p => '<p><b>' + esc(p.name) + ':</b> ' + esc(p.words) +
     (p.full != null ? ' <button type="button" class="pp-link" id="pp-mc-full-' + esc(p.key) + '" data-full="' + esc(p.key) + '">View Full Results' +
       (p.for ? '<span class="vh"> ' + esc(p.for) + '</span>' : '') + '</button>' : '') + '</p>').join('');   // review 13 L1: its part, for a list of buttons
@@ -608,7 +611,7 @@ function renderStrip(s) {
   if (!sb && box.dataset.strip === 'card') return;               // its place, after the card, is not read yet: Pdfrem.strip() draws it
   if (!sb) { sb = document.createElement('div'); sb.id = 'pdfrem-checks'; sb.dataset.inPanel = '1'; box.querySelector('section.pp').appendChild(sb); }   // no card: in the panel
   const sel = $('pp-dlv'), chosen = sel ? sel.value : null;      // the picker keeps its choice when the strip is redrawn
-  const h = stripBlock(s, sb.dataset.inPanel === '1'), keep = document.activeElement && sb.contains(document.activeElement) ? document.activeElement.id : null;
+  const h = stripBlock(s, sb.dataset.inPanel === '1', sb.dataset.scorecard === '1'), keep = document.activeElement && sb.contains(document.activeElement) ? document.activeElement.id : null;
   if (sb.dataset.h !== h) {
     sb.innerHTML = h; sb.dataset.h = h;
     if (mcMsg) showMsg($('pp-mc-msg'), mcMsg.text, mcMsg.ok, false);   // 11: the message stays when the box is redrawn
@@ -635,7 +638,56 @@ function renderStrip(s) {
   if (dl && !dl.dataset.wired) { dl.dataset.wired = '1'; dl.addEventListener('change', () => dlMarked(dl)); }
   appSteps();                                                    // #223 B5: "Complete Evaluation" and the record button live here
 }
-function dlMarked(sel) {                                          // the line under the picker for the chosen version, or none
+// The report's cards that a recorded result or a shipment changes ("Ready to Ship?", "To-Do" and the scorecard), kept in
+// step with the box without a reload: when the live results are not the ones the page was drawn with (recorded in another
+// tab, "Mark as Shipped"), the page is read again and only these cards are swapped, so filters, open sections and the
+// place on the page stay. Never for a newer version's report: "Show the New Result" loads that one. A report made before the
+// scorecard has no PdfremCard: its box shows the results itself (resultsBlock)
+const CARDS = ['ship-h', 'iss-h', 'mc-h'];
+let drawn, syncing = false, tries = 0;                            // drawn: the results the page's cards show
+const cardOf = (d, id) => d.querySelector('main section[aria-labelledby="' + id + '"]');
+const focusables = el => [...el.querySelectorAll('a[href], button:not([hidden]), summary')];
+function swapCard(old, neu) {                                     // its open folds and areas stay open, and focus stays in it
+  const names = el => [...el.querySelectorAll('details > summary, button.sc-name')];
+  const isOpen = x => x.matches('summary') ? x.parentElement.open : x.getAttribute('aria-expanded') === 'true';
+  const open = names(old).filter(isOpen).map(x => x.textContent);
+  const at = document.activeElement, had = old.contains(at), i = had ? focusables(old).indexOf(at) : -1, said = had ? at.textContent : '';
+  old.replaceWith(neu); window.PdfremCard(neu);
+  names(neu).forEach(x => { if (open.includes(x.textContent) && !isOpen(x)) { if (x.matches('summary')) x.parentElement.open = true; else x.click(); } });
+  if (!had) return;
+  const to = focusables(neu), same = to[i] && to[i].textContent === said ? to[i] : to.find(x => x.textContent === said), hd = neu.querySelector('h2');
+  if (!same) hd.tabIndex = -1;
+  (same || hd).focus({ preventScroll: true });
+}
+async function syncCards(s) {
+  if (!s.manual || WAITING) return;
+  const now = JSON.stringify(s.manual.results || null), sb = $('pdfrem-checks');
+  if (drawn === undefined) drawn = now;
+  if (now === drawn || syncing || !window.PdfremCard || !sb || sb.dataset.inPanel) return;
+  syncing = true;
+  try {
+    const r = await fetch(location.pathname, { cache: 'no-store' }); if (!r.ok) return;
+    const d = new DOMParser().parseFromString(await r.text(), 'text/html'), p = d.getElementById('pdfrem-panel');
+    drawn = now;
+    if (!p || (p.dataset.current || null) !== SHOWN) return;
+    let after = null;
+    CARDS.forEach(id => {
+      const old = cardOf(document, id), neu = cardOf(d, id);
+      if (neu) document.adoptNode(neu);
+      if (old && neu) swapCard(old, neu);
+      else if (neu && after) { after.after(neu); window.PdfremCard(neu); }
+      else if (old && (id !== 'mc-h' || !s.manual.results)) old.remove();
+      after = cardOf(document, id) || after;
+    });
+    if (cardOf(document, 'mc-h')) sb.dataset.scorecard = '1'; else delete sb.dataset.scorecard;
+    // read while the result was still being written: once more at the next poll, a few times at most
+    if (statusNowLine(st.manual, cardShown(st.manual)) && tries++ < 3) drawn = null; else tries = 0;
+    renderStrip(st);
+    if (!mcMsg) live('The evaluation on this page was updated.');
+  } catch (e) {}                                                  // no answer: the next poll says so, and tries again
+  finally { syncing = false; }
+}
+function dlMarked(sel) {                                         // the line under the picker for the chosen version, or none
   const p = $('pp-dl-marked'), m = sel.selectedOptions[0].dataset.marked;
   p.textContent = m; p.hidden = !m;
   if (m) sel.setAttribute('aria-describedby', p.id); else sel.removeAttribute('aria-describedby');
@@ -1397,6 +1449,7 @@ async function poll(force) {
       followUp(b);
       if (force || JSON.stringify(before) !== JSON.stringify(b)) render();
       landed(b, land && focusWas && !$(focusWas) && land.id === 'pp-cur' ? 'pp-cur' : focusWas);
+      syncCards(b);
     }
   }
   const busy = st && ((st.jobs || []).some(j => j.status === 'queued' || j.status === 'running') || st.live_review);

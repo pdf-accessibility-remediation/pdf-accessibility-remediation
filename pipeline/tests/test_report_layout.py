@@ -292,8 +292,9 @@ def test_the_evaluation_page_links_to_deferred_and_the_report_has_it(tmp_path):
     """B2: the evaluation page's "needs a person" item links to "Deferred" in the report, by the id the report writes."""
     _, h = page(tmp_path, rec())
     assert '<h2 id="other-h">Deferred <span class="cnt">(' in h
+    from lib import evidence as V
     src = read(WEB, 'manualpage.py')
-    assert '#other-h">"Deferred" in the report</a>' in src
+    assert V.DEFERRED == 'other-h' and '''#{E(it["section"])}">"{"Deferred" if it["section"] == V.DEFERRED else "Text Contrast"}" in the report</a>''' in src
 
 def test_the_evaluation_warning_can_be_dismissed_for_the_visit():
     js = read(WEB, 'panel.js')

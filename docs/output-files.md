@@ -70,10 +70,11 @@ The page has five parts, in this order (#223 (Report page: make the page cleaner
    on the section. The steps are worked out when the page is built (lib/todo.py), never stored. Opened as a file, a step
    says where to go ("on this book's run page"); in the app it names the button it shows, and keeps the file's words
    when that button isn't there.
-3. **"Accessibility Evaluation"**, once a result is recorded: a summary line per part, its failed items and notes, and
-   "View Full Results" in a pop-up (in place, in print). Its heading carries the result ("Accessibility Evaluation:
-   2 Issues Noted"). The app's run page leaves this section out: its evaluation box at the top shows the same lines
-   (see [The run page](app-run-page.md)).
+3. **"Accessibility Evaluation"**, once a result is recorded: a scorecard with a summary line per part, the failed checks
+   and their notes, "Condition by Area" (what the automated checks found beside what a person recorded), and "View Full
+   Results" in a pop-up (in place, in print). Its heading carries the result ("Accessibility Evaluation: 2 Issues
+   Noted"). The app's run page shows it too, and its evaluation box links to it
+   (see [In the report](evaluation.md#in-the-report)).
 4. **"Deferred (N)"**: every other finding, in full, with its source and pages. Repeating executor findings (such as
    running heads that were not hidden, unmatched orphan rules, unclear header cells, or flagged language tags) group
    into one row that lists up to 5 items directly (with "and N more" linked to the section when there are more); the

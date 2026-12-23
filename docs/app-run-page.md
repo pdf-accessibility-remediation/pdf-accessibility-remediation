@@ -35,17 +35,24 @@ warning comes back when the page is loaded again.
 **The evaluation box** (11, Patrick) holds, in this order:
 - its own message line, under the heading, with the same look, **×** and focus as **Run Actions**' (the **×** moves
   focus to the box's heading). "Mark as Shipped" sends its messages here ("Marked as shipped: Shipment 2.");
-- once anything is recorded or shipped, the evaluation's results, which the report's "Accessibility Evaluation"
-  section used to show (the run page leaves that section out; `review.html` on disk and in the record ZIP keep it):
-  - one line per part, "PAC 2026: Completed by Kim on November 1, 2026 · 7 items · 1 issue noted", then
-    **View Full Results**, which opens every item's result and notes (the Fails' notes too) in the notes box. Escape
-    and **×** close it, and focus returns to the button;
-  - a part not recorded keeps its words ("Screen-Reader Test: Not completed for this version");
-  - "Shipments: Shipment 1 by Lee on November 2, 2026; Shipment 2 by …", on one line (a short list from three up);
+- once anything is recorded or shipped, one line per part ("PAC 2026: Completed by Kim on November 1, 2026 · 7 items ·
+  1 issue noted"; a part not recorded keeps its words, "Screen-Reader Test: Not completed for this version"), then
+  **View the Full Evaluation**, which goes to the scorecard in the report below
+  ([In the report](evaluation.md#in-the-report)). The failed checks, the full results and the shipments are there only,
+  so the page never shows them twice;
 - **Complete Evaluation**, always the filled (main) button;
 - **Available Downloads**;
 - **Mark as Shipped** and "Records that this version was reviewed and shipped.", or the line saying why it isn't
   offered ("This version was shipped on …").
+
+A report made before the scorecard, which the app cannot draw with the current code, has no scorecard. Its page leaves out
+that report's own "Accessibility Evaluation" section, and the box shows the results instead: **View Full Results** beside
+each part's line, and the shipments. `review.html` on disk and in the record ZIP keep the section.
+
+**The report follows the box.** When results are recorded in another tab, or the version is marked as shipped, the box
+changes at its next check (within about 5 seconds), and so do "Ready to Ship?", "To-Do" and the scorecard, with no reload. Only
+those three are exchanged: filters, open sections and your place on the page stay. A newer version of the PDF is never
+brought in this way; **Show the New Result** loads it.
 
 **"To-Do" in the app:** each step of the report's "To-Do" names the button the page shows for it ("Select "Apply
 Session 2" under "Run Actions"."). A step whose button isn't shown at that moment (a job running, a lock, a cleared run)
@@ -273,7 +280,7 @@ When you click to another page, the page you are on stays on screen, unchanged, 
 How:
 
 - **Every part of a first view is drawn while the page is read.** The scripts that draw (`panel.js`, `batch.js`, `shared.js`, `home.js`, `manual.js`) are plain scripts in the page's head, so they are read before anything of the page can be shown, and they only define.
-  - The page then calls each one right after the elements it fills: **Run Actions** after its place, the evaluation box after it in the top row, a previous result's bar, the batch side list (open or closed, at its scroll place), **This Batch**, **Running or Open**, the line after an upload, and the evaluation forms.
+  - The page then calls each one right after the elements it fills: **Run Actions** after its place, the evaluation box after it in the top row, a previous result's bar, the batch side list (open or closed, at its scroll place), **This Batch**, **Running or Open**, the line after an upload, and the evaluation page's parts (the one shown first is chosen there, so the page never changes part after it appears).
   - Each draws from the page's own first answer (a JSON data block), never from a request made after the page shows. These calls are the only inline scripts the app adds; the page's content policy allows exactly them, by their hashes, beside a report's own script.
 - **The app's own files are kept by the browser.** Each page names them with their version (`?v=`, the file's hash), and a file asked for by its version is kept, so these scripts never wait on the network after the first page. Pages and the app's answers are never kept (`no-store`).
 - **No frame is white.** html and body have the app's background, and every page names its color schemes in its head, so a browser that draws the page's canvas before its stylesheets uses the dark one in dark mode.

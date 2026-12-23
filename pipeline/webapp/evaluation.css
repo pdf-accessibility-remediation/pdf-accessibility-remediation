@@ -1,0 +1,141 @@
+/* evaluation.css: the evaluation page, /run/<run>/checks (webapp/manualpage.py builds it, manual.js fills it), and no other.
+   It comes last: palette.css, review/report-palette.css (the Report Page's colours), panel.css, whose buttons and fields it
+   restyles here, and review/scorecard.css (the recorded results). What the evaluation page shares with the "New Run" and
+   "New Batch" dialogs (.mc-field, .mc-help, .mc-opt) or the run page stays in panel.css. A colour only repeats what the
+   words say; text meets 4.5:1 and the outlines of controls 3:1 in both themes. */
+html { scroll-padding-bottom: 76px; }                           /* a focused field is never under the progress bar */
+.mc [hidden] { display: none !important; }
+.mc .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.mc-page .mc-nav { margin: 8px 0 14px; padding: 0; border: 0; background: none; }
+
+/* ---------------------------------------------------------------- the cards, as the Report Page's */
+.mc-page .mc { margin: 0; padding: 0; border: 0; background: none; }
+.mc-card { margin: 0 0 14px; padding: 14px 20px 18px; border: 1px solid var(--line); border-radius: var(--r); background: var(--panel); overflow: clip; }
+.mc .mc-card > h2 { margin: -14px -20px 14px; padding: 9px 20px 10px; border-bottom: 1px solid var(--line); background: var(--sunk);
+  font-size: 18px; line-height: 27px; font-weight: 650; letter-spacing: -.015em; }
+.mc h3 { margin: 18px 0 6px; font-size: 16px; line-height: 24px; font-weight: 600; } .mc h2 + h3 { margin-top: 0; }
+.mc h4, .mc h5 { margin: 12px 0 4px; font-size: 15px; line-height: 22px; font-weight: 600; }
+.mc-status { font-size: 16px; } .mc-lines { margin: 8px 0 12px; } .mc-lines p { margin: 0; }   /* consecutive lines, no gap between them */
+.mc-hint { margin: 2px 0; font-size: 14px; } .mc-pre { white-space: pre-wrap; }
+.mc .mc-refusal { padding: 8px 12px; border: 1px solid var(--reject); border-radius: var(--r); }
+.mc .pp-msg { margin: 8px 0; }
+.mc .pp-msg.mc-recorded { border: 0; border-left: 4px solid var(--ok); }   /* results recorded: a success, its green left border */
+.mc #downloads { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); } .mc #downloads h2 { font-size: 16px; line-height: 24px; font-weight: 600; margin: 0 0 4px; }
+.mc-page .skip:focus-visible, .mc :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.mc [tabindex="-1"]:focus, .mc-page main:focus { outline: none; }   /* focus the page moved: no outline */
+
+/* buttons and fields: outlined, 34 px high; the main button filled */
+.mc-page :is(.mc, .mc-nav) :is(button:not(.pp-link, .nopen, .ftb, .sc-name), a.pp-btn) { display: inline-flex; align-items: center; justify-content: center; width: auto;
+  min-height: 34px; padding: 0 14px; border: 1px solid var(--edge); border-radius: var(--r); background: none; color: var(--ink); font-size: 14px; font-weight: 500; line-height: 20px; }
+.mc-page :is(.mc, .mc-nav) :is(button:not(.pp-link, .nopen, .ftb, .sc-name), a.pp-btn):hover:not(:disabled) { background: var(--btn-hover); }
+.mc-page .mc button.pp-primary.pp-primary { background: var(--primary); border-color: var(--primary); color: var(--on-primary); font-weight: 600; }
+.mc-page .mc button.pp-primary.pp-primary:hover:not(:disabled) { background: var(--primary-hover); border-color: var(--primary-hover); }
+.mc-page .mc button:disabled { opacity: .55; cursor: not-allowed; }
+.mc-page .mc button:is(.pp-link, .nopen, .ftb) { width: auto; min-height: 26px; padding: 0 2px; border: 0; background: none; color: var(--ink); font-size: 14px; font-weight: 400; cursor: pointer;
+  text-decoration: underline; text-decoration-color: var(--edge); text-decoration-thickness: 1px; text-underline-offset: 3px; }
+.mc-page .mc button:is(.pp-link, .nopen, .ftb):hover:not(:disabled) { background: none; text-decoration: underline; text-decoration-color: currentColor; text-decoration-thickness: 1px; }
+.mc a { text-decoration-color: var(--edge); text-decoration-thickness: 1px; text-underline-offset: 3px; } .mc a:hover { text-decoration-color: currentColor; }
+.mc-page .mc :is(select, input[type=text], textarea) { min-height: 34px; padding: 0 12px; border: 1px solid var(--edge); border-radius: var(--r); background-color: var(--field); color: var(--ink); font-size: 14px; line-height: 20px; }
+.mc-page .mc textarea { display: block; padding: 7px 12px; }
+.mc-page .mc .pp-dl select { appearance: none; -webkit-appearance: none; padding-right: 32px; background-image: var(--arrow); background-repeat: no-repeat; background-position: right 10px center; background-size: 14px; }
+.mc summary { width: fit-content; list-style: none; border-radius: 4px; } .mc summary::-webkit-details-marker { display: none; }
+.mc summary::before { content: ""; display: inline-block; width: 7px; height: 7px; margin: 0 11px 0 3px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: translateY(-2px) rotate(-45deg); }
+.mc details[open] > summary::before { transform: translateY(-3px) rotate(45deg); }
+
+/* ---------------------------------------------------------------- the switcher: one part at a time (both without the script) */
+.mc-switch { display: flex; flex-wrap: wrap; margin: 0 0 14px; }
+.mc-switch a { position: relative; flex: 0 1 auto; padding: 7px 16px 8px; border: 1px solid var(--edge); background: var(--panel); color: var(--ink); font-size: 15px; line-height: 22px; text-decoration: none; }
+.mc-switch a + a { margin-left: -1px; } .mc-switch a:first-child { border-radius: var(--r) 0 0 var(--r); } .mc-switch a:last-child { border-radius: 0 var(--r) var(--r) 0; }
+.mc-switch a:hover { background: var(--btn-hover); } .mc-switch b { font-weight: 600; } .mc-ps { display: block; font-size: 13.5px; line-height: 20px; color: var(--muted); }
+.mc-switch a[aria-current] { z-index: 1; border-color: var(--primary); background: var(--primary); color: var(--on-primary); } .mc-switch a[aria-current] .mc-ps { color: inherit; }
+.mc-switch a:focus-visible { z-index: 2; }
+html.js .mc-off { display: none; }
+
+/* ---------------------------------------------------------------- the form */
+.mc-sign { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 0 20px; align-items: end; max-width: 720px; margin-bottom: 12px; }
+.mc-field label { font-size: 14px; } .mc-sign .mc-field input { max-width: none; }
+.mc-bulk { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 0 0 14px; font-size: 14px; } .mc .mc-bulk p { flex: 0 1 auto; margin: 0; }
+.mc-err { margin: 4px 0 2px; font-size: 14px; font-weight: 600; color: var(--reject); }
+.mc-errsum { margin: 8px 0 16px; padding: 12px 16px 14px; border: 1px solid var(--reject); border-radius: var(--r); } .mc .mc-errsum h4 { margin: 0 0 4px; color: var(--reject); } .mc-errsum li { margin-top: 3px; font-size: 14px; }
+.mc-actions { margin: 16px 0 0; } .mc-again { margin-top: 6px; }
+
+/* the grid: one framed table per area under one frame; each area's name is a filled row */
+.mc-grid { border: 1px solid var(--rule); border-radius: var(--r); overflow: clip; }
+.mc .mc-grid h4 { margin: 0; padding: 7px 14px 8px; border-top: 1px solid var(--rule); background: var(--sunk); } .mc .mc-grid h4:first-child { border-top: 0; }
+.mc-n { margin-left: 8px; font-size: 13.5px; font-weight: 400; color: var(--muted); }
+.mc .mc-t { width: 100%; margin: 0; table-layout: fixed; border-collapse: separate; border-spacing: 0; font-size: 14px; }
+.mc-t .c1 { width: 27%; } .mc-t .c2 { width: 24%; } .mc-t .c3 { width: 330px; }
+.mc .mc-t :is(th, td) { padding: 12px 14px 14px; border: 0; border-top: 1px solid var(--rule); background: none; font-weight: 400; text-align: left; vertical-align: top; white-space: normal; overflow-wrap: anywhere; }
+.mc .mc-t tr > * + * { border-left: 1px solid var(--rule); }
+.mc .mc-t thead th { padding: 8px 14px; font-weight: 600; }
+.mc .mc-t :is(p, .mc-field) { margin: 3px 0 0; font-size: 13.5px; line-height: 20px; } .mc .mc-t td > :is(p, .mc-field):first-child { margin-top: 0; }
+.mc-name { font-size: 15px; line-height: 22px; font-weight: 600; } .mc-t [class^="ev-"] { font-weight: 600; }
+.ev-pass { color: var(--ok); } .ev-person { color: var(--change); } .ev-none { color: var(--muted); }
+.mc-t .mc-field label { font-size: 13.5px; line-height: 20px; } .mc-page .mc-t .mc-field :is(input, textarea) { max-width: none; margin-top: 3px; }
+.mc .mc-t .mc-field + .mc-nt { margin-top: 6px; } .mc .mc-req [data-req-for] { color: var(--reject); font-weight: 600; }
+.mc-page .mc .mc-prev { margin-top: 8px; color: var(--muted); } .mc-pt { color: var(--ink); } .mc-page .mc .mc-t button { font-size: 13.5px; white-space: normal; text-align: left; }
+
+/* a result: one radio button per choice, joined; the chosen one has its mark, bold text and a 2 px border in its colour */
+.mc fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+.mc-choices { display: inline-flex; }
+.mc-choices label { position: relative; display: flex; align-items: center; gap: 6px; min-height: 34px; padding: 0 12px 0 10px; border: 1px solid var(--edge); font-size: 14px; white-space: nowrap; cursor: pointer; }
+.mc-choices label + label { margin-left: -1px; } .mc-choices label:hover { background: var(--btn-hover); }
+.mc-choices label:first-child { border-radius: 8px 0 0 8px; } .mc-choices label:last-child { border-radius: 0 8px 8px 0; }
+.mc-choices input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.mc-choices i { width: 15px; height: 15px; box-sizing: border-box; border: 1.5px solid var(--edge); border-radius: 50%; font: 700 14px/14px system-ui, -apple-system, "Segoe UI", sans-serif; text-align: center; color: transparent; }
+.mc-choices span::after { content: attr(data-t) / ""; display: block; height: 0; overflow: hidden; visibility: hidden; font-weight: 600; }   /* room for the bold text, so nothing moves */
+.mc-choices .r-pass { --c: var(--ok); } .mc-choices .r-fail { --c: var(--reject); } .mc-choices .r-na { --c: var(--ink); }
+.mc-choices label:has(:checked) { z-index: 1; font-weight: 600; color: var(--c); }
+.mc-choices label:has(:checked)::after { content: ""; position: absolute; inset: -1px; border: 2px solid var(--c); border-radius: inherit; pointer-events: none; }
+.mc-choices :checked + i { border-color: transparent; color: inherit; }
+.mc-choices label:has(:focus-visible) { z-index: 2; outline: 2px solid var(--ink); outline-offset: 3px; }
+
+/* the progress bar: the foot of the card, in view while the form is */
+html:not(.js) .mc-dock { display: none; }
+.mc-dock { position: sticky; bottom: 0; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; margin: 18px -20px -18px; padding: 10px 20px;
+  border-top: 1px solid var(--rule); background: var(--sunk); font-size: 14px; }
+.mc-dock b { font-weight: 600; } .mc-meter { flex: 1; height: 6px; border-radius: 3px; background: var(--rule); overflow: hidden; } .mc-meter i { display: block; width: 0; height: 100%; background: var(--ink); }
+.mc-save { color: var(--muted); } .mc-dock :is(.mc-left, .mc-save):empty { display: none; }
+.mc-dock button { margin-left: auto; }
+
+/* ---------------------------------------------------------------- a recorded or previous result's own table */
+.mc-tw table, .mcfull table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.mc :is(.mc-tw, .mcfull) :is(th, td), .nbody.html :is(th, td) { padding: 6px 10px; border: 0; border-bottom: 1px solid var(--line); background: none; text-align: left; vertical-align: top; }
+.mc th.mc-item-c { min-width: 14em; width: 30%; font-weight: 600; } .mc td:is(.mc-res, .res) { white-space: nowrap; }
+.mc td.mc-note { max-width: 120ch; overflow-wrap: anywhere; white-space: normal; }   /* never scrolls sideways (review 12 G1): Notes wrap
+   (not the panel's nowrap last column), Item keeps its words */
+.mc .pre, .nbody .pre { white-space: pre-wrap; }
+/* the scorecard's "View Full Results": the pop-up box of review/scorecard.js, as report_html.py styles it */
+.js .mcfull { display: none; } .nbody .mcfull { display: block; }
+dialog.ndlg { position: fixed; inset: auto; box-sizing: border-box; width: min(520px, 92vw); height: 300px; min-width: 220px; min-height: 120px; max-width: 100vw; max-height: 100vh; margin: 0; padding: 0;
+  resize: both; overflow: hidden; z-index: 50; border: 1px solid var(--edge); border-radius: var(--r); background: var(--panel); color: var(--ink); box-shadow: 0 6px 24px rgba(0, 0, 0, .35); }
+dialog.ndlg[open] { display: flex; flex-direction: column; }
+.nbar { display: flex; align-items: center; gap: 4px; padding: 4px 6px 4px 12px; border-bottom: 1px solid var(--line); background: var(--sunk); cursor: move; user-select: none; touch-action: none; }
+.nbar h2 { flex: 1; margin: 0; font-size: 15px; overflow-wrap: anywhere; }
+dialog.ndlg button { min-width: 28px; min-height: 28px; padding: 0 6px; border: 0; background: none; color: var(--ink); font-size: 18px; line-height: 1; cursor: pointer; }
+.nbody { flex: 1; overflow: auto; padding: 10px 12px; white-space: pre-wrap; overflow-wrap: anywhere; } .nbody.html { white-space: normal; } .nbody.html p { margin: 0 0 8px; }
+.nbody.html table { width: 100%; border-collapse: collapse; font-size: 14px; } .nbody.html td.item { width: 35%; }
+dialog.ndlg :focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; } .nbar h2:focus { outline: none; }
+
+/* ---------------------------------------------------------------- narrow screens, high contrast, print */
+@media (max-width: 1040px) { .mc-t .c1 { width: 25%; } .mc-t .c2 { width: 21%; } }
+@media screen and (max-width: 900px) {                          /* stacked rows; the roles in the markup keep it a table */
+  .mc .mc-t, .mc .mc-t :is(tbody, tr, th, td) { display: block; width: auto; }
+  .mc-t colgroup { display: none; } .mc-t thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .mc .mc-t tbody tr { padding: 12px 14px 14px; border-top: 1px solid var(--rule); }
+  .mc .mc-t tbody tr > :is(th, td) { padding: 0; border: 0; } .mc .mc-t tbody td { margin-top: 10px; }
+  .mc-t td[data-h]::before { content: attr(data-h); display: block; margin-bottom: 2px; font-size: 12.5px; line-height: 17px; color: var(--muted); }
+}
+@media (max-width: 700px) { .mc-meter { display: none; } .mc-dock { gap: 4px 12px; } }
+@media (max-width: 650px) {
+  .mc-card { padding: 14px 14px 16px; } .mc .mc-card > h2 { margin: -14px -14px 12px; padding: 9px 14px 10px; }
+  .mc-dock { margin: 16px -14px -16px; padding: 9px 14px; } .mc-switch a { flex: 1 1 0; padding: 7px 12px 8px; }
+}
+@media (max-width: 600px) { .mc :is(.mc-tw, .mcfull) :is(th, td) { padding: 4px; } .mc th.mc-item-c { min-width: 6em; width: 34%; } .mc td:is(.mc-res, .res) { white-space: normal; } }   /* 320 px: the table fits its card */
+@media (max-height: 480px) { .mc-dock { position: static; } html { scroll-padding-bottom: 0; } }   /* a low window (or 200% and more): the bar would take too much of it */
+@media (forced-colors: active) {
+  .mc-choices label:has(:checked), .mc-switch a[aria-current] { forced-color-adjust: none; background: Highlight; color: HighlightText; } .mc-choices label:has(:checked)::after { border-color: Highlight; }
+  .mc-meter { border: 1px solid CanvasText; } .mc-meter i { forced-color-adjust: none; background: CanvasText; }
+  .mc-page .mc .pp-dl select { appearance: auto; -webkit-appearance: auto; background-image: none; padding-right: 8px; }
+}
+@media print { .mc :is(button, .mc-dock, .mc-switch, .mc-bulk) { display: none !important; } .js .mcfull { display: block; } }

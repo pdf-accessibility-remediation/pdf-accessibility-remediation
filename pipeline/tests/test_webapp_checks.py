@@ -77,7 +77,7 @@ def test_the_page_is_served_with_the_csp_and_names_no_file(mapp):
     text = visible(page)
     assert 'The Clan Records' in text and 'Language: English' in text                 # the remediated PDF's title (Q2, F8)
     for bad in ('.pdf', 'review.md', 'release/', 'sha256', 'batches/d1', 'sample_remediated'): assert bad not in text, bad
-    assert 'href="#pac"' not in page and 'href="#screen-reader"' not in page          # the two section links went (2026-10-31)
+    assert page.count('href="#pac"') == 1 and page.count('href="#screen-reader"') == 1   # only the part switcher links to them
     assert 'WCAG 1.4.3' in text                                                         # the WCAG numbers stay (Q1)
     nav = page[page.index('<nav class="pp-wrap" aria-label="This page" data-appbar="bar">'):]; nav = nav[:nav.index('</nav>')]
     assert nav.count(HM.home_btn()) == 1 and re.search(r'<a class="pp-btn hd-home hd-run" href="/run/[^"]+/" title="Back to the Run Page">.*?</a>' + re.escape(HM.home_btn()), nav)   # right after it (Patrick, 2026-11-11); a house (#223)
@@ -213,7 +213,7 @@ def test_a_note_holding_a_script_end_tag_stays_text(tmp_path):
     M.record(R, 'pac', dict(PAC, items=dict(PAC['items'], contrast={'result': 'pass', 'note': 'fixed'})), say=lambda *a: None, batch=False)
     page = MP.page(R, 'r')                                                              # the first check is earlier: its notes are in the JSON block
     block = re.search(r'id="mc-data">(.*?)</script>', page, flags=re.S).group(1)
-    assert page.count('</script>') == 4 and page.count('<script>Pdfrem.checks()</script>') == 2 and '\\u003c/script\\u003e' in block   # the block, the script, a call per form and '&' not in block   # F3: <, > and & escaped
+    assert page.count('</script>') == 5 and page.count('<script>Pdfrem.checks()</script>') == 2 and '\\u003c/script\\u003e' in block   # the block, the two scripts, a call per form and '&' not in block   # F3: <, > and & escaped
     assert '<a href="https://example.com">' not in page                              # the earlier check's table escapes it too
     assert json.loads(block)['sections']['pac']['starts'][0]['items']['contrast']['note'] == evil   # and it round-trips as text
 
@@ -242,14 +242,14 @@ def test_the_page_in_the_words_decided_after_try_rv1(tmp_path):
             'in the report for future reference and further review.') in page
     assert 'id="mc-review"' not in page and 'Review Again' not in page                  # it stays on the run page
     assert '<div id="mc-msg" class="pp-msg pp-okmsg mc-recorded" tabindex="-1">' in page
-    css = open(os.path.join(HERE, 'webapp', 'panel.css'), encoding='utf-8').read()
+    css = open(os.path.join(HERE, 'webapp', 'evaluation.css'), encoding='utf-8').read()
     assert '.mc .pp-msg.mc-recorded { border: 0; border-left: 4px solid var(--ok); }' in css
     mj = open(os.path.join(HERE, 'webapp', 'manual.js'), encoding='utf-8').read()
     assert 'mc-review' not in mj and 'Review Again' not in mj
     js_src = open(os.path.join(HERE, 'webapp', 'panel.js'), encoding='utf-8').read()
     assert 'Accessibility Evaluation <span class="q">(PAC 2026 &amp; Screen-Reader Test)</span>' in js_src and '>Complete Evaluation</a>' in js_src
     assert "const hx = inPanel ? 'h3' : 'h2';" in js_src                          # the panel fallback: an h3 (G2)
-    css = open(os.path.join(HERE, 'webapp', 'panel.css'), encoding='utf-8').read()   # G1: the panel's nowrap last column does not reach Notes
+    # G1: the panel's nowrap last column does not reach Notes
     assert '.mc td.mc-note { max-width: 120ch; overflow-wrap: anywhere; white-space: normal; }' in css and '.mc-tw { overflow-x: auto; }' not in css
     s = MP.strip(R, S.load(os.path.join(R, 'record.json')))
     assert 'sections' not in s                                                 # the strip has no line per part (Patrick, 2026-11-01)
@@ -326,6 +326,8 @@ def test_two_summary_rebuilds_at_once_leave_a_whole_page(tmp_path):
 def test_the_hints_when_the_pipeline_found_nothing(tmp_path):
     """Patrick, 2026-11-01: an item with nothing found says what was not found and that it may be marked Not Applicable."""
     R = make_run(str(tmp_path / 'r'), record_sha=True)                               # a synthetic book: no figures, tables, OCR, formulas
+    p = os.path.join(R, 'record.json'); rec = S.load(p)
+    core.save(p, dict(rec, workorder={'deferrals': []}))                             # with no list of what the AI deferred, nothing is "none"
     page = html.unescape(MP.page(R, 'r'))
     for kind, words in (('ocr_pages', 'No pages in this book have text from character recognition (OCR)'),
                         ('formulas', 'No formulas were found in this book'), ('tables', 'No tables were found in this book'),
@@ -363,8 +365,8 @@ def test_an_edited_run_shows_its_parents_results_read_only(tmp_path):
     assert '<h5>Kim, ' in page and ': on the version that was edited</h5>' in page and 'data-start="pac:p0"' in page
     assert 'PAC 2026: Contrast (grey on grey </script>). Check these first.' in text
     assert "so they don't count for this one" in text
-    assert '<script>Pdfrem.checks()</script>' in page and page.count('</script>') == 4      # the note stays text everywhere
-    assert 'None' not in text and 'unknown' not in text.lower() and 'release' not in text and '.json' not in text
+    assert '<script>Pdfrem.checks()</script>' in page and page.count('</script>') == 5     # the note stays text everywhere
+    assert 'None' not in text.replace('None Found', '') and 'unknown' not in text.lower() and 'release' not in text and '.json' not in text
     assert 'Previous Results' not in page.split('id="screen-reader"')[1].split('</section>')[0]   # no results there, no group
 
 def test_start_from_parent_notes_copies_no_results(tmp_path):
@@ -422,7 +424,7 @@ def test_a_missing_unreadable_or_cleared_parent_is_said_in_words(tmp_path):
     assert st['parent']['why'] == MP.PARENT_GONE and MP.PARENT_GONE in text
     assert 'Previous Results' not in page and '<details' not in page and 'data-start' not in page   # no empty headings in the outline
     assert html.unescape(page).count(MP.PARENT_GONE) == 1                                                  # a page-wide fact, said once
-    assert 'None' not in text and '?' not in text.replace('Ready to Ship?', '')
+    assert 'None' not in text.replace('None Found', '') and '?' not in text.replace('Ready to Ship?', '')
 
 def test_an_edit_of_the_original_names_the_parents_versions(tmp_path):
     P, C = edited_pair(tmp_path, base='original')

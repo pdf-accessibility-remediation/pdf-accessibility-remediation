@@ -15,7 +15,7 @@ Routes (GET; requests must name this server as their host, as review/server.py c
                                shown inside a page with links back (?raw=1: the plain file). A PDF opens in the browser's
                                own viewer.
     /batch/<label>/            a batch's summary.html (and summary.md); its <name>/review.html links go to /run/batches/<label>/<name>/
-    /app/panel.js|panel.css|run-page.css|palette.css|report-palette.css   the panel's own files (STATIC has them all)
+    /app/panel.js|panel.css|run-page.css|evaluation.css|scorecard.js|palette.css|…   the app's own files (STATIC has them all)
 POST (JSON from the app's own pages only), each answered 202 {job} or 409 {error} with the reason:
     /api/run/<run>/review      {from: null | "ai" | "003", discard_open}: Review again (a pin job first on an unpinned run)
     /api/run/<run>/apply       Apply the finished session that was not applied
@@ -141,6 +141,7 @@ def served(d, runs):
 STATIC = {'panel.js': os.path.join(config.HERE, 'panel.js'), 'panel.css': os.path.join(config.HERE, 'panel.css'),
           'manual.js': os.path.join(config.HERE, 'manual.js'), 'home.js': os.path.join(config.HERE, 'home.js'), 'batch.js': os.path.join(config.HERE, 'batch.js'),
           'trash.js': os.path.join(config.HERE, 'trash.js'), 'settings.js': os.path.join(config.HERE, 'settings.js'), 'shared.js': os.path.join(config.HERE, 'shared.js'), 'palette.css': os.path.join(config.PIPELINE, 'review', 'palette.css'),
+          'evaluation.css': os.path.join(config.HERE, 'evaluation.css'), 'scorecard.css': os.path.join(config.PIPELINE, 'review', 'scorecard.css'), 'scorecard.js': os.path.join(config.PIPELINE, 'review', 'scorecard.js'),
           'run-page.css': os.path.join(config.HERE, 'run-page.css'), 'report-palette.css': os.path.join(config.PIPELINE, 'review', 'report-palette.css')}
 SKIP = '<a class="skip" href="#main">Skip to the content</a>'
 # #203: a run page's actions come before <main> (the panel follows the header), so "Skip to the content" passes them: a
@@ -220,25 +221,30 @@ def in_head(page, head):
 
 SHIP_CARD = 'aria-labelledby="ship-h"'
 RESULTS = '<section class="mc band teal" aria-labelledby="mc-h">'
+SCORECARD = '<p class="sc-sum">'
 def without_results(page):
-    """11 (Patrick): the report's "Accessibility Evaluation" section dropped from a run page that has the evaluation box:
-    the box shows the same lines, "View Full Results" and the shipments (panel.js, manualpage.results_data). review.html on
-    disk, and in the record ZIP, keeps it. str.find: the section holds no nested section, and a person's notes are escaped."""
+    """(page, scorecard?): the report's "Accessibility Evaluation" section on a run page that has the evaluation box. A
+    scorecard stays, and the box then says one line per part with a link to it. A section of a stored report made before the
+    scorecard is dropped, as in 11: the box shows its lines, "View Full Results" and the shipments (panel.js resultsBlock,
+    manualpage.results_data), so a page never shows the results twice. review.html on disk, and in the record ZIP, keeps it.
+    str.find: the section holds no nested section, and a person's notes are escaped."""
     i = page.find(RESULTS)
     j = page.find('</section>', i) if i >= 0 else -1
-    return page if j < 0 else page[:i] + page[j + len('</section>'):]
+    if j < 0: return page, False
+    if SCORECARD in page[i:j]: return page, True
+    return page[:i] + page[j + len('</section>'):], False
 def with_strip(page, run, panel=None):
     """The evaluation box's place on a page with a "Ready to Ship?" card. #223 B3: "Run Actions" (`panel`, the box
     with_panel placed after the header) and the evaluation box side by side, in one row at the top of <main>, before the
     card (panel.css stacks them under 900 px, "Run Actions" first). Without `panel` in the page, or with no <main> before
     the card: right after the card's own section, as before (str.find: the card holds no nested section, and book text in
     it is escaped). A page with no card gets none here, and panel.js puts the box at the end of the Run Actions panel."""
-    served = without_results(page)   # first, so i and j are found in the page as it is served (review 13 N1)
+    served, card = without_results(page)   # first, so i and j are found in the page as it is served (review 13 N1)
     i = served.find(SHIP_CARD)
     j = served.find('</section>', i) if i >= 0 else -1
     if j < 0: return page
     page = served
-    box =f'\n<div id="pdfrem-checks" data-run="{html.escape(run)}"></div>\n' + HM.call('strip') + '\n'   # 15: drawn right here
+    box = f'\n<div id="pdfrem-checks" data-run="{html.escape(run)}"' + (' data-scorecard="1"' if card else '') + '></div>\n' + HM.call('strip') + '\n'   # 15: drawn right here
     mark = lambda p: p.replace('<div id="pdfrem-panel" ', '<div id="pdfrem-panel" data-strip="card" ', 1)   # the panel leaves it to that call
     m = re.search(r'<main\b[^>]*>', page)
     if panel and panel in page and m and m.end() <= i:

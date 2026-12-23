@@ -48,9 +48,9 @@ body:has(#pdfrem-panel) .edits, body:has(#pdfrem-panel) .linked { display: none;
 .pp button.pp-primary, .pp a.pp-btn.pp-primary { background: var(--accent); border-color: var(--accent); color: var(--panel); font-weight: 600; }
 /* R1 (Patrick's test, 2026-11-07): no underline on hover anywhere; the highlight is the only hover feedback, and the
    keyboard keeps its focus ring (:focus-visible) */
-.pp button:hover:not(:disabled), .pp a.pp-btn:hover, .pp-dlg button:hover:not(:disabled), .mc button:hover:not(:disabled) {
+.pp button:hover:not(:disabled), .pp a.pp-btn:hover, .pp-dlg button:hover:not(:disabled) {
   text-decoration: none; background: color-mix(in srgb, var(--ink) 8%, var(--panel)); }
-.pp button.pp-primary:hover:not(:disabled), .pp a.pp-btn.pp-primary:hover, .pp-dlg button.pp-primary:hover:not(:disabled), .mc button.pp-primary:hover:not(:disabled) {
+.pp button.pp-primary:hover:not(:disabled), .pp a.pp-btn.pp-primary:hover, .pp-dlg button.pp-primary:hover:not(:disabled) {
   background: color-mix(in srgb, var(--accent) 82%, var(--ink)); }
 .pp button.pp-link:hover { background: none; }
 .pp :focus-visible, .pp-dlg :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
@@ -117,35 +117,13 @@ body:has(#pdfrem-panel) .edits, body:has(#pdfrem-panel) .linked { display: none;
 .mc-nav { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }   /* two square buttons: the run's page, then the house */
 .mc-page header .mc-book { margin: 0 0 4px; }
 .mc-page h1 { font-size: 22px; }
-.mc .mc-sec { margin-top: 26px; }
-.mc .mc-sec h2 { font-size: 20px; margin: 0 0 8px; padding-bottom: 4px; border-bottom: 1px solid var(--line); }   /* a section heading: a thin rule across */
-.mc h3 { font-size: 15px; margin: 14px 0 4px; } .mc h4 { font-size: 14px; margin: 10px 0 4px; }
+/* fields and their help lines: that page's, and the "New Run" and "New Batch" dialogs' (its other rules are in evaluation.css) */
 .mc-field { margin: 8px 0; } .mc-field label { display: block; font-weight: 600; }
 .mc-field input[type=text], .mc-field textarea { font: inherit; width: 100%; max-width: 40em; box-sizing: border-box; padding: 4px 6px;
   border: 1px solid var(--muted); border-radius: 4px; background: var(--panel); color: var(--ink); }
 .mc-field textarea { resize: vertical; }
-.mc-item { border: 1px solid var(--line); border-radius: 6px; margin: 10px 0; padding: 6px 12px 8px; }
-.mc-item legend { font-weight: 600; padding: 0 4px; }
-.mc-radios { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 4px 0; } .mc-radios label { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; }
-.mc-lines { margin: 0 0 12px; } .mc-lines p { margin: 0; }   /* the lines under the status: consecutive, no gap between them */
 .mc-help, .mc-opt { color: var(--muted); } .mc-help { margin: 2px 0; font-size: 14px; } .mc-opt { font-weight: 400; }
-.mc-hint { margin: 2px 0; font-size: 14px; }
-.mc-err { color: var(--reject); font-weight: 600; margin: 2px 0; }
-.mc-errsum { border-left: 4px solid var(--reject); background: var(--flag); padding: 4px 12px; margin: 8px 0; } .mc-errsum h4 { margin: 4px 0; }
-.mc-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: 12px 0; }
-.mc-save { display: inline-block; min-width: 10em; color: var(--muted); font-size: 14px; }
-.mc-refusal { border-left: 4px solid var(--reject); padding: 4px 10px; background: var(--flag); }
-.mc .pp-msg { margin: 8px 0; } .mc .pp-msg button { margin-left: 8px; }
-.mc .pp-msg.mc-recorded { border: 0; border-left: 4px solid var(--ok); }   /* results recorded: a success, its green left border */
-.mc table { border-collapse: collapse; font-size: 14px; width: 100%; } .mc th, .mc td { border-bottom: 1px solid var(--line); padding: 3px 8px; text-align: left; vertical-align: top; }
-.mc th.mc-item-c { min-width: 14em; width: 30%; font-weight: 600; } .mc td.mc-res { white-space: nowrap; }
-.mc td.mc-note { max-width: 120ch; overflow-wrap: anywhere; white-space: normal; }   /* never scrolls sideways (review 12 G1): Notes wrap (not the
-   panel's nowrap last column), Item keeps its words */
-.mc-pre { white-space: pre-wrap; }
-.mc :focus-visible, .pp-checks :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.mc [tabindex="-1"]:not(.hit):focus, .mc-page main:focus { outline: none; }   /* focus the page moved: no outline (.hit keeps its own) */
-@media (max-width: 600px) { .mc-item { padding: 6px 8px; } .mc-radios { flex-direction: column; }
-  .mc th, .mc td { padding: 3px 4px; } .mc th.mc-item-c { min-width: 6em; width: 34%; } .mc td.mc-res { white-space: normal; } }   /* 320 px: the table fits its card
+.pp-checks :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 /* "Available Downloads" (stage 3), the same on the strip and the evaluation page: the heading (the select's label), the
    select, the "marked" line, the buttons; the select full width on a narrow screen */
 .pp-dl { margin: 10px 0 0; } .pp-dl select { display: block; font: inherit; font-size: 14px; min-height: 32px; max-width: 100%; margin: 2px 0;

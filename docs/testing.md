@@ -140,6 +140,14 @@ The tests in `pipeline/tests/` call one function at a time with hand-made inputs
   - what is no stray letter: pale note numbers, short words, Chinese, Japanese and Korean characters, and strays on more than two pages
   - the process: a crash, the time limit and a wrong setting for it, a full disk, `CONTRAST=off`, and a stop when `verify.py` stops
   - end to end with no AI request: each result through `review.md`, `review.html` and `summary.html`, with equal counts and "Ready to Ship?" unchanged; a version applied after a review; a missing numpy
+- `test_evidence.py`: what the automated checks found for each check of the evaluation (`lib/evidence.py`), and the scorecard by area in the report:
+  - every one of the 17 checks is answered; no result is never "Passed" or 0; a kind the AI deferred is never "None Found"; nothing is suggested as a result
+  - "Not Applicable" on "OCR Pages" requires a note when the PDF came with its own OCR text
+  - the six areas hold each check once; one part recorded, "Not Checked", results from a previous version, and the details without the script and in print
+- `test_scorecard.py`: the evaluation page's form and the scorecard on the app's pages:
+  - each check is one row under its area, with what was found said with its choices, no result filled in and no letter shortcuts; one part shows first, chosen before the page is sent; "Record Again" folds a completed part's form, and a draft opens it
+  - notes from an earlier version, or from the run a hand edit came from, are offered beside their check, never with a result or a name; "Not Applicable" in one step only for "None Found"
+  - one copy of the scorecard's script and styles, served by the app and written into `review.html`; a changed script draws the kept report pages again; the run page shows the results in one place
 - `test_review_core.py`: the review page's reading-order cards:
   - group 5, their pages, the move preview, and orphan text for their pages only; rejecting them; the reading-order list from `fulltext.json` or from the digest's lines
   - the findings no decision answers: one seen-only card per section out of place that no text rule removes and per page jump, one card for the sections read late (none when rules remove them all), and every rule that removes a section named by its card id and listed on that rule's card. Marking them seen or rejected changes nothing in the work order.

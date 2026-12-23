@@ -319,7 +319,7 @@ def test_no_name_field_is_prefilled(tmp_path):
         assert f'<input type="text" id="{f}" autocomplete="name"></p>' in pj, f
     assert "if (results || f !== 'by') el.value = v || '';" in mj
     assert '<div class="mc-lines"><p>These results are recorded for' in page                # the lines under the status: one block, no gap
-    assert ('Every item needs a result, and a "Fail" needs a note. A "Fail" does not hold the book back; it is kept in the report '
+    assert ('Every check requires a result, and a "Fail" requires a note. A "Fail" does not hold the book back; it is kept in the report '
             'with its note for future reference and further review.</p></div>') in page
 
 
@@ -409,6 +409,7 @@ def test_a_draft_never_keeps_checked_by(tmp_path):
     page = MP.page(R, 'r')
     for p in ('pac', 'sr'):
         assert re.search(rf'<input type="text" id="{p}-by" data-field="by" value="" autocomplete="name"', page), p
-    assert 'Lee' not in page and 'Kim' not in page.split('id="mc-data"')[0].split('Current Results')[0]
+    forms = re.findall(r'<form id="\w+-form".*?</form>', page, re.S)           # the recorded results outside them name who recorded each
+    assert 'Lee' not in page and len(forms) == 2 and 'Kim' not in ''.join(forms)
     mj = open(os.path.join(os.path.dirname(MP.__file__), 'manual.js'), encoding='utf-8').read()
     assert 'const kept = sec.collect(); delete kept.by;' in mj and 'delete mine.data.by;' in mj   # the browser's copy: none kept, an old one dropped

@@ -947,7 +947,7 @@ def test_ocr_page_and_notes_box_wording():
     assert 'Session Notes (optional)' in page and 'resize: vertical' in page and 'Sent to (optional)' in page and 'Current Verdict:' in page
     assert 'Ready to ship? ' not in page and "' OCR text approved: '" in page
     assert 'data-act="notes"' in js and '<details id="pp-notes-' not in js
-    for code in (js, src('report_html.py')):                               # the same box in the panel and in review.html
+    for code in (js, src('review/scorecard.js')):                             # the same box in the panel and in review.html
         assert "e.key === 'Escape'" in code and '.focus()' in code and 'pointerdown' in code
         assert '✥' not in code and 'nmove' not in code and 'ArrowLeft: [-1, 0]' not in code   # no move handle or arrow-key moving (handoff 09)
 
@@ -1008,7 +1008,7 @@ def test_review_10_boxes_and_report_wording():
     import report_html as H
     js, page, rh = src('webapp/panel.js'), src('review/page.html'), src('report_html.py')
     assert "const id = 'pp-notes-box-' + key;" in js and 'd.style.zIndex = ++notesTop' in js
-    assert "boxes[key] || (boxes[key] = make(key))" in rh and 'data-session=' in rh
+    assert "boxes[key] || (boxes[key] = make(key))" in src('review/scorecard.js') and 'data-session=' in rh
     assert 'id="notepad"' in page and 'id="npadMin"' in page and 'id="npadRestore"' in page and "(box === sNotes ? padNotes : sNotes).value = box.value" in page
     assert 'id="hideHdr"' in page and 'id="showHdr"' in page and "localStorage.setItem('review:header'" in page and "setAttribute('aria-expanded', String(shown))" in page
     assert 'overscroll-behavior: contain; font-size: 14px' in page and 'Current result (' not in page and 'Show "Not Reviewed"' in page
@@ -1046,7 +1046,7 @@ def test_handoff_13_small_changes():
     """The OCR section's helper lines name buttons, choices and sections in semi-bold, without quotes, and the choices
     themselves are normal weight; the status line's "OCR Text" is plain text; the heading shows the book's own file name;
     review 12's L1 (quotes in the Discard refusal), L3 (no expando on the notes box)."""
-    page, rh, rn = src('review/page.html'), src('report_html.py'), src('webapp/runs.py')
+    page, rh, rn = src('review/page.html'), src('review/scorecard.js'), src('webapp/runs.py')
     assert '<b>Approved</b> passes this part of <b>Ready to Ship?</b>' in page and 'needed for <b>Approved</b> and <b>Not Approved</b>' in page
     assert '<b>Approved</b> needs this box' in page and 'white-space: nowrap; font-weight: 600; }' not in page
     assert 'id="hdrOcrLink"' not in page and "if original: data['book'] = original" in src('review/server.py')

@@ -7,7 +7,7 @@ Nothing is written into the run folder: the built page is kept in the app's own 
 per run folder, and built again only when its key changes. The key: the sha256 of record.json, review.md and the stored
 review.html (every change that rebuilds the run's own page today, a recorded evaluation for one, rewrites that file),
 the names, sizes and times of the files under release/ and reviews/sessions/, and the report code's version (report_html.py,
-lib/, review/'s .py and .css files, read once when the app starts).
+lib/, review/'s .py, .css and .js files, read once when the app starts).
 
 Lock: the run's record lock (lib/runlock.py), as for today's rebuilds, when <run>/.record.lock already exists. Taking it
 when it doesn't would create that file in the run, so then the files are read without it; either way, the record's and
@@ -23,13 +23,13 @@ _VERSION = None
 _mutex = threading.Lock()                                               # one build per run folder at a time in this app
 
 def code_version():
-    """The report code's version: sha256 over report_html.py and lib/'s, review/'s .py and .css files."""
+    """The report code's version: sha256 over report_html.py and lib/'s, review/'s .py, .css and .js files."""
     global _VERSION
     if _VERSION is None:
         h = hashlib.sha256()
         files = [os.path.join(_HERE, 'report_html.py')] + sorted(
             os.path.join(d, f) for sub in ('lib', 'review') for d, _, fs in os.walk(os.path.join(_HERE, sub))
-            for f in fs if f.endswith(('.py', '.css')) and '__pycache__' not in d)
+            for f in fs if f.endswith(('.py', '.css', '.js')) and '__pycache__' not in d)
         for f in files:
             with open(f, 'rb') as fh: h.update(os.path.relpath(f, _HERE).encode() + b'\0' + fh.read() + b'\0')
         _VERSION = h.hexdigest()[:16]

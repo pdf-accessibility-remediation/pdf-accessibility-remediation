@@ -28,7 +28,7 @@ The status follows the requirements in ["Ready to ship?"](evaluation.md#ready-to
 - **A Shipped PDF** has its status in Ready's green. summary.html counts the two apart: "Ready: N · Shipped: M · Pending Evaluation: P".
 - **Withdrawal:** the status falls back to the latest shipment not withdrawn; with none, the statuses before shipping apply.
 - **Words not tagged** (#161): words the language finder could not place under one language tag never block the status. Their count is in the "Language Tags" line's details ("Approved (… · 12 words not tagged)"), and a book with nothing to decide but such words reads "Language Tags: Not Applicable (no word forms to decide · 12 words not tagged)" (see [Language tags](languages.md#words-not-tagged)).
-- **Where the status is shown:** review.md's Overview (`**Status:** …` above "**Ready to ship?**"), review.html's card, summary.html's Status column, and the evaluation page ("Overall Status") and the strip.
+- **Where the status is shown:** review.md's Overview (`**Status:** …` above "**Ready to ship?**"), review.html's card, summary.html's Status column, the evaluation page ("Overall Status"), and the run page's evaluation box when it differs from the card. The run page's card, "To-Do" and scorecard follow a newly recorded result or a shipment without a reload (see [The run page](app-run-page.md)).
 
 **After a shipment, a second line** says what comes next:
 - "Newer version: Session 7 finished, not applied" (being applied, or its apply failed)

@@ -69,7 +69,7 @@ It is on by default in `run_api.sh` and in the app's runs and batches, where the
 | `handedit.py` | A PDF edited by hand in Acrobat: exports a copy, and brings an edited one back as a new run (see [handedit.py](#handeditpy)) |
 | `handedit_check.py` | The AI's check of a PDF edited by hand: drafts for the figures it touched and opinions on the changed text, reading order and tables (see [handedit_check.py](#handedit_checkpy)) |
 | `app.py` | The app: one start command, then a run's page in the browser with buttons that run `review_workorder.py`'s own commands as queued jobs. See [The app](app.md) |
-| `review/` | The review step's code: `core.py` (items, priority groups, decisions, diff, record; no web code), `server.py` (standard-library web server on 127.0.0.1), `page.html` (the page; no external libraries), `palette.css`, `report-palette.css` and `report-page.css` (see [review/](#review)) |
+| `review/` | The review step's code: `core.py` (items, priority groups, decisions, diff, record; no web code), `server.py` (standard-library web server on 127.0.0.1), `page.html` (the page; no external libraries), `palette.css`, `report-palette.css`, `report-page.css`, `scorecard.css` and `scorecard.js` (see [review/](#review)) |
 | `review/sessions.py` | The review loop's records, with no server and no HTML (see [review/sessions.py](#reviewsessionspy)) |
 | `review/ocr.py` | The OCR text verdict: the one writer for the review page and `review_ocr.py` (see [review/ocr.py](#reviewocrpy)) |
 | `review/manual.py` | The one writer of the accessibility evaluation's results (see [review/manual.py](#reviewmanualpy)) |
@@ -84,7 +84,7 @@ It is on by default in `run_api.sh` and in the app's runs and batches, where the
 | `webapp/batches.py`, `webapp/batch.js` | Batches from the home page: the list of PDFs (`runs/.app/batches/<label>.books.txt`) and record, per-PDF estimates, totals, the batch's "Start Remediation" (batch_api.sh), the batch page and the side column |
 | `webapp/lang.py` | "Language of the Scanned Pages" (#45): the question from `_intake/languages.json` (or intake's CJK stop), its evidence in plain words, and the answer's environment |
 | `webapp/trash.py`, `webapp/trash.js` | "Move to Trash" (#45): a run, a batch whole or in part, an added PDF; the plans the confirmations show, the refusals, the moves, `runs/.app/trash-log.json`. "Put Back" (#96): the home page's Trash view, its reasons, and putting a move back, all or nothing ([The app](app-setup.md#move-to-trash)) |
-| `webapp/manualpage.py`, `webapp/manual.js` | The app's Accessibility Evaluation page (see [webapp/manualpage.py](#webappmanualpagepy)) |
+| `webapp/manualpage.py`, `webapp/manual.js`, `webapp/evaluation.css` | The app's Accessibility Evaluation page (see [webapp/manualpage.py](#webappmanualpagepy)) |
 | `webapp/downloads.py` | A run's versions and their downloads (see [webapp/downloads.py](#webappdownloadspy)) |
 | `webapp/credit.py` | The credit the app shows: read as `decide.py` reads it, or why it can't be read |
 | `webapp/failures.py` | Why a run stopped, in plain words, as a table by step, with the tool's own words only under "Details" |
@@ -126,7 +126,9 @@ After a finished check, `--ask alt:<figure id> [--hint TEXT]`, `--ask alt_long:<
 
 `palette.css` holds the dashboards' colors, light and dark, copied from `page.html`. `report_html.py` inlines it. Keep the two in step.
 
-`report-palette.css` holds the report page's own colors, light and dark. `report_html.py` inlines it in `review.html` after `palette.css`, so its values win, and the app's page for a run with no report yet loads it the same way. `summary.html`, the review page and the app's other pages don't use it. `report-page.css` is `review.html`'s layout and look.
+`report-palette.css` holds the report page's own colors, light and dark. `report_html.py` inlines it in `review.html` after `palette.css`, so its values win, and the app's evaluation page and its page for a run with no report yet load it the same way. `summary.html`, the review page and the app's other pages don't use it. `report-page.css` is `review.html`'s layout and look.
+
+`scorecard.css` and `scorecard.js` are the evaluation's scorecard and the pop-up boxes for notes and full results. `report_html.py` inlines both in `review.html` (the script inside its one script), and the app's evaluation page loads them as files, so there is one copy. On the run page, `panel.js` calls the script's `PdfremCard` for a scorecard it brings in.
 
 ### review/acrobat.py and lib/langboxes.py
 
@@ -168,6 +170,7 @@ It records PAC 2026 or screen-reader test results under the record lock. It refu
 - `logs.py`: the lines read from the tools' output
 - `panel.js` and `panel.css`: the run page's panel
 - `run-page.css`: the look of a run's own pages (its report, the page before its result, a previous result), loaded after `panel.css` and by no other page
+- `evaluation.css`: the look of the Accessibility Evaluation page, loaded last there and by no other page
 
 ### webapp/newrun.py and spend.py
 
@@ -177,7 +180,7 @@ It records PAC 2026 or screen-reader test results under the record lock. It refu
 
 ### webapp/manualpage.py
 
-Its data and HTML, escaped, with its data in a JSON block with `<`, `>` and `&` escaped. It also holds the display-only hash of the remediated PDF, and the run page's strip after "Ready to Ship?". The script (`manual.js`) saves drafts and records through `review/manual.py`. See [The accessibility evaluation](evaluation.md).
+Its data and HTML, escaped, with its data in a JSON block with `<`, `>` and `&` escaped. It also holds the display-only hash of the remediated PDF, and the run page's strip after "Ready to Ship?". What the automated checks found comes from `lib/evidence.py`, the areas from `lib/release.py` (`AREAS`), and the scorecard from `report_html.py`. The script (`manual.js`) shows one part at a time, opens the notes a choice requires, counts what is left, and saves drafts and records through `review/manual.py`; every rule is checked again there. See [The accessibility evaluation](evaluation.md).
 
 ### webapp/downloads.py
 
@@ -312,6 +315,7 @@ It takes the result of a run from its saved reply, replaces one figure's image i
 | `apply.py` `op_split_words` | Words split by a marked space inside a line (#177): record.json's `apply.split_words` holds the words found (`found_compounds`: the hyphenated compounds among them), joined, and left by reason (`left`, `refused`), how many Spans were written, and every marked space by pattern (`marks`); `verify.split_words` the check of each Span, the count, `compounds` and `marks`. With the step off it holds only `off` |
 | `apply.py` `fix_backmatter` and `lib/backmatter.py` | Bibliography entries and the index (#209): `lib/backmatter.py` finds them (publisher styles, or a heading and the entries' shape); `apply.py` adds `BibEntry` and `Index` after every Span is written. record.json's `apply.backmatter` holds the sections tagged and the refusals with their reasons; `verify.backmatter` the count and where each tag sits |
 | `lib/hyphens.py` | Words broken by a hyphen at a line end (#176): the finder, break or keep, rule 2's position test, and the check of a spoken text against the print (one copy for `apply.py` and `verify.py`). What it records: [lib/hyphens.py](#libhyphenspy) |
+| `lib/evidence.py` | What the automated checks found for each of the evaluation's 17 checks ("Passed", "Found", "None Found", "Requires a Person", "Not Checked", with a sentence), worked out from `record.json` when a page is drawn and never stored. The report's scorecard and the evaluation page read it. Changes nothing |
 | `lib/contrast.py` | Text contrast (#226): starts and collects the check for `verify.py`, groups what was measured, and holds every word the report and the evaluation page show about it. Standard library only. See [Text contrast](verapdf.md#text-contrast) |
 | `lib/contrast_measure.py` | Measures the contrast of a PDF's drawn text and of the colored words in its scans, with PDFium and numpy. Runs as its own process; `python -m lib.contrast_measure FILE.pdf` prints the result as JSON. Changes nothing |
 | `lib/plumb_fix.py` | Fix for pdfplumber's nested marked-content bug. Required; imported before pdfplumber reads a page |

@@ -1,6 +1,6 @@
 /* Report Page colours (review.html, and a run's page in the app): report_html.py inlines this file after palette.css, and the
-   app's pages for a run with no report load it after palette.css, so these values win. Not for summary.html, the review page or
-   the app's other pages, which keep palette.css's own. Text meets 4.5:1 and the outlines of controls 3:1 in both themes. */
+   app's evaluation page and its pages for a run with no report load it after palette.css, so these values win. Not for
+   summary.html, the review page or the app's other pages, which keep palette.css's own. Text meets 4.5:1 and the outlines of controls 3:1 in both themes. */
 :root {
   --bg: #f7f7f9; --panel: #ffffff; --sunk: #f5f5f8; --line: #e2e2e8; --edge: #84848f; --ink: #0f1419; --muted: #5b5f68;
   --btn-hover: #efeff3; --field: #ffffff; --primary: #0f1419; --primary-hover: #2b323a; --on-primary: #ffffff;

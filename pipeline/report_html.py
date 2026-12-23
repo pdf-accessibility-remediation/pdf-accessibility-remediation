@@ -447,7 +447,8 @@ def notes_open(x, label='Notes'):
 
 def manual_card(R, rec, g=None, labels=None):
     """The Accessibility Evaluation section (decision 7, 2026-10-31): nothing while no result is recorded; then the Read
-    Scorecard. No <section> inside it: the app drops it from a run page up to the first </section> (webapp/server.py)."""
+    Scorecard. No <section> inside it: the app finds its end on a run page by the first </section> (webapp/server.py
+    without_results), and swaps in a newer one when results are recorded (webapp/panel.js syncCards)."""
     B = scorecard(R, rec, g, labels)
     return ['<section class="mc" aria-labelledby="mc-h"><h2 id="mc-h">Accessibility Evaluation</h2>'] + B + ['</section>'] if B else []
 
@@ -1227,73 +1228,7 @@ def review_html(R, rec=None, md=None, labels=None, banner=None, out=None):
     });
   });
 })();
-(function () {
-  // a session's notes in a pop-up box, read-only (the app's run page has the same box, webapp/panel.js notesBox). One box
-  // per session, several open at once; opening one already open brings it to the front. Not modal: the page stays usable
-  // beside them. A box moves by its title bar, resizes from its corner, and closes with × or Escape (Escape closes the box
-  // that has focus). Focus goes into its text on open and back to the button that opened it on close. Moving it is never
-  // needed to read the notes, which scroll inside it.
-  var boxes = {}, top = 50, openers = new WeakMap();    // a box → the button that opened it last (no expando on the element)
-  function make(key) {
-    var d = document.createElement('dialog'), id = 'ndlg-' + key;   // openers.get(d): the button that opened it last
-    d.className = 'ndlg'; d.setAttribute('aria-labelledby', id + '-h');
-    d.innerHTML = '<div class="nbar"><h2 id="' + id + '-h"></h2>' +
-      '<button type="button" class="nx" aria-label="Close the notes"><span aria-hidden="true">×</span></button></div>' +
-      '<div class="nbody" tabindex="0" role="region" aria-labelledby="' + id + '-h"></div>';
-    document.body.appendChild(d);
-    function put(x, y) {                // kept inside the window
-      d.style.left = Math.max(0, Math.min(innerWidth - 80, x)) + 'px'; d.style.top = Math.max(0, Math.min(innerHeight - 40, y)) + 'px';
-    }
-    function close() { d.close(); var o = openers.get(d); if (o) o.focus(); }
-    d.querySelector('.nx').addEventListener('click', close);
-    d.addEventListener('keydown', function (e) { if (e.key === 'Escape') { e.preventDefault(); close(); } });
-    d.addEventListener('pointerdown', function () { d.style.zIndex = ++top; });   // a click brings it to the front
-    d.querySelector('.nbar').addEventListener('pointerdown', function (e) {   // drag by the title bar (not its close button)
-      if (e.button || e.target.closest('.nx')) return;
-      var dx = e.clientX - d.offsetLeft, dy = e.clientY - d.offsetTop, bar = e.currentTarget;
-      bar.setPointerCapture(e.pointerId); e.preventDefault();
-      function move(ev) { put(ev.clientX - dx, ev.clientY - dy); }
-      function up() { bar.removeEventListener('pointermove', move); bar.removeEventListener('pointerup', up); bar.removeEventListener('pointercancel', up); }
-      bar.addEventListener('pointermove', move); bar.addEventListener('pointerup', up); bar.addEventListener('pointercancel', up);
-    });
-    return d;
-  }
-  document.documentElement.classList.add('js');        // the evaluation's full results: behind their buttons (shown without the script, and in print)
-  Array.prototype.forEach.call(document.querySelectorAll('button.mcopen'), function (b) { b.hidden = false; });
-  Array.prototype.forEach.call(document.querySelectorAll('button.nopen'), function (b) {
-    b.addEventListener('click', function () {
-      var key = b.getAttribute('data-session'), d = boxes[key] || (boxes[key] = make(key));
-      openers.set(d, b); d.style.zIndex = ++top;
-      if (!d.open) {
-        var nb = d.querySelector('.nbody'); d.querySelector('h2').textContent = b.getAttribute('data-title');
-        d.querySelector('.nx').setAttribute('aria-label', b.hasAttribute('data-html') ? 'Close the full results' : 'Close the notes');
-        if (b.hasAttribute('data-html')) { nb.innerHTML = b.nextElementSibling.innerHTML; nb.className = 'nbody html'; }   // full results: the page's own escaped table
-        else nb.textContent = b.nextElementSibling.textContent;
-        var n = document.querySelectorAll('dialog.ndlg[open]').length;   // each new box a little lower and to the right
-        d.show();
-        d.style.left = Math.max(0, (innerWidth - d.offsetWidth) / 2 + 24 * n) + 'px'; d.style.top = Math.max(0, (innerHeight - d.offsetHeight) / 3 + 24 * n) + 'px';
-        d.querySelector('.nbody').scrollTop = 0;
-      }
-      // full results are for reading: focus goes to the box's heading (a read-only table follows it); a session's notes:
-      // to their text, as before. Either way, closing returns focus to the button (openers)
-      if (b.hasAttribute('data-html')) { var h = d.querySelector('h2'); h.tabIndex = -1; h.focus(); }
-      else d.querySelector('.nbody').focus();
-    });
-  });
-  // the scorecard: each area's name becomes a button for its details, which are all shown without the script and in print
-  Array.prototype.forEach.call(document.querySelectorAll('table.sc'), function (t) {
-    var all = t.parentNode.querySelector('.sc-all'), list = [];
-    function sync() { all.textContent = list.every(function (b) { return b.getAttribute('aria-expanded') === 'true'; }) ? 'Hide All Details' : 'Show All Details'; }
-    function show(b, on) { b.setAttribute('aria-expanded', on); document.getElementById(b.getAttribute('aria-controls')).classList.toggle('shut', !on); }
-    Array.prototype.forEach.call(t.querySelectorAll('.sc-name'), function (s) {
-      var b = document.createElement('button'); b.type = 'button'; b.className = 'sc-name'; b.textContent = s.textContent;
-      b.setAttribute('aria-controls', s.getAttribute('data-det')); s.parentNode.replaceChild(b, s); list.push(b); show(b, false);
-      b.addEventListener('click', function () { show(b, b.getAttribute('aria-expanded') !== 'true'); sync(); });
-    });
-    all.addEventListener('click', function () { var on = all.textContent === 'Show All Details'; list.forEach(function (b) { show(b, on); }); sync(); });
-    all.hidden = false; sync();
-  });
-})();"""
+""" + _css('scorecard.js') + 'PdfremCard(document);'            # the notes and full-results boxes, and the scorecard's folding
     out = out or os.path.join(R, 'review.html')
     tmp = f'{out}.{os.getpid()}.tmp'                 # whole or not at all: a stop mid-write never leaves half a page
     with open(tmp, 'w', encoding='utf-8') as f: f.write(page(f'Review: {book}', '\n'.join(B), script))
