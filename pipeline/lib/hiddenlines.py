@@ -365,7 +365,7 @@ def flags(rec):
     if left or rec.get('crowded'):
         why = []
         if rec.get('crowded'):
-            why.append(f'PDF {reread.spell(int(n) for n in rec["crowded"]).replace("-", "–")}:{sum(rec["crowded"].values())} lines that may be the labels of a map or a diagram. '
+            why.append(f'PDF {reread.spell(int(n) for n in rec["crowded"]).replace("-", "–")}: {sum(rec["crowded"].values())} lines that may be the labels of a map or a diagram. '
                        'A person checks that the description of the picture gives what the labels say')
         for w, t in WHY.items():
             xs = [x for x in left if x['why'] == w]

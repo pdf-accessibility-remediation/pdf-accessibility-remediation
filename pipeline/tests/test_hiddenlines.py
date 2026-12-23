@@ -118,7 +118,7 @@ def test_a_page_of_labels_is_listed_and_left_hidden(tmp_path):
     names = [T(w, 150 + 40 * k, x=100 + 30 * k, tag=None) for k, w in enumerate(('North Harbor', 'Long Beach', 'Stone Hill'))]
     rec, path, was = step(tmp_path, [BODY + names, BODY, BODY + names])
     assert rec['crowded'] == {'1': 3, '3': 3} and not rec['restored'] and not rec['left'] and heard(path) == heard(was)
-    (what, why, pages, check), = hiddenlines.flags(rec); assert (what, pages, check) == (hiddenlines.TO_CHECK, [1, 3], True) and '6 lines' in why
+    (what, why, pages, check), = hiddenlines.flags(rec); assert (what, pages, check) == (hiddenlines.TO_CHECK, [1, 3], True) and 'PDF 1, 3: 6 lines' in why
 
 
 def test_running_heads_stay_hidden_and_are_not_listed(tmp_path):
