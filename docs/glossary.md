@@ -81,7 +81,7 @@ These are the words the other pages use without explaining them each time. Each 
 
 **Tags (tag tree).** The structure inside a PDF that tells a screen reader what each part is (heading, paragraph, list, table, figure) and in what order to read it. A tagged PDF has one; an untagged PDF goes through intake first.
 
-**Trash.** Where runs, batches and uploaded PDFs go when moved out of the way in the app. Nothing in it is deleted, and **Put Back** returns it. See [Move to Trash](home-workspace.md#move-to-trash).
+**Trash.** Where runs, batches and uploaded PDFs go when moved out of the way in the app. Nothing in it is deleted, and **Recover** returns it. See [Move to Trash](home-workspace.md#move-to-trash).
 
 **veraPDF.** The open-source checker that tests a PDF against the WCAG 2.2 and PDF/UA rules a machine can check. See [Verification with veraPDF](verapdf.md).
 

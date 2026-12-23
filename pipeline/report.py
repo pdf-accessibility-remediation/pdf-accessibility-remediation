@@ -35,7 +35,9 @@ from lib import readorder
 from lib import pagemap
 from lib import tagdiff
 from lib import origin
+from lib import scripts
 from lib import costs
+from lib import contrast as contrast_
 from lib.lowres import LOW_PPI
 from lib import langresult as langresult_
 from lib import spokenwords as spokenwords_
@@ -533,6 +535,7 @@ def v_status(k):
     return ('**newly failing**' if k in v_new else '**failing more often**' if k in v_worse else 'still failing' if k in v_still
             else 'fixed' if k in v_fixed else '')
 wc = ver.get('wcag')
+con = contrast_.of(record)                        # text contrast (verify.py, lib/contrast.py); None for a run made before the check
 so = (wc or {}).get('section_order')              # sections read away from their printed place (verify.py, lib/readorder.py)
 prd = log.get('page_readings') or []                    # apply.py: each page read by the AI, words paired and changed
 # #95: the pages read and paid for (page_reads_run.json, or the earlier record's), and the listed pages never read
@@ -856,6 +859,7 @@ checks = [
      f'{len(wc["links_generic"])} generic' if wc else 'not checked'),
     ('Headings: none empty, very long or repeated in a row (2.4.6)', ok(wc is not None and not any(wc['headings'][k] for k in ('empty', 'long', 'repeated'))),
      ' · '.join(f'{len(wc["headings"][k])} {k}' for k in ('empty', 'long', 'repeated')) if wc else 'not checked'),
+    (contrast_.ROW, *(ok(False) if x == 'CHECK' else x for x in contrast_.row(con, page_ranges))),
 ]
 BY_AI = 'in this run' if run.get('no_model') else 'by the AI'   # decide.py --no-model: every decision is a person's
 u = run.get('usage') or {}
@@ -1025,6 +1029,14 @@ if he:                                                # handedit.py import: what
         L += ['', f'- Pages: {he["pages"][0]} before the edit, {he["pages"][1]} after.']
     L.append('')
 if rv:
+    def _same_pdf(c):
+        """A change to `language` that leaves the PDF as it was: apply.py's op_language tags kana on every book, "ja" when the
+        order gives no kana_runs, so removing "ja" removes nothing from the PDF."""
+        if c['where'] not in ('language', 'language.kana_runs'): return False
+        def effect(v):
+            v = {'kana_runs': v} if c['where'] == 'language.kana_runs' else v if isinstance(v, dict) else {}
+            return scripts.action('kana', 'か', doc.get('lang') or '', v.get('kana_runs')), v.get('runs') or []
+        return effect(c.get('ai')) == effect(c.get('person'))
     def _v(x): return json.dumps(x, ensure_ascii=False) if isinstance(x, (dict, list)) else f'"{x}"' if isinstance(x, str) else str(x)
     n += 1; L += [f'### {n}. Work order reviewed by a person', '',
                   (f'{rv["reviewer"]} made the work order on {DT.day(rv["date"])} ({rv.get("method")}); there was no AI call, so every decision is theirs.'
@@ -1042,8 +1054,11 @@ if rv:
               + '. Every session and every previous result is kept with the run; "Review Again" on the run page reviews it again.', '']
     if rv.get('changes'):
         L += ['| Decision | Change | AI | Person |', '|---|---|---|---|']
-        L += [f'| {c["where"]}' + (f' `{c["id"]}`' if c.get('id') else '') + f' | {c["change"]} | '
+        L += [f'| {c["where"]}' + (f' `{c["id"]}`' if c.get('id') else '') + f' | {c["change"]}{" (the PDF is the same)" if _same_pdf(c) else ""} | '
               + (_v(c['ai']) if 'ai' in c else '—') + ' | ' + (_v(c['person']) if 'person' in c else '—') + ' |' for c in rv['changes']]
+        if any(_same_pdf(c) for c in rv['changes']):
+            L += ['', 'The change to `language` made no difference to the PDF: kana (hiragana and katakana) is used only in Japanese, so the pipeline '
+                  'reads it as Japanese with or without this instruction.']
     else: L.append('No changes: every decision was kept as the AI wrote it.')
     if (rv.get('counts') or {}).get('accepted_unreviewed'):
         L += ['', f'**{rv["counts"]["accepted_unreviewed"]} decisions were accepted without being reviewed.**']
@@ -1572,6 +1587,7 @@ if wc and (wc['alt_text']['flagged'] or wc['tables_without_header'] or wc['readi
     L += [xl(lambda X: f'- 2.4.6 {pg(x["page"])}: a {x["chars"]}-character heading ("{X(x["text"])}"): probably body text tagged as a heading', key='wcag:2.4.6', pages=[x['page']]) for x in by_page(wc['headings']['long'])]
     L += [xl(lambda X: f'- 2.4.6 {pg(x["page"])}: the heading "{X(x["text"])}" twice in a row', key='wcag:2.4.6', pages=[x['page']]) for x in by_page(wc['headings']['repeated'])]
     L.append('')
+if contrast_.has_section(con): n += 1; L += [f'### {n}. {contrast_.SECTION}', ''] + contrast_.section(con, page_ranges, line)
 d_ai = wo.get('deferrals', [])
 if d_ai or wo.get('notes_for_reviewer'):
     n += 1; L += [f'### {n}. Deferred by the AI', '']

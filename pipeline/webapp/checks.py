@@ -25,7 +25,7 @@ def check(s):
     env = config.child_env(s)
     out = []
     def item(id, name, required, ok, detail, fix): out.append({'id': id, 'name': name, 'required': required, 'ok': bool(ok), 'detail': detail, 'fix': None if ok else fix})
-    rc, t = _run([sys.executable, '-c', 'import pikepdf, pdfplumber, pypdfium2, PIL, fontTools.ttLib'], env)
+    rc, t = _run([sys.executable, '-c', 'import pikepdf, pdfplumber, pypdfium2, PIL, fontTools.ttLib, numpy'], env)
     item('python', 'Python libraries', True, rc == 0, f'Python {sys.version.split()[0]}' if rc == 0 else _first(t.splitlines()[-1] if t.strip() else 'not importable'),
          'from pipeline/: python3 -m pip install -r requirements.txt')
     rc, t = _run([sys.executable, 'vera.py', '--check'], env)

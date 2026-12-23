@@ -30,7 +30,7 @@ The run keeps the AI's work order and lists its decisions for the review page. N
 
 **From the app:** the run page of a run stopped here says nothing has been applied yet, and offers **Open the Review Page** (the `--serve` command below, with **Back to the Run Page** on the review page). After **Finish Review** it goes back to the run page, and the app applies the reviewed decisions at once: the second call of `run_api.sh` itself (step 4).
 
-When the apply ends, **Show the Result** loads the run's first report; from then on it is a finished run's page. Until the first apply, the run page offers nothing else: no evaluation, downloads or shipping, because there is no result yet.
+When the apply ends, the run's first report loads by itself, or with **Show the Result** when something on the page is in use ([Where focus goes](app-run-page.md#where-focus-goes)); from then on it is a finished run's page. Until the first apply, the run page offers nothing else: no evaluation, downloads or shipping, because there is no result yet.
 
 ### 2. Open the review page
 
@@ -49,13 +49,14 @@ Enter your name, then go through the cards. A review page opened from the app ma
 **Finish Review** opens a dialog first:
 - the session's name and notes, for a last edit
 - how many decisions are not reviewed. Finishing records those as *accepted without review*; **Show "Not Reviewed"** lists them instead, with a message that stays until its × dismisses it.
+- how many word forms under "Languages" are not decided, and whether the Dictionary Language Rule has been confirmed. Neither stops you from finishing; **Show "Languages"** goes there instead, with a message that says what is left.
 - the check once more, before anything is applied: each choice that needs fixing, with a link to its card (the link closes the dialog and goes there); choices left out because no card holds them; and any **gaps**, things still missing once the review is applied (see [Gaps](#gaps)). If gaps are open, the dialog asks for a reason for each, or you can go back and add what is missing.
 
-While a choice needs fixing, the dialog's **Finish Review** button is turned off. The dialog's text puts the names of buttons, views and sections in quotes, as they appear on screen. **Finish Review** in the dialog records the review and stops the server.
+While a choice needs fixing, the dialog's **Finish Review** button is turned off. The dialog's text puts the names of buttons, views and sections in quotes, as they appear on screen. **Finish Review** in the dialog records the review and stops the server. The button is off and the page says "Finishing the review…" until it is recorded. From the app, the run page then opens; from the terminal, the page says "Review finished. Go back to the terminal to continue the run." If finishing is refused, the page says why and the button is back on. A message about a missing name, a gap or a choice that needs fixing goes as soon as that is solved.
 
 **The header:**
-- **Back to the Run Page** and **Home Page** (from the app) look like buttons and are links. They follow the title, in that order (#203); a note at the bottom of the header says the review stays open when you go back. **Home Page** is a house button, as on every app page (#223): its name is spoken and shown on hover.
-- **Hide Header** (bottom right) folds the header away for more room; **Show Header** (top right) brings it back; from the app, **Back to the Run Page** and **Home Page** stay beside it. Each says to screen readers whether the header is shown, and this browser remembers the choice.
+- **Home Page** (a house) and **Back to the Run Page** (a page) right below it (from the app) look like buttons and are links, at the title's left, as on the Accessibility Evaluation page. Their names are spoken and shown on hover. The text on **Back to the Run Page** also says that the review stays open when you go back.
+- **Hide Header** (at the header's bottom right, an arrow up) folds the header away for more room; **Show Header** (top right, an arrow down) brings it back; from the app, **Home Page** and **Back to the Run Page** stay beside it. Their names are spoken and shown on hover. Each says to screen readers whether the header is shown, and this browser remembers the choice.
 - The status line of a review again says where the session started, and "OCR Text: Approved" (the verdict by its choice's name).
 
 ### 4. Apply the reviewed work order
@@ -194,7 +195,7 @@ Artifact rules, reading-order decisions other than a section move, and the remai
 
 Every change (a decision, a note, the name, the notes) is saved to the run about half a second after it is made, and at once when you leave its card. The browser keeps a copy as a backup. When you open the page, whichever copy is newer is used; a newer browser copy is saved to the run at once.
 
-The header says **All changes saved** or **Saving…**, right of **Finish Review**, in a fixed-width space so nothing moves when it changes. It is not announced. A failed save is announced, as an alert that says what to do.
+The header says **All changes saved** or **Saving…**, right of **Finish Review**, in a fixed-width space so nothing moves when it changes. It says **All changes saved** from the start, before any change. It is not announced. A failed save is announced, as an alert that says what to do.
 
 **No edit is lost.** One save runs at a time; an edit made while a save is under way is carried by the next save, which sends the whole draft. A draft older than the one already on disk is never written over it. Stop or Ctrl+C while a save is being written waits for it: it is written whole.
 
@@ -232,13 +233,11 @@ It opens with one paragraph, the same on every PDF:
     from each.
   - Every language list on the page ("Change Language", "Language for Selected Places",
     an added form's list, "Add a Word Form"'s "Choose a Language" and the "Document Language" card's list)
-    draws its own arrow, 2 px left of where the browser draws one (a native list's arrow can't be moved), the same size
-    and in the text color; its text starts where the browser's own list puts it (a 10 px left
+    draws its own arrow, 2 px left of where the browser draws one (a native list's arrow can't be moved): the gray arrow
+    of the run page's lists (`--arrow`); its text starts where the browser's own list puts it (a 10 px left
     padding).
-  - Measured more finely (each arrow's centre weighted by its pixels, against the list's own border,
-    on 1:1 screenshots): the browser's arrow sits 7.8–8.0 px from the right border and the drawn one 9.95 px, so 2.0–2.15
-    px further in, with the text at 12.0 px in both. An earlier setting was about 1.4 px by this measure (2.0 by a
-    count of whole pixel columns), so the arrow moved 0.8 px further in (`right 5px`).
+  - The arrow's middle is about 10 px from the list's right border (`right 3px`, 14 px wide); the browser's own sits
+    7.8–8.0 px from it.
   - In forced-colors (high contrast)
     mode the browser's own arrow is kept. A varying form's list, "Language for
     Selected Places", is 16.5 em wide (15 em for the others) so its label shows whole, also at phone width.
@@ -267,8 +266,8 @@ It opens with one paragraph, the same on every PDF:
 - **The language lists are as tall as the buttons beside them** (33.75 px; 29.5 px before), with
   their text start and arrow unchanged.
 - **The word form in a place's context** is shown in a pill: on a light tint with a thin border
-  and rounded ends, not bold (the pill alone marks it; light: text 14.5:1 on the tint, the border 3.4:1 on
-  the panel; dark: 12.2:1 and 3.9:1); in forced-colors mode the border stays.
+  and rounded ends, not bold (the pill alone marks it; light: text 14.3:1 on the tint, the border 3.7:1 on
+  the panel; dark: 13.6:1 and 3.4:1); in forced-colors mode the border stays.
   - It is used in every place list and in each row's own line of context,
     where it replaces the [brackets] the language step put round the place (only the bracketed words that are the form;
     other brackets in the text stay).
@@ -375,7 +374,7 @@ It opens with one paragraph, the same on every PDF:
     PDF prints it under "Word form or phrase, as printed in the PDF" (an exception to Title Case), or pastes it from Acrobat, and selects "Find" (or Enter); "Searching the PDF…" shows in the
     status line while the server looks.
   - Every message under the field has a "×" button named "Dismiss", right beside it,
-    in the page's grey and a little smaller (15 px), its target still 28 × 28 px (WCAG 2.5.8 asks 24); a hidden
+    in the page's gray and a little smaller (15 px), its target still 28 × 28 px (WCAG 2.5.8 asks 24); a hidden
     message takes no space, so the summary line sits 4 px under the field.
   - Every word of the PDF's text is searched, not only the AI's candidates: words in a row, case and spacing ignored,
     apostrophes (' ’ ‘ ʼ) ignored, marks kept, a word broken by a hyphen at a line end read joined, never across a
@@ -408,7 +407,7 @@ It opens with one paragraph, the same on every PDF:
     - A form held back (under "Word Forms Not Sent", never sent to the AI) has no row, so it is searched
       like any other, with "This word form was not sent to the AI: select the places to tag."; it can then be added.
     - A form the filter left out before the AI request (a scientific name, an OCR fragment, a pronunciation respelling,
-      a web address or file name; #162, #220) has no row either: it is searched like any other, with a grey line under
+      a web address or file name; #162, #220) has no row either: it is searched like any other, with a gray line under
       the match saying why, "Not sent to the AI: OCR fragments and stray symbols", and it can be added. These forms have
       no list on the page: their counts and up to 20 of each kind are in `review.md`'s "Excluded before the AI request",
       and the full lists in `record.json` and the run's language files (see [Languages](languages.md)).
@@ -453,7 +452,7 @@ It opens with one paragraph, the same on every PDF:
   bibliography, is shown under the text block: 'Reading printed beside it: "fujō" (Japanese)', with ", not the language
   of the tag" when it names another language, both languages when its readings disagree, and "at 1 of 3 places" when
   not every place has it. It is worked out from the text around the characters (`lib/hanreading.py`), never from the AI.
-- **The tag written into the PDF** is shown beside a language's name, in grey, in two places only: each row's status
+- **The tag written into the PDF** is shown beside a language's name, in gray, in two places only: each row's status
   under the word form ("Tagged: Chinese (Traditional) · zh-Hant", "Approved: …", "Kept: …", "Removed: …") and the
   "Change Language" list ("Chinese (Traditional) · zh-Hant"). Fold headings ("Chinese (Romanized): 110 word forms (241
   places)"), the AI's line ("The AI tags it as Chinese (Romanized) (high confidence)"), the low-confidence guess
@@ -545,7 +544,7 @@ View draws boxes on the pages rather than adding comments, so word forms and lan
   marked "(Review Copy, Not for Release)" like the others, and is thrown away the same way.
 
 **While the whole PDF's boxes are prepared** (a first open of the section, a draft just built, or after a change),
-"Show All Word Forms in Acrobat", Quick View and the range buttons are greyed, and selecting them does nothing until the
+"Show All Word Forms in Acrobat", Quick View and the range buttons are grayed, and selecting them does nothing until the
 boxes are ready. They stay in the keyboard order, so a screen reader still finds them (announced as unavailable). The
 page links in the rows stay active: each boxes only its own pages.
 - **The status line** under the buttons says "Preparing the boxes…", in place of whatever it held: at once when the
@@ -565,7 +564,7 @@ All Word Forms in Acrobat":
 | Every other word form | blue | thin (1.25 pt) |
 | Not tagged yet | the same colors | dashed |
 
-- **Where the boxes come from,** said in the grey line under the button:
+- **Where the boxes come from,** said in the gray line under the button:
   - after "Build a Draft PDF", the draft's own tags, while the choices are the ones it was built from;
   - on "Review Again", the tags in the current result;
   - otherwise (a first review, no draft), dashed, since the tags don't exist yet: the places as the review's choices
@@ -599,7 +598,7 @@ All Word Forms in Acrobat":
       row the result never tried (a word form the AI left untagged that a person tags).
   - **Before a result** (the first review of a run stopped before apply), they are predicted from the PDF's structure:
     spoken text it already has and the spoken text the work order will add (the AI's spoken text decisions on headings
-    and other elements, so "Māras" in that test book's chapter titles is greyed on the first review), figures, formulas, and
+    and other elements, so "Māras" in that test book's chapter titles is grayed on the first review), figures, formulas, and
     pages rewritten from OCR.
     - Rotated or vertical text, and where a tag would change how the page looks, are known only
       once the PDF is processed (finding them before the first review is #187 (Review step: find places a language tag
@@ -608,15 +607,15 @@ All Word Forms in Acrobat":
   - **On the row:** under its status ("Not reviewed", "Approved: …"), in orange: "1 place can't be tagged" or
     "2 places can't be tagged", on every row with such a place, and on an earlier addition under
     "Added by a Person". A place inside a fixed rule's run is tagged with that run, so it isn't counted there.
-  - **Before a result** (#180): the work order's spoken text greys nothing, since it now goes on the
+  - **Before a result** (#180): the work order's spoken text grays nothing, since it now goes on the
     corrected words only and where it keeps a whole heading is known only after the PDF is processed. After "Review
     Again", the places come from the executor's own refusals, as above. A real prediction before the first review is
     #187 (Review step: find places a language tag can't reach before the first review).
   - **In the lists:** the row's "Places", "Change Places" and "Add a Word Form" show such a place with no box to tick,
-    in grey, with the executor's reason in plain words: "In a heading with its own spoken text: left untagged.", "A tag
+    in gray, with the executor's reason in plain words: "In a heading with its own spoken text: left untagged.", "A tag
     here would change how the page looks: left untagged.", "Inside a figure, which is read by its alt text: left
     untagged.", and so on. "Select All" leaves it out.
-    - "Change Places" and "Add a Word Form" also grey part of a run
+    - "Change Places" and "Add a Word Form" also gray part of a run
       with rotated or vertical characters ("In rotated or vertical text"), which the executor refuses; the row lists know
       that place only from a result, since it needs each page's characters.
   - **The row:** "Places (17 of 19)": the places a tag can reach of the places listed. The status counts only those:
@@ -631,7 +630,7 @@ All Word Forms in Acrobat":
     - A place inside a fixed rule's run is said apart: "1 place is tagged with the whole run around it by a
       fixed rule, not as this word form: PDF 9."
     - A place tagged in some of its pieces (a grown place retried word by word)
-      is not grey; the note says "1 place is tagged in part: PDF 5 (2 of 3 words). A tag here would change how the page
+      is not gray; the note says "1 place is tagged in part: PDF 5 (2 of 3 words). A tag here would change how the page
       looks for the rest."
     - A word broken at a line end, tagged as one word, counts as one place in "Places (N)" and in the
       fold's heading. An earlier addition under "Added by a Person" gets the same note, and counts a
@@ -688,7 +687,7 @@ Each language fold has up to three buttons (#124, #132).
     reload, a reopened page or a restarted review page keeps every "Undo (N)" with its count; it lasts until that button is
     used again or its Undo is used, and "Finish Review" ends it. A draft from before has no record and loads with no Undo.
   - The status line says "22 word forms returned to Not reviewed." and focus goes back to the button. A row whose places you tick or untick by hand after a group approval is yours: Undo keeps it.
-- **The "i"** (centred with the last button and the count, its target overlapping only the gaps), a grey circle drawn at 18 px whose click and tap area stays 24 × 24 px
+- **The "i"** (centred with the last button and the count, its target overlapping only the gaps), a gray circle drawn at 18 px whose click and tap area stays 24 × 24 px
   (WCAG 2.5.8), after the bar's last button, named "About these buttons", opens the "Details" pop-up: one line for each
   button the bar shows, and one for "Undo".
   - It opens when the pointer rests on the "i"
@@ -697,7 +696,7 @@ Each language fold has up to three buttons (#124, #132).
   - Its "×" ("Close") or Escape closes it without moving the pointer, and focus goes
     back to the "i". It sits under the "i" (above it when there is no room below), moved sideways to stay whole on the
     screen, also at 375 px; it may cover rows while open.
-  - The circle is in the page's grey (6.0:1 light, 7.1:1 dark); the
+  - The circle is in the page's gray (6.4:1 light, 6.6:1 dark); the
     pop-up has the panel's background and text (WCAG 1.4.13).
 - **"Approve All on This Page (N)"** approves the rows on the page shown that the AI tagged with high confidence, never
   words in Han characters alone, and nothing on other pages (it was "Approve All Shown" before pages; a decision keeps
@@ -812,7 +811,7 @@ When the run stops, it keeps:
 - `timing.json`: the time of each step so far. The second call adds its own, so the record has the whole run's.
 - `timing_peak.json`: each step's peak memory in bytes, written by the step itself at exit (`lib/peak.py`, #167), kept and added to the same way. report.py puts it in record.json as `timing_peak_gb`, beside `timing_seconds`, and removes the file.
 - `review_stop.json`: what the app's **Apply** needs to run the same second call. That is the original's path, the name and the settings it was run with (`OCR_LANG`, `INTAKE_REUSE`, `INTAKE` and `OUT`). The report removes it.
-- `trial_lang.json`: the compact language-tag reachability result from the unified trial pass (`lib/langtrial.py`, #187) written by `dry_run()` during `--prepare` so the first review greys out places a tag cannot reach (including pixel-diff refusals and fixed kana/Hangul runs). Removed by `report.py` once a real result is built.
+- `trial_lang.json`: the compact language-tag reachability result from the unified trial pass (`lib/langtrial.py`, #187) written by `dry_run()` during `--prepare` so the first review grays out places a tag cannot reach (including pixel-diff refusals and fixed kana/Hangul runs). Removed by `report.py` once a real result is built.
 
 The app's Apply runs the second call in the run's own folder (`RUN_DIR`). It finds the original from `review_stop.json`, or, if that file has moved, by its sha256 in the folder of original PDFs or of uploads.
 

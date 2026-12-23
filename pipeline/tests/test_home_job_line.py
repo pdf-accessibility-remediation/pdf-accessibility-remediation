@@ -1,5 +1,6 @@
 """Round 18 of #176 (Patrick): "Running or Open" on the home page reads an estimate job that runs as "Getting the estimate:
-Auditing the PDF (2 of 6)", not "Get the estimate: Running: Auditing the PDF (2 of 6)", for every estimate job."""
+Auditing the PDF", not "Get the estimate: Running: Auditing the PDF", for every estimate job. The step's number is not
+shown: the total changes as a job goes on."""
 import os, sys, json, subprocess
 import pytest
 sys.path.insert(0, os.path.dirname(__file__))
@@ -29,10 +30,10 @@ def test_estimate_jobs_read_getting(tmp_path):
         {'kind': 'estimate', 'status': 'queued', 'action': 'Get the estimate', 'position': 2},
         {'kind': 'spend', 'status': 'running', 'action': 'Start remediation: the AI request', 'step': STEP},
     ])
-    assert got == ['Getting the estimate: Auditing the PDF (2 of 6)',
-                   'Getting the estimate (Hawaiian): Auditing the PDF (2 of 6)',
-                   'Getting the estimate: Auditing the PDF (2 of 6)',
-                   'Getting a new estimate: Auditing the PDF (2 of 6)',
+    assert got == ['Getting the estimate: Auditing the PDF',
+                   'Getting the estimate (Hawaiian): Auditing the PDF',
+                   'Getting the estimate: Auditing the PDF',
+                   'Getting a new estimate: Auditing the PDF',
                    'Getting an estimate for the AI draft',
                    'Get the estimate: Waiting to Start (2 in line)',             # waiting: the action as asked for
-                   'Start remediation: the AI request: Running: Auditing the PDF (2 of 6)']   # other jobs as before
+                   'Start remediation: the AI request: Running: Auditing the PDF']   # other jobs as before

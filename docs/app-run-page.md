@@ -13,12 +13,18 @@ The run page shows one run's dashboard with the buttons that review it again, ap
 
 `http://127.0.0.1:8760/run/<run>/` is the run's `review.html` with a **Run Actions** panel at the top. The panel is added when the app serves the page; the file on disk is not changed. Opened as a file, `review.html` is the same report as before.
 
+**The look:** every section is a card with a thin outline, rounded corners and a neutral title bar. The main button of a
+part is filled in blue, and the others are outlined. Links are the same blue. The other colors are kept for meaning:
+green for done, amber for what waits on a person, red for what failed. The page follows the computer's light or dark
+setting. Buttons, links and fields show a 3 px blue outline when the keyboard reaches them. The page before a run has a
+result (waiting, running, stopped) looks the same.
+
 **The header** (#223 (Report page: make the page cleaner and easier to read)): the **Home Page** button (a house; its
 name is spoken and shown on hover), the PDF's display name, and under them its facts, each with a small label: **Source
 PDF**, **Run Name**, **Pages**, **Run Date**, **AI Model** and **AI Cost** (the cost only: the estimate is under
 "Record" → "Run Record", beside the cost). A PDF in a batch has the house on its title row too, and "Assigned to the
-batch …" under the facts, with **Show the PDF List (N)** (or **Hide the PDF List**) beside it; a long book's note is
-there too.
+batch …" under the facts, with **Show the PDF List (N)** (or **Hide the PDF List**) beside it: a button with three lines
+on it, its name spoken and shown on hover. A long book's note is there too.
 
 **The top row:** **Run Actions** and the **Accessibility Evaluation** box side by side, above "Ready to Ship?". Under
 900 px wide they stack, **Run Actions** first. A page with no "Ready to Ship?" card has the evaluation box at the end of
@@ -29,23 +35,29 @@ warning comes back when the page is loaded again.
 **The evaluation box** (11, Patrick) holds, in this order:
 - its own message line, under the heading, with the same look, **×** and focus as **Run Actions**' (the **×** moves
   focus to the box's heading). "Mark as Shipped" sends its messages here ("Marked as shipped: Shipment 2.");
-- once anything is recorded or shipped, the evaluation's results, which the report's "Accessibility Evaluation"
-  section used to show (the run page leaves that section out; `review.html` on disk and in the record ZIP keep it):
-  - one line per part, "PAC 2026: Completed by Kim on November 1, 2026 · 7 items · 1 issue noted", then
-    **View Full Results**, which opens every item's result and notes (the Fails' notes too) in the notes box. Escape
-    and **×** close it, and focus returns to the button;
-  - a part not recorded keeps its words ("Screen-Reader Test: Not completed for this version");
-  - "Shipments: Shipment 1 by Lee on November 2, 2026; Shipment 2 by …", on one line (a short list from three up);
-- **Complete Evaluation**, always the blue (main) button;
+- **Complete Evaluation**, always the filled (main) button;
 - **Available Downloads**;
 - **Mark as Shipped** and "Records that this version was reviewed and shipped.", or the line saying why it isn't
   offered ("This version was shipped on …").
+
+The results, who recorded them and the shipments are only in the scorecard in the report below
+([In the report](evaluation.md#in-the-report)), so the page never shows them twice.
+
+A report made before the scorecard, which the app cannot draw with the current code, has no scorecard. Its page leaves out
+that report's own "Accessibility Evaluation" section, and the box shows the results instead: one line per part ("PAC
+2026: Completed by Kim on November 1, 2026") with **View Full Results** beside it, and the shipments.
+`review.html` on disk and in the record ZIP keep the section.
+
+**The report follows the box.** When results are recorded in another tab, or the version is marked as shipped, the box
+changes at its next check (within about 5 seconds), and so do "Ready to Ship?", "To-Do" and the scorecard, with no reload. Only
+those three are exchanged: filters, open sections and your place on the page stay. A newer version of the PDF is never
+brought in this way; **Show the New Result** loads it.
 
 **"To-Do" in the app:** each step of the report's "To-Do" names the button the page shows for it ("Select "Apply
 Session 2" under "Run Actions"."). A step whose button isn't shown at that moment (a job running, a lock, a cleared run)
 keeps the report file's own sentence. "Apply Session N" is named only under that label, never as "Try Again".
 
-**"Deferred" filters:** above the findings table are a source filter ("Show"), a "Search Deferred" box, and a row of topic buttons ("All (N)" plus the ten topics, with "(0)" when empty, and "Other (N)" only when findings land there). All three filters work together (ANDed); repeating executor findings fold into one row with a "Show the N" fold that opens automatically when a search matches only inside the hidden lines.
+**"Deferred" filters:** above the findings table are a source filter ("Show"), a "Search Deferred" box, and a row of category buttons ("All (N)" plus the ten categories, with "(0)" when empty, and "Other (N)" only when findings land there). All three filters work together (ANDed); repeating executor findings fold into one row with a "Show the N" fold that opens automatically when a search matches only inside the hidden lines.
 
 The panel shows, in this order (#203):
 - **Messages,** right under the "Run Actions" heading, so an answer to a button appears in the same place every time.
@@ -56,7 +68,7 @@ The panel shows, in this order (#203):
 - **Session History,** newest first (see [Session History](#session-history)).
 - **Space Used:** **Clean Up Space** and **Clear This PDF's Files**, when they apply (see [Downloads, shipping and clearing](shipping.md#clean-up-space)).
 
-A group with nothing to offer is left out. A PDF in a batch links to the batch's page (`/batch/<label>/`). Only the next step stands out as the main button: **Continue Review** while a session is open, otherwise **Complete Evaluation** in the evaluation box (11, Patrick: always blue there; **Mark as Shipped** is a plain button under the downloads). The whole flow, from upload to release, is in [The app](app.md#the-flow-step-by-step).
+A group with nothing to offer is left out. A PDF in a batch links to the batch's page (`/batch/<label>/`). Only the next step stands out as the main button: **Continue Review** while a session is open, otherwise **Complete Evaluation** in the evaluation box (11, Patrick: always filled there; **Mark as Shipped** is a plain button under the downloads). The whole flow, from upload to release, is in [The app](app.md#the-flow-step-by-step).
 
 **The report page is always the current one** (#223): the run page, and a previous result's page, are built by the app from that run's own `record.json` and `review.md` with the current code, not read from the `review.html` stored in the run. So an older run shows the page as it is now (its "Safety Checks" may then read "Not Checked": it was made before that check compared the result with its input). Nothing is written into the run folder: the built page is kept in the app's own folder (`runs/.app/pages/`) and built again only when the record, `review.md`, the stored `review.html`, the evaluation's or the review sessions' files, or the report code change. It takes the run's record lock when the run already has one, as the other rebuilds do; when the run is busy, or when the current code can't draw it (a record without `sections`, from before that format), the stored `review.html` is shown, with a note in the app's log (`runs/.app/server.log`), never an error on the page. A run with neither (no `review.html`, and a record the current code can't draw) gets a page with the panel, the `review.md` link, and a line saying it has no dashboard.
 
@@ -72,7 +84,7 @@ A group with nothing to offer is left out. A PDF in a batch links to the batch's
 - **Starting over or going back with a session open** asks first. The dialog names the open session, and says its choices stay in Session History. OK adds `--discard-open`: the open session is marked abandoned, never deleted.
 - **"Review Again from Session N" starts a new session** preloaded with session N's choices. Nothing is rolled back: the current result changes only when that new session is finished and applied, and every previous result stays in `reviews/versions/`.
 - **A run never pinned** is first checked again, free (`--pin`), as a job of its own: "Processing: Getting the Run Ready to Review Again". The review follows when it succeeds.
-- **Buttons that would be refused are not shown** (#203). When the original PDF was moved to the Trash and the review needs it, the panel says so and shows no **Review Again** or **Start Over** until it is put back. The same holds when the run can no longer be reviewed and **New Run from the Saved Reply** is offered instead. A PDF whose files were cleared, or are being cleared, shows no review buttons at all.
+- **Buttons that would be refused are not shown** (#203). When the original PDF was moved to the Trash and the review needs it, the panel says so and shows no **Review Again** or **Start Over** until it is recovered. The same holds when the run can no longer be reviewed and **New Run from the Saved Reply** is offered instead. A PDF whose files were cleared, or are being cleared, shows no review buttons at all.
 - **The run's original PDF.** When the command needs it (a tagged PDF never pinned, or a basis whose path no longer holds the file), the app finds it by its sha256 in `samples/` (read only) and passes `--pdf`. If no copy is there, the click is refused, naming the file and its sha256.
 
 **Discard Session N** (next to **Continue Review**, while a session is open) asks first: "Discard Session N?" / "Its choices are kept in "Session History" as abandoned; the current result (session M) doesn't change." It runs `review_workorder.py <run> --discard-open`, which marks the session abandoned (nothing is deleted), and the panel goes back to **Review Again from Session M**. It is refused while the session's review page is open (select **Stop Reviewing** first) or past Finish.
@@ -162,9 +174,9 @@ The jobs have no heading of their own:
 - **Cards** for jobs that are running or waiting, and for failed or interrupted jobs that no later job of the run has succeeded after.
   - A card's heading is the action in Title Case ("Review Again from Session 4"). A job that processes the PDF reads "Processing: …" ("Processing: Cost Estimate", "Processing: AI Request", "Processing: Applying the Reviewed Decisions", "Processing: Draft with the AI", "Processing: Batch").
   - Its status line says what came of it, in sentence case ("Done: Session 5 applied (Kim, 21:04)").
-  - The "Last Job:" line and **Previous Jobs** keep the action's own words ("Get the estimate → estimate ready").
-- **One line** for the last finished job, after the label **Last Job:**, in sentence case: "Review again from Session 4 → Session 5 applied (Kim, 21:04)".
-- **Every other job,** folded under **Previous Jobs (N)**, one line each in the same form. Nothing drops off.
+  - While a job runs, one line under its steps says "You can leave this page; the run continues."
+- **Every other job,** the last finished one included, folded under **Previous Jobs (N)**, one line each in sentence case and in the action's own words: "Review again from Session 4 → Session 5 applied (Kim, 21:04)", "Get the estimate → estimate ready". Nothing drops off.
+- **Decisions an apply could not carry out** are said in **Run Actions** after the apply, until the page shows the report that lists them.
 
 A session is "Session N" and the OCR button "Review OCR Text" in every job line, also for jobs recorded before that rule (the line is formatted when shown): "Review OCR Text → closed (10:24); no verdict recorded".
 
@@ -192,7 +204,9 @@ There is no **Apply** button. When the apply can't start (the original PDF is go
 
 ### The flow
 
-**Review Again** → the review page opens by itself → **Finish Review** → the run page, showing apply, verify and report with their times → when they end, "New result ready" and a **Show the New Result** button, which loads it. The page never reloads by itself.
+**Review Again** → the review page opens by itself → **Finish Review** → the run page, showing apply, verify and report with their times → when they end, "New result ready" and a **Show the New Result** button, which loads it. A finished run's page never reloads by itself; only a run's first result loads by itself (see [Where focus goes](#where-focus-goes)).
+
+The app starts the apply right after **Finish Review**, so the page doesn't say that the session is waiting to be applied. That warning, in **Run Actions** and in the evaluation box, is for a session that stays finished and not applied (its apply failed or was stopped). While an apply runs, the evaluation box says "A new version is being made. Record results once it is ready."
 
 The review page also has **Back to the Run Page**, which leaves the review open. It checks each choice as it is saved, and refuses **Finish Review** while one needs fixing (see [Checks as you go](review-page.md#checks-as-you-go)). So a choice the check doesn't accept is fixed on the review page, not dropped at apply.
 
@@ -203,9 +217,10 @@ The review page also has **Back to the Run Page**, which leaves the review open.
 The browser's Back button is never the only way back:
 - `/run/<run>/review.html` (which the "replaced by" note in a previous result's file links to) goes to the run page.
 - **A previous result** (`reviews/versions/<id>/review.html`) shows a bar: "You're viewing a previous result (session N)", with **Back to the Current Result**, **Review Again from This Session** (for the result applied without review, **Start Over from the AI's Decisions**) and **Home Page**, in that order. The button starts the review and goes to the run page, which follows it. While a job for the run is running or waiting, a sentence saying so takes the button's place. The file's own "replaced by" note is hidden in the app (the bar says it); it stays in the file.
-- **review.md** opens inside a page with **Back to the Run Page** (and, for a previous result, its dashboard), **Home Page** and **The Plain File**.
-- On these two pages and the Accessibility Evaluation page, **Home Page** is in the page's own bar, after its other buttons, not at the top. Nothing takes its place there, so the title starts at the top.
+- **review.md** opens inside a page with **Home Page** and **Back to the Run Page**, and links under its title: **The Plain File** and, for a previous result, its dashboard.
+- On the Accessibility Evaluation page, the review page, the OCR text review page and review.md's page, **Home Page** is at the title's left, with **Back to the Run Page** right below it.
 - **Home Page** is the same house button everywhere the app shows it (#223): 34 px, its name "Home Page" spoken and shown on hover.
+- **Back to the Run Page** is a button of the same size with a page on it, its name spoken and shown on hover, on those same pages. The "Download Not Available" page shows it in words.
 - **A PDF** opens in the browser's own viewer; its tab or Back button returns.
 
 ### Wording on the pages
@@ -228,7 +243,7 @@ The panel follows WCAG 2.1 AA, the project's standard:
 
 - **Keyboard:** every action is a real button or link, works by keyboard, and shows a visible focus.
 - **Status:** always said in words, never by color alone. A failed job's card says "Failed".
-- **Messages** (for example "Session 9 is discarded: …" or "The review page is closed. …") have a **×** button named "Dismiss message"; the × itself is hidden from screen readers. Dismissing moves focus to the **Run Actions** heading, and any other panel button clears the message too. A message has a neutral box; an error keeps its red border, and has the same button.
+- **Messages** (for example "Session 9 is discarded: …" or "The review page is closed. …") have a **×** button named "Dismiss message"; the × itself is hidden from screen readers. Dismissing moves focus to the **Run Actions** heading. A message that something went well also goes at your next action on the page (a button, a link, a field), never on a timer. An error stays until its × or until the action is tried again, and a message with **Undo** stays while it can be used. A message has a neutral outline; an error has a red one, and the same button.
 - **Announcements:** one polite live region, and only for a step change, a job's start, "the review page is ready", and a job's end. It never reads out log lines.
 - **Status words:** a review closed with **Stop Reviewing** ends as "Done: Session N left open", with the time.
 - **The panel's place:** it comes after the report's own heading and before its content, so the page's h1 comes first.
@@ -237,7 +252,7 @@ The panel follows WCAG 2.1 AA, the project's standard:
 
 In-page links move focus, so a screen reader's cursor follows. A run page has two skip links (#203): "Skip to Run Actions" focuses the panel's heading, and "Skip to the content" focuses the page's `<main>`, the report. The panel sits before `<main>`, so the second alone would pass every button. The report's Details links, its page map, and the review page's side list focus their target.
 
-Headings, sections and messages focused this way show no outline: a heading or message the page moves focus to never does. The row a Details link lands on in the report keeps a thin blue outline (2 px), so a sighted reader sees where it landed. Tab focus on buttons, links and fields always shows an outline. The page map is unchanged.
+Headings, sections and messages focused this way show no outline: a heading or message the page moves focus to never does. The row a Details link lands on in the report keeps a thin outline (2 px, blue), so a sighted reader sees where it landed. Tab focus on buttons, links and fields always shows an outline. The page map is unchanged.
 
 ### Where focus goes
 
@@ -253,7 +268,11 @@ When a job ends in the background, it is announced ("New result ready" when an a
 
 One exception: when a run started with **Start Remediation** stops for review, focus moves to **Open the Review Page**, but only when it is still where the page put it after the click, and no key or click has happened since ([The home page](home-runs.md#a-single-run)).
 
-**Going on by itself:** only one thing does, the review page after your own **Review Again**, and only within 30 seconds of the click while you have not pressed a key or clicked since. Otherwise it says the page is ready and shows **Open the Review Page**. A new result never replaces the page you are reading.
+**Going on by itself:** only two things do.
+- **The review page** after your own **Review Again**, and only within 30 seconds of the click while you have not pressed a key or clicked since. Otherwise it says the page is ready and shows **Open the Review Page**.
+- **A run's first result,** when the page was following the run and shows only its progress. It never loads while a dialog or notes box is open, text is selected, or you are in a field or have changed one: the page then shows **Show the Result**. Focus goes to the result's heading.
+
+A new version of a finished run never replaces the page you are reading: **Show the New Result** loads it.
 
 The panel checks the run every second while a job runs or a review is open (every 5 s otherwise), and is redrawn only when what it shows changed. So a review page saving its draft never replaces the buttons under the mouse, or a text selection.
 
@@ -266,7 +285,7 @@ When you click to another page, the page you are on stays on screen, unchanged, 
 How:
 
 - **Every part of a first view is drawn while the page is read.** The scripts that draw (`panel.js`, `batch.js`, `shared.js`, `home.js`, `manual.js`) are plain scripts in the page's head, so they are read before anything of the page can be shown, and they only define.
-  - The page then calls each one right after the elements it fills: **Run Actions** after its place, the evaluation box after it in the top row, a previous result's bar, the batch side list (open or closed, at its scroll place), **This Batch**, **Running or Open**, the line after an upload, and the evaluation forms.
+  - The page then calls each one right after the elements it fills: **Run Actions** after its place, the evaluation box after it in the top row, a previous result's bar, the batch side list (open or closed, at its scroll place), **This Batch**, **Running or Open**, the line after an upload, and the evaluation page's parts (the one shown first is chosen there, so the page never changes part after it appears).
   - Each draws from the page's own first answer (a JSON data block), never from a request made after the page shows. These calls are the only inline scripts the app adds; the page's content policy allows exactly them, by their hashes, beside a report's own script.
 - **The app's own files are kept by the browser.** Each page names them with their version (`?v=`, the file's hash), and a file asked for by its version is kept, so these scripts never wait on the network after the first page. Pages and the app's answers are never kept (`no-store`).
 - **No frame is white.** html and body have the app's background, and every page names its color schemes in its head, so a browser that draws the page's canvas before its stylesheets uses the dark one in dark mode.

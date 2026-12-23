@@ -57,7 +57,7 @@ for v in RUNS_DIR COST_HISTORY; do               # a relative one is taken from 
   [[ -z ${!v:-} ]] || printf -v "$v" '%s' "$(abs_path "${!v}")"
 done
 cd "$(dirname "$0")"; HERE=$(pwd)
-python3 -c 'import pikepdf, pdfplumber, pypdfium2, PIL, fontTools.ttLib' 2>/dev/null || {   # stop before any audit or paid call
+python3 -c 'import pikepdf, pdfplumber, pypdfium2, PIL, fontTools.ttLib, numpy' 2>/dev/null || {   # stop before any audit or paid call
   echo "missing Python libraries in $(command -v python3): from pipeline/, run  python3 -m pip install -r requirements.txt"; exit 1; }
 if [[ -z ${SUMMARY_ONLY:-} ]]; then VERA=$(python3 vera.py --check) || {
   echo "$VERA"; echo "veraPDF is needed for the WCAG checks: bash verapdf/install.sh (see README), or run with VERAPDF=off to skip them"; exit 1; }; fi

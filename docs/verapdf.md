@@ -8,7 +8,7 @@ nav_order: 6
 
 This page explains how the pipeline checks a PDF against WCAG: which veraPDF rules count, who fixes each kind of failure, the checks veraPDF can't make, and where PAC 2026 comes in.
 
-The goal is WCAG 2.2 AA. [veraPDF](https://verapdf.org/) checks the original (in `audit.py`) and the result (in `verify.py`) with its **WCAG 2.2 machine** profile, pinned in `pipeline/verapdf/WCAG-2-2-Machine.xml` (from veraPDF-validation-profiles branch `rel/1.30`). That profile holds every machine-checkable PDF/UA-1 rule and a few WCAG-only ones (contrast, small text, link descriptions, redundant tags). veraPDF's CLI has no flavour for it, so it is passed with `-p`.
+The goal is WCAG 2.1 AA. [veraPDF](https://verapdf.org/) checks the original (in `audit.py`) and the result (in `verify.py`) with its **WCAG 2.2 machine** profile, pinned in `pipeline/verapdf/WCAG-2-2-Machine.xml` (from veraPDF-validation-profiles branch `rel/1.30`). That profile holds every machine-checkable PDF/UA-1 rule and 39 rules about how the page looks or reads as a whole. One of these, 1.4.3-1, is about contrast, but the installed veraPDF makes 0 checks for it and still reports it as passed. Contrast is therefore measured separately (see [Text contrast](#text-contrast)). veraPDF's CLI has no flavour for the WCAG 2.2 machine profile, so the profile file is passed with `-p`.
 
 Not every PDF/UA rule matters for WCAG. `pipeline/verapdf/rules.json` sorts every rule in the profile:
 
@@ -54,7 +54,7 @@ review.md gets two rows (no WCAG failures after; no rule newly failing or failin
 
 ## WCAG checks veraPDF does not make
 
-These checks are in `verify.py` (`wcag` in `record.json`), each a row in review.md and listed under "WCAG checks veraPDF does not make". They find things to look at, not proven failures:
+These checks are in `verify.py` (`verify.wcag` in `record.json`), each a row in review.md and listed under "WCAG checks veraPDF does not make". Contrast is in `verify.contrast` and has its own section, "Text Contrast". They find things to look at, not proven failures:
 
 | SC | Check |
 |---|---|
@@ -62,6 +62,7 @@ These checks are in `verify.py` (`wcag` in `record.json`), each a row in review.
 | 1.3.1 | A table with content and no header cell (TH) |
 | 1.3.2 | Pages where the tagged text, in tag-tree order, jumps back up the same column 2+ times (notes, figures and captions skipped) |
 | 1.3.2 | Sections (and Divs) read away from their printed place among their sibling sections (see [Sections read out of place](#sections-read-out-of-place)) |
+| 1.4.3 | Text below the contrast limit (see [Text contrast](#text-contrast)) |
 | 2.4.2 | A title that looks like a file name or placeholder |
 | 2.4.4 | Link text like "click here" or "more" |
 | 2.4.6 | Headings with no text, over 200 characters, or the same twice in a row |
@@ -83,8 +84,46 @@ Small sections (one or two pages) read more than 5 pages after their page, after
 
 When an audit is reused and has no `verapdf.json` yet, `run_api.sh` runs veraPDF on the file the audit was made from (the intake result, if intake ran), and `decide.py` builds `pdfua_check` from it.
 
+### Text contrast
+
+WCAG 2.1 AA (1.4.3) requires at least 4.5 to 1 between text and its background, or 3 to 1 for large text (18 pt, or 14 pt in bold). The check runs on every finished PDF, beside veraPDF, in its own process. It uses PDFium and numpy, and sends nothing. `lib/contrast_measure.py` measures; `lib/contrast.py` groups the results and holds the words the report shows.
+
+**Drawn text.** Each page is rendered twice, as it is and with its text switched off (in memory only). What changes is the ink of the letters, and what stays is the background beside them: a tint, a picture, a gradient or a see-through layer. Each letter is compared with every part of its own background. The tags are not used, so a wrong tag cannot hide text.
+
+**Scanned text.** Only colored words are measured, on the page image, at the positions of the OCR text. OCR gives no true size, weight or color, so these limits keep noise out of the list:
+
+- The ink must be clearly colored, and the paper light and nearly neutral (its color channels at most 40 apart). A map or chart label on a colored panel is not measured.
+- A word needs 3 letters, or 2 characters in Chinese, Japanese or Korean.
+- A word is listed as below the limit only when it is more than 0.2 under it. Closer words are listed as unclear.
+
+**The result** is one of these:
+
+| Row in "Automated Checks" | When |
+|---|---|
+| OK | Nothing was found, and at least 90% of the pages with content were measured. Pages not measured are named with the reason |
+| CHECK | Text below the limit was found, or the contrast is unclear (the background varies too much, or a scanned word is close to the limit), or a page could not be read by the check. "Most of this book was not measured" is added under 90% |
+| CHECK, "not checked: …" | The check did not finish, or was turned off |
+| Not Checked | Most of the book is scanned or pictures, there is no text to measure, or the version was made before this check. It is not green, and it does not count under "Needs a person" |
+
+A page counts as measured when it has at least as many visible letters as hidden ones, and at least 50 of them when pictures cover half of the page or more. Hidden letters are invisible OCR text, and text covered by something else, such as OCR text under the page picture. One printed line on a scanned page is therefore not enough. Measured pages that are mostly pictures are named, because only their printed text was measured.
+
+**What the report shows.** The "Text Contrast" section lists each text style once, with its colors, lowest ratio, required ratio, an example and all its pages. "Deferred" has one item at most, which links to the section. In "Pages", only pages with unclear contrast and pages the check could not read are marked. Two things are counted but not listed: marks such as "|" between links, and stray letters. A stray is one or two letters that differ from the rest of their word, with no space between them. A mark beside them, such as a bracket, counts as part of their word only when their contrast is unclear: a pale "of" before a dark comma is listed. Digits, such as note numbers, and Chinese, Japanese and Korean characters are never strays, and strays on more than two pages are listed like other text. "Not Measured" also gives the number of covered letters. The evaluation page shows the result beside "Contrast (1.4.3)", and the person still decides.
+
+**Not covered.** An OK row is not proof that every word has enough contrast. These are not measured:
+
+- text inside pictures
+- text in form fields
+- black and gray scanned text, and scanned text on gray or colored panels
+- scanned words that are missing from the OCR text
+
+The scan rules were set on a sample of 65 scanned books. It cannot show everything the check misses: a look at 48 of its pages found colored headings missing from the OCR text in 2 books. It also held no colored headings in Chinese, Japanese or Korean, so the 2-character limit is tested only on made-up pages.
+
+**Nothing is recolored,** and the result never affects "Ready to Ship?". The colors belong to the published book. In a trial on a copy of one book, recoloring changed 285 of 329 pages and still left 993 of 3,414 letters below the limit.
+
+**Settings:** `CONTRAST_TIMEOUT` (whole seconds) limits the check, and `CONTRAST=off` skips it. The default limit is 900 seconds, or 2 seconds per page in a book of over 450 pages. It also applies when the setting is not a whole number above 0, such as `15m`. Verification finishes in both cases, and the row says why there is no result.
+
 ## PAC 2026
 
 **PAC 2026** ([pac.pdf-accessibility.org](https://pac.pdf-accessibility.org/en), Windows, no command line) is part of the accessibility evaluation, the final check by a person ([The accessibility evaluation](evaluation.md)). A WCAG rule newly failing after the run is a finding, not a safety check: it is often one that only became checkable after tagging.
 
-review.md ends with what to run and the criteria no automated check covers (alt-text accuracy, meaningful order, color, contrast over images, images of text, descriptive headings, language of parts). A PAC failure not listed in review.md is a gap in the automated checks: open an issue.
+review.md ends with what to run and the criteria no automated check covers (alt-text accuracy, meaningful order, color alone, contrast where the automated check could not measure it, images of text, descriptive headings, language of parts). A PAC failure not listed in review.md is a gap in the automated checks: open an issue.

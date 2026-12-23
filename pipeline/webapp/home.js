@@ -4,8 +4,9 @@
 
    Accessibility: every action is a real button or link ("Choose PDFs" is the keyboard path to the drop zone); a "⋯" is a
    menu button (arrow keys, Home, End, Esc returns focus to it, Tab closes it); messages go to a message box that takes
-   focus after the person's own action, except after an upload where the first new name box takes it; the list of runs in
-   progress is redrawn quietly and only a job that ends is announced (one polite live region). */
+   focus after the person's own action, except after an upload without a problem, which is only announced (its new rows show
+   it, their name boxes open); the list of runs in progress is redrawn quietly and only a job that ends is announced (one
+   polite live region). */
 (() => {
 'use strict';
 const $ = id => document.getElementById(id);
@@ -19,6 +20,11 @@ function msg(text, ok, focus = true, undo = null) {
     '<button type="button" class="pp-x" aria-label="Dismiss message"><span aria-hidden="true">×</span></button>' : '';
   if (text && focus) m.focus();
 }
+// an upload under way: neutral, a spinner and nothing to dismiss; said in the polite live region, the focus stays where it is
+function progress(text) {
+  const m = $('hm-msg'); m.hidden = false; m.classList.add('pp-okmsg');
+  m.innerHTML = '<span class="pp-msg-t"><span class="pp-spin" aria-hidden="true"></span>' + esc(text) + '</span>'; live(text);
+}
 const live = t => { const l = $('hm-live'); if (!l) return; l.textContent = ''; setTimeout(() => { l.textContent = t; }, 50); };
 const readBlock = id => { const el = $(id); if (!el) return null; try { return JSON.parse(el.textContent); } catch (e) { return null; } finally { el.remove(); } };
 const edit = (...a) => window.Pdfrem.edit(...a), closeMenu = (...a) => window.Pdfrem.closeMenu(...a);   // webapp/shared.js
@@ -26,7 +32,7 @@ const qp = new URLSearchParams(location.search);
 
 // 15 (Patrick, 2026-11-11: page changes in one step): this script is loaded in the head and only defines. The home page
 // calls Pdfrem.homeActive() right after "Running or Open" and its first answer, Pdfrem.homeAdded() right after "Upload a
-// PDF" (the line after an upload, a new name or a move to the Trash, and the new PDFs' name boxes), and Pdfrem.home() at
+// PDF" (the line after an upload with a problem, a new name or a move to the Trash, and the new PDFs' name boxes), and Pdfrem.home() at
 // the end (everything that waits for the person, and the pop-up a saved batch's address opens). All of it runs while the
 // page is read, so the first frame shown is the whole page.
 function startHome() {
@@ -45,7 +51,7 @@ async function upload(files) {
   for (let i = 0; i < files.length; i++) {
     const f = files[i];
     if (!isPdf(f)) { bad.push('"' + f.name + '": this file isn\'t a PDF.'); continue; }
-    msg('Adding ' + (files.length > 1 ? (i + 1) + ' of ' + files.length + ': ' : '') + '"' + f.name + '"…', true, false);
+    progress('Adding ' + (files.length > 1 ? (i + 1) + ' of ' + files.length + ': ' : '') + '"' + f.name + '"…');
     try {
       const r = await fetch('/api/upload', { method: 'POST', body: f,
         headers: { 'Content-Type': 'application/pdf', 'X-Pdfrem-Upload': '1', 'X-Pdfrem-Filename': encodeURIComponent(f.name) } });
@@ -90,28 +96,39 @@ if (qp.get('open')) {                                             // T4: a saved
 }
 
 function startAdded() {
-const added = qp.get('added') || qp.get('renamed') || qp.get('trashed') || qp.get('restored');   // #96: restored, after Put Back
+const added = qp.get('added') || qp.get('renamed') || qp.get('trashed') || qp.get('restored');   // #96: restored, after Recover
 if (added && $('hm-added')) {
-  ['added', 'renamed', 'trashed', 'undo', 'restored'].forEach(k => qp.delete(k)); history.replaceState(null, '', '/' + (qp.toString() ? '?' + qp : ''));
+  ['added', 'renamed', 'trashed', 'trashed_more', 'undo', 'restored', 'restored_more'].forEach(k => qp.delete(k)); history.replaceState(null, '', '/' + (qp.toString() ? '?' + qp : ''));
   let notes = []; try { notes = JSON.parse(sessionStorage.getItem('hm-upload-notes') || '[]'); sessionStorage.removeItem('hm-upload-notes'); } catch (err) {}
   const fresh = [...document.querySelectorAll('tr[data-new]')];
-  msg($('hm-added').textContent + (notes.length ? ' ' + notes.join(' ') : ''), !notes.length, !fresh.length || !!notes.length, $('hm-added').dataset.undo || null);
-  fresh.forEach((tr, i) => edit(tr.querySelector('[data-edit]'), !notes.length && i === 0));   // the name boxes open; the first takes focus
+  const said = $('hm-added').textContent;
+  if (!fresh.length || notes.length) msg(said + (notes.length ? ' ' + notes.join(' ') : ''), !notes.length, true, $('hm-added').dataset.undo || null);
+  // every PDF added without a problem: its row and open name box show it; only the live region (drawn further down) says it
+  else addEventListener('load', () => setTimeout(() => live(said), 500));   // once the page is read: a change made earlier may not be spoken
+  fresh.forEach(tr => edit(tr.querySelector('[data-edit]'), false));   // the name boxes open; the focus isn't moved into them
 }
 }
 
 function startRest() {
-// ---------------------------------------------------------------- New Batch: two or more PDFs
+// ---------------------------------------------------------------- the ticked PDFs: New Batch (two or more), Move to Trash (one or more)
 const form = $('hm-batch');
 if (form && $('hm-batch-n')) {
 function picked() { return [...form.querySelectorAll('input[name=book]:checked')].length; }
-form.addEventListener('change', () => {
-  const n = picked();
+const HINT = 'Select two or more PDFs for a batch.';
+function count() {
+  const n = picked(), bin = $('hm-bulk'), name = 'Move selected PDF' + (n === 1 ? '' : 's') + ' to Trash';
   $('hm-batch-n').textContent = n < 2 ? 'Select two or more PDFs first.' + (n ? ' 1 selected.' : '') : n + ' PDFs selected.';
+  bin.hidden = !n; bin.title = name; bin.setAttribute('aria-label', name);   // trash.js acts on it (data-trash="pdfs")
+}
+form.addEventListener('change', () => {
+  const said = $('hm-msg').querySelector('.pp-msg-t');
+  if (picked() > 1 && said && said.textContent === HINT) msg('');   // done: only this message, never another one
+  count();
 });
+addEventListener('pageshow', count);                               // a reload or Back can bring the ticks back
 form.addEventListener('submit', e => {                            // T4: New Batch is a pop-up on this page
   e.preventDefault();
-  if (picked() < 2) { msg('Select two or more PDFs for a batch: one PDF is a "New Run".'); return; }
+  if (picked() < 2) { msg(HINT); return; }
   const p = new URLSearchParams([['what', 'batch'], ...[...form.querySelectorAll('input[name=book]:checked')].map(x => ['book', x.value])]);
   window.Pdfrem.openDialog('/api/form?' + p, $('hm-batch-b'));
 });
@@ -122,19 +139,55 @@ form.addEventListener('submit', e => {                            // T4: New Bat
 // contents: no reload, no jump to the top. The address keeps them (history.replaceState), so refreshing keeps them too.
 // Focus stays on the control the person used (found again in the new contents); the new count is announced.
 const ws = document.querySelector('.hm-c-ws');
+let asked = 0;                                                     // a refresh whose answer comes after the person's own change is dropped
+let swaps = 0;                                                     // the person's own changes: only the last one's answer is drawn
+async function fetchWs(url) {
+  const r = await fetch(url, { cache: 'no-store' }); if (!r.ok) throw new Error(String(r.status));
+  const nw = new DOMParser().parseFromString(await r.text(), 'text/html').querySelector('.hm-c-ws');
+  if (!nw) throw new Error('no workspace');
+  return nw;
+}
 async function swap(url, focusSel) {
+  asked++; const mine = ++swaps;
   try {
-    const r = await fetch(url, { cache: 'no-store' }); if (!r.ok) throw new Error(String(r.status));
-    const doc = new DOMParser().parseFromString(await r.text(), 'text/html'), nw = doc.querySelector('.hm-c-ws');
-    if (!nw) throw new Error('no workspace');
+    const nw = await fetchWs(url); if (mine !== swaps) return;   // changed again meanwhile: the later change draws
+    asked++;                                                     // a refresh begun meanwhile asked for the old address: dropped too
     closeMenu(false);
     ws.innerHTML = nw.innerHTML; history.replaceState(null, '', url);
     const f = focusSel && ws.querySelector(focusSel); if (f) f.focus();
     // #93 (Patrick's test of the app): the search box is new after the redraw, so the caret goes back to the end of its text
     if (f && f.id === 'hm-q' && typeof f.setSelectionRange === 'function') { const n = f.value.length; f.setSelectionRange(n, n); }
     const note = ws.querySelector(':scope > p.pp-note'); live(note ? note.textContent : '');
-  } catch (err) { location.assign(url); }                      // the app answers otherwise: the plain page
+  } catch (err) { if (mine === swaps) location.assign(url); }  // the app answers otherwise: the plain page
 }
+// A job started or ended (poll() below): the rows, their statuses and the counts in the filters are drawn again as they are
+// now. Nothing moves: the address and the focus stay, and the end itself is announced by poll(). Never under an open menu,
+// a name box, a pop-up or a search being typed; false then, or with no answer, and the next poll tries again.
+function wsInUse() {
+  const q = $('hm-q');
+  return !!(ws.querySelector('.hm-more[aria-expanded="true"], .hm-rename') || document.querySelector('dialog[open]') || (q && q.value !== q.defaultValue));
+}
+function sameSpot(el) {                                            // finds the focused control again in the new contents
+  for (const [k, v] of [['id', el.id], ['aria-controls', el.getAttribute('aria-controls')], ['aria-describedby', el.getAttribute('aria-describedby')]])
+    if (v) return el.tagName + '[' + k + '="' + CSS.escape(v) + '"]';
+  const box = el.closest('.hm-filter, .hm-switch, .hm-search, .pp-tw'); if (!box) return null;
+  return box === el ? '.pp-tw' : '.' + box.classList[0] + ' > :nth-child(' + ([...box.children].indexOf(el) + 1) + ')';
+}
+if (ws) refreshWs = async () => {
+  if (wsInUse()) return false;
+  const n = ++asked;
+  try {
+    const nw = await fetchWs(location.pathname + location.search);
+    if (n !== asked) return false;                                 // the person's own change drew them meanwhile; the next poll looks again
+    if (wsInUse()) return false;
+    const ae = document.activeElement, sel = ae && ws.contains(ae) ? sameSpot(ae) : null, at = ae && ae.id === 'hm-q' ? ae.selectionStart : null;
+    const tw = ws.querySelector('.pp-tw'), x = tw ? tw.scrollLeft : 0;
+    ws.innerHTML = nw.innerHTML;
+    const f = sel && (ws.querySelector(sel) || ws.querySelector('.hm-filter a[aria-current="true"]')); if (f) { f.focus({ preventScroll: true }); if (at !== null && f.id === 'hm-q') f.setSelectionRange(at, at); }
+    if (x && ws.querySelector('.pp-tw')) ws.querySelector('.pp-tw').scrollLeft = x;
+    return true;
+  } catch (err) { return false; }
+};
 if (ws) {
   ws.addEventListener('submit', e => {
     const f = e.target; if (!f.matches('form.hm-ws')) return;
@@ -162,6 +215,7 @@ if (ws) {
 
 // ---------------------------------------------------------------- Running or Open
 const seen = {}; let primed = false;
+let refreshWs = null, stale = false;                               // My Workspace's redraw (set by startRest()), and whether it is due
 // #93: the app is asked only about jobs whose status can still change, and about the ones last seen in one of these
 // statuses (review 02 H1: a dismissed paid job, an interrupted job that finishes), so an end is announced as before
 const CAN_CHANGE = ['queued', 'running', 'needs-spend', 'interrupted'];
@@ -169,16 +223,16 @@ function words(j) {
   if (j.status === 'queued') return 'Waiting to Start' + (j.waiting_for ? ': it starts when ' + j.waiting_for + ' ends' : j.position ? ' (' + j.position + ' in line)' : '');
   if (j.status === 'needs-spend') return 'The app restarted before the AI request started: open it to get a new estimate';
   if (j.kind === 'review' && !j.past_finish) return j.url ? 'Waiting for you: the review page is open' : 'Opening the review page';
-  return 'Running' + (j.step ? ': ' + j.step.words.charAt(0).toUpperCase() + j.step.words.slice(1) + ' (' + j.step.n + ' of ' + j.step.total + ')' : '');
+  return 'Running' + (j.step ? ': ' + j.step.words.charAt(0).toUpperCase() + j.step.words.slice(1) : '');
 }
-// round 18 (Patrick): an estimate job that runs reads "Getting the estimate: Auditing the PDF (2 of 6)", not "Get the estimate:
+// round 18 (Patrick): an estimate job that runs reads "Getting the estimate: Auditing the PDF", not "Get the estimate:
 // Running: …"; the same for every estimate job ("Getting a new estimate: …", "Getting an estimate for the AI check …")
 const ESTIMATING = ['estimate', 'batch-estimate', 'ai-estimate', 'ai-retry-estimate', 'ocr-lang-estimate'];
 function ing(a) { return a.replace(/^Get (the|a new|an) /, (_m, w) => 'Getting ' + w + ' '); }
 function jobLine(j) {
   const a = j.action || j.kind;
   if (j.status === 'running' && ESTIMATING.includes(j.kind) && ing(a) !== a)
-    return ing(a) + (j.step ? ': ' + j.step.words.charAt(0).toUpperCase() + j.step.words.slice(1) + ' (' + j.step.n + ' of ' + j.step.total + ')' : '');
+    return ing(a) + (j.step ? ': ' + j.step.words.charAt(0).toUpperCase() + j.step.words.slice(1) : '');
   return a + ': ' + words(j);
 }
 function href(j) { return j.kind === 'batch' || j.kind === 'batch-estimate' ? '/batch/' + encodeURIComponent(j.run.split('/')[1]) + '/' : '/run/' + enc(j.run) + '/'; }
@@ -196,6 +250,7 @@ async function poll() {
     const act = js.filter(j => j.status === 'queued' || j.status === 'running');
     js.forEach(j => {
       const k = j.status, was = seen[j.id]; seen[j.id] = k;
+      if (primed && was !== k) stale = true;                       // started, moved on or ended: its row says something else now
       if (primed && was && was !== k && !['queued', 'running'].includes(k))
         live((j.book_name || j.run) + ': ' + (j.action || j.kind) + ' ' + (k === 'done' ? 'finished' : k === 'failed' ? 'stopped with a problem' : 'stopped') + '.');
     });
@@ -206,9 +261,12 @@ async function poll() {
       : '';
     const box = $('hm-active'); if (box.dataset.h !== h) { box.innerHTML = h; box.dataset.h = h; }
     $('hm-act-sec').hidden = !act.length;
+    if (stale && refreshWs) { stale = false; if (!await refreshWs()) stale = true; }
     setTimeout(poll, act.length ? 2000 : 5000);
   } catch (err) {
-    $('hm-active').innerHTML = '<p class="pp-warn-t">The app is not running. ' + esc(START) + '</p>'; $('hm-act-sec').hidden = false;
+    // written once, in the list's place; the next good answer finds it is not the list and draws the list again
+    const box = $('hm-active'); if (box.dataset.h !== 'down') { box.innerHTML = '<p class="pp-warn-t">The app is not running. ' + esc(START) + '</p>'; box.dataset.h = 'down'; }
+    $('hm-act-sec').hidden = false;
     setTimeout(poll, 5000);
   }
 }

@@ -188,7 +188,7 @@ def test_a_heading_focused_by_script_shows_no_outline_on_the_report_page():
     sel = [s for s, _ in R]
     fix = '#main [tabindex="-1"]:not(.hit):focus,#main [tabindex="-1"]:not(.hit):focus-visible'
     assert fix in sel and dict(R)[fix].strip() == 'outline:none'
-    assert sel.index('#main :focus-visible,header.top a:focus-visible') < sel.index(fix)
+    assert sel.index(':focus-visible,#main :focus-visible,header.top a:focus-visible') < sel.index(fix)
     assert not any('tabindex' in s for s in sel if s != fix)
 
 def test_dialog_headings_keep_the_panels_spacing():
@@ -205,7 +205,7 @@ def test_requirements_share_one_line_height_and_the_downloads_keep_their_gap():
     R = dict(_rules(read(HERE, '..', 'review', 'report-page.css')))
     assert R['#main .metline .why'].strip() == 'display:inline;margin:0;font-size:inherit'
     assert R['#main .toprow #pdfrem-checks .pp-dl p[hidden]+.pp-row'].strip() == 'margin-top:6px'
-    assert R['#main .toprow #pdfrem-checks .pp-dl .pp-note'].strip() == 'margin-bottom:6px'   # the gap under the line
+    assert R['#main .toprow #pdfrem-checks .pp-dl .pp-note'].strip() == 'margin:4px 0 6px'   # the gap under the line
     assert not any('allmet summary' in s for s in R)
 
 def test_the_finish_reviews_accepted_check_is_green():
@@ -231,9 +231,54 @@ def test_home_page_is_a_house_with_its_spoken_name():
     assert 'aria-hidden="true" focusable="false"' in b and HM.home_btn() in HM.appbar()
     js, rp = read(WEB, 'panel.js'), read(HERE, '..', 'review', 'page.html')
     assert 'id="pp-vhome" href="/" title="Home Page">\' + HOUSE + \'<span class="vh">Home Page</span>' in js
-    assert "house(o + '/', 'home')" in rp and "house(o + '/'))" in rp
+    assert "house(o + '/', 'home')" in rp and "house(o + '/'), runPage(back)" in rp
     for p in (os.path.join(WEB, 'manualpage.py'), os.path.join(WEB, 'server.py')):
         assert '>Home Page</a>' not in read(p)                     # every "Home Page" drawn by home_btn()
+
+def test_back_to_the_run_page_is_a_page_button_with_its_spoken_name():
+    """The evaluation page and review.md's page draw it beside the house; "Download Not Available" keeps the words (Patrick)."""
+    b = HM.run_btn('/run/a&b/r1/')
+    assert b.startswith('<a class="pp-btn hd-home hd-run" href="/run/a&amp;b/r1/" title="Back to the Run Page">')
+    assert '<span class="vh">Back to the Run Page</span></a>' in b and 'aria-hidden="true" focusable="false"' in b
+    assert '>Back to the Run Page</a>' not in read(WEB, 'manualpage.py')
+    assert '>Back to the Run Page</a>' not in W.md_page('t', 'a/r1', None, '/run/a/r1/')
+    assert '<a class="pp-btn" href="/run/a/r1/">Back to the Run Page</a>' in W.refused_page('Not yet.', '/run/a/r1/')
+
+# ---------------------------------------------------------------- the Report Page's colours and look
+def test_the_status_word_is_green_amber_red_or_gray(tmp_path, monkeypatch):
+    """The card's class says which colour the status word has; server.card_border finds the green one by its exact tag."""
+    from lib import glance as G
+    R, _ = page(tmp_path, rec()); real = H.glance_of
+    for name, warning, cls in (('Ready', None, 'ship yes'), ('Shipped', None, 'ship yes'), ('Shipped', 'changed', 'ship'),
+                               ('Pending Evaluation', None, 'ship pending'), ('Not Ready', None, 'ship'), ('Previous version', None, 'ship previous')):
+        monkeypatch.setattr(H, 'glance_of', lambda *a, **k: dict(real(*a, **k), status={'name': name, 'text': name, 'warning': warning}))
+        H.review_html(R); h = read(R, 'review.html')
+        assert f'<section class="{cls}" aria-labelledby="ship-h">' in h, name
+    css = read(HERE, '..', 'review', 'report-page.css')
+    assert '.ship .st strong {color:var(--reject)}' in css and '.ship.previous .st strong {color:var(--muted)}' in css and '.ship.pending .st strong,.flagged,.band.amber .considered {color:var(--change)}' in css   # an evaluation's Fail too
+    assert '.ship.yes .st strong' in css and '<section class="ship yes" aria-labelledby="ship-h">' in read(WEB, 'server.py')
+
+def test_the_report_and_the_batch_summary_have_the_same_colours():
+    pal = read(HERE, '..', 'review', 'palette.css'); assert not os.path.exists(os.path.join(HERE, '..', 'review', 'report-palette.css'))
+    assert H.CSS.index(pal) < H.CSS.index(read(HERE, '..', 'review', 'report-page.css')) and pal in H.SUMMARY_CSS and '.toprow' not in H.SUMMARY_CSS
+    light, dark = re.search(r':root\s*\{(.*?)\}', pal, re.S).group(1), re.search(r'prefers-color-scheme:\s*dark\)\s*\{\s*:root[^{]*\{(.*?)\}', pal, re.S).group(1)
+    named = lambda css: {n for n in re.findall(r'(--[\w-]+)\s*:\s*(?:#|rgb)', css)}
+    assert named(light) == named(dark) and len(named(light)) > 10                                       # each colour has its light and its dark value
+
+def test_the_run_page_look_leaves_hidden_empty_and_picture_buttons_alone():
+    """run-page.css: a button rule that also sets `display` must leave out a hidden button (the paid "Ask the AI"), a page
+    picture and a ×; an error line with no text yet has no red box; only the run's own pages load the file."""
+    css = read(WEB, 'run-page.css')
+    outlined = [s for s, b in _rules(css) if 'display: inline-flex' in b]
+    assert len(outlined) == 1
+    for s in outlined:
+        assert 'button:not([hidden], .pp-link, .pp-x, .warn-x, .pp-nx, .pp-thumb)' in s and 'a.pp-btn:not([hidden])' in s
+    assert all(':not(:empty)' in s for s, _ in _rules(css) if '.pp-warn-t' in s)
+    pg = '<!doctype html><html><head></head><body><header class="top">h</header><main id="main">x</main></body></html>'
+    link = '<link rel="stylesheet" href="/app/run-page.css">'
+    for out in (W.with_panel(pg, 'a/b', first={'run': {}, 'setup': []}), W.with_version(pg, 'a/b', '001')):
+        assert out.count(link) == 1 and out.index('/app/panel.css') < out.index(link) < out.index('</head>')   # after panel.css
+    assert link not in W.md_page('t', 'a/r1', None, '/run/a/r1/') and 'run-page.css' not in W.PANEL_HEAD
 
 def test_the_top_row_holds_run_actions_and_the_evaluation_box():
     pg = ('<!doctype html><html><head></head><body><header class="top">h</header><main id="main"><section class="ship" '
@@ -248,9 +293,10 @@ def test_the_top_row_holds_run_actions_and_the_evaluation_box():
 def test_the_evaluation_page_links_to_deferred_and_the_report_has_it(tmp_path):
     """B2: the evaluation page's "needs a person" item links to "Deferred" in the report, by the id the report writes."""
     _, h = page(tmp_path, rec())
-    assert '<h2 id="other-h">Deferred (' in h
+    assert '<h2 id="other-h">Deferred <span class="cnt">(' in h
+    from lib import evidence as V
     src = read(WEB, 'manualpage.py')
-    assert '#other-h">"Deferred" in the report</a>' in src
+    assert V.DEFERRED == 'other-h' and '''#{E(it["section"])}">"{"Deferred" if it["section"] == V.DEFERRED else "Text Contrast"}" in the report</a>''' in src
 
 def test_the_evaluation_warning_can_be_dismissed_for_the_visit():
     js = read(WEB, 'panel.js')
@@ -287,9 +333,9 @@ def test_deferred_topic_buttons_search_and_folds_markup(tmp_path):
     out = tmp_path / 'page.html'
     H.review_html(str(R), out=str(out))
     h = out.read_text(encoding='utf-8')
-    assert '<h2 id="other-h">Deferred (5)</h2>' in h                 # P6: 3 grouped text rules + 2 AI = 5 findings
+    assert '<h2 id="other-h">Deferred <span class="cnt">(5)</span></h2>' in h                # P6: 3 grouped text rules + 2 AI = 5 findings
     assert '<label for="defq">Search<span class="vh"> Deferred</span></label> <input type="search" id="defq">' in h
-    assert '<div class="topics" role="group" aria-label="Filter by Topic" hidden id="topicbox">' in h
+    assert '<div class="topics" role="group" aria-label="Filter by Category" hidden id="topicbox">' in h
     assert 'aria-pressed="true" data-topic="" data-label="All">All (5)</button>' in h
     for t_ in TP.TOPICS:                                             # all 10 always shown, with (0) when empty
         assert f'data-topic="{TP.SLUGS[t_]}"' in h and f'>{TP.display(t_)} (' in h
@@ -299,12 +345,51 @@ def test_deferred_topic_buttons_search_and_folds_markup(tmp_path):
     assert 'details class="folded"' not in h                         # round 20 item 5: no fold-out
     assert 'data-count="3"' in h and 'disabled' not in h.split('<select id="kind">')[1].split('</select>')[0]
     assert 'class="found' not in h.split('id="other-h"')[1].split('id="rec-h"')[0]   # P7: one live region (#shown) only
+    # each row's category, as its button names it, is the pill; its source is on its own line right below (Patrick, 2026-12-23)
+    t = h[h.index('<table id="issues">'):]; t = t[:t.index('</table>')]
+    assert '<th scope="col">Category</th>' in t and '>Source</th>' not in t
+    assert re.findall(r'<td><span class="tag">([^<]+)</span><span class="src (\w+)">([^<]+)</span></td>', t) == [
+        ('Headings and Contents', 'ai', 'Deferred by the AI'), ('Running Heads and Page Numbers', 'executor', 'Deferred by the executor'),
+        ('Other', 'ai', 'Deferred by the AI')]
+    pill = re.search(r'#main #issues \.tag \{([^}]*)\}', H._css('report-page.css')).group(1)      # a long category wraps, its lines joined
+    assert all(x in pill.split(';') for x in ('display:inline', 'white-space:normal', 'box-decoration-break:clone', '-webkit-box-decoration-break:clone', 'padding:2.5px 6px'))
+    assert '#main #issues .tag::before {content:"";' in H._css('report-page.css')      # no notch on the left where two lines meet
+    rule = re.search(r'#main #issues \.src \{([^}]*)\}', H._css('report-page.css')).group(1)
+    assert all(x in rule for x in ('display:block', 'margin-top:4px', 'font-size:13px', 'font-style:italic', 'color:var(--muted)'))
     # Without any "Other" findings, the Other button is not drawn
     rec_['workorder']['deferrals'].pop()
     (R / 'record.json').write_text(json.dumps(rec_), encoding='utf-8')
     H.review_html(str(R), out=str(out))
     h2 = out.read_text(encoding='utf-8')
     assert 'data-topic="other"' not in h2 and 'All (4)</button>' in h2
+
+def test_deferred_rows_stay_together_by_topic_in_the_buttons_order(tmp_path):
+    """Patrick, 2026-12-23: one topic's rows are never split by source; within a topic, the automated checks come before the
+    executor's findings, and those before the AI's."""
+    from lib import sections as S
+    R = tmp_path / 'run'; R.mkdir()
+    rec_ = {'document': {'file': 'b.pdf', 'pages': 10},
+            'workorder': {'deferrals': [{'what': 'No topic given', 'pages': [3]},
+                                        {'what': 'The chart needs a longer description', 'topic': 'Figures and Alt Text', 'pages': [4]},
+                                        {'what': 'Check the heading levels', 'topic': 'Headings and Contents', 'pages': [2]}]},
+            'apply': {'deferred': [{'what': 'caption', 'page': 5}]},
+            'sections': [{'title': 'Automated Checks', 'level': 2, 'anchor': 'automated-checks', 'key': 'automated-checks', 'items': [
+                             {'id': 'chk-0', 'kind': 'row', 'text': '| Work order reviewed by a person before it was applied | CHECK | not reviewed |'},
+                             {'id': 'chk-1', 'kind': 'row', 'text': '| Figures: none with empty or placeholder alt | CHECK | 3 figures have no alt text |'}]},
+                         {'title': '1. Deferred by the executor', 'level': 3, 'anchor': '1-deferred-by-the-executor', 'key': 'deferred-by-the-executor', 'items': []},
+                         {'title': '2. Deferred by the AI', 'level': 3, 'anchor': '2-deferred-by-the-ai', 'key': 'deferred-by-the-ai', 'items': []}],
+            'sections_version': S.VERSION}
+    (R / 'record.json').write_text(json.dumps(rec_), encoding='utf-8')
+    (R / 'review.md').write_text('# b\n\n## Automated Checks\n', encoding='utf-8')
+    out = tmp_path / 'page.html'
+    H.review_html(str(R), out=str(out))
+    h = out.read_text(encoding='utf-8')
+    rows = re.findall(r'<tr data-kind="(\w+)" data-topic="([\w-]+)"', h)
+    buttons = [b for b in re.findall(r'data-topic="([\w-]*)" data-label=', h) if b]
+    topics = [t for _, t in rows]
+    assert topics == sorted(topics, key=buttons.index) and len(set(topics)) < len(topics)
+    kinds = [k for k, t in rows if t == 'figures']
+    assert {'check', 'ai'} <= set(kinds) and kinds == sorted(kinds, key=['safety', 'ship', 'check', 'executor', 'ai'].index), rows
 
 def test_by_source_counts_match_listed_findings_on_grouped_exec_and_vera_dedupe(tmp_path):
     """Review 15 M1 + round 20 item 3 (survey 4): glance.needs_person, summary.html, review.html intro, by-source line,
@@ -342,7 +427,7 @@ def test_by_source_counts_match_listed_findings_on_grouped_exec_and_vera_dedupe(
     assert g['needs_person'] == {'total': 4, 'ai_deferrals': 1, 'executor_deferrals': 1, 'check_rows': 2}
     # Page lists: 1 under To-Do (linked below), 3 under Deferred -> 4 total
     assert 'What Needs a Person: 4 findings (1 linked below, 3 under "Deferred").' in h
-    assert '<h2 id="other-h">Deferred (3)</h2>' in h
+    assert '<h2 id="other-h">Deferred <span class="cnt">(3)</span></h2>' in h
     assert '>All (3)</button>' in h
     assert ('Deferred, by source: 1 deferred by the AI · 1 deferred by the executor · '
             '1 automated check (also 1 under "To-Do"; 4 in all)') in h
@@ -488,12 +573,12 @@ res.cleared = {li0Hidden: lis[0].hidden, li5Hidden: lis[5].hidden, li6Hidden: li
 """
     out = subprocess.run(js_file_cmd(harness, tmp_path), capture_output=True, text=True, timeout=60, check=True).stdout
     r = json.loads(out)
-    assert r['emptyTopic'] == {'pressed': 'true', 'allPressed': 'false', 'emptyHidden': False, 'emptyText': 'No findings for this topic.',
+    assert r['emptyTopic'] == {'pressed': 'true', 'allPressed': 'false', 'emptyHidden': False, 'emptyText': 'No findings for this category.',
                                'wrapHidden': True, 'optAll': 'All sources (0)', 'optEx': 'Deferred by the executor (0)',
                                'optAi': 'Deferred by the AI (0)', 'shown': '0 findings shown: Links'}
     assert r['furn'] == {'shown': '7 findings shown: Running Heads and Page Numbers', 'optEx': 'Deferred by the executor (7)',
                          'optAi': 'Deferred by the AI (0)', 'r1Hidden': False, 'r2Hidden': True}
-    assert r['furnAi'] == {'emptyText': 'No findings for this topic and source.', 'wrapHidden': True,
+    assert r['furnAi'] == {'emptyText': 'No findings for this category and source.', 'wrapHidden': True,
                            'shown': '0 findings shown: Running Heads and Page Numbers, Deferred by the AI'}
     assert r['searchBeforeTimer'] == {'r1Hidden': False, 'r2Hidden': False, 'li0Hidden': False, 'li1Hidden': True,
                                       'moreHidden': True, 'shownBefore': '8 findings shown', 'pendingTimers': 1}
@@ -531,7 +616,7 @@ def test_tie_never_pulls_ai_or_executor_ocr_findings_into_to_do(tmp_path):
     def_sec = h[h.find('id="other-h"'):h.find('id="rec-h"')]
     assert 'OCR text layer quality' not in todo_sec
     assert 'OCR text layer quality' in def_sec
-    assert '<h2 id="other-h">Deferred (2)</h2>' in h
+    assert '<h2 id="other-h">Deferred <span class="cnt">(2)</span></h2>' in h
 
 def test_failing_checks_use_failure_wording_pages_grouping_and_dedupe(tmp_path):
     """Survey 1, 2, 3, 6, 7: failure wording, known pages, grouped repeats, singular '1 figure', plain words, doc-root dedupe."""

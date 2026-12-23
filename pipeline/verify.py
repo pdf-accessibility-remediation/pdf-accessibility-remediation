@@ -1,7 +1,7 @@
 """Verify work/remediated.pdf against the original. Read-only."""
 import sys, json, re, collections, difflib
 import os; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import vera
-from lib import plumb_fix, readorder, fontname, langtag, strays, tagfix, hyphens, gaptext, spokenwords, contentops as CO  # noqa: F401  plumb_fix before pdfplumber reads a page: it patches pdfplumber
+from lib import plumb_fix, readorder, fontname, langtag, strays, tagfix, hyphens, gaptext, spokenwords, contrast, contentops as CO  # noqa: F401  plumb_fix before pdfplumber reads a page: it patches pdfplumber
 from lib import backmatter  # noqa: E402  review 08 §3 A: verify's own reading of a rebuilt section's lines
 from lib import peak  # noqa: F401  #167: this step's peak memory, written at exit when run_api.sh asks (PEAK_FILE)
 import pikepdf, pdfplumber, pypdfium2 as pdfium
@@ -15,6 +15,7 @@ if len(_args) != 2: sys.exit('usage: verify.py INPUT.pdf RESULT.pdf [--role=orig
 A, B = _args
 out = {'input': {'role': ROLE, 'sha256': inputrole.sha256_file(A)}}
 VERA = vera.start(B)                        # veraPDF on the result runs alongside these checks; collected in 7
+CON = contrast.start(B)                     # and so does the contrast of its text (1.4.3), measured on the pages as they look
 # 1 pixels, every page
 da, db = pdfium.PdfDocument(A), pdfium.PdfDocument(B)
 out['pixel_pages_differing'] = [i + 1 for i in range(len(da)) if ImageChops.difference(
@@ -1368,5 +1369,7 @@ def _spans(doc_pages):
 out['actual_text_spans'] = {'original': _spans(src.pages), 'result': _spans(pages)}
 out['verapdf'] = vera.finish(VERA)
 print(vera.line(out['verapdf']), file=sys.stderr)
+out['contrast'] = contrast.finish(CON, len(pages))
+print(contrast.log_line(out['contrast']), file=sys.stderr)
 json.dump(out, open(B + '.verify.json', 'w'), ensure_ascii=False, indent=1)
 print(json.dumps(out, ensure_ascii=False, indent=1))

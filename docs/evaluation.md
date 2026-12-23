@@ -18,39 +18,59 @@ A PDF is ready to ship only after a person has evaluated it by hand (#38). It fo
 
 It is a staff check against a checklist, not yet a task test with real screen-reader users.
 
-**The evaluation is a report, not a gate on its results** (decided 2026-10-31). Both parts must be recorded for the version before it is Ready. A Fail never blocks: it needs a note, and it is counted as an issue noted in the status ("Ready · 2 issues noted"). It is kept in the report and, once shipped, in the shipped folder, for a reviewer to fix later. The evaluation is a record of what a person found, not a legal certification.
+**The evaluation is a report, not a gate on its results** (decided 2026-10-31). Both parts must be recorded for the version before it is Ready. A Fail never blocks: it is counted as an issue noted in the status ("Ready · 2 issues noted"). It is kept in the report and, once shipped, in the shipped folder, for a reviewer to fix later. The evaluation is a record of what a person found, not a legal certification.
 
 Both parts are recorded on the app's **Accessibility Evaluation** page (below), or from the terminal with `manual_checks.py`. Any version can be downloaded at any time, ready or not (see [Downloads](shipping.md#downloads)). A Ready version is marked as shipped from the run page (see [Mark as Shipped](shipping.md#mark-as-shipped)), which keeps a copy of it with its report.
 
 ## The Accessibility Evaluation page (in the app)
 
-**Opening it.** The run page has a box beside **Run Actions**, at the top of the page (#223 (Report page: make the page cleaner and easier to read)), headed **Accessibility Evaluation (PAC 2026 & Screen-Reader Test)**. It has a **Complete Evaluation** button, "Mark as Shipped" when it is offered, and "Available Downloads". **Complete Evaluation** is the run page's main button until the PDF can ship; then **Mark as Shipped** is (#203). The "Ready to Ship?" card and the report's "To-Do" say each requirement, so the box has no line per part, and does not repeat "This version is not ready to ship".
+**Opening it.** The run page has a box beside **Run Actions**, at the top of the page (#223 (Report page: make the page cleaner and easier to read)), headed **Accessibility Evaluation (PAC 2026 & Screen-Reader Test)**. It has a **Complete Evaluation** button, "Mark as Shipped" when it is offered, and "Available Downloads". **Complete Evaluation** is the run page's main button until the PDF can ship; then **Mark as Shipped** is (#203). The results themselves are in the scorecard further down the page (see [In the report](#in-the-report)), so the box does not sum them up. The "Ready to Ship?" card and the report's "To-Do" say each requirement, so the box does not repeat "This version is not ready to ship".
 
 The box also says, in plain words (a warning there can be dismissed for the visit with its **×**):
 - the status as it is now, when the report's card was written before a change (a session opened after shipping, or a session finished but not applied)
+- while an apply runs: "A new version is being made. Record results once it is ready." (a plain line, not a warning)
 - that a version was already shipped
-- when the PDF has changed since its report was made. While the PDF on disk is not the one the report describes (a Ready PDF's or a shipped one's), the app drops the card's green border on the run page. review.html opened as a file keeps it until it is next rebuilt.
+- when the PDF has changed since its report was made. While the PDF on disk is not the one the report describes (a Ready PDF's or a shipped one's), the app shows the card's status in red instead of green on the run page. review.html opened as a file keeps the green until it is next rebuilt.
 
 When the run has no "Ready to Ship?" card, the box goes at the end of the panel.
 
 ### The page
 
-The page (`/run/<run>/checks`) has the same heading as the strip. It names the PDF as "PDF Title": the remediated PDF's own title, else the original's name without ".pdf". Right after the bar ("Back to the Run Page", then "Home Page") come, as consecutive lines with no gap:
-- the **Overall Status**, with the unsatisfied requirements when it is Not Ready: "Overall Status: Not Ready · Unsatisfied Requirements: Work Order Approval, OCR Text Approval"
-- the version the results are for: "the version from Session 6, applied on October 30, 2026, at 2:02 PM"
-- two help lines: when to complete the evaluation, and 'Every item needs a result, and a "Fail" needs a note. A "Fail" does not hold the book back; it is kept in the report with its note for future reference and further review.'
+The page (`/run/<run>/checks`) has the same heading as the box, "Accessibility Evaluation (PAC 2026 & Screen-Reader Test)". Two buttons with a picture each are at its left, one above the other: "Home Page", then "Back to the Run Page" right below it. Their names are spoken and shown on hover. Under the heading are the facts: "PDF Title" (the remediated PDF's own title, else the original's name without ".pdf"), "Source PDF", "Pages" and "Version" ("Session 6").
+
+The first card is **Overall Status**, with the status beside its heading. It holds:
+- the unsatisfied requirements, when the status is Not Ready: "Unsatisfied Requirements: Work Order Approval, OCR Text Approval"
+- a help line: 'Every check requires a result; notes are optional. A "Fail" does not hold the book back; it is kept in the report for future reference and further review.'
+- **Available Downloads**
+
+Once anything is recorded, a second card follows, **Recorded Results**: the same scorecard as in the report (see [In the report](#in-the-report)).
+
+### One part at a time
+
+Two links, **PAC 2026** and **Screen-Reader Test**, choose the part shown. The bar at the bottom of the window says how far it is. They are at the foot of the first card, or right below **Recorded Results** once anything is recorded. The page opens on the part just recorded, else the first one not completed. Changing the part loses nothing: both are on the page, and both are saved. Both are printed, and both are shown without JavaScript.
 
 ### Filling in a part
 
-Each part is a section headed "PAC 2026" or "Screen-Reader Test". It holds a form:
-- **Checked By:** empty at first. No name is ever filled in for you, here or in the run page's dialogs, not even from an unfinished draft.
+Each part is a section headed "PAC 2026" or "Screen-Reader Test". It holds a form, in this order:
 - the part's fields
-- one group per item, with **Pass** / **Fail** / **Not Applicable** (PAC's WCAG check: Pass or Fail) and **Notes**
-- **Pages Checked**, optional
+- the checks, one row each, grouped by area: "Whole Document", "Title and Language", "Structure and Navigation", "Color and Contrast", "Figures and Math", and "Reading Order and OCR" (the same six areas as in the scorecard)
+- **Checked By**, beside the Record button: empty at first. No name is ever filled in for you, here or in the run page's dialogs, not even from an unfinished draft.
 
-A note becomes required when the choice asks for one (see [The rules for each item](#the-rules-for-each-item)). When the pipeline found something, the hint says so ("This book has 12 tables"). When it found none, the hint says that too: 'No formulas were found in this book, so this check may be marked "Not Applicable."' The same goes for figures, tables, links and lists, and 'No pages in this book have text from character recognition (OCR), …'. The help lines keep the WCAG numbers, as PAC's report shows them.
+A row has the check, what the automated checks found ("Passed", "Found", "None Found", "Requires a Person" or "Not Checked", with a sentence), and the choices **Pass**, **Fail** and **Not Applicable** (PAC's WCAG check: Pass or Fail). "Not Checked" means that no automated check looked at it, never that it passed. No result is ever filled in from what the automated checks found.
 
-**Saving is automatic,** as on the review page: about a second after each change, one save at a time, with the browser keeping a copy. "All changes saved" / "Saving…" sits beside the Record button, and is not announced. A failed save is announced (not when the page is leaving after a Record). A draft older than the one saved is never written over it, for example from a second tab.
+**By keyboard:** Tab goes from one check to the next, and the arrow keys change the choice. There are no letter shortcuts, because they would clash with a screen reader's own. A screen reader says what the automated checks found with the check's name.
+
+**Notes** are always optional, and closed until they are wanted: **Add a Note** opens one. A note also opens by itself when it already holds text or when **Fail** is chosen, and it may be left empty. **Hide the Note** and **Show the Note** close and open it again; the text is kept.
+
+**Notes from before** are beside their check: what was noted on a previous version, or in the run a hand edit came from. **Use This Note** copies that text into **Notes**, after anything already typed. It never copies the result or the name, and it never cuts a note: when the text would pass 1,000 characters, nothing is added and the page says so.
+
+**What the book does not have:** when no figures, tables, links, lists or formulas were found for some checks, a line names them ('This book has nothing to check for "Lists", "Formulas."') and one button marks them "Not Applicable". The line and the button stay as long as the form is open. The button marks the checks that have no result yet; when all of them have one, it marks those answered otherwise. Once there is nothing left to mark, it is **Undo**, which puts back the result each check had before. The line leaves out a check that failed before on the same version, and one whose findings the report still lists for a person. A check on tables or lists is also left out when some in the original were turned into paragraphs, or when a refused or failed change mentions them. Nothing marks the rest as "Pass": a person does that, one check at a time.
+
+**The bar at the bottom** of the window says how many checks have a result, how many issues are noted ("4 of 7 Checked · 1 Issue Noted") and whether the changes are saved.
+
+When the pipeline found something, the hint says so ("This book has 12 tables"). When it found none, the hint says that too: 'No formulas were found in this book, so this check may be marked "Not Applicable."' The same goes for figures, tables, links and lists, and 'No pages in this book have text from character recognition (OCR), …'. The help lines keep the WCAG numbers, as PAC's report shows them.
+
+**Saving is automatic,** as on the review page: about a second after each change, one save at a time, with the browser keeping a copy. "All changes saved" / "Saving…" sits in the bar at the bottom, says nothing until your first change, and is not announced. A failed save is shown in a message and announced (not when the page is leaving after a Record). The page tries again every few seconds, and says "Your answers are saved again." when it works. A save sent again because its answer was lost counts as saved. A draft older than the one saved is never written over it, for example from a second tab: the page says so and does not try again until your next change.
 
 **A draft never keeps "Checked By"**, on the server or in the browser: it carries no name to the next person. A draft saved before 2026-11-01 has its name dropped when it loads.
 
@@ -58,10 +78,11 @@ A note becomes required when the choice asks for one (see [The rules for each it
 
 ### Recording
 
-**Record the PAC 2026 Results / Record the Screen-Reader Test Results** sends the answers to the same code `manual_checks.py` uses. Problems come back from that code, each shown under its field and in a summary that takes focus; nothing is recorded while one remains.
+**Record the PAC 2026 Results / Record the Screen-Reader Test Results** sends the answers to the same code `manual_checks.py` uses. Problems come back from that code, each shown under its field and in a summary, "Fix These Before Recording", that takes focus; nothing is recorded while one remains. A problem leaves the summary and its field as soon as it is fixed, and the summary goes with the last one. The summary's **×** closes it.
 
 Recording clears the section's draft, so the answers never come back as a draft. The page stays, with a message (a green left border) saying what changed and what is still needed. With a Fail, it adds "1 issue noted: it is kept in the report for future reference and further review." There is no **Review Again** here: it stays on the run page.
 
+- **A completed part** shows who completed it and when; its results are in the scorecard, under **View Full Results**. Its form is in a fold, **Record Again**, which opens by itself when an unfinished draft is waiting, also one that only the browser has, and on **Start from These Notes**.
 - **The results tables** never scroll sideways: Notes wrap, and the Item column keeps its words together.
 - **Previous results** are under **Previous Results (N)**, folded and read-only.
 - **Refused** while a new version is being made, the PDF has changed, the PDF on disk is not the one the last review produced, or another change is being saved (a page waits at most 5 s). The message says why, before anything is filled in, and drafts are still saved.
@@ -104,8 +125,9 @@ Each item is **Pass**, **Fail** or **Not Applicable**, with notes. The list is d
 | PAC 2026: WCAG Check | Pass or Fail only |
 | Title and Language | |
 | Spot-Check of Pages | **Pages Checked** (optional: `5, 9-12`) |
-| Color Alone (1.4.1), Contrast (1.4.3), Images of Text (1.4.5) | |
-| What Needs a Person | every item the report lists was looked at; a Pass turns the report's "Deferred" section green ("Considered during the evaluation") |
+| Color Alone (1.4.1), Images of Text (1.4.5) | |
+| Contrast (1.4.3) | shows what the automated check found: pages below the limit, none found, or not checked. The person still decides |
+| What Needs a Person | every item the report lists was looked at; a Pass adds a green line to the report's "Deferred" section ("Considered during the evaluation") |
 
 | Screen-Reader Test | |
 |---|---|
@@ -115,13 +137,14 @@ Each item is **Pass**, **Fail** or **Not Applicable**, with notes. The list is d
 | Figure Alt Text; Tables Read with Their Headers; Links Say Where They Go; Lists; OCR Pages Read Sensibly; Formulas | |
 | Other Notes (optional) | |
 
+A green contrast row in the report does not cover text inside pictures, or black and gray scanned text (see [Text contrast](verapdf.md#text-contrast)).
+
 **Retired items (2026-10-31):** PAC 2026's PDF/UA check and the PAC Version field are no longer asked. Older records that hold them still load. They are never counted (not toward completeness, not as an issue), and are shown only in that record's full results, labelled "(no longer asked)" (`RETIRED` in `lib/release.py`).
 
 ### The rules for each item
 
-- **A Fail needs a note.**
-- **Not Applicable needs a note when the pipeline found the thing:** figures, tables, links, lists or formulas in the tag tree, or OCR text on some pages, read from `record.json`.
-- **A Pass needs a note when the same item failed** in the latest results of the same file, so a Fail is never overturned without a reason.
+- **Every check requires a result,** except the optional ones.
+- **Notes are optional** (2026-12-22): also with a Fail, with a Not Applicable on something the pipeline found, and with a Pass on an item that failed before. The page still says when an item failed in the last results.
 - **Text limits:** names and fields at most 80 characters, item notes 1,000, Other Notes 4,000. Control characters and direction overrides are removed, and `|` and `](` are refused, as on the OCR form.
 
 ## Each check belongs to one file
@@ -191,18 +214,21 @@ A newly failing rule is often one that only became checkable after tagging, not 
 
 The section is redrawn on every refresh once anything is recorded, and nothing else in review.md changes. A re-apply's review.md shows the run's previous results ("Completed on a previous version (Session 5) …").
 
-**review.html** shows an "Accessibility Evaluation" section once anything is recorded (nothing before):
-- one summary line per part: "PAC 2026: Completed by Kim on October 31, 2026 · 7 items · 1 issue noted"
-- the failed items with their notes
-- **View Full Results**, which opens the full results in the page's notes box: an accessible pop-up, where Escape and × close it and focus returns to the button. Without the script, and in print, the full results are shown in place.
+**review.html** shows an "Accessibility Evaluation" section once anything is recorded (nothing before). It starts folded: its heading says the result ("Accessibility Evaluation: 1 Issue Noted") and opens it. It is a scorecard, in this order:
+- a sentence that says which parts are completed, and how many of their checks passed, have an issue noted or do not apply
+- one line per part: "PAC 2026: Completed by Kim on October 31, 2026", the versions it was checked with, and the **View Full Results** button, which opens the full results in a pop-up. The page behind waits and does not scroll; Escape and × close the pop-up, and focus returns to the button
+- **Issues Noted (N):** the failed checks with their notes, or "No note was added."
+- **Condition by Area:** the 17 checks in six areas, with what the automated checks found beside what a person recorded in each part. An area's name opens its checks, each with the automated check's sentence, the result and the note; **Show All Details** opens them all, and **Hide All Details** closes them
+- the other notes and the shipments
+- **What This Does Not Tell You:** for example, that "Not Checked" does not mean that a check passed
 
-In the app, the run page leaves this section out: the evaluation box at the top shows the same summary lines, **View
-Full Results** (the Fails' notes are in the full results) and the shipments (see [The run page](app-run-page.md)).
-review.html on disk, and in the record ZIP, keeps the section.
+Every state is said in words and counted, never by color alone. Only a part completed for this version is counted: a part recorded on a previous version is named as such. The automated findings are worked out from the record each time the page is drawn (`lib/evidence.py`) and are never stored with a person's results. In print, the section is open and all details are shown in place. Without the script, its heading still opens it, with all details in place.
+
+The app's run page shows the same scorecard, folded too (see [The run page](app-run-page.md)). The Accessibility Evaluation page shows it as "Recorded Results", always open.
 
 While nothing is recorded, review.md's own section is drawn as a fold at the end (the instructions). Once something is, it is not, so nothing appears twice.
 
-**The "Deferred" section** (the "Needs a Person" card before #223) turns green once this version's PAC 2026 results mark "What Needs a Person" as Pass: "✓ Considered during the evaluation (Kim, November 1, 2026)", with the name and date from that result; its findings stay listed in full (11, Patrick: no fold), with topic buttons, source filter and search box above the table. A Pass recorded on a previous version does not count. A Fail keeps it amber ("Marked Fail in the evaluation …"). The evaluation page keeps the item's name, "What Needs a Person", and links to "Deferred" in the report. review.md's "Needs a person" line uses the same words in sentence case: "considered during the evaluation (…)" or "marked Fail in the evaluation (…)".
+**The "Deferred" section** (the "Needs a Person" card before #223) shows a green line beside its title once this version's PAC 2026 results mark "What Needs a Person" as Pass: "✓ Considered during the evaluation (Kim, November 1, 2026)", with the name and date from that result; its findings stay listed in full (11, Patrick: no fold), with category buttons, source filter and search box above the table. A Pass recorded on a previous version does not count. A Fail's line is amber ("Marked Fail in the evaluation …"). The evaluation page keeps the item's name, "What Needs a Person", and links to "Deferred" in the report. review.md's "Needs a person" line uses the same words in sentence case: "considered during the evaluation (…)" or "marked Fail in the evaluation (…)".
 
 ## The accessibility statement (dropped)
 

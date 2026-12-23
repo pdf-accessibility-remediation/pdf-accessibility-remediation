@@ -83,7 +83,7 @@ A download is refused while a new version is being put in place and did not fini
 
 ## Mark as Shipped
 
-"Mark as Shipped" records that a person published this version elsewhere, for example in ScholarSpace. The app publishes nothing. When it is offered, it sits under "Available Downloads" in the run page's evaluation box (a plain button: "Complete Evaluation" stays the blue one), and its message ("Marked as shipped: Shipment 2.") shows in that box.
+"Mark as Shipped" records that a person published this version elsewhere, for example in ScholarSpace. The app publishes nothing. When it is offered, it sits under "Available Downloads" in the run page's evaluation box (a plain button: "Complete Evaluation" stays the filled one), and its message ("Marked as shipped: Shipment 2.") shows in that box.
 
 **It is offered only when:**
 - the current version is Ready
@@ -116,7 +116,7 @@ Shipment numbers are never reused. A shipment is "Shipment N" in Title Case wher
 
 ### After shipping
 
-- The status reads "Shipped" (with "· N issues noted"), with Ready's green border.
+- The status reads "Shipped" (with "· N issues noted"), in Ready's green.
 - review.md's evaluation section names each shipment.
 - review.html's Shipments list names each shipment, by whom and when.
 - The shipped file downloads under its plain names.
@@ -124,6 +124,8 @@ Shipment numbers are never reused. A shipment is "Shipment N" in Title Case wher
 - A previous result's own page reads "Previous version (the current version is Session N)", naming its shipment when it was itself shipped.
 
 **A shipped PDF that later changes on disk** keeps "Shipped", with "The current PDF has changed since this report was made." beside it, and never Ready's green. Mark as Shipped stays refused until it is resolved. The shipped copy in `release/shipped/` is untouched and still downloads.
+
+**An approval that changes after shipping** (the shipped PDF's OCR text later set to "Not Approved", for example) also keeps "Shipped", in amber instead of green. "To-Do" starts with "Warning: the OCR text approval changed after this PDF was shipped. The shipped copy has not changed." and lists what is no longer met. It never says "to complete before shipping", which is for a version that has not shipped.
 
 ## Withdrawal
 

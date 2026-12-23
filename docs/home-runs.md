@@ -15,7 +15,7 @@ The drop zone (dashed border, an upload icon) has **Choose PDFs**, "or drag PDFs
 
 Each PDF is copied from your computer into the uploads folder (`uploads/` at the repository root, git-ignored), one after the other. The files you choose are only read by your browser; the app never sees their paths. A PDF dropped elsewhere on the page is ignored; it never opens in the tab.
 
-Under the drop zone are the PDFs added this way, each with its pages and size, **New Run**, a "⋯" menu (**Edit Name**, **Move to Trash**), and a narrow **Select** column to pick PDFs for **New Batch** ("Select two or more PDFs first.").
+Under the drop zone are the PDFs added this way, each with its pages and size, **New Run**, a "⋯" menu (**Edit Name**, **Move to Trash**), and a narrow **Select** column to pick PDFs for **New Batch** ("Select two or more PDFs first."). While a PDF is ticked, a trash can button at the right end of that row moves the ticked PDFs to the Trash, after asking ([Move to Trash](home-workspace.md#move-to-trash)).
 
 **When a file fails,** it gets its own sentence ("notes.txt": this file isn't a PDF; "x.pdf": This PDF is already in the list as "…"). A PDF added but locked with a password, or unreadable, says so. The PDFs that were added are still shown first.
 
@@ -32,7 +32,7 @@ The upload list holds only PDFs not used yet.
 - **Starting a run** ("Get the Estimate") moves the PDF, with its note, into the run's own folder, `runs/<name>/<label>/source/<file name>.pdf`. It leaves the upload list, and every step of that run uses that copy: the estimate's command, "Start Remediation", the first apply, the review record and **Review Again**. Nothing writes to it, and report.py's clean-up leaves it.
 - **When the move can't be made,** the run isn't started and nothing is moved ("The PDF couldn't be moved into the run's folder …").
 - **A batch** does the same for each of its PDFs, all or none (`runs/batches/<label>/<name>/source/`).
-- **"New Run of This PDF"** (a single run's "⋯" menu, and a batch PDF's "⋯" menu on the batch page) copies that run's PDF into the new run: the one time a second copy is made. "New Run from the Saved Reply" gives its new run a copy the same way. It is offered only when that PDF can be found: the run has its own copy, or, for a run made before runs kept one, its original is not in the Trash. When the original was moved to the Trash, **Put Back** brings the item back.
+- **"New Run of This PDF"** (a single run's "⋯" menu, and a batch PDF's "⋯" menu on the batch page) copies that run's PDF into the new run: the one time a second copy is made. "New Run from the Saved Reply" gives its new run a copy the same way. It is offered only when that PDF can be found: the run has its own copy, or, for a run made before runs kept one, its original is not in the Trash. When the original was moved to the Trash, **Recover** brings the item back.
 - **A run whose estimate fails** keeps its PDF and its page, with **Try Again**: a folder holding only its PDF is a run ("Not Started").
 - **Moving a run, a batch or a batch's PDFs to the Trash** takes their PDFs with them, and the confirmation says so.
 - **The PDF's name** travels with it: names and Titles are kept by sha256.
@@ -50,7 +50,7 @@ The upload list holds only PDFs not used yet.
 5. **Start Remediation** is the only button that leads to a paid request. It is shown only when the estimate fits the limits and the credit. Both cost lines are read with the button by a screen reader. See [What "Start Remediation" checks](#what-start-remediation-checks).
 6. **Progress:** the run page shows each step and the step running now. The run always stops after the AI request: every run the app starts stops for review (the terminal's `REVIEW=1` stays optional). The page announces "The AI's decisions are ready for your review" and shows **Open the Review Page**.
    - Focus moves to that button only when it is still where the page put it after **Start Remediation**, and no key or click has happened since. Otherwise the page only announces it. This is the one exception to "focus stays where it is" ([Where focus goes](app-run-page.md#where-focus-goes)).
-7. **"Finish Review" applies at once.** The review page goes back to the run page, which shows "Applying the reviewed decisions" (or "Waiting to Start" while other runs hold the places), then **Show the Result**. There is no "Apply" button: if the apply can't start or fails, the page says why and offers **Try Again**.
+7. **"Finish Review" applies at once.** The review page goes back to the run page, which shows "Applying the reviewed decisions" (or "Waiting to Start" while other runs hold the places), then the result: it loads by itself, or with **Show the Result** when something on the page is in use. There is no "Apply" button: if the apply can't start or fails, the page says why and offers **Try Again**.
 
 The short name (`runs/<name>/`) comes from the PDF's file name, and is unique per PDF: a folder that already holds runs of another file (another sha256) gets "-2", "-3"…
 

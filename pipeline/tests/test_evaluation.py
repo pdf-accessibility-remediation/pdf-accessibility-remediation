@@ -100,9 +100,10 @@ def test_review_html_folds_review_md_section_only_while_nothing_is_recorded(tmp_
 def _read(path):
     with open(path, encoding='utf-8') as f: return f.read()
 
-def test_the_app_box_takes_in_the_evaluation_section(tmp_path):
-    """11 (Patrick): the run page's evaluation box draws the report's section, one line per part with "View Full Results"
-    (Fails' notes in it), then the shipments; the app drops the section from the run page, review.html keeps it."""
+def test_the_app_box_sums_up_the_evaluation_section(tmp_path):
+    """11 (Patrick), then the scorecard: the results are in the scorecard, which stays on the run page. Only an older stored
+    report's section (no scorecard) is dropped: the evaluation box then has one line per part with "View Full Results"
+    (Fails' notes in it) and the shipments. review.html keeps it either way."""
     from webapp import manualpage as MP, server as W
     R = make_run(tmp_path, True)
     rec = json.loads(_read(os.path.join(R, 'record.json')))
@@ -112,7 +113,7 @@ def test_the_app_box_takes_in_the_evaluation_section(tmp_path):
     rec = json.loads(_read(os.path.join(R, 'record.json')))
     r = MP.results_data(R, rec)
     pac, sr = r['parts']
-    assert pac['name'] == 'PAC 2026' and pac['words'].startswith('Completed by Kim on ') and pac['words'].endswith(' items · 1 issue noted')
+    assert pac['name'] == 'PAC 2026' and re.fullmatch(r'Completed by Kim on \w+ \d+, \d{4}', pac['words'])   # no counts (Patrick, 2026-12-23)
     assert 'two &lt;b&gt; left' in pac['full'] and '<b> left' not in pac['full'] and '<table>' in pac['full']   # the note, escaped
     assert pac['for'] == 'for PAC 2026'                                              # review 13 L1: each button names its part
     assert sr == {'key': 'screen_reader', 'name': 'Screen-Reader Test', 'for': 'for the Screen-Reader Test', 'words': 'Not completed for this version', 'full': None}
@@ -124,10 +125,14 @@ def test_the_app_box_takes_in_the_evaluation_section(tmp_path):
                                                  'Shipment 2 by Kim on November 3, 2026, withdrawn by Ann on November 4, 2026: wrong file']
     h = _read(os.path.join(R, 'review.html'))
     assert W.RESULTS in h                                                          # review.html (and the record ZIP) keep it
-    out = W.without_results(h)
-    assert 'id="mc-h"' not in out and 'aria-labelledby="other-h"' in out and 'aria-labelledby="ship-h"' in out
-    assert out == h[:h.find(W.RESULTS)] + h[h.find('</section>', h.find(W.RESULTS)) + len('</section>'):] and W.without_results(out) == out
-    js = _read(os.path.join(os.path.dirname(MP.__file__), 'panel.js'))
+    assert W.without_results(h) == (h, True)
+    page = W.with_strip(h, 'r'); assert page.count('id="mc-h"') == 1 and '<div id="pdfrem-checks" data-run="r" data-scorecard="1"></div>' in page
+    old = h.replace(W.SCORECARD, '<p>')                                             # a stored report from before the scorecard
+    out, card = W.without_results(old)
+    assert not card and 'id="mc-h"' not in out and 'aria-labelledby="other-h"' in out and 'aria-labelledby="ship-h"' in out
+    assert out == old[:old.find(W.RESULTS)] + old[old.find('</section>', old.find(W.RESULTS)) + len('</section>'):] and W.without_results(out) == (out, False)
+    assert '<div id="pdfrem-checks" data-run="r"></div>' in W.with_strip(old, 'r')
+    js =_read(os.path.join(os.path.dirname(MP.__file__), 'panel.js'))
     assert "h += dlForm(m.downloads, inPanel ? 'h4' : 'h3') + shipBlock(m.ship) + '</section>';" in js   # "Mark as Shipped" under the downloads
     assert '<a class="pp-btn pp-primary" id="pp-mc-open" href="checks">Complete Evaluation</a>' in js and "(m.ship && m.ship.ok ? '' : ' pp-primary')" not in js   # always the blue one
     assert "boxMsg('Marked as shipped: Shipment ' + r.shipped.n + '.', true, true);" in js and "msg('Marked as shipped" not in js
@@ -138,7 +143,7 @@ def status_now(tmp_path, m, page, ready_state='complete'):
     import html as _h, subprocess
     from test_dates import js_file_cmd
     t = _read(os.path.join(os.path.dirname(H.__file__), 'webapp', 'panel.js'))
-    a = t.index('function cardShown(m) {'); b = t.index('\n// 11 (Patrick): the report', a)
+    a = t.index('function cardShown(m) {'); b = t.index('\n// Nothing with the scorecard on the page', a)
     c = re.search(r'<section class="ship[^"]*" aria-labelledby="ship-h">.*?(<p class="st">(.*?)</p>)', page or '', re.S)
     el = json.dumps({'textContent': _h.unescape(re.sub(r'<[^>]+>', '', c.group(2)))}) if c and c.group(1) else 'null'
     code = (f'const document = {{readyState: {json.dumps(ready_state)}, querySelector: () => ({el})}}, esc = s => String(s);\n' + t[a:b] +
@@ -175,7 +180,7 @@ def test_with_strip_finds_the_card_after_the_section_is_gone():
     from webapp import server as W
     src = _read(W.__file__)
     body = src[src.index('def with_strip('):src.index('PANEL_HEAD =')]
-    assert body.index('served = without_results(page)') < body.index('i = served.find(SHIP_CARD)')
+    assert body.index('served, card = without_results(page)') < body.index('i = served.find(SHIP_CARD)')
     card = '<section class="ship" aria-labelledby="ship-h"><h2 id="ship-h">Ready to Ship?</h2></section>'
     page = '<main id="main">' + W.RESULTS + '<p>results</p></section>' + card + '</main>'   # the section above the card
     out = W.with_strip(page, 'r/b')
@@ -194,13 +199,14 @@ def test_the_card_the_needs_box_and_the_vera_card(tmp_path):
     h = open(os.path.join(R, 'review.html'), encoding='utf-8').read()
     assert '<h2 id="ship-h">Ready to Ship?</h2>' in h and 'Ready to Ship? No' not in h and 'Status: <strong>Not Ready</strong>' in h
     # #223 B2: the "Needs a Person" card is gone; "Deferred" carries the evaluation's answer, green on a Pass
-    assert '<section aria-labelledby="other-h" class="band green"><h2 id="other-h">Deferred (1)</h2><div class="body">\n<p class="considered">✓ Considered during the evaluation (Kim, ' in h   # Patrick, 2026-11-01
+    assert '<section aria-labelledby="other-h" class="band green"><div class="hbar"><h2 id="other-h">Deferred <span class="cnt">(1)</span></h2><p class="considered">✓ Considered during the evaluation (Kim, ' in h   # Patrick, 2026-11-01; in the title's bar, 2026-12-23
+    assert '#main .band>.hbar {display:flex;flex-wrap:wrap;align-items:baseline;' in H._css('report-page.css')
     assert '<span class="newly">newly failing: not checked</span> (veraPDF did not run on both files)' in h                     # Q6: said, visibly
     assert '· 5 of 5 checks OK' in h and 'NOT CHECKED' not in h
     assert '· considered during the evaluation (Kim, ' in md(R) and 'looked at' not in md(R)   # the card's words (Patrick, 2026-11-01)
     M.record(R, 'pac', dict(PAC, items=dict(PAC['items'], needs_person={'result': 'fail', 'note': 'two left'})), say=lambda *a: None, batch=False)
     h = open(os.path.join(R, 'review.html'), encoding='utf-8').read()
-    assert '<section aria-labelledby="other-h" class="band amber"><h2 id="other-h">Deferred (1)</h2><div class="body">\n<p class="considered">Marked Fail in the evaluation (Kim, ' in h
+    assert '<section aria-labelledby="other-h" class="band amber"><div class="hbar"><h2 id="other-h">Deferred <span class="cnt">(1)</span></h2><p class="considered">Marked Fail in the evaluation (Kim, ' in h
     from lib import glance as G
     g = H.glance_of(R)
     rel = REL.load(R); assert G.with_release(g, json.load(open(os.path.join(R, 'record.json'), encoding='utf-8')), rel)['needs_looked']['result'] == 'fail'
@@ -208,7 +214,7 @@ def test_the_card_the_needs_box_and_the_vera_card(tmp_path):
     vf = [x for x in g['issues'] if x['text'].startswith('veraPDF:')][0]
     assert vf['rank'] == 1 and g['issues'][0] is vf                                # the finding first (H7)
 
-def test_newly_failing_in_orange_and_a_shipped_book_has_readys_border(tmp_path):
+def test_newly_failing_in_orange_and_a_shipped_book_is_counted_apart(tmp_path):
     R = make_run(tmp_path, True)
     rec = json.load(open(os.path.join(R, 'record.json'), encoding='utf-8'))
     tot = lambda n: {'wcag_failed_rules': n, 'wcag_failed_checks': n}
@@ -220,7 +226,7 @@ def test_newly_failing_in_orange_and_a_shipped_book_has_readys_border(tmp_path):
     core.save(os.path.join(R, 'release', 'shipped.json'), [{'n': 1, 'shipped': '2026-11-02T09:00:00', 'by': 'Lee', 'pdf': {'sha256': rec['document']['output_sha256']}}])
     M.refresh(R, say=lambda *a: None)
     h = open(os.path.join(R, 'review.html'), encoding='utf-8').read()
-    assert '<section class="ship yes" aria-labelledby="ship-h">' in h and 'Status: <strong>Shipped</strong>' in h   # Shipped: Ready's border (H9)
+    assert '<section class="ship pending" aria-labelledby="ship-h">' in h and 'Status: <strong>Shipped</strong>' in h   # Shipped with requirements not met: a warning, never green (every one met is green: test_ship.py)
     assert H.glance_of(R)['ready'] is False                                        # but counted as Shipped, not Ready
     H.summary_html(str(tmp_path))                                                  # the batch page counts them apart (H9)
     s = open(os.path.join(str(tmp_path), 'summary.html'), encoding='utf-8').read()

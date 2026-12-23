@@ -318,13 +318,12 @@ def run_href(run): return '/run/' + '/'.join(urllib.parse.quote(x, safe='') for 
 def menu(mid, name, items):
     """A row's "⋯" menu (Patrick's test, 2026-11-07, Q4): a real menu button (aria-haspopup, aria-expanded, named "More
     Actions for <name>"); home.js gives it arrow keys, Esc (focus back on the button), Tab and a click outside to close.
-    Each item is a button with its data- attributes (trash.js and home.js act on them); "Move to Trash" is drawn red."""
+    Each item is a button with its data- attributes (trash.js and home.js act on them)."""
     def attrs(d): return ''.join(f' {k}="{E(str(v))}"' for k, v in d.items())
     return (f'<span class="hm-menu"><button type="button" class="hm-more" aria-haspopup="menu" aria-expanded="false" aria-controls="{mid}" '
             f'aria-label="More Actions for {E(name)}"><span aria-hidden="true">⋯</span></button>'
             f'<span class="hm-mlist" role="menu" id="{mid}" aria-label="More Actions for {E(name)}" hidden>' +
-            ''.join(f'<button type="button" role="menuitem" tabindex="-1"' + (' class="hm-danger"' if 'data-trash' in d else '') + f'{attrs(d)}>{E(w)}</button>'
-                    for w, d in items) + '</span></span>')
+            ''.join(f'<button type="button" role="menuitem" tabindex="-1"{attrs(d)}>{E(w)}</button>' for w, d in items) + '</span></span>')
 
 def book_cell(name, file):
     """A PDF as every page names it: its display name, and under it the one file name the pages show (Q6)."""
@@ -332,12 +331,14 @@ def book_cell(name, file):
 
 def qs(**kw): return '/?' + urllib.parse.urlencode({k: v for k, v in kw.items() if v not in (None, '', 25)})
 
-def page(s, q='', n=25, test=False, added=None, bn=25, renamed=None, view='runs', group='', trashed=False, opened=None, undo=None, restored=None):
+def page(s, q='', n=25, test=False, added=None, bn=25, renamed=None, view='runs', group='', trashed=None, opened=None, undo=None, restored=None,
+         trashed_more=None, restored_more=None):
     """The home page. opened: {url, html} of the pop-up a saved batch's address opens (?open=, server.py), carried by the
     page so the pop-up comes with it, filled (15). view: 'runs' or 'batches' (the switch); group: a status group, or
     'trash' (#96: what the app moved to the Trash, of that view's kind; an older address's view='trash' is Single Runs'
-    Trash). undo: the move's id after a move (?undo=): its message offers "Undo" while that move can still be put back;
-    restored: the name a Put Back gives ("Put back: <name>.")."""
+    Trash). trashed: the name of what was moved, or up to three names (?trashed=, trashed_more: how many more); undo: the
+    move's id (?undo=): the message offers "Undo" while that move can still be recovered; restored, restored_more: the
+    same after "Recover" or "Undo" ("Recovered: <name>.")."""
     from . import trash as TR
     try: n = max(25, min(int(n), 100000))
     except (TypeError, ValueError): n = 25
@@ -357,14 +358,15 @@ def page(s, q='', n=25, test=False, added=None, bn=25, renamed=None, view='runs'
          '<title>PDF Accessibility Remediation</title><link rel="stylesheet" href="/app/palette.css"><link rel="stylesheet" href="/app/panel.css">'
          '<script src="/app/shared.js"></script><script src="/app/home.js"></script></head>',   # 15: in the head; the calls below draw
          '<body class="pp-page hm-page" data-home="1"><a class="skip" href="#main">Skip to the content</a>',
-         '<header class="hm-hd"><h1>PDF Accessibility Remediation</h1><nav class="hm-hd-nav" aria-label="Settings">'
-         '<a class="pp-btn" href="/settings">Settings</a></nav></header><main id="main" tabindex="-1">']   # #87: Settings
+         '<header class="top hm-top"><div class="hd-in"><div class="hd-row"><h1>PDF Accessibility Remediation</h1><nav aria-label="Settings">'
+         f'<a class="pp-btn hd-home" href="/settings" title="Settings">{GEAR}<span class="vh">Settings</span></a></nav></div></div></header>'   # #87: Settings
+         '<main id="main" tabindex="-1">']
     if test: B.append('<p class="pp pp-bar">Test: saved replies, no AI request.</p>')
     # the PDFs added through the drop zone (samples/ is never listed: P3). Patrick's test, 2026-11-07 (Q1, Q3, Q4): one
     # drop zone for several PDFs; a new PDF comes first, highlighted, with its name box open (home.js); Edit Name in place.
     new = [k for k in (added or '').split(',') if k] if added else []
     bk = sorted(bk, key=lambda b: b['key'] not in new)      # the PDFs just added first, in the list's own order otherwise
-    B.append('<section class="pp hm-card hm-c-pdfs" aria-labelledby="hm-books-h"><h2 id="hm-books-h">Upload a PDF</h2>'
+    B.append('<section class="pp hm-card" aria-labelledby="hm-books-h"><h2 id="hm-books-h">Upload a PDF</h2>'
              '<div class="hm-drop" id="hm-drop"><svg class="hm-drop-i" aria-hidden="true" focusable="false" viewBox="0 0 24 24" width="28" height="28">'
              '<path d="M12 16V4m0 0-5 5m5-5 5 5M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3" fill="none" stroke="currentColor" stroke-width="2" '
              'stroke-linecap="round" stroke-linejoin="round"/></svg><div class="hm-drop-t"><div class="hm-drop-r">'
@@ -373,19 +375,19 @@ def page(s, q='', n=25, test=False, added=None, bn=25, renamed=None, view='runs'
              '<input type="file" id="hm-file" accept="application/pdf,.pdf" multiple hidden tabindex="-1" aria-hidden="true"></div>'
              '<div id="hm-msg" class="pp-msg" tabindex="-1" hidden></div>')
     ab = [b for b in bk if b['key'] in new]
-    if ab: B.append('<p id="hm-added" hidden>' + (f'Added "{E(ab[0]["name"])}"' if len(ab) == 1 else f'Added {len(ab)} PDFs') + '</p>')   # R7
+    if ab: B.append('<p id="hm-added" hidden>' + (f'Added "{E(ab[0]["name"])}"' if len(ab) == 1 else f'Added {len(ab)} PDFs') + '</p>')   # R7: shown only with an upload's problems, else announced (home.js)
     elif renamed and next((b for b in bk if b['key'] == renamed), None):
         B.append(f'<p id="hm-added" hidden>The PDF is now named "{E(next(b for b in bk if b["key"] == renamed)["name"])}".</p>')
-    elif trashed:                                           # #93 (Patrick's test of the app): what was moved, by its name
-        t = str(trashed).strip()[:200] if trashed is not True and str(trashed).strip() not in ('', '1') else ''
-        u = undo if TR.can_undo(s, undo) else None         # #96: the message offers "Undo" for this very move
-        B.append('<p id="hm-added" hidden' + (f' data-undo="{E(u)}"' if u else '') + '>' + (f'Moved to the Trash: {E(t)}.' if t else 'Moved to the Trash.') + '</p>')
-    elif restored:                                          # #96: after "Put Back" or "Undo", what came back, by its name
-        t = str(restored).strip()[:200]
-        B.append('<p id="hm-added" hidden>' + (f'Put back: {E(t)}.' if t and t != '1' else 'Put back from the Trash.') + '</p>')
+    elif trashed or restored:
+        from . import batches as BT
+        names = lambda x: [x] if isinstance(x, str) else x
+        if trashed:                                         # #93 (Patrick's test of the app): what was moved, by its name
+            u = undo if TR.can_undo(s, undo) else None     # #96: the message offers "Undo" for this very move
+            line = BT.trashed_line(names(trashed), trashed_more)
+        else: u, line = None, BT.trashed_line(names(restored), restored_more, said='Recovered')   # #96: after "Recover" or "Undo", what came back
+        if line: B.append('<p id="hm-added" hidden' + (f' data-undo="{E(u)}"' if u else '') + f'>{line}</p>')
     B.append('<form id="hm-batch" method="get" action="/new-batch">')
-    if not bk: B.append('<p>None yet. "Choose PDFs" adds one.</p>')
-    else:
+    if bk:
         B.append(f'<div class="pp-tw" tabindex="0" role="region" aria-labelledby="hm-books-h"><table class="hm-t hm-pdfs"><thead><tr>'
                  '<th scope="col" class="hm-sel">Select</th><th scope="col">PDF</th><th scope="col">Pages</th><th scope="col">Size</th><th scope="col">Action</th></tr></thead><tbody>')
         for i, b in enumerate(bk):
@@ -401,10 +403,13 @@ def page(s, q='', n=25, test=False, added=None, bn=25, renamed=None, view='runs'
                      f'<td>{b["pages"] if b["pages"] is not None else "not counted"}</td><td class="pp-nw">{E(BK.size_words(b["size"]))}</td><td class="hm-acts">{act}</td></tr>')
         B.append('</tbody></table></div>')
         B.append('<div class="pp-row"><button type="submit" id="hm-batch-b">New Batch</button>'
-                 '<span class="pp-note" id="hm-batch-n">Select two or more PDFs first.</span></div>')
+                 '<span class="pp-note" id="hm-batch-n">Select two or more PDFs first.</span>'
+                 # shown while a PDF is ticked (home.js), at the row's right end; trash.js moves the ticked ones
+                 '<button type="button" id="hm-bulk" class="pp-btn hd-home" data-trash="pdfs" aria-label="Move selected PDFs to Trash" '
+                 f'title="Move selected PDFs to Trash" hidden>{TRASH}</button></div>')
     B.append('</form></section>' + call('homeAdded'))
     first = active_jobs(s, nm)                              # #93: the list drawn from the page itself, no "Loading…"; #203: after Upload a PDF, so adding a PDF comes first
-    B.append('<section class="pp hm-card hm-c-act" id="hm-act-sec" aria-labelledby="hm-act-h"' + ('' if active else ' hidden') +
+    B.append('<section class="pp hm-card" id="hm-act-sec" aria-labelledby="hm-act-h"' + ('' if active else ' hidden') +
              '><h2 id="hm-act-h">Running or Open</h2><p class="pp-note">' + E(ACT_LINE) + '</p><div id="hm-active">' + ('' if first is not None else '<p>Loading…</p>') + '</div></section>'
              '<div id="hm-live" class="pp-sr" role="status" aria-live="polite" aria-atomic="true"></div>'
              + (first_answer('hm-first', first) if first is not None else '') + call('homeActive'))
@@ -483,15 +488,15 @@ def page(s, q='', n=25, test=False, added=None, bn=25, renamed=None, view='runs'
     return '\n'.join(B)
 
 def trash_table(items):
-    """The Trash view's table (#96): what was moved and what it was, where it came from in plain words, when, and "Put Back"
-    (named by its row, as "Open" is), or why it can't be put back. trash.js acts on data-putback."""
+    """The Trash view's table (#96): what was moved and what it was, where it came from in plain words, when, and "Recover"
+    (named by its row, as "Open" is), or why it can't be recovered. trash.js acts on data-putback."""
     B = ['<div class="pp-tw" tabindex="0" role="region" aria-label="Trash Table"><table class="hm-t"><thead><tr><th scope="col">Item</th>'
          '<th scope="col">Moved From</th><th scope="col">Date Moved</th><th scope="col">Action</th></tr></thead><tbody>']
     for it in items:
         tid = 'hm-t-' + hashlib.sha1(it['id'].encode()).hexdigest()[:10]
         what = (book_cell(it['book'], it['file']) if it.get('book') else
                 f'<span class="hm-file">Source PDF: {E(it["file"])}</span>' if it.get('file') else '')
-        act = (f'<button type="button" data-putback="{E(it["id"])}" aria-describedby="{tid}">Put Back</button>' if not it.get('why') else
+        act = (f'<button type="button" data-putback="{E(it["id"])}" aria-describedby="{tid}">Recover</button>' if not it.get('why') else
                f'<span class="pp-note hm-why">{E(it["why"])}</span>')
         B.append(f'<tr><th scope="row" id="{tid}"><span class="hm-run">{E(it["name"])}</span><span class="hm-file">{E(it["kind"])}</span>{what}</th>'
                  f'<td>{E(it["came_from"])}</td><td class="pp-nw">{E(D.when(it["at"]) if it.get("at") else "date not recorded")}</td>'
@@ -515,6 +520,28 @@ def home_btn(id_=''):
     every place the app draws it (panel.js and review/page.html draw the same markup)."""
     return (f'<a class="pp-btn hd-home" href="/" title="Home Page"{f" id={chr(34)}{id_}{chr(34)}" if id_ else ""}>'
             f'{HOUSE}<span class="vh">Home Page</span></a>')
+
+RUNPAGE = ('<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false">'
+           '<path d="M6 3.5h8l4 4V20.5H6z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>'
+           '<path d="M14 3.5v4h4" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>'
+           '<path d="M9 12.5h6M9 16h4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>')
+def run_btn(base):
+    """"Back to the Run Page" as an outlined page button, the house's size, its name spoken and shown on hover: beside the
+    house on the evaluation page and review.md's page. `base`: the run's address."""
+    return (f'<a class="pp-btn hd-home hd-run" href="{E(base)}" title="Back to the Run Page">'
+            f'{RUNPAGE}<span class="vh">Back to the Run Page</span></a>')
+
+GEAR = ('<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" '
+        'aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 '
+        '1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 '
+        '1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 '
+        '1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 '
+        '1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>')   # the home page's "Settings"
+TRASH = ('<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" '
+         'aria-hidden="true" focusable="false"><path d="M4 6.5h16"/><path d="M9 6.5V4.5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/>'
+         '<path d="M6 6.5l.8 13a1 1 0 0 0 1 1h8.4a1 1 0 0 0 1-1l.8-13"/><path d="M10 11v5.5M14 11v5.5"/></svg>')   # the PDF list's "Move selected PDFs to Trash"
+LIST = ('<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false">'
+        '<path d="M4 6.5h16M4 12h16M4 17.5h16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>')   # "Show/Hide the PDF List" (batches.py)
 
 def appbar(current=False, extra='', first=''):
     """The app bar on every page the app serves except the home page itself (P1), right after the skip link: "Home Page"

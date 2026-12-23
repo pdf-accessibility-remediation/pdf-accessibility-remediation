@@ -57,30 +57,35 @@ A PDF edited by hand and brought back starts with a note above "Ready to Ship?":
 
 The page has five parts, in this order (#223 (Report page: make the page cleaner and easier to read)):
 
-1. **"Ready to Ship?"**, with the PDF's status (see ["Ready to ship?"](evaluation.md#ready-to-ship)). It lists only the
-   requirements already met, each with a check mark, under a tally ("3 of 5 requirements met"). On a Ready PDF the
+1. **"Ready to Ship?"**, with the PDF's status (see ["Ready to ship?"](evaluation.md#ready-to-ship)) beside the
+   heading, or under it on a narrow screen: green for Ready and Shipped, amber for Pending Evaluation, red for Not
+   Ready and for a PDF that changed after its report was made, and gray for a previous version. It lists only the requirements already met, each with a check mark, under a tally ("3 of 5 requirements met"). On a Ready PDF the
    tally reads "All 5 requirements met" and the list stays open under it, with "The 5 Safety Checks" folded after it.
 2. **"To-Do (N)"**: one step per requirement not yet met, the safety checks first. Each step gives the requirement and
-   its value ("Safety Checks: Not Met"), the reason in grey, and what to do. The findings that belong to that
+   its value ("Safety Checks: Not Met"), the reason in gray, and what to do. The findings that belong to that
    requirement are listed under it, each with a "Details" link that opens the folded section at that very item. The
    intro states how many steps remain and how many findings need a person, naming each place that has any ("3 steps to
-   complete before shipping; 10 findings need a person: 1 linked below, 7 under "Deferred", 2 under "Language Tags"."). A failed safety step reads "Failed check: …" (the checks'
+   complete before shipping; 10 findings need a person: 1 linked below, 7 under "Deferred", 2 under "Language Tags"."). When the shipped PDF itself no longer
+   meets a requirement, a warning takes the place of the steps' count (see [After shipping](shipping.md#after-shipping)). A failed safety step reads "Failed check: …" (the checks'
    names) and folds "The 5 Safety Checks" under it. Without JavaScript a link lands
    on the section. The steps are worked out when the page is built (lib/todo.py), never stored. Opened as a file, a step
    says where to go ("on this book's run page"); in the app it names the button it shows, and keeps the file's words
    when that button isn't there.
-3. **"Accessibility Evaluation"**, once a result is recorded: a summary line per part, its failed items and notes, and
-   "View Full Results" in a pop-up (in place, in print). Its heading carries the result ("Accessibility Evaluation:
-   2 Issues Noted"). The app's run page leaves this section out: its evaluation box at the top shows the same lines
-   (see [The run page](app-run-page.md)).
-4. **"Deferred (N)"**: every other finding, in full, with its source and pages. Repeating executor findings (such as
-   running heads that were not hidden, unmatched orphan rules, unclear header cells, or flagged language tags) group
+3. **"Accessibility Evaluation"**, once a result is recorded: a scorecard with a summary line per part, the failed checks
+   and their notes, "Condition by Area" (what the automated checks found beside what a person recorded), and "View Full
+   Results" in a pop-up (in place, in print). It starts folded (open in print): its heading carries the result
+   ("Accessibility Evaluation: 2 Issues Noted") and opens it. The app's run page shows it too
+   (see [In the report](evaluation.md#in-the-report)).
+4. **"Deferred (N)"**: every other finding, in full, with its category, its source (below the category) and its pages.
+   The rows are grouped by category, in the order of the category buttons; within a category, the automated checks come
+   before what the AI deferred. (The code and the work order call a category a "topic".)
+   Repeating executor findings (such as running heads that were not hidden, unmatched orphan rules, unclear header cells, or flagged language tags) group
    into one row that lists up to 5 items directly (with "and N more" linked to the section when there are more); the
-   section heading, the "All (N)" button, the topic counts, the by-source line and the screen-reader announcement all
+   section heading, the "All (N)" button, the category counts, the by-source line and the screen-reader announcement all
    count listed findings, agreeing with `review.md` and `summary.html`. Above the table are a filter by source (whose
-   options stay enabled with "(0)" when empty for the chosen topic), a "Search" box (always shown; searching a grouped
-   row shows its matching items directly and counts only matching items), and a row of topic buttons: "All (N)" plus the
-   ten topics, always shown with "(0)" when empty, and "Other (N)" shown only when findings land there (for example AI
+   options stay enabled with "(0)" when empty for the chosen category), a "Search" box (always shown; searching a grouped
+   row shows its matching items directly and counts only matching items), and a row of category buttons: "All (N)" plus the
+   ten categories, always shown with "(0)" when empty, and "Other (N)" shown only when findings land there (for example AI
    deferrals from older work orders):
    - **OCR and Text:** text layer quality, OCR readings, fonts, character mappings, split drop caps, garbled index text.
    - **Languages:** language tags, passages in another language, Han-only runs.
@@ -93,8 +98,8 @@ The page has five parts, in this order (#223 (Report page: make the page cleaner
    - **Tags and Structure:** empty tags, untagged content, pages with no tagged text, notes and endnotes, elements outside the document's main container, Form XObjects, tag nesting.
    - **Checks:** veraPDF as a whole, document metadata, a digest cut short, and review or check-level items.
    All three filters work together (ANDed); one visually hidden polite live region announces the count shown
-   (debounced while typing). It turns green once this version's evaluation marks "What Needs a Person" as Pass
-   ("Considered during the evaluation"). The last line counts the deferred findings by source (and notes any findings
+   (debounced while typing). Its title has a green line beside it once this version's evaluation marks "What Needs a Person" as Pass
+   ("Considered during the evaluation"), or an amber one on a Fail. The last line counts the deferred findings by source (and notes any findings
    under "To-Do" or "Language Tags").
 5. **"Record"**, five folded rows, each with a one-line summary:
    - **Pages**: the page strip (see [The page strip](#the-page-strip)) and the same as a plain list. A page link
@@ -123,7 +128,7 @@ A link written in review.md's text (`[text](address)`) becomes a link only to "#
 
 ### Sections and their counts
 
-A "Details in Section N" link opens the folded section at the very item, and outlines it in blue until the next click elsewhere (one at a time).
+A "Details in Section N" link opens the folded section at the very item, and outlines it until the next click elsewhere (one at a time).
 
 Section badges count real entries only (table rows and list items), not notes such as "Not changed: …". A section title that ends in a count equal to its badge is shown without it in review.html; review.md keeps it.
 
@@ -138,9 +143,11 @@ The veraPDF section says, in one sentence, how many WCAG rules failed before, by
 
 ### Colors and layout
 
-- **Amber**, the page strip's "needs a person" color, is used only for that: at least 4.5:1 as text and 3:1 as a dot, in light and dark mode.
-- **Source tags** (Ship condition, Automated check, Deferred by the AI, Deferred by the executor) are soft grey pills like the item badges, and so is summary.html's "No".
-- **The "Safety" tag** is in the page strip's red, because a failed safety check means the PDF may have been damaged. It is at least 4.5:1 in light and dark mode.
+- **The look:** each section is a card with a thin outline, rounded corners and a neutral title bar. Links and the keyboard's outline are blue. The other colors are kept for meaning. Every color has words beside it.
+- **Amber**, the page strip's "needs a person" color, marks what waits on a person (also "Pending Evaluation" and an evaluation's Fail), what veraPDF newly fails, and warnings: at least 4.5:1 as text and 3:1 as a dot, in light and dark mode.
+- **Green** is for a requirement met, Ready and Shipped, and red for Not Ready and a failed safety check.
+- **Category tags** in "Deferred" are soft gray pills like the item badges, and so is summary.html's "No". The source under each (Ship condition, Automated check, Deferred by the AI, Deferred by the executor) is in muted italics.
+- **The "Safety" source** (and summary.html's failed safety tag) is in the page strip's red, because a failed safety check means the PDF may have been damaged. It is at least 4.5:1 in light and dark mode.
 - **Tables:** status, number, rule-ID, page and header cells don't wrap; other text wraps between words only. On a narrow screen a table scrolls sideways in its box, which is then a Tab stop.
 - **Search:** a section with 20 items or more has a search box. It hides the rows and list items without the words typed, and says how many are shown.
 
@@ -193,6 +200,8 @@ Each line reads "- ✓ Name: Value (details)" when satisfied, else "- Name: Valu
     page's "Languages" section, or says the language step was not run. Its pages come from record.json's
     `apply.han_only_pages`: a dashboard rebuilt for a run made before that part of #176 shows the item with no pages.
 - CHECK rows, leaving out "Nothing deferred by the executor" (which only points at that list) and check rows deduplicated into another listed finding (such as "Figures: none with empty or placeholder alt" when veraPDF 7.3-1 is listed, and executor "elements still outside the Document" when "One Document root" is listed)
+  - A row that reads "Not Checked" is not counted: the check could not say anything about this PDF, as for the contrast of a scanned book. Any result other than "OK" and "Not Checked" is counted (`needs_look` in `lib/glance.py`).
+  - Text contrast adds one item at most, however many text styles its section lists (see [Text contrast](verapdf.md#text-contrast)).
 
 This gives `review.md`, `summary.html` and `review.html` the same "What Needs a Person" total.
 
@@ -240,6 +249,7 @@ The app ([The app](app.md)) keeps its own files in `runs/.app/`, never in a run 
 
 **Other keys added since #22** (`report.py`):
 - `apply.hyphens`, `apply.split_words`, `apply.spoken_text`, `apply.ocr_corrections`, `apply.page_readings`, `apply.language_parts`: what each of those steps did, word by word where it matters; `verify.hyphens`, `verify.split_words`, `verify.spoken_text` and `verify.ocr_text_rewritten` are their checks
+- `verify.contrast` (#226): the text contrast check (`schema` "contrast/1"). `state` is `passes`, `below_limit`, `cant_tell` or `not_measurable`; `below_limit` and `cant_tell` list each text style with its colors, ratio, limit, pages and an example; `pages.not_measurable` lists the pages not measured by reason; `pages.printed_only` lists the measured pages that are mostly pictures; `not_listed` counts separators and stray letters. A check that did not finish holds only `schema` and `not_run` (the reason). Runs made before the check have no such key. `lib/contrast.py` reads it
 - `run.carry` and `run.carried_from_parent`: the decisions carried onto an edited original (#105, #195), with those not carried and why
 - `page_reads`, `language_run`, `language_status`, `language_review`: the page readings and the language step, without the PDF's text
 - `ai_outcome`, `ai_override`: whether the AI steps finished (#151)

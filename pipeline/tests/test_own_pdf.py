@@ -319,7 +319,8 @@ def test_one_spinner_no_scroll_behind_pop_ups_and_equal_buttons():
     css = open(os.path.join(HERE, 'webapp', 'panel.css'), encoding='utf-8').read()
     js = open(os.path.join(HERE, 'webapp', 'panel.js'), encoding='utf-8').read()
     assert "'<span class=\"pp-spin\" aria-hidden=\"true\"></span>Applying the reviewed decisions. This page follows each step.'" not in js   # U5
-    assert 'html:has(dialog:modal) { overflow: hidden; }' in css and 'dialog[open]) { overflow' not in css       # U6; #203: not the Notes boxes
+    pal = open(os.path.join(HERE, 'review', 'palette.css'), encoding='utf-8').read()                            # every page has it, the review page and the report too
+    assert 'html:has(dialog:modal) { overflow: hidden; }' in pal and 'dialog[open]) { overflow' not in css + pal   # U6; #203: not the Notes boxes
     assert 'd.show();' in js and js.count('d.showModal()') >= 5                                                 # the Notes box is the one non-modal
     assert '.pp-appbar .pp-btn { display: inline-flex;' in css and 'height: 34px;' in css                          # U7
     t3 = css[css.index('/* ---- T3 as revised by U2'):css.index('/* ---- end of T3 */')]                         # U2: gaps back between the three

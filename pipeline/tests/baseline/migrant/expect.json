@@ -54,6 +54,11 @@
  },
  "verify": {
   "artifact_chars": 3490,
+  "contrast": {
+   "below_limit": 1,
+   "cant_tell": 0,
+   "state": "below_limit"
+  },
   "figures": {
    "count": 35,
    "generic_or_empty": 0,

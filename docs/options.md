@@ -24,6 +24,7 @@ These settings change what one run or batch does. Put them before the command, f
 | `RUNS_DIR=/path` | Writes runs somewhere other than `runs/` beside `pipeline/`. A relative path is taken from the folder you run the command in |
 | `RUN_DIR=/path` | Names the run folder itself, instead of `runs/<short name>/<run label>`. A relative path is taken from the folder you run the command in |
 | `VERAPDF=off` | Runs without veraPDF; review.md says its rows were not run (see [veraPDF settings](#verapdf-settings)) |
+| `CONTRAST=off` | Skips the text contrast check; review.md says it was turned off (see [Text contrast](verapdf.md#text-contrast)). `CONTRAST_TIMEOUT` (whole seconds) limits it; the default is 900, or 2 per page in a book of over 450 pages |
 
 To apply a reviewed work order, rerun the same label without `REVIEW=1`.
 
@@ -222,7 +223,7 @@ When intake's text-layer test says a PDF's text layer is unusable, the PDF stops
 
 ### veraPDF settings
 
-`VERAPDF=off` runs without veraPDF, and review.md says its rows were not run. `VERAPDF=/path/to/verapdf` uses a launcher that is not on `PATH`. `VERAPDF_TIMEOUT` (seconds, default 900) limits each veraPDF run.
+`VERAPDF=off` runs without veraPDF, and review.md says its rows were not run. `VERAPDF=/path/to/verapdf` uses a launcher that is not on `PATH`. `VERAPDF_TIMEOUT` (whole seconds, default 900) limits each veraPDF run. The default also applies when the setting is not a whole number above 0, such as `15m`.
 
 ## If a run stops partway
 

@@ -128,8 +128,7 @@ def record(R, section, data, shown_sha=None, via='manual_checks.py', wait=runloc
             if not doc.get('output_sha256'): adopt_hash(R, rec, disk)
             elif doc['output_sha256'] != disk: raise S.Refused(NOT_DESCRIBED)
             rel = REL.load(R)
-            clean = REL.validate(section, data, {'n_pages': doc.get('pages'), 'found': REL.found(rec),
-                                                 'previous': REL.latest(rel, section, disk)})
+            clean = REL.validate(section, data, {'n_pages': doc.get('pages')})
             xs = rel['checks'][section]
             sid = (rec.get('review') or {}).get('session')
             c = {'id': len(xs) + 1, 'recorded': now(), **clean, 'via': via, 'code': code(),
@@ -152,6 +151,8 @@ def record(R, section, data, shown_sha=None, via='manual_checks.py', wait=runloc
 
 # ------------------------------------------------------------------ drafts (the page's auto-save; they never count)
 STALE = 'This check was changed in another tab or window since. Reload the page to see the newest answers.'
+class Stale(S.Refused):
+    """A draft older than what is saved: sending it again can't work (a busy lock's refusal can)."""
 
 def drafts_path(R): return os.path.join(REL.paths(R)['dir'], 'drafts.json')
 
@@ -178,8 +179,8 @@ def _clear_draft(R, section, saved_at):
 
 def save_draft(R, section, data, saved_at, for_sha, wait=runlock.REQUEST_WAIT):
     """The page's auto-save: release/drafts.json {section: {data, saved_at, for_sha256}} (never a name) written whole under the record
-    lock. A saved_at not newer than the stored draft's (or than a recorded check's tombstone) is refused (S.Refused(STALE))
-    and nothing is written. The data is cleaned and limited as a check is (REL.Invalid over the limits); nothing is required."""
+    lock. A saved_at not newer than the stored draft's (or than a recorded check's tombstone) is refused (Stale(STALE))
+    and nothing is written; the stored draft itself, sent again because its answer was lost, is saved already. The data is cleaned and limited as a check is (REL.Invalid over the limits); nothing is required."""
     R = os.path.abspath(R)
     if section not in REL.SECTIONS: raise ValueError(f'unknown section {section!r}')
     saved_at = str(saved_at or '')
@@ -188,8 +189,10 @@ def save_draft(R, section, data, saved_at, for_sha, wait=runlock.REQUEST_WAIT):
     try:
         with runlock.record_lock(R, wait):
             d = load_drafts(R); cur = d.get(section) or {}
-            if saved_at <= max(str(cur.get('saved_at') or ''), str(cur.get('cleared') or '')): raise S.Refused(STALE)
-            d[section] = {'data': clean, 'saved_at': saved_at, 'for_sha256': for_sha}
+            new = {'data': clean, 'saved_at': saved_at, 'for_sha256': for_sha}
+            if cur == new: return saved_at
+            if saved_at <= max(str(cur.get('saved_at') or ''), str(cur.get('cleared') or '')): raise Stale(STALE)
+            d[section] = new
             os.makedirs(REL.paths(R)['dir'], exist_ok=True)
             put_json(drafts_path(R), d)
     except runlock.Busy as e: raise S.Refused(str(e))

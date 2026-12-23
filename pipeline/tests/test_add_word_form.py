@@ -1132,7 +1132,7 @@ def test_round22_page_items():
     assert addform.CONTEXT == 10
     assert "#languages details.lang-pfold { margin: 8px 0 2px; }" in p                       # item 5: 8px above, 2px + the row's 6px gap below
     assert "select[data-lang=change], select[data-ladd=rowlang], #langAddLang, select[data-act=langpick] { appearance: none; -webkit-appearance: none; padding: 6.125px 24px 6.125px 10px; line-height: 1.3;" in p
-    assert "no-repeat right 5px center / 9px 5.4px; }" in p and p.count("--sel-arrow: url(") == 2   # item 6: light and dark
+    assert "background: var(--field) var(--arrow) no-repeat right 3px center / 14px 14px; }" in p and p.count("--arrow: url(") == 2   # item 6: light and dark
     assert "@media (forced-colors: active) { select[data-lang=change], select[data-ladd=rowlang], #langAddLang, select[data-act=langpick] { appearance: auto;" in p
 
 def test_closing_the_search_between_two_text_pages_closes_pdfiums_document_under_the_lock(tmp_path):
@@ -1257,7 +1257,7 @@ def test_round26_page_items():
     assert "#langAddResult .lang-pscroll { max-height: calc(28em - 0.725em - 3px); }" in p
     assert "select[data-lang=change], select[data-ladd=rowlang], #langAddLang, select[data-act=langpick] { appearance: none;" in p
     assert ".form-pill { color: var(--ink); background: var(--pill-bg); border: 1px solid var(--pill-line);" in p
-    assert "box-decoration-break: clone;" in p and p.count("--pill-bg: #") == 2
+    assert "box-decoration-break: clone;" in p and "--pill-bg: var(--line); --pill-line: var(--edge);" in p   # both follow the theme
     assert "for (const m of t.matchAll(/\\[([^\\[\\]]+)\\]/g)) if (fk && pillKey(m[1]) === fk)" in p
 
 

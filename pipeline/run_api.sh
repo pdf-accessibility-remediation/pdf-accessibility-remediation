@@ -61,7 +61,7 @@ for v in RUNS_DIR RUN_DIR REPLY LANG_REPLY PAGES_REPLY COST_HISTORY; do   # abso
   [[ -z ${!v:-} ]] || printf -v "$v" '%s' "$(abs_path "${!v}")"
 done
 cd "$(dirname "$0")"
-python3 -c 'import pikepdf, pdfplumber, pypdfium2, PIL, fontTools.ttLib' 2>/dev/null || {   # stop before any audit or paid call
+python3 -c 'import pikepdf, pdfplumber, pypdfium2, PIL, fontTools.ttLib, numpy' 2>/dev/null || {   # stop before any audit or paid call
   echo "missing Python libraries in $(command -v python3): from pipeline/, run  python3 -m pip install -r requirements.txt"; exit 1; }
 VERA=$(python3 vera.py --check) || {                                                         # also before any paid call
   echo "$VERA"; echo "veraPDF is needed for the WCAG checks: bash verapdf/install.sh (see README), or run with VERAPDF=off to skip them"; exit 1; }

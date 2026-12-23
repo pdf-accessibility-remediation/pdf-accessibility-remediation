@@ -104,7 +104,8 @@ def test_trash_js_names_what_a_batch_move_took():
     t = open(os.path.join(PIPE, 'webapp', 'trash.js'), encoding='utf-8').read()
     assert "location.assign(addr('/', [['view', 'batches'], ['trashed', p.name || '1'], ...undo(r)]))" in t      # the whole batch
     assert "(p.pdfs || []).filter(x => moved.includes(x.name)).map(x => x.pdf || x.name)" in t
-    assert "gone.slice(0, 3).map(n => ['trashed', n])" in t and "[['trashed_more', String(gone.length - 3)]]" in t
+    assert "told('trashed', gone).concat(undo(r))" in t and "told('restored', names)" in t
+    assert "ns.slice(0, 3).map(n => [k, n]).concat(ns.length > 3 ? [[k + '_more', String(ns.length - 3)]] : [])" in t
     b = open(os.path.join(PIPE, 'webapp', 'batch.js'), encoding='utf-8').read()
     assert "$('bt-trashed')" in b and "msg(gone.textContent, true, true, gone.dataset.undo || null)" in b   # #96: with "Undo"
 

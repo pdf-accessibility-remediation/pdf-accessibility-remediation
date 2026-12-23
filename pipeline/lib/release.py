@@ -9,8 +9,8 @@ the code), shipments and the book's status, with no web server and no writing (r
 
 The rule (decided 2026-10-31, after testing the page; 13-builder-stage2-revisions-proposal.md): the evaluation is a
 report, not a gate on its results. A part is completed for a file when its latest result on that file has, for every item
-the checklist asks, one of that item's own choices. A Fail never blocks: it needs a note, and it is counted as an issue
-noted in the status ("Ready · 2 issues noted").
+the checklist asks, one of that item's own choices. A Fail never blocks: it is counted as an issue noted in the status
+("Ready · 2 issues noted"). Every note is optional (2026-12-22).
 
 Every check and shipment records the sha256 of the remediated PDF it was made on (`pdf.sha256`). A check counts only for
 the file with that hash: `cur_sha` is the record's `document.output_sha256` (offline dashboards) or the hash the app read
@@ -37,7 +37,7 @@ PAGES = re.compile(r'\d+(-\d+)?(, ?\d+(-\d+)?)*')
 
 # The checklist, once: the Manual Checks page, manual_checks.py and review.md's PAC section read it.
 # results: the choices; pages: offers the pages checked (fields.pages_checked, optional);
-# found: the thing the pipeline counted (Not Applicable then needs a note).
+# found: the thing the pipeline counted (lib/evidence.py KINDS).
 P3 = ('pass', 'fail', 'na')
 CHECKLIST = {
     'pac': [
@@ -50,11 +50,11 @@ CHECKLIST = {
         {'key': 'colour', 'label': 'Color Alone', 'results': P3,          # the stored key stays 'colour', so older records load
          'help': 'No information is given by color alone (WCAG 1.4.1).'},
         {'key': 'contrast', 'label': 'Contrast', 'results': P3,
-         'help': 'Text over images and colored backgrounds has enough contrast (WCAG 1.4.3; PAC\'s contrast checker).'},
+         'help': 'Text has enough contrast with its background, including over images and colored areas (WCAG 1.4.3; PAC\'s contrast checker).'},
         {'key': 'images_of_text', 'label': 'Images of Text', 'results': P3,
          'help': 'No images of text where real text could be used; on scanned pages the OCR text stands in (WCAG 1.4.5).'},
         {'key': 'needs_person', 'label': 'What Needs a Person', 'results': P3,
-         'help': 'Every item the report lists under "For a Person to Check" was looked at.'},
+         'help': 'Every item the report lists under "Deferred" was looked at.'},
     ],
     'screen_reader': [
         {'key': 'title_announced', 'label': 'Title Announced', 'results': P3,
@@ -89,6 +89,19 @@ RETIRED = {'pac': {'items': {'pac_pdfua': {'key': 'pac_pdfua', 'label': 'PAC 202
 SECTION_NAMES = {'pac': 'PAC 2026', 'screen_reader': 'Screen-Reader Test'}
 RESULT_NAMES = {'pass': 'Pass', 'fail': 'Fail', 'na': 'Not Applicable', 'not_run': 'Not Run'}
 SPEC = {s: {x['key']: x for x in items} for s, items in CHECKLIST.items()}
+# Where each check is shown: six areas, across both parts. For display only: a result is stored and completed by part, as
+# before, so nothing here reaches release/checks.json.
+AREAS = (
+    ('document', 'Whole Document', ('pac_wcag', 'needs_person')),
+    ('title', 'Title and Language', ('title_language', 'title_announced', 'languages')),
+    ('structure', 'Structure and Navigation', ('spot_check', 'headings', 'lists', 'links', 'tables')),
+    ('contrast', 'Color and Contrast', ('colour', 'contrast', 'images_of_text')),
+    ('figures', 'Figures and Math', ('alt_text', 'formulas')),
+    ('order', 'Reading Order and OCR', ('reading_order', 'ocr_pages')),
+)
+def section_of(key):
+    """The part a check belongs to ('pac' or 'screen_reader')."""
+    return next(s for s in SECTIONS if key in SPEC[s])
 
 # ------------------------------------------------------------------ reading
 def _json(p, default):
@@ -226,6 +239,7 @@ def status(rel, cur, base_ok, newer=None, session=None):
     `newer` line names what comes next: a session finished and not applied, else one being reviewed (`newer`:
     {'finished': id, 'open': id}, from sessions.newer()), else, when the current file is not the shipped one, the current
     version's own status (`session`: its session). "· N issues noted" follows any status whose version has Fails.
+    `shipped_current`: the current file is the shipped one (always there once a version has shipped).
     `current` is always the current version's own status, {name, issues} (pre_status), before and after any shipment:
     stage 4's Mark as Shipped is gated on current['name'] == 'Ready' (with the disk hash in the app), never on
     glance.ready, which is False after any shipment (review 16 J1)."""
@@ -241,7 +255,7 @@ def status(rel, cur, base_ok, newer=None, session=None):
     elif str(nw.get('open') or '').isdigit(): line = f'Newer version: Session {int(nw["open"])} being reviewed'
     elif ssha != cur:
         line = (f'Newer version (Session {int(session)})' if str(session or '').isdigit() else 'Newer version') + f': {with_issues(cname, cn)}'
-    return {'name': SHIPPED, 'text': with_issues(SHIPPED, n), 'newer': line, 'shipment': s.get('n'), 'issues': n, 'current': current}
+    return {'name': SHIPPED, 'text': with_issues(SHIPPED, n), 'newer': line, 'shipment': s.get('n'), 'issues': n, 'current': current, 'shipped_current': ssha == cur}
 
 def state(rel, section, c, cur):
     """A result's state, worked out now: completed / could not be read (on this version) or earlier version."""
@@ -380,7 +394,7 @@ def section_md(rel, cur, pdf):
     def items(section): return [f'- {x["label"]}: {x["help"]}' for x in CHECKLIST[section]]
     L = ['## Accessibility Evaluation', '',
          f'A person evaluates this version of `{pdf}` with PAC 2026 and a screen reader, on the app\'s "Accessibility Evaluation" page'
-         '. The "Ready to ship?" answer needs both parts. A Fail is recorded with its note and '
+         '. The "Ready to ship?" answer needs both parts. Notes are optional, and a Fail '
          'does not hold the book back. Each result is recorded against this version of the PDF (its sha256): after a new apply it no '
          'longer counts. The evaluation is a record of what a person found, not a legal certification.', '']
     pac = _part_md(rel, 'pac', cur)
@@ -407,24 +421,6 @@ def replace_section_md(md, lines):
     tail = L[j:] if j < len(L) else ['']
     return '\n'.join(L[:i] + lines + ([''] if j < len(L) else []) + tail)
 
-# ------------------------------------------------------------------ what the pipeline found (Not Applicable needs a note)
-def found(record):
-    """{item key: what was found, in words} from record.json: an item the pipeline found something for needs a note to be
-    Not Applicable."""
-    record = record or {}
-    types = (((record.get('verify') or {}).get('tree') or {}).get('types') or {})
-    ocr = ((record.get('intake') or {}).get('ocr') or {}).get('pages_with_ocr_text') or []
-    out = {}
-    def n(k, one, many):
-        c = types.get(k) or 0
-        if c: return f'{c:,} {one if c == 1 else many}'
-    for key, k, one, many in (('figures', 'Figure', 'figure', 'figures'), ('tables', 'Table', 'table', 'tables'),   # keyed as CHECKLIST's `found`
-                              ('links', 'Link', 'link', 'links'), ('lists', 'L', 'list', 'lists'), ('formulas', 'Formula', 'formula', 'formulas')):
-        t = n(k, one, many)
-        if t: out[key] = t
-    if ocr: out['ocr_pages'] = f'OCR text on {len(ocr):,} page{"" if len(ocr) == 1 else "s"}'
-    return out
-
 # ------------------------------------------------------------------ checking a check before it is recorded
 class Invalid(ValueError):
     """Every problem with a check, each tied to its field: [(field, message)] in `errors`."""
@@ -445,11 +441,11 @@ def _text(errors, field, name, s, limit, required=False, one_line=True, msg=None
     return s or None
 
 def validate(section, data, ctx=None):
-    """The check as it will be recorded (by, fields, items, notes), or Invalid with every problem. ctx: n_pages (the
-    book's PDF pages), found (found(record)), previous (the latest check of this section on the same file, if any)."""
+    """The check as it will be recorded (by, fields, items, notes), or Invalid with every problem. Every check needs a
+    result; no note is required. ctx: n_pages (the book's PDF pages)."""
     if section not in SECTIONS: raise Invalid([('section', f'unknown section {section!r}')])
     ctx = ctx or {}; data = data if isinstance(data, dict) else {}
-    errors = []; spec = SPEC[section]; fnd = ctx.get('found') or {}; prev = ctx.get('previous')
+    errors = []; spec = SPEC[section]
     by = _text(errors, 'by', 'Checked By', data.get('by'), NAME_MAX, True, msg='Enter your name in "Checked By."')
     fields_in = data.get('fields') if isinstance(data.get('fields'), dict) else {}
     fields = {}
@@ -462,7 +458,6 @@ def validate(section, data, ctx=None):
     for k in items_in:
         if k not in spec: errors.append((f'items.{k}', f'unknown item {k!r}'))
     items = {}
-    prev_bad = set(issues(prev, section)) if prev else set()    # a Pass after a Fail on the same file still needs a note (S3)
     for x in CHECKLIST[section]:
         k, name = x['key'], x['label']
         it = items_in.get(k) if isinstance(items_in.get(k), dict) else {}
@@ -473,12 +468,6 @@ def validate(section, data, ctx=None):
             errors.append((f'items.{k}.result', f'Choose {choices.replace(" or ", ", ", len(x["results"]) - 2)} for "{name}."')); continue
         if res not in x['results']:
             errors.append((f'items.{k}.result', f'"{name}" can\'t be "{RESULT_NAMES.get(res, res)}."')); continue
-        if res == 'fail' and not note:
-            errors.append((f'items.{k}.note', f'Add a note to "{name}": a failed item needs one.'))
-        elif res == 'na' and x.get('found') in fnd and not note:
-            errors.append((f'items.{k}.note', f'Add a note to "{name}": this book has {fnd[x["found"]]}, so say why it does not apply.'))
-        elif res == 'pass' and k in prev_bad and not note:
-            errors.append((f'items.{k}.note', f'Add a note to "{name}": it failed in the last results recorded for this version, so say what changed.'))
         items[k] = {'result': res, **({'note': note} if note else {})}
     pg = _clean(fields_in.get('pages_checked'), True)
     if pg:                                                       # optional (2026-10-31); checked when given

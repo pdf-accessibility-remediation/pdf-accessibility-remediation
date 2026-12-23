@@ -68,21 +68,23 @@ def visible(page):
     return re.sub(r'<[^>]+>', ' ', page)
 
 # ------------------------------------------------------------------ serving
-def test_the_page_is_served_with_the_csp_and_names_no_file(mapp):
+def test_the_page_is_served_with_the_csp_and_names_only_the_source_pdf(mapp):
     st, b, h = req(mapp['port'], 'GET', f'/run/{RUN}/checks'); page = unver(b)
     import base64, hashlib                                                            # no inline script but the app's own call (15)
     assert st == 200 and h['Content-Security-Policy'] == "frame-ancestors 'none'; script-src 'self' 'sha256-" + base64.b64encode(hashlib.sha256(b'Pdfrem.checks()').digest()).decode() + "'"
     assert '<script src="/app/manual.js"></script>' in page.split('</head>')[0] and '<script type="application/json" id="mc-data">' in page
     assert page.index('id="mc-data"') < page.index('class="mc-form" data-section=') < page.index('</form></section><script>Pdfrem.checks()</script>') < page.index('</body>')   # data first, each form then filled
     text = visible(page)
-    assert 'The Clan Records' in text and 'Language: English' in text                 # the remediated PDF's title (Q2, F8)
+    assert '<dt>PDF Title</dt><dd lang="en-US">The Clan Records</dd></div><div class="hd-f"><dt>Source PDF</dt><dd>sample.pdf</dd>' in page
+    text = text.replace('sample.pdf', '', 1)                                            # the header's facts, as the run page's (Patrick, 2026-12-22); nowhere else
+    assert 'The Clan Records' in text and 'Language: English' in text             # the remediated PDF's title (Q2, F8)
     for bad in ('.pdf', 'review.md', 'release/', 'sha256', 'batches/d1', 'sample_remediated'): assert bad not in text, bad
-    assert 'href="#pac"' not in page and 'href="#screen-reader"' not in page          # the two section links went (2026-10-31)
+    assert page.count('href="#pac"') == 1 and page.count('href="#screen-reader"') == 1   # only the part switcher links to them
     assert 'WCAG 1.4.3' in text                                                         # the WCAG numbers stay (Q1)
-    nav = page[page.index('<nav class="pp-wrap" aria-label="This page" data-appbar="bar">'):]; nav = nav[:nav.index('</nav>')]
-    assert nav.index('>Back to the Run Page</a>') < nav.index(HM.home_btn())   # right after it (Patrick, 2026-11-11); a house (#223)
-    assert page.count(HM.home_btn()) == 1 and 'aria-label="App"' not in page and 'pp-appbar-gap' not in page   # none above the title
-    assert W.SKIP + '<header>' in page                                                  # and no gap there (review 18 R1)
+    assert W.SKIP + '<header class="top pp-head pp-hd pp-run-hd hdr-bl">' in page        # the run page's header, with no bar or gap above it
+    nav = page[page.index('<nav class="pp-appbar" aria-label="App">'):]; nav = nav[:nav.index('</nav>')]
+    assert re.search(re.escape(HM.home_btn()) + r'<a class="pp-btn hd-home hd-run" href="/run/[^"]+/" title="Back to the Run Page">.*?</a>$', nav)   # the house above the run's icon (Patrick, 2026-12-22)
+    assert page.count(HM.home_btn()) == 1 and page.count('aria-label="App"') == 1 and 'pp-appbar-gap' not in page
     assert req(mapp['port'], 'GET', '/app/manual.js')[0] == 200
 
 def test_the_name_falls_back_to_the_original_without_pdf(tmp_path):
@@ -171,6 +173,31 @@ def test_drafts_newer_wins_and_a_late_one_after_record_is_refused(mapp):
     st, s = js(port, 'GET', f'/api/run/{RUN}/checks')
     assert s['sections']['pac']['draft'] is None and s['sections']['pac']['current']['by'] == 'Kim'
 
+def test_a_draft_sent_again_after_a_lost_answer_is_saved(mapp):
+    """Review 33: the save worked but its answer was lost, so the page sends the same draft again. Only that is "saved":
+    other answers with the same time, and anything after a Record, are refused, and the page is told not to try again."""
+    port, path = mapp['port'], f'/api/run/{RUN}/checks/draft'
+    sha = js(port, 'GET', f'/api/run/{RUN}/checks')[1]['sha']
+    d = {'section': 'pac', 'data': {'by': 'Kim', 'items': {'contrast': {'result': 'fail', 'note': 'p. 3'}}}, 'saved_at': '2026-11-01T10:00:02.000Z', 'for_sha256': sha}
+    assert js(port, 'POST', path, d) == (200, {'saved_at': d['saved_at']})
+    kept = open(M.drafts_path(mapp['R']), encoding='utf-8').read()
+    assert js(port, 'POST', path, d) == (200, {'saved_at': d['saved_at']})
+    stale = (409, {'error': M.STALE, 'stale': True})
+    assert js(port, 'POST', path, {**d, 'data': {'items': {'contrast': {'result': 'pass'}}}}) == stale
+    assert js(port, 'POST', path, {**d, 'for_sha256': 'f' * 64}) == stale
+    assert open(M.drafts_path(mapp['R']), encoding='utf-8').read() == kept
+    assert js(port, 'POST', f'/api/run/{RUN}/checks/record', {'section': 'pac', 'data': PAC, 'shown_sha256': sha, 'draft_saved_at': d['saved_at']})[0] == 200
+    assert js(port, 'POST', path, d) == stale
+
+def test_a_busy_lock_is_not_a_stale_draft(tmp_path):
+    R = make_run(str(tmp_path / 'r')); got = []
+    def save():
+        try: M.save_draft(R, 'pac', {}, '2026-11-01T10:00:00Z', None, wait=0)
+        except S.Refused as e: got.append(type(e))
+    with runlock.record_lock(R, 1):
+        t = threading.Thread(target=save); t.start(); t.join(30)
+    assert got == [S.Refused]                                                           # not M.Stale: the page tries this one again
+
 def test_a_draft_from_an_earlier_version_is_offered_as_notes_only(tmp_path):
     R = make_run(str(tmp_path / 'r'), record_sha=True)
     M.save_draft(R, 'pac', {'by': 'Kim', 'items': {'contrast': {'result': 'fail', 'note': 'p. 3'}}}, '2026-11-01T10:00:00Z', 'f' * 64, wait=1)
@@ -191,7 +218,9 @@ def test_a_failed_draft_clear_keeps_the_check(tmp_path, monkeypatch):
 
 def test_a_save_refused_after_record_raises_no_alert():
     js_src = open(os.path.join(HERE, 'webapp', 'manual.js'), encoding='utf-8').read()   # G5: no alert while leaving or recording
-    assert js_src.count('if (!leaving && !sec.recording) alarm(') == 2
+    said = js_src[js_src.index('function notSaved(why, how) {'):js_src.index('sec.save = async () => {')]
+    assert said.index('if (leaving || sec.recording) return;') < said.index("status('Not saved: '") < said.index("alarm('Not saved: '")
+    assert js_src.count("alarm('Not saved") == 1 and js_src.count('notSaved(') == 3       # both kinds of failed save go through it
     assert 'sec.recording = true;' in js_src and 'sec.recording = false;' in js_src
 
 def test_the_session_hash_refusal_shows_before_the_form_is_filled(tmp_path):
@@ -213,7 +242,7 @@ def test_a_note_holding_a_script_end_tag_stays_text(tmp_path):
     M.record(R, 'pac', dict(PAC, items=dict(PAC['items'], contrast={'result': 'pass', 'note': 'fixed'})), say=lambda *a: None, batch=False)
     page = MP.page(R, 'r')                                                              # the first check is earlier: its notes are in the JSON block
     block = re.search(r'id="mc-data">(.*?)</script>', page, flags=re.S).group(1)
-    assert page.count('</script>') == 4 and page.count('<script>Pdfrem.checks()</script>') == 2 and '\\u003c/script\\u003e' in block   # the block, the script, a call per form and '&' not in block   # F3: <, > and & escaped
+    assert page.count('</script>') == 5 and page.count('<script>Pdfrem.checks()</script>') == 2 and '\\u003c/script\\u003e' in block   # the block, the two scripts, a call per form and '&' not in block   # F3: <, > and & escaped
     assert '<a href="https://example.com">' not in page                              # the earlier check's table escapes it too
     assert json.loads(block)['sections']['pac']['starts'][0]['items']['contrast']['note'] == evil   # and it round-trips as text
 
@@ -222,8 +251,9 @@ def test_the_page_in_the_words_decided_after_try_rv1(tmp_path):
     optional, an h3 over the previous results (G2), and the message after a Record (green, no Review Again: Patrick, 2026-11-01)."""
     R = make_run(str(tmp_path / 'r'), record_sha=True)
     page = MP.page(R, 'r'); text = re.sub(r'\s+', ' ', visible(page))
-    assert '<h1>Accessibility Evaluation (PAC 2026 &amp; Screen-Reader Test)</h1>' in page and 'PDF Title: ' in text and '<title>Accessibility Evaluation: The Clan Records</title>' in page
-    assert 'Overall Status: Not Ready · Unsatisfied Requirements: Work Order Approval, Safety Checks, Accessibility Evaluation' in text
+    assert '<h1>Accessibility Evaluation (PAC 2026 &amp; Screen-Reader Test)</h1>' in page and '<dt>PDF Title</dt><dd lang="en-US">The Clan Records</dd>' in page and '<title>Accessibility Evaluation: The Clan Records</title>' in page
+    assert '>Overall Status</h2><p class="mc-status"><strong class="st-bad">Not Ready</strong></p>' in page
+    assert 'Unsatisfied Requirements: Work Order Approval, Safety Checks, Accessibility Evaluation' in text
     assert '>PAC 2026</h2>' in page and '>Screen-Reader Test</h2>' in page and 'Manual Check' not in text and 'Sanity' not in text
     assert 'PAC Version' not in text and 'PDF/UA' not in text and 'For example NVDA' not in text and 'Pages Checked (optional)' in text
     assert 'Record the PAC 2026 Results' in text and 'Record the Screen-Reader Test Results' in text
@@ -242,14 +272,14 @@ def test_the_page_in_the_words_decided_after_try_rv1(tmp_path):
             'in the report for future reference and further review.') in page
     assert 'id="mc-review"' not in page and 'Review Again' not in page                  # it stays on the run page
     assert '<div id="mc-msg" class="pp-msg pp-okmsg mc-recorded" tabindex="-1">' in page
-    css = open(os.path.join(HERE, 'webapp', 'panel.css'), encoding='utf-8').read()
-    assert '.mc .pp-msg.mc-recorded { border: 0; border-left: 4px solid var(--ok); }' in css
+    css = open(os.path.join(HERE, 'webapp', 'evaluation.css'), encoding='utf-8').read()
+    assert '.mc .pp-msg.mc-recorded { border: 0; border-left: 4px solid var(--ok); background: none; }' in css
     mj = open(os.path.join(HERE, 'webapp', 'manual.js'), encoding='utf-8').read()
     assert 'mc-review' not in mj and 'Review Again' not in mj
     js_src = open(os.path.join(HERE, 'webapp', 'panel.js'), encoding='utf-8').read()
-    assert 'Accessibility Evaluation (PAC 2026 &amp; Screen-Reader Test)' in js_src and '>Complete Evaluation</a>' in js_src
+    assert 'Accessibility Evaluation <span class="q">(PAC 2026 &amp; Screen-Reader Test)</span>' in js_src and '>Complete Evaluation</a>' in js_src
     assert "const hx = inPanel ? 'h3' : 'h2';" in js_src                          # the panel fallback: an h3 (G2)
-    css = open(os.path.join(HERE, 'webapp', 'panel.css'), encoding='utf-8').read()   # G1: the panel's nowrap last column does not reach Notes
+    # G1: the panel's nowrap last column does not reach Notes
     assert '.mc td.mc-note { max-width: 120ch; overflow-wrap: anywhere; white-space: normal; }' in css and '.mc-tw { overflow-x: auto; }' not in css
     s = MP.strip(R, S.load(os.path.join(R, 'record.json')))
     assert 'sections' not in s                                                 # the strip has no line per part (Patrick, 2026-11-01)
@@ -326,6 +356,8 @@ def test_two_summary_rebuilds_at_once_leave_a_whole_page(tmp_path):
 def test_the_hints_when_the_pipeline_found_nothing(tmp_path):
     """Patrick, 2026-11-01: an item with nothing found says what was not found and that it may be marked Not Applicable."""
     R = make_run(str(tmp_path / 'r'), record_sha=True)                               # a synthetic book: no figures, tables, OCR, formulas
+    p = os.path.join(R, 'record.json'); rec = S.load(p)
+    core.save(p, dict(rec, workorder={'deferrals': []}))                             # with no list of what the AI deferred, nothing is "none"
     page = html.unescape(MP.page(R, 'r'))
     for kind, words in (('ocr_pages', 'No pages in this book have text from character recognition (OCR)'),
                         ('formulas', 'No formulas were found in this book'), ('tables', 'No tables were found in this book'),
@@ -363,8 +395,8 @@ def test_an_edited_run_shows_its_parents_results_read_only(tmp_path):
     assert '<h5>Kim, ' in page and ': on the version that was edited</h5>' in page and 'data-start="pac:p0"' in page
     assert 'PAC 2026: Contrast (grey on grey </script>). Check these first.' in text
     assert "so they don't count for this one" in text
-    assert '<script>Pdfrem.checks()</script>' in page and page.count('</script>') == 4      # the note stays text everywhere
-    assert 'None' not in text and 'unknown' not in text.lower() and 'release' not in text and '.json' not in text
+    assert '<script>Pdfrem.checks()</script>' in page and page.count('</script>') == 5     # the note stays text everywhere
+    assert 'None' not in text.replace('None Found', '') and 'unknown' not in text.lower() and 'release' not in text and '.json' not in text
     assert 'Previous Results' not in page.split('id="screen-reader"')[1].split('</section>')[0]   # no results there, no group
 
 def test_start_from_parent_notes_copies_no_results(tmp_path):
@@ -422,7 +454,7 @@ def test_a_missing_unreadable_or_cleared_parent_is_said_in_words(tmp_path):
     assert st['parent']['why'] == MP.PARENT_GONE and MP.PARENT_GONE in text
     assert 'Previous Results' not in page and '<details' not in page and 'data-start' not in page   # no empty headings in the outline
     assert html.unescape(page).count(MP.PARENT_GONE) == 1                                                  # a page-wide fact, said once
-    assert 'None' not in text and '?' not in text.replace('Ready to Ship?', '')
+    assert 'None' not in text.replace('None Found', '') and '?' not in text.replace('Ready to Ship?', '')
 
 def test_an_edit_of_the_original_names_the_parents_versions(tmp_path):
     P, C = edited_pair(tmp_path, base='original')

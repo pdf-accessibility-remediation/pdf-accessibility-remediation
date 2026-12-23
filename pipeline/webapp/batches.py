@@ -238,7 +238,8 @@ def _book_status(s, label, b, R, jl, batch_job, rd=None, nm=None):
         lp = os.path.join(folder(s, label), f'{b["name"]}.log')
         try: st = logs.now_step('apply', logs.steps(open(lp, encoding='utf-8', errors='replace').read()))
         except OSError: st = None
-        row['words'] = 'Running' + (f': {st["words"][:1].upper()}{st["words"][1:]}' if st else '') if os.path.exists(lp) or st else row['words']
+        if st or os.path.exists(lp): row['words'] = 'Running' + (f': {st["words"][:1].upper()}{st["words"][1:]}' if st else '')
+        elif row['status'] in ('Estimate Ready', 'Not Started'): row['words'] = 'Waiting'     # its turn has not come: the batch runs a few at a time
     elif not row["finished"] and LG.question(s, R, mine, nm):     # D4: its language is asked on its row
         row['status'] = row['words'] = 'Waiting for a Language'
     elif mine and mine[-1]['status'] in ('failed', 'interrupted') and not row['finished'] and mine[-1]['kind'] not in ('ai-retry', 'ai-retry-estimate'):   # #151: the held card says why
@@ -628,9 +629,9 @@ def form_part(s, keys, saved=None):
 
 def tone(row, R, rd=None):
     """A book's state in the side list's left border (P15, Patrick 2026-11-06), always with its status in words beside it:
-    processing (grey, with a spinner), new (grey: its review not opened yet), review (blue: the review opened, choices
-    saved or finished, up to Pending Evaluation), person (yellow: stopped for a person), done (green: Ready or Shipped),
-    failed (red: the last job failed)."""
+    processing (gray, with a spinner), new (gray: its review not opened yet), review (the page's accent, blue: the review
+    opened, choices saved or finished, up to Pending Evaluation), person (yellow: stopped for a person), done (green: Ready
+    or Shipped), failed (red: the last job failed)."""
     st, w = row.get('status') or '', row.get('words') or ''
     if row.get('active') or w in ('Estimating', 'Waiting to Start') or w.startswith('Running') or w.startswith('Applying'): return 'processing'
     if st == 'Failed' or w == 'Failed': return 'failed'
@@ -655,9 +656,11 @@ def body_class(page, closed):
     return page[:i] + new + page[j:]
 
 def toggle(n, open_=True):
-    """The side list's button, beside "Home Page" in the app bar (P5; in the header from Patrick's test, 2026-11-07)."""
-    return (f'<button type="button" class="pp-btn bn-toggle" id="bn-toggle" aria-expanded="{"true" if open_ else "false"}" aria-controls="bn-list">'
-            + ('Hide the PDF List' if open_ else f'Show the PDF List ({n})') + '</button>')
+    """The side list's button, beside "Home Page" in the app bar (P5; in the header from Patrick's test, 2026-11-07): three
+    lines, the house's size; its words, with the number of PDFs, are spoken and shown on hover (batch.js keeps them)."""
+    words = f'{"Hide" if open_ else "Show"} the PDF List ({n})'
+    return (f'<button type="button" class="pp-btn hd-home bn-toggle" id="bn-toggle" aria-expanded="{"true" if open_ else "false"}" aria-controls="bn-list" '
+            f'title="{words}" aria-label="{words}">{HM.LIST}<span class="vh">{words}</span></button>')
 
 def item(b, current):
     import html
@@ -684,17 +687,17 @@ def nav(s, label, current=None, st=None, closed=None, nm=None):
 
 TRASHED_SHOWN = 3                                        # names given after "Move Selected to Trash"; the rest counted
 def trashed_line(names, more=None, said='Moved to the Trash'):
-    """The batch page's line after "Move Selected to Trash" (review 09 L1, as the home page's): the moved PDFs' display
-    names from the address (?trashed=, one per PDF: trash.js sends the first three) and how many more were moved
-    (?trashed_more=, so a long list never makes the address too long), each name escaped and capped at 200 characters as
-    on the home page; three named, then "and N more". '1' alone (no name known): "Moved to the Trash." None: no line.
-    said: "Put back" for the line after the message's Undo (#96: ?restored=, ?restored_more=)."""
+    """The batch page's and the home page's line after a move to the Trash (review 09 L1): the moved items' display
+    names from the address (?trashed=, one per item: trash.js sends the first three) and how many more were moved
+    (?trashed_more=, so a long list never makes the address too long), each name escaped and capped at 200 characters;
+    three named, then "and N more". '1' alone (no name known): "Moved to the Trash." None: no line.
+    said: "Recovered" for the line after "Recover" or the message's Undo (#96: ?restored=, ?restored_more=)."""
     import html
     ns = [n for n in (str(x).strip()[:200] for x in (names or [])[:1000]) if n]
     if not ns: return None
     m = str(more or '').strip()
     extra = int(m) if m.isdecimal() and m.isascii() and len(m) <= 6 else 0
-    if ns == ['1'] and not extra: return f'{said}.'
+    if ns == ['1'] and not extra: return 'Recovered from the Trash.' if said == 'Recovered' else f'{said}.'
     shown = [html.escape(n) for n in ns[:TRASHED_SHOWN]]
     total = len(ns) + extra
     if total > TRASHED_SHOWN or extra: words = ', '.join(shown) + f' and {total - len(shown)} more'
@@ -710,7 +713,7 @@ def page(s, label, closed=None, trashed=None, trashed_more=None, undo=None, rest
     E = html.escape
     gone = trashed_line(trashed, trashed_more)
     u = undo if gone and TR.can_undo(s, undo) else None
-    if not gone: gone = trashed_line(restored, restored_more, said='Put back')
+    if not gone: gone = trashed_line(restored, restored_more, said='Recovered')
     nm = NM.snapshot(s)                                     # #93: one read of each names file and of the jobs for the page
     st = state(s, label, nm)
     return body_class('<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'

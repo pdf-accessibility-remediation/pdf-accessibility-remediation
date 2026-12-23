@@ -6,21 +6,37 @@
 <meta name="color-scheme" content="light dark">
 <title>Work Order Review</title>
 <style>
+/* the app's one set of colours: a copy of review/palette.css, with its scrollbars and pop-ups, word for word (this page is one
+   file and loads no other). tests/test_webapp_home.py fails when the two differ */
 :root {
   color-scheme: light dark;            /* scrollbars and form controls follow the theme */
-  --bg: #f7f7f5; --panel: #ffffff; --ink: #1d1d1b; --muted: #5f5f5a; --line: #d9d9d4;
-  --accent: #1f5fae; --ok: #1d7a3e; --change: #9a5b00; --reject: #b3261e; --seen: #5a4fa8; --flag: #fff4d6;
-  --warn: #9a4f0a;                     /* round 14: 6.0:1 on --panel, 5.6 on --bg, 5.5 on --flag (the grey text: 6.4) */
-  --pill-bg: #e6eefa; --pill-line: #6f8bb8;   /* round 26: the word form's pill (--ink on it: 14.5:1; the border 3.4:1 on --panel) */
-  --sel-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%231d1d1b' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");   /* round 22: --ink */
+  --bg: #f7f7f9; --panel: #ffffff; --sunk: #e8e8ee; --line: #e2e2e8; --edge: #84848f; --ink: #0f1419; --muted: #5b5f68;
+  --btn-hover: #efeff3; --field: #ffffff; --primary: #1f5fae; --primary-hover: #1c5293; --on-primary: #ffffff;
+  --accent: #1f5fae; --ok: #17693c; --change: #8a5200; --change-t: #fdf1dc; --reject: #b3261e; --seen: #5a4fa8;
+  --arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%235b5f68' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 9l7 7 7-7'/%3E%3C/svg%3E");
+  --r: 8px; --flag: var(--change-t);
+  --rule: color-mix(in srgb, var(--line) 65%, var(--edge));   /* the header's dividers and the tables' grids: between the two */
 }
 @media (prefers-color-scheme: dark) {
-  :root { --bg: #161615; --panel: #1f1f1e; --ink: #ecece8; --muted: #a3a39c; --line: #3a3a37;
-          --accent: #7fb0f0; --ok: #6fcf8f; --change: #f0b45c; --reject: #f08a80; --seen: #b3a9f5; --flag: #3a3220;
-          --warn: #d98c3f;                    /* round 14: 6.1:1 on --panel, 6.7 on --bg, 4.7 on --flag (the grey text: 6.5) */
-          --pill-bg: #1d2a3f; --pill-line: #5f7ea8;   /* --ink on it: 12.2:1; the border 3.9:1 on --panel */
-          --sel-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23ecece8' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); }   /* --ink */
+  :root {
+    --bg: #0d0d11; --panel: #15151b; --sunk: #0f0f14; --line: #262630; --edge: #6b6b78; --ink: #f4f4f7; --muted: #9b9ba8;
+    --btn-hover: #22222b; --field: #101015; --primary: #7fb0f0; --primary-hover: #94bcf1; --on-primary: #0d0d11;
+    --accent: #7fb0f0; --ok: #57d08f; --change: #f2b552; --change-t: #2e2516; --reject: #ff8074; --seen: #b3a9f5;
+    --arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%239b9ba8' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 9l7 7 7-7'/%3E%3C/svg%3E");
+  }
 }
+/* every scrollbar: a thin rounded thumb alone, with no track behind it. The second rule: browsers without the standard properties */
+@supports (scrollbar-color: auto) { * { scrollbar-width: thin; scrollbar-color: var(--edge) transparent; } }
+@supports not (scrollbar-color: auto) {
+  ::-webkit-scrollbar { width: 10px; height: 10px; } ::-webkit-scrollbar:is(:horizontal, :vertical), ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--edge) content-box; border: 2px solid transparent; border-radius: 99px; }
+}
+/* the page behind a modal pop-up doesn't scroll. Never for the notes boxes, which are not modal: the page stays usable beside
+   them. On html alone: on body too, body would scroll instead of the window and a sticky header would leave its place */
+html:has(dialog:modal) { overflow: hidden; }
+/* this page's own names: the orange of a note, the word form's pill, and the lines and outcome the dictionary and OCR parts use */
+:root { --warn: #9a4f0a; --pill-bg: var(--line); --pill-line: var(--edge); --border: var(--rule); --accept: var(--ok); }
+@media (prefers-color-scheme: dark) { :root { --warn: #d98c3f; } }
 * { box-sizing: border-box; }
 /* a jump to a card or section lands below the sticky header. On the targets, not as html's scroll-padding: that padding
    also covered the header's own reviewer field, so the browser scrolled the list on every key typed there */
@@ -28,54 +44,65 @@ main [id] { scroll-margin-top: calc(var(--top, 0px) + 8px); }
 html { background: var(--bg); }
 html { scrollbar-gutter: stable; }
 body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
-header.top { position: sticky; top: 0; z-index: 5; background: var(--panel); border-bottom: 1px solid var(--line); padding: 10px 16px; }
+a { color: var(--accent); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+header.top { position: sticky; top: 0; z-index: 5; background: var(--bg); border-bottom: 1px solid var(--line); padding: 10px 16px; }
 .top h1 { font-size: 17px; margin: 0 0 6px; }
+/* opened from the app: the house above the run page's icon at the window's left edge, the header's lines in the column beside them */
+header.top:has(> .hd-stack):not([hidden]) { display: grid; grid-template-columns: 34px minmax(0, 1fr); column-gap: 10px; align-content: start; }
+.hd-stack { grid-column: 1; grid-row: 1 / span 9; display: flex; flex-direction: column; gap: 5px; align-self: start; } .hd-stack ~ * { grid-column: 2; min-width: 0; }
+.hd-stack + .hd-line #title { margin: 4px 0 6px; } .hd-stack ~ #msg:empty { margin: 0; }   /* in a grid an empty line's margin takes space */
 .row { display: flex; flex-wrap: wrap; gap: 10px 32px; align-items: center; }
 .actions { display: flex; gap: 10px; }
 .show label { margin-left: 8px; white-space: nowrap; display: inline-block; } .show label[hidden] { display: none; }   /* #58: a view and its count never break apart */
-.bar { width: 160px; height: 8px; background: var(--line); border-radius: 4px; overflow: hidden; display: inline-block; vertical-align: middle; }
-.bar i { display: block; height: 100%; background: var(--accent); }
-button { font: inherit; padding: 5px 12px; border-radius: 6px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); cursor: pointer; }
-button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
-@media (prefers-color-scheme: dark) { button.primary { color: #111; } }
-input[type=text], textarea, select { font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 4px 6px; }
+.bar { width: 160px; height: 8px; background: var(--rule); border-radius: 4px; overflow: hidden; display: inline-block; vertical-align: middle; }
+.prog { margin-left: -2px; } #progress { margin-left: 2px; }
+.bar i { display: block; height: 100%; background: var(--primary); }
+button { font: inherit; padding: 5px 12px; border-radius: var(--r); border: 1px solid var(--edge); background: var(--panel); color: var(--ink); cursor: pointer; }
+.top button { background: transparent; }
+button.primary { background: var(--primary); color: var(--on-primary); border-color: var(--primary); }
+input[type=text], textarea, select { font: inherit; color: var(--ink); background: var(--field); border: 1px solid var(--edge); border-radius: var(--r); padding: 4px 6px; }
+::placeholder { color: var(--muted); opacity: 1; }
+input[type=radio], input[type=checkbox] { accent-color: var(--primary); } fieldset { border-color: var(--rule); border-radius: var(--r); }
 textarea { width: 100%; max-width: 100%; min-height: 3.2em; resize: vertical; }   /* taller only: never wider than its box */
 .sname { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 4px 0; } .sname[hidden] { display: none; }
 /* Reviewer and Session Name as one group, 18 px apart (closer than the row's 32 px); on a narrow screen each starts at
    the left edge of its own line */
 .who { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; }
 .sname label { margin-right: 4px; } .sname #notesBtn { margin-left: 18px; }   /* the name close to its box; the notes button apart */
-/* "Back to the Run Page": a link (it goes to another page) that looks like the header's buttons */
-a.btnlink { display: inline-block; font: inherit; padding: 5px 12px; border-radius: 6px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); text-decoration: none; }
-/* #223 B3: "Home Page" as a house: a square button; its name is spoken (.vh) and shown on hover (title) */
+/* "Home Page" and "Back to the Run Page": links (they go to another page) that look like the header's buttons */
+a.btnlink { display: inline-block; font: inherit; padding: 5px 12px; border-radius: var(--r); border: 1px solid var(--edge); background: transparent; color: var(--ink); text-decoration: none; }
+/* #223 B3: "Home Page" as a house, and the run page as a page: square buttons; each name is spoken (.vh) and shown on hover (title) */
 a.btnlink.hd-home { display: inline-flex !important; align-items: center !important; justify-content: center !important; box-sizing: border-box !important;
   width: 34px !important; min-width: 34px !important; height: 34px !important; padding: 0 !important; gap: 0 !important; line-height: 0 !important; vertical-align: middle; }
 a.btnlink.hd-home svg { display: block; flex: none; width: 20px; height: 20px; margin: 0 !important; }
 .hdr-mini a.btnlink.hd-home { width: 28px !important; min-width: 28px !important; height: 28px !important; }
-.hd-home .vh { position: absolute !important; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
-a.btnlink:hover, button:hover:not(:disabled) { background: color-mix(in srgb, var(--ink) 8%, var(--panel)); }   /* R1: no underline on hover */
-button.primary:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 82%, var(--ink)); }
-#title { display: inline-block; vertical-align: middle; margin-right: 12px; } #home, #backTop { vertical-align: middle; margin: 0 8px 8px 0; }   /* R4: spaced, touching nothing */
-#back { margin: 0; }
+.hd-home .vh, .hdr-toggle .vh { position: absolute !important; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+a.btnlink:hover, button:hover:not(:disabled) { background: var(--btn-hover); }   /* R1: no underline on hover */
+button.primary:hover:not(:disabled) { background: var(--primary-hover); border-color: var(--primary-hover); }
 /* #203: while the header is hidden, its two ways out stay at the window's top right, beside Show Header */
 .hdr-mini { position: fixed; top: 8px; right: 16px; z-index: 6; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
 .hdr-mini[hidden] { display: none; } .mini-links { display: contents; }
-.hdr-mini a.btnlink, .hdr-mini button { font-size: 13px; padding: 3px 10px; box-shadow: 0 2px 8px rgba(0,0,0,.25); }
-/* Hide Header at the header's bottom right; while hidden, Show Header at the window's top right */
-.hdr-foot { display: flex; align-items: flex-end; gap: 12px; margin-top: 6px; }
-#hideHdr { margin-left: auto; font-size: 13px; padding: 3px 10px; }
-#showHdr { font-size: 13px; padding: 3px 10px; box-shadow: 0 2px 8px rgba(0,0,0,.25); }   /* placed by .hdr-mini (#203) */
+.hdr-mini a.btnlink { background: var(--panel); } .hdr-mini a.btnlink:hover { background: var(--btn-hover); }   /* over the page's text */
+/* Hide Header (an up arrow) at the header's bottom right, over room kept at the end of its last lines, so it never takes a line
+   of its own; while hidden, Show Header (a down arrow) at the window's top right, placed by .hdr-mini (#203): squares the house's size */
+.hd-line h1 { overflow-wrap: anywhere; }
+.top > .hdr-toggle { position: absolute; grid-column: auto; right: 16px; bottom: 10px; }
+.top :is(.actions, .save-alert, .draft-line, #msg, #session, #back) { padding-right: 46px; }
+.hdr-toggle { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 34px; height: 34px; padding: 0; line-height: 0; }
+.hdr-toggle svg { display: block; flex: none; } .hdr-mini .hdr-toggle { width: 28px; height: 28px; }
 header.top[hidden], #showHdr[hidden] { display: none; }
 /* the notepad: the session's notes beside the page (not modal), moved by its title bar, resized from its corner */
 dialog.npad { position: fixed; margin: 0; padding: 0; inset: auto; width: min(420px, 92vw); height: 280px; min-width: 220px; min-height: 140px;
-              max-width: 100vw; max-height: 100vh; resize: both; overflow: hidden; z-index: 30; border: 1px solid var(--muted);
-              border-radius: 8px; background: var(--panel); color: var(--ink); box-shadow: 0 6px 24px rgba(0,0,0,.35); }
+              max-width: 100vw; max-height: 100vh; resize: both; overflow: hidden; z-index: 30; border: 1px solid var(--edge);
+              border-radius: 8px; background: var(--panel); color: var(--ink); }
 dialog.npad[open] { display: flex; flex-direction: column; }
-.npad-bar { display: flex; align-items: center; gap: 4px; padding: 4px 6px 4px 12px; background: var(--bg); border-bottom: 1px solid var(--line); cursor: move; user-select: none; touch-action: none; }
+.npad-bar { display: flex; align-items: center; gap: 4px; padding: 4px 6px 4px 12px; background: var(--sunk); border-bottom: 1px solid var(--line); cursor: move; user-select: none; touch-action: none; }
 .npad-bar h2 { flex: 1; font-size: 15px; margin: 0; }
 .npad-bar button, .msg-x { min-width: 28px; min-height: 28px; padding: 0 6px; border: 0; background: none; color: var(--ink); font-size: 18px; line-height: 1; }
-dialog.npad textarea { flex: 1; resize: none; border: 0; border-radius: 0 0 8px 8px; min-height: 0; }
-.npad-restore { position: fixed; right: 16px; bottom: 16px; z-index: 30; box-shadow: 0 2px 8px rgba(0,0,0,.25); }
+dialog.npad textarea { flex: 1; resize: none; border: 0; border-radius: 0 0 7px 7px; min-height: 0; }
+.npad-bar button:focus-visible, dialog.npad textarea:focus-visible, .ro-row:focus-visible { outline-offset: -3px; }   /* inside: their box cuts off a ring outside */
+.npad-restore { position: fixed; right: 16px; bottom: 16px; z-index: 30; }
 .npad-restore[hidden] { display: none; }
 /* "All changes saved" / "Saving…" / "Not saved": right of Finish Review, in a fixed width, so nothing moves when it changes */
 .save-state { align-self: center; font-size: 13px; color: var(--muted); white-space: nowrap; display: inline-block; width: 9.5em; }
@@ -96,35 +123,39 @@ dialog.npad textarea { flex: 1; resize: none; border: 0; border-radius: 0 0 8px 
 .draft-line details { display: inline-block; margin-left: 4px; } .draft-line summary { cursor: pointer; color: var(--accent); }
 #msg:has(.msg-x) { display: flex; align-items: flex-start; gap: 8px; } #msg .msg-t { flex: 1; padding-top: 4px; }
 #msg.err { color: var(--reject); }
+.rv-spin { display: inline-block; width: .9em; height: .9em; margin-right: 6px; vertical-align: calc(-.1em - 2px); border: 2px solid var(--line);   /* the run page's spinner */
+           border-top-color: var(--accent); border-radius: 50%; animation: rv-spin 1s linear infinite; }
+@keyframes rv-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .rv-spin { animation: none; } }
 #session { margin-top: 6px; font-size: 14px; color: var(--muted); }
 #session b { color: inherit; } #session a { color: var(--accent); }
-main { display: flex; gap: 16px; padding: 16px 16px 0; max-width: 1400px; margin: 0 auto; }
+main { display: flex; gap: 16px; padding: 16px 16px 0 12px; }   /* the list 12px from the window's edge, the cards in all the width beside it */
 nav { flex: 0 0 232px; padding: 8px 12px 16px 0; margin-top: -16px; scrollbar-gutter: stable; position: sticky; top: var(--top, 0px); align-self: flex-start; max-height: calc(100vh - var(--top, 0px)); overflow: auto; overscroll-behavior: contain; font-size: 14px; }   /* its scrolling never moves the page */
 /* round 38 (Patrick): the list's box, and so its scrollbar, runs from the header's line (the window's top with the header
    hidden) to the window's bottom; -16px cancels main's padding, so at the very top of the page too. Its text keeps its
    place: 8px above (was top + 8px) and 16px below (was max-height - 24px) are padding inside it */
 nav h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin: 14px 0 4px; }
-nav a { display: flex; justify-content: space-between; gap: 8px; color: var(--ink); text-decoration: none; padding: 2px 4px; border-radius: 4px; }
-nav a:hover { background: var(--line); }
+nav a { display: flex; justify-content: space-between; gap: 8px; color: var(--ink); text-decoration: none; padding: 2px 4px; border-radius: var(--r); }
+nav a:hover { background: var(--btn-hover); }
 .col { flex: 1; min-width: 0; padding-bottom: 16px; }
 .card.added { border-left-color: var(--accent); }
 .he-sum { margin: 0 0 12px; } .he-sum h3 { font-size: 15px; margin: 10px 0 4px; } .he-sum ul { margin: 0 0 4px 1.2em; padding: 0; }
 .card.hand { border-left-color: var(--change); } .card.hand[data-done] { border-left-color: var(--ok); }
 .earlier details { margin: 0 0 6px; } .earlier summary { cursor: pointer; } .earlier .ctx { margin: 0 0 8px; }
-.earlier table { border-collapse: collapse; width: 100%; font-size: 14px; } .earlier td, .earlier th { border-top: 1px solid var(--line); padding: 3px 6px; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
-#addPanel { background: var(--panel); border: 2px solid var(--accent); border-radius: 8px; padding: 10px 14px; margin: 0 0 16px; }
+.earlier table { border-collapse: collapse; width: 100%; font-size: 14px; } .earlier td, .earlier th { border-top: 1px solid var(--rule); padding: 3px 6px; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+#addPanel { background: var(--panel); border: 2px solid var(--edge); border-radius: 8px; padding: 10px 14px; margin: 0 0 16px; }
 #addPanel h2 { font-size: 16px; margin: 0 0 4px; }
 #addPanel .pick { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; margin: 6px 0; }
 #addPanel select[data-add=target] { width: 100%; }
 #addPanel .buttons { display: flex; gap: 10px; margin-top: 8px; }
-dialog { background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 8px; max-width: min(680px, 94vw); padding: 14px 18px; }
-dialog::backdrop { background: rgba(0,0,0,.45); }
+dialog { background: var(--panel); color: var(--ink); border: 1px solid var(--edge); border-radius: 8px; max-width: min(680px, 94vw); padding: 14px 18px; }
+dialog::backdrop { background: rgb(0 0 0 / .6); }
 dialog h2 { font-size: 16px; margin: 0 0 6px; }
-dialog .gap { border-top: 1px solid var(--line); padding: 8px 0; }
+dialog .gap { border-top: 1px solid var(--rule); padding: 8px 0; } dialog .gap textarea { margin-top: 2px; }
 dialog .buttons { display: flex; flex-wrap: wrap; gap: 10px; justify-content: flex-end; margin-top: 8px; }
 #msg a { color: var(--accent); }
 #gapErr { color: var(--reject); }
-section > h2 { font-size: 16px; margin: 18px 0 8px; padding-bottom: 4px; border-bottom: 1px solid var(--line); }
+section > h2 { font-size: 16px; margin: 18px 0 8px; padding-bottom: 4px; border-bottom: 1px solid var(--rule); }
 .card { background: var(--panel); border: 1px solid var(--line); border-left: 5px solid var(--line); border-radius: 8px; padding: 10px 14px; margin: 0 0 10px; }
 /* #118: the Languages section, one fold per language, one row per word form */
 #languages { --lang-fold-gap: 10px; }   /* round 38 (Patrick): the gap between two folds, also used around "Added by a Person" */
@@ -136,7 +167,7 @@ section > h2 { font-size: 16px; margin: 18px 0 8px; padding-bottom: 4px; border-
    status don't widen column 1 (contain: inline-size): they wrap within it. */
 .lang-list { display: grid; grid-template-columns: max-content minmax(0, 1fr); column-gap: 6px; }
 .lang-row { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; row-gap: 6px; align-items: start;
-            border-top: 1px solid var(--line); border-left: 4px solid transparent; padding: 8px 0 8px 8px; }
+            border-top: 1px solid var(--rule); border-left: 4px solid transparent; padding: 8px 0 8px 8px; }
 .lang-row[data-status] { border-left-color: var(--accent); }                     /* marked without moving the content */
 .lang-left { grid-column: 1; grid-row: 1; min-width: 0; contain: inline-size; }
 .lang-info { grid-column: 2; grid-row: 1; min-width: 0; }
@@ -151,7 +182,7 @@ section > h2 { font-size: 16px; margin: 18px 0 8px; padding-bottom: 4px; border-
 .lang-ctx, .lang-meta { color: var(--muted, #555); font-size: .92em; overflow-wrap: anywhere; }
 .lang-code { color: var(--muted, #555); font-weight: 400; font-size: .92em; }
 .lang-btns { grid-column: 1; grid-row: 2; display: flex; gap: 6px; align-self: center; }
-.lang-pdf { background: none; border: 0; padding: 0; font: inherit; color: var(--accent); text-decoration: underline; cursor: pointer; }   /* #143: a page link that opens Acrobat, in the page's accent color (Patrick, 6d) */
+.lang-pdf { background: none; border: 0; border-radius: 2px; padding: 0; font: inherit; color: var(--accent); text-decoration: underline; cursor: pointer; }   /* #143: a page link that opens Acrobat, in the page's accent color (Patrick, 6d) */
 .lang-pdf:hover:not(:disabled) { background: none; }
 .lang-flag { color: var(--warn); }
 .lang-flag a { color: inherit; text-decoration: underline; }   /* round 12: "listed" links to the row, in the flag's own color */
@@ -217,10 +248,10 @@ section > h2 { font-size: 16px; margin: 18px 0 8px; padding-bottom: 4px; border-
 .lang-acts select { width: 15em; max-width: 100%; }
 .lang-acts select.lang-vsel { width: 16.5em; }   /* round 24 (review 23 L1): "Language for Selected Places" whole (204px of text, 34px of padding) */
 /* round 22 (Patrick): the arrow of every "Change Language" list 2px further left than the browser's own. A native list's
-   arrow can't be moved, so these lists draw their own (the same chevron, in the text color), and keep the browser's in
+   arrow can't be moved, so these lists draw their own (the same chevron, in the page's grey), and keep the browser's in
    forced-colors (high contrast) mode, where a drawn arrow would vanish */
 select[data-lang=change], select[data-ladd=rowlang], #langAddLang, select[data-act=langpick] { appearance: none; -webkit-appearance: none; padding: 6.125px 24px 6.125px 10px; line-height: 1.3;   /* round 28 (Patrick, item 5): as tall as the buttons beside it (33.75px: 19.5 + 2 x 6.125 + 2) */   /* round 24 (review 23 L1): the text where the browser's own list puts it */
-  background: var(--bg) var(--sel-arrow) no-repeat right 5px center / 9px 5.4px; }
+  background: var(--field) var(--arrow) no-repeat right 3px center / 14px 14px; }
 @media (forced-colors: active) { select[data-lang=change], select[data-ladd=rowlang], #langAddLang, select[data-act=langpick] { appearance: auto; -webkit-appearance: auto; background-image: none; padding: 4px 6px; } }
 .lang-clear { margin-left: auto; white-space: nowrap; }
 .lang-tickmsg { color: var(--warn); } .lang-tickmsg:empty { display: none; }   /* round 24: "Select the places to tag first, …" beside the list */        /* bottom right of a decided row */
@@ -229,8 +260,8 @@ select[data-lang=change], select[data-ladd=rowlang], #langAddLang, select[data-a
 .lang-pager { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 8px 0; }
 .lang-pager button { min-width: 44px; min-height: 44px; }
 .lang-pager .lang-arrow { font-size: 1.2em; line-height: 1; }
-.lang-pager button[aria-current="page"] { background: var(--accent); color: #fff; border: 2px solid var(--ink); font-weight: 700; }
-@media (prefers-color-scheme: dark) { .lang-pager button[aria-current="page"] { color: #111; } }
+.lang-pager button[aria-current="page"] { background: var(--primary); color: var(--on-primary); border: 2px solid var(--ink); font-weight: 700; }
+.lang-pager button[aria-current="page"]:hover:not(:disabled) { background: var(--primary-hover); }
 .lang-go { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; flex-basis: 100%; }
 .lang-go[hidden] { display: none; }
 .lang-go input { min-height: 44px; box-sizing: border-box; font: inherit; }
@@ -244,7 +275,7 @@ select[data-lang=change], select[data-ladd=rowlang], #langAddLang, select[data-a
 .lang-i > span { width: 18px; height: 18px; box-sizing: border-box; border: 1.5px solid var(--muted); border-radius: 50%;   /* round 34: an 18px circle */
                  font: 600 11px/1 Georgia, "Times New Roman", serif; display: inline-flex; align-items: center; justify-content: center; }
 .lang-pop { position: absolute; top: calc(100% + 6px); left: 0; z-index: 20; width: min(26em, calc(100vw - 32px)); background: var(--panel); color: var(--ink);
-            border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; box-shadow: 0 4px 16px rgb(0 0 0 / .18); font-weight: 400; }
+            border: 1px solid var(--edge); border-radius: 8px; padding: 10px 14px; font-weight: 400; }
 .lang-pop[hidden] { display: none; } .lang-pop.up { top: auto; bottom: calc(100% + 6px); }
 .lang-pop-h { font-size: 16px; margin: 0 30px 8px 0; padding-bottom: 4px; border-bottom: 1px solid var(--line); }
 .lang-pop p { margin: 6px 0; } .lang-popx { position: absolute; top: 6px; right: 6px; }
@@ -274,17 +305,21 @@ ul.rowlist { margin: 0; padding-left: 18px; font-size: 14px; overflow-wrap: anyw
 pre { font-size: 12px; background: var(--bg); padding: 6px; border-radius: 6px; overflow: auto; max-height: 220px; }
 .imgs { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0; }
 .imgs figure { margin: 0; text-align: center; font-size: 12px; color: var(--muted); }
-.imgs img { max-height: 220px; max-width: 100%; border: 1px solid var(--line); background: #fff; cursor: zoom-in; display: block; }
+.imgs img { max-height: 220px; max-width: 100%; border: 1px solid var(--rule); background: #fff; cursor: zoom-in; display: block; }
 .imgs figure.here img { outline: 3px solid var(--accent); }
 [tabindex="-1"]:focus, [tabindex="-1"]:focus-visible { outline: none; }   /* a section, card or heading focused by script: no outline */
 .controls { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: center; margin-top: 6px; }
 .controls label { cursor: pointer; }
+/* the chosen decision in its status color, as the card's left edge */
+.controls label:has([value=approved]:checked) { color: var(--ok); } .controls [value=approved] { accent-color: var(--ok); }
+.controls label:has([value=changed]:checked) { color: var(--change); } .controls [value=changed] { accent-color: var(--change); }
+.controls label:has([value=rejected]:checked) { color: var(--reject); } .controls [value=rejected] { accent-color: var(--reject); }
 button.clear { padding: 1px 8px; font-size: 13px; color: var(--muted); }
 .navbar { display: none; }
-#navToggle { display: inline-flex; align-items: center; gap: 8px; border-color: var(--accent); color: var(--accent); font-weight: 600; }
+#navToggle { display: inline-flex; align-items: center; gap: 8px; color: var(--accent); font-weight: 600; }
 #navToggle svg { width: 18px; height: 18px; }
 .nav-head { display: none; }
-#navBackdrop { position: fixed; inset: 0; background: rgba(0,0,0,.45); z-index: 15; }
+#navBackdrop { position: fixed; inset: 0; background: rgb(0 0 0 / .6); z-index: 15; }
 #navBackdrop[hidden] { display: none; }
 .imgs figure.word img { max-height: 90px; }
 .edit { margin-top: 6px; }
@@ -297,11 +332,11 @@ button.clear { padding: 1px 8px; font-size: 13px; color: var(--muted); }
 #readingOrder { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 8px 14px; margin: 0 0 16px; }
 #readingOrder summary { cursor: pointer; font-weight: 600; }
 #readingOrder ol { list-style: none; margin: 6px 0 0; padding: 0; font-size: 14px; }
-#readingOrder li { border-top: 1px solid var(--line); padding: 2px 0; }
+#readingOrder li { border-top: 1px solid var(--rule); padding: 2px 0; }
 #readingOrder ul.ro-find { margin: 6px 0; padding-left: 20px; }
 #readingOrder ul.ro-find li { border-top: 0; padding: 2px 0; }
 .ro-row { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 2px 4px; color: var(--ink); overflow-wrap: anywhere; }
-.ro-row:hover { background: var(--bg); }
+.ro-row:hover { background: var(--btn-hover); }
 .ro-skip .ro-row { color: var(--muted); }
 .ro-cmp { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 16px; }
 .ro-cmp ol { margin: 2px 0; padding-left: 22px; font-size: 13px; }
@@ -323,7 +358,7 @@ button.clear { padding: 1px 8px; font-size: 13px; color: var(--muted); }
 /* OCR Text: the book's OCR text, shown as it is, and a person's verdict on it (never an edit of the text) */
 #ocr-text { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; margin: 0 0 16px; }
 #ocr-text > h2 { margin-top: 0; }
-#ocr-text fieldset { border: 1px solid var(--line); border-radius: 6px; margin: 8px 0; padding: 0 10px 6px; }
+#ocr-text fieldset { border: 1px solid var(--rule); border-radius: var(--r); margin: 8px 0; padding: 0 10px 6px; }
 #ocr-text legend { font-weight: 600; padding: 0 4px; margin-bottom: -2px; }
 /* each choice: its radio centred on its label, the name semi-bold */
 #ocr-text fieldset label { display: inline-flex; align-items: center; gap: 6px; margin-right: 16px; white-space: nowrap; position: relative; top: 1px; }
@@ -338,7 +373,8 @@ button.clear { padding: 1px 8px; font-size: 13px; color: var(--muted); }
 #ocr-text #ocrMsg.err { color: var(--reject); }
 .ocr-card h3 { font-size: 15px; margin: 0 0 6px; }
 .ocr-pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; align-items: start; }
-.ocr-pair img { max-width: 100%; border: 1px solid var(--line); background: #fff; cursor: zoom-in; display: block; }
+.ocr-pair img { max-width: 100%; border: 1px solid var(--rule); background: #fff; cursor: zoom-in; display: block; }
+.ocr-pair .imgs img { width: auto; height: auto; max-height: none; object-fit: contain; }   /* the whole page beside its text, in its own proportions: never the 220px of a card's pictures */
 .ocr-pair pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 520px; font-size: 13px; margin: 0; }
 .ocr-card ul { margin: 6px 0; padding-left: 20px; font-size: 14px; }
 @media (max-width: 800px) { .ocr-pair { grid-template-columns: 1fr; } }
@@ -353,13 +389,13 @@ button.clear { padding: 1px 8px; font-size: 13px; color: var(--muted); }
 #ocrFixed a { white-space: nowrap; }
 @media (max-width: 800px) {
   main { flex-direction: column; padding: 16px; }
-  header.top { position: static; }
+  header.top { position: relative; }   /* scrolls away with the page; Hide Header is placed in it */
   .actions { flex-wrap: wrap; }       /* no sideways scroll at 375 px (round 24); desktop keeps one line */
-  .navbar { display: block; position: sticky; top: 0; z-index: 5; background: var(--panel); border-bottom: 1px solid var(--line); padding: 8px 16px; }
+  .navbar { display: block; position: sticky; top: 0; z-index: 5; background: var(--bg); border-bottom: 1px solid var(--line); padding: 8px 16px; }
   /* the side list becomes a drawer over the page: the cards never move */
   /* align-self: stretch, or the desktop flex-start makes the drawer as tall as its list and nothing scrolls */
   nav { position: fixed; top: 0; bottom: 0; left: 0; margin-top: 0; align-self: stretch; width: min(300px, 85vw); max-height: none; overscroll-behavior: contain; z-index: 20; background: var(--panel);
-        box-shadow: 2px 0 16px rgba(0,0,0,.35); padding: 8px 16px 16px; transform: translateX(-100%); visibility: hidden;
+        border-right: 1px solid var(--line); padding: 8px 16px 16px; transform: translateX(-100%); visibility: hidden;
         transition: transform .2s ease, visibility 0s linear .2s; }
   body.nav-open nav { transform: none; visibility: visible; transition: transform .2s ease; }
   .nav-head { display: flex; justify-content: space-between; align-items: center; font-weight: 600; margin-bottom: 4px; }
@@ -397,27 +433,31 @@ const cardAdds = () => state.additions.filter(a => a.kind !== 'language_form'); 
 let view = 'priority', finished = false;
 let draftPoll = null, draftBasis = null, draftStale = false, draftLast = null;   // Build a Draft PDF (below)
 const RETURN_TO = DATA.return_to || null;             // the app's run page (review_workorder.py --return-to), else the terminal
-if (RETURN_TO) { document.getElementById('back').hidden = false; homeLink(); }
-// "Back to the Run Page", then "Home Page", in the header line after the title's page count (#45 P5; #203: the order of the
-// Accessibility Evaluation page, and the bottom of the header keeps only the note): the app's run and home pages, on the
-// run page's own origin (--return-to is checked to be http://127.0.0.1:<port>/… or http://localhost:<port>/…). A copy of
-// both sits beside "Show Header" while the header is hidden.
+if (RETURN_TO) homeLink();
+// "Home Page" above "Back to the Run Page" at the header's left (#45 P5; the order of the Accessibility Evaluation page):
+// the app's home and run pages, on the run page's own origin (--return-to is checked to be http://127.0.0.1:<port>/… or
+// http://localhost:<port>/…). A copy of both sits beside "Show Header" while the header is hidden. That the review stays
+// open is said by the run page's icon: in its hover text, and as its description for a screen reader (#back, never shown).
 function homeLink() {
   let o; try { o = new URL(RETURN_TO).origin; } catch (e) { return; }
   if (document.getElementById('home')) return;
-  const link = (href, text, id) => { const a = document.createElement('a'); a.href = href; a.className = 'btnlink'; if (id) a.id = id; a.textContent = text; return a; };
-  // #223 B3: "Home Page" as an outlined house, its name spoken and shown on hover (webapp/home.py HOUSE: keep in step)
-  const house = (href, id) => { const a = link(href, '', id); a.classList.add('hd-home'); a.title = 'Home Page';
-    a.innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false">' +
-      '<path d="M3 11.2 12 4l9 7.2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>' +
-      '<path d="M5.5 9.5V20h5v-5.5h3V20h5V9.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg><span class="vh">Home Page</span>';
+  // #223 B3: each an outlined icon, its name spoken and shown on hover (webapp/home.py HOUSE and RUNPAGE: keep in step)
+  const icon = (href, name, paths, id) => { const a = document.createElement('a'); a.href = href; a.className = 'btnlink hd-home'; if (id) a.id = id; a.title = name;
+    a.innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false">' + paths + '</svg><span class="vh">' + name + '</span>';
     return a; };
-  const back = RETURN_TO.split('?')[0];
-  document.getElementById('title').insertAdjacentElement('afterend', link(back, 'Back to the Run Page', 'backTop'));
-  document.getElementById('backTop').insertAdjacentElement('afterend', house(o + '/', 'home'));
-  const mini = document.getElementById('miniLinks'); mini.append(link(back, 'Back to the Run Page'), house(o + '/'));
+  const house = (href, id) => icon(href, 'Home Page',
+    '<path d="M3 11.2 12 4l9 7.2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>' +
+    '<path d="M5.5 9.5V20h5v-5.5h3V20h5V9.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>', id);
+  const runPage = (href, id) => { const a = icon(href, 'Back to the Run Page',
+    '<path d="M6 3.5h8l4 4V20.5H6z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>' +
+    '<path d="M14 3.5v4h4" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>' +
+    '<path d="M9 12.5h6M9 16h4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>', id); a.classList.add('hd-run');
+    a.title += '. ' + document.getElementById('back').textContent; a.setAttribute('aria-describedby', 'back'); return a; };
+  const back = RETURN_TO.split('?')[0], stack = document.createElement('div'); stack.className = 'hd-stack';
+  stack.append(house(o + '/', 'home'), runPage(back, 'backTop'));
+  document.getElementById('title').parentNode.insertAdjacentElement('beforebegin', stack);
+  document.getElementById('miniLinks').append(house(o + '/'), runPage(back));
 }
-const NEXT = RETURN_TO ? 'the run page' : 'the terminal';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 // Title Case for labels (headings, row labels, toggles, buttons); explanatory text stays in sentence case. The rule of
@@ -464,10 +504,11 @@ function persist() { state.saved_at = new Date().toISOString(); try { localStora
 // Every change goes to the run about half a second after it is made, and at once when the focus leaves its card (POST
 // /keep: review_decisions.json, under the server's write lock, refused once Finish has started); the browser's copy above
 // stays as a backup. One save at a time: an edit made while a save is in flight marks the draft dirty, and the save after
-// it (which sends the whole draft) carries it, so no edit is lost. The header says "All changes saved" or "Saving…" (not
-// announced); only a failed save is announced, as an alert saying what to do.
+// it (which sends the whole draft) carries it, so no edit is lost. The header says "Saving…" and "All changes saved" (not
+// announced), also as it opens, so nothing beside it moves at the first change; only a failed save is announced, as an alert saying what to do.
 let saveTimer = null, saving = false, dirty = false;
 const saveState = t => { const el = document.getElementById('saveState'); if (el) el.textContent = t; };
+const allSaved = () => saveState('All changes saved');
 function saveAlert(t) { document.getElementById('saveAlert').textContent = t || ''; if (t) saveState('Not saved'); }
 function saveSoon() {
   if (finished || DATA.mode === 'ocr') return;         // the OCR-only page has no draft to save
@@ -490,7 +531,7 @@ async function saveNow() {
   } finally {
     saving = false;
     if (dirty && !finished) { clearTimeout(saveTimer); saveTimer = setTimeout(saveNow, 300); }   // edits made meanwhile: saved next (one timer)
-    else if (ok) saveState('All changes saved');
+    else if (ok) allSaved();
   }
 }
 // Leaving the page while a change hasn't reached the run (waiting for its save, or a save in flight): the browser asks
@@ -539,8 +580,8 @@ const NOT_YOURS = { ai: ' This is the AI\'s choice: reject it to continue, or ch
 const tailOf = p => p.tail === false ? '' : (NOT_YOURS[p.origin] || '');   // review 11 M2: a text that says it already has no tail
 function gotCheck(b, at) {
   if (!b || at !== state.saved_at) return;
-  if (Array.isArray(b.gaps)) GAPS = b.gaps;
-  if (b.problems) PROBS = b.problems;
+  if (Array.isArray(b.gaps)) { GAPS = b.gaps; gapsSaid(); }
+  if (b.problems) { PROBS = b.problems; if (!(PROBS.fields || []).length && !(PROBS.conflicts || []).length) solved('invalid'); }
   settle();
 }
 function wanted() {                                    // card id → {html, parts, whole} the latest problems ask for
@@ -638,7 +679,7 @@ if (SESSION && SESSION.reopened) {                    // a finished run reviewed
 // #87: the app's Settings page's default name, only when no name was saved (a saved one, even from this browser, wins)
 if (!state.reviewer && typeof DATA.reviewer_default === 'string') state.reviewer = DATA.reviewer_default;
 const rv = document.getElementById('reviewer'); rv.value = state.reviewer;
-rv.addEventListener('input', () => { state.reviewer = rv.value; persist(); });
+rv.addEventListener('input', () => { state.reviewer = rv.value; persist(); if (rv.value.trim()) solved('name'); });
 
 // ---------------------------------------------------------------- this session's name and notes
 // prefilled "Session N"; kept in the browser on every key, and saved to the run with every other change (auto-save above)
@@ -942,16 +983,18 @@ ocrBox.addEventListener('click', e => {
   ocrPost(n, { remove: true }, r => 'Correction removed from PDF ' + n + '. The PDF keeps the OCR text on this page ' + whenAttached() + '.' + reset(r));
 });
 // an editor with text not saved: Finish, Finish OCR Review and leaving the page ask first
-var ocrStopSaid = false;                               // the header's message says so: cleared once none is left
 function ocrUnsavedStop() {
   const d = ocrDirty(); if (!d.length) return false;
   const f = document.getElementById('ocrPagesFold'); if (f && !f.open) { f.open = true; ocrPagesOpen = true; }
   goTo(document.getElementById('ocrFix-' + d[0]));
-  msg('The corrected text of ' + d.map(n => 'PDF ' + n).join(', ') + ' is not saved: select Save Correction or Cancel there first.', true);
-  ocrStopSaid = true;
+  msg('The corrected text of ' + d.map(n => 'PDF ' + n).join(', ') + ' is not saved: select Save Correction or Cancel there first.', true, false, 'ocr');
   return true;
 }
-function ocrStopDone() { if (ocrStopSaid && !ocrDirty().length) { msg(''); ocrStopSaid = false; } }
+function ocrStopDone() { if (!ocrDirty().length) solved('ocr'); }   // cleared once none is left
+// "Recorded: …" is about the verdict as it was sent: gone at the next change to the form (an error stays)
+ocrBox.addEventListener('input', e => {
+  const m = document.getElementById('ocrMsg'); if (m && m.className !== 'err' && m.textContent && e.target.closest('form')) m.innerHTML = '';
+});
 ocrBox.addEventListener('change', e => {
   if (e.target.name === 'ocrV') document.getElementById('ocrToRow').hidden = e.target.value !== 'sent to a language reader';
 });
@@ -1020,7 +1063,7 @@ function draftShow(d) {
   if (!d || d.state === 'idle') return;
   if (d.state === 'building') {
     draftBase = { elapsed: d.elapsed || 0, at: Date.now() };   // the server's time again at each answer
-    draftLine.innerHTML = 'Building the draft PDF… <span id="draftClock" aria-hidden="true">' + mmss(draftBase.elapsed) + '</span> <span class="note">(a long book takes a few minutes; your changes are still saved as you make them)</span>';
+    draftLine.innerHTML = 'Building the draft PDF… <span id="draftClock" aria-hidden="true">' + mmss(draftBase.elapsed) + '</span> <span class="note">(a long book takes a few minutes)</span>';
     if (!draftTick) draftTick = setInterval(draftClock, 1000);
     return;
   }
@@ -1029,7 +1072,7 @@ function draftShow(d) {
   const r = d.result || {}, P = r.problems || {}, mv = (r.moves || []).filter(m => m.refused), rj = r.rejected || [];
   let h = (d.state === 'ready' ? '<button type="button" class="msg-x draft-x" id="draftDismiss" aria-label="Dismiss"><span aria-hidden="true">×</span></button>' : '') +
     (draftStale ? '<span class="stale">Out of date: you changed something after this draft was built.</span> ' : '') +
-    '<a href="draft.pdf?t=' + encodeURIComponent(d.basis || '') + '" download>Download the Draft PDF</a> (built in ' + mmss(d.seconds || 0) + '). <span class="note">' + DRAFT_NOTE + '</span>';
+    '<a href="draft.pdf?t=' + encodeURIComponent(d.basis || '') + '" download>Download the Draft PDF</a>. <span class="note">' + DRAFT_NOTE + '</span>';
   const list = (n, one, many, rows) => n ? '<div><b>' + n + ' ' + (n === 1 ? one : many) + '</b>:<ul>' + rows.join('') + '</ul></div>' : '';
   const why = t => ' <details><summary>' + tc('details') + '</summary>' + esc(t) + '</details>';   // the executor's own words, folded away
   // the check's verdict on this draft, worded as on the cards (core.problems: the same fix, the same links)
@@ -1329,6 +1372,9 @@ function explain(it) {
     case 'move_section': return 'Moves the section on these pages so a screen reader reaches it just before the page named, inside the section that holds the pages around it. Nothing on the page changes. The executor makes the move only when exactly one section holds exactly these pages.';
     case 'move_to_document_start': return 'Moves this element to the start of the reading order, so a screen reader reaches it first (for a cover figure read at the end). Nothing on the page changes.';
     case 'adopt_orphans': return 'Adds the text on these pages that no tag owns to the tags, as paragraphs in the order it is drawn, after the last tagged block on each page, so screen readers can reach it. Right for notes, references or body text; running heads and page numbers should be decoration instead. Listen through these pages in the finished file: this changes the reading order.';
+    case 'language': return Object.entries(a || {}).every(([k, v]) => k === 'kana_runs' || k === 'runs' && !(v || []).length) && (a || {}).kana_runs === 'ja'   // apply.py op_language tags kana ja without it
+      ? 'Reads Japanese kana (hiragana and katakana) as Japanese. The pipeline always does this, because only Japanese uses kana, so the PDF is the same if you approve or reject this card.'
+      : KEY_WORDS.language;
     case 'deferrals': return 'The AI did not decide this and left it to a person. Nothing is applied; mark it Seen once you have looked.';
     case 'notes_for_reviewer': return 'The AI\'s general note to the reviewer. Nothing is applied; mark it Seen once you have read it.';
   }
@@ -1739,7 +1785,7 @@ function card(it) {
 function render() {
   document.getElementById('roPark').appendChild(RO_BOX);   // out of #cards before it is replaced, so the panel survives
   const secs = sections();
-  document.getElementById('cards').innerHTML = (finished ? '<div class="done">Review finished. Go back to ' + NEXT + ' to continue the run.</div>' : '') +
+  document.getElementById('cards').innerHTML = (finished && !RETURN_TO ? '<div class="done">Review finished. Go back to the terminal to continue the run.</div>' : '') +
     (secs.length ? secs.map(s => '<section id="' + s.id + '"><h2>' + esc(tc(s.title)) + ' (' + (s.count ?? s.items.length) + ')</h2>' +
       s.items.map(s.adds ? addCard : s.hand ? handCard : s.earlier ? earlierList : card).join('') + '</section>').join('')
                  : '<p>Nothing to show here. ' + esc(EMPTY_WHY[view] || '') + '</p>');
@@ -1926,7 +1972,7 @@ showHdr.addEventListener('click', () => setHeader(true, true));
 try { if (localStorage.getItem('review:header') === 'hidden') setHeader(false, false); } catch (e) {}
 function needName() {                                  // the reviewer's name is in the header: show it first
   if (header.hidden) setHeader(true, false);
-  rv.focus(); msg('Enter your name as the reviewer first.', true);
+  rv.focus(); msg('Enter your name as the reviewer first.', true, true, 'name');
 }
 setTop(); window.addEventListener('resize', setTop);
 try { new ResizeObserver(setTop).observe(header); } catch (e) {}
@@ -1972,7 +2018,7 @@ function openAdd(kind, target) {
     'A decision the AI made is changed on its own card. Only the elements, figures, tables and styles the audit listed can be chosen; other kinds of decisions can\'t be added here.</div>' +
     '<div class="pick"><label>Kind <select data-add="kind">' + kinds.map(k => '<option value="' + esc(k) + '"' + (k === addKind ? ' selected' : '') + '>' +
       esc(ADD_KINDS[k] + (k === 'page_figures' ? ' (whole page)' : k === 'alt' ? ' (figure)' : '')) + ' (' + addTargets(k).length + ')</option>').join('') + '</select></label>' +
-    '<label>Find <input type="text" data-add="filter" placeholder="text, page or object" size="24"></label></div>' +
+    '<label>Find <input type="text" data-add="filter" placeholder="Text, page, or object" size="24"></label></div>' +
     '<select data-add="target" size="8" aria-label="Target"></select><div id="addDetail"></div>';
   panel.hidden = false; fillTargets(); fillDetail();
   panel.scrollIntoView({ block: 'start' });
@@ -2029,11 +2075,24 @@ panel.addEventListener('click', e => {
 document.getElementById('addBtn').addEventListener('click', () => panel.hidden ? openAdd() : (panel.hidden = true));
 
 // a message under the header's buttons; one that stays (dismiss) has a "×" (accessible name "Dismiss message"), as the
-// run page's messages do
-const msg = (t, err, dismiss) => {
-  const m = document.getElementById('msg'); m.className = err ? 'err' : '';
+// run page's messages do. `why` names what a message waits for ('name', 'gap', 'invalid', 'ocr'), so it goes once that is
+// done (solved), and never a newer message in its place.
+const msg = (t, err, dismiss, why) => {
+  const m = document.getElementById('msg'); m.className = err ? 'err' : ''; m.dataset.why = why || '';
   m.innerHTML = dismiss ? '<span class="msg-t">' + t + '</span><button type="button" class="msg-x" data-act="dismiss" aria-label="Dismiss message"><span aria-hidden="true">×</span></button>' : t;
 };
+function solved(why) {
+  const m = document.getElementById('msg'); if (m.dataset.why !== why) return;
+  if (m.contains(document.activeElement)) document.getElementById('title').focus();
+  msg('');
+}
+let gapsAsked = '';                                    // "Not finished · 2 gaps…": the ones Finish asked about and still open
+const notFinished = g => { gapsAsked = JSON.stringify(g); msg('Not finished' + gapText(g), true, true, 'gap'); };
+function gapsSaid() {                                  // after each save: the line follows them, and goes with the last
+  if (document.getElementById('msg').dataset.why !== 'gap') return;
+  const ids = JSON.parse(gapsAsked).map(g => g.id), left = GAPS.filter(g => ids.includes(g.id));
+  if (!left.length) solved('gap'); else if (JSON.stringify(left) !== gapsAsked) notFinished(left);
+}
 document.getElementById('msg').addEventListener('click', e => {
   if (e.target.closest('button[data-act=dismiss]')) { msg(''); document.getElementById('title').focus(); return; }   // focus to the page's heading
   const a = e.target.closest('a[data-add-kind]'); if (!a) return;
@@ -2079,6 +2138,18 @@ function showLeft(text) {
   setView('left'); render();
   msg(text + ' They are listed under "Not Reviewed."', true, true);
 }
+// what is left is under "Languages", which "Not Reviewed" never lists: the word forms and the Dictionary Language Rule
+function showLangLeft(text) { msg(text, true, true); goTo(langBox); }
+const formsLeft = n => fmtN(n) + (n === 1 ? ' word form' : ' word forms') + ' under "Languages" ' + (n === 1 ? 'is' : 'are') + ' not decided';
+const RULE_LEFT = 'The Dictionary Language Rule under "Languages" has not been confirmed.';
+// the server's list of what is not reviewed (ids): cards under "Not Reviewed", the rest under "Languages"
+function showUnreviewed(b) {
+  const ids = b.unreviewed || [], forms = ids.filter(k => k.startsWith('language:')).length, rule = ids.includes('dictionary_rule');
+  const cards = ids.length - forms - (rule ? 1 : 0);
+  const lang = [forms ? formsLeft(forms) + '.' : '', rule ? RULE_LEFT : ''].filter(Boolean).join(' ');
+  if (!cards && lang) return showLangLeft(lang);
+  showLeft((lang ? lang + ' ' : '') + (cards ? fmtN(cards) + (cards === 1 ? ' decision is' : ' decisions are') + ' not reviewed.' : esc(b.error)));
+}
 // names of buttons, views and sections in quotes, as they appear on screen (CLAUDE.md's interface rule)
 // The check, before anything is applied: choices that need fixing first (each linked to its card: the link closes the
 // dialog and goes there), choices no card holds (left out), and gaps still open (asked about after Finish).
@@ -2107,17 +2178,19 @@ async function askFinish() {
   const dlg = document.getElementById('finishDialog');
   clearTimeout(saveTimer);                             // the check saves the draft too (/save keeps it, under the write lock)
   let chk = null;
-  try { const at = state.saved_at, [s, b] = await post('/save'); if (s === 200) { chk = b; gotCheck(b, at); refreshMoves(b.move_previews); if (!saving) { dirty = false; saveAlert(''); saveState('All changes saved'); } } } catch (e) {}
+  try { const at = state.saved_at, [s, b] = await post('/save'); if (s === 200) { chk = b; gotCheck(b, at); refreshMoves(b.move_previews); if (!saving) { dirty = false; saveAlert(''); allSaved(); } } } catch (e) {}
   const bad = chk && chk.problems ? (chk.problems.fields || []).length + (chk.problems.conflicts || []).length : 0;
   const n = items.filter(it => !(state.decisions[it.id] || {}).status).length, one = n === 1;
   const drLeft = dictRuleUnconfirmed();
+  // the server's count too (the check's answer): it leaves out a group approval that doesn't qualify, which looks decided here
+  const lg = OCR_ONLY ? 0 : Math.max(langLeft(), ((chk || {}).unreviewed || 0) - n - (drLeft ? 1 : 0));
   const ov = OCR && OCR.current ? verdictText(OCR.current) : 'Not yet reviewed';
   dlg.innerHTML = '<h2 id="finTitle" tabindex="-1">Finish Review</h2>' + checkHtml(chk) + '<div class="ctx" id="finCtx">' +
     (n ? n + (one ? ' decision is' : ' decisions are') + ' not reviewed: "Finish Review" records ' + (one ? 'it' : 'them') + ' as the AI wrote ' + (one ? 'it' : 'them') +
          ', marked "accepted without review", and "Ready to Ship?" stays No.' : 'Every decision has a choice.') +
     (drLeft ? ' The Dictionary Language Rule has not been confirmed: "Finish Review" leaves dictionary-rule word forms untagged, and "Language Tags" in "Ready to Ship?" stays Not Reviewed.' : '') +
-    ((DATA.languages || {}).total && !OCR_ONLY ? (langLeft() ? ' ' + fmtN(langLeft()) + (langLeft() === 1 ? ' word form' : ' word forms') + ' under "Languages" ' + (langLeft() === 1 ? 'is' : 'are') +
-         ' not decided: "Finish Review" applies ' + (langLeft() === 1 ? 'it' : 'them') + ' as the AI decided (the PDF\'s own tags stay as they are), and "Language Tags" in "Ready to Ship?" stays Not Reviewed.'
+    ((DATA.languages || {}).total && !OCR_ONLY ? (lg ? ' ' + formsLeft(lg) +
+         ': "Finish Review" applies ' + (lg === 1 ? 'it' : 'them') + ' as the AI decided (the PDF\'s own tags stay as they are), and "Language Tags" in "Ready to Ship?" stays Not Reviewed.'
          : ' Every word form under "Languages" is decided.') : '') +
     (SESSION && SESSION.reopened ? ' "Finish Review" re-applies the reviewed order (no AI request).' : '') + ' The name and notes go to "Session History."' +
     (OCR ? ' "OCR Text": ' + esc(ov) + '. An OCR verdict is recorded on its own under "OCR Text", not with "Finish Review."' : '') +
@@ -2126,6 +2199,7 @@ async function askFinish() {
     '<label for="finName">Session Name</label><input type="text" id="finName" maxlength="80">' +
     '<label for="finNotes">Session Notes (optional)</label><textarea id="finNotes" maxlength="4000"></textarea>' +
     '<div class="buttons"><button type="button" data-f="back">Back</button>' + (n ? '<button type="button" data-f="left">Show "Not Reviewed"</button>' : '') +
+    (lg || drLeft ? '<button type="button" data-f="lang">Show "Languages"</button>' : '') +
     '<button type="button" class="primary" data-f="finish"' + (bad ? ' disabled aria-describedby="finBad"' : '') + '>Finish Review</button></div>';
   document.getElementById('finName').value = sName.value; document.getElementById('finNotes').value = sNotes.value;
   return new Promise(done => {
@@ -2139,27 +2213,46 @@ async function askFinish() {
       if (f === 'finish') {                            // the dialog's name and notes are the session's from now on
         sName.value = state.session_name = document.getElementById('finName').value;
         sNotes.value = padNotes.value = state.session_notes = document.getElementById('finNotes').value; persist();
-        answer = { unreviewed: n + (drLeft ? 1 : 0) };
+        answer = { unreviewed: n + lg + (drLeft ? 1 : 0) };
       }
-      if (f === 'left') answer = 'left';
+      if (f === 'left' || f === 'lang') answer = f;
       dlg.close();
     };
     dlg.onclose = () => {
       dlg.onclick = dlg.onclose = null;
-      if (answer === 'left') showLeft(n + ' decisions are not reviewed.');
+      if (answer === 'left') showLeft(n + (one ? ' decision is' : ' decisions are') + ' not reviewed.');
+      else if (answer === 'lang') showLangLeft([lg ? formsLeft(lg) + '.' : '', drLeft ? RULE_LEFT : ''].filter(Boolean).join(' '));
       else if (toCard) goCard('card-' + toCard);       // the card of a choice the check doesn't accept, in a view that shows it
       else if (toAdd) openAdd(toAdd[0], toAdd[1]);      // the Add a Decision form, at the right kind
       else if (!answer) finBtn.focus();                // Back or Escape: where the person was
-      done(answer && answer !== 'left' ? answer : null);
+      done(answer && answer.unreviewed != null ? answer : null);
     };
     dlg.showModal(); document.getElementById('finTitle').focus();   // read from the top: the title, then what finishing does
   });
 }
+// One Finish at a time: a second click while the check or the finish runs does nothing. "Finishing the review…" stays until
+// the run page opens, or until an answer takes its place; the button is back after anything but a finished review.
+let finishing = false;
+const finishLine = () => msg('<span class="rv-spin" aria-hidden="true"></span>Finishing the review…');
 finBtn.addEventListener('click', async () => {
+  if (finishing) return;
+  msg('');                                             // what an earlier try said
   if (!state.reviewer.trim()) return needName();
   if (OCR && ocrUnsavedStop()) return;                 // #210: a correction typed but not saved
-  const go = await askFinish(); if (!go) return;
+  finishing = true;
+  try { const go = await askFinish(); if (go) await finishNow(go); }
+  finally {
+    finishing = false;
+    if (!finished) {
+      const lost = finBtn.disabled; finBtn.disabled = false;
+      if (lost && (!document.activeElement || document.activeElement === document.body)) finBtn.focus();
+      if (dirty && !saving) saveSoon();                // the dialog's name and notes, which a finished review would have carried
+    }
+  }
+});
+async function finishNow(go) {
   clearTimeout(saveTimer);                             // Finish's own save (the server's keep()) carries the whole draft
+  finBtn.disabled = true; finishLine();
   try {
     const extra = go.unreviewed ? { accept_unreviewed: true } : {};
     if (HELD_ACCEPT) extra.held_back_accepted = true;                  // #159: "Accept Without the Word Forms Not Sent"
@@ -2167,27 +2260,29 @@ finBtn.addEventListener('click', async () => {
     // not finished yet, a normal step (200, needs): decisions not reviewed that the dialog did not count, then the open gaps
     if (s === 200 && b.needs === 'invalid') {          // a choice changed since the dialog's check: marked on its card
       gotCheck({ problems: b.problems }, state.saved_at);
-      return msg('Not finished: ' + esc(lineText) + '. Each is marked on its card; "Show Details" lists them.', true, true);
+      return msg('Not finished: ' + esc(lineText) + '. Each is marked on its card; "Show Details" lists them.', true, true, 'invalid');
     }
-    if (s === 200 && b.needs === 'unreviewed') return showLeft(esc(b.error));
+    if (s === 200 && b.needs === 'unreviewed') return showUnreviewed(b);
     if (s === 200 && b.needs === 'gaps') {
+      msg('');                                         // nothing is under way while the dialog asks
       const ack = await askGaps(b.gaps);
-      if (!ack) return msg('Not finished' + gapText(b.gaps), true);
-      extra.gaps_ack = ack;
+      if (!ack) return notFinished(b.gaps);
+      extra.gaps_ack = ack; finishLine();
       [s, b] = await post('/finish', extra);
     }
     if (s !== 200 || !b.finished) return msg(esc(b.error || 'Finish failed'), true);
-    finished = true; panel.hidden = true; dirty = false; saveAlert(''); saveState('All changes saved');
+    finished = true; panel.hidden = true; dirty = false; saveAlert(''); allSaved();
     document.querySelectorAll('#finish, #addBtn, #draftBtn, #sessionName, #sessionNotes, #padNotes').forEach(x => x.disabled = true);
     clearTimeout(draftPoll); draftLine.hidden = true;  // the server stops now, and the draft with it
-    msg('Review finished · ' + b.changes + ' changes recorded' + dropText(b.dropped) + (b.gaps.length ? ' · ' + b.gaps.length + ' gaps left open, with your reasons' : '') +
-        (RETURN_TO ? '. Going to the run page, which shows what happens next.' :
-         SESSION && SESSION.reopened ? '. The terminal is re-applying it now (no AI request); the current result is replaced when that finishes.' : '. Go back to the terminal to continue the run.'), b.dropped.length > 0);
+    if (!RETURN_TO) msg('Review finished · ' + b.changes + ' changes recorded' + dropText(b.dropped) + (b.gaps.length ? ' · ' + b.gaps.length + ' gaps left open, with your reasons' : '') +
+        (SESSION && SESSION.reopened ? '. The terminal is re-applying it now (no AI request); the current result is replaced when that finishes.' : '. Go back to the terminal to continue the run.'), b.dropped.length > 0);
     try { localStorage.removeItem(KEY); } catch (e) {}
     render();
-    if (RETURN_TO) location.assign(RETURN_TO);         // the person's own Finish opens the run page, with the re-apply's progress
+    if (RETURN_TO) location.assign(RETURN_TO);         // the person's own Finish opens the run page, with what was dropped and the re-apply's progress
   } catch (e) { msg('This page can\'t reach its server: the review was closed, or the app stopped. Your choices are kept in this browser.', true); }
-});
+}
+// the browser's Back to this page as it was left: nothing is under way any more
+addEventListener('pageshow', e => { if (e.persisted && finished && RETURN_TO) msg('This review is finished. Use "Back to the Run Page" to open the run.'); });
 renderOcr();
 
 // ---------------------------------------------------------------- #118: the Languages section
@@ -3658,18 +3753,18 @@ render();
 // card's marks are drawn now; the quiet save below then finds the same
 if (DATA.check && !(state.saved_at && state.saved_at !== (srv.saved_at || ''))) { gotCheck(DATA.check, state.saved_at); refreshMoves(DATA.check.move_previews); }
 if (state.saved_at && state.saved_at !== (srv.saved_at || '')) saveSoon();   // this browser's copy is newer than the run's: save it
-else if (DATA.mode !== 'ocr') saveNow();               // nothing new: one quiet save, which also brings the count of open gaps
+else if (DATA.mode !== 'ocr') { allSaved(); saveNow(); }   // nothing new: one quiet save, which also brings the count of open gaps
 }
 </script>
 </head>
 <body>
-<div class="hdr-mini" id="hdrMini" hidden><span id="miniLinks" class="mini-links"></span><button type="button" id="showHdr" class="hdr-toggle" aria-expanded="false" aria-controls="top" hidden>Show Header</button></div>
+<div class="hdr-mini" id="hdrMini" hidden><span id="miniLinks" class="mini-links"></span><button type="button" id="showHdr" class="hdr-toggle" aria-expanded="false" aria-controls="top" title="Show Header" hidden><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 9l7 7 7-7"/></svg><span class="vh">Show Header</span></button></div>
 <header class="top" id="top">
-  <h1 id="title" tabindex="-1">Work Order Review</h1>
+  <div class="hd-line"><h1 id="title" tabindex="-1">Work Order Review</h1></div>
   <div class="row">
     <span class="who"><label>Reviewer <input type="text" id="reviewer" placeholder="Your Name" size="18"></label>
     <span class="sname"><label for="sessionName">Session Name</label><input type="text" id="sessionName" maxlength="80" size="18"><button type="button" id="notesBtn" aria-expanded="false" aria-controls="notepad">Session Notes</button></span></span>
-    <span><span class="bar"><i id="bar"></i></span> <span id="progress"></span></span>
+    <span class="prog"><span class="bar"><i id="bar"></i></span> <span id="progress"></span></span>
     <span class="show" role="radiogroup" aria-label="Show">Show:
       <label><input type="radio" name="view" value="priority" checked> Check First</label>
       <label><input type="radio" name="view" value="all"> All</label>
@@ -3685,14 +3780,14 @@ else if (DATA.mode !== 'ocr') saveNow();               // nothing new: one quiet
     <span class="actions"><button id="addBtn" type="button">Add a Decision</button>
     <button id="draftBtn" type="button">Build a Draft PDF</button>
     <button id="finish" class="primary">Finish Review</button><button id="closeOcr" type="button" hidden>Close Without a Verdict</button>
-    <span id="saveState" class="save-state">All changes saved</span><span id="checkLine" class="check-line" role="status"></span><button type="button" id="checkBtn" hidden>Show Details</button></span>
+    <span id="saveState" class="save-state"></span><span id="checkLine" class="check-line" role="status"></span><button type="button" id="checkBtn" hidden>Show Details</button></span>
   </div>
   <div id="saveAlert" role="alert" class="save-alert"></div>
   <div id="draftLine" class="draft-line" aria-live="polite" hidden></div>
   <div id="msg" role="status"></div>
   <div id="session" hidden></div>
-  <div class="hdr-foot"><p id="back" hidden>This review stays open when you go back to the run page; continue it from there.</p>
-  <button type="button" id="hideHdr" class="hdr-toggle" aria-expanded="true" aria-controls="top">Hide Header</button></div>
+  <p id="back" hidden>This review stays open when you go back to the run page; continue it from there.</p>
+  <button type="button" id="hideHdr" class="hdr-toggle" aria-expanded="true" aria-controls="top" title="Hide Header"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 15l7-7 7 7"/></svg><span class="vh">Hide Header</span></button>
 </header>
 <!-- the session's notes as a notepad beside the page: the same note as the Session Notes box (typing in either updates both) -->
 <dialog id="notepad" class="npad" aria-labelledby="npadTitle">

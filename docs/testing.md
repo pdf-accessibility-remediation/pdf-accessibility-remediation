@@ -93,10 +93,10 @@ The tests in `pipeline/tests/` call one function at a time with hand-made inputs
 - `test_handedit_trial.py`: the kept trial run on PDFs edited by hand (#93 with #62), through the whole loop at no cost (`run_api.sh` with `DECIDE=none`, `handedit.py import`, veraPDF off):
   - an edited copy applied with no review stop (`--to pipeline`'s shape) keeps its apply under its own input (`_handedit/input.pdf`); the first Review Again reuses it and shows what a fresh trial run shows; the kept result is never reused for the edited file as saved or for the parent's result
   - a hand edit brought back for review (`--to review`) keeps nothing and says why ("the order applied was reviewed"), and its first Review Again shows what a fresh trial run shows
-- `test_trash.py`: Move to Trash (#45) and Put Back (#96), on a Trash folder of the test's own (`trash_dir`; the app's
+- `test_trash.py`: Move to Trash (#45) and Recover (#96), on a Trash folder of the test's own (`trash_dir`; the app's
   route test sets it before the app starts, since the app reads its settings once):
   - each kind of move (a run, a whole batch, chosen PDFs of a batch with one that had no folder, a batch saved with
-    nothing started whose PDFs went back to the upload list, an uploaded PDF) put back: the folders and files come back
+    nothing started whose PDFs went back to the upload list, an uploaded PDF, several of them) recovered: the folders and files come back
     byte for byte under their old names, the names shown come back, the batch's records come back in their old places,
     the log records it, and the home page lists the item again
   - each refusal (emptied from the Trash, another item with its name there, the old place taken, a job using the name,
@@ -133,6 +133,22 @@ The tests in `pipeline/tests/` call one function at a time with hand-made inputs
   - Built with each in turn: untagged on the page, tagged, decoration, in a form drawn on two pages (counted once), in a form drawn inside tagged content, in a form inside a form, in the second stream of a `/Contents` array, after which text and a path still count.
   - Inside a Type 3 glyph, a tiling pattern or an annotation's appearance it isn't counted (the text or fill that paints it is).
   - End to end with no AI request, review.md's safety-check row and "Untagged Content" section name it, one object in the singular.
+- `test_contrast.py`: the text contrast check (#226), on made-up pages with known colors (`tests/contrastpdf.py`):
+  - drawn text: the limits by size and weight, tints, gradients, pictures, opacity, forms, turned and cropped pages, and text that cannot be seen; the same result with and without tags, and with and without the shortcut for plain letters
+  - scanned pages: a colored heading is found; gray print, panels, yellowed paper and short words are not listed; a very large page is rendered at a lower scale
+  - the book's result: pages not measured (OCR text under the page picture too), measured pages that are mostly pictures, pages the check could not read, separators, covered letters and stray letters, and the words of the row, the section and the evaluation page for each
+  - what is no stray letter: pale note numbers, short words (also right beside a dark mark), Chinese, Japanese and Korean characters, and strays on more than two pages
+  - the process: a crash, the time limit and a wrong setting for it, a full disk, `CONTRAST=off`, and a stop when `verify.py` stops
+  - end to end with no AI request: each result through `review.md`, `review.html` and `summary.html`, with equal counts and "Ready to Ship?" unchanged; a version applied after a review; a missing numpy
+- `test_evidence.py`: what the automated checks found for each check of the evaluation (`lib/evidence.py`), and the scorecard by area in the report:
+  - every one of the 17 checks is answered; no result is never "Passed" or 0; a kind the AI deferred is never "None Found"; nothing is suggested as a result
+  - never "None Found": tables or lists turned into paragraphs, a kind that a refused or failed change mentions, and words in another language that could not be tagged
+  - no note is ever required; when no words in another language were found, a book with OCR text says that OCR may have misread it
+  - the six areas hold each check once; one part recorded, "Not Checked", results from a previous version, and the details without the script and in print
+- `test_scorecard.py`: the evaluation page's form and the scorecard on the app's pages:
+  - each check is one row under its area, with what was found said with its choices, no result filled in and no letter shortcuts; one part shows first, chosen before the page is sent; "Record Again" folds a completed part's form, and a draft opens it
+  - notes from an earlier version, or from the run a hand edit came from, are offered beside their check, never with a result or a name; "Not Applicable" in one step only for "None Found"
+  - one copy of the scorecard's script and styles, served by the app and written into `review.html`; a changed script draws the kept report pages again; the run page shows the results in one place
 - `test_review_core.py`: the review page's reading-order cards:
   - group 5, their pages, the move preview, and orphan text for their pages only; rejecting them; the reading-order list from `fulltext.json` or from the digest's lines
   - the findings no decision answers: one seen-only card per section out of place that no text rule removes and per page jump, one card for the sections read late (none when rules remove them all), and every rule that removes a section named by its card id and listed on that rule's card. Marking them seen or rejected changes nothing in the work order.
@@ -173,7 +189,7 @@ The tests in `pipeline/tests/` call one function at a time with hand-made inputs
   - `test_cjkocr.py`, `test_cjk_probe.py`, `test_hanreading.py`: CJK OCR and page readings matched to the OCR's lines (#119), and Han-only words decided by their printed reading (#123).
   - `test_ocr_correction_heading.py`, `test_ocr_correction_lang.py`, `test_ocr_correction_languages.py`, `test_ocr_correction_reset.py`: a reviewer's correction of the OCR text (#210, #215), its headings, bookmarks and language tags, and the approval it resets.
   - `test_form_steps.py`, `test_form_named.py`, `test_strays.py`, `test_tagfix.py`: text drawn inside a form XObject (#166), tag-tree references to text not drawn there (#168), and the checks around the auto-tagger (#127).
-  - `test_review_views.py`: the review page's Show views (#58). `test_webapp_settings.py`: the Settings page (#87). `test_trash.py`: Move to Trash and Put Back (#96).
+  - `test_review_views.py`: the review page's Show views (#58). `test_webapp_settings.py`: the Settings page (#87). `test_trash.py`: Move to Trash and Recover (#96).
 The expected values come from the module docstrings and from [Work order](work-order.md) and [OCR words](ocr-words.md), not from what the code happens to return. A failing unit test means a rule changed. If the change was intended, update the test's expected value in the same PR.
 
 ### apply.py's kept tag-tree index and its check mode
