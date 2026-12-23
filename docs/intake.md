@@ -261,7 +261,7 @@ OpenDataLoader (local mode) adds a tag tree: headings, paragraphs, lists, tables
 
 **Whole-page scans.** The tagger tags each scanned page's image as a Figure, covering the whole page. A Figure that is only that image is then marked as decoration: it is the page itself, not a figure. This happens:
 - on pages with an existing OCR layer (#128), and on pages intake OCR'd itself, only when the page is a page of text.
-  - The page is measured: rendered at 100 dpi, with the OCR text's boxes masked out, how much ink is left (gray below 200, so thin lines of a drawing count). A page of plain text leaves almost none. A photo, a plate, a map or a drawing leaves a lot.
+  - The page is measured: rendered at 100 dpi, with the OCR text's boxes masked out (where the text stands as seen, on a turned page too), how much ink is left (gray below 200, so thin lines of a drawing count). A page of plain text leaves almost none. A photo, a plate, a map or a drawing leaves a lot.
   - When 1% of the page or less is ink outside the text, the scan becomes decoration; above that, it stays a figure, for the AI or a reviewer to describe.
   - Earlier, every page intake OCR'd lost its scan figure, so a plate with a caption long enough to keep its OCR text was decorated.
 

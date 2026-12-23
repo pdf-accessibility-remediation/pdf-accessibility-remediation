@@ -23,9 +23,26 @@ def visible(p):
     if p.rotation in (180, 270): l, r = mb[0] + mb[2] - r, mb[0] + mb[2] - l
     if p.rotation in (90, 180): t, b = mb[1] + mb[3] - b, mb[1] + mb[3] - t
     return max(l, mb[0]), max(t, mb[1]), min(r, mb[2]), min(b, mb[3])
+def in_pdf(p, x0, top, x1, bottom):
+    """A box in the coordinates of a page's characters (p: a pdfplumber page or a Page below), in the PDF's own: x0, y0, x1, y1,
+    y up, before /Rotate. For what is written into the file (a /BBox, a bookmark's place) or compared with its boxes."""
+    l, t, r, b = p.mediabox; w, h, u0, v0, u1, v1 = r - l, b - t, x0 - l, top - t, x1 - l, bottom - t      # from the sheet's top left, as seen
+    if p.rotation == 90: return v0 - t, u0 + l, v1 - t, u1 + l
+    if p.rotation == 180: return w - u1 + l, v0 - t, w - u0 + l, v1 - t
+    if p.rotation == 270: return h - v1 - t, w - u1 + l, h - v0 - t, w - u0 + l
+    return u0 + l, h - v1 - t, u1 + l, h - v0 - t
+def as_seen(rect, sheet, rotation):
+    """The other way: a rectangle in the PDF's own coordinates (x0, y0, x1, y1), from the top left of `sheet` (a box in the same
+    coordinates: the MediaBox or the visible area) as a person sees it: x0, top, x1, bottom, y down."""
+    (a, b, c, d), (l, bt, r, t) = rect, sheet
+    if rotation == 90: return b - bt, a - l, d - bt, c - l
+    if rotation == 180: return r - c, b - bt, r - a, d - bt
+    if rotation == 270: return t - d, r - c, t - b, r - a
+    return a - l, t - d, c - l, t - b
 class Page:
     def __init__(self, p):
         self.width, self.height = float(p.width), float(p.height)
+        self.mediabox, self.rotation = tuple(map(float, p.mediabox)), p.rotation
         self.vis = visible(p)
         self.chars = [{k: c.get(k) for k in KEEP_KEYS} for c in p.chars]
         self.images = [{**{k: i.get(k) for k in ('x0', 'x1', 'top', 'bottom', 'mcid', 'tag', 'srcsize', 'mcs')}, 'print': _print_of(i)} for i in p.images]

@@ -78,7 +78,9 @@ The tests in `pipeline/tests/` call one function at a time with hand-made inputs
 - `test_visible_area.py` (#227, a page whose crop box cuts more on one side than on the other): at every `/Rotate`, the visible area
   against what PDFium draws, also with the sheet's corner away from 0, 0; verify.py's count of text outside the page, audit.py's
   figure crop and repeated top and bottom lines, and apply.py's off-page step, leftover-text step and top and bottom rules, each
-  with a line just inside and one just outside the top and bottom edges.
+  with a line just inside and one just outside the top and bottom edges. Also the box of a page wrapped as one Figure, a
+  bookmark's place, intake's two ink tests, the hand-edit check's place of a drawn figure, and an untagged line inside a picture,
+  each at every `/Rotate` and with the sheet's corner away from 0, 0.
 - `test_ocr_word_count_once.py` (#227, the OCR words row and the pipeline's item counted once): each cause alone, both, a cause with
   no item, a saved reply not used, and the same total in the Overview, review.md and the report page, also for an older record.
 - `test_colorder.py` (#227, scanned pages in columns): `lib/colorder.py`'s decision on made-up pages (moved, or left alone with

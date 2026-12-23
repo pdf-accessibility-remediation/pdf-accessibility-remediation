@@ -128,7 +128,7 @@ def test_the_leftover_step_tags_what_is_in_view(tmp_path, rot):
     assert got['hidden'] >= OUT and got['read'] >= {'Body text of the page'} and not got['loose'], got
 
 
-@pytest.mark.parametrize('rot', (0, 180))
+@pytest.mark.parametrize('rot', TURNS)
 def test_the_top_and_bottom_rules_measure_from_the_visible_edges(tmp_path, monkeypatch, rot):
     rules = [{'label': b, 'regex': t, 'band': b, 'pages': [1, 1], 'type': 'Pagination', 'subtype': s}
              for t, b, s in (('Head in view', 'top', 'Header'), ('Foot in view', 'bottom', 'Footer'), ('Body text of the page', 'top', 'Header'))]
@@ -148,3 +148,106 @@ def test_audit_crops_the_picture_and_names_the_bands(tmp_path, rot):
     assert im.crop((8, 8, im.width - 8, im.height - 8)).getextrema()[1] < 40      # the picture itself, not what stands below or above it
     at = {(r['example'], r['position']) for r in d['repeated_lines']}
     assert {('Head in view', 'top'), ('Foot in view', 'bottom')} <= at and not {t for t, _ in at} & {'Body text of the page', 'Off'}
+
+
+# ---------------------------------------------------------------- positions written into the file, and PDFium's text boxes (182r N1 to N3)
+CORNERS = [(0, 0), (20, 50)]
+
+
+def sheet(path, rot, corner, ops, tags=(), form=None):
+    """A first page with one tagged line, then the page under test: no crop box, its sheet's corner at `corner`, turned."""
+    pdf = pikepdf.new(); font = pikepdf.Dictionary(Type=N.Font, Subtype=N.Type1, BaseFont=N.Helvetica, Encoding=N.WinAnsiEncoding)
+    im = pdf.make_stream(b'\x00', Type=N.XObject, Subtype=N.Image, Width=1, Height=1, BitsPerComponent=8, ColorSpace=N.DeviceGray)
+    root = pdf.make_indirect(pikepdf.Dictionary(Type=N.StructTreeRoot)); doc = pdf.make_indirect(pikepdf.Dictionary(Type=N.StructElem, S=N.Document, P=root, K=pikepdf.Array()))
+    nums = pikepdf.Array()
+    for n, (draw, kinds) in enumerate([(f'/P <</MCID 0>> BDC {write(0, "First page", 72, 100)} EMC', ['P']), ('\n'.join(ops), tags)]):
+        pg = pdf.add_blank_page(page_size=(W, H)).obj; pg.StructParents = n
+        if n: pg.Rotate = rot; pg.MediaBox = [corner[0], corner[1], corner[0] + W, corner[1] + H]
+        pg.Resources = pikepdf.Dictionary(Font=pikepdf.Dictionary(F1=font), XObject=pikepdf.Dictionary(Im1=im)); pg.Contents = pdf.make_stream(draw.encode())
+        held = [pdf.make_indirect(pikepdf.Dictionary(Type=N.StructElem, S=N('/' + k), P=doc, Pg=pg, K=i)) for i, k in enumerate(kinds)]
+        for e in held: doc.K.append(e)
+        nums.extend([n, pdf.make_indirect(pikepdf.Array(held))])
+    root.K = doc; root.ParentTree = pdf.make_indirect(pikepdf.Dictionary(Nums=nums)); root.ParentTreeNextKey = 2
+    pdf.Root.StructTreeRoot = root; pdf.Root.MarkInfo = pikepdf.Dictionary(Marked=True); pdf.save(str(path)); return str(path)
+def picture(rot, corner, x0, y0, x1, y1):
+    b = box(rot, x0, y0, x1, y1, corner); return f'q {b[2] - b[0]} 0 0 {b[3] - b[1]} {b[0]} {b[1]} cm /Im1 Do Q'
+
+
+@pytest.mark.parametrize('corner', CORNERS)
+@pytest.mark.parametrize('rot', TURNS)
+def test_a_box_goes_to_the_pdf_and_back(rot, corner):
+    b = io.BytesIO(); pdf = pikepdf.new(); pg = pdf.add_blank_page(page_size=(W, H)).obj; pg.Rotate = rot
+    pg.MediaBox = area = [corner[0], corner[1], corner[0] + W, corner[1] + H]; pdf.save(b)
+    with pdfplumber.open(b) as p:
+        for page in (p.pages[0], plpages.Page(p.pages[0])):
+            l, t, *_ = page.mediabox; got = plpages.in_pdf(page, l + 100, t + 200, l + 180, t + 230)
+            assert list(got) == box(rot, 100, 200, 180, 230, corner) and plpages.as_seen(got, area, rot) == (100, 200, 180, 230)
+
+
+@pytest.mark.parametrize('corner', CORNERS)
+@pytest.mark.parametrize('rot', TURNS)
+def test_a_page_wrapped_as_one_figure_has_its_box_where_the_picture_is(tmp_path, monkeypatch, rot, corner):
+    src = sheet(tmp_path / 'a.pdf', rot, corner, [picture(rot, corner, 100, 60, 300, 400)])
+    log, out = apply(tmp_path, src, [], monkeypatch)
+    assert [w['page'] for w in log['page_figures']['wrapped']] == [2]
+    with pikepdf.open(out) as p:
+        top = p.Root.StructTreeRoot.K; doc = top[0] if isinstance(top, pikepdf.Array) else top
+        fig, = [e for e in doc.K if e.get('/S') == '/Figure']
+        assert [float(v) for v in fig.A.BBox] == pytest.approx(box(rot, 100, 60, 300, 400, corner), abs=.02)
+
+
+@pytest.mark.parametrize('corner', CORNERS)
+@pytest.mark.parametrize('rot', TURNS)
+def test_a_bookmark_opens_just_above_its_heading(tmp_path, monkeypatch, rot, corner):
+    ops = [f'/H1 <</MCID 0>> BDC {write(rot, "A heading", 100, 300, 20, corner)} EMC']; src = sheet(tmp_path / 'a.pdf', rot, corner, ops, ['H1'])
+    log, out = apply(tmp_path, src, [], monkeypatch)
+    assert log['bookmarks'] == {'built': True, 'items': 1}
+    with pdfplumber.open(src) as p: page = p.pages[1]; top = min(c['top'] for c in page.chars) - page.mediabox[1]
+    with pikepdf.open(out) as p:
+        first = p.Root.Outlines.First; page, how, left, top_, zoom = first.Dest if '/Dest' in first else first.A.D
+    x, y = user(rot, 0, top - 4, corner); want = x if rot in (90, 270) else y
+    got, unset = (left, top_) if rot in (90, 270) else (top_, left)
+    assert float(got) == pytest.approx(want, abs=.01) and unset in (None, 0)
+
+
+@pytest.mark.parametrize('corner', CORNERS)
+@pytest.mark.parametrize('rot', TURNS)
+def test_the_ink_tests_leave_out_what_the_text_covers(tmp_path, monkeypatch, rot, corner):
+    """Printed marks with their text over them are no ink outside the text, however the page is turned; others are."""
+    import intake
+    from lib import cjkpages
+    monkeypatch.setattr(sys, 'argv', ['intake.py'])
+    def page(name, cover):
+        ops = []
+        for k in range(20):
+            x, y = 100 + 30 * (k % 10), 200 + 30 * (k // 10); b = box(rot, x, y - 12, x + 12, y, corner)
+            ops.append(f'{b[0]} {b[1]} 12 12 re f')
+            if k < cover: ops.append('3 Tr ' + write(rot, 'M', x, y, 18, corner) + ' 0 Tr')
+        return pdfium.PdfDocument(sheet(tmp_path / name, rot, corner, ops))
+    full, half, none = page('a.pdf', 20), page('b.pdf', 10), page('c.pdf', 0)
+    assert [cjkpages.unread_marks(d[1]) for d in (full, half, none)] == [0, 10, 20]
+    a, b, c = (intake.scan_page_is_text(d, 2)[1] for d in (full, half, none))
+    assert a == 0 and c == pytest.approx(20 * 144 / (W * H), rel=.15) and b == pytest.approx(c / 2, rel=.05)
+    assert intake.scan_page_is_text(full, 2)[0]
+
+
+@pytest.mark.parametrize('corner', CORNERS)
+@pytest.mark.parametrize('rot', TURNS)
+def test_a_drawn_figure_is_placed_by_its_box_as_seen(tmp_path, rot, corner):
+    """The hand-edit check places a figure with no image by its /BBox: the same point as an image drawn there."""
+    from lib import tagdiff
+    src = sheet(tmp_path / 'a.pdf', rot, corner, [f'/Figure <</MCID 0>> BDC {picture(rot, corner, 100, 60, 300, 400)} EMC'], ['Figure'])
+    with pikepdf.open(src) as p, pdfplumber.open(src) as q:
+        im, = q.pages[1].images; e = pikepdf.Dictionary(A=pikepdf.Dictionary(O=N.Layout, BBox=box(rot, 100, 60, 300, 400, corner)))
+        assert tagdiff._box(e, 2, p) == pytest.approx((2, im['top'], im['x0']))
+
+
+@pytest.mark.parametrize('corner', CORNERS)
+def test_a_line_drawn_in_a_picture_is_left_alone_wherever_the_sheet_starts(tmp_path, monkeypatch, corner):
+    """apply.py's untagged lines and shapes: one inside an untagged picture is part of it, one on clear paper is hidden."""
+    ops = [f'/P <</MCID 0>> BDC {write(0, "A line of text", 100, 100, 10, corner)} EMC', picture(0, corner, 100, 300, 300, 500)]
+    for y in (490, 650): a, b = user(0, 120, y, corner); ops.append(f'{a} {b} 100 1 re f')
+    log, out = apply(tmp_path, sheet(tmp_path / 'a.pdf', 0, corner, ops, ['P']), [], monkeypatch)
+    a, b = user(0, 120, 650, corner)
+    with pikepdf.open(out) as p: data = p.pages[1].Contents.read_bytes().decode('latin-1').split()
+    assert log['paths']['artifacted'] == 1 and ' '.join(data).endswith(f'BDC {a} {b} 100 1 re f EMC')

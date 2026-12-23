@@ -21,7 +21,7 @@ listed by its pages even when each page reads as before. Lost figures are lib/ha
 text that is gone from a page is a text change there, never a removed tag. Neither file is written to.
 """
 import re, difflib, collections
-from lib import gaptext, readorder
+from lib import gaptext, readorder, plpages
 import pikepdf
 
 CAP = 200                  # entries kept per list; the full count goes in '<key>_total'
@@ -59,8 +59,11 @@ def _box(n, pg, pdf):
     for d in (a if isinstance(a, pikepdf.Array) else [a] if a is not None else []):
         if isinstance(d, pikepdf.Dictionary) and str(d.get('/O')) == '/Layout' and '/BBox' in d and pg and 0 < pg <= len(pdf.pages):
             try:
-                x0, _, _, y1 = (float(v) for v in d['/BBox']); top = float(pdf.pages[pg - 1].mediabox[3]) - y1
-                return (pg, top, x0)
+                page = pdf.pages[pg - 1]; mb = [float(v) for v in page.mediabox]; turn, up = page.obj, 0
+                while '/Rotate' not in turn and '/Parent' in turn and up < 30: turn, up = turn.Parent, up + 1      # /Rotate is inherited
+                turn = int(turn.get('/Rotate', 0)) % 360; x0, top, _, _ = plpages.as_seen([float(v) for v in d['/BBox']], mb, turn)
+                left, above = (mb[1], -mb[0]) if turn in (90, 270) else (mb[0], -mb[1])      # pdfplumber counts from the sheet's own corner
+                return (pg, top + above, x0 + left)
             except (TypeError, ValueError, IndexError, pikepdf.PdfError): return None
     return None
 

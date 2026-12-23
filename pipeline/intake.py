@@ -54,7 +54,7 @@ import sys, os, re, json, time, shutil, hashlib, subprocess, tempfile, unicodeda
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from lib import support
 from lib import peak  # noqa: F401  #167: this step's peak memory, written at exit when run_api.sh asks (PEAK_FILE)
-from lib import tagfix, strays, ocrlang, cjkpages, reread, sideways, pagereads, colorder
+from lib import tagfix, strays, ocrlang, cjkpages, reread, sideways, pagereads, colorder, plpages
 from lib.glance import differ_words, ocr_layer_flagged
 from lib import dates as D
 import pikepdf, pypdfium2 as pdfium, pypdfium2.raw as pdfium_raw
@@ -1458,11 +1458,11 @@ def scan_page_is_text(doc, n):
     the layer lacks (CJK under a Latin layer), leaves some too: see SCAN_TEXT_INK for the labelled pages and the line."""
     from PIL import Image, ImageDraw, ImageChops
     page = doc[n - 1]; s = SCAN_INK_DPI / 72
-    img = page.render(scale=s, grayscale=True).to_pil(); l, b, r, t = page.get_cropbox()
+    img = page.render(scale=s, grayscale=True).to_pil(); area, turn = page.get_bbox(), page.get_rotation()
     mask = Image.new('L', img.size, 0); dr = ImageDraw.Draw(mask); tp = page.get_textpage()
     for i in range(tp.count_rects()):
-        x0, y0, x1, y1 = tp.get_rect(i)
-        dr.rectangle([(x0 - l) * s - SCAN_INK_PAD, (t - y1) * s - SCAN_INK_PAD, (x1 - l) * s + SCAN_INK_PAD, (t - y0) * s + SCAN_INK_PAD], fill=255)
+        x0, top, x1, bot = plpages.as_seen(tp.get_rect(i), area, turn)
+        dr.rectangle([x0 * s - SCAN_INK_PAD, top * s - SCAN_INK_PAD, x1 * s + SCAN_INK_PAD, bot * s + SCAN_INK_PAD], fill=255)
     ink = img.point(lambda v: 255 if v < SCAN_INK_GRAY else 0)
     share = ImageChops.subtract(ink, mask).histogram()[255] / max(img.width * img.height, 1)
     return share <= SCAN_TEXT_INK, round(share, 4)

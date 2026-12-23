@@ -4441,14 +4441,15 @@ def fix_outline():
         ms = desc_mcids(el, eff_pg.get(el.objgen)); pg = eff_pg.get(el.objgen) or min((p for p, _ in ms if p), default=None)
         if not title or pg is None: continue
         tops = [c['top'] for p_, sk, m in desc_runs(el, eff_pg.get(el.objgen)) if p_ == pg for c in RI.chars_at(pg, sk, m)]   # #166: by stream
-        mb = pages[pg - 1].mediabox; y = float(mb[3]) - (min(tops) if tops else 0) + 4
-        heads.append((lvl, title[:200], pg, y))
+        pc = PL.pages[pg - 1]; top = min(tops, default=pc.mediabox[1])               # no text: the page's top
+        x, _, _, y = plpages.in_pdf(pc, pc.mediabox[0], top, pc.mediabox[2], top); above = -4 if pc.rotation in (90, 180) else 4
+        heads.append((lvl, title[:200], pg, {'left': x + above} if pc.rotation in (90, 270) else {'top': y + above}))      # a page on its side: its height is the PDF's x
     if not heads:
         log['bookmarks'] = {'built': False, 'why': 'no heading tags with text'}; return
     with pdf.open_outline() as outline:
         stack = []                                   # (level, OutlineItem)
-        for lvl, title, pg, y in heads:
-            item = pikepdf.OutlineItem(title, pg - 1, 'XYZ', top=y)
+        for lvl, title, pg, at in heads:
+            item = pikepdf.OutlineItem(title, pg - 1, 'XYZ', **at)
             while stack and stack[-1][0] >= lvl: stack.pop()
             (stack[-1][1].children if stack else outline.root).append(item)
             stack.append((lvl, item))
@@ -4540,14 +4541,12 @@ def fix_page_figures():
             if pno in alts: reject(f'page_figures {PG(pno)}', f'page not wrapped: {why}')
             continue
         with pdfplumber.open(SRC, pages=[pno]) as one:
-            pg = one.pages[0]; H = float(pg.height)
+            pg = one.pages[0]; L, T, R, B = (float(v) for v in pg.mediabox)
             objs = pg.chars + pg.images + pg.rects + pg.lines + pg.curves
-            W = float(pg.width)
-            if not objs: objs = [{'x0': 0, 'x1': W, 'top': 0, 'bottom': H}]           # e.g. only a shading: the whole page
-            x0 = max(0, min(o['x0'] for o in objs)); x1 = min(W, max(o['x1'] for o in objs))
-            top = max(0, min(o['top'] for o in objs)); bot = min(H, max(o['bottom'] for o in objs))
-        mb = [float(v) for v in page.mediabox]
-        bbox = pikepdf.Array([round(x0 + mb[0], 2), round(H - bot + mb[1], 2), round(x1 + mb[0], 2), round(H - top + mb[1], 2)])
+            if not objs: objs = [{'x0': L, 'x1': R, 'top': T, 'bottom': B}]           # e.g. only a shading: the whole page
+            x0 = max(L, min(o['x0'] for o in objs)); x1 = min(R, max(o['x1'] for o in objs))
+            top = max(T, min(o['top'] for o in objs)); bot = min(B, max(o['bottom'] for o in objs))
+            bbox = pikepdf.Array([round(float(v), 2) for v in plpages.in_pdf(pg, x0, top, x1, bot)])
         c = page.obj.Contents
         data = b'\n'.join(x.read_bytes() for x in c) if isinstance(c, pikepdf.Array) else c.read_bytes()
         page.obj.Contents = pdf.make_stream(b'/Figure <</MCID 0>> BDC\n' + data + b'\nEMC\n')
@@ -4601,18 +4600,21 @@ def fix_paths():
         if key not in parsed: parsed[key] = list(pikepdf.parse_content_stream(stream)); streams[key] = stream
         return parsed[key]
     def page_ctx(pno):
-        page = pages[pno - 1]; mb = [float(v) for v in page.mediabox]; H = float(PL.pages[pno - 1].height)
+        page = pages[pno - 1]; mb = [float(v) for v in page.mediabox]
         pc = PL.pages[pno - 1]
+        def place(c):                                    # from the sheet's lower left corner, as the paths and annotations below
+            b = plpages.in_pdf(pc, c['x0'], c['top'], c['x1'], c['bottom'])
+            return b[0] - mb[0], b[1] - mb[1], b[2] - mb[0], b[3] - mb[1]
         free = [c for c in pc.chars if c.get('mcid') is None and c.get('tag') != 'Artifact']
         free += [i for i in pc.images if i.get('mcid') is None and i.get('tag') != 'Artifact']
-        boxes = [(c['x0'], H - c['bottom'], c['x1'], H - c['top']) for c in free]
-        tagged = [(c['x0'], H - c['bottom'], c['x1'], H - c['top']) for c in pc.chars if c.get('mcid') is not None]
+        boxes = [place(c) for c in free]
+        tagged = [place(c) for c in pc.chars if c.get('mcid') is not None]
         annots = []
         for a in page.obj.get('/Annots') or []:
             if isinstance(a, pikepdf.Dictionary) and '/Rect' in a:
                 r = [float(v) for v in a.Rect]
                 annots.append((min(r[0], r[2]) - mb[0], min(r[1], r[3]) - mb[1], max(r[0], r[2]) - mb[0], max(r[1], r[3]) - mb[1]))
-        return {'boxes': boxes, 'tagged': tagged, 'annots': annots, 'rotated': int(page.obj.get('/Rotate', 0)) % 360 != 0,
+        return {'boxes': boxes, 'tagged': tagged, 'annots': annots, 'rotated': pc.rotation != 0,
                 'ctm': [1, 0, 0, 1, -mb[0], -mb[1]], 'thin': []}
     def underline(b, tagged):
         """A thin horizontal stroke sitting under one run of tagged text, no wider than the text: listed for a person,

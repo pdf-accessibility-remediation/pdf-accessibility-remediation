@@ -538,7 +538,7 @@ The audit and the executor ask the same function (`listrule.plan`). The digest m
 
 ### Bookmarks
 
-When the file has headings and no bookmarks at all, the executor builds bookmarks from the heading tags: nested by level, with the title from the heading's ActualText or its text, and the heading's page as the target. An existing bookmark tree is never touched.
+When the file has headings and no bookmarks at all, the executor builds bookmarks from the heading tags: nested by level, with the title from the heading's ActualText or its text, and the heading's page as the target. An existing bookmark tree is never touched. A bookmark opens the page just above its heading, also on a turned page (`/Rotate`) and on a sheet whose corner isn't at 0, 0.
 
 ### Decorative paths
 
@@ -560,7 +560,7 @@ A page is wrapped whole in one Figure when:
 
 Text in render mode 7 (a clipping shape, such as textured map labels) counts as drawn. Nothing on the page is changed or removed.
 
-The Figure gets a bounding box, and goes in reading order after the block holding the last tagged content before the page (a paragraph that runs across the page comes first), or first in the Document when nothing comes before it (a cover).
+The Figure gets a bounding box (in the PDF's own coordinates, on a turned page too), and goes in reading order after the block holding the last tagged content before the page (a paragraph that runs across the page comes first), or first in the Document when nothing comes before it (a cover).
 
 Its alt text comes only from the work order (`page_figures`). Without one, the Figure has none, and `review.md` says "Page N is a figure wrap. Write the alt text." A page that fails the guard is left as it is, and listed with the reason.
 

@@ -10,6 +10,7 @@ A glossary whose characters the OCR dropped looks like a page of plain text, so 
 the older samples, the headings find 18 and the marks the other four, with no false stop (handoff 227-deferrals/06 and 12).
 """
 import re, statistics
+from lib.plpages import as_seen
 
 GLOSSARY_MAX = 48                   # at most this many glossary pages are read per book, those with the most unread marks: a running
                                     #   head can carry the word on every page of the book (174 and 68 such pages in two of the 349)
@@ -50,12 +51,12 @@ def unread_marks(page):
     """How many character-sized marks of a page (an open PDFium page) lie outside its text boxes. The page's outer edge is
     left out (scanner shadows)."""
     from PIL import Image, ImageDraw, ImageChops, ImageFilter
-    s = MARKS_DPI / 72; img = page.render(scale=s, grayscale=True).to_pil(); l, b, r, t = page.get_cropbox(); w, h = img.size
+    s = MARKS_DPI / 72; img = page.render(scale=s, grayscale=True).to_pil(); area, turn = page.get_bbox(), page.get_rotation(); w, h = img.size
     ink = img.point(lambda v: 255 if v < MARKS_GRAY else 0); mask = Image.new('L', img.size, 0); dr = ImageDraw.Draw(mask); tp = page.get_textpage()
     for box in ([0, 0, w, int(h * .03)], [0, int(h * .97), w, h], [0, 0, int(w * .04), h], [int(w * .96), 0, w, h]): dr.rectangle(box, fill=255)
     for i in range(tp.count_rects()):
-        x0, y0, x1, y1 = tp.get_rect(i)
-        dr.rectangle([(x0 - l) * s - MARKS_PAD, (t - y1) * s - MARKS_PAD, (x1 - l) * s + MARKS_PAD, (t - y0) * s + MARKS_PAD], fill=255)
+        x0, top, x1, bot = as_seen(tp.get_rect(i), area, turn)
+        dr.rectangle([x0 * s - MARKS_PAD, top * s - MARKS_PAD, x1 * s + MARKS_PAD, bot * s + MARKS_PAD], fill=255)
     raw = ImageChops.subtract(ink, mask).filter(ImageFilter.MaxFilter(3)).tobytes(); RUN = re.compile(b'\xff+')
     parent, box, above = [], [], []            # marks are joined runs of ink, row by row (union-find; no numpy in the environment)
     def find(x):
