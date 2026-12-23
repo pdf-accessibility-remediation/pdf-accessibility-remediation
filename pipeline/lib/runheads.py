@@ -26,6 +26,7 @@ SECTION = re.compile(r'^(?:notes?(?: to .*)?|references|bibliography|works cited
                      r'acknowledge?ments?|conclusions?|summary|abbreviations|epilogue|prologue|sources)$')
 ROMAN = re.compile(r'^(?=[ivxlc])(x{0,3}|xl|l?x{0,3}|xc|c{1,3})(ix|iv|v?i{0,3})$')
 _key = lambda t: re.sub(r'[\W_]+', ' ', t.casefold()).strip()
+_joined = lambda k: k.replace(' ', '')
 _numbers = lambda k: [t for t in k.split() if re.search(r'\d', t) or ROMAN.match(t)]
 
 
@@ -80,10 +81,12 @@ def without_numbers(tops):
 
 
 def same(a, b):
-    """The same printed words, allowing for OCR slips in the letters, never in a number."""
-    if a == b: return bool(a)
-    if min(len(a), len(b)) < 6 or _numbers(a) != _numbers(b): return False
-    return difflib.SequenceMatcher(None, a, b, autojunk=False).ratio() >= .86
+    """The same printed words, allowing for OCR slips in the letters, never in a number. Spaces don't count: OCR splits letter-spaced
+    capitals on one page ("T H E O L D T O W N") and not on the next."""
+    x, y = _joined(a), _joined(b)
+    if x == y: return bool(x)
+    if min(len(x), len(y)) < 6 or _numbers(a) != _numbers(b): return False
+    return difflib.SequenceMatcher(None, x, y, autojunk=False).ratio() >= .86
 
 
 def near(p, key, tops): return [q for q in range(p - NEAR, p + NEAR + 1) if q != p and q in tops and same(key, tops[q]['key'])]
@@ -93,9 +96,9 @@ def mark(headings, tops):
     out = {}; body = statistics.median(t['letter'] for t in tops.values()) if tops else 0      # letter height of the book's text
     for h in headings:
         t = tops.get(h['page'])
-        if not t or not t['key'] or LABEL.match(t['key']): continue
-        text = _key(h['text'])
-        if text not in (t['key'], _key(' '.join(t['tokens']))): continue           # the heading isn't the page's top line
+        text = _key(h['text'])                                                      # the same line as t's, whose letters may be spaced ("C H A P T E R  7")
+        if not t or not t['key'] or LABEL.match(t['key']) or LABEL.match(text): continue
+        if _joined(text) not in (_joined(t['key']), _joined(_key(' '.join(t['tokens'])))): continue      # the heading isn't the page's top line
         others = near(h['page'], t['key'], tops)
         if len(others) < 2: continue
         later = [q for q in others if near(q, t['key'], tops) and any(x < q for x in others + [h['page']])] or others      # not the run's own first page
@@ -104,7 +107,7 @@ def mark(headings, tops):
         if t['size'] > 1.25 * body: continue                                        # larger than the text: a printed title, even if it comes back
         first = min(others) > h['page']; bare = not t['number']
         out[h['obj']] = 'unclear' if (first or t['below'] < 4 or scantables.CONT.search(h['text'])
-                                      or bare and (SECTION.match(t['key']) or len(others) < 4)) else 'likely'
+                                      or bare and (SECTION.match(t['key']) or SECTION.match(text) or len(others) < 4)) else 'likely'
     return out
 
 

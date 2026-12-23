@@ -17,7 +17,7 @@ DRIFT = 6                                                    # pt: a page number
 LEFT = 18                                                    # pt: a number this close to where the text's lines start may be a note's
 LISTED = {'L', 'LI', 'Lbl', 'LBody'}                         # an auto-tagger puts some page numbers in a list: they join a sequence, never make one
 UNDER = 4                                                    # other lines a page needs, or its head may be a part's title (runheads.mark's measure)
-LETTERS, CAP, SPELLINGS, SHOWN = 4, 25, 5, 40               # letters a head needs; heads, spellings and numbers the digest lists at most
+LETTERS, CAP, SPELLINGS, SHOWN = 4, 60, 5, 40              # letters a head needs; heads, spellings and numbers the digest lists at most
 NUMBERS_FORMAT = ('lines that hold only a number, at the top or bottom of the page, and are still in the tags. sequences: page numbers that rise with the '
                   'pages. pages lists PDF page ranges, not printed numbers. Each range is already split around the chapter, note and other numbers in the same '
                   'place, so write one text rule per range, with its position as band and its pattern as regex, and never join two ranges. '

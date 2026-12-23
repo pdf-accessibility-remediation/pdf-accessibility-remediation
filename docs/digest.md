@@ -37,7 +37,7 @@ The object numbers of everything not shown are in `not_shown_objects`. That key 
 On a scan, every OCR word is tagged separately, and the auto-tagger often tags the line at the top of each page as a heading. `lib/runheads.py` puts the words back into printed lines and compares the top lines of nearby pages.
 
 - A page number is taken off a line only when at least two nearby pages are numbered in step with it. "Chapter 7" keeps its 7, and so does "Part II".
-- A heading marked `running_head: "likely"` is a line that comes back on at least two other pages within 16 pages, at the same height and in the same size.
+- A heading marked `running_head: "likely"` is a line that comes back on at least two other pages within 16 pages, at the same height and in the same size. Lines are compared without their spaces, because OCR splits letter-spaced capitals ("T H E  O L D  T O W N") on one page and not on the next. A number must still be the same number.
 - `"unclear"` means the first page that shows the line, a word that names a section ("Notes", "Index") with no page number beside it, a title that says "continued", a page with almost nothing else on it, or a line with few repeats and no page number.
 - Not marked at all: a label alone ("Chapter 7"), a line printed larger or lower than the running heads around it, a line larger than the book's text, and the same words on pages far apart ("Notes" at the end of each chapter).
 
@@ -51,6 +51,7 @@ A marked heading stays in `headings`. Nothing is hidden or retyped because of a 
 - `title_on` gives those title pages. There the line has no page number although the head usually has one, and it is also larger or in other capitals.
 - `unclear` gives the pages where the line may be the title: one of those signs alone, another height when no page number stands on it, the first page of a head that never has a page number, the same words twice on a page, or a line tagged as a heading that isn't marked `likely`. A heading marked `unclear` still counts as a running head when it can't be the title: it carries its page number, at least four more lines stand on the page, it doesn't say "(continued)", and the same words stand at the same edge, or in a heading, within the 16 pages before it. The others are left out of `pages` too, so a rule made from `pages` leaves the line for a person.
 - `orphan` counts the lines that no tag owns.
+- At most 60 heads are listed, the most frequent first, so that a book of essays shows every essay's head. Other books list at most 25 repeated lines.
 - Running heads that intake already hid are never listed. They only show that a line still read has been used before, and only at the same edge and with a page number that fits their page.
 
 The report lists the lines still read at the end that may be running heads, `unclear` ones included ("Possible running heads still read aloud", [the checks](work-order.md#the-pipelines-own-structure-checks)).

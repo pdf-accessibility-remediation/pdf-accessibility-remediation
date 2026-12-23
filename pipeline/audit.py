@@ -791,7 +791,7 @@ digest = {
     'pdfua_check': pdfua_check,
     **({'page_number_lines_format': edgelines.NUMBERS_FORMAT, 'page_number_lines': page_number_lines} if page_number_lines else {}),
     **({'repeated_lines_format': edgelines.HEADS_FORMAT} if is_scan and repeated else {}),
-    'repeated_lines': sorted(repeated, key=lambda r: -r['count'])[:25],
+    'repeated_lines': sorted(repeated, key=lambda r: -r['count'])[:edgelines.CAP if is_scan else 25],      # a book of essays has a head per essay
     'page_map_format': 'page|printed label|first tagged line',
     'page_map': page_map,
     **colorder.for_digest((tablereview.intake_record(SRC, src_sha) or {}).get('column_order'), readorder.in_order(jump_seq, jump_apart)[0]),   # #227

@@ -136,6 +136,21 @@ def test_heads_lists_whole_lines_and_ocr_slips_join():
     assert not runheads.same('the va1ley people', 'the valley people')                 # a digit read into a word: left unmarked, the safe side
     assert not runheads.same('chapter 7 wells', 'chapter 8 wells')
 
+def test_letter_spaced_capitals_are_the_same_head():
+    """OCR splits the letters on some pages and not on others, and the heading's text and the page's words may be split differently."""
+    spaced = lambda t: ' '.join(t.replace(' ', ''))
+    tops = {40 + i: (f'{spaced("THE OLD TOWN") if i % 2 else "THE OLD TOWN"} {10 + i}', 8, 30) for i in range(8)}
+    assert {v for k, v in marks(tops).items() if k != '40 0'} == {'likely'} and len(marks(tops)) == 8
+    m = lambda text, page=43: runheads.mark([{'obj': '1 0', 'page': page, 'text': text}], book_tops(tops)).get('1 0')
+    assert [m(t) for t in ('THE OLD TOWN', spaced('THE OLD TOWN'), 'THE OLD TOWN 13', 'THE OLD TOWNS', 'Boats of the Old Town')] == ['likely'] * 3 + [None] * 2
+    assert '43 0' not in marks({**tops, 43: (spaced('THE OLD TOWN'), 13, 30)})         # printed larger: the title
+    lessons = {40 + i: (f'{spaced("LESSON")} {i + 1} {spaced("BOATS")}', 8, 30) for i in range(8)}; assert marks(lessons) == {}      # another number: another line
+    assert not runheads.same('l e s s o n 7 boats', 'lesson 8 boats') and runheads.same('l e s s o n 7 boats', 'lesson 7 boats')
+    label = {40 + i: (f'{spaced("CHAPTER")} 7', 8, 30) for i in range(6)}                                      # a label alone, however its letters are split
+    assert runheads.mark([{'obj': '1 0', 'page': 43, 'text': 'CHAPTER 7'}], book_tops(label)) == {}
+    notes = {p: (spaced('NOTES'), 8, 30) for p in range(40, 48)}
+    assert runheads.mark([{'obj': '1 0', 'page': 44, 'text': 'NOTES'}], book_tops(notes)) == {'1 0': 'unclear'}
+
 # ---- what a long list leaves out
 def test_a_list_within_its_limit_is_untouched():
     items = [{'page': p} for p in range(1, 201)]; assert digestcover.cover(items, 200) == items and digestcover.note(items, digestcover.cover(items, 200)) is None
