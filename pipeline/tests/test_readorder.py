@@ -195,6 +195,14 @@ def test_a_tag_that_reads_straight_across_both_columns_is_not_in_order():
     assert fine({7: lines([100]) + under}) == [7]              # one line: a running head with a gap in it
     assert fine({7: [L('m', 50, 550, range(100, 200, 12))] + under}) == [7]    # full-width text without a gap
 
+def test_a_tag_read_across_columns_set_at_different_heights_is_not_in_order():
+    """The right column stands lower by any part of a line, down to typewriter double spacing."""
+    under = [L('l', 50, 290, range(300, 700, 12)), L('r', 310, 550, range(300, 700, 12))]
+    across = lambda lead, off, rows: [L('m', x, x + 240, [100 + lead * k + (off if x > 50 else 0)]) for k in range(rows) for x in (50, 310)]
+    for lead in (12, 14, 20, 24): assert [off for off in range(lead) if fine({7: across(lead, off, 8) + under})] == [], lead
+    assert fine({7: across(12, 6, 2)[:3] + under}) == [7]             # one line of the right column between two of the left is no pattern
+    assert fine({7: [L('m', x, x + 30, [100 + 12 * k + (6 if x > 50 else 0)]) for k in range(8) for x in (50, 310)] + under}) == [7]     # labels, no column text
+
 def test_a_tag_that_goes_on_in_the_next_column_is_in_order():
     s = [L('p', 50, 290, [t]) for t in range(100, 700, 12)] + [L('p', 310, 550, [t]) for t in range(100, 400, 12)] + [L('q', 310, 550, range(420, 700, 12))]
     assert fine({7: s}) == [7]

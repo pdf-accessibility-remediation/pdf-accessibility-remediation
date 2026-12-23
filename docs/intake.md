@@ -319,7 +319,7 @@ A page is left as the tagger read it when:
 
 Later steps can put such a page right. `verify.py` looks at the order again in the finished PDF, and `review.md` then moves a page from "Column pages to check" to a note, "Column pages put right later", when nothing is left to doubt:
 - the page's columns are found, and no text comes late, goes back to an earlier column or jumps back up inside one
-- its text isn't printed sideways, and no tag reads straight across two columns
+- its text isn't printed sideways, and no tag reads straight across two columns, also when one column stands a little lower than the other
 - at most a fifth of its tagged text is in notes, captions, figures or tables, which this check leaves out
 
 A page listed for a table without table tags, or for sideways text or text recognized in small pieces, always stays listed. `intake.md` is never changed.
@@ -327,11 +327,11 @@ A page listed for a table without table tags, or for sideways text or text recog
 Every PDF with scanned pages gets the first look at its tags. The copy is made and tagged only when a scanned page is read across its columns. The whole step then took about half a minute to under 3 minutes on nine test books of 149 to 481 pages (several running at once), about a third of it for the second auto-tagging.
 
 **Lines of the text hidden by mistake (#227).** The auto-tagger marks a line as decoration when it takes it for a running head or a page number: similar words at the same height on pages near each other. A screen reader then skips it. A photo credit printed under the pictures of two facing pages, or the labels of a map, can be taken for one too. After auto-tagging, intake looks at every line that was hidden this way:
-- lines in the top and bottom margins stay hidden, and so do lines at a height where lines are hidden on five or more pages (within 4 pt): those are the running heads and page numbers. A line the PDF itself marked as decoration before tagging stays so too
+- lines in the top and bottom margins stay hidden, and so do running heads and page numbers just inside them: lines at a height where lines are hidden on five or more pages (within 4 pt) that also have a number at one end, or the same words hidden on three or more pages. The height alone isn't enough, because map labels and photo credits can share one too. A line the PDF itself marked as decoration before tagging stays so too
 - one or two other hidden lines on a page are given their tags back. A line that directly follows a paragraph or a caption, at the same left edge, goes on in its tag. Any other line becomes a paragraph of its own after the text above it
 - more than two on a page may be the labels of a map or a diagram. They stay hidden, and the page is listed
 
-A line stays hidden and is listed when it may still be a running head (a number at one end, or the same words hidden on three or more pages), is too short, isn't printed upright or can't be seen on the page, or when its place in the reading order isn't clear. A single letter, usually a stray mark, is only recorded in `intake.json`.
+A line stays hidden and is listed when it may still be a running head (a number at one end, the same words hidden on three or more pages, or the height at which running heads stand on five or more other pages), is too short, isn't printed upright or can't be seen on the page, or when its place in the reading order isn't clear. A single letter, usually a stray mark, is only recorded in `intake.json`.
 
 The result is used only when it passes every check: the pages look the same, the text is the same, all other text keeps its reading order and its tags, each restored line is read in one piece at the expected place, and the tag-tree index leads to it. If a check fails, the earlier file stays and the lines are listed. `intake.md` names the restored lines in a note ("Hidden lines read aloud again") and the others in a CHECK ("Hidden lines to check").
 

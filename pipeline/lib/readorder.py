@@ -102,6 +102,7 @@ ENTRIES = 5                              # so many short entries read after the 
 UPRIGHT, STEPS = 0.7, 20                # text is read across the page when at least this share of its letter steps go across
 APART = 0.2                              # in_order: at most this share of a page's tagged text may be text the order check leaves out
 GUTTER, PIECE = 0.65, 5                  # a space wider than GUTTER times the type size ends a piece of a line (a typewriter's word space is 0.6); a piece of column text is at least PIECE times it wide
+LINES = 3                                # two lines of one column that follow each other are at most LINES times the type size apart (double spacing is about 2.4)
 
 def block(above, mapped, me):
     """The block a tag's text belongs to, for a walk down the tree: (id, type). above is the parent's block (None at the
@@ -235,14 +236,19 @@ def read_across(seq):
 
 def _mixed(s):
     """A tag reads straight across two columns: on two or more lines it goes on at the same height past the same gap, with
-    text of PIECE times the type size or more on both sides (a number or a label is no column). A tag that goes down a
-    column first and then on in the next has no such line."""
+    text of PIECE times the type size or more on both sides (a number or a label is no column). Where one column is set a
+    little lower, the tag goes over the gap and back on its way down instead. A tag that goes down a column first and then on
+    in the next does neither."""
     gaps, last = [], {}
+    wide = lambda *ps: min(p[2] - p[0] for p in ps) >= PIECE * max(p[3] for p in ps)
+    level = lambda a, b: abs(a[1] - b[1]) <= max(a[3], b[3]) / 2
     for r in s:
         for q in r.pieces:
-            o = last.get(r.tag); last[r.tag] = q
-            if o is None or abs(o[1] - q[1]) > max(o[3], q[3]) / 2 or min(o[2] - o[0], q[2] - q[0]) < PIECE * max(o[3], q[3]): continue
-            a, b = sorted((o, q)); gaps.append((a[2], b[0]))
+            n, o = last.get(r.tag, (None, None)); last[r.tag] = o, q
+            if o is None or not wide(o, q): continue
+            if level(o, q): a, b = sorted((o, q)); gaps.append((a[2], b[0]))
+            elif n and n[1] < o[1] < q[1] <= n[1] + LINES * max(n[3], q[3]) and not level(n, o):      # o stands beside the two lines n and q
+                gaps.append((max(n[2], q[2]), o[0]) if o[0] > n[0] else (o[2], min(n[0], q[0])))
     return any(min(a[1], b[1]) > max(a[0], b[0]) for i, a in enumerate(gaps) for b in gaps[:i])
 
 def in_order(seq, apart=None):

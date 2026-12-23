@@ -9,10 +9,10 @@ intake.py therefore looks at every line the tagger hid, and gives a line that st
     right(path, dst, done)        -> what is wrong in dst beside path, or None: the reading order, the tag-tree index, the text read aloud
     flags(record)                 -> what intake.md and the report say about it: [(what, why, pages, check)]
 
-A hidden line is looked at when it stands outside the margins (lib/bands.py) and not at a height where lines are hidden on HEADS pages or
-more: those are the running heads and feet. Up to ALONE such lines on a page are given back; more of them are a map or a diagram, whose
-labels only a person can judge, so the page is listed. A line that may still be a running head is listed too, never given back. A single
-letter (a stray mark that OCR read as one) stays in intake.json only.
+A hidden line is looked at when it stands outside the margins (lib/bands.py) and is no running head or foot: a line at a height where lines
+are hidden on HEADS pages or more, with a page number at one end or words hidden on WORDS pages or more. Up to ALONE such lines on a page
+are given back; more of them are a map or a diagram, whose labels only a person can judge, so the page is listed. A line that may still be
+a running head is listed too, never given back. A single letter (a stray mark that OCR read as one) stays in intake.json only.
 
 A line that directly follows a paragraph (one line below it, at the same left edge) goes into that paragraph's tag, at its place there; any
 other becomes a paragraph of its own after what stands above it. Each hidden piece of the line gets the next free number of its own stream
@@ -25,7 +25,7 @@ import pdfplumber
 import pypdfium2 as pdfium
 from lib import bandlines, bands, colorder, plpages, reread, strays, tagfix
 
-HEADS = 5                   # lines hidden at one height (within bandlines.HEIGHT) on this many pages: running heads or feet
+HEADS = 5                   # lines hidden at one height (within bandlines.HEIGHT) on this many pages may be running heads or feet
 ALONE = 2                   # hidden lines on a page that may be given back; more of them are listed
 WORDS = 3                   # the same words hidden on this many pages may be a running head
 LETTERS = 3                 # letters a line needs to be told from a stray mark
@@ -38,6 +38,7 @@ TEXT_ONLY = {'BT', 'ET', 'Tf', 'Td', 'TD', 'Tm', 'T*', 'Tc', 'Tw', 'Tz', 'TL', '
              'g', 'G', 'rg', 'RG', 'k', 'K', 'cs', 'CS', 'sc', 'SC', 'scn', 'SCN'}      # what a hidden piece of a line may hold
 WHY = {'number': 'a number at one end may be a page number',
        'words': 'the same words are hidden on other pages too',
+       'height': 'running heads stand at this height on other pages',
        'short': 'too short to tell from a stray mark',
        'turned': 'the text is not printed upright',
        'unseen': 'nothing can be seen on the page there',
@@ -79,23 +80,48 @@ def hidden(path, pages=None):
         return out, len(pl.pages)
 
 
-def _at_heads(every, k):
-    """The places in `every` of the lines at a height (k: 'at' from the top, 'foot' from the foot) where lines are hidden on HEADS pages or more."""
-    xs = sorted(range(len(every)), key=lambda i: every[i][k]); on = collections.Counter(); a = b = 0; out = set()
+def _at_heads(every, k, among=None):
+    """The places in `every` of the lines at a height (k: 'at' from the top, 'foot' from the foot) where lines are hidden on HEADS pages or more.
+    among: only these places count as such lines."""
+    xs = sorted(range(len(every)), key=lambda i: every[i][k]); ys = xs if among is None else [i for i in xs if i in among]; on = collections.Counter(); a = b = 0; out = set()
     for i in xs:
-        while b < len(xs) and every[xs[b]][k] <= every[i][k] + bandlines.HEIGHT: on[every[xs[b]]['page']] += 1; b += 1
-        while every[xs[a]][k] < every[i][k] - bandlines.HEIGHT:
-            p = every[xs[a]]['page']; on[p] -= 1; a += 1
+        while b < len(ys) and every[ys[b]][k] <= every[i][k] + bandlines.HEIGHT: on[every[ys[b]]['page']] += 1; b += 1
+        while a < b and every[ys[a]][k] < every[i][k] - bandlines.HEIGHT:
+            p = every[ys[a]]['page']; on[p] -= 1; a += 1
             if not on[p]: del on[p]
         if len(on) >= HEADS: out.add(i)
     return out
 
 
+def _heads(every, said, pages):
+    """(The places in `every` of the running heads and feet, those of the other lines at their heights.) The height alone makes no running head:
+    the labels of maps and the credits of photos share heights too. The line also has a page number at one end, or words hidden on WORDS pages."""
+    heads, near = set(), set()
+    for k in ('at', 'foot'):
+        got = {i for i in _at_heads(every, k) if _like_head(every[i], said, pages)}
+        heads |= got; near |= _at_heads(every, k, got)
+    return heads, near - heads
+
+
+def _like_head(x, said, pages):
+    """'number' or 'words' (WHY) for a line that has what a running head has, else ''. said: {letters: the pages of the hidden lines with them}."""
+    if any(n['end'] and n['value'] <= max(999, 2 * pages) for n in x['numbers']): return 'number'       # a year at the end of a credit is no page number
+    if len(x['letters']) < 2: return ''                             # one letter is no words: a stray mark, the N of a map
+    on = {x['page']} | said[x['letters']]
+    for t, ps in said.items():
+        if len(on) >= WORDS: return 'words'
+        if not ps <= on and bandlines.same_letters(x['letters'], t): on |= ps
+    return 'words' if len(on) >= WORDS else ''
+
+
 def find(path, own=None):
     """See the top. lines: each with why ('' to be given back, else a key of WHY); crowded: {page: its number of lines}; own: the pages with
     lines that the PDF itself marks as decoration, which stay so."""
-    every, pages = hidden(path); heads = _at_heads(every, 'at') | _at_heads(every, 'foot'); by = collections.defaultdict(list)
+    every, pages = hidden(path); by, said = collections.defaultdict(list), collections.defaultdict(set)
+    for x in every: said[x['letters']].add(x['page'])
+    heads, near = _heads(every, said, pages)
     for i, x in enumerate(every):
+        x['near'] = i in near
         if x['at'] >= bands.TOP and x['foot'] >= bands.BOTTOM and i not in heads: by[x['page']].append(x)
     out = {'lines': [], 'crowded': {}, 'own': []}
     if own and by:
@@ -107,16 +133,17 @@ def find(path, own=None):
                 by[n] = keep
     for n, xs in sorted(by.items()):
         if len(xs) > ALONE: out['crowded'][n] = len(xs); continue
-        for x in sorted(xs, key=lambda x: x['top']): x['why'] = _doubt(x, every, pages); out['lines'].append(x)
+        for x in sorted(xs, key=lambda x: x['top']): x['why'] = _doubt(x, said, pages); out['lines'].append(x)
     _look(path, [x for x in out['lines'] if not x['why']])
     return out
 
 
-def _doubt(x, every, pages):
+def _doubt(x, said, pages):
     if not x['upright']: return 'turned'
-    if any(n['end'] and n['value'] <= max(999, 2 * pages) for n in x['numbers']): return 'number'       # a year at the end of a credit is no page number
+    like = _like_head(x, said, pages)
+    if like == 'number': return like
     if len(x['letters']) < LETTERS: return 'short'
-    return 'words' if len({x['page']} | {y['page'] for y in every if y['page'] != x['page'] and bandlines.same_letters(x['letters'], y['letters'])}) >= WORDS else ''
+    return like or ('height' if x['near'] else '')
 
 
 def _look(path, xs):

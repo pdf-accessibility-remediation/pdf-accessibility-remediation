@@ -46,7 +46,7 @@ def book(path, pages, orders=None, scan=True, artifact=False, runs_on=()):
             if b['text'] == '':
                 draw = f'q {x1 - x0} 0 0 {bottom - top} {x0} {H - bottom} cm /Im0 Do Q'
             else:
-                wide = int((x1 - x0) // 4.8); lines = [b['text']] if b['text'] else [words(f"{b['name']}{k}", wide) for k in range(max(1, int((bottom - top) // 10)))]
+                wide = int((x1 - x0) // 4.8); lines = b['text'].split('\n') if b['text'] else [words(f"{b['name']}{k}", wide) for k in range(max(1, int((bottom - top) // 10)))]
                 draw = 'BT 3 Tr /F1 8 Tf ' + ' '.join(f'1 0 0 1 {x0} {H - top - 8 - 10 * k} Tm ({t}) Tj' for k, t in enumerate(lines)) + ' ET'
             body.append(f"/{b['S']} <</MCID {m}>> BDC {draw} EMC")
             mcr = D(Type=N.MCR, Pg=page.obj, Stm=form, MCID=m)
@@ -380,6 +380,31 @@ def test_the_digest_shows_a_page_in_columns_as_it_is_read(tmp_path):
     assert [t[:2] for t in texts[0][:16]] == ['LA'] * 15 + ['LB'] and texts[2][0].startswith('OA0')
     assert d['columns_put_in_order'] == {'in_order': [[1, 1]], 'to_check': [[2, 2]]}
     assert 'columns_put_in_order' not in digest('0' * 64)
+
+
+def test_a_contents_page_in_columns_is_found_from_its_whole_lines(tmp_path):
+    """Six of its ten printed lines end with a page number. Cut into columns, only six of sixteen would."""
+    entries = lambda a, n: '\n'.join(words(f'{a} title {k}', 45) for k in range(n))
+    page = [B('CA', 50, 100, 290, 150, text=entries('First', 5)), B('CB', 50, 150, 290, 200, text=entries('Second', 5)),
+            B('CC', 310, 100, 550, 160, text='\n'.join(f'by a teacher of the village {k}' for k in range(12, 72, 10)))]
+    src = book(str(tmp_path / 'a.pdf'), [[B('CT', 50, 100, 290, 110, text='Contents'), B('CD', 50, 130, 290, 150)], page, ONE])
+    r = subprocess.run([sys.executable, os.path.join(PIPE, 'audit.py'), src, str(tmp_path / 'audit')], cwd=PIPE, env=dict(os.environ, VERAPDF='off'), capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr[-3000:]
+    front = json.loads((tmp_path / 'audit' / 'digest.json').read_text())['front_matter']
+    assert [x['page'] for x in front if x.get('why') == 'contents page'] == [1, 2]
+
+
+def test_a_page_with_a_long_note_is_not_said_to_be_in_order(tmp_path):
+    """The order check leaves notes out, so it can't judge a page that is a third notes: in the digest and in the check on the result."""
+    cols = [*COLS[:4], B('LC', 50, 432, 290, 560), B('RC', 310, 492, 550, 560)]; note = B('N', 50, 575, 550, 780, S='Note'); (tmp_path / '_intake').mkdir()
+    src, R, A = book(str(tmp_path / '_intake' / 'intake.pdf'), [cols + [note], cols], {1: DOWN + ['N'], 2: DOWN}), tmp_path / 'run', tmp_path / 'audit'; R.mkdir()
+    (tmp_path / '_intake' / 'intake.json').write_text(json.dumps({'status': 'done', 'result': {'sha256': hashlib.sha256(open(src, 'rb').read()).hexdigest()}, 'column_order': {'moved': [1, 2], 'left': {}}}))
+    (R / 'workorder.json').write_text('{"source": {"file": "intake.pdf"}}')
+    for args in (('audit.py', src, A), ('apply.py', src, R / 'workorder.json', R / 'intake.pdf'), ('verify.py', src, R / 'intake.pdf')):
+        r = subprocess.run([sys.executable, os.path.join(PIPE, args[0]), *map(str, args[1:])], cwd=PIPE, env=dict(os.environ, VERAPDF='off'), capture_output=True, text=True)
+        assert r.returncode == 0, r.stderr[-3000:]
+    assert json.loads((A / 'digest.json').read_text())['columns_put_in_order'] == {'in_order': [[2, 2]], 'to_check': [[1, 1]]}
+    ro = json.loads((R / 'intake.pdf.verify.json').read_text())['wcag']['reading_order']; assert (ro['in_order'], ro['in_doubt']) == ([2], [1])
 
 
 def test_intake_md_names_the_pages_and_the_time(tmp_path):

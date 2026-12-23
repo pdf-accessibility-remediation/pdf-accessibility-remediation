@@ -129,6 +129,28 @@ def test_running_heads_stay_hidden_and_are_not_listed(tmp_path):
     assert {k: rec[k] for k in ('restored', 'left', 'crowded')} == {'restored': [], 'left': [], 'crowded': {}} and hiddenlines.flags(rec) == [] and heard(path) == heard(was)
 
 
+@pytest.mark.parametrize('n', [5, 8])
+def test_maps_whose_labels_share_heights_are_listed_not_taken_for_running_heads(tmp_path, n):
+    a, b = ('North', 'Long', 'Stone', 'East', 'Broken', 'West', 'Shallow', 'High'), ('Harbor', 'Beach', 'Point', 'Garden', 'Reef', 'Cape', 'River', 'Tower')
+    maps = [[T(f'{a[k]} {b[(k + p) % 8]}', 150 + 45 * k, x=90 + 20 * k, tag=None) for k in range(8)] for p in range(n)]      # no label twice
+    rec, path, was = step(tmp_path, [BODY + m + [T('N', 560, x=300, tag=None)] for m in maps])
+    assert rec['crowded'] == {str(p + 1): 9 for p in range(n)} and not rec['restored'] and not rec['left'] and heard(path) == heard(was)
+
+
+def test_credits_of_one_height_are_no_running_heads(tmp_path):
+    credits = [CREDIT, '(From the island museum)', '(Courtesy of the old mill)', '(Drawn by a ship pilot)', '(Taken from the west cape)']
+    rec, path, _ = step(tmp_path, [CAPTION + [T(c, 502, tag=None)] for c in credits])
+    assert [(x['text'], x['joined']) for x in rec['restored']] == [(c, True) for c in credits] and not rec['left'] and not rec['crowded']
+
+
+def test_a_line_at_the_height_of_running_heads_is_listed(tmp_path):
+    """A head whose words OCR misread has no words of the others: a person looks at it."""
+    pages = [[T('Island Seasons', 78, tag=None), *BODY] for _ in range(5)] + [[T('lsl nd S as ns oi', 79, tag=None), *BODY]]
+    rec, path, was = step(tmp_path, pages)
+    assert [(x['page'], x['why']) for x in rec['left']] == [(6, 'height')] and not rec['restored'] and heard(path) == heard(was)
+    assert hiddenlines.WHY['height'] in hiddenlines.flags(rec)[0][1]
+
+
 @pytest.mark.parametrize('line, why', [(T('Island Seasons 45', 80, tag=None), 'number'), (T('xiv Island Seasons', 80, tag=None), 'number'), (T('ab', 300, tag=None), 'short'),
                                        (T('Sideways', 300, tag=None, tm='0 1 -1 0'), 'turned')])
 def test_a_line_that_may_be_no_text_is_listed(tmp_path, line, why):
@@ -177,6 +199,17 @@ def test_a_piece_with_a_drawing_or_other_text_is_left(tmp_path):
 def test_a_tag_that_goes_on_below_the_line_or_on_the_next_page_is_not_cut(tmp_path):
     rec, *_ = step(tmp_path, [[T('The boats came back late', 120), T('Drawn by the pilot', 300, tag=None), T('and the market was closed.', 400, new=False)]])
     assert [x['why'] for x in rec['left']] == ['place']
+
+
+def test_a_piece_of_the_caption_that_goes_on_below_the_credit_is_not_cut(tmp_path):
+    """The caption's last piece of marked content draws a word above the credit and one below it: the credit has no place inside a piece."""
+    was = book(str(tmp_path / 'was.pdf'), [CAPTION + [T(CREDIT, 502, tag=None)]]); path = str(tmp_path / 'tagged.pdf')
+    with pikepdf.open(was) as pdf:
+        x = pdf.pages[0].obj.Resources.XObject.Fm0; data = x.read_bytes(); more = f'BT /F1 9 Tf 1 0 0 1 72 {H - 513 - 9} Tm (Later) Tj ET EMC\n/Artifact'.encode()
+        assert data.count(b'EMC\n/Artifact') == 5 and b'(it.) Tj ET EMC\n/Artifact' in data
+        x.write(data.replace(b'EMC\n/Artifact', more, 1)); pdf.save(path)
+    before = heard(path); rec = intake.hidden_lines(path, None, str(tmp_path))
+    assert [x['why'] for x in rec['left']] == ['place'] and not rec['restored'] and heard(path) == before
 
 
 def test_decoration_of_the_original_stays_so(tmp_path):
