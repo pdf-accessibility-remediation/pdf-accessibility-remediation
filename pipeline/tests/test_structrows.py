@@ -324,3 +324,48 @@ def test_an_answered_deferral_is_listed_and_not_counted(tmp_path):
         assert g['needs_person']['ai_deferrals'] == n and '- **The contents pages are tagged as ordinary lists.**: Rebuild them. The pipeline has since tagged PDF 1' in md
         assert (len(g.get('answered') or []), 'not counted' in md, 'since answered by the pipeline, not counted (1)' in html) == ((1, True, True) if n == 1 else (0, False, False))
         assert sum(x['kind'] == 'ai' for x in g['issues']) == n and f'({n} deferred by the AI' in md and ('1 more deferred by the AI and since answered by the pipeline, not counted' in md) == (n == 1)
+
+
+# ------------------------------------------------------------------ #227 (184e): a note marked with a star
+STARRED = '* See the letters of the harbor master, 1901.'
+def star_page(n, chains, text=STARRED, at=0.86, gap=0.04, owner='P', lines=14):
+    """A body page through page_entry() itself: lines 13 pt apart, then the starred line and one line under it."""
+    ls = [('Body text of the page goes on here.', 0.10 + 0.0165 * i) for i in range(lines)] + [(text, at), ('and the papers kept beside them.', at + 0.0165)]
+    if gap < 0.03: ls[lines - 1] = (ls[lines - 1][0], at - gap)
+    rows = [[round(t * 792, 2), round(t * 792, 2) + 10, glyphs(s, 72, round(t * 792, 2), k + 1)] for k, (s, t) in enumerate(ls)]
+    for k, (s, _) in enumerate(ls): chains[(n, k + 1)] = [owner if s == text else 'P', 'Document']
+    return SR.page_entry(rows, n, 0, 792.0)
+
+
+def starred(ps, ch, **k):
+    f = book(ps, ch); rows, _ = SR.rows(f, [], [], cite, cite_range, **k)
+    return f['starred'], [r for r in rows if r['structure_rule'] == 'starred']
+
+
+def test_starred_notes_on_five_pages_are_one_row_and_on_four_none():
+    ch = {}; ps = [star_page(n, ch) if n % 4 == 0 else star_page(n, ch, text='Plain text at the foot of the page') for n in range(1, 21)]
+    pages_, rows = starred(ps, ch)
+    assert pages_ == [4, 8, 12, 16, 20] and [r['pages'] for r in rows] == [pages_] and rows[0]['what'].startswith('Notes marked * on 5 pages are not tagged as notes: PDF 4')
+    assert 'footnote' not in (rows[0]['what'] + rows[0]['why']).lower() and topics.for_exec(rows[0]['what']) == 'Tags and Structure'
+    assert starred(ps[:19], ch)[1] == [] and starred(ps, ch, apart_from={20})[1] == []      # four pages; a bibliography's page
+
+
+def test_a_starred_note_set_so_tight_that_its_lines_read_as_one():
+    ch = {}; ps = []
+    for n in range(1, 9):
+        rows = [[80 + 13 * k, 90 + 13 * k, glyphs('Body text of the page goes on here.', 72, 80 + 13 * k, k + 1)] for k in range(24)]
+        rows.append([420, 435, glyphs(STARRED, 72, 420, 25, size=6) + glyphs('and the papers kept beside them.', 70, 426, 26, size=6)])
+        rows.append([460, 470, glyphs(str(n), 72, 460, 27)])
+        for k in range(1, 28): ch[(n, k)] = ['P', 'Document']
+        ps.append(SR.page_entry(rows, n, 0, 792.0))
+    assert starred(ps, ch)[0] == list(range(1, 9))
+
+
+def test_what_is_not_a_starred_note():
+    """189r C6: a mark with no words after it, and one a Note tag already holds; and never a numbered line."""
+    for k in (dict(text='*H'), dict(text='* * *'), dict(text='* H 4'), dict(owner='Note'), dict(text='4 See the letters of the harbor master, 1901.'),
+              dict(at=0.30, lines=11), dict(gap=0.0165), dict(lines=4)):
+        ch = {}; ps = [star_page(n, ch, **k) for n in range(1, 9)]
+        assert starred(ps, ch) == ([], []), k
+    for t in ('** See the letters of the harbor master.', '*“See the letters of the harbor.”', '* * Letters of the harbor master.'):
+        ch = {}; assert len(starred([star_page(n, ch, text=t) for n in range(1, 9)], ch)[0]) == 8, t

@@ -170,7 +170,9 @@ book, under "Left for a Person by the Pipeline" and on the report page's "To-Do"
   Only equations with a number at the right are found, so a book without this row can still have equations;
 - **"Paragraphs that open with a large first letter"**, under **"Tags and Structure"**: pages where the letter was moved to the front
   of its paragraph ([the rule](work-order.md#large-first-letters)). A screen reader can still say it apart from the rest of its
-  word, so a person listens to them. A letter that couldn't be moved is named with the reason.
+  word, so a person listens to them. A letter that couldn't be moved is named with the reason;
+- **"Notes marked \* on N pages are not tagged as notes"**, under **"Tags and Structure"**: footnotes marked with a star that are read
+  as ordinary text. Footnotes with numbers aren't checked, so a book without this row can still have footnotes that aren't tagged.
 
 They are not decisions to approve here; they are fixed on the PDF, or noted, like the executor's other items.
 

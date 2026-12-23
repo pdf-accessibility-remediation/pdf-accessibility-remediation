@@ -562,6 +562,14 @@ under "Left for a Person by the Pipeline":
 - **"Paragraphs that open with a large first letter"** (topic "Tags and Structure"), one row a book (#227): the pages where the
   executor moved such a letter to the front of its paragraph, for a person to listen to, and those where it left the letter in a
   tag of its own, with the reason ([the rule](#large-first-letters)). This row comes from the executor's log, not from verify.py.
+- **"Notes marked \* on N pages are not tagged as notes"** (topic "Tags and Structure"), one row a book (#227), when at least 5 pages
+  have one. A page is listed when a line in its lower 60% opens with \*, \*\* or \*\*\*, stands apart from the line above it, isn't
+  the page's last line, has at least three words after the mark, and is in no `Note`. Contents, notes, index and bibliography pages
+  are left out.
+
+  - **Misses:** a page with fewer than 10 lines, a note whose star OCR lost or misread, and a note of one line at the foot of the page.
+  - **Numbered footnotes have no row:** they can't be told reliably from numbered lists. A book without the row can still have
+    footnotes that aren't tagged.
 
 **Pages the AI says have no tagged text** (#227). The AI sees no page image, so it often leaves blank pages to a person as "pages
 with no tagged text". verify.py now records what stands on every page (`structure_rules.page_state`): tagged text, text no tag

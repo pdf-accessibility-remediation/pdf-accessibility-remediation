@@ -24,6 +24,7 @@ A character is read when its run has an MCID, is no artifact and an element owns
     items        a contents item (TOCI) that appears to hold several entries: crowded(), from the characters verify.py gives it
     built        the contents pages apply.py built from their printed lines (lib/contents.py), read again by verify.py: {'page',
                  'items', 'no_page' (items without a page number that could be read), 'problems'}. Those it left as they were join 'contents'
+    starred      a page with a line that opens with *, ** or *** in its lower part, a gap above it and words after it, held by no Note
 A section runs from its heading to the next heading of another kind, or to a page that opens with another H1–H3. The same PDF
 always gives the same result. A line's text has spaces from the gaps between its glyphs (lib/gaptext.py, as apply.py reads a
 line: 137b Fix 2), since most PDFs draw no space glyphs: "46 BOMBS FALL", "Chapter 3", "Table of Contents"."""
@@ -43,6 +44,8 @@ SECT = {'notes': re.compile(r'^(?:notes|endnotes|notes\s+to\s+.{0,40})$', re.I),
         'other': re.compile(r'^(?:glossary|appendix.*|about the authors?)$', re.I)}
 HEADING = re.compile(r'H[1-6]?')
 SHOWN = 12                                              # pages named in a row before "and N more"
+STAR = re.compile(r'^\s*\*(?:\s?\*){0,2}\s*(?=[A-Z"“‘\'(\[])')      # a note marked with stars, not with a number: numbered lines are mostly lists
+STAR_PAGES, STAR_LINES, STAR_FROM, STAR_GAP = 5, 10, 0.4, 1.4      # pages for a row; lines on the page; its place on the page; line steps above it
 
 
 def clean(s): return re.sub(r'\s+', ' ', re.sub(r'[^\w\s.]', ' ', s or '')).strip()
@@ -88,7 +91,9 @@ def page_entry(lines, page, vt, vh, edges=(None, None), vx=0):
     def one(L):
         cs = sorted((c for c in L[2] if c['text'].strip()), key=lambda c: c['x0'])
         top0 = min((c['top'] for c in cs), default=L[0])
-        return {'text': gaptext.gap_text(cs), **({'x': (cs[0]['x0'], max(c['x1'] for c in cs))} if cs else {}), 'top': (L[0] - vt) / vh if vh else 0, 'bottom': (L[1] - vt) / vh if vh else 1,
+        s = next((c for c in cs if c['text'] == '*' and c['top'] - top0 <= 0.5 * (c['bottom'] - c['top'])), None)   # small notes set tight are read
+        own = [c for c in cs if s and abs(c['top'] - s['top']) <= 0.5 * (s['bottom'] - s['top'])]                  # as one line: the star's own words
+        return {**({'star_text': gaptext.gap_text(own)} if own else {}), 'text': gaptext.gap_text(cs), **({'x': (cs[0]['x0'], max(c['x1'] for c in cs))} if cs else {}), 'top': (L[0] - vt) / vh if vh else 0, 'bottom': (L[1] - vt) / vh if vh else 1,
                 'top_pt': round(L[0] - vt, 2), 'bottom_pt': round(L[1] - vt, 2), 'vh': round(vh, 2),
                 'reach': {b: bands.reach(b, top0, vt, vt + vh, edges) for b in ('top', 'bottom')},
                 'runs': sorted({(c.get('mcs'), c.get('mcid'), c.get('tag') == 'Artifact') for c in cs}, key=str)}
@@ -97,9 +102,23 @@ def page_entry(lines, page, vt, vh, edges=(None, None), vx=0):
     if ls: ls[-1]['apart'] = _apart(ls)
     labels = [(x, ls[j + 1] if j + 1 < len(ls) else None) for j, x in enumerate(ls) if LABEL.match(clean(x['text']))]
     runs = sorted({r for x in ls for r in x['runs']}, key=str)
-    return {'page': page, 'first': ls[:4], 'last': ls[-1:], 'labels': labels, 'runs': runs,
+    star = _starred(ls)
+    return {'page': page, 'first': ls[:4], 'last': ls[-1:], 'labels': labels, 'runs': runs, **({'star': star['runs']} if star else {}),
             **({'hidden': [(c['x0'] - vx, c['top'] - vt, c['x1'] - vx, c['bottom'] - vt) for L in lines for c in L[2] if c['text'].strip()]}
                if runs and all(a for _s, _m, a in runs) else {})}
+
+
+def _starred(ls):
+    """The page's first line that opens with a star and reads as a note (#227): in the lower part of the page, not its last line,
+    set apart from the line above it, with at least three words after the mark (a stray "*H" is none). None without one."""
+    if len(ls) < STAR_LINES: return None
+    tops = [x['top_pt'] for x in ls]; steps = sorted(b - a for a, b in zip(tops, tops[1:])); step = steps[len(steps) // 2]
+    for a, x in zip(ls, ls[1:-1]):
+        if x['top'] < STAR_FROM or not x['top_pt'] - a['top_pt'] >= STAR_GAP * step > 0: continue
+        for t in (x['text'], x.get('star_text', '')):
+            m = STAR.match(t); words = re.findall(r'\w+', t[m.end():]) if m else []
+            if len(words) >= 3 and sum(len(w) > 1 and w.isalpha() for w in words) >= 2: return x
+    return None
 
 
 def _apart(ls):
@@ -173,7 +192,7 @@ def find(pages, owner_of, chain_of, page_types, skip=frozenset(), ink=None):
             o = None if m is None or a else owner_of(x['page'], s, m)
             if o is not None: t.update(chain_of(o))
         return t
-    out = {'unreachable': [], 'heads': [], 'close': [], 'numbers': [], 'contents': [], 'notes': [], 'backmatter': [], 'labels': []}
+    out = {'unreachable': [], 'heads': [], 'close': [], 'numbers': [], 'contents': [], 'notes': [], 'backmatter': [], 'labels': [], 'starred': []}
     # unreachable text
     for x in pages:
         if x['page'] in skip or any(m is not None and not a and owner_of(x['page'], s, m) is not None for s, m, a in x['runs']): continue
@@ -232,6 +251,9 @@ def find(pages, owner_of, chain_of, page_types, skip=frozenset(), ink=None):
         if cur in ('index', 'bib') and any(not a and m is not None for _s, m, a in x['runs']):
             if cur == 'index' and 'Index' not in t: out['backmatter'].append({'page': x['page'], 'kind': 'index'})
             if cur == 'bib' and 'BibEntry' not in t: out['backmatter'].append({'page': x['page'], 'kind': 'bibliography'})
+        if x.get('star') and cur not in ('notes', 'index', 'bib'):       # a starred note a screen reader reads as ordinary text
+            over = [set(chain_of(o) or []) for o in (owner_of(x['page'], s, m) for s, m, a in x['star'] if m is not None and not a) if o is not None]
+            if over and not any({'Note', 'TOC', 'TOCI', 'Index', 'BibEntry'} & c for c in over): out['starred'].append(x['page'])
     # chapter labels apart from their titles
     for x in pages:
         for L, nxt in x['labels']:
@@ -270,7 +292,7 @@ def first_pages(ps, cite):
 
 PREFIXES = ("Pages with text a screen reader can't reach: ", 'Running heads still read aloud near the top or bottom of the page: ',
             'Structure to check: ', 'Running heads still read aloud although a hiding rule names them: ', 'Numbered equations on at least ',
-            'Paragraphs that open with a large first letter: ')
+            'Paragraphs that open with a large first letter: ', 'Notes marked * on ')
 
 
 ENTRY = re.compile(r'^(.*?[^\W\d_]{2}.*?)[\s./|]*?(?:(\d{1,4})|(?<=[\s.])([ivxl]{1,7}))$')      # words, dot leaders, then the page number
@@ -455,9 +477,21 @@ def _listed(line, band_rules, key):
     return False
 
 
-def rows(found, rules, band_rules, cite, cite_range, counted_any=frozenset(), said=None, items_said=None, math_said=None, drop_caps=None):
+def reference_pages(sections, backmatter):
+    """The contents, notes, index and bibliography pages, from the work order's 'sections' and apply.py's 'backmatter': a star
+    there is an entry's, not a note's. index_from has no end, so it counts for the page it names and the sections for the rest."""
+    s, out = sections or {}, set()
+    spans_ = [s.get('notes_pages')] + [x.get('pages') for x in (backmatter or {}).get('sections') or []]
+    for r in spans_:
+        if isinstance(r, list) and len(r) == 2 and all(isinstance(p, int) for p in r): out |= set(range(r[0], r[1] + 1))
+    out |= {p for p in s.get('toc_pages') or [] if isinstance(p, int)}
+    return out | ({s['index_from']} if isinstance(s.get('index_from'), int) else set())
+
+
+def rows(found, rules, band_rules, cite, cite_range, counted_any=frozenset(), said=None, items_said=None, math_said=None, drop_caps=None, apart_from=frozenset()):
     """The counted items for report.py: one for unreachable text, one for running heads no band rule names, one for pages with
-    numbered equations, one for large first letters (drop_caps: apply.py's own list of them), one "Structure to check" for contents, contents items that hold several entries, notes, back matter and
+    numbered equations, one for large first letters (drop_caps: apply.py's own list of them), one for notes marked * (apart_from: contents, notes, index and bibliography pages, where a star
+    is no such note), one "Structure to check" for contents, contents items that hold several entries, notes, back matter and
     chapter labels. Running heads a band rule names go to that rule's result:
     returned apart as {rule number: [lines]}, never counted twice. counted_any: the numbers of rules without a top or bottom
     band that already have a counted "was not hidden" item; a running head one of them names is counted there, not again
@@ -510,6 +544,10 @@ def rows(found, rules, band_rules, cite, cite_range, counted_any=frozenset(), sa
             on = first_pages(sorted({x['page'] for x in apart}), cite)
             why += f'. It was left there on {on} ({"; ".join(dict.fromkeys(x["why"] for x in apart))}): join it to its paragraph in the PDF'
         out.append({'what': PREFIXES[5] + f'{len(moved) + len(apart)} on {first_pages(ps, cite)}', 'pages': ps, 'structure_rule': 'drop_caps', 'why': why})
+    stars = sorted(set(found.get('starred') or []) - set(apart_from))
+    if len(stars) >= STAR_PAGES:
+        out.append({'what': PREFIXES[6] + f'{len(stars)} pages are not tagged as notes: {first_pages(stars, cite)}', 'pages': stars, 'structure_rule': 'starred',
+                    'why': 'a screen reader reads each one as ordinary text, wherever it stands on the page. Tag each as a note, after the words it belongs to'})
     parts = []
     if contents: parts.append(f'contents page not tagged as contents ({first_pages(contents, cite)})')
     if items: parts.append(f'contents entries that appear to hold several entries ({len(items)} on {first_pages(items, cite)})')

@@ -483,8 +483,8 @@ def pgr(a, b):
 def pgs(ns): return ', '.join([pg(n) for n in sorted({n for n in ns if n is not None}, key=int)] + ([NO_PAGE] if any(n is None for n in ns) else []))
 def nc(v): return 'not counted' if v is None else v      # a count the verify file left empty
 # 124b: the pipeline's own checks of problems the AI reports only sometimes (verify.py, lib/structrows.py): counted executor
-# items, at most six a book (unreachable text; running heads no band rule names; running heads a rule without a band names,
-# 140r L1; numbered equations, 181c; large first letters, from apply.py's log; "Structure to check"). A running head a
+# items, at most seven a book (unreachable text; running heads no band rule names; running heads a rule without a band names,
+# 140r L1; numbered equations, 181c; large first letters, from apply.py's log; notes marked *; "Structure to check"). A running head a
 # band rule names joins that rule's result (70c A-report) as "still read", never a second item
 SR_BY_RULE = {}
 SR_SAID = structrows.contents_said(ver.get('structure_rules'), wo.get('deferrals'))     # contents pages an AI deferral names too: its row says so
@@ -496,7 +496,8 @@ if ver.get('structure_rules') and not any(str(d.get('what', '')).startswith(stru
     _tr = (wo.get('artifacts') or {}).get('text_rules') or []       # 135c: an any-band rule's own "was not hidden" item counts its heads
     _any = frozenset(d['rule'] for d in log.get('deferred') or [] if isinstance(d.get('rule'), int) and 0 < d['rule'] <= len(_tr)
                      and (_tr[d['rule'] - 1].get('band') or 'any') == 'any')
-    _sr_rows, SR_BY_RULE = structrows.rows(ver['structure_rules'], _tr, log.get('band_rules'), pg, pgr, _any, SR_SAID, SR_ITEMS, SR_MATH, log.get('drop_caps'))
+    _sr_rows, SR_BY_RULE = structrows.rows(ver['structure_rules'], _tr, log.get('band_rules'), pg, pgr, _any, SR_SAID, SR_ITEMS, SR_MATH, log.get('drop_caps'),
+                                           structrows.reference_pages(wo.get('sections'), log.get('backmatter')))
     if _sr_rows: log.setdefault('deferred', []).extend(_sr_rows); record['apply']['deferred'] = log['deferred']
     _guard = {(g.get('index'), g.get('page')) for g in log.get('text_rule_guard') or []}
     for _b in log.get('band_rules') or []:
