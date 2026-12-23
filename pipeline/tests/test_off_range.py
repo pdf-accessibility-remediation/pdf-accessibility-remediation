@@ -137,6 +137,54 @@ def test_a_title_with_a_note_number_a_number_rule_met_is_no_missed_head(tmp_path
     assert outside(log) == {(2, 6): None, (2, 8): None}
 
 
+WORDS, NUMBER = dict(TOWN, regex='(?i:the old town of the hills)'), dict(TOWN, label='number', regex=r'\d+', pages=[1, 10])
+
+
+def split(tmp_path, name, special=None, one_tag=False):
+    """Ten pages, the head's words in one run and its number in another; special: {page: (words, number, x, y of the number, a raised 3?)}."""
+    pages, tree = [], []
+    for i in range(10):
+        w, n, x, y, *note = (special or {}).get(i + 1, ('The Old Town of the Hills', i + 10, 210, 760)); note = [(6, '3', 186, 764, None)] if note else []
+        pages.append([(0, w, 72, 760, None), (5, str(n), x, y, None), *note] + [(j, f'Body text number {j} of page {i}.', 72, 700 - 100 * j, None) for j in range(1, 5)])
+        tree += [('P', i + 1, ks) for ks in ([[0, 5]] if one_tag else [[0], [5]]) + [[6] for _ in note] + [[1], [2], [3], [4]]]
+    return book(str(tmp_path / f'{name}.src.pdf'), pages, tree)
+
+
+def test_heads_whose_number_a_number_rule_met_are_listed(tmp_path, monkeypatch):
+    """177r: the number rule covers every page and the town rule stops at page 6. The line guard keeps each number after that, and the
+    heads are still named with the rule that stopped too early, whether the number has its own tag or shares the head's."""
+    for name, one_tag in (('own', False), ('shared', True)):
+        log, out = apply(tmp_path, split(tmp_path, name, one_tag=one_tag), [dict(WORDS, pages=[1, 6]), NUMBER], monkeypatch, name)
+        assert outside(log) == {(1, p): None for p in (7, 8, 9, 10)} and item(log)['pages'] == [7, 8, 9, 10], name
+        assert [g['page'] for g in log['text_rule_guard']] == [7, 8, 9, 10] and [artifacts(out, p) for p in (6, 7, 8)] == [2, 0, 0], name
+
+
+def test_a_kept_line_with_another_number_may_be_the_title(tmp_path, monkeypatch):
+    """177r: the town rule has the wrong pages, so its lines are compared by height only. A line whose number doesn't fit the heads' page
+    numbers may be the title (a chapter's number, a note number that isn't raised) and is counted as that; the real heads are missed heads."""
+    harbor = {i: ('Tales of the Harbor', i + 9, 210, 760) for i in range(1, 6)}; rules = [dict(TOWN, label='harbor', regex='Tales of the Harbor', pages=[1, 5])]
+    for name, line, sign in (('chapter', ('The Old Town of the Hills', 3, 60, 760), 'other number'), ('note', ('The Old Town of the Hills', 3, 210, 760), 'other number'),
+                             ('capitals', ('THE OLD TOWN OF THE HILLS', 3, 60, 760), 'other capitals')):
+        log, _ = apply(tmp_path, split(tmp_path, name, {**harbor, 8: line}), [*rules, dict(WORDS, pages=[1, 5]), NUMBER], monkeypatch, name)
+        assert outside(log) == {(2, 6): None, (2, 7): None, (2, 8): 'unclear', (2, 9): None, (2, 10): None}, name
+        assert [x['signs'] for x in log['band_rules'][1]['outside'] if 'signs' in x] == [[sign]], name
+        d = item(log); assert d['pages'] == [6, 7, 8, 9, 10] and 'PDF 8' not in d['what'] and 'on PDF 8: each has a running head\'s words but may be' in d['why'], name
+    table = {p: ('Table', p - 5, 110, 760) for p in (7, 8, 9)}
+    log, _ = apply(tmp_path, split(tmp_path, 'table', {**harbor, **table}), [*rules, dict(TOWN, regex=r'Table( \d+)?', pages=[1, 5]), NUMBER], monkeypatch, 'table')
+    assert outside(log) == {(2, p): 'unclear' for p in (7, 8, 9)}
+    raised = {**harbor, 8: ('The Old Town of the Hills', 17, 210, 760, True)}              # a raised 3 the number rule didn't match, beside the page number it did
+    log, _ = apply(tmp_path, split(tmp_path, 'both', raised), [*rules, dict(TOWN, regex='(?i:the old town of the hills)3?', pages=[1, 5]), dict(NUMBER, regex=r'\d\d')], monkeypatch, 'both')
+    assert outside(log) == {(2, p): None for p in (6, 7, 8, 9, 10)}
+
+
+def test_a_kept_head_fits_the_page_numbers_of_any_head_in_its_band(tmp_path, monkeypatch):
+    """The printed numbers run two lower from page 5 on (plates without numbers). The town rule hid heads before that only, and the
+    harbor rule heads after it: the town's missed heads fit the harbor's numbers, so they are no titles."""
+    special = {p: ('Tales of the Harbor' if p < 8 else 'The Old Town of the Hills', p + 7, 210, 760) for p in range(5, 11)}
+    log, _ = apply(tmp_path, split(tmp_path, 'plates', special), [dict(WORDS, pages=[1, 4]), dict(TOWN, label='harbor', regex='Tales of the Harbor', pages=[5, 7]), NUMBER], monkeypatch)
+    assert outside(log) == {(1, 8): None, (1, 9): None, (1, 10): None}
+
+
 def test_a_head_hidden_inside_its_form_is_not_listed(tmp_path, monkeypatch):
     """Page 7's head is drawn by a form, its words and its number in two runs. A rule for any place on the page hides the form, and no single
     line fits that rule's pattern, so only the hidden runs themselves tell that the head is gone."""

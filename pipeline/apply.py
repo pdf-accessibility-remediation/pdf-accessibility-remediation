@@ -1075,7 +1075,8 @@ def off_range(rules, pats, out, hid, cache, targets, form_mcids, in_band, guarde
     and pages. A line is one when the rule's pattern takes it, in the rule's band; every run on it is read; no rule covers it on
     its own page; it stands within lib/bandlines.py's HEIGHT of the lines the rule hid, and has their words. A rule that hid nothing is
     compared with every line hidden in its band. The section's own title has a head's words and place too: a line that shows signs of
-    being one is said to be that (bandlines.signs()), and never as a head the rule missed."""
+    being one is said to be that (bandlines.signs()), and never as a head the rule missed. A line whose number the line guard kept is
+    listed too, unless that is a raised note number; when no number on it fits the heads' page numbers, it may be the title (177r)."""
     by = {r['rule'] - 1: r for r in out}
     seek = [ri for ri in by if rules[ri].get('regex') and not rules[ri].get('orphans') and not any(rx.fullmatch(t) for rx in pats[ri] for t in NONSENSE)]
     pool = {b: [x for ri, xs in hid.items() if by[ri]['band'] == b for x in xs] for b in ('top', 'bottom')}
@@ -1089,14 +1090,16 @@ def off_range(rules, pats, out, hid, cache, targets, form_mcids, in_band, guarde
         if pno not in cache: cache[pno] = band_lines_of(pno)
         for L in cache[pno][0]:
             bands_ = {b for b in ('top', 'bottom') if in_band(b, L['top'], pno)}; ks = L['keys']
-            if not bands_ or not ks or L['untagged'] or not guarded.isdisjoint(ks) or not all(k in owned and k not in targets and k not in form_mcids[pno] for k in ks): continue
+            if not bands_ or not ks or L['untagged'] or not all(k in owned and k not in targets and k not in form_mcids[pno] for k in ks): continue
+            kept = not guarded.isdisjoint(ks)            # the line guard kept a run of it: with a raised note number it's a body line
+            if kept and any(raised and not guarded.isdisjoint(runs) for _v, runs, raised in line_numbers(pno, L)): continue
             f, sq = forms_of(L['text_chars']); bare = structrows.strip_num(f[2]) if sum(c.isalpha() for c in f[2]) > 2 else ''
             if not bare: continue
             printed = (*f, sq); words = (*printed, bare, re.sub(r'\s+', '', bare)); reach = {'any', *bands_}     # bare: the page number can have a rule of its own
             if any(covers(ri, pno) and (r.get('band') or 'any') in reach and takes(ri, printed) for ri, r in enumerate(rules)): continue
             for ri in here:
                 if by[ri]['band'] in bands_ and L['top'] < rules[ri].get('top_max', 1e9) and takes(ri, words):
-                    found[ri].append(as_line(L, f[2], by[ri]['band'], pno))
+                    found[ri].append({**as_line(L, f[2], by[ri]['band'], pno), 'kept': kept})
     own = {b: bandlines.usual(xs)['own'] for b, xs in pool.items() if xs}; usual, best = {}, {}
     for ri in found:
         mine = hid.get(ri) or []; u = usual[ri] = bandlines.usual(mine or pool[by[ri]['band']]); fit = u['own'] | own[by[ri]['band']]
@@ -1107,9 +1110,10 @@ def off_range(rules, pats, out, hid, cache, targets, form_mcids, in_band, guarde
     for ri in found:
         res, mine, u = by[ri], hid.get(ri) or [], usual[ri]
         found[ri] = [x for x in found[ri] if best[(x['page'], x['text'], res['band'])][2] == ri]
-        pages_ = {x['page'] for x in (*mine, *found[ri])}
+        pages_ = {x['page'] for x in (*mine, *found[ri])}; fit = u['own'] | own[res['band']]
         for x in found[ri]:
             s = bandlines.signs(x, u, pages_)
+            if x['kept'] and not s and not any(n['off'] in fit for n in x['numbers']): s = ['other number']      # 177r: "3 The Old Town", a chapter's number
             res.setdefault('outside', []).append({'page': x['page'], 'text': excerpt(x['text']), **({'title': 'likely' if bandlines.clear(s) else 'unclear', 'signs': s} if s else {})})
     missed, unclear = ({r['rule']: ps for r in out if (ps := sorted({x['page'] for x in r.get('outside') or [] if x.get('title') == t}))} for t in (None, 'unclear'))
     if not missed and not unclear: return
