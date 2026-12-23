@@ -5,7 +5,7 @@ so and refuses "Review Again" in plain words. No book, no model.
 
     python -m pytest tests/test_trash.py -q
 """
-import os, sys, json, errno, shutil
+import io, os, re, sys, json, errno, shutil
 import pytest
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))            # pipeline/
@@ -107,9 +107,9 @@ def test_a_pdf_used_by_runs_goes_and_the_run_says_so(setup):
     assert TR.moved_pdf(s, key)['runs'] == ['r1']
     st = RN.state(s, 'bk/r1', str(R))
     assert st['pdf_moved']['text'] == ('The original PDF was moved to the Trash. "Review Again" requires it: to continue, '
-                                       'put it back from Trash in My Workspace on the home page, or upload the same PDF again with "Choose PDFs".')   # #96
+                                       'recover it from Trash in My Workspace on the home page, or upload the same PDF again with "Choose PDFs".')   # #96
     assert st['pdf_moved']['needed'] is True                                    # #203: the panel hides "Review Again", which is refused
-    with pytest.raises(ValueError, match='put it back from Trash in My Workspace'): RN.start_review(s, 'bk/r1', str(R), 8123)
+    with pytest.raises(ValueError, match='recover it from Trash in My Workspace'): RN.start_review(s, 'bk/r1', str(R), 8123)
     shutil.copyfile(setup / 'Trash' / 'bk.pdf', setup / 'uploads' / 'bk-again.pdf')   # uploaded again, under another name
     assert 'pdf_moved' not in RN.state(s, 'bk/r1', str(R))                    # found again by its content
 
@@ -330,7 +330,7 @@ def test_moving_a_batch_pdf_redraws_its_copys_page(setup):
     assert '../../batches/b1/bk/review.html' in (C / 'review.html').read_text()
     assert TR._linked(str(B / 'bk')) == [str(C)] and TR._linked(str(C)) == [str(B / 'bk')]
 
-# ------------------------------------------------------------------ Put Back (#96)
+# ------------------------------------------------------------------ Recover (#96; put_back in the code)
 LOCKS = ('.record.lock', '.lock')                                              # made by a move's locks, empty: not the item's
 
 def tree(p):
@@ -363,7 +363,7 @@ def test_a_run_is_put_back_as_it_was(setup):
     assert tree(R) == before and in_trash(setup) == []                          # byte for byte, under its old name
     assert NM.run_name(s, 'bk/r1') == 'Spring pass' and 'bk/r1' in {x['run'] for x in HM.index(s)['runs']}
     assert the_log(s)[-1]['what'] == 'put-back' and the_log(s)[-1]['move'] == r['id'] and TR.listing(s) == []
-    with pytest.raises(TR.Refused, match='put back already'): TR.put_back(s, r['id'])
+    with pytest.raises(TR.Refused, match='recovered already'): TR.put_back(s, r['id'])
     assert TR.move_run(s, 'bk/r1')['id'] != r['id'] and not R.exists()          # and it can be moved again
 
 def test_a_whole_batch_is_put_back_as_it_was(setup):
@@ -420,8 +420,89 @@ def test_an_uploaded_pdf_is_put_back_with_its_note(setup):
     TR.put_back(s, r['id'])
     assert tree(setup / 'uploads') == ups and BK.by_key(s, key) and TR.moved_pdf(s, key) is None and in_trash(setup) == []
 
+def uploads(t, s, *names):
+    """These PDFs in the upload list, each with its note; their keys, in this order."""
+    for n in names:
+        (t / 'uploads' / f'{n}.pdf').write_bytes(pdf_bytes(1, f'Book {n}')); (t / 'uploads' / f'{n}.json').write_text(json.dumps({'name': f'{n}.pdf'}))
+    ks = {b['file']: b['key'] for b in BK.listing(s)}
+    return [ks[f'{n}.pdf'] for n in names]
+
+def test_several_uploaded_pdfs_go_and_are_recovered_in_one_move(setup):
+    """Patrick, 2026-12-23: the PDFs ticked in the PDF list: one id, an entry per PDF, one row in the Trash view."""
+    s = S(setup); a, b, c = uploads(setup, s, 'a', 'b', 'c'); ups = tree(setup / 'uploads')
+    finished_run(setup, sha=b)
+    p = TR.plan_pdfs(s, [a, b, b])
+    assert [x['pdf'] for x in p['pdfs']] == ['Book a', 'Book b'] and p['words'] == [TR.CONFIRM_USED] and not p['refused']
+    assert [r['name'] for r in p['pdfs'][1]['runs']] == ['r1'] and p['pdfs'][0]['runs'] == []
+    r = TR.move_pdfs(s, [a, b])
+    assert r['moved'] == ['a.pdf', 'b.pdf'] and in_trash(setup) == ['a.json', 'a.pdf', 'b.json', 'b.pdf'] and [x['key'] for x in BK.listing(s)] == [c]
+    assert [(e['move'], e['name'], e['runs']) for e in the_log(s)] == [(r['id'], 'Book a', []), (r['id'], 'Book b', ['r1'])]
+    assert TR.count(s) == 1 and TR.moved_pdf(s, a) and TR.moved_pdf(s, b)
+    it = item(s, r['id'])
+    assert (it['what'], it['name'], it['kind'], it['file'], it['came_from'], it['why']) == ('pdf', 'Book a and Book b', '2 Uploaded PDFs', 'a.pdf, b.pdf', 'The Upload List', None)
+    assert TR.put_back(s, r['id'])['names'] == ['Book a', 'Book b']
+    assert tree(setup / 'uploads') == ups and in_trash(setup) == [] and TR.pdfs_in_trash(s) == set() and TR.listing(s) == []
+
+def test_several_uploaded_pdfs_are_refused_together(setup):
+    s = S(setup); a, b = uploads(setup, s, 'a', 'b'); ups = tree(setup / 'uploads')
+    R = finished_run(setup, sha=b)
+    j = jobs.create(s['jobs'], 'estimate', 'bk/r1', ['true'], {}, R=str(R)); jobs.update(s['jobs'], j['id'], status='running')
+    assert TR.plan_pdfs(s, [a, b])['refused'].startswith('"Book b": ')
+    with pytest.raises(TR.Refused, match='^"Book b": .*processed right now'): TR.move_pdfs(s, [a, b])
+    with pytest.raises(TR.Refused, match='Select one or more PDFs first'): TR.move_pdfs(s, [])
+    with pytest.raises(TR.Refused, match='of a selected PDF has changed or is gone'): TR.move_pdfs(s, [a, 'f' * 64])
+    assert tree(setup / 'uploads') == ups and in_trash(setup) == [] and not os.path.exists(os.path.join(s['jobs'], 'trash-log.json'))
+
+def test_several_uploaded_pdfs_stay_together_when_a_step_fails(setup, monkeypatch):
+    s = S(setup); ks = uploads(setup, s, 'a', 'b'); ups = tree(setup / 'uploads')
+    def second_fails(real, n):
+        def f(*x):
+            n.append(x)
+            if len(n) == 3: raise OSError('disk trouble')
+            return real(*x)
+        return f
+    with monkeypatch.context() as m:
+        m.setattr(TR, '_rename', second_fails(TR._rename, []))                  # a.pdf, a.json, then b.pdf fails
+        with pytest.raises(TR.Refused, match=r'failed \(OSError\), so nothing was moved'): TR.move_pdfs(s, ks)
+    assert tree(setup / 'uploads') == ups and in_trash(setup) == []
+    mid = TR.move_pdfs(s, ks)['id']; trash, log = tree(setup / 'Trash'), the_log(s)
+    with monkeypatch.context() as m:
+        m.setattr(TR, '_rename_back', second_fails(TR._rename_back, [0]))       # a.pdf, then b.pdf fails
+        with pytest.raises(TR.Refused, match=r"couldn't be recovered \(OSError\)"): TR.put_back(s, mid)
+    assert tree(setup / 'uploads') == {} and tree(setup / 'Trash') == trash and the_log(s) == log
+    shutil.copyfile(setup / 'Trash' / 'b.pdf', setup / 'uploads' / 'again.pdf')
+    refused(s, mid, '"Book b": the same PDF is in the upload list already, as "Book b", so this copy stays in the Trash.')
+
+@pytest.mark.parametrize('at', ['write', 'close'])
+def test_several_uploaded_pdfs_stay_in_the_list_when_the_log_cannot_be_written(setup, monkeypatch, at):
+    """A full disk, seen while the log is written or only when its file is closed: nothing moved, the log as it was."""
+    s = S(setup); first, *ks = uploads(setup, s, 'z', 'a', 'b', 'c'); TR.move_pdf(s, first)
+    ups, trash, log = tree(setup / 'uploads'), tree(setup / 'Trash'), the_log(s)
+    class Full(io.TextIOWrapper):
+        def write(self, x):
+            if at == 'write' and 'b.pdf' in x: raise OSError(errno.ENOSPC, 'disk full')
+            return super().write(x)
+        def close(self):
+            was = self.closed; super().close()
+            if at == 'close' and not was: raise OSError(errno.ENOSPC, 'disk full')
+    def full(p, mode='r', **k): return Full(open(p, 'wb'), **k) if mode == 'w' and 'trash-log.json' in str(p) else open(p, mode, **k)
+    with monkeypatch.context() as m:
+        m.setattr(TR, 'open', full, raising=False)
+        with pytest.raises(TR.Refused, match=r'failed \(OSError\), so nothing was moved'): TR.move_pdfs(s, ks)
+    assert tree(setup / 'uploads') == ups and tree(setup / 'Trash') == trash and the_log(s) == log and TR.count(s) == 1
+    mid = TR.move_pdfs(s, ks)['id']                                            # room again: the same move works
+    assert [e['file'] for e in the_log(s) if e['move'] == mid] == ['a.pdf', 'b.pdf', 'c.pdf']
+
+def test_uploaded_pdfs_moved_and_logged_stay_moved_when_their_sha256_cannot_be_kept(setup, monkeypatch):
+    s = S(setup); ks = uploads(setup, s, 'a', 'b'); ups = tree(setup / 'uploads')
+    def full(*x): raise OSError(errno.ENOSPC, 'disk full')
+    with monkeypatch.context() as m:
+        m.setattr(BK, '_seed', full); mid = TR.move_pdfs(s, ks)['id']
+    assert len(the_log(s)) == 2 and BK.listing(s) == []
+    TR.put_back(s, mid); assert tree(setup / 'uploads') == ups
+
 def refused(s, mid, why):
-    """The view says why, Put Back raises the same words, and nothing changes: the Trash, the log."""
+    """The view says why, put_back() raises the same words, and nothing changes: the Trash, the log."""
     assert item(s, mid)['why'] == why
     log, trash = the_log(s), sorted(os.listdir(trash_dir := TR.trash_dir(s)))
     with pytest.raises(TR.Refused) as e: TR.put_back(s, mid)
@@ -456,8 +537,8 @@ def test_pdfs_of_a_batch_in_the_trash_wait_for_their_batch(setup):
     s = S(setup); B = batch(setup, s); jobs_done(s)
     part = TR.move_batch(s, 'Spring', ['b'])['id']; jobs_done(s)
     whole = TR.move_batch(s, 'Spring', ['a', 'c'])['id']                      # every PDF left: the batch itself goes
-    assert TR.listing(s)[1]['id'] == part and 'put the batch back first' in item(s, part)['why']
-    with pytest.raises(TR.Refused, match='put the batch back first'): TR.put_back(s, part)
+    assert TR.listing(s)[1]['id'] == part and 'recover the batch first' in item(s, part)['why']
+    with pytest.raises(TR.Refused, match='recover the batch first'): TR.put_back(s, part)
     TR.put_back(s, whole); jobs_done(s); TR.put_back(s, part)
     assert sorted(x for x in os.listdir(B) if (B / x).is_dir()) == ['a', 'b', 'c'] and _listed(s) == ['a', 'b', 'c']
 
@@ -471,7 +552,7 @@ def test_a_put_back_that_fails_halfway_returns_everything_to_the_trash(setup, mo
         if len(n) == 2: raise OSError('disk trouble')
         return real(src, dst)
     monkeypatch.setattr(TR, '_rename_back', failing)
-    with pytest.raises(TR.Refused, match=r"couldn't be put back \(OSError\)"): TR.put_back(s, r['id'])
+    with pytest.raises(TR.Refused, match=r"couldn't be recovered \(OSError\)"): TR.put_back(s, r['id'])
     assert tree(B) == before and records(s, 'Spring') == recs and tree(setup / 'Trash') == trash and the_log(s) == log
 
 def test_an_unrun_batch_whose_pdf_left_the_upload_list_is_refused_whole(setup, monkeypatch):
@@ -481,8 +562,8 @@ def test_an_unrun_batch_whose_pdf_left_the_upload_list_is_refused_whole(setup, m
     BT.start(s, [], [b['key'] for b in BK.listing(s)], 'Later', estimate=False)
     r = TR.move_batch(s, 'Later')
     a = next(b for b in BK.listing(s) if b['file'] == 'a.pdf'); pa = TR.move_pdf(s, a['key'])['id']
-    refused(s, r['id'], 'Its PDF "Book a" is no longer in the upload list, so the batch can\'t be put back. '
-                        'Put that PDF back, or upload it again with "Choose PDFs", then try again.')
+    refused(s, r['id'], 'Its PDF "Book a" is no longer in the upload list, so the batch can\'t be recovered. '
+                        'Recover that PDF, or upload it again with "Choose PDFs", then try again.')
     TR.put_back(s, pa)
     ups, trash = tree(setup / 'uploads'), tree(setup / 'Trash')
     real, n = NR.take_pdf, []
@@ -495,7 +576,7 @@ def test_an_unrun_batch_whose_pdf_left_the_upload_list_is_refused_whole(setup, m
     assert tree(setup / 'uploads') == ups and tree(setup / 'Trash') == trash and not (setup / 'runs' / 'batches' / 'Later').exists()
 
 def test_moves_logged_before_put_back_existed(setup):
-    """A run, a batch or a PDF logged before #96 (no id, no inode) can be put back; a partial batch move from then can't:
+    """A run, a batch or a PDF logged before #96 (no id, no inode) can be recovered; a partial batch move from then can't:
     the log doesn't hold the lines it took out of the batch's records."""
     s = S(setup)
     T = setup / 'Trash'; T.mkdir()
@@ -579,13 +660,17 @@ def test_the_messages_offer_undo_while_it_can_be_done(setup):
     assert f'<p id="bt-trashed" hidden data-undo="{p}">Moved to the Trash: Book b.</p>' in BT.page(s, 'Spring', trashed=['Book b'], undo=p)
     TR.put_back(s, r)
     assert 'data-undo' not in HM.page(s, trashed='bk', undo=r)                  # nothing left to undo
-    assert '<p id="hm-added" hidden>Put back: r1 &lt;x&gt;.</p>' in HM.page(s, restored='r1 <x>')
-    assert '<p id="bt-trashed" hidden>Put back: Book b.</p>' in BT.page(s, 'Spring', restored=['Book b'])
+    assert '<p id="hm-added" hidden>Recovered: r1 &lt;x&gt;.</p>' in HM.page(s, restored='r1 <x>')
+    assert '<p id="hm-added" hidden>Recovered from the Trash.</p>' in HM.page(s, restored='1')
+    assert '<p id="hm-added" hidden>Moved to the Trash.</p>' in HM.page(s, trashed='1') and 'hm-added' not in HM.page(s, trashed=' ')
+    assert '<p id="bt-trashed" hidden>Recovered: Book b.</p>' in BT.page(s, 'Spring', restored=['Book b'])
+    assert '<p id="hm-added" hidden>Moved to the Trash: A, B, C and 2 more.</p>' in HM.page(s, trashed=['A', 'B', 'C'], trashed_more='2')
+    assert '<p id="hm-added" hidden>Recovered: A and B.</p>' in HM.page(s, restored=['A', 'B'])
 
 def test_trash_js_puts_back_and_says_how(setup):
     t = open(os.path.join(HERE, 'webapp', 'trash.js'), encoding='utf-8').read()
     assert "post('/api/trash/put-back', { id: b.dataset.putback })" in t and 'cannot be restored' not in t
-    assert ' under Trash in My Workspace on the home page.' in t and "undo(r)" in t
+    assert ' under Trash in My Workspace on the home page.' in t and "undo(r)" in t and 'select "Recover" for' in t and 'Put Back' not in t
     for f in ('home.js', 'batch.js'):
         assert 'data-putback="\' + esc(undo) + \'">Undo</button>' in open(os.path.join(HERE, 'webapp', f), encoding='utf-8').read(), f
 
@@ -613,10 +698,24 @@ def test_undo_and_put_back_through_the_app(trash_app):
     for bad in ('', '../x', 'log-999'): assert post(port, '/api/trash/put-back', {'id': bad})[0] == 409
     assert 'data-undo' not in get(port, '/?trashed=r0&undo=' + r['id'])[1].decode()
 
+def test_the_ticked_pdfs_through_the_app(trash_app):
+    from test_webapp_panel import post
+    port, t = trash_app['port'], trash_app['t']; ks = uploads(t, S(t), 'x', 'y')
+    st, p = post(port, '/api/trash/plan', {'what': 'pdfs', 'keys': ks})
+    assert st == 200 and [x['pdf'] for x in p['pdfs']] == ['Book x', 'Book y'] and not (t / 'Trash').exists()
+    st, r = post(port, '/api/trash/move', {'what': 'pdfs', 'keys': ks})
+    assert st == 200 and r['moved'] == ['x.pdf', 'y.pdf'] and not (t / 'uploads' / 'x.pdf').exists()
+    assert f'data-undo="{r["id"]}">Moved to the Trash: Book x and Book y.</p>' in get(port, '/?trashed=Book+x&trashed=Book+y&undo=' + r['id'])[1].decode()
+    tv = get(port, '/?group=trash')[1].decode()
+    assert '2 Uploaded PDFs' in tv and re.search(rf'data-putback="{r["id"]}"[^>]*>Recover</button>', tv) and 'Put Back' not in tv
+    st, b = post(port, '/api/trash/put-back', {'id': r['id']})
+    assert st == 200 and b['names'] == ['Book x', 'Book y'] and (t / 'uploads' / 'y.pdf').exists()
+    assert '>Recovered: A, B, C and 1 more.</p>' in get(port, '/?restored=A&restored=B&restored=C&restored_more=1')[1].decode()
+    for bad in (None, 'x', []): assert post(port, '/api/trash/move', {'what': 'pdfs', 'keys': bad}) == (409, {'error': 'Select one or more PDFs first.'})
 
 def test_new_run_of_this_pdf_is_offered_only_when_its_pdf_can_be_found(setup):
     """#203: the home page's "⋯" menu offers "New Run of This PDF" for a run with its own copy (<run>/source/), or a run
-    made before that whose original is not in the Trash; not when the original was moved to the Trash (until Put Back), nor
+    made before that whose original is not in the Trash; not when the original was moved to the Trash (until it is recovered), nor
     for a run whose record names no sha256. The pop-up still finds the original itself."""
     from webapp import home as HM
     s = S(setup)

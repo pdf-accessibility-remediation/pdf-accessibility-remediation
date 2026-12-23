@@ -1,15 +1,17 @@
 """webapp/trash.py: "Move to Trash" (#45 D8, Patrick 2026-11-06): a single run, a whole batch or chosen PDFs in it (from
-My Workspace and the batch page), and a PDF added through "Upload a PDF" (the PDF list); and "Put Back" (#96): the home
-page's Trash view lists what the app moved, and puts an item back where it was. Nothing is ever deleted outright.
+My Workspace and the batch page), and PDFs added through "Upload a PDF" (the PDF list: one, or those ticked in it); and
+"Recover" (#96, "Put Back" before 2026-12-23: the code keeps that name): the home page's Trash view lists what the app
+moved, and puts an item back where it was. Nothing is ever deleted outright.
 
 How a move works:
     Every item goes to the macOS Trash (~/.Trash; `trash_dir` from a --config only, for tests) with os.rename, under a
     unique name ("name", "name 2", …): never copied then deleted. Another disk is refused in plain words. Finder's
-    "Put Back" doesn't know these items (Finder remembers only its own moves): the app's own "Put Back" does.
+    "Put Back" doesn't know these items (Finder remembers only its own moves): the app's own "Recover" does.
     runs/.app/trash-log.json records each move: what, from where, to which name, when, the item's inode in the Trash
     (`ino`: the same item, never another one given its name after the Trash was emptied), and what Put Back needs (a
     run's or batch's plain name, a partial batch move's lines of the batch's records, a saved batch's PDFs given back).
-    Every entry of one move carries the move's id (`move`); a partial batch move writes one entry per PDF. The run page
+    Every entry of one move carries the move's id (`move`); a partial batch move, and a move of several PDFs from the PDF
+    list, write one entry per PDF. The run page
     reads the log to say an original PDF was moved.
 
 Refused, with a plain reason, while anything affected is processing, waiting to start or waiting for a new estimate, has a
@@ -31,12 +33,12 @@ enough (a run, a whole batch, an uploaded PDF); a partial batch move from then c
 Locks: runs/.app/trash.lock around every move, every Put Back and every write of the log (re-entrant in a thread, the
 first in the order); then the names lock, the uploads lock, a batch record's lock, and last the record locks.
 
-    plan_run / plan_batch / plan_pdf      what a confirmation names, and the refusal if one applies now
-    move_run / move_batch / move_pdf      the move (the same checks again, under the locks); returns its id
+    plan_run / plan_batch / plan_pdf / plan_pdfs   what a confirmation names, and the refusal if one applies now
+    move_run / move_batch / move_pdf / move_pdfs   the move (the same checks again, under the locks); returns its id
     moved_pdf(s, sha)                     the log's entry for an original PDF in the Trash (not put back), or None
     pdfs_in_trash(s)                      the sha256 of every original PDF in the Trash (not put back): one read of the log
     listing(s, nm)                        the Trash view's items, newest first: [{id, what, name, detail, came_from, at, why}]
-    put_back(s, mid)                      Put Back (and the message's Undo): the move named by its id
+    put_back(s, mid)                      Recover (and the message's Undo): the move named by its id
 """
 import os, re, json, errno, fcntl, secrets, datetime, threading, contextlib
 from lib import runlock, costs, release as REL
@@ -53,24 +55,24 @@ STILL_ELSEWHERE = '"Review Again" still works: the run uses another copy of the 
 ALREADY_LOST = '"Review Again" already doesn\'t work for this run: its own copy of the PDF is missing. Moving this PDF doesn\'t change that.'
 ALREADY_UNKNOWN = ('"Review Again" already doesn\'t work for this run: its record doesn\'t say which PDF it was made from. '
                    'Moving this PDF doesn\'t change that.')
-NEEDS_BACK = '"Review Again" will require this PDF: it can be put back from Trash in My Workspace on the home page.'   # #96
-APPLY_NEEDS = 'Applying its reviewed decisions will require this PDF: it can be put back from Trash in My Workspace on the home page.'
+NEEDS_BACK = '"Review Again" will require this PDF: it can be recovered from Trash in My Workspace on the home page.'   # #96
+APPLY_NEEDS = 'Applying its reviewed decisions will require this PDF: it can be recovered from Trash in My Workspace on the home page.'
 GO_ON_NEEDS = None   # R7: a run before its result gets no line (removed by Patrick, 2026-11-07)
 OTHER_DISK = 'The Trash is on another disk than the app\'s folders, so this can\'t be moved there. Whoever looks after the app can move it by hand.'
 
-# Why an item can't be put back (#96), in plain words; the view shows them in place of "Put Back"
-EMPTIED = 'Emptied from the Trash, or taken out of it: it can\'t be put back.'
-OTHER_ITEM = 'Emptied from the Trash: another item has its name there now, so it can\'t be put back.'
-CHANGED = 'The file in the Trash has changed since it was moved, so it can\'t be put back.'
-ELSEWHERE = 'It came from a folder the app no longer uses, so it can\'t be put back from here.'
-OLD_LOG = ('It was moved before the app could put PDFs back into a batch, so it can\'t be put back from here. '
+# Why an item can't be recovered (#96), in plain words; the view shows them in place of "Recover"
+EMPTIED = 'Emptied from the Trash, or taken out of it: it can\'t be recovered.'
+OTHER_ITEM = 'Emptied from the Trash: another item has its name there now, so it can\'t be recovered.'
+CHANGED = 'The file in the Trash has changed since it was moved, so it can\'t be recovered.'
+ELSEWHERE = 'It came from a folder the app no longer uses, so it can\'t be recovered from here.'
+OLD_LOG = ('It was moved before the app could recover PDFs into a batch, so it can\'t be recovered from here. '
            'Whoever looks after the app can put it back by hand.')
-TAKEN_RUN = 'A run with its old name is in its place now, so it can\'t be put back.'
-TAKEN_BATCH = 'A batch with its old name is in its place now, so it can\'t be put back.'
-TAKEN_PDF = 'The batch has a PDF of the same short name now, so it can\'t be put back.'
-TAKEN_FILE = 'The upload list has another file with its old file name now, so it can\'t be put back.'
-DONE = 'It was put back already.'
-NEVER_DELETES = ('The app never deletes anything. What it moves stays in the computer\'s Trash, and can be put back, '
+TAKEN_RUN = 'A run with its old name is in its place now, so it can\'t be recovered.'
+TAKEN_BATCH = 'A batch with its old name is in its place now, so it can\'t be recovered.'
+TAKEN_PDF = 'The batch has a PDF of the same short name now, so it can\'t be recovered.'
+TAKEN_FILE = 'The upload list has another file with its old file name now, so it can\'t be recovered.'
+DONE = 'It was recovered already.'
+NEVER_DELETES = ('The app never deletes anything. What it moves stays in the computer\'s Trash, and can be recovered, '
                  'until that Trash is emptied.')   # #203: the Trash view says it once, above its table
 NO_SUCH = 'There is no such item in the Trash. Reload the page.'
 
@@ -107,12 +109,14 @@ def _log_lock(s):
         finally:
             held.pop(p, None); fcntl.flock(f, fcntl.LOCK_UN)
 
-def log(s, entry):
+def log(s, *entries):
+    """These entries into the log in one write: all of them, or (an error) none."""
     with _log_lock(s):
         d = _load(_log_path(s)) or []
-        d.append({**entry, 'at': now()})
+        d += [{**e, 'at': now()} for e in entries]
         tmp = _log_path(s) + f'.{os.getpid()}.tmp'
-        json.dump(d, open(tmp, 'w', encoding='utf-8'), indent=1, ensure_ascii=False); os.replace(tmp, _log_path(s))
+        with open(tmp, 'w', encoding='utf-8') as f: json.dump(d, f, indent=1, ensure_ascii=False)   # closed first: a full disk can show only then
+        os.replace(tmp, _log_path(s))
 
 def _ino(p):
     try: return os.lstat(p).st_ino
@@ -460,25 +464,52 @@ def plan_pdf(s, key):
                       'effect': effect(s, u, key, b['path'])} for u in used],
             'words': [CONFIRM_USED] if used else [], 'refused': why}
 
+def plan_pdfs(s, keys):
+    """The PDFs ticked in the PDF list (Patrick, 2026-12-23): each one's own plan; one that can't be moved refuses them all,
+    named when there are several."""
+    keys = list(dict.fromkeys(keys))
+    if not keys: raise Refused('Select one or more PDFs first.')
+    if len(keys) > 1 and not all(BK.by_key(s, k) for k in keys): raise Refused('The file of a selected PDF has changed or is gone. Reload the page.')
+    pls = [plan_pdf(s, k) for k in keys]
+    return {'what': 'pdfs', 'pdfs': pls, 'words': [CONFIRM_USED] if any(p['runs'] for p in pls) else [],
+            'refused': next((_of(pls, p['pdf'], p['refused']) for p in pls if p['refused']), None)}
+
+def _of(several, name, why):
+    """A reason that holds for one PDF of a move, with its name when the move has several."""
+    return why if len(several) == 1 else f'"{name}": ' + why[0].lower() + why[1:]
+
 def move_pdf(s, key):
-    mid = new_id()
+    r = move_pdfs(s, [key])
+    return {'moved': r['moved'][0], 'id': r['id']}
+
+def move_pdfs(s, keys):
+    """One move, one id (one "Undo"), an entry in the log per PDF. All or nothing: an error halfway, or in writing the log,
+    returns those moved."""
+    mid, T, done = new_id(), trash_dir(s), []                # done: (its plan, its old path, its place in the Trash, its note's)
     with _log_lock(s):
-        pl = plan_pdf(s, key)
-        if pl['refused']: raise Refused(pl['refused'])
-        b = BK.by_key(s, key)
         with BK._uploads_lock(s['uploads']):
-            why = plan_pdf(s, key)['refused']
-            if why: raise Refused(why)
-            name = _rename(s, b['path'], os.path.basename(b['path']))
-            note = b['path'][:-4] + '.json'                 # its note from "Upload a PDF" goes with it
-            noted = _rename(s, note, name[:-4] + '.json' if name.lower().endswith('.pdf') else name + '.json') if os.path.isfile(note) else None
-        to = os.path.join(trash_dir(s), name)
-        BK._seed(s, b['path'], to)                          # its sha256 stays known in the Trash: Put Back checks it without a second read
-        log(s, {'what': 'pdf', 'move': mid, 'sha256': key, 'file': os.path.basename(b['path']), 'name': pl['pdf'], 'from': b['path'], 'to': to,
-                'ino': _ino(to), 'note_to': os.path.join(trash_dir(s), noted) if noted else None,
-                'runs': [r['name'] for r in pl['runs']]})
+            pl = plan_pdfs(s, keys)
+            if pl['refused']: raise Refused(pl['refused'])
+            paths = [BK.by_key(s, p['key'])['path'] for p in pl['pdfs']]
+            try:
+                for p, path in zip(pl['pdfs'], paths):
+                    name = _rename(s, path, os.path.basename(path))
+                    done.append([p, path, os.path.join(T, name), None])
+                    note = path[:-4] + '.json'              # its note from "Upload a PDF" goes with it
+                    if os.path.isfile(note): done[-1][3] = os.path.join(T, _rename(s, note, name[:-4] + '.json' if name.lower().endswith('.pdf') else name + '.json'))
+                log(s, *({'what': 'pdf', 'move': mid, 'sha256': p['key'], 'file': os.path.basename(path), 'name': p['pdf'], 'from': path, 'to': to,
+                          'ino': _ino(to), 'note_to': noted, 'runs': [r['name'] for r in p['runs']]} for p, path, to, noted in done))
+            except (OSError, Refused) as x:
+                for _, path, to, noted in reversed(done):
+                    os.rename(to, path)
+                    if noted: os.rename(noted, path[:-4] + '.json')
+                if isinstance(x, Refused): raise
+                raise Refused(f'The move to the Trash failed ({type(x).__name__}), so nothing was moved.')
+        try:
+            for _, path, to, _ in done: BK._seed(s, path, to)   # its sha256 stays known in the Trash: Recover checks it without a second read
+        except OSError: pass                                # moved and logged already: Recover reads the PDF again
     _drop_home_cache(s)
-    return {'moved': name, 'id': mid}
+    return {'moved': [os.path.basename(to) for _, _, to, _ in done], 'id': mid}
 
 # ------------------------------------------------------------------ the Trash view and Put Back (#96)
 KIND = {'run': 'run', 'batch': 'batch', 'batch-pdf': 'batch-pdfs', 'pdf': 'pdf'}
@@ -549,8 +580,10 @@ def _shown(s, what, es, nm, groups):
         return {'name': _names(bs), 'kind': 'PDF from a Batch' if len(es) == 1 else f'{len(es)} PDFs from a Batch', 'book': None,
                 'file': ', '.join(BK.shown_file(x['file']) for x in es[:SHOWN] if x.get('file')) if len(es) <= SHOWN else '',
                 'came_from': f'The Batch "{_batch_name(nm, e.get("label") or "", groups)}"', 'names': bs}
-    return {'name': e.get('name') or nm.book_name(e.get('sha256'), e.get('file') or ''), 'kind': 'Uploaded PDF', 'book': None,
-            'file': BK.shown_file(e.get('file') or ''), 'came_from': 'The Upload List', 'names': None}
+    bs = [x.get('name') or nm.book_name(x.get('sha256'), x.get('file') or '') for x in es]
+    return {'name': _names(bs), 'kind': 'Uploaded PDF' if len(es) == 1 else f'{len(es)} Uploaded PDFs', 'book': None,
+            'file': ', '.join(BK.shown_file(x.get('file') or '') for x in es) if len(es) <= SHOWN else '',
+            'came_from': 'The Upload List', 'names': bs}
 
 def _later(groups):
     """to → the position of the last move that names it, so a move logged before inodes were kept (#96) is known to
@@ -587,15 +620,15 @@ def _why(s, what, es, k, later, al, nm, groups):
             listed = {b['key'] for b in BK.listing(s, nm)}
             for b in (_load(BT.meta_path(s, parts[1])) or {}).get('books') or []:
                 if isinstance(b, dict) and b.get('key') not in listed:
-                    return (f'Its PDF "{b.get("book") or b.get("name")}" is no longer in the upload list, so the batch can\'t be put back. '
-                            'Put that PDF back, or upload it again with "Choose PDFs", then try again.')
+                    return (f'Its PDF "{b.get("book") or b.get("name")}" is no longer in the upload list, so the batch can\'t be recovered. '
+                            'Recover that PDF, or upload it again with "Choose PDFs", then try again.')
         return None
     if what == 'batch-pdfs':
         label = str(e.get('label') or '')
         if not label or label.startswith('.') or '/' in label: return ELSEWHERE
         B = os.path.join(runs, 'batches', label)
         if any('books' not in x for x in es): return OLD_LOG
-        if not os.path.isdir(B): return 'Its batch isn\'t in My Workspace now (it may be in the Trash): put the batch back first.'
+        if not os.path.isdir(B): return 'Its batch isn\'t in My Workspace now (it may be in the Trash): recover the batch first.'
         for x in es:
             if not x.get('to'): continue                    # a PDF that had no folder: only its lines come back
             if _norm(x.get('from')) != os.path.join(B, str(x.get('pdf') or '')) or '/' in str(x.get('pdf') or ''): return ELSEWHERE
@@ -609,19 +642,25 @@ def _why(s, what, es, k, later, al, nm, groups):
         if w: return f'The batch "{_batch_name(nm, label, groups)}" is busy: ' + w[0].lower() + w[1:]
         return None
     U = os.path.realpath(s['uploads'])
-    src = _norm(e.get('from'))
-    d = os.path.realpath(os.path.dirname(src)) if src else None
-    if not d or not (d == U or d.startswith(U + os.sep)): return ELSEWHERE
-    why = _in_trash(s, e, k, later)
-    if why: return why
-    if os.path.lexists(src): return TAKEN_FILE
-    same = next((b for b in BK.listing(s, nm) if b['key'] == e.get('sha256')), None)
-    if same: return f'The same PDF is in the upload list already, as "{same["name"]}", so this copy stays in the Trash.'
+    listed = None
+    for e in es:
+        src = _norm(e.get('from'))
+        d = os.path.realpath(os.path.dirname(src)) if src else None
+        if not d or not (d == U or d.startswith(U + os.sep)): return ELSEWHERE
+        why = _in_trash(s, e, k, later) or (TAKEN_FILE if os.path.lexists(src) else None)
+        if not why:
+            if listed is None: listed = {b['key']: b['name'] for b in BK.listing(s, nm)}
+            why = _same_listed(listed, e)
+        if why: return _of(es, e.get('name') or e.get('file'), why)
     return None
+
+def _same_listed(listed, e):
+    n = listed.get(e.get('sha256'))
+    return f'The same PDF is in the upload list already, as "{n}", so this copy stays in the Trash.' if n is not None else None
 
 def listing(s, nm=None, q='', view=None):
     """The Trash view (#96): every move not put back, newest first, each {id, what, name, kind, book, file, came_from, at,
-    why} (why: None when "Put Back" is offered, else the reason in plain words). q: only the items whose words hold it.
+    why} (why: None when "Recover" is offered, else the reason in plain words). q: only the items whose words hold it.
     view: 'runs' or 'batches', only that view's kinds (VIEW_KINDS). A move whose item was emptied from the Trash stays
     listed, saying so."""
     nm = nm or NM.snapshot(s)
@@ -646,11 +685,11 @@ def can_undo(s, mid):
 
 def _rename_back(src, dst):
     """One item from the Trash to its old place (never over anything: the place was checked free under the lock)."""
-    if os.path.lexists(dst): raise Refused('Something now has its old name, so it can\'t be put back.')
+    if os.path.lexists(dst): raise Refused('Something now has its old name, so it can\'t be recovered.')
     os.makedirs(os.path.dirname(dst), exist_ok=True)
     try: os.rename(src, dst)
     except OSError as e:
-        if e.errno == errno.EXDEV: raise Refused(OTHER_DISK.replace('moved there', 'put back from there'))
+        if e.errno == errno.EXDEV: raise Refused(OTHER_DISK.replace('moved there', 'recovered from there'))
         raise
 
 def _restore_name(s, kind, key, name):
@@ -684,7 +723,7 @@ def _back_batch(s, es, refresh):
         if e.get('saved'):
             for b in (_load(BT.meta_path(s, label)) or {}).get('books') or []:
                 book = BK.by_key(s, b.get('key'))
-                if not book: raise Refused(f'Its PDF "{b.get("book") or b.get("name")}" is no longer in the upload list, so the batch can\'t be put back.')
+                if not book: raise Refused(f'Its PDF "{b.get("book") or b.get("name")}" is no longer in the upload list, so the batch can\'t be recovered.')
                 p, mode = NR.take_pdf(s, book, os.path.join(dest, b['name']))
                 want = _norm(listed.get(b['name']))         # given back under a numbered name ("bk-2.pdf"): its own name again,
                 if want and want != p and not os.path.lexists(want) and \
@@ -732,19 +771,29 @@ def _back_pdfs(s, es, refresh):
     return {'pdfs': [x['pdf'] for x in es]}
 
 def _back_pdf(s, es, refresh):
-    """An uploaded PDF back into the upload list under its old file name, with its note when the note is its own."""
-    e = es[0]; src, dest = e['to'], _norm(e['from'])
+    """Each uploaded PDF of the move back into the upload list under its old file name, with its note when the note is its
+    own. An error halfway puts every one moved back into the Trash as it was."""
+    done = []                                               # (in the Trash, its old place)
     with BK._uploads_lock(s['uploads']):
-        same = next((b for b in BK.listing(s) if b['key'] == e.get('sha256')), None)
-        if same: raise Refused(f'The same PDF is in the upload list already, as "{same["name"]}", so this copy stays in the Trash.')
-        if BK.hashes(s, [src]).get(src) != e.get('sha256'): raise Refused(CHANGED)
-        _rename_back(src, dest)
-        BK._seed(s, src, dest)
-        nt, note = e.get('note_to'), dest[:-4] + '.json'
-        if nt and os.path.isfile(nt) and not os.path.lexists(note) and (_load(nt) or {}).get('sha256') in (None, e.get('sha256')):
-            try: os.rename(nt, note)
-            except OSError: pass                            # the note is a convenience: the PDF itself is what counts
-    return {'to': dest}
+        listed = {b['key']: b['name'] for b in BK.listing(s)}
+        shas = BK.hashes(s, [e['to'] for e in es])
+        for e in es:
+            why = _same_listed(listed, e) or (CHANGED if shas.get(e['to']) != e.get('sha256') else None)
+            if why: raise Refused(_of(es, e.get('name') or e.get('file'), why))
+        try:
+            for e in es:
+                src, dest = e['to'], _norm(e['from'])
+                _rename_back(src, dest); done.append((src, dest))
+        except Exception:
+            for src, dest in reversed(done): os.rename(dest, src)
+            raise
+        for e, (src, dest) in zip(es, done):
+            BK._seed(s, src, dest)
+            nt, note = e.get('note_to'), dest[:-4] + '.json'
+            if nt and os.path.isfile(nt) and not os.path.lexists(note) and (_load(nt) or {}).get('sha256') in (None, e.get('sha256')):
+                try: os.rename(nt, note)
+                except OSError: pass                        # the note is a convenience: the PDF itself is what counts
+    return {'to': done[0][1]} if len(done) == 1 else {'pdfs': [e.get('file') for e in es]}
 
 def put_back(s, mid):
     """Put Back (and the message's Undo) of the move named by its id, all or nothing, every check made again under the
@@ -765,7 +814,7 @@ def put_back(s, mid):
             if why: raise Refused(why)
             shown = _shown(s, what, es, nm, groups)
             try: done = {'run': _back_run, 'batch': _back_batch, 'batch-pdfs': _back_pdfs, 'pdf': _back_pdf}[what](s, es, refresh)
-            except OSError as x: raise Refused(f'It couldn\'t be put back ({type(x).__name__}), so nothing was changed.')
+            except OSError as x: raise Refused(f'It couldn\'t be recovered ({type(x).__name__}), so nothing was changed.')
             log(s, {'what': 'put-back', 'move': mid, 'kind': what, **done})
     finally:
         _refresh_linked(refresh)

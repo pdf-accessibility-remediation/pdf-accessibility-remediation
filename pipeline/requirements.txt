@@ -3,4 +3,5 @@ pdfplumber==0.11.9
 pypdfium2==5.7.1
 pillow==13.0.0
 fonttools==4.62.1
+numpy==2.5.5
 opendataloader-pdf==2.5.12

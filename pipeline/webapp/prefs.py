@@ -200,7 +200,7 @@ def page(s):
     B.append(_credit(s))
     B.append('<section class="pp hm-card st-sec" aria-labelledby="st-reset-h"><h2 id="st-reset-h">Default Settings</h2>'
              '<p class="pp-note">Puts back every value above as the app was set up. The change is recorded.</p>'
-             '<div class="pp-row"><button type="button" id="st-reset">Reset to Defaults</button></div></section>')
+             '<div class="pp-row"><button type="button" id="st-reset">Reset to Defaults</button> <span id="st-reset-msg"></span></div></section>')
     B.append('<section class="pp hm-card st-sec" aria-labelledby="st-log-h"><h2 id="st-log-h">Changes Made Here</h2>'
              f'<p class="pp-note">The latest {SHOWN} changes, newest first.</p><div id="st-log">{_log_table(s)}</div></section>')
     B.append('<dialog class="pp-dlg" id="st-confirm" aria-labelledby="st-confirm-h"><h2 id="st-confirm-h">Reset Every Setting to Its Default?</h2>'

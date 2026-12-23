@@ -110,10 +110,10 @@ function edit(item, focus, more) {
 }
 
 // ---------------------------------------------------------------- the pop-ups: New Run and New Batch (T4)
-let dlg = null, opener = null, dlgUrl = null;
+let dlg = null, opener = null, dlgUrl = null, asked = null;       // asked: the opening whose contents are awaited
 function closeDialog() {
   if (!dlg || !dlg.open) return;
-  dlg.close();
+  dlg.close(); asked = null;
   let o = opener; opener = null;
   if (o && !document.body.contains(o) && o.id) o = $(o.id);       // the page drew that button again meanwhile: the new one
   if (o && document.body.contains(o) && !o.closest('[hidden]')) o.focus({ preventScroll: true });   // U6: the page stays where it was
@@ -128,11 +128,12 @@ function fieldError(f, text) {                                   // a refusal un
   if (nameIn && ne && /name/i.test(text)) { ne.hidden = false; ne.textContent = text; nameIn.setAttribute('aria-invalid', 'true'); nameIn.focus(); return; }
   if (box) { box.hidden = false; box.textContent = text; box.focus(); }
 }
-async function fill(url) {
+async function fill(url, wanted = () => true) {                   // wanted: false when the pop-up was closed or asked for again meanwhile
   const r = await fetch(url, { cache: 'no-store' });
   let d = {}; try { d = await r.json(); } catch (e) {}
   if (!r.ok || !d.html) throw new Error(d.error || 'The app refused this.');
-  dlg.innerHTML = d.html;
+  if (!wanted()) return;
+  dlg.innerHTML = d.html; if (!dlg.open) dlg.showModal();
   const f = dlg.querySelector('[data-field=name]') || dlg.querySelector('button, input');
   if (f) { f.focus(); if (f.select) f.select(); }
 }
@@ -149,16 +150,18 @@ async function openDialog(url, from, html) {
   }
   opener = from || document.activeElement; dlgUrl = url;
   if (html) {
-    dlg.innerHTML = html; if (!dlg.open) dlg.showModal();
+    asked = null; dlg.innerHTML = html; if (!dlg.open) dlg.showModal();
     const f = dlg.querySelector('[data-field=name]') || dlg.querySelector('button, input'); if (f) { f.focus(); if (f.select) f.select(); }
     return;
   }
-  dlg.innerHTML = '<h2 id="dlg-h">Loading…</h2>';
-  if (!dlg.open) dlg.showModal();
-  try { await fill(url); }
+  // the pop-up opens with its contents; "Loading…" only when they take longer than 200 ms, so it never flashes
+  const mine = asked = {}, wait = setTimeout(() => { if (asked !== mine) return; dlg.innerHTML = '<h2 id="dlg-h">Loading…</h2>'; if (!dlg.open) dlg.showModal(); }, 200);
+  try { await fill(url, () => { clearTimeout(wait); return asked === mine; }); }
   catch (err) {
+    clearTimeout(wait); if (asked !== mine) return;
     dlg.innerHTML = '<h2 id="dlg-h">Not Available</h2><p class="pp-warn-t">' + esc(err.message === 'Failed to fetch' ? 'The app is not running. ' + START : err.message) +
       '</p><div class="pp-row"><button type="button" data-cancel>Close</button></div>';
+    if (!dlg.open) dlg.showModal();
     dlg.querySelector('[data-cancel]').focus();
   }
 }
@@ -172,15 +175,19 @@ async function submit(e) {
   });
   const nameIn = f.querySelector('[data-field=name]');
   if (nameIn && !nameIn.value.trim()) return fieldError(f, nameIn.id === 'nb-name' ? 'Enter a name for the batch.' : 'Enter a name for the run.');
-  const b = e.submitter || f.querySelector('button[type=submit]'); b.disabled = true;
+  // the buttons stay off until the next page opens: back on only after an error, or when Back returns to this page as it was
+  const off = [...f.querySelectorAll('button[type=submit]:not(:disabled)')], on = () => off.forEach(x => { x.disabled = false; });
+  off.forEach(x => { x.disabled = true; });
   try {
     const api = (e.submitter && e.submitter.dataset.api) || f.dataset.api;   // "Save Batch for Later" posts elsewhere (S7)
     const r = await fetch(api, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
     let d = {}; try { d = await r.json(); } catch (err) {}
-    if (r.status === 202 && d.location) { fieldError(f, ''); location.assign(d.location); return; }
-    fieldError(f, d.error || 'The app refused this.');
-  } catch (err) { fieldError(f, 'The app is not running. ' + START); }
-  finally { b.disabled = false; }
+    if (r.status === 202 && d.location) {
+      fieldError(f, ''); addEventListener('pageshow', ev => { if (ev.persisted) on(); }, { once: true });
+      location.assign(d.location); return;
+    }
+    on(); fieldError(f, d.error || 'The app refused this.');
+  } catch (err) { on(); fieldError(f, 'The app is not running. ' + START); }
 }
 async function remove(e) {                                        // S7: "Remove from Batch" in a saved batch's pop-up
   const b = e.target.closest('button[data-remove]'); if (!b) return;

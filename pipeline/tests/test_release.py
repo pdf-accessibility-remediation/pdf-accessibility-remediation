@@ -168,7 +168,9 @@ def test_validate_fields_and_notes():
     def errs(data, ctx=None, section='pac'):
         with pytest.raises(REL.Invalid) as e: REL.validate(section, data, ctx or {'n_pages': 20})
         return dict(e.value.errors)
-    assert 'items.contrast.note' in errs(dict(good, items=dict(PAC_OK, contrast={'result': 'fail'})))     # a Fail needs a note
+    fail = dict(good, items=dict(PAC_OK, contrast={'result': 'fail'}))                                    # no note is ever required (Patrick, 2026-12-22)
+    assert REL.validate('pac', fail, {'n_pages': 20})['items']['contrast'] == {'result': 'fail'}
+    assert 'items.contrast.result' in errs(dict(good, items={k: v for k, v in PAC_OK.items() if k != 'contrast'}))    # a result is
     assert 'items.pac_wcag.result' in errs(dict(good, items=dict(PAC_OK, pac_wcag={'result': 'na'})))     # PAC itself: no N/A
     assert REL.validate('pac', dict(good, fields={}), {'n_pages': 20})['fields'] == {}                   # Pages Checked: optional (2026-10-31)
     assert 'fields.pages_checked' in errs(dict(good, fields={'pages_checked': '30'}))
@@ -177,21 +179,8 @@ def test_validate_fields_and_notes():
     assert 'notes' in errs(dict(good, notes='[x](javascript:alert(1))'))
     assert 'items.nope' in errs(dict(good, items=dict(PAC_OK, nope={'result': 'pass'})))
     sr = {'by': 'Kim', 'fields': {'screen_reader': 'NVDA 2026.1', 'pages_checked': '3'}, 'items': dict(SR_OK, tables={'result': 'na'})}
-    assert 'items.tables.note' in errs(sr, {'n_pages': 9, 'found': {'tables': '12 tables'}}, 'screen_reader')   # found: N/A needs a note
-    assert REL.validate('screen_reader', sr, {'n_pages': 9, 'found': {}})['items']['tables'] == {'result': 'na'}
-    prev = chk(A, failing(SR_OK, 'links'))                                                               # a Pass after a Fail
-    assert 'items.links.note' in errs(sr, {'n_pages': 9, 'previous': prev}, 'screen_reader')
+    assert REL.validate('screen_reader', sr, {'n_pages': 9})['items']['tables'] == {'result': 'na'}
     assert 'fields.screen_reader' in errs(dict(sr, fields={'pages_checked': '3'}), section='screen_reader')
-
-def test_found_reads_the_record():
-    rec = {'verify': {'tree': {'types': {'Table': 2, 'Link': 1, 'Figure': 0}}}, 'intake': {'ocr': {'pages_with_ocr_text': [1, 2]}}}
-    assert REL.found(rec) == {'tables': '2 tables', 'links': '1 link', 'ocr_pages': 'OCR text on 2 pages'}
-    rec['verify']['tree']['types']['Figure'] = 3                          # keyed as the checklist's `found` (a stage-2 find)
-    assert REL.found(rec)['figures'] == '3 figures' and {x['found'] for x in REL.CHECKLIST['screen_reader'] if x.get('found')} <= set(REL.found(
-        {'verify': {'tree': {'types': {'Figure': 1, 'Table': 1, 'Link': 1, 'L': 1, 'Formula': 1}}}, 'intake': {'ocr': {'pages_with_ocr_text': [1]}}}))
-    sr = {'by': 'K', 'fields': {'screen_reader': 'NVDA', 'pages_checked': '1'}, 'items': dict(SR_OK, alt_text={'result': 'na'})}
-    with pytest.raises(REL.Invalid) as e: REL.validate('screen_reader', sr, {'n_pages': 5, 'found': REL.found(rec)})
-    assert 'items.alt_text.note' in dict(e.value.errors)
 
 def test_title_case_keeps_as_lowercase():
     assert title_case('Untagged text marked as decoration') == 'Untagged Text Marked as Decoration'

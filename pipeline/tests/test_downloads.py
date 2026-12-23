@@ -180,7 +180,7 @@ def test_the_evaluation_page_offers_the_downloads_and_no_file_check(tmp_path):
     assert 'Which Version Is This File?' not in text and 'Version to Download' not in text and 'fc-file' not in page
     data = json.loads(re.search(r'id="mc-data">(.*?)</script>', page, re.S).group(1))
     assert 'known' not in data
-    assert page.index('Back to the Run Page') < page.index('Overall Status:') < page.index('These results are recorded for')   # right after the button
+    assert page.index('Back to the Run Page') < page.index('Overall Status')
     s = MP.strip(R, core.load(os.path.join(R, 'record.json')))
     assert [v['id'] for v in s['downloads']['versions']] == ['current', '001'] and s['downloads']['versions'][0]['marked'] == 'The downloaded files are marked "not ready."'
     assert s['downloads']['versions'][1]['marked'] == 'The downloaded files are marked "previous version."'   # the strip records nothing: no R1 line

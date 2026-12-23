@@ -41,8 +41,8 @@ def test_the_apps_own_files_are_kept_by_their_version(app):
     import hashlib
     port = app['port']
     page = get(port, '/run/book/r1/')[1].decode('utf-8') + get(port, '/run/old/r0/')[1].decode('utf-8')
-    found = re.findall(r'="/app/([\w.]+)\?v=([0-9a-f]{12})"', page)
-    assert {'panel.css', 'panel.js', 'palette.css'} <= {n for n, _ in found} and not re.search(r'="/app/[\w.]+"', page)
+    found = re.findall(r'="/app/([\w.-]+)\?v=([0-9a-f]{12})"', page)
+    assert {'panel.css', 'panel.js', 'run-page.css', 'palette.css'} <= {n for n, _ in found} and not re.search(r'="/app/[\w.-]+"', page)
     for n, v in set(found):
         st, b, h = get(port, f'/app/{n}?v={v}')
         assert st == 200 and h['Cache-Control'] == 'max-age=31536000, immutable' and hashlib.sha256(b).hexdigest()[:12] == v
@@ -96,7 +96,7 @@ def test_scripts_that_draw_are_plain_in_the_head_and_called_right_after_what_the
     t = batch_book.index('id="bn-toggle"')                                  # its button, on the header's batch line (Patrick, 09):
     assert batch_book[batch_book.index('</button>', t):].startswith('</button>' + HM.call('batchNav'))    # called again right after it
     js = read(WEB, 'batch.js')
-    assert "if (t) { t.setAttribute('aria-expanded', String(open));" in js and 'window.Pdfrem.batchNav = wire;' in js
+    assert "t.setAttribute('aria-expanded', String(open)); t.setAttribute('aria-label', words); t.title = words;" in js and 'window.Pdfrem.batchNav = wire;' in js
     b = pages['/batch/b1/']
     assert ['shared.js', 'batch.js'] == re.findall(r'/app/(\w+\.js)', head(b)) and 'data-batch-page="1"' in b
     assert b[b.index('</nav>', b.index('id="pp-bnav"')):].startswith('</nav>' + HM.call('batchNav'))
@@ -168,7 +168,7 @@ def test_the_previous_result_and_a_saved_batchs_address_come_with_what_they_draw
     js = read(WEB, 'panel.js')
     assert "const vf = readBlock('pp-vfirst');\n  if (vf && vf.run) drawAct(vf.run);" in js
     sh = read(WEB, 'shared.js')
-    assert "if (html) {\n    dlg.innerHTML = html; if (!dlg.open) dlg.showModal();" in sh
+    assert "if (html) {\n    asked = null; dlg.innerHTML = html; if (!dlg.open) dlg.showModal();" in sh
     assert "window.Pdfrem.openDialog('/api/form?what=batch&saved=' + encodeURIComponent(lab), null, op && op.html);" in read(WEB, 'home.js')
 
 

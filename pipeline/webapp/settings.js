@@ -53,9 +53,17 @@ function fill(values) {                                   // the values as saved
   }
 }
 
+// "Reset to Defaults": its result beside the button. A success goes at the next change; a failure stays until a reset works
+function resetSays(text, failed) {
+  const m = $('st-reset-msg'); if (m) { m.textContent = text; m.classList.toggle('pp-warn-t', !!failed); }
+  live(text);                                             // the line itself is not a live region: read out once
+}
+function resetDone() { const m = $('st-reset-msg'); if (m && !m.classList.contains('pp-warn-t')) m.textContent = ''; }
+
 async function save(f, cores) {
   const input = f.querySelector('input');
   if (input.value === input.dataset.saved) { showError(f, ''); return; }
+  resetDone();
   let c, d;
   try { [c, d] = await api('/api/settings', { key: f.dataset.key, value: valueOf(input) }); }
   catch (e) { showError(f, DOWN); live(DOWN); return; }
@@ -66,7 +74,7 @@ async function save(f, cores) {
   const v = d.values[f.dataset.key];
   input.value = input.type === 'text' ? v.value : (f.dataset.key.startsWith('limits.') ? Number(v.value).toFixed(2) : String(v.value));
   input.dataset.saved = input.value; showError(f, ''); hint(f, cores);
-  const ok = f.querySelector('.st-saved'); if (ok) { ok.textContent = 'Saved'; setTimeout(() => { ok.textContent = ''; }, 4000); }
+  const ok = f.querySelector('.st-saved'); if (ok) { ok.textContent = 'Saved'; clearTimeout(ok.timer); ok.timer = setTimeout(() => { ok.textContent = ''; }, 4000); }   // 4 s from the last save
   live(labelOf(f) + ' saved: ' + v.shown + '.');
   if (d.log != null) $('st-log').innerHTML = d.log;       // the server's own escaped table
 }
@@ -85,7 +93,7 @@ function settings() {
     credit.disabled = true; $('st-credit').textContent = 'Checking…';
     try {
       const [c, d] = await api('/api/credit', {});
-      const line = c === 200 && d.usd != null ? 'Credit: ' + usd(d.usd) + ', checked just now.' : (d.words || d.error || DOWN);
+      const line = c === 200 && d.usd != null ? 'Credit: ' + usd(d.usd) + ', checked at ' + new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) + '.' : (d.words || d.error || DOWN);
       $('st-credit').textContent = line; live(line);
     } catch (e) { $('st-credit').textContent = DOWN; live(DOWN); }
     credit.disabled = false; credit.focus();
@@ -94,16 +102,17 @@ function settings() {
   reset.addEventListener('click', () => { dlg.showModal(); $('st-confirm-no').focus(); });
   $('st-confirm-no').addEventListener('click', () => dlg.close());
   dlg.addEventListener('close', () => reset.focus());
-  $('st-confirm-yes').addEventListener('click', async () => {
-    let c, d;
-    try { [c, d] = await api('/api/settings/reset', {}); } catch (e) { c = 0; d = {}; }
-    dlg.close();
-    if (c !== 200) { live(DOWN); return; }
+  $('st-confirm-yes').addEventListener('click', async e => {
+    const yes = e.currentTarget; let c, d;
+    yes.disabled = true;                                  // one reset per click
+    try { [c, d] = await api('/api/settings/reset', {}); } catch (err) { c = 0; d = {}; }
+    yes.disabled = false; dlg.close();
+    if (c !== 200) { resetSays(d.error || DOWN, true); return; }
     fill(d.values); for (const f of document.querySelectorAll('.st-field')) hint(f, cores);
     if (d.log != null) $('st-log').innerHTML = d.log;
     const p = $('st-problem'); if (p) p.remove();
-    live(d.changed ? 'Settings reset to their defaults. ' + d.changed + (d.changed === 1 ? ' setting changed.' : ' settings changed.')
-                   : 'Every setting already had its default value.');
+    resetSays(d.changed ? 'Settings reset to their defaults. ' + d.changed + (d.changed === 1 ? ' setting changed.' : ' settings changed.')
+                        : 'Every setting already had its default value.');
   });
 }
 

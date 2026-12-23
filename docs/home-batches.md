@@ -32,7 +32,7 @@ Saving runs nothing, so it never needs text recognition (OCR). A batch with unta
 
 ### The batch page
 
-The state is one of: Waiting for a Language, Estimating, Ready to Start, Running, Waiting for Review, Finished, Stopped, or "Stopped: An Estimate Is Missing". **Start Remediation** is the page's main button when the batch is ready.
+The state is one of: Waiting for a Language, Estimating, Ready to Start, Running, Waiting for Review, Finished, Stopped, or "Stopped: An Estimate Is Missing". **Start Remediation** is the page's main button when the batch is ready. While the batch runs, the page says "You can leave this page; the batch keeps running.", and a PDF whose turn has not come reads "Waiting". If the app stops, the page says so once, and the message goes when the app answers again.
 
 The costs read:
 - "Expected Cost: $4.10 for 14 PDFs"
@@ -49,21 +49,23 @@ The batch dashboard is drawn in the page: no separate page to open. Under it are
 
 **A PDF edited by hand** and brought back (see [Editing the PDF by hand](hand-edits.md)) shows its copies in its Status column, for example "Edited copy: handedit-… (finished)". A finished copy, or one waiting for its review, links to its run page. Any other copy is named with its state: not started, being prepared, or its folder is no longer there. A PDF with no copy shows nothing extra, and the rows keep their order. The state updates without a reload.
 
-The "This Batch" panel joins the header, and the side list when it is shown. Its first answer comes with the page (#93: a JSON data block, `bt-first`, what `/api/batch/<label>` returns), so it is drawn on first load with no "Loading…"; later answers are asked for as before.
+The "This Batch" panel joins the header and fills the page to the window's left edge (the side list when it is shown), right edge and bottom. Its first answer comes with the page (#93: a JSON data block, `bt-first`, what `/api/batch/<label>` returns), so it is drawn on first load with no "Loading…"; later answers are asked for as before.
 
 ### The side list
 
 The side column ("PDFs in This Batch") is on the batch page and on every PDF's page in the batch. It lists each PDF with its display name, "Source PDF:" and its status in words. Its left border shows the PDF's state:
 
-- **grey:** its review isn't opened yet, or it is processing or waiting to start. While processing it also has a small spinning circle at its right edge: a still dot with reduced motion, named "Processing" for a screen reader.
+- **gray:** its review isn't opened yet, or it is processing or waiting to start. While processing it also has a small spinning circle at its right edge: a still dot with reduced motion, named "Processing" for a screen reader.
 - **blue:** its review is opened, up to Pending Evaluation
 - **yellow:** it stopped for a reviewer (its language, for example)
 - **green:** Ready or Shipped
 - **red:** its last job failed
 
+The list asks for the statuses again as time passes, and at once when the open PDF's own status changes (shipped, for example), so it never waits for a reload.
+
 The current PDF has the darker background and bold text; hovering gives a lighter shade. "Batch: <name>" (the way to the batch page) is styled like the PDFs (no underline, the same hover shade and focus ring), only larger, with "(N PDFs)" smaller under it. Both start where the PDFs' names do, the list starts near the top, and on a wide screen the page's header and panels sit right against the list.
 
-**Hide the PDF List** / **Show the PDF List (N)**, beside **Home Page**, closes and opens it. The choice is remembered in this browser, and the server lays the page out with it, so moving from PDF to PDF doesn't shift the page. The list keeps its scroll place, set before the page's first frame; pages switch in one step, with no fade ([Page changes in one step](app-run-page.md#page-changes-in-one-step)).
+**Hide the PDF List** / **Show the PDF List (N)**, a button with three lines on it, closes and opens it: beside **Home Page** on the batch page, beside "Assigned to the batch" on a PDF's page. Its name is spoken and shown on hover. The choice is remembered in this browser, and the server lays the page out with it, so moving from PDF to PDF doesn't shift the page. The list keeps its scroll place, set before the page's first frame; pages switch in one step, with no fade ([Page changes in one step](app-run-page.md#page-changes-in-one-step)).
 
 Below 48em (a phone, 320 px included) the list starts closed, in the page's flow, so nothing scrolls sideways. "Skip to the content" skips it.
 

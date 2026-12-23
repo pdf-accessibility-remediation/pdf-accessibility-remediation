@@ -29,7 +29,12 @@ from lib import peak  # noqa: F401  #167: this step's peak memory, written at ex
 HERE = os.path.dirname(os.path.abspath(__file__))
 PROFILE = os.path.join(HERE, 'verapdf', 'WCAG-2-2-Machine.xml')
 RULES = json.load(open(os.path.join(HERE, 'verapdf', 'rules.json'), encoding='utf-8'))['rules']
-TIMEOUT = int(os.environ.get('VERAPDF_TIMEOUT', '900'))     # seconds; the largest sample takes under 10
+def time_limit():
+    """Seconds: VERAPDF_TIMEOUT, or 900 when it is not set or not a whole number above 0 ("15m")."""
+    try: most = int(os.environ.get('VERAPDF_TIMEOUT') or 0)
+    except ValueError: most = 0
+    return most if most > 0 else 900
+TIMEOUT = time_limit()                                      # the largest sample takes under 10
 SHOWN = 20                                                  # failed checks veraPDF lists per rule (pages come from these)
 SEVERITY = ('critical', 'major', 'minor', 'cosmetic')
 

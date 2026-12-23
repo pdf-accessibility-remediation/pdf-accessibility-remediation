@@ -7,22 +7,22 @@ nav_order: 1
 
 # Finding your way around the app
 
-This page explains the home page's lists of PDFs, runs and batches, how to move between the app's pages, and how to move something to the Trash and put it back. Internals are at the end, under [For developers](#for-developers).
+This page explains the home page's lists of PDFs, runs and batches, how to move between the app's pages, and how to move something to the Trash and recover it. Internals are at the end, under [For developers](#for-developers).
 
 ## The home page
 
-The page is titled "PDF Accessibility Remediation". Its sections are cards like the run page's; each card's top border is the accent blue, and the status pills keep their colors. The review page's "seen" cards use the same blue.
+The page is titled "PDF Accessibility Remediation". Its sections are cards with a thin outline and a neutral title bar, as on the run page. The main buttons and the selected view are blue. The filters' top lines and the status pills keep their own colors.
 
 - **Upload a PDF:** a drop zone to add PDFs, and the list of PDFs added (see [Upload a PDF](home-runs.md#upload-a-pdf)).
 - **Running or Open:** shown only while a job runs or waits to start, a review page left open included (the app keeps it ready until **Finish Review** or **Stop Reviewing**). A line under the heading says so: "Jobs the app is running, and review pages still open: select Open to go back to one."
   - Each line has its PDF, its run name, its step or "Waiting to Start", and **Open**, kept current while the page is open.
-  - A running estimate reads as what it is doing: "Getting the estimate: Auditing the PDF (2 of 6)", "Getting a new estimate: …" (#176). Other jobs read "Running: …" after their action.
+  - A running estimate reads as what it is doing: "Getting the estimate: Auditing the PDF", "Getting a new estimate: …" (#176). Other jobs read "Running: …" after their action.
   - A job that ends is announced; focus never moves by itself. How the list stays current: [For developers](#how-running-or-open-stays-current).
-- **My Workspace:** your single runs and batches, and what was moved to the Trash (below).
+- **My Workspace:** your single runs and batches, and what was moved to the Trash (below). When a job starts or ends, the rows, their statuses and the filters' counts are drawn again without a reload. Focus, the filter and the search stay; while a menu, a name box or a pop-up is open, or a search is being typed, the redraw waits.
 
 ### My Workspace
 
-A switch between **Single Runs** and **Batches**, a search (by PDF or run name; by batch name; by name in the Trash), and a row of filters: **All**, each status group with its count, and last **Trash (N)**. The row is the same on both views and its counts are the shown view's. **Trash (N)** is a filter like the others: under **Single Runs** it lists the single runs and uploaded PDFs moved to the Trash, under **Batches** the batches and the PDFs taken from a batch, and N counts them (the whole Trash of that kind, whatever the search). While it is selected it is the row's current choice and the switch keeps its pressed button: the other switch button shows the other kind's Trash, and a status button leaves the Trash for that view filtered by it. The address is `?group=trash` (with `view=batches` for Batches); an older `?view=trash` opens the Single Runs Trash. The Trash view is under [Putting things back](#putting-things-back).
+A switch between **Single Runs** and **Batches**, a search (by PDF or run name; by batch name; by name in the Trash), and a row of filters: **All**, each status group with its count, and last **Trash (N)**. The row is the same on both views and its counts are the shown view's. **Trash (N)** is a filter like the others: under **Single Runs** it lists the single runs and uploaded PDFs moved to the Trash, under **Batches** the batches and the PDFs taken from a batch, and N counts them (the whole Trash of that kind, whatever the search). While it is selected it is the row's current choice and the switch keeps its pressed button: the other switch button shows the other kind's Trash, and a status button leaves the Trash for that view filtered by it. The address is `?group=trash` (with `view=batches` for Batches); an older `?view=trash` opens the Single Runs Trash. The Trash view is under [Recovering from the Trash](#recovering-from-the-trash).
 
 - **A single run's row:** its run name, the PDF's name, "Source PDF: <file name>", its status pill, **Pages**, **Date Created**, **Open** and a "⋯" menu.
 - **A batch's row:** its name, its status pill with its state in words beside it ("0 of 2 Ready or Shipped"), Pages (the total of its PDFs; "(1 PDF not counted)" when one has no count), Date Created, **Open** and a "⋯" menu.
@@ -33,7 +33,7 @@ The switch, a filter (**Trash (N)** too), a search and **Show More** swap the ta
 
 ### The "⋯" menus
 
-Beside **Open** (on a PDF, beside **New Run**), a "⋯" button named "More Actions for <name>" opens a menu: **Edit Name** and **Move to Trash** (in red).
+Beside **Open** (on a PDF, beside **New Run**), a "⋯" button named "More Actions for <name>" opens a menu: **Edit Name** and **Move to Trash**.
 
 It is a menu button. Enter, Space or the arrow keys open it; the arrow keys, Home and End move in it; Esc closes it and puts focus back on "⋯"; Tab or a click outside closes it. Opened with the mouse, no item is highlighted; opened with the keyboard, the first item is.
 
@@ -45,7 +45,7 @@ Each row has a pill naming its group in words; color is never the only signal. A
 
 | Pill | Color | A run is in it when |
 |---|---|---|
-| Not Started | grey | its estimate is ready (or waits for a new one), nothing paid |
+| Not Started | gray | its estimate is ready (or waits for a new one), nothing paid |
 | Processing | blue | a job runs or waits to start for it (an apply after "Finish Review" included; an open review or OCR review page stays in Waiting for Review until "Finish Review" applies it) |
 | Waiting for Review | blue outline | its review or OCR review page waits for a reviewer (open or not), it is held because some AI suggestions are missing, or a Review Again session is open |
 | In Progress | amber | it waits for its language, was reviewed but not applied, stopped for a reviewer or was stopped, was interrupted (going on costs nothing when the reply is saved), Not Ready, Pending Evaluation |
@@ -64,7 +64,7 @@ A batch is Processing while it runs, Failed when its job failed, Waiting for Rev
 
 A PDF is named by its Book Name. That is the name a person gave it, else the PDF's own Title with a conservative cleanup, else the file name without ".pdf", with "_" and "-" read as spaces. The cleanup removes a leading "_tag_" such as "_no template_", and a trailing " copy" or " copy 2"; the Title is used only when it still looks like a title (not empty, not "untitled", not a file or program name).
 
-After an upload, each new PDF comes first in the list, highlighted, with its name in a text box to check or change (**Save Name** or Enter; **Cancel** or Esc keeps it). The message reads "Added "<name>"" or "Added 3 PDFs", and the first box takes focus. **Edit Name** in a row's "⋯" menu opens the same box in place at any time.
+After an upload, each new PDF comes first in the list, highlighted, with its name in a text box to check or change (**Save Name** or Enter; **Cancel** or Esc keeps it). No message is shown and the focus isn't moved into a box; screen readers hear "Added "<name>"" or "Added 3 PDFs". When a file wasn't added, is locked with a password or couldn't be read, a message says so and takes the focus (the same words, then each problem). **Edit Name** in a row's "⋯" menu opens the same box in place at any time.
 
 Names are the app's own: never written into a run's record.json or review.html, and read each time a page is drawn, so a new name shows everywhere at once. Names are cleaned (no control or direction characters) and escaped.
 
@@ -74,17 +74,17 @@ Under the name, everywhere a PDF is named (the home page, a run page's header, t
 
 **The Home Page button.** Every page the app serves except the home page itself has a **Home Page** button at the top, after "Skip to the content":
 - On a single run's page it is the house left of the PDF's name (#223).
-- On the batch page, **Hide the PDF List** / **Show the PDF List (N)** comes first, then **Home Page**.
+- On the batch page, **Hide the PDF List** / **Show the PDF List (N)** (a button with three lines on it) comes first, then **Home Page**, both right of the title.
 - On a batch PDF's page, **Home Page** is the house left of the name, as on a single run's page, and the list's button
   is on the "Assigned to the batch" line under the facts.
-- On the review page and the OCR-only page, **Back to the Run Page** and then **Home Page** follow the page count in the header line, the same order as on the Accessibility Evaluation page (#203). While the header is hidden, both stay at the window's top right beside **Show Header**.
-- Three pages have it in their own bar, after the bar's other buttons, instead: the Accessibility Evaluation page (after "Back to the Run Page"), a previous result's dashboard (after "Review Again from This Session") and review.md in a page (before "The Plain File"). Those pages have nothing above the title, which starts at the top.
+- On the Accessibility Evaluation page, the review page, the OCR-only page and review.md in a page, it is at the title's left, with **Back to the Run Page** (a button with a page on it) right below it. On the review page and the OCR-only page, both stay at the window's top right beside **Show Header** while the header is hidden.
+- A previous result's dashboard has it in its own bar, after "Review Again from This Session".
 
 "Home Page" and "Show/Hide the PDF List" are the same size wherever they sit together.
 
-**The Settings button.** The home page has a **Settings** button beside its title. It opens the [Settings page](home-settings.md), where the spending limits, how many runs go at once and the other limits are changed.
+**The Settings button.** The home page has a **Settings** button (a gear, its name spoken and shown on hover) at the right of its title. It opens the [Settings page](home-settings.md), where the spending limits, how many runs go at once and the other limits are changed.
 
-**Links look like buttons.** Every link on the app's pages is drawn as a button; the side list's entries, "Batch: <name>" at its top included, are drawn as list rows. A button's only hover feedback is a highlight, never an underline. The keyboard's focus ring stays.
+**Links that act look like buttons.** A link that opens one of the app's pages is drawn as a button; the side list's entries, "Batch: <name>" at its top included, are drawn as list rows. Links inside text (a report's details, "The Plain File") are blue and underlined. A button's only hover feedback is a highlight, never an underline. The keyboard's focus ring stays.
 
 ### The run page's header
 
@@ -107,11 +107,11 @@ Run Actions meets the header with no gap, and doesn't repeat the cost. Run Actio
 
 ## Move to Trash
 
-**Move to Trash** is in the "⋯" menu of each single run and batch in My Workspace, and of each PDF in the PDF list. It is also on the batch page, for the whole batch (**Move This Batch to Trash**) or the PDFs ticked in its dashboard (**Move Selected to Trash**), except while the batch is estimating or running. Every label and dialog title says "Move to Trash" ("Move This Run to Trash?"). Every move asks first, naming what goes in plain words.
+**Move to Trash** is in the "⋯" menu of each single run and batch in My Workspace, and of each PDF in the PDF list. For several PDFs of the list, tick them: a trash can button (**Move selected PDFs to Trash**) appears at the right end of the row with **New Batch**, and goes when nothing is ticked. It is also on the batch page, for the whole batch (**Move This Batch to Trash**) or the PDFs ticked in its dashboard (**Move Selected to Trash**), except while the batch is estimating or running. Every label and dialog title says "Move to Trash" ("Move This Run to Trash?"). Every move asks first, naming what goes in plain words.
 
-Each confirmation ends with what happens (#96): "This PDF will be moved to the Trash on this computer. To bring it back, select "Put Back" for it under Trash in My Workspace on the home page." (for a run or a batch: "This folder will be moved to …"; for several PDFs ticked in a batch: "These folders will be moved to … To bring them back, …"). After the move the home page says "Moved to the Trash: <name>." (the PDF's, run's or batch's name), with an **Undo** button.
+Each confirmation ends with what happens (#96): "This PDF will be moved to the Trash on this computer. To bring it back, select "Recover" for it under Trash in My Workspace on the home page." (for a run or a batch: "This folder will be moved to …"; for several PDFs ticked in the PDF list or in a batch: "These PDFs …" or "These folders will be moved to … To bring them back, …"). After the move the home page says "Moved to the Trash: <name>." (the PDF's, run's or batch's name; several PDFs as below), with an **Undo** button.
 
-After **Move Selected to Trash** moves only some of a batch's PDFs, the batch page says it instead, naming each PDF moved: up to three, then "and N more" ("Moved to the Trash: A, B, C and 2 more."), with **Undo**; the message takes focus, as the home page's does. **Undo** does what **Put Back** does for that move (below).
+After **Move Selected to Trash** moves only some of a batch's PDFs, the batch page says it instead, naming each PDF moved: up to three, then "and N more" ("Moved to the Trash: A, B, C and 2 more."), with **Undo**; the message takes focus, as the home page's does. **Undo** does what **Recover** does for that move (below).
 
 **A run:** its run name and PDF, and "The remediated PDF, its report and its review go with it." A shipped run adds "This run was shipped. Its record of what was shipped and who approved it goes with it."
 
@@ -125,43 +125,45 @@ After **Move Selected to Trash** moves only some of a batch's PDFs, the batch pa
 - ""Review Again" still works: the run kept its own copy" (its intake made one)
 - "…the run uses another copy of the PDF" (its review reads a different file with the same content, e.g. in samples/)
 - "…another copy of the PDF is in the app's folders" (found by sha256)
-- ""Review Again" will require this PDF: it can be put back from Trash in My Workspace on the home page." (a tagged PDF whose review reads this very file: its review record names the original itself)
-- ""Review Again" already doesn't work for this run: … Moving this PDF doesn't change that" (its own intake copy is missing, or its record doesn't say which PDF it was made from, so putting the PDF back wouldn't help)
-- "Applying its reviewed decisions will require this PDF: it can be put back from …" (waiting for its first apply)
+- ""Review Again" will require this PDF: it can be recovered from Trash in My Workspace on the home page." (a tagged PDF whose review reads this very file: its review record names the original itself)
+- ""Review Again" already doesn't work for this run: … Moving this PDF doesn't change that" (its own intake copy is missing, or its record doesn't say which PDF it was made from, so recovering the PDF wouldn't help)
+- "Applying its reviewed decisions will require this PDF: it can be recovered from …" (waiting for its first apply)
 - a run before its result gets no line
 
-Those runs stay. A run that needs the PDF says on its page: "The original PDF was moved to the Trash. "Review Again" requires it: to continue, put it back from Trash in My Workspace on the home page, or upload the same PDF again with "Choose PDFs"." "Start Remediation", refused for a PDF moved to the Trash, says the same, ending "then try again". A PDF uploaded again is found by its content (sha256), under any file name. The samples folder is never offered.
+Several PDFs ticked in the PDF list are each named with their own runs, and go as one move: one **Undo**, and one row in the Trash. When one of them can't be moved, none is, and the dialog names it.
 
-**A move is refused,** and nothing moves, while anything affected is processing, waiting to start or for a new estimate, has a review page open, or sits between "Finish Review" and its apply. A PDF is also refused while any job's command names it.
+Those runs stay. A run that needs the PDF says on its page: "The original PDF was moved to the Trash. "Review Again" requires it: to continue, recover it from Trash in My Workspace on the home page, or upload the same PDF again with "Choose PDFs"." "Start Remediation", refused for a PDF moved to the Trash, says the same, ending "then try again". A PDF uploaded again is found by its content (sha256), under any file name. The samples folder is never offered.
 
-### Putting things back
+**A move is refused,** and nothing moves, while anything affected is processing, waiting to start or for a new estimate, has a review page open, or sits between "Finish Review" and its apply. A PDF is also refused while any job's command names it. When the app is stopped, the dialog says "The app is not running, so nothing can be moved."
 
-**Trash (N)**, at the end of My Workspace's filter row, lists what the app moved to the Trash, of the kind the switch shows (Single Runs: runs and uploaded PDFs; Batches: batches and PDFs taken from a batch), newest first, 25 at a time (**Show More from the Trash**). Above the list it says: "The app never deletes anything. What it moves stays in the computer's Trash, and can be put back, until that Trash is emptied." Each row says:
-- what it is: the run's name with its PDF and "Source PDF: <file name>", the batch's name and how many PDFs it held, the PDFs taken from a batch (three named, then "and N more"), or the uploaded PDF's name and file
+### Recovering from the Trash
+
+**Trash (N)**, at the end of My Workspace's filter row, lists what the app moved to the Trash, of the kind the switch shows (Single Runs: runs and uploaded PDFs; Batches: batches and PDFs taken from a batch), newest first, 25 at a time (**Show More from the Trash**). Above the list it says: "The app never deletes anything. What it moves stays in the computer's Trash, and can be recovered, until that Trash is emptied." Each row says:
+- what it is: the run's name with its PDF and "Source PDF: <file name>", the batch's name and how many PDFs it held, the PDFs taken from a batch (three named, then "and N more"), or the uploaded PDF's name and file (several moved together: "2 Uploaded PDFs", named the same way)
 - where it came from: "Single Runs", "Batches", "The Batch "<name>"" or "The Upload List"
 - when it was moved
-- **Put Back**, or why it can't be put back
+- **Recover**, or why it can't be recovered
 
-**Put Back** asks nothing first, because nothing is lost. It moves the item back where it was, under its old name, and restores what the move changed in the app:
+**Recover** asks nothing first, because nothing is lost. It moves the item back where it was, under its old name, and restores what the move changed in the app:
 - a run or batch: its name as the pages showed it, and its row in My Workspace
 - PDFs taken from a batch: their folders and their files in the batch folder, their lines in the batch's list of PDFs, its record and its OCR languages (each in its old place), and the batch's spend, which counts their folders again instead of the "moved to the Trash" line; summary.md and summary.html are written again
 - a batch saved with nothing started: its PDFs, which the move sent back to the upload list, come out of the list into the batch again, each under its own file name
 - an uploaded PDF: back in the upload list with its note, so its runs can "Review Again" again
 
-Then the home page says "Put back: <name>." (the batch page, after its **Undo**: "Put back: A, B and C."), and the item leaves the Trash view.
+Then the home page says "Recovered: <name>." (several PDFs, here or on the batch page after its **Undo**: "Recovered: A, B and C."), and the item leaves the Trash view.
 
 **All or nothing.** Every PDF of a move comes back, or none does: when one can't, the ones already moved go back into the Trash as they were.
 
-**When it can't be put back,** the row says why instead of offering **Put Back**, and nothing changes. **Put Back** or **Undo** refused at the last moment opens a dialog with the same words. The reasons:
-- "Emptied from the Trash, or taken out of it: it can't be put back." (it stays listed, so the Trash view still says what happened to it)
-- "Emptied from the Trash: another item has its name there now, so it can't be put back."
+**When it can't be recovered,** the row says why instead of offering **Recover**, and nothing changes. **Recover** or **Undo** refused at the last moment opens a dialog with the same words. The reasons:
+- "Emptied from the Trash, or taken out of it: it can't be recovered." (it stays listed, so the Trash view still says what happened to it)
+- "Emptied from the Trash: another item has its name there now, so it can't be recovered."
 - a run, a batch or a PDF of the same name is in its old place now; for an uploaded PDF, another file has its old file name
 - "The same PDF is in the upload list already, as "<name>", so this copy stays in the Trash."
-- "The file in the Trash has changed since it was moved, so it can't be put back." (checked when **Put Back** is selected)
+- "The file in the Trash has changed since it was moved, so it can't be recovered." (checked when **Recover** is selected)
 - a job of the app uses its old name, or its batch is busy (a batch's summary waiting to be written doesn't count)
-- PDFs whose batch is in the Trash too: put the batch back first
-- a batch saved with nothing started, one of whose PDFs is no longer in the upload list: put that PDF back, or upload it again, first
-- PDFs taken from a batch before the app could put them back: whoever looks after the app can put them back by hand
+- PDFs whose batch is in the Trash too: recover the batch first
+- a batch saved with nothing started, one of whose PDFs is no longer in the upload list: recover that PDF, or upload it again, first
+- PDFs taken from a batch before the app could recover them: whoever looks after the app can put them back by hand
 
 Where the items go, and how whoever looks after the app can put one back by hand: [Setup, settings and security](app-setup.md#move-to-trash).
 

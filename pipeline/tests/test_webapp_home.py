@@ -3,7 +3,7 @@ earlier-runs index and the app bar on every page. No book, no model: synthetic P
 
     python -m pytest tests/test_webapp_home.py -q
 """
-import os, io, sys, json, shutil, threading, http.client, hashlib
+import os, io, re, sys, json, shutil, threading, http.client, hashlib
 import pytest
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))            # pipeline/
@@ -140,7 +140,7 @@ def test_home_page_lists_books_and_runs(app):
     assert 'aria-label="App"' not in page and '>Home Page<' not in page                # P1: no way home on the home page itself
     assert '<script src="/app/home.js"></script>' in page.split('</head>')[0] and "script-src 'self'" in h['Content-Security-Policy']   # 15: in the head
     assert page.index('id="hm-books-h"') < page.index('id="hm-first"') < page.index('<script>Pdfrem.homeActive()</script>') < page.index('id="hm-runs-h"')   # drawn right there; #203: after Upload a PDF
-    assert 'My Workspace' in page and '/run/book/r1/' in page and 'None' not in page.replace('None yet', '')
+    assert 'My Workspace' in page and '/run/book/r1/' in page and 'None' not in page
     assert get(app['port'], '/app/home.js')[0] == 200
     st, b, _ = get(app['port'], '/?q=nothing-matches-this')
     assert st == 200 and '0 runs matching' in b.decode()
@@ -149,27 +149,22 @@ def test_home_page_lists_books_and_runs(app):
 def test_every_app_page_has_the_way_home(app, path):
     st, b, _ = get(app['port'], path)
     page = b.decode()
-    if path.endswith('review.md'):                       # in the page's own bar (Patrick, 2026-11-11), nothing in the app bar's place
-        assert page.count(HM.home_btn()) == 1 and 'aria-label="App"' not in page and 'pp-appbar-gap' not in page, path
-        assert W.SKIP + '<header>' in page, path
-        return
     assert page.count('<nav class="pp-appbar" aria-label="App">' + HM.home_btn()) == 1, path   # #223: the house
 
-def test_home_page_sits_in_the_bar_of_three_pages(app):
-    """Patrick, 2026-11-11: on review.md in a page (current or previous result) and a previous result's dashboard, "Home
-    Page" is in the page's own bar, after the bar's other buttons (on review.md's page: before "The Plain File"), not
-    above the title, and nothing takes the app bar's place (review 18 R1): the skip link is followed by the page's own
-    header. A report whose text holds the bar's marker still gets the app bar: the marker counts only inside a tag."""
+def test_home_page_beside_review_mds_title_and_in_a_previous_results_bar(app):
+    """review.md in a page (current or previous result) has "Home Page" and right below it "Back to the Run Page" beside
+    its title, as the evaluation page, with its links under the title. On a previous result's dashboard "Home Page" is in
+    the page's own bar, after the bar's other buttons (Patrick, 2026-11-11), and nothing takes the app bar's place (review
+    18 R1): the skip link is followed by the page's own header. A report whose text holds the bar's marker still gets the
+    app bar: the marker counts only inside a tag."""
     port, R = app['port'], app['R']
+    head = W.SKIP + '<header class="md-hd"><nav class="pp-appbar" aria-label="App">' + HM.home_btn() + HM.run_btn('/run/book/r1/') + '</nav><h1>'
     page = get(port, '/run/book/r1/review.md')[1].decode()
-    bar = page[page.index('<nav class="pp-wrap" aria-label="Pages of this run" data-appbar="bar">'):]
-    bar = bar[:bar.index('</nav>')]
-    assert bar.index('>Back to the Run Page</a>') < bar.index(HM.home_btn()) < bar.index('>The Plain File</a>')
-    assert W.SKIP + '<header>' in page and 'pp-appbar-gap' not in page
+    assert head in page and page.index('</h1>') < page.index('>The Plain File</a>') < page.index('</header>') and 'Dashboard</a>' not in page
     (R / 'reviews' / 'versions' / '001').mkdir(parents=True, exist_ok=True)
     (R / 'reviews' / 'versions' / '001' / 'review.md').write_text('# Review')
     page = get(port, '/run/book/r1/reviews/versions/001/review.md')[1].decode()
-    assert page.index("This Previous Result's Dashboard</a>") < page.index(HM.home_btn()) < page.index('>The Plain File</a>')
+    assert head in page and page.index('</h1>') < page.index("This Previous Result's Dashboard</a>") < page.index('>The Plain File</a>') < page.index('</header>')
     (R / 'reviews' / 'versions' / '001' / 'review.html').write_text('<html><body>' + W.SKIP + '<header><h1>r1</h1></header><main>x</main></body></html>')
     page = get(port, '/run/book/r1/reviews/versions/001/review.html')[1].decode()
     assert 'aria-label="App"' not in page and '>Home Page<' not in page and 'pp-appbar-gap' not in page   # panel.js draws it in the bar
@@ -180,7 +175,6 @@ def test_home_page_sits_in_the_bar_of_three_pages(app):
     assert 'pp-appbar-gap' not in css and '@media (min-width: 601px) { #pp-vback { margin-left: 3px; } }' in css
     assert '@media (min-width: 601px) { #pp-vreview, #pp-vhome, .pp-vbusy { margin-left: 9px; } }' in css   # the busy sentence too (review 20 L1)
     assert '<span class="pp-vbusy">· A job for this run is running or waiting: see the current result.</span>' in js
-    assert '@media (min-width: 601px) { .mc-nav a.pp-btn[href="/"] { margin-left: -3px; } }' in css   # the evaluation page's, 3 px closer
     text = W.with_appbar('<body>' + W.SKIP + '<main><p>a note: data-appbar="bar"</p></main></body>')        # escaped book text
     assert 'aria-label="App"' in text
 
@@ -397,10 +391,11 @@ def test_the_pdf_section_and_its_menus(app):
     assert 'New Batch</button>' in page and 'Select two or more PDFs first.' in page and '<th scope="col" class="hm-sel">Select</th>' in page
     assert 'Edit the Name' not in page and 'New Batch with' not in page and '>Move to Trash</button></td>' not in page
     assert page.count('aria-haspopup="menu" aria-expanded="false"') >= 3 and 'aria-label="More Actions for Book A"' in page
-    assert 'role="menuitem" tabindex="-1" data-edit="pdf"' in page and 'class="hm-danger" data-trash="pdf"' in page
-    assert 'data-edit="run" data-run="book/r1"' in page and 'class="hm-danger" data-trash="run" data-run="book/r1"' in page
+    assert 'role="menuitem" tabindex="-1" data-edit="pdf"' in page and 'role="menuitem" tabindex="-1" data-trash="pdf"' in page
+    assert 'data-edit="run" data-run="book/r1"' in page and 'data-trash="run" data-run="book/r1"' in page
     bp = get(app['port'], '/?view=batches')[1].decode()
-    assert 'data-edit="batch" data-label="b1"' in bp and 'class="hm-danger" data-trash="batch" data-label="b1"' in bp
+    assert 'data-edit="batch" data-label="b1"' in bp and 'data-trash="batch" data-label="b1"' in bp
+    assert 'hm-danger' not in page + bp                    # "Move to Trash" in the text's colour, as "Edit Name"
     keys = {b['name']: b['key'] for b in BK.listing(S(t))}
     page = get(app['port'], '/?added=' + keys['Book B'])[1].decode()                 # just added: first, highlighted, its name box opens
     assert page.index('Book B') < page.index('Book A') and page.count('data-new="1"') == 1 and 'Added "Book B"</p>' in page
@@ -429,10 +424,36 @@ def test_home_js_menu_and_drop_zone():
     js = open(os.path.join(HERE, 'webapp', 'home.js'), encoding='utf-8').read() + open(os.path.join(HERE, 'webapp', 'shared.js'), encoding='utf-8').read()
     for x in ("e.key === 'Escape') { e.preventDefault(); closeMenu(true); }", "else if (e.key === 'Tab') closeMenu(false);",
               "['dragover', 'drop'].forEach(k => addEventListener(k,", "if (e.key === 'Enter' && e.target === input) { e.preventDefault(); save(); }",
-              "fresh.forEach((tr, i) => edit(tr.querySelector('[data-edit]'), !notes.length && i === 0));"):
+              "fresh.forEach(tr => edit(tr.querySelector('[data-edit]'), false));"):
         assert x in js, x
     tj = open(os.path.join(HERE, 'webapp', 'trash.js'), encoding='utf-8').read()
     assert "if (m) b = m.querySelector('.hm-more');" in tj                          # the dialog gives focus back to "⋯"
+
+@pytest.mark.parametrize('query,text,notes,rows,want', [
+    ('added', 'Added "Book B"', [], 1, ['', True, None, [False], ['Added "Book B"']]),       # a clean upload: only announced, the focus stays
+    ('added', 'Added 2 PDFs', [], 2, ['', True, None, [False, False], ['Added 2 PDFs']]),
+    ('added', 'Added "Book B"', ['"x.txt": this file isn\'t a PDF.'], 1,
+     ['Added "Book B" "x.txt": this file isn\'t a PDF.', False, None, [False], []]),
+    ('renamed', 'The PDF is now named "Book C".', [], 0, ['The PDF is now named "Book C".', True, None, [], []]),
+    ('trashed', 'Moved to the Trash: Book C.', [], 0, ['Moved to the Trash: Book C.', True, 'm1', [], []]),
+    ('restored', 'Recovered: Book C.', [], 0, ['Recovered: Book C.', True, None, [], []])])
+def test_a_clean_upload_is_only_announced(tmp_path, query, text, notes, rows, want):
+    """home.js's startAdded(): the message shown (its look, its Undo), which new name boxes take the focus
+    (none), and what only the live region says once the page has loaded."""
+    import subprocess, test_dates
+    js = open(os.path.join(HERE, 'webapp', 'home.js'), encoding='utf-8').read()
+    code = f'''const Q = {{{query}: 'k'}}, qp = {{get: k => Q[k] || null, delete: k => {{ delete Q[k]; }}, toString: () => ''}};
+const history = {{replaceState: () => {{}}}}, sessionStorage = {{getItem: () => {json.dumps(json.dumps(notes))}, removeItem: () => {{}}}};
+const line = {{textContent: {json.dumps(text)}, dataset: {json.dumps({'undo': 'm1'} if query == 'trashed' else {})}}}, $ = () => line;
+const document = {{querySelectorAll: () => Array({rows}).fill({{querySelector: () => 1}})}};
+let shown = ['', true, null]; const boxes = [], msg = (t, ok, focus, undo) => {{ if (focus !== true) throw new Error('focus'); shown = [t, ok, undo]; }}, edit = (b, f) => boxes.push(f);
+const spoken = [], live = t => spoken.push(t), setTimeout = f => f(); let loaded = () => {{}}; const addEventListener = (k, f) => {{ if (k === 'load') loaded = f; }};
+''' + js[js.index('function startAdded() {'):js.index('function startRest() {')] + '\nstartAdded(); if (spoken.length) throw new Error("too early"); loaded();\n(typeof print === "function" ? print : console.log)(JSON.stringify([...shown, boxes, spoken]));'
+    cmd = test_dates.js_file_cmd(code, tmp_path)
+    if cmd is None: pytest.skip('no JavaScript engine (node or jsc) runs here')
+    r = subprocess.run(cmd, capture_output=True, text=True, timeout=30)
+    assert r.returncode == 0, r.stderr
+    assert json.loads(r.stdout) == want
 
 def test_workspace_columns_pages_and_no_cost(app):
     """Q5: single runs show the pill alone (no small status beside it), Pages right of Status, Date Created after it, no AI
@@ -484,6 +505,112 @@ def test_home_page_sits_beside_each_pages_name(app):
     for path in ('/new?book=' + keys[0], '/new-batch?book=' + keys[0] + '&book=' + keys[1]):            # T4: pop-ups on the home page now
         assert get(app['port'], path)[2].get('Location') == '/'
 
+def test_the_review_page_has_the_apps_colours_word_for_word():
+    """page.html is one self-contained file, so it keeps its own copy of palette.css's rules (the two blocks of colours, the
+    scrollbars and the page held behind a pop-up): the same text, before any colour of its own; and no other palette is set
+    after them, except the page's few own names."""
+    read = lambda *p: open(os.path.join(HERE, 'review', *p), encoding='utf-8').read()
+    pal, page = read('palette.css'), read('page.html')
+    blocks = pal[pal.index(':root {'):].strip()
+    assert blocks.count(':root {') == 2 and '@media (prefers-color-scheme: dark) {' in blocks and page.count(blocks) == 1
+    style = page[page.index('<style>'):page.index('</style>')]
+    assert style.index(blocks) < style.index('--warn:') and ':root' not in style[:style.index(blocks)]
+    names = set(re.findall(r'(--[\w-]+):', blocks))
+    own = ''.join(re.findall(r':root\s*\{(.*?)\}', style[style.index(blocks) + len(blocks):], re.S))
+    assert '--warn' in own and not names & set(re.findall(r'(--[\w-]+):', own))        # none of the shared colours changed again
+    assert '* { scrollbar-width: thin; scrollbar-color: var(--edge) transparent; }' in blocks and 'html:has(dialog:modal) { overflow: hidden; }' in blocks
+
+def test_every_page_has_the_thin_scrollbars_and_none_sets_its_own(app):
+    for path in ('/', '/settings', '/run/book/r1/'):
+        assert 'palette.css' in get(app['port'], path)[1].decode().split('</head>')[0], path
+    for d in ('webapp', 'review'):
+        for f in os.listdir(os.path.join(HERE, d)):
+            if f.endswith('.css') and f != 'palette.css':
+                with open(os.path.join(HERE, d, f), encoding='utf-8') as fh: assert not re.search(r'scrollbar-(?:width|color)|::-webkit-scrollbar', fh.read()), f
+
+def test_an_empty_upload_card_has_only_its_button(app):
+    page = get(app['port'], '/')[1].decode()
+    assert 'class="hm-t hm-pdfs"' not in page and '>Choose PDFs</button>' in page and 'None yet' not in page and 'adds one' not in page
+
+def test_the_upload_boxs_space_and_the_action_column_fits_its_buttons():
+    """Patrick, 2026-12-23: 12px above the dashed box and 14px below it (its margin + the card's padding), 10px and 12px
+    when narrow; a message's words, "Undo" and × are level; and the Action column is no wider than its buttons, but for a
+    Trash table that says why an item can't be recovered."""
+    css = open(os.path.join(HERE, 'webapp', 'panel.css'), encoding='utf-8').read()
+    top, bottom = map(int, re.search(r'\.hm-drop \{[^}]*margin: (\d+)px 0 (\d+)px;', css).groups())
+    assert top == 12 and bottom + int(re.search(r'^\.pp \{[^}]*padding: (\d+)px 16px', css, re.M).group(1)) == 14
+    assert '  .hm-drop { margin-top: 10px; }' in css and '.hm-drop + .pp-msg { margin-top: 8px; }' in css   # narrow: the card's padding is 10px
+    assert '.pp .pp-msg:not([hidden]) { display: flex; align-items: center; gap: 8px; } .pp .pp-msg-t { flex: 1; }' in css
+    assert '@media (min-width: 601px) { .hm-t:not(:has(.hm-why)) .hm-acts { width: 1%; } }' in css
+
+def test_ticked_pdfs_show_move_to_trash(app):
+    """Patrick, 2026-12-23: a trash can at the right end of New Batch's row, there only while a PDF is ticked."""
+    page = get(app['port'], '/')[1].decode()
+    assert 'hm-bulk' not in page                                                       # no PDF: no list, no row
+    (app['t'] / 'uploads' / 'a.pdf').write_bytes(pdf_bytes(1, 'Book A'))
+    page = get(app['port'], '/')[1].decode()
+    b = page[page.index('<button type="button" id="hm-bulk"'):]; b = b[:b.index('</button>')]
+    assert page.index('id="hm-batch-n"') < page.index('id="hm-bulk"') and page.index('id="hm-batch"') < page.index('id="hm-bulk"') < page.index('</form>', page.index('id="hm-batch"'))
+    assert 'data-trash="pdfs" aria-label="Move selected PDFs to Trash" title="Move selected PDFs to Trash" hidden>' + HM.TRASH in b and 'aria-hidden="true"' in HM.TRASH
+    css = open(os.path.join(HERE, 'webapp', 'panel.css'), encoding='utf-8').read()
+    assert '.pp-btn.hd-home[hidden] { display: none !important; }' in css and '#hm-bulk { margin: 0 0 0 auto; }' in css
+    # its right edge under the "⋯" buttons': the table box's border + the Action cell's padding
+    right = int(re.search(r'@media \(min-width: 601px\) \{ #hm-bulk \{ margin-right: (\d+)px; \} \}', css).group(1))
+    assert right == int(re.search(r'^\.hm-page \.pp-tw \{[^}]*border: (\d+)px', css, re.M).group(1)) + int(re.search(r'^\.pp th, \.pp td \{[^}]*padding: \d+px (\d+)px;', css, re.M).group(1))
+
+def test_undo_in_a_message_is_underlined_words():
+    """Patrick, 2026-12-23: no border, the text's own colour, underlined; as wide as its word when the other buttons fill the row."""
+    css = open(os.path.join(HERE, 'webapp', 'panel.css'), encoding='utf-8').read()
+    undo = re.search(r'^\.pp \.pp-msg button\.pp-undo \{([^}]*)\}', css, re.M).group(1)
+    for want in ('border: 0;', 'color: var(--ink);', 'text-decoration: underline;', 'text-underline-offset: 2px;', 'width: auto;', 'min-height: 28px;'): assert want in undo, want
+    assert 'background' not in undo and 'outline' not in undo                          # the mouse's highlight and the keyboard's ring stay the other buttons'
+
+@pytest.mark.parametrize('ticked,want', [
+    (0, ['Select two or more PDFs first.', True, 'Move selected PDFs to Trash']),
+    (1, ['Select two or more PDFs first. 1 selected.', False, 'Move selected PDF to Trash']),
+    (2, ['2 PDFs selected.', False, 'Move selected PDFs to Trash'])])
+def test_the_ticked_pdfs_are_counted(tmp_path, ticked, want):
+    import subprocess, test_dates
+    js = open(os.path.join(HERE, 'webapp', 'home.js'), encoding='utf-8').read()
+    assert "const HINT = 'Select two or more PDFs for a batch.';" in js and "addEventListener('pageshow', count);" in js
+    code = f'''const els = {{}}, $ = id => els[id] = els[id] || {{setAttribute(k, v) {{ this[k] = v; }}}}, form = {{querySelectorAll: () => Array({ticked}).fill(1)}};
+''' + js[js.index('function picked() {'):js.index("form.addEventListener('change'")] + '''
+count(); const b = $('hm-bulk'); if (b.title !== b['aria-label']) throw new Error('names');
+(typeof print === "function" ? print : console.log)(JSON.stringify([$('hm-batch-n').textContent, b.hidden, b.title]));'''
+    cmd = test_dates.js_file_cmd(code, tmp_path)
+    if cmd is None: pytest.skip('no JavaScript engine (node or jsc) runs here')
+    r = subprocess.run(cmd, capture_output=True, text=True, timeout=30)
+    assert r.returncode == 0, r.stderr
+    assert json.loads(r.stdout) == want
+
+def test_the_icon_buttons_have_spoken_names(app):
+    """The gear, the PDF list's three lines and the review page's arrows: a drawing hidden from screen readers, with the words
+    as hidden text and on hover."""
+    page = get(app['port'], '/')[1].decode()
+    gear = page[page.index('href="/settings"'):]; gear = gear[:gear.index('</a>')]
+    assert 'title="Settings"' in gear and HM.GEAR in gear and '<span class="vh">Settings</span>' in gear and 'aria-hidden="true"' in HM.GEAR
+    page = get(app['port'], '/batch/b1/')[1].decode()
+    t = page[page.index('id="bn-toggle"'):]; t = t[:t.index('</button>')]
+    assert HM.LIST in t and 'aria-hidden="true"' in HM.LIST and re.search(r'title="(\w+ the PDF List \(\d+\))" aria-label="\1">.*<span class="vh">\1</span>', t, re.S)
+    rp = open(os.path.join(HERE, 'review', 'page.html'), encoding='utf-8').read()
+    for i, words in (('hideHdr', 'Hide Header'), ('showHdr', 'Show Header')):
+        b = rp[rp.index(f'id="{i}"'):]; b = b[:b.index('</button>')]
+        assert f'title="{words}"' in b and 'aria-hidden="true"' in b and f'<span class="vh">{words}</span>' in b, i
+
+def test_this_batch_reaches_the_right_edge_with_scrollbars_always_shown():
+    """Room for a scrollbar is kept on every page (a pop-up hides the scrollbar), but on a batch page only while it scrolls."""
+    read = lambda f: open(os.path.join(HERE, 'webapp', f), encoding='utf-8').read()
+    css = read('panel.css')
+    assert css.index('html { scrollbar-gutter: stable; }') < css.index('html:has(#bt-panel):not(.bt-long) { scrollbar-gutter: auto; }')
+    assert "r.classList.toggle('bt-long', r.scrollHeight > r.clientHeight)" in read('batch.js')
+
+def test_a_saved_summary_and_report_are_shown_in_todays_colours():
+    """The app's palette.css comes after the page's own copy and after panel.css, so files saved before show today's colours."""
+    for h in (W.SUMMARY_HEAD, W.RUN_HEAD): assert W.COLOURS in h
+    assert W.SUMMARY_HEAD.index('/app/panel.css') < W.SUMMARY_HEAD.index('/app/palette.css')
+    page = W.in_head('<html><head><style>:root { --bg: red; }</style></head><body></body></html>', W.SUMMARY_HEAD)
+    assert page.index('--bg: red') < page.index('/app/palette.css') < page.index('</head>')
+
 def test_r1_r3_r7_wording_and_styles():
     css = open(os.path.join(HERE, 'webapp', 'panel.css'), encoding='utf-8').read()
     assert 'text-decoration: underline; }' not in css.replace('.pp button.pp-link { border: 0; background: none; padding: 0 2px; min-height: 24px; color: var(--accent); text-decoration: underline; font-weight: 400; }', '')
@@ -499,7 +626,7 @@ def test_workspace_swaps_in_place():
     (history.replaceState), keep focus on the control used and announce the new count; a failed fetch loads the page."""
     js = open(os.path.join(HERE, 'webapp', 'home.js'), encoding='utf-8').read()
     for x in ("ws.innerHTML = nw.innerHTML; history.replaceState(null, '', url);", "live(note ? note.textContent : '');",
-              "catch (err) { location.assign(url); }", "const view = sw ? e.submitter.value : cur", "'.hm-filter a, a#hm-more'",
+              "catch (err) { if (mine === swaps) location.assign(url); }", "const view = sw ? e.submitter.value : cur", "'.hm-filter a, a#hm-more'",
               "e.ctrlKey || e.metaKey || e.shiftKey || e.button"):
         assert x in js, x
 

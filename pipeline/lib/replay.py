@@ -19,7 +19,7 @@ from pathlib import Path
 import shutil
 import sys
 
-from lib import aistatus, evidence as ev, figpasses, ocrwords, origin, replies
+from lib import aistatus, figpasses, ocrwords, origin, replayevidence as ev, replies
 
 FORMAT = 'saved-steps/1'
 PLAN = 'replay_plan.json'

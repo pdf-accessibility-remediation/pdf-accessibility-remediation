@@ -128,8 +128,8 @@ def context(digest, pc, items, wo1, examples):
 def contexts(digest, pc, items, wo1, examples):
     """{obj: short hash} of the text a figure request gives for each figure by itself (its captions, page, heading, untagged
     text, style examples), so a replay can tell which saved answer was written from other text than today's (lib/replay.py).
-    The picture is hashed apart (lib/evidence.py); the validator's version and the file's name are left out."""
-    from lib.evidence import short
+    The picture is hashed apart (lib/replayevidence.py); the validator's version and the file's name are left out."""
+    from lib.replayevidence import short
     out = {}
     for f in items:
         d = context(digest, pc, [f], wo1, examples)

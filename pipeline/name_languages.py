@@ -69,7 +69,7 @@ def bindings(book, fs, words):
     """{form key: [places, request]}: short hashes of where each form stands and of what a request of its own would hold, so
     a later replay can tell whether a saved answer was given for the same text (lib/replay.py). Each form is hashed alone:
     which other forms shared its request doesn't change the answer's scope."""
-    from lib.evidence import short
+    from lib.replayevidence import short
     out = {}
     for f in fs:
         places = [[p.get(k) for k in ('page', 'mcid', 'first', 'last', 'text', 'segments')] for p in f['places']]

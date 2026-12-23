@@ -1,7 +1,7 @@
 """Verify work/remediated.pdf against the original. Read-only."""
 import sys, json, re, collections, difflib, time
 import os; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import vera
-from lib import plumb_fix, readorder, fontname, langtag, strays, tagfix, hyphens, gaptext, spokenwords, contentops as CO  # noqa: F401  plumb_fix before pdfplumber reads a page: it patches pdfplumber
+from lib import plumb_fix, readorder, fontname, langtag, strays, tagfix, hyphens, gaptext, spokenwords, contrast, contentops as CO  # noqa: F401  plumb_fix before pdfplumber reads a page: it patches pdfplumber
 from lib import backmatter  # noqa: E402  review 08 §3 A: verify's own reading of a rebuilt section's lines
 from lib import notelines  # noqa: E402  #227: verify's own reading of the endnotes built from their printed lines
 from lib import pagenums  # noqa: E402  70c B-report: number lines still read as text where page numbers stand
@@ -21,6 +21,7 @@ if len(_args) != 2: sys.exit('usage: verify.py INPUT.pdf RESULT.pdf [--role=orig
 A, B = _args
 out = {'input': {'role': ROLE, 'sha256': inputrole.sha256_file(A)}}
 VERA = vera.start(B)                        # veraPDF on the result runs alongside these checks; collected in 7
+CON = contrast.start(B)                     # and so does the contrast of its text (1.4.3), measured on the pages as they look
 # 1 pixels, every page
 da, db = pdfium.PdfDocument(A), pdfium.PdfDocument(B)
 out['pixel_pages_differing'] = [i + 1 for i in range(len(da)) if ImageChops.difference(
@@ -1586,5 +1587,7 @@ _pn.sort(key=lambda c: (c['page'], c['zone']))
 out['structure_rules']['seconds'] = round(time.time() - _t_sr, 2)
 out['verapdf'] = vera.finish(VERA)
 print(vera.line(out['verapdf']), file=sys.stderr)
+out['contrast'] = contrast.finish(CON, len(pages))
+print(contrast.log_line(out['contrast']), file=sys.stderr)
 json.dump(out, open(B + '.verify.json', 'w'), ensure_ascii=False, indent=1)
 print(json.dumps(out, ensure_ascii=False, indent=1))

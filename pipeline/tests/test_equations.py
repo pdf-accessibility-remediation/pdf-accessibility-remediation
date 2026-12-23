@@ -1,11 +1,11 @@
 """#227 (181c): pages with numbered equations (lib/equations.py), counted in one row a book, or with the AI's own deferral about math,
-and stated on the evaluation page's "Formulas" item. Synthetic."""
+and stated beside the evaluation page's "Formulas" check (lib/evidence.py). Synthetic."""
 import os, sys, json, shutil, subprocess
 import pikepdf
 import pytest
 PIPE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, PIPE)
-from lib import equations as E, release as REL, structrows as SR, topics
+from lib import equations as E, evidence as V, release as REL, structrows as SR, topics
 from test_structrows import cite, cite_range, glyphs
 from test_verify_inline import build
 
@@ -127,24 +127,37 @@ def test_the_report(tmp_path):
     assert 'Numbered equations on at least 1 page: PDF 2' in md and 'a description written by a person' in md
 
 # ---------------------------------------------------------------- the evaluation page
-def rec(pages=0, tags=0): return {'verify': {'tree': {'types': {'Formula': tags}}, 'structure_rules': {'equations': [{'page': p + 1, 'equations': 1} for p in range(pages)]}}}
+def rec(pages=0, tags=0):
+    return {'workorder': {'deferrals': []},
+            'verify': {'tree': {'types': {'P': 9, **({'Formula': tags} if tags else {})}}, 'structure_rules': {'equations': [{'page': p + 1, 'equations': 1} for p in range(pages)]}}}
+def formulas(r): return V.evidence(r)['formulas']
 
-def test_the_formulas_item_says_what_was_found():
-    assert REL.found(rec(104))['formulas'] == 'numbered equations on at least 104 pages'
-    assert REL.found(rec(1))['formulas'] == 'numbered equations on at least 1 page'
-    assert REL.found(rec(2, 3))['formulas'] == '3 formulas and numbered equations on at least 2 pages'
-    assert REL.found(rec(0, 1))['formulas'] == '1 formula' and 'formulas' not in REL.found(rec())
-    assert 'formulas' not in REL.found({'verify': {'structure_rules': {'contents': [3]}}})        # an older record
+def test_the_formulas_line_says_what_was_found():
+    e = formulas(rec(104))
+    assert (e['label'], e['text']) == (V.PERSON, 'The automated check found at least 104 pages with numbered equations. No formulas are tagged.')
+    assert e['pages'] == list(range(1, 105)) and e['none'] is False
+    assert formulas(rec(1))['text'] == 'The automated check found at least 1 page with numbered equations. No formulas are tagged.'
+    e = formulas(rec(2, 3))
+    assert (e['label'], e['text'], e['pages']) == (V.PERSON, '3 formulas. The automated check also found at least 2 pages with numbered equations that have no description.', [1, 2])
 
-def test_not_applicable_needs_a_note_when_equations_are_listed():
+def test_the_formulas_line_with_no_equations_found_and_on_an_older_record():
+    e = formulas(rec())
+    assert e['label'] == V.NONE_FOUND and e['text'] == 'No formulas are tagged, and no numbered equations were found. Equations without a number at the right are not looked for.'
+    old = rec(); del old['verify']['structure_rules']                                              # made before this check
+    e = formulas(old)
+    assert e['label'] == V.NONE_FOUND and e['text'] == 'No formulas are tagged. No automated check looks for formulas that are not tagged.'
+    assert 'equations' not in formulas(rec(0, 1))['text']
+
+def test_the_report_naming_the_equations_too_links_to_deferred():
+    """A real run lists the same pages in the pipeline's own row, which mentions equations."""
+    r = rec(2); r['apply'] = {'deferred': [{'what': 'Numbered equations on at least 2 pages: PDF 1–2', 'why': 'x', 'pages': [1, 2]}]}
+    e = formulas(r)
+    assert e['text'].startswith('The automated check found at least 2 pages') and e['pages'] == [1, 2] and e['section'] == V.DEFERRED
+
+def test_not_applicable_needs_no_note_when_equations_are_listed():
     ok = {x['key']: {'result': 'pass'} for x in REL.CHECKLIST['screen_reader']}
-    def check(r, note=None):
-        d = {'by': 'Kim', 'fields': {'screen_reader': 'NVDA 2026.1'}, 'items': dict(ok, formulas=dict({'result': 'na'}, **({'note': note} if note else {})))}
-        return REL.validate('screen_reader', d, {'n_pages': 200, 'found': REL.found(r)})
-    with pytest.raises(REL.Invalid) as e: check(rec(2))
-    assert 'items.formulas.note' in dict(e.value.errors)
-    assert check(rec(2), 'They are examples in a table.')['items']['formulas']['result'] == 'na'
-    assert check(rec())['items']['formulas'] == {'result': 'na'}
+    d = {'by': 'Kim', 'fields': {'screen_reader': 'NVDA 2026.1'}, 'items': dict(ok, formulas={'result': 'na'})}
+    assert REL.validate('screen_reader', d, {'n_pages': 200})['items']['formulas'] == {'result': 'na'}
 
 def test_a_result_saved_before_this_check_still_loads(tmp_path):
     """Not Applicable without a note, recorded when the record listed no equations: reading it never validates it again."""

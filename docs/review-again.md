@@ -13,7 +13,7 @@ A finished run can be reviewed again, starting from the AI's decisions or from a
 
 `python3 app.py <run folder>` opens a finished run's page with buttons for everything below: **Review Again**, **Start Over from the AI's Decisions**, **Review Again from Session N**, **Apply Session N** and **Session History**. Each button runs the command shown here. See [The run page](app-run-page.md#the-review-buttons); the commands below work as before.
 
-**Finish** goes back to the run page, which shows the re-apply. When it ends, the page says "New result ready" and a **Show the New Result** button loads it; the page never reloads by itself. Ctrl+C on the review page while Finish is being recorded waits until the review is recorded.
+**Finish** goes back to the run page, which shows the re-apply. When it ends, the page says "New result ready" and a **Show the New Result** button loads it; a finished run's page never reloads by itself. Ctrl+C on the review page while Finish is being recorded waits until the review is recorded.
 
 ## Reviewing again
 

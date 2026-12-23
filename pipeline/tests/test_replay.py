@@ -1,4 +1,4 @@
-"""test_replay.py: saved AI answers used again (lib/replay.py, lib/evidence.py; docs/batch-runs.md, docs/testing.md).
+"""test_replay.py: saved AI answers used again (lib/replay.py, lib/replayevidence.py; docs/batch-runs.md, docs/testing.md).
 
     python -m pytest tests/test_replay.py -q
 
@@ -16,7 +16,7 @@ from PIL import Image
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path[:0] = [HERE, os.path.join(HERE, 'tests'), os.path.join(HERE, 'tools')]
-from lib import evidence as EV, figpasses as F, replay as RP
+from lib import figpasses as F, replay as RP, replayevidence as EV
 from test_figure_requests_run import env, figures_pdf
 
 @pytest.fixture(autouse=True)
