@@ -393,6 +393,12 @@ builds the tags again (`lib/contents.py`, `fix_contents()`, #227). It runs just 
   author's name under it, go with the entry. A line without a page number is an item of its own, such as a part title. When a page has
   at least 5 of those and at least 80% of them each stand above exactly one entry (a country above its author), each joins the entry
   below it.
+  - A name that opens with two or three initials ("A. B. Marsh") goes with the title above it when at least 2 names higher on the page
+    start at the same place. With one initial it can't be told from a lettered group title ("B. History"), so it stays an item of its own
+    unless its title has a label or number of its own.
+  - A line above two entries in lower case, each with its page number and both set in from it, is a group's title. When it ends in an
+    open word or a comma ("Letters from the islands of"), it goes on in the next line.
+  - A part's or chapter's title in capitals is recognized also when OCR misread its number ("PART n" for "PART II").
 - **What is written:** `TOC > TOCI > Reference`. The marked content is moved into the new tags and never changed, so the text and the
   page look the same. A language on the old tags is kept, and a `Link` moves whole. No link is added. Contents that go on from one page to
   the next share one `TOC` when nothing stands between them. An entry printed over a page break gives two items.

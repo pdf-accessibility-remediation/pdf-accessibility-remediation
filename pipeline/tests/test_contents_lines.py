@@ -78,6 +78,53 @@ def test_a_page_whose_own_heading_names_another_section_is_refused():
         assert read([(60, h, n)] + (ls if n == 'xi' else []) + [(60, 'About the author', '280'), (60, 'A last word', '290')], page=9)['numbers'][0][1] in (11, 245), h
 
 
+def named(*more):
+    """Four titles, each with its author's name set in under it, then the lines of the test; a wider space opens each entry."""
+    names = ['Ann Marsh', 'Ben Rivers', 'Cora Stone', 'Dan Field']
+    return [x for i, n in enumerate(names) for x in ((60, f'{TITLES[i]} and its people', str(3 + 9 * i), 10), (80, n, None, -2))] + list(more)
+
+
+def test_a_name_that_opens_with_two_initials_goes_with_its_title():
+    """Where other names on the page start, "R. S. Winter" is an author, not the label of a new entry."""
+    r = read(named((60, 'Meadow signal', '50', 10), (80, 'R. S. Winter', None, -2), (60, 'River garden', '61', 10)))
+    assert [k for k, _ in items(r)] == ['entry'] * 6 and items(r)[4][1] == 'Meadow signal 50 R. S. Winter'
+    r = read(named((60, 'Meadow signal', '50', 10), (120, 'R. S. Winter', None, -2), (60, 'River garden', '61', 10)))      # no other name starts there
+    assert items(r)[4][1] == 'Meadow signal 50'
+
+
+@pytest.mark.parametrize('group', ['B. History', 'A. History'])
+def test_a_lettered_group_title_where_names_start_stays_a_line_of_its_own(group):
+    """One initial is a group's label: it never joins the entry above it."""
+    r = read(named((60, 'Meadow signal', '50', 10), (80, group, None, -2), (60, 'River garden', '61', 10)))
+    assert ('heading', group) in items(r) and r['entries'] == 6 and r['items'] == 7
+
+
+def test_a_group_title_above_entries_in_lower_case_stays_a_line_of_its_own():
+    first = [(60, t, str(3 + 4 * i)) for i, t in enumerate(TITLES[:4])]
+    low = [(80, 'the harbor in winter', '40'), (80, 'the garden in summer', '52')]
+    r = read(first + [(60, 'Letters from the islands')] + low)
+    assert items(r)[4:] == [('heading', 'Letters from the islands'), ('entry', 'the harbor in winter 40'), ('entry', 'the garden in summer 52')]
+    for t in ('Letters from the islands of', 'Letters from the islands,', 'Letters from the islands and'):      # an open end goes on in the next line
+        assert items(read(first + [(60, t)] + low))[4:] == [('entry', f'{t} the harbor in winter 40'), ('entry', 'the garden in summer 52')], t
+    r = read(first + [(60, 'Letters from the islands'), low[0], (60, 'Winter stone', '52')])                       # one title over two lines
+    assert items(r)[4:] == [('entry', 'Letters from the islands the harbor in winter 40'), ('entry', 'Winter stone 52')]
+    r = read(first + [(60, 'Letters from the islands'), (60, 'the harbor in winter', '40'), (60, 'the garden in summer', '52')])      # not set in: no group
+    assert items(r)[4] == ('entry', 'Letters from the islands the harbor in winter 40')
+
+
+def test_a_part_title_in_capitals_is_one_although_its_number_was_misread():
+    """"PART n" for "PART II": the title after the number is in capitals, so the line under it is an entry, not more of the title."""
+    ls = [(60, f'{t} and its people', str(3 + 9 * i)) for i, t in enumerate(TITLES)]
+    long = 'THE OUTER ISLANDS AND THE WIDE HARBOR OF THE NORTH SEA'
+    for head in (f'PART n {long}', f'PART II {long}', f'BOOK iv: {long}'):
+        r = read(ls[:4] + [(60, head)] + ls[4:])
+        assert ('heading', head) in items(r) and r['entries'] == 8 and r['items'] == 9, head
+    m = lambda t: C._measure(C.rows(segments([(60, t)])[0])[0], segments([(60, t)])[0], gaptext.gap_text, 300)['caps']
+    assert m('PART n THE OUTER ISLANDS') and m('CHAPTER ii THE SEA') and m('THE OUTER ISLANDS')
+    for t in ('ISLAND n THE OUTER SEA', 'PART n The Outer Islands', 'PARTS n THE OUTER SEA', 'PART of THE OUTER SEA', 'PART n SEA', 'Part n THE OUTER SEA'):
+        assert not m(t), t
+
+
 def test_a_heading_above_each_entry_joins_it_only_when_the_page_does_so_throughout():
     """191r C5: a country above each author. Fewer than five, or headings that stand above several entries, stay headings."""
     def countries(k): return [x for i in range(k) for x in ((60, TITLES[i].upper(), None, 12), (60, f'Ann {W[i].title()}, The {W[9 - i]} road', str(4 + 9 * i)))]

@@ -22,6 +22,8 @@ ROMAN = re.compile(r'^m{0,3}(?:cm|cd|d?c{0,3})(?:xc|xl|l?x{0,3})(?:ix|iv|v?i{0,3
 LABEL = re.compile(r'^(?:(?:chapter|part|section|appendix|lesson|unit|book|volume|tour|table|figure|chart|map|plate)\b|(?:\d{1,3}|[ivxl]{1,6}|[a-z])\s?[.):]\s?\S|\d{1,2}\s+[^\W\d_])', re.I)
 NUMBERED = re.compile(r'^\d{1,2}[.–-]\d{1,3}\s|^(?:\d{1,3}|[ivxl]{1,6}|[a-z])\s?[.):]\s?\S|^\d{1,2}\s+[^\W\d_]', re.I)
 INITIALS = re.compile(r'^(?:[A-Z]\.\s?){1,3}[A-Z][a-z]')
+TWO_INITIALS = re.compile(r'^(?:[A-Z]\.\s?){2,3}[A-Z][a-z]')               # "A. B. Marsh"; "B. History" is a group's own label
+PART_NO = re.compile(r'^(?:PART|BOOK|SECTION|CHAPTER|UNIT|VOLUME)\s+(\w{1,4})[.:]?\s+(?=\S)')      # "PART n THE OUTER ISLANDS": its number may be misread
 LEADERS = re.compile(r'(?:[.·•…_]\s?){3,}')
 CITES = re.compile(r'\b(?:follow(?:s|ing)?|facing|after|see|on)\s+(?:pages?|pp?\.)\s+\d+\W*$', re.I)
 RUNHEAD = re.compile(r'^(?:([ivxl]{1,6})\s+[^\W\d_].*|.*[^\W\d_]\s+([ivxl]{1,6}))$', re.I)
@@ -113,7 +115,9 @@ def _measure(l, units, gt, top):
         return float(b['x0']) - float(a.get('x1', a['x0']))
     x = {'text': txt, 'toks': toks, 'h': h, 'end': None, 'end_all': None, 'start': None, 'gap': 0.0, 'unread': False}
     x['label'], x['label_only'] = bool(LABEL.match(txt)), bool(LABEL_ONLY.match(bare.strip()))
-    x['caps'] = txt == txt.upper() and sum(c.isalpha() for c in txt) >= 4
+    m = PART_NO.match(txt); own = txt[m.end():] if m and not OPEN_END.search(m[1]) else txt      # a part's title is judged without its number
+    if sum(c.isalpha() for c in own) < 4: own = txt
+    x['caps'] = own == own.upper() and sum(c.isalpha() for c in own) >= 4
     if not toks: return x
     if x['label_only'] and len(toks) == 2 and _number(toks[1], top) and edge(len(toks[1]), True) >= 1.2 * h: x['label_only'] = False
     if len(toks) > 1 and not x['label_only'] and not CITES.search(txt):
@@ -305,17 +309,17 @@ def _items(ls, first, body, right):
         cur = []
     ls = [l for l in ls if l['toks']]
     for i, l in enumerate(ls):
-        nx = ls[i + 1] if i + 1 < len(ls) else None
+        nx, nx2 = (ls[i + 1:i + 3] + [None, None])[:2]
         if l['keep']: close(); groups.append([l]); continue
         if first:
             if l['num'] or cur and gap(cur[-1], l) is None: close()
             cur.append(l); continue
         k = (l['pg'], l['col'])
-        if not cur and not (l['num'] or l['unread']) and groups and not groups[-1][-1]['keep'] and _tail(groups[-1], l, nx, gap):
+        if not cur and not (l['num'] or l['unread']) and groups and not groups[-1][-1]['keep'] and _tail(groups[-1], l, nx, gap, col[k]):
             groups[-1].append(l); continue
         cur.append(l)
         if l['num'] or l['unread']: close(); continue
-        if nx is None or nx['keep'] or not (bigs and l['caps'] and nx['caps'] and NUMBERED.match(cur[0]['text']) and not nx['label'] and nx['x'] > cur[0]['x'] + 4 and (gap(l, nx) or 99) <= 1.3 * st[k]) and not _goes_on(cur, l, nx, gap(l, nx), max((m.get('tx1', 0) for m in col[k] if m is not l), default=0), lo[k], st[k],
+        if nx is None or nx['keep'] or not (bigs and l['caps'] and nx['caps'] and NUMBERED.match(cur[0]['text']) and not nx['label'] and nx['x'] > cur[0]['x'] + 4 and (gap(l, nx) or 99) <= 1.3 * st[k]) and not _goes_on(cur, l, nx, nx2, gap(l, nx), max((m.get('tx1', 0) for m in col[k] if m is not l), default=0), lo[k], st[k],
                                                     sum(abs(x - nx['x']) <= 3 for x in one[k]) >= 2, lab, right.get(k)): close()
     close()
     out = []
@@ -329,10 +333,13 @@ def _items(ls, first, body, right):
                     'ls': g, 'parts': dict(parts), 'number': n if not g[0]['keep'] else None, 'unread': un, 'page': g[0]['pg'], 'first': min(min(l['chars']) for l in g)})
     return out
 
-def _tail(prev, l, nx, gap):
+def _tail(prev, l, nx, gap, lines):
     """An author's name (or a remark) under the title it belongs to, after the page number: closer to it than to the next line and
-    set in from the entry's first line."""
-    if not prev or l['label'] and not (prev[0]['label'] and INITIALS.match(l['text'])): return False
+    set in from the entry's first line. lines: those of its page. A name that opens with an initial looks like a label ("B. History"),
+    so it is taken under a title with a label of its own, or with two initials where at least 2 names above it on the page start."""
+    if not prev: return False
+    if l['label'] and not (prev[0]['label'] and INITIALS.match(l['text'])) and not (
+            TWO_INITIALS.match(l['text']) and sum(bool(m.get('tail')) and abs(m['x'] - l['x']) <= 3 for m in lines) >= 2): return False
     a = gap(prev[-1], l)
     if a is None or a > 1.8 * l['h'] or l['x'] < prev[0]['x'] + 4: return False
     b = gap(l, nx) if nx is not None else None
@@ -342,13 +349,15 @@ def _tail(prev, l, nx, gap):
     l['tail'] = True
     return True
 
-def _goes_on(cur, l, nx, g, lim, lo, step, starts, labelled, right):
-    """The title goes on in the next line. lim: where the other titles of the page end at most; starts: entries of one line start
+def _goes_on(cur, l, nx, nx2, g, lim, lo, step, starts, labelled, right):
+    """The title goes on in the next line. nx2: the line after that one; lim: where the other titles of the page end at most; starts: entries of one line start
     where the next line starts; labelled: titles with numbers of their own have page numbers here; right: the line of page numbers."""
     if g is None: return False
     if l['label_only']: return True
     if nx['label'] and not nx['text'][:1].islower(): return False
-    if OPEN_END.search(l['text']) or nx['text'][:1] == '(' or nx['text'][:1].islower() and not nx['label']: return True
+    if OPEN_END.search(l['text']) or nx['text'][:1] == '(': return True
+    if nx['text'][:1].islower() and not nx['label']:      # not when two entries in lower case, each with its page number, stand set in under a group's title
+        return not (nx2 is not None and not nx2['keep'] and nx2['text'][:1].islower() and nx['num'] and nx2['num'] and abs(nx['x'] - nx2['x']) <= 3 and nx['x'] > l['x'] + 4)
     if l['caps'] and not nx['caps']: return False
     if g < 0.8 * step and g <= 1.8 * l['h'] : return True
     if labelled and NUMBERED.match(cur[0]['text']) and g <= 1.3 * step: return True
