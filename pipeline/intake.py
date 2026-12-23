@@ -140,6 +140,7 @@ OCRL_SAMPLE = 10                           # existing OCR layer on scanned pages
 SCRIPT_MODELS = {'latin': 'script/Latin', 'kana': 'script/Japanese_vert+script/Japanese',      #   script model for the
                  'hangul': 'script/Hangul_vert+script/Hangul',                                 #   layer's script (a different
                  'han': 'script/HanS_vert+script/HanS+script/HanT_vert+script/HanT'}           #   model from the book packs)
+MARKED_IN_WORDS = 3                        # #227: a sample page is named alone when 3+ of its marked vowels stand in ordinary words (word_vowels)
 MARKED_VOWELS, MARKS_LAYER_SHARE = 5, 0.10  # OCR layer: the script model reads 5+ marked vowels a page on average and the layer
                                            #   has under 10% as many, counted on pages whose letters agree (error without the
                                            #   marks 15% or less): the page images show diacritics the layer lacks (CHECK); such a
@@ -816,6 +817,14 @@ def marked_vowels(t):
     """Vowels carrying a mark (ö ŏ ù ā …): what romanized and accented text has, and stray OCR marks rarely are."""
     return sum(1 for ch in t if ch.isalpha() and unicodedata.normalize('NFD', ch)[0].lower() in 'aeiouy'
                and any(unicodedata.combining(c) for c in unicodedata.normalize('NFD', ch)))
+def word_vowels(t):
+    """The marked vowels that stand in ordinary words: 3 letters or more, in small letters, capitals or one capital first (#227). Math read as
+    letters ("mè", "iôK") has few of them."""
+    n = 0
+    for w in re.findall(r'[^\W\d_]{3,}', unicodedata.normalize('NFC', t)):
+        b = ''.join(ch for ch in w if unicodedata.category(ch) != 'Lm')      # the ʻokina has no case: ʻŌhiʻa is one capital first
+        if b.isupper() or b[1:].islower(): n += marked_vowels(w)
+    return n
 def norm_cjk(t):
     """norm() with CJK characters kept: for comparing CJK OCR layers."""
     t = unicodedata.normalize('NFKC', t).translate(QUOTES)
@@ -2300,7 +2309,7 @@ def main():
             pick = sorted({body[int(k * (len(body) - 1) / max(ns - 1, 1))] for k in range(ns)})
             from lib import plumb_fix  # noqa: F401
             import pdfplumber
-            t1 = time.time(); mv_ocr = mv_layer = 0; mark_pages = []
+            t1 = time.time(); mv_ocr = mv_layer = 0; mark_pages = []; word_pages = []
             with pdfplumber.open(SRC) as pl:
                 for i in pick:
                     page = doc[i - 1]; layer = page.get_textpage().get_text_bounded(*page.get_cropbox())
@@ -2337,6 +2346,7 @@ def main():
                     if mo is not None:                   # marks count only where the letters agree (junk pages have stray marks)
                         row['marked_vowels_ocr'], row['marked_vowels_layer'] = mo, ml_; mv_ocr += mo; mv_layer += ml_
                         if lacks: mark_pages.append(i); row['cer_with_marks'] = round(c_marks, 3)
+                        if lacks and word_vowels(ocr) >= MARKED_IN_WORDS: word_pages.append(i)
                     ol['pages'].append(row)
             scored = [r for r in ol['pages'] if 'cer' in r]; ol['scored'] = len(scored); ol['seconds'] = round(time.time() - t1, 1)
             if any(r.get('layer_read_with') == 'pdfplumber' for r in scored): ol['note'] = 'PDFium reads little of this OCR layer; read with pdfplumber'
@@ -2358,6 +2368,10 @@ def main():
                          f'read on {n_lat} sample pages, {mv_layer} in the layer: e.g. ŏ/ŭ lost as o/u). The OCR model reads the marks '
                          'only roughly, so a person compares the pages; the layer is not changed. A re-OCR in the book\'s language is '
                          'suggested (REOCR=1 with OCR_LANG; in the app, choose the language under "Language of the Scanned Pages")', mark_pages[:20] or None)
+                elif word_pages:                         # #227: single pages in a book whose other pages have few marks: named only (no new OCR is
+                    ol['marks_on_pages'] = {'pages': word_pages, 'compared': n_lat}     #   suggested, and the layer isn't flagged)
+                    flag('OCR layer: marks on sample pages', f'a fresh OCR reading found marks (such as ā or ō) on {len(word_pages)} of the {n_lat} sample pages '
+                         'compared that the existing OCR layer lacks. Only sample pages were compared', word_pages[:20], check=False)
             else:
                 ol['verdict'] = 'not enough pages scored'
                 why_ = sorted({str(r.get('reason')) for r in ol['pages'] if r.get('reason')})

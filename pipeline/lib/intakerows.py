@@ -14,7 +14,8 @@ SIDEWAYS, PIECES, NOTES, MISSING, FIT, COVER = (
     'OCR text: every page read in the direction it is printed', 'OCR text: no page in single letters and digits', 'OCR text read again: note numbers kept',
     'OCR text read again: missing characters found', 'OCR text: the language chosen fits the characters on the page', 'OCR text: the checks covered every page')
 HAWAIIAN = 'OCR text: Hawaiian marks checked beside the English'
-NAMES = (SIDEWAYS, PIECES, NOTES, MISSING, HAWAIIAN, COVER, FIT)      # a new one goes last: a record keeps a row's place in this list
+MARKS = 'OCR text: marks on the sample pages are in the text'
+NAMES = (SIDEWAYS, PIECES, NOTES, MISSING, HAWAIIAN, COVER, FIT, MARKS)      # a new one goes last: a record keeps a row's place in this list
 SECTION = 'OCR Text to Check'
 LEAD = 'These are likely findings from comparing the text with the page images. No page was changed because of them, and a page that isn\'t listed may still hold errors.'
 PACKS = {'chi_tra': 'Chinese (Traditional)', 'chi_sim': 'Chinese (Simplified)', 'jpn': 'Japanese', 'kor': 'Korean'}
@@ -46,6 +47,13 @@ def _turned(intake):
         out.append((src, {'sideways': way(False, False), 'upside': way(True, False), 'little': way(False, True), 'little_upside': way(True, True),
                           'pieces': sorted(set(keep('unclear')) | set(keep('upright'))), 'unread': keep('not_looked_at'), 'little_unread': keep('little_text_not_looked_at')}))
     return out
+
+def _marks(intake):
+    """([page], how many sample pages were compared): sample pages whose print seems to have marks (ā, ō) that the PDF's own OCR text lacks (#227). Not the
+    pages read by OCR since, and nothing when intake flagged the whole text for it."""
+    layer = _dict(intake.get('ocr_layer_test')); m = _dict(layer.get('marks_on_pages'))
+    again = set(_ints(_dict(intake.get('reread')).get('read'))) | set(_ints(_dict(intake.get('ocr')).get('pages_with_ocr_text')))
+    return ([] if layer.get('diacritics') else [p for p in _ints(m.get('pages')) if p not in again]), m.get('compared')
 
 def _saw(v):
     """What the check saw on a page whose new characters may be misread. `different` (newer records): the same few characters over and over, as long dashes are read."""
@@ -212,6 +220,10 @@ def findings(intake, pages):
     if haw: add(HAWAIIAN, 'hawaiian', f'{n_of(len(haw), "page")} ({pages(haw)})', 'Hawaiian Printed beside Its English',
                 'these pages seem to print Hawaiian and its English side by side on each line. The AI does not read such pages, so an ʻokina or a kahakō that the OCR missed stays missing. '
                 'A person who reads Hawaiian compares the Hawaiian words with the page.', [(pages([p]), [p]) for p in haw])
+    mk, of = _marks(intake)
+    if mk: add(MARKS, 'marks', f'{n_of(len(mk), "page")} ({pages(mk)})', 'Marks That the OCR Text May Lack',
+               f'on {len(mk):,} of the {of or len(mk):,} sample pages compared, the printed page seems to show marks such as ā or ō that its OCR text lacks. Only sample pages were compared, '
+               'so other pages may lack them too. Compare the names and the words in other languages with the page.', [(pages([p]), [p]) for p in mk])
     cover = _cover(intake)
     if cover: add(COVER, 'cover', cover[0][0].format(pages=pages(cover[0][1])) + (f' (and {len(cover) - 1} more)' if len(cover) > 1 else ''), 'What the Checks Did Not Cover', 'nothing is known to be wrong here, but errors of this kind may not have been found.',
                   [(s.format(pages=pages(ps)) if ps else s, ps) for s, ps in cover])
@@ -232,6 +244,7 @@ def page_notes(intake):
     for p, v in _dict(r.get('unclear')).items(): say([int(p)], f'{v.get("written") or 0} characters may be misread print: the check saw {_saw(v)} on the page')
     for p, words in language(intake).items(): say([p], words[0].lower() + words[1:])
     say(_ints(intake.get('hawaiian_beside_english')), 'Hawaiian beside its English: compare the ʻokina and kahakō with the page')
+    say(_marks(intake)[0], 'the page seems to show marks such as ā or ō that the text lacks: compare them')
     return out
 
 def said(intake):
@@ -240,6 +253,6 @@ def said(intake):
     rows = {'OCR layer: pages printed sideways': SIDEWAYS, 'New OCR text: pages printed sideways': SIDEWAYS, 'OCR layer: text in pieces': PIECES, 'New OCR text: text in pieces': PIECES,
             'OCR layer: sideways pages with little text': SIDEWAYS, 'New OCR text: sideways pages with little text': SIDEWAYS, 'OCR layer: direction not checked': COVER, 'New OCR text: direction not checked': COVER,
             'OCR text read again: note numbers lost': NOTES, 'OCR text read again: not repaired': MISSING, 'OCR text read again: characters to compare': MISSING,
-            'OCR layer: CJK not checked': COVER, 'CJK check not run': COVER, 'Hawaiian beside English': HAWAIIAN}
+            'OCR layer: CJK not checked': COVER, 'CJK check not run': COVER, 'Hawaiian beside English': HAWAIIAN, 'OCR layer: marks on sample pages': MARKS}
     return [f for f in intake.get('flags') or [] if isinstance(f, dict)                  # "OCR language" also says that no pack was chosen, which no row says
             and (rows.get(f.get('what')) in names or f.get('what') == 'OCR language' and NO_PACK.search(str(f.get('why') or '')))]

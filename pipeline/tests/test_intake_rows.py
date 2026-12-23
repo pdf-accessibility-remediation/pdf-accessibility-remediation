@@ -39,7 +39,7 @@ rows = lambda it: {f['name']: f for f in I.findings(it, pages)}
 
 # ---- the rows
 def test_each_finding_has_its_own_row_with_pages_counts_and_reasons():
-    f = rows(mixed()); assert tuple(f) == tuple(n for n in I.NAMES if n != I.FIT)                # FIT: tests/test_language_fit.py
+    f = rows(mixed()); assert tuple(f) == tuple(n for n in I.NAMES if n not in (I.FIT, I.MARKS))                # FIT: tests/test_language_fit.py; MARKS: below
     assert f[I.SIDEWAYS]['detail'] == '3 pages (PDF 17, PDF 18, PDF 31)'                       # 30's old text is gone
     assert [ps for _, ps in f[I.SIDEWAYS]['lines']] == [[17], [18], [31]]
     assert 'upside down' in f[I.SIDEWAYS]['lines'][1][0] and I.NEW in f[I.SIDEWAYS]['lines'][2][0]
@@ -71,6 +71,26 @@ def test_sideways_pages_with_little_text_have_their_own_words():
     assert I.said(it) == it['flags'][:2]
     it['ocr_layer_test']['sideways']['little_text_not_looked_at'] = [70]; f = rows(it)
     assert [ps for _, ps in f[I.COVER]['lines']] == [[70]] and 'direction of print was not checked' in f[I.COVER]['lines'][0][0] and I.said(it) == it['flags'] and I.PIECES not in f
+
+def marked(ps=(12, 40), **more):
+    it = scan(flags=[flag('OCR layer: marks on sample pages', 'x', ps)], **more); it['ocr_layer_test']['marks_on_pages'] = {'pages': list(ps), 'compared': 9}; return it
+
+def test_sample_pages_that_lack_printed_marks_are_named_and_no_more_is_claimed():
+    """#227 (185s item 7): a suspicion about single sample pages. The OCR text isn't flagged by it, so nothing more is asked before "Ready to Ship?"."""
+    it = marked(); f, = I.findings(it, pages); assert f['name'] == I.MARKS and f['detail'] == '2 pages (PDF 12, PDF 40)' and [ps for _, ps in f['lines']] == [[12], [40]]
+    assert f['intro'].startswith('on 2 of the 9 sample pages compared') and 'seems to show' in f['intro'] and 'other pages may lack them too' in f['intro']
+    assert I.said(it) == it['flags'] and set(I.page_notes(it)) == {12, 40}
+    assert glance.ocr_layer_flagged(it) == glance.ocr_layer_flagged(scan()) and glance.ocr_layer_finding(it) == glance.ocr_layer_finding(scan()) and glance.marks_missing(it) is None
+
+def test_marks_on_pages_read_again_or_in_a_flagged_text_are_not_named():
+    it = marked(reread={'read': [12]}); assert [ps for _, ps in rows(it)[I.MARKS]['lines']] == [[40]] and set(I.page_notes(it)) == {40}
+    assert I.MARKS not in rows(marked(ocr={'pages_with_ocr_text': [12, 40]}))
+    it = marked(); it['ocr_layer_test']['diacritics'] = {'marked_vowels_ocr': 90, 'marked_vowels_layer': 0, 'pages': [12]}; assert I.MARKS not in rows(it)
+
+@pytest.mark.parametrize('text, n', [('mè mê më tọ ô ê', 0), ('ieKpÍK iôK iôW ôKọþ', 0), ('Nō Tökyð', 1), ('ʻŌhiʻa kīhei pāhoa KŌKUA', 4), ('Tōkyō Shōgun Katō', 4), ('Tōkyō', 2), ('Tokyo Shogun', 0)])
+def test_only_marks_in_ordinary_words_count_toward_naming_a_page(text, n):
+    import intake
+    assert intake.word_vowels(text) == n
 
 def test_every_row_has_its_topic_and_plain_words():
     for name in I.NAMES: assert topics.for_check(name) == 'OCR and Text' and name in glance.FAIL_LABEL

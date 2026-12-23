@@ -8,7 +8,7 @@ intake.json with what the case expects: PASS or FAIL per case, exit 1 on any FAI
 (OCR + auto-tag, local) on the empty-text scan (the empty text object is removed so OCR text is added) and on the two
 placeholder-tree cases (the old tree is set aside and a real one made), on the two-up page (read half by half) and on
 the scanned pages printed in columns (read column by column).
-The empty-text scan needs OCRmyPDF 17; without it that case is SKIPped. Two OCR-layer cases need Tesseract's
+The empty-text scan needs OCRmyPDF 17; without it that case is SKIPped. Three OCR-layer cases need Tesseract's
 script/Latin model (tesseract-ocr-script-latn on Debian/Ubuntu); without it they are SKIPped. A failing OCR-layer case
 prints intake's OCR-layer test (verdict, each sample page's score or why it was not scored).
 Japanese and Korean pages are drawn with a system font (Arial Unicode on macOS, Noto Sans CJK on Linux: the
@@ -29,9 +29,9 @@ FONT = next((p for p in (os.environ.get('INTAKE_CASES_FONT') or '', '/System/Lib
                           '/Library/Fonts/Arial Unicode.ttf', '/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc',
                           '/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc') if p and os.path.exists(p)), None)
 FONT_CASES = {'japanese-scan', 'japanese-vertical-scan', 'korean-scan', 'japanese-scan-14', 'english-scan-cjk-on-13',   # need FONT: the
-              'ocr-layer-missing-marks', 'cjk-under-latin-layer', 'sideways-table', 'sideways-little-text', 'cjk-short-under-latin-layer', 'cjk-page-among-english-layer',
+              'ocr-layer-missing-marks', 'ocr-layer-marks-on-one-page', 'cjk-under-latin-layer', 'sideways-table', 'sideways-little-text', 'cjk-short-under-latin-layer', 'cjk-page-among-english-layer',
               'plate-scan', 'english-scan-halftone-noise', 'latin-layer-grid', 'column-pages'}   # default font draws no CJK and no breves, and its text is too small to OCR
-LATIN_CASES = {'ocr-layer-missing-marks', 'ocr-layer-matching'}   # scored with Tesseract's script/Latin model
+LATIN_CASES = {'ocr-layer-missing-marks', 'ocr-layer-matching', 'ocr-layer-marks-on-one-page'}   # scored with Tesseract's script/Latin model
 
 
 def tesseract_langs():
@@ -167,6 +167,9 @@ def build(out):
         return '3 Tr\n' + ''.join(f'BT /F1 10.5 Tf 36 {H_IN * 72 - 36 - 10.5 - k * size * 1.8 * 72 / DPI:.1f} Td ({text.replace(chr(39), chr(92) + chr(39))}) Tj ET\n' for k in range(n))
     pdf = pikepdf.new(); new_page(pdf, FULL_IMAGE + layer_lines(RO_PLAIN), [text_image(RO)], font=True); save('ocr-layer-missing-marks', pdf)
     pdf = pikepdf.new(); new_page(pdf, FULL_IMAGE + layer_lines(RO_PLAIN), [text_image(RO_PLAIN)], font=True); save('ocr-layer-matching', pdf)
+    pdf = pikepdf.new()                          # #227: marks on one line of the second page only, too few for the whole PDF to be flagged
+    for lines in ([RO_PLAIN], [RO] + [RO_PLAIN] * 11, [RO_PLAIN]): new_page(pdf, FULL_IMAGE + layer_lines(RO_PLAIN), [text_image(lines)], font=True)
+    save('ocr-layer-marks-on-one-page', pdf)
     pdf = pikepdf.new(); new_page(pdf, FULL_IMAGE + layer_lines(RO_PLAIN, n=2), [text_image(RO_PLAIN)], font=True)   # 2 lines of 12:
     save('ocr-layer-too-short', pdf)                 #   under 300 characters, so no page can be scored
     def lines_at(x, text, n=24):                    # born-digital lines on a landscape page (11 x 8.5 in)
@@ -336,6 +339,9 @@ CASES = [  # (case, pdf, OCR_LANG, what is expected, test on intake.json)
      lambda j: bool((j.get('ocr_layer_test') or {}).get('diacritics')) and any(f['what'] == 'OCR layer: diacritics' for f in j['flags'])),
     ('OCR layer matching its scan → usable, no CHECK', 'ocr-layer-matching', None, 'OCR layer test: usable, no OCR-layer flag',
      lambda j: (j.get('ocr_layer_test') or {}).get('verdict') == 'usable' and not any(f['what'].startswith('OCR layer') for f in j['flags'])),
+    ('one sample page whose OCR layer lacks marks → that page named, no diacritics CHECK (#227)', 'ocr-layer-marks-on-one-page', None, 'usable, page 2 named as a note',
+     lambda j: (j.get('ocr_layer_test') or {}).get('marks_on_pages') == {'pages': [2], 'compared': 3} and not j['ocr_layer_test'].get('diacritics')
+     and [f['check'] for f in j['flags'] if f['what'].startswith('OCR layer')] == [False]),
     ('two printed pages side by side → spread CHECK', 'spread-two-up', None, 'spreads [1], left half first, CHECK',
      lambda j: (j.get('spreads') or {}).get('pages') == [1] and j['spreads'].get('order') == 'left half first'
      and any(f['what'] == 'Two printed pages per PDF page' for f in j['flags'])),

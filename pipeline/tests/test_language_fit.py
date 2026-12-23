@@ -229,7 +229,7 @@ def test_after_only_these_pages_the_image_counts_are_used():
     assert r['saw'] == {'5': {'han': 4, 'kana': 4, 'hangul': 0}} and r['scripts']['5'] == {'han': 2, 'kana': 0, 'hangul': 0}
 
 def test_pages_without_text_get_a_row_of_their_own(tmp_path):
-    it = {**image_stop({4: KANA, 6: HAN}), 'status': 'done', 'settings': {'OCR_LANG': 'chi_sim+eng'}}; x, = I.findings(it, pages); assert x['name'] == I.FIT == I.NAMES[-1] and x['lines'][0][1] == [4] and len(x['lines']) == 1 and 'PDF 4: it was read as Chinese' in x['lines'][0][0]
+    it = {**image_stop({4: KANA, 6: HAN}), 'status': 'done', 'settings': {'OCR_LANG': 'chi_sim+eng'}}; x, = I.findings(it, pages); assert x['name'] == I.FIT and x['lines'][0][1] == [4] and len(x['lines']) == 1 and 'PDF 4: it was read as Chinese' in x['lines'][0][0]
     assert list(I.page_notes(it)) == [4]; R = tmp_path / 'r'; (R / '_intake').mkdir(parents=True); (R / '_intake/intake.json').write_text(json.dumps(it)); t = LG.reread_note(str(R))
     assert 'On PDF 4 the check read Japanese kana' in t and 'does not cover' in t and not NOT_RIGHT.search(t)
     for lang in ('jpn+eng', 'kor+eng', 'eng', None): assert I.findings({**it, 'settings': {'OCR_LANG': lang}}, pages) == []
