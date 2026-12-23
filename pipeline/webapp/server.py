@@ -38,7 +38,8 @@ POST (JSON from the app's own pages only), each answered 202 {job} or 409 {error
                                'batch', label, names}, {what: 'pdf', key} or {what: 'pdfs', keys}; /api/trash/put-back
                                {id}: "Recover" and the message's Undo (#96), 200 {put_back, what, id, names} or 409 {error}
     /settings                  the Settings page (#87, webapp/prefs.py); POST /api/settings {key, value}: one setting, 200, or
-                               400 {key, error} with the reason for under its field; POST /api/settings/reset: Reset to Defaults
+                               400 {key, error} with the reason for under its field; POST /api/settings/reset: Reset to Defaults;
+                               POST /api/settings/theme {theme: "light", "dark" or null (as the computer is set)}: 200 {theme}, or 400
     /run/<run>/checks          the Manual Checks page (webapp/manualpage.py); GET /api/run/<run>/checks its data;
     POST /api/run/<run>/checks/draft and /checks/record: through review/manual.py in this process (no job), 200, 400 with
                                each problem tied to its field, or 409 with the refusal in its own words
@@ -47,7 +48,7 @@ OCR text is approved on the review page, or on the OCR-only page, both on the re
 
 Every response forbids framing (X-Frame-Options: DENY, CSP frame-ancestors 'none'), so another site cannot show a run
 page in a frame and trick a click. HTML pages also get script-src 'self' plus, by their sha256, the app's own calls the
-page makes (home.py CALLS: ten fixed one-line texts, 15) and the page's one other inline script (a report's), computed
+page makes (home.py CALLS: eleven fixed one-line texts, 15) and the page's one other inline script (a report's), computed
 when it is served, so a javascript: link or any other script in a report's text never runs.
 
 A run is named by its path under the runs folder (teika/rv1, batches/d1/fishers): the shortest prefix of the request
@@ -66,7 +67,7 @@ from lib.titles import title_case as TC
 from . import config, jobs, runs, manualpage as MP, downloads as DL, home as HM, books as BK, newrun as NR, batches as BT, names as NMS, lang as LG
 from . import pages as PG
 RUNS_MOD = runs                                       # find_run's own `runs` is the runs folder
-from review import manual as M
+from review import manual as M, theme as TH
 from lib import release as REL, runlock
 
 FILES = ('review.html', 'review.md')
@@ -142,7 +143,7 @@ STATIC = {'panel.js': os.path.join(config.HERE, 'panel.js'), 'panel.css': os.pat
           'manual.js': os.path.join(config.HERE, 'manual.js'), 'home.js': os.path.join(config.HERE, 'home.js'), 'batch.js': os.path.join(config.HERE, 'batch.js'),
           'trash.js': os.path.join(config.HERE, 'trash.js'), 'settings.js': os.path.join(config.HERE, 'settings.js'), 'shared.js': os.path.join(config.HERE, 'shared.js'), 'palette.css': os.path.join(config.PIPELINE, 'review', 'palette.css'),
           'evaluation.css': os.path.join(config.HERE, 'evaluation.css'), 'scorecard.css': os.path.join(config.PIPELINE, 'review', 'scorecard.css'), 'scorecard.js': os.path.join(config.PIPELINE, 'review', 'scorecard.js'),
-          'run-page.css': os.path.join(config.HERE, 'run-page.css')}
+          'run-page.css': os.path.join(config.HERE, 'run-page.css'), 'theme.js': os.path.join(config.HERE, 'theme.js')}
 SKIP = '<a class="skip" href="#main">Skip to the content</a>'
 # #203: a run page's actions come before <main> (the panel follows the header), so "Skip to the content" passes them: a
 # first skip link goes to the Run Actions heading (panel.js draws #pp-h, tabindex="-1"); the second still goes to <main>
@@ -172,7 +173,7 @@ CALL_TEXTS = {f'Pdfrem.{n}()' for n in HM.CALLS}           # the app's own calls
 
 def csp(page):
     """An HTML page's policy: no framing, and scripts only from the app itself, the app's own calls (home.py call():
-    ten fixed texts (round 15; #87 added the Settings page's)) by their sha256, plus the page's one other inline script by its sha256 (review.html and
+    eleven fixed texts (round 15; #87 added the Settings page's)) by their sha256, plus the page's one other inline script by its sha256 (review.html and
     summary.html have exactly one; a JSON data block is not a script). A page with any other count of other inline
     scripts gets none of those allowed. A javascript: link in the report's text never runs."""
     p = Scripts(); p.feed(page); p.close()
@@ -294,12 +295,18 @@ def versioned(page, ver):
     for n, v in ver.items(): page = page.replace(f'="/app/{n}"', f'="/app/{n}?v={v}"')
     return page
 
-SCHEME = '<meta name="color-scheme" content="light dark">'
+SCHEME = TH.SCHEME
 def with_scheme(page):
     """Every HTML page the app serves names its colour schemes in its head (15, Patrick 2026-11-11: no frame is ever white),
     so a browser that draws the page's canvas before its stylesheets uses the dark canvas in dark mode; the stylesheets then
     give html and body the app's own background. review.html and summary.html get it as served (the files are unchanged)."""
     return page if SCHEME in page[:4000] else in_head(page, SCHEME)
+
+THEME_JS = '<script src="/app/theme.js"></script>'
+def with_theme(page, theme):
+    """Every HTML page the app serves in the look chosen with "Dark Mode" on the Settings page (review/theme.py), already
+    in the page as it is sent, and the script that lets it change while it is open (theme.js)."""
+    return in_head(TH.dress(page, theme), THEME_JS)
 
 APPBAR_MARK = 'aria-label="App"'
 HOME_IN_BAR = HM.HOME_IN_BAR
@@ -338,7 +345,7 @@ def make(s, setup, code=None):
         def send(self, code, body, ctype='application/json; charset=utf-8', extra=None, cache='no-store'):
             if code == 404 and isinstance(body, dict) and self.command == 'GET' and not self.path.startswith('/api/') and 'text/html' in (self.headers.get('Accept') or ''):
                 body, ctype = NOT_FOUND, 'text/html; charset=utf-8'      # #224: an address a person opened; a script's request and an image ask for */*
-            if ctype.startswith('text/html') and isinstance(body, str): body = versioned(with_scheme(with_appbar(body)), ver)
+            if ctype.startswith('text/html') and isinstance(body, str): body = versioned(with_theme(with_scheme(with_appbar(body)), TH.read(config.theme_path(s))), ver)
             b = body if isinstance(body, bytes) else (body if isinstance(body, str) else json.dumps(body, ensure_ascii=False)).encode('utf-8')
             self.send_response(code); self.headers_(ctype, len(b), csp(b.decode('utf-8', 'replace')) if ctype.startswith('text/html') else None, cache)
             for k, v in (extra or {}).items(): self.send_header(k, v)
@@ -389,13 +396,17 @@ def make(s, setup, code=None):
             if p in ('/api/settings', '/api/settings/reset'):     # #87: the Settings page (webapp/prefs.py): one field, or Reset to Defaults
                 from . import prefs as PF
                 if p == '/api/settings/reset':
-                    done = PF.reset(s); jobs.tick(J, s)          # a raised count can start a waiting job now
-                    return self.send(200, {'values': PF.values(s), 'changed': len(done), 'log': PF.log_html(s)})
+                    done = PF.reset(s); look = PF.reset_theme(s); jobs.tick(J, s)   # a raised count can start a waiting job now
+                    return self.send(200, {'values': PF.values(s), 'changed': len(done), 'theme_reset': look, 'log': PF.log_html(s)})
                 key = str(body.get('key') or '')
                 v, why = PF.change(s, key, body.get('value'))
                 if why: return self.send(400, {'key': key, 'error': why})
                 jobs.tick(J, s)
                 return self.send(200, {'key': key, 'values': PF.values(s), 'log': PF.log_html(s)})
+            if p == '/api/settings/theme':                        # "Dark Mode" beside the Settings page's "Home Page"
+                from . import prefs as PF
+                v, why = PF.set_theme(s, body.get('theme'))
+                return self.send(400, {'error': why}) if why else self.send(200, {'theme': v})
             if p == '/api/credit':                                # U8: "Check Credit Again": a credit read (free, nothing of a book is sent)
                 from . import spend as SPD
                 d = SPD.check_credit(s)

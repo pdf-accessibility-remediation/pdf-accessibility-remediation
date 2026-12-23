@@ -18,13 +18,25 @@
   --rule: color-mix(in srgb, var(--line) 65%, var(--edge));   /* the header's dividers and the tables' grids: between the two */
 }
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme="light"]) {
     --bg: #0d0d11; --panel: #15151b; --sunk: #0f0f14; --line: #262630; --edge: #6b6b78; --ink: #f4f4f7; --muted: #9b9ba8;
     --btn-hover: #22222b; --field: #101015; --primary: #7fb0f0; --primary-hover: #94bcf1; --on-primary: #0d0d11;
     --accent: #7fb0f0; --ok: #57d08f; --change: #f2b552; --change-t: #2e2516; --reject: #ff8074; --seen: #b3a9f5;
     --arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%239b9ba8' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 9l7 7 7-7'/%3E%3C/svg%3E");
   }
 }
+/* "Dark Mode" on the Settings page, once a person has used it (data-theme on <html>, review/theme.py): the same dark values
+   whatever the computer's own setting is. On the screen only: a page printed in dark mode stays dark text on white paper */
+@media screen {
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --bg: #0d0d11; --panel: #15151b; --sunk: #0f0f14; --line: #262630; --edge: #6b6b78; --ink: #f4f4f7; --muted: #9b9ba8;
+    --btn-hover: #22222b; --field: #101015; --primary: #7fb0f0; --primary-hover: #94bcf1; --on-primary: #0d0d11;
+    --accent: #7fb0f0; --ok: #57d08f; --change: #f2b552; --change-t: #2e2516; --reject: #ff8074; --seen: #b3a9f5;
+    --arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%239b9ba8' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 9l7 7 7-7'/%3E%3C/svg%3E");
+  }
+}
+:root[data-theme="light"] { color-scheme: light; }
 /* every scrollbar: a thin rounded thumb alone, with no track behind it. The second rule: browsers without the standard properties */
 @supports (scrollbar-color: auto) { * { scrollbar-width: thin; scrollbar-color: var(--edge) transparent; } }
 @supports not (scrollbar-color: auto) {
@@ -36,7 +48,8 @@
 html:has(dialog:modal) { overflow: hidden; }
 /* this page's own names: the orange of a note, the word form's pill, and the lines and outcome the dictionary and OCR parts use */
 :root { --warn: #9a4f0a; --pill-bg: var(--line); --pill-line: var(--edge); --border: var(--rule); --accept: var(--ok); }
-@media (prefers-color-scheme: dark) { :root { --warn: #d98c3f; } }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --warn: #d98c3f; } }
+@media screen { :root[data-theme="dark"] { --warn: #d98c3f; } }
 * { box-sizing: border-box; }
 /* a jump to a card or section lands below the sticky header. On the targets, not as html's scroll-padding: that padding
    also covered the header's own reviewer field, so the browser scrolled the list on every key typed there */

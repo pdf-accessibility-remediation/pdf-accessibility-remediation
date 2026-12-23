@@ -126,7 +126,9 @@ After a finished check, `--ask alt:<figure id> [--hint TEXT]`, `--ask alt_long:<
 
 ### review/
 
-`palette.css` holds the app's one set of colors, light and dark, the look of every scrollbar (a thin rounded thumb, with no track behind it), and the rule that keeps the page behind a modal pop-up from scrolling. The notes boxes are not modal, so the page still scrolls beside them. `report_html.py` inlines it in `review.html` and `summary.html`, and every page of the app loads it. The review page (`page.html`) is one self-contained file, so it keeps its own copy of all of it, word for word; `tests/test_webapp_home.py` fails when the two differ. The app serves a saved report or `summary.html` with today's `palette.css` after the page's own copy, so older files show the current colors; the files on disk are not changed.
+`palette.css` holds the app's one set of colors, light and dark, the look of every scrollbar (a thin rounded thumb, with no track behind it), and the rule that keeps the page behind a modal pop-up from scrolling. The notes boxes are not modal, so the page still scrolls beside them. `report_html.py` inlines it in `review.html` and `summary.html`, and every page of the app loads it. The review page (`page.html`) is one self-contained file, so it keeps its own copy of all of it, word for word; `tests/test_webapp_home.py` fails when the two differ. The app serves a saved report or `summary.html` with today's `palette.css` after the page's own copy, so older files show the current colors; the files on disk are not changed. The dark colors are written twice: for the computer's setting and for "Dark Mode" on the Settings page.
+
+`theme.py` reads the light or dark choice made on the Settings page and puts it on a page as it is sent. The app and the review page's server both use it.
 
 `report-page.css` is `review.html`'s layout and look.
 
@@ -164,7 +166,8 @@ It records PAC 2026 or screen-reader test results under the record lock. It refu
 
 - `settings.json`: committed defaults. `settings.local.json` beside it is this machine's, git-ignored.
 - `config.py`: the settings, and the clean environment of each job. It also holds the Settings page's keys and ranges (`EDITABLE`, `RANGES`, `check_value`) and reads what that page saved
-- `prefs.py` and `settings.js`: the Settings page (#87). It saves to `runs/.app/settings-chosen.json` and logs each change in `runs/.app/settings-log.json`
+- `prefs.py` and `settings.js`: the Settings page (#87). It saves to `runs/.app/settings-chosen.json` and logs each change in `runs/.app/settings-log.json`. The light or dark choice is in `runs/.app/settings-theme.json`
+- `theme.js`: the light or dark look on every page of the app, and in its other open pages
 - `checks.py`: the setup status
 - `jobs.py` and `jobrun.py`: the queue on disk, and the process that runs one job
 - `server.py`: 127.0.0.1 only; serves the run's own files from a fixed list

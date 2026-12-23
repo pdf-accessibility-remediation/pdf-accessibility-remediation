@@ -169,6 +169,7 @@ EDITABLE = tuple(f'limits.{k}' for k in costs.DEFAULT_LIMITS) + ('max_jobs', 'ba
 RANGES = {'max_jobs': (1, 8), 'batch_estimate_jobs': (1, 16), 'batch_jobs': (1, 16), 'max_books_per_batch': (2, 200), 'upload_max_mb': (1, 4096)}
 NAME_MAX = 80
 CHOSEN = 'settings-chosen.json'                              # in the jobs folder: what the Settings page saved
+THEME = 'settings-theme.json'                                # beside it: "Dark Mode" on or off (none: as the computer is set)
 
 def get(s, key):
     """A Settings page key's value in the settings `s` (a dollar limit as limits_of gives it, the default when unset)."""
@@ -201,6 +202,11 @@ def check_value(key, v):
 
 def chosen_path(s): return os.path.join(s['jobs'], CHOSEN)
 
+def theme_path(s):
+    """The light or dark look chosen on the Settings page (review/theme.py). Its own file: a key an older version of the
+    app doesn't know in settings-chosen.json would make that version drop every saved setting, spending limits included."""
+    return os.path.join(s['jobs'], THEME)
+
 def read_chosen(s):
     """The Settings page's saved values: ({key: value}, None), or ({}, why) when the file can't be used (then none of it is)."""
     p = chosen_path(s)
@@ -232,6 +238,7 @@ def child_env(s, job_env=None, environ=None):
     if s['tools']['VERAPDF']: env['VERAPDF'] = s['tools']['VERAPDF']
     env['PYTHONUNBUFFERED'] = '1'                            # the log fills as the tools print
     env['RUNS_DIR'] = os.path.abspath(s['runs'])             # run_api.sh and batch_api.sh write where the app reads (a --config's own runs folder too)
+    env['APP_THEME_FILE'] = os.path.abspath(theme_path(s))   # the review page's own server shows the app's light or dark look (review/theme.py)
     # page readings (#49): an estimate prices them (page_reads_estimate.json, in lib/costs.py's total); only a Spend that
     # showed them sends them (PAGE_READS=1 and PAGE_READS_MAX_USD from spend.py); every other job reads no pages
     env['PAGE_READS'] = '1' if 'ESTIMATE' in (job_env or {}) else 'off'

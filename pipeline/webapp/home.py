@@ -33,7 +33,7 @@ def _load(p):
 # page calls it right after the elements it fills, so the drawing happens while the page is read, before the browser can
 # show a frame of it, in every browser. These calls are the only inline scripts the app adds (server.py csp() allows
 # exactly these, by their hashes).
-CALLS = ('panel', 'strip', 'version', 'batchNav', 'batchPage', 'homeActive', 'homeAdded', 'home', 'checks', 'settings')
+CALLS = ('panel', 'strip', 'version', 'batchNav', 'batchPage', 'homeActive', 'homeAdded', 'home', 'checks', 'settings', 'theme')
 def call(name):
     """The page's call to one of its scripts' drawing functions (window.Pdfrem.<name>), as an inline script."""
     assert name in CALLS, name
@@ -569,6 +569,18 @@ GEAR = ('<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="cur
         '1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 '
         '1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 '
         '1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>')   # the home page's "Settings"
+SUN = ('<svg class="st-sun" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" '
+       'aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/></svg>')
+MOON = ('<svg class="st-moon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" '
+        'aria-hidden="true" focusable="false"><path d="M20.5 13.2A8.5 8.5 0 1 1 10.8 3.5a6.8 6.8 0 0 0 9.7 9.7z"/></svg>')
+def theme_btn(theme):
+    """The Settings page's "Dark Mode" switch, the house's size, right beside it. `theme`: the saved choice, or None (the
+    computer's own setting, which only the browser knows: settings.js theme(), called right after the button, sets the
+    switch from it before the first frame)."""
+    on = theme == 'dark'
+    return (f'<button type="button" class="pp-btn hd-home st-theme" id="st-theme" role="switch" aria-checked="{"true" if on else "false"}" '
+            f'title="Switch to {"Light" if on else "Dark"} Mode">{SUN}{MOON}<span class="vh">Dark Mode</span></button>' + call('theme'))
+
 TRASH = ('<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" '
          'aria-hidden="true" focusable="false"><path d="M4 6.5h16"/><path d="M9 6.5V4.5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/>'
          '<path d="M6 6.5l.8 13a1 1 0 0 0 1 1h8.4a1 1 0 0 0 1-1l.8-13"/><path d="M10 11v5.5M14 11v5.5"/></svg>')   # the PDF list's "Move selected PDFs to Trash"

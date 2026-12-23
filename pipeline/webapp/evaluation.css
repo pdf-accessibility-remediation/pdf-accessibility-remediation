@@ -4,7 +4,8 @@
    (.mc-field, .mc-help, .mc-opt) or the run page stays in panel.css. A colour only repeats what the words say; text meets
    4.5:1 and the outlines of controls 3:1 in both themes. */
 :root { --area: #dcdce6; }                                       /* an area's name row: a step stronger than a card's title bar */
-@media (prefers-color-scheme: dark) { :root { --area: #2a2a35; } }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --area: #2a2a35; } }
+@media screen { :root[data-theme="dark"] { --area: #2a2a35; } }
 html { scroll-padding-bottom: 76px; scrollbar-gutter: stable; }   /* a focused field is never under the progress bar; a scroll bar never moves the title */
 .mc [hidden] { display: none !important; }
 .mc .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

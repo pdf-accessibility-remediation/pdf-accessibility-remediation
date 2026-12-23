@@ -2,7 +2,8 @@
    review/palette.css's, on every page the app serves (a stored report gets it after its own: server.py RUN_HEAD). Text on
    panel and the accent meet 4.5:1, the outlines of controls 3:1, in both themes; status is always said in words too. */
 :root { --tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23ffffff' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.5 8.5l3 3 6-7'/%3E%3C/svg%3E"); }
-@media (prefers-color-scheme: dark) { :root { --tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%230d0d11' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.5 8.5l3 3 6-7'/%3E%3C/svg%3E"); } }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%230d0d11' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.5 8.5l3 3 6-7'/%3E%3C/svg%3E"); } }
+@media screen { :root[data-theme="dark"] { --tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%230d0d11' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.5 8.5l3 3 6-7'/%3E%3C/svg%3E"); } }
 .pp-page { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
 .pp-page main { padding: 0 16px 24px; max-width: 1200px; margin: 0 auto; box-sizing: border-box; }
 .pp-page header { padding: 4px 16px 0; max-width: 1200px; margin: 0 auto; box-sizing: border-box; } .pp-page h1 { font-size: 19px; }
@@ -161,7 +162,10 @@ body:has(#pdfrem-panel) .edits, body:has(#pdfrem-panel) .linked { display: none;
 /* the home page (P14: the run page's cards; D6: one pill per status group, its name in words). The filters' top edges and
    the pills keep their own status colours (Patrick), a little stronger than review/palette.css's */
 .hm-filter { --f-gray: #5f5f5a; } .hm-pill { --muted: #5f5f5a; } .hm-filter, .hm-pill { --accent: #1f5fae; --change: #9a5b00; --ok: #1d7a3e; --reject: #b3261e; }
-@media (prefers-color-scheme: dark) { .hm-filter { --f-gray: #a3a39c; } .hm-pill { --muted: #a3a39c; } .hm-filter, .hm-pill { --accent: #7fb0f0; --change: #f0b45c; --ok: #6fcf8f; --reject: #f08a80; } }
+@media (prefers-color-scheme: dark) { :where(:root:not([data-theme="light"])) .hm-filter { --f-gray: #a3a39c; } :where(:root:not([data-theme="light"])) .hm-pill { --muted: #a3a39c; }
+  :where(:root:not([data-theme="light"])) :is(.hm-filter, .hm-pill) { --accent: #7fb0f0; --change: #f0b45c; --ok: #6fcf8f; --reject: #f08a80; } }
+@media screen { :where(:root[data-theme="dark"]) .hm-filter { --f-gray: #a3a39c; } :where(:root[data-theme="dark"]) .hm-pill { --muted: #a3a39c; }
+  :where(:root[data-theme="dark"]) :is(.hm-filter, .hm-pill) { --accent: #7fb0f0; --change: #f0b45c; --ok: #6fcf8f; --reject: #f08a80; } }
 .hm-pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 13px; font-weight: 600; white-space: nowrap;
            color: var(--panel); background: var(--muted); border: 1px solid transparent; }
 .hm-g-processing { background: var(--accent); } .hm-g-in-progress { background: var(--change); }
@@ -406,6 +410,8 @@ a.pp-btn.hd-home, .pp-btn.hd-home { display: inline-flex !important; align-items
   min-height: 0 !important; padding: 0 !important; gap: 0 !important; line-height: 0 !important; border-radius: 8px; vertical-align: middle; }
 .pp-btn.hd-home svg { display: block; flex: none; width: 20px; height: 20px; margin: 0 !important; }
 .pp-btn.hd-home[hidden] { display: none !important; }
+/* the Settings page's "Dark Mode" switch, beside the house: a sun while the page is light, a moon while it is dark */
+.pp-btn.hd-home.st-theme[aria-checked="false"] .st-moon, .pp-btn.hd-home.st-theme[aria-checked="true"] .st-sun { display: none; }
 #hm-bulk { margin: 0 0 0 auto; }                                    /* "Move selected PDFs to Trash", at the right end of New Batch's row */
 @media (min-width: 601px) { #hm-bulk { margin-right: 9px; } }       /* its right edge under the "⋯" buttons': the table's border (1px) + the cell's padding (8px) */
 header.top.pp-run-hd.hdr-bl { padding: 0 !important; position: static; }

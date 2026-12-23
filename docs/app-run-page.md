@@ -16,7 +16,7 @@ The run page shows one run's dashboard with the buttons that review it again, ap
 **The look:** every section is a card with a thin outline, rounded corners and a neutral title bar. The main button of a
 part is filled in blue, and the others are outlined. Links are the same blue. The other colors are kept for meaning:
 green for done, amber for what waits on a person, red for what failed. The page follows the computer's light or dark
-setting. Buttons, links and fields show a 3 px blue outline when the keyboard reaches them. The page before a run has a
+setting, or the choice made on the Settings page ([Dark mode](home-settings.md#dark-mode)). Buttons, links and fields show a 3 px blue outline when the keyboard reaches them. The page before a run has a
 result (waiting, running, stopped) looks the same.
 
 **The header** (#223 (Report page: make the page cleaner and easier to read)): the **Home Page** button (a house; its

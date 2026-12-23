@@ -506,17 +506,18 @@ def test_home_page_sits_beside_each_pages_name(app):
         assert get(app['port'], path)[2].get('Location') == '/'
 
 def test_the_review_page_has_the_apps_colours_word_for_word():
-    """page.html is one self-contained file, so it keeps its own copy of palette.css's rules (the two blocks of colours, the
-    scrollbars and the page held behind a pop-up): the same text, before any colour of its own; and no other palette is set
+    """page.html is one self-contained file, so it keeps its own copy of palette.css's rules (the light colours and the dark
+    ones, by the computer's setting and by "Dark Mode", the scrollbars and the page held behind a pop-up): the same text, before any colour of its own; and no other palette is set
     after them, except the page's few own names."""
     read = lambda *p: open(os.path.join(HERE, 'review', *p), encoding='utf-8').read()
     pal, page = read('palette.css'), read('page.html')
     blocks = pal[pal.index(':root {'):].strip()
-    assert blocks.count(':root {') == 2 and '@media (prefers-color-scheme: dark) {' in blocks and page.count(blocks) == 1
+    assert blocks.count(':root {') == 1 and '@media (prefers-color-scheme: dark) {\n  :root:not([data-theme="light"]) {' in blocks \
+        and '@media screen {\n  :root[data-theme="dark"] {' in blocks and page.count(blocks) == 1
     style = page[page.index('<style>'):page.index('</style>')]
     assert style.index(blocks) < style.index('--warn:') and ':root' not in style[:style.index(blocks)]
     names = set(re.findall(r'(--[\w-]+):', blocks))
-    own = ''.join(re.findall(r':root\s*\{(.*?)\}', style[style.index(blocks) + len(blocks):], re.S))
+    own = ''.join(re.findall(r':root[^\s{]*\s*\{(.*?)\}', style[style.index(blocks) + len(blocks):], re.S))
     assert '--warn' in own and not names & set(re.findall(r'(--[\w-]+):', own))        # none of the shared colours changed again
     assert '* { scrollbar-width: thin; scrollbar-color: var(--edge) transparent; }' in blocks and 'html:has(dialog:modal) { overflow: hidden; }' in blocks
 

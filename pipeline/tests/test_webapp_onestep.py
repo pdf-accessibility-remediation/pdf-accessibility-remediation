@@ -78,7 +78,7 @@ def test_scripts_that_draw_are_plain_in_the_head_and_called_right_after_what_the
         for a in scripts(head(page)):
             if 'src=' in a: assert 'defer' not in a and 'async' not in a and 'blocking' not in a, (p, a)
     home = pages['/']
-    assert ['shared.js', 'home.js'] == re.findall(r'/app/(\w+\.js)', head(home))
+    assert ['shared.js', 'home.js', 'theme.js'] == re.findall(r'/app/(\w+\.js)', head(home))
     assert home.index('id="hm-active"') < home.index('id="hm-first"') < home.index(HM.call('homeActive')) < home.index('id="hm-runs-h"')
     assert home.index('id="hm-books-h"') < home.index('</form></section>' + HM.call('homeAdded')) < home.index('id="hm-act-h"')   # #203: Upload a PDF, then Running or Open
     assert home.index(HM.call('home')) > home.index('</main>')
@@ -90,7 +90,7 @@ def test_scripts_that_draw_are_plain_in_the_head_and_called_right_after_what_the
     assert '<div id="pdfrem-panel" data-strip="card"' in run and '<div id="pdfrem-checks" data-run="book/r1"></div>\n' + HM.call('strip') + '\n</div>' in run
     assert run.count('<script>') == 3                                                  # the two calls and the report's own
     batch_book = pages['/run/batches/b1/x/']
-    assert re.findall(r'/app/(\w+\.js)', head(batch_book)) == ['panel.js', 'batch.js']
+    assert re.findall(r'/app/(\w+\.js)', head(batch_book)) == ['panel.js', 'batch.js', 'theme.js']
     nav_end = batch_book.index('</nav>', batch_book.index('id="pp-bnav"'))
     assert batch_book[nav_end:].startswith('</nav>' + HM.call('batchNav'))                                # the side list, set at once
     t = batch_book.index('id="bn-toggle"')                                  # its button, on the header's batch line (Patrick, 09):
@@ -98,7 +98,7 @@ def test_scripts_that_draw_are_plain_in_the_head_and_called_right_after_what_the
     js = read(WEB, 'batch.js')
     assert "t.setAttribute('aria-expanded', String(open)); t.setAttribute('aria-label', words); t.title = words;" in js and 'window.Pdfrem.batchNav = wire;' in js
     b = pages['/batch/b1/']
-    assert ['shared.js', 'batch.js'] == re.findall(r'/app/(\w+\.js)', head(b)) and 'data-batch-page="1"' in b
+    assert ['shared.js', 'batch.js', 'theme.js'] == re.findall(r'/app/(\w+\.js)', head(b)) and 'data-batch-page="1"' in b
     assert b[b.index('</nav>', b.index('id="pp-bnav"')):].startswith('</nav>' + HM.call('batchNav'))
     assert b.index('id="bn-toggle"') < b.index('</header>' + HM.call('batchNav'))
     assert b.index('id="bt-first"') < b.index(HM.call('batchPage')) and 'Loading' not in b

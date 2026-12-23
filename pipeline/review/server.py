@@ -59,10 +59,22 @@ frame and trick a click on Finish.
 """
 import os, re, html, json, time, shutil, secrets, datetime, tempfile, threading, webbrowser, mimetypes, urllib.parse, collections
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
-from . import core, acrobat as AC
+from . import core, acrobat as AC, theme as TH
 from lib import runlock
 
 PAGE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'page.html')
+PALETTE = os.path.join(os.path.dirname(PAGE), 'palette.css')
+
+def in_look(page):
+    """An HTML page (text, or a file's bytes) in the light or dark look chosen on the app's Settings page; as it is with no
+    choice, or when the app didn't start this server (theme.py). A run's review.html made before palette.css knew the
+    choice gets today's colours after its own."""
+    look = TH.read(os.environ.get('APP_THEME_FILE'))
+    if not look: return page
+    if isinstance(page, bytes): page = page.decode('utf-8', 'replace')
+    if ':root[data-theme="dark"]' not in page:
+        with open(PALETTE, encoding='utf-8') as f: page = page.replace('</head>', '<style>\n' + f.read() + '</style></head>', 1)
+    return TH.dress(page, look)
 SERVED = ('figures', 'ocr_words')                     # folders under _audit/ whose files the page shows
 FAILED_RETRY = 60                                     # seconds before a box build that failed is tried again (review 15 L2)
 MAX_BODY = 256 << 20                                  # the largest POST body read (a long book's choices are a few MB)
@@ -476,7 +488,7 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
     def whole_page(n):
         """The page opened by "Open the Whole Page" (#227): one picture at its full size, so the arrow keys scroll it and the browser's zoom enlarges it. No script."""
         lab = core._index(digest)[0].get(n); name = html.escape(f'PDF {n}' + (f' (printed {lab})' if lab and str(lab) != str(n) else ''))
-        return ('<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>' + name + ', the Whole Page</title><style>:root{color-scheme:light dark}'
+        return ('<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>' + name + ', the Whole Page</title><style>:root{color-scheme:light dark}:root[data-theme="light"]{color-scheme:light}@media screen{:root[data-theme="dark"]{color-scheme:dark}}'
                 'body{margin:16px;font:16px/1.5 system-ui,sans-serif}h1{font-size:1.25rem;margin:0 0 4px}p{margin:0 0 12px}img{display:block;background:#fff;border:1px solid #777}</style></head><body><main><h1>' + name +
                 '</h1><p>The page as scanned, at its full size. To enlarge it further, use the browser\'s zoom. Close this tab to return to the review.</p><img src="/review_pages/large_' + f'{n:03d}' + '.png" alt="' + name +
                 ', the page as scanned"></main></body></html>')
@@ -552,6 +564,7 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
         timeout = 30                                  # a request that stalls (headers but no body) gives up, so Stop never waits forever
         def log_message(self, *a): pass
         def send(self, code, body, ctype='application/json; charset=utf-8'):
+            if ctype.startswith('text/html'): body = in_look(body)
             b = body if isinstance(body, bytes) else (body if isinstance(body, str) else json.dumps(body, ensure_ascii=False)).encode('utf-8')
             self.send_response(code); self.send_header('Content-Type', ctype); self.send_header('Content-Length', str(len(b)))
             self.send_header('Cache-Control', 'no-store')
