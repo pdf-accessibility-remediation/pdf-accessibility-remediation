@@ -148,11 +148,13 @@ def test_the_formulas_line_with_no_equations_found_and_on_an_older_record():
     assert e['label'] == V.NONE_FOUND and e['text'] == 'No formulas are tagged. No automated check looks for formulas that are not tagged.'
     assert 'equations' not in formulas(rec(0, 1))['text']
 
-def test_the_report_naming_the_equations_too_links_to_deferred():
-    """A real run lists the same pages in the pipeline's own row, which mentions equations."""
-    r = rec(2); r['apply'] = {'deferred': [{'what': 'Numbered equations on at least 2 pages: PDF 1–2', 'why': 'x', 'pages': [1, 2]}]}
+@pytest.mark.parametrize('tags, start', [(0, 'The automated check found at least 2 pages'), (3, '3 formulas. The automated check also found at least 2 pages')])
+def test_the_report_naming_the_equations_too_links_to_deferred(tags, start):
+    """A real run lists the same pages in the pipeline's own row, which mentions equations; the link is there with formulas tagged or not."""
+    r = rec(2, tags); assert formulas(r)['section'] != V.DEFERRED                                  # the report doesn't mention math
+    r['apply'] = {'deferred': [{'what': 'Numbered equations on at least 2 pages: PDF 1–2', 'why': 'x', 'pages': [1, 2]}]}
     e = formulas(r)
-    assert e['text'].startswith('The automated check found at least 2 pages') and e['pages'] == [1, 2] and e['section'] == V.DEFERRED
+    assert e['text'].startswith(start) and e['pages'] == [1, 2] and e['section'] == V.DEFERRED
 
 def test_not_applicable_needs_no_note_when_equations_are_listed():
     ok = {x['key']: {'result': 'pass'} for x in REL.CHECKLIST['screen_reader']}

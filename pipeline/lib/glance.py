@@ -314,7 +314,7 @@ SAFETY = [('Every page looks the same as the original', 'pages look the same'),
           ('All content tagged or marked as decoration', 'all content tagged or decoration'),
           ('Tag-tree index points only into the tree', 'tag-tree index points into the tree'),
           ('Fonts: every embedded font program could be read', 'every font readable')]
-LEFT_TITLE ='Left for a person by the pipeline'       # #224; records before it: "Deferred by the executor" (LEFT_KEYS: both sections' keys)
+LEFT_TITLE = 'Left for a person by the pipeline'       # #224; records before it: "Deferred by the executor" (LEFT_KEYS: both sections' keys)
 LEFT_KEYS = ('left-for-a-person-by-the-pipeline', 'deferred-by-the-executor')
 LEFT_ROW = 'Nothing left for a person by the pipeline'
 POINTER_ROWS = {LEFT_ROW, 'Nothing deferred by the executor'}   # a CHECK row that only points at a list counted separately

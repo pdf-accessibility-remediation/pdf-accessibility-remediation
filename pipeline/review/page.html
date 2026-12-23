@@ -241,7 +241,7 @@ section > h2 { font-size: 16px; margin: 18px 0 8px; padding-bottom: 4px; border-
 .st-two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; margin: 10px 0; align-items: start; } .st-two.wide { grid-template-columns: 1fr; } .st-two h3 { margin: 0 0 6px; font-size: 15px; }
 .st-scroll { overflow: auto; max-height: 74vh; border: 1px solid var(--line); } .st-pic { position: relative; line-height: 0; } .st-pic img { width: 100%; background: #fff; }
 .st-pic i { position: absolute; outline: 2px solid #1f5fae; background: rgba(31, 95, 174, .22); pointer-events: none; }
-.st-cells table { border-collapse: collapse; width: 100%; font-size: 14px; } .st-cells td, .st-cells th { border: 1px solid var(--line); padding: 4px 7px; text-align: left; vertical-align: top; font-weight: 400; overflow-wrap: anywhere; }
+.st-cells table { border-collapse: collapse; width: 100%; font-size: 14px; } .st-cells td, .st-cells th { border: 1px solid var(--rule); padding: 4px 7px; text-align: left; vertical-align: top; font-weight: 400; overflow-wrap: anywhere; }
 .st-cells th, .st-cells .hd { font-weight: 700; background: color-mix(in srgb, var(--ink) 9%, var(--panel)); } .st-cells .lit { background: color-mix(in srgb, var(--accent) 16%, var(--panel)); }
 .st-cells .here, .st-cells :focus { outline: 3px solid var(--accent); outline-offset: -3px; } .st-cells .ask { border: 2px dashed var(--warn); background: var(--flag); }
 .st-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: 8px 0; } .st-acts input { width: 5em; } .st-status { font-weight: 600; } .st-status.yes { color: var(--ok); }
@@ -397,7 +397,7 @@ button.clear { padding: 1px 8px; font-size: 13px; color: var(--muted); }
 .ocr-pair .imgs img { width: auto; height: auto; max-height: none; object-fit: contain; }   /* the whole page beside its text, in its own proportions: never the 220px of a card's pictures */
 .ocr-pair pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 520px; font-size: 13px; margin: 0; }
 .ocr-fin:not(:empty) { margin-bottom: 10px; } .cjk-removed > details { margin: 6px 0; } .cjk-removed summary { cursor: pointer; font-weight: 600; } .removed-scroll { overflow: auto; max-height: 60vh; margin: 6px 0 10px; }   /* #227 */
-.removed-scroll table { border-collapse: collapse; width: 100%; font-size: 14px; } .removed-scroll th, .removed-scroll td { border: 1px solid var(--line); padding: 4px 7px; text-align: left; vertical-align: top; overflow-wrap: anywhere; min-width: 6em; }
+.removed-scroll table { border-collapse: collapse; width: 100%; font-size: 14px; } .removed-scroll th, .removed-scroll td { border: 1px solid var(--rule); padding: 4px 7px; text-align: left; vertical-align: top; overflow-wrap: anywhere; min-width: 6em; }
 #ocr-text .ended-more { display: inline-block; }
 #ocr-text .ocr-notice { border-left: 4px solid var(--change); padding: 4px 10px; margin: 8px 0; } .cjk-drafts > h3 { margin-bottom: 4px; } #ocr-text .draft-choice { margin-bottom: 0; }   /* #227 */
 .ocr-card ul { margin: 6px 0; padding-left: 20px; font-size: 14px; }

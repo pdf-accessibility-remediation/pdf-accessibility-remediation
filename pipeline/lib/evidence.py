@@ -200,15 +200,15 @@ def _equations(rec, ps):
     """Formulas on a version with numbered equations: how many pages at least, and the pages. verify.py leaves out the equations
     whose Formula tag has a description, so each page listed has one that needs a person."""
     n = count(rec, 'formulas'); at = f'at least {many(len(ps), "page")} with numbered equations'
-    if n: return PERSON, f'{many(n, "formula")}. The automated check also found {at} that have no description.', ps
-    first = f'The automated check found {at}.' + ('' if n is None else ' No formulas are tagged.')
-    return (PERSON, first, ps, DEFERRED) if mentioned(rec, 'formulas') else (PERSON, first, ps)
+    if n: text = f'{many(n, "formula")}. The automated check also found {at} that have no description.'
+    else: text = f'The automated check found {at}.' + ('' if n is None else ' No formulas are tagged.')
+    return (PERSON, text, ps, DEFERRED) if mentioned(rec, 'formulas') else (PERSON, text, ps)
 
 def _kind(rec, kind):
     if kind == 'ocr_pages': return _ocr(rec)
     eqs = equation_pages(rec) if kind == 'formulas' else None
     if eqs: return _equations(rec, eqs)
-    n =count(rec, kind); one = KINDS[kind][1]; w = _d(rec, 'verify', 'wcag')
+    n = count(rec, kind); one = KINDS[kind][1]; w = _d(rec, 'verify', 'wcag')
     if n is None: return NOT_CHECKED, f'This version has no count of {one}s.'
     flat = flattened(rec, kind)
     turned = f' {many(flat, one)} from the original {_be(flat, "was", "were")} turned into paragraphs.' if flat else ''
