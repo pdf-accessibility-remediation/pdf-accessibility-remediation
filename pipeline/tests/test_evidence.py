@@ -141,6 +141,62 @@ def test_a_problem_requires_a_person_and_names_its_pages():
     out = V.evidence(rec)
     assert [(out[k]['label'], out[k]['pages']) for k in ('tables', 'alt_text', 'links')] == [(V.PERSON, [3, 7]), (V.PERSON, [4]), (V.PERSON, [2])]
 
+# ------------------------------------------------------------------ 207b (#227): headings, reading order, and contents without links
+def headed(counts=None, deferrals=(), **wcag):
+    rec = full_rec(); v = rec['verify']; rec['workorder']['deferrals'] = list(deferrals)
+    v['headings'] = {'counts': counts or {'H1': 1, 'H2': 6}, 'skipped_levels': []}
+    v['wcag'].update({'headings': {'empty': [], 'long': [], 'repeated': []}, 'reading_order': {'pages_checked': 9, 'flagged': [], 'flagged_count': 0},
+                      'section_order': {'new_count': 0, 'flagged': []}}, **wcag)
+    return rec
+def left(what, topic='Headings and Contents', **k): return dict({'what': what, 'why': 'unclear', 'pages': [4]}, **({'topic': topic} if topic else {}), **k)
+
+@pytest.mark.parametrize('counts,said', [({'H2': 3}, 'None is at the top level (H1)'), ({'H1': 2, 'H2': 3}, '2 are at the top level (H1)')])
+def test_headings_need_one_h1(counts, said):
+    assert ev(headed(), 'headings')['label'] == V.PASSED
+    e = ev(headed(counts), 'headings'); assert e['label'] == V.PERSON and said in e['text'] and e['section'] == ''
+
+@pytest.mark.parametrize('what', ['Section titles are not tagged as headings', 'Contents page and chapter headings are plain text',
+                                  'The contents page is a list. Two headings are missing.', 'The Contents heading is garbled'])
+def test_a_deferral_about_headings_requires_a_person(what):
+    e = ev(headed(deferrals=[left(what, page_range=[6, 7])]), 'headings')
+    assert (e['label'], e['pages'], e['section']) == (V.PERSON, [4, 6, 7], 'other-h') and 'left 1 decision about headings' in e['text']
+
+@pytest.mark.parametrize('what', ['The contents page is tagged as a list', 'On the contents page, two entries share one item', 'Table of contents: entries run together',
+                                  'The contents pages are tagged as lists and paragraphs, with part headings as separate lines'])
+def test_a_deferral_only_about_the_contents_page_does_not_count(what):
+    assert ev(headed(deferrals=[left(what)]), 'headings')['label'] == V.PASSED
+
+def test_a_deferral_without_a_topic_counts_when_it_names_headings():
+    for what, label in (('Chapter headings are split', V.PERSON), ('The column headings of a table', V.PASSED), ('A map needs a description', V.PASSED)):
+        assert ev(headed(deferrals=[left(what, topic=None)]), 'headings')['label'] == label, what
+    assert ev(headed(deferrals=[left('Headings on a map', topic='Figures'), 'headings, as plain text']), 'headings')['label'] == V.PASSED
+
+def test_a_heading_problem_and_a_deferral_are_both_said():
+    rec = headed(deferrals=[left('Titles are split')]); rec['verify']['wcag']['headings']['empty'] = [{'page': 2}]
+    e = ev(rec, 'headings'); assert e['text'].startswith('7 headings: 1 empty. The AI left') and e['pages'] == [2, 4]
+    e = ev(headed({'H1': 0}, [left('Titles are split')]), 'headings'); assert e['label'] == V.PERSON and e['text'].startswith('No headings are tagged. The AI left 1')
+
+def test_pages_read_across_or_in_doubt_require_a_person_and_are_named_once():
+    assert ev(headed(), 'reading_order')['label'] == V.PASSED                            # a version made before the column checks
+    rec = headed(); ro = rec['verify']['wcag']['reading_order']; ro['read_across'] = [{'page': 3}]
+    rec['verify']['structure_rules'] = {'column_order': {'in_order': [5], 'in_doubt': [3, 8]}}
+    e = ev(rec, 'reading_order')
+    assert (e['label'], e['pages']) == (V.PERSON, [3, 8])
+    assert e['text'] == 'The text is read straight across the columns on 1 page. The order of the columns could not be confirmed on 1 page.'
+    ro.update(flagged=[{'page': 3}], flagged_count=1); e = ev(rec, 'reading_order')
+    assert e['pages'] == [3, 8] and 'across' not in e['text'] and e['text'].startswith('The reading order jumps back up a column on 1 page.')
+    rec = headed(); rec['verify']['wcag']['reading_order']['read_across'] = []; rec['verify']['structure_rules'] = {'column_order': {'in_order': [], 'in_doubt': []}}
+    assert ev(rec, 'reading_order')['label'] == V.PASSED
+
+@pytest.mark.parametrize('what,why,none', [
+    ('The contents page is a list', 'The entries carry no contents tagging or links to chapters.', True), ('Contents page', 'The entries have no links.', True),
+    ('The table of contents is plain text and the entries do not link to pages', '', True), ('The contents page has no links', 'The links on page 9 are unclear.', False),
+    ('On the contents page a link goes to the wrong page', '', False), ('On the contents page no link goes to the right page', '', False),
+    ('The contents page is a list', 'The entries do not match their links.', False), ('Printed addresses have no links', '', False)])
+def test_contents_entries_without_links_are_not_a_mention_of_links(what, why, none):
+    rec = full_rec(); del rec['verify']['tree']['types']['Link']; rec['workorder']['deferrals'] = [{'topic': 'Headings and Contents', 'what': what, 'why': why}]
+    e = ev(rec, 'links'); assert e['none'] is none and e['label'] == (V.NONE_FOUND if none else V.PERSON)
+
 def test_an_older_run_has_no_contrast_result():
     e = ev(full_rec(), 'contrast'); assert e['label'] == V.NOT_CHECKED and e['section'] == ''
 
