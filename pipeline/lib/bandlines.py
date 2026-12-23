@@ -6,6 +6,7 @@ same words (#227, 169d and 171r). It only reads and compares: no tag, page or te
     alike(a, b, own)              the same head, allowing for OCR slips in its letters
     signs(x, u, pages)            what makes line x look like a title among such heads: [] for an ordinary running head
     outsized(sizes, body)         which of one rule's lines are set as a title is: far larger than the rule's others and than the text
+    in_a_row(lines)               which of those are running heads after all: the same words, as large, page after page
 
 A section often opens with a title that has the running head's own words, in the same place on the page. No one sign tells them apart, so
 four are read: the title lacks the page number the heads carry ('no number'), is larger ('larger type'), or is printed in other capitals
@@ -19,6 +20,7 @@ HEIGHT = 4                  # pt: how far a running head stands from the usual h
 LARGER = 1.18               # times the usual type size: larger type (runheads.mark's measure)
 TITLE_HEAD, TITLE_BODY = 1.3, 1.2      # times the rule's other lines, and times the text: a line this large is the section's title (187c: a head
 TITLE_LETTERS = 3                      # reaches 1.23, the smallest title is 1.4); a line with fewer letters, a number, has no size to judge
+ROW, ROW_NEAR = 3, 4        # as large on this many pages, each at most so many pages after the last (a head on left pages only skips an opening)
 CASED = 4                   # letters with a capital form a line needs before its capitals say anything
 TITLE = ('no number', 'larger type', 'other capitals', 'first page')
 
@@ -45,6 +47,18 @@ def outsized(sizes, body):
         rest = [x for j, x in sizes.items() if j != k]
         if rest and s > TITLE_HEAD * statistics.median(rest) and (b := body(k)) and s > TITLE_BODY * b: out.add(k)
     return out
+
+
+def in_a_row(lines):
+    """lines: {line: (its page, its type size, its letters)}, the outsized ones of one rule. Those that are running heads after all: one
+    part of the book sets its heads larger and shows them page after page, while a title opens its section and stands alone (192r F1)."""
+    rows = []
+    for k, (page, size, letters) in sorted(lines.items(), key=lambda x: x[1][0]):
+        for row in rows:
+            p, s, w = lines[row[-1]]
+            if page - p <= ROW_NEAR and max(s, size) <= LARGER * min(s, size) and same_letters(w, letters): row.append(k); break
+        else: rows.append([k])
+    return {k for row in rows if len({lines[k][0] for k in row}) >= ROW for k in row}
 
 
 def usual(lines):

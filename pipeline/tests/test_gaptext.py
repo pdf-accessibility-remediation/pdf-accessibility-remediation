@@ -78,6 +78,8 @@ def test_a_space_at_the_edge_of_an_exclusion_stays_as_written():
     """188r C1: "(?!A )" is about the word "A", never about "Asia", and "(?! )" must not refuse every line."""
     assert reads(r'(?!I )[A-Z ]+ \d+', 'INDEX 12') == [True]
     assert reads(r'(?!A |THE )[A-Z][A-Za-z ]+ \d+', 'Asia 12', 'THESIS 12') == [True, True]
+    assert reads(r'(?!A )[A-Z][A-Za-z ]+ \d+', 'Asia 12') == [True] and not any(r.fullmatch('A War 12') for r in gaptext.rule_patterns(r'(?!A )[A-Z][A-Za-z ]+ \d+'))
+    for rx in (r'(?!X| AND)[A-Z ]+ \d+', r'(?!^ AND)[A-Z ]+ \d+', r'(?!(?: AND|X))[A-Z ]+ \d+'): assert reads(rx, 'ANDES 12') == [True], rx      # 192r F3
     assert reads(r'(?!PART\s)[A-Z ]+ \d+', 'PARTISANS OF WAR 12') == [True]
     for rx in (r'(?! )[A-Z ]+\d+', r'(?!\s)[A-Z ]+ \d+', r'(?!\s*X)[A-Z ]+ \d+'): assert reads(rx, 'WAR AND PEACE 12') == [True], rx
     assert [p.pattern for p in gaptext.rule_patterns(r'(?!X[A-Z .]Y)WAR')] == [r'(?!X[A-Z .]Y)WAR'] * 2      # a class is one character, not words

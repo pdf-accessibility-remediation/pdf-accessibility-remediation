@@ -73,6 +73,31 @@ def test_a_line_that_is_ordinary_for_another_rule_is_hidden(tmp_path, monkeypatc
     assert not titles(log) and hidden(out, 6) == [1, 2, 3, 4, 5, 6]
 
 
+@pytest.mark.parametrize('larger', [(11, 12, 13, 14), (10, 12, 14), (6, 10, 14)], ids=['page after page', 'on left pages', 'left pages around openings'])
+def test_the_larger_heads_of_one_part_are_hidden(tmp_path, monkeypatch, larger):
+    """192r F1: one rule covers the whole book and one part's heads are larger. They stand page after page, so they are no titles."""
+    src = pages(tmp_path, [head(i, 14 if i in larger else 10) for i in range(1, 15)])
+    log, out = apply(tmp_path, src, [dict(RULE, pages=[1, 14])], monkeypatch)
+    assert not titles(log) and hidden(out, 14) == list(range(1, 15)) and not log['deferred']
+
+
+def test_a_larger_title_among_a_parts_larger_heads_is_kept(tmp_path, monkeypatch):
+    src = pages(tmp_path, [head(i) for i in range(1, 11)] + [[('The Old Town', 72, 20)]] + [head(i, 14) for i in range(12, 16)])
+    log, out = apply(tmp_path, src, [dict(RULE, pages=[1, 15])], monkeypatch)
+    assert titles(log) == {1: [11]} and hidden(out, 15) == [p for p in range(1, 16) if p != 11]
+
+
+def test_titles_that_stand_apart_are_kept(tmp_path, monkeypatch):
+    """The same words as large every five pages, two pages in a row, and a page of its own for each of three titles."""
+    five = [5, 10, 15]; src = pages(tmp_path, [head(i, 14 if i in five else 10) for i in range(1, 17)])
+    log, _ = apply(tmp_path, src, [dict(RULE, pages=[1, 16])], monkeypatch)
+    assert titles(log) == {1: five}
+    row = lambda *lines: bandlines.in_a_row({i: x for i, x in enumerate(lines)})  # noqa: E731
+    assert row((1, 14, 'town'), (2, 14, 'town')) == set() == row((1, 14, 'town'), (1, 14, 'town'), (2, 14, 'town')) == row()
+    assert row((1, 14, 'boats'), (2, 14, 'rivers'), (3, 14, 'roads')) == set() == row((1, 14, 'town'), (2, 18, 'town'), (3, 23, 'town'))
+    assert row((7, 14, 'town'), (3, 14.5, 'town'), (5, 14, 'town'), (4, 14, 'roads'), (40, 14, 'town')) == {0, 1, 2}
+
+
 def test_a_title_is_never_a_head_the_rules_missed(tmp_path, monkeypatch):
     """Neither among the lines outside a rule's pages, nor among those still read although a rule names them."""
     src = pages(tmp_path, [head(1), head(2), [('The Old Town', 72, 14)], head(4), head(5)])

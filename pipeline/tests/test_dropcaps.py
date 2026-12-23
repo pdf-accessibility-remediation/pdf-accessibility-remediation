@@ -184,6 +184,66 @@ def test_groups_in_different_languages(tmp_path, monkeypatch):
     assert moved(log) == [] and [x['why'] for x in log['drop_caps']['left']] == ['a tag there has its own language']
 
 
+def span(m, **extra): return ('el', ('Span', 1, [m], extra))
+
+
+IN_TAG, IN_MARKS, APART = ('a tag there has its own spoken text', 'the text there is marked with spoken text of its own',
+                           'the letter and the rest of its word are marked in different languages')
+
+
+@pytest.mark.parametrize('cap, par, why', [
+    ([0], [span(1, ActualText='This boat'), 2], IN_TAG), ([span(0, ActualText='This')], [1, 2], IN_TAG), ([span(0, Alt='A large T')], [1, 2], IN_TAG),
+    ([0], [1, ('el', ('Span', 1, [span(2, E='is the story')]))], IN_TAG), ([0], [span(1, Lang='haw'), 2], APART), ([span(0, Lang='haw')], [1, 2], APART),
+    ([0], [span(1, Lang='en'), 2], None), ([span(0, Lang='haw')], [span(1, Lang='HAW'), 2], None), ([0], [1, span(2, Lang='haw')], None),
+], ids=['the first words spoken', 'the letter spoken', 'the letter described', 'deeper in the paragraph', 'the word in Hawaiian', 'the letter in Hawaiian',
+        "the book's own language", 'both in Hawaiian', 'later words in Hawaiian'])
+def test_tags_inside_the_two(tmp_path, monkeypatch, cap, par, why):
+    """192r F2: "This boat" is spoken for the paragraph's first run, so the letter before it would be read as "T This boat"."""
+    log, _ = apply(tmp_path, runs('T', 'his boat'), [('P', 1, cap), ('P', 1, par), ('P', 1, [3])], monkeypatch)
+    assert (moved(log), [x['why'] for x in log['drop_caps']['left']]) == (([], [why]) if why else ([(1, 'T', 'his')], []))
+
+
+@pytest.mark.parametrize('on, why', [
+    ({1: {'ActualText': 'This boat'}}, IN_MARKS), ({0: {'ActualText': 'This'}}, IN_MARKS), ({0: {'Alt': 'A large T'}}, IN_MARKS), ({1: {'E': 'This boat'}}, IN_MARKS),
+    ({1: {'Lang': 'haw'}}, APART), ({0: {'Lang': 'haw'}}, APART), ({0: {'Lang': 'en-US'}, 1: {'Lang': 'en-US'}, 2: {'Lang': 'en-US'}}, None), ({0: {'Lang': 'en'}}, None),
+    ({2: {'ActualText': REST}}, None), ({2: {'Lang': 'haw'}}, None),
+], ids=['the first words spoken', 'the letter spoken', 'the letter described', 'an expansion', 'the word in Hawaiian', 'the letter in Hawaiian', 'one language on every run',
+        "the book's own language", 'later words spoken', 'later words in Hawaiian'])
+def test_marks_in_the_page_content(tmp_path, monkeypatch, on, why):
+    page = [(*r[:4], {**(r[4] or {}), **on.get(r[0], {})}) for r in runs('T', 'his boat')]
+    log, _ = apply(tmp_path, page, NEXT, monkeypatch)
+    assert (moved(log), [x['why'] for x in log['drop_caps']['left']]) == (([], [why]) if why else ([(1, 'T', 'his')], []))
+
+
+@pytest.mark.parametrize('was, now, why', [
+    (b'BT /F1 10 Tf 96 515 Td (his boat) Tj ET', b'/Span <</ActualText (This)>> BDC BT /F1 10 Tf 96 515 Td (his boat) Tj ET EMC', IN_MARKS),
+    (b'/Span <</MCID 1>> BDC BT /F1 10 Tf 96 515 Td (his boat) Tj ET EMC', b'/Span <</ActualText (This)>> BDC /Span <</MCID 1>> BDC BT /F1 10 Tf 96 515 Td (his boat) Tj ET EMC EMC', IN_MARKS),
+    (b'BT /F1 10 Tf 96 515 Td (his boat) Tj ET', b'BT /F1 10 Tf 96 515 Td (his ) Tj /Span <</Lang (haw)>> BDC (boat) Tj EMC ET', None),
+    (b'BT /F1 10 Tf 96 515 Td (his boat) Tj ET', b'BT /F1 10 Tf 96 515 Td /Span <</Lang (haw)>> BDC (his ) Tj EMC (boat) Tj ET', APART),
+], ids=['a mark inside the run', 'a mark around the run', 'the second word in Hawaiian', 'the first word in Hawaiian'])
+def test_marks_inside_and_around_a_run(tmp_path, monkeypatch, was, now, why):
+    src = book(str(tmp_path / 'plain.pdf'), [runs('T', 'his boat')], NEXT); own = str(tmp_path / 'marked.pdf')
+    with pikepdf.open(src) as pdf:
+        old = pdf.pages[0].obj.Contents.read_bytes(); assert old.count(was) == 1
+        pdf.pages[0].obj.Contents = pdf.make_stream(old.replace(was, now)); pdf.save(own)
+    log, _ = apply(tmp_path, None, None, monkeypatch, src=own)
+    assert (moved(log), [x['why'] for x in log['drop_caps']['left']]) == (([], [why]) if why else ([(1, 'T', 'his')], []))
+
+
+# ---------------------------------------------------------------- 192r F3: a letter and a paragraph that don't open on the same page
+def test_a_paragraph_that_goes_on_from_the_page_before(tmp_path, monkeypatch):
+    """Its first words stand on page 1, at the height the large letter has on page 2, so the letter is not its first one."""
+    before = [(0, 'his paragraph begins on the page before and', 96, 515, None)]
+    log, out = apply(tmp_path, before, [('P', 1, [0, ('mcr', 2, 1), ('mcr', 2, 2)]), ('P', 2, [0]), ('P', 2, [3])], monkeypatch, pages=[runs('T', 'his boat')])
+    assert nothing(log) and tags(out) == [('P', [0, 1, 2]), ('P', [0]), ('P', [3])]
+
+
+def test_a_letter_and_a_paragraph_on_different_pages(tmp_path, monkeypatch):
+    r = runs('T', 'his boat')
+    log, out = apply(tmp_path, [r[0], r[3]], [('P', 1, [0]), ('P', 1, [3]), ('P', 2, [1, 2])], monkeypatch, pages=[r[1:3]])
+    assert nothing(log) and tags(out) == [('P', [0]), ('P', [3]), ('P', [1, 2])]
+
+
 # ---------------------------------------------------------------- the report
 def cap(page, **more): return {'obj': '9 0', 'page': page, 'letter': 'T', 'word': 'his', **more}
 def row(drop_caps): return structrows.rows({'heads': []}, [], [], lambda p: f'PDF {p}', None, drop_caps=drop_caps)[0]

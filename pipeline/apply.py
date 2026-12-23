@@ -1267,19 +1267,21 @@ def op_artifacts(spec):
     def section_titles():
         """#227 (187c item 2): {run: the rule that names it} for each whole line a band rule matches that is set as the section's
         title is, far larger than the rule's other lines and than the text (bandlines.outsized()). The title has the running
-        head's words and place, so the pattern takes it too. A line that is an ordinary one for another rule is no title."""
+        head's words and place, so the pattern takes it too. A line that is an ordinary one for another rule is no title, nor is
+        one of several such lines page after page: a part's larger running heads (192r F1, bandlines.in_a_row())."""
         found, usual_ = {}, set()
         for ri, rule in enumerate(spec.get('text_rules', [])):
             if rule.get('band', 'any') not in ('top', 'bottom') or rule.get('orphans'): continue      # what no tag owns is never read
-            sizes = {}
+            sizes, words = {}, {}
             for pno in range(rule['pages'][0], rule['pages'][1] + 1):
                 if not hits_of[(ri, pno)]: continue
                 for L in visible_lines(pno):
                     ks = tuple(L['keys'])
                     if L['untagged'] or not ks or not band_match[pno].issuperset(ks): continue
-                    own = bandlines.letter_sizes(c for c in L['chars'] if (pno, c.get('mcs'), c.get('mcid')) in hits_of[(ri, pno)])
-                    if len(own) >= bandlines.TITLE_LETTERS: sizes[ks] = statistics.median(own)
+                    cs = [c for c in L['chars'] if (pno, c.get('mcs'), c.get('mcid')) in hits_of[(ri, pno)]]; own = bandlines.letter_sizes(cs)
+                    if len(own) >= bandlines.TITLE_LETTERS: sizes[ks] = statistics.median(own); words[ks] = ''.join(c['text'] for c in cs if c['text'].isalpha()).casefold()
             big = bandlines.outsized(sizes, lambda ks: body_size(ks[0][0]))
+            big -= bandlines.in_a_row({ks: (ks[0][0], sizes[ks], words[ks]) for ks in big})
             for ks in big: found.setdefault(ks, ri)
             if len(sizes) > 1: usual_ |= sizes.keys() - big
         return {k: ri for ks, ri in found.items() if ks not in usual_ for k in ks}
@@ -2860,12 +2862,28 @@ def op_drop_caps(_spec=None):
     def up(n):
         """n and the tags around it, from the inside out (the tag tree's root left out)."""
         while n is not None and n.objgen in parent_of: yield n; n = parent_of[n.objgen]
-    def why_left(cap, par):
+    def down(n):
+        """The tags inside n."""
+        for k in kids(n):
+            if is_elem(k): yield k; yield from down(k)
+    def marks(pg, chars):
+        """What the marks of these characters' runs say: is any spoken, and the languages they are read in (192r F2)."""
+        spoken, langs = False, set()
+        for sk, m in dict.fromkeys((c.get('mcs'), c['mcid']) for c in chars):
+            f = None if sk is None else next(f for _o, f in fowner[(pg, m)] if skey(f) == sk)
+            own, lang = run_marks(pg, m, f); spoken = spoken or own
+            langs.add((lang or next((str(n.Lang) for n in up(run_owner(pg, (sk, m))) if '/Lang' in n), str(pdf.Root.get('/Lang', '')))).lower())
+        return spoken, langs
+    def why_left(pg, cap, par, word):
         a, b = list(up(cap)), list(up(par))
-        if any(k in n for n in a + b for k in ('/ActualText', '/Alt', '/E')): return 'a tag there has its own spoken text'
+        if any(k in n for n in (*a, *b, *down(cap), *down(par)) for k in CT_SPOKEN): return 'a tag there has its own spoken text'
         la, lb = (next((str(n.Lang) for n in ns[1:] if '/Lang' in n), '') for ns in (a, b))
         if '/Lang' in cap or '/Lang' in par or la != lb: return 'a tag there has its own language'
         if '/ID' in cap: return "the letter's tag has an ID that other tags can point to"
+        drawn = [[c for c in elem_chars(n) if c['text'].strip()] for n in (cap, par)]
+        (sa, wa), (sb, wb) = marks(pg, drawn[0]), marks(pg, drawn[1][:len(word)])      # the letter, and the word it joins
+        if sa or sb: return 'the text there is marked with spoken text of its own'
+        if len(wa | wb) > 1: return 'the letter and the rest of its word are marked in different languages'
         return stm_refusal(kids(cap))
     found = []
     for pg in range(1, len(pages) + 1):
@@ -2881,7 +2899,7 @@ def op_drop_caps(_spec=None):
             if all(mapped(S(n)) in holders for x in (cap, par) for n in list(up(x))[1:]): found.append((pg, cap, par, letter, word))
     for pg, cap, par, letter, word in found:
         entry = {'obj': f'{par.objgen[0]} {par.objgen[1]}', 'page': pg, 'letter': letter, 'word': word}
-        why, epg = why_left(cap, par), eff_pg.get(par.objgen)
+        why, epg = why_left(pg, cap, par, word), eff_pg.get(par.objgen)
         if why or epg is None: res['left'].append({**entry, 'why': why or 'a tag there names no page'}); continue
         new, holder = moved_kids(cap, epg), parent_of[cap.objgen]
         for k in new:
@@ -3203,18 +3221,41 @@ def rewritten_pages():
         _REWRITTEN_PAGES['pages'] = {pidx[k] for k, v in _REWRITES.items() if v and k in pidx}
     return _REWRITTEN_PAGES['pages']
 CHILD_RULE = langjoin.ChildRule(pdf)              # #170: the finder's own rule for a letters-only child tag (lib/langjoin); rebuilt in op_language
+def _run_ins(pno, f):
+    """The instructions of page pno's own content (f None) or of form f, None when they can't be read, and the resources they name."""
+    if f is not None: return _form_ins(f), f.get('/Resources') or _inherited(pages[pno - 1], '/Resources') or {}
+    if pno not in _CONTENT:
+        try: _CONTENT[pno] = list(pikepdf.parse_content_stream(pages[pno - 1]))
+        except Exception: _CONTENT[pno] = None
+    return _CONTENT[pno], _inherited(pages[pno - 1], '/Resources') or {}
+_MARKS = {}
+def run_marks(pno, m, f):
+    """#227 (192r F2): (any mark on, around or inside run m gives spoken text, the language its marks give where its text starts, or
+    None). A run that can't be read counts as spoken."""
+    key = (pno, None if f is None else f.objgen)
+    if key not in _MARKS:
+        ins, res = _run_ins(pno, f); spoken, lang, stack = set(), {}, []      # stack: (MCID, spoken, language) of each open mark
+        for x in ins or []:
+            op = str(x.operator)
+            if op == 'BMC': stack.append((None, False, None))
+            elif op == 'BDC':
+                pr = tagfix.bdc_props(x.operands, res); pr = {} if pr is None else pr
+                stack.append((int(pr['/MCID']) if '/MCID' in pr else None, any(k in pr for k in CT_SPOKEN), str(pr['/Lang']) if '/Lang' in pr else None))
+                if any(s for _m, s, _l in stack): spoken.update(m_ for m_, _s, _l in stack if m_ is not None)
+            elif op == 'EMC' and stack: stack.pop()
+            elif op in ('Tj', 'TJ', "'", '"'):
+                now = next((l for _m, _s, l in reversed(stack) if l is not None), None)
+                for m_, _s, _l in stack:
+                    if m_ is not None: lang.setdefault(m_, now)
+        _MARKS[key] = None if ins is None else (spoken, lang)
+    return (True, None) if _MARKS[key] is None else (m in _MARKS[key][0], _MARKS[key][1].get(m))
 _SPOKEN = {}
 def run_spoken(pno, m, f):
     """#170: run m (in the page's content, or in form f) has spoken text of its own in its marks, or sits inside a span that
     does (named property lists read too)."""
     key = (pno, None if f is None else f.objgen)
     if key not in _SPOKEN:
-        if f is None:
-            if pno not in _CONTENT:
-                try: _CONTENT[pno] = list(pikepdf.parse_content_stream(pages[pno - 1]))
-                except Exception: _CONTENT[pno] = None
-            ins, res = _CONTENT[pno], _inherited(pages[pno - 1], '/Resources') or {}
-        else: ins, res = _form_ins(f), f.get('/Resources') or _inherited(pages[pno - 1], '/Resources') or {}
+        ins, res = _run_ins(pno, f)
         out, stack = {}, []
         for x in ins or []:
             op = str(x.operator)
