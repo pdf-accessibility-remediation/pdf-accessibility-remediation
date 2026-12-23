@@ -127,7 +127,7 @@ def test_a_saved_correction_lists_its_words_at_once_and_finish_tags_the_decided_
         assert st == 200 and r['state'] in ('listed', 'found'), r                   # found by the search too
         st, b, _ = call(port, '/finish', {'reviewer': 'Kim', 'decisions': {'language:hawaiian|kāne': {'status': 'changed', 'value': 'haw'}},
                                           'additions': [], 'accept_unreviewed': True,
-                                          'gaps_ack': {'h1': 'later', 'figures_without_alt': 'later', 'no_title': 'later'}})
+                                          'gaps_ack': {'h1': 'later', 'figures_without_alt': 'later', 'no_title': 'later', 'title_kept': 'later'}})
         assert st == 200 and json.loads(b).get('finished'), b
     finally: t.join(15)
     wo = core.load(str(R / 'workorder.json'))

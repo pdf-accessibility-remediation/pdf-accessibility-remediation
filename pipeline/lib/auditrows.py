@@ -4,6 +4,7 @@ the names). Each finding is a likelihood from positions and words, never a decis
     findings(digest, wo, log, pages)   [{name, slug, detail, title, intro, lines: [(text, [pages])]}], only for what was found
     symbols(full, digest)              the symbols drawn inside words that have no text, grouped by drawing
     still_heading(h, wo, log)          whether a heading the audit marked is still tagged as one after the work order
+    title_kept(wo, ai, title)          what to say when the work order sets no title and the file's own is kept (report row and review page)
     photo_words(photographs)           the sentence about a scan that holds several photographs (report and figure card)
 """
 import re
@@ -21,6 +22,14 @@ KINDS = {'lists': ('list', 'lists'), 'headings': ('heading', 'headings'), 'headi
 
 def n_of(n, one, many=None): return f'{n:,} {one if n == 1 else many or one + "s"}'
 def _and(xs): return ', '.join(xs[:-1]) + ' and ' + xs[-1] if len(xs) > 1 else ''.join(xs)
+
+KEPT = 'kept from the source PDF: '
+def title_kept(wo, ai, title):
+    """wo: the work order as applied; ai: the AI's own, when a person reviewed it. None when the order sets a title, a person's included, or the file has
+    none. The kept title may be right, so nothing here calls it wrong."""
+    has = lambda w: isinstance((w or {}).get('document'), dict) and 'title' in w['document']
+    if has(wo) or not str(title or '').strip(): return None
+    return KEPT + ('the AI\'s title was not used' if has(ai) else 'the AI set no title') + ', so a person confirms this one against the title page'
 
 def photo_words(p):
     """{'count', 'at', 'other_areas'?} -> the sentence for a person."""

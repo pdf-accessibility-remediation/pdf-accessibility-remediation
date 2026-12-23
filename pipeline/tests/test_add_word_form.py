@@ -175,7 +175,7 @@ def test_find_finish_apply_and_verify(R, monkeypatch, tmp_path):
         lid = next(it['id'] for it in core.load(str(R / 'review_items.json'))['items'] if it.get('kind') == core.LANG_KIND)
         add = [addition('Tale of Genji', [r['places'][0]['id']])]
         st, b, _ = call(port, '/finish', {'reviewer': 'Kim', 'decisions': {lid: {'status': 'approved'}}, 'additions': add, 'accept_unreviewed': True,
-                                          'gaps_ack': {'h1': 'later', 'figures_without_alt': 'later', 'no_title': 'later'}})
+                                          'gaps_ack': {'h1': 'later', 'figures_without_alt': 'later', 'no_title': 'later', 'title_kept': 'later'}})
         assert st == 200 and json.loads(b).get('finished'), b
     finally: t.join(15)
     wo = core.load(str(R / 'workorder.json')); rv = core.load(str(R / 'review.json'))
@@ -874,7 +874,7 @@ def test_a_varying_form_is_tagged_at_the_ticked_places_only(tmp_path, monkeypatc
         st, b, _ = call(port, '/finish', {'reviewer': 'Kim', 'decisions': {gid: {'status': 'approved'},
                                           vid: {'status': 'changed', 'value': 'ja-Latn', 'places': ['1:1.24-26', 'not:a.place']}},
                                           'additions': [], 'accept_unreviewed': True,
-                                          'gaps_ack': {'h1': 'later', 'figures_without_alt': 'later', 'no_title': 'later'}})
+                                          'gaps_ack': {'h1': 'later', 'figures_without_alt': 'later', 'no_title': 'later', 'title_kept': 'later'}})
         assert st == 200 and json.loads(b).get('finished'), b
     finally: t.join(15)
     wo = core.load(str(R / 'workorder.json'))
@@ -968,7 +968,7 @@ def test_an_ordinary_row_is_tagged_at_the_ticked_places_only(tmp_path, monkeypat
         st, b, _ = call(port, '/finish', {'reviewer': 'Kim', 'decisions': {gid: {'status': 'approved'},
                                           kid: {'status': 'approved', 'places': ['1:1.24-26']}},
                                           'additions': [], 'accept_unreviewed': True,
-                                          'gaps_ack': {'h1': 'later', 'figures_without_alt': 'later', 'no_title': 'later'}})
+                                          'gaps_ack': {'h1': 'later', 'figures_without_alt': 'later', 'no_title': 'later', 'title_kept': 'later'}})
         assert st == 200 and json.loads(b).get('finished'), b
     finally: t.join(15)
     wo = core.load(str(R / 'workorder.json'))

@@ -978,6 +978,8 @@ def glance(record, md, labels=None, han_pages=None, sections=None, release=None)
             m_only = re.match(r'^(?:0 rejected · 0 failed \(listed under "Decisions (?:not applied|Not Applied)"\) · )?(\d+ language tags? not placed.*)$', clean)   # 108r L1: the name as shown, older runs as written
             if m_only:
                 return f'Language tags not placed: {m_only.group(1)}', pgs_
+        if name == 'Title and language set' and auditrows.KEPT in clean and not clean.endswith('language not set'):
+            return f'Document title to confirm: {clean}', pgs_
         lbl = FAIL_LABEL.get(name, name)
         return f'{lbl}: {clean}', pgs_
     left_whats = [d.get('what') for d in ap.get('deferred') or [] if d.get('scope') != 'pdfua']

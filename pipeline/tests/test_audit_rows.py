@@ -87,6 +87,35 @@ def test_the_report_lists_them_once_each(tmp_path):
     mine = {i['text'].split(':')[0]: i for i in rec['glance']['issues'] if i['where']['title'] == A.SECTION}
     assert set(mine) == {'Printed tables with no table tag', 'Note tags with nothing inside'} and all(i['pages'] == [1] and i.get('item') for i in mine.values()), mine
 
+TITLE_ROW = 'Title and language set'
+OWN = {'source': {'pages': 3}, 'document': {'title': 'Boats of the Bay', 'lang': 'en'}, 'styles': [], 'elements': []}
+
+def test_a_title_no_one_set_stays_for_a_person():
+    def after(ai, decisions=None, additions=()):                                                                     # the order a review leaves, with what it says of the title
+        wo = core.apply_decisions(ai, core.build_items(ai, OWN), decisions or {}); assert core.add_entries(wo, additions, core.addable(ai, OWN), 'Kim') == []
+        return A.title_kept(wo, ai, 'Boats of the Bay'), next((g for g in core.gaps(wo, OWN, ai) if g['id'] == 'title_kept'), None)
+    none, set_ = {'document': {'lang': 'en'}}, {'document': {'lang': 'en', 'title': 'Boats'}}
+    said, gap = after(none)
+    assert 'the AI set no title' in said and gap['add'] == {'kind': 'document', 'target': 'title'} and 'wrong' not in said + gap['what']
+    assert after(none, additions=[{'kind': 'document', 'target': 'title', 'value': 'Boats of the Bay'}]) == (None, None)     # the same title, confirmed by a person
+    assert after(set_) == (None, None) and after(set_, {'document.title': {'status': 'changed', 'value': 'Boats of the Bay'}}) == (None, None)
+    said, gap = after(set_, {'document.title': {'status': 'rejected'}})
+    assert "the AI's title was not used" in said and 'add' not in gap and gap['links'][0]['card'] == 'document.title' and gap['links'][0]['text'] in gap['what']
+    assert A.title_kept({}, None, ' ') is None                                                                       # no title at all: said by its own check
+
+def test_the_title_row_and_its_label(tmp_path):
+    langpdf.build(str(tmp_path / 'book.pdf'), [{'tag': 'H1', 'text': 'Chapter One'}, {'text': 'They read the book today.'}])
+    (tmp_path / 'reply.txt').write_text(json.dumps({'model': 'm', 'choices': [{'message': {'content': json.dumps({'document': {'lang': 'en'}})}, 'finish_reason': 'stop'}],
+                                                    'usage': {'prompt_tokens': 1000, 'completion_tokens': 100, 'cost': 0.3}}))
+    R = tmp_path / 'run'; run_api(tmp_path, R, LANG_TAGS='off', KEEP='1')
+    said = '"Synthetic language test" (kept from the source PDF: the AI set no title, so a person confirms this one against the title page) · en'
+    assert f'| {TITLE_ROW} | **CHECK** | {said} |' in (R / 'review.md').read_text()
+    assert f'Document title to confirm: {said}' in [i['text'] for i in json.loads((R / 'record.json').read_text())['glance']['issues']]
+    def label(detail):
+        g = glance.glance({'document': {'pages': 3}}, f'# b\n\n## Automated Checks\n\n| Check | Result | Detail |\n|---|---|---|\n| {TITLE_ROW} | **CHECK** | {detail} |\n')
+        return next(i['text'] for i in g['issues'] if detail in i['text'])
+    assert label('title not set · en').startswith('Document title or language not set') and label(f'"A" ({A.KEPT}x) · language not set').startswith('Document title or language not set')
+
 import test_synthetic as S  # noqa: E402
 
 @pytest.mark.parametrize('shown, n, said', [(200, 169, 'the other 246, and 169 lists inside them, on PDF 9'), (445, 1, 'the other 1, and 1 list inside it, on PDF 9')])

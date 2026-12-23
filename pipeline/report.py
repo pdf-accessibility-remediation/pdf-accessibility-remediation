@@ -775,6 +775,7 @@ def untagged_detail(counts):
     if UST == 'failed': return f'Failed: {counts}' + (f' on {where}' if where else '') + f' ({UWHY}).'
     return counts
 from lib import auditrows, intakerows
+t_kept = auditrows.title_kept(wo, wo_ai, doc.get('title'))
 audit_rows = auditrows.findings(digest, wo, log, page_ranges, fulltext)         # #227: what the audit marked for a person
 text_rows = intakerows.findings(intake, page_ranges) if intake and intake.get('status') == 'done' else []   # #227: what intake found about the OCR text
 checks = [
@@ -968,7 +969,8 @@ checks = [
      f'{nc((ver.get("private_use_chars") or {}).get("count"))} read-aloud characters with private-use codes'
      + (' (' + ', '.join(f'{r["range"]}: {r["count"]}' for r in ver['private_use_chars']['ranges']) + f') on {len(ver["private_use_chars"]["pages"])} page{"" if len(ver["private_use_chars"]["pages"]) == 1 else "s"}'
         if (ver.get('private_use_chars') or {}).get('count') else '')),
-    ('Title and language set', ok(bool(doc.get('title')) and bool(doc.get('lang'))), (f'"{doc["title"]}"' if doc.get('title') else 'title not set') + ' · ' + (doc.get('lang') or 'language not set')),
+    ('Title and language set', ok(bool(doc.get('title')) and bool(doc.get('lang')) and not t_kept), (f'"{doc["title"]}"' if doc.get('title') else 'title not set') + (f' ({t_kept})' if t_kept else '')
+     + ' · ' + (doc.get('lang') or 'language not set')),
     ('veraPDF WCAG 2.2 (machine): no WCAG failures', ok(v_ran(v_after) and not v_wcag(v_after)),
      line(v_state(v_before, 'before') + ' → ' + v_state(v_after, 'after'),
           pdfua(f' · {v_after["totals"]["ua_only_failed_rules"]} PDF/UA-only rules not counted' if v_ran(v_after) and v_after['totals']['ua_only_failed_rules'] else ''),

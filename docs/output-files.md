@@ -34,6 +34,7 @@ Each run writes its results to its own folder, beside `pipeline/`. This page lis
 `review.md` is the report as text. It holds:
 
 - the automated checks, including exactly one H1, bookmarks present, every decision applied, and nothing deferred. A green row is evidence, not proof.
+  - "Title and language set" is a CHECK when no title was set and the PDF keeps its own: the AI set none, or a person rejected the AI's. The kept title may be right. A person confirms it by setting it on the review page, the same words included.
 - every alt text the AI wrote (before and after), and the ones it left alone
 - heading levels and spoken heading text
 - what was hidden as decoration

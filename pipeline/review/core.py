@@ -2361,9 +2361,10 @@ def _level(style, wo, styles):
     st = styles.get(style) or {}
     return (wo.get('rolemap') or {}).get(style) or st.get('maps_to') or style
 
-def gaps(wo, digest):
+def gaps(wo, digest, ai=None):
     """What is still missing once the order is applied: [{id, what, add?}]. A warning, not a block: the reviewer can
-    add what is missing, or finish and say why. add is {kind, target} for the add form."""
+    add what is missing, or finish and say why. add is {kind, target} for the add form. ai: the AI's own order, for what
+    a person rejected."""
     labels, by_obj, styles, figs, pfigs, words, sheet_of = _index(digest)
     out = []
     # H1s: every element of a style at H1, then the retypes moving single elements on or off H1
@@ -2406,7 +2407,7 @@ def gaps(wo, digest):
         out.append({'id': 'page_figures_without_alt', 'what': f'{len(left)} whole-page figure{"s" if len(left) != 1 else ""} '
                     'with no alt text, on PDF ' + ', '.join(map(str, left[:12])) + (f' and {len(left) - 12} more pages' if len(left) > 12 else ''),
                     'add': {'kind': 'page_figures', 'target': left[0]}})
-    out += _gaps_59(wo, digest, by_obj, styles, figs)
+    out += _gaps_59(wo, digest, by_obj, styles, figs, ai)
     return out
 
 # #59: warnings, not refusals (the review can finish with a reason; the report lists them)
@@ -2426,13 +2427,19 @@ def alt_problem(alt, near=''):
     if len(a) > ALT_LONG: return f'{len(a)} characters long (a longer description belongs in the text or a caption)'
     return None
 
-def _gaps_59(wo, digest, by_obj, styles, figs):
+def _gaps_59(wo, digest, by_obj, styles, figs, ai=None):
     out = []
     doc = digest.get('document') or {}
+    own = str(doc.get('title') or doc.get('xmp_title') or '').strip()
     t = (wo.get('document') or {}).get('title') if isinstance(wo.get('document'), dict) else None
-    if not str(t or doc.get('title') or doc.get('xmp_title') or '').strip():
+    if not (str(t or '').strip() or own):
         out.append({'id': 'no_title', 'what': 'No document title: once this review is applied, the PDF has no title for a screen reader to '
                     'announce (WCAG 2.4.2). Add one under Document.', **({} if t is not None else {'add': {'kind': 'document', 'target': 'title'}})})
+    elif auditrows.title_kept(wo, ai, own):            # #227: it may be right, but no one has said so
+        ais = 'title' in ((ai or {}).get('document') or {})   # rejected: the title is set on the AI's own card, not added
+        out.append({'id': 'title_kept', 'what': ("The AI's title was rejected" if ais else 'The AI set no title') + f', so the PDF keeps its own: “{own}”. '
+                    'Compare it with the title page. To confirm or change it, set the title under Document.',
+                    **({'links': [{'text': 'set the title under Document', 'card': 'document.title'}]} if ais else {'add': {'kind': 'document', 'target': 'title'}})})
     bad = []                                           # alt text that says nothing a reader can use
     for it in wo.get('alt') or []:
         if not isinstance(it, dict): continue
@@ -2780,7 +2787,7 @@ def problems(R, ai_wo, items, decisions, additions, adds, reviewer='', set_in=No
                      else [m.get('_card') for m in moves] if why.startswith('a work order') else [])
             out['conflicts'].append({'cards': list(dict.fromkeys([x for x in other if x in ids] + [aid])), 'why': why, 'fix': fix(why, N), 'origin': 'review'})
         else: out['fields'].append({'card': aid, 'why': why, 'fix': fix(why, N), 'origin': 'review'})
-    return out, gaps(wo, digest)
+    return out, gaps(wo, digest, ai_wo)
 
 def held_back_info(R, run_dir=None):
     """#159: the word forms the language step held back, for the review page: from language_run.json while the run waits for
@@ -2879,7 +2886,7 @@ def finish(R, ai_wo, wo, reviewer, date, method, decisions=None, items=None, not
         raise ValueError('source.sha256 differs from the AI\'s work order: leave "source" as it was')
     dropped = check(R, wo)
     open_gaps = []
-    for g in gaps(wo, load(os.path.join(R, '_audit', 'digest.json'))):
+    for g in gaps(wo, load(os.path.join(R, '_audit', 'digest.json')), ai_wo):
         reason = str((gaps_ack or {}).get(g['id']) or gap_default or '').strip()
         if not reason: raise ValueError(f'say why this is left open, or add what is missing: {g["what"]}')
         open_gaps.append({'id': g['id'], 'what': g['what'], 'reason': reason})

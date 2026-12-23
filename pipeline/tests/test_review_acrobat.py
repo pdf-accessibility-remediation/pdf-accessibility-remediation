@@ -251,7 +251,7 @@ def start(R, monkeypatch, plat):
 
 def stop(port, t):
     call(port, '/finish', {'reviewer': 'Kim', 'decisions': {}, 'additions': [], 'accept_unreviewed': True,
-                           'gaps_ack': {'h1': 'later', 'figures_without_alt': 'later', 'no_title': 'later'}})
+                           'gaps_ack': {'h1': 'later', 'figures_without_alt': 'later', 'no_title': 'later', 'title_kept': 'later'}})
     t.join(15)
 
 
