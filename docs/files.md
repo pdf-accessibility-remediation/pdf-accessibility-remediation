@@ -124,7 +124,7 @@ After a finished check, `--ask alt:<figure id> [--hint TEXT]`, `--ask alt_long:<
 
 ### review/
 
-`palette.css` holds the app's one set of colors, light and dark. `report_html.py` inlines it in `review.html` and `summary.html`, and every page of the app loads it. The review page (`page.html`) is the exception: it still has its own colors.
+`palette.css` holds the app's one set of colors, light and dark. `report_html.py` inlines it in `review.html` and `summary.html`, and every page of the app loads it. The review page (`page.html`) is one self-contained file, so it keeps its own copy of the same two blocks, word for word; `tests/test_webapp_home.py` fails when the two differ. The app serves a saved report or `summary.html` with today's `palette.css` after the page's own copy, so older files show the current colors; the files on disk are not changed.
 
 `report-page.css` is `review.html`'s layout and look.
 

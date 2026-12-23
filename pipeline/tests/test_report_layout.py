@@ -231,7 +231,7 @@ def test_home_page_is_a_house_with_its_spoken_name():
     assert 'aria-hidden="true" focusable="false"' in b and HM.home_btn() in HM.appbar()
     js, rp = read(WEB, 'panel.js'), read(HERE, '..', 'review', 'page.html')
     assert 'id="pp-vhome" href="/" title="Home Page">\' + HOUSE + \'<span class="vh">Home Page</span>' in js
-    assert "house(o + '/', 'home')" in rp and "house(o + '/'))" in rp
+    assert "house(o + '/', 'home')" in rp and "house(o + '/'), runPage(back)" in rp
     for p in (os.path.join(WEB, 'manualpage.py'), os.path.join(WEB, 'server.py')):
         assert '>Home Page</a>' not in read(p)                     # every "Home Page" drawn by home_btn()
 

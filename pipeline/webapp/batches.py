@@ -655,9 +655,11 @@ def body_class(page, closed):
     return page[:i] + new + page[j:]
 
 def toggle(n, open_=True):
-    """The side list's button, beside "Home Page" in the app bar (P5; in the header from Patrick's test, 2026-11-07)."""
-    return (f'<button type="button" class="pp-btn bn-toggle" id="bn-toggle" aria-expanded="{"true" if open_ else "false"}" aria-controls="bn-list">'
-            + ('Hide the PDF List' if open_ else f'Show the PDF List ({n})') + '</button>')
+    """The side list's button, beside "Home Page" in the app bar (P5; in the header from Patrick's test, 2026-11-07): three
+    lines, the house's size; its words, with the number of PDFs, are spoken and shown on hover (batch.js keeps them)."""
+    words = f'{"Hide" if open_ else "Show"} the PDF List ({n})'
+    return (f'<button type="button" class="pp-btn hd-home bn-toggle" id="bn-toggle" aria-expanded="{"true" if open_ else "false"}" aria-controls="bn-list" '
+            f'title="{words}" aria-label="{words}">{HM.LIST}<span class="vh">{words}</span></button>')
 
 def item(b, current):
     import html

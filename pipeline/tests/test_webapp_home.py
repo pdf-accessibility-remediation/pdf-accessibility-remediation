@@ -3,7 +3,7 @@ earlier-runs index and the app bar on every page. No book, no model: synthetic P
 
     python -m pytest tests/test_webapp_home.py -q
 """
-import os, io, sys, json, shutil, threading, http.client, hashlib
+import os, io, re, sys, json, shutil, threading, http.client, hashlib
 import pytest
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))            # pipeline/
@@ -149,27 +149,22 @@ def test_home_page_lists_books_and_runs(app):
 def test_every_app_page_has_the_way_home(app, path):
     st, b, _ = get(app['port'], path)
     page = b.decode()
-    if path.endswith('review.md'):                       # in the page's own bar (Patrick, 2026-11-11), nothing in the app bar's place
-        assert page.count(HM.home_btn()) == 1 and 'aria-label="App"' not in page and 'pp-appbar-gap' not in page, path
-        assert W.SKIP + '<header>' in page, path
-        return
     assert page.count('<nav class="pp-appbar" aria-label="App">' + HM.home_btn()) == 1, path   # #223: the house
 
-def test_home_page_sits_in_the_bar_of_three_pages(app):
-    """Patrick, 2026-11-11: on review.md in a page (current or previous result) and a previous result's dashboard, "Home
-    Page" is in the page's own bar, after the bar's other buttons (on review.md's page: before "The Plain File"), not
-    above the title, and nothing takes the app bar's place (review 18 R1): the skip link is followed by the page's own
-    header. A report whose text holds the bar's marker still gets the app bar: the marker counts only inside a tag."""
+def test_home_page_beside_review_mds_title_and_in_a_previous_results_bar(app):
+    """review.md in a page (current or previous result) has "Home Page" and right below it "Back to the Run Page" beside
+    its title, as the evaluation page, with its links under the title. On a previous result's dashboard "Home Page" is in
+    the page's own bar, after the bar's other buttons (Patrick, 2026-11-11), and nothing takes the app bar's place (review
+    18 R1): the skip link is followed by the page's own header. A report whose text holds the bar's marker still gets the
+    app bar: the marker counts only inside a tag."""
     port, R = app['port'], app['R']
+    head = W.SKIP + '<header class="md-hd"><nav class="pp-appbar" aria-label="App">' + HM.home_btn() + HM.run_btn('/run/book/r1/') + '</nav><h1>'
     page = get(port, '/run/book/r1/review.md')[1].decode()
-    bar = page[page.index('<nav class="pp-wrap" aria-label="Pages of this run" data-appbar="bar">'):]
-    bar = bar[:bar.index('</nav>')]
-    assert bar.index(HM.run_btn('/run/book/r1/')) < bar.index(HM.home_btn()) < bar.index('>The Plain File</a>')
-    assert W.SKIP + '<header>' in page and 'pp-appbar-gap' not in page
+    assert head in page and page.index('</h1>') < page.index('>The Plain File</a>') < page.index('</header>') and 'Dashboard</a>' not in page
     (R / 'reviews' / 'versions' / '001').mkdir(parents=True, exist_ok=True)
     (R / 'reviews' / 'versions' / '001' / 'review.md').write_text('# Review')
     page = get(port, '/run/book/r1/reviews/versions/001/review.md')[1].decode()
-    assert page.index("This Previous Result's Dashboard</a>") < page.index(HM.home_btn()) < page.index('>The Plain File</a>')
+    assert head in page and page.index('</h1>') < page.index("This Previous Result's Dashboard</a>") < page.index('>The Plain File</a>') < page.index('</header>')
     (R / 'reviews' / 'versions' / '001' / 'review.html').write_text('<html><body>' + W.SKIP + '<header><h1>r1</h1></header><main>x</main></body></html>')
     page = get(port, '/run/book/r1/reviews/versions/001/review.html')[1].decode()
     assert 'aria-label="App"' not in page and '>Home Page<' not in page and 'pp-appbar-gap' not in page   # panel.js draws it in the bar
@@ -396,10 +391,11 @@ def test_the_pdf_section_and_its_menus(app):
     assert 'New Batch</button>' in page and 'Select two or more PDFs first.' in page and '<th scope="col" class="hm-sel">Select</th>' in page
     assert 'Edit the Name' not in page and 'New Batch with' not in page and '>Move to Trash</button></td>' not in page
     assert page.count('aria-haspopup="menu" aria-expanded="false"') >= 3 and 'aria-label="More Actions for Book A"' in page
-    assert 'role="menuitem" tabindex="-1" data-edit="pdf"' in page and 'class="hm-danger" data-trash="pdf"' in page
-    assert 'data-edit="run" data-run="book/r1"' in page and 'class="hm-danger" data-trash="run" data-run="book/r1"' in page
+    assert 'role="menuitem" tabindex="-1" data-edit="pdf"' in page and 'role="menuitem" tabindex="-1" data-trash="pdf"' in page
+    assert 'data-edit="run" data-run="book/r1"' in page and 'data-trash="run" data-run="book/r1"' in page
     bp = get(app['port'], '/?view=batches')[1].decode()
-    assert 'data-edit="batch" data-label="b1"' in bp and 'class="hm-danger" data-trash="batch" data-label="b1"' in bp
+    assert 'data-edit="batch" data-label="b1"' in bp and 'data-trash="batch" data-label="b1"' in bp
+    assert 'hm-danger' not in page + bp                    # "Move to Trash" in the text's colour, as "Edit Name"
     keys = {b['name']: b['key'] for b in BK.listing(S(t))}
     page = get(app['port'], '/?added=' + keys['Book B'])[1].decode()                 # just added: first, highlighted, its name box opens
     assert page.index('Book B') < page.index('Book A') and page.count('data-new="1"') == 1 and 'Added "Book B"</p>' in page
@@ -482,6 +478,47 @@ def test_home_page_sits_beside_each_pages_name(app):
         assert row.index('id="bn-toggle"') < row.index(HM.home_btn()), what     # S4: the list's button first
     for path in ('/new?book=' + keys[0], '/new-batch?book=' + keys[0] + '&book=' + keys[1]):            # T4: pop-ups on the home page now
         assert get(app['port'], path)[2].get('Location') == '/'
+
+def test_the_review_page_has_the_apps_colours_word_for_word():
+    """page.html is one self-contained file, so it keeps its own copy of palette.css's two blocks: the same text, before any
+    colour of its own; and no other palette is set after them, except the page's few own names."""
+    read = lambda *p: open(os.path.join(HERE, 'review', *p), encoding='utf-8').read()
+    pal, page = read('palette.css'), read('page.html')
+    blocks = pal[pal.index(':root {'):].strip()
+    assert blocks.count(':root {') == 2 and '@media (prefers-color-scheme: dark) {' in blocks and page.count(blocks) == 1
+    style = page[page.index('<style>'):page.index('</style>')]
+    assert style.index(blocks) < style.index('--warn:') and ':root' not in style[:style.index(blocks)]
+    names = set(re.findall(r'(--[\w-]+):', blocks))
+    own = ''.join(re.findall(r':root\s*\{(.*?)\}', style[style.index(blocks) + len(blocks):], re.S))
+    assert '--warn' in own and not names & set(re.findall(r'(--[\w-]+):', own))        # none of the shared colours changed again
+
+def test_the_icon_buttons_have_spoken_names(app):
+    """The gear, the PDF list's three lines and the review page's arrows: a drawing hidden from screen readers, with the words
+    as hidden text and on hover."""
+    page = get(app['port'], '/')[1].decode()
+    gear = page[page.index('href="/settings"'):]; gear = gear[:gear.index('</a>')]
+    assert 'title="Settings"' in gear and HM.GEAR in gear and '<span class="vh">Settings</span>' in gear and 'aria-hidden="true"' in HM.GEAR
+    page = get(app['port'], '/batch/b1/')[1].decode()
+    t = page[page.index('id="bn-toggle"'):]; t = t[:t.index('</button>')]
+    assert HM.LIST in t and 'aria-hidden="true"' in HM.LIST and re.search(r'title="(\w+ the PDF List \(\d+\))" aria-label="\1">.*<span class="vh">\1</span>', t, re.S)
+    rp = open(os.path.join(HERE, 'review', 'page.html'), encoding='utf-8').read()
+    for i, words in (('hideHdr', 'Hide Header'), ('showHdr', 'Show Header')):
+        b = rp[rp.index(f'id="{i}"'):]; b = b[:b.index('</button>')]
+        assert f'title="{words}"' in b and 'aria-hidden="true"' in b and f'<span class="vh">{words}</span>' in b, i
+
+def test_this_batch_reaches_the_right_edge_with_scrollbars_always_shown():
+    """Room for a scrollbar is kept on every page (a pop-up hides the scrollbar), but on a batch page only while it scrolls."""
+    read = lambda f: open(os.path.join(HERE, 'webapp', f), encoding='utf-8').read()
+    css = read('panel.css')
+    assert css.index('html { scrollbar-gutter: stable; }') < css.index('html:has(#bt-panel):not(.bt-long) { scrollbar-gutter: auto; }')
+    assert "r.classList.toggle('bt-long', r.scrollHeight > r.clientHeight)" in read('batch.js')
+
+def test_a_saved_summary_and_report_are_shown_in_todays_colours():
+    """The app's palette.css comes after the page's own copy and after panel.css, so files saved before show today's colours."""
+    for h in (W.SUMMARY_HEAD, W.RUN_HEAD): assert W.COLOURS in h
+    assert W.SUMMARY_HEAD.index('/app/panel.css') < W.SUMMARY_HEAD.index('/app/palette.css')
+    page = W.in_head('<html><head><style>:root { --bg: red; }</style></head><body></body></html>', W.SUMMARY_HEAD)
+    assert page.index('--bg: red') < page.index('/app/palette.css') < page.index('</head>')
 
 def test_r1_r3_r7_wording_and_styles():
     css = open(os.path.join(HERE, 'webapp', 'panel.css'), encoding='utf-8').read()

@@ -1,7 +1,7 @@
 /* The app's one set of colours: grays for the surfaces, blue for links, main buttons and selected choices, and a status
    colour only where a status is said in words. report_html.py inlines this file in review.html and summary.html, so each
-   stays one offline file, and every page of the app loads it. The review page (review/page.html) keeps its own copy.
-   Text meets 4.5:1 and the outlines of controls 3:1 in both themes. */
+   stays one offline file, and every page of the app loads it. The review page (review/page.html) keeps its own copy of
+   the two blocks below, word for word (tests/test_webapp_home.py fails when they differ). Text meets 4.5:1 and the outlines of controls 3:1 in both themes. */
 :root {
   color-scheme: light dark;            /* scrollbars and form controls follow the theme */
   --bg: #f7f7f9; --panel: #ffffff; --sunk: #e8e8ee; --line: #e2e2e8; --edge: #84848f; --ink: #0f1419; --muted: #5b5f68;

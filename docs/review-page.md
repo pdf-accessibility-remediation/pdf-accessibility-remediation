@@ -54,8 +54,8 @@ Enter your name, then go through the cards. A review page opened from the app ma
 While a choice needs fixing, the dialog's **Finish Review** button is turned off. The dialog's text puts the names of buttons, views and sections in quotes, as they appear on screen. **Finish Review** in the dialog records the review and stops the server.
 
 **The header:**
-- **Back to the Run Page** and **Home Page** (from the app) look like buttons and are links. They follow the title, in that order (#203); a note at the bottom of the header says the review stays open when you go back. **Home Page** is a house button, as on every app page (#223): its name is spoken and shown on hover.
-- **Hide Header** (bottom right) folds the header away for more room; **Show Header** (top right) brings it back; from the app, **Back to the Run Page** and **Home Page** stay beside it. Each says to screen readers whether the header is shown, and this browser remembers the choice.
+- **Home Page** (a house) and **Back to the Run Page** (a page) right below it (from the app) look like buttons and are links, at the title's left, as on the Accessibility Evaluation page. Their names are spoken and shown on hover. A note at the bottom of the header says the review stays open when you go back.
+- **Hide Header** (bottom right, an arrow up) folds the header away for more room; **Show Header** (top right, an arrow down) brings it back; from the app, **Home Page** and **Back to the Run Page** stay beside it. Their names are spoken and shown on hover. Each says to screen readers whether the header is shown, and this browser remembers the choice.
 - The status line of a review again says where the session started, and "OCR Text: Approved" (the verdict by its choice's name).
 
 ### 4. Apply the reviewed work order
@@ -232,13 +232,11 @@ It opens with one paragraph, the same on every PDF:
     from each.
   - Every language list on the page ("Change Language", "Language for Selected Places",
     an added form's list, "Add a Word Form"'s "Choose a Language" and the "Document Language" card's list)
-    draws its own arrow, 2 px left of where the browser draws one (a native list's arrow can't be moved), the same size
-    and in the text color; its text starts where the browser's own list puts it (a 10 px left
+    draws its own arrow, 2 px left of where the browser draws one (a native list's arrow can't be moved): the gray arrow
+    of the run page's lists (`--arrow`); its text starts where the browser's own list puts it (a 10 px left
     padding).
-  - Measured more finely (each arrow's centre weighted by its pixels, against the list's own border,
-    on 1:1 screenshots): the browser's arrow sits 7.8–8.0 px from the right border and the drawn one 9.95 px, so 2.0–2.15
-    px further in, with the text at 12.0 px in both. An earlier setting was about 1.4 px by this measure (2.0 by a
-    count of whole pixel columns), so the arrow moved 0.8 px further in (`right 5px`).
+  - The arrow's middle is about 10 px from the list's right border (`right 3px`, 14 px wide); the browser's own sits
+    7.8–8.0 px from it.
   - In forced-colors (high contrast)
     mode the browser's own arrow is kept. A varying form's list, "Language for
     Selected Places", is 16.5 em wide (15 em for the others) so its label shows whole, also at phone width.
@@ -267,8 +265,8 @@ It opens with one paragraph, the same on every PDF:
 - **The language lists are as tall as the buttons beside them** (33.75 px; 29.5 px before), with
   their text start and arrow unchanged.
 - **The word form in a place's context** is shown in a pill: on a light tint with a thin border
-  and rounded ends, not bold (the pill alone marks it; light: text 14.5:1 on the tint, the border 3.4:1 on
-  the panel; dark: 12.2:1 and 3.9:1); in forced-colors mode the border stays.
+  and rounded ends, not bold (the pill alone marks it; light: text 14.3:1 on the tint, the border 3.7:1 on
+  the panel; dark: 13.6:1 and 3.4:1); in forced-colors mode the border stays.
   - It is used in every place list and in each row's own line of context,
     where it replaces the [brackets] the language step put round the place (only the bracketed words that are the form;
     other brackets in the text stay).
@@ -697,7 +695,7 @@ Each language fold has up to three buttons (#124, #132).
   - Its "×" ("Close") or Escape closes it without moving the pointer, and focus goes
     back to the "i". It sits under the "i" (above it when there is no room below), moved sideways to stay whole on the
     screen, also at 375 px; it may cover rows while open.
-  - The circle is in the page's grey (6.0:1 light, 7.1:1 dark); the
+  - The circle is in the page's grey (6.4:1 light, 6.6:1 dark); the
     pop-up has the panel's background and text (WCAG 1.4.13).
 - **"Approve All on This Page (N)"** approves the rows on the page shown that the AI tagged with high confidence, never
   words in Han characters alone, and nothing on other pages (it was "Approve All Shown" before pages; a decision keeps

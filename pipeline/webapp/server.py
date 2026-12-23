@@ -255,11 +255,12 @@ def with_strip(page, run, panel=None):
     return mark(page)
 
 PANEL_HEAD = '<link rel="stylesheet" href="/app/panel.css">\n<script src="/app/panel.js"></script>\n'
+# the app's colours, after the ones a stored review.html or summary.html has inside it, so an older one is served with today's
+COLOURS = '<link rel="stylesheet" href="/app/palette.css">\n'
 # the Report Page's look for what the app adds to a run's page (with_panel, with_version); after panel.css, whose rules it replaces.
 # Not in PANEL_HEAD: review.md's page has that too, and keeps the app's own look
-RUN_HEAD = '<link rel="stylesheet" href="/app/run-page.css">\n'
-# a run's page with no report in it loads the colours (a page with one has them inlined)
-RUN_COLOURS = '<link rel="stylesheet" href="/app/palette.css">'
+RUN_HEAD = COLOURS + '<link rel="stylesheet" href="/app/run-page.css">\n'
+SUMMARY_HEAD = '<link rel="stylesheet" href="/app/panel.css">\n' + COLOURS   # a batch's summary.html: panel.css draws its app bar's house
 
 def with_version(page, run, sid, first=None):
     """A previous result's review.html (reviews/versions/<id>/) as served: a bar after its header saying it is a previous
@@ -273,15 +274,15 @@ def with_version(page, run, sid, first=None):
     return after_body(page, box)
 
 def md_page(text, run, sid, base):
-    """review.md inside a page with a way back (the run page; for a previous result, that result's dashboard too), "Home
-    Page", and a link to the plain file. The text is shown as written, escaped."""
+    """review.md inside a page: "Home Page" and right below it the way back to the run (as on the evaluation page), beside
+    the title and its links: for a previous result, that result's dashboard, and the plain file. The text is shown as
+    written, escaped."""
     which = TC(f'a previous result ({S.label(sid).capitalize()})' if sid else 'the current result')   # TC leaves parentheses as written
-    links = [HM.run_btn(base)] + ([f'<a href="review.html">This Previous Result\'s Dashboard</a>'] if sid else []) + \
-            [HM.home_btn(), '<a href="review.md?raw=1">The Plain File</a>']   # Home Page after them (Patrick, 2026-11-11); a house (#223)
+    links = ([f'<a href="review.html">This Previous Result\'s Dashboard</a>'] if sid else []) + ['<a href="review.md?raw=1">The Plain File</a>']
     return (f'<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
             f'<title>review.md: {html.escape(run)}</title><link rel="stylesheet" href="/app/palette.css">{PANEL_HEAD}'
-            f'</head><body class="pp-page">\n{SKIP}<header><h1>review.md of {html.escape(run)}: {which}</h1></header>'
-            f'<nav class="pp-wrap" aria-label="Pages of this run" {HOME_IN_BAR}><p class="pp pp-bar pp-mdbar">' + ' · '.join(links) + '</p></nav>'
+            f'</head><body class="pp-page">\n{SKIP}<header class="md-hd">{HM.appbar(extra=HM.run_btn(base))}<h1>review.md of {html.escape(run)}: {which}</h1>'
+            f'<p>' + ' · '.join(links) + '</p></header>'
             f'<main id="main" tabindex="-1"><pre class="pp-md">{html.escape(text)}</pre></main></body></html>')   # panel.js: in-page links move focus
 
 ASSET_CACHE = 'max-age=31536000, immutable'
@@ -306,8 +307,8 @@ HOME_IN_BAR_TAG = re.compile(r'<(?:nav|div) [^<>]*' + HOME_IN_BAR)   # inside a 
 def with_appbar(page):
     """Every HTML page the app serves carries the app bar (the way home), right after its skip link, else right after
     <body>; a page that has one already is left as it is. A page whose own bar holds "Home Page" (HOME_IN_BAR: a
-    previous result's dashboard and review.md in a page, Patrick 2026-11-11) gets none, and no gap in
-    its place: its title starts at the top (Patrick's decision on round 17, review 18 R1)."""
+    previous result's dashboard, Patrick 2026-11-11) gets none, and no gap in its place: its title starts at the top
+    (Patrick's decision on round 17, review 18 R1)."""
     if APPBAR_MARK in page or 'data-home="1"' in page[:2000]: return page          # the home page has none (P1)
     if HOME_IN_BAR_TAG.search(page): return page
     bar = HM.appbar()
@@ -673,7 +674,7 @@ def make(s, setup, code=None):
                 if rest == ['summary.html']:                     # the batch dashboard, with the app bar (#45: every page links home)
                     f = os.path.realpath(os.path.join(B, 'summary.html'))
                     if not f.startswith(RUNS + os.sep) or not os.path.isfile(f): return self.send(404, {'error': 'not found'})
-                    return self.send(200, self.text(f), 'text/html; charset=utf-8')
+                    return self.send(200, in_head(self.text(f), SUMMARY_HEAD), 'text/html; charset=utf-8')
                 if rest == ['summary.md']: return self.file(os.path.join(B, 'summary.md'))
                 if len(rest) >= 1 and find_run(s['runs'], ['batches', segs[0], rest[0]], waiting=True, pending=lambda d: runs.pending(s, d)):
                     return self.redirect('/run/' + '/'.join(urllib.parse.quote(x) for x in ['batches', segs[0], rest[0]]) + '/')
@@ -978,7 +979,7 @@ def no_dashboard(run, R, current=None, s=None, nm=None, first=None):
     rm = os.path.realpath(os.path.join(R, 'review.md'))           # checked inside the run folder before isfile
     md = '<p><a class="pp-btn" href="review.md">Open the Report</a> <span class="pp-note">what a person should check</span></p>' if rm.startswith(os.path.realpath(R) + os.sep) and os.path.isfile(rm) else ''
     return with_panel(f'<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
-                      f'<title>{html.escape(runs.book_of(s, run, R, nm=nm)[0] if s else run)}</title>{RUN_COLOURS}</head><body class="pp-page">\n{SKIP}'
+                      f'<title>{html.escape(runs.book_of(s, run, R, nm=nm)[0] if s else run)}</title></head><body class="pp-page">\n{SKIP}'
                       + (app_header(s, run, R, nm=nm) if s else f'<header><h1>{html.escape(run)}</h1></header>') + '<main id="main" tabindex="-1">'
                       f'<p>This run has no dashboard: it was made before the dashboards, or without one.</p>{md}</main></body></html>', run, current, first=first)
 
@@ -989,7 +990,7 @@ def waiting_page(run, R, s=None, nm=None, first=None):
     name, file = runs.book_of(s, run, R, nm=nm) if s else (runs.waiting_title(run, R), '')
     head = app_header(s, run, R, nm=nm) if s else f'<header><h1>{html.escape(name)}</h1></header>'
     return with_panel(f'<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
-                      f'<title>{html.escape(name)}</title>{RUN_COLOURS}</head><body class="pp-page">\n{SKIP}'
+                      f'<title>{html.escape(name)}</title></head><body class="pp-page">\n{SKIP}'
                       f'{head}<main id="main" tabindex="-1"></main></body></html>',
                       run, waiting=True, first=first)
 

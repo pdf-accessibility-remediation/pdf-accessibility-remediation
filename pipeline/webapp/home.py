@@ -318,13 +318,12 @@ def run_href(run): return '/run/' + '/'.join(urllib.parse.quote(x, safe='') for 
 def menu(mid, name, items):
     """A row's "⋯" menu (Patrick's test, 2026-11-07, Q4): a real menu button (aria-haspopup, aria-expanded, named "More
     Actions for <name>"); home.js gives it arrow keys, Esc (focus back on the button), Tab and a click outside to close.
-    Each item is a button with its data- attributes (trash.js and home.js act on them); "Move to Trash" is drawn red."""
+    Each item is a button with its data- attributes (trash.js and home.js act on them)."""
     def attrs(d): return ''.join(f' {k}="{E(str(v))}"' for k, v in d.items())
     return (f'<span class="hm-menu"><button type="button" class="hm-more" aria-haspopup="menu" aria-expanded="false" aria-controls="{mid}" '
             f'aria-label="More Actions for {E(name)}"><span aria-hidden="true">⋯</span></button>'
             f'<span class="hm-mlist" role="menu" id="{mid}" aria-label="More Actions for {E(name)}" hidden>' +
-            ''.join(f'<button type="button" role="menuitem" tabindex="-1"' + (' class="hm-danger"' if 'data-trash' in d else '') + f'{attrs(d)}>{E(w)}</button>'
-                    for w, d in items) + '</span></span>')
+            ''.join(f'<button type="button" role="menuitem" tabindex="-1"{attrs(d)}>{E(w)}</button>' for w, d in items) + '</span></span>')
 
 def book_cell(name, file):
     """A PDF as every page names it: its display name, and under it the one file name the pages show (Q6)."""
@@ -357,14 +356,15 @@ def page(s, q='', n=25, test=False, added=None, bn=25, renamed=None, view='runs'
          '<title>PDF Accessibility Remediation</title><link rel="stylesheet" href="/app/palette.css"><link rel="stylesheet" href="/app/panel.css">'
          '<script src="/app/shared.js"></script><script src="/app/home.js"></script></head>',   # 15: in the head; the calls below draw
          '<body class="pp-page hm-page" data-home="1"><a class="skip" href="#main">Skip to the content</a>',
-         '<header class="hm-hd"><h1>PDF Accessibility Remediation</h1><nav class="hm-hd-nav" aria-label="Settings">'
-         '<a class="pp-btn" href="/settings">Settings</a></nav></header><main id="main" tabindex="-1">']   # #87: Settings
+         '<header class="top hm-top"><div class="hd-in"><div class="hd-row"><h1>PDF Accessibility Remediation</h1><nav aria-label="Settings">'
+         f'<a class="pp-btn hd-home" href="/settings" title="Settings">{GEAR}<span class="vh">Settings</span></a></nav></div></div></header>'   # #87: Settings
+         '<main id="main" tabindex="-1">']
     if test: B.append('<p class="pp pp-bar">Test: saved replies, no AI request.</p>')
     # the PDFs added through the drop zone (samples/ is never listed: P3). Patrick's test, 2026-11-07 (Q1, Q3, Q4): one
     # drop zone for several PDFs; a new PDF comes first, highlighted, with its name box open (home.js); Edit Name in place.
     new = [k for k in (added or '').split(',') if k] if added else []
     bk = sorted(bk, key=lambda b: b['key'] not in new)      # the PDFs just added first, in the list's own order otherwise
-    B.append('<section class="pp hm-card hm-c-pdfs" aria-labelledby="hm-books-h"><h2 id="hm-books-h">Upload a PDF</h2>'
+    B.append('<section class="pp hm-card" aria-labelledby="hm-books-h"><h2 id="hm-books-h">Upload a PDF</h2>'
              '<div class="hm-drop" id="hm-drop"><svg class="hm-drop-i" aria-hidden="true" focusable="false" viewBox="0 0 24 24" width="28" height="28">'
              '<path d="M12 16V4m0 0-5 5m5-5 5 5M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3" fill="none" stroke="currentColor" stroke-width="2" '
              'stroke-linecap="round" stroke-linejoin="round"/></svg><div class="hm-drop-t"><div class="hm-drop-r">'
@@ -404,7 +404,7 @@ def page(s, q='', n=25, test=False, added=None, bn=25, renamed=None, view='runs'
                  '<span class="pp-note" id="hm-batch-n">Select two or more PDFs first.</span></div>')
     B.append('</form></section>' + call('homeAdded'))
     first = active_jobs(s, nm)                              # #93: the list drawn from the page itself, no "Loading…"; #203: after Upload a PDF, so adding a PDF comes first
-    B.append('<section class="pp hm-card hm-c-act" id="hm-act-sec" aria-labelledby="hm-act-h"' + ('' if active else ' hidden') +
+    B.append('<section class="pp hm-card" id="hm-act-sec" aria-labelledby="hm-act-h"' + ('' if active else ' hidden') +
              '><h2 id="hm-act-h">Running or Open</h2><p class="pp-note">' + E(ACT_LINE) + '</p><div id="hm-active">' + ('' if first is not None else '<p>Loading…</p>') + '</div></section>'
              '<div id="hm-live" class="pp-sr" role="status" aria-live="polite" aria-atomic="true"></div>'
              + (first_answer('hm-first', first) if first is not None else '') + call('homeActive'))
@@ -525,6 +525,15 @@ def run_btn(base):
     house on the evaluation page and review.md's page. `base`: the run's address."""
     return (f'<a class="pp-btn hd-home hd-run" href="{E(base)}" title="Back to the Run Page">'
             f'{RUNPAGE}<span class="vh">Back to the Run Page</span></a>')
+
+GEAR = ('<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" '
+        'aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 '
+        '1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 '
+        '1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 '
+        '1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 '
+        '1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>')   # the home page's "Settings"
+LIST = ('<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false">'
+        '<path d="M4 6.5h16M4 12h16M4 17.5h16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>')   # "Show/Hide the PDF List" (batches.py)
 
 def appbar(current=False, extra='', first=''):
     """The app bar on every page the app serves except the home page itself (P1), right after the skip link: "Home Page"

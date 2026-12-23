@@ -11,7 +11,7 @@ This page explains the home page's lists of PDFs, runs and batches, how to move 
 
 ## The home page
 
-The page is titled "PDF Accessibility Remediation". Its sections are cards; each card's top border is the accent blue (the run page's cards have a plain outline instead), and the status pills keep their colors. The review page's "seen" cards use the same blue.
+The page is titled "PDF Accessibility Remediation". Its sections are cards with a thin outline and a neutral title bar, as on the run page. The main buttons and the selected view are blue. The filters' top lines and the status pills keep their own colors.
 
 - **Upload a PDF:** a drop zone to add PDFs, and the list of PDFs added (see [Upload a PDF](home-runs.md#upload-a-pdf)).
 - **Running or Open:** shown only while a job runs or waits to start, a review page left open included (the app keeps it ready until **Finish Review** or **Stop Reviewing**). A line under the heading says so: "Jobs the app is running, and review pages still open: select Open to go back to one."
@@ -33,7 +33,7 @@ The switch, a filter (**Trash (N)** too), a search and **Show More** swap the ta
 
 ### The "⋯" menus
 
-Beside **Open** (on a PDF, beside **New Run**), a "⋯" button named "More Actions for <name>" opens a menu: **Edit Name** and **Move to Trash** (in red).
+Beside **Open** (on a PDF, beside **New Run**), a "⋯" button named "More Actions for <name>" opens a menu: **Edit Name** and **Move to Trash**.
 
 It is a menu button. Enter, Space or the arrow keys open it; the arrow keys, Home and End move in it; Esc closes it and puts focus back on "⋯"; Tab or a click outside closes it. Opened with the mouse, no item is highlighted; opened with the keyboard, the first item is.
 
@@ -74,17 +74,17 @@ Under the name, everywhere a PDF is named (the home page, a run page's header, t
 
 **The Home Page button.** Every page the app serves except the home page itself has a **Home Page** button at the top, after "Skip to the content":
 - On a single run's page it is the house left of the PDF's name (#223).
-- On the batch page, **Hide the PDF List** / **Show the PDF List (N)** comes first, then **Home Page**.
+- On the batch page, **Hide the PDF List** / **Show the PDF List (N)** (a button with three lines on it) comes first, then **Home Page**, both right of the title.
 - On a batch PDF's page, **Home Page** is the house left of the name, as on a single run's page, and the list's button
   is on the "Assigned to the batch" line under the facts.
-- On the review page and the OCR-only page, **Back to the Run Page** and then **Home Page** follow the page count in the header line, the same order as on the Accessibility Evaluation page (#203). While the header is hidden, both stay at the window's top right beside **Show Header**.
-- Three pages have it in their own bar, after the bar's other buttons, instead: the Accessibility Evaluation page (after "Back to the Run Page"), a previous result's dashboard (after "Review Again from This Session") and review.md in a page (before "The Plain File"). Those pages have nothing above the title, which starts at the top.
+- On the Accessibility Evaluation page, the review page, the OCR-only page and review.md in a page, it is at the title's left, with **Back to the Run Page** (a button with a page on it) right below it. On the review page and the OCR-only page, both stay at the window's top right beside **Show Header** while the header is hidden.
+- A previous result's dashboard has it in its own bar, after "Review Again from This Session".
 
 "Home Page" and "Show/Hide the PDF List" are the same size wherever they sit together.
 
-**The Settings button.** The home page has a **Settings** button beside its title. It opens the [Settings page](home-settings.md), where the spending limits, how many runs go at once and the other limits are changed.
+**The Settings button.** The home page has a **Settings** button (a gear, its name spoken and shown on hover) at the right of its title. It opens the [Settings page](home-settings.md), where the spending limits, how many runs go at once and the other limits are changed.
 
-**Links look like buttons.** Every link on the app's pages is drawn as a button; the side list's entries, "Batch: <name>" at its top included, are drawn as list rows. A button's only hover feedback is a highlight, never an underline. The keyboard's focus ring stays.
+**Links that act look like buttons.** A link that opens one of the app's pages is drawn as a button; the side list's entries, "Batch: <name>" at its top included, are drawn as list rows. Links inside text (a report's details, "The Plain File") are blue and underlined. A button's only hover feedback is a highlight, never an underline. The keyboard's focus ring stays.
 
 ### The run page's header
 

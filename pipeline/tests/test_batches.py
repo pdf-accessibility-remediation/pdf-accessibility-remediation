@@ -123,10 +123,11 @@ def test_again_estimates_only_the_unfinished(two):
 def test_the_review_page_links_home():
     p = open(os.path.join(HERE, 'review', 'page.html'), encoding='utf-8').read()
     assert "house(o + '/', 'home')" in p and "new URL(RETURN_TO).origin" in p and p.count('homeLink(') == 3     # the review page and the OCR-only page; a house (#223)
-    assert "a.title = 'Home Page';" in p and '<span class="vh">Home Page</span>' in p
-    # #203: "Back to the Run Page" then "Home Page" in the header line, as on the evaluation page; a copy of both beside
-    # "Show Header" while the header is hidden; the header's foot keeps only the note
-    assert p.index("link(back, 'Back to the Run Page', 'backTop')") < p.index("house(o + '/', 'home')")
+    assert "a.title = name;" in p and """'</svg><span class="vh">' + name + '</span>';""" in p and "icon(href, 'Home Page'," in p and "icon(href, 'Back to the Run Page'," in p
+    # "Home Page" and right below it "Back to the Run Page" at the title's left, as on the evaluation page; a copy of both
+    # beside "Show Header" while the header is hidden; the header's foot keeps only the note
+    assert "stack.append(house(o + '/', 'home'), runPage(back, 'backTop'));" in p and "getElementById('title').insertAdjacentElement('beforebegin', stack)" in p
+    assert "document.getElementById('miniLinks').append(house(o + '/'), runPage(back));" in p
     assert '<div class="hdr-mini" id="hdrMini" hidden><span id="miniLinks"' in p and "document.getElementById('hdrMini').hidden = shown;" in p
     assert '<p id="back" hidden>This review stays open when you go back to the run page; continue it from there.</p>' in p
 

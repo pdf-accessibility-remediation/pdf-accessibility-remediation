@@ -140,7 +140,7 @@ The veraPDF section says, in one sentence, how many WCAG rules failed before, by
 
 ### Colors and layout
 
-- **The look:** each section is a card with a thin outline, rounded corners and a neutral title bar. Links, buttons and the keyboard's outline use the text's color, so color is kept for meaning. Every color has words beside it.
+- **The look:** each section is a card with a thin outline, rounded corners and a neutral title bar. Links and the keyboard's outline are blue. The other colors are kept for meaning. Every color has words beside it.
 - **Amber**, the page strip's "needs a person" color, marks what waits on a person (also "Pending Evaluation" and an evaluation's Fail), what veraPDF newly fails, and warnings: at least 4.5:1 as text and 3:1 as a dot, in light and dark mode.
 - **Green** is for a requirement met, Ready and Shipped, and red for Not Ready and a failed safety check.
 - **Source tags** (Ship condition, Automated check, Deferred by the AI, Deferred by the executor) are soft grey pills like the item badges, and so is summary.html's "No".

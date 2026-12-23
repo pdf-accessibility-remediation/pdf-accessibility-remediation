@@ -14,17 +14,17 @@ The run page shows one run's dashboard with the buttons that review it again, ap
 `http://127.0.0.1:8760/run/<run>/` is the run's `review.html` with a **Run Actions** panel at the top. The panel is added when the app serves the page; the file on disk is not changed. Opened as a file, `review.html` is the same report as before.
 
 **The look:** every section is a card with a thin outline, rounded corners and a neutral title bar. The main button of a
-part is filled in the text's color, and the others are outlined. Color is kept for meaning: green for done, amber for
-what waits on a person, red for what failed. The page follows the computer's light or dark setting. Buttons, links and
-fields show a 2 px outline in the text's color when the keyboard reaches them. The page before a run has a result
-(waiting, running, stopped) looks the same.
+part is filled in blue, and the others are outlined. Links are the same blue. The other colors are kept for meaning:
+green for done, amber for what waits on a person, red for what failed. The page follows the computer's light or dark
+setting. Buttons, links and fields show a 3 px blue outline when the keyboard reaches them. The page before a run has a
+result (waiting, running, stopped) looks the same.
 
 **The header** (#223 (Report page: make the page cleaner and easier to read)): the **Home Page** button (a house; its
 name is spoken and shown on hover), the PDF's display name, and under them its facts, each with a small label: **Source
 PDF**, **Run Name**, **Pages**, **Run Date**, **AI Model** and **AI Cost** (the cost only: the estimate is under
 "Record" → "Run Record", beside the cost). A PDF in a batch has the house on its title row too, and "Assigned to the
-batch …" under the facts, with **Show the PDF List (N)** (or **Hide the PDF List**) beside it; a long book's note is
-there too.
+batch …" under the facts, with **Show the PDF List (N)** (or **Hide the PDF List**) beside it: a button with three lines
+on it, its name spoken and shown on hover. A long book's note is there too.
 
 **The top row:** **Run Actions** and the **Accessibility Evaluation** box side by side, above "Ready to Ship?". Under
 900 px wide they stack, **Run Actions** first. A page with no "Ready to Ship?" card has the evaluation box at the end of
@@ -216,10 +216,10 @@ The review page also has **Back to the Run Page**, which leaves the review open.
 The browser's Back button is never the only way back:
 - `/run/<run>/review.html` (which the "replaced by" note in a previous result's file links to) goes to the run page.
 - **A previous result** (`reviews/versions/<id>/review.html`) shows a bar: "You're viewing a previous result (session N)", with **Back to the Current Result**, **Review Again from This Session** (for the result applied without review, **Start Over from the AI's Decisions**) and **Home Page**, in that order. The button starts the review and goes to the run page, which follows it. While a job for the run is running or waiting, a sentence saying so takes the button's place. The file's own "replaced by" note is hidden in the app (the bar says it); it stays in the file.
-- **review.md** opens inside a page with **Back to the Run Page** (and, for a previous result, its dashboard), **Home Page** and **The Plain File**.
-- On these two pages and the Accessibility Evaluation page, **Home Page** is in the page's own bar, after its other buttons, not at the top. Nothing takes its place there, so the title starts at the top.
+- **review.md** opens inside a page with **Home Page** and **Back to the Run Page**, and links under its title: **The Plain File** and, for a previous result, its dashboard.
+- On the Accessibility Evaluation page, the review page, the OCR text review page and review.md's page, **Home Page** is at the title's left, with **Back to the Run Page** right below it.
 - **Home Page** is the same house button everywhere the app shows it (#223): 34 px, its name "Home Page" spoken and shown on hover.
-- **Back to the Run Page** is a button of the same size with a page on it, its name spoken and shown on hover, on the Accessibility Evaluation page and review.md's page. The review page, the OCR text review page and the "Download Not Available" page show it in words.
+- **Back to the Run Page** is a button of the same size with a page on it, its name spoken and shown on hover, on those same pages. The "Download Not Available" page shows it in words.
 - **A PDF** opens in the browser's own viewer; its tab or Back button returns.
 
 ### Wording on the pages
@@ -251,7 +251,7 @@ The panel follows WCAG 2.1 AA, the project's standard:
 
 In-page links move focus, so a screen reader's cursor follows. A run page has two skip links (#203): "Skip to Run Actions" focuses the panel's heading, and "Skip to the content" focuses the page's `<main>`, the report. The panel sits before `<main>`, so the second alone would pass every button. The report's Details links, its page map, and the review page's side list focus their target.
 
-Headings, sections and messages focused this way show no outline: a heading or message the page moves focus to never does. The row a Details link lands on in the report keeps a thin outline (2 px, in the text's color), so a sighted reader sees where it landed. Tab focus on buttons, links and fields always shows an outline. The page map is unchanged.
+Headings, sections and messages focused this way show no outline: a heading or message the page moves focus to never does. The row a Details link lands on in the report keeps a thin outline (2 px, blue), so a sighted reader sees where it landed. Tab focus on buttons, links and fields always shows an outline. The page map is unchanged.
 
 ### Where focus goes
 

@@ -37,7 +37,10 @@ function setOpen(open, remember) {
   const t = $('bn-toggle'), n = nav.querySelectorAll('#bn-list li').length;
   nav.classList.toggle('closed', !open); document.body.classList.toggle('bn-closed', !open);
   // 15: the button sits in the header, after the list: the page calls Pdfrem.batchNav() again right after it, which sets it
-  if (t) { t.setAttribute('aria-expanded', String(open)); t.textContent = open ? 'Hide the PDF List' : 'Show the PDF List (' + n + ')'; }
+  if (t) {                                                        // an icon: its words are its name, its tooltip and its hidden text
+    const words = (open ? 'Hide the PDF List (' : 'Show the PDF List (') + n + ')';
+    t.setAttribute('aria-expanded', String(open)); t.setAttribute('aria-label', words); t.title = words; t.querySelector('.vh').textContent = words;
+  }
   if (remember) {
     try { localStorage.setItem(KEY, open ? '0' : '1'); } catch (e) {}
     document.cookie = 'pdfrem_bn=' + (open ? 'open' : 'closed') + '; path=/; max-age=31536000; SameSite=Strict';   // the server lays out the next page (D7)
@@ -274,6 +277,10 @@ async function poll() {
 function startPage() {
 first = readBlock('bt-first');
 const panel = $('bt-panel');
+// a scrollbar's room is kept only while the page is longer than the window (panel.css, bt-long): "This Batch" reaches the
+// window's right edge otherwise, and a long page still doesn't move when a pop-up hides its scrollbar
+const long_ = () => { const r = document.documentElement; r.classList.toggle('bt-long', r.scrollHeight > r.clientHeight); };
+new ResizeObserver(long_).observe(document.body); addEventListener('resize', long_);
 if (panel) panel.addEventListener('change', e => { if (e.target.matches('select[data-book]')) e.target.dataset.chosen = '1'; });   // the person's choice
 if (panel) panel.addEventListener('click', async e => {
   const b = e.target.closest('button[data-act]'); if (!b) return;

@@ -50,7 +50,7 @@ The other buttons are grouped under Review, Edited Copies, Session History and S
 
 ### Getting back
 
-- The review page, the OCR text review page and the Accessibility Evaluation page have **Back to the Run Page**, and **Home Page**. On the Accessibility Evaluation page the first is a button with a page on it, beside the house; its name is spoken and shown on hover.
+- The review page, the OCR text review page and the Accessibility Evaluation page have **Home Page** (a house) at the title's left and **Back to the Run Page** (a page) right below it. Their names are spoken and shown on hover.
 - A PDF in a batch has **Open the Batch Page** before its run starts, and its batch's name in the side list.
 - A previous result has **Back to the Current Result**.
 

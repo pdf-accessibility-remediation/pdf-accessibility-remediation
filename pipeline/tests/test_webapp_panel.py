@@ -793,7 +793,7 @@ def test_messages_can_be_dismissed_and_are_neutral():
     assert js.index("if (act === 'dismiss')") < js.index("msg('');                                                       // any other panel button")
     assert '<div id="pp-msg" class="pp-msg" tabindex="-1" hidden></div>' in js and '<p id="pp-msg"' not in js
     assert '#pdfrem-panel > .pp {' not in css and 'border-left: 6px solid var(--accent)' not in css     # Run Actions: the thin border only
-    assert '.pp .pp-msg.pp-okmsg { border: 1px solid var(--line); background: var(--panel); }' in css  # a message: neutral
+    assert '.pp .pp-msg.pp-okmsg { border: 1px solid var(--edge); background: var(--panel); }' in css  # a message: neutral
     assert '.pp .pp-msg { border-left: 4px solid var(--reject);' in css                                # an error keeps its red
     assert '.pp .pp-warn { border-left: 4px solid var(--change);' in css                               # Setup keeps its orange
     assert '.pp .pp-msg:not([hidden]) { display: flex;' in css                                         # hidden still hides it
