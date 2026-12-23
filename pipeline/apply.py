@@ -769,7 +769,7 @@ def whole_lines(spec, by_obj, elems_at, targets, target_rule, why_left, in_band,
         rs = []
         for ri, r in rule_pages.get(pno) or []:
             if r['band'] in bands_ and L['top'] < r.get('top_max', 1e9):
-                rs.append((ri, [re.compile(x, re.S) for x in (r.get('regex', '.*'), gaptext.loosen(r.get('regex', '.*')))]))
+                rs.append((ri, gaptext.rule_patterns(r.get('regex', '.*'))))
         def by(cs):
             raw = ''.join(c['text'] for c in cs)
             return {ri for ri, rx in rs if any(x.fullmatch(t) for x in rx for t in (raw.strip(), norm_ws(raw), GT(cs)))}
@@ -996,7 +996,7 @@ def band_outcomes(spec, targets, target_rule, why_left, form_mcids, in_band, gua
     area, not inside the fixed 70 pt (60 pt), is also listed under 'zone' (page and text), for a person to check; not counted.
     owned: the runs a tag owns. #227: with it, a rule's lines on pages outside its range are listed too (off_range())."""
     cache, out = {}, []
-    pats = [tuple(re.compile(p, re.S) for p in (r.get('regex', '.*'), gaptext.loosen(r.get('regex', '.*')))) for r in spec.get('text_rules', [])]
+    pats = [gaptext.rule_patterns(r.get('regex', '.*')) for r in spec.get('text_rules', [])]
     hid = collections.defaultdict(list)                 # rule -> the lines it hid, as lib/bandlines.py reads them
     left_by = collections.defaultdict(set)              # run -> the rules that matched it and could not hide it
     for r_, k_ in why_left: left_by[k_].add(r_)
@@ -1009,7 +1009,6 @@ def band_outcomes(spec, targets, target_rule, why_left, form_mcids, in_band, gua
     for ri, rule in enumerate(spec.get('text_rules', [])):
         band = rule.get('band', 'any')
         if band not in ('top', 'bottom'): continue
-        rx, rxl = pats[ri]
         label = rule.get('label', 'orphan rule' if rule.get('orphans') else 'text rule'); tmax = rule.get('top_max', 1e9)
         res = {'rule': ri + 1, 'label': label, 'band': band, 'pages': list(rule['pages']), 'hidden': {}, 'already': {}, 'part': [], 'left': [],
                'nothing': [], 'visible_in_band': []}
@@ -1019,13 +1018,13 @@ def band_outcomes(spec, targets, target_rule, why_left, form_mcids, in_band, gua
             for L in art:
                 if L['top'] >= tmax or not in_band(band, L['top'], pno): continue
                 f, sq = forms_of(L['text_chars'])
-                if any(r.fullmatch(x) for r in (rx, rxl) for x in f):
+                if any(r.fullmatch(x) for r in pats[ri] for x in f):
                     res['already'][str(pno)] = res['already'].get(str(pno), 0) + 1; seen = True
             for L in vis:
                 if L['top'] >= tmax or not in_band(band, L['top'], pno): continue
                 f, sq = forms_of(L['text_chars'])
-                full = any(r.fullmatch(x) for r in (rx, rxl) for x in f)
-                spaced = not full and any(r.fullmatch(sq) for r in (rx, rxl))
+                full = any(r.fullmatch(x) for r in pats[ri] for x in f)
+                spaced = not full and any(r.fullmatch(sq) for r in pats[ri])
                 keys = L['keys']; tk = [k for k in keys if k in targets or k in form_mcids[pno]]
                 whole = bool(keys) and len(tk) == len(keys) and not L['untagged']
                 mine = [k for k in tk if target_rule.get(k) == ri]
@@ -1203,14 +1202,14 @@ def op_artifacts(spec):
         return out
     def rule_hits(rule, pno, by):
         """The runs on page pno that this rule's pattern, band and top_max match (single runs and split visual lines)."""
-        rx = re.compile(rule.get('regex', '.*'), re.S); rxl = re.compile(gaptext.loosen(rule.get('regex', '.*')), re.S); out = set()
+        rxs = gaptext.rule_patterns(rule.get('regex', '.*')); out = set()
         band, top_max = rule.get('band', 'any'), rule.get('top_max', 1e9)
         for m, cs in by.items():
             raw = ''.join(c['text'] for c in cs); top = min(c['top'] for c in cs)
             if top < top_max and in_band(band, top, pno) and \
-                    any(r.fullmatch(x) for r in (rx, rxl) for x in (raw.strip(), norm_ws(raw), GT(cs))): out.add(m)
+                    any(r.fullmatch(x) for r in rxs for x in (raw.strip(), norm_ws(raw), GT(cs))): out.add(m)
         for cl in band_lines(pno, by, band, top_max):
-            if any(r.fullmatch(x) for r in (rx, rxl) for x in cl['cands']): out.update(cl['ms'])
+            if any(r.fullmatch(x) for r in rxs for x in cl['cands']): out.update(cl['ms'])
         return out
     band_match = collections.defaultdict(set)          # page -> MCIDs any band rule matches: a running head may need two rules
     for rule in spec.get('text_rules', []):
@@ -1261,8 +1260,7 @@ def op_artifacts(spec):
     def leave(ri, ms_, why):
         for r in ms_: why_left.setdefault((ri, r), why)
     for ri, rule in enumerate(spec.get('text_rules', [])):
-        rx = re.compile(rule.get('regex', '.*'), re.S); orphans = bool(rule.get('orphans'))
-        rxl = re.compile(gaptext.loosen(rule.get('regex', '.*')), re.S)          # every space optional
+        rxs = gaptext.rule_patterns(rule.get('regex', '.*')); orphans = bool(rule.get('orphans'))      # as written, and with every space optional
         band = rule.get('band', 'any'); label = rule.get('label', 'orphan rule' if orphans else 'text rule'); matched = 0
         props = pikepdf.Dictionary(Type=pikepdf.Name('/' + rule.get('type', 'Pagination')))
         if rule.get('subtype'): props.Subtype = pikepdf.Name('/' + rule['subtype'])
@@ -1274,12 +1272,12 @@ def op_artifacts(spec):
                         form_mcids[pno] |= {(pno, skey(form), m_) for m_ in form_runs(form, pages[pno - 1])}; continue
                     runs = {m: norm_ws(t) for m, t in form_runs(form, pages[pno - 1]).items()}
                     texts = [t for t in runs.values() if t]
-                    if texts and all(rx.fullmatch(t) or rxl.fullmatch(t) for t in texts):
+                    if texts and all(any(r.fullmatch(t) for r in rxs) for t in texts):
                         forms_done[form.objgen] = artifact_form(form, props, label); form_mcids[pno] |= {(pno, skey(form), m_) for m_ in runs}; matched += len(texts)
             for m, cs in by.items():
                 raw = ''.join(c['text'] for c in cs); t = raw.strip(); top = min(c['top'] for c in cs)
                 cands = (t, norm_ws(raw), GT(cs))       # as found, spaces normalised, spaces from gaps
-                if top >= rule.get('top_max', 1e9) or not any(r.fullmatch(x) for r in (rx, rxl) for x in cands): continue
+                if top >= rule.get('top_max', 1e9) or not any(r.fullmatch(x) for r in rxs for x in cands): continue
                 if not in_band(band, top, pno): continue
                 if m in form_mcids[pno]: continue
                 hit = [] if orphans else list(elems_at.get(m, ()))
@@ -1327,7 +1325,7 @@ def op_artifacts(spec):
                     else: matched += 1
             for cl in band_lines(pno, by, band, rule.get('top_max', 1e9), skip=form_mcids[pno]):   # survey 5: running head split across runs
                 if all(m in hit_on_page for m in cl['ms']): continue
-                if not any(r.fullmatch(x) for r in (rx, rxl) for x in cl['cands']): continue
+                if not any(r.fullmatch(x) for r in rxs for x in cl['cands']): continue
                 cl_set = set(cl['ms'])
                 blocker = line_blocker(pno, None, cl['chars'], band_match[pno] | cl_set)
                 if blocker is not None:
@@ -1469,14 +1467,13 @@ def untagged_rule(rule):
     """Untagged text (in no marked-content sequence at all) that the work order says is decoration: a page notice that
     the regex fully matches, or text lying entirely inside Figures that carry alt text. Each page is all-or-nothing:
     every untagged character on it must qualify, and then every free text-showing operator on it is wrapped as an artifact."""
-    label = rule.get('label', 'untagged text'); where = rule.get('where'); rx = re.compile(rule['regex'], re.S) if rule.get('regex') else None
-    rxl = re.compile(gaptext.loosen(rule['regex']), re.S) if rule.get('regex') else None
+    label = rule.get('label', 'untagged text'); where = rule.get('where'); rxs = gaptext.rule_patterns(rule['regex']) if rule.get('regex') else None
     props = pikepdf.Dictionary(Type=pikepdf.Name('/' + rule.get('type', 'Layout')))
     for pno in range(rule['pages'][0], rule['pages'][1] + 1):
         U = [c for c in PL.pages[pno - 1].chars if c.get('mcid') is None and c.get('tag') != 'Artifact']
         if not U: continue
-        if rx is not None:
-            if not any(r.fullmatch(x) for r in (rx, rxl) for x in (norm_ws(''.join(c['text'] for c in U)), GT(U))):
+        if rxs is not None:
+            if not any(r.fullmatch(x) for r in rxs for x in (norm_ws(''.join(c['text'] for c in U)), GT(U))):
                 reject(f'untagged {PG(pno)}', f'the untagged text on the page does not fully match the rule "{label}"'); continue
         elif where == 'in_figure':
             if 'figs' not in FIGPAGES:                    # #167: each Figure's pages once, not every Figure measured on every page

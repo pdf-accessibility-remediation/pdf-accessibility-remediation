@@ -246,10 +246,10 @@ def named(line, rules, any_band=frozenset()):
         elif r.get('band') not in ('top', 'bottom') or r.get('band') != line['zone']: continue
         pg = r.get('pages') or [0, 0]
         if not (pg[0] <= line['page'] <= pg[-1]): continue
-        try: rx, rxl = re.compile(r.get('regex', '.*'), re.S), re.compile(gaptext.loosen(r.get('regex', '.*')), re.S)
+        try: rxs = gaptext.rule_patterns(r.get('regex', '.*'))
         except re.error: continue
-        t = line['text']                               # 135c: spaces optional, as apply.py matches the rules (gaptext.loosen)
-        if any(x.fullmatch(v) for x in (rx, rxl) for v in (t, re.sub(r'\s+', ' ', t), re.sub(r'\s+', '', t))): return ri + 1
+        t = line['text']                               # 135c: spaces optional, as apply.py matches the rules (gaptext.rule_patterns)
+        if any(x.fullmatch(v) for x in rxs for v in (t, re.sub(r'\s+', ' ', t), re.sub(r'\s+', '', t))): return ri + 1
     return None
 
 

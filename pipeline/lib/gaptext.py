@@ -6,7 +6,7 @@ the typical gap on that line (so letter-spaced type stays one word), and between
 Used for the digest and review.md, and by apply.py to match text rules whitespace-insensitively. It never changes
 the PDF.
 """
-import re
+import functools, re
 
 GAP_EM = 0.10           # a gap narrower than 0.10 of the type size is never a word break
 GAP_TYPICAL = 2.5       # ... nor one under 2.5 times the line's typical gap (letter-spaced type, as in some running heads)
@@ -90,3 +90,47 @@ def loosen(pattern):
     """The same regular expression with every space (a literal space, '\\ ', '\\s', '\\s+', '\\s*') made optional, so a
     pattern written against spaced text also matches the text a PDF gives without space characters, and vice versa."""
     return re.sub(r'(?:\\s[+*?]?|\\ | +)+', r'\\s*', pattern)
+
+_TOKEN = re.compile(r'\\.|\[\^?\]?(?:\\.|[^\\\]])*\]|\(\?(?:<?[=!]|P<\w+>|[\w-]*:)|\{\d*,?\d*\}|.', re.S)
+_AROUND = ('(?!', '(?<!', '(?<=')
+
+def _between_words(toks):
+    """An exclusion's pattern with the spaces between its words optional. A space at its start or end, or beside a bar or a
+    bracket's inner side, stays as written: "(?!A )" is about the word "A", never about "Asia"."""
+    out, i = [], 0
+    while i < len(toks):
+        j = i
+        while j < len(toks) and toks[j] in (' ', '\\ ', '\\s'):
+            j += 1
+            while j < len(toks) and (toks[j] in '+*?' or toks[j][0] == '{' and len(toks[j]) > 1): j += 1
+        if j == i: out.append(toks[i]); i += 1; continue
+        inside = i and toks[i - 1] not in '|^' and toks[i - 1][0] != '(' and j < len(toks) and toks[j] not in '|)$'
+        out += ['\\s*'] if inside else toks[i:j]
+        i = j
+    return ''.join(out)
+
+@functools.lru_cache(maxsize=None)
+def rule_patterns(regex):
+    """The patterns that read a running-head rule's regex: as written, and with every space optional (loosen()), since most PDFs
+    draw no space characters. Use this for a rule, never loosen() alone: a line without spaces ("PARTONE 3") slips past an exclusion
+    written with one ("(?!PART ONE)"), so in both patterns the spaces between an exclusion's words are optional. What stands behind
+    a look-behind has a fixed length and stays as written. A form that doesn't compile is left out; a regex that doesn't compile
+    raises re.error."""
+    re.compile(regex, re.S)
+    toks, firm, loose, i = _TOKEN.findall(regex), '', '', 0
+    while i < len(toks):
+        j, depth = i + 1, 1
+        if toks[i] in _AROUND:
+            while j < len(toks) and depth:
+                depth += (toks[j][0] == '(') - (toks[j] == ')'); j += 1
+            part = _between_words(toks[i + 1:j - 1]) if toks[i] == '(?!' else ''.join(toks[i + 1:j - 1])
+            part = toks[i] + part + ')'; firm += part; loose += part
+        else:
+            while j < len(toks) and toks[j] not in _AROUND: j += 1
+            part = ''.join(toks[i:j]); firm += part; loose += loosen(part)
+        i = j
+    out = []
+    for p in (firm, loose):
+        try: out.append(re.compile(p, re.S))
+        except re.error: pass
+    return tuple(out) or (re.compile(regex, re.S),)

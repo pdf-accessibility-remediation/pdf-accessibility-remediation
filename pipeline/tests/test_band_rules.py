@@ -166,6 +166,21 @@ def test_a_line_two_rules_share_is_counted_once_under_the_rule_that_was_refused(
         assert not [d for d in log['deferred'] if '(rule' in d['what']] and artifacts(out) == 2, name
 
 
+def test_an_excluded_title_drawn_without_spaces_stays_readable(tmp_path, monkeypatch):
+    """187c item 1: the rule leaves "PART ONE" out, and the PDF draws no space characters. The title stays readable, the head is hidden."""
+    from lib import structrows
+    from review import core
+    src = book(str(tmp_path / 'x.pdf'), [[(0, 'PARTONE', 72, 760, None), BODY], [(0, 'WARANDPEACE 4', 72, 760, None), BODY]],
+               [('H1', 1, [0]), ('P', 1, [9]), ('P', 2, [0]), ('P', 2, [9])])
+    rule = dict(HEAD, regex=r'(?!PART ONE)[A-Z ]+(?: \d+)?', pages=[1, 2])
+    log, out = apply(tmp_path, src, [rule], monkeypatch)
+    b, = log['band_rules']
+    assert b['hidden'] == {'2': 1} and not b['left'] and (artifacts(out, 1), artifacts(out, 2)) == (0, 1)
+    assert [structrows.named({'page': 1, 'zone': 'top', 'text': t}, [rule]) for t in ('PARTONE', 'PART ONE', 'WARANDPEACE 4')] == [None, None, 1]
+    hits = core.run_rules({'first': 1, 'runs': ['PARTONE', 'WARANDPEACE 4']}, {'artifacts': {'text_rules': [rule]}})
+    assert hits == [[], ['artifacts.text_rules:0']]
+
+
 def test_a_genuine_orphan_under_a_rule_for_tags_is_counted(tmp_path, monkeypatch):
     """62c item 2 (line 708): a run no element owns, met by a rule for tags, is left visible and counted, never "matched"."""
     src = book(str(tmp_path / 'i.pdf'), [[(0, 'Chapter One 3', 72, 760, None), BODY]], [('P', 1, [9])])
