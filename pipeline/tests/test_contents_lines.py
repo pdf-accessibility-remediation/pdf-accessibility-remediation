@@ -68,11 +68,14 @@ def test_pages_that_only_look_like_contents_are_refused(name, lines, n):
 def test_a_page_whose_own_heading_names_another_section_is_refused():
     """191r C3: the page's first line, or a heading tag over the lines; never an entry that is called "Notes" or "Index"."""
     ls = [(60, t, str(3 + 9 * i)) for i, t in enumerate(TITLES)]
-    for h, kind in (('Index', 'index'), ('Bibliography', 'bib'), ('Notes', 'notes'), ('NOTES TO CHAPTER 2', 'notes')):
+    for h, kind in (('Index', 'index'), ('Bibliography', 'bib'), ('Notes', 'notes'), ('NOTES TO CHAPTER 2', 'notes'), ('Bibliography and Sources', 'bib'),
+                    ('BIBLIOGRAPHY & SOURCES', 'bib'), ('Sources Consulted', 'bib'), ('Notes on the Text', 'notes')):      # the last four: 194r F3
         assert read([(60, h)] + ls, page=9) == {'why': 'own_heading', 'kind': kind}, h
         assert read(ls, page=9, heads=[(h, 0)]) == {'why': 'own_heading', 'kind': kind}, h
     r = read(ls + [(60, 'Notes', '245'), (60, 'Index', '270')], page=9)
     assert r['entries'] == 10 and read([(60, 'Notes', '245')] + [(60, 'Index', '270'), (60, 'About the author', '280')], page=9)['entries'] == 3
+    for h, n in (('Notes on the Text', 'xi'), ('Notes on the Text', '245'), ('Sources Consulted', '245')):      # an entry's page number, not the page's own
+        assert read([(60, h, n)] + (ls if n == 'xi' else []) + [(60, 'About the author', '280'), (60, 'A last word', '290')], page=9)['numbers'][0][1] in (11, 245), h
 
 
 def test_a_heading_above_each_entry_joins_it_only_when_the_page_does_so_throughout():
@@ -84,6 +87,8 @@ def test_a_heading_above_each_entry_joins_it_only_when_the_page_does_so_througho
     four = read(countries(4)); assert [k for k, _ in items(four)] == ['heading', 'entry'] * 4
     parts = read([x for i in range(4) for x in ((60, TITLES[i].upper(), None, 12), *((60, f'The {W[2 * i + j]} and the old road', str(5 + 20 * i + 9 * j)) for j in range(2)))])
     assert [k for k, _ in items(parts)] == ['heading', 'entry', 'entry'] * 4
+    some = read(countries(5) + [x for i in (5, 6) for x in ((60, TITLES[i].upper(), None, 12), *((60, f'The {W[i + j]} and the old road', str(5 + 20 * i + 9 * j)) for j in range(2)))])
+    assert [k for k, _ in items(some)] == ['heading', 'entry'] * 5 + ['heading', 'entry', 'entry'] * 2      # five of seven, under JOIN_SHARE
 
 
 def test_a_misread_roman_number_is_an_unread_number_not_a_heading():
@@ -92,6 +97,8 @@ def test_a_misread_roman_number_is_an_unread_number_not_a_heading():
     for word in ('XXÎii', 'xiH', 'vU'):
         r = read([(60, 'Foreword', word)] + ls); first = r['segments'][0][0]
         assert (first['kind'], first['unread'], first['number'], r['unread']) == ('entry', True, None, 1), word
+        first = read([(60, f'Foreword {word}')] + [(60, f'{t} {n}') for _, t, n in ls])['segments'][0][0]      # the numbers stand in no line at the right
+        assert (first['kind'], first['unread'], first['number']) == ('entry', True, None), word
     assert read([(60, 'The ill', None, 0)] + ls)['segments'][0][0]['kind'] == 'heading'                # a word, not a number
 
 
@@ -103,6 +110,8 @@ def test_a_misread_roman_number_is_an_unread_number_not_a_heading():
     ([(60, 'Maple river in the year'), (184.8, '1912'), (420, '47')], ['Maple river in the year', '1912', 'by the stone harbor', '47']),
     ([(60, 'Maple river and its people'), (414, 'x'), (421, 'v')], ['Maple river and its people', 'by the stone harbor', 'x', 'v']),
     ([(60, 'Maple river and its people, part'), (232, '4'), (240, '7')], ['Maple river and its people, part', '4', '7', 'by the stone harbor']),      # "part 4" on page 7, or 47: left
+    ([(60, 'Maple river and its people 47')], ['Maple river and its people 47', 'by the stone harbor']),                     # the number is part of the title's piece
+    ([(60, 'Maple river and its people' + ' ' * 42 + '4'), (418.8, '7')], ['Maple river and its people' + ' ' * 42 + '4', '7', 'by the stone harbor']),
 ])
 def test_a_page_number_moves_after_the_title_whole_or_not_at_all(pieces, read_as):
     units = []
@@ -135,11 +144,11 @@ def setk(i, key, val):
     return f
 
 
-def case(tmp_path, blocks, wo, groups=None, mod=None, n=8, env=None):
+def case(tmp_path, blocks, wo, groups=None, mod=None, n=8, env=None, form=False):
     """apply.py + verify.py on a made-up book: (the open result, log['contents'], structure_rules). The page and its text never change."""
     src, out, w = str(tmp_path / 'b.pdf'), str(tmp_path / 'out.pdf'), tmp_path / 'wo.json'
     used = {b['page'] for b in blocks}
-    book(src, n, blocks + [{'S': 'P', 'text': f'Body text of page {i}', 'page': i} for i in range(1, n + 1) if i not in used], groups)
+    book(src, n, blocks + [{'S': 'P', 'text': f'Body text of page {i}', 'page': i} for i in range(1, n + 1) if i not in used], groups, form=form)
     if mod:
         with pikepdf.open(src, allow_overwriting_input=True) as pdf: mod(pdf); pdf.save(src)
     w.write_text(json.dumps(wo))
@@ -194,6 +203,34 @@ def test_a_language_set_on_the_block_itself_is_kept_on_its_entries(tmp_path):
     assert [str(k.get('/Lang', '')) for t in tocs(pdf) for k in els(t)] == [''] * 4 + ['ja'] * 4 and c['built'][0]['entries'] == 8
 
 
+def test_languages_that_take_turns_refuse_the_page(tmp_path):
+    """194r F2: English, Japanese, English again: the third part would move ahead of the second."""
+    three = [{'S': 'P', 'lines': entries(a, b), 'page': 2, 'in': k} for k, a, b in (('a', 0, 3), ('b', 3, 6), ('c', 6, 8))]
+    pdf, c, _ = case(tmp_path, three, TOC2, {k: {'S': 'Div'} for k in 'abc'}, setk(1, '/Lang', 'ja'))
+    assert refused(c) == [(2, 'mixed_languages')] and not tocs(pdf) and str(doc(pdf).K[1].Lang) == 'ja'
+
+
+@pytest.mark.parametrize('lang', [None, 'ja'])
+def test_an_entry_in_two_languages_refuses_the_page(tmp_path, lang):
+    """194r F2: a title and its page number in tags of their own, one of them with another language."""
+    blocks = [{'S': 'L', 'page': 2, 'key': 'l'}]
+    for i, x in enumerate(entries(0, 8)):
+        t, n = x.rsplit(' ', 1)
+        blocks += [{'S': 'LI', 'page': 2, 'in': 'l', 'key': f'i{i}'}, {'S': 'LBody', 'page': 2, 'in': f'i{i}', 'lines': [(0, t, 0)]}, {'S': 'Lbl', 'page': 2, 'in': f'i{i}', 'lines': [(300, n, 13)]}]
+    def mod(pdf):
+        if lang: doc(pdf).K[0].K[2].K[0]['/Lang'] = pikepdf.String(lang)
+    pdf, c, _ = case(tmp_path, blocks, TOC2, mod=mod)
+    assert refused(c) == ([(2, 'mixed_languages')] if lang else []) and len(tocs(pdf)) == (0 if lang else 1)
+
+
+@pytest.mark.parametrize('blocks,groups,at', [(TWO, DIVS, None), ([ONE], None, 0)], ids=['on the Document', 'on the block itself'])
+def test_spoken_text_on_the_document_or_the_block_refuses_the_page(tmp_path, blocks, groups, at):
+    """194r F2."""
+    def mod(pdf): (doc(pdf) if at is None else doc(pdf).K[at])['/Alt'] = pikepdf.String('Spoken words')
+    pdf, c, _ = case(tmp_path, blocks, TOC2, groups, mod)
+    assert refused(c) == [(2, 'spoken_text')] and not tocs(pdf)
+
+
 @pytest.mark.parametrize('i,key', [(1, '/ActualText'), (0, '/Alt'), (0, '/E')])
 def test_spoken_text_on_a_tag_around_the_entries_refuses_the_page(tmp_path, i, key):
     """191r C2: listed for a person, and nothing is changed."""
@@ -235,6 +272,27 @@ def test_a_tag_a_bookmark_points_at_keeps_the_page_as_it_was(tmp_path):
     assert refused(c) == [(2, 'named_elsewhere')] and not tocs(pdf)
 
 
+def test_a_tag_a_link_target_names_by_its_id_keeps_the_page_as_it_was(tmp_path):
+    """194r F2: a structure destination holds the tag's ID, not the tag."""
+    def mod(pdf):
+        doc(pdf).K[1].ID = pikepdf.String('list-1'); fit = pikepdf.Name.Fit
+        pdf.Root.StructTreeRoot.IDTree = pikepdf.Dictionary(Names=pikepdf.Array([pikepdf.String('list-1'), doc(pdf).K[1]]))
+        go = pikepdf.Dictionary(S=pikepdf.Name.GoTo, D=pikepdf.Array([pdf.pages[1].obj, fit]), SD=pikepdf.Array([pikepdf.String('list-1'), fit]))
+        item = pdf.make_indirect(pikepdf.Dictionary(Title=pikepdf.String('Contents'), A=go))
+        pdf.Root.Outlines = pdf.make_indirect(pikepdf.Dictionary(Type=pikepdf.Name.Outlines, First=item, Last=item, Count=1)); item.Parent = pdf.Root.Outlines
+    pdf, c, _ = case(tmp_path, [{'S': 'P', 'text': 'Title page', 'page': 1}, ONE], TOC2, mod=mod)
+    assert refused(c) == [(2, 'named_elsewhere')] and not tocs(pdf) and str(doc(pdf).K[1].ID) == 'list-1'
+
+
+@pytest.mark.parametrize('index', [True, False])
+def test_text_drawn_inside_a_form_is_moved_only_when_its_index_can_follow(tmp_path, index):
+    """194r F2: a form without an index entry of its own can't name the new tags."""
+    def mod(pdf):
+        if not index: del pdf.pages[1].obj.Resources.XObject.Fm0.StructParents
+    pdf, c, _ = case(tmp_path, [ONE], TOC2, mod=mod, form=True)
+    assert refused(c) == ([] if index else [(2, 'form_content')]) and len(tocs(pdf)) == index
+
+
 PROSE = ['The river ran past the harbor and the garden', 'until the winter light was gone from it.', 'Nobody came back to the house that year.']
 
 
@@ -257,6 +315,14 @@ def test_a_list_over_two_pages_keeps_the_items_of_the_page_not_built(tmp_path):
     assert c['built'][0]['entries'] == 8 and [shape(k) for k in els(doc(pdf))][:2] == [('TOC', [ITEM] * 8), ('L', ['LI', 'LI'])]
 
 
+def test_an_item_that_goes_on_to_a_page_not_built_refuses_the_page(tmp_path):
+    """194r F2: its text on the next page has no other tag to stay in."""
+    li = [{'S': 'LI', 'page': 2, 'in': 'l', 'key': f'i{i}', 'text': x} for i, x in enumerate(entries(0, 8))]
+    blocks = [{'S': 'L', 'page': 2, 'key': 'l'}, *li, {'S': 'P', 'page': 3, 'in': 'i7', 'lines': PROSE}]
+    pdf, c, _ = case(tmp_path, blocks, TOC2)
+    assert refused(c) == [(2, 'shared_tag')] and not tocs(pdf) and shape(els(doc(pdf))[0]) == ('L', ['LI'] * 7 + [('LI', ['P'])])
+
+
 def test_a_contents_list_over_two_pages_is_one_toc(tmp_path):
     pdf, c, _ = case(tmp_path, [{'S': 'P', 'lines': entries(0, 4), 'page': 2}, {'S': 'P', 'lines': entries(4, 8), 'page': 3}], {'sections': {'toc_pages': [2, 3]}})
     assert [(x['page'], x['entries'], x.get('after')) for x in c['built']] == [(2, 4, None), (3, 4, True)]
@@ -275,6 +341,29 @@ def test_a_page_between_two_contents_pages(tmp_path, lines, built, why):
     assert [x['page'] for x in c['built']] == built and refused(c) == ([(2, why)] if why else [])
     assert (c['refused'] or c['built'][1:2])[0]['between'] is True and ('/TOC' in {str(k.S) for k in els(doc(pdf)) if k.get('/Pg') == pdf.pages[1].obj}) is False
     assert sum(len(els(t)) for t in tocs(pdf)) == (8 if not why else 6)
+
+
+def test_a_page_between_goes_with_a_neighbour_that_was_refused(tmp_path):
+    """194r F2: the page after reads as contents and carries the numbers on, but a bookmark holds its tag."""
+    def mod(pdf):
+        item = pdf.make_indirect(pikepdf.Dictionary(Title=pikepdf.String('More'), SE=doc(pdf).K[2]))
+        pdf.Root.Outlines = pdf.make_indirect(pikepdf.Dictionary(Type=pikepdf.Name.Outlines, First=item, Last=item, Count=1)); item.Parent = pdf.Root.Outlines
+    pdf, c, _ = case(tmp_path, [{'S': 'P', 'lines': entries(a, b), 'page': p} for p, a, b in ((1, 0, 3), (2, 3, 5), (3, 5, 8))], {'sections': {'toc_pages': [1, 3]}}, mod=mod, n=100)
+    assert [x['page'] for x in c['built']] == [1] and refused(c) == [(2, 'not_carrying_on'), (3, 'named_elsewhere')]
+
+
+def test_a_page_listed_as_contents_and_as_notes_is_not_built(tmp_path):
+    """194r F2."""
+    pdf, c, _ = case(tmp_path, [{'S': 'P', 'lines': entries(0, 4), 'page': 2}, {'S': 'P', 'lines': entries(4, 8), 'page': 3}], {'sections': {'toc_pages': [2, 3], 'notes_pages': [3, 3]}})
+    assert [x['page'] for x in c['built']] == [2] and refused(c) == [(3, 'notes_pages')]
+
+
+def test_a_top_heading_hidden_from_the_tags_still_names_the_page(tmp_path):
+    """194r F2: "INDEX" at the top, marked as an artifact."""
+    def mod(pdf):
+        pg = pdf.pages[1].obj; pg.Contents = pdf.make_stream(b'/Artifact BMC BT /F1 10 Tf 72 765 Td (INDEX) Tj ET EMC\n' + pg.Contents.read_bytes())
+    pdf, c, _ = case(tmp_path, [ONE], TOC2, mod=mod)
+    assert refused(c) == [(2, 'own_heading')] and c['refused'][0]['kind'] == 'index' and not tocs(pdf)
 
 
 def test_a_page_listed_as_contents_and_as_the_start_of_the_index_is_not_built(tmp_path):

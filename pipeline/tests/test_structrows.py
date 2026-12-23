@@ -2,6 +2,7 @@
 book content): each check fires where it should and not where it shouldn't, running heads a band rule names go to that rule and
 never to a second row, the rows are worded for staff, and the same data always gives the same result."""
 import os, sys
+import pytest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from lib import structrows as SR, topics, bands  # noqa: E402
 
@@ -304,6 +305,23 @@ def test_a_contents_deferral_is_answered_only_when_nothing_is_left_of_it():
                 'The printed page numbers do not match the PDF.', 'The list of maps needs a check.', 'The entries are in another language.', 'The scan is faint.'):
         assert SR.answered(built(6, 7), [dict(d, why=why)]) == set(), why
         assert SR.built_said(built(6, 7), [dict(d, why=why)]) == {0: [6, 7]}, why                                             # still said on its row
+
+
+@pytest.mark.parametrize('why', [
+    'Page numbers are unclear.', 'Page numbers may be off by one.', 'The page numbers are cut off.', 'Some entries are duplicated.', 'Two entries are absent.',
+    'Entries are out of sequence.', 'The page is only an image.', 'The page is rotated.', 'A footnote on it is not tagged.', 'Diacritics are lost.', 'Titles contain typos.',
+    'The hierarchy of parts and chapters is lost.', 'Sub-entries are nested under chapters.', 'The title is not marked as H1.', 'The page also holds a dedication.',
+    'The entries should point to their pages.'])
+def test_a_deferral_that_says_anything_more_keeps_counting(why):
+    """194r F1: complaints the built pages don't answer, in words the list did not know at first."""
+    d = dict(AI, pages=[6, 7])
+    assert SR.answered(built(6, 7), [dict(d, why=why)]) == set() == SR.answered(built(6, 7), [dict(d, what='The contents pages are ordinary lists. ' + why)])
+
+
+@pytest.mark.parametrize('why', [
+    'Each entry should be its own item.', 'Several entries share one tag; split them.', 'The entries are run together in one paragraph.', 'Tag it as a table of contents.'])
+def test_a_deferral_about_the_tags_alone_is_answered(why):
+    assert SR.answered(built(6, 7), [dict(AI, pages=[6, 7], why=why)]) == {0}
 
 
 def test_the_answered_deferral_keeps_its_words_and_says_why_it_is_not_counted():

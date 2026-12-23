@@ -349,7 +349,9 @@ def contents_said(found, deferrals, what='contents'):
 
 ELSE = re.compile(r'garbl|recogni|wrong|incorrect|error|misread|unread|\bOCR|scann?|broken|missing|language|heading|order\b|jumbl|interleav|column|\blinks?\b|linked|'
                   r'hyperlink|hidden|decorat|cover|illustration|figure|\bmaps?\b|\btables\b|chart|exhibit|outline|bookmark|page labels?|match|differ|mismatch|offset|'
-                  r'printed (?:page|number)|page range|do(?:es)? not (?:cover|exist)|need checking|\balt\b|spoken', re.I)
+                  r'printed (?:page|number)|page range|do(?:es)? not (?:cover|exist)|need checking|\balt\b|spoken|'
+                  r'unclear|legib|off by|not reliable|cut off|truncat|crop|duplicat|repeat|absent|omit|sequence|correspond|inconsisten|blank|\bimage|photo|rotat|sideways|'
+                  r'footnote|diacrit|accent|typo|spell|hierarch|nest|sub-?entr|\blevels?\b|edition|click|point to|dedicat|\bH[1-6]\b|Hawaiian|opener|no tagged text', re.I)
 
 
 def _cited(d):

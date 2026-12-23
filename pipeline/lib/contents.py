@@ -35,6 +35,8 @@ ROMANISH = re.compile(r'^(?=.*[ivxlIVXL])[ivxlcIVXLCÎÏîïHU1]{2,7}$')      # 
 WORDS = {'ill', 'civil', 'lili'}
 COMMA_PAGE = re.compile(r"[^\W\d_][)\]’”\"']?(?:,\s?\d{1,4}(?:\s?[-–]\s?\d{1,4})?)+\W*$")              # "harbor, 31", "harbor, 31, 40–42"
 CITED = re.compile(r'[:,]\s?\d{1,4}\s?[-–]\s?\d{1,4}\W*$|^[^\W\d_][\w’\'-]+, [^\W\d_].*\b(?:1[5-9]|20)\d\d\b.*[:,]\s?\d{1,4}\W*$')      # "…: 3-30", "Smith, J. … 1950, 12"
+SOURCES = re.compile(r'^(?:(?:selected\s+)?bibliography\s+(?:and\s+)?sources|sources\s+consulted)$', re.I)      # headings only a contents page is checked for
+NOTES_ON = re.compile(r'^notes\s+on\s+the\s+text$', re.I)
 NOTE_LIKE = re.compile(r'^\d{1,3}\s?[.)]?\s.*\d\.$')                       # "12. Title, 45."
 
 # why a page kept its tags, as review.md says it: read_page()'s reasons first, then those of apply.py's fix_contents()
@@ -57,7 +59,8 @@ def other_kind(text, page):
     ns = [n for t in (text.split() or [''])[::max(1, len(text.split()) - 1)] if (n := _number(t, 9999))]
     if any(k == 1 and n > page for k, n in ns): return None
     t = structrows.strip_num(text)
-    return next((k for k in ('notes', 'index', 'bib') if structrows.SECT[k].match(t)), None) or backmatter.heading_kind(t)
+    if NOTES_ON.match(t): return None if any(n > page for _, n in ns) else 'notes'      # also a front matter section: "Notes on the Text xi" on PDF 9 is an entry
+    return next((k for k in ('notes', 'index', 'bib') if structrows.SECT[k].match(t)), None) or ('bib' if SOURCES.match(t) else backmatter.heading_kind(t))
 
 def roman(s):
     if not s or not ROMAN.match(s): return None
