@@ -171,6 +171,8 @@ The log's `ocr_words.by_form` counts each form's places: `found` (corrected), `i
 - not a list: an index, numbered catalog entries, place names with map references, words in alphabetical order, or words respelled for their sound
 - not another Pacific language: the lines around it are read for letters Hawaiian lacks and for the small words of Tahitian, Māori, Samoan and Tongan
 
+When no page was read (turned off, declined, or over a limit), `review.md` names the two kinds apart: "2 scanned pages look mostly Hawaiian" and "1 scanned page holds a passage in Hawaiian".
+
 The 50% limit for a whole page stays as it was. Single Hawaiian words and names inside English are still not read.
 
 **Hawaiian and English on the same line.** A song printed beside its translation, or a lesson, has no running lines of Hawaiian, so no passage is found, and a reading would have to change half of each line. Such a page is not read. Intake lists it instead ("Hawaiian beside English", a CHECK; `hawaiian_beside_english` in `intake.json`): a person who reads Hawaiian compares its ʻokina and kahakō with the page. It takes 6 or more lines that open with Hawaiian words and go on in English. On the saved text of 487 scanned books (134,282 pages) it lists 30 pages. A few words quoted in an English sentence, or a refrain of two short lines, are still missed without a notice.

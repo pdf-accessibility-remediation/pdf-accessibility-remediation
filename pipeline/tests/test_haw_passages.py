@@ -92,6 +92,17 @@ def test_a_page_of_hawaiian_is_chosen_whole_as_before():
 
 
 # ------------------------------------------------------------------ writing: nothing outside the passage can change
+@pytest.mark.parametrize('listed, noun, says', [
+    ([{'page': 7, 'passages': [{}]}], 'page with Hawaiian text', '1 scanned page holds a passage in Hawaiian (PDF 7); its OCR has no ʻokina or kahakō, and it was not read by the AI'),
+    ([{'page': 3}], 'mostly Hawaiian page', '1 scanned page looks mostly Hawaiian (PDF 3); its OCR'),
+    ([{'page': 3}, {'page': 4}], 'mostly Hawaiian pages', '2 scanned pages look mostly Hawaiian (PDF 3, 4); their OCR has no ʻokina or kahakō, and they were not read by the AI'),
+    ([{'page': 3}, {'page': 7, 'passages': [{}]}, {'page': 9, 'passages': [{}]}], 'pages with Hawaiian text',
+     '1 scanned page looks mostly Hawaiian (PDF 3) and 2 scanned pages hold a passage in Hawaiian (PDF 7, 9); their OCR'),
+], ids=['a passage', 'a whole page', 'whole pages', 'both'])
+def test_the_report_names_a_page_with_a_passage_apart_from_a_hawaiian_page(listed, noun, says):
+    assert G.listed_noun(listed) == noun
+    assert G.unread_words(listed, lambda ns: 'PDF ' + ', '.join(map(str, ns))).startswith(says)
+
 def choice(lines, a, b):
     t = [w for x in lines for w in x.split()]; first = sum(len(x.split()) for x in lines[:a]); return t, G.passage_record(t, first, first + sum(len(x.split()) for x in lines[a:b + 1]) - 1)
 

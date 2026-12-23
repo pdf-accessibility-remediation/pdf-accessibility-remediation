@@ -40,6 +40,7 @@ from lib.lowres import LOW_PPI
 from lib import langresult as langresult_
 from lib import spokenwords as spokenwords_
 from lib import ocrwords as ocrwords_
+from lib import pagereads as pagereads_
 from lib import structrows  # 124b: the structure checks' counted items
 from lib import topics  # 124b: a band rule's label as staff read it
 
@@ -634,7 +635,7 @@ prd = log.get('page_readings') or []                    # apply.py: each page re
 # #119: CJK pages (kind cjk) have their own row; the Hawaiian row counts Hawaiian pages only, as before
 _is_cjk = lambda x: isinstance(x, dict) and x.get('kind') == 'cjk'
 prd_cjk = [x for x in prd if _is_cjk(x)]; prd = [x for x in prd if not _is_cjk(x)]
-pr_listed_cjk = [p for p in pr_listed if _is_cjk(p)]; pr_listed = [p for p in pr_listed if not _is_cjk(p)]
+pr_listed_cjk = [p for p in pr_listed if _is_cjk(p)]; pr_listed = [p for p in pr_listed if isinstance(p, dict) and not _is_cjk(p)]
 _pr_pages = (pr_run or {}).get('pages') or []
 pr_read = {x.get('page') for x in _pr_pages if not _is_cjk(x) and x.get('finish') == 'stop' and ((x.get('text') or '').strip() if 'text' in x else True)}
 def for_passage(x): return 'in_passages' in x or 'passages_refused' in x      # #227: read for a passage, the rest of the page left alone
@@ -794,19 +795,19 @@ checks = [
         + (f' · {ow_run["not_sent"] + digest.get("ocr_words_not_sent", 0)} suspect forms not read by the AI' if ow_run.get('not_sent') or digest.get('ocr_words_not_sent') else ''))]
       if ow_forms or digest.get('ocr_words') else []),
     *([('Page readings: a person who reads Hawaiian checked each page read by the AI', ok(False),
-        (f'{len(prd)} of {len(pr_listed)} {"pages with Hawaiian text" if pr_pass else "mostly Hawaiian pages"} read by the AI, {sum(x.get("changed") or 0 for x in prd)} words given their printed spelling: '
+        (f'{len(prd)} of {len(pr_listed)} {"pages with Hawaiian text" if pr_pass and len(pr_listed) != 1 else pagereads_.listed_noun(pr_listed)} read by the AI, {sum(x.get("changed") or 0 for x in prd)} words given their printed spelling: '
          f'check {pgs([x["page"] for x in prd])} against the scan'
          + (f' · {len(pr_pass)} of them read for a passage in Hawaiian: only the passage\'s words were changed ({pgs([x["page"] for x in pr_pass])})' if pr_pass else '') if prd else
-         f'{len(pr_read)} of {len(pr_listed)} mostly Hawaiian pages were read and paid for, but their readings were not applied: see the run log' if pr_read else
-         f'{len(pr_listed)} scanned pages look mostly Hawaiian ({pgs([x["page"] for x in pr_listed if isinstance(x, dict) and isinstance(x.get("page"), int)])}) and their OCR has no ʻokina or kahakō; they were not read by the AI (turned off, declined, or refused over the limit or the credit: see the run log)')
+         f'{len(pr_read)} of {len(pr_listed)} {pagereads_.listed_noun(pr_listed)} {"was read and paid for, but its reading was" if len(pr_read) == 1 else "were read and paid for, but their readings were"} not applied: see the run log' if pr_read else
+         pagereads_.unread_words(pr_listed, pgs))
         + (f' · read and paid for but not applied: {pgs(sorted(pr_read - {x["page"] for x in prd}))} (see the run log)' if prd and pr_read - {x['page'] for x in prd} else '')
         + (f' · not read by the AI: {pgs(pr_unread)}; a person checks them against the scan' if (prd or pr_read) and pr_unread else ''))]
       if pr_listed or prd else []),
     *([('CJK page readings: a person who reads the language checked each page read by the AI', ok(False),       # #119
         (f'{len(cjk_applied)} of {len(pr_listed_cjk)} scanned CJK pages read by the AI, {sum(x.get("changed") or 0 for x in cjk_applied)} OCR words given the '
          f'printed text: check {pgs([x["page"] for x in cjk_applied])} against the scan' if cjk_applied else
-         f'{len(pr_listed_cjk)} scanned pages hold Chinese, Japanese or Korean text ({pgs([x["page"] for x in pr_listed_cjk if isinstance(x, dict) and isinstance(x.get("page"), int)])}); ' + ('none was attached' if prd_cjk else
-         'they were not read by the AI (turned off, declined, or refused over the limit or the credit: see the run log)'))
+         f'{len(pr_listed_cjk)} scanned page{" holds" if len(pr_listed_cjk) == 1 else "s hold"} Chinese, Japanese or Korean text ({pgs([x["page"] for x in pr_listed_cjk if isinstance(x, dict) and isinstance(x.get("page"), int)])}); ' + ('none was attached' if prd_cjk else
+         ('it was' if len(pr_listed_cjk) == 1 else 'they were') + ' not read by the AI (turned off, declined, or refused over the limit or the credit: see the run log)'))
         + (f' · CJK OCR: needs a person: {pgs(cjk_drafts)} (the reading did not match the OCR\'s lines, so it was not attached: '
            f'a draft for a person who reads the language)' if cjk_drafts else '')
         + (' · part of the AI\'s reading could not be placed in the OCR text, so a screen reader doesn\'t read it: '

@@ -243,6 +243,18 @@ def passage_record(texts, first, last):
     """The passage by its own OCR words and the CONTEXT words on each side, never by position: the executor splits words its own way."""
     return {'text': ' '.join(texts[first:last + 1]), 'before': ' '.join(texts[max(0, first - CONTEXT):first]), 'after': ' '.join(texts[last + 1:last + 1 + CONTEXT])}
 
+def listed_noun(listed):
+    """What review.md calls the Hawaiian pages the audit listed: a page listed for a passage isn't mostly Hawaiian (E265's page was
+    called so when nothing was read)."""
+    return ('page' if len(listed) == 1 else 'pages') + ' with Hawaiian text' if any('passages' in x for x in listed) else 'mostly Hawaiian page' + ('' if len(listed) == 1 else 's')
+def unread_words(listed, pgs):
+    """review.md's words for listed pages when none was read. pgs: page numbers -> how the report cites them."""
+    whole = [x.get('page') for x in listed if 'passages' not in x]; part = [x.get('page') for x in listed if 'passages' in x]; one = len(listed) == 1
+    says = ([f'{len(whole)} scanned page{" looks" if len(whole) == 1 else "s look"} mostly Hawaiian ({pgs(whole)})'] if whole else []) \
+        + ([f'{len(part)} scanned page{" holds" if len(part) == 1 else "s hold"} a passage in Hawaiian ({pgs(part)})'] if part else [])
+    return (' and '.join(says) + f'; {"its" if one else "their"} OCR has no ʻokina or kahakō, and {"it was" if one else "they were"} not read by the AI '
+            '(turned off, declined, or refused over the limit or the credit: see the run log)')
+
 def locate(ocr_words, passage):
     """(first, last + 1) of the passage among a page's word cores, or None: not there, not on word edges, or there twice and the words
     around it don't tell which."""
