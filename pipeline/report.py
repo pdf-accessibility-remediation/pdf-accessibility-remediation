@@ -389,6 +389,7 @@ record = {
               **({'leftover_text': log['leftover_text']} if (log.get('leftover_text') or {}).get('tagged') or (log.get('leftover_text') or {}).get('left') else {}),   # #223
               **({'offpage': log['offpage']} if any((log.get('offpage') or {}).get(k) for k in ('artifacted', 'left', 'rejected', 'already')) else {}),
               **({'list_rule': log['list_rule']} if any((log.get('list_rule') or {}).get(k) for k in ('flattened', 'opened', 'kept', 'skipped')) else {}),
+              **({'drop_caps': log['drop_caps']} if any((log.get('drop_caps') or {}).get(k) for k in ('moved', 'left')) else {}),   # #227
               **({'actual_text_checked': log['actual_text_checked']} if log.get('actual_text_checked') else {}),
               **({'spoken_text': {k: v for k, v in log['spoken_text'].items() if k != 'written'}                 # #180: each item's outcome
                                  | {'items': [{k: v for k, v in x.items() if k != 'keys'} for x in log['spoken_text'].get('items') or []],
@@ -480,8 +481,8 @@ def pgr(a, b):
 def pgs(ns): return ', '.join([pg(n) for n in sorted({n for n in ns if n is not None}, key=int)] + ([NO_PAGE] if any(n is None for n in ns) else []))
 def nc(v): return 'not counted' if v is None else v      # a count the verify file left empty
 # 124b: the pipeline's own checks of problems the AI reports only sometimes (verify.py, lib/structrows.py): counted executor
-# items, at most five a book (unreachable text; running heads no band rule names; running heads a rule without a band names,
-# 140r L1; numbered equations, 181c; "Structure to check"). A running head a
+# items, at most six a book (unreachable text; running heads no band rule names; running heads a rule without a band names,
+# 140r L1; numbered equations, 181c; large first letters, from apply.py's log; "Structure to check"). A running head a
 # band rule names joins that rule's result (70c A-report) as "still read", never a second item
 SR_BY_RULE = {}
 SR_SAID = structrows.contents_said(ver.get('structure_rules'), wo.get('deferrals'))     # contents pages an AI deferral names too: its row says so
@@ -492,7 +493,7 @@ if ver.get('structure_rules') and not any(str(d.get('what', '')).startswith(stru
     _tr = (wo.get('artifacts') or {}).get('text_rules') or []       # 135c: an any-band rule's own "was not hidden" item counts its heads
     _any = frozenset(d['rule'] for d in log.get('deferred') or [] if isinstance(d.get('rule'), int) and 0 < d['rule'] <= len(_tr)
                      and (_tr[d['rule'] - 1].get('band') or 'any') == 'any')
-    _sr_rows, SR_BY_RULE = structrows.rows(ver['structure_rules'], _tr, log.get('band_rules'), pg, pgr, _any, SR_SAID, SR_ITEMS, SR_MATH)
+    _sr_rows, SR_BY_RULE = structrows.rows(ver['structure_rules'], _tr, log.get('band_rules'), pg, pgr, _any, SR_SAID, SR_ITEMS, SR_MATH, log.get('drop_caps'))
     if _sr_rows: log.setdefault('deferred', []).extend(_sr_rows); record['apply']['deferred'] = log['deferred']
     _guard = {(g.get('index'), g.get('page')) for g in log.get('text_rule_guard') or []}
     for _b in log.get('band_rules') or []:
@@ -1714,6 +1715,13 @@ if lr.get('flattened') or lr.get('opened') or lr.get('kept') or lr.get('skipped'
     L += [xl(lambda X: f'- {pg(x["page"])}: label "{x["label"]}": "{X(x.get("text", ""))}"' + (' (what it held follows it)' if x['obj'] in opened_ else '')) for x in by_page(fl + op)]
     L += [f'- Kept as a list (work order): {pg(x["page"])} "{x["label"]}"' for x in by_page(lr.get('kept') or [])]
     L += [line(f'- Not changed: {pg(x["page"])} "{x["label"]}": {x["why"]}', entry=False) for x in by_page(lr.get('skipped') or [])] + ['']
+dc = log.get('drop_caps') or {}
+if dc.get('moved') or dc.get('left'):
+    n += 1; L += [f'### {n}. Large first letters joined to their paragraphs by rule ({len(dc.get("moved") or [])})', '',
+                  'A paragraph\'s large first letter stood in a tag of its own.' + (' It was moved to the front of its paragraph; the text and the page are '
+                  'unchanged. A screen reader can still say the letter apart from the rest of the word, so listen to them.' if dc.get('moved') else ''), '']
+    L += [f'- {pg(x["page"])}: "{x["letter"]}" before "{x["word"]}"' for x in by_page(dc.get('moved') or [])]
+    L += [f'- Not changed: {pg(x["page"])} "{x["letter"]}" before "{x["word"]}": {x["why"]}' for x in by_page(dc.get('left') or [])] + ['']
 ua = log.get('untagged_artifacts') or []
 if ua:
     n += 1; L += [f'### {n}. Untagged text marked as decoration ({sum(a["chars"] for a in ua)} characters)', '']

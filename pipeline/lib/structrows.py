@@ -267,7 +267,8 @@ def first_pages(ps, cite):
 
 
 PREFIXES = ("Pages with text a screen reader can't reach: ", 'Running heads still read aloud near the top or bottom of the page: ',
-            'Structure to check: ', 'Running heads still read aloud although a hiding rule names them: ', 'Numbered equations on at least ')
+            'Structure to check: ', 'Running heads still read aloud although a hiding rule names them: ', 'Numbered equations on at least ',
+            'Paragraphs that open with a large first letter: ')
 
 
 ENTRY = re.compile(r'^(.*?[^\W\d_]{2}.*?)[\s./|]*?(?:(\d{1,4})|(?<=[\s.])([ivxl]{1,7}))$')      # words, dot leaders, then the page number
@@ -414,9 +415,9 @@ def _listed(line, band_rules, key):
     return False
 
 
-def rows(found, rules, band_rules, cite, cite_range, counted_any=frozenset(), said=None, items_said=None, math_said=None):
+def rows(found, rules, band_rules, cite, cite_range, counted_any=frozenset(), said=None, items_said=None, math_said=None, drop_caps=None):
     """The counted items for report.py: one for unreachable text, one for running heads no band rule names, one for pages with
-    numbered equations, one "Structure to check" for contents, contents items that hold several entries, notes, back matter and
+    numbered equations, one for large first letters (drop_caps: apply.py's own list of them), one "Structure to check" for contents, contents items that hold several entries, notes, back matter and
     chapter labels. Running heads a band rule names go to that rule's result:
     returned apart as {rule number: [lines]}, never counted twice. counted_any: the numbers of rules without a top or bottom
     band that already have a counted "was not hidden" item; a running head one of them names is counted there, not again
@@ -458,6 +459,17 @@ def rows(found, rules, band_rules, cite, cite_range, counted_any=frozenset(), sa
         out.append({'what': PREFIXES[4] + f'{len(math)} page{"" if len(math) == 1 else "s"}: {first_pages(math, cite)}', 'pages': math, 'structure_rule': 'equations',
                     'why': 'math goes to a person: each equation requires a description written by a person. Equations without a number at the '
                            'right are not found by this check'})
+    moved, apart = ((drop_caps or {}).get(k) or [] for k in ('moved', 'left'))
+    if moved or apart:
+        ps = sorted({x['page'] for x in moved + apart})
+        why = 'the letter stood in a tag of its own'
+        if moved:
+            why += (' and was moved to the front of its paragraph. A screen reader can still say it apart from the rest of the word, '
+                    'so listen to these paragraphs')
+        if apart:
+            on = first_pages(sorted({x['page'] for x in apart}), cite)
+            why += f'. It was left there on {on} ({"; ".join(dict.fromkeys(x["why"] for x in apart))}): join it to its paragraph in the PDF'
+        out.append({'what': PREFIXES[5] + f'{len(moved) + len(apart)} on {first_pages(ps, cite)}', 'pages': ps, 'structure_rule': 'drop_caps', 'why': why})
     parts = []
     if contents: parts.append(f'contents page not tagged as contents ({first_pages(contents, cite)})')
     if items: parts.append(f'contents entries that appear to hold several entries ({len(items)} on {first_pages(items, cite)})')

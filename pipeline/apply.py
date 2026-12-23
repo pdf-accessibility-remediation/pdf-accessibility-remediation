@@ -23,6 +23,7 @@ from lib import peak  # noqa: F401  #167: this step's peak memory, written at ex
 from lib import tablereview, textpages, scantables  # #227: what a person approved beside the page
 from lib import pagefig, inputrole, bands, topics, runheads  # #223: the one page-figure test; the input's role, band rule, and running-head labels
 from lib import bandlines, structrows  # #227: a running head's whole line, and its words without the page number
+from lib import dropcaps  # #227: a paragraph's large first letter in a tag of its own
 from lib.sections import excerpt
 from lib.workorder_check import STANDARD_TYPES
 import pikepdf, pdfplumber
@@ -2838,6 +2839,53 @@ def op_notes(spec):
         pairs.sort(key=lambda x: x[0]); flat = []
         for k, v in pairs: flat += [pikepdf.String(k), v]
         st.IDTree.Names = pikepdf.Array(flat)
+
+# ------------------------------------------------------------------ a paragraph's large first letter in a tag of its own (always)
+def op_drop_caps(_spec=None):
+    """#227: a paragraph's large first letter that the auto-tagger put in its own P ("T", then "his …", sometimes earlier in the
+    order) joins its paragraph: its content goes to the front of the paragraph, the emptied P goes, the ParentTree follows.
+    lib/dropcaps.py decides from the page and the word the two make. Tags only: no text, font or page changes. Every check comes
+    before the first write; a pair a tag stands against is left as it is, and both kinds are listed for a person."""
+    from lib import sideways, langcands
+    reindex()
+    res = log['drop_caps'] = {'moved': [], 'left': []}; vocab = []
+    def known(w):
+        if langcands.in_english(w): return True
+        if not vocab: vocab.append(sideways.vocabulary(gaptext.gap_text(p.chars) for p in PL.pages))    # the book's own words: read once, only when asked
+        return w.lower() in vocab[0]
+    holders = GROUPING | {'Document', 'Div', 'BlockQuote'}       # not in a table, a list, a note or a picture
+    def up(n):
+        """n and the tags around it, from the inside out (the tag tree's root left out)."""
+        while n is not None and n.objgen in parent_of: yield n; n = parent_of[n.objgen]
+    def why_left(cap, par):
+        a, b = list(up(cap)), list(up(par))
+        if any(k in n for n in a + b for k in ('/ActualText', '/Alt', '/E')): return 'a tag there has its own spoken text'
+        la, lb = (next((str(n.Lang) for n in ns[1:] if '/Lang' in n), '') for ns in (a, b))
+        if '/Lang' in cap or '/Lang' in par or la != lb: return 'a tag there has its own language'
+        if '/ID' in cap: return "the letter's tag has an ID that other tags can point to"
+        return stm_refusal(kids(cap))
+    found = []
+    for pg in range(1, len(pages) + 1):
+        chars = PL.pages[pg - 1].chars; size = dropcaps.body_size(chars)
+        if size is None: continue
+        here, blocks = {id(c) for c in chars}, {}
+        for r in dict.fromkeys((c.get('mcs'), c['mcid']) for c in chars if c.get('mcid') is not None):
+            n = run_owner(pg, r)
+            while n is not None and mapped(S(n)) in listrule.INLINE and n.objgen in parent_of: n = parent_of[n.objgen]
+            if n is not None and n.objgen in parent_of and n.objgen not in blocks: blocks[n.objgen] = (n, mapped(S(n)), elem_chars(n))
+        starting = [b for b in blocks.values() if next((id(c) in here for c in b[2] if c['text'].strip()), False)]     # not one that goes on from the page before
+        for cap, par, letter, word in dropcaps.pairs(starting, size, GT, known):
+            if all(mapped(S(n)) in holders for x in (cap, par) for n in list(up(x))[1:]): found.append((pg, cap, par, letter, word))
+    for pg, cap, par, letter, word in found:
+        entry = {'obj': f'{par.objgen[0]} {par.objgen[1]}', 'page': pg, 'letter': letter, 'word': word}
+        why, epg = why_left(cap, par), eff_pg.get(par.objgen)
+        if why or epg is None: res['left'].append({**entry, 'why': why or 'a tag there names no page'}); continue
+        new, holder = moved_kids(cap, epg), parent_of[cap.objgen]
+        for k in new:
+            if is_elem(k): tree_set(k, '/P', par)
+        set_kids(par, new + kids(par)); point_at(par, new, epg); set_kids(holder, without(kids(holder), cap))
+        res['moved'].append(entry); ok('large first letter joined to its paragraph (rule)')
+    reindex()
 
 # ================================================================== 6. language
 # #118 (language tagging): a tag on a whole run is written here (structure only); a tag on part of a run waits for
@@ -8290,7 +8338,7 @@ STEPS = [('leftover_text', op_leftover_text), ('artifacts', op_artifacts), ('off
          ('ocr_corrections', op_ocr_corrections), ('actual_text', op_actual_text), ('page_readings', op_page_readings), ('ocr_words', op_ocr_words),
          ('tables_from_scans', op_tables_from_scans), ('text_pages', op_text_pages), ('rolemap', op_rolemap_standard), ('retype', op_retype), ('list_rule', op_list_rule), ('flatten', op_flatten), ('tables', op_tables), ('alt', op_alt),
          ('move_to_document_start', op_move_to_document_start), ('captions', op_captions), ('lists', op_lists),
-         ('toc', op_toc), ('notes', op_notes), ('language', op_language), ('hyphens', op_hyphens), ('split_words', op_split_words), ('links', op_links), ('spoken_words', op_spoken_words),
+         ('toc', op_toc), ('notes', op_notes), ('drop_caps', op_drop_caps), ('language', op_language), ('hyphens', op_hyphens), ('split_words', op_split_words), ('links', op_links), ('spoken_words', op_spoken_words),
          ('move_section', op_move_section), ('fix_figure_order', op_fix_figure_order),
          ('toc', op_toc_finalize), ('remove_empty_containers', op_remove_empty_containers)]
 wo.setdefault('links', {})                 # links are always tied to their text and described
@@ -8298,7 +8346,7 @@ PICTURE_PAGES = {eff_pg.get(el.objgen) for el, _ in all_elems() if mapped(S(el))
 for fn in (fix_root, fix_flags):
     try: fn()
     except Exception as e: log['failed'].append({'op': fn.__name__, 'error': f'{type(e).__name__}: {e}'[:300]})
-ALWAYS = {'leftover_text', 'offpage', 'list_rule', 'language', 'hyphens', 'spoken_words', 'split_words', 'ocr_corrections'}    # mechanical: run whether or not the work order asks (#176: hyphens; #210: a person's corrections, from APPLY_OCR_CORRECTIONS)
+ALWAYS = {'leftover_text', 'offpage', 'list_rule', 'drop_caps', 'language', 'hyphens', 'spoken_words', 'split_words', 'ocr_corrections'}    # mechanical: run whether or not the work order asks (#176: hyphens; #210: a person's corrections, from APPLY_OCR_CORRECTIONS)
 ON_UNLESS_FALSE = {'fix_figure_order'}            # runs unless the work order turns it off for this book (false)
 if wo.get('fix_figure_order') is False: log['figure_order_off'] = True
 def trial_stop(mode):

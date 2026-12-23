@@ -439,7 +439,7 @@ Chapter numbers printed where page numbers stand are listed apart, under "Probab
 
 After the run, verify.py also checks the finished PDF, on every book and the same way every time, for problems the AI's deferrals
 mention only on some runs (`lib/structrows.py`, #227, 124b). A character counts as read when an element in the tag tree owns it
-and it is no decoration. Nothing is changed because of these checks; report.py turns them into at most five counted items a book
+and it is no decoration. Nothing is changed because of these checks; report.py turns them, with the large first letters below, into at most six counted items a book
 under "Left for a Person by the Pipeline":
 
 - **"Pages with text a screen reader can't reach"** (topic "Tags and Structure"): a page with printed ink where nothing is read and
@@ -502,8 +502,11 @@ under "Left for a Person by the Pipeline":
   - The accessibility evaluation's "Formulas" item gives the number of pages, and "Not Applicable" then requires a note
     ([the rules](evaluation.md#the-rules-for-each-item)).
 
-  Every check but the last reads a line with spaces from the gaps between its glyphs (`lib/gaptext.py`, as the executor reads a line), since
+  Every check but this one reads a line with spaces from the gaps between its glyphs (`lib/gaptext.py`, as the executor reads a line), since
   most PDFs draw no space glyphs (#227, 137b).
+- **"Paragraphs that open with a large first letter"** (topic "Tags and Structure"), one row a book (#227): the pages where the
+  executor moved such a letter to the front of its paragraph, for a person to listen to, and those where it left the letter in a
+  tag of its own, with the reason ([the rule](#large-first-letters)). This row comes from the executor's log, not from verify.py.
 
 **Pages the AI says have no tagged text** (#227). The AI sees no page image, so it often leaves blank pages to a person as "pages
 with no tagged text". verify.py now records what stands on every page (`structure_rules.page_state`): tagged text, text no tag
@@ -537,6 +540,22 @@ The rule leaves the list as it is, for the AI and a person, when:
 - the text is drawn inside a form and can't move (see "Moving" under "Text drawn inside a form")
 
 The audit and the executor ask the same function (`listrule.plan`). The digest marks the lists the rule handles `flattened_by_rule` and shows the others. The AI can keep one as a list with `keep_lists`, and a `flatten` of a list that is already a paragraph is logged as already done. A `flatten` of a list that holds blocks, or of a list around it, comes first: everything inside is flattened, as before. review.md lists every list changed, and each one left alone with its reason.
+
+### Large first letters
+
+A chapter often opens with a large first letter (a drop capital). Auto-taggers sometimes put it in a paragraph of its own, next to the rest of its word or earlier in the reading order, so a screen reader says "T" and later "his …". On every book, the executor moves the letter to the front of its paragraph and removes the emptied tag (`lib/dropcaps.py`, #227). The text, the fonts and the page stay the same. It needs no AI and no work-order key.
+
+A letter is moved only when all of these hold:
+
+- it is the only text of a `P`, at least 2.2 times the size of the page's text
+- exactly one tag starts beside its top right corner, in ordinary type, and it is a `P`
+- the letter and that paragraph's first word make a known word: an English word, or one the book itself uses more than once
+- that first word is all small letters or all capitals: "T" before "his" or "HIS", never before "He". Capitals must go on in small letters further down, so a heading in capitals isn't taken for a paragraph
+- neither tag stands in a table, a list, a note or a figure
+
+The letter stays where it is, and is listed with the reason, when either tag or a tag around it has its own spoken text (`/ActualText`, `/Alt` or `/E`), when either has its own language or stands in text of another language, when the letter's tag has an `/ID`, or when the text is drawn inside a form and can't move.
+
+After the move a screen reader can still say the letter apart from the rest of its word, since the PDF draws them apart. The pages are therefore listed for a person to listen to, under "Paragraphs that open with a large first letter" ([the item](#the-pipelines-own-structure-checks)). A letter that doesn't meet the conditions above stays in its own tag and isn't listed.
 
 ### Bookmarks
 

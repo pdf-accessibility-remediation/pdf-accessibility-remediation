@@ -501,6 +501,7 @@ EXECUTOR = [('links: /Contents set', 'links tied and described'), ('links: URL-o
             ('structure: empty', 'empty tags removed'), ('artifact: untagged path', 'decorative lines marked'),
             ('tab order:', 'pages given tab order'), ('font map:', 'character codes given Unicode (font maps)'),
             ('fonts: invisible OCR-layer font', 'OCR fonts given defined glyphs'), ('one-item list → paragraph', 'one-item lists turned into paragraphs'),
+            ('large first letter joined', 'large first letters joined to their paragraphs'),
             ('bookmarks: built', 'bookmarks built'), ('table: header cells given a direction', 'table header directions'),
             ('figure: whole page wrapped', 'whole-page figures wrapped'), ('order: figure moved to its page', 'figures moved to their page'),
             ('document: DisplayDocTitle', 'title shown in the window'), ('document: marked as tagged', 'marked as tagged'),

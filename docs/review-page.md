@@ -153,7 +153,7 @@ These are decisions in categories where a mistake is likely or affects much of t
 ### The pipeline's own structure checks
 
 Besides the AI's deferrals, the report lists a few problems the pipeline checks by itself on every book, with the same result on
-the same PDF (#227; [the checks](work-order.md#the-pipelines-own-structure-checks)). They are counted items, at most five a
+the same PDF (#227; [the checks](work-order.md#the-pipelines-own-structure-checks)). They are counted items, at most six a
 book, under "Left for a Person by the Pipeline" and on the report page's "To-Do":
 
 - **"Pages with text a screen reader can't reach"**, under the topic **"Tags and Structure"**;
@@ -167,7 +167,10 @@ book, under "Left for a Person by the Pipeline" and on the report page's "To-Do"
   appear to hold several entries, notes tagged as lists, index or bibliography pages without their entry tags, and chapter labels
   read apart from their titles;
 - **"Numbered equations on at least N pages"**, under **"OCR and Text"**: each equation requires a description written by a person.
-  Only equations with a number at the right are found, so a book without this row can still have equations.
+  Only equations with a number at the right are found, so a book without this row can still have equations;
+- **"Paragraphs that open with a large first letter"**, under **"Tags and Structure"**: pages where the letter was moved to the front
+  of its paragraph ([the rule](work-order.md#large-first-letters)). A screen reader can still say it apart from the rest of its
+  word, so a person listens to them. A letter that couldn't be moved is named with the reason.
 
 They are not decisions to approve here; they are fixed on the PDF, or noted, like the executor's other items.
 
