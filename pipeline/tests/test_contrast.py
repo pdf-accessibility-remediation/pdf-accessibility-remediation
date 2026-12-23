@@ -6,11 +6,11 @@ states and words of lib/contrast.py, and the check through verify.py, the report
 Synthetic PDFs only (contrastpdf.py), no model, nothing sent. The runs of run_api.sh make no AI request (DECIDE=none) with
 veraPDF off and the network blocked.
 """
-import os, re, sys, copy, html, json, shutil, hashlib, subprocess
+import os, re, sys, html, json, shutil, hashlib, subprocess
 import pytest
 import contrastpdf as P
 from contrastpdf import text, box, pic, shade, contrast as ratio_of
-from lib import contrast as C, contrast_measure as M, glance as G, sections as SEC, release as REL
+from lib import contrast as C, contrast_measure as M, glance as G, sections as SEC
 from test_figure_requests_run import env
 import report_html as H
 

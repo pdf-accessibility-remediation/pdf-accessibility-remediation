@@ -144,7 +144,7 @@ def test_the_app_serves_the_scorecards_files_and_the_page_loads_them(tmp_path):
     assert order == sorted(order)
     record(R, 'pac', PAC); h = _read(os.path.join(R, 'review.html'))
     assert src('review', 'scorecard.js') in h and src('review', 'scorecard.css') in h and 'PdfremCard(document);' in h
-    assert len(re.findall(r'<script>', h)) == 1 and W.csp(h).count("'sha256-") == 1       # and the app's policy allows it
+    assert h.count('<script>') == 1 and W.csp(h).count("'sha256-") == 1       # and the app's policy allows it
 
 def test_the_dialogs_fields_stay_in_the_shared_stylesheet():
     """New Run and the new batch use .mc-field and .mc-help; the evaluation page's own rules are only its own."""

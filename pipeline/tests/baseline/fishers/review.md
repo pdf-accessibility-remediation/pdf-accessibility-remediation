@@ -2,13 +2,13 @@
 
 Result: `fishers_remediated.pdf`
 
-285 pages · run December 21, 2026, at 10:43 PM · model `anthropic/claude-sonnet-5.5` · work-order prompt v17 (64354f59ddd8a805) · AI cost $0.253 ($0.0009 per page), from the original AI request on December 14, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+285 pages · run December 23, 2026, at 3:20 AM · model `anthropic/claude-sonnet-5.5` · work-order prompt v17 (64354f59ddd8a805) · AI cost $0.253 ($0.0009 per page), from the original AI request on December 14, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: none (already tagged)
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 2.8s · audit 67.8s · reuse saved reply 1.6s · apply 106.0s · verify 178.8s · total 357.0s
+Time: intake 1.6s · audit 41.2s · reuse saved reply 1.7s · apply 54.9s · verify 41.6s · total 141.0s
 
 ## Overview
 
@@ -38,7 +38,7 @@ Automated checks are evidence, not sign-off.
 | 1 link whose only text is a web address (PDF 5 (printed iv)) | PDF 5 (printed iv) | [§9](#9-links-whose-description-was-only-a-url-12-and-4-addresses-that-look-broken) |
 | Links missing text or description: 1 unresolved · 0 without description · 0 pointing to no annotation | see §9 | [§9](#9-links-whose-description-was-only-a-url-12-and-4-addresses-that-look-broken) |
 | Nested links (a link inside another link): 11 | see §9 | [§9](#9-links-whose-description-was-only-a-url-12-and-4-addresses-that-look-broken) |
-| … and 13 more | | §7, §14, §15, §16 |
+| … and 13 more | | §7, §14, §16, §17 |
 
 Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and everything under "For a person to check", need a human.
 
@@ -88,7 +88,7 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 | Title is not a file name or placeholder (2.4.2) | OK | "Fishers, Monks and Cadres: Navigating State, Religion and the South China Sea in Central Vietnam" |
 | Link text: none like "click here" (2.4.4) | OK | 0 generic |
 | Headings: none empty, very long or repeated in a row (2.4.6) | OK | 0 empty · 0 long · 0 repeated |
-| Text contrast: none below the WCAG limit (1.4.3) | OK | none found on the 279 pages measured · 2 pages not measured: PDF 1 (printed COVER) is only a picture, PDF 21 (printed xx) is mostly a picture |
+| Text contrast: none below the WCAG limit (1.4.3) | OK | none found on the 279 pages measured · 2 pages not measured: PDF 1 (printed COVER) is only a picture, PDF 21 (printed xx) is mostly a picture · PDF 23 (printed xxii) is mostly a picture; only its printed text was measured |
 
 ## For a Person to Check
 
@@ -335,7 +335,16 @@ Each item is something to look at, not a proven failure.
 
 - 1.3.2 the reading order jumps back up the same column on 1 page. Listen through them with a screen reader (or the PAC screen-reader preview): PDF 8 (printed vii) (2 jumps)
 
-### 15. Deferred by the AI
+### 15. Text Contrast
+
+Low-contrast text is hard to read for people with low vision. Each text style is listed once, with the lowest contrast first. WCAG 2.1 AA requires at least 4.5 to 1, or 3 to 1 for large text (18 pt, or 14 pt in bold). The pipeline does not change the colors of a published book, so this list is for information and does not affect "Ready to Ship?"
+
+**Not Measured**
+
+- Text inside pictures and in form fields is not measured. PDF 1 (printed COVER) is only a picture. PDF 21 (printed xx) is mostly a picture. PDF 23 (printed xxii) is mostly a picture; only its printed text was measured.
+- 4 letters are covered, cut off or fully transparent and cannot be seen.
+
+### 16. Deferred by the AI
 
 - **Glossary entries (terms and their English meanings) were untagged and have been added as plain paragraphs in drawing order.**: Terms and definitions come from several columns and may not pair up correctly; the reading order needs a check. [PDF 18 (printed xvii), PDF 19 (printed xviii)]
 - **Footnote text and one contents number that were outside the tags were added as plain paragraphs after the last block on each page.**: Their position among the notes and entries, and the empty note lists on these pages, need checking. [PDF 8 (printed vii), PDF 54 (printed 29), PDF 86 (printed 61), PDF 94 (printed 69), PDF 112 (printed 87), PDF 178 (printed 153), PDF 198 (printed 173), PDF 209 (printed 184)]
@@ -349,11 +358,11 @@ Each item is something to look at, not a proven failure.
 
 Reviewer note from the AI: The tagger gave almost all headings as plain paragraphs. Headings were set per element from size and weight: book title H1; front matter, chapter, bibliography and index titles H2; bold 14 pt subheads H3; bold 11 pt run-in subheads H4. The title-page subtitle was demoted to a paragraph so only one H1 remains. Document language was changed from fr-FR to en-GB (British spelling in the text), and Vietnamese passages are left to the language step. Placeholder or null-character alt text on figures was replaced from the images. The cover figure is moved to the start of the Document. The empty Artifact tag on the title page is mapped to Div and any empty containers are removed.
 
-### 16. Deferred by the Executor
+### 17. Deferred by the Executor
 
 - link on a page with no tagged text (PDF 21 (printed xx)): tied to tagged text on PDF 20 (printed xix)
 
-### 17. Language Tags
+### 18. Language Tags
 
 Words and passages in another language get a language tag, so a screen reader switches to that language's voice (WCAG 3.1.2). Tags from the language step are decided by a person; kana and Hangul are tagged by a fixed rule.
 
@@ -399,7 +408,7 @@ Line-end hyphens (checklist 3.3): 699 of 783 words broken at a line end are give
 
 ## Accessibility Evaluation
 
-A person evaluates this version of `fishers_remediated.pdf` with PAC 2026 and a screen reader, on the app's "Accessibility Evaluation" page. The "Ready to ship?" answer needs both parts. A Fail is recorded with its note and does not hold the book back. Each result is recorded against this version of the PDF (its sha256): after a new apply it no longer counts. The evaluation is a record of what a person found, not a legal certification.
+A person evaluates this version of `fishers_remediated.pdf` with PAC 2026 and a screen reader, on the app's "Accessibility Evaluation" page. The "Ready to ship?" answer needs both parts. Notes are optional, and a Fail does not hold the book back. Each result is recorded against this version of the PDF (its sha256): after a new apply it no longer counts. The evaluation is a record of what a person found, not a legal certification.
 
 **PAC 2026.** Open `fishers_remediated.pdf` in PAC 2026 (https://pac.pdf-accessibility.org/en, Windows) and run its WCAG check. Anything it fails that is not listed above is a gap in the automated checks: note it in the issue tracker. Each item is Pass, Fail or Not Applicable, with notes:
 

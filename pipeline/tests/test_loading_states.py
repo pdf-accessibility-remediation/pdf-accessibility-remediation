@@ -12,7 +12,7 @@ import pytest
 HERE = os.path.dirname(os.path.abspath(__file__)); PIPE = os.path.dirname(HERE)
 sys.path.insert(0, PIPE); sys.path.insert(0, HERE)
 import test_dates  # noqa: E402
-from webapp import runs, batches as BT, books as BK, jobs  # noqa: E402
+from webapp import runs, batches as BT, jobs # noqa: E402
 from test_webapp import setup, settings, app, get  # noqa: E402,F401
 from test_batches import two, ready_batch  # noqa: E402,F401
 

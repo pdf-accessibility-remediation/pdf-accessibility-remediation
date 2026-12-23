@@ -2,13 +2,13 @@
 
 Result: `globalasias_remediated.pdf`
 
-393 pages · run December 21, 2026, at 10:46 PM · model `anthropic/claude-sonnet-5.5` · work-order prompt v17 (64354f59ddd8a805) · AI cost $0.243 ($0.0006 per page), from the original AI request on December 14, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+393 pages · run December 23, 2026, at 3:22 AM · model `anthropic/claude-sonnet-5.5` · work-order prompt v17 (64354f59ddd8a805) · AI cost $0.243 ($0.0006 per page), from the original AI request on December 14, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: none (already tagged)
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 2.2s · audit 131.3s · reuse saved reply 2.5s · apply 365.1s · verify 269.5s · total 770.6s
+Time: intake 1.6s · audit 47.7s · reuse saved reply 1.4s · apply 69.8s · verify 70.3s · total 190.8s
 
 ## Overview
 
@@ -90,7 +90,7 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 | Title is not a file name or placeholder (2.4.2) | OK | "Global Asias: Tactics & Theories" |
 | Link text: none like "click here" (2.4.4) | OK | 0 generic |
 | Headings: none empty, very long or repeated in a row (2.4.6) | OK | 0 empty · 0 long · 0 repeated |
-| Text contrast: none below the WCAG limit (1.4.3) | OK | none found on the 380 pages measured · 1 page not measured: PDF 1 (printed Cover) is only a picture |
+| Text contrast: none below the WCAG limit (1.4.3) | OK | none found on the 380 pages measured · 1 page not measured: PDF 1 (printed Cover) is only a picture · PDF 72 (printed 57), PDF 119 (printed 104), PDF 313 (printed 298) and 1 more page are mostly pictures; only their printed text was measured |
 
 ## For a Person to Check
 
@@ -334,7 +334,7 @@ Words split inside a line: 2,403 of 2,430 words the publisher drew with a marked
 
 ## Accessibility Evaluation
 
-A person evaluates this version of `globalasias_remediated.pdf` with PAC 2026 and a screen reader, on the app's "Accessibility Evaluation" page. The "Ready to ship?" answer needs both parts. A Fail is recorded with its note and does not hold the book back. Each result is recorded against this version of the PDF (its sha256): after a new apply it no longer counts. The evaluation is a record of what a person found, not a legal certification.
+A person evaluates this version of `globalasias_remediated.pdf` with PAC 2026 and a screen reader, on the app's "Accessibility Evaluation" page. The "Ready to ship?" answer needs both parts. Notes are optional, and a Fail does not hold the book back. Each result is recorded against this version of the PDF (its sha256): after a new apply it no longer counts. The evaluation is a record of what a person found, not a legal certification.
 
 **PAC 2026.** Open `globalasias_remediated.pdf` in PAC 2026 (https://pac.pdf-accessibility.org/en, Windows) and run its WCAG check. Anything it fails that is not listed above is a gap in the automated checks: note it in the issue tracker. Each item is Pass, Fail or Not Applicable, with notes:
 

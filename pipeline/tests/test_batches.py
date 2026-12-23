@@ -4,7 +4,7 @@ side column, and the Home links on the review page (stage 5). No book, no model.
 
     python -m pytest tests/test_batches.py -q
 """
-import os, re, sys, json, hashlib
+import os, re, sys, json
 import pytest
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))            # pipeline/
