@@ -89,6 +89,19 @@ RETIRED = {'pac': {'items': {'pac_pdfua': {'key': 'pac_pdfua', 'label': 'PAC 202
 SECTION_NAMES = {'pac': 'PAC 2026', 'screen_reader': 'Screen-Reader Test'}
 RESULT_NAMES = {'pass': 'Pass', 'fail': 'Fail', 'na': 'Not Applicable', 'not_run': 'Not Run'}
 SPEC = {s: {x['key']: x for x in items} for s, items in CHECKLIST.items()}
+# Where each check is shown: six areas, across both parts. For display only: a result is stored and completed by part, as
+# before, so nothing here reaches release/checks.json.
+AREAS = (
+    ('document', 'Whole Document', ('pac_wcag', 'needs_person')),
+    ('title', 'Title and Language', ('title_language', 'title_announced', 'languages')),
+    ('structure', 'Structure and Navigation', ('spot_check', 'headings', 'lists', 'links', 'tables')),
+    ('contrast', 'Color and Contrast', ('colour', 'contrast', 'images_of_text')),
+    ('figures', 'Figures and Math', ('alt_text', 'formulas')),
+    ('order', 'Reading Order and OCR', ('reading_order', 'ocr_pages')),
+)
+def section_of(key):
+    """The part a check belongs to ('pac' or 'screen_reader')."""
+    return next(s for s in SECTIONS if key in SPEC[s])
 
 # ------------------------------------------------------------------ reading
 def _json(p, default):
@@ -410,7 +423,8 @@ def replace_section_md(md, lines):
 # ------------------------------------------------------------------ what the pipeline found (Not Applicable needs a note)
 def found(record):
     """{item key: what was found, in words} from record.json: an item the pipeline found something for needs a note to be
-    Not Applicable."""
+    Not Applicable. OCR text is either kind: the app's own, or a layer the PDF came with (intake's ocr_layer_test). Read
+    only when a result is recorded, so one recorded before the PDF's own OCR text counted still loads as completed."""
     record = record or {}
     types = (((record.get('verify') or {}).get('tree') or {}).get('types') or {})
     ocr = ((record.get('intake') or {}).get('ocr') or {}).get('pages_with_ocr_text') or []
@@ -422,7 +436,9 @@ def found(record):
                               ('links', 'Link', 'link', 'links'), ('lists', 'L', 'list', 'lists'), ('formulas', 'Formula', 'formula', 'formulas')):
         t = n(k, one, many)
         if t: out[key] = t
-    if ocr: out['ocr_pages'] = f'OCR text on {len(ocr):,} page{"" if len(ocr) == 1 else "s"}'
+    said = ([f'OCR text on {len(ocr):,} page{"" if len(ocr) == 1 else "s"}'] if ocr else []) \
+        + (['OCR text that came with the PDF'] if (record.get('intake') or {}).get('ocr_layer_test') else [])
+    if said: out['ocr_pages'] = ' and '.join(said)
     return out
 
 # ------------------------------------------------------------------ checking a check before it is recorded
@@ -474,7 +490,7 @@ def validate(section, data, ctx=None):
         if res not in x['results']:
             errors.append((f'items.{k}.result', f'"{name}" can\'t be "{RESULT_NAMES.get(res, res)}."')); continue
         if res == 'fail' and not note:
-            errors.append((f'items.{k}.note', f'Add a note to "{name}": a failed item needs one.'))
+            errors.append((f'items.{k}.note', f'Add a note to "{name}": a failed item requires one.'))
         elif res == 'na' and x.get('found') in fnd and not note:
             errors.append((f'items.{k}.note', f'Add a note to "{name}": this book has {fnd[x["found"]]}, so say why it does not apply.'))
         elif res == 'pass' and k in prev_bad and not note:

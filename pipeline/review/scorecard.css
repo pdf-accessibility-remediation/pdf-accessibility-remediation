@@ -1,0 +1,63 @@
+/* scorecard.css: the Read Scorecard of the accessibility evaluation (report_html.py scorecard()), inlined by report_html.py
+   after report-page.css. Its colours are report-palette.css's: a colour only repeats what the words say. */
+#main .mc .sc-sum {margin:0 0 12px;font-size:16px}
+#main .mc :is(.mcpart,.sc-with,.sc-tools) {margin:0 0 8px}
+#main .mc .sc-with {font-size:14px;color:var(--muted)}
+#main .mc h3 {margin:20px 0 6px;font-size:16px}
+#main .mc .pre {margin:3px 0 0}
+#main .mc ul.mcfail {margin:0;padding:0;list-style:none}
+#main .mc ul.mcfail>li {padding:9px 0;border-top:1px solid var(--rule)}
+#main .mc .sc-part {margin-left:8px;font-size:14px;color:var(--muted)}
+#main .mc :is(button.mcopen,button.sc-all) {margin:0;padding:0;font-size:14px}
+#main .mc .sc-limits{margin:0;padding-left:20px}
+/* a completed part's full results repeat the details of the matrix: only their button is needed */
+#main .mc .sc-shown>.mcfull {display:none}
+
+/* the matrix */
+#main table.sc {table-layout:fixed;border-collapse:separate;border-spacing:0;border:1px solid var(--rule);border-radius:var(--r);overflow:clip}
+#main .sc :is(th,td) {border:0;border-top:1px solid var(--rule);padding:10px 14px;vertical-align:middle;white-space:normal;overflow-wrap:anywhere}
+#main .sc thead th {width:23%;border-top:0;padding:9px 14px;font-size:14px}
+#main .sc thead th:first-child {width:31%}
+#main .sc tbody th {background:none}
+#main .sc .sc-area>td>span {display:block;line-height:21px}
+#main .sc .sc-pass {color:var(--ok);font-weight:600}
+#main .sc .sc-person {color:var(--change);font-weight:600}
+#main .sc .sc-fail {color:var(--reject);font-weight:600}
+#main .sc .sc-info {color:var(--ink)}
+#main .sc .sc-none {color:var(--muted)}
+#main .sc .sc-name {font-size:15px;line-height:22px;font-weight:600}
+#main .sc button.sc-name {display:flex;align-items:center;gap:9px;width:100%;min-height:28px;padding:0;border:0;background:none;color:inherit;font-family:inherit;text-align:left;cursor:pointer}
+#main .sc button.sc-name:hover {text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px}
+#main .sc button.sc-name:focus-visible {outline:2px solid var(--accent);outline-offset:2px}
+#main .sc button.sc-name::before {content:"";flex:none;width:7px;height:7px;margin:0 2px 0 1px;border:solid currentColor;border-width:0 1.75px 1.75px 0;transform:rotate(-45deg)}
+#main .sc button.sc-name[aria-expanded="true"]::before {transform:translateY(-2px) rotate(45deg)}
+#main .sc .sc-det>td {padding:2px 14px 6px 33px;background:var(--bg)}
+#main .sc .sc-det.shut {display:none}
+#main .sc .sc-det ul {margin:0;padding:0;list-style:none}
+#main .sc .sc-det li {padding:12px 0;border-top:1px solid var(--rule)}
+#main .sc .sc-det li:first-child {border-top:0}
+#main .sc .sc-det p {margin:0}
+#main .sc .sc-det p+p {margin-top:3px}
+
+/* a narrow screen: each area is a block, each cell under its column's name; the roles in the markup keep it a table */
+@media screen and (max-width:700px) {
+  #main table.sc,#main .sc :is(tbody,tr,th,td) {display:block;width:auto}
+  #main .sc thead {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  #main .sc tbody :is(th,td) {padding:0;border:0}
+  #main .sc tbody tr {padding:12px 14px;border-top:1px solid var(--rule)}
+  #main .sc tbody tr:first-child {border-top:0}
+  #main .sc .sc-area>td {margin-top:8px}
+  #main .sc td[data-h]::before {content:attr(data-h);display:block;font-size:12.5px;line-height:17px;color:var(--muted)}
+  #main .sc tbody tr.sc-det {padding:2px 14px 4px;background:var(--bg)}
+  #main .sc .sc-det>td {padding:0;background:none}
+}
+@media (forced-colors:active) {#main .sc button.sc-name::before {border-color:ButtonText}}
+@media print {
+  #main .sc .sc-det.shut {display:table-row}
+  #main .mc .sc-tools {display:none}
+  #main .sc button.sc-name::before {display:none}
+  #main table.sc {overflow:visible}
+  #main .sc thead {display:table-header-group}
+  #main .sc :is(.sc-area,li),#main .mc .mcfail>li {break-inside:avoid}
+  #main .sc .sc-area {break-after:avoid}
+}
