@@ -43,6 +43,7 @@ from lib import ocrwords as ocrwords_
 from lib import pagereads as pagereads_
 from lib import structrows  # 124b: the structure checks' counted items
 from lib import contents  # #227: why a contents page was not built, in words
+from lib import notelines  # #227: the same for the endnotes
 from lib import topics  # 124b: a band rule's label as staff read it
 
 COUNT_WORDS = {'accepted_unreviewed': 'accepted without review'}   # the stored key stays; these are review.html's and the review page's words
@@ -419,6 +420,7 @@ record = {
                                  | {'written': len(log['split_words'].get('written') or [])}} if log.get('split_words') else {}),
               **({'backmatter': log['backmatter']} if log.get('backmatter') else {}),    # #209: sections tagged, refusals with their reasons
               **({'contents': log['contents']} if any((log.get('contents') or {}).values()) else {}),    # #227: contents pages built from their printed lines, and those left as they were
+              **({'note_lines': log['note_lines']} if log.get('note_lines') else {}),    # #227: endnotes built from their printed lines, or why they were left
               **({'hyphens': {k: v for k, v in log['hyphens'].items() if k != 'written'}            # #176: counts and reasons, and every word joined
                              | {'written': [{'page': x['page'], 'text': x['text'], 'spoken': x['spoken'], **({'lang': x['lang']} if x.get('lang') else {}),
                                              **({'case': x['case']} if x.get('case') else {})} for x in log['hyphens'].get('written') or []]}}
@@ -483,8 +485,9 @@ def pgr(a, b):
 def pgs(ns): return ', '.join([pg(n) for n in sorted({n for n in ns if n is not None}, key=int)] + ([NO_PAGE] if any(n is None for n in ns) else []))
 def nc(v): return 'not counted' if v is None else v      # a count the verify file left empty
 # 124b: the pipeline's own checks of problems the AI reports only sometimes (verify.py, lib/structrows.py): counted executor
-# items, at most seven a book (unreachable text; running heads no band rule names; running heads a rule without a band names,
-# 140r L1; numbered equations, 181c; large first letters, from apply.py's log; notes marked *; "Structure to check"). A running head a
+# items, at most eight a book (unreachable text; running heads no band rule names; running heads a rule without a band names,
+# 140r L1; numbered equations, 181c; large first letters, from apply.py's log; what is left of the endnotes built from their
+# printed lines; notes marked *; "Structure to check"). A running head a
 # band rule names joins that rule's result (70c A-report) as "still read", never a second item
 SR_BY_RULE = {}
 SR_SAID = structrows.contents_said(ver.get('structure_rules'), wo.get('deferrals'))     # contents pages an AI deferral names too: its row says so
@@ -1703,6 +1706,27 @@ if _ct.get('built') or _ct.get('refused'):
     L += [line(f'- {pg(x["page"])}: left as it was, because {contents.SAID.get(x["why"], "it could not be read clearly")}'
                + (' (the AI did not name this page as contents; it stands between two that it did)' if x.get('between') else ''), pages=[x['page']])
           for x in by_page(_ct.get('refused') or [])] + ['']
+_en = log.get('note_lines') or {}                  # #227: what was built, and each place a person can compare with the page
+if _en.get('pages') and not _en.get('off'):
+    _enp = (ver.get('note_lines') or {}).get('problems') or []; _enu = _en.get('unsure') or []; _ena = _en.get('after')
+    n += 1; L += [f'### {n}. Endnotes read from their printed lines ({_en["notes"]} built)', '',
+                  *(['On the pages the AI named as the book\'s notes, each printed note was read from its lines and given one note tag. The text and '
+                     'the page look the same. The number in the book\'s text is not linked to its note. This list is not counted: what is left for a '
+                     'person is counted once, under "Left for a Person by the Pipeline".'] if _en['notes'] else
+                    ['On the pages the AI named as the book\'s notes, the printed notes were read from their lines, but no note tags were made. Nothing there was changed. '
+                     'This list is not counted.']), '']
+    if _en.get('refused'):
+        L.append(line(f'- {pgr(*_en["pages"])}: left as they were, because {notelines.SAID.get(_en["refused"]["why"], "they could not be read clearly")}', pages=[_en['pages'][0]]))
+    elif _en['notes']:
+        _eno = structrows.notes_on(ver.get('note_lines') or _en)      # where the notes stand: the AI's range can begin pages before them
+        L.append(line(f'- {pgr(*_eno)}: {_en["notes"]} notes built'
+                      + ('' if _en.get('headed') else '. No "Notes" heading was found where they begin: check on the page that these are the book\'s notes'), pages=[_eno[0]]))
+        L += [xl(lambda X: f'- {pg(x["page"])}: left as ordinary text, because where the note begins or ends could not be read clearly'
+                 + (' (it runs on past the last page the AI named)' if x.get('runs_on') else '') + f': "{X(x["starts"])}"', pages=[x['page']]) for x in by_page(_enu)]
+        if _ena: L.append(line(f'- {pgr(*_ena["pages"])}: {"at least " if _ena.get("more") else ""}{_ena["notes"]} more numbered {"note follows" if _ena["notes"] == 1 else "notes follow"} '
+                               f'after the pages the AI named, not tagged as {"a note" if _ena["notes"] == 1 else "notes"}', pages=[_ena['pages'][0]]))
+        L += [line(f'- {pg(x["page"])}: the check of the finished PDF found a place to compare with the page: {x["why"]}', pages=[x['page']] if x.get('page') else []) for x in by_page(_enp)]
+    L.append('')
 tg = {}                                            # one row per line, whatever number of runs OCR drew its number in
 for x in by_page(log.get('text_rule_guard') or []): tg.setdefault((x['page'], x.get('index'), x['rule'], x['line']), []).append(x['text'])
 if tg:

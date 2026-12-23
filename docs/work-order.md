@@ -422,6 +422,49 @@ check for items that hold several entries (below) reads the built pages in its o
 
 `APPLY_CONTENTS=off` turns the step off. The review page's previews are made before this step, so they don't show it.
 
+### Endnotes built from their printed lines
+
+An auto-tagger has no tag for a note. It gives a scanned book's endnotes as lists whose items cut across the printed notes, or as
+paragraphs, so the work order's `notes` finds no note style to retype. The executor therefore reads the notes from their printed lines
+and gives each one a `Note` tag (`lib/notelines.py`, `fix_note_lines()`, #227). It runs after the contents pages and before the
+bibliography step.
+
+- **Which pages:** the range the work order names (`sections.notes_pages`), only in a PDF that intake tagged. A publisher's own tags
+  are left to `notes`. A page already built as contents is left out.
+- **How a note is read:** a printed line opens with the note's number, one more than the last or 1 again for a new chapter, where the
+  page's other note numbers stand. "9a." after note 9 is a note of its own. A number OCR misread ("I." for 1) is recognized as the one
+  expected; the text stays as it is.
+- **The last note** is read past the end of the range, up to 12 pages, so that it isn't cut off. Numbered notes that start after it
+  are counted for a person and not tagged.
+- **What is written:** one `Note` for each printed note, with a `P` inside for each paragraph when it has several. Each gets a unique
+  ID. The marked content is moved whole and never changed, so the text and the page look the same. A language on the old tags is
+  kept. Subheadings and other lines stay outside the notes, as paragraphs. The note number in the book's text isn't linked to its note.
+- **Left as ordinary text:** a note whose beginning or end can't be read clearly. Examples are a number missing after it, a later line
+  that opens with its own number, or a piece of text it shares with the note beside it.
+- **Refused, and left as it was,** when any of these holds:
+  - there are fewer than 5 numbered notes, or more than 10% of the notes can't be told apart
+  - other text stands before the first note (up to 12 lines under a "Notes" heading are taken as an introduction), or makes up more
+    than a quarter of the lines from there on
+  - the pages already have `Note` tags
+  - a paragraph or list there has its own spoken text (`/ActualText`, `/Alt` or `/E`); spoken text on words inside a note moves with it
+  - a list there is in two languages, also holds text of a page after the range, or can't be taken apart
+  - the tags stand in different parts of the document
+  - a bookmark, a destination or another tag points at a tag that would go. A list after the notes that says it goes on from one of
+    their lists (`/ContinuedFrom`) doesn't count: that attribute is taken off it
+  - the text is drawn in a way that can't be moved safely
+
+review.md lists the section under "Endnotes Read from Their Printed Lines": how many notes were built, each one left as ordinary text
+with its first words, the numbered notes after the range, each place `verify.py` could not confirm, or the reason nothing was built.
+The pages it gives are those the built notes start on, since the work order's range can begin pages before them. The list isn't
+counted. What is left for a person is counted once, in the row
+["Endnotes built from their printed lines"](#the-pipelines-own-structure-checks).
+
+`verify.py` reads the notes again from the finished PDF: each printed note must stand in one `Note`, and each `Note` must hold one
+printed note (`note_lines`). It uses the same reader, so this shows the tags were written as planned, not that the reading is right. A
+second count doesn't depend on the run of the numbers: a page where at least 3 more lines open with a number than notes start is listed.
+
+`APPLY_NOTE_LINES=off` turns the step off. The review page's previews are made before this step, so they don't show it.
+
 ### Text rules
 
 - **Matching ignores spacing:** a pattern fits the text as stored, with spaces normalised, or with spaces from gaps (`lib/gaptext.py`). Every space in a pattern is optional, so patterns written against spaceless or spaced text both match. In an exclusion ("(?!PART ONE)"), the spaces between its words are optional too, so a title the rule leaves out stays readable when the PDF draws it without spaces ("PARTONE"), and when it draws it in pieces that would each fit the pattern ("PAR", "T", "ONE"). A space at the exclusion's start or end stays as written: "(?!A )" is about the word "A", never about "Asia" (#227).
@@ -562,6 +605,11 @@ under "Left for a Person by the Pipeline":
 - **"Paragraphs that open with a large first letter"** (topic "Tags and Structure"), one row a book (#227): the pages where the
   executor moved such a letter to the front of its paragraph, for a person to listen to, and those where it left the letter in a
   tag of its own, with the reason ([the rule](#large-first-letters)). This row comes from the executor's log, not from verify.py.
+- **"Endnotes built from their printed lines"** (topic "Tags and Structure"), one row a book (#227,
+  [the step](#endnotes-built-from-their-printed-lines)), only when something is left for a person: no "Notes" heading was found where
+  the notes begin, a note was left as ordinary text, verify.py could not confirm a place, or more numbered notes follow the pages the
+  AI named. An AI deferral about how those pages' notes are tagged then says "The pipeline has since tagged 83 notes on PDF 280–289,
+  built from the printed lines." It still counts, since it can ask for more than the tags.
 - **"Notes marked \* on N pages are not tagged as notes"** (topic "Tags and Structure"), one row a book (#227), when at least 5 pages
   have one. A page is listed when a line in its lower 60% opens with \*, \*\* or \*\*\*, stands apart from the line above it, isn't
   the page's last line, has at least three words after the mark, and is in no `Note`. Contents, notes, index and bibliography pages

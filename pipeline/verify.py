@@ -3,6 +3,7 @@ import sys, json, re, collections, difflib, time
 import os; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import vera
 from lib import plumb_fix, readorder, fontname, langtag, strays, tagfix, hyphens, gaptext, spokenwords, contentops as CO  # noqa: F401  plumb_fix before pdfplumber reads a page: it patches pdfplumber
 from lib import backmatter  # noqa: E402  review 08 §3 A: verify's own reading of a rebuilt section's lines
+from lib import notelines  # noqa: E402  #227: verify's own reading of the endnotes built from their printed lines
 from lib import pagenums  # noqa: E402  70c B-report: number lines still read as text where page numbers stand
 from lib import structrows  # noqa: E402  124b: the pipeline's own checks of what the AI reports only sometimes
 from lib import equations  # noqa: E402  #227 (181c): the pages with numbered equations
@@ -150,6 +151,9 @@ _SPC = collections.defaultdict(list)                        # #180: the characte
 _HYC = collections.defaultdict(list)
 _BMR = [r for r in ((_alog.get('backmatter') or {}).get('rebuilt') or []) if r.get('pages')]   # review 08 §3 A: the sections apply rebuilt
 _BMP = {p_ for r in _BMR for p_ in range(r['pages'][0], r['pages'][1] + 1)}
+_NL = _alog.get('note_lines') or {}                         # #227: the endnotes apply built from their printed lines, and the pages it read them with
+_NLP = set(range(_NL['pages'][0], _NL['read_to'] + 1)) - set(_NL.get('left_out') or []) if _NL.get('notes') else set()
+_BMP |= _NLP
 _BMC, _BMPG = collections.defaultdict(list), {}             # their pages' characters in the result: per (page, stream, MCID), and per page
 _TXS, _POSS = collections.defaultdict(list), {}    # #166: the same per (page, stream, MCID): stream None for the page's content,
                                                    #   else the form's object number (lib/plumb_fix's `mcs`)
@@ -1062,6 +1066,78 @@ def _bm_rebuilt_check(doc):
                      'entry_tags': len(held), 'not_moved': loose, 'problems': probs})
     return out_
 out['backmatter'] = _backmatter_section()
+def _note_lines_check():
+    """#227: the notes apply.py built from their printed lines, read again here from the result's own characters and tag tree
+    (apply's record gives only the pages, and the notes it left). Every printed note must sit wholly in one Note, no Note may
+    hold two or none, no run may be held twice, and a printed note in no Note must be one apply recorded, by its page and
+    opening text. The pages after the last one are read as apply read them: only the last note may run on there."""
+    if not _NLP: return None
+    p0, p1 = _NL['pages']; units, heads, tag, probs = [], set(), [], []
+    stack = [(k, None, False, None) for k in reversed(_kids(st))]
+    seen, ids = collections.Counter(), {}
+    def problem(pg, why): probs.append({'tag': 'Note', 'page': pg, 'why': why})
+    def put(pg, m, k, note, head):
+        if pg not in _NLP: return
+        seen[pg, m, k] += 1
+        if head: heads.add(len(units))
+        units.append(_BMC.get((pg, m, k), [])); tag.append(note)
+    while stack:
+        n, pg, head, note = stack.pop()
+        if isinstance(n, int): put(pg, None, n, note, head); continue
+        if not isinstance(n, pikepdf.Dictionary): continue
+        if '/Pg' in n and n.Pg.objgen in pidx: pg = pidx[n.Pg.objgen]
+        if not _is_el(n):
+            if '/MCID' in n: put(pg, _skey(n.get('/Stm')), int(n.MCID), note, head)
+            continue
+        t = mapped(str(n.get('/S', '')).lstrip('/'))
+        if t in notelines.NOT_READ: continue
+        if t == 'Note':
+            if note is not None: problem(_first_pg(n), 'it sits in another Note')
+            note = n.objgen; ids[note] = _first_pg(n)
+        head = head or bool(re.fullmatch(r'H[1-6]?|Title', t))
+        for k in reversed(_kids(n)): stack.append((k, pg, head, note))
+    twice = [k for k, v in seen.items() if v > 1]
+    if twice: problem(twice[0][0], f'{len(twice)} runs held twice')
+    r = notelines.read_notes(units, heads, lambda cs: gaptext.gap_text(cs, lambda p_: _BMPG.get(p_, [])), last=p1)
+    if r['why']:
+        problem(p0, f"the notes were not read again ({r['why']})")
+        return {'pages': [p0, p1], 'printed_notes': r['notes'], 'problems': probs}
+    in_ = collections.defaultdict(set)                   # each printed group's Note tags, and each Note's printed groups
+    for (u, _), (g, _) in r['of'].items(): in_[g].add(tag[u])
+    held, loose = collections.defaultdict(set), []
+    for g, ts_ in in_.items():
+        x = r['groups'][g]
+        for t in ts_ - {None}: held[t].add(g)
+        if x['kind'] == 'beyond': continue               # looked at below: in a Note that starts before, or none of this check's
+        if x['kind'] == 'note' and ts_ == {None}: loose.append((x['page'], r['line_text'][x['paras'][0][0]]))
+        elif len(ts_) > 1: problem(x['page'], 'a printed note split over two tags')
+        elif x['kind'] != 'note' and ts_ != {None}: problem(x['page'], 'text that is not one printed note is in a Note')
+    held = {t: gs for t, gs in held.items() if any(r['groups'][g]['kind'] != 'beyond' for g in gs)}
+    for t, gs in held.items():
+        if any(r['groups'][g]['kind'] == 'beyond' for g in gs): problem(ids[t], 'it also holds text after the last note')
+        elif len(gs) > 1: problem(ids[t], 'it holds two printed notes')
+    for t, pg in ids.items():
+        if p0 <= (pg or 0) <= p1 and pg in _NLP and t not in held: problem(pg, 'its text was not read')
+    rec = collections.Counter((x['page'], re.sub(r'\s+', '', x['starts'])[:20]) for x in _NL.get('unsure') or [])
+    for pg, t in loose:
+        k = (pg, re.sub(r'\s+', '', t)[:20])
+        if rec[k]: rec[k] -= 1
+        else: problem(pg, 'a printed note in no Note that the build did not record')
+    # a second count that doesn't use the reader's run of numbers: the printed lines in the notes that open with a number,
+    # against the notes that start on the page
+    line_g = {i: g for g, x in enumerate(r['groups']) for p in x['paras'] for i in p}
+    more = collections.Counter()
+    for i, t in enumerate(r['line_text']):
+        g = line_g.get(i)
+        if g is not None and r['groups'][g]['kind'] == 'note' and re.match(r'\d{1,3}\s?[a-d]?\s?[.)]\s', t): more[r['read'][i]['pg']] += 1
+    more.subtract(collections.Counter(x['page'] for x in r['groups'] if x['kind'] == 'note'))
+    for pg, n in sorted(more.items()):
+        if n >= 3: problem(pg, f'{n} more lines open with a number than notes start on the page')
+    if len(held) != _NL['notes']: problem(p0, f"{len(held)} Note tags where the build recorded {_NL['notes']}")
+    return {'pages': [p0, p1], 'printed_notes': r['notes'], 'note_tags': len(held), 'not_tagged': len(loose),
+            'tag_pages': sorted({ids[t] for t in held if ids[t]}), 'problems': probs}
+_nl = _note_lines_check()
+if _nl: out['note_lines'] = _nl
 # 6 pages wrapped whole as one Figure, and pages with no tags at all that still hold drawn content
 src = pikepdf.open(A)
 def _raw(p):
@@ -1304,8 +1380,9 @@ def _has_th(n, d=0): return any(_is_el(k) and (mapped(str(k.S).lstrip('/')) == '
 wc['tables_without_header'] = [{'page': _first_pg(n)} for n in W['Table'] if _has_content(n) and not _has_th(n)]
 # 1.3.2 reading order: on each page, follow the tagged text in tag-tree order and count jumps back UP the same column.
 #   Notes, figures and captions are skipped: they are placed where they are referred to, not where they are drawn.
+#   Endnotes built from their printed lines (#227) stand where they are printed: their pages stay checked.
 placed = set()
-for n in (x for t in readorder.PLACED_ELSEWHERE for x in W[t]): _runs_s(n, acc=placed)   # by stream (review 04): a form run with a note's number stays
+for n in (x for t in readorder.PLACED_ELSEWHERE for x in W[t] if not (t == 'Note' and _NLP and _first_pg(x) in _NLP)): _runs_s(n, acc=placed)   # by stream (review 04): a form run with a note's number stays
 seq = collections.defaultdict(list)
 for r, (blk, tab) in run_seq.items():          # tag-tree order (3), page and form runs (#166), each run once
     if r in _POSS and r not in placed and ''.join(_TXS[r]).strip(): _POSS[r].tag, _POSS[r].table = blk, tab; seq[r[0]].append(_POSS[r])
@@ -1487,6 +1564,10 @@ if _ctb:
 _ctr = {x['page'] for x in _ctl.get('refused') or [] if x['why'] not in ('too_many_pages', 'no_lines', 'own_heading', 'index_start', 'notes_pages')
         and (not x.get('between') or x.get('entries', 0) >= contents.ENTRIES_MIN)} - set(_tocp)
 if _ctr: out['structure_rules']['contents'] = sorted(_ctr | set(out['structure_rules'].get('contents') or []))
+# #227: the endnotes apply.py built from their printed lines: how many, and what about them is left for a person
+if _nl: out['structure_rules']['notes_built'] = {'pages': _nl['pages'], 'notes': _NL['notes'], 'tag_pages': _nl.get('tag_pages') or [],
+        'headed': bool(_NL.get('headed')), 'left': sorted(x['page'] for x in _NL.get('unsure') or []), 'problems': len(_nl['problems']),
+        'problem_pages': sorted({x['page'] for x in _nl['problems'] if x.get('page')}), **({'after': _NL['after']} if _NL.get('after') else {})}
 # 124b R2(a): page numbers in the book's page sequence that the zones above miss (OCR'd pages whose numbers drift in height) join
 # the page-number report as one more group, so a line is listed once and the book keeps one page-number item
 _have = {(x['page'], x['zone']) for x in _pn}

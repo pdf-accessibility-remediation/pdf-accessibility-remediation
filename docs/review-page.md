@@ -171,14 +171,17 @@ book, under "Left for a Person by the Pipeline" and on the report page's "To-Do"
 - **"Paragraphs that open with a large first letter"**, under **"Tags and Structure"**: pages where the letter was moved to the front
   of its paragraph ([the rule](work-order.md#large-first-letters)). A screen reader can still say it apart from the rest of its
   word, so a person listens to them. A letter that couldn't be moved is named with the reason;
+- **"Endnotes built from their printed lines"**, under **"Tags and Structure"**: what is left for a person in the endnotes the pipeline
+  tagged, such as a note whose end couldn't be read clearly, or notes after the pages the AI named;
 - **"Notes marked \* on N pages are not tagged as notes"**, under **"Tags and Structure"**: footnotes marked with a star that are read
   as ordinary text. Footnotes with numbers aren't checked, so a book without this row can still have footnotes that aren't tagged.
 
 They are not decisions to approve here; they are fixed on the PDF, or noted, like the executor's other items.
 
-Contents pages are built from their printed lines after the decisions are applied, so the previews on this page don't show the new
-entries ([the step](work-order.md#contents-pages-built-from-their-printed-lines)). The report lists every page built, with the items to
-compare with the page.
+Contents pages and endnotes are built from their printed lines after the decisions are applied, so the previews on this page don't show
+the new entries and notes ([contents pages](work-order.md#contents-pages-built-from-their-printed-lines),
+[endnotes](work-order.md#endnotes-built-from-their-printed-lines)). The report lists what was built, with the places to compare with the
+page.
 
 ### The cards
 

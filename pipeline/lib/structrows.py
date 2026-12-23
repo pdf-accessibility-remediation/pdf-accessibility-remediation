@@ -24,6 +24,8 @@ A character is read when its run has an MCID, is no artifact and an element owns
     items        a contents item (TOCI) that appears to hold several entries: crowded(), from the characters verify.py gives it
     built        the contents pages apply.py built from their printed lines (lib/contents.py), read again by verify.py: {'page',
                  'items', 'no_page' (items without a page number that could be read), 'problems'}. Those it left as they were join 'contents'
+    notes_built  the endnotes apply.py built from their printed lines (lib/notelines.py), read again by verify.py: {'pages', 'notes',
+                 'tag_pages', 'headed', 'left' (the pages of notes left as paragraphs), 'problems', 'problem_pages', 'after'}
     starred      a page with a line that opens with *, ** or *** in its lower part, a gap above it and words after it, held by no Note
 A section runs from its heading to the next heading of another kind, or to a page that opens with another H1–H3. The same PDF
 always gives the same result. A line's text has spaces from the gaps between its glyphs (lib/gaptext.py, as apply.py reads a
@@ -292,7 +294,7 @@ def first_pages(ps, cite):
 
 PREFIXES = ("Pages with text a screen reader can't reach: ", 'Running heads still read aloud near the top or bottom of the page: ',
             'Structure to check: ', 'Running heads still read aloud although a hiding rule names them: ', 'Numbered equations on at least ',
-            'Paragraphs that open with a large first letter: ', 'Notes marked * on ')
+            'Paragraphs that open with a large first letter: ', 'Endnotes built from their printed lines: ', 'Notes marked * on ')
 
 
 ENTRY = re.compile(r'^(.*?[^\W\d_]{2}.*?)[\s./|]*?(?:(\d{1,4})|(?<=[\s.])([ivxl]{1,7}))$')      # words, dot leaders, then the page number
@@ -376,6 +378,27 @@ def answered(found, deferrals):
             and not ELSE.search(f'{deferrals[i].get("what") or ""} {deferrals[i].get("why") or ""}')}
 
 
+NOTES_SAID = re.compile(r'\b(?:end\s?)?notes?\b', re.I)
+NOTES_HOW = re.compile(r'\blists?\b|\bitems?\b|\bsplit\b|\bpieces?\b', re.I)
+
+
+def notes_on(built):
+    """The first and last page the built endnotes start on; the AI's range can begin pages before them. built: verify.py's
+    'notes_built' or 'note_lines'."""
+    ps = built.get('tag_pages') or built['pages']
+    return min(ps), max(ps)
+
+
+def notes_said(found, deferrals):
+    """The numbers (from 0) of the AI deferrals about how the endnotes are tagged, on pages whose notes apply.py has since built
+    from their printed lines (verify.py's 'notes_built', #227). The deferral still counts: it can ask for more than the tags."""
+    x = (found or {}).get('notes_built') or {}
+    if not x.get('notes'): return []
+    a, b = notes_on(x); on = set(range(a, b + 1))
+    return [i for i, d in enumerate(deferrals or []) if isinstance(d, dict) and d.get('topic') != 'OCR and Text'
+            and NOTES_SAID.search(str(d.get('what') or '')) and NOTES_HOW.search(str(d.get('what') or '')) and _cited(d) & on]
+
+
 MATH = re.compile(r'\b(?:equations?|formula(?:s|e)?|math(?:s|ematics|ematical)?)\b', re.I)
 
 
@@ -413,7 +436,7 @@ def _pdfs(ps):
 def page_notes(found, deferrals, labels=None):
     """{number of an AI deferral (from 0): what the pipeline found on its pages}, for the deferrals that say pages have no tagged
     text, for those about contents pages that were built from their printed lines since, or where items appear to hold several entries,
-    and for those about math on pages with numbered equations (#227). The AI's words stay as written
+    for those about endnotes built the same way, and for those about math on pages with numbered equations (#227). The AI's words stay as written
     and the deferral still counts, unless the built pages answer all of it (answered()): a page that looks blank to a check can hold
     print too faint for it. labels: {page: its printed
     number}: the AI sometimes gives a page's printed number for its place in the PDF, which is said only when exactly one other page
@@ -428,6 +451,10 @@ def page_notes(found, deferrals, labels=None):
         said[i] = (f"The pipeline has since tagged {_pdfs(ps)} as a table of contents, with {k} {'entry' if k == 1 else 'entries'} built from the printed lines."
                    + (f' Its check could not confirm every entry on {_pdfs(odd)}.' if odd else '')
                    + (' This answers the item, so it is listed here and not counted.' if i in full else '') + (f' {said[i]}' if i in said else ''))
+    for i in notes_said(found, deferrals):
+        x = found['notes_built']; a, b = notes_on(x)
+        said[i] = (said[i] + ' ' if i in said else '') + (f"The pipeline has since tagged {x['notes']} notes on {_pdfs(range(a, b + 1))}, "
+                                                          'built from the printed lines.')
     for i, ps in equations_said(found, deferrals).items():
         said[i] = (said[i] + ' ' if i in said else '') + f"The pipeline's check also found numbered equations on {_pdfs(ps)}."
     states = (found or {}).get('page_state') or {}
@@ -490,7 +517,8 @@ def reference_pages(sections, backmatter):
 
 def rows(found, rules, band_rules, cite, cite_range, counted_any=frozenset(), said=None, items_said=None, math_said=None, drop_caps=None, apart_from=frozenset()):
     """The counted items for report.py: one for unreachable text, one for running heads no band rule names, one for pages with
-    numbered equations, one for large first letters (drop_caps: apply.py's own list of them), one for notes marked * (apart_from: contents, notes, index and bibliography pages, where a star
+    numbered equations, one for large first letters (drop_caps: apply.py's own list of them), one for what is left of the endnotes
+    built from their printed lines, one for notes marked * (apart_from: contents, notes, index and bibliography pages, where a star
     is no such note), one "Structure to check" for contents, contents items that hold several entries, notes, back matter and
     chapter labels. Running heads a band rule names go to that rule's result:
     returned apart as {rule number: [lines]}, never counted twice. counted_any: the numbers of rules without a top or bottom
@@ -544,9 +572,28 @@ def rows(found, rules, band_rules, cite, cite_range, counted_any=frozenset(), sa
             on = first_pages(sorted({x['page'] for x in apart}), cite)
             why += f'. It was left there on {on} ({"; ".join(dict.fromkeys(x["why"] for x in apart))}): join it to its paragraph in the PDF'
         out.append({'what': PREFIXES[5] + f'{len(moved) + len(apart)} on {first_pages(ps, cite)}', 'pages': ps, 'structure_rule': 'drop_caps', 'why': why})
+    nb = found.get('notes_built') or {}
+    ps, whys = set(), []
+    if nb and not nb['headed']:
+        ps.add(notes_on(nb)[0]); whys.append('no "Notes" heading was found where they begin, so check on the page that these are the book\'s notes')
+    if nb.get('left'):
+        k = len(nb['left']); ps |= set(nb['left'])
+        whys.append(f'{k} {"note was" if k == 1 else "notes were"} left as ordinary text on {first_pages(nb["left"], cite)}, because where '
+                    f'{"it begins or ends" if k == 1 else "they begin or end"} could not be read clearly. Tag {"it as a note" if k == 1 else "each one as a note"}')
+    if nb.get('problems'):
+        k = nb['problems']; ps |= set(nb['problem_pages'])
+        whys.append(f'the check of the finished PDF could not confirm {k} {"place" if k == 1 else "places"}'
+                    + (f' on {first_pages(nb["problem_pages"], cite)}' if nb['problem_pages'] else '') + '. Compare the notes there with the page')
+    aft = nb.get('after')
+    if aft and not set(range(aft['pages'][0], aft['pages'][1] + 1)) <= set(found.get('notes') or []):      # else "Structure to check" counts them
+        ps |= set(range(aft['pages'][0], aft['pages'][1] + 1)); k = aft['notes']
+        whys.append(f'{"at least " if aft.get("more") else ""}{k} more numbered {"note follows" if k == 1 else "notes follow"} on {cite_range(*aft["pages"])}, '
+                    f'after the pages the AI named, and {"is" if k == 1 else "are"} not tagged as {"a note" if k == 1 else "notes"}')
+    if whys:
+        out.append({'what': PREFIXES[6] + f'{nb["notes"]} on {cite_range(*notes_on(nb))}', 'pages': sorted(ps), 'structure_rule': 'notes_built', 'why': '; '.join(whys)})
     stars = sorted(set(found.get('starred') or []) - set(apart_from))
     if len(stars) >= STAR_PAGES:
-        out.append({'what': PREFIXES[6] + f'{len(stars)} pages are not tagged as notes: {first_pages(stars, cite)}', 'pages': stars, 'structure_rule': 'starred',
+        out.append({'what': PREFIXES[7] + f'{len(stars)} pages are not tagged as notes: {first_pages(stars, cite)}', 'pages': stars, 'structure_rule': 'starred',
                     'why': 'a screen reader reads each one as ordinary text, wherever it stands on the page. Tag each as a note, after the words it belongs to'})
     parts = []
     if contents: parts.append(f'contents page not tagged as contents ({first_pages(contents, cite)})')

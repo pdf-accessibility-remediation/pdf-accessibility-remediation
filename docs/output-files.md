@@ -116,7 +116,8 @@ The page has five parts, in this order (#223 (Report page: make the page cleaner
    under "To-Do" or "Language Tags"). Below the table, "Deferred by the AI and since answered by the pipeline, not
    counted (N)" lists the AI's items about contents pages that were built since, when nothing is left in them for a
    person ([the rule](work-order.md#the-pipelines-own-structure-checks)). record.json keeps them in `glance.answered`,
-   and the pages built or left in `apply.contents`.
+   and the pages built or left in `apply.contents`. The endnotes built from their printed lines, or why they were left, are in
+   `apply.note_lines` ([the step](work-order.md#endnotes-built-from-their-printed-lines)).
 5. **"Record"**, five folded rows, each with a one-line summary:
    - **Pages**: the page strip (see [The page strip](#the-page-strip)) and the same as a plain list. A page link
      anywhere on the page opens this row and pins that page.

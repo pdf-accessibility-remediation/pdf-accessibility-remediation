@@ -24,6 +24,7 @@ from lib import tablereview, textpages, scantables  # #227: what a person approv
 from lib import pagefig, inputrole, bands, topics, runheads  # #223: the one page-figure test; the input's role, band rule, and running-head labels
 from lib import bandlines, structrows  # #227: a running head's whole line, and its words without the page number
 from lib import contents               # #227: a contents page read from its printed lines (fix_contents)
+from lib import notelines              # #227: endnotes read from their printed lines (fix_note_lines)
 from lib import dropcaps  # #227: a paragraph's large first letter in a tag of its own
 from lib.sections import excerpt
 from lib.workorder_check import STANDARD_TYPES
@@ -8543,6 +8544,216 @@ def fix_backmatter():
         _bm_refresh_parents(bm_new)                     # #223 survey 23 item 1: refresh parent_type from actual post-backmatter tree
     res['seconds'] = round(time.time() - t0, 2)
 
+# ================================================================== #227: numbered endnotes of an auto-tagged book (lib/notelines)
+# An auto-tagger has no tag for a note, so op_notes has no style to retype: a scanned book's endnotes stay lists whose items
+# cut across the printed notes. On the pages the work order names (sections.notes_pages), the notes are read from their
+# printed lines and each becomes one Note, its marked content moved whole, never changed. The pages after them are read too, so
+# that the last note is taken whole; a contents page built above is left out. Only an intake's PDF: a publisher's tags are left
+# to op_notes. Every check is made before anything is written; APPLY_NOTE_LINES=off turns the step off.
+NL_STEP = os.environ.get('APPLY_NOTE_LINES', '') != 'off'
+def fix_note_lines():
+    import time
+    t0 = time.time()
+    if not NOTES or ROLE != 'intake' or DOC is None: return
+    if not NL_STEP: log['note_lines'] = {'off': True}; return
+    res = log['note_lines'] = {'pages': [NOTES[0], NOTES[-1]], 'notes': 0}
+    try: _note_lines(res)
+    finally: res['seconds'] = round(time.time() - t0, 2)
+def _nl_after(last, to, skip):
+    """The content of the pages after the notes, one piece of marked content at a time, outside the tags `skip`:
+    [(characters, is it a heading's)], page by page."""
+    out, stack = [], [(DOC, False)]
+    while stack:
+        n, head = stack.pop()
+        if n.objgen in skip or _bm_type(n) in notelines.NOT_READ: continue
+        head = head or _bm_type(n) in BM_HEADS; pg = eff_pg.get(n.objgen)
+        for k in kids(n):
+            if is_elem(k): stack.append((k, head)); continue
+            r = run_of(k, pg)
+            if r and r[0] and last < r[0] <= to: out.append((r[0], RI.chars_at(*r), head))
+    return [(cs, head) for _, cs, head in sorted(out, key=lambda x: x[0])]
+def _note_lines(res):
+    built_ct = {b['page'] for b in (log.get('contents') or {}).get('built') or []}
+    last = NOTES[-1]; left_out = [p for p in NOTES if p in built_ct]
+    if left_out: res['left_out'] = left_out
+    to = res['read_to'] = min(len(pages), last + notelines.TAIL_PAGES, *(p - 1 for p in (*built_ct, INDEX_FROM) if p > last))
+    def refuse(why, **kw): res['refused'] = {'why': why, **kw}
+    blocks, belem, _, text = _bm_collect()
+    if any(mapped(S(e)) == 'Note' and eff_pg.get(e.objgen) in NOTES for e, _ in all_elems()): return refuse('has_note_tags')
+    on = [i for i, b in enumerate(blocks) if b['page'] in NOTES and b['page'] not in built_ct]
+    E = [i for i in on if _bm_type(belem[i]) not in BM_HEADS]
+    if not E: return refuse('no_lines')
+    lists, extra, why = _bm_lists(E, belem)
+    if why: return refuse(why)
+    if extra: return refuse('list_outside_section')  # a list that runs on past the last notes page
+    if any(blocks[i].get('spoken') or '/E' in belem[i] for i in E): return refuse('spoken_text')
+    # the paragraphs after the notes that the last note could take in whole; everything else there is only read
+    tail = [i for i, b in enumerate(blocks) if last < (b['page'] or 0) <= to and _bm_type(belem[i]) == 'P'
+            and not b.get('spoken') and '/E' not in belem[i] and _bm_type(parent_of[belem[i].objgen]) in BM_HOLDERS]
+    units = _bm_units(belem, on, lists); n_on = len(units); units += _bm_units(belem, tail)
+    more = _nl_after(last, to, {belem[i].objgen for i in on + tail} | {li['L'].objgen for li in lists.values()})
+    heads = {u for u, un in enumerate(units) if _bm_type(belem[un['block']]) in BM_HEADS} | {len(units) + k for k, (_, h_) in enumerate(more) if h_}
+    r = notelines.read_notes([un['chars'] for un in units] + [cs for cs, _ in more], heads, GT, last=last)
+    if r['why']: return refuse(r['why'], notes=r['notes'], unread=r['unread'])
+    first = next(x['page'] for x in r['groups'] if x['kind'] in ('note', 'unsure'))
+    res['headed'] = bool(r['headed'] or notelines.notes_head(_ct_top_line(first)) or any(     # tagged, hidden as a running head, or on the page before
+        b['kind'] == 'head' and 0 < NOTES[0] - (b['page'] or 0) <= 2 and notelines.notes_head(text(i)) for i, b in enumerate(blocks)))
+    if r['after']: res['after'] = {**r['after'], **({'more': True} if r['after']['pages'][1] == to < len(pages) else {})}      # more: they may go on past the last page read
+    # the last note runs on past the last page: it takes the paragraphs there that hold nothing else, or stays as it was
+    z, joins = r['z'], set()
+    if z is not None:
+        held = collections.defaultdict(set)          # what each block after the notes holds (None: content that is only read)
+        for (u, _), (g, _) in r['of'].items():
+            if u >= n_on: held[units[u]['block'] if u < len(units) else None].add(g)
+        its = {m for m, gs in held.items() if z in gs}
+        joins = its if None not in its and all(len(held[m]) == 1 for m in its) else None
+    p = _nl_plan(units, n_on, r, belem, lists, joins or set(), z if joins is None else None)
+    if joins and 'why' in p: p = _nl_plan(units, n_on, r, belem, lists, set(), z)      # the notes before it don't depend on it
+    if 'why' in p: return refuse(**p)
+    _nl_write(res, units, r, lists, p)
+def _nl_plan(units, n_on, r, belem, lists, joins, left):
+    """What becomes of each piece of content, or {'why': the reason nothing is written}. joins: the paragraphs after the last
+    notes page that belong to the last note; left: a note that stays as it was. Nothing is written here."""
+    use = [u for u, un in enumerate(units) if u < n_on or un['block'] in joins]
+    G_, stay, one = r['groups'], set() if left is None else {left}, set()
+    own = {}                                         # each run's (group, paragraph)
+    for u in use:
+        at = {r['of'][u, k] for k in range(len(units[u]['chars'])) if (u, k) in r['of']}
+        if not at: continue
+        own[u] = min(at); gs = {g for g, _ in at}
+        if len(gs) > 1: stay |= gs                   # a run across a note's edge: those notes stay as they were
+        elif len(at) > 1: one.add(own[u][0])         # across a paragraph's edge: the note is kept in one piece
+    for order in (use, use[::-1]):                   # a kid with no characters goes with the one before it, else after
+        near = {}
+        for u in order:
+            if u in own: near[units[u]['block']] = own[u]
+            elif units[u]['block'] in near: own[u] = near[units[u]['block']]
+    lfirst = {li['first']: li for li in lists.values()}
+    def lang_(m): return lfirst[m]['lang'] if m in lfirst else str(belem[m].get('/Lang', ''))
+    langs, whole = collections.defaultdict(set), collections.defaultdict(set)
+    for u, (g, _) in own.items():
+        m = units[u]['block']; langs[g].add(lang_(m)); whole[m].add(g)
+        if _bm_type(belem[m]) in BM_HEADS and 'heading' not in (G_[g]['kind'], G_[g].get('was')): stay.add(g)      # a heading's own text read into a note
+    stay |= {g for g, v in langs.items() if len(v) > 1}
+    unsure = [g for g, x in enumerate(G_) if x['kind'] == 'unsure' or x['kind'] == 'note' and g in stay]
+    built = {g for g, x in enumerate(G_) if x['kind'] == 'note' and g not in stay}
+    if len(built) < notelines.NOTES_MIN or r['unread'] + sum(1 for g in unsure if G_[g]['kind'] == 'note') > notelines.UNREAD_MAX * (len(built) + len(unsure)):
+        return {'why': 'notes_cannot_move', 'notes': len(built), 'unread': len(unsure)}
+    # what becomes of each run: its note's; its old paragraph's, when nothing leaves that paragraph; else a paragraph of its own
+    gone = {m for m, gs in whole.items() if _bm_type(belem[m]) not in BM_HEADS and gs & built} | set(lfirst)
+    keys = {}
+    for u in use:
+        m = units[u]['block']; g, q = own.get(u, (None, 0))
+        keys[u] = ('note', g) if g in built else ('old', m) if g is None or m not in gone else ('p', g, q, lang_(m))
+    if any(k[0] == 'old' and units[u]['block'] in lfirst for u, k in keys.items()): return {'why': 'list_cannot_move'}
+    us_of, ks_of = collections.defaultdict(list), collections.defaultdict(dict)      # ks_of: each block's elements to be, in order
+    for u, k in keys.items(): us_of[k].append(u); ks_of[units[u]['block']][k] = True
+    tops = {m: (lfirst[m]['L'] if m in lfirst else belem[m]) for m in ks_of}
+    pars = {}
+    for e in tops.values(): par = parent_of.get(e.objgen); pars[par.objgen if isinstance(par, pikepdf.Dictionary) else None] = par
+    if None in pars or (0, 0) in pars: return {'why': 'mixed_container'}
+    place = {e.objgen: m for m, e in tops.items()}
+    # a one-item list taken apart by an earlier step leaves a plain Div beside the notes: what it holds takes its place
+    def plain(e): return mapped(S(e)) == 'Div' and set(e.keys()) <= {'/Type', '/S', '/P', '/K', '/Pg', '/ID'} and all(is_elem(k) and (k.objgen in place or plain(k)) for k in kids(e))
+    flat = set()
+    for x in pars.values():
+        up, divs = x, set()
+        while isinstance(up, pikepdf.Dictionary) and '/S' in up and plain(up): divs.add(up.objgen); up = parent_of.get(up.objgen)
+        if isinstance(up, pikepdf.Dictionary) and up.objgen in pars: flat |= divs
+    # what goes: nothing else may point at it (a bookmark, a destination, a tag that stays); the ParentTree follows by itself. A
+    # list after the notes that says it goes on from one of these lists (/ContinuedFrom) only stops saying so
+    moves, going, resume = {u['kid'].objgen for u in units if is_elem(u['kid'])}, set(flat), []
+    def under(e):
+        going.add(e.objgen)
+        for k in kids(e):
+            if is_elem(k) and k.objgen not in moves: under(k)
+    for m in gone: under(lfirst[m]['L'] if m in lfirst else belem[m])
+    refs, _, dests = _reference_map(drawn_read=False); named, el = _ids_named(), {e.objgen: e for e, _ in all_elems()}
+    ids = {bytes(el[o].ID) for o in going if o in el and '/ID' in el[o]}
+    if any(not x.startswith('ParentTree') for o in going for x in refs.get(o, ())) or ids & dests: return {'why': 'named_elsewhere'}
+    for o in {w for i in ids for w in named.get(i, ())} - going:
+        own_a = [] if o not in el or mapped(S(el[o])) != 'L' else list(el[o].A) if isinstance(el[o].A, pikepdf.Array) else [el[o].A]
+        at = [a for a in own_a if isinstance(a, pikepdf.Dictionary) and isinstance(a.get('/ContinuedFrom'), pikepdf.String) and bytes(a.ContinuedFrom) in ids]
+        if not at: return {'why': 'named_elsewhere'}
+        resume += at
+    pars = {o: x for o, x in pars.items() if o not in flat}
+    def laid(e): return [x for k in kids(e) for x in (laid(k) if is_elem(k) and k.objgen in flat else [k])]
+    if len(pars) > 1:                                # one container per page, side by side (some auto-taggers' Art): each note stays in the
+        ups = {parent_of[x.objgen].objgen if isinstance(parent_of.get(x.objgen), pikepdf.Dictionary) else None for x in pars.values()}   # one it starts in
+        if len(ups) != 1 or None in ups or any(mapped(S(x)) not in ('Art', 'Sect', 'Div', 'Part') for x in pars.values()): return {'why': 'mixed_container'}
+        up = parent_of[next(iter(pars.values())).objgen]
+        pars = {k.objgen: k for k in kids(up) if is_elem(k) and k.objgen in pars}   # in the tag tree's order
+    why_f = stm_refusal([units[u]['kid'] for u, k in keys.items() if k[0] != 'old' and isinstance(units[u]['kid'], pikepdf.Dictionary)])
+    if why_f: return {'why': 'stm_refusal', 'form': why_f}
+    rank = {k: min((own[u] for u in us if u in own), default=None) for k, us in us_of.items()}   # each element's printed place: its first line's group
+    done, cur, layout, home, high, moved = set(), None, [], {}, (-1, 0), 0
+    for par in pars.values():
+        lk = laid(par); slots = []                  # (printed place, element key or None, kid): any other kid (a picture, a table,
+        at_ = [i for i, k in enumerate(lk) if is_elem(k) and k.objgen in place]      # a page number left as text) follows the one before it
+        lo, hi = at_[0], at_[-1]
+        for k in lk[lo:hi + 1]:
+            m = place.get(k.objgen) if is_elem(k) else None
+            if m is None: slots.append((cur or (-1, 0), None, k)); continue
+            for key in ks_of[m]:
+                if key in done: continue
+                done.add(key); home[key] = par; cur = rank[key] or cur or (-1, 0); slots.append((cur, key, k))
+        printed = sorted(slots, key=lambda s: s[0])  # stable: what has the same place keeps its order
+        moved += sum(1 for a, b in zip(slots, printed) if a[1] != b[1])
+        if not printed and not lk[:lo] + lk[hi + 1:]: return {'why': 'container_emptied'}
+        if printed and printed[0][0] < high: return {'why': 'containers_out_of_order'}
+        high = printed[-1][0] if printed else high
+        layout.append((par, lk[:lo], printed, lk[hi + 1:]))
+    return {'built': built, 'unsure': unsure, 'us_of': us_of, 'own': own, 'one': one, 'langs': langs, 'home': home, 'layout': layout, 'reordered': moved, 'left': left, 'resume': resume}
+def _nl_write(res, units, r, lists, p):
+    """The notes and paragraphs of _nl_plan's plan p, written: every check is made by then."""
+    G_, own, line = r['groups'], p['own'], r['line_text']; created, new = set(), {}
+    def fill(el_type, parent, us, pg0, lang):
+        ks = []
+        for u in us:
+            k, upg = units[u]['kid'], units[u].get('pg')
+            if isinstance(k, int): k = mcr(upg, k)
+            elif isinstance(k, pikepdf.Dictionary) and '/Pg' not in k and upg and upg != pg0: tree_set(k, '/Pg', pages[upg - 1].obj)
+            ks.append(k)
+        e = new_elem(el_type, parent, ks, pg=pg0, **({'Lang': pikepdf.String(lang)} if lang else {}))
+        for k in ks:
+            if is_elem(k): tree_set(k, '/P', e)
+        point_at(e, [k for k in ks if not is_elem(k)], pg0); created.add(e.objgen)
+        return e
+    def page_of(us): return next((c['pg'] for u in us for c in units[u]['chars'] if c.get('pg')), units[us[0]].get('pg'))
+    line_at = {uk: i for i, l in enumerate(r['read']) for uk in l['chars']}
+    pos = {u: n for n, u in enumerate(sorted((u for u, k in r['of'] if k == 0), key=lambda u: (r['of'][u, 0], line_at[u, 0])))}      # each run's printed place
+    for key, us in p['us_of'].items():
+        if key[0] == 'old': continue
+        if all(u in pos for u in us): us = sorted(us, key=lambda u: (own[u], pos[u]))
+        lang = next(iter(p['langs'][key[1]])) if key[0] == 'note' else key[3]
+        parts = [us]
+        if key[0] == 'note' and key[1] not in p['one']:
+            byp = collections.defaultdict(list)
+            for u in us: byp[own[u][1]].append(u)
+            parts = [byp[q] for q in sorted(byp)]
+        par = p['home'][key]
+        if len(parts) == 1: new[key] = fill('Note' if key[0] == 'note' else 'P', par, us, page_of(us), lang)
+        else:
+            nt = new_elem('Note', par, [], pg=page_of(us), **({'Lang': pikepdf.String(lang)} if lang else {})); created.add(nt.objgen)
+            set_kids(nt, [fill('P', nt, us_, page_of(us_), '') for us_ in parts]); new[key] = nt
+            res['of_several_paragraphs'] = res.get('of_several_paragraphs', 0) + 1
+    for par, before, printed, after in p['layout']:
+        for k in before + [k for _, key, k in printed if key is None or key[0] == 'old'] + after:
+            up = parent_of.get(k.objgen) if is_elem(k) else None
+            if up is None or up.objgen == par.objgen: continue
+            tree_set(k, '/P', par)                   # it stood in a Div whose content takes its place
+            if '/Pg' not in k and '/Pg' in up: tree_set(k, '/Pg', up.Pg)
+        set_kids(par, before + [new[key] if key is not None and key[0] != 'old' else k for _, key, k in printed] + after)
+    for a in p['resume']:
+        for k in ('/ContinuedFrom', '/ContinuedList'):
+            if k in a: del a[k]
+    def named(gs): return [{'page': G_[g]['page'], 'starts': line[G_[g]['paras'][0][0]][:40], **({'runs_on': True} if g == p['left'] else {})} for g in gs]
+    res.update(notes=len(p['built']), sequences=r['counts'], lists_dissolved=len(lists), lines=r['lines'], reordered=p['reordered'], unsure=named(p['unsure']),
+               subheadings=named([g for g, x in enumerate(G_) if x['kind'] == 'head']))
+    ok('notes: endnote read from its printed lines tagged Note', len(p['built']))
+    fix_notes()                                      # a unique /ID on each, and the IDTree
+    reindex(); _bm_refresh_parents(created)
+
 # ================================================================== run, in a fixed order
 STEPS = [('leftover_text', op_leftover_text), ('artifacts', op_artifacts), ('offpage', fix_offpage_text), ('document', op_document), ('adopt_orphans', op_adopt_orphans), ('rolemap', op_rolemap), ('merges', op_merges),
          ('ocr_corrections', op_ocr_corrections), ('actual_text', op_actual_text), ('page_readings', op_page_readings), ('ocr_words', op_ocr_words),
@@ -8600,6 +8811,8 @@ if not (LANG['spans'] or LANG['refused'] or LANG.get('existing_removed') or LANG
 trial_stop('lang')
 try: fix_contents()                        # #227: before the back matter, so that its step finds the contents pages' tags as they stay
 except Exception as e: log['failed'].append({'op': 'fix_contents', 'error': f'{type(e).__name__}: {e}'[:300]})
+try: fix_note_lines()                      # #227: after the contents pages, which it leaves out, and before the bibliography and the index
+except Exception as e: log['failed'].append({'op': 'fix_note_lines', 'error': f'{type(e).__name__}: {e}'[:300]})
 try: fix_backmatter()                     # #209: after every Span is written (review 02 H1), before the tag-tree index is rebuilt
 except Exception as e: log['failed'].append({'op': 'fix_backmatter', 'error': f'{type(e).__name__}: {e}'[:300]})
 if TREE_CHECK and BM_KEPT:                 # #220: what the check compared, for the tests and regression.py (stderr, check mode only)

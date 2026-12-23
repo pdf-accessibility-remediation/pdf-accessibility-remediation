@@ -309,7 +309,7 @@ EXEC_PATTERNS = (
     (re.compile(r'^Structure to check: '), 'Tags and Structure'),
     (re.compile(r'^Numbered equations on at least '), 'OCR and Text'),   # #227 (181c)
     (re.compile(r'^Paragraphs that open with a large first letter: '), 'Tags and Structure'),   # #227
-    (re.compile(r'^Notes marked \* on '), 'Tags and Structure'),   # #227
+    (re.compile(r'^(?:Endnotes built from their printed lines: |Notes marked \* on )'), 'Tags and Structure'),   # #227
     (re.compile(r'^running (?:head|foot) ".*" \(rule \d+\) still read near the (?:top|bottom) of the page'), 'Page Furniture'),
     (re.compile(r'^text rule ".+" matched no text on '), 'Page Furniture'),
     (re.compile(r'^text rule ".+" hid nothing on '), 'Page Furniture'),
