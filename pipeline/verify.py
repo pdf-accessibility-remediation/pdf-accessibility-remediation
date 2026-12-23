@@ -1567,7 +1567,7 @@ if _ctr: out['structure_rules']['contents'] = sorted(_ctr | set(out['structure_r
 # #227: the endnotes apply.py built from their printed lines: how many, and what about them is left for a person
 if _nl: out['structure_rules']['notes_built'] = {'pages': _nl['pages'], 'notes': _NL['notes'], 'tag_pages': _nl.get('tag_pages') or [],
         'headed': bool(_NL.get('headed')), 'left': sorted(x['page'] for x in _NL.get('unsure') or []), 'problems': len(_nl['problems']),
-        'problem_pages': sorted({x['page'] for x in _nl['problems'] if x.get('page')}), **({'after': _NL['after']} if _NL.get('after') else {})}
+        'problem_pages': sorted({x['page'] for x in _nl['problems'] if x.get('page')}), **{k: _NL[k] for k in ('after', 'tagged_early') if _NL.get(k)}}
 # 124b R2(a): page numbers in the book's page sequence that the zones above miss (OCR'd pages whose numbers drift in height) join
 # the page-number report as one more group, so a line is listed once and the book keeps one page-number item
 _have = {(x['page'], x['zone']) for x in _pn}

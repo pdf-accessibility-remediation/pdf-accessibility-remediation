@@ -81,9 +81,9 @@ The tests in `pipeline/tests/` call one function at a time with hand-made inputs
   line with a note's own number beside a date that only looks like one, misread numbers, the introduction, headings such as "Notes and
   References", how far the last note may run on, each refusal; then `apply.py`, `verify.py` and `report.py` on made-up PDFs: tables,
   lists and entries beside the notes left exactly as they were, a note in two languages, a run that holds the edge of two notes, text
-  drawn in a form, containers out of order, list items cut anywhere, notes of several paragraphs, languages and spoken
-  text, a `Div` a bookmark points at, a publisher's PDF and the switch; what verify.py finds in a note split or joined afterwards; the
-  counted row. The row for notes marked with a star is in `test_structrows.py`.
+  drawn in a form, containers out of order, a later page tagged before the first note, list items cut anywhere, notes of several
+  paragraphs, languages and spoken text, a `Div` a bookmark points at, a publisher's PDF and the switch; what verify.py finds in a
+  note split or joined afterwards; the counted row. The row for notes marked with a star is in `test_structrows.py`.
 - `test_equations.py` (#227, pages with numbered equations): the number at the edge of the page or of a column; what is no equation,
   with the table rows "Total (N = 120) 45.0 (46)" and "≥ 65 years 120 (12.3)"; the known misses and the known false alarm; an
   equation already described left out by verify.py; the row, and the AI's deferral about math counted once; the evaluation's

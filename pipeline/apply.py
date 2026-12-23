@@ -8806,6 +8806,10 @@ def _nl_write(res, units, r, p):
     def named(gs): return [{'page': G_[g]['page'], 'starts': line[G_[g]['paras'][0][0]][:40], **({'runs_on': True} if g == p['left'] else {})} for g in gs]
     res.update(notes=len(p['built']), sequences=r['counts'], lists_dissolved=p['lists'], lines=r['lines'], reordered=p['reordered'], unsure=named(p['unsure']),
                subheadings=named([g for g, x in enumerate(G_) if x['kind'] == 'head']))
+    g0 = min(p['built'])                            # 196r: a later page tagged before the first note is read as text before the notes: say so
+    early = {r['read'][i]['pg'] for x in G_[:g0] for q in x['paras'] for i in q}
+    early = sorted(n for n in early if G_[g0]['page'] < n <= NOTES[-1])
+    if early: res['tagged_early'] = early
     ok('notes: endnote read from its printed lines tagged Note', len(p['built']))
     fix_notes()                                      # a unique /ID on each, and the IDTree
     reindex(); _bm_refresh_parents(created)

@@ -459,6 +459,8 @@ bibliography step.
 
 review.md lists the section under "Endnotes Read from Their Printed Lines": how many notes were built, each one left as ordinary text
 with its first words, the numbered notes after the range, each place `verify.py` could not confirm, or the reason nothing was built.
+It also lists a page in the range that is printed after the first note but has text tagged before it (`tagged_early`). The step reads
+pages in tag order, so it takes that page as standing before the notes: any notes on it stay as they were, and nothing is moved.
 The pages it gives are those the built notes start on, since the work order's range can begin pages before them. The list isn't
 counted. What is left for a person is counted once, in the row
 ["Endnotes built from their printed lines"](#the-pipelines-own-structure-checks). One reason for that row is that no "Notes" heading was
@@ -612,9 +614,10 @@ under "Left for a Person by the Pipeline":
   tag of its own, with the reason ([the rule](#large-first-letters)). This row comes from the executor's log, not from verify.py.
 - **"Endnotes built from their printed lines"** (topic "Tags and Structure"), one row a book (#227,
   [the step](#endnotes-built-from-their-printed-lines)), only when something is left for a person: no "Notes" heading was found where
-  the notes begin, a note was left as ordinary text, verify.py could not confirm a place, or more numbered notes follow the pages the
-  AI named. An AI deferral about how those pages' notes are tagged then says "The pipeline has since tagged 83 notes on PDF 280–289,
-  built from the printed lines." It still counts, since it can ask for more than the tags.
+  the notes begin, a note was left as ordinary text, verify.py could not confirm a place, text on a later page is tagged before the
+  first note, or more numbered notes follow the pages the AI named. An AI deferral about how those pages' notes are tagged then says
+  "The pipeline has since tagged 83 notes on PDF 280–289, built from the printed lines." It still counts, since it can ask for more
+  than the tags.
 - **"Notes marked \* on N pages are not tagged as notes"** (topic "Tags and Structure"), one row a book (#227), when at least 5 pages
   have one. A page is listed when a line in its lower 60% opens with \*, \*\* or \*\*\*, stands apart from the line above it, isn't
   the page's last line, has at least three words after the mark, and is in no `Note`. Contents, notes, index and bibliography pages

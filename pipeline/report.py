@@ -1723,6 +1723,8 @@ if _en.get('pages') and not _en.get('off'):
                       + ('' if _en.get('headed') else '. No "Notes" heading was found where they begin: check on the page that these are the book\'s notes'), pages=[_eno[0]]))
         L += [xl(lambda X: f'- {pg(x["page"])}: left as ordinary text, because where the note begins or ends could not be read clearly'
                  + (' (it runs on past the last page the AI named)' if x.get('runs_on') else '') + f': "{X(x["starts"])}"', pages=[x['page']]) for x in by_page(_enu)]
+        L += [line(f'- {pg(p_)}: text on this page comes before the first note in the tag order, although it is printed after it. Any notes on the page were not tagged',
+                   pages=[p_]) for p_ in _en.get('tagged_early') or []]
         if _ena: L.append(line(f'- {pgr(*_ena["pages"])}: {"at least " if _ena.get("more") else ""}{_ena["notes"]} more numbered {"note follows" if _ena["notes"] == 1 else "notes follow"} '
                                f'after the pages the AI named, not tagged as {"a note" if _ena["notes"] == 1 else "notes"}', pages=[_ena['pages'][0]]))
         L += [line(f'- {pg(x["page"])}: the check of the finished PDF found a place to compare with the page: {x["why"]}', pages=[x['page']] if x.get('page') else []) for x in by_page(_enp)]

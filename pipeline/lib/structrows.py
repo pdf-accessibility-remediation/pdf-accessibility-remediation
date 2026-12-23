@@ -25,7 +25,8 @@ A character is read when its run has an MCID, is no artifact and an element owns
     built        the contents pages apply.py built from their printed lines (lib/contents.py), read again by verify.py: {'page',
                  'items', 'no_page' (items without a page number that could be read), 'problems'}. Those it left as they were join 'contents'
     notes_built  the endnotes apply.py built from their printed lines (lib/notelines.py), read again by verify.py: {'pages', 'notes',
-                 'tag_pages', 'headed', 'left' (the pages of notes left as paragraphs), 'problems', 'problem_pages', 'after'}
+                 'tag_pages', 'headed', 'left' (the pages of notes left as paragraphs), 'problems', 'problem_pages', 'after',
+                 'tagged_early' (pages printed after the first note, with text tagged before it)}
     starred      a page with a line that opens with *, ** or *** in its lower part, a gap above it and words after it, held by no Note
 A section runs from its heading to the next heading of another kind, or to a page that opens with another H1–H3. The same PDF
 always gives the same result. A line's text has spaces from the gaps between its glyphs (lib/gaptext.py, as apply.py reads a
@@ -586,6 +587,10 @@ def rows(found, rules, band_rules, cite, cite_range, counted_any=frozenset(), sa
         k = nb['problems']; ps |= set(nb['problem_pages'])
         whys.append(f'the check of the finished PDF could not confirm {k} {"place" if k == 1 else "places"}'
                     + (f' on {first_pages(nb["problem_pages"], cite)}' if nb['problem_pages'] else '') + '. Compare the notes there with the page')
+    if nb.get('tagged_early'):
+        ps |= set(nb['tagged_early'])
+        whys.append(f'text on {first_pages(nb["tagged_early"], cite)} comes before the first note in the tag order, although it is printed after it, '
+                    f'and any notes on {"that page" if len(nb["tagged_early"]) == 1 else "those pages"} were not tagged')
     aft = nb.get('after')
     if aft and not set(range(aft['pages'][0], aft['pages'][1] + 1)) <= set(found.get('notes') or []):      # else "Structure to check" counts them
         ps |= set(range(aft['pages'][0], aft['pages'][1] + 1)); k = aft['notes']

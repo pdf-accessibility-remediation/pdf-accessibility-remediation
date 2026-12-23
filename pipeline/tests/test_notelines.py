@@ -407,6 +407,28 @@ def test_text_printed_before_the_notes_but_tagged_among_them_goes_before_them_in
     assert [said(pdf, e)[-1][-1] if str(e.S) == '/P' else str(e.S) for e in els(doc(pdf))][:14] == ['/H2', '/H1', '2', '0'] + ['/Note'] * 10 and nl['notes'] == 10
 
 
+@pytest.mark.parametrize('shape_', ['containers swapped', 'a paragraph before the heading', 'only some of the page before the heading'])
+def test_a_later_page_tagged_before_the_first_note_is_listed_and_not_moved(tmp_path, shape_):
+    """196r's re-check: notes 6 to 10 are read as text before the notes and stay paragraphs, and nothing said so. A page is read
+    whole, so one paragraph of it tagged first is enough."""
+    box = shape_ == 'containers swapped'
+    blocks = [{**H1, **({'in': 'a'} if box else {})}, {'S': 'P', 'lines': twos(1, 5), 'page': 2, **({'in': 'a'} if box else {})},
+              {'S': 'P', 'lines': twos(6, 10), 'page': 3, **({'in': 'b'} if box else {})}]
+    if shape_.startswith('only some'): blocks.insert(2, {'S': 'P', 'lines': [(D, PROSE)], 'page': 3})
+    def mod(pdf): d = doc(pdf); ks = list(d.K); k = 1 if box else 2; d.K = pikepdf.Array([ks[k], *ks[:k], *ks[k + 1:]])
+    pdf, nl, new, old = on_and_off(tmp_path, blocks, [plain(twos(1, 5))], wo=R23, mod=mod, groups={'a': {'S': 'Art'}, 'b': {'S': 'Art'}} if box else None)
+    ver = json.loads(next(tmp_path.glob('*.verify.json')).read_text(encoding='utf-8'))
+    assert nl['notes'] == len(tags(pdf)) == 5 and nl['tagged_early'] == [3] == ver['structure_rules']['notes_built']['tagged_early']
+    assert new[0] == old[0] and nl['reordered'] == 0
+
+
+def test_earlier_pages_before_the_notes_are_not_listed_as_tagged_early(tmp_path):
+    """E224's shape: the range begins with pages of other text, printed and tagged before the notes."""
+    blocks = [{'S': 'P', 'lines': [(D, f'{PROSE} {i}')], 'page': 2} for i in range(3)] + [{**H1, 'page': 3}, {'S': 'P', 'lines': twos(1, 8), 'page': 3}]
+    _, nl, ver = case(tmp_path, blocks, wo=R23)
+    assert nl['notes'] == 8 and 'tagged_early' not in nl and 'tagged_early' not in ver['structure_rules']['notes_built']
+
+
 CUT = [(X, '6. See copper river and the old road that ran beside the')], [(D, 'harbor in the winter of the year, p. 62.')]
 LAST = [{'S': 'P', 'lines': twos(1, 15) + [(X, '16. See copper river and the old road that ran beside the')], 'page': 2}, {'S': 'P', 'lines': CUT[1], 'page': 3},
         {'S': 'P', 'lines': twos(17, 22), 'page': 3}]      # note 16 ends on the page after the range
@@ -561,6 +583,8 @@ def test_a_section_built_whole_is_not_counted_and_what_is_left_is_one_item():
     assert 'no "Notes" heading was found where they begin' in r['why'] and '2 notes were left as ordinary text on PDF 21' in r['why']
     assert 'at least 44 more numbered notes follow on PDF 25–30' in r['why'] and topics.for_exec(r['what']) == 'Tags and Structure'
     assert counted({**nb(after={'notes': 9, 'pages': [25, 25]}), 'notes': [25]}) == []        # "Structure to check" names that page already
+    r, = counted(nb(tagged_early=[22, 23])); assert r['pages'] == [22, 23]
+    assert 'comes before the first note in the tag order, although it is printed after it, and any notes on those pages were not tagged' in r['why']
 
 
 def test_the_pages_named_are_where_the_notes_stand_not_the_whole_range_the_ai_gave():
@@ -591,9 +615,10 @@ def test_every_reason_has_words():
 
 def test_review_md_names_what_was_built_what_was_left_and_what_the_check_found(tmp_path):
     from test_band_whole_lines import report
-    log = {'note_lines': {'pages': [1, 1], 'notes': 9, 'headed': False, 'unsure': [{'page': 1, 'starts': '7. See the river'}], 'after': {'notes': 6, 'pages': [2, 2]}}}
+    log = {'note_lines': {'pages': [1, 1], 'notes': 9, 'headed': False, 'unsure': [{'page': 1, 'starts': '7. See the river'}], 'after': {'notes': 6, 'pages': [2, 2]}, 'tagged_early': [2]}}
     md, rec = report(tmp_path, [], log)
     assert 'Endnotes Read from Their Printed Lines (9 built)' in md and '- PDF 1: 9 notes built. No "Notes" heading was found' in md
     assert ': "7. See the river"' in md and '- PDF 2: 6 more numbered notes follow after the pages the AI named' in md and rec['apply']['note_lines'] == log['note_lines']
+    assert '- PDF 2: text on this page comes before the first note in the tag order, although it is printed after it. Any notes on the page were not tagged' in md
     (tmp_path / 'n').mkdir(); md, _ = report(tmp_path / 'n', [], {'note_lines': {'pages': [1, 1], 'notes': 0, 'refused': {'why': 'spoken_text'}}})
     assert 'no note tags were made' in md and '- PDF 1: left as they were, because a tag there has spoken text or alt text' in md
