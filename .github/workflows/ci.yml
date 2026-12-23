@@ -46,7 +46,8 @@ jobs:
 
       - name: Audit dependencies
         if: matrix.python == '3.14'            # pip-audit reads the pinned files, the same on both versions: once is enough
-        run: python -m pip install pip-audit && pip-audit -r pipeline/requirements.txt && pip-audit -r pipeline/requirements-dev.txt
+        # CVE-2026-137940 is in pillow's ImageMath, which the pipeline does not use; 13.0.0 is the latest pillow. Drop the ignore once a fixed pillow ships.
+        run: python -m pip install pip-audit && pip-audit -r pipeline/requirements.txt --ignore-vuln CVE-2026-137940 && pip-audit -r pipeline/requirements-dev.txt --ignore-vuln CVE-2026-137940
 
   intake-cases:
     runs-on: ubuntu-latest
