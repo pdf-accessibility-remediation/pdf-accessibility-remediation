@@ -1279,11 +1279,15 @@ if ats or wo.get('rolemap'):
         L += ['Merged: ' + '; '.join(f'`{m["style"]}` into the {m["direction"]} `{"/".join(m["with"])}`' for m in wo['merges']), '']
     if ats:
         no_ = {str(x.get('op')) for k_ in ('rejected', 'failed') for x in log.get(k_) or []}      # each refused one by its object, or the whole step stopped by an error
-        tried_ = {x['obj'] for x in (log.get('spoken_text') or {}).get('items') or []} if 'actual_text' in no_ else set()
-        ats_ = [(elems.get(a['obj'], {}).get('page'), a, f'actual_text {a["obj"]}' in no_ or 'actual_text' in no_ and a['obj'] not in tried_) for a in ats]
-        set_, not_ = ([(p_, a) for p_, a, out_ in by_page(ats_, key=lambda x: x[0]) if out_ == o_] for o_ in (False, True))
+        sp_ = (log.get('spoken_text') or {}).get('items') or []
+        tried_ = {x['obj'] for x in sp_} if 'actual_text' in no_ else set()
+        corr_ = {x['obj'] for x in sp_ if x.get('outcome') == 'removed'}       # #215: its words were corrected by a person; not under "Decisions Not Applied"
+        ats_ = [(elems.get(a['obj'], {}).get('page'), a, 'corrected' if a['obj'] in corr_ else
+                 'refused' if f'actual_text {a["obj"]}' in no_ or 'actual_text' in no_ and a['obj'] not in tried_ else 'set') for a in ats]
+        set_, not_, left_ = ([(p_, a) for p_, a, how_ in by_page(ats_, key=lambda x: x[0]) if how_ == h_] for h_ in ('set', 'refused', 'corrected'))
         if set_: L += ['Spoken text set by the AI (should match what is printed):', '', '| Page | Text |', '|---|---|'] + [f'| {pg(p_)} | {a["text"]} |' for p_, a in set_] + ['']
         if not_: L += ['Spoken text not applied (see "Decisions Not Applied"): ' + '; '.join(f'{pg(p_)}, "{a["text"]}"' for p_, a in not_), '']
+        if left_: L += ['Spoken text left out because a person corrected its words: ' + '; '.join(f'{pg(p_)}, "{a["text"]}"' for p_, a in left_), '']
 rt = wo.get('retype', [])
 if rt:
     n += 1; L += [f'### {n}. Elements retyped {BY_AI} ({len(rt)})', '', 'Check each one is (or is not) a heading as decided.', '',

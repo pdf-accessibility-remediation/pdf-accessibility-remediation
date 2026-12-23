@@ -216,7 +216,7 @@ def report(tmp_path, rules, log, checks=None, deferrals=None, order=None, digest
     dg = {'source': {'file': 'b.pdf', 'sha256': '0' * 64, 'pages': 2}, 'document': {'title': 'T', 'lang': 'en'},
           'figures': [], 'headings': [], 'styles': [], 'page_map': ['1|1|hi', '2|2|hi'], 'tables': [], 'lists': [],
           **(digest or {})}
-    log ={'applied': [], 'rejected': [], 'failed': [], 'deferred': [], 'ok': {}, **log}
+    log = {'applied': [], 'rejected': [], 'failed': [], 'deferred': [], 'ok': {}, **log}
     ver = {'pixel_pages_differing': [], 'text_pages_changed': [], 'untagged_chars': 0, 'untagged_objects': {'total': 0},
            'tree': {'root_children': {'Document': 1}, 'parenttree_missing': 0, 'parenttree_mismatched': 0, 'content_mcids_not_in_tree': 0,
                     'annotations_unresolved': 0, 'annotations_without_Contents': 0, 'stale_OBJRs': 0, 'nested_Link_in_Link': 0},

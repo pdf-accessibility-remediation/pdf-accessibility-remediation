@@ -43,7 +43,8 @@ Each run writes its results to its own folder, beside `pipeline/`. This page lis
 - in a scanned book, the OCR words respelled, each with who read it ("AI", "AI, changed by a person" or "Added by a person"),
   and the forms that have no reading, the most frequent first (#224)
 - anything not applied ("Decisions Not Applied"). The same refusal of one tag is listed once, even when two rules asked for it.
-  A spoken text that was refused is named under "Spoken text not applied", apart from the ones that were set. When the AI's
+  A spoken text that was refused is named under "Spoken text not applied", apart from the ones that were set. One left
+  out because a person corrected its words has its own line. When the AI's
   contents entry was refused but the pipeline built those pages' contents from their printed lines, its line says so
 - lines for the words joined at a line-end hyphen and the words split inside a line
 - "Text the Original Left Outside the Tags (N pages)": one line per page the executor's first step tagged or left, with

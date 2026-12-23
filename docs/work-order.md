@@ -647,7 +647,7 @@ under "Left for a Person by the Pipeline":
     footnotes that aren't tagged.
 
 **Pages the AI says have no tagged text** (#227). The AI sees no page image, so it often leaves blank pages to a person as "pages
-with no tagged text" or "no text is tagged on these pages" ("not tagged as a heading" is another matter). verify.py now records what stands on every page (`structure_rules.page_state`): tagged text, text no tag
+with no tagged text" or "no text is tagged on these pages" ("not tagged as a heading" and "not tagged with its language" are another matter). verify.py now records what stands on every page (`structure_rules.page_state`): tagged text, text no tag
 holds, a figure, formula or table, print held by another tag or by none, only text hidden from screen readers, or nothing. The
 report adds what it found after the AI's own words, for example "The pipeline's check found almost no ink on these pages, so they
 are probably blank" or "PDF 23 holds a picture and no tagged text". When the AI gave a page's printed number for its place in the

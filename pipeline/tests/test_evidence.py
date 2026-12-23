@@ -156,13 +156,16 @@ def test_headings_need_one_h1(counts, said):
     e = ev(headed(counts), 'headings'); assert e['label'] == V.PERSON and said in e['text'] and e['section'] == ''
 
 @pytest.mark.parametrize('what', ['Section titles are not tagged as headings', 'Contents page and chapter headings are plain text',
-                                  'The contents page is a list. Two headings are missing.', 'The Contents heading is garbled'])
+                                  'The contents page is a list. Two headings are missing.', 'The Contents heading is garbled',
+                                  'The contents page lists a section title on page 6 that is not tagged as a heading',
+                                  'Contents entries are one paragraph. Chapter numbers are apart from their titles.'])
 def test_a_deferral_about_headings_requires_a_person(what):
     e = ev(headed(deferrals=[left(what, page_range=[6, 7])]), 'headings')
     assert (e['label'], e['pages'], e['section']) == (V.PERSON, [4, 6, 7], 'other-h') and 'left 1 decision about headings' in e['text']
 
 @pytest.mark.parametrize('what', ['The contents page is tagged as a list', 'On the contents page, two entries share one item', 'Table of contents: entries run together',
-                                  'The contents pages are tagged as lists and paragraphs, with part headings as separate lines'])
+                                  'The contents pages are tagged as lists and paragraphs, with part headings as separate lines',
+                                  'The contents page is not tagged as a table of contents', 'On the contents page, chapter titles are apart from their page numbers'])
 def test_a_deferral_only_about_the_contents_page_does_not_count(what):
     assert ev(headed(deferrals=[left(what)]), 'headings')['label'] == V.PASSED
 
@@ -192,7 +195,9 @@ def test_pages_read_across_or_in_doubt_require_a_person_and_are_named_once():
     ('The contents page is a list', 'The entries carry no contents tagging or links to chapters.', True), ('Contents page', 'The entries have no links.', True),
     ('The table of contents is plain text and the entries do not link to pages', '', True), ('The contents page has no links', 'The links on page 9 are unclear.', False),
     ('On the contents page a link goes to the wrong page', '', False), ('On the contents page no link goes to the right page', '', False),
-    ('The contents page is a list', 'The entries do not match their links.', False), ('Printed addresses have no links', '', False)])
+    ('The contents page is a list', 'The entries do not match their links.', False), ('Printed addresses have no links', '', False),
+    ('The contents page has no link tags on its annotations', '', False), ('The contents page is a list', 'Its annotations are without link tags.', False),
+    ('The contents page is a list', 'Its annotations do not have link tags.', False)])
 def test_contents_entries_without_links_are_not_a_mention_of_links(what, why, none):
     rec = full_rec(); del rec['verify']['tree']['types']['Link']; rec['workorder']['deferrals'] = [{'topic': 'Headings and Contents', 'what': what, 'why': why}]
     e = ev(rec, 'links'); assert e['none'] is none and e['label'] == (V.NONE_FOUND if none else V.PERSON)

@@ -56,13 +56,15 @@ def own_ocr(rec):
     return bool(_d(rec, 'intake', 'ocr_layer_test'))
 
 # A deferral that opens with the contents page ("On the contents page …"). Wider than structrows.OPENS_CONTENTS, which decides the
-# report's notes and counts, so the two stay apart. ALSO: it goes on to headings, so it is not about the contents only.
+# report's notes and counts, so the two stay apart. ALSO: it goes on to headings, so it is not about the contents only: it names them after
+# "and", "or" or a new sentence, says something is not tagged as a heading, or has a sentence that opens with chapter titles.
 CONTENTS = re.compile(r'^\W*(?:on\s+)?(?:the\s+)?(?:table\s+of\s+)?contents\b(?!\s+headings?\b)', re.I)
-ALSO = re.compile(r'(?:\b(?:and|or)\b|[.;])[^,]*\bheadings?\b', re.I)
+ALSO = re.compile(r'(?:\b(?:and|or)\b|[.;])[^,]*\bheadings?\b|\bnot\s+(?:tagged|marked)\s+as\s+(?:an?\s+)?headings?\b'
+                  r'|[.;]\s+(?:the\s+)?(?:chapter|section|part)\s+(?:titles?|labels?|numbers?|openers?)\b', re.I)
 HEADING = re.compile(r'(?<!column )(?<!row )(?<!table )(?<!running )\bheadings?\b', re.I)
-# a contents page whose entries are not links: what it lacks, not a link the book has
-UNLINKED = re.compile(r'\bno\s+(?:(?:[\w-]+\s+){1,3}(?:or|and)\s+)?(?:any\s+|working\s+|internal\s+)?links?\b(?!\s+(?:go|goes|point|points|lead|leads|work|works|open|opens|match|matches|reach|reaches)\b)'
-                      r'|\bwithout\s+(?:any\s+|working\s+)?links?\b|\b(?:do|does|are|is)\s+not\s+(?:(?:have|carry|contain|include)\s+(?:any\s+|working\s+)?)?links?\b', re.I)
+# a contents page whose entries are not links: what it lacks, not a link the book has ("no link tags" can be a link that isn't tagged)
+UNLINKED = re.compile(r'\bno\s+(?:(?:[\w-]+\s+){1,3}(?:or|and)\s+)?(?:any\s+|working\s+|internal\s+)?links?\b(?!\s+(?:go|goes|point|points|lead|leads|work|works|open|opens|match|matches|reach|reaches|tags?)\b)'
+                      r'|\bwithout\s+(?:any\s+|working\s+)?links?\b(?!\s+tags?\b)|\b(?:do|does|are|is)\s+not\s+(?:(?:have|carry|contain|include)\s+(?:any\s+|working\s+)?)?links?\b(?!\s+tags?\b)', re.I)
 
 def contents_only(d):
     """True for an AI deferral about the contents page and nothing else, by the words it opens with."""

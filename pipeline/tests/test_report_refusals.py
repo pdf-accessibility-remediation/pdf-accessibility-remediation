@@ -43,6 +43,16 @@ def test_a_step_stopped_by_an_error_sets_only_what_it_recorded(tmp_path):
     assert '| PDF 2 | Chapter 2 Nets |' in md and NOT + 'PDF 1, "Chapter 1 Boats"' in md
 
 
+def test_a_spoken_text_left_out_for_a_corrected_word_is_not_listed_as_set(tmp_path):
+    """210r F2: it isn't a refusal either, so "Decisions Not Applied" does not hold it."""
+    out = {'items': [{'obj': '5 0', 'page': 1, 'outcome': 'whole'}, {'obj': '6 0', 'page': 2, 'outcome': 'removed', 'why': 'a person corrected its words'}]}
+    said = 'Spoken text left out because a person corrected its words: PDF 2, "Chapter 2 Nets"'
+    for name, log in (('a', {}), ('b', {'failed': [{'op': 'actual_text', 'error': 'KeyError: x'}]})):
+        md = spoken(tmp_path / name, spoken_text=out, **log)
+        assert SET in md and '| PDF 1 | Chapter 1 Boats |' in md and '| PDF 2 | Chapter 2 Nets |' not in md
+        assert said in md and NOT not in md
+
+
 def test_all_set_reads_as_before(tmp_path):
     md = spoken(tmp_path)
     assert '| PDF 1 | Chapter 1 Boats |\n| PDF 2 | Chapter 2 Nets |' in md and 'Spoken text not applied' not in md

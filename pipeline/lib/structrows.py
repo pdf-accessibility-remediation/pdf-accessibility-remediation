@@ -490,7 +490,9 @@ def _said(found, deferrals, what, same):
     return out
 
 
-NO_TEXT = re.compile(r'\b(?:no|without)\s+(?:any\s+)?tagged\s+text\b|\b(?:no\s+text\s+(?:is|was|has\s+been)|text\s+(?:is|was)\s+not)\s+tagged\b(?!\s+as\b)', re.I)   # not "is not tagged as a heading"
+# not text tagged wrongly ("is not tagged as a heading", "with its language"), nor alternative text
+NO_TEXT = re.compile(r'\b(?:no|without)\s+(?:any\s+)?tagged\s+text\b|\b(?:no\s+text\s+(?:is|was|has\s+been)|(?<!alternative )(?<!alt )text\s+(?:is|was)\s+not)\s+tagged\b'
+                     r'(?!\s+(?:as|with|for|correctly|in(?!\s+(?:the|these|this)\s+pages?\b))\b)', re.I)
 SAYS = {'loose': ('has text that no tag holds', 'have text that no tag holds'), 'Figure': ('holds a picture and no tagged text', 'hold a picture and no tagged text'),
         'Formula': ('holds a formula and no tagged text', 'hold a formula and no tagged text'), 'Table': ('holds a table and no tagged text', 'hold a table and no tagged text'),
         'held': ('has something printed on it but no tagged text', 'have something printed on them but no tagged text'),

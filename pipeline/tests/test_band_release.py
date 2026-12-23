@@ -4,7 +4,7 @@ a line in a heading must look like other pages' running heads, a lone number mus
 
     python -m pytest tests/test_band_release.py -q
 """
-import os, sys
+import ast, os, pathlib, sys
 import pikepdf, pytest
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from test_band_rules import book, apply, artifacts  # noqa: E402
@@ -210,6 +210,30 @@ def test_a_refusal_of_one_tag_is_recorded_once_for_each_rule_name(tmp_path, monk
     rules = [FOLIO, dict(FOLIO, label='year'), dict(FOLIO, regex=r'\d{4}')]
     log, out = go(tmp_path, monkeypatch, [*BODY, (0, '1848', 300, 40, None)], [('P', 1, [*IDS, 0])], rules)
     assert hid(out) == [0] and refused(log) == ['artifact page number', 'artifact year']
+
+
+def rejecter():
+    """(apply.py's reject, the list it writes), taken from its source (apply.py is a script: importing it would run it)."""
+    src = pathlib.Path(__file__).resolve().parent.parent.joinpath('apply.py').read_text(encoding='utf-8')
+    fn = next(n for n in ast.parse(src).body if isinstance(n, ast.FunctionDef) and n.name == 'reject')
+    ns = {'log': {'rejected': []}}
+    exec(compile(ast.Module(body=[fn], type_ignores=[]), 'apply.py', 'exec'), ns)
+    return ns['reject'], ns['log']['rejected']
+
+
+def test_the_same_refusal_of_two_decisions_stays_two():
+    """210r F5: only a refusal of one tag is merged with an earlier one."""
+    reject, rows = rejecter()
+    a, b = reject('list', 'items do not all start with a number'), reject('list', 'items do not all start with a number')
+    assert len(rows) == 2 and rows[0] is a and rows[1] is b
+
+
+def test_a_repeated_refusal_of_one_tag_returns_its_own_record():
+    """210r F5: not the last one recorded, which can be another tag's."""
+    reject, rows = rejecter()
+    first = reject('artifact year (5 0)', 'holds other text', one_tag=True)
+    other = reject('artifact year (6 0)', 'holds other text', one_tag=True)
+    assert reject('artifact year (5 0)', 'holds other text', one_tag=True) is first and len(rows) == 2 and rows[1] is other
 
 
 def test_one_refusal_for_two_runs_stays_while_one_of_them_is_read(tmp_path, monkeypatch):

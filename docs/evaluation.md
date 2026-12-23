@@ -59,7 +59,7 @@ Each part is a section headed "PAC 2026" or "Screen-Reader Test". It holds a for
 A row has the check, what the automated checks found ("Passed", "Found", "None Found", "Requires a Person" or "Not Checked", with a sentence), and the choices **Pass**, **Fail** and **Not Applicable** (PAC's WCAG check: Pass or Fail). "Not Checked" means that no automated check looked at it, never that it passed. No result is ever filled in from what the automated checks found.
 
 Two checks read more than one result (#227):
-- **Headings** says "Requires a Person" when a heading is empty, very long or repeated in a row, when a level is skipped, when there isn't exactly one heading at the top level (H1), and when the AI left a decision about headings under "Deferred". A decision that is only about the contents page doesn't count.
+- **Headings** says "Requires a Person" when a heading is empty, very long or repeated in a row, when a level is skipped, when there isn't exactly one heading at the top level (H1), and when the AI left a decision about headings under "Deferred". A decision that is only about the contents page doesn't count, unless it also reports a problem with headings or chapter titles.
 - **Reading Order** says "Requires a Person" when the text of a page jumps back up a column or is read straight across the columns, when the order of a page's columns could not be confirmed, and when a section moved away from its printed place. A version made before one of these checks reads as it did then.
 
 **By keyboard:** Tab goes from one check to the next, and the arrow keys change the choice. There are no letter shortcuts, because they would clash with a screen reader's own. A screen reader says what the automated checks found with the check's name.
