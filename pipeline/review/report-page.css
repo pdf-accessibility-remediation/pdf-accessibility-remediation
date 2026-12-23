@@ -235,8 +235,10 @@ body:has(#pdfrem-panel) .filebit {display:none}
 #main #issues col.col-pg {width:20%}
 #main #issues col.col-det {width:15%}
 #main #issues td:first-child {overflow-wrap:break-word}
-#main #issues .tag {display:inline;white-space:normal;line-height:21.6px;padding:1.3px 6px;-webkit-box-decoration-break:clone;box-decoration-break:clone}   /* a long category: each line its own pill, as wide as its words */
-#main #issues .src {display:block;margin-top:2px;font-size:13px;font-style:italic;color:var(--muted)}   /* the source, under the category's pill */
+#main #issues .tag {display:inline;position:relative;white-space:normal;padding:2.5px 6px;-webkit-box-decoration-break:clone;box-decoration-break:clone}   /* a long category: each line as wide as its words, the lines joined (the half pixel closes the seam at any zoom) */
+#main #issues .tag::before {content:"";position:absolute;left:-1px;top:4px;bottom:4px;width:5px;background:inherit}   /* a straight left side where rounded lines meet */
+@media(forced-colors:active){#main #issues .tag::before {display:none}}
+#main #issues .src {display:block;margin-top:4px;font-size:13px;font-style:italic;color:var(--muted)}   /* the source, under the category's pill */
 #main #issues .src.safety {color:var(--reject)}
 #main #issues td.nw,#main #issues a.pg {white-space:normal}
 @media(min-width:1081px){#main #issues a.pg {white-space:nowrap}}   /* wide enough: a page link stays on one line */

@@ -351,10 +351,11 @@ def test_deferred_topic_buttons_search_and_folds_markup(tmp_path):
     assert re.findall(r'<td><span class="tag">([^<]+)</span><span class="src (\w+)">([^<]+)</span></td>', t) == [
         ('Headings and Contents', 'ai', 'Deferred by the AI'), ('Running Heads and Page Numbers', 'executor', 'Deferred by the executor'),
         ('Other', 'ai', 'Deferred by the AI')]
-    pill = re.search(r'#main #issues \.tag \{([^}]*)\}', H._css('report-page.css')).group(1)      # a long category wraps, each line its own pill
-    assert all(x in pill.split(';') for x in ('display:inline', 'white-space:normal', 'box-decoration-break:clone', '-webkit-box-decoration-break:clone'))
+    pill = re.search(r'#main #issues \.tag \{([^}]*)\}', H._css('report-page.css')).group(1)      # a long category wraps, its lines joined
+    assert all(x in pill.split(';') for x in ('display:inline', 'white-space:normal', 'box-decoration-break:clone', '-webkit-box-decoration-break:clone', 'padding:2.5px 6px'))
+    assert '#main #issues .tag::before {content:"";' in H._css('report-page.css')      # no notch on the left where two lines meet
     rule = re.search(r'#main #issues \.src \{([^}]*)\}', H._css('report-page.css')).group(1)
-    assert all(x in rule for x in ('display:block', 'margin-top:2px', 'font-size:13px', 'font-style:italic', 'color:var(--muted)'))
+    assert all(x in rule for x in ('display:block', 'margin-top:4px', 'font-size:13px', 'font-style:italic', 'color:var(--muted)'))
     # Without any "Other" findings, the Other button is not drawn
     rec_['workorder']['deferrals'].pop()
     (R / 'record.json').write_text(json.dumps(rec_), encoding='utf-8')

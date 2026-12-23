@@ -424,21 +424,22 @@ def test_home_js_menu_and_drop_zone():
     js = open(os.path.join(HERE, 'webapp', 'home.js'), encoding='utf-8').read() + open(os.path.join(HERE, 'webapp', 'shared.js'), encoding='utf-8').read()
     for x in ("e.key === 'Escape') { e.preventDefault(); closeMenu(true); }", "else if (e.key === 'Tab') closeMenu(false);",
               "['dragover', 'drop'].forEach(k => addEventListener(k,", "if (e.key === 'Enter' && e.target === input) { e.preventDefault(); save(); }",
-              "fresh.forEach((tr, i) => edit(tr.querySelector('[data-edit]'), !notes.length && i === 0));"):
+              "fresh.forEach(tr => edit(tr.querySelector('[data-edit]'), false));"):
         assert x in js, x
     tj = open(os.path.join(HERE, 'webapp', 'trash.js'), encoding='utf-8').read()
     assert "if (m) b = m.querySelector('.hm-more');" in tj                          # the dialog gives focus back to "⋯"
 
 @pytest.mark.parametrize('query,text,notes,rows,want', [
-    ('added', 'Added "Book B"', [], 1, ['', True, None, [True]]),                          # a clean upload: no message, the first name box takes focus
-    ('added', 'Added 2 PDFs', [], 2, ['', True, None, [True, False]]),
+    ('added', 'Added "Book B"', [], 1, ['', True, None, [False], ['Added "Book B"']]),       # a clean upload: only announced, the focus stays
+    ('added', 'Added 2 PDFs', [], 2, ['', True, None, [False, False], ['Added 2 PDFs']]),
     ('added', 'Added "Book B"', ['"x.txt": this file isn\'t a PDF.'], 1,
-     ['Added "Book B" "x.txt": this file isn\'t a PDF.', False, None, [False]]),
-    ('renamed', 'The PDF is now named "Book C".', [], 0, ['The PDF is now named "Book C".', True, None, []]),
-    ('trashed', 'Moved to the Trash: Book C.', [], 0, ['Moved to the Trash: Book C.', True, 'm1', []]),
-    ('restored', 'Put back: Book C.', [], 0, ['Put back: Book C.', True, None, []])])
-def test_a_clean_upload_shows_no_message(tmp_path, query, text, notes, rows, want):
-    """home.js's startAdded(): the message shown (its look, its Undo) and which new name box takes the focus."""
+     ['Added "Book B" "x.txt": this file isn\'t a PDF.', False, None, [False], []]),
+    ('renamed', 'The PDF is now named "Book C".', [], 0, ['The PDF is now named "Book C".', True, None, [], []]),
+    ('trashed', 'Moved to the Trash: Book C.', [], 0, ['Moved to the Trash: Book C.', True, 'm1', [], []]),
+    ('restored', 'Put back: Book C.', [], 0, ['Put back: Book C.', True, None, [], []])])
+def test_a_clean_upload_is_only_announced(tmp_path, query, text, notes, rows, want):
+    """home.js's startAdded(): the message shown (its look, its Undo), which new name boxes take the focus
+    (none), and what only the live region says once the page has loaded."""
     import subprocess, test_dates
     js = open(os.path.join(HERE, 'webapp', 'home.js'), encoding='utf-8').read()
     code = f'''const Q = {{{query}: 'k'}}, qp = {{get: k => Q[k] || null, delete: k => {{ delete Q[k]; }}, toString: () => ''}};
@@ -446,7 +447,8 @@ const history = {{replaceState: () => {{}}}}, sessionStorage = {{getItem: () => 
 const line = {{textContent: {json.dumps(text)}, dataset: {json.dumps({'undo': 'm1'} if query == 'trashed' else {})}}}, $ = () => line;
 const document = {{querySelectorAll: () => Array({rows}).fill({{querySelector: () => 1}})}};
 let shown = ['', true, null]; const boxes = [], msg = (t, ok, focus, undo) => {{ if (focus !== true) throw new Error('focus'); shown = [t, ok, undo]; }}, edit = (b, f) => boxes.push(f);
-''' + js[js.index('function startAdded() {'):js.index('function startRest() {')] + '\nstartAdded();\n(typeof print === "function" ? print : console.log)(JSON.stringify([...shown, boxes]));'
+const spoken = [], live = t => spoken.push(t), setTimeout = f => f(); let loaded = () => {{}}; const addEventListener = (k, f) => {{ if (k === 'load') loaded = f; }};
+''' + js[js.index('function startAdded() {'):js.index('function startRest() {')] + '\nstartAdded(); if (spoken.length) throw new Error("too early"); loaded();\n(typeof print === "function" ? print : console.log)(JSON.stringify([...shown, boxes, spoken]));'
     cmd = test_dates.js_file_cmd(code, tmp_path)
     if cmd is None: pytest.skip('no JavaScript engine (node or jsc) runs here')
     r = subprocess.run(cmd, capture_output=True, text=True, timeout=30)

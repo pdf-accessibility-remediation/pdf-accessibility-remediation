@@ -64,7 +64,7 @@ A batch is Processing while it runs, Failed when its job failed, Waiting for Rev
 
 A PDF is named by its Book Name. That is the name a person gave it, else the PDF's own Title with a conservative cleanup, else the file name without ".pdf", with "_" and "-" read as spaces. The cleanup removes a leading "_tag_" such as "_no template_", and a trailing " copy" or " copy 2"; the Title is used only when it still looks like a title (not empty, not "untitled", not a file or program name).
 
-After an upload, each new PDF comes first in the list, highlighted, with its name in a text box to check or change (**Save Name** or Enter; **Cancel** or Esc keeps it). The first box takes focus, and no message is shown. When a file wasn't added, is locked with a password or couldn't be read, a message says so and takes the focus instead ("Added "<name>"" or "Added 3 PDFs", then each problem). **Edit Name** in a row's "⋯" menu opens the same box in place at any time.
+After an upload, each new PDF comes first in the list, highlighted, with its name in a text box to check or change (**Save Name** or Enter; **Cancel** or Esc keeps it). No message is shown and the focus isn't moved into a box; screen readers hear "Added "<name>"" or "Added 3 PDFs". When a file wasn't added, is locked with a password or couldn't be read, a message says so and takes the focus (the same words, then each problem). **Edit Name** in a row's "⋯" menu opens the same box in place at any time.
 
 Names are the app's own: never written into a run's record.json or review.html, and read each time a page is drawn, so a new name shows everywhere at once. Names are cleaned (no control or direction characters) and escaped.
 

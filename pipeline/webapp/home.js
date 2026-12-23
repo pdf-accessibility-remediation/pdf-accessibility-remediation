@@ -4,8 +4,9 @@
 
    Accessibility: every action is a real button or link ("Choose PDFs" is the keyboard path to the drop zone); a "⋯" is a
    menu button (arrow keys, Home, End, Esc returns focus to it, Tab closes it); messages go to a message box that takes
-   focus after the person's own action, except after an upload where the first new name box takes it; the list of runs in
-   progress is redrawn quietly and only a job that ends is announced (one polite live region). */
+   focus after the person's own action, except after an upload without a problem, which is only announced (its new rows show
+   it, their name boxes open); the list of runs in progress is redrawn quietly and only a job that ends is announced (one
+   polite live region). */
 (() => {
 'use strict';
 const $ = id => document.getElementById(id);
@@ -100,9 +101,11 @@ if (added && $('hm-added')) {
   ['added', 'renamed', 'trashed', 'undo', 'restored'].forEach(k => qp.delete(k)); history.replaceState(null, '', '/' + (qp.toString() ? '?' + qp : ''));
   let notes = []; try { notes = JSON.parse(sessionStorage.getItem('hm-upload-notes') || '[]'); sessionStorage.removeItem('hm-upload-notes'); } catch (err) {}
   const fresh = [...document.querySelectorAll('tr[data-new]')];
-  // every PDF added without a problem: no message, its row and open name box right below say it
-  if (!fresh.length || notes.length) msg($('hm-added').textContent + (notes.length ? ' ' + notes.join(' ') : ''), !notes.length, true, $('hm-added').dataset.undo || null);
-  fresh.forEach((tr, i) => edit(tr.querySelector('[data-edit]'), !notes.length && i === 0));   // the name boxes open; the first takes focus
+  const said = $('hm-added').textContent;
+  if (!fresh.length || notes.length) msg(said + (notes.length ? ' ' + notes.join(' ') : ''), !notes.length, true, $('hm-added').dataset.undo || null);
+  // every PDF added without a problem: its row and open name box show it; only the live region (drawn further down) says it
+  else addEventListener('load', () => setTimeout(() => live(said), 500));   // once the page is read: a change made earlier may not be spoken
+  fresh.forEach(tr => edit(tr.querySelector('[data-edit]'), false));   // the name boxes open; the focus isn't moved into them
 }
 }
 
