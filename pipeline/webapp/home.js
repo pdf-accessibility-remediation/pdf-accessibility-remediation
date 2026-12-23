@@ -96,9 +96,9 @@ if (qp.get('open')) {                                             // T4: a saved
 }
 
 function startAdded() {
-const added = qp.get('added') || qp.get('renamed') || qp.get('trashed') || qp.get('restored');   // #96: restored, after Put Back
+const added = qp.get('added') || qp.get('renamed') || qp.get('trashed') || qp.get('restored');   // #96: restored, after Recover
 if (added && $('hm-added')) {
-  ['added', 'renamed', 'trashed', 'undo', 'restored'].forEach(k => qp.delete(k)); history.replaceState(null, '', '/' + (qp.toString() ? '?' + qp : ''));
+  ['added', 'renamed', 'trashed', 'trashed_more', 'undo', 'restored', 'restored_more'].forEach(k => qp.delete(k)); history.replaceState(null, '', '/' + (qp.toString() ? '?' + qp : ''));
   let notes = []; try { notes = JSON.parse(sessionStorage.getItem('hm-upload-notes') || '[]'); sessionStorage.removeItem('hm-upload-notes'); } catch (err) {}
   const fresh = [...document.querySelectorAll('tr[data-new]')];
   const said = $('hm-added').textContent;
@@ -110,16 +110,22 @@ if (added && $('hm-added')) {
 }
 
 function startRest() {
-// ---------------------------------------------------------------- New Batch: two or more PDFs
+// ---------------------------------------------------------------- the ticked PDFs: New Batch (two or more), Move to Trash (one or more)
 const form = $('hm-batch');
 if (form && $('hm-batch-n')) {
 function picked() { return [...form.querySelectorAll('input[name=book]:checked')].length; }
-const HINT = 'Select two or more PDFs for a batch: one PDF is a "New Run".';
-form.addEventListener('change', () => {
-  const n = picked(), said = $('hm-msg').querySelector('.pp-msg-t');
-  if (n > 1 && said && said.textContent === HINT) msg('');          // done: only this message, never another one
+const HINT = 'Select two or more PDFs for a batch.';
+function count() {
+  const n = picked(), bin = $('hm-bulk'), name = 'Move selected PDF' + (n === 1 ? '' : 's') + ' to Trash';
   $('hm-batch-n').textContent = n < 2 ? 'Select two or more PDFs first.' + (n ? ' 1 selected.' : '') : n + ' PDFs selected.';
+  bin.hidden = !n; bin.title = name; bin.setAttribute('aria-label', name);   // trash.js acts on it (data-trash="pdfs")
+}
+form.addEventListener('change', () => {
+  const said = $('hm-msg').querySelector('.pp-msg-t');
+  if (picked() > 1 && said && said.textContent === HINT) msg('');   // done: only this message, never another one
+  count();
 });
+addEventListener('pageshow', count);                               // a reload or Back can bring the ticks back
 form.addEventListener('submit', e => {                            // T4: New Batch is a pop-up on this page
   e.preventDefault();
   if (picked() < 2) { msg(HINT); return; }

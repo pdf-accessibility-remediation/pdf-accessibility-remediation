@@ -35,7 +35,7 @@ Every page except the home page has a **Home Page** button, at the top or in the
 | [Edited Copies](app-run-page.md#bring-back-an-edited-pdf) | Bring back a copy you changed in Acrobat | **Bring Back an Edited PDF** | The Edited Copies part of the run page |
 | [Accessibility Evaluation page](evaluation.md#the-accessibility-evaluation-page-in-the-app) | Record the PAC 2026 and screen-reader results | **Record the PAC 2026 Results**, then **Record the Screen-Reader Test Results** | **Complete Evaluation** on the run page |
 | [Settings](home-settings.md) | Spending limits and the other values staff can change | Change a value (saved when you leave its box) | **Settings** beside the home page's title |
-| [Trash](home-workspace.md#putting-things-back) | What was moved to the Trash | **Put Back** | **Trash** in My Workspace on the home page |
+| [Trash](home-workspace.md#recovering-from-the-trash) | What was moved to the Trash | **Recover** | **Trash** in My Workspace on the home page |
 
 ### The run page, state by state
 
@@ -69,7 +69,7 @@ To change something by hand in Acrobat after step 6, see [Editing the PDF by han
 
 ## The pages in this part
 
-- [Finding your way](home-workspace.md): the home page's lists, moving around the app, and Move to Trash and Put Back.
+- [Finding your way](home-workspace.md): the home page's lists, moving around the app, and Move to Trash and Recover.
 - [Upload and single runs](home-runs.md): upload a PDF, get the free estimate and start a run.
 - [Batches](home-batches.md): run several PDFs together.
 - [The run page](app-run-page.md): the run's buttons, Bring Back an Edited PDF, Session History, and using the pages with a keyboard or screen reader.

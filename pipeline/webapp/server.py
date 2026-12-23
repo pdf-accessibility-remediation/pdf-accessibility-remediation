@@ -34,8 +34,9 @@ POST (JSON from the app's own pages only), each answered 202 {job} or 409 {error
     /api/run/<run>/upload      the edited PDF's own bytes (Content-Type application/pdf, X-Pdfrem-Upload: 1, its name in
                                X-File-Name), at most upload_max_mb: saved in uploads/.edited/ (never listed as a book) under
                                a cleaned name, 200 {file, sha256, size}
-    /api/trash/plan, /api/trash/move   Move to Trash (#45 D8): what goes, then the move (200 {moved, id}); /api/trash/put-back
-                               {id}: Put Back and the message's Undo (#96), 200 {put_back, what, id, names} or 409 {error}
+    /api/trash/plan, /api/trash/move   Move to Trash (#45 D8): what goes, then the move (200 {moved, id}): {what: 'run', run}, {what:
+                               'batch', label, names}, {what: 'pdf', key} or {what: 'pdfs', keys}; /api/trash/put-back
+                               {id}: "Recover" and the message's Undo (#96), 200 {put_back, what, id, names} or 409 {error}
     /settings                  the Settings page (#87, webapp/prefs.py); POST /api/settings {key, value}: one setting, 200, or
                                400 {key, error} with the reason for under its field; POST /api/settings/reset: Reset to Defaults
     /run/<run>/checks          the Manual Checks page (webapp/manualpage.py); GET /api/run/<run>/checks its data;
@@ -464,11 +465,14 @@ def make(s, setup, code=None):
                         if not bd: return self.send(409, {'error': 'There is no such batch.'})
                         f = TR.plan_batch if p.endswith('plan') else TR.move_batch; r = f(s, os.path.basename(bd), [str(x) for x in names] if names is not None else None)
                     elif what == 'pdf': f = TR.plan_pdf if p.endswith('plan') else TR.move_pdf; r = f(s, str(body.get('key') or ''))
+                    elif what == 'pdfs':                          # the PDFs ticked in the home page's PDF list, as one move
+                        keys = body.get('keys') if isinstance(body.get('keys'), list) else []
+                        f = TR.plan_pdfs if p.endswith('plan') else TR.move_pdfs; r = f(s, [str(x) for x in keys])
                     else: return self.send(409, {'error': 'Nothing to move.'})
                 except TR.Refused as e: return self.send(409, {'error': str(e)})
-                if p.endswith('move'): applog(f'moved to the Trash: {what} {body.get("run") or body.get("label") or body.get("key")} → {r.get("moved")}')
+                if p.endswith('move'): applog(f'moved to the Trash: {what} {body.get("run") or body.get("label") or body.get("key") or r["id"]} → {r.get("moved")}')
                 return self.send(200, r)
-            if p == '/api/trash/put-back':                        # Put Back, and the message's Undo (#96): the move named by its id
+            if p == '/api/trash/put-back':                        # "Recover", and the message's Undo (#96): the move named by its id
                 from . import trash as TR
                 try: r = TR.put_back(s, str(body.get('id') or ''))
                 except TR.Refused as e: return self.send(409, {'error': str(e)})
@@ -770,8 +774,8 @@ def make(s, setup, code=None):
                 return self.send(200, HM.page(s, (q.get('q') or [''])[0], (q.get('n') or ['25'])[0], test=bool(s.get('test_reply_dir')),
                                               added=(q.get('added') or [None])[0], bn=(q.get('bn') or ['25'])[0],
                                               renamed=(q.get('renamed') or [None])[0], view=(q.get('view') or ['runs'])[0],
-                                              group=(q.get('group') or [''])[0], trashed=(q.get('trashed') or [''])[0],
-                                              undo=(q.get('undo') or [''])[0], restored=(q.get('restored') or [''])[0],
+                                              group=(q.get('group') or [''])[0], trashed=q.get('trashed'), trashed_more=(q.get('trashed_more') or [''])[0],
+                                              undo=(q.get('undo') or [''])[0], restored=q.get('restored'), restored_more=(q.get('restored_more') or [''])[0],
                                               opened=self.saved_form((q.get('open') or [''])[0])), 'text/html; charset=utf-8')
             fb = segments(p[1:])                                 # summary.html's link to an edited copy (#98): from
             if fb and len(fb) == 3 and fb[2] == 'review.html' and fb[0] != 'batches':   # /batch/<b>/, ../../<name>/<label>/review.html

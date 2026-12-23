@@ -83,7 +83,7 @@ It is on by default in `run_api.sh` and in the app's runs and batches, where the
 | `webapp/newrun.py`, `webapp/spend.py` | A single run from the home page (see [webapp/newrun.py and spend.py](#webappnewrunpy-and-spendpy)) |
 | `webapp/batches.py`, `webapp/batch.js` | Batches from the home page: the list of PDFs (`runs/.app/batches/<label>.books.txt`) and record, per-PDF estimates, totals, the batch's "Start Remediation" (batch_api.sh), the batch page and the side column |
 | `webapp/lang.py` | "Language of the Scanned Pages" (#45): the question from `_intake/languages.json` (or intake's CJK stop), its evidence in plain words, and the answer's environment |
-| `webapp/trash.py`, `webapp/trash.js` | "Move to Trash" (#45): a run, a batch whole or in part, an added PDF; the plans the confirmations show, the refusals, the moves, `runs/.app/trash-log.json`. "Put Back" (#96): the home page's Trash view, its reasons, and putting a move back, all or nothing ([The app](app-setup.md#move-to-trash)) |
+| `webapp/trash.py`, `webapp/trash.js` | "Move to Trash" (#45): a run, a batch whole or in part, an added PDF or several; the plans the confirmations show, the refusals, the moves, `runs/.app/trash-log.json`. "Recover" (#96): the home page's Trash view, its reasons, and recovering a move, all or nothing ([The app](app-setup.md#move-to-trash)) |
 | `webapp/manualpage.py`, `webapp/manual.js`, `webapp/evaluation.css` | The app's Accessibility Evaluation page (see [webapp/manualpage.py](#webappmanualpagepy)) |
 | `webapp/downloads.py` | A run's versions and their downloads (see [webapp/downloads.py](#webappdownloadspy)) |
 | `webapp/credit.py` | The credit the app shows: read as `decide.py` reads it, or why it can't be read |

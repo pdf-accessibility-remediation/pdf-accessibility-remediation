@@ -331,12 +331,14 @@ def book_cell(name, file):
 
 def qs(**kw): return '/?' + urllib.parse.urlencode({k: v for k, v in kw.items() if v not in (None, '', 25)})
 
-def page(s, q='', n=25, test=False, added=None, bn=25, renamed=None, view='runs', group='', trashed=False, opened=None, undo=None, restored=None):
+def page(s, q='', n=25, test=False, added=None, bn=25, renamed=None, view='runs', group='', trashed=None, opened=None, undo=None, restored=None,
+         trashed_more=None, restored_more=None):
     """The home page. opened: {url, html} of the pop-up a saved batch's address opens (?open=, server.py), carried by the
     page so the pop-up comes with it, filled (15). view: 'runs' or 'batches' (the switch); group: a status group, or
     'trash' (#96: what the app moved to the Trash, of that view's kind; an older address's view='trash' is Single Runs'
-    Trash). undo: the move's id after a move (?undo=): its message offers "Undo" while that move can still be put back;
-    restored: the name a Put Back gives ("Put back: <name>.")."""
+    Trash). trashed: the name of what was moved, or up to three names (?trashed=, trashed_more: how many more); undo: the
+    move's id (?undo=): the message offers "Undo" while that move can still be recovered; restored, restored_more: the
+    same after "Recover" or "Undo" ("Recovered: <name>.")."""
     from . import trash as TR
     try: n = max(25, min(int(n), 100000))
     except (TypeError, ValueError): n = 25
@@ -376,13 +378,14 @@ def page(s, q='', n=25, test=False, added=None, bn=25, renamed=None, view='runs'
     if ab: B.append('<p id="hm-added" hidden>' + (f'Added "{E(ab[0]["name"])}"' if len(ab) == 1 else f'Added {len(ab)} PDFs') + '</p>')   # R7: shown only with an upload's problems, else announced (home.js)
     elif renamed and next((b for b in bk if b['key'] == renamed), None):
         B.append(f'<p id="hm-added" hidden>The PDF is now named "{E(next(b for b in bk if b["key"] == renamed)["name"])}".</p>')
-    elif trashed:                                           # #93 (Patrick's test of the app): what was moved, by its name
-        t = str(trashed).strip()[:200] if trashed is not True and str(trashed).strip() not in ('', '1') else ''
-        u = undo if TR.can_undo(s, undo) else None         # #96: the message offers "Undo" for this very move
-        B.append('<p id="hm-added" hidden' + (f' data-undo="{E(u)}"' if u else '') + '>' + (f'Moved to the Trash: {E(t)}.' if t else 'Moved to the Trash.') + '</p>')
-    elif restored:                                          # #96: after "Put Back" or "Undo", what came back, by its name
-        t = str(restored).strip()[:200]
-        B.append('<p id="hm-added" hidden>' + (f'Put back: {E(t)}.' if t and t != '1' else 'Put back from the Trash.') + '</p>')
+    elif trashed or restored:
+        from . import batches as BT
+        names = lambda x: [x] if isinstance(x, str) else x
+        if trashed:                                         # #93 (Patrick's test of the app): what was moved, by its name
+            u = undo if TR.can_undo(s, undo) else None     # #96: the message offers "Undo" for this very move
+            line = BT.trashed_line(names(trashed), trashed_more)
+        else: u, line = None, BT.trashed_line(names(restored), restored_more, said='Recovered')   # #96: after "Recover" or "Undo", what came back
+        if line: B.append('<p id="hm-added" hidden' + (f' data-undo="{E(u)}"' if u else '') + f'>{line}</p>')
     B.append('<form id="hm-batch" method="get" action="/new-batch">')
     if bk:
         B.append(f'<div class="pp-tw" tabindex="0" role="region" aria-labelledby="hm-books-h"><table class="hm-t hm-pdfs"><thead><tr>'
@@ -400,7 +403,10 @@ def page(s, q='', n=25, test=False, added=None, bn=25, renamed=None, view='runs'
                      f'<td>{b["pages"] if b["pages"] is not None else "not counted"}</td><td class="pp-nw">{E(BK.size_words(b["size"]))}</td><td class="hm-acts">{act}</td></tr>')
         B.append('</tbody></table></div>')
         B.append('<div class="pp-row"><button type="submit" id="hm-batch-b">New Batch</button>'
-                 '<span class="pp-note" id="hm-batch-n">Select two or more PDFs first.</span></div>')
+                 '<span class="pp-note" id="hm-batch-n">Select two or more PDFs first.</span>'
+                 # shown while a PDF is ticked (home.js), at the row's right end; trash.js moves the ticked ones
+                 '<button type="button" id="hm-bulk" class="pp-btn hd-home" data-trash="pdfs" aria-label="Move selected PDFs to Trash" '
+                 f'title="Move selected PDFs to Trash" hidden>{TRASH}</button></div>')
     B.append('</form></section>' + call('homeAdded'))
     first = active_jobs(s, nm)                              # #93: the list drawn from the page itself, no "Loading…"; #203: after Upload a PDF, so adding a PDF comes first
     B.append('<section class="pp hm-card" id="hm-act-sec" aria-labelledby="hm-act-h"' + ('' if active else ' hidden') +
@@ -482,15 +488,15 @@ def page(s, q='', n=25, test=False, added=None, bn=25, renamed=None, view='runs'
     return '\n'.join(B)
 
 def trash_table(items):
-    """The Trash view's table (#96): what was moved and what it was, where it came from in plain words, when, and "Put Back"
-    (named by its row, as "Open" is), or why it can't be put back. trash.js acts on data-putback."""
+    """The Trash view's table (#96): what was moved and what it was, where it came from in plain words, when, and "Recover"
+    (named by its row, as "Open" is), or why it can't be recovered. trash.js acts on data-putback."""
     B = ['<div class="pp-tw" tabindex="0" role="region" aria-label="Trash Table"><table class="hm-t"><thead><tr><th scope="col">Item</th>'
          '<th scope="col">Moved From</th><th scope="col">Date Moved</th><th scope="col">Action</th></tr></thead><tbody>']
     for it in items:
         tid = 'hm-t-' + hashlib.sha1(it['id'].encode()).hexdigest()[:10]
         what = (book_cell(it['book'], it['file']) if it.get('book') else
                 f'<span class="hm-file">Source PDF: {E(it["file"])}</span>' if it.get('file') else '')
-        act = (f'<button type="button" data-putback="{E(it["id"])}" aria-describedby="{tid}">Put Back</button>' if not it.get('why') else
+        act = (f'<button type="button" data-putback="{E(it["id"])}" aria-describedby="{tid}">Recover</button>' if not it.get('why') else
                f'<span class="pp-note hm-why">{E(it["why"])}</span>')
         B.append(f'<tr><th scope="row" id="{tid}"><span class="hm-run">{E(it["name"])}</span><span class="hm-file">{E(it["kind"])}</span>{what}</th>'
                  f'<td>{E(it["came_from"])}</td><td class="pp-nw">{E(D.when(it["at"]) if it.get("at") else "date not recorded")}</td>'
@@ -531,6 +537,9 @@ GEAR = ('<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="cur
         '1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 '
         '1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 '
         '1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>')   # the home page's "Settings"
+TRASH = ('<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" '
+         'aria-hidden="true" focusable="false"><path d="M4 6.5h16"/><path d="M9 6.5V4.5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/>'
+         '<path d="M6 6.5l.8 13a1 1 0 0 0 1 1h8.4a1 1 0 0 0 1-1l.8-13"/><path d="M10 11v5.5M14 11v5.5"/></svg>')   # the PDF list's "Move selected PDFs to Trash"
 LIST = ('<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false">'
         '<path d="M4 6.5h16M4 12h16M4 17.5h16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>')   # "Show/Hide the PDF List" (batches.py)
 

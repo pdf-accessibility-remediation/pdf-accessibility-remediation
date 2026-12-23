@@ -687,17 +687,17 @@ def nav(s, label, current=None, st=None, closed=None, nm=None):
 
 TRASHED_SHOWN = 3                                        # names given after "Move Selected to Trash"; the rest counted
 def trashed_line(names, more=None, said='Moved to the Trash'):
-    """The batch page's line after "Move Selected to Trash" (review 09 L1, as the home page's): the moved PDFs' display
-    names from the address (?trashed=, one per PDF: trash.js sends the first three) and how many more were moved
-    (?trashed_more=, so a long list never makes the address too long), each name escaped and capped at 200 characters as
-    on the home page; three named, then "and N more". '1' alone (no name known): "Moved to the Trash." None: no line.
-    said: "Put back" for the line after the message's Undo (#96: ?restored=, ?restored_more=)."""
+    """The batch page's and the home page's line after a move to the Trash (review 09 L1): the moved items' display
+    names from the address (?trashed=, one per item: trash.js sends the first three) and how many more were moved
+    (?trashed_more=, so a long list never makes the address too long), each name escaped and capped at 200 characters;
+    three named, then "and N more". '1' alone (no name known): "Moved to the Trash." None: no line.
+    said: "Recovered" for the line after "Recover" or the message's Undo (#96: ?restored=, ?restored_more=)."""
     import html
     ns = [n for n in (str(x).strip()[:200] for x in (names or [])[:1000]) if n]
     if not ns: return None
     m = str(more or '').strip()
     extra = int(m) if m.isdecimal() and m.isascii() and len(m) <= 6 else 0
-    if ns == ['1'] and not extra: return f'{said}.'
+    if ns == ['1'] and not extra: return 'Recovered from the Trash.' if said == 'Recovered' else f'{said}.'
     shown = [html.escape(n) for n in ns[:TRASHED_SHOWN]]
     total = len(ns) + extra
     if total > TRASHED_SHOWN or extra: words = ', '.join(shown) + f' and {total - len(shown)} more'
@@ -713,7 +713,7 @@ def page(s, label, closed=None, trashed=None, trashed_more=None, undo=None, rest
     E = html.escape
     gone = trashed_line(trashed, trashed_more)
     u = undo if gone and TR.can_undo(s, undo) else None
-    if not gone: gone = trashed_line(restored, restored_more, said='Put back')
+    if not gone: gone = trashed_line(restored, restored_more, said='Recovered')
     nm = NM.snapshot(s)                                     # #93: one read of each names file and of the jobs for the page
     st = state(s, label, nm)
     return body_class('<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'

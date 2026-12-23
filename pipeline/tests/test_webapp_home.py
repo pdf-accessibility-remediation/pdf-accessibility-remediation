@@ -436,7 +436,7 @@ def test_home_js_menu_and_drop_zone():
      ['Added "Book B" "x.txt": this file isn\'t a PDF.', False, None, [False], []]),
     ('renamed', 'The PDF is now named "Book C".', [], 0, ['The PDF is now named "Book C".', True, None, [], []]),
     ('trashed', 'Moved to the Trash: Book C.', [], 0, ['Moved to the Trash: Book C.', True, 'm1', [], []]),
-    ('restored', 'Put back: Book C.', [], 0, ['Put back: Book C.', True, None, [], []])])
+    ('restored', 'Recovered: Book C.', [], 0, ['Recovered: Book C.', True, None, [], []])])
 def test_a_clean_upload_is_only_announced(tmp_path, query, text, notes, rows, want):
     """home.js's startAdded(): the message shown (its look, its Undo), which new name boxes take the focus
     (none), and what only the live region says once the page has loaded."""
@@ -532,14 +532,46 @@ def test_an_empty_upload_card_has_only_its_button(app):
     page = get(app['port'], '/')[1].decode()
     assert 'class="hm-t hm-pdfs"' not in page and '>Choose PDFs</button>' in page and 'None yet' not in page and 'adds one' not in page
 
-def test_the_upload_box_has_even_space_and_the_action_column_fits_its_buttons():
-    """Patrick, 2026-12-23: the space above the dashed box is the space below it (its margin + the card's padding), and the
-    Action column is no wider than its buttons, but for a Trash table that says why an item can't be put back."""
+def test_the_upload_boxs_space_and_the_action_column_fits_its_buttons():
+    """Patrick, 2026-12-23: 12px above the dashed box and 14px below it (its margin + the card's padding), 10px and 12px
+    when narrow; a message's words, "Undo" and × are level; and the Action column is no wider than its buttons, but for a
+    Trash table that says why an item can't be recovered."""
     css = open(os.path.join(HERE, 'webapp', 'panel.css'), encoding='utf-8').read()
     top, bottom = map(int, re.search(r'\.hm-drop \{[^}]*margin: (\d+)px 0 (\d+)px;', css).groups())
-    assert top == bottom + int(re.search(r'^\.pp \{[^}]*padding: (\d+)px 16px', css, re.M).group(1)) == 14
-    assert '  .hm-drop { margin-top: 12px; }' in css and '.hm-drop + .pp-msg { margin-top: 8px; }' in css   # narrow: 2px + the card's 10px
+    assert top == 12 and bottom + int(re.search(r'^\.pp \{[^}]*padding: (\d+)px 16px', css, re.M).group(1)) == 14
+    assert '  .hm-drop { margin-top: 10px; }' in css and '.hm-drop + .pp-msg { margin-top: 8px; }' in css   # narrow: the card's padding is 10px
+    assert '.pp .pp-msg:not([hidden]) { display: flex; align-items: center; gap: 8px; } .pp .pp-msg-t { flex: 1; }' in css
     assert '@media (min-width: 601px) { .hm-t:not(:has(.hm-why)) .hm-acts { width: 1%; } }' in css
+
+def test_ticked_pdfs_show_move_to_trash(app):
+    """Patrick, 2026-12-23: a trash can at the right end of New Batch's row, there only while a PDF is ticked."""
+    page = get(app['port'], '/')[1].decode()
+    assert 'hm-bulk' not in page                                                       # no PDF: no list, no row
+    (app['t'] / 'uploads' / 'a.pdf').write_bytes(pdf_bytes(1, 'Book A'))
+    page = get(app['port'], '/')[1].decode()
+    b = page[page.index('<button type="button" id="hm-bulk"'):]; b = b[:b.index('</button>')]
+    assert page.index('id="hm-batch-n"') < page.index('id="hm-bulk"') and page.index('id="hm-batch"') < page.index('id="hm-bulk"') < page.index('</form>', page.index('id="hm-batch"'))
+    assert 'data-trash="pdfs" aria-label="Move selected PDFs to Trash" title="Move selected PDFs to Trash" hidden>' + HM.TRASH in b and 'aria-hidden="true"' in HM.TRASH
+    css = open(os.path.join(HERE, 'webapp', 'panel.css'), encoding='utf-8').read()
+    assert '.pp-btn.hd-home[hidden] { display: none !important; }' in css and '#hm-bulk { margin: 0 0 0 auto; }' in css
+
+@pytest.mark.parametrize('ticked,want', [
+    (0, ['Select two or more PDFs first.', True, 'Move selected PDFs to Trash']),
+    (1, ['Select two or more PDFs first. 1 selected.', False, 'Move selected PDF to Trash']),
+    (2, ['2 PDFs selected.', False, 'Move selected PDFs to Trash'])])
+def test_the_ticked_pdfs_are_counted(tmp_path, ticked, want):
+    import subprocess, test_dates
+    js = open(os.path.join(HERE, 'webapp', 'home.js'), encoding='utf-8').read()
+    assert "const HINT = 'Select two or more PDFs for a batch.';" in js and "addEventListener('pageshow', count);" in js
+    code = f'''const els = {{}}, $ = id => els[id] = els[id] || {{setAttribute(k, v) {{ this[k] = v; }}}}, form = {{querySelectorAll: () => Array({ticked}).fill(1)}};
+''' + js[js.index('function picked() {'):js.index("form.addEventListener('change'")] + '''
+count(); const b = $('hm-bulk'); if (b.title !== b['aria-label']) throw new Error('names');
+(typeof print === "function" ? print : console.log)(JSON.stringify([$('hm-batch-n').textContent, b.hidden, b.title]));'''
+    cmd = test_dates.js_file_cmd(code, tmp_path)
+    if cmd is None: pytest.skip('no JavaScript engine (node or jsc) runs here')
+    r = subprocess.run(cmd, capture_output=True, text=True, timeout=30)
+    assert r.returncode == 0, r.stderr
+    assert json.loads(r.stdout) == want
 
 def test_the_icon_buttons_have_spoken_names(app):
     """The gear, the PDF list's three lines and the review page's arrows: a drawing hidden from screen readers, with the words

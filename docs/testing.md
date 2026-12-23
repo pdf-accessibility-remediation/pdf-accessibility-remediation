@@ -93,10 +93,10 @@ The tests in `pipeline/tests/` call one function at a time with hand-made inputs
 - `test_handedit_trial.py`: the kept trial run on PDFs edited by hand (#93 with #62), through the whole loop at no cost (`run_api.sh` with `DECIDE=none`, `handedit.py import`, veraPDF off):
   - an edited copy applied with no review stop (`--to pipeline`'s shape) keeps its apply under its own input (`_handedit/input.pdf`); the first Review Again reuses it and shows what a fresh trial run shows; the kept result is never reused for the edited file as saved or for the parent's result
   - a hand edit brought back for review (`--to review`) keeps nothing and says why ("the order applied was reviewed"), and its first Review Again shows what a fresh trial run shows
-- `test_trash.py`: Move to Trash (#45) and Put Back (#96), on a Trash folder of the test's own (`trash_dir`; the app's
+- `test_trash.py`: Move to Trash (#45) and Recover (#96), on a Trash folder of the test's own (`trash_dir`; the app's
   route test sets it before the app starts, since the app reads its settings once):
   - each kind of move (a run, a whole batch, chosen PDFs of a batch with one that had no folder, a batch saved with
-    nothing started whose PDFs went back to the upload list, an uploaded PDF) put back: the folders and files come back
+    nothing started whose PDFs went back to the upload list, an uploaded PDF, several of them) recovered: the folders and files come back
     byte for byte under their old names, the names shown come back, the batch's records come back in their old places,
     the log records it, and the home page lists the item again
   - each refusal (emptied from the Trash, another item with its name there, the old place taken, a job using the name,
@@ -189,7 +189,7 @@ The tests in `pipeline/tests/` call one function at a time with hand-made inputs
   - `test_cjkocr.py`, `test_cjk_probe.py`, `test_hanreading.py`: CJK OCR and page readings matched to the OCR's lines (#119), and Han-only words decided by their printed reading (#123).
   - `test_ocr_correction_heading.py`, `test_ocr_correction_lang.py`, `test_ocr_correction_languages.py`, `test_ocr_correction_reset.py`: a reviewer's correction of the OCR text (#210, #215), its headings, bookmarks and language tags, and the approval it resets.
   - `test_form_steps.py`, `test_form_named.py`, `test_strays.py`, `test_tagfix.py`: text drawn inside a form XObject (#166), tag-tree references to text not drawn there (#168), and the checks around the auto-tagger (#127).
-  - `test_review_views.py`: the review page's Show views (#58). `test_webapp_settings.py`: the Settings page (#87). `test_trash.py`: Move to Trash and Put Back (#96).
+  - `test_review_views.py`: the review page's Show views (#58). `test_webapp_settings.py`: the Settings page (#87). `test_trash.py`: Move to Trash and Recover (#96).
 The expected values come from the module docstrings and from [Work order](work-order.md) and [OCR words](ocr-words.md), not from what the code happens to return. A failing unit test means a rule changed. If the change was intended, update the test's expected value in the same PR.
 
 ### apply.py's kept tag-tree index and its check mode
