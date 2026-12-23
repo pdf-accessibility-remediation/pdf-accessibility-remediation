@@ -120,7 +120,7 @@ def test_a_refresh_never_draws_over_a_filter_chosen_meanwhile(tmp_path):
     its way (at the address before the click). Either one's answer, coming last, is dropped, and the next look tries again."""
     home = src('webapp', 'home.js')
     code = '''
-let refreshWs = null, asked = 0, waits = []; const location = { pathname: '/', search: '' }, history = { replaceState() {} };
+let refreshWs = null, asked = 0, swaps = 0, waits = []; const location = { pathname: '/', search: '' }, history = { replaceState() {} };
 const document = { activeElement: null, querySelector: () => null }, q = { value: '', defaultValue: '' }, $ = () => q, live = () => {}, closeMenu = () => {};
 const ws = { innerHTML: 'old', contains: () => false, querySelector: () => null };
 function fetchWs(u) { return new Promise(done => waits.push(x => done({ innerHTML: x }))); }
@@ -132,6 +132,25 @@ async function main() {
   waits = []; s = swap('/?show=ready'); r = refreshWs(); waits[0]('filtered'); await s; waits[1]('all'); out.push(await r, ws.innerHTML);
 }'''
     assert _async(tmp_path, code, 'out') == [False, 'filtered', False, 'filtered']
+
+def test_of_two_quick_filter_clicks_the_second_one_shows(tmp_path):
+    """Its rows and its address, whichever answer comes first, with a refresh between them too; and a first one that fails
+    late does not take the person to its page."""
+    code = '''
+let asked = 0, swaps = 0, waits = [], at = '/', went = []; const location = { assign: u => went.push(u) }, history = { replaceState: (a, b, u) => { at = u; } };
+const live = () => {}, closeMenu = () => {}, ws = { innerHTML: 'old', querySelector: () => null };
+function fetchWs(u) { return new Promise((done, fail) => waits.push(x => x ? done({ innerHTML: x }) : fail(new Error('404')))); }
+''' + part(src('webapp', 'home.js'), 'async function swap(', '\n}\n') + '''
+}
+const out = [];
+async function two(inOrder, one, between) {                       // one: the first click's rows, or null: its answer fails
+  waits = []; ws.innerHTML = 'old'; at = '/';
+  const a = swap('/?show=one'); if (between) asked++; const b = swap('/?show=two');
+  for (const i of inOrder ? [0, 1] : [1, 0]) { waits[i](i ? 'two' : one); await (i ? b : a); }
+  out.push([ws.innerHTML, at]);
+}
+async function main() { await two(true, 'one'); await two(false, 'one'); await two(false, 'one', true); await two(false, null); }'''
+    assert _async(tmp_path, code, '[out, went]') == [[['two', '/?show=two']] * 4, []]
 
 # ------------------------------------------------------------------ N2: the batch's side list follows the PDF's status
 def test_shipping_changes_the_pdfs_key_and_the_side_list_is_asked_at_once(tmp_path):

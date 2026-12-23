@@ -5,6 +5,7 @@ What the scripts do in a browser is checked there, outside the suite. Synthetic 
     python -m pytest tests/test_scorecard.py -q
 """
 import html, json, os, re
+import report_html as H
 from lib import evidence as V, release as REL
 from review import core, manual as M
 from webapp import manualpage as MP, pages as PG, server as W
@@ -180,12 +181,19 @@ def test_full_results_are_modal_and_notes_are_not():
     s = src('review', 'scorecard.js') + src('report_html.py'); p = src('webapp', 'panel.js')
     for t in (s, p): assert re.search(r'\.showModal\(\)', t) and re.search(r'\bd\.show\(\)', t)
 
+def test_the_saved_report_keeps_its_scroll_bars_room():
+    """review.html on its own has none of the app's styles: without this, it moves sideways as the pop-up hides the scroll bar."""
+    assert 'html { scrollbar-gutter: stable; }' in H.CSS
+
 def test_the_two_controls_of_the_card_look_like_what_they_are():
     """"View Full Results" is an outlined button; "Show All Details" is plain text with a triangle that says open or closed."""
     c = src('review', 'scorecard.css'); rule = lambda sel: re.search(re.escape(sel) + r' \{([^}]*)\}', c).group(1)
     assert 'border:1px solid var(--edge)' in rule('button.mcopen') and 'text-decoration:none' in rule('button.mcopen')
     assert 'color:var(--ink)' in rule('button.sc-all:not([hidden])') and 'rotate(45deg)' in rule(':is(button.sc-name,button.sc-all)[aria-expanded="true"]::before')
     assert "all.setAttribute('aria-expanded', on);" in src('review', 'scorecard.js')
+    # the Evaluation page has no rule of its own for these two: without these, the browser's own outline shows there
+    assert {'border:0', 'background:none', 'padding:0'} <= set(rule('button.sc-all:not([hidden])').split(';'))
+    assert '.nopen, .ftb, .sc-name)' in src('webapp', 'evaluation.css') and 'cursor:pointer' in rule(':is(button.mcopen,button.sc-all)')
 
 def test_the_run_page_brings_in_new_results_without_a_reload():
     pj = src('webapp', 'panel.js'); f = pj[pj.index('async function syncCards(s)'):]; f = f[:f.index('\n}\n')]

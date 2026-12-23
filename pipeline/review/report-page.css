@@ -2,6 +2,7 @@
    report_html.py after its own CSS. From the design's option-c (base), option-c-revised, -highlight and -side styles.
    Its colours are palette.css's: every section is the same neutral card, and a colour only says a state, a link or a main button. */
 
+html { scrollbar-gutter: stable; }   /* the page never moves sideways when "View Full Results" hides its scroll bar */
 /* Shared by Options A, C and D. Palette and system font are the report's own. */
 header.top {padding:16px max(16px, (100% - 1120px)/2);background:var(--bg)}
 header.top h1 {font-size:21px;letter-spacing:-.02em}

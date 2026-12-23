@@ -130,6 +130,7 @@ form.addEventListener('submit', e => {                            // T4: New Bat
 // Focus stays on the control the person used (found again in the new contents); the new count is announced.
 const ws = document.querySelector('.hm-c-ws');
 let asked = 0;                                                     // a refresh whose answer comes after the person's own change is dropped
+let swaps = 0;                                                     // the person's own changes: only the last one's answer is drawn
 async function fetchWs(url) {
   const r = await fetch(url, { cache: 'no-store' }); if (!r.ok) throw new Error(String(r.status));
   const nw = new DOMParser().parseFromString(await r.text(), 'text/html').querySelector('.hm-c-ws');
@@ -137,16 +138,17 @@ async function fetchWs(url) {
   return nw;
 }
 async function swap(url, focusSel) {
-  asked++;
+  asked++; const mine = ++swaps;
   try {
-    const nw = await fetchWs(url); asked++;                      // a refresh begun meanwhile asked for the old address: dropped too
+    const nw = await fetchWs(url); if (mine !== swaps) return;   // changed again meanwhile: the later change draws
+    asked++;                                                     // a refresh begun meanwhile asked for the old address: dropped too
     closeMenu(false);
     ws.innerHTML = nw.innerHTML; history.replaceState(null, '', url);
     const f = focusSel && ws.querySelector(focusSel); if (f) f.focus();
     // #93 (Patrick's test of the app): the search box is new after the redraw, so the caret goes back to the end of its text
     if (f && f.id === 'hm-q' && typeof f.setSelectionRange === 'function') { const n = f.value.length; f.setSelectionRange(n, n); }
     const note = ws.querySelector(':scope > p.pp-note'); live(note ? note.textContent : '');
-  } catch (err) { location.assign(url); }                      // the app answers otherwise: the plain page
+  } catch (err) { if (mine === swaps) location.assign(url); }  // the app answers otherwise: the plain page
 }
 // A job started or ended (poll() below): the rows, their statuses and the counts in the filters are drawn again as they are
 // now. Nothing moves: the address and the focus stay, and the end itself is announced by poll(). Never under an open menu,
