@@ -138,6 +138,91 @@ def test_a_heading_above_each_entry_joins_it_only_when_the_page_does_so_througho
     assert [k for k, _ in items(some)] == ['heading', 'entry'] * 5 + ['heading', 'entry', 'entry'] * 2      # five of seven, under JOIN_SHARE
 
 
+def placed(lines, after=False, under=(), n=300):
+    """A page of lines in their own sizes: (x, text, page number or None, white space above it, size[, points the number is raised])."""
+    units, y = [], 80
+    def put(x, t, y, z): units.append([dict(text=ch, x0=x + .52 * z * i, x1=x + .52 * z * i + .5 * z, top=y, bottom=y + z, size=z, upright=True, pg=8) for i, ch in enumerate(t)])
+    for x, t, no, white, z, *up in lines:
+        y += white; put(x, t, y, z)
+        if no: put(430 - .52 * z * len(no), no, y - sum(up), z)
+        y += z
+    return C.read_page([units], n, gaptext.gap_text, after, under=under)
+
+
+NAMES = ['ANN HILL', 'TOM REED', 'SUE FORD', 'BEN LAKE', 'KIM WOOD', 'LEE DALE', 'ROY GLEN', 'IDA MOSS']
+def titled(i, white=9, **k): return (60, f'{i + 1}. {TITLES[i]}', str(3 + 9 * i), white, 10)
+def small(t, white, x=72): return (x, t, None, white, 7)
+
+
+def test_a_name_in_small_type_goes_with_the_title_above_it():
+    """227 (212b H1): authors in small capitals, 4 points under their title and 9 above the next, each went to the next title."""
+    r = placed([x for i in range(6) for x in (titled(i), small(NAMES[i], 4))] + [(60, 'References', '90', 9, 10)])
+    assert items(r) == [('entry', f'{i + 1}. {TITLES[i]} {3 + 9 * i} {NAMES[i]}') for i in range(6)] + [('entry', 'References 90')]
+    assert r['under'] == [(7, 12)] * 6
+
+
+def test_a_loose_line_is_never_joined_to_a_numbered_title_it_does_not_stand_by():
+    """Names halfway between two titles: nothing tells whose they are, so they stay loose and review.md lists them."""
+    r = placed([x for i in range(6) for x in (titled(i, 7), small(NAMES[i], 7))] + [(60, 'References', '90', 7, 10)])
+    assert [t for k, t in items(r) if k == 'heading'] == NAMES[:6] and r['entries'] == 7
+    r = placed([x for i in range(6) for x in (small(NAMES[i], 14), titled(i, 4))])                              # clearly above their own titles
+    assert items(r) == [('entry', f'{NAMES[i]} {i + 1}. {TITLES[i]} {3 + 9 * i}') for i in range(6)]
+
+
+@pytest.mark.parametrize('above,below', [(10, 8), (8, 6), (12, 12), (12, 8), (14, 8), (4, 8), (8, 10)])
+def test_a_small_group_title_between_two_entries_stays_apart(above, below):
+    """215r C1: one small line between two entries is no name when the other entries have none, however near it stands."""
+    r = placed([titled(i, 9) for i in range(4)] + [small('THE SOUTH', above), titled(4, below)] + [titled(i, 9) for i in (5, 6)])
+    assert ('heading', 'THE SOUTH') in items(r) and r['entries'] == 7 and r['items'] == 8
+
+
+# the last chapter's name and a page number set 5 points above its title: the shape of a page that goes on from the one before
+LAST = [(66, '12. Maple river, stone harbor, and the long search for a', None, 24, 9.5), (82, 'garden in winter', '259', 2.7, 9.5), small('IDA MOSS', 8.8, 82),
+        (65, 'References', '281', 9.2, 9.5, 5), (65, 'Contributors', '311', 9, 9.5), (65, 'Index', '315', 9, 9.5)]
+
+
+def test_a_raised_page_number_belongs_to_the_title_beside_it():
+    r = placed(LAST, True, [(7, 12)] * 5)
+    assert [t for k, t in items(r)] == ['12. Maple river, stone harbor, and the long search for a garden in winter 259 IDA MOSS', 'References 281', 'Contributors 311', 'Index 315']
+    r = placed(LAST, True)                                                                      # nothing told of names on the page before: loose
+    assert items(r)[1] == ('heading', 'IDA MOSS') and items(r)[2] == ('entry', 'References 281')
+
+
+def numbered(parts, mark=''):
+    """Titles with a number of their own that fill their line, and under each the lines of parts: (label, words)."""
+    full = ' and the long account of the coast by the'
+    return [x for i in range(4) for x in ((60, f'{i + 1} {TITLES[i]}{full}{mark}', None, 8, 10),
+                                         *((75, f'{a} {t}', str(3 + 20 * i + 5 * j), 2, 10) for j, (a, t) in enumerate(parts)))]
+
+
+@pytest.mark.parametrize('labels', [('I.', 'II.', 'III.'), ('A.', 'C.'), ('A.', 'B.'), ('A.', 'B.', 'C.'), ('B.', 'D.', 'E.'), ('V.', 'VI.')])
+def test_lettered_and_roman_parts_stay_apart_from_their_title(labels):
+    r = placed(numbered([(a, f'{W[j].title()} and sea') for j, a in enumerate(labels)], ' sea'))      # 215r C2
+    assert [k for k, _ in items(r)] == (['heading'] + ['entry'] * len(labels)) * 4
+
+
+def test_an_initial_at_the_start_of_a_line_is_part_of_the_title_before_it():
+    """212b M2: "… by Ann" + "B. Hill 12" is one entry."""
+    r = placed(numbered([('B.', 'Hill')], ' Ann'))
+    assert [(k, t[-14:]) for k, t in items(r)] == [('entry', f'by the Ann B. Hill {3 + 20 * i}'[-14:]) for i in range(4)]
+
+
+def test_a_part_title_does_not_go_on_into_an_entry_in_capitals():
+    """212b L2: the part title nearly fills its line, and the line under it is an entry of its own."""
+    part = 'Part Two: Rivers, Harbors, and the Garden'
+    ls = [x for i in range(6) for x in ((62, f'{i + 1}. {TITLES[i]} and people by the', str(9 + 9 * i), 5, 10), (75, NAMES[i].title(), None, 2, 10))]
+    r = placed(ls[:6] + [(57, part, None, 14, 10), (75, 'NOTE BY THE EDITOR', '35', 4, 7)] + ls[6:])
+    assert items(r)[3:5] == [('heading', part), ('entry', 'NOTE BY THE EDITOR 35')] and r['entries'] == 7
+
+
+def test_page_numbers_first_that_often_rise_by_one():
+    """212b L1: one-page poems. A numbered list, with a gap or two, has no page numbers."""
+    def first(ns): return placed([(60, f'{n} {TITLES[i % 8]}', None, 4, 10) for i, n in enumerate(ns)])
+    r = first([10, 11, 12, 13, 14, 15, 18, 19, 20, 21, 24, 25, 26, 27, 30])
+    assert (r['layout'], r['entries'], r['items']) == ('number_first', 15, 15)
+    for ns in (range(1, 16), [*range(1, 9), *range(10, 17)], [1, 2, 3, 4, 5, 7, 8, 9, 10, 11, 13, 14, 15, 16, 17]): assert first(ns)['why'] == 'few_entries', ns
+
+
 def test_a_misread_roman_number_is_an_unread_number_not_a_heading():
     """191r C5: the last word made only of characters a roman numeral is misread as."""
     ls = [(60, t, str(3 + 9 * i)) for i, t in enumerate(TITLES)]

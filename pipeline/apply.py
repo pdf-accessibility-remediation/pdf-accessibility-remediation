@@ -8378,7 +8378,7 @@ def fix_contents():
             if us is not None: b['units'], b['tags'] = us, tags; ps = {u['page'] for u in us} & (want | between)
         blocks.append(b)
         for p in ps: on[p].append(len(blocks) - 1)
-    plan, refused, stands, nums, after = {}, {}, set(), {}, None      # stands: op_toc's result is kept; nums: a page's own page numbers
+    plan, refused, stands, nums, after, under = {}, {}, set(), {}, None, ()      # stands: op_toc's result is kept; nums: a page's own page numbers; under: the names under the titles of the page before
     def has(bi, p): return [u for u in blocks[bi]['units'] if u['page'] == p]
     for p in sorted(want | between):
         bs = on.get(p, []); bad = [blocks[i]['why'] for i in bs if blocks[i]['why']]
@@ -8393,9 +8393,9 @@ def fix_contents():
                 if _bm_type(blocks[i]['e']) in BM_HEADS: heads.append((' '.join(elem_gaptext(blocks[i]['e']).split()), len(segs)))
             else: cur += [(i, u) for u in has(i, p)]
         if cur: segs.append(cur)
-        r = contents.read_page([[[c for c in u['chars'] if c.get('pg') == p] for _, u in s] for s in segs], len(pages), GT, after == p - 1, heads, p)
+        r = contents.read_page([[[c for c in u['chars'] if c.get('pg') == p] for _, u in s] for s in segs], len(pages), GT, after == p - 1, heads, p, before := under if after == p - 1 else ())
         if 'why' in r: refused[p] = {k: r[k] for k in ('why', 'kind', 'entries', 'items', 'lines') if k in r}; continue
-        nums[p] = r['numbers']
+        nums[p], under = r['numbers'], r['under']
         made = [i for i in bs if blocks[i]['made']]
         if made:                                         # op_toc's own result stands when each of its items holds one entry
             held = {id(u) for i in made for u in has(i, p)}
@@ -8422,7 +8422,7 @@ def fix_contents():
             if stm_refusal([u['kid'] for _, u in us if isinstance(u['kid'], pikepdf.Dictionary)]): why = 'form_content'; break
             got += [{'item': it, 'us': [us[u] for u in it['order']], 'at': bi} for it, bi in zip(s, leads)]
         if why: refused[p] = {'why': why, 'entries': r['entries'], **x}; continue
-        plan[p] = {'r': r, 'got': got, 'after': after == p - 1}; after = p
+        plan[p] = {'r': r, 'got': got, 'after': after == p - 1, 'under': [list(x) for x in before]}; after = p
     def leave(p, why): refused[p] = {'why': why, 'entries': plan.pop(p)['r']['entries']}
     refs, _, dests = _reference_map(drawn_read=False) if plan else ({}, None, set()); named = _ids_named() if plan else {}
     def going():                                         # the tags that are taken apart whole: a list that says it goes on from another names nothing once both go
@@ -8498,7 +8498,8 @@ def fix_contents():
     for p in sorted(plan):
         its = [g['item'] for g in plan[p]['got'] if g['item']['kind'] != 'keep']; n = sum(i['kind'] == 'entry' for i in its)
         out['built'].append({'page': p, 'entries': n, 'no_number': [said(i['text']) for i in its if i['kind'] == 'heading'], 'unread': [said(i['text']) for i in its if i['unread']],
-                             'layout': plan[p]['r']['layout'], **{k: True for k, on_ in (('after', plan[p]['after']), ('between', p in between)) if on_}})
+                             'layout': plan[p]['r']['layout'], **{k: True for k, on_ in (('after', plan[p]['after']), ('between', p in between)) if on_},
+                             **({'under': plan[p]['under']} if plan[p]['under'] else {})})
         ok('contents: entries built from the printed lines', n)
     out['refused'] = [{'page': p, **x, **({'between': True} if p in between else {})} for p, x in sorted(refused.items()) if not (p in between and x['why'] == 'no_lines')]
 def fix_backmatter():

@@ -24,6 +24,9 @@ NUMBERED = re.compile(r'^\d{1,2}[.–-]\d{1,3}\s|^(?:\d{1,3}|[ivxl]{1,6}|[a-z])\
 INITIALS = re.compile(r'^(?:[A-Z]\.\s?){1,3}[A-Z][a-z]')
 TWO_INITIALS = re.compile(r'^(?:[A-Z]\.\s?){2,3}[A-Z][a-z]')               # "A. B. Marsh"; "B. History" is a group's own label
 PART_NO = re.compile(r'^(?:PART|BOOK|SECTION|CHAPTER|UNIT|VOLUME)\s+(\w{1,4})[.:]?\s+(?=\S)')      # "PART n THE OUTER ISLANDS": its number may be misread
+PART_LINE = re.compile(r'^(?:part|book|section|unit)\s+(?:\d{1,2}|[ivxl]{1,6}|one|two|three|four|five|six|seven|eight|nine|ten)\b', re.I)
+OWN_NO = re.compile(r'^\d{1,3}[.:]?\s')                                    # a title with a number of its own: "12. …"
+LETTER = re.compile(r'^[A-Z]\.')
 LEADERS = re.compile(r'(?:[.·•…_]\s?){3,}')
 CITES = re.compile(r'\b(?:follow(?:s|ing)?|facing|after|see|on)\s+(?:pages?|pp?\.)\s+\d+\W*$', re.I)
 RUNHEAD = re.compile(r'^(?:([ivxl]{1,6})\s+[^\W\d_].*|.*[^\W\d_]\s+([ivxl]{1,6}))$', re.I)
@@ -85,7 +88,7 @@ def rows(units):
     """The printed lines, top to bottom, each joined across the page: a page number belongs to the title at its height, however
     wide the space between them. Pieces are put together in content order first, so a page scanned at a slant holds."""
     bits, open_ = [], {}
-    def over(a, b): return min(a['bottom'], b['bottom']) - max(a['top'], b['top']) >= 0.5 * min(a['bottom'] - a['top'], b['bottom'] - b['top'])
+    def over(a, b, share=0.5): return min(a['bottom'], b['bottom']) - max(a['top'], b['top']) >= share * min(a['bottom'] - a['top'], b['bottom'] - b['top'])
     for u, cs in enumerate(units):
         for k, c in enumerate(cs):
             if not str(c.get('text') or '').strip() or c.get('pg') is None: continue
@@ -99,7 +102,15 @@ def rows(units):
         ln = next((l for l in reversed(out[-3:]) if l['pg'] == b['pg'] and over(l, b)), None)
         if ln is None: out.append(b)
         else: _join(ln, b)
-    return sorted(out, key=lambda l: (l['pg'], (l['top'] + l['bottom']) / 2))
+    out = sorted(out, key=lambda l: (l['pg'], (l['top'] + l['bottom']) / 2))
+    def lone(l): t = ''.join(str(units[u][k]['text']) for u, k in l['chars']); return t.isdigit() and len(t) <= 4
+    n = 0
+    while n < len(out) - 1:                      # a page number printed some points higher or lower than its title; the title's own height stays the line's
+        (t, no) = (out[n + 1], out[n]) if lone(out[n]) else (out[n], out[n + 1]); y = t['top'], t['bottom']
+        if t['pg'] == no['pg'] and lone(no) and not lone(t) and no['x'] > t['x1'] + min(t['bottom'] - t['top'], no['bottom'] - no['top']) and over(t, no, 0.3):
+            _join(t, no); t['top'], t['bottom'] = y; out[n:n + 2] = [t]
+        n += 1
+    return out
 
 def _join(a, b):
     a['chars'] = a['chars'] + b['chars']
@@ -146,14 +157,22 @@ def _rising(vals):
 
 def _join_heads(out):
     """A country above each author, a date above each title: when at least JOIN_MIN headings of the page stand above exactly one
-    entry, and they are at least JOIN_SHARE of its headings, each of them is the first line of the entry below it."""
+    entry, and they are at least JOIN_SHARE of its headings, each of them is the first line of the entry below it. A title that opens
+    with a number of its own starts there, so a line above it may be the author of the title before: it joins only when it clearly stands
+    nearer to the title below, else it stays loose and review.md lists it."""
     flat = [(s, n) for s, its in enumerate(out) for n, i in enumerate(its) if i['kind'] != 'keep']
     kinds = [out[s][n]['kind'] for s, n in flat]; heads = [k for k, t in enumerate(kinds) if t == 'heading']
     one = [k for k in heads if kinds[k + 1:k + 2] == ['entry'] and kinds[k + 2:k + 3] != ['entry']]
     if len(one) < JOIN_MIN or len(one) < JOIN_SHARE * len(heads): return
+    def off(k):                                   # not clearly nearer to the entry below than to what stands above
+        p, h, e = (out[s][n] for s, n in flat[k - 1:k + 2]) if k else (None,) * 3
+        return bool(p) and p['page'] == h['page'] == e['page'] and e['top'] - h['bottom'] > 0.75 * (h['top'] - p['bottom'])
+    own = lambda k: NUMBERED.match(out[flat[k][0]][flat[k][1]]['text'])
+    doubt = {k for k in one if off(k)}
+    if not any(own(k + 1) and not own(k) for k in doubt): doubt = set()
     for k in reversed(one):
         (s, a), (z, b) = flat[k], flat[k + 1]
-        if s != z or b != a + 1: continue
+        if s != z or b != a + 1 or k in doubt: continue
         h, e = out[s][a], out[s][b]; parts = {u: set(cs) for u, cs in h['parts'].items()}
         for u, cs in e['parts'].items(): parts[u] = parts.get(u, set()) | cs
         out[s][a:b + 1] = [{**e, 'lines': h['lines'] + e['lines'], 'text': h['text'] + ' ' + e['text'], 'parts': parts, 'first': min(h['first'], e['first']),
@@ -169,10 +188,11 @@ def _reads_as(num, flat, body):
     if len(body) > LINES_EACH * len(flat): return 'reads_as_prose'
     return None
 
-def read_page(segments, npages, gt, after=False, heads=(), page=None):
+def read_page(segments, npages, gt, after=False, heads=(), page=None, under=()):
     """segments: [units]: the content of each part of one contents page between its headings, each unit the characters of one
-    kid. after: the page before was built. heads: [(text, number of segments before it)] of the page's heading tags; page: its place
-    in the PDF. {'why': reason, …} or {'segments': [[item]], 'layout', 'entries', 'items', 'unread', 'lines', 'numbers': its page numbers in order};
+    kid. after: the page before was built; under: its 'under'. heads: [(text, number of segments before it)] of the page's heading tags; page: its place
+    in the PDF. {'why': reason, …} or {'segments': [[item]], 'layout', 'entries', 'items', 'unread', 'lines', 'numbers': its page numbers in order,
+    'under': [(height, how far set in)] of the names under its titles};
     an item: {'kind': 'entry' | 'heading' | 'keep', 'lines', 'text', 'parts': {unit: set of characters}, 'number', 'unread', 'order'}."""
     top = int(1.2 * npages) + 30
     segs = []
@@ -215,7 +235,8 @@ def read_page(segments, npages, gt, after=False, heads=(), page=None):
         if b['start'] < a['start'] and b.get('start_all') and b['start_all'] >= a['start']: b['start'] = b['start_all']
     vs = [l['start'] for l in starts]
     steps = [b[1] - a[1] for a, b in zip(vs, vs[1:]) if a[0] == b[0] == 1]
-    first = len(starts) >= max(ENTRIES_MIN, 1.5 * len(last)) and _rising(vs) >= 0.85 * len(vs) and steps and sum(s == 1 for s in steps) < 0.6 * len(steps)
+    first = len(starts) >= max(ENTRIES_MIN, 1.5 * len(last)) and _rising(vs) >= 0.85 * len(vs) and steps and (
+        sum(s == 1 for s in steps) < 0.6 * len(steps) or not last and sum(s != 1 for s in steps) >= max(3, 0.2 * len(steps)))      # one-page poems rise by 1 too, but not a whole page of them
     if first:
         for l in body: l['num'], l['unread'] = l['start'], False
     else:
@@ -231,7 +252,8 @@ def read_page(segments, npages, gt, after=False, heads=(), page=None):
     far = [l['x'] for l in body if l['x'] > x0 + 0.42 * (x1 - x0) and sum(c.isalpha() for c in l['text']) >= 6 and not l['aligned']]
     if beside >= max(2, 0.12 * len(body)) or max((sum(abs(a - b) <= 3 for b in far) for a in far), default=0) >= 4:
         return {'why': 'side_by_side', 'lines': len(body)}
-    out = [_items(ls, first, body, right) for ls in segs]
+    names = [tuple(x) for x in under]
+    out = [_items(ls, first, body, right, names) for ls in segs]
     for its, units in zip(out, segments):
         for i in its: i['order'] = _order(i.pop('ls'), units, first)
     _join_heads(out)
@@ -247,7 +269,7 @@ def read_page(segments, npages, gt, after=False, heads=(), page=None):
     like = _reads_as(num, flat, body)
     if like: return {'why': like, **info}
     if max((i['lines'] for i in flat), default=0) > ITEM_LINES: return {'why': 'item_too_long', **info}
-    return {'segments': out, 'numbers': good, **info}
+    return {'segments': out, 'numbers': good, 'under': names[len(under):], **info}
 
 def _order(ls, units, first):
     """An item's units in the order they are read: line by line, left to right, and a page number printed at the right after the
@@ -283,9 +305,10 @@ def _wide(l, units):
         if not LABEL_ONLY.match(a) and not any(re.fullmatch(r'\W*(?:page)?[\divxlc\W]*', t, re.I) for t in (a, b)): return True
     return False
 
-def _items(ls, first, body, right):
+def _items(ls, first, body, right, names):
     """One segment's lines put into items. Page number last: an item goes on until a line that ends in one; a line without one is
-    the start of a title set over more lines (_goes_on), an author's name under its title (_tail), or a heading of its own."""
+    the start of a title set over more lines (_goes_on), an author's name under its title (_tail), or a heading of its own.
+    names: (height, how far set in) of the names found under titles, on the page before and here; _tail adds to it."""
     col = collections.defaultdict(list)
     for l in body: col[l['pg'], l['col']].append(l)
     lo = {k: min(l['x'] for l in v) for k, v in col.items()}
@@ -301,6 +324,8 @@ def _items(ls, first, body, right):
     lab = len(per) >= 3 and sum(n == 1 for n in per[:-1]) >= 0.7 * len(per[:-1])
     big = [bool(l['num'] or l['unread']) for l in body if l['caps'] and NUMBERED.match(l['text'])]      # chapters in capitals ("IV. TAXES …")
     bigs = sum(big) >= 2 and sum(big) >= 0.5 * len(big)
+    small = sum(bool(a['num'] or a['unread']) and not (b['num'] or b['unread']) and b['h'] <= 0.9 * a['h'] and a['pg'] == b['pg'] for a, b in zip(body, body[1:]))
+    usual = small >= 3 and small >= 0.5 * sum(bool(l['num'] or l['unread']) for l in body)
     groups, cur = [], []
     def gap(a, b): return b['top'] - a['top'] if (a['pg'], a['col']) == (b['pg'], b['col']) else None
     def close():
@@ -308,6 +333,12 @@ def _items(ls, first, body, right):
         if cur: groups.append(cur)
         cur = []
     ls = [l for l in ls if l['toks']]
+    run = []                                      # "S. Arthur Reed" in a title's second line opens with an initial, "B. Later Work" with a part's letter: an
+    for l in ls + [None]:                         #   initial is the one such line before the next numbered title, and no "II." follows it
+        if l and LETTER.match(l['text']): run.append(l); continue
+        if l and not l['label']: continue
+        if len(run) == 1 and not (l and re.match(r'(?:II|VI|IV|XI)\.', l['text'])) and not re.fullmatch(r'[A-Z]\.\s?', run[0]['text']): run[0]['initial'] = True
+        run = []
     for i, l in enumerate(ls):
         nx, nx2 = (ls[i + 1:i + 3] + [None, None])[:2]
         if l['keep']: close(); groups.append([l]); continue
@@ -315,7 +346,7 @@ def _items(ls, first, body, right):
             if l['num'] or cur and gap(cur[-1], l) is None: close()
             cur.append(l); continue
         k = (l['pg'], l['col'])
-        if not cur and not (l['num'] or l['unread']) and groups and not groups[-1][-1]['keep'] and _tail(groups[-1], l, nx, gap, col[k]):
+        if not cur and not (l['num'] or l['unread']) and groups and not groups[-1][-1]['keep'] and _tail(groups[-1], l, nx, gap, col[k], names, usual):
             groups[-1].append(l); continue
         cur.append(l)
         if l['num'] or l['unread']: close(); continue
@@ -330,23 +361,31 @@ def _items(ls, first, body, right):
             for u, k in l['chars']: parts[u].add(k)
         un = not n and any(l.get('unread') for l in g if not l['keep'])
         out.append({'kind': 'keep' if g[0]['keep'] else 'entry' if n or un else 'heading', 'lines': len(g), 'text': ' '.join(l['text'] for l in g),
-                    'ls': g, 'parts': dict(parts), 'number': n if not g[0]['keep'] else None, 'unread': un, 'page': g[0]['pg'], 'first': min(min(l['chars']) for l in g)})
+                    'ls': g, 'parts': dict(parts), 'number': n if not g[0]['keep'] else None, 'unread': un, 'page': g[0]['pg'], 'top': g[0]['top'], 'bottom': g[-1]['bottom'], 'first': min(min(l['chars']) for l in g)})
     return out
 
-def _tail(prev, l, nx, gap, lines):
+def _tail(prev, l, nx, gap, lines, names, usual):
     """An author's name (or a remark) under the title it belongs to, after the page number: closer to it than to the next line and
     set in from the entry's first line. lines: those of its page. A name that opens with an initial looks like a label ("B. History"),
-    so it is taken under a title with a label of its own, or with two initials where at least 2 names above it on the page start."""
+    so it is taken under a title with a label of its own, or with two initials where at least 2 names above it on the page start.
+    A name in small type under a larger title stands further off for its own height, and so does the title of a group of entries. That
+    line is a name when most entries of the page have one and the white space above it is clearly the smaller (usual), or when 2 names
+    before it have its size and place. Else it stays loose, and review.md lists it."""
     if not prev: return False
     if l['label'] and not (prev[0]['label'] and INITIALS.match(l['text'])) and not (
             TWO_INITIALS.match(l['text']) and sum(bool(m.get('tail')) and abs(m['x'] - l['x']) <= 3 for m in lines) >= 2): return False
-    a = gap(prev[-1], l)
-    if a is None or a > 1.8 * l['h'] or l['x'] < prev[0]['x'] + 4: return False
+    a = gap(prev[-1], l); inset = l['x'] - prev[0]['x']
+    if a is None or inset < 4: return False
     b = gap(l, nx) if nx is not None else None
+    if a > 1.8 * l['h']:
+        up, down = l['top'] - prev[-1]['bottom'], nx['top'] - l['bottom'] if b is not None else 0
+        like = sum(abs(h - l['h']) <= 0.5 and abs(x - inset) <= 5 for h, x in names) >= 2
+        if l['h'] > 0.9 * prev[-1]['h'] or up > prev[-1]['h'] or not (usual and up <= 0.75 * down or like and (b is None or up <= down)): return False
+        b = None
     more = nx is not None and not (nx.get('num') or nx.get('unread')) and (nx['text'][:1].islower() or OPEN_END.search(l['text']))      # the names go on in the next line; one with a page number ends a title that starts here
     if b is not None and a > 0.95 * b and not (more and prev[-1].get('num')): return False
     if not (prev[-1].get('num') or prev[-1].get('unread') or prev[-1].get('tail')): return False
-    l['tail'] = True
+    l['tail'] = True; names.append((round(l['h'], 1), round(inset, 1)))
     return True
 
 def _goes_on(cur, l, nx, nx2, g, lim, lo, step, starts, labelled, right):
@@ -354,11 +393,12 @@ def _goes_on(cur, l, nx, nx2, g, lim, lo, step, starts, labelled, right):
     where the next line starts; labelled: titles with numbers of their own have page numbers here; right: the line of page numbers."""
     if g is None: return False
     if l['label_only']: return True
-    if nx['label'] and not nx['text'][:1].islower(): return False
+    if nx['label'] and not nx['text'][:1].islower():
+        return bool(nx.get('initial') and OWN_NO.match(cur[0]['text']) and g <= 1.3 * step and l['tx1'] + nx['first_w'] > lim - 0.25 * (lim - lo))
     if OPEN_END.search(l['text']) or nx['text'][:1] == '(': return True
     if nx['text'][:1].islower() and not nx['label']:      # not when two entries in lower case, each with its page number, stand set in under a group's title
         return not (nx2 is not None and not nx2['keep'] and nx2['text'][:1].islower() and nx['num'] and nx2['num'] and abs(nx['x'] - nx2['x']) <= 3 and nx['x'] > l['x'] + 4)
-    if l['caps'] and not nx['caps']: return False
+    if l['caps'] and not nx['caps'] or nx['caps'] and not l['caps'] and PART_LINE.match(cur[0]['text']): return False      # "Part Two: The Hills" over an entry in capitals
     if g < 0.8 * step and g <= 1.8 * l['h'] : return True
     if labelled and NUMBERED.match(cur[0]['text']) and g <= 1.3 * step: return True
     if right is not None and l['tx1'] >= lo + 0.8 * (right - lo) and l['caps'] == nx['caps'] and g <= 1.3 * step: return True

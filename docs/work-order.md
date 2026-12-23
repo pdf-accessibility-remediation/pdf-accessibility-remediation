@@ -392,7 +392,17 @@ builds the tags again (`lib/contents.py`, `fix_contents()`, #227). It runs just 
 - **How an entry is read:** a printed line ends (on some pages, starts) with its page number. A title over several lines, and an
   author's name under it, go with the entry. A line without a page number is an item of its own, such as a part title. When a page has
   at least 5 of those and at least 80% of them each stand above exactly one entry (a country above its author), each joins the entry
-  below it.
+  below it. When titles there have a number of their own ("12. …"), such a line joins the entry below only when it clearly stands nearer
+  to it than to the entry above. Otherwise it stays an item of its own, listed for a person.
+  - A name in small type goes with the title above it when at least half of the page's entries have such a line and it clearly stands nearer to that
+    title than to the next one. On a page where that can't be told, two names of the same size and place on the page before settle it.
+    A single small line between two entries, such as a group's title, stays an item of its own.
+  - A page number printed a few points higher or lower than its title belongs to that title.
+  - A second line that opens with one initial ("… by Ann" and "B. Hill 12") goes on from a title with a number of its own when that
+    title fills its line. With other lettered lines before the next numbered title, or "II." after "I.", the letters are parts and stay apart.
+  - A part's title in mixed case ("Part Two: …") never goes on into a line in capitals.
+  - On a page where the numbers come first, many of them may rise by one (one-page poems): it is read as contents when no line ends in a
+    number and at least 3 steps, and a fifth of them, aren't one. A numbered list isn't.
   - A name that opens with two or three initials ("A. B. Marsh") goes with the title above it when at least 2 names higher on the page
     start at the same place. With one initial it can't be told from a lettered group title ("B. History"), so it stays an item of its own
     unless its title has a label or number of its own.

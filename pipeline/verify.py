@@ -1560,7 +1560,7 @@ if _ctb:
         tocs_ = {}                                         # contents list -> {(item, run): its characters}
         for it_, c in _ctp[p_]: tocs_.setdefault(pdf.get_object(it_).P.objgen, {}).setdefault((it_, c.get('mcs'), c['mcid']), []).append({**c, 'pg': p_})
         keys_ = [list(us) for us in tocs_.values()]
-        r_ = contents.read_page([list(us.values()) for us in tocs_.values()], len(pages), gaptext.gap_text, bool(x.get('after')))
+        r_ = contents.read_page([list(us.values()) for us in tocs_.values()], len(pages), gaptext.gap_text, bool(x.get('after')), under=x.get('under') or ())
         held_, bad_ = collections.Counter(), []
         for si_, s_ in enumerate(r_.get('segments') or []):
             for e_ in s_:
