@@ -287,7 +287,7 @@ def test_a_run_stopped_for_its_first_review_has_its_page(app):
     assert '<dt>Source PDF</dt><dd>book.pdf</dd>' in page       # the display name, then the file (#45, Q6; a labeled fact from #223)
     assert 'Nothing has been applied to this book yet' not in page                   # P11
     st, b, _ = get(port, '/api/run/book/rv'); d = json.loads(b)
-    assert st == 200 and d['waiting'] == {'reviewed': False, 'reviewer': None, 'date': None, 'prepared': True, 'auto': None} and d['title'] == 'book.pdf'
+    assert st == 200 and d['waiting'] == {'reviewed': False, 'reviewer': None, 'date': None, 'prepared': True, 'auto': None, 'dropped': []} and d['title'] == 'book.pdf'
     for path in ('/run/book/rv/checks', '/run/book/rv/download?what=pdf', '/api/run/book/rv/checks', '/run/book/rv/review.md'):
         assert get(port, path)[0] == 404
     st, b = post(port, '/api/run/book/rv/apply')
@@ -570,7 +570,7 @@ def test_steps_in_plain_words():
     for s in logs.steps('▶ 0/5 intake\n▶ 1/5 audit (no model)\n▶ 2/5 veraPDF on the original\n▶ 3/5 decide\n▶ figure request 2 of 3\n▶ figure requests: 1 of 3 done\n'):
         w = logs.plain(s['label'] if isinstance(s, dict) else s)
         assert not re.search(r'\d/\d|OpenRouter', w), w
-    assert "esc(tc(!st.waiting ? 'First result' : !st.waiting.reviewed ? (st.held ? 'AI suggestions missing' : 'Waiting for review') :" in src('webapp/panel.js')   # #151
+    assert "!st.waiting.reviewed ? (working ? 'In progress' : st.held ? 'AI suggestions missing' : 'Waiting for review') :" in src('webapp/panel.js')   # #151; "Waiting for Review" only once the job has ended
     assert "(j.first ? 'Stop Reviewing (your choices are saved)' : 'Stop Reviewing (the session stays open)')" in src('webapp/panel.js')   # no session before Finish
 
 def test_job_titles_say_what_happened(tmp_path):
@@ -677,7 +677,8 @@ def test_panel_and_review_page_details():
     assert '[tabindex="-1"]:not(.hit):focus, [tabindex="-1"]:not(.hit):focus-visible { outline: none; }' in css   # any app page, not .hit
     assert '.pp summary { cursor: pointer; font-size: 15px; color: var(--ink); }' in css
     assert 'placeholder="Your Name"' in page and '<h1 id="title" tabindex="-1">Work Order Review</h1>' in page and 'Back to the Run Page' in page
-    assert ": done' + (s.time ? ', ' + esc(s.time) : '') : j.status === 'running' ? '' : ': did not finish'" in js   # no ": running"
+    assert "(j.steps || []).filter(s => s.state === 'done' || j.status !== 'running')" in js                # the step running now is in the status line only
+    assert ": done' + (s.time ? ', ' + esc(s.time) : '') : ': did not finish'" in js
     assert 'html { scroll-padding-top' not in page and 'main [id] { scroll-margin-top: calc(var(--top, 0px) + 8px); }' in page
 
 def test_the_report_review_section(tmp_path):
@@ -731,7 +732,7 @@ def test_a_job_card_and_its_one_line_forms():
     js = src('webapp/panel.js')
     assert "esc(tc(j.heading || j.action || j.title))" in js                      # card heading: "Processing: …" or the action, Title Case
     assert "return /^(done|pinned|discarded)\\b/.test(r) ? cap(r) : 'Done: ' + r;" in js   # status line: "Done: Session 5 applied (…)"
-    assert "<b>Last Job:</b> ' + esc(cap(last.title))" in js and "'<li>' + esc(cap(j.title))" in js
+    assert "'<li>' + esc(cap(j.title))" in js and '<b>Last Job:' not in js        # the last finished job is in "Previous Jobs" too
 
 # ------------------------------------------------------------------ Patrick's fourth pass
 def test_discard_open_marks_the_session_abandoned_and_keeps_it(tmp_path):
@@ -1146,7 +1147,7 @@ def test_the_panel_is_replaced_only_when_its_html_changed():
     body = js.split('function render() {')[1].split('\n}\n')[0]
     # #223 B5: the result's check also says the report's "To-Do" steps again (the buttons they name may have changed)
     assert "if (body.dataset.h === h) { appSteps(); return; }\n  body.innerHTML = h; body.dataset.h = h;" in body
-    assert body.rindex('if (body.dataset.h === h) { appSteps(); return; }') < body.index('opened.forEach') < body.rindex('.focus()')
+    assert body.rindex('if (body.dataset.h === h) { appSteps(); return; }') < body.index('opened.forEach') < body.rindex('refocus(keepFocus);')
     assert body.count('innerHTML') == 3                                     # one write each (a pending run's, a waiting run's, the result's),
     assert body.count('if (body.dataset.h === h) return;') == 2 and body.count('if (body.dataset.h === h) {') == 1   # each after its check
     strip = js.split('function renderStrip(s) {')[1].split('\n}\n')[0]

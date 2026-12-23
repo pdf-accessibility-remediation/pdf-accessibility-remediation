@@ -111,7 +111,7 @@ html:not(.js) .mc-dock { display: none; }
 .mc-dock { position: sticky; bottom: 0; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; margin: 14px -20px -14px; padding: 8px 20px;
   border-top: 1px solid var(--line); background: var(--sunk); font-size: 14px; }
 .mc-dock b { font-weight: 600; } .mc-meter { flex: 1; height: 6px; border-radius: 3px; background: var(--rule); overflow: hidden; } .mc-meter i { display: block; width: 0; height: 100%; background: var(--primary); }
-.mc-save { color: var(--muted); } .mc-save:empty { display: none; }
+.mc-save { color: var(--muted); } .mc-save.mc-unsaved { flex-basis: 100%; color: var(--reject); }   /* why the answers are not saved: a line of its own */ .mc-save:empty { display: none; }
 
 /* ---------------------------------------------------------------- a recorded or previous result's own table */
 .mc-tw table, .mcfull table { width: 100%; border-collapse: collapse; font-size: 14px; }

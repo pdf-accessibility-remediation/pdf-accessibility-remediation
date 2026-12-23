@@ -58,16 +58,16 @@ The choices:
 
 **Reason** (needed for Approved and Not Approved) and **Pages** (optional, `381-386` or `5, 9-12`) are one line each. A `|` or `](` is refused, because they would break review.md's table or become a link in review.html. The page says each refusal in plain words ("The reason can't contain the character "|". Use another one, such as a comma or a slash.").
 
-**Record Verdict** writes it at once, on its own, and the page stays open. The verdict goes to intake's record, and for a finished run to the report: review.md's "OCR text reviewed by a person" row and Overview, and review.html. Its date is the day it is recorded, not the day the page was opened. "Recorded: …" then says the verdict and the report's "OCR text approved" line.
+**Record Verdict** writes it at once, on its own, and the page stays open. The verdict goes to intake's record, and for a finished run to the report: review.md's "OCR text reviewed by a person" row and Overview, and review.html. Its date is the day it is recorded, not the day the page was opened. "Recorded: …" then says the verdict and the report's "OCR text approved" line, until the verdict's form is changed again.
 
 During a first review (`REVIEW=1`, before the run is applied), only intake's record gets it; the report shows it after the apply. Discarding the session does not undo it.
 
-In the section's grey helper lines, the names of buttons, choices and sections are in semi-bold, without quotes (elsewhere on the pages such names are in quotes). Each radio button is centred on its choice's name.
+In the section's gray helper lines, the names of buttons, choices and sections are in semi-bold, without quotes (elsewhere on the pages such names are in quotes). Each radio button is centred on its choice's name.
 
 ### Correcting a page's text
 
 **In testing, not a fully working feature yet.** Until #224 (Executor: diagnose and fix problems in the OCR text correction
-feature) is fixed, a grey note says so beside **Correct the Text** and **Edit the Correction**, on the review page's "OCR
+feature) is fixed, a gray note says so beside **Correct the Text** and **Edit the Correction**, on the review page's "OCR
 Text" section and on the OCR-only page alike; screen readers hear it with the button.
 
 **Correct the Text**, under each page's text, opens a box beside the page image, filled with the page's OCR text one printed line to a line, in the order a screen reader meets it. The reviewer changes the words that differ from the image and selects **Save Correction**. **Cancel** closes the box; with changes typed, it asks first. The reviewer's name in the header is needed, as for a verdict.

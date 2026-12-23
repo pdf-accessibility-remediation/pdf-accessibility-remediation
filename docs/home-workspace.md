@@ -16,7 +16,7 @@ The page is titled "PDF Accessibility Remediation". Its sections are cards with 
 - **Upload a PDF:** a drop zone to add PDFs, and the list of PDFs added (see [Upload a PDF](home-runs.md#upload-a-pdf)).
 - **Running or Open:** shown only while a job runs or waits to start, a review page left open included (the app keeps it ready until **Finish Review** or **Stop Reviewing**). A line under the heading says so: "Jobs the app is running, and review pages still open: select Open to go back to one."
   - Each line has its PDF, its run name, its step or "Waiting to Start", and **Open**, kept current while the page is open.
-  - A running estimate reads as what it is doing: "Getting the estimate: Auditing the PDF (2 of 6)", "Getting a new estimate: …" (#176). Other jobs read "Running: …" after their action.
+  - A running estimate reads as what it is doing: "Getting the estimate: Auditing the PDF", "Getting a new estimate: …" (#176). Other jobs read "Running: …" after their action.
   - A job that ends is announced; focus never moves by itself. How the list stays current: [For developers](#how-running-or-open-stays-current).
 - **My Workspace:** your single runs and batches, and what was moved to the Trash (below).
 
@@ -45,7 +45,7 @@ Each row has a pill naming its group in words; color is never the only signal. A
 
 | Pill | Color | A run is in it when |
 |---|---|---|
-| Not Started | grey | its estimate is ready (or waits for a new one), nothing paid |
+| Not Started | gray | its estimate is ready (or waits for a new one), nothing paid |
 | Processing | blue | a job runs or waits to start for it (an apply after "Finish Review" included; an open review or OCR review page stays in Waiting for Review until "Finish Review" applies it) |
 | Waiting for Review | blue outline | its review or OCR review page waits for a reviewer (open or not), it is held because some AI suggestions are missing, or a Review Again session is open |
 | In Progress | amber | it waits for its language, was reviewed but not applied, stopped for a reviewer or was stopped, was interrupted (going on costs nothing when the reply is saved), Not Ready, Pending Evaluation |
@@ -132,7 +132,7 @@ After **Move Selected to Trash** moves only some of a batch's PDFs, the batch pa
 
 Those runs stay. A run that needs the PDF says on its page: "The original PDF was moved to the Trash. "Review Again" requires it: to continue, put it back from Trash in My Workspace on the home page, or upload the same PDF again with "Choose PDFs"." "Start Remediation", refused for a PDF moved to the Trash, says the same, ending "then try again". A PDF uploaded again is found by its content (sha256), under any file name. The samples folder is never offered.
 
-**A move is refused,** and nothing moves, while anything affected is processing, waiting to start or for a new estimate, has a review page open, or sits between "Finish Review" and its apply. A PDF is also refused while any job's command names it.
+**A move is refused,** and nothing moves, while anything affected is processing, waiting to start or for a new estimate, has a review page open, or sits between "Finish Review" and its apply. A PDF is also refused while any job's command names it. When the app is stopped, the dialog says "The app is not running, so nothing can be moved."
 
 ### Putting things back
 

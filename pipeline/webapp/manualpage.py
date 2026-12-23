@@ -312,7 +312,9 @@ def _state(R, run):
 def strip(R, rec):
     """The strip's data: the live status (with the card's, to say when they differ), the disk check, any refusal, Mark as
     Shipped and the downloads. The card right above it says each requirement, so the strip has no line per part (Patrick,
-    2026-11-01). Cheap: the cached disk hash and the stored glance with release/ worked out now."""
+    2026-11-01). Cheap: the cached disk hash and the stored glance with release/ worked out now.
+    making: the refusal is one an apply explains while it runs (a reviewed version not in place yet); the panel then says
+    so in a plain note instead, and only while the apply really runs (webapp/runs.py apply_running)."""
     R = os.path.abspath(R); rel = REL.load(R, rec); disk = disk_state(R, rec)
     g0 = rec.get('glance') or {}
     try: lg = app_glance(R, rec, g0 if g0.get('ship') else {'ship': []}, rel); live = lg.get('status') or {}
@@ -320,7 +322,8 @@ def strip(R, rec):
     card = (g0.get('status') or {})
     return {'status': live.get('text'), 'newer': live.get('newer'),
             'card_status': card.get('text'), 'card_newer': card.get('newer'),
-            'disk_same': disk['same'], 'disk_missing': disk['missing'], 'refusal': strip_words(refusal(R, rec, disk)), 'downloads': downloads_data(R, rec, lg), 'ship': ship_data(R, rec, lg, rel),
+            'disk_same': disk['same'], 'disk_missing': disk['missing'], 'refusal': strip_words(refusal(R, rec, disk)), 'making': not disk['missing'] and M.being_made(R) not in (None, M.OUT_OF_STEP),
+            'downloads': downloads_data(R, rec, lg), 'ship': ship_data(R, rec, lg, rel),
             'results': results_data(R, rec)}
 
 def results_data(R, rec):
@@ -520,7 +523,8 @@ def page(R, run, recorded=None):
          f'<p class="mc-status"><strong class="st-{STATUS_CLASS.get(name, "bad")}">{E(name)}</strong>{E(st["status"][len(name):])}'
          + (f' · {E(st["newer"])}' if st.get('newer') else '') + '</p></div>']
     if msg:
-        B.append(f'<div id="mc-msg" class="pp-msg pp-okmsg mc-recorded" tabindex="-1"><span class="pp-msg-t">{E(msg[0])}</span></div>')   # green: recorded
+        B.append(f'<div id="mc-msg" class="pp-msg pp-okmsg mc-recorded" tabindex="-1"><span class="pp-msg-t">{E(msg[0])}</span>'
+                 '<button type="button" class="pp-x" data-dismiss aria-label="Dismiss" title="Dismiss"><span aria-hidden="true">×</span></button></div>')   # green: recorded
     if st.get('status_name') == REL.NOT_READY and why: B.append(f'<p>Unsatisfied Requirements: {E(", ".join(x["name"] for x in why))}</p>')
     B.append('<p class="mc-help">Every check requires a result; notes are optional. A "Fail" does not hold the book back; it is kept in the report '
              'for future reference and further review.</p>')
@@ -573,7 +577,8 @@ def page(R, run, recorded=None):
                  + _form(st, s, p) + ('</details>' if again else '') + '</section>' + HM.call('checks'))    # 15: this form filled right here
     B.append('</div></main><div id="mc-live" class="pp-sr" role="status" aria-live="polite" aria-atomic="true"></div>'
              '<div id="mc-alert" class="pp-sr" role="alert"></div>')
-    data = dict({k: st[k] for k in ('run', 'base', 'sha')}, note_max=REL.NOTE_MAX)
+    data = dict({k: st[k] for k in ('run', 'base', 'sha')}, note_max=REL.NOTE_MAX,
+                limits={'by': REL.NAME_MAX, 'notes': REL.NOTES_MAX, 'field': REL.FIELD_MAX})
     def starts(xs):                                      # versions, pages and notes only: never a result or "Checked By"
         return [{'fields': e.get('fields') or {}, 'items': {ik: {'note': (iv or {}).get('note') or ''} for ik, iv in (e.get('items') or {}).items()},
                  'notes': e.get('notes') or ''} for e in xs]

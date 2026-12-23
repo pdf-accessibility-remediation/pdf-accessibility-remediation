@@ -23,7 +23,7 @@ function show(html, opener, onYes) {
     if (b.value !== 'yes') return close();
     b.disabled = true;
     const ok = await onYes();
-    if (!ok) b.disabled = false;
+    if (!ok) { b.disabled = false; b.focus(); }                    // off while the app answers, so the focus had left it
   }));
   dlg.oncancel = e => { e.preventDefault(); close(); };
   dlg.showModal(); (dlg.querySelector('button[value=no]') || dlg.querySelector('button')).focus();
@@ -61,7 +61,7 @@ const undo = r => r && r.id ? [['undo', r.id]] : [];   // #96: the message right
 // The name the home page's message gives after the move ("Moved to the Trash: <name>.")
 function named(p) { return p.what === 'pdf' ? p.pdf : p.name; }
 async function ask(req, opener, after) {
-  let c, p;
+  let c, p, lost = false;                                          // lost: a move was asked for and no answer came
   try { [c, p] = await post('/api/trash/plan', req); }
   catch (e) { return show('<h2 id="tr-dlg-h">Move to Trash</h2><p class="pp-warn-t">The app is not running, so nothing can be moved.</p><div><button type="button" value="no">Close</button></div>', opener); }
   const title = req.what === 'pdf' ? 'Move This PDF to Trash?' : req.what === 'run' ? 'Move This Run to Trash?' :
@@ -71,8 +71,14 @@ async function ask(req, opener, after) {
     '<p class="pp-warn-t">This can\'t be moved now. ' + esc(p.refused) + '</p><div><button type="button" value="no">Close</button></div>', opener);
   show('<h2 id="tr-dlg-h">' + title + '</h2>' + body(p) + '<div id="tr-msg" class="pp-msg" hidden></div><div><button type="button" class="pp-primary" value="yes">Move to Trash</button>' +
        '<button type="button" value="no">Cancel</button></div>', opener, async () => {
-    const [c2, r] = await post('/api/trash/move', req);
-    if (c2 !== 200) { const m = $('tr-msg'); m.hidden = false; m.textContent = r.error || 'The app refused this: nothing was moved.'; return false; }
+    const say = t => { const m = $('tr-msg'); m.hidden = false; m.textContent = t; m.setAttribute('role', 'alert'); return false; };
+    let c2, r;
+    try { [c2, r] = await post('/api/trash/move', req); }
+    catch (e) { lost = true; return say('The app is not running, so nothing can be moved.'); }
+    // the app can stop just after the move, before it answers: the next try then finds nothing to move
+    if (c2 !== 200 && lost && /no such|is gone|no longer/i.test(r.error || '')) return say('This is no longer here: the first try moved it before the app stopped. ' +
+      'It is under Trash in My Workspace on the home page. Close this and reload the page.');
+    if (c2 !== 200) return say(r.error || 'The app refused this: nothing was moved.');
     dlg.close(); after(p, r); return true;
   });
 }

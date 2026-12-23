@@ -172,8 +172,10 @@ def job_view(s, j, with_text=False, offset=0, ctx=None):
         v['interrupted'] = after_interrupt(R, j)
     v['step'] = logs.now_step(j['kind'], steps) if j['status'] == 'running' else None
     v['title'] = title(R, j, v); v['action'] = action(j); v['heading'] = heading(j); v['result'] = result(R, j, v)
+    if v.get('past_finish') and R: v['heading'], v['applying_since'] = applying(R, j)     # its card is the apply's from Finish on
     if j.get('book_sha'): v['book_name'] = nm.book_name(j['book_sha'], j.get('book_file'))
-    elif j['kind'] == 'batch': v['book_name'] = 'Batch ' + nm.shown_run(j['run'])
+    elif j['kind'] == 'batch' or (j['run'].startswith('batches/') and j['run'].count('/') == 1): v['book_name'] = 'Batch ' + nm.shown_run(j['run'])
+    elif not v['book_name'] and R: v['book_name'] = book_of(s, j['run'], R, [], nm)[0]     # a job made without it: never the run's folder
     v['run_name'] = nm.shown_run(j['run'])
     if j['status'] == 'queued':                                    # what it waits for, by its plain name (Patrick, 2026-11-06)
         if ctx: cur = ctx['batch'] or next((x for x in ctx['running'] if jobs.related(x['run'], j['run'])), None)
@@ -191,6 +193,33 @@ def job_view(s, j, with_text=False, offset=0, ctx=None):
         t, nxt = jobs.read_log(s['jobs'], j['id'], offset); v.update(text=t, next=nxt)
     return v
 
+def applying(R, j):
+    """(heading, start time) of a review job past Finish: the heading an apply's own job has, and when the review was
+    finished (the job's start is when the page was opened, which can be hours earlier)."""
+    ss = [x for x in S.sessions(R) if x and x.get('status') in ('finished', 'applied') and (x.get('finished') or '') >= (j.get('started') or '')]
+    if ss: return heading({'kind': 'apply', 'what': f'Apply {S.label(ss[-1]["id"])}'}), ss[-1]['finished']
+    try: at = datetime.datetime.fromtimestamp(os.path.getmtime(os.path.join(R, 'review.json'))).isoformat(timespec='seconds')
+    except OSError: at = None                           # a re-apply whose session is not written yet
+    return heading({'kind': 'apply', 'what': 'Apply', 'first': True}), at
+
+def dropped(rv):
+    """A finished review's decisions its last check did not accept ([{where, why}]), which the apply leaves out: the run
+    page says so (the review page closes at once after Finish)."""
+    return [{'where': str(x.get('where') or ''), 'why': str(x.get('why') or '')} for x in (rv or {}).get('dropped_on_check') or [] if isinstance(x, dict)]
+
+def dropped_now(R, rec, ss):
+    """dropped() of the newest review that counts: a finished one not applied yet, else the current result's."""
+    new = S.newer(R, rec)['finished']
+    if new: return dropped(new.get('review'))
+    cur = next((x for x in ss if x and x.get('id') == S.current_id(rec)), None)
+    return dropped((cur or {}).get('review') or (rec.get('review') or {}).get('workorder'))
+
+def apply_running(js, live, lock):
+    """Whether an apply of this run really runs now: its own job, a review past Finish, or the run's lock held by an apply
+    (one started in a terminal). A queued, failed or stopped one is not running."""
+    return (any(j['kind'] == 'apply' and j['status'] == 'running' for j in js) or bool((live or {}).get('past_finish'))
+            or bool(lock and lock[1] == 'apply'))
+
 def shown_path(p):
     """A file's path as a person reads it: from the repo root (runs/.app/jobs/…) when it is inside it, else absolute."""
     p = os.path.abspath(p)
@@ -207,7 +236,7 @@ def action(j):
 
 def heading(j):
     """A job card's heading (Patrick, round 24 of #118): a job that processes the PDF reads "Processing: …"; a person's own
-    action (a review, the OCR page, a discard) keeps its action. The "Last Job:" line and Previous Jobs keep action()."""
+    action (a review, the OCR page, a discard) keeps its action. "Previous Jobs" keeps action()."""
     a, k = action(j), j['kind']
     test = ' (test: a saved reply)' if '(test: a saved reply)' in a else ' (test: saved replies)' if '(test: saved replies)' in a else ''
     if k == 'spend' and j.get('ask'): return 'Processing: Ask the AI for More' + test    # #179; #203: the run page's own words
@@ -306,7 +335,7 @@ def designed_stop(j):
     return {4: 'asked', 3: 'stopped'}.get(j.get('exit')) if j['kind'] in ('estimate', 'batch-estimate') or j.get('exit') == 3 else None
 
 def title(R, j, v):
-    """What the job did, in one line (sentence case, for "Last Job:" and Previous Jobs):
+    """What the job did, in one line (sentence case, for "Previous Jobs"):
     "Review again from session 2 → session 3 applied (Kim, 18:19)". A job card shows the two halves apart."""
     r = result(R, j, v)
     return action(j) + (f' → {r}' if r else '')
@@ -546,7 +575,7 @@ def state(s, run, R, nm=None):
     op = [x for x in ss if x.get('status') == 'open']
     done =[x for x in ss if x.get('status') in ('finished', 'applied')]
     rj = [j for j in al if j['run'] == run]
-    live = live_review(s, run, al)
+    live = live_review(s, run, al); live_v = job_view(s, live, ctx=ctx) if live else None
     h = jobs.lock_holder(R)
     rel = os.path.relpath(R, config.PIPELINE)
     from lib import costs
@@ -561,13 +590,13 @@ def state(s, run, R, nm=None):
         'sessions': rows, 'ai_result': 'reviews/versions/ai/' + ('review.html' if os.path.isfile(os.path.join(ai_v, 'review.html')) else 'review.md') if os.path.isdir(ai_v) and cur != 'ai' else None,
         'open': {'id': op[-1]['id'], 'label': S.label(op[-1]['id']), 'started': op[-1].get('started')} if op else None,
         'latest': {'id': done[-1]['id'], 'label': S.label(done[-1]['id'])} if done else None,
-        'unapplied': unapplied(R, rec),
+        'unapplied': unapplied(R, rec), 'applying': apply_running(rj, live_v, h), 'dropped': dropped_now(R, rec, ss),
         'ocr': ocr_state(R),
         'manual': manual_strip(R, rec),
         'prune': prune_plan(R),
         'hand_edits': hand_edits(s, R, rec, al), 'no_model': no_ai,
         'lock': {'pid': h[0], 'what': h[1], 'since': h[2], 'words': jobs.lock_words(h[1], h[2])} if h else None,
-        'live_review': job_view(s, live, ctx=ctx) if live else None,
+        'live_review': live_v,
         'jobs': [job_view(s, j, ctx=ctx) for j in rj],      # every job of the run: the page folds the earlier ones, none drop off
         'commands': {'reopen': f'python3 review_workorder.py {rel} --reopen', 'sessions': f'python3 review_workorder.py {rel} --sessions'},
         'batch': run.split('/')[1] if run.startswith('batches/') and len(run.split('/')) == 3 and
@@ -788,7 +817,7 @@ def waiting_state(s, run, R, nm=None):
         elif not aj and tj == 'refused': auto = {'state': 'refused', 'why': last.get('then_why')}
         else: auto = {'state': 'starting'}
     return {'run': run, 'mode': 'waiting', 'title': waiting_title(run, R), 'book': name, 'file': file,
-            'waiting': {'reviewed': bool(rv), 'reviewer': rv.get('reviewer'), 'date': rv.get('date'), 'auto': auto,
+            'waiting': {'reviewed': bool(rv), 'reviewer': rv.get('reviewer'), 'date': rv.get('date'), 'auto': auto, 'dropped': dropped(rv),
                         'prepared': os.path.isfile(os.path.join(R, 'review_items.json'))},
             'ai_check': ai_check_view(s, R),
             'no_model': S.no_model(R),                   # #203: a PDF edited by hand: "the edited PDF", never "the AI's decisions"

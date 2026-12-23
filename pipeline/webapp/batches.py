@@ -238,7 +238,8 @@ def _book_status(s, label, b, R, jl, batch_job, rd=None, nm=None):
         lp = os.path.join(folder(s, label), f'{b["name"]}.log')
         try: st = logs.now_step('apply', logs.steps(open(lp, encoding='utf-8', errors='replace').read()))
         except OSError: st = None
-        row['words'] = 'Running' + (f': {st["words"][:1].upper()}{st["words"][1:]}' if st else '') if os.path.exists(lp) or st else row['words']
+        if st or os.path.exists(lp): row['words'] = 'Running' + (f': {st["words"][:1].upper()}{st["words"][1:]}' if st else '')
+        elif row['status'] in ('Estimate Ready', 'Not Started'): row['words'] = 'Waiting'     # its turn has not come: the batch runs a few at a time
     elif not row["finished"] and LG.question(s, R, mine, nm):     # D4: its language is asked on its row
         row['status'] = row['words'] = 'Waiting for a Language'
     elif mine and mine[-1]['status'] in ('failed', 'interrupted') and not row['finished'] and mine[-1]['kind'] not in ('ai-retry', 'ai-retry-estimate'):   # #151: the held card says why
@@ -628,9 +629,9 @@ def form_part(s, keys, saved=None):
 
 def tone(row, R, rd=None):
     """A book's state in the side list's left border (P15, Patrick 2026-11-06), always with its status in words beside it:
-    processing (grey, with a spinner), new (grey: its review not opened yet), review (the page's accent, blue
-    or a run page's text colour: the review opened, choices saved or finished, up to Pending Evaluation), person (yellow: stopped for a person), done (green: Ready or Shipped),
-    failed (red: the last job failed)."""
+    processing (gray, with a spinner), new (gray: its review not opened yet), review (the page's accent, blue: the review
+    opened, choices saved or finished, up to Pending Evaluation), person (yellow: stopped for a person), done (green: Ready
+    or Shipped), failed (red: the last job failed)."""
     st, w = row.get('status') or '', row.get('words') or ''
     if row.get('active') or w in ('Estimating', 'Waiting to Start') or w.startswith('Running') or w.startswith('Applying'): return 'processing'
     if st == 'Failed' or w == 'Failed': return 'failed'

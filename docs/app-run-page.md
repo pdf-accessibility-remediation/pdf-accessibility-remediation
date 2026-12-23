@@ -175,9 +175,9 @@ The jobs have no heading of their own:
 - **Cards** for jobs that are running or waiting, and for failed or interrupted jobs that no later job of the run has succeeded after.
   - A card's heading is the action in Title Case ("Review Again from Session 4"). A job that processes the PDF reads "Processing: …" ("Processing: Cost Estimate", "Processing: AI Request", "Processing: Applying the Reviewed Decisions", "Processing: Draft with the AI", "Processing: Batch").
   - Its status line says what came of it, in sentence case ("Done: Session 5 applied (Kim, 21:04)").
-  - The "Last Job:" line and **Previous Jobs** keep the action's own words ("Get the estimate → estimate ready").
-- **One line** for the last finished job, after the label **Last Job:**, in sentence case: "Review again from Session 4 → Session 5 applied (Kim, 21:04)".
-- **Every other job,** folded under **Previous Jobs (N)**, one line each in the same form. Nothing drops off.
+  - While a job runs, one line under its steps says "You can leave this page; the run continues."
+- **Every other job,** the last finished one included, folded under **Previous Jobs (N)**, one line each in sentence case and in the action's own words: "Review again from Session 4 → Session 5 applied (Kim, 21:04)", "Get the estimate → estimate ready". Nothing drops off.
+- **Decisions an apply could not carry out** are said in **Run Actions** after the apply, until the page shows the report that lists them.
 
 A session is "Session N" and the OCR button "Review OCR Text" in every job line, also for jobs recorded before that rule (the line is formatted when shown): "Review OCR Text → closed (10:24); no verdict recorded".
 
@@ -205,7 +205,9 @@ There is no **Apply** button. When the apply can't start (the original PDF is go
 
 ### The flow
 
-**Review Again** → the review page opens by itself → **Finish Review** → the run page, showing apply, verify and report with their times → when they end, "New result ready" and a **Show the New Result** button, which loads it. The page never reloads by itself.
+**Review Again** → the review page opens by itself → **Finish Review** → the run page, showing apply, verify and report with their times → when they end, "New result ready" and a **Show the New Result** button, which loads it. A finished run's page never reloads by itself; only a run's first result loads by itself (see [Where focus goes](#where-focus-goes)).
+
+The app starts the apply right after **Finish Review**, so the page doesn't say that the session is waiting to be applied. That warning, in **Run Actions** and in the evaluation box, is for a session that stays finished and not applied (its apply failed or was stopped). While an apply runs, the evaluation box says "A new version is being made. Record results once it is ready."
 
 The review page also has **Back to the Run Page**, which leaves the review open. It checks each choice as it is saved, and refuses **Finish Review** while one needs fixing (see [Checks as you go](review-page.md#checks-as-you-go)). So a choice the check doesn't accept is fixed on the review page, not dropped at apply.
 
@@ -242,7 +244,7 @@ The panel follows WCAG 2.1 AA, the project's standard:
 
 - **Keyboard:** every action is a real button or link, works by keyboard, and shows a visible focus.
 - **Status:** always said in words, never by color alone. A failed job's card says "Failed".
-- **Messages** (for example "Session 9 is discarded: …" or "The review page is closed. …") have a **×** button named "Dismiss message"; the × itself is hidden from screen readers. Dismissing moves focus to the **Run Actions** heading, and any other panel button clears the message too. A message has a neutral outline; an error has a red one, and the same button.
+- **Messages** (for example "Session 9 is discarded: …" or "The review page is closed. …") have a **×** button named "Dismiss message"; the × itself is hidden from screen readers. Dismissing moves focus to the **Run Actions** heading. A message that something went well also goes at your next action on the page (a button, a link, a field), never on a timer. An error stays until its × or until the action is tried again, and a message with **Undo** stays while it can be used. A message has a neutral outline; an error has a red one, and the same button.
 - **Announcements:** one polite live region, and only for a step change, a job's start, "the review page is ready", and a job's end. It never reads out log lines.
 - **Status words:** a review closed with **Stop Reviewing** ends as "Done: Session N left open", with the time.
 - **The panel's place:** it comes after the report's own heading and before its content, so the page's h1 comes first.
@@ -267,7 +269,11 @@ When a job ends in the background, it is announced ("New result ready" when an a
 
 One exception: when a run started with **Start Remediation** stops for review, focus moves to **Open the Review Page**, but only when it is still where the page put it after the click, and no key or click has happened since ([The home page](home-runs.md#a-single-run)).
 
-**Going on by itself:** only one thing does, the review page after your own **Review Again**, and only within 30 seconds of the click while you have not pressed a key or clicked since. Otherwise it says the page is ready and shows **Open the Review Page**. A new result never replaces the page you are reading.
+**Going on by itself:** only two things do.
+- **The review page** after your own **Review Again**, and only within 30 seconds of the click while you have not pressed a key or clicked since. Otherwise it says the page is ready and shows **Open the Review Page**.
+- **A run's first result,** when the page was following the run and shows only its progress. It never loads while a dialog or notes box is open, text is selected, or you are in a field or have changed one: the page then shows **Show the Result**. Focus goes to the result's heading.
+
+A new version of a finished run never replaces the page you are reading: **Show the New Result** loads it.
 
 The panel checks the run every second while a job runs or a review is open (every 5 s otherwise), and is redrawn only when what it shows changed. So a review page saving its draft never replaces the buttons under the mouse, or a text selection.
 

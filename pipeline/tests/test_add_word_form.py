@@ -773,17 +773,18 @@ def test_one_boxes_request_at_a_time(tmp_path):
     assert r['maxInFlight'] == 1, r
     assert r['calls'] <= 7, r                         # about 2.6 s / (0.3 s + 0.5 s) ≈ 4 requests, a chain each would be many more
 
-def _save_js(tmp_path, status, body, langs, ocr=False):
-    """Runs the page's saveNow in node with a stand-in /keep answer (#199): returns the alert, the status line and how many times boxesLoad ran."""
+def _save_js(tmp_path, status, body, langs, ocr=False, edited=True):
+    """Runs the page's saveNow in node with a stand-in /keep answer (#199): returns the alert, the status line and how many times boxesLoad ran.
+    edited: whether the person has changed something on the page before this save."""
     p = page_src()
-    a = p.index('let saveTimer = null, saving = false, dirty = false;'); b = p.index('// Leaving the page while a change')
+    a = p.index('let saveTimer = null, saving = false, dirty = false, edited = false;'); b = p.index('// Leaving the page while a change')
     code = r'''const els = {saveAlert: {textContent: ''}, saveState: {textContent: ''}};
 const document = {getElementById: id => els[id]};
 const DATA = {mode: ''' + json.dumps('ocr' if ocr else 'review') + r'''}, OCR_ONLY = DATA.mode === 'ocr', LANGS = {total: ''' + str(langs) + r''', groups: [], names: []};
 const state = {saved_at: 'x'}; let finished = false, boxes = 0;
 const post = async () => [''' + json.dumps(status) + ', ' + json.dumps(body) + r'''];
 const gotCheck = () => {}, refreshMoves = () => {}, boxesLoad = () => { boxes++; };
-''' + p[a:b] + r'''
+''' + p[a:b] + ('edited = true;' if edited else '') + r'''
 saveNow().then(() => (typeof print === 'function' ? print : console.log)(JSON.stringify({alert: els.saveAlert.textContent, state: els.saveState.textContent, boxes})));
 '''
     import test_dates
@@ -799,6 +800,13 @@ def test_a_saved_change_shows_no_alert_with_or_without_languages(tmp_path):
     assert r == {'alert': '', 'state': 'All changes saved', 'boxes': 0}, r
     r = _save_js(tmp_path, 200, {}, 3)
     assert r == {'alert': '', 'state': 'All changes saved', 'boxes': 1}, r
+
+def test_nothing_is_said_to_be_saved_before_the_first_change(tmp_path):
+    """The page's own save as it opens says nothing; a failed one still says so."""
+    r = _save_js(tmp_path, 200, {}, 0, edited=False)
+    assert r == {'alert': '', 'state': '', 'boxes': 0}, r
+    r = _save_js(tmp_path, 500, {'error': 'x'}, 0, edited=False)
+    assert 'x' in r['alert'] and r['state'] == 'Not saved', r
 
 def test_a_save_during_finish_is_quiet_and_a_refused_save_says_why(tmp_path):
     r = _save_js(tmp_path, 409, {}, 3)

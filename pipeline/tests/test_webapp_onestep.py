@@ -168,7 +168,7 @@ def test_the_previous_result_and_a_saved_batchs_address_come_with_what_they_draw
     js = read(WEB, 'panel.js')
     assert "const vf = readBlock('pp-vfirst');\n  if (vf && vf.run) drawAct(vf.run);" in js
     sh = read(WEB, 'shared.js')
-    assert "if (html) {\n    dlg.innerHTML = html; if (!dlg.open) dlg.showModal();" in sh
+    assert "if (html) {\n    asked = null; dlg.innerHTML = html; if (!dlg.open) dlg.showModal();" in sh
     assert "window.Pdfrem.openDialog('/api/form?what=batch&saved=' + encodeURIComponent(lab), null, op && op.html);" in read(WEB, 'home.js')
 
 

@@ -193,7 +193,9 @@ def test_a_failed_draft_clear_keeps_the_check(tmp_path, monkeypatch):
 
 def test_a_save_refused_after_record_raises_no_alert():
     js_src = open(os.path.join(HERE, 'webapp', 'manual.js'), encoding='utf-8').read()   # G5: no alert while leaving or recording
-    assert js_src.count('if (!leaving && !sec.recording) alarm(') == 2
+    said = js_src[js_src.index('function notSaved(why, how) {'):js_src.index('sec.save = async () => {')]
+    assert said.index('if (leaving || sec.recording) return;') < said.index("status('Not saved: '") < said.index("alarm('Not saved: '")
+    assert js_src.count("alarm('Not saved") == 1 and js_src.count('notSaved(') == 3       # both kinds of failed save go through it
     assert 'sec.recording = true;' in js_src and 'sec.recording = false;' in js_src
 
 def test_the_session_hash_refusal_shows_before_the_form_is_filled(tmp_path):

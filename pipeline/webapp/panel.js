@@ -207,8 +207,9 @@ const q = new URLSearchParams(location.search);
 
 // The page opens the review page by itself only right after the person's own Review again: within 30 s of the click and
 // while they have not pressed a key or a pointer since. Otherwise it says the page is ready and shows the link. A new
-// result never reloads the page by itself: "New result ready" is announced and a button loads it.
-let quiet = true, wantAt = 0, land = null;
+// result never replaces a report on screen by itself: "New result ready" is announced and a button loads it. The one page
+// that loads a result by itself is the waiting page, for the run's very first one (firstResult).
+let quiet = true, wantAt = 0, land = null, firstDone = q.get('landed') === '1';   // landed here for the result: never a second load
 ['keydown', 'pointerdown'].forEach(e => addEventListener(e, () => { quiet = false; if (land) land.moved = true; }, true));
 // what the person's last action is waiting for: after=finish (the review page's Finish), after=ocr (Finish OCR Review: this
 // page was loaded after the verdict was written, so its report already has it)
@@ -236,7 +237,8 @@ function msg(text, ok, focus) { showMsg($('pp-msg'), text, ok, focus); }
 const ordinal = n => n + ({ 1: 'st', 2: 'nd', 3: 'rd' }[n % 100 > 10 && n % 100 < 14 ? 0 : n % 10] || 'th');
 const lost = j => j.status === 'interrupted' && j.interrupted && j.interrupted.state === 'done';
 const ended = j => j.status === 'done' || j.status === 'stopped' || lost(j);   // U4: a designed stop ended as planned
-const stepWords = j => j.step ? cap(j.step.words) + ' (' + j.step.n + ' of ' + j.step.total + ')' : '';
+const stepWords = j => j.step ? cap(j.step.words) : '';          // no "(2 of 6)": the total changes as a job goes on
+const running = s => (s.jobs || []).some(j => j.status === 'running');
 // a job's status line, in sentence case: what it is doing, or what came of it ("Done: session 5 applied (Kim, 21:04)")
 function jobWords(j) {
   if (j.status === 'queued') return j.waiting_for ? 'Waiting: it starts when ' + j.waiting_for + ' ends' + (j.position > 1 ? ' (' + ordinal(j.position) + ' in line)' : '')
@@ -260,10 +262,10 @@ function jobCard(j) {                                           // heading: the 
   let h = '<article class="pp-job" id="job-' + esc(j.id) + '" aria-labelledby="jh-' + esc(j.id) + '">' +
     '<h4 id="jh-' + esc(j.id) + '" tabindex="-1">' + esc(tc(j.heading || j.action || j.title)) + '</h4>' +
     '<p>' + (spins(j) ? '<span class="pp-spin" aria-hidden="true"></span>' : '') + '<span class="pp-state' + cls + '">' + esc(jobWords(j)) + '</span>' +
-    (j.started ? ' <span class="pp-note">· started ' + esc(fmtClock(j.started)) + '</span>' : '') + '</p>';
-  const steps = j.steps || [];                                  // the step running now is in the status line: no ": running" here
-  if (steps.length) h += '<ol class="pp-steps">' + steps.map(s => '<li' + (s.state === 'running' && j.status === 'running' ? ' aria-current="step"' : '') + '>' +
-    esc(cap(s.words)) + (s.state === 'done' ? ': done' + (s.time ? ', ' + esc(s.time) : '') : j.status === 'running' ? '' : ': did not finish') + '</li>').join('') + '</ol>';
+    (j.started ? ' <span class="pp-note">· started ' + esc(fmtClock(j.applying_since || j.started)) + '</span>' : '') + '</p>';
+  const steps = (j.steps || []).filter(s => s.state === 'done' || j.status !== 'running');   // the step running now is in the status line only
+  if (steps.length) h += '<ol class="pp-steps">' + steps.map(s => '<li>' +
+    esc(cap(s.words)) + (s.state === 'done' ? ': done' + (s.time ? ', ' + esc(s.time) : '') : ': did not finish') + '</li>').join('') + '</ol>';
   if (j.kind === 'review' && j.status === 'running' && !j.past_finish && j.url)
     h += '<div class="pp-row"><a class="pp-btn pp-primary" id="pp-open" href="' + esc(j.url) + '">Open the Review Page</a>' +
          '<button type="button" id="pp-stop" data-act="stop">' + (j.first ? 'Stop Reviewing (your choices are saved)' : 'Stop Reviewing (the session stays open)') + '</button></div>';
@@ -281,17 +283,15 @@ function details(j) {                                          // U4: codes and 
     (d.log ? '<li>The job\'s full output, for whoever looks after the app: ' + esc(d.log) + '</li>' : '') + '</ul></details>';
 }
 function jobsBlock(s, noLast) {
-  // running, waiting, and failed or interrupted ones not followed by a success: cards; the last finished one: one line;
-  // every other finished one: folded under "Previous Jobs". Nothing drops off. One-line places are sentence case.
+  // running, waiting, and failed or interrupted ones not followed by a success: cards; every finished one, the last one
+  // too: folded under "Previous Jobs". Nothing drops off. One-line places are sentence case.
   const all = (s.jobs || []).slice().reverse();                 // newest first
   const lastOk = all.findIndex(ended);
   const card = all.filter((j, i) => j.status === 'queued' || j.status === 'running' || j.status === 'needs-spend' ||
-                                    ((j.status === 'failed' || (j.status === 'interrupted' && !lost(j))) && (lastOk < 0 || i < lastOk)));
-  const last = lastOk >= 0 ? all[lastOk] : null;
-  const previous = all.filter(j => !card.includes(j) && j !== last);   // noLast (the estimate card, P12): the last job is not shown at all
-  if (!card.length && !last && !previous.length) return '';
-  let h = card.map(jobCard).join('');
-  if (last && !noLast) h += '<p class="pp-last"><b>Last Job:</b> ' + esc(cap(last.title)) + '</p>';
+                                    ((j.status === 'failed' || (j.status === 'interrupted' && !lost(j))) && (lastOk < 0 || i < lastOk)) ||
+                                    (j.status === 'stopped' && i === lastOk && !noLast));   // stopped for a person: the pending page's own card says it
+  const previous = all.filter((j, i) => !card.includes(j) && !(noLast && i === lastOk));   // noLast (the estimate card, P12): the last job is not shown at all
+  let h = card.filter(j => !(WAITING && j.past_finish && j.status === 'running')).map(jobCard).join('');   // waitingBlock's one line says it
   if (previous.length) h += '<details id="pp-previous"><summary>Previous Jobs (' + previous.length + ')</summary><ul>' +
     previous.map(j => '<li>' + esc(cap(j.title)) + (j.reason ? ' <span class="pp-note">' + esc(j.reason) + '</span>' + details(j) : '') + '</li>').join('') + '</ul></details>';
   return h;
@@ -309,10 +309,10 @@ function setupBlock() {                                         // shown only wh
 
 function actions(s) {
   const lr = s.live_review, active = (s.jobs || []).filter(j => j.status === 'queued' || j.status === 'running');
-  if (lr) return '';                                             // its own card has Open / Stop
+  if (lr || running(s)) return '';                               // its own card has Open / Stop, or says what is running
   if (s.lock) return '<p>' + esc(s.lock.words) + ' The buttons come back then.</p>' +   // who or what, since when (webapp/jobs.py lock_words)
     (['reopen', 'ocr review'].includes(s.lock.what) ? '<div class="pp-row"><button type="button" id="pp-stop-other" data-act="stop-other">Stop the Other Review</button></div>' : '');
-  if (active.length) return '<p>A job for this run is ' + (active[0].status === 'running' ? 'running' : 'waiting') + ': ' + esc(active[0].title) + '. One job at a time per run.</p>';
+  if (active.length) return '<p>A job for this run is waiting: ' + esc(active[0].title) + '. One job at a time per run.</p>';
   // #203: no Review Again or Start Over that the server would refuse: the original PDF is in the Trash and needed, or this
   // run can no longer be reviewed (the replay offer above says so); "Continue Review" stays, an open session is the person's
   const noReview = !!(s.replay || (s.pdf_moved && s.pdf_moved.needed));
@@ -373,10 +373,15 @@ function bringDlg(s, opener) {
       '<p><label for="pp-bring-file">Edited PDF</label><br><input type="file" id="pp-bring-file" accept="application/pdf,.pdf"></p>' +
       '<p><label for="pp-bring-by">Edited By</label><br><input type="text" id="pp-bring-by" autocomplete="name"></p>' +
       '<p><label for="pp-bring-note">What You Changed</label><br><textarea id="pp-bring-note" rows="2" maxlength="200"></textarea></p>' +
-      '<p id="pp-bring-err" class="pp-warn-t" role="alert"></p><div><button type="button" class="pp-primary" value="yes">Bring Back</button>' +
+      '<p id="pp-bring-err" class="pp-warn-t" role="alert"></p><p id="pp-bring-now" class="pp-note" aria-hidden="true"></p><p id="pp-bring-live" class="pp-sr" role="status"></p>' +
+      '<div><button type="button" class="pp-primary" value="yes">Bring Back</button>' +
       '<button type="button" value="no">Cancel</button></div>';
     let xhr = null;
-    const id = opener.id, err = t => { $('pp-bring-err').textContent = t; };
+    const id = opener.id;
+    // progress is not an error: its own line, spoken politely when the step changes and at each half, not at every percent
+    const now = (t, say) => { $('pp-bring-now').textContent = t; if (say !== false) $('pp-bring-live').textContent = t; };
+    const err = t => { now(''); $('pp-bring-err').textContent = t; };
+    let half = 0;
     const done = v => { if (xhr) xhr.abort(); d.close(); ($(id) || opener).focus(); res(v); };
     const send = file => new Promise(ok => {                    // the PDF's own bytes; its name in a header (percent-encoded)
       xhr = new XMLHttpRequest();
@@ -384,7 +389,11 @@ function bringDlg(s, opener) {
       xhr.setRequestHeader('Content-Type', 'application/pdf');
       xhr.setRequestHeader('X-Pdfrem-Upload', '1');           // the app's own header, as "Upload a PDF" sends (server.py)
       xhr.setRequestHeader('X-File-Name', encodeURIComponent(file.name));
-      xhr.upload.onprogress = ev => { if (ev.lengthComputable) err('Uploading… ' + Math.round(100 * ev.loaded / ev.total) + '%'); };
+      xhr.upload.onprogress = ev => {
+        if (!ev.lengthComputable) return;
+        const p = Math.round(100 * ev.loaded / ev.total), h2 = Math.floor(p / 50);
+        now('Uploading… ' + p + '%', h2 > half); half = h2;
+      };
       xhr.onload = () => { let r = {}; try { r = JSON.parse(xhr.responseText || '{}'); } catch (e) {} ok([xhr.status, r]); };
       xhr.onerror = () => ok([0, { error: 'The app is not running. ' + START }]);
       xhr.onabort = () => ok([-1, {}]);
@@ -397,11 +406,11 @@ function bringDlg(s, opener) {
       if (!file) { err('Choose the edited PDF.'); $('pp-bring-file').focus(); return; }
       if (!by) { err('Enter your name in "Edited By."'); $('pp-bring-by').focus(); return; }
       if (!note) { err('Say what you changed in "What You Changed."'); $('pp-bring-note').focus(); return; }
-      ev.target.disabled = true; err('Uploading…');
+      ev.target.disabled = true; half = 0; err(''); now('Uploading…');
       const [c, u] = await send(file); xhr = null;
       if (c === -1) return;                                        // cancelled
       if (c !== 200) { err(u.error || 'The PDF was not uploaded.'); ev.target.disabled = false; return; }
-      err('Uploaded. Starting…');
+      now('Uploaded. Starting…');
       try {
         const [c2, r] = await api(API + '/bring-back', { file: u.file, by, note, base });
         if (c2 === 202) return done(r.job);
@@ -511,7 +520,9 @@ function stripBlock(s, inPanel, card) {
     '<div id="pp-mc-msg" class="pp-msg" tabindex="-1" hidden></div>';   // 11: the box's own message (renderStrip fills it from mcMsg)
   h += statusNowLine(m, cardShown(m));
   // #223 B3: the warning can be dismissed for this visit ("x", spoken "Dismiss this message"); it returns on reload
-  if (m.refusal && warnGone !== m.refusal) h += '<p class="pp-warn-t dismissible" id="pp-mc-warn"><span class="warn-text">' + esc(m.refusal) + '</span>' +
+  // Nothing is wrong while an apply really runs (s.applying): a plain note, not the warning. Recording stays blocked either way
+  if (m.making && s.applying) h += '<p class="pp-note" id="pp-mc-making">A new version is being made. Record results once it is ready.</p>';
+  else if (m.refusal && warnGone !== m.refusal) h += '<p class="pp-warn-t dismissible" id="pp-mc-warn"><span class="warn-text">' + esc(m.refusal) + '</span>' +
     '<button type="button" class="warn-x" id="pp-mc-warn-x" aria-label="Dismiss this message" title="Dismiss this message"><span aria-hidden="true">×</span></button></p>';
   h += resultsBlock(m.results, card);
   if (!(st && st.cleared)) h += '<div class="pp-row"><a class="pp-btn pp-primary" id="pp-mc-open" href="checks">Complete Evaluation</a></div>';   // 11 (Patrick): always the main (filled) one
@@ -694,7 +705,7 @@ function dlMarked(sel) {                                         // the line und
 }
 
 // A run stopped for its first review (REVIEW=1): "Open the Review Page"; "Finish Review" then applies at once (D3: run_api.sh's
-// second call); once applied, the page offers its first result (it never reloads by itself)
+// second call); once applied, the page loads its first result (firstResult), or offers it when something here is in use
 // the AI's check of a hand edit (#100, docs/hand-edits.md): drafts of the new figures' alt text and a reading of the changed text, reading order and tables, as
 // suggestions the review page shows; a free estimate first, then its own Spend. Never sent on its own.
 function aiCheckBlock(s) {
@@ -779,28 +790,35 @@ function askBlock(c) {
   if (e && !e.blocked) h += '<button type="button" id="pp-ask-spend" data-act="ai-ask"' + (same ? '' : ' hidden') + ' data-fp="' + esc(e.fingerprint) + '">' + esc(tc('Ask the AI (up to $' + Number(e.ceiling_usd).toFixed(2) + ')')) + '</button>';
   return h + '</div><p class="pp-note" id="pp-ask-note">' + esc(askNote(c, l)) + '</p>';
 }
+// The review's decisions its last check did not accept, which the apply leaves out: said here because the review page closes
+// at once after Finish; the new report then lists them itself
+const droppedWords = (s, list) => list.length + (list.length === 1 ? ' decision was not accepted by the check, so it is' : ' decisions were not accepted by the check, so they are') + ' not applied' +
+  (s.no_model ? '' : ' (the AI\'s value is not used either)') + ': ' + list.map(d => d.where + (d.why ? ' (' + d.why + ')' : '')).join('; ') + '. To keep a value, change or approve it in the next review.';
+const droppedLine = (s, list) => list && list.length ? '<p class="pp-warn-t" id="pp-dropped">' + esc(droppedWords(s, list)) + '</p>' : '';
 function waitingBlock(s) {
   const w = s.waiting, active = (s.jobs || []).filter(j => j.status === 'queued' || j.status === 'running');
+  if (!w && running(s)) return '';                               // the record is written; its report and checks are still being made
   if (!w) return '<p><b>Result Ready:</b> ' + (s.current && s.current.id === 'ai' ? 'The AI\'s decisions are applied (without a review).' : 'Session 1 is applied.') +
     ' The report and the remediated PDF are ready.</p>' +
     '<div class="pp-row"><button type="button" class="pp-primary" id="pp-show" data-act="reload">Show the Result</button></div>';
-  if (s.live_review) return '';                                  // its own card has Open / Stop
+  const who = 'Review finished (' + esc(w.reviewer || 'reviewer not recorded') + (w.date ? ', ' + esc(fmtDay(w.date)) : '') + '). ', left = droppedLine(s, w.dropped);
+  // D3: "Finish Review" starts the apply; the dispatcher makes it within a second or two, while the review page's job closes
+  const starting = '<p><span class="pp-spin" aria-hidden="true"></span>' + who + 'Applying the reviewed decisions.</p>' + left;
+  if (s.live_review) return s.live_review.past_finish ? starting : '';   // its own card has Open / Stop
+  if (running(s)) return w.reviewed ? left : '';                 // the job's card says it, with the one spinner (U5)
   if (active.length) return active[0].kind === 'apply' ?
-    '<p>' + (active[0].status === 'running' ? 'This page follows each step.' :   // U5: the job's card has the one spinner; #203: the heading and the card name it
-             'The reviewed decisions are applied when ' + esc(active[0].waiting_for || 'the runs before it') + ' end' + (active[0].waiting_for ? 's' : '') + '.') + '</p>' :
-    '<p>A job for this run is ' + (active[0].status === 'running' ? 'running' : 'waiting') + ': ' + esc(active[0].title) + '.</p>';
+    '<p>The reviewed decisions are applied when ' + esc(active[0].waiting_for || 'the runs before it') + ' end' + (active[0].waiting_for ? 's' : '') + '.</p>' + left :
+    '<p>A job for this run is waiting: ' + esc(active[0].title) + '.</p>';
   if (!w.reviewed && s.held) return heldBlock(s.held);           // #151: some AI suggestions are missing: no review yet
   if (!w.reviewed) return aiCheckBlock(s) + (s.ai_check ? '<h3>Review</h3>' : '') +      // #203: a hand edit's optional AI draft comes before its review
     '<p>' + (s.no_model ? 'The edited PDF is waiting for your review.' : 'The AI\'s decisions are waiting for your review.') + ' Nothing has been applied yet.</p>' +   // #203
     '<div class="pp-row"><button type="button" class="pp-primary" id="pp-review" data-act="review">Open the Review Page</button></div>';
-  const who = 'Review finished (' + esc(w.reviewer || 'reviewer not recorded') + ', ' + esc(fmtDay(w.date)) + '). ';
-  if (w.auto && w.auto.state === 'starting')                     // D3: "Finish Review" starts the apply; the dispatcher makes it within a second
-    return '<p><span class="pp-spin" aria-hidden="true"></span>' + who + 'Applying the reviewed decisions.</p>';
+  if (w.auto && w.auto.state === 'starting') return starting;
   if (w.auto && (w.auto.state === 'refused' || w.auto.state === 'failed'))   // never the spinner after a failed apply (review 10 M1)
     return '<div class="pp-fail"><h4>' + (w.auto.state === 'failed' ? 'Stopped: The Apply Didn\'t Finish' : 'Stopped: The Apply Couldn\'t Start') + '</h4><p>' +
       who + esc(w.auto.why || '') + '</p>' +
-      '<div class="pp-row"><button type="button" class="pp-primary" id="pp-apply" data-act="apply">Try Again</button></div></div>';
-  return '<p>' + who + 'Nothing has been applied yet: this review was finished before "Finish Review" applied it by itself.</p>' +   // an older review
+      '<div class="pp-row"><button type="button" class="pp-primary" id="pp-apply" data-act="apply">Try Again</button></div></div>' + left;
+  return left + '<p>' + who + 'Nothing has been applied yet: this review was finished before "Finish Review" applied it by itself.</p>' +   // an older review
     '<div class="pp-row"><button type="button" class="pp-primary" id="pp-apply" data-act="apply">Apply the Reviewed Decisions</button></div>';
 }
 
@@ -934,7 +952,7 @@ function pendingBlock(s) {
   if (s.phase === 'batch') return h + (s.failure ? failureCard(Object.assign({}, s.failure, { next: [] })) : '') +
     '<p>This PDF is assigned to the batch "' + esc(s.batch_name || s.batch) + '". Its estimate, "Start Remediation" and what to do next are on the batch page.</p>' +
     '<div class="pp-row"><a class="pp-btn pp-primary" href="/batch/' + encodeURIComponent(s.batch) + '/">Open the Batch Page</a></div>';
-  if (s.phase === 'active') return h + '<p>Working on this PDF. This page follows each step; you can leave it and come back from the home page.</p>';
+  if (s.phase === 'active') return h + '<p>You can leave this page; the run continues.</p>';
   if (s.phase === 'needs-spend') return h + '<p>Nothing was sent. Get a new estimate, then select "Start Remediation" again.</p>' +   // #203: the job card says the app restarted
     '<div class="pp-row"><button type="button" class="pp-primary" id="pp-reest" data-act="estimate">Get a New Estimate</button>' +
     '<button type="button" id="pp-dismiss" data-act="dismiss">Dismiss</button></div>';
@@ -1085,8 +1103,8 @@ function aiLangBlock(a) {
 }
 const PHASE = { language: 'Language of the Scanned Pages', outside: 'Started Outside the App', batch: 'Batch', active: 'In Progress', estimate: 'Cost Estimate', 'needs-spend': 'Waiting for a New Estimate', stopped: 'Stopped', 'saved-reply': 'No AI Request Is Needed', new: 'Not Started' };
 
-// After a redraw: focus back on the element that had it (by id). When that element is gone (a finished job's card becomes
-// one line), focus goes to the panel's heading rather than being lost; for the Spend's landing (03 §14) that is still
+// After a redraw: focus back on the element that had it (by id). When that element is gone (a finished job's card goes into
+// "Previous Jobs"), focus goes to the panel's heading rather than being lost; for the Spend's landing (03 §14) that is still
 // where the panel put it, not a move by the person.
 function refocus(keepFocus) {
   if (!keepFocus) return;
@@ -1104,8 +1122,10 @@ function render() {
     return;
   }
   if (WAITING) {                                                 // no result, no strip: the review, then the first apply
-    const h = setupBlock() + '<h3 id="pp-cur" tabindex="-1">' + esc(tc(!st.waiting ? 'First result' : !st.waiting.reviewed ? (st.held ? 'AI suggestions missing' : 'Waiting for review') :
-      st.waiting.auto && st.waiting.auto.state !== 'starting' ? 'Stopped' : 'Applying the reviewed decisions')) + '</h3>' +
+    const working = (st.jobs || []).some(j => (j.status === 'queued' || j.status === 'running') && !person(j));   // "Waiting for Review" only once the job has ended
+    const h = setupBlock() + '<h3 id="pp-cur" tabindex="-1">' + esc(tc(!st.waiting ? (!running(st) ? 'First result' : (st.jobs || []).some(j => j.status === 'running' && j.kind === 'apply') ? 'Applying the reviewed decisions' : 'In progress') :
+      !st.waiting.reviewed ? (working ? 'In progress' : st.held ? 'AI suggestions missing' : 'Waiting for review') :
+      !(st.live_review && st.live_review.past_finish) && st.waiting.auto && st.waiting.auto.state !== 'starting' ? 'Stopped' : 'Applying the reviewed decisions')) + '</h3>' +
       waitingBlock(st) + jobsBlock(st), body = $('pp-body'), keepFocus = document.activeElement && document.activeElement.id;
     if (body.dataset.h === h) return;
     body.innerHTML = h; body.dataset.h = h;
@@ -1118,8 +1138,9 @@ function render() {
   // the batch line and the AI cost are in the page's header (Patrick's test, 2026-11-07, Q6-Q8)
   let h = setupBlock() + (s.pdf_moved ? '<p class="pp-warn">' + esc(s.pdf_moved.text) + '</p>' : '') +
     '<h3 id="pp-cur" tabindex="-1">' + esc(tc('Current result: ' + s.current.label)) + '</h3>';
-  if (s.pending) h += '<p>' + esc(cap(sn(s.pending.session))) + ' is ' + esc(s.pending.status) + ' and not applied yet, so the book stays "Not Ready" until it is.</p>';
-  if (newResult) h += '<p><b>New Result Ready:</b> ' + esc(cap(s.current.label)) + ' is now the current result; the report below is the previous one.</p>' +
+  if (s.pending && !s.applying) h += '<p>' + esc(cap(sn(s.pending.session))) + ' is ' + esc(s.pending.status) + ' and not applied yet, so the book stays "Not Ready" until it is.</p>';   // the job's card says it while it is applied
+  if (s.applying || newResult || s.unapplied) h += droppedLine(s, s.dropped);
+  if (newResult) h += '<p><b>New Result Ready:</b> the report below is still the previous one.</p>' +
     '<div class="pp-row"><button type="button" class="pp-primary" id="pp-show" data-act="reload">Show the New Result</button></div>';
   else if (s.ocr && ocrSeen !== undefined && s.ocr.recorded !== ocrSeen)   // a verdict recorded since this page loaded: never reloads by itself
     h += '<p><b>OCR Verdict Recorded:</b> ' + esc(s.ocr.verdict || 'a new verdict') + '. The report below was made before it.</p>' +
@@ -1141,7 +1162,7 @@ function render() {
   if (body.dataset.h === h) { appSteps(); return; }
   body.innerHTML = h; body.dataset.h = h;
   opened.forEach(id => { const d = $(id); if (d) d.open = true; });
-  if (keepFocus && $(keepFocus) && box.contains($(keepFocus))) $(keepFocus).focus();
+  refocus(keepFocus);
   appSteps();
 }
 
@@ -1200,6 +1221,19 @@ function appSteps() {
 }
 
 // ---------------------------------------------------------------- what the person does
+// A message that something went well goes at the person's next action on the page, never on a timer (a slow reader or a
+// screen-reader user would lose it). An error or a refusal stays until it is dismissed or replaced.
+function nextAction(e) {
+  const t = e.target.closest && e.target.closest('button, a[href], input, select, textarea, summary');
+  if (!t || t.closest('.pp-msg') || (t.getAttribute('href') || '').startsWith('#')) return;
+  for (const m of [$('pp-msg'), $('pp-mc-msg')]) {
+    if (!m || m.hidden || !m.classList.contains('pp-okmsg')) continue;
+    if (m.contains(document.activeElement)) t.focus();            // focus never left on what goes away
+    if (m.id === 'pp-mc-msg') boxMsg(''); else msg('');
+  }
+}
+document.addEventListener('click', nextAction, true);
+document.addEventListener('change', nextAction, true);
 box.addEventListener('click', async e => {
   const zm = e.target.closest('button[data-zoom]');
   if (zm) { openZoom(zm.dataset.zoom, zm.dataset.cap || '', zm); return; }
@@ -1253,15 +1287,17 @@ box.addEventListener('click', async e => {
     } catch (e) { b.disabled = false; return msg('The app is not running. ' + START, false, true); }
   }
   if (act === 'bring-start') {                                   // an edited copy brought back but never run: run its review stop
+    b.disabled = true;
     try {
       const [c, r] = await api(API + '/bring-back', { resume: b.dataset.label });
       if (c !== 202) return msg(r.error || 'The app refused this.', false, true);
       await poll(true); const hd = $('jh-' + r.job.id); if (hd) hd.focus(); return;
     } catch (e) { return msg('The app is not running. ' + START, false, true); }
+    finally { b.disabled = false; }
   }
   if (act === 'bring-back') {                                    // the dialog sends it; on 202 the job's card takes focus
     const j = await bringDlg(st, b); if (!j) return;
-    msg('The edited PDF is coming back as a new run. When it is ready, open it from the job below.', true, true);
+    msg('The edited PDF is coming back as a new run. When it is ready, open it under "Edited Copies".', true, true);
     await poll(true); const hd = $('jh-' + j.id); if (hd) hd.focus(); return;
   }
   msg('');                                                       // any other panel button clears the message too
@@ -1279,6 +1315,7 @@ box.addEventListener('click', async e => {
     return;
   }
   if (act === 'ai-retry' || act === 'ai-retry-estimate') {       // #151: "Ask the AI Again" (with the estimate shown) or its new estimate
+    b.disabled = true;
     try {
       const [s, r] = await api(API + '/' + act, act === 'ai-retry' ? { fingerprint: st.held && st.held.retry ? st.held.retry.fingerprint : '' } : {});
       if (s !== 202) return msg(r.error || 'The app refused this', false, true);
@@ -1286,6 +1323,7 @@ box.addEventListener('click', async e => {
       await poll(true);
       const hd = $('jh-' + r.job.id); if (hd) hd.focus();
     } catch (err) { msg('The app is not running. ' + START + ' Then try again.', false, true); }
+    finally { b.disabled = false; }
     return;
   }
   if (act === 'review-without') {                                // #151: a name, then the review can start
@@ -1314,7 +1352,8 @@ box.addEventListener('click', async e => {
     } catch (err) { b.disabled = false; msg('The app is not running. ' + START + ' Then try again.', false, true); }
     return;
   }
-  if (['spend', 'estimate', 'dismiss', 'retry', 'replay', 'language'].includes(act)) {
+  if (['spend', 'estimate', 'dismiss', 'retry', 'replay', 'language'].includes(act)) {   // off from the click until the app answers (after any question first)
+    if (act !== 'replay' && act !== 'language') b.disabled = true;
     try {
       let s, r;
       if (act === 'language') {                                 // D4: the answer, then the estimate again
@@ -1325,12 +1364,14 @@ box.addEventListener('click', async e => {
           const sel = $(b.dataset.sel), name = sel.options[sel.selectedIndex] ? sel.options[sel.selectedIndex].text : v;
           if (!await stopConfirm(q, v, name, b)) return;
         }
+        b.disabled = true;
         [s, r] = await api(API + '/language', { lang: v, ...(stop ? { confirmed: true } : {}) });   // review 10 F6
         if (s === 200 && r.kept) { msg('The existing OCR text is kept.', true, true); return poll(true); }   // #121: no job
       } else if (act === 'spend') {
         [s, r] = await api(API + '/spend', { kind: 'workorder', fingerprint: st.estimate.fingerprint });
       } else if (act === 'replay') {
         if (!await confirmDlg('New run from the saved reply?', 'A new run of this book is made from its saved AI reply, free, and stops for your review. This run stays as it is.', 'Make the new run', b)) return;
+        b.disabled = true;
         [s, r] = await api(API + '/replay', { label: st.replay.label });
         if (s === 202 && r.location) { location.assign(r.location); return; }
       } else [s, r] = await api(API + '/' + act, {});
@@ -1341,6 +1382,7 @@ box.addEventListener('click', async e => {
       const hd = $('jh-' + r.job.id); if (hd) hd.focus();
       if (act === 'spend') land = { id: 'jh-' + r.job.id, moved: false, done: false };   // where the Spend left focus (03 §14)
     } catch (err) { msg('The app is not running. ' + START + ' Then try again.', false, true); }
+    finally { b.disabled = false; }                               // refused: on again, with focus on the message
     return;
   }
   const lockBtn = act === 'review' || act === 'ocr';
@@ -1447,7 +1489,9 @@ async function poll(force) {
       if (ocrSeen === undefined) ocrSeen = b.ocr ? b.ocr.recorded : null;
       announce(b);
       followUp(b);
+      const go = firstResult(b);                                 // asked before the redraw, which would remove a field in use
       if (force || JSON.stringify(before) !== JSON.stringify(b)) render();
+      if (go) { location.replace(location.pathname + '?landed=1'); return; }   // as "Show the Result" loads it
       landed(b, land && focusWas && !$(focusWas) && land.id === 'pp-cur' ? 'pp-cur' : focusWas);
       syncCards(b);
     }
@@ -1465,6 +1509,24 @@ function banner(id, text) {                                     // one banner pe
   live(text);
 }
 
+// Whether the page loads the run's first result now, by itself (Patrick, 2026-12-22). Only from the page that waits for it
+// (WAITING: no report on screen), only once the result is complete (its job ended well, nothing running or waiting, no
+// lock), and never while something on the page is in use. Decided once: when something was in use then, "Show the Result" stays.
+function firstResult(s) {
+  if (!WAITING || firstDone || s.mode !== 'finished' || !s.review_html || s.lock || s.live_review) return false;
+  const js = s.jobs || [], last = js[js.length - 1];
+  if (js.some(j => j.status === 'queued' || j.status === 'running') || (last && !ended(last))) return false;
+  firstDone = true;
+  return !inUse();
+}
+// An open dialog or notes box, focus in a field, a field changed and not sent, or text selected
+function inUse() {
+  const a = document.activeElement, sel = window.getSelection && getSelection();
+  return !!document.querySelector('dialog[open]') || !!(a && a.matches('input, select, textarea, [contenteditable]')) || !!(sel && !sel.isCollapsed) ||
+    [...box.querySelectorAll('input, select, textarea')].some(f => f.tagName === 'SELECT' ? f.selectedIndex !== Math.max(0, [...f.options].findIndex(o => o.defaultSelected))
+      : f.type === 'checkbox' || f.type === 'radio' ? f.checked !== f.defaultChecked : f.value !== f.defaultValue);
+}
+
 // When a Spend's run stops for review (03 §14, Patrick 2026-11-05): focus moves to "Open the Review Page" only when focus is
 // still where the panel put it after the Spend click (by its id: the card is redrawn while polling) and no key or pointer
 // has been pressed since; otherwise the page announces it and shows the button (docs/app-run-page.md: focus stays where it is).
@@ -1476,7 +1538,7 @@ function landed(s, focusWas) {
     const ready = (s.no_model ? 'The edited PDF is' : 'The AI\'s decisions are') + ' ready for your review: "Open the Review Page".';   // #203
     if (!land.moved && focusWas === land.id && $('pp-review')) { $('pp-review').focus(); live(ready); }
     else live(ready);
-  } else if (s.mode === 'finished') { land.done = true; live('The run has finished: "Show the Result" loads it.'); }
+  } else if (s.mode === 'finished' && !running(s)) { land.done = true; live('The run has finished: "Show the Result" loads it.'); }
 }
 
 function followUp(s) {
@@ -1489,7 +1551,9 @@ function followUp(s) {
   if (want === 'result') {                                     // the page the person's Finish opened: focus its job's heading
     const j = (s.jobs || []).slice().reverse().find(x => x.kind === 'review' || x.kind === 'apply');
     want = null; history.replaceState(null, '', location.pathname);
-    if (j) setTimeout(() => { const hd = $('jh-' + j.id); if (hd) hd.focus(); }, 0);
+    if (j) setTimeout(() => { const hd = $('jh-' + j.id) || $('pp-cur'); if (hd) hd.focus(); }, 0);   // the waiting page has one line, not a card, until the apply starts
+    const list = (s.waiting || s).dropped;                       // the review page closed at once: said here, and shown on the page
+    if (list && list.length && (s.waiting || s.applying || s.unapplied)) live(droppedWords(s, list));
   }
   if (want === 'ocr') {                                        // Finish OCR Review: the job's heading once its page has closed
     const j = (s.jobs || []).slice().reverse().find(x => x.kind === 'ocr');

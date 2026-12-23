@@ -94,6 +94,8 @@ for (const [key, cfg] of Object.entries(D.sections)) {
     });
     progress();
   };
+  const errs = $(sec.p + '-errs');
+  let problems = [];                                             // what the last Record found: {field, li, t (its field), was (what it held)}
   // a check's note field, always optional: as the person left it, else open when it holds text or the check failed
   const opened = new Map();                                      // row → true or false: opened or closed by the person
   function noteBox(tr) {
@@ -174,26 +176,38 @@ for (const [key, cfg] of Object.entries(D.sections)) {
   });
   rows.forEach(noteBox); progress();
 
-  const status = t => { $(sec.p + '-save').textContent = t; };
+  // the save status in the bar: nothing before the person's first change, then "Saving…" and "All changes saved" (it stays).
+  // A failed save says why, in the error color, until one works; the save is tried again by itself every RETRY ms
+  const RETRY = 5000;
+  const status = (t, bad) => { const l = $(sec.p + '-save'); l.textContent = bad || sec.edited ? t : ''; l.classList.toggle('mc-unsaved', !!bad); };
+  function notSaved(why, how) {                                  // announced once, not at each try
+    sec.unsaved = true;
+    if (leaving || sec.recording) return;                        // a save refused because Record went through first (409) is no news (G5)
+    status('Not saved: ' + why, true);
+    if (sec.told !== why) { sec.told = why; alarm('Not saved: ' + why + (how ? ' ' + how : '')); }
+  }
   sec.save = async () => {
     if (sec.inflight) { sec.again = true; return; }
-    sec.inflight = true; sec.dirty = false; status('Saving…');
-    let ok = false;
+    clearTimeout(sec.timer);
+    sec.inflight = true; sec.dirty = false; if (!sec.unsaved) status('Saving…');
+    let ok = false, retry = true;
     try {
       const [c, b] = await post(API + '/checks/draft', { section: key, data: sec.collect(), saved_at: sec.saved_at, for_sha256: D.sha });
-      ok = c === 200; sec.unsaved = !ok;
-      // a save refused because Record went through first (409) is no news: the page is about to reload (G5)
-      if (!ok) { status('Not saved'); if (!leaving && !sec.recording) alarm(b.error ? b.error : (b.errors || []).map(x => x.message).join(' ') || 'Your answers were not saved. Try again.'); }
-    } catch (e) { sec.unsaved = true; status('Not saved'); if (!leaving && !sec.recording) alarm('Your answers could not be saved: the app is not running. ' + START); }
+      ok = c === 200; retry = c !== 400;                         // 400: an answer to change (a text too long), which the change itself saves
+      if (!ok) notSaved(b.error ? b.error : (b.errors || []).map(x => x.message).join(' ') || 'the app refused your answers.');
+    } catch (e) { notSaved('the app is not running. Your answers are saved once it runs again.', START); }
     sec.inflight = false;
+    if (ok) { if (sec.told) live('Your answers are saved again.'); sec.unsaved = false; sec.told = null; }
     if (sec.again || sec.dirty) { sec.again = false; return sec.save(); }
     if (ok) status('All changes saved');
+    else if (retry && !leaving && !sec.recording) sec.timer = setTimeout(sec.save, RETRY);
   };
   sec.changed = () => {
-    sec.saved_at = new Date().toISOString(); sec.dirty = true;
+    sec.saved_at = new Date().toISOString(); sec.dirty = true; sec.edited = true;
     const kept = sec.collect(); delete kept.by;                  // the browser's copy carries no name either
     store.set(sec.ls, { data: kept, saved_at: sec.saved_at, for: D.sha });
-    status('Saving…'); clearTimeout(sec.timer); sec.timer = setTimeout(sec.save, 1000);
+    if (!sec.unsaved) status('Saving…');
+    settle(); clearTimeout(sec.timer); sec.timer = setTimeout(sec.save, 1000);
   };
   form.addEventListener('input', () => { progress(); sec.changed(); });
   form.addEventListener('change', e => { if (e.target.type === 'radio') noteBox(e.target.closest('tr')); progress(); sec.changed(); });
@@ -203,15 +217,29 @@ for (const [key, cfg] of Object.entries(D.sections)) {
   const mine = store.get(sec.ls);
   if (mine && mine.for === D.sha && (!sec.saved_at || mine.saved_at > sec.saved_at) && (!cfg.tombstone || mine.saved_at > cfg.tombstone)) {
     delete mine.data.by; sec.fill(mine.data, true); sec.open(); sec.saved_at = mine.saved_at; sec.save();   // an old copy's name is dropped
-  } else status(cfg.has_draft ? 'All changes saved' : '');
+  }
 
   // ---------------------------------------------------------------- Record
-  const errs = $(sec.p + '-errs');
   const target = f => $(sec.p + '-' + f.replace(/\./g, '-'));
   function clearErrors() {
     errs.hidden = true; errs.innerHTML = '';
     form.querySelectorAll('.mc-err').forEach(p => { p.hidden = true; p.textContent = ''; });
     form.querySelectorAll('[aria-invalid]').forEach(x => x.removeAttribute('aria-invalid'));
+    problems = [];
+  }
+  const inputs = t => t.tagName === 'FIELDSET' ? [...t.querySelectorAll('input[type=radio]')] : [t];
+  const valueOf = t => t.tagName === 'FIELDSET' ? (t.querySelector('input:checked') || {}).value || '' : t.value.trim();
+  // "Fix These Before Recording" follows the answers: an answered field's line goes, with the words under it, and the box
+  // goes with its last line. Nothing is announced and the focus stays; Record checks everything again
+  function settle() {
+    problems = problems.filter(x => {
+      const v = valueOf(x.t), f = x.t.dataset.field || '', max = x.t.tagName === 'FIELDSET' ? Infinity : x.t.matches('[data-note]') ? D.note_max : D.limits[f] || D.limits.field;
+      if (v === x.was || [...v].length > max || (!v && (x.t.tagName === 'FIELDSET' || x.t.getAttribute('aria-required') === 'true'))) return true;
+      x.li.remove(); inputs(x.t).forEach(el => el.removeAttribute('aria-invalid'));
+      const p = $(x.t.id + '-err'); if (p && !p.dataset.full) { p.hidden = true; p.textContent = ''; }
+      return false;
+    });
+    if (errs.querySelector('ul:empty')) { errs.hidden = true; errs.innerHTML = ''; }
   }
   function showErrors(list, text) {
     errs.innerHTML = '<div class="mc-errh"><h4 id="' + sec.p + '-errs-h">' + (text ? 'Not Recorded' : 'Fix These Before Recording') + '</h4>' +
@@ -223,7 +251,8 @@ for (const [key, cfg] of Object.entries(D.sections)) {
         const a = document.createElement('a'); a.href = '#' + t.id; a.textContent = x.message; li.appendChild(a);
         const p = $(t.id + '-err'); if (p) { p.textContent = x.message; p.hidden = false; }
         if (t.matches('textarea[data-note]')) openNote(t.closest('tr'));   // never a problem in a closed field
-        (t.tagName === 'FIELDSET' ? t.querySelectorAll('input[type=radio]') : [t]).forEach(el => el.setAttribute('aria-invalid', 'true'));
+        inputs(t).forEach(el => el.setAttribute('aria-invalid', 'true'));
+        problems.push({ li, t, was: valueOf(t) });
       } else li.textContent = x.message;
       errs.querySelector('ul').appendChild(li);
     }
@@ -253,7 +282,7 @@ for (const [key, cfg] of Object.entries(D.sections)) {
       else { showErrors([], r.error || 'The app refused this.'); alarm(r.error || 'The app refused this.'); }
     } catch (err) { showErrors([], 'The app is not running. ' + START + ' Your answers are kept in this browser.'); }
     b.disabled = false; sec.recording = false;
-    if (sec.dirty) sec.save();                                   // not recorded: the auto-save cancelled above carries on
+    if (sec.dirty || sec.unsaved) sec.save();                    // not recorded: the auto-save cancelled above carries on
   });
 }
 
@@ -300,6 +329,8 @@ if (new URLSearchParams(location.search).get('recorded')) {      // after Record
   history.replaceState(null, '', location.pathname);
   const m = $('mc-msg'); if (m) m.focus();
 }
+const done = $('mc-msg');                                        // its ×: the focus goes to the top of the page's content
+if (done) done.querySelector('[data-dismiss]').addEventListener('click', () => { done.hidden = true; $('main').focus({ preventScroll: true }); });
 }
 const P = window.Pdfrem = window.Pdfrem || {}; P.checks = start;
 })();

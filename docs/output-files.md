@@ -143,7 +143,7 @@ The veraPDF section says, in one sentence, how many WCAG rules failed before, by
 - **The look:** each section is a card with a thin outline, rounded corners and a neutral title bar. Links and the keyboard's outline are blue. The other colors are kept for meaning. Every color has words beside it.
 - **Amber**, the page strip's "needs a person" color, marks what waits on a person (also "Pending Evaluation" and an evaluation's Fail), what veraPDF newly fails, and warnings: at least 4.5:1 as text and 3:1 as a dot, in light and dark mode.
 - **Green** is for a requirement met, Ready and Shipped, and red for Not Ready and a failed safety check.
-- **Source tags** (Ship condition, Automated check, Deferred by the AI, Deferred by the executor) are soft grey pills like the item badges, and so is summary.html's "No".
+- **Source tags** (Ship condition, Automated check, Deferred by the AI, Deferred by the executor) are soft gray pills like the item badges, and so is summary.html's "No".
 - **The "Safety" tag** is in the page strip's red, because a failed safety check means the PDF may have been damaged. It is at least 4.5:1 in light and dark mode.
 - **Tables:** status, number, rule-ID, page and header cells don't wrap; other text wraps between words only. On a narrow screen a table scrolls sideways in its box, which is then a Tab stop.
 - **Search:** a section with 20 items or more has a search box. It hides the rows and list items without the words typed, and says how many are shown.
@@ -198,7 +198,7 @@ Each line reads "- ✓ Name: Value (details)" when satisfied, else "- Name: Valu
     `apply.han_only_pages`: a dashboard rebuilt for a run made before that part of #176 shows the item with no pages.
 - CHECK rows, leaving out "Nothing deferred by the executor" (which only points at that list) and check rows deduplicated into another listed finding (such as "Figures: none with empty or placeholder alt" when veraPDF 7.3-1 is listed, and executor "elements still outside the Document" when "One Document root" is listed)
   - A row that reads "Not Checked" is not counted: the check could not say anything about this PDF, as for the contrast of a scanned book. Any result other than "OK" and "Not Checked" is counted (`needs_look` in `lib/glance.py`).
-  - Text contrast adds one item at most, however many kinds of text its section lists (see [Text contrast](verapdf.md#text-contrast)).
+  - Text contrast adds one item at most, however many text styles its section lists (see [Text contrast](verapdf.md#text-contrast)).
 
 This gives `review.md`, `summary.html` and `review.html` the same "What Needs a Person" total.
 
@@ -246,7 +246,7 @@ The app ([The app](app.md)) keeps its own files in `runs/.app/`, never in a run 
 
 **Other keys added since #22** (`report.py`):
 - `apply.hyphens`, `apply.split_words`, `apply.spoken_text`, `apply.ocr_corrections`, `apply.page_readings`, `apply.language_parts`: what each of those steps did, word by word where it matters; `verify.hyphens`, `verify.split_words`, `verify.spoken_text` and `verify.ocr_text_rewritten` are their checks
-- `verify.contrast` (#226): the text contrast check (`schema` "contrast/1"). `state` is `passes`, `below_limit`, `cant_tell` or `not_measurable`; `below_limit` and `cant_tell` list each kind of text with its colors, ratio, limit, pages and an example; `pages.not_measurable` lists the pages not measured by reason; `pages.printed_only` lists the measured pages that are mostly pictures; `not_listed` counts separators and stray letters. A check that did not finish holds only `schema` and `not_run` (the reason). Runs made before the check have no such key. `lib/contrast.py` reads it
+- `verify.contrast` (#226): the text contrast check (`schema` "contrast/1"). `state` is `passes`, `below_limit`, `cant_tell` or `not_measurable`; `below_limit` and `cant_tell` list each text style with its colors, ratio, limit, pages and an example; `pages.not_measurable` lists the pages not measured by reason; `pages.printed_only` lists the measured pages that are mostly pictures; `not_listed` counts separators and stray letters. A check that did not finish holds only `schema` and `not_run` (the reason). Runs made before the check have no such key. `lib/contrast.py` reads it
 - `run.carry` and `run.carried_from_parent`: the decisions carried onto an edited original (#105, #195), with those not carried and why
 - `page_reads`, `language_run`, `language_status`, `language_review`: the page readings and the language step, without the PDF's text
 - `ai_outcome`, `ai_override`: whether the AI steps finished (#151)

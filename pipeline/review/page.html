@@ -70,7 +70,6 @@ a.btnlink.hd-home svg { display: block; flex: none; width: 20px; height: 20px; m
 .hd-home .vh, .hdr-toggle .vh { position: absolute !important; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 a.btnlink:hover, button:hover:not(:disabled) { background: var(--btn-hover); }   /* R1: no underline on hover */
 button.primary:hover:not(:disabled) { background: var(--primary-hover); border-color: var(--primary-hover); }
-#back { margin: 0; }
 /* #203: while the header is hidden, its two ways out stay at the window's top right, beside Show Header */
 .hdr-mini { position: fixed; top: 8px; right: 16px; z-index: 6; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
 .hdr-mini[hidden] { display: none; } .mini-links { display: contents; }
@@ -113,6 +112,10 @@ dialog.npad textarea { flex: 1; resize: none; border: 0; border-radius: 0 0 7px 
 .draft-line details { display: inline-block; margin-left: 4px; } .draft-line summary { cursor: pointer; color: var(--accent); }
 #msg:has(.msg-x) { display: flex; align-items: flex-start; gap: 8px; } #msg .msg-t { flex: 1; padding-top: 4px; }
 #msg.err { color: var(--reject); }
+.rv-spin { display: inline-block; width: .9em; height: .9em; margin-right: 6px; vertical-align: calc(-.1em - 2px); border: 2px solid var(--line);   /* the run page's spinner */
+           border-top-color: var(--accent); border-radius: 50%; animation: rv-spin 1s linear infinite; }
+@keyframes rv-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .rv-spin { animation: none; } }
 #session { margin-top: 6px; font-size: 14px; color: var(--muted); }
 #session b { color: inherit; } #session a { color: var(--accent); }
 main { display: flex; gap: 16px; padding: 16px 16px 0 12px; }   /* the list 12px from the window's edge, the cards in all the width beside it */
@@ -418,11 +421,11 @@ const cardAdds = () => state.additions.filter(a => a.kind !== 'language_form'); 
 let view = 'priority', finished = false;
 let draftPoll = null, draftBasis = null, draftStale = false, draftLast = null;   // Build a Draft PDF (below)
 const RETURN_TO = DATA.return_to || null;             // the app's run page (review_workorder.py --return-to), else the terminal
-if (RETURN_TO) { document.getElementById('back').hidden = false; homeLink(); }
-// "Home Page" above "Back to the Run Page" at the header's left (#45 P5; the order of the Accessibility Evaluation page; #203:
-// the bottom of the header keeps only the note): the app's home and run pages, on the run page's own origin (--return-to is
-// checked to be http://127.0.0.1:<port>/… or http://localhost:<port>/…). A copy of both sits beside "Show Header" while the
-// header is hidden.
+if (RETURN_TO) homeLink();
+// "Home Page" above "Back to the Run Page" at the header's left (#45 P5; the order of the Accessibility Evaluation page):
+// the app's home and run pages, on the run page's own origin (--return-to is checked to be http://127.0.0.1:<port>/… or
+// http://localhost:<port>/…). A copy of both sits beside "Show Header" while the header is hidden. That the review stays
+// open is said by the run page's icon: in its hover text, and as its description for a screen reader (#back, never shown).
 function homeLink() {
   let o; try { o = new URL(RETURN_TO).origin; } catch (e) { return; }
   if (document.getElementById('home')) return;
@@ -436,13 +439,13 @@ function homeLink() {
   const runPage = (href, id) => { const a = icon(href, 'Back to the Run Page',
     '<path d="M6 3.5h8l4 4V20.5H6z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>' +
     '<path d="M14 3.5v4h4" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>' +
-    '<path d="M9 12.5h6M9 16h4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>', id); a.classList.add('hd-run'); return a; };
+    '<path d="M9 12.5h6M9 16h4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>', id); a.classList.add('hd-run');
+    a.title += '. ' + document.getElementById('back').textContent; a.setAttribute('aria-describedby', 'back'); return a; };
   const back = RETURN_TO.split('?')[0], stack = document.createElement('div'); stack.className = 'hd-stack';
   stack.append(house(o + '/', 'home'), runPage(back, 'backTop'));
   document.getElementById('title').insertAdjacentElement('beforebegin', stack);
   document.getElementById('miniLinks').append(house(o + '/'), runPage(back));
 }
-const NEXT = RETURN_TO ? 'the run page' : 'the terminal';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 // Title Case for labels (headings, row labels, toggles, buttons); explanatory text stays in sentence case. The rule of
@@ -489,14 +492,15 @@ function persist() { state.saved_at = new Date().toISOString(); try { localStora
 // Every change goes to the run about half a second after it is made, and at once when the focus leaves its card (POST
 // /keep: review_decisions.json, under the server's write lock, refused once Finish has started); the browser's copy above
 // stays as a backup. One save at a time: an edit made while a save is in flight marks the draft dirty, and the save after
-// it (which sends the whole draft) carries it, so no edit is lost. The header says "All changes saved" or "Saving…" (not
-// announced); only a failed save is announced, as an alert saying what to do.
-let saveTimer = null, saving = false, dirty = false;
+// it (which sends the whole draft) carries it, so no edit is lost. The header says "Saving…" and "All changes saved" (not
+// announced) from the first change on, and nothing before it; only a failed save is announced, as an alert saying what to do.
+let saveTimer = null, saving = false, dirty = false, edited = false;
 const saveState = t => { const el = document.getElementById('saveState'); if (el) el.textContent = t; };
-function saveAlert(t) { document.getElementById('saveAlert').textContent = t || ''; if (t) saveState('Not saved'); }
+const allSaved = () => { if (edited) saveState('All changes saved'); };
+function saveAlert(t) { document.getElementById('saveAlert').textContent = t || ''; if (t) { edited = true; saveState('Not saved'); } }
 function saveSoon() {
   if (finished || DATA.mode === 'ocr') return;         // the OCR-only page has no draft to save
-  dirty = true; saveState('Saving…'); clearTimeout(saveTimer); saveTimer = setTimeout(saveNow, 500);
+  dirty = edited = true; saveState('Saving…'); clearTimeout(saveTimer); saveTimer = setTimeout(saveNow, 500);
 }
 async function saveNow() {
   clearTimeout(saveTimer); saveTimer = null;
@@ -515,7 +519,7 @@ async function saveNow() {
   } finally {
     saving = false;
     if (dirty && !finished) { clearTimeout(saveTimer); saveTimer = setTimeout(saveNow, 300); }   // edits made meanwhile: saved next (one timer)
-    else if (ok) saveState('All changes saved');
+    else if (ok) allSaved();
   }
 }
 // Leaving the page while a change hasn't reached the run (waiting for its save, or a save in flight): the browser asks
@@ -564,8 +568,8 @@ const NOT_YOURS = { ai: ' This is the AI\'s choice: reject it to continue, or ch
 const tailOf = p => p.tail === false ? '' : (NOT_YOURS[p.origin] || '');   // review 11 M2: a text that says it already has no tail
 function gotCheck(b, at) {
   if (!b || at !== state.saved_at) return;
-  if (Array.isArray(b.gaps)) GAPS = b.gaps;
-  if (b.problems) PROBS = b.problems;
+  if (Array.isArray(b.gaps)) { GAPS = b.gaps; gapsSaid(); }
+  if (b.problems) { PROBS = b.problems; if (!(PROBS.fields || []).length && !(PROBS.conflicts || []).length) solved('invalid'); }
   settle();
 }
 function wanted() {                                    // card id → {html, parts, whole} the latest problems ask for
@@ -663,7 +667,7 @@ if (SESSION && SESSION.reopened) {                    // a finished run reviewed
 // #87: the app's Settings page's default name, only when no name was saved (a saved one, even from this browser, wins)
 if (!state.reviewer && typeof DATA.reviewer_default === 'string') state.reviewer = DATA.reviewer_default;
 const rv = document.getElementById('reviewer'); rv.value = state.reviewer;
-rv.addEventListener('input', () => { state.reviewer = rv.value; persist(); });
+rv.addEventListener('input', () => { state.reviewer = rv.value; persist(); if (rv.value.trim()) solved('name'); });
 
 // ---------------------------------------------------------------- this session's name and notes
 // prefilled "Session N"; kept in the browser on every key, and saved to the run with every other change (auto-save above)
@@ -967,16 +971,18 @@ ocrBox.addEventListener('click', e => {
   ocrPost(n, { remove: true }, r => 'Correction removed from PDF ' + n + '. The PDF keeps the OCR text on this page ' + whenAttached() + '.' + reset(r));
 });
 // an editor with text not saved: Finish, Finish OCR Review and leaving the page ask first
-var ocrStopSaid = false;                               // the header's message says so: cleared once none is left
 function ocrUnsavedStop() {
   const d = ocrDirty(); if (!d.length) return false;
   const f = document.getElementById('ocrPagesFold'); if (f && !f.open) { f.open = true; ocrPagesOpen = true; }
   goTo(document.getElementById('ocrFix-' + d[0]));
-  msg('The corrected text of ' + d.map(n => 'PDF ' + n).join(', ') + ' is not saved: select Save Correction or Cancel there first.', true);
-  ocrStopSaid = true;
+  msg('The corrected text of ' + d.map(n => 'PDF ' + n).join(', ') + ' is not saved: select Save Correction or Cancel there first.', true, false, 'ocr');
   return true;
 }
-function ocrStopDone() { if (ocrStopSaid && !ocrDirty().length) { msg(''); ocrStopSaid = false; } }
+function ocrStopDone() { if (!ocrDirty().length) solved('ocr'); }   // cleared once none is left
+// "Recorded: …" is about the verdict as it was sent: gone at the next change to the form (an error stays)
+ocrBox.addEventListener('input', e => {
+  const m = document.getElementById('ocrMsg'); if (m && m.className !== 'err' && m.textContent && e.target.closest('form')) m.innerHTML = '';
+});
 ocrBox.addEventListener('change', e => {
   if (e.target.name === 'ocrV') document.getElementById('ocrToRow').hidden = e.target.value !== 'sent to a language reader';
 });
@@ -1045,7 +1051,7 @@ function draftShow(d) {
   if (!d || d.state === 'idle') return;
   if (d.state === 'building') {
     draftBase = { elapsed: d.elapsed || 0, at: Date.now() };   // the server's time again at each answer
-    draftLine.innerHTML = 'Building the draft PDF… <span id="draftClock" aria-hidden="true">' + mmss(draftBase.elapsed) + '</span> <span class="note">(a long book takes a few minutes; your changes are still saved as you make them)</span>';
+    draftLine.innerHTML = 'Building the draft PDF… <span id="draftClock" aria-hidden="true">' + mmss(draftBase.elapsed) + '</span> <span class="note">(a long book takes a few minutes)</span>';
     if (!draftTick) draftTick = setInterval(draftClock, 1000);
     return;
   }
@@ -1054,7 +1060,7 @@ function draftShow(d) {
   const r = d.result || {}, P = r.problems || {}, mv = (r.moves || []).filter(m => m.refused), rj = r.rejected || [];
   let h = (d.state === 'ready' ? '<button type="button" class="msg-x draft-x" id="draftDismiss" aria-label="Dismiss"><span aria-hidden="true">×</span></button>' : '') +
     (draftStale ? '<span class="stale">Out of date: you changed something after this draft was built.</span> ' : '') +
-    '<a href="draft.pdf?t=' + encodeURIComponent(d.basis || '') + '" download>Download the Draft PDF</a> (built in ' + mmss(d.seconds || 0) + '). <span class="note">' + DRAFT_NOTE + '</span>';
+    '<a href="draft.pdf?t=' + encodeURIComponent(d.basis || '') + '" download>Download the Draft PDF</a>. <span class="note">' + DRAFT_NOTE + '</span>';
   const list = (n, one, many, rows) => n ? '<div><b>' + n + ' ' + (n === 1 ? one : many) + '</b>:<ul>' + rows.join('') + '</ul></div>' : '';
   const why = t => ' <details><summary>' + tc('details') + '</summary>' + esc(t) + '</details>';   // the executor's own words, folded away
   // the check's verdict on this draft, worded as on the cards (core.problems: the same fix, the same links)
@@ -1764,7 +1770,7 @@ function card(it) {
 function render() {
   document.getElementById('roPark').appendChild(RO_BOX);   // out of #cards before it is replaced, so the panel survives
   const secs = sections();
-  document.getElementById('cards').innerHTML = (finished ? '<div class="done">Review finished. Go back to ' + NEXT + ' to continue the run.</div>' : '') +
+  document.getElementById('cards').innerHTML = (finished && !RETURN_TO ? '<div class="done">Review finished. Go back to the terminal to continue the run.</div>' : '') +
     (secs.length ? secs.map(s => '<section id="' + s.id + '"><h2>' + esc(tc(s.title)) + ' (' + (s.count ?? s.items.length) + ')</h2>' +
       s.items.map(s.adds ? addCard : s.hand ? handCard : s.earlier ? earlierList : card).join('') + '</section>').join('')
                  : '<p>Nothing to show here. ' + esc(EMPTY_WHY[view] || '') + '</p>');
@@ -1951,7 +1957,7 @@ showHdr.addEventListener('click', () => setHeader(true, true));
 try { if (localStorage.getItem('review:header') === 'hidden') setHeader(false, false); } catch (e) {}
 function needName() {                                  // the reviewer's name is in the header: show it first
   if (header.hidden) setHeader(true, false);
-  rv.focus(); msg('Enter your name as the reviewer first.', true);
+  rv.focus(); msg('Enter your name as the reviewer first.', true, true, 'name');
 }
 setTop(); window.addEventListener('resize', setTop);
 try { new ResizeObserver(setTop).observe(header); } catch (e) {}
@@ -2054,11 +2060,24 @@ panel.addEventListener('click', e => {
 document.getElementById('addBtn').addEventListener('click', () => panel.hidden ? openAdd() : (panel.hidden = true));
 
 // a message under the header's buttons; one that stays (dismiss) has a "×" (accessible name "Dismiss message"), as the
-// run page's messages do
-const msg = (t, err, dismiss) => {
-  const m = document.getElementById('msg'); m.className = err ? 'err' : '';
+// run page's messages do. `why` names what a message waits for ('name', 'gap', 'invalid', 'ocr'), so it goes once that is
+// done (solved), and never a newer message in its place.
+const msg = (t, err, dismiss, why) => {
+  const m = document.getElementById('msg'); m.className = err ? 'err' : ''; m.dataset.why = why || '';
   m.innerHTML = dismiss ? '<span class="msg-t">' + t + '</span><button type="button" class="msg-x" data-act="dismiss" aria-label="Dismiss message"><span aria-hidden="true">×</span></button>' : t;
 };
+function solved(why) {
+  const m = document.getElementById('msg'); if (m.dataset.why !== why) return;
+  if (m.contains(document.activeElement)) document.getElementById('title').focus();
+  msg('');
+}
+let gapsAsked = '';                                    // "Not finished · 2 gaps…": the ones Finish asked about and still open
+const notFinished = g => { gapsAsked = JSON.stringify(g); msg('Not finished' + gapText(g), true, true, 'gap'); };
+function gapsSaid() {                                  // after each save: the line follows them, and goes with the last
+  if (document.getElementById('msg').dataset.why !== 'gap') return;
+  const ids = JSON.parse(gapsAsked).map(g => g.id), left = GAPS.filter(g => ids.includes(g.id));
+  if (!left.length) solved('gap'); else if (JSON.stringify(left) !== gapsAsked) notFinished(left);
+}
 document.getElementById('msg').addEventListener('click', e => {
   if (e.target.closest('button[data-act=dismiss]')) { msg(''); document.getElementById('title').focus(); return; }   // focus to the page's heading
   const a = e.target.closest('a[data-add-kind]'); if (!a) return;
@@ -2132,7 +2151,7 @@ async function askFinish() {
   const dlg = document.getElementById('finishDialog');
   clearTimeout(saveTimer);                             // the check saves the draft too (/save keeps it, under the write lock)
   let chk = null;
-  try { const at = state.saved_at, [s, b] = await post('/save'); if (s === 200) { chk = b; gotCheck(b, at); refreshMoves(b.move_previews); if (!saving) { dirty = false; saveAlert(''); saveState('All changes saved'); } } } catch (e) {}
+  try { const at = state.saved_at, [s, b] = await post('/save'); if (s === 200) { chk = b; gotCheck(b, at); refreshMoves(b.move_previews); if (!saving) { dirty = false; saveAlert(''); allSaved(); } } } catch (e) {}
   const bad = chk && chk.problems ? (chk.problems.fields || []).length + (chk.problems.conflicts || []).length : 0;
   const n = items.filter(it => !(state.decisions[it.id] || {}).status).length, one = n === 1;
   const drLeft = dictRuleUnconfirmed();
@@ -2180,11 +2199,29 @@ async function askFinish() {
     dlg.showModal(); document.getElementById('finTitle').focus();   // read from the top: the title, then what finishing does
   });
 }
+// One Finish at a time: a second click while the check or the finish runs does nothing. "Finishing the review…" stays until
+// the run page opens, or until an answer takes its place; the button is back after anything but a finished review.
+let finishing = false;
+const finishLine = () => msg('<span class="rv-spin" aria-hidden="true"></span>Finishing the review…');
 finBtn.addEventListener('click', async () => {
+  if (finishing) return;
+  msg('');                                             // what an earlier try said
   if (!state.reviewer.trim()) return needName();
   if (OCR && ocrUnsavedStop()) return;                 // #210: a correction typed but not saved
-  const go = await askFinish(); if (!go) return;
+  finishing = true;
+  try { const go = await askFinish(); if (go) await finishNow(go); }
+  finally {
+    finishing = false;
+    if (!finished) {
+      const lost = finBtn.disabled; finBtn.disabled = false;
+      if (lost && (!document.activeElement || document.activeElement === document.body)) finBtn.focus();
+      if (dirty && !saving) saveSoon();                // the dialog's name and notes, which a finished review would have carried
+    }
+  }
+});
+async function finishNow(go) {
   clearTimeout(saveTimer);                             // Finish's own save (the server's keep()) carries the whole draft
+  finBtn.disabled = true; finishLine();
   try {
     const extra = go.unreviewed ? { accept_unreviewed: true } : {};
     if (HELD_ACCEPT) extra.held_back_accepted = true;                  // #159: "Accept Without the Word Forms Not Sent"
@@ -2192,27 +2229,29 @@ finBtn.addEventListener('click', async () => {
     // not finished yet, a normal step (200, needs): decisions not reviewed that the dialog did not count, then the open gaps
     if (s === 200 && b.needs === 'invalid') {          // a choice changed since the dialog's check: marked on its card
       gotCheck({ problems: b.problems }, state.saved_at);
-      return msg('Not finished: ' + esc(lineText) + '. Each is marked on its card; "Show Details" lists them.', true, true);
+      return msg('Not finished: ' + esc(lineText) + '. Each is marked on its card; "Show Details" lists them.', true, true, 'invalid');
     }
     if (s === 200 && b.needs === 'unreviewed') return showLeft(esc(b.error));
     if (s === 200 && b.needs === 'gaps') {
+      msg('');                                         // nothing is under way while the dialog asks
       const ack = await askGaps(b.gaps);
-      if (!ack) return msg('Not finished' + gapText(b.gaps), true);
-      extra.gaps_ack = ack;
+      if (!ack) return notFinished(b.gaps);
+      extra.gaps_ack = ack; finishLine();
       [s, b] = await post('/finish', extra);
     }
     if (s !== 200 || !b.finished) return msg(esc(b.error || 'Finish failed'), true);
-    finished = true; panel.hidden = true; dirty = false; saveAlert(''); saveState('All changes saved');
+    finished = true; panel.hidden = true; dirty = false; saveAlert(''); allSaved();
     document.querySelectorAll('#finish, #addBtn, #draftBtn, #sessionName, #sessionNotes, #padNotes').forEach(x => x.disabled = true);
     clearTimeout(draftPoll); draftLine.hidden = true;  // the server stops now, and the draft with it
-    msg('Review finished · ' + b.changes + ' changes recorded' + dropText(b.dropped) + (b.gaps.length ? ' · ' + b.gaps.length + ' gaps left open, with your reasons' : '') +
-        (RETURN_TO ? '. Going to the run page, which shows what happens next.' :
-         SESSION && SESSION.reopened ? '. The terminal is re-applying it now (no AI request); the current result is replaced when that finishes.' : '. Go back to the terminal to continue the run.'), b.dropped.length > 0);
+    if (!RETURN_TO) msg('Review finished · ' + b.changes + ' changes recorded' + dropText(b.dropped) + (b.gaps.length ? ' · ' + b.gaps.length + ' gaps left open, with your reasons' : '') +
+        (SESSION && SESSION.reopened ? '. The terminal is re-applying it now (no AI request); the current result is replaced when that finishes.' : '. Go back to the terminal to continue the run.'), b.dropped.length > 0);
     try { localStorage.removeItem(KEY); } catch (e) {}
     render();
-    if (RETURN_TO) location.assign(RETURN_TO);         // the person's own Finish opens the run page, with the re-apply's progress
+    if (RETURN_TO) location.assign(RETURN_TO);         // the person's own Finish opens the run page, with what was dropped and the re-apply's progress
   } catch (e) { msg('This page can\'t reach its server: the review was closed, or the app stopped. Your choices are kept in this browser.', true); }
-});
+}
+// the browser's Back to this page as it was left: nothing is under way any more
+addEventListener('pageshow', e => { if (e.persisted && finished && RETURN_TO) msg('This review is finished. Use "Back to the Run Page" to open the run.'); });
 renderOcr();
 
 // ---------------------------------------------------------------- #118: the Languages section
@@ -3710,7 +3749,7 @@ else if (DATA.mode !== 'ocr') saveNow();               // nothing new: one quiet
     <span class="actions"><button id="addBtn" type="button">Add a Decision</button>
     <button id="draftBtn" type="button">Build a Draft PDF</button>
     <button id="finish" class="primary">Finish Review</button><button id="closeOcr" type="button" hidden>Close Without a Verdict</button>
-    <span id="saveState" class="save-state">All changes saved</span><span id="checkLine" class="check-line" role="status"></span><button type="button" id="checkBtn" hidden>Show Details</button></span>
+    <span id="saveState" class="save-state"></span><span id="checkLine" class="check-line" role="status"></span><button type="button" id="checkBtn" hidden>Show Details</button></span>
   </div>
   <div id="saveAlert" role="alert" class="save-alert"></div>
   <div id="draftLine" class="draft-line" aria-live="polite" hidden></div>

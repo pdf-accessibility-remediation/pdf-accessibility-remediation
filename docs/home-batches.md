@@ -32,7 +32,7 @@ Saving runs nothing, so it never needs text recognition (OCR). A batch with unta
 
 ### The batch page
 
-The state is one of: Waiting for a Language, Estimating, Ready to Start, Running, Waiting for Review, Finished, Stopped, or "Stopped: An Estimate Is Missing". **Start Remediation** is the page's main button when the batch is ready.
+The state is one of: Waiting for a Language, Estimating, Ready to Start, Running, Waiting for Review, Finished, Stopped, or "Stopped: An Estimate Is Missing". **Start Remediation** is the page's main button when the batch is ready. While the batch runs, the page says "You can leave this page; the batch keeps running.", and a PDF whose turn has not come reads "Waiting". If the app stops, the page says so once, and the message goes when the app answers again.
 
 The costs read:
 - "Expected Cost: $4.10 for 14 PDFs"
@@ -55,7 +55,7 @@ The "This Batch" panel joins the header and fills the page to the window's left 
 
 The side column ("PDFs in This Batch") is on the batch page and on every PDF's page in the batch. It lists each PDF with its display name, "Source PDF:" and its status in words. Its left border shows the PDF's state:
 
-- **grey:** its review isn't opened yet, or it is processing or waiting to start. While processing it also has a small spinning circle at its right edge: a still dot with reduced motion, named "Processing" for a screen reader.
+- **gray:** its review isn't opened yet, or it is processing or waiting to start. While processing it also has a small spinning circle at its right edge: a still dot with reduced motion, named "Processing" for a screen reader.
 - **blue:** its review is opened, up to Pending Evaluation
 - **yellow:** it stopped for a reviewer (its language, for example)
 - **green:** Ready or Shipped

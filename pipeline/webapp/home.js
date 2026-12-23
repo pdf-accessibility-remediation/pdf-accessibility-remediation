@@ -19,6 +19,11 @@ function msg(text, ok, focus = true, undo = null) {
     '<button type="button" class="pp-x" aria-label="Dismiss message"><span aria-hidden="true">×</span></button>' : '';
   if (text && focus) m.focus();
 }
+// an upload under way: neutral, a spinner and nothing to dismiss; said in the polite live region, the focus stays where it is
+function progress(text) {
+  const m = $('hm-msg'); m.hidden = false; m.classList.add('pp-okmsg');
+  m.innerHTML = '<span class="pp-msg-t"><span class="pp-spin" aria-hidden="true"></span>' + esc(text) + '</span>'; live(text);
+}
 const live = t => { const l = $('hm-live'); if (!l) return; l.textContent = ''; setTimeout(() => { l.textContent = t; }, 50); };
 const readBlock = id => { const el = $(id); if (!el) return null; try { return JSON.parse(el.textContent); } catch (e) { return null; } finally { el.remove(); } };
 const edit = (...a) => window.Pdfrem.edit(...a), closeMenu = (...a) => window.Pdfrem.closeMenu(...a);   // webapp/shared.js
@@ -45,7 +50,7 @@ async function upload(files) {
   for (let i = 0; i < files.length; i++) {
     const f = files[i];
     if (!isPdf(f)) { bad.push('"' + f.name + '": this file isn\'t a PDF.'); continue; }
-    msg('Adding ' + (files.length > 1 ? (i + 1) + ' of ' + files.length + ': ' : '') + '"' + f.name + '"…', true, false);
+    progress('Adding ' + (files.length > 1 ? (i + 1) + ' of ' + files.length + ': ' : '') + '"' + f.name + '"…');
     try {
       const r = await fetch('/api/upload', { method: 'POST', body: f,
         headers: { 'Content-Type': 'application/pdf', 'X-Pdfrem-Upload': '1', 'X-Pdfrem-Filename': encodeURIComponent(f.name) } });
@@ -105,13 +110,15 @@ function startRest() {
 const form = $('hm-batch');
 if (form && $('hm-batch-n')) {
 function picked() { return [...form.querySelectorAll('input[name=book]:checked')].length; }
+const HINT = 'Select two or more PDFs for a batch: one PDF is a "New Run".';
 form.addEventListener('change', () => {
-  const n = picked();
+  const n = picked(), said = $('hm-msg').querySelector('.pp-msg-t');
+  if (n > 1 && said && said.textContent === HINT) msg('');          // done: only this message, never another one
   $('hm-batch-n').textContent = n < 2 ? 'Select two or more PDFs first.' + (n ? ' 1 selected.' : '') : n + ' PDFs selected.';
 });
 form.addEventListener('submit', e => {                            // T4: New Batch is a pop-up on this page
   e.preventDefault();
-  if (picked() < 2) { msg('Select two or more PDFs for a batch: one PDF is a "New Run".'); return; }
+  if (picked() < 2) { msg(HINT); return; }
   const p = new URLSearchParams([['what', 'batch'], ...[...form.querySelectorAll('input[name=book]:checked')].map(x => ['book', x.value])]);
   window.Pdfrem.openDialog('/api/form?' + p, $('hm-batch-b'));
 });
@@ -169,16 +176,16 @@ function words(j) {
   if (j.status === 'queued') return 'Waiting to Start' + (j.waiting_for ? ': it starts when ' + j.waiting_for + ' ends' : j.position ? ' (' + j.position + ' in line)' : '');
   if (j.status === 'needs-spend') return 'The app restarted before the AI request started: open it to get a new estimate';
   if (j.kind === 'review' && !j.past_finish) return j.url ? 'Waiting for you: the review page is open' : 'Opening the review page';
-  return 'Running' + (j.step ? ': ' + j.step.words.charAt(0).toUpperCase() + j.step.words.slice(1) + ' (' + j.step.n + ' of ' + j.step.total + ')' : '');
+  return 'Running' + (j.step ? ': ' + j.step.words.charAt(0).toUpperCase() + j.step.words.slice(1) : '');
 }
-// round 18 (Patrick): an estimate job that runs reads "Getting the estimate: Auditing the PDF (2 of 6)", not "Get the estimate:
+// round 18 (Patrick): an estimate job that runs reads "Getting the estimate: Auditing the PDF", not "Get the estimate:
 // Running: …"; the same for every estimate job ("Getting a new estimate: …", "Getting an estimate for the AI check …")
 const ESTIMATING = ['estimate', 'batch-estimate', 'ai-estimate', 'ai-retry-estimate', 'ocr-lang-estimate'];
 function ing(a) { return a.replace(/^Get (the|a new|an) /, (_m, w) => 'Getting ' + w + ' '); }
 function jobLine(j) {
   const a = j.action || j.kind;
   if (j.status === 'running' && ESTIMATING.includes(j.kind) && ing(a) !== a)
-    return ing(a) + (j.step ? ': ' + j.step.words.charAt(0).toUpperCase() + j.step.words.slice(1) + ' (' + j.step.n + ' of ' + j.step.total + ')' : '');
+    return ing(a) + (j.step ? ': ' + j.step.words.charAt(0).toUpperCase() + j.step.words.slice(1) : '');
   return a + ': ' + words(j);
 }
 function href(j) { return j.kind === 'batch' || j.kind === 'batch-estimate' ? '/batch/' + encodeURIComponent(j.run.split('/')[1]) + '/' : '/run/' + enc(j.run) + '/'; }
@@ -208,7 +215,9 @@ async function poll() {
     $('hm-act-sec').hidden = !act.length;
     setTimeout(poll, act.length ? 2000 : 5000);
   } catch (err) {
-    $('hm-active').innerHTML = '<p class="pp-warn-t">The app is not running. ' + esc(START) + '</p>'; $('hm-act-sec').hidden = false;
+    // written once, in the list's place; the next good answer finds it is not the list and draws the list again
+    const box = $('hm-active'); if (box.dataset.h !== 'down') { box.innerHTML = '<p class="pp-warn-t">The app is not running. ' + esc(START) + '</p>'; box.dataset.h = 'down'; }
+    $('hm-act-sec').hidden = false;
     setTimeout(poll, 5000);
   }
 }

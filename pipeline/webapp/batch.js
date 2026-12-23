@@ -63,11 +63,17 @@ let st = null, primed = false; const seen = {};
 const live = t => { const l = $('pp-live'); if (!l) return; l.textContent = ''; setTimeout(() => { l.textContent = t; }, 50); };
 // undo: a move's id (#96): the line after "Move Selected to Trash" offers "Undo" (trash.js acts on data-putback)
 function msg(text, ok, focus, undo) {
-  const m = $('pp-msg'); if (!m) return; m.hidden = !text; m.classList.toggle('pp-okmsg', !!ok);
+  const m = $('pp-msg'); if (!m) return; m.hidden = !text; m.classList.toggle('pp-okmsg', !!ok); delete m.dataset.down;
   m.innerHTML = text ? '<span class="pp-msg-t">' + esc(text) + '</span>' + (undo ? '<button type="button" class="pp-undo" data-putback="' + esc(undo) + '">Undo</button>' : '') +
     '<button type="button" class="pp-x" data-act="dismiss" aria-label="Dismiss message"><span aria-hidden="true">×</span></button>' : '';
   if (text && focus) m.focus();
 }
+// a message that goes: focus never left on it
+function drop(m) { if (m.contains(document.activeElement)) $('bt-h').focus(); msg(''); }
+// "The app is not running": marked, so the next good answer removes it and never a refusal shown in the same place; written and
+// read out once while the app is down (away), and a poll never puts it over an error or an "Undo"
+let away = false;
+function down(text, focus) { msg(text, false, focus); const m = $('pp-msg'); if (m) m.dataset.down = '1'; }
 function column(s) {                                             // the statuses in the side column
   s.books.forEach(b => {
     const a = nav.querySelector('a[data-book="' + CSS.escape(b.name) + '"]'); if (!a) return;
@@ -165,7 +171,7 @@ function body(s) {
         '</div>' + (stop ? stopNotes(q) : '') + '</div>';
     });
   }
-  if (s.phase === 'running') h += '<p>The PDFs are being sent to the AI, a few at a time. Each PDF\'s status is shown below.</p>';   // V1
+  if (s.phase === 'running') h += '<p>You can leave this page; the batch keeps running.</p>';   // each PDF's own status says where it is
   if (s.phase === 'stopped' && s.job && s.job.status !== 'done') h += '<div class="pp-fail"><h4>Stopped: The Batch Stopped Before Every PDF Finished</h4><p>The PDFs that finished keep their results.</p>' +
     '<details><summary>Details</summary><ul class="pp-note"><li>Exit code: ' + esc(s.job.exit) + '</li><li>Full log: runs/.app/jobs/' + esc(s.job.id) + '.log</li></ul></details></div>';
   if (s.again) h += '<div class="pp-row"><button type="button" id="bt-again" data-act="again">Get New Estimates for the Unfinished PDFs</button>' +
@@ -250,6 +256,7 @@ async function poll() {
     if (first !== null) { [c, s] = [200, first]; first = null; }   // drawn in this same step: nothing waits for the network
     else [c, s] = await api(POLL);
     if (c === 200) {
+      away = false; const m = $('pp-msg'); if (m && m.dataset.down) drop(m);
       for (const b of s.books) { const was = seen[b.name]; seen[b.name] = b.status; if (primed && was && was !== b.status) live(b.book + ': ' + b.status); }
       primed = true; st = s; column(s);
       const bb = $('bt-body');
@@ -270,7 +277,12 @@ async function poll() {
         }
       }
     }
-  } catch (e) { if ($('bt-body')) msg('The app is not running, so this page can\'t follow the batch. ' + START); }
+  } catch (e) {
+    const m = $('pp-msg'), said = 'The app is not running, so this page can\'t follow the batch. ' + START;
+    if ($('bt-body') && m && (m.hidden || m.classList.contains('pp-okmsg') && !m.querySelector('.pp-undo'))) down(said);
+    if ($('bt-body') && !away) live(said);
+    away = true;
+  }
   const busy = st && (['estimating', 'running'].includes(st.phase) || st.books.some(b => b.tone === 'processing'));
   timer = setTimeout(poll, busy ? 2000 : 6000);
 }
@@ -282,18 +294,28 @@ const panel = $('bt-panel');
 const long_ = () => { const r = document.documentElement; r.classList.toggle('bt-long', r.scrollHeight > r.clientHeight); };
 new ResizeObserver(long_).observe(document.body); addEventListener('resize', long_);
 if (panel) panel.addEventListener('change', e => { if (e.target.matches('select[data-book]')) e.target.dataset.chosen = '1'; });   // the person's choice
+// as on the run page (panel.js nextAction): a message that something went well goes at the person's next action, never on a
+// timer; an error, a refusal and a message with "Undo" stay
+const nextAction = e => {
+  const t = e.target.closest && e.target.closest('button, a[href], input, select, textarea, summary'), m = $('pp-msg');
+  if (!t || !m || t.closest('.pp-msg') || (t.getAttribute('href') || '').startsWith('#')) return;
+  if (m.hidden || !m.classList.contains('pp-okmsg') || m.querySelector('.pp-undo')) return;
+  if (m.contains(document.activeElement)) t.focus();
+  msg('');
+};
+document.addEventListener('click', nextAction, true); document.addEventListener('change', nextAction, true);
 if (panel) panel.addEventListener('click', async e => {
   const b = e.target.closest('button[data-act]'); if (!b) return;
   const act = b.dataset.act;
   if (act === 'dismiss' && b.classList.contains('pp-x')) { msg(''); $('bt-h').focus(); return; }
-  try {
+  try {                                                            // the button is off while the app answers: one request per click
     let c, r;
     if (act === 'spend') {
-      [c, r] = await api(API + '/spend', { fingerprint: st.fingerprint });
+      b.disabled = true; [c, r] = await api(API + '/spend', { fingerprint: st.fingerprint });
     } else if (act === 'credit') {                                 // U8: "Check Credit Again" (free)
       b.disabled = true;
       const [c2, d] = await api('/api/credit', {});
-      await poll();
+      await poll(); b.disabled = false;
       live(d.usd != null ? 'Credit checked: ' + usd(d.usd) + '.' : 'The credit still couldn\'t be checked.');
       const f = $('bt-spend') || $('bt-credit'); if (f) f.focus();
       return;
@@ -305,8 +327,8 @@ if (panel) panel.addEventListener('click', async e => {
       if (stop) {   // review 08 C6: confirm dialog, as on a run's page
         if (!await stopConfirm(q, v, sel.options[sel.selectedIndex] ? sel.options[sel.selectedIndex].text : v, b)) return;
       }
-      [c, r] = await api(API + '/language', act === 'language' ? { book: b.dataset.book, lang: v, ...(stop ? { confirmed: true } : {}) } : { all: true, lang: v });   // R10
-    } else [c, r] = await api(API + '/' + act, {});
+      b.disabled = true; [c, r] = await api(API + '/language', act === 'language' ? { book: b.dataset.book, lang: v, ...(stop ? { confirmed: true } : {}) } : { all: true, lang: v });   // R10
+    } else { b.disabled = true; [c, r] = await api(API + '/' + act, {}); }
     if (c !== 202 && c !== 200) return msg(r.error || 'The app refused this.', false, true);
     // R11: no notice that only repeats the status (the heading that takes focus says it); one that adds something stays
     if (act === 'dismiss') msg('Dismissed: nothing was sent.', true, false);
@@ -314,7 +336,8 @@ if (panel) panel.addEventListener('click', async e => {
       ' own answer: the language chosen isn\'t one of ' + (r.left.length === 1 ? 'its' : 'their') + ' choices (' + r.left.join(', ') + ').', false, false);
     else msg('');
     await poll(); $('bt-phase').focus();
-  } catch (err) { msg('The app is not running. ' + START, false, true); }
+  } catch (err) { down('The app is not running. ' + START, true); }
+  finally { b.disabled = false; }
 });
 // review 09 L1: after "Move Selected to Trash", the page names the PDFs moved (as the home page does), once, with "Undo"
 // (#96); after that Undo, the PDFs put back

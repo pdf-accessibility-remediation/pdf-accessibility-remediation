@@ -28,6 +28,7 @@ Both parts are recorded on the app's **Accessibility Evaluation** page (below), 
 
 The box also says, in plain words (a warning there can be dismissed for the visit with its **×**):
 - the status as it is now, when the report's card was written before a change (a session opened after shipping, or a session finished but not applied)
+- while an apply runs: "A new version is being made. Record results once it is ready." (a plain line, not a warning)
 - that a version was already shipped
 - when the PDF has changed since its report was made. While the PDF on disk is not the one the report describes (a Ready PDF's or a shipped one's), the app shows the card's status in red instead of green on the run page. review.html opened as a file keeps the green until it is next rebuilt.
 
@@ -69,7 +70,7 @@ A row has the check, what the automated checks found ("Passed", "Found", "None F
 
 When the pipeline found something, the hint says so ("This book has 12 tables"). When it found none, the hint says that too: 'No formulas were found in this book, so this check may be marked "Not Applicable."' The same goes for figures, tables, links and lists, and 'No pages in this book have text from character recognition (OCR), …'. The help lines keep the WCAG numbers, as PAC's report shows them.
 
-**Saving is automatic,** as on the review page: about a second after each change, one save at a time, with the browser keeping a copy. "All changes saved" / "Saving…" sits in the bar at the bottom, and is not announced. A failed save is announced (not when the page is leaving after a Record). A draft older than the one saved is never written over it, for example from a second tab.
+**Saving is automatic,** as on the review page: about a second after each change, one save at a time, with the browser keeping a copy. "All changes saved" / "Saving…" sits in the bar at the bottom, says nothing until your first change, and is not announced. A failed save is shown in a message and announced (not when the page is leaving after a Record). The page tries again every few seconds, and says "Your answers are saved again." when it works. A draft older than the one saved is never written over it, for example from a second tab.
 
 **A draft never keeps "Checked By"**, on the server or in the browser: it carries no name to the next person. A draft saved before 2026-11-01 has its name dropped when it loads.
 
@@ -77,7 +78,7 @@ When the pipeline found something, the hint says so ("This book has 12 tables").
 
 ### Recording
 
-**Record the PAC 2026 Results / Record the Screen-Reader Test Results** sends the answers to the same code `manual_checks.py` uses. Problems come back from that code, each shown under its field and in a summary, "Fix These Before Recording", that takes focus; nothing is recorded while one remains. The summary's **×** closes it.
+**Record the PAC 2026 Results / Record the Screen-Reader Test Results** sends the answers to the same code `manual_checks.py` uses. Problems come back from that code, each shown under its field and in a summary, "Fix These Before Recording", that takes focus; nothing is recorded while one remains. A problem leaves the summary and its field as soon as it is fixed, and the summary goes with the last one. The summary's **×** closes it.
 
 Recording clears the section's draft, so the answers never come back as a draft. The page stays, with a message (a green left border) saying what changed and what is still needed. With a Fail, it adds "1 issue noted: it is kept in the report for future reference and further review." There is no **Review Again** here: it stays on the run page.
 
