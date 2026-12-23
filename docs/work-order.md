@@ -232,7 +232,8 @@ and Bibliography structure by shape and tag Index / BibEntry); checklist 7.x str
   a repeat-author dash or a publisher, and entries 800 characters long at most (median); a shorter one counts only under a
   heading that reads exactly "Works Cited", "References" or "Bibliography", with every entry a citation that lines up (a
   chapter's two or three works cited); an index needs at least 8 entries,
-  30% of them with page numbers or "See", 160 characters long at most (mean).
+  30% of them with page numbers or "See", 160 characters long at most (mean). A number after a text's code in brackets
+  ("(C1) 345, (H2) 12.3") counts as a page number (#227); the code must hold a letter, so "12 (10) 345" doesn't.
 - **Refused, nothing tagged in that section:** an index heading in the first 15% of pages, or any heading on the work
   order's contents pages (a contents line such as "Index: Tools to Use xv"; a chapter-end "Works Cited" early in the book
   still counts), too few entries, too little of the shape, prose-length paragraphs

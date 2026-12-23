@@ -92,6 +92,21 @@ def test_tier2_refusals():
     nohead = [(blk('head', 'H1', level=1), 'Dictionary')] + [(blk('entry'), w) for w in words]
     assert plan(nohead) == {'sections': [], 'refused': [], 'rebuild': []}
 
+def test_a_code_before_the_number_is_an_index_reference():
+    """187c item 3, 188r C4: the code holds a letter. A year, an issue number, a list's number or a numbered citation is no code."""
+    for t in ('taro, (C1) 345, (H2) 12: planted', 'taro (L1a) 12; a food', 'taro, (H2) 12.3 * ; also a gift', 'taro, (3l) 40. A root'):
+        assert BM.index_entry(t) and BM.CODE_REF.search(t), t
+    assert not BM.index_signal('taro (L1a) 12. A food')      # a bibliography's checks ask index_signal(), which knows no codes
+    for t in ('The review, 12 (10) 345. Honolulu', 'taro (12) 345. More', '(12) 345, and the rest', 'Smith (1978) 34. A note', '(1a) first item', '(C1) the first text', 'f(C1) 3. A sum',
+              'the fourth (C1) 34567, in all'):
+        assert not BM.CODE_REF.search(t), t
+    codes = ['taro, (C1) 345, (H2) 12: planted', 'breadfruit (C1) 34. Of the high islands', 'banyan, (C2) 7.12; as a sign of rank', 'gourd (H2) 118, a vessel'] * 3
+    rows = lambda head, es: [(blk('head', 'H1', level=1), head)] + [(blk('entry'), e) for e in es]
+    (s,) = plan(rows('Index', codes))['sections']; assert (s['kind'], s['entries']) == ('index', 12)
+    digits = [e.replace('(C', '(1').replace('(H', '(2') for e in codes]
+    assert plan(rows('Index', digits))['refused'][0]['why'] == 'low_signal' and not plan(rows('Bibliography', codes))['sections']
+    styled = [(blk('entry', 'IX', custom=True), e) for e in codes]; assert plan(styled)['sections'][0]['tier'] == 1
+
 def test_an_entry_with_spoken_text_or_too_long_is_never_wrapped():
     rows = [(blk('head', 'H1', level=1), 'Bibliography')] + [(blk('entry'), c) for c in CITES[:4]] + \
            [(blk('entry', spoken=True), CITES[4]), (blk('entry'), CITES[5] + ' ' + PROSE + PROSE), (blk('entry'), '1928.'), (blk('entry'), '335')]

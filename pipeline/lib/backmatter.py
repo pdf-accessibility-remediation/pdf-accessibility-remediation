@@ -173,6 +173,10 @@ REF_IN = re.compile(r',\s*\d{1,4}\b')                # a page reference anywhere
 def index_signal(text):
     t = norm(text)
     return bool(PAGE_REF.search(t) or PAGE_IN.search(t) or SEE.search(t))
+# #227 (187c item 3): an index that names a text by a code before the page or line ("(C1) 345, (H2) 12.3"). The code holds a letter: a
+# year, a list's number or an issue number in brackets is no code. Asked only where an index's own entries are, never of a bibliography
+CODE_REF = re.compile(r'(?<!\w)\((?=[^)]*[A-Za-z])[A-Z0-9][0-9lI][a-z]?\)\s?\d{1,4}(?:\.\d{1,2})?(?=\s*(?:\*\s*)?(?:[,;.]|$))')
+def index_entry(text): return index_signal(text) or bool(CODE_REF.search(norm(text)))
 
 # ------------------------------------------------------------------ the thresholds (handoff/209-index-bib-and-211-ai-lang/01 §1.3)
 T1_MIN, T1_SIGNAL = 3, 0.25                      # tier 1: entries in a run, the share that look like their kind
@@ -876,7 +880,7 @@ def plan(blocks, npages, text, toc_pages=(), chars=None, running=None):
         if head is not None: members = [head] + members
         es = entries_of(members)
         if len(run) < T1_MIN: refuse('index', 1, head, blocks[run[0]]['page'], 'too_few_entries', len(es)); continue
-        if sum(index_signal(tx(k)) for k in es) / len(es) < T1_SIGNAL: refuse('index', 1, head, blocks[run[0]]['page'], 'low_signal', len(es)); continue
+        if sum(index_entry(tx(k)) for k in es) / len(es) < T1_SIGNAL: refuse('index', 1, head, blocks[run[0]]['page'], 'low_signal', len(es)); continue
         used.update(members)
         out['sections'].append({'kind': 'index', 'tier': 1, 'heading': tx(head) if head is not None else None, 'head': head, 'members': members,
                                 'pages': pages(members), 'entries': len(es)})
@@ -897,14 +901,14 @@ def plan(blocks, npages, text, toc_pages=(), chars=None, running=None):
             if heading_kind(tx(m)): rep = repeated_head(tx(m), tx(h), pm, hp); break
         if rep is None:                            # no heading of a kind by the end of the next page: a left-out running head?
             rep = any(p and pj <= p <= pj + 1 and repeated_head(running_heading(t) or '', tx(h), p, hp) for p, t in running or ())
-        return bool(rep) and bool(es_) and sum(bool(index_signal(tx(e)) or REF_IN.search(tx(e))) for e in es_) >= INDEX_ON * len(es_)
+        return bool(rep) and bool(es_) and sum(bool(index_entry(tx(e)) or REF_IN.search(tx(e))) for e in es_) >= INDEX_ON * len(es_)
     def refs_follow(j):
         """Review 08 R2: do the entries after block j hold page references, as an index's do? The rest of j's page, or,
         when j ends its page, the first 5 entries of the next one."""
         pj = blocks[j].get('page')
         es_ = [m for m in range(j + 1, n) if blocks[m]['kind'] == 'entry' and blocks[m].get('page') == pj]
         if not es_: es_ = [m for m in range(j + 1, n) if blocks[m]['kind'] == 'entry' and pj and blocks[m].get('page') == pj + 1][:5]
-        return bool(es_) and sum(bool(index_signal(tx(e)) or REF_IN.search(tx(e))) for e in es_) >= INDEX_ON * len(es_)
+        return bool(es_) and sum(bool(index_entry(tx(e)) or REF_IN.search(tx(e))) for e in es_) >= INDEX_ON * len(es_)
     def last_entry_page(h, j):
         return next((blocks[m].get('page') for m in range(j - 1, h, -1) if blocks[m]['kind'] == 'entry'), blocks[h].get('page'))
     top, seen_pg, entry_on = [False] * n, None, False   # a block above every entry of its page: where running heads sit
@@ -936,10 +940,10 @@ def plan(blocks, npages, text, toc_pages=(), chars=None, running=None):
                     #   Pacific" ended a chapter's References)
                 if k == 'index' and top[j] and len(tx(j)) <= TOP_HEAD and re.search(r'\d', tx(j)):   # an OCR'd running head ("ln~x
                     nx = next((x for x in range(j + 1, min(n, j + 6)) if blocks[x]['kind'] == 'entry'), None)   #   418"), when the
-                    if nx is not None and (index_signal(tx(nx)) or REF_IN.search(tx(nx))): j += 1; continue   #   index goes on below it
+                    if nx is not None and (index_entry(tx(nx)) or REF_IN.search(tx(nx))): j += 1; continue   #   index goes on below it
                 if k == 'index' and c.get('page') == b.get('page') and not any(blocks[x]['kind'] == 'entry' for x in range(h + 1, j)):
                     nx = [x for x in range(j + 1, min(n, j + 8)) if blocks[x]['kind'] == 'entry'][:5]   # a heading between the
-                    if nx and sum(bool(index_signal(tx(x)) or REF_IN.search(tx(x))) for x in nx) >= INDEX_ON * len(nx):   #   index's
+                    if nx and sum(bool(index_entry(tx(x)) or REF_IN.search(tx(x))) for x in nx) >= INDEX_ON * len(nx):   #   index's
                         j += 1; continue    #   heading and its first entry, entries below: a credit line or subtitle ("PREPARED
                                             #   BY …" tagged H2 under an "Index" set as a paragraph, Sample U71)
                 if not inert_heading(tx(j), k) and (lvl is None or c.get('level') is None or c['level'] <= lvl):
@@ -1021,7 +1025,7 @@ def plan(blocks, npages, text, toc_pages=(), chars=None, running=None):
             cand = {'kind': 'index', 'refused': None, 'head': h, 'members': members, 'entries': es}
             if es: out['rebuild'].append(cand)                # paragraphs holding many entries (an auto-tagger's): read again
             if len(es) < IDX_MIN: refuse(k, 2, h, page, 'too_few_entries', len(es)); cand['refused'] = out['refused'][-1]; continue
-            if sum(index_signal(tx(e)) for e in es) / len(es) < IDX_SIGNAL:
+            if sum(index_entry(tx(e)) for e in es) / len(es) < IDX_SIGNAL:
                 refuse(k, 2, h, page, 'low_signal', len(es)); cand['refused'] = out['refused'][-1]; continue
             if sum(len(tx(e)) for e in es) / len(es) > IDX_MEAN: refuse(k, 2, h, page, 'prose_length', len(es)); cand['refused'] = out['refused'][-1]; continue
             used.update(members)
