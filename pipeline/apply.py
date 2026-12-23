@@ -8004,16 +8004,17 @@ def _bm_units(belem, E, lists=None):
     """The content of paragraphs E, kid by kid in order: {'block', 'kid', 'chars', 'atomic', 'pg'}. An element kid (a Span, a
     Link), an annotation or a run drawn in a form moves whole (atomic); a page run may be cut (stage d). A list from
     _bm_lists gives its items' Lbl and LBody content (a paragraph inside an LBody opened, a nested list taken item by
-    item), all under its first paragraph, with 'anchor': the outermost L (the rebuilt paragraphs take its place)."""
+    item), all under its first paragraph, with 'anchor': the outermost L (the rebuilt paragraphs take its place). 'in': the
+    element the kid stands in."""
     units, done, lst_of = [], set(), {}
     for li in (lists or {}).values():
         for m in li['blocks']: lst_of[m] = li
     bidx = {e.objgen: i for i, e in enumerate(belem)}
-    def unit(m, k, pg, anchor=None, orig=None):
-        if is_elem(k): units.append({'block': m, 'kid': k, 'chars': elem_chars(k), 'atomic': True, 'pg': pg, 'anchor': anchor, 'orig': orig}); return
+    def unit(m, k, pg, el, anchor=None, orig=None):
+        if is_elem(k): units.append({'block': m, 'kid': k, 'chars': elem_chars(k), 'atomic': True, 'pg': pg, 'in': el, 'anchor': anchor, 'orig': orig}); return
         r = run_of(k, pg)
         units.append({'block': m, 'kid': k, 'chars': RI.chars_at(*r) if r and r[0] else [], 'atomic': r is None or r[1] is not None,
-                      'pg': pg, 'anchor': anchor, 'orig': orig})
+                      'pg': pg, 'in': el, 'anchor': anchor, 'orig': orig})
     def emit(L, li, top_):
         for it in kids(L):                           # orig: the item's own paragraph (its LBody, or the first paragraph in it)
             body = next((p_ for p_ in kids(it) if is_elem(p_) and _bm_listtype(p_) == 'LBody'), None)
@@ -8022,9 +8023,9 @@ def _bm_units(belem, E, lists=None):
                 ppg = eff_pg.get(part.objgen) or eff_pg.get(it.objgen) or eff_pg.get(L.objgen)
                 for k in kids(part):
                     if is_elem(k) and _bm_listtype(k) == 'P':
-                        for k2 in kids(k): unit(li['first'], k2, eff_pg.get(k.objgen) or ppg, top_, orig)
+                        for k2 in kids(k): unit(li['first'], k2, eff_pg.get(k.objgen) or ppg, k, top_, orig)
                     elif is_elem(k) and _bm_listtype(k) == 'L': emit(k, li, top_)
-                    else: unit(li['first'], k, ppg, top_, orig)
+                    else: unit(li['first'], k, ppg, part, top_, orig)
     for m in E:
         li = lst_of.get(m)
         if li is not None:
@@ -8032,7 +8033,7 @@ def _bm_units(belem, E, lists=None):
             done.add(li['L'].objgen); emit(li['L'], li, li['L'])
             continue
         e = belem[m]; pg = eff_pg.get(e.objgen)
-        for k in kids(e): unit(m, k, pg)
+        for k in kids(e): unit(m, k, pg, e)
     return units
 def _bm_printed(units, ents, grp):
     """The units' indexes with each new group's units in printed order (read_entries' 'order'; a unit with no characters
@@ -8649,9 +8650,9 @@ def _note_lines(res):
         its = {m for m, gs in held.items() if z in gs}
         joins = its if None not in its and all(len(held[m]) == 1 for m in its) else None
     p = _nl_plan(units, n_on, r, belem, lists, joins or set(), z if joins is None else None)
-    if joins and 'why' in p: p = _nl_plan(units, n_on, r, belem, lists, set(), z)      # the notes before it don't depend on it
+    if joins and ('why' in p or z not in p['built']): p = _nl_plan(units, n_on, r, belem, lists, set(), z)      # the notes before it don't depend on it
     if 'why' in p: return refuse(**p)
-    _nl_write(res, units, r, lists, p)
+    _nl_write(res, units, r, p)
 def _nl_plan(units, n_on, r, belem, lists, joins, left):
     """What becomes of each piece of content, or {'why': the reason nothing is written}. joins: the paragraphs after the last
     notes page that belong to the last note; left: a note that stays as it was. Nothing is written here."""
@@ -8670,28 +8671,40 @@ def _nl_plan(units, n_on, r, belem, lists, joins, left):
             if u in own: near[units[u]['block']] = own[u]
             elif units[u]['block'] in near: own[u] = near[units[u]['block']]
     lfirst = {li['first']: li for li in lists.values()}
-    def lang_(m): return lfirst[m]['lang'] if m in lfirst else str(belem[m].get('/Lang', ''))
+    def lang_at(e):                                  # (the language in force in e, the tag that says it: None is the document's own)
+        while isinstance(e, pikepdf.Dictionary) and '/S' in e:
+            if str(e.get('/Lang', '')): return str(e.Lang), e.objgen
+            e = parent_of.get(e.objgen)
+        return str(pdf.Root.get('/Lang', '')), None
+    lang_of = {u: lang_at(units[u]['in']) for u in use}
     langs, whole = collections.defaultdict(set), collections.defaultdict(set)
     for u, (g, _) in own.items():
-        m = units[u]['block']; langs[g].add(lang_(m)); whole[m].add(g)
+        m = units[u]['block']; langs[g].add(lang_of[u][0]); whole[m].add(g)
         if _bm_type(belem[m]) in BM_HEADS and 'heading' not in (G_[g]['kind'], G_[g].get('was')): stay.add(g)      # a heading's own text read into a note
     stay |= {g for g, v in langs.items() if len(v) > 1}
     unsure = [g for g, x in enumerate(G_) if x['kind'] == 'unsure' or x['kind'] == 'note' and g in stay]
     built = {g for g, x in enumerate(G_) if x['kind'] == 'note' and g not in stay}
     if len(built) < notelines.NOTES_MIN or r['unread'] + sum(1 for g in unsure if G_[g]['kind'] == 'note') > notelines.UNREAD_MAX * (len(built) + len(unsure)):
         return {'why': 'notes_cannot_move', 'notes': len(built), 'unread': len(unsure)}
-    # what becomes of each run: its note's; its old paragraph's, when nothing leaves that paragraph; else a paragraph of its own
-    gone = {m for m, gs in whole.items() if _bm_type(belem[m]) not in BM_HEADS and gs & built} | set(lfirst)
+    # what becomes of each run: its note's; its old list's or paragraph's, when that holds no line of a built note and so stays
+    # as it was; else a paragraph of its own
+    gone = {m for m, gs in whole.items() if _bm_type(belem[m]) not in BM_HEADS and gs & built}
     keys = {}
     for u in use:
         m = units[u]['block']; g, q = own.get(u, (None, 0))
-        keys[u] = ('note', g) if g in built else ('old', m) if g is None or m not in gone else ('p', g, q, lang_(m))
-    if any(k[0] == 'old' and units[u]['block'] in lfirst for u, k in keys.items()): return {'why': 'list_cannot_move'}
+        keys[u] = ('note', g) if g in built else ('old', m) if m not in gone else ('p', g, q, lang_of[u][0])
     us_of, ks_of = collections.defaultdict(list), collections.defaultdict(dict)      # ks_of: each block's elements to be, in order
     for u, k in keys.items(): us_of[k].append(u); ks_of[units[u]['block']][k] = True
+    rank = {k: min((own[u] for u in us if u in own), default=None) for k, us in us_of.items()}   # each element's printed place: its first line's group
+    # only what is printed among the notes is put in order. The range may begin or end pages too wide (one book's: 13 pages of
+    # tables before the notes): what is printed there keeps its place, and between two such blocks nothing changes either
+    new_ = [v for k, v in rank.items() if k[0] != 'old']; lo_, hi_ = min(new_), max(new_)
+    among = gone | {k[1] for k, v in rank.items() if k[0] == 'old' and v is not None and lo_ < v < hi_}
+    for k, v in rank.items():
+        if k[0] == 'old' and v is not None and k[1] not in among: rank[k] = (-1, 0) if v <= lo_ else (len(G_), 0)
     tops = {m: (lfirst[m]['L'] if m in lfirst else belem[m]) for m in ks_of}
     pars = {}
-    for e in tops.values(): par = parent_of.get(e.objgen); pars[par.objgen if isinstance(par, pikepdf.Dictionary) else None] = par
+    for m in among: par = parent_of.get(tops[m].objgen); pars[par.objgen if isinstance(par, pikepdf.Dictionary) else None] = par
     if None in pars or (0, 0) in pars: return {'why': 'mixed_container'}
     place = {e.objgen: m for m, e in tops.items()}
     # a one-item list taken apart by an earlier step leaves a plain Div beside the notes: what it holds takes its place
@@ -8708,7 +8721,7 @@ def _nl_plan(units, n_on, r, belem, lists, joins, left):
         going.add(e.objgen)
         for k in kids(e):
             if is_elem(k) and k.objgen not in moves: under(k)
-    for m in gone: under(lfirst[m]['L'] if m in lfirst else belem[m])
+    for m in gone: under(tops[m])
     refs, _, dests = _reference_map(drawn_read=False); named, el = _ids_named(), {e.objgen: e for e, _ in all_elems()}
     ids = {bytes(el[o].ID) for o in going if o in el and '/ID' in el[o]}
     if any(not x.startswith('ParentTree') for o in going for x in refs.get(o, ())) or ids & dests: return {'why': 'named_elsewhere'}
@@ -8726,11 +8739,10 @@ def _nl_plan(units, n_on, r, belem, lists, joins, left):
         pars = {k.objgen: k for k in kids(up) if is_elem(k) and k.objgen in pars}   # in the tag tree's order
     why_f = stm_refusal([units[u]['kid'] for u, k in keys.items() if k[0] != 'old' and isinstance(units[u]['kid'], pikepdf.Dictionary)])
     if why_f: return {'why': 'stm_refusal', 'form': why_f}
-    rank = {k: min((own[u] for u in us if u in own), default=None) for k, us in us_of.items()}   # each element's printed place: its first line's group
     done, cur, layout, home, high, moved = set(), None, [], {}, (-1, 0), 0
     for par in pars.values():
         lk = laid(par); slots = []                  # (printed place, element key or None, kid): any other kid (a picture, a table,
-        at_ = [i for i, k in enumerate(lk) if is_elem(k) and k.objgen in place]      # a page number left as text) follows the one before it
+        at_ = [i for i, k in enumerate(lk) if is_elem(k) and place.get(k.objgen) in among]      # a page number left as text) follows the one before it
         lo, hi = at_[0], at_[-1]
         for k in lk[lo:hi + 1]:
             m = place.get(k.objgen) if is_elem(k) else None
@@ -8744,8 +8756,12 @@ def _nl_plan(units, n_on, r, belem, lists, joins, left):
         if printed and printed[0][0] < high: return {'why': 'containers_out_of_order'}
         high = printed[-1][0] if printed else high
         layout.append((par, lk[:lo], printed, lk[hi + 1:]))
-    return {'built': built, 'unsure': unsure, 'us_of': us_of, 'own': own, 'one': one, 'langs': langs, 'home': home, 'layout': layout, 'reordered': moved, 'left': left, 'resume': resume}
-def _nl_write(res, units, r, lists, p):
+    lang = {}                                        # each new element's own /Lang: none when its new parent already says it
+    for key, par in home.items():
+        said, by = lang_of[us_of[key][0]]; lang[key] = '' if by == lang_at(par)[1] else said
+    return {'built': built, 'unsure': unsure, 'us_of': us_of, 'own': own, 'one': one, 'lang': lang, 'home': home, 'layout': layout, 'reordered': moved, 'left': left, 'resume': resume,
+            'lists': sum(1 for m in gone if m in lfirst)}
+def _nl_write(res, units, r, p):
     """The notes and paragraphs of _nl_plan's plan p, written: every check is made by then."""
     G_, own, line = r['groups'], p['own'], r['line_text']; created, new = set(), {}
     def fill(el_type, parent, us, pg0, lang):
@@ -8766,8 +8782,7 @@ def _nl_write(res, units, r, lists, p):
     for key, us in p['us_of'].items():
         if key[0] == 'old': continue
         if all(u in pos for u in us): us = sorted(us, key=lambda u: (own[u], pos[u]))
-        lang = next(iter(p['langs'][key[1]])) if key[0] == 'note' else key[3]
-        parts = [us]
+        lang, parts = p['lang'][key], [us]
         if key[0] == 'note' and key[1] not in p['one']:
             byp = collections.defaultdict(list)
             for u in us: byp[own[u][1]].append(u)
@@ -8789,7 +8804,7 @@ def _nl_write(res, units, r, lists, p):
         for k in ('/ContinuedFrom', '/ContinuedList'):
             if k in a: del a[k]
     def named(gs): return [{'page': G_[g]['page'], 'starts': line[G_[g]['paras'][0][0]][:40], **({'runs_on': True} if g == p['left'] else {})} for g in gs]
-    res.update(notes=len(p['built']), sequences=r['counts'], lists_dissolved=len(lists), lines=r['lines'], reordered=p['reordered'], unsure=named(p['unsure']),
+    res.update(notes=len(p['built']), sequences=r['counts'], lists_dissolved=p['lists'], lines=r['lines'], reordered=p['reordered'], unsure=named(p['unsure']),
                subheadings=named([g for g, x in enumerate(G_) if x['kind'] == 'head']))
     ok('notes: endnote read from its printed lines tagged Note', len(p['built']))
     fix_notes()                                      # a unique /ID on each, and the IDTree

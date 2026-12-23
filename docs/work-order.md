@@ -439,8 +439,12 @@ bibliography step.
 - **What is written:** one `Note` for each printed note, with a `P` inside for each paragraph when it has several. Each gets a unique
   ID. The marked content is moved whole and never changed, so the text and the page look the same. A language on the old tags is
   kept. Subheadings and other lines stay outside the notes, as paragraphs. The note number in the book's text isn't linked to its note.
+- **What isn't touched:** a list or paragraph that holds no line of a built note keeps its tags. The range can be too wide, so tables,
+  lists and entries before the first note or after the last one also keep their order. Only what is printed among the notes, such as a
+  subheading, is put in printed order with them.
 - **Left as ordinary text:** a note whose beginning or end can't be read clearly. Examples are a number missing after it, a later line
-  that opens with its own number, or a piece of text it shares with the note beside it.
+  that opens with its own number, or a piece of text it shares with the note beside it. So is a note whose parts are in different
+  languages, whether its own tags say so or the ones around them (a container for each page).
 - **Refused, and left as it was,** when any of these holds:
   - there are fewer than 5 numbered notes, or more than 10% of the notes can't be told apart
   - other text stands before the first note (up to 12 lines under a "Notes" heading are taken as an introduction), or makes up more
@@ -457,7 +461,8 @@ review.md lists the section under "Endnotes Read from Their Printed Lines": how 
 with its first words, the numbered notes after the range, each place `verify.py` could not confirm, or the reason nothing was built.
 The pages it gives are those the built notes start on, since the work order's range can begin pages before them. The list isn't
 counted. What is left for a person is counted once, in the row
-["Endnotes built from their printed lines"](#the-pipelines-own-structure-checks).
+["Endnotes built from their printed lines"](#the-pipelines-own-structure-checks). One reason for that row is that no "Notes" heading was
+found. "Notes and References", "References and Notes", "Notes and Sources" and "Chapter Notes" count as one.
 
 `verify.py` reads the notes again from the finished PDF: each printed note must stand in one `Note`, and each `Note` must hold one
 printed note (`note_lines`). It uses the same reader, so this shows the tags were written as planned, not that the reading is right. A

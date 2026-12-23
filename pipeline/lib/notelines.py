@@ -10,12 +10,18 @@ STRICT = re.compile(r'^[\[(]?\s?(\d(?:\s?\d){0,2})\s?([.,)\]:-]?)(?=\s|$|[^\d\s.
 LETTERED = re.compile(r'^(\d{1,3})\s?([a-d])\s?[.)]\s')   # "9a.": a note added after note 9
 LOOSE = re.compile(r'^[\[(]?\s?([0-9IilL|!\]OoQSsBZzGgqbtTJA](?:\s?[0-9IilL|!\]OoQSsBZzGgqbtTJA]){0,2})\s?([.,)\]:])(?=\s|$|[^\d\s])')
 AS_DIGIT = {**{c: '1' for c in 'IilL|!]tTJ'}, **{c: '0' for c in 'OoQ'}, **{c: '5' for c in 'Ss'}, 'B': '8', 'Z': '2', 'z': '2', 'G': '6', 'b': '6', 'g': '9', 'q': '9', 'A': '4'}
-HEADING = re.compile(r'^(?:notes?(?:\s+(?:to|on|for)\b.{0,60})?|end\s?notes?|(?:chapter|part|section|book)\s+(?:[\divxlc]+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|'
+# a heading that names the notes with something beside them: "Notes and References", "References and Notes", "Chapter Notes"
+_WITH = r'(?:references?|sources?|bibliography|citations?|abbreviations?|comments?|further\s+reading)'
+_BEFORE = rf'(?:(?:chapter|source|reference|{_WITH}\s+(?:and|&))\s+)?'
+_AFTER = rf'(?:\s+(?:and|&)\s+{_WITH})?'
+_NOTES = rf'(?:{_BEFORE}|end\s?)notes?{_AFTER}(?:\s+(?:to|on|for)\b.{{0,60}})?'
+HEADING = re.compile(rf'^(?:{_NOTES}|' r'(?:chapter|part|section|book)\s+(?:[\divxlc]+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|'
                      r'twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|[^\W\d_]{1,3}\s?[^\W\d_]{1,3})\b(?!\s?[;,)]).{0,80}|introduction|preface|prologue|epilogue|conclusions?|'
                      r'afterword|foreword|appendix(?:\s+\w{1,4})?)\W*$', re.I)
-NOTES_HEAD = re.compile(r'^(?:end\s?)?notes?(?:\s+(?:to|on|for)\b.{0,60})?\W*$', re.I)
-NOTES_LINE = re.compile(r'^(?:e\s?n\s?d\s?)?n\s?o\s?t\s?e\s?s?(?:\s(?:to|on|for)\b.{0,60}|\s?[:.–—-].{0,60}|\W*)$', re.I)   # the same, its letters set apart ("N O T ES") or its chapter named ("NOTES: Welcome")
+NOTES_HEAD = re.compile(rf'^{_NOTES}\W*$', re.I)
+NOTES_LINE = re.compile(rf'^(?:{_BEFORE}|e\s?n\s?d\s?)n\s?o\s?t\s?e\s?s?{_AFTER}' r'(?:\s(?:to|on|for)\b.{0,60}|\s?[:.–—-].{0,60}|\W*)$', re.I)   # the same, its letters set apart ("N O T ES") or its chapter named ("NOTES: Welcome")
 RUNNING = re.compile(r'^(?:\d{1,4}\s*)?[^\w]*(?:end\s?)?notes?\b.{0,60}$|^\d{1,4}$|^[ivxlc]{1,7}$', re.I)
+PAGE_NO = re.compile(r'^\d{1,4}\s+(?=\D)|(?<=[^\d\s])\s+\d{1,4}$')      # the page number beside a running head
 SENTENCE_END = re.compile(r'[.!?)\]"”’\'*\d]\s*$')
 GAP_MAX = 3                                      # numbers in a row that may be unread; past this the sequence is broken
 NOTES_MIN = 5                                    # fewer numbered notes than this: not told apart from an ordinary list
@@ -35,7 +41,7 @@ SAID = {'no_lines': 'no printed line could be read on them', 'has_note_tags': 't
         'other_text_between': 'too much of the text between the notes does not belong to one', 'spoken_text': 'a tag there has spoken text or alt text',
         'list_spoken_text': 'a list there has spoken text or alt text', 'list_shape': 'a list there holds tags that must stay whole',
         'list_languages': 'a list there is in two languages', 'list_items': 'a list there could not be taken apart',
-        'list_outside_section': 'a list there also holds text of another page', 'list_cannot_move': 'part of a list there could not be placed',
+        'list_outside_section': 'a list there also holds text of another page',
         'notes_cannot_move': 'too many of the notes share a piece of text with the note beside them', 'mixed_container': 'their tags stand in different parts of the document',
         'named_elsewhere': 'a bookmark, a link or another tag points at a tag there',
         'container_emptied': 'a part of the document would be left empty', 'containers_out_of_order': 'their tags do not follow the printed order',
@@ -82,7 +88,7 @@ def _running(lines, txt):
         if len(ii) < 3: continue
         for i in (min(ii, key=lambda i: lines[i]['top']), max(ii, key=lambda i: lines[i]['bottom'])):
             t = txt[i]
-            if (RUNNING.match(t) and not (pg == first and NOTES_HEAD.match(t)) or backmatter.running_head(t)) and len(t) <= 80: out.add(i)
+            if (RUNNING.match(t) and not (pg == first and NOTES_HEAD.match(t)) or backmatter.running_head(t) or PAGE_NO.search(t) and notes_head(t)) and len(t) <= 80: out.add(i)
     return out
 
 def _next_letter(t, n):
@@ -293,7 +299,7 @@ def read_notes(units, heads, text_of, last=None):
 
 def notes_head(t):
     """Is t a "Notes" heading, or a running head that says so beside its page number ("Notes to Chapter 1", "212 NOTES")?"""
-    return bool(NOTES_LINE.match(re.sub(r'^\d{1,4}\s+(?=\D)|(?<=[^\d\s])\s+\d{1,4}$', '', t)))
+    return bool(NOTES_LINE.match(PAGE_NO.sub('', t)))
 
 def _follows(a, b):
     """Note b is the one after note a: the next number, or a letter added to a's own."""

@@ -103,10 +103,36 @@ def test_a_note_that_holds_other_notes_is_never_one():
     assert N._xs(flat) == [l['x'] for l in flat]
 
 
+@pytest.mark.parametrize('extra', [['6. the river, 2 feet deep;'], ['6. the river, 2 feet deep;', '7. the stone harbor;', '8. the garden wall.']])
+def test_a_note_whose_later_lines_carry_the_next_numbers_is_left(extra):
+    """That guard in a whole reading: the real note 6 follows, and note 5 may hold it or others."""
+    ls = longs(1, 40); r = read({9: HEAD + ls[:10] + [(84, t) for t in extra] + ls[10:40], 10: ls[40:]})
+    assert r['why'] is None and [n for k, n in kinds(r) if k == 'unsure'] == [5] and r['notes'] == 39
+
+
+def test_only_a_few_lines_are_carried_over_the_page_end_when_no_number_follows():
+    """The last note's lines at the top of the next page are its own up to 12; more may be the book's text."""
+    cut = HEAD + notes(1, 11) + [(I, '12. See the long passage about the river that goes on and')]
+    for n, notes_, held in ((12, 12, 13), (13, 11, 1)):
+        r = read({9: cut, 10: [(M, PROSE)] * (n - 1) + [(M, 'and ends here.'), (M, PROSE, 40), (M, PROSE)]}, last=9)
+        assert (r['notes'], paras(r, 12)) == (notes_, [held])
+
+
+def test_the_next_number_closes_the_last_note_only_near_the_range():
+    """Pages of other text may stand before a later number: note 12 must not take them all in."""
+    cut = HEAD + notes(1, 11) + [(I, '12. See the long passage about the river that goes on and')]
+    for page, notes_, held in ((11, 12, 7), (12, 11, 1)):
+        r = read({9: cut, **{p: [(M, PROSE)] * 5 for p in range(10, page)}, page: [(M, 'the end of it, p. 4.')] + notes(13, 20)}, last=9)
+        assert (r['notes'], paras(r, 12), r['unread']) == (notes_, [held], 12 - notes_)
+
+
 @pytest.mark.parametrize('first,headed', [([(M, 'Notes')], True), ([(M, 'NOTES TO CHAPTER 2')], True), ([(M, 'N O T ES')], True), ([(M, '212 NOTES')], True),
-                                          ([], False), ([(M, 'Welcome to the river')], False)])
+                                          ([(M, 'Notes and References')], True), ([(M, 'REFERENCES AND NOTES')], True), ([(M, 'Notes and Sources')], True),
+                                          ([(M, 'Chapter Notes')], True), ([(M, '212 References and Notes')], True), ([(M, 'Notes and References to Chapter 2')], True),
+                                          ([], False), ([(M, 'Welcome to the river')], False), ([(M, 'Harbor notes')], False)])
 def test_whether_a_notes_heading_stands_where_they_begin(first, headed):
     r = read({9: first + notes(1, 8)}); assert (r['why'], r['notes'], r['headed']) == (None, 8, headed)
+    assert not [t for t in ('References', 'Notes and papers of the river stand here', 'Notes and references were kept in the house') if N.notes_head(t)]
 
 
 @pytest.mark.parametrize('ls,why', [
@@ -142,11 +168,11 @@ def items(ls, cuts, page=2, parent='l'):
     return out, groups
 
 
-def case(tmp_path, blocks, wo=SEC, groups=None, mod=None, n=8, env=None, role='intake', name='out'):
+def case(tmp_path, blocks, wo=SEC, groups=None, mod=None, n=8, env=None, role='intake', name='out', form=False):
     """apply.py + verify.py on a made-up book: (the open result, log['note_lines'], the verify file, review data). Page and text never change."""
     src, out, w = str(tmp_path / 'b.pdf'), str(tmp_path / f'{name}.pdf'), tmp_path / 'wo.json'
     used = {b['page'] for b in blocks}
-    book(src, n, blocks + [{'S': 'P', 'text': f'Body text of page {i}', 'page': i} for i in range(1, n + 1) if i not in used], groups)
+    book(src, n, blocks + [{'S': 'P', 'text': f'Body text of page {i}', 'page': i} for i in range(1, n + 1) if i not in used], groups, form=form)
     if mod:
         with pikepdf.open(src, allow_overwriting_input=True) as pdf: mod(pdf); pdf.save(src)
     w.write_text(json.dumps(wo))
@@ -154,7 +180,8 @@ def case(tmp_path, blocks, wo=SEC, groups=None, mod=None, n=8, env=None, role='i
     run('apply.py', src, w, out, *args, env=env); run('verify.py', src, out, *args)
     log, ver = json.load(open(out + '.log.json')), json.load(open(out + '.verify.json'))
     assert ver['pixel_pages_differing'] == [] and ver['text_pages_changed'] == [] and not ver['index'].get('dangling') and not log['failed']
-    pdf = pikepdf.open(out); check_tree(pdf)
+    pdf = pikepdf.open(out)
+    if not form: check_tree(pdf)                     # it reads the page's own content and index entry
     return pdf, log.get('note_lines'), ver
 
 
@@ -314,6 +341,162 @@ def test_one_container_for_each_page_keeps_the_notes_where_they_start(tmp_path):
     blocks = [{'S': 'H1', 'text': 'Notes', 'page': 2, 'in': 'a'}, {'S': 'P', 'lines': twos(1, 5), 'page': 2, 'in': 'a'}, {'S': 'P', 'lines': twos(6, 10), 'page': 3, 'in': 'b'}]
     pdf, nl, _ = case(tmp_path, blocks, wo={'sections': {'notes_pages': [2, 3]}}, groups={'a': {'S': 'Art'}, 'b': {'S': 'Art'}})
     assert nl['notes'] == 10 and [shape(e) for e in els(doc(pdf)) if str(e.S) == '/Art'] == [('Art', ['H1'] + ['Note'] * 5), ('Art', ['Note'] * 5)]
+
+
+def test_page_containers_out_of_printed_order_refuse(tmp_path):
+    """The container of notes 6 to 10 stands before that of notes 1 to 5: only moving a container would put them in order."""
+    blocks = [{'S': 'H1', 'text': 'Notes', 'page': 2, 'in': 'a'}, {'S': 'P', 'lines': twos(1, 5), 'page': 2, 'in': 'a'}, {'S': 'P', 'lines': twos(6, 10), 'page': 2, 'in': 'b'}]
+    def swap(pdf): d = doc(pdf); a, b, *more = d.K; d.K = pikepdf.Array([b, a, *more])
+    pdf, nl, _ = case(tmp_path, blocks, groups={'a': {'S': 'Art'}, 'b': {'S': 'Art'}}, mod=swap)
+    assert nl['refused'] == {'why': 'containers_out_of_order'} and not tags(pdf)
+
+
+H1 = {'S': 'H1', 'text': 'Notes', 'page': 2}
+R23 = {'sections': {'notes_pages': [2, 3]}}
+
+
+def full(e, pdf):
+    """A tag with everything in it: its type, language and attributes, and each kid, content by its page and number."""
+    pn = {p.obj.objgen: i for i, p in enumerate(pdf.pages, 1)}
+    def go(e, pg):
+        pg = pn[e.Pg.objgen] if '/Pg' in e else pg; ks = e.get('/K'); ks = [] if ks is None else list(ks) if isinstance(ks, pikepdf.Array) else [ks]
+        return (str(e.S), str(e.get('/Lang', '')), repr(e.get('/A')), [(pg, k) if isinstance(k, int) else go(k, pg) if '/S' in k else (pn[k.Pg.objgen], int(k.MCID)) for k in ks])
+    return go(e, None)
+
+
+def on_and_off(tmp_path, blocks, was, **k):
+    """The Document's tags beside the notes, in order, with the step on and off (was: what the old tags that held only notes say)."""
+    (tmp_path / 'off').mkdir(); on, nl, ver = case(tmp_path, blocks, **k); off, _, _ = case(tmp_path / 'off', blocks, env={'APPLY_NOTE_LINES': 'off'}, **k)
+    assert ver['note_lines']['problems'] == []
+    return on, nl, [full(e, on) for e in els(doc(on)) if str(e.S) != '/Note'], [full(e, off) for e in els(doc(off)) if said(off, e) not in was]
+
+
+@pytest.mark.parametrize('where', ['table rows before', 'entries after', 'plain groups before', 'one list of each'])
+def test_what_stands_beside_the_notes_in_too_wide_a_range_is_left_as_it_was(tmp_path, where):
+    """196r F1: the AI's range began 13 pages before the notes, and the lists of table rows there were merged and put out of order."""
+    rows = [(D, f'{1900 + i}   {i * 7}   {i * 13}') for i in range(8)]; nts = {'S': 'P', 'lines': twos(1, 8), 'page': 3}; was = [plain(twos(1, 8))]
+    if where == 'table rows before':
+        b, g = items(rows, [2, 4, 6], page=2, parent='t'); blocks = b + [{**H1, 'page': 3}, nts]
+    elif where == 'entries after':
+        b, g = items([(D, 'Harbor papers of the river'), (D, 'Garden papers of the stone'), (D, 'Winter papers of the road')], [1, 2], page=3, parent='t')
+        blocks = [H1, {**nts, 'page': 2}, {'S': 'H1', 'text': 'Bibliography', 'page': 3}] + b
+    elif where == 'plain groups before':
+        blocks, g = [{'S': 'P', 'lines': [r], 'page': 2, 'in': f'd{i}'} for i, r in enumerate(rows)] + [{**H1, 'page': 3}, nts], {f'd{i}': {'S': 'Div'} for i in range(8)}
+    else:
+        b, g = items(rows, [2, 4, 6], page=2, parent='t'); b2, g2 = items(twos(1, 8), [5, 9], page=3, parent='n'); blocks, g = b + [{**H1, 'page': 3}] + b2, {**g, **g2}
+    pdf, nl, new, old = on_and_off(tmp_path, blocks, was, wo=R23, groups=g)
+    assert new == old and nl['notes'] == len(tags(pdf)) == 8 and nl['reordered'] == 0 and nl['lists_dissolved'] == (where == 'one list of each')
+
+
+def test_text_before_the_notes_keeps_its_own_order_and_a_subheading_among_them_takes_its_place(tmp_path):
+    """Only what is printed from the first built note to the last is put in order."""
+    blocks = [{'S': 'P', 'lines': [(D, f'{PROSE} {i}')], 'page': 2} for i in range(3)] + [
+        {**H1, 'page': 3}, {'S': 'P', 'lines': twos(1, 5), 'page': 3}, {'S': 'H2', 'text': 'Chapter 2', 'page': 3}, {'S': 'P', 'lines': twos(1, 5), 'page': 3}]
+    def mod(pdf): d = doc(pdf); ks = list(d.K); i = next(i for i, k in enumerate(ks) if k.S == '/H2'); d.K = pikepdf.Array([ks[2], ks[0], ks[1], *ks[3:i], *ks[i + 1:], ks[i]])
+    pdf, nl, new, old = on_and_off(tmp_path, blocks, [plain(twos(1, 5))], wo=R23, mod=mod)
+    h2 = next(x for x in old if x[0] == '/H2'); old.remove(h2)      # the only one that moves, to where it is printed
+    assert [x for x in new if x != h2] == old and h2 in new and nl['notes'] == 10 and nl['reordered'] > 0
+    assert [str(e.S) for e in els(doc(pdf)) if e.Pg.objgen == pdf.pages[2].obj.objgen] == ['/H1'] + ['/Note'] * 5 + ['/H2'] + ['/Note'] * 5
+
+
+def test_text_printed_before_the_notes_but_tagged_among_them_goes_before_them_in_its_own_order(tmp_path):
+    blocks = [{'S': 'P', 'lines': [(D, f'{PROSE} 0')], 'page': 2}, {'S': 'H2', 'text': 'Table 1', 'page': 2}, {'S': 'P', 'lines': [(D, f'{PROSE} 2')], 'page': 2},
+              {**H1, 'page': 3}, {'S': 'P', 'lines': twos(1, 5), 'page': 3}, {'S': 'P', 'lines': twos(6, 10), 'page': 3}]
+    def mod(pdf): d = doc(pdf); ks = list(d.K); d.K = pikepdf.Array([ks[1], ks[3], ks[4], ks[2], ks[0], *ks[5:]])
+    pdf, nl, _ = case(tmp_path, blocks, wo=R23, mod=mod)
+    assert [said(pdf, e)[-1][-1] if str(e.S) == '/P' else str(e.S) for e in els(doc(pdf))][:14] == ['/H2', '/H1', '2', '0'] + ['/Note'] * 10 and nl['notes'] == 10
+
+
+CUT = [(X, '6. See copper river and the old road that ran beside the')], [(D, 'harbor in the winter of the year, p. 62.')]
+LAST = [{'S': 'P', 'lines': twos(1, 15) + [(X, '16. See copper river and the old road that ran beside the')], 'page': 2}, {'S': 'P', 'lines': CUT[1], 'page': 3},
+        {'S': 'P', 'lines': twos(17, 22), 'page': 3}]      # note 16 ends on the page after the range
+
+
+def says(*at):
+    """Each (place from the Document down, language): that tag says the language."""
+    def f(pdf):
+        for path, v in at:
+            e = doc(pdf)
+            for i in path: e = els(e)[i]
+            e.Lang = pikepdf.String(v)
+    return f
+
+
+@pytest.mark.parametrize('by', ['containers', 'paragraphs'])
+def test_a_note_in_two_languages_is_left_for_a_person(tmp_path, by):
+    """196r F2: the language may stand on the container of each page. The whole note would then be read in the first page's."""
+    blocks = [{**H1, 'in': 'a'}, {'S': 'P', 'lines': twos(1, 5) + CUT[0], 'page': 2, 'in': 'a'}, {'S': 'P', 'lines': CUT[1] + twos(7, 20), 'page': 3, 'in': 'b'}]
+    at = {'containers': [((1,), 'en'), ((2,), 'ja')], 'paragraphs': [((1, 1), 'en'), ((2, 0), 'ja')]}[by]
+    pdf, nl, ver = case(tmp_path, [{'S': 'P', 'text': 'Body', 'page': 1}] + blocks, wo=R23, groups={'a': {'S': 'Art'}, 'b': {'S': 'Art'}}, mod=says(*at))
+    assert nl['notes'] == 19 and [(u['page'], u['starts'][:2]) for u in nl['unsure']] == [(2, '6.')] and ver['note_lines']['problems'] == []
+    a, b = els(doc(pdf))[1:3]; ps = [next(e for e in els(x) if str(e.S) == '/P') for x in (a, b)]
+    assert [said(pdf, p) for p in ps] == [plain(CUT[0]), plain(CUT[1])]                   # each half in its own container
+    assert [{str(e.get('/Lang', '')) for e in els(x) if str(e.S) in ('/P', '/Note')} for x in (a, b)] == ([{''}, {''}] if by == 'containers' else [{'en'}, {'ja'}])
+
+
+def test_the_last_note_is_left_when_the_page_after_the_range_is_in_another_language(tmp_path):
+    blocks = [{**H1, 'in': 'a'}, {**LAST[0], 'in': 'a'}, {**LAST[1], 'in': 'b'}, {**LAST[2], 'in': 'b'}]
+    k = dict(groups={'a': {'S': 'Art'}, 'b': {'S': 'Art'}}, mod=says(((1,), 'en'), ((2,), 'ja')))
+    pdf, nl, ver = case(tmp_path, [{'S': 'P', 'text': 'Body', 'page': 1}] + blocks, **k)
+    assert nl['notes'] == 15 and [(u['page'], u.get('runs_on')) for u in nl['unsure']] == [(2, True)] and ver['note_lines']['problems'] == []
+    assert [said(pdf, e) for e in els(els(doc(pdf))[2])] == [plain(LAST[1]['lines']), plain(LAST[2]['lines'])]
+
+
+def test_one_item_in_another_language_gives_it_to_its_own_note_only(tmp_path):
+    blocks, groups = items(twos(1, 8), [4, 6])
+    pdf, nl, _ = case(tmp_path, [{'S': 'P', 'text': 'Body', 'page': 1}, H1] + blocks, groups=groups, mod=says(((2, 1), 'haw')))
+    assert nl['notes'] == 8 and [str(e.get('/Lang', '')) for e in tags(pdf)] == ['', '', 'haw'] + [''] * 5
+
+
+def test_a_run_that_holds_the_edge_of_two_notes_leaves_both(tmp_path):
+    """One piece of marked content is never cut: the end of note 3 and the start of note 4 are drawn in it."""
+    def one(pdf):
+        p, pg = els(doc(pdf))[1], pdf.pages[1].obj; a, b = int(p.K[5]), int(p.K[6]); t = pg.Contents.read_bytes().decode('cp1252')
+        i = t.index('EMC', t.index(f'<</MCID {a}>>')); tag = f'/Span <</MCID {b}>> BDC\n'; j = t.index(tag)
+        pg.Contents = pdf.make_stream((t[:i] + t[i + 4:j] + t[j + len(tag):]).encode('cp1252'))
+        p.K = pikepdf.Array([k for k in p.K if int(k) != b]); pdf.Root.StructTreeRoot.ParentTree.Nums[3][b] = None
+    pdf, nl, ver = case(tmp_path, [H1, {'S': 'P', 'lines': twos(1, 20), 'page': 2}], mod=one)
+    assert nl['notes'] == 18 and [u['starts'][:2] for u in nl['unsure']] == ['3.', '4.'] and ver['note_lines']['problems'] == []
+
+
+def test_reading_past_the_range_stops_before_the_index(tmp_path):
+    nts = [H1, {'S': 'P', 'lines': twos(1, 8), 'page': 2}]
+    for at, to in ((None, 8), (4, 3)):
+        (tmp_path / str(at)).mkdir(); _, nl, _ = case(tmp_path / str(at), nts, wo={'sections': {'notes_pages': [2, 2], **({'index_from': at} if at else {})}})
+        assert (nl['notes'], nl['read_to']) == (8, to)
+
+
+@pytest.mark.parametrize('index', [True, False])
+def test_notes_drawn_inside_a_form_are_built_only_when_its_index_can_follow(tmp_path, index):
+    def mod(pdf):
+        if not index: del pdf.pages[1].obj.Resources.XObject.Fm0.StructParents
+    pdf, nl, _ = case(tmp_path, [H1, {'S': 'P', 'lines': twos(1, 8), 'page': 2}], mod=mod, form=True)
+    assert (nl.get('refused') or {}).get('why') == (None if index else 'stm_refusal') and len(tags(pdf)) == (8 if index else 0)
+
+
+def test_the_notes_are_built_without_the_last_one_when_its_end_cannot_move(tmp_path):
+    """A bookmark points at the paragraph after the range that ends the last note: only that note depends on it."""
+    def mod(pdf):
+        with pdf.open_outline() as o: o.root.append(pikepdf.OutlineItem('Here', 2))
+        pdf.Root.Outlines.First.SE = els(doc(pdf))[2]
+    pdf, nl, ver = case(tmp_path, [H1, *LAST], mod=mod)
+    assert nl['notes'] == 15 and [(u['page'], u.get('runs_on')) for u in nl['unsure']] == [(2, True)] and ver['note_lines']['problems'] == []
+    assert pdf.Root.Outlines.First.SE.objgen in {e.objgen for e in els(doc(pdf))}
+
+
+def test_the_missing_heading_is_told_from_the_one_that_is_there(tmp_path):
+    """189r C5, in the result: on the notes' own page, or on the page before them."""
+    nts = {'S': 'P', 'lines': twos(1, 8), 'page': 2}
+    for name, first, headed in (('none', {'S': 'P', 'text': 'Body', 'page': 1}, False), ('before', {**H1, 'page': 1}, True), ('on', H1, True)):
+        (tmp_path / name).mkdir(); _, nl, ver = case(tmp_path / name, [first, nts]); assert (nl['notes'], nl['headed'], ver['structure_rules']['notes_built']['headed']) == (8, headed, headed)
+
+
+def test_verify_counts_the_numbered_lines_a_second_time(tmp_path):
+    """189r C4: a count that doesn't use the reader's run of numbers. Two such lines in a note are no reason, three are."""
+    for n in (2, 3):
+        ls = twos(1, 3) + [(24, f'{i}. the {W[i]} of the {W[i + 3]};') for i in range(1, n + 1)] + twos(4, 8)
+        (tmp_path / str(n)).mkdir(); _, nl, ver = case(tmp_path / str(n), [H1, {'S': 'P', 'lines': ls, 'page': 2}])
+        assert nl['notes'] == 8 and [p['why'] for p in ver['note_lines']['problems']] == ['3 more lines open with a number than notes start on the page'] * (n == 3)
 
 
 @pytest.mark.parametrize('role,env', [('', None), ('intake', {'APPLY_NOTE_LINES': 'off'})])
