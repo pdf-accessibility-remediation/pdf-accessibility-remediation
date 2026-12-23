@@ -59,8 +59,9 @@ def book(path, pages, tree, rolemap=None):
     return path
 
 
-def apply(tmp_path, src, rules, monkeypatch, name='out'):
-    wo = tmp_path / f'{name}.wo.json'; wo.write_text(json.dumps({'schema': 'workorder/0.2', 'artifacts': {'text_rules': rules}}))
+def apply(tmp_path, src, rules, monkeypatch, name='out', elements=()):
+    wo = tmp_path / f'{name}.wo.json'
+    wo.write_text(json.dumps({'schema': 'workorder/0.2', 'artifacts': {'text_rules': rules, **({'elements': list(elements)} if elements else {})}}))
     out = tmp_path / f'{name}.pdf'
     monkeypatch.setenv('VERAPDF', 'off')
     monkeypatch.setattr(sys, 'argv', ['apply.py', str(src), str(wo), str(out)])

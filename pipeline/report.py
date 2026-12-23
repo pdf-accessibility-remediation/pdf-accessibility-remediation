@@ -1278,9 +1278,12 @@ if ats or wo.get('rolemap'):
     if wo.get('merges'):
         L += ['Merged: ' + '; '.join(f'`{m["style"]}` into the {m["direction"]} `{"/".join(m["with"])}`' for m in wo['merges']), '']
     if ats:
-        L += ['Spoken text set by the AI (should match what is printed):', '', '| Page | Text |', '|---|---|']
-        L += [f'| {pg(elems.get(a["obj"], {}).get("page"))} | {a["text"]} |' for a in by_page(ats, key=lambda a: elems.get(a['obj'], {}).get('page'))]
-        L.append('')
+        no_ = {str(x.get('op')) for k_ in ('rejected', 'failed') for x in log.get(k_) or []}      # each refused one by its object, or the whole step stopped by an error
+        tried_ = {x['obj'] for x in (log.get('spoken_text') or {}).get('items') or []} if 'actual_text' in no_ else set()
+        ats_ = [(elems.get(a['obj'], {}).get('page'), a, f'actual_text {a["obj"]}' in no_ or 'actual_text' in no_ and a['obj'] not in tried_) for a in ats]
+        set_, not_ = ([(p_, a) for p_, a, out_ in by_page(ats_, key=lambda x: x[0]) if out_ == o_] for o_ in (False, True))
+        if set_: L += ['Spoken text set by the AI (should match what is printed):', '', '| Page | Text |', '|---|---|'] + [f'| {pg(p_)} | {a["text"]} |' for p_, a in set_] + ['']
+        if not_: L += ['Spoken text not applied (see "Decisions Not Applied"): ' + '; '.join(f'{pg(p_)}, "{a["text"]}"' for p_, a in not_), '']
 rt = wo.get('retype', [])
 if rt:
     n += 1; L += [f'### {n}. Elements retyped {BY_AI} ({len(rt)})', '', 'Check each one is (or is not) a heading as decided.', '',
@@ -1648,8 +1651,8 @@ if atc.get('accepted_different') or atc.get('rejected'):
                   f'{len(atc.get("rejected") or [])} rejected)', '',
                   'A spoken text may differ from the printed characters only in spacing, letter case and line-end hyphens (sponsor rule 1). '
                   'Accepted ones that differ are listed so a person can listen to them; rejected ones added or changed words or punctuation.', '']
-    L += [xl(lambda X: f'- Accepted, {pg(x["page"])}: printed "{X(x["printed"])}" → spoken "{x["spoken"]}". {spokenwords_.placed_words(x)}.') for x in by_page(atc.get('accepted_different') or [])]   # #180: where it went
-    L += [xl(lambda X: f'- **Rejected**, {pg(x["page"])}: printed "{X(x["printed"])}" → spoken "{x["spoken"]}"') for x in by_page(atc.get('rejected') or [])] + ['']
+    L += [xl(lambda X: f'- Accepted, {pg(x["page"])}: the text in the PDF reads "{X(x["printed"])}" → spoken "{x["spoken"]}". {spokenwords_.placed_words(x)}.') for x in by_page(atc.get('accepted_different') or [])]   # #180: where it went
+    L += [xl(lambda X: f'- **Rejected**, {pg(x["page"])}: the text in the PDF reads "{X(x["printed"])}" → spoken "{x["spoken"]}"') for x in by_page(atc.get('rejected') or [])] + ['']
     _vs = ver.get('spoken_text') if isinstance(ver, dict) else None
     if _vs and not _vs.get('all_match'):                 # #180: verify's reading of each item, and Spans under spoken text (must be 0)
         L += [f'**Check:** {_vs.get("reads_otherwise", 0)} of these read otherwise than their spoken text, {_vs.get("span_mismatches", 0)} placed '
@@ -1755,7 +1758,8 @@ if tg:
     n += 1; L += [f'### {n}. Text a running-head or page-number rule matched but left visible ({len(tg)})', '',
                   'A rule for the top or bottom band hides a run only when everything else on that line is matched too. These runs matched '
                   'the rule but share their line with other text (for example a note number in the first line of body text), so they were '
-                  'left as they are. They are body lines, not running heads or page numbers, so they are listed here and not counted.', '']
+                  'left as they are. Such a line is usually part of the text, but it can be a running head that shares its line with a page '
+                  'number. They are listed here and not counted.', '']
     L += [xl(lambda X: f'- {pg(p_)}: rule ' + (f'{i_}, ' if i_ else '') + f'"{r_}" matched ' + ', '.join(f'"{X(t_)}"' for t_ in ts_) + f' on the line "{X(ln_)}"')
           for (p_, i_, r_, ln_), ts_ in tg.items()]
     L.append('')
@@ -2004,13 +2008,19 @@ if bad:
                                b.get('why') or b.get('error') or '(no reason recorded)') for b in bad)
     if len(bad) > 10:
         L += ['| What | Why | Count |', '|---|---|---:|'] + [line(f'| {o} | {w.replace("|", "/")} | {c} |', entry=False) for (o, w), c in grp.most_common()] + ['', 'Each one:', '']
+    def built_(b):                                     # #227: the AI's contents entry was refused, and its pages have contents tags all the same
+        it = b.get('item'); ps = it.get('pages') if b.get('where') == 'toc' and isinstance(it, dict) else None
+        if not isinstance(ps, list) or not ps or not all(isinstance(p_, int) for p_ in ps): return ''
+        ps = list(range(ps[0], ps[1] + 1)) if len(ps) == 2 else sorted(set(ps))
+        if not ps or not {x['page'] for x in (log.get('contents') or {}).get('built') or []}.issuperset(ps): return ''
+        return f'. The contents on {page_ranges(ps)} were built from their printed lines'
     def said_(b):                                      # review 108r L5: each one as text, not as JSON
         what = str(b.get('op') or b.get('where') or '(no operation recorded)')
         it = b.get('item')
         if isinstance(it, dict):
             what += ' (' + ', '.join(f'{k}: {json.dumps(v, ensure_ascii=False) if not isinstance(v, str) else v}'[:120] for k, v in it.items()) + ')'
         elif it is not None: what += f' ({str(it)[:120]})'
-        return f'- **{what}**: {b.get("why") or b.get("error") or "(no reason recorded)"}'
+        return f'- **{what}**: {b.get("why") or b.get("error") or "(no reason recorded)"}{built_(b)}'
     L += [said_(b) for b in bad]
     L.append('')
 lp_ = (wo or {}).get('language_parts') or {}

@@ -116,7 +116,13 @@ def _versions():                               # recorded in record.json and at 
     return out
 log['environment'] = _versions()
 def ok(k, n=1): log['applied'][k] += n
-def reject(op, why): log['rejected'].append({'op': op, 'why': why})
+def reject(op, why, one_tag=False):
+    """Records a refusal and returns its record. one_tag: op names one tag, so the same refusal again (two rules, or two runs of
+    the tag) is the record already there. Other refusals stay apart: two section moves refused for one reason are two decisions."""
+    if one_tag:
+        for x in log['rejected']:
+            if x['op'] == op and x['why'] == why: return x
+    log['rejected'].append({'op': op, 'why': why}); return log['rejected'][-1]
 def rule_fix(rule, n, example=None):            # what the executor changed for a veraPDF rule (review.md: "Who fixes")
     if not n: return
     r = log['rule_fixes'].setdefault(rule, {'changed': 0, 'examples': []}); r['changed'] += n
@@ -1143,15 +1149,15 @@ def op_artifacts(spec):
     by_obj = {n.objgen: (n, par, ms) for n, par, ms in elems}
     targets = {}
     target_rule = {}                                  # 70c A-report: run -> the index of the band rule that targeted it
-    released, shared = {}, {}                         # 147b: run -> the tag it is taken out of; run -> its refusals in take()
+    released, shared = {}, {}                         # 147b: run -> the tag it is taken out of; run (None: no rule's) -> its refusals in take()
     def take(n, par, ms, props, label, ri=None, at=None):
         """Targets element n's one run; returns why it can't (and rejects it), or None."""
         if len(ms) != 1 or len(kids(n)) != 1:
-            reject(f'artifact {label} {n.objgen}', 'element is not a single marked-content run')
-            if ri is not None: shared.setdefault(ms[0] if at is None else at, []).append(log['rejected'][-1])
+            rec = reject(f'artifact {label} {n.objgen}', 'element is not a single marked-content run', one_tag=True)
+            shared.setdefault(None if ri is None else ms[0] if at is None else at, []).append(rec)
             return SHARED_TAG
         why = form_run_why(ms[0]) if ms[0][1] is not None else None      # #166: a form run only when it can be hidden in its form
-        if why: reject(f'artifact {label} {n.objgen}', why); return why
+        if why: reject(f'artifact {label} {n.objgen}', why, one_tag=True); return why
         targets[ms[0]] = (n, par, props, label)
         if ri is not None: target_rule[ms[0]] = ri
         return None
@@ -1440,6 +1446,7 @@ def op_artifacts(spec):
                                         'pages': list(range(rule['pages'][0], rule['pages'][1] + 1)), 'rule': ri + 1})
     whole_lines(spec, by_obj, elems_at, targets, target_rule, why_left, in_band, band_match, guard, guarded, released)
     drop = {id(x) for k, xs in shared.items() if k in targets for x in xs}     # refused by its tag, then hidden with its line, by whatever rule
+    drop -= {id(x) for k, xs in shared.items() if k not in targets for x in xs}      # one record for two runs: kept while one of them is still read
     log['rejected'][:] = [x for x in log['rejected'] if id(x) not in drop]     # or path (154r F1): not a decision that wasn't applied
     band_outcomes(spec, targets, target_rule, why_left, form_mcids, in_band, guarded, reach_of, owned_now, titles)
     gone = set().union(*forms_done.values()) if forms_done else set()
@@ -2506,8 +2513,8 @@ def op_actual_text(spec):
             reject(f'actual_text {it["obj"]}', 'no printed text found under this element to compare with (sponsor rule 1)')
             res['rejected'].append({'obj': it['obj'], 'page': page, 'printed': '', 'spoken': spoken}); continue
         if not spoken_matches_print(spoken, cs):
-            reject(f'actual_text {it["obj"]}', f'the spoken text adds or changes words or punctuation (sponsor rule 1): printed '
-                   f'"{excerpt(shown)}", spoken "{spoken}"')
+            reject(f'actual_text {it["obj"]}', f'the spoken text adds or changes words or punctuation (sponsor rule 1): the text '
+                   f'in the PDF reads "{excerpt(shown)}", the spoken text "{spoken}"')
             res['rejected'].append({'obj': it['obj'], 'page': page, 'printed': shown, 'raw': printed, 'spoken': spoken}); continue
         if CORR_RUNS:                                    # #215: the words beneath were corrected by a person
             fixed, why_ = corrected_spoken(o, spoken)

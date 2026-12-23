@@ -202,6 +202,32 @@ def test_a_line_that_stays_keeps_its_refusal_and_says_its_tag_is_shared(tmp_path
     assert left(log) == [(1, 'its tag holds other text too (the number does not fit the page numbers around it)')]
 
 
+def refused(log): return [x['op'].split(' (')[0] for x in log['rejected']]
+
+
+def test_a_refusal_of_one_tag_is_recorded_once_for_each_rule_name(tmp_path, monkeypatch):
+    """208r L4: two rules of one name are refused by one tag, with another rule's refusal between them."""
+    rules = [FOLIO, dict(FOLIO, label='year'), dict(FOLIO, regex=r'\d{4}')]
+    log, out = go(tmp_path, monkeypatch, [*BODY, (0, '1848', 300, 40, None)], [('P', 1, [*IDS, 0])], rules)
+    assert hid(out) == [0] and refused(log) == ['artifact page number', 'artifact year']
+
+
+def test_one_refusal_for_two_runs_stays_while_one_of_them_is_read(tmp_path, monkeypatch):
+    """208r L4: the number at the top leaves the tag, the year at the foot stays: the tag's one refusal is still true."""
+    runs = [(0, '46', 72, 760, None), *BODY, (1, '1848', 300, 40, None)]
+    log, out = go(tmp_path, monkeypatch, runs, [('P', 1, [0, *IDS, 1])], [NUM, FOLIO], [('47', 760), ('48', 760)])
+    assert hid(out) == [1, 1, 1] and tags(out)[0] == ('/P', [*IDS, 1]) and refused(log) == ['artifact page number']
+
+
+def test_a_refused_tag_decision_is_kept_when_a_rule_hides_the_line(tmp_path, monkeypatch):
+    """208r condition 1: the work order names the paragraph itself as decoration, under the rule's own name. The head leaves the
+    tag, so the rule's refusal goes; the paragraph is still read, so the refusal of that decision stays."""
+    src = book(str(tmp_path / 's.pdf'), [[(0, 'RUNNING HEAD', 72, 760, None), *BODY]], [('P', 1, [0, *IDS])])
+    with pikepdf.open(src) as p: obj = '{} {}'.format(*p.Root.StructTreeRoot.K[0].K[0].objgen)
+    log, out = apply(tmp_path, src, [HEAD], monkeypatch, elements=[{'obj': obj, 'label': 'running head'}])
+    assert hid(out) == [1] and tags(out) == [('/P', IDS)] and refused(log) == ['artifact running head']
+
+
 def test_a_heading_that_keeps_words_is_not_recorded_as_removed(tmp_path, monkeypatch):
     """154r F4: the head has a Span of its own inside the heading: the Span goes, the heading stays."""
     runs = [(0, 'RUNNING', 72, 760, None), (2, 'HEAD', 140, 760, None), (1, 'A real heading', 72, 706, None), *[(m, t, x, y - 40, e) for m, t, x, y, e in BODY]]

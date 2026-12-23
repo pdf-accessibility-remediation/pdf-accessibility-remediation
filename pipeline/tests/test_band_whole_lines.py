@@ -209,12 +209,14 @@ def test_a_ref_held_in_the_same_array_object_as_a_parents_children_is_refused(tm
     assert 'another part of the PDF points to its tag' in log['band_rules'][0]['left'][0]['why'], log['band_rules'][0]['left']
 
 
-def report(tmp_path, rules, log, checks=None, deferrals=None):
-    """(review.md, record.json) of a made-up two-page run with this executor log, and these verify findings and AI deferrals."""
+def report(tmp_path, rules, log, checks=None, deferrals=None, order=None, digest=None, dropped=()):
+    """(review.md, record.json) of a made-up two-page run with this executor log, and these verify findings and AI deferrals.
+    order, digest: more of the work order and of the audit's digest; dropped: what the reply's validation left out."""
     ad = tmp_path / 'audit'; ad.mkdir(); rd = tmp_path / 'run'; rd.mkdir()
     dg = {'source': {'file': 'b.pdf', 'sha256': '0' * 64, 'pages': 2}, 'document': {'title': 'T', 'lang': 'en'},
-          'figures': [], 'headings': [], 'styles': [], 'page_map': ['1|1|hi', '2|2|hi'], 'tables': [], 'lists': []}
-    log = {'applied': [], 'rejected': [], 'failed': [], 'deferred': [], 'ok': {}, **log}
+          'figures': [], 'headings': [], 'styles': [], 'page_map': ['1|1|hi', '2|2|hi'], 'tables': [], 'lists': [],
+          **(digest or {})}
+    log ={'applied': [], 'rejected': [], 'failed': [], 'deferred': [], 'ok': {}, **log}
     ver = {'pixel_pages_differing': [], 'text_pages_changed': [], 'untagged_chars': 0, 'untagged_objects': {'total': 0},
            'tree': {'root_children': {'Document': 1}, 'parenttree_missing': 0, 'parenttree_mismatched': 0, 'content_mcids_not_in_tree': 0,
                     'annotations_unresolved': 0, 'annotations_without_Contents': 0, 'stale_OBJRs': 0, 'nested_Link_in_Link': 0},
@@ -227,9 +229,9 @@ def report(tmp_path, rules, log, checks=None, deferrals=None):
            **(checks or {})}
     (ad / 'digest.json').write_text(json.dumps(dg), encoding='utf-8')
     (rd / 'workorder.json').write_text(json.dumps({'schema': 'workorder/0.2', 'document': {'title': 'T', 'lang': 'en'},
-                                                   'artifacts': {'text_rules': rules}, **({'deferrals': deferrals} if deferrals else {})}), encoding='utf-8')
+                                                   'artifacts': {'text_rules': rules}, **({'deferrals': deferrals} if deferrals else {}), **(order or {})}), encoding='utf-8')
     (rd / 'run.json').write_text(json.dumps({'model': 'test', 'prompt': 'workorder_v17.md'}), encoding='utf-8')
-    (rd / 'validation.json').write_text(json.dumps({'dropped': []}), encoding='utf-8')
+    (rd / 'validation.json').write_text(json.dumps({'dropped': list(dropped)}), encoding='utf-8')
     (rd / 'b.pdf.log.json').write_text(json.dumps(log), encoding='utf-8')
     (rd / 'b.pdf.verify.json').write_text(json.dumps(ver), encoding='utf-8')
     (rd / 'b.pdf').write_bytes(b'%PDF-1.7\n')
