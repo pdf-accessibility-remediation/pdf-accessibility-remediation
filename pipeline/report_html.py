@@ -829,6 +829,10 @@ def review_html(R, rec=None, md=None, labels=None, banner=None, out=None):
                      f'<td>{page_links(E(ptxt)) or "see the details"}</td><td class="nw">{lnk}</td></tr>')
         B.append('</table></div><p id="defempty" class="defempty" hidden></p>')
     else: B.append('<p>Nothing is deferred.</p>')
+    done = g.get('answered') or []                            # #227: said by the AI, answered in full by the pipeline since: shown, not counted
+    if done:
+        B.append(f'<p>Deferred by the AI and since answered by the pipeline, not counted ({len(done)}):</p><ul class="answered">'
+                 + ''.join(f'<li>{E(x["text"])} ({E(x["pages_text"])})<br><span class="note">{E(x.get("note") or "")}</span> {link_of(x)}</li>' for x in done) + '</ul>')
     # Survey 4: scope the line under the Deferred table to what Deferred shows (so its parts sum to Deferred (N)),
     # and state any other findings under "To-Do" or "Language Tags" beside it.
     d_ai = sum(1 for x in rest if x.get('kind') == 'ai')

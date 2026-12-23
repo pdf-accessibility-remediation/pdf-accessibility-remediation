@@ -284,3 +284,43 @@ def test_the_ai_row_says_the_check_found_the_same(tmp_path):
     assert 'Repeated Last Lines That Are Probably Text (1)' in md and '- PDF 2: "Ann Marsh"' in md and not rec['apply'].get('deferred')
     (tmp_path / 'b').mkdir(); md, rec = report(tmp_path / 'b', [], {}, {'structure_rules': found})       # taken out in review: the page is back
     assert 'found the same' not in md and [d['pages'] for d in rec['apply']['deferred']] == [[1]]
+
+
+# ------------------------------------------------------------------ #227 (193b): deferrals the built contents pages answer
+def built(*ps, **k): return {'built': [{'page': p, 'items': 12, 'no_page': 0, 'problems': 0, **k} for p in ps], 'items': []}
+
+
+def test_a_contents_deferral_is_answered_only_when_nothing_is_left_of_it():
+    """191r C7: every page built, every page number read, no crowded item, no problem found, and nothing else in its text."""
+    d = dict(AI, pages=[6, 7])
+    assert SR.answered(built(6, 7), [d]) == {0} and SR.answered(built(5, 6, 7), [{}, dict(AI, page_range=[6, 7])]) == {1}
+    assert SR.answered(built(6), [d]) == set() and SR.answered(built(6, 7), [dict(d, page_range=[6, 8])]) == set()          # a page not built
+    assert SR.answered(built(6, 7), [dict(d, page_range=[8, 6])]) == set() and SR.answered(built(6, 7), [dict(AI)]) == set()  # pages that can't be told
+    assert SR.answered(built(6, 7, no_page=1), [d]) == set() and SR.answered(built(6, 7, problems=1), [d]) == set()
+    assert SR.answered(built(6, 7, items=0), [d]) == set() and SR.answered(dict(built(6, 7), items=[{'page': 7}]), [d]) == set()
+    assert SR.answered({}, [d]) == SR.answered(None, [d]) == SR.answered(built(6), None) == set()
+    assert SR.answered(built(6, 7), [dict(d, topic='Tags and Structure')]) == set() and SR.answered(built(6, 7), [dict(d, what='Heading levels')]) == set()
+    for why in ('Some page numbers are misread.', 'The page labels differ from the printed numbers.', 'The entries have no links.', 'The column order is unclear.',
+                'The printed page numbers do not match the PDF.', 'The list of maps needs a check.', 'The entries are in another language.', 'The scan is faint.'):
+        assert SR.answered(built(6, 7), [dict(d, why=why)]) == set(), why
+        assert SR.built_said(built(6, 7), [dict(d, why=why)]) == {0: [6, 7]}, why                                             # still said on its row
+
+
+def test_the_answered_deferral_keeps_its_words_and_says_why_it_is_not_counted():
+    n = lambda f, d: SR.page_notes(f, [d]).get(0)
+    head = 'The pipeline has since tagged PDF 6–7 as a table of contents, with 24 entries built from the printed lines.'
+    d = dict(AI, pages=[6, 7])
+    assert n(built(6, 7), d) == head + ' This answers the item, so it is listed here and not counted.'
+    assert n(built(6, 7, no_page=2), d) == head
+    assert n(built(6, 7, problems=1), d) == head + ' Its check could not confirm every entry on PDF 6–7.'
+
+
+def test_an_answered_deferral_is_listed_and_not_counted(tmp_path):
+    from test_band_whole_lines import report
+    ds = [dict(AI, pages=[1]), dict(AI, what='Table headers', topic='Tables', pages=[2])]
+    for name, f, n in (('a', built(1), 1), ('b', built(1, no_page=1), 2)):
+        (tmp_path / name).mkdir(); md, rec = report(tmp_path / name, [], {}, {'structure_rules': f}, ds)
+        g, html = rec['glance'], (tmp_path / name / 'run' / 'review.html').read_text(encoding='utf-8')
+        assert g['needs_person']['ai_deferrals'] == n and '- **The contents pages are tagged as ordinary lists.**: Rebuild them. The pipeline has since tagged PDF 1' in md
+        assert (len(g.get('answered') or []), 'not counted' in md, 'since answered by the pipeline, not counted (1)' in html) == ((1, True, True) if n == 1 else (0, False, False))
+        assert sum(x['kind'] == 'ai' for x in g['issues']) == n and f'({n} deferred by the AI' in md and ('1 more deferred by the AI and since answered by the pipeline, not counted' in md) == (n == 1)

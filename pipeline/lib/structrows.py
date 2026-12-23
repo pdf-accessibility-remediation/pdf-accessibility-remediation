@@ -22,6 +22,8 @@ A character is read when its run has an MCID, is no artifact and an element owns
                  with no BibEntry (after the middle of the book)
     labels       a read line that is only "chapter/part/appendix/book + a number", owned by a P, directly above a heading
     items        a contents item (TOCI) that appears to hold several entries: crowded(), from the characters verify.py gives it
+    built        the contents pages apply.py built from their printed lines (lib/contents.py), read again by verify.py: {'page',
+                 'items', 'no_page' (items without a page number that could be read), 'problems'}. Those it left as they were join 'contents'
 A section runs from its heading to the next heading of another kind, or to a page that opens with another H1–H3. The same PDF
 always gives the same result. A line's text has spaces from the gaps between its glyphs (lib/gaptext.py, as apply.py reads a
 line: 137b Fix 2), since most PDFs draw no space glyphs: "46 BOMBS FALL", "Chapter 3", "Table of Contents"."""
@@ -321,6 +323,37 @@ def contents_said(found, deferrals, what='contents'):
     return _said(found, deferrals, what, lambda d: d.get('topic') == 'Headings and Contents' and OPENS_CONTENTS.match(str(d.get('what') or '')))
 
 
+ELSE = re.compile(r'garbl|recogni|wrong|incorrect|error|misread|unread|\bOCR|scann?|broken|missing|language|heading|order\b|jumbl|interleav|column|\blinks?\b|linked|'
+                  r'hyperlink|hidden|decorat|cover|illustration|figure|\bmaps?\b|\btables\b|chart|exhibit|outline|bookmark|page labels?|match|differ|mismatch|offset|'
+                  r'printed (?:page|number)|page range|do(?:es)? not (?:cover|exist)|need checking|\balt\b|spoken', re.I)
+
+
+def _cited(d):
+    """Every page an AI deferral names, its range included; an empty set when the range can't be read."""
+    ps = {p for p in d.get('pages') or [] if isinstance(p, int) and not isinstance(p, bool)}; pr = d.get('page_range')
+    if pr is None or pr == []: return ps
+    if not (isinstance(pr, list) and len(pr) == 2 and all(isinstance(p, int) and not isinstance(p, bool) for p in pr) and 0 < pr[0] <= pr[1] < pr[0] + 5000): return set()
+    return ps | set(range(pr[0], pr[1] + 1))
+
+
+def built_said(found, deferrals):
+    """{number of an AI deferral (from 0): the contents pages it names that apply.py has since built from their printed lines
+    (verify.py's 'built')}, for the deferrals contents_said() looks at. Two deferrals can name one page: the sentence is true of both."""
+    built = {x['page'] for x in (found or {}).get('built') or []}
+    return {i: sorted(ps) for i, d in enumerate(deferrals or []) if built and isinstance(d, dict) and d.get('topic') == 'Headings and Contents'
+            and OPENS_CONTENTS.match(str(d.get('what') or '')) and (ps := _cited(d) & built)}
+
+
+def answered(found, deferrals):
+    """The numbers (from 0) of the AI deferrals the built contents pages answer in full (#227, 191r's C7): listed in the AI's own words,
+    and not counted. Only when every page it names was built, every item on those pages has a page number that could be read, none
+    appears to hold several entries, verify.py found no problem, and its text raises nothing else (ELSE). Any doubt keeps it counting."""
+    by = {x['page']: x for x in (found or {}).get('built') or []}; many = {x['page'] for x in (found or {}).get('items') or []}
+    return {i for i in built_said(found, deferrals) if (ps := _cited(deferrals[i])) <= set(by) and not ps & many
+            and not any(by[p]['no_page'] or by[p]['problems'] or not by[p]['items'] for p in ps)
+            and not ELSE.search(f'{deferrals[i].get("what") or ""} {deferrals[i].get("why") or ""}')}
+
+
 MATH = re.compile(r'\b(?:equations?|formula(?:s|e)?|math(?:s|ematics|ematical)?)\b', re.I)
 
 
@@ -357,15 +390,22 @@ def _pdfs(ps):
 
 def page_notes(found, deferrals, labels=None):
     """{number of an AI deferral (from 0): what the pipeline found on its pages}, for the deferrals that say pages have no tagged
-    text, for those about the contents pages where items appear to hold several entries, and for those about math on pages with
-    numbered equations (#227). The AI's words stay as written
-    and the deferral still counts: a page that looks blank to a check can hold print too faint for it. labels: {page: its printed
+    text, for those about contents pages that were built from their printed lines since, or where items appear to hold several entries,
+    and for those about math on pages with numbered equations (#227). The AI's words stay as written
+    and the deferral still counts, unless the built pages answer all of it (answered()): a page that looks blank to a check can hold
+    print too faint for it. labels: {page: its printed
     number}: the AI sometimes gives a page's printed number for its place in the PDF, which is said only when exactly one other page
     carries that number and holds no tagged text. {} for a record made before these were kept."""
     said = {}
     for i, ps in contents_said(found, deferrals, 'items').items():
         k = sum(x['page'] in ps for x in found['items'])
         said[i] = f"The pipeline's check also found {k} contents {'entry that appears' if k == 1 else 'entries that appear'} to hold several entries, on {_pdfs(ps)}."
+    full, by = answered(found, deferrals), {x['page']: x for x in (found or {}).get('built') or []}
+    for i, ps in built_said(found, deferrals).items():
+        k, odd = sum(by[p]['items'] for p in ps), [p for p in ps if by[p]['problems']]
+        said[i] = (f"The pipeline has since tagged {_pdfs(ps)} as a table of contents, with {k} {'entry' if k == 1 else 'entries'} built from the printed lines."
+                   + (f' Its check could not confirm every entry on {_pdfs(odd)}.' if odd else '')
+                   + (' This answers the item, so it is listed here and not counted.' if i in full else '') + (f' {said[i]}' if i in said else ''))
     for i, ps in equations_said(found, deferrals).items():
         said[i] = (said[i] + ' ' if i in said else '') + f"The pipeline's check also found numbered equations on {_pdfs(ps)}."
     states = (found or {}).get('page_state') or {}

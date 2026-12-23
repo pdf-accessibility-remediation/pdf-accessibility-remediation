@@ -1099,6 +1099,7 @@ def glance(record, md, labels=None, han_pages=None, sections=None, release=None)
     d_ai = wo.get('deferrals') or []
     s_ai = sec('Deferred by the AI')
     page_said = structrows.page_notes(ve.get('structure_rules'), d_ai, labels)     # #227: the sentence report.py writes after the AI's
+    done, answered = structrows.answered(ve.get('structure_rules'), d_ai), []      # answered in full by the contents pages built since: listed, not counted
     for i_, d in enumerate(d_ai):
         t = re.sub(r'\*\*', '', str(d.get('what') or 'not described')).strip()           # in full: the AI's sentence as written
         ps_ = [p for p in d.get('pages') or [] if isinstance(p, int) and not isinstance(p, bool)]
@@ -1107,18 +1108,19 @@ def glance(record, md, labels=None, han_pages=None, sections=None, release=None)
                     and all(isinstance(p, int) and not isinstance(p, bool) and p > 0 for p in pr_)
                     and pr_[0] <= pr_[1])
         all_ps = sorted(set(ps_) | (set(range(pr_[0], pr_[1] + 1)) if valid_pr and pr_[1] - pr_[0] <= 2000 else set()))
-        add(4, 'ai', t, all_ps, s_ai, find='- ' + t[:60], key=f'ai:{i_}', topic=topics.ai_topic(d.get('topic')))
+        add(4, 'ai', t, all_ps, s_ai, find='- ' + t[:60], key=f'{"answered" if i_ in done else "ai"}:{i_}', topic=topics.ai_topic(d.get('topic')))
         if i_ in page_said: issues[-1]['note'] = page_said[i_]
         if valid_pr:
             issues[-1]['page_range'] = [pr_[0], pr_[1]]
             extra = sorted({p for p in ps_ if not (pr_[0] <= p <= pr_[1])})
             if extra: issues[-1]['extra_pages'] = extra
+        if i_ in done: answered.append(issues.pop())
     # #223 (Patrick): a word form the executor could not tag needs a person, one per place review.md lists (its own line
     # under "Not placed by the executor", keyed lang:refused:…): the count and the page's dots are the same lines. Listed
     # under "Language Tags", never in `issues`; a run whose sections carry no such keys counts none
     unplaced = [it for s_ in sections or [] for it in s_['items'] if (it.get('key') or '').startswith('lang:refused:')]
     issues.sort(key=lambda x: (x['rank'], x.pop('lead', 9)))   # stable: the veraPDF finding first among rank 1 (H7), text named twice second
-    for x in issues:
+    for x in issues + answered:
         if x.get('page_range'):
             a_, b_ = x['page_range']
             pts_ = [page_range_text(a_, b_, labels)]
@@ -1176,7 +1178,7 @@ def glance(record, md, labels=None, han_pages=None, sections=None, release=None)
                              **({'word_forms': n_forms(wo)} if n_forms(wo) else {}),
                              **({'no_model': True} if (record.get('run') or {}).get('no_model') else {})},   # a PDF edited by hand: no AI call
             'fixed_automatically': [{'what': k, 'count': c} for k, c in fixed.items()],
-            'verapdf': vg, 'issues': issues, 'sections': secs, 'checks': rows,
+            'verapdf': vg, 'issues': issues, **({'answered': answered} if answered else {}), 'sections': secs, 'checks': rows,
             'pages': (record.get('document') or {}).get('pages'),
             'page_level': {str(k): v for k, v in sorted(page_level.items())}, 'page_notes': {str(k): v for k, v in sorted(page_notes.items())}},
                         record, release)
@@ -1190,6 +1192,10 @@ def needs_looked_text(g):
     if not g['needs_person']['total'] or lk.get('result') not in ('pass', 'fail'): return None
     return (f'{"considered during" if lk["result"] == "pass" else "marked Fail in"} the evaluation '
             f'({lk.get("by") or "name not recorded"}, {D.day(lk.get("recorded"))})')
+def answered_text(g):
+    """"1 more deferred by the AI and since answered by the pipeline, not counted", or None (#227)."""
+    k = len(g.get('answered') or [])
+    return f'{k} more deferred by the AI and since answered by the pipeline, not counted' if k else None
 def glance_md(g, html_name='review.html', top=5):
     """The "## Overview" block (a list of lines) for review.md (called "At a glance" before 2026-10-21)."""
     st = g.get('status') or {}                          # above "**Ready to ship?**", never between it and its "- " lines (webapp/runs.py)
@@ -1206,7 +1212,7 @@ def glance_md(g, html_name='review.html', top=5):
     L.append(f'**Needs a person:** {np_["total"]} ({np_["ai_deferrals"]} deferred by the AI · {np_["executor_deferrals"]} left by the pipeline · '
              f'{np_["check_rows"]} CHECK row{"" if np_["check_rows"] == 1 else "s"}'
              + (f' · {np_["language_unplaced"]} language tag{"" if np_["language_unplaced"] == 1 else "s"} not placed by the executor' if np_.get('language_unplaced') else '')
-             + ')' + (f' · {needs_looked_text(g)}' if needs_looked_text(g) else '') + '  ')
+             + ')' + (f' · {answered_text(g)}' if answered_text(g) else '') + (f' · {needs_looked_text(g)}' if needs_looked_text(g) else '') + '  ')
     ad = g['ai_decisions']; r = ad.get('reviewed')
     L.append(f'**{"Decisions (no AI call)" if ad.get("no_model") else "AI decisions"}:** {_n(ad["count"])} in the work order'
              + (f' · {forms_text(ad["word_forms"])}' if ad.get('word_forms') else '') + ', ' + (
