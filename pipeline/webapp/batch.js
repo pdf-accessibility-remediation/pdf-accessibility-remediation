@@ -245,17 +245,19 @@ async function api(path, b) {
   let d = {}; try { d = await r.json(); } catch (e) {}
   return [r.status, d];
 }
-let timer = null;
+let timer = null, asks = 0, shown = 0;                           // a slower, older answer never undoes a newer one
 // #93 (Patrick's test of the app): on the batch page, the first answer comes with the page (batches.py page()), so "This
 // Batch" is drawn at once, with no "Loading…"; every later one is asked for. Read once, then removed.
 let first = null;                                                // the batch page's first answer: read by startPage()
 async function poll() {
   clearTimeout(timer);
+  const n = ++asks;
   try {
     let c, s;
     if (first !== null) { [c, s] = [200, first]; first = null; }   // drawn in this same step: nothing waits for the network
     else [c, s] = await api(POLL);
-    if (c === 200) {
+    if (c === 200 && n > shown) {
+      shown = n;
       away = false; const m = $('pp-msg'); if (m && m.dataset.down) drop(m);
       for (const b of s.books) { const was = seen[b.name]; seen[b.name] = b.status; if (primed && was && was !== b.status) live(b.book + ': ' + b.status); }
       primed = true; st = s; column(s);
@@ -351,6 +353,7 @@ poll();
 }
 window.Pdfrem.batchPage = startPage;
 window.Pdfrem.batchNav = wire;                                    // the page's second call, right after the button
+window.Pdfrem.batchNow = poll;                                    // panel.js: this PDF's status changed (shipped, evaluated): asked at once
 if (!ON_PAGE) poll();                                           // a book's page: the statuses are kept current
 }
 

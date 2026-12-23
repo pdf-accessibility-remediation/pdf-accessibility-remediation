@@ -362,6 +362,7 @@ button.clear { padding: 1px 8px; font-size: 13px; color: var(--muted); }
 .ocr-card h3 { font-size: 15px; margin: 0 0 6px; }
 .ocr-pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; align-items: start; }
 .ocr-pair img { max-width: 100%; border: 1px solid var(--rule); background: #fff; cursor: zoom-in; display: block; }
+.ocr-pair .imgs img { width: auto; height: auto; max-height: none; object-fit: contain; }   /* the whole page beside its text, in its own proportions: never the 220px of a card's pictures */
 .ocr-pair pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 520px; font-size: 13px; margin: 0; }
 .ocr-card ul { margin: 6px 0; padding-left: 20px; font-size: 14px; }
 @media (max-width: 800px) { .ocr-pair { grid-template-columns: 1fr; } }
@@ -1359,6 +1360,9 @@ function explain(it) {
     case 'move_section': return 'Moves the section on these pages so a screen reader reaches it just before the page named, inside the section that holds the pages around it. Nothing on the page changes. The executor makes the move only when exactly one section holds exactly these pages.';
     case 'move_to_document_start': return 'Moves this element to the start of the reading order, so a screen reader reaches it first (for a cover figure read at the end). Nothing on the page changes.';
     case 'adopt_orphans': return 'Adds the text on these pages that no tag owns to the tags, as paragraphs in the order it is drawn, after the last tagged block on each page, so screen readers can reach it. Right for notes, references or body text; running heads and page numbers should be decoration instead. Listen through these pages in the finished file: this changes the reading order.';
+    case 'language': return Object.keys(a || {}).every(k => k === 'kana_runs') && (a || {}).kana_runs === 'ja'   // apply.py op_language tags kana ja without it
+      ? 'Reads Japanese kana (hiragana and katakana) as Japanese. The pipeline always does this, because only Japanese uses kana, so the PDF is the same if you approve or reject this card.'
+      : KEY_WORDS.language;
     case 'deferrals': return 'The AI did not decide this and left it to a person. Nothing is applied; mark it Seen once you have looked.';
     case 'notes_for_reviewer': return 'The AI\'s general note to the reviewer. Nothing is applied; mark it Seen once you have read it.';
   }
@@ -2122,6 +2126,18 @@ function showLeft(text) {
   setView('left'); render();
   msg(text + ' They are listed under "Not Reviewed."', true, true);
 }
+// what is left is under "Languages", which "Not Reviewed" never lists: the word forms and the Dictionary Language Rule
+function showLangLeft(text) { msg(text, true, true); goTo(langBox); }
+const formsLeft = n => fmtN(n) + (n === 1 ? ' word form' : ' word forms') + ' under "Languages" ' + (n === 1 ? 'is' : 'are') + ' not decided';
+const RULE_LEFT = 'The Dictionary Language Rule under "Languages" has not been confirmed.';
+// the server's list of what is not reviewed (ids): cards under "Not Reviewed", the rest under "Languages"
+function showUnreviewed(b) {
+  const ids = b.unreviewed || [], forms = ids.filter(k => k.startsWith('language:')).length, rule = ids.includes('dictionary_rule');
+  const cards = ids.length - forms - (rule ? 1 : 0);
+  const lang = [forms ? formsLeft(forms) + '.' : '', rule ? RULE_LEFT : ''].filter(Boolean).join(' ');
+  if (!cards && lang) return showLangLeft(lang);
+  showLeft((lang ? lang + ' ' : '') + (cards ? fmtN(cards) + (cards === 1 ? ' decision is' : ' decisions are') + ' not reviewed.' : esc(b.error)));
+}
 // names of buttons, views and sections in quotes, as they appear on screen (CLAUDE.md's interface rule)
 // The check, before anything is applied: choices that need fixing first (each linked to its card: the link closes the
 // dialog and goes there), choices no card holds (left out), and gaps still open (asked about after Finish).
@@ -2154,13 +2170,15 @@ async function askFinish() {
   const bad = chk && chk.problems ? (chk.problems.fields || []).length + (chk.problems.conflicts || []).length : 0;
   const n = items.filter(it => !(state.decisions[it.id] || {}).status).length, one = n === 1;
   const drLeft = dictRuleUnconfirmed();
+  // the server's count too (the check's answer): it leaves out a group approval that doesn't qualify, which looks decided here
+  const lg = OCR_ONLY ? 0 : Math.max(langLeft(), ((chk || {}).unreviewed || 0) - n - (drLeft ? 1 : 0));
   const ov = OCR && OCR.current ? verdictText(OCR.current) : 'Not yet reviewed';
   dlg.innerHTML = '<h2 id="finTitle" tabindex="-1">Finish Review</h2>' + checkHtml(chk) + '<div class="ctx" id="finCtx">' +
     (n ? n + (one ? ' decision is' : ' decisions are') + ' not reviewed: "Finish Review" records ' + (one ? 'it' : 'them') + ' as the AI wrote ' + (one ? 'it' : 'them') +
          ', marked "accepted without review", and "Ready to Ship?" stays No.' : 'Every decision has a choice.') +
     (drLeft ? ' The Dictionary Language Rule has not been confirmed: "Finish Review" leaves dictionary-rule word forms untagged, and "Language Tags" in "Ready to Ship?" stays Not Reviewed.' : '') +
-    ((DATA.languages || {}).total && !OCR_ONLY ? (langLeft() ? ' ' + fmtN(langLeft()) + (langLeft() === 1 ? ' word form' : ' word forms') + ' under "Languages" ' + (langLeft() === 1 ? 'is' : 'are') +
-         ' not decided: "Finish Review" applies ' + (langLeft() === 1 ? 'it' : 'them') + ' as the AI decided (the PDF\'s own tags stay as they are), and "Language Tags" in "Ready to Ship?" stays Not Reviewed.'
+    ((DATA.languages || {}).total && !OCR_ONLY ? (lg ? ' ' + formsLeft(lg) +
+         ': "Finish Review" applies ' + (lg === 1 ? 'it' : 'them') + ' as the AI decided (the PDF\'s own tags stay as they are), and "Language Tags" in "Ready to Ship?" stays Not Reviewed.'
          : ' Every word form under "Languages" is decided.') : '') +
     (SESSION && SESSION.reopened ? ' "Finish Review" re-applies the reviewed order (no AI request).' : '') + ' The name and notes go to "Session History."' +
     (OCR ? ' "OCR Text": ' + esc(ov) + '. An OCR verdict is recorded on its own under "OCR Text", not with "Finish Review."' : '') +
@@ -2169,6 +2187,7 @@ async function askFinish() {
     '<label for="finName">Session Name</label><input type="text" id="finName" maxlength="80">' +
     '<label for="finNotes">Session Notes (optional)</label><textarea id="finNotes" maxlength="4000"></textarea>' +
     '<div class="buttons"><button type="button" data-f="back">Back</button>' + (n ? '<button type="button" data-f="left">Show "Not Reviewed"</button>' : '') +
+    (lg || drLeft ? '<button type="button" data-f="lang">Show "Languages"</button>' : '') +
     '<button type="button" class="primary" data-f="finish"' + (bad ? ' disabled aria-describedby="finBad"' : '') + '>Finish Review</button></div>';
   document.getElementById('finName').value = sName.value; document.getElementById('finNotes').value = sNotes.value;
   return new Promise(done => {
@@ -2182,18 +2201,19 @@ async function askFinish() {
       if (f === 'finish') {                            // the dialog's name and notes are the session's from now on
         sName.value = state.session_name = document.getElementById('finName').value;
         sNotes.value = padNotes.value = state.session_notes = document.getElementById('finNotes').value; persist();
-        answer = { unreviewed: n + (drLeft ? 1 : 0) };
+        answer = { unreviewed: n + lg + (drLeft ? 1 : 0) };
       }
-      if (f === 'left') answer = 'left';
+      if (f === 'left' || f === 'lang') answer = f;
       dlg.close();
     };
     dlg.onclose = () => {
       dlg.onclick = dlg.onclose = null;
-      if (answer === 'left') showLeft(n + ' decisions are not reviewed.');
+      if (answer === 'left') showLeft(n + (one ? ' decision is' : ' decisions are') + ' not reviewed.');
+      else if (answer === 'lang') showLangLeft([lg ? formsLeft(lg) + '.' : '', drLeft ? RULE_LEFT : ''].filter(Boolean).join(' '));
       else if (toCard) goCard('card-' + toCard);       // the card of a choice the check doesn't accept, in a view that shows it
       else if (toAdd) openAdd(toAdd[0], toAdd[1]);      // the Add a Decision form, at the right kind
       else if (!answer) finBtn.focus();                // Back or Escape: where the person was
-      done(answer && answer !== 'left' ? answer : null);
+      done(answer && answer.unreviewed != null ? answer : null);
     };
     dlg.showModal(); document.getElementById('finTitle').focus();   // read from the top: the title, then what finishing does
   });
@@ -2230,7 +2250,7 @@ async function finishNow(go) {
       gotCheck({ problems: b.problems }, state.saved_at);
       return msg('Not finished: ' + esc(lineText) + '. Each is marked on its card; "Show Details" lists them.', true, true, 'invalid');
     }
-    if (s === 200 && b.needs === 'unreviewed') return showLeft(esc(b.error));
+    if (s === 200 && b.needs === 'unreviewed') return showUnreviewed(b);
     if (s === 200 && b.needs === 'gaps') {
       msg('');                                         // nothing is under way while the dialog asks
       const ack = await askGaps(b.gaps);

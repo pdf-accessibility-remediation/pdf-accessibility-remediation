@@ -213,7 +213,7 @@ def test_the_card_the_needs_box_and_the_vera_card(tmp_path):
     vf = [x for x in g['issues'] if x['text'].startswith('veraPDF:')][0]
     assert vf['rank'] == 1 and g['issues'][0] is vf                                # the finding first (H7)
 
-def test_newly_failing_in_orange_and_a_shipped_book_has_readys_border(tmp_path):
+def test_newly_failing_in_orange_and_a_shipped_book_is_counted_apart(tmp_path):
     R = make_run(tmp_path, True)
     rec = json.load(open(os.path.join(R, 'record.json'), encoding='utf-8'))
     tot = lambda n: {'wcag_failed_rules': n, 'wcag_failed_checks': n}
@@ -225,7 +225,7 @@ def test_newly_failing_in_orange_and_a_shipped_book_has_readys_border(tmp_path):
     core.save(os.path.join(R, 'release', 'shipped.json'), [{'n': 1, 'shipped': '2026-11-02T09:00:00', 'by': 'Lee', 'pdf': {'sha256': rec['document']['output_sha256']}}])
     M.refresh(R, say=lambda *a: None)
     h = open(os.path.join(R, 'review.html'), encoding='utf-8').read()
-    assert '<section class="ship yes" aria-labelledby="ship-h">' in h and 'Status: <strong>Shipped</strong>' in h   # Shipped: Ready's border (H9)
+    assert '<section class="ship pending" aria-labelledby="ship-h">' in h and 'Status: <strong>Shipped</strong>' in h   # Shipped with requirements not met: a warning, never green (every one met is green: test_ship.py)
     assert H.glance_of(R)['ready'] is False                                        # but counted as Shipped, not Ready
     H.summary_html(str(tmp_path))                                                  # the batch page counts them apart (H9)
     s = open(os.path.join(str(tmp_path), 'summary.html'), encoding='utf-8').read()

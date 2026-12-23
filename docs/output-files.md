@@ -65,7 +65,8 @@ The page has five parts, in this order (#223 (Report page: make the page cleaner
    its value ("Safety Checks: Not Met"), the reason in gray, and what to do. The findings that belong to that
    requirement are listed under it, each with a "Details" link that opens the folded section at that very item. The
    intro states how many steps remain and how many findings need a person, naming each place that has any ("3 steps to
-   complete before shipping; 10 findings need a person: 1 linked below, 7 under "Deferred", 2 under "Language Tags"."). A failed safety step reads "Failed check: …" (the checks'
+   complete before shipping; 10 findings need a person: 1 linked below, 7 under "Deferred", 2 under "Language Tags"."). When the shipped PDF itself no longer
+   meets a requirement, a warning takes the place of the steps' count (see [After shipping](shipping.md#after-shipping)). A failed safety step reads "Failed check: …" (the checks'
    names) and folds "The 5 Safety Checks" under it. Without JavaScript a link lands
    on the section. The steps are worked out when the page is built (lib/todo.py), never stored. Opened as a file, a step
    says where to go ("on this book's run page"); in the app it names the button it shows, and keeps the file's words

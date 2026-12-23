@@ -35,6 +35,7 @@ from lib import readorder
 from lib import pagemap
 from lib import tagdiff
 from lib import origin
+from lib import scripts
 from lib import costs
 from lib import contrast as contrast_
 from lib.lowres import LOW_PPI
@@ -1028,6 +1029,14 @@ if he:                                                # handedit.py import: what
         L += ['', f'- Pages: {he["pages"][0]} before the edit, {he["pages"][1]} after.']
     L.append('')
 if rv:
+    def _same_pdf(c):
+        """A change to `language` that leaves the PDF as it was: apply.py's op_language tags kana on every book, "ja" when the
+        order gives no kana_runs, so removing "ja" removes nothing from the PDF."""
+        if c['where'] not in ('language', 'language.kana_runs'): return False
+        def effect(v):
+            v = {'kana_runs': v} if c['where'] == 'language.kana_runs' else v if isinstance(v, dict) else {}
+            return scripts.action('kana', 'か', doc.get('lang') or '', v.get('kana_runs')), v.get('runs') or []
+        return effect(c.get('ai')) == effect(c.get('person'))
     def _v(x): return json.dumps(x, ensure_ascii=False) if isinstance(x, (dict, list)) else f'"{x}"' if isinstance(x, str) else str(x)
     n += 1; L += [f'### {n}. Work order reviewed by a person', '',
                   (f'{rv["reviewer"]} made the work order on {DT.day(rv["date"])} ({rv.get("method")}); there was no AI call, so every decision is theirs.'
@@ -1045,8 +1054,11 @@ if rv:
               + '. Every session and every previous result is kept with the run; "Review Again" on the run page reviews it again.', '']
     if rv.get('changes'):
         L += ['| Decision | Change | AI | Person |', '|---|---|---|---|']
-        L += [f'| {c["where"]}' + (f' `{c["id"]}`' if c.get('id') else '') + f' | {c["change"]} | '
+        L += [f'| {c["where"]}' + (f' `{c["id"]}`' if c.get('id') else '') + f' | {c["change"]}{" (the PDF is the same)" if _same_pdf(c) else ""} | '
               + (_v(c['ai']) if 'ai' in c else '—') + ' | ' + (_v(c['person']) if 'person' in c else '—') + ' |' for c in rv['changes']]
+        if any(_same_pdf(c) for c in rv['changes']):
+            L += ['', 'The change to `language` made no difference to the PDF: kana (hiragana and katakana) is used only in Japanese, so the pipeline '
+                  'reads it as Japanese with or without this instruction.']
     else: L.append('No changes: every decision was kept as the AI wrote it.')
     if (rv.get('counts') or {}).get('accepted_unreviewed'):
         L += ['', f'**{rv["counts"]["accepted_unreviewed"]} decisions were accepted without being reviewed.**']

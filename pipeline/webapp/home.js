@@ -129,11 +129,17 @@ form.addEventListener('submit', e => {                            // T4: New Bat
 // contents: no reload, no jump to the top. The address keeps them (history.replaceState), so refreshing keeps them too.
 // Focus stays on the control the person used (found again in the new contents); the new count is announced.
 const ws = document.querySelector('.hm-c-ws');
+let asked = 0;                                                     // a refresh whose answer comes after the person's own change is dropped
+async function fetchWs(url) {
+  const r = await fetch(url, { cache: 'no-store' }); if (!r.ok) throw new Error(String(r.status));
+  const nw = new DOMParser().parseFromString(await r.text(), 'text/html').querySelector('.hm-c-ws');
+  if (!nw) throw new Error('no workspace');
+  return nw;
+}
 async function swap(url, focusSel) {
+  asked++;
   try {
-    const r = await fetch(url, { cache: 'no-store' }); if (!r.ok) throw new Error(String(r.status));
-    const doc = new DOMParser().parseFromString(await r.text(), 'text/html'), nw = doc.querySelector('.hm-c-ws');
-    if (!nw) throw new Error('no workspace');
+    const nw = await fetchWs(url);
     closeMenu(false);
     ws.innerHTML = nw.innerHTML; history.replaceState(null, '', url);
     const f = focusSel && ws.querySelector(focusSel); if (f) f.focus();
@@ -142,6 +148,34 @@ async function swap(url, focusSel) {
     const note = ws.querySelector(':scope > p.pp-note'); live(note ? note.textContent : '');
   } catch (err) { location.assign(url); }                      // the app answers otherwise: the plain page
 }
+// A job started or ended (poll() below): the rows, their statuses and the counts in the filters are drawn again as they are
+// now. Nothing moves: the address and the focus stay, and the end itself is announced by poll(). Never under an open menu,
+// a name box, a pop-up or a search being typed; false then, or with no answer, and the next poll tries again.
+function wsInUse() {
+  const q = $('hm-q');
+  return !!(ws.querySelector('.hm-more[aria-expanded="true"], .hm-rename') || document.querySelector('dialog[open]') || (q && q.value !== q.defaultValue));
+}
+function sameSpot(el) {                                            // finds the focused control again in the new contents
+  for (const [k, v] of [['id', el.id], ['aria-controls', el.getAttribute('aria-controls')], ['aria-describedby', el.getAttribute('aria-describedby')]])
+    if (v) return el.tagName + '[' + k + '="' + CSS.escape(v) + '"]';
+  const box = el.closest('.hm-filter, .hm-switch, .hm-search, .pp-tw'); if (!box) return null;
+  return box === el ? '.pp-tw' : '.' + box.classList[0] + ' > :nth-child(' + ([...box.children].indexOf(el) + 1) + ')';
+}
+if (ws) refreshWs = async () => {
+  if (wsInUse()) return false;
+  const n = ++asked;
+  try {
+    const nw = await fetchWs(location.pathname + location.search);
+    if (n !== asked) return true;                                  // the person's own change drew them meanwhile
+    if (wsInUse()) return false;
+    const ae = document.activeElement, sel = ae && ws.contains(ae) ? sameSpot(ae) : null, at = ae && ae.id === 'hm-q' ? ae.selectionStart : null;
+    const tw = ws.querySelector('.pp-tw'), x = tw ? tw.scrollLeft : 0;
+    ws.innerHTML = nw.innerHTML;
+    const f = sel && (ws.querySelector(sel) || ws.querySelector('.hm-filter a[aria-current="true"]')); if (f) { f.focus({ preventScroll: true }); if (at !== null && f.id === 'hm-q') f.setSelectionRange(at, at); }
+    if (x && ws.querySelector('.pp-tw')) ws.querySelector('.pp-tw').scrollLeft = x;
+    return true;
+  } catch (err) { return false; }
+};
 if (ws) {
   ws.addEventListener('submit', e => {
     const f = e.target; if (!f.matches('form.hm-ws')) return;
@@ -169,6 +203,7 @@ if (ws) {
 
 // ---------------------------------------------------------------- Running or Open
 const seen = {}; let primed = false;
+let refreshWs = null, stale = false;                               // My Workspace's redraw (set by startRest()), and whether it is due
 // #93: the app is asked only about jobs whose status can still change, and about the ones last seen in one of these
 // statuses (review 02 H1: a dismissed paid job, an interrupted job that finishes), so an end is announced as before
 const CAN_CHANGE = ['queued', 'running', 'needs-spend', 'interrupted'];
@@ -203,6 +238,7 @@ async function poll() {
     const act = js.filter(j => j.status === 'queued' || j.status === 'running');
     js.forEach(j => {
       const k = j.status, was = seen[j.id]; seen[j.id] = k;
+      if (primed && was !== k) stale = true;                       // started, moved on or ended: its row says something else now
       if (primed && was && was !== k && !['queued', 'running'].includes(k))
         live((j.book_name || j.run) + ': ' + (j.action || j.kind) + ' ' + (k === 'done' ? 'finished' : k === 'failed' ? 'stopped with a problem' : 'stopped') + '.');
     });
@@ -213,6 +249,7 @@ async function poll() {
       : '';
     const box = $('hm-active'); if (box.dataset.h !== h) { box.innerHTML = h; box.dataset.h = h; }
     $('hm-act-sec').hidden = !act.length;
+    if (stale && refreshWs) { stale = false; if (!await refreshWs()) stale = true; }
     setTimeout(poll, act.length ? 2000 : 5000);
   } catch (err) {
     // written once, in the list's place; the next good answer finds it is not the list and draws the list again

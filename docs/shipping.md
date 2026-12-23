@@ -125,6 +125,8 @@ Shipment numbers are never reused. A shipment is "Shipment N" in Title Case wher
 
 **A shipped PDF that later changes on disk** keeps "Shipped", with "The current PDF has changed since this report was made." beside it, and never Ready's green. Mark as Shipped stays refused until it is resolved. The shipped copy in `release/shipped/` is untouched and still downloads.
 
+**An approval that changes after shipping** (the shipped PDF's OCR text later set to "Not Approved", for example) also keeps "Shipped", in amber instead of green. "To-Do" starts with "Warning: the OCR text approval changed after this PDF was shipped. The shipped copy has not changed." and lists what is no longer met. It never says "to complete before shipping", which is for a version that has not shipped.
+
 ## Withdrawal
 
 Withdrawal is from the terminal only:

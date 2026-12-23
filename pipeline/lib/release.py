@@ -239,6 +239,7 @@ def status(rel, cur, base_ok, newer=None, session=None):
     `newer` line names what comes next: a session finished and not applied, else one being reviewed (`newer`:
     {'finished': id, 'open': id}, from sessions.newer()), else, when the current file is not the shipped one, the current
     version's own status (`session`: its session). "· N issues noted" follows any status whose version has Fails.
+    `shipped_current`: the current file is the shipped one (always there once a version has shipped).
     `current` is always the current version's own status, {name, issues} (pre_status), before and after any shipment:
     stage 4's Mark as Shipped is gated on current['name'] == 'Ready' (with the disk hash in the app), never on
     glance.ready, which is False after any shipment (review 16 J1)."""
@@ -254,7 +255,7 @@ def status(rel, cur, base_ok, newer=None, session=None):
     elif str(nw.get('open') or '').isdigit(): line = f'Newer version: Session {int(nw["open"])} being reviewed'
     elif ssha != cur:
         line = (f'Newer version (Session {int(session)})' if str(session or '').isdigit() else 'Newer version') + f': {with_issues(cname, cn)}'
-    return {'name': SHIPPED, 'text': with_issues(SHIPPED, n), 'newer': line, 'shipment': s.get('n'), 'issues': n, 'current': current}
+    return {'name': SHIPPED, 'text': with_issues(SHIPPED, n), 'newer': line, 'shipment': s.get('n'), 'issues': n, 'current': current, 'shipped_current': ssha == cur}
 
 def state(rel, section, c, cur):
     """A result's state, worked out now: completed / could not be read (on this version) or earlier version."""

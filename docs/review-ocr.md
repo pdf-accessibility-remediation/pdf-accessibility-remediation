@@ -32,7 +32,7 @@ corrected before it is approved, with **Not Approved** or **Sent to a Language R
 estimate: the new reading finds marks only roughly, and only on the sample pages. review.md's "OCR text reviewed by a
 person" row says the same. How the text can be corrected: [What OCR words fix, and what they only report](ocr-words.md#what-ocr-words-fix-and-what-they-only-report).
 
-**Each page listed** shows the page image next to its text, as it is in the PDF the run worked on. Pages listed are every page intake added OCR text to, or, for a flagged layer, the pages the layer test scored. Under each are intake's findings for that page:
+**Each page listed** shows the page image, whole and in its own proportions, next to its text, as it is in the PDF the run worked on. Pages listed are every page intake added OCR text to, or, for a flagged layer, the pages the layer test scored. Under each are intake's findings for that page:
 - words read by OCR
 - words and symbols that look like junk ("33 of 374 words and symbols look like junk (9%), ex. TC# ® * MR & #1")
 - Chinese, Japanese or Korean characters, text set vertically, two printed pages on one PDF page

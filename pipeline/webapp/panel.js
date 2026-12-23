@@ -1467,6 +1467,8 @@ function announce(s) {
   primed = true;
 }
 
+// what the batch's side list says about this PDF is made of these: its release status and its jobs
+const nowKey = s => JSON.stringify([(s.manual || {}).status, (s.manual || {}).newer, (s.jobs || []).map(j => [j.id, j.status])]);
 async function poll(force) {
   clearTimeout(timer);
   let s, b;
@@ -1489,6 +1491,7 @@ async function poll(force) {
       if (ocrSeen === undefined) ocrSeen = b.ocr ? b.ocr.recorded : null;
       announce(b);
       followUp(b);
+      if (before && nowKey(before) !== nowKey(b) && window.Pdfrem.batchNow) window.Pdfrem.batchNow();   // the batch's side list says the same, at once
       const go = firstResult(b);                                 // asked before the redraw, which would remove a field in use
       if (force || JSON.stringify(before) !== JSON.stringify(b)) render();
       if (go) { location.replace(location.pathname + '?landed=1'); return; }   // as "Show the Result" loads it

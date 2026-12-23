@@ -757,10 +757,13 @@ def review_html(R, rec=None, md=None, labels=None, banner=None, out=None):
     if REL.run_dir_of(R) == os.path.abspath(R): B += edit_links_html(R, rec)   # the run itself, never a previous version (#98)
     # ---- ready to ship
     st = g.get('status') or {}
-    green = (st.get('name') or '') in ('Ready', 'Shipped') and not st.get('warning')   # Shipped has Ready's green status, never with a warning (N8)
+    met = [s for s in g['ship'] if s.get('ok') is True]; steps = TD.steps(g, rec, labels)
+    # the shipped file itself, a requirement no longer met: it was met at "Mark as Shipped", so it changed since then. The
+    # status stays Shipped (it is about the shipped copy), amber, and the steps are never "before shipping"
+    after_ship = bool(steps) and st.get('name') == REL.SHIPPED and bool(st.get('shipped_current')) and not st.get('warning')
+    green = (st.get('name') or '') in ('Ready', 'Shipped') and not st.get('warning') and not after_ship   # Shipped has Ready's green status, never with a warning (N8)
     # #223 B2: the card lists the requirements met; each one missing is a step under "To-Do". A requirement's details sit on
     # their own grey line without the outer parentheses (this page only: 03-designer-final.md, decided by silence)
-    met = [s for s in g['ship'] if s.get('ok') is True]; steps = TD.steps(g, rec, labels)
     saf = sorted(g['safety'], key=lambda x: x['ok']); saf_bad = [x for x in saf if not x['ok']]
     safety_fold = (f'<details class="fold{"" if saf_bad else " plain"}"{" open" if saf_bad else ""}><summary>The {len(saf)} Safety Checks'
                    f' <span class="side">· {len(saf) - len(saf_bad)} of {len(saf)} checks OK</span></summary><ul class="checks">'
@@ -771,7 +774,7 @@ def review_html(R, rec=None, md=None, labels=None, banner=None, out=None):
         return (f'<li class="met"><span class="mark" aria-hidden="true">✓</span><span class="n">{E(G.ship_name(s))}:</span> <strong>{E(value)}</strong>'
                 + (f'<span class="why">{E(why)}</span>' if why else '') + '</li>')
     all_met = len(met) == len(g['ship'])
-    tone = ' yes' if green else {'Pending Evaluation': ' pending', 'Previous version': ' previous'}.get(st.get('name'), '')   # the status word's colour (report-page.css)
+    tone = ' yes' if green else ' pending' if after_ship else {'Pending Evaluation': ' pending', 'Previous version': ' previous'}.get(st.get('name'), '')   # the status word's colour (report-page.css)
     B.append(f'<section class="ship{tone}" aria-labelledby="ship-h"><h2 id="ship-h">Ready to Ship?</h2>'
              + (f'<p class="st">Status: <strong>{E(st["text"])}</strong>' + (f' · {E(st["newer"])}' if st.get('newer') else '') + '</p>' if st else '')
              # role="list": Safari drops a list's role when its bullets are styled away; the marks are hidden (the words say it)
@@ -844,9 +847,15 @@ def review_html(R, rec=None, md=None, labels=None, banner=None, out=None):
         parts = [x for x in [f'{n_tied:,} linked below' if n_tied else '', f'{len(rest):,} under "Deferred"' if rest else '',
                              f'{n_lang:,} under "Language Tags"' if n_lang else ''] if x]
         step_w = f'{len(steps)} step{"" if len(steps) == 1 else "s"} to complete before shipping.'
+        warn_w = ''
+        if after_ship:
+            others = len([s_ for s_ in steps if s_['name'] != 'OCR Text Approval'])
+            what = ' and '.join(x for x in ['the OCR text approval changed' if others < len(steps) else '',
+                                            f'{others} requirement{"" if others == 1 else "s"} {"is" if others == 1 else "are"} no longer met' if others else ''] if x)
+            step_w, warn_w = '', f'<p class="notice"><strong>Warning:</strong> {what} after this PDF was shipped. The shipped copy has not changed.</p>'
         find_w = f' What Needs a Person: {n_all:,} finding{"" if n_all == 1 else "s"} ({", ".join(parts)}).' if n_all else ''
         B.append(f'<section aria-labelledby="iss-h" class="steps-sec band blue"><h2 id="iss-h" tabindex="-1">To-Do <span class="cnt">({len(steps)})</span></h2><div class="body">'
-                 f'<p class="intro">{step_w}{find_w}</p>'
+                 + warn_w + (f'<p class="intro">{(step_w + find_w).strip()}</p>' if step_w or find_w else '')
                  + '<ul class="steps" role="list">')
         for s_ in steps:
             do = TD.standalone(s_)

@@ -18,7 +18,7 @@ The page is titled "PDF Accessibility Remediation". Its sections are cards with 
   - Each line has its PDF, its run name, its step or "Waiting to Start", and **Open**, kept current while the page is open.
   - A running estimate reads as what it is doing: "Getting the estimate: Auditing the PDF", "Getting a new estimate: …" (#176). Other jobs read "Running: …" after their action.
   - A job that ends is announced; focus never moves by itself. How the list stays current: [For developers](#how-running-or-open-stays-current).
-- **My Workspace:** your single runs and batches, and what was moved to the Trash (below).
+- **My Workspace:** your single runs and batches, and what was moved to the Trash (below). When a job starts or ends, the rows, their statuses and the filters' counts are drawn again without a reload. Focus, the filter and the search stay; while a menu, a name box or a pop-up is open, or a search is being typed, the redraw waits.
 
 ### My Workspace
 

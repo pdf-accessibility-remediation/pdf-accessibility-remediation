@@ -61,6 +61,8 @@ The side column ("PDFs in This Batch") is on the batch page and on every PDF's p
 - **green:** Ready or Shipped
 - **red:** its last job failed
 
+The list asks for the statuses again as time passes, and at once when the open PDF's own status changes (shipped, for example), so it never waits for a reload.
+
 The current PDF has the darker background and bold text; hovering gives a lighter shade. "Batch: <name>" (the way to the batch page) is styled like the PDFs (no underline, the same hover shade and focus ring), only larger, with "(N PDFs)" smaller under it. Both start where the PDFs' names do, the list starts near the top, and on a wide screen the page's header and panels sit right against the list.
 
 **Hide the PDF List** / **Show the PDF List (N)**, a button with three lines on it, closes and opens it: beside **Home Page** on the batch page, beside "Assigned to the batch" on a PDF's page. Its name is spoken and shown on hover. The choice is remembered in this browser, and the server lays the page out with it, so moving from PDF to PDF doesn't shift the page. The list keeps its scroll place, set before the page's first frame; pages switch in one step, with no fade ([Page changes in one step](app-run-page.md#page-changes-in-one-step)).
