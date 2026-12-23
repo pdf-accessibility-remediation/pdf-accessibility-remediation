@@ -30,7 +30,8 @@ What it does, in order, and only where needed:
   4. tag      OpenDataLoader adds a tag tree to a still-untagged file (--format tagged-pdf); the ActualText spans it drops are put
               back (lib/tagfix.py). A whole-page scan image
               on an OCR'd page is then marked as decoration (it is the page, not a figure: checklist 5.1), and scanned pages
-              printed in columns are put in column order (lib/colorder.py: checklist 6.2, 6.4)
+              printed in columns are put in column order (lib/colorder.py: checklist 6.2, 6.4). A line of the text that the
+              tagger took for a running head gets its tag back, or is listed (lib/hiddenlines.py: checklist 4.2, 4.3, 5.5)
   5. checks   after each step: page appearance and text unchanged where nothing should change; a tag tree exists
               and covers the text; bookmarks, links and page labels kept. A failed check stops the book.
 
@@ -54,7 +55,7 @@ import sys, os, re, json, time, shutil, hashlib, subprocess, tempfile, unicodeda
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from lib import support
 from lib import peak  # noqa: F401  #167: this step's peak memory, written at exit when run_api.sh asks (PEAK_FILE)
-from lib import tagfix, strays, ocrlang, cjkpages, reread, sideways, pagereads, colorder, plpages
+from lib import tagfix, strays, ocrlang, cjkpages, reread, sideways, pagereads, colorder, hiddenlines, plpages
 from lib.glance import differ_words, ocr_layer_flagged
 from lib import dates as D
 import pikepdf, pypdfium2 as pdfium, pypdfium2.raw as pdfium_raw
@@ -1647,6 +1648,26 @@ def column_order(path, src, pages, tmp, autotag):
     out['left'] = {str(n): out['left'][n] for n in sorted(out['left'])}; out['seconds'] = round(time.time() - t0, 1)
     return out
 column_flags = colorder.flags
+def hidden_lines(path, src, tmp):
+    """After auto-tag: lines of the text that the tagger marked as decoration get their tags back, or are listed for a person
+    (lib/hiddenlines.py). path: the tagged file, changed in place only when every check of the result passes; src: the PDF it was
+    tagged from (what is decoration there stays so). Nothing here stops the book: when a check or the step fails, the earlier file
+    stays and the lines are listed. Returns the record for intake.json (`hidden_lines`)."""
+    t0 = time.time(); out = {'restored': [], 'left': [], 'crowded': {}}; lines = []
+    try:
+        found = hiddenlines.find(path, src); lines = found['lines']; out['crowded'] = {str(n): k for n, k in found['crowded'].items()}
+        if found['own']: out['decoration_in_the_original'] = found['own']
+        new = os.path.join(tmp, 'hidden-lines.pdf'); done = hiddenlines.restore(path, new, lines)
+        if done:
+            wrong = hiddenlines.right(path, new, done); cmp = compare(path, new)
+            out['check'] = {'pixels_differ': cmp['pixels'], 'text_differs': cmp['text'], 'page_count': cmp['page_count'], 'tags': wrong or 'as expected'}
+            if wrong or cmp['page_count'] or cmp['pixels'] or cmp['text']: raise RuntimeError('the result did not pass its own check')
+            os.replace(new, path); out['restored'] = [{k: d[k] for k in ('page', 'text', 'lines', 'tag', 'joined')} for d in done]
+    except Exception as e:
+        out['error'] = f'{type(e).__name__}: {e}'[-600:]
+        for x in lines: x['why'] = x['why'] or 'check'
+    out['left'] = [{'page': x['page'], 'text': x['text'], 'why': x['why']} for x in lines if x['why']]; out['seconds'] = round(time.time() - t0, 1)
+    return out
 
 # ------------------------------------------------------------------ intake.md: the record for a person
 def _pages(ps, labels):
@@ -2835,6 +2856,9 @@ def main():
             co = column_order(tagged_out, cur, scanned_, tmp, lambda src_, dir_: run_tagger(src_, dir_, hidden, len(inv), tv)[:2])
             rec['column_order'] = co
             for f_ in column_flags(co): flag(*f_)
+        # #227 (4.2, 4.3, 5.5): a line of the text that the tagger took for a running head gets its tag back, compared before it is used
+        rec['hidden_lines'] = hidden_lines(tagged_out, cur, tmp)
+        for f_ in hiddenlines.flags(rec['hidden_lines']): flag(*f_)
         cov = coverage(tagged_out); rec['checks']['coverage'] = cov
         total = cov['tagged'] + cov['artifact'] + cov['untagged']
         if cov['untagged'] and cov['untagged'] / max(total, 1) > 0.02:

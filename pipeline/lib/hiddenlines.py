@@ -1,0 +1,377 @@
+"""hiddenlines.py: lines of the text that the auto-tagger hid from screen readers by mistake (#227, checklist 4.2, 4.3 and 5.5). Local, no model.
+
+The auto-tagger marks a line as decoration when it takes it for a running head or foot: the same words at the same height on pages near
+each other. A photo credit repeated on two facing pages, or the labels of a map printed twice, are taken for one too, and nothing says so.
+intake.py therefore looks at every line the tagger hid, and gives a line that stands alone its tag back.
+
+    find(path, own)               -> {'lines', 'crowded', 'own'}: the hidden lines that are no running head or foot (own: the PDF before tagging)
+    restore(path, dst, lines)     -> writes dst: path with those lines tagged; [what was done], and sets 'why' on a line it leaves
+    right(path, dst, done)        -> what is wrong in dst beside path, or None: the reading order, the tag-tree index, the text read aloud
+    flags(record)                 -> what intake.md and the report say about it: [(what, why, pages, check)]
+
+A hidden line is looked at when it stands outside the margins (lib/bands.py) and not at a height where lines are hidden on HEADS pages or
+more: those are the running heads and feet. Up to ALONE such lines on a page are given back; more of them are a map or a diagram, whose
+labels only a person can judge, so the page is listed. A line that may still be a running head is listed too, never given back. A single
+letter (a stray mark that OCR read as one) stays in intake.json only.
+
+A line that directly follows a paragraph (one line below it, at the same left edge) goes into that paragraph's tag, at its place there; any
+other becomes a paragraph of its own after what stands above it. Each hidden piece of the line gets the next free number of its own stream
+(the page's or the form's), with its entry in the tag-tree index. Nothing that is drawn changes.
+"""
+import collections, os, tempfile
+import pikepdf
+from lib import plumb_fix  # noqa: F401  (patches pdfplumber; import before it)
+import pdfplumber
+import pypdfium2 as pdfium
+from lib import bandlines, bands, colorder, plpages, reread, strays, tagfix
+
+HEADS = 5                   # lines hidden at one height (within bandlines.HEIGHT) on this many pages: running heads or feet
+ALONE = 2                   # hidden lines on a page that may be given back; more of them are listed
+WORDS = 3                   # the same words hidden on this many pages may be a running head
+LETTERS = 3                 # letters a line needs to be told from a stray mark
+APART = 3                   # em: a wider space parts two columns, so a line hidden beside other text is found too
+STEP, EDGE = 1.6, 4         # a line directly follows another: at most so many times the type size lower, its left edge within EDGE pt
+INK = 48                    # gray levels between the darkest and the lightest point of a line that can be seen
+BASE = 10 ** 6              # numbers for the hidden pieces in the temporary copy, far above any the tagger gives
+JOIN = ('/P', '/Caption', '/Note', '/LBody', '/BlockQuote')      # tags a line can go on in
+TEXT_ONLY = {'BT', 'ET', 'Tf', 'Td', 'TD', 'Tm', 'T*', 'Tc', 'Tw', 'Tz', 'TL', 'Ts', 'Tr', 'Tj', 'TJ', "'", '"', 'q', 'Q', 'cm', 'gs', 'w', 'J', 'j', 'd', 'M',
+             'g', 'G', 'rg', 'RG', 'k', 'K', 'cs', 'CS', 'sc', 'SC', 'scn', 'SCN'}      # what a hidden piece of a line may hold
+WHY = {'number': 'a number at one end may be a page number',
+       'words': 'the same words are hidden on other pages too',
+       'short': 'too short to tell from a stray mark',
+       'turned': 'the text is not printed upright',
+       'unseen': 'nothing can be seen on the page there',
+       'shared': 'the text is part of a drawing used in more than one place',
+       'no entry': 'the page has no entry in the tag-tree index',
+       'mixed': 'the hidden text cannot be told apart from other content',
+       'place': 'its place in the reading order is not clear',
+       'check': 'the result did not pass its own check'}
+BACK, TO_CHECK = 'Hidden lines read aloud again', 'Hidden lines to check'
+CUT = 80                    # letters of a line quoted in a note
+
+
+# ------------------------------------------------------------------ finding
+def _line(cs, page, vis):
+    top, bottom = min(c['top'] for c in cs), max(c['bottom'] for c in cs)
+    return {**bandlines.line(cs, bands.line_text(cs, range(len(cs))), page, top - vis[1]), 'foot': vis[3] - bottom, 'top': top, 'bottom': bottom,
+            'x0': min(c['x0'] for c in cs), 'x1': max(c['x1'] for c in cs), 'vis': vis, 'upright': all(c.get('upright', True) is not False for c in cs)}
+
+
+def _seen(g):
+    """The characters of a pdfplumber page that stand in its visible area, and that area."""
+    v = plpages.visible(g)
+    return [c for c in g.chars if c['text'].strip() and v[0] < c['x1'] and c['x0'] < v[2] and v[1] < c['bottom'] and c['top'] < v[3]], v
+
+
+def _lines(cs, vis, n):
+    """The hidden lines among the characters of page n: every character is decoration, and one is a letter or digit. ix: their places among cs."""
+    if not any(c.get('tag') == 'Artifact' for c in cs): return []
+    return [{**_line([cs[i] for i in ix], n, vis), 'ix': ix} for ix in bands.char_lines(cs, APART)
+            if all(cs[i].get('tag') == 'Artifact' for i in ix) and any(cs[i]['text'].isalnum() for i in ix)]
+
+
+def hidden(path, pages=None):
+    """(every hidden line of these pages, or of all; the number of pages)."""
+    out = []
+    with pdfplumber.open(path) as pl:
+        for n in pages or range(1, len(pl.pages) + 1):
+            g = pl.pages[n - 1]; out += _lines(*_seen(g), n); g.close()
+        return out, len(pl.pages)
+
+
+def _at_heads(every, k):
+    """The places in `every` of the lines at a height (k: 'at' from the top, 'foot' from the foot) where lines are hidden on HEADS pages or more."""
+    xs = sorted(range(len(every)), key=lambda i: every[i][k]); on = collections.Counter(); a = b = 0; out = set()
+    for i in xs:
+        while b < len(xs) and every[xs[b]][k] <= every[i][k] + bandlines.HEIGHT: on[every[xs[b]]['page']] += 1; b += 1
+        while every[xs[a]][k] < every[i][k] - bandlines.HEIGHT:
+            p = every[xs[a]]['page']; on[p] -= 1; a += 1
+            if not on[p]: del on[p]
+        if len(on) >= HEADS: out.add(i)
+    return out
+
+
+def find(path, own=None):
+    """See the top. lines: each with why ('' to be given back, else a key of WHY); crowded: {page: its number of lines}; own: the pages with
+    lines that the PDF itself marks as decoration, which stay so."""
+    every, pages = hidden(path); heads = _at_heads(every, 'at') | _at_heads(every, 'foot'); by = collections.defaultdict(list)
+    for i, x in enumerate(every):
+        if x['at'] >= bands.TOP and x['foot'] >= bands.BOTTOM and i not in heads: by[x['page']].append(x)
+    out = {'lines': [], 'crowded': {}, 'own': []}
+    if own and by:
+        with pdfplumber.open(own) as pl:
+            for n in sorted(by):
+                was = [c for c in _seen(pl.pages[n - 1])[0] if c.get('tag') == 'Artifact']; pl.pages[n - 1].close()
+                keep = [x for x in by[n] if not any(abs(c['top'] - x['top']) < 1 and x['x0'] - 1 <= c['x0'] <= x['x1'] for c in was)]
+                if len(keep) < len(by[n]): out['own'].append(n)
+                by[n] = keep
+    for n, xs in sorted(by.items()):
+        if len(xs) > ALONE: out['crowded'][n] = len(xs); continue
+        for x in sorted(xs, key=lambda x: x['top']): x['why'] = _doubt(x, every, pages); out['lines'].append(x)
+    _look(path, [x for x in out['lines'] if not x['why']])
+    return out
+
+
+def _doubt(x, every, pages):
+    if not x['upright']: return 'turned'
+    if any(n['end'] and n['value'] <= max(999, 2 * pages) for n in x['numbers']): return 'number'       # a year at the end of a credit is no page number
+    if len(x['letters']) < LETTERS: return 'short'
+    return 'words' if len({x['page']} | {y['page'] for y in every if y['page'] != x['page'] and bandlines.same_letters(x['letters'], y['letters'])}) >= WORDS else ''
+
+
+def _look(path, xs):
+    """Set why on the lines where the page shows nothing: text in the paper's color, or under a picture, may be hidden on purpose."""
+    if not xs: return
+    doc = pdfium.PdfDocument(path)
+    try:
+        for x in xs:
+            im = doc[x['page'] - 1].render(scale=2, grayscale=True).to_pil(); v = x['vis']; k = im.width / (v[2] - v[0])
+            lo, hi = im.crop([round(k * d) for d in (x['x0'] - v[0], x['top'] - v[1], x['x1'] - v[0], x['bottom'] - v[1])]).getextrema()
+            if hi - lo < INK: x['why'] = 'unseen'
+    finally: doc.close()
+
+
+# ------------------------------------------------------------------ giving a line its tag back
+def tree_set(n, key, value):
+    """The one write of a tag-tree key here (tests/test_apply_tree_writes.py's rule 1). Only intake.py calls it, on a file it opens
+    and saves itself, so apply.py's kept tag-tree index is never concerned."""
+    n[key] = value
+
+
+def _kids(e):
+    k = e.get('/K')
+    return [] if k is None else list(k) if isinstance(k, pikepdf.Array) else [k]
+
+
+def _walk(pdf, doc):
+    """All marked content in reading order: [(page, stream (None: the page's own), MCID, its tag, the top-level tag's place, its place among the tag's kids)]."""
+    idx = {p.obj.objgen: n for n, p in enumerate(pdf.pages, 1)}; out = []
+    for slot, top in enumerate(doc.K):
+        todo = [(top, None, None, None)]
+        while todo:
+            e, p, el, at = todo.pop()
+            if isinstance(e, int): out.append((p, None, int(e), el, slot, at)); continue
+            if not isinstance(e, pikepdf.Dictionary): continue
+            if '/Pg' in e: p = idx.get(e.Pg.objgen, p)
+            if e.get('/Type') == '/MCR' and '/MCID' in e:
+                out.append((p, e.Stm.objgen[0] if isinstance(e.get('/Stm'), pikepdf.Stream) else None, int(e.MCID), el, slot, at)); continue
+            todo.extend((k, p, e, i) for i, k in reversed(list(enumerate(_kids(e)))))
+    return out
+
+
+def _blocks(ops):
+    """The pieces of a stream marked as decoration that hold text only and stand in no other marked content: the places of their opening operators."""
+    out, open_ = {}, []
+    for i, o in enumerate(ops):
+        op = str(o.operator)
+        if op == 'EMC':
+            if open_: open_.pop()
+            continue
+        if open_ and open_[0] in out and op not in TEXT_ONLY: out[open_[0]] = False
+        if op in ('BMC', 'BDC'):
+            if not open_ and str(o.operands[0]) == '/Artifact': out[i] = True
+            open_.append(i)
+    return [i for i, ok in out.items() if ok]
+
+
+def _opening(tag, mcid): return pikepdf.ContentStreamInstruction([pikepdf.Name(tag), pikepdf.Dictionary(MCID=mcid)], pikepdf.Operator('BDC'))
+
+
+class _Stream:
+    """The operators of a page's own content (form None) or of a form. key, entry: its number and its list in the tag-tree index; next: its next free MCID."""
+    def __init__(self, page, form, res, index):
+        self.page, self.form, self.ops = page, form, list(pikepdf.parse_content_stream(page if form is None else form)); self.blocks = _blocks(self.ops)
+        owner = page.obj if form is None else form; self.key = int(owner.StructParents) if '/StructParents' in owner else None
+        e = index.get(self.key); self.entry = e if isinstance(e, pikepdf.Array) else None
+        used = [tagfix.bdc_mcid(o.operands, res) for o in self.ops if str(o.operator) == 'BDC']
+        self.next = max([len(self.entry) - 1 if self.entry is not None else -1] + [m for m in used if m is not None]) + 1
+
+    def write(self, pdf, ops):
+        """In pdf, which is the file this stream was read from, or the same file opened again."""
+        data = pikepdf.unparse_content_stream(ops); at = pdf.get_object((self.page.obj if self.form is None else self.form).objgen)
+        if self.form is None: at.Contents = pdf.make_stream(data)
+        else: at.write(data)
+
+
+def _streams(page, index, known):
+    """[_Stream] of a page: its own content and every form it draws, at any depth. known: {object number: _Stream} of forms met before."""
+    out, todo = [], [(None, tagfix.inherited(page, '/Resources') or {}, 0)]
+    while todo:
+        form, res, depth = todo.pop(); s = known.get(form.objgen) if form is not None else None
+        if s is None:
+            s = _Stream(page, form, res, index)
+            if form is not None: known[form.objgen] = s
+        out.append(s); forms = tagfix.xforms(res)
+        for name in {str(o.operands[0]) for o in s.ops if str(o.operator) == 'Do'} & set(forms) if depth < tagfix.FORM_DEPTH else ():
+            todo.append((forms[name], forms[name].get('/Resources') or res, depth + 1))
+    return out
+
+
+def restore(path, dst, lines):
+    """See the top. lines: find()'s; those with why '' are given back. Returns [{'page', 'text', 'tag', 'joined', 'runs': [content key], 'after': the key
+    of what is read just before it, or 'before': of what is read just after it}] (keys: _key()); nothing is written when it is empty."""
+    want = [x for x in lines if not x['why']]; done = []
+    if not want: return done
+    pages = sorted({x['page'] for x in want})
+    with pikepdf.open(path) as pdf, pdfplumber.open(path) as pl:
+        doc = colorder.document(pdf)
+        if doc is None:
+            for x in want: x['why'] = 'place'
+            return done
+        index, known, draws = strays._pt(pdf), {}, []
+        def drawn():
+            if not draws: draws.append(tagfix.form_draws(pdf.pages, lambda f: f.read_bytes()))
+            return draws[0]
+        pieces = [(s, i) for s in {id(s): s for n in pages for s in _streams(pdf.pages[n - 1], index, known)}.values() for i in s.blocks]
+        walked = _walk(pdf, doc); numbered = _numbered(path, pieces, pages)
+        for x in want:
+            got = [pieces[k] for k in _pieces(x, numbered[x['page']])]; st = got[0][0] if got else None; starts = [i for _, i in got]
+            if not got or any(s is not st for s, _ in got): x['why'] = 'mixed'; continue
+            why = tagfix.form_run_why(st.form, lambda f: st.entry, drawn) if st.form is not None else None
+            if st.entry is None or why: x['why'] = 'shared' if why == tagfix.WHY_SHARED else 'no entry'; continue
+            d = next((d for d in done if d['page'] == x['page'] and d['stream'] is st and _follows(x, d['lines'][-1])), None)
+            if d: d['lines'].append(x); d['starts'] += starts; continue      # the second line of the same credit
+            spot = _place(x, pl.pages[x['page'] - 1], walked)
+            if spot is None: x['why'] = 'place'; continue
+            done.append({'page': x['page'], 'lines': [x], 'stream': st, 'starts': starts, **spot})
+        if done: out = _write(pdf, doc, done); pdf.save(dst); return out
+    return done
+
+
+def _follows(x, a):
+    """Line x directly follows line a: one line below it, at the same left edge."""
+    return 0 < x['top'] - a['top'] <= STEP * max(a['size'], x['size']) and abs(x['x0'] - a['x0']) <= EDGE
+
+
+def _numbered(path, pieces, pages):
+    """{page: its characters}, read from a temporary copy of path in which the characters of piece k carry the MCID BASE + k."""
+    with tempfile.TemporaryDirectory() as d:
+        t = os.path.join(d, 'numbered.pdf'); ops = {}
+        for k, (s, i) in enumerate(pieces): ops.setdefault(id(s), (s, s.ops[:]))[1][i] = _opening('/Hidden', BASE + k)
+        with pikepdf.open(path) as pdf:
+            for s, o in ops.values(): s.write(pdf, o)
+            pdf.save(t)
+        with pdfplumber.open(t) as pl: return {n: _seen(pl.pages[n - 1])[0] for n in pages}
+
+
+def _pieces(x, chars):
+    """The numbers of the pieces that make up the line, in the order they are drawn; none when a piece also holds other text."""
+    ks = {(chars[i].get('mcid') or 0) - BASE for i in x['ix']} if max(x['ix']) < len(chars) else {-1}
+    same = min(ks) >= 0 and ''.join(chars[i]['text'] for i in x['ix']) == ''.join(x['text'].split()) and sum((c.get('mcid') or 0) - BASE in ks for c in chars) == len(x['ix'])
+    return sorted(ks) if same else []
+
+
+def _place(x, g, walked):
+    """Where the line is read: {'el', 'at'} (the tag it goes on in, and its place among that tag's kids) or {'slot'} (a paragraph of its own at that
+    place), with 'after'/'before' (the marked content next to it). None: not clear. g: the page; walked: _walk()."""
+    n = x['page']; cs, v = _seen(g); cs = [c for c in cs if c.get('mcid') is not None and c.get('tag') != 'Artifact']
+    own = {(p, s, m): k for k, (p, s, m, *_) in enumerate(walked)}; parts = []
+    for ix in bands.char_lines(cs, APART):
+        q = [cs[i] for i in ix]; parts.append({'top': min(c['top'] for c in q), 'bottom': max(c['bottom'] for c in q), 'x0': min(c['x0'] for c in q), 'x1': max(c['x1'] for c in q),
+                                               'size': max(c.get('size') or 0 for c in q), 'text': True, 'ks': {own.get((n, c.get('mcs'), c['mcid'])) for c in q}})
+    for i in g.images:
+        big = (min(i['x1'], v[2]) - max(i['x0'], v[0])) * (min(i['bottom'], v[3]) - max(i['top'], v[1])) >= colorder.SCAN * (v[2] - v[0]) * (v[3] - v[1])
+        if i.get('mcid') is not None and i.get('tag') != 'Artifact' and not big:
+            parts.append({**{k: i[k] for k in ('top', 'bottom', 'x0', 'x1')}, 'size': 0, 'text': False, 'ks': {own.get((n, i.get('mcs'), i['mcid']))}})
+    parts = [p for p in parts if None not in p['ks']]
+    beside = [p for p in parts if p['x0'] < x['x1'] and x['x0'] < p['x1']]
+    low = lambda p: p['top'] > x['top'] - 1                  # stands beside the line or below it
+    up = [p for p in beside if not low(p)]; down = [p for p in beside if low(p)]
+    def on(slot): return [w for w in walked if w[4] == slot]
+    def below(test): return any(low(p) and any(test(walked[k]) for k in p['ks']) for p in parts)
+    if up:
+        a = max(up, key=lambda p: (p['bottom'], p['top'])); last = walked[max(a['ks'])]; el, slot, at = last[3:]
+        if a['text'] and _follows(x, a) and str(el.get('/S')) in JOIN and len({walked[k][3].objgen for k in a['ks']}) == 1:
+            return None if below(lambda w: w[:3] == last[:3]) else {'el': el, 'at': at + 1, 'after': last[:3]}
+        if below(lambda w: w[4] == slot) or any((w[0] or 0) > n for w in on(slot)): return None      # the tag above goes on below the line
+        return {'slot': slot + 1, 'after': on(slot)[-1][:3]}
+    if down:
+        slot = min(walked[k][4] for k in min(down, key=lambda p: p['top'])['ks'])
+        if any(w[0] != n for w in on(slot)): return None     # it begins on the page before
+        return {'slot': slot, 'before': on(slot)[0][:3]}
+    return None
+
+
+def _write(pdf, doc, done):
+    """Number the pieces of each line, tag them and enter them in the index. The last places first, so that the places found stay right."""
+    out = []
+    for d in done:
+        st, page, joined = d['stream'], pdf.pages[d['page'] - 1].obj, 'el' in d; d['tag'] = str(d['el'].S) if joined else '/P'; runs = []
+        if not joined: d['el'] = pdf.make_indirect(pikepdf.Dictionary(Type=pikepdf.Name.StructElem, S=pikepdf.Name.P, P=doc, Pg=page, K=pikepdf.Array([])))
+        for i in d['starts']:
+            m = st.next; st.next += 1; st.ops[i] = _opening(d['tag'], m); runs.append(m)
+            while len(st.entry) < m: st.entry.append(None)
+            st.entry.append(d['el'])
+        d['kids'] = [pikepdf.Dictionary(Type=pikepdf.Name.MCR, Pg=page, MCID=m, **({'Stm': st.form} if st.form is not None else {})) for m in runs]
+        out.append({'page': d['page'], 'text': ' '.join(x['text'] for x in d['lines']), 'lines': len(d['lines']), 'tag': d['tag'], 'joined': joined, 'index': st.key,
+                    'runs': [(d['page'], st.key if st.form is not None else None, m) for m in runs], **{k: _key(pdf, d[k]) for k in ('after', 'before') if k in d}})
+    for st in {id(d['stream']): d['stream'] for d in done}.values(): st.write(pdf, st.ops)
+    last_first = lambda k: sorted((d for d in done if k in d), key=lambda d: (d[k], d['lines'][0]['top']), reverse=True)
+    for d in last_first('at'): ks = _kids(d['el']); tree_set(d['el'], '/K', pikepdf.Array(ks[:d['at']] + d['kids'] + ks[d['at']:]))
+    ks = list(doc.K)
+    for d in last_first('slot'): tree_set(d['el'], '/K', pikepdf.Array(d['kids'])); ks.insert(d['slot'], d['el'])
+    tree_set(doc, '/K', pikepdf.Array(ks))
+    return out
+
+
+# ------------------------------------------------------------------ the check, and what is said about it
+def _key(pdf, w):
+    """Marked content by a name that stays the same when the file is saved: (page, its form's index number (None: the page's own content, -1: a form without one), MCID)."""
+    p, stream, m = w[:3]; return p, None if stream is None else int(pdf.get_object(stream, 0).get('/StructParents', -1)), m
+
+
+def _tags(path):
+    """(all marked content in reading order: [(key, its tag's type, its tag)], the tag-tree index: {(number, MCID): (its tag's type, its tag)})."""
+    with pikepdf.open(path) as pdf:
+        doc = colorder.document(pdf); name = lambda e: (str(e.get('/S')), e.objgen) if isinstance(e, pikepdf.Dictionary) else (None, None)
+        return ([(_key(pdf, w), *name(w[3])) for w in _walk(pdf, doc)],
+                {(k, m): name(e) for k, v in strays._pt(pdf).items() for m, e in enumerate(v if isinstance(v, pikepdf.Array) else [v]) if e is not None})
+
+
+def right(path, dst, done):
+    """See the top. done: what restore() returned."""
+    (was, index), (now, index_) = _tags(path), _tags(dst); new = {r for d in done for r in d['runs']}; at = {k: i for i, (k, *_) in enumerate(now)}
+    if [w[:2] for w in now if w[0] not in new] != [w[:2] for w in was]: return 'the reading order of other text changed'
+    entries = {(d['index'], m) for d in done for _, _, m in d['runs']}
+    if {k: v[0] for k, v in index_.items() if k not in entries} != {k: v[0] for k, v in index.items()} or entries & set(index): return 'the tag-tree index changed for other text'
+    for d in done:
+        i = [at.get(r) for r in d['runs']]
+        if None in i or i != list(range(i[0], i[0] + len(i))): return 'a line is not read in one piece'
+        a, b = i[0] - 1, i[-1] + 1
+        while a >= 0 and now[a][0] in new: a -= 1            # another line put back at the same place
+        while b < len(now) and now[b][0] in new: b += 1
+        if 'after' in d and (a < 0 or now[a][0] != d['after']) or 'before' in d and (b == len(now) or now[b][0] != d['before']): return 'a line is read at another place'
+        if any(index_.get((d['index'], m)) != now[at[r]][1:] or now[at[r]][1] != d['tag'] for r in d['runs'] for m in r[2:]): return 'the tag-tree index does not lead to a line'
+    pages = sorted({d['page'] for d in done}); solid = lambda t: ''.join(t.split())
+    with pikepdf.open(dst) as pdf, pdfplumber.open(dst) as pl:
+        for n in pages:
+            cs, _ = _seen(pl.pages[n - 1]); keys = {m: _key(pdf, (n, m, 0))[1] for m in {c.get('mcs') for c in cs}}
+            for d in (d for d in done if d['page'] == n):
+                own = [c for c in cs if (n, keys[c.get('mcs')], c.get('mcid')) in d['runs']]
+                if any(c.get('tag') == 'Artifact' for c in own) or solid(''.join(c['text'] for c in own)) != solid(d['text']): return 'a line is not read aloud as printed'
+    left = lambda p: collections.Counter((x['page'], round(x['top']), solid(x['text'])) for x in hidden(p, pages)[0])
+    was, now = left(path), left(dst)
+    if sum((was - now).values()) != sum(d['lines'] for d in done) or now - was: return 'other hidden text changed'
+    return None
+
+
+def flags(rec):
+    """[(what, why, pages, check)] from intake's record of this step (`hidden_lines`)."""
+    out = []; quote = lambda x: f'“{x["text"][:CUT]}{"…" if len(x["text"]) > CUT else ""}”'; by = lambda xs: '; '.join(f'PDF {x["page"]}: {quote(x)}' for x in xs)
+    left = [x for x in rec.get('left') or [] if x['why'] != 'short' or sum(c.isalnum() for c in x['text']) > 1 or any(c >= '⺀' for c in x['text'])]      # one Han character can be a word
+    if rec.get('restored'):
+        out.append((BACK, 'the auto-tagger marked these lines as decoration, as it does with running heads, so a screen reader would have skipped them. They belong to the text of the '
+                    'page, and each was given its tag back at its place in the reading order. ' + by(rec['restored']), sorted({x['page'] for x in rec['restored']}), False))
+    if left or rec.get('crowded'):
+        why = []
+        if rec.get('crowded'):
+            why.append(f'PDF {reread.spell(int(n) for n in rec["crowded"]).replace("-", "–")}:{sum(rec["crowded"].values())} lines that may be the labels of a map or a diagram. '
+                       'A person checks that the description of the picture gives what the labels say')
+        for w, t in WHY.items():
+            xs = [x for x in left if x['why'] == w]
+            if xs: why.append(f'{by(xs)} ({t}). A person checks whether it belongs to the text' if len(xs) == 1 else f'{by(xs)} ({t}). A person checks whether they belong to the text')
+        out.append((TO_CHECK, 'the auto-tagger marked these lines as decoration, so a screen reader skips them, and they do not stand where running heads and page numbers do. '
+                    + '. '.join(why), sorted({x['page'] for x in left} | {int(n) for n in rec.get('crowded') or {}}), True))
+    if rec.get('error') and not left:
+        out.append(('Hidden lines not checked', 'the lines the auto-tagger marked as decoration could not be checked: a person listens to a few pages with photo credits, captions or maps', None, True))
+    return out

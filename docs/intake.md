@@ -326,6 +326,15 @@ A page listed for a table without table tags, or for sideways text or text recog
 
 Every PDF with scanned pages gets the first look at its tags. The copy is made and tagged only when a scanned page is read across its columns. The whole step then took about half a minute to under 3 minutes on nine test books of 149 to 481 pages (several running at once), about a third of it for the second auto-tagging.
 
+**Lines of the text hidden by mistake (#227).** The auto-tagger marks a line as decoration when it takes it for a running head or a page number: similar words at the same height on pages near each other. A screen reader then skips it. A photo credit printed under the pictures of two facing pages, or the labels of a map, can be taken for one too. After auto-tagging, intake looks at every line that was hidden this way:
+- lines in the top and bottom margins stay hidden, and so do lines at a height where lines are hidden on five or more pages (within 4 pt): those are the running heads and page numbers. A line the PDF itself marked as decoration before tagging stays so too
+- one or two other hidden lines on a page are given their tags back. A line that directly follows a paragraph or a caption, at the same left edge, goes on in its tag. Any other line becomes a paragraph of its own after the text above it
+- more than two on a page may be the labels of a map or a diagram. They stay hidden, and the page is listed
+
+A line stays hidden and is listed when it may still be a running head (a number at one end, or the same words hidden on three or more pages), is too short, isn't printed upright or can't be seen on the page, or when its place in the reading order isn't clear. A single letter, usually a stray mark, is only recorded in `intake.json`.
+
+The result is used only when it passes every check: the pages look the same, the text is the same, all other text keeps its reading order and its tags, each restored line is read in one piece at the expected place, and the tag-tree index leads to it. If a check fails, the earlier file stays and the lines are listed. `intake.md` names the restored lines in a note ("Hidden lines read aloud again") and the others in a CHECK ("Hidden lines to check").
+
 **Spoken text the tagger drops.** Some PDFs mark how a piece of text is spoken with "ActualText". The sponsors' generated cover pages use it for small capitals: the cover's font gives its small capitals the lowercase letters, so the true capitals carry ActualText ("N" where the glyph reads "n"). Some PDFs use it to keep a line-end hyphen from being spoken (a soft hyphen, or a zero-width space).
 
 OpenDataLoader replaces each such span with its own tag and the ActualText is lost: one reader then hears "Japanese now" instead of "Japanese Now", and intake's text check stopped about half of the sponsors' PDFs on their cover for this reason.
@@ -507,6 +516,11 @@ On synthetic test files, OCRmyPDF redrew each page at 400 dpi: as a 1-bit black-
   - `autotag`: the second auto-tagging's seconds, slot, wait and error
   - `check`: what was compared before the new order was used (`pixels_differ`, `text_differs`, `page_count`, `same_tags`)
   - `seconds`, `seconds_first_look`, and `error` when a step failed
+- **Hidden lines, recorded:** `hidden_lines` in `intake.json` (`lib/hiddenlines.py`, #227):
+  - `restored`: each line's page, text, tag, and whether it went on in a tag that was there (`joined`)
+  - `left`: each line that stays hidden, with a short reason (`hiddenlines.WHY` holds the words `intake.md` prints), and `crowded`: the pages with more than two such lines, with their number
+  - `decoration_in_the_original`: pages with lines the PDF itself marked as decoration
+  - `check`: what was compared before the result was used (`pixels_differ`, `text_differs`, `page_count`, `tags`), `seconds`, and `error` when a step failed
 - **Column pages, the table test:** a page whose tags stand in rows across the columns is taken for a printed table, unless it is alphabetical down its printed columns (a glossary or an index). `lib/scantables.py`'s likely tables count too, when one spans two or more columns.
 - On that test book's PDF 3, the running head of printed page 210 is the 14th element of its half.
 - **Placeholder alt removed:** `checks.placeholder_alt_removed` in `intake.json`.

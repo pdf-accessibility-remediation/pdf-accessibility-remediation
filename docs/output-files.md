@@ -355,6 +355,7 @@ See [Accessibility evaluation and release](release.md).
 - `tag_tree` for a placeholder tag tree, with the publisher's alt text it held
 - `ocr_layer_test` for an existing OCR layer on scanned pages
 - `spreads` for pages holding two printed pages
+- `hidden_lines` for lines of the text that the auto-tagger marked as decoration (see [Intake](intake.md#5-auto-tag))
 
 It is also in `record.json` under `intake`.
 

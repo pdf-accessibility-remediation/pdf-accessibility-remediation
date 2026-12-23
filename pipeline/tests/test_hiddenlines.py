@@ -1,0 +1,221 @@
+"""test_hiddenlines.py: lines of the text that the auto-tagger marked as decoration (#227): lib/hiddenlines.py and intake.hidden_lines.
+Made-up tagged PDFs in the shape the auto-tagger writes (one flat list of tags, each word piece its own marked content, a running head or a
+line taken for one in /Artifact pieces). No Java, no OCR, no book content.
+
+    python -m pytest tests/test_hiddenlines.py -q
+"""
+import os, shutil, sys
+PIPE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, PIPE)
+import pikepdf
+import pdfplumber
+import pytest
+import intake
+from lib import hiddenlines
+
+N, D, A = pikepdf.Name, pikepdf.Dictionary, pikepdf.Array
+W, H = 432, 648
+CREDIT = '(Photo by the harbor office)'
+
+
+def T(text, top, x=72, tag='P', new=True, size=9, tm=None):
+    """One printed line. tag None: decoration; new False: it goes on in the tag of the line before."""
+    return dict(text=text, top=top, x=x, tag=tag, new=new, size=size, tm=tm)
+
+
+def book(path, pages, form=True, shared=False, entry=True, color=None):
+    """A tagged PDF. pages: [[T, …]]. form: each page draws its text in a form of its own (shared: the first page draws it twice; entry False:
+    the forms have no entry in the tag-tree index). color: the color operator of the hidden lines."""
+    pdf = pikepdf.new(); font = pdf.make_indirect(D(Type=N.Font, Subtype=N.Type1, BaseFont=N.Courier, Encoding=N.WinAnsiEncoding))
+    root = pdf.make_indirect(D(Type=N.StructTreeRoot)); doc = pdf.make_indirect(D(Type=N.StructElem, S=N.Document, P=root)); kids, nums = [], []
+    for n, lines in enumerate(pages):
+        page = pdf.add_blank_page(page_size=(W, H)); page.obj.Resources = D(Font=D(F1=font)); body, row, m = [], [], 0
+        x = pdf.make_stream(b'', Type=N.XObject, Subtype=N.Form, BBox=[0, 0, W, H], Resources=D(Font=D(F1=font))) if form else None
+        if entry: (page.obj if x is None else x).StructParents = n
+        for l in lines:
+            at = l['x']; words = l['text'].split(' ')
+            for i, w in enumerate(words):
+                show = f"BT /F1 {l['size']} Tf " + (l['tm'] or '1 0 0 1') + f" {at:.2f} {H - l['top'] - l['size']} Tm ({w.replace('(', chr(92) + '(').replace(')', chr(92) + ')')}{' ' if i < len(words) - 1 else ''}) Tj ET"
+                at += .6 * l['size'] * (len(w) + 1)
+                if l['tag'] is None: body.append(f"/Artifact BMC {color or ''} {show} EMC"); continue
+                if i == 0 and l['new']: kids.append(pdf.make_indirect(D(Type=N.StructElem, S=N('/' + l['tag']), P=doc, Pg=page.obj, K=A([]))))
+                body.append(f"/{l['tag']} <</MCID {m}>> BDC {show} EMC"); row.append(kids[-1])
+                kids[-1].K.append(m if x is None else D(Type=N.MCR, Pg=page.obj, Stm=x, MCID=m)); m += 1
+        data = '\n'.join(body).encode()
+        if x is None: page.obj.Contents = pdf.make_stream(data)
+        else: x.write(data); page.obj.Resources = D(XObject=D(Fm0=x)); page.obj.Contents = pdf.make_stream(b'q /Fm0 Do Q' * (2 if shared and n == 0 else 1))
+        if entry: nums += [n, pdf.make_indirect(A(row))]
+    doc.K = A(kids); root.K = A([doc]); root.ParentTree = pdf.make_indirect(D(Nums=A(nums)))
+    pdf.Root.StructTreeRoot = root; pdf.Root.MarkInfo = D(Marked=True); pdf.save(path)
+    return path
+
+
+def heard(path):
+    """The tags in reading order, each as (type, its text)."""
+    with pikepdf.open(path) as pdf, pdfplumber.open(path) as pl:
+        text = {}
+        for n, g in enumerate(pl.pages, 1):
+            for c in g.chars:
+                if c.get('mcid') is not None: text[n, c.get('mcs'), c['mcid']] = text.get((n, c.get('mcs'), c['mcid']), '') + c['text']
+        doc = pdf.Root.StructTreeRoot.K[0]; walked = hiddenlines._walk(pdf, doc)
+        return [(str(e.S)[1:], ''.join(text[w[:3]] for w in walked if w[4] == s).strip()) for s, e in enumerate(doc.K)]
+
+
+def step(tmp_path, pages, own=None, **kw):
+    """intake's step on a made-up book: (its record, the file after it, the file before it)."""
+    was = book(str(tmp_path / 'was.pdf'), pages, **kw); path = str(tmp_path / 'tagged.pdf'); shutil.copyfile(was, path)
+    return intake.hidden_lines(path, own, str(tmp_path)), path, was
+
+
+BODY = [T('The boats came back late', 120), T('and the market was closed.', 131, new=False)]
+CAPTION = [T('A ship at the old pier in winter', 480), T('with two boats beside it.', 491, new=False)]
+
+
+@pytest.mark.parametrize('form', [True, False])
+def test_a_credit_goes_on_in_the_tag_of_its_caption(tmp_path, form):
+    rec, path, was = step(tmp_path, [BODY + CAPTION + [T(CREDIT, 502, tag=None), T('Later that year', 540)]] * 2, form=form)
+    assert [(x['page'], x['text'], x['tag'], x['joined']) for x in rec['restored']] == [(1, CREDIT, '/P', True), (2, CREDIT, '/P', True)] and not rec['left'] and 'error' not in rec
+    one = [('P', 'The boats came back late' + 'and the market was closed.'), ('P', 'A ship at the old pier in winterwith two boats beside it.' + CREDIT), ('P', 'Later that year')]
+    assert heard(path) == one * 2 and (CREDIT not in str(heard(was)))
+    cmp = intake.compare(was, path); assert not cmp['pixels'] and not cmp['text'] and not cmp['page_count']
+    with pikepdf.open(path) as pdf:                            # each number leads back to the tag that holds it, on both pages
+        for n in (0, 1):
+            row = pdf.Root.StructTreeRoot.ParentTree.Nums[2 * n + 1]; tag = pdf.Root.StructTreeRoot.K[0].K[3 * n + 1]
+            assert sum(e.objgen == tag.objgen for e in row) == len(tag.K) == 8 + 5 + 5
+    what, why, pages, check = hiddenlines.flags(rec)[0]
+    assert (what, pages, check) == (hiddenlines.BACK, [1, 2], False) and CREDIT in why
+
+
+def test_a_line_that_follows_no_paragraph_becomes_one_after_the_text_above(tmp_path):
+    rec, path, _ = step(tmp_path, [BODY + [T('Drawn by the pilot', 300, x=200, tag=None), T('Chapter end', 400)]])
+    assert [x['joined'] for x in rec['restored']] == [False]
+    assert heard(path)[1:] == [('P', 'Drawn by the pilot'), ('P', 'Chapter end')]
+
+
+def test_a_line_above_all_text_is_read_first(tmp_path):
+    rec, path, _ = step(tmp_path, [[T('Drawn by the pilot', 90, tag=None), *BODY]])
+    assert len(rec['restored']) == 1 and heard(path)[0] == ('P', 'Drawn by the pilot') and len(heard(path)) == 2
+
+
+@pytest.mark.parametrize('top', [502, 540])
+def test_two_lines_of_one_credit_stay_together(tmp_path, top):
+    rec, path, _ = step(tmp_path, [CAPTION + [T('(Photo by the harbor', top, tag=None), T('office of the island)', top + 11, tag=None)]])
+    assert [(x['lines'], x['joined']) for x in rec['restored']] == [(2, top == 502)] and heard(path)[-1][1].endswith('(Photo by the harboroffice of the island)')
+    assert len(heard(path)) == (1 if top == 502 else 2)
+
+
+def test_two_lines_apart_are_two_paragraphs_in_their_order(tmp_path):
+    rec, path, _ = step(tmp_path, [BODY + [T('Drawn by the pilot', 300, tag=None), T('Printed on the island', 360, tag=None)]])
+    assert [t for _, t in heard(path)[1:]] == ['Drawn by the pilot', 'Printed on the island'] and not rec['left']
+
+
+def test_a_hidden_line_beside_a_column_of_text_is_found(tmp_path):
+    rec, path, _ = step(tmp_path, [[T('The boats came', 120), T('back late', 131, new=False), T('A ship at sea', 120, x=250), T('Drawn by the pilot', 131, x=250, tag=None)]])
+    assert heard(path) == [('P', 'The boats cameback late'), ('P', 'A ship at seaDrawn by the pilot')] and rec['restored'][0]['joined']
+
+
+def test_a_page_of_labels_is_listed_and_left_hidden(tmp_path):
+    names = [T(w, 150 + 40 * k, x=100 + 30 * k, tag=None) for k, w in enumerate(('North Harbor', 'Long Beach', 'Stone Hill'))]
+    rec, path, was = step(tmp_path, [BODY + names, BODY, BODY + names])
+    assert rec['crowded'] == {'1': 3, '3': 3} and not rec['restored'] and not rec['left'] and heard(path) == heard(was)
+    (what, why, pages, check), = hiddenlines.flags(rec); assert (what, pages, check) == (hiddenlines.TO_CHECK, [1, 3], True) and '6 lines' in why
+
+
+def test_running_heads_stay_hidden_and_are_not_listed(tmp_path):
+    """In the margins, and just below them where they stand on five pages; within 4 pt, as scans are never quite straight."""
+    pages = [[T('Island Seasons', 78 + n % 3, tag=None), *BODY, T(str(n + 10), 610, tag=None)] for n in range(6)]
+    pages[2].append(T('Notes of a Pilot', 40, tag=None))
+    rec, path, was = step(tmp_path, pages)
+    assert {k: rec[k] for k in ('restored', 'left', 'crowded')} == {'restored': [], 'left': [], 'crowded': {}} and hiddenlines.flags(rec) == [] and heard(path) == heard(was)
+
+
+@pytest.mark.parametrize('line, why', [(T('Island Seasons 45', 80, tag=None), 'number'), (T('xiv Island Seasons', 80, tag=None), 'number'), (T('ab', 300, tag=None), 'short'),
+                                       (T('Sideways', 300, tag=None, tm='0 1 -1 0'), 'turned')])
+def test_a_line_that_may_be_no_text_is_listed(tmp_path, line, why):
+    rec, path, was = step(tmp_path, [BODY + [line]])
+    assert [x['why'] for x in rec['left']] == [why] and not rec['restored'] and heard(path) == heard(was)
+    assert hiddenlines.flags(rec)[0][0] == hiddenlines.TO_CHECK and hiddenlines.WHY[why] in hiddenlines.flags(rec)[0][1]
+
+
+def test_a_single_letter_is_kept_in_the_record_only(tmp_path):
+    rec, *_ = step(tmp_path, [BODY + [T('o', 300, tag=None)]]); assert [x['why'] for x in rec['left']] == ['short'] and hiddenlines.flags(rec) == []
+    assert hiddenlines.flags({'left': [{'page': 1, 'text': '海', 'why': 'short'}]})[0][0] == hiddenlines.TO_CHECK          # one Han character can be a word
+
+
+def test_a_year_at_the_end_is_no_page_number(tmp_path):
+    rec, *_ = step(tmp_path, [CAPTION + [T('(Photo by the harbor office, 1931', 502, tag=None)]]); assert len(rec['restored']) == 1
+
+
+def test_the_same_words_on_three_pages_are_listed(tmp_path):
+    rec, *_ = step(tmp_path, [BODY + [T('Island Seasons', 200 + 60 * n, tag=None)] for n in range(3)])
+    assert [x['why'] for x in rec['left']] == ['words'] * 3 and not rec['restored']
+
+
+def test_text_that_cannot_be_seen_stays_hidden(tmp_path):
+    rec, *_ = step(tmp_path, [CAPTION + [T(CREDIT, 502, tag=None)]], color='1 1 1 rg'); assert [x['why'] for x in rec['left']] == ['unseen']
+
+
+@pytest.mark.parametrize('kw, why', [({'entry': False}, 'no entry'), ({'shared': True}, 'shared')])
+def test_a_form_that_cannot_take_the_tag_is_listed(tmp_path, kw, why):
+    rec, path, was = step(tmp_path, [CAPTION + [T(CREDIT, 502, tag=None)]], **kw)
+    assert rec['left'] and {x['why'] for x in rec['left']} == {why} and heard(path) == heard(was)
+
+
+def test_a_form_drawn_on_two_pages_is_listed(tmp_path):
+    was = book(str(tmp_path / 'was.pdf'), [CAPTION + [T(CREDIT, 502, tag=None)], BODY]); path = str(tmp_path / 'tagged.pdf')
+    with pikepdf.open(was) as pdf: pdf.pages[1].obj.Resources = pdf.pages[0].obj.Resources; pdf.save(path)
+    rec = intake.hidden_lines(path, None, str(tmp_path)); assert {x['why'] for x in rec['left']} == {'shared'} and not rec['restored']
+
+
+def test_a_piece_with_a_drawing_or_other_text_is_left(tmp_path):
+    was = book(str(tmp_path / 'was.pdf'), [CAPTION + [T(CREDIT, 502, tag=None)]]); path = str(tmp_path / 'tagged.pdf')
+    with pikepdf.open(was) as pdf:
+        x = pdf.pages[0].obj.Resources.XObject.Fm0; x.write(x.read_bytes().replace(b'/Artifact BMC', b'/Artifact BMC 10 10 5 5 re f', 1)); pdf.save(path)
+    rec = intake.hidden_lines(path, None, str(tmp_path)); assert [x['why'] for x in rec['left']] == ['mixed'] and not rec['restored']
+
+
+def test_a_tag_that_goes_on_below_the_line_or_on_the_next_page_is_not_cut(tmp_path):
+    rec, *_ = step(tmp_path, [[T('The boats came back late', 120), T('Drawn by the pilot', 300, tag=None), T('and the market was closed.', 400, new=False)]])
+    assert [x['why'] for x in rec['left']] == ['place']
+
+
+def test_decoration_of_the_original_stays_so(tmp_path):
+    own = book(str(tmp_path / 'own.pdf'), [CAPTION + [T(CREDIT, 502, tag=None)]])
+    rec, path, was = step(tmp_path, [CAPTION + [T(CREDIT, 502, tag=None)]], own=own)
+    assert rec['decoration_in_the_original'] == [1] and not rec['restored'] and not rec['left'] and heard(path) == heard(was)
+
+
+@pytest.mark.parametrize('broken', ['look', 'tags', 'crash'])
+def test_a_failed_check_keeps_the_earlier_file_and_lists_the_line(tmp_path, monkeypatch, broken):
+    if broken == 'look': monkeypatch.setattr(intake, 'compare', lambda a, b: {'page_count': None, 'pixels': [1], 'text': []})
+    if broken == 'tags': monkeypatch.setattr(hiddenlines, 'right', lambda *a: 'the reading order of other text changed')
+    if broken == 'crash': monkeypatch.setattr(hiddenlines, '_write', lambda *a: 1 / 0)
+    rec, path, was = step(tmp_path, [CAPTION + [T(CREDIT, 502, tag=None)]])
+    assert not rec['restored'] and [x['why'] for x in rec['left']] == ['check'] and rec['error'] and open(path, 'rb').read() == open(was, 'rb').read()
+    assert [f[0] for f in hiddenlines.flags(rec)] == [hiddenlines.TO_CHECK]
+
+
+def test_the_check_sees_a_wrong_result(tmp_path):
+    """right() on files changed by hand after the lines were put back."""
+    was = book(str(tmp_path / 'was.pdf'), [BODY + CAPTION + [T(CREDIT, 502, tag=None), T('Later that year', 540)]]); new = str(tmp_path / 'new.pdf'); bad = str(tmp_path / 'bad.pdf')
+    done = hiddenlines.restore(was, new, hiddenlines.find(was)['lines']); assert hiddenlines.right(was, new, done) is None
+    def change(f):
+        with pikepdf.open(new) as pdf: f(pdf.Root.StructTreeRoot.K[0].K, pdf.Root.StructTreeRoot.ParentTree.Nums[1]); pdf.save(bad)
+        return hiddenlines.right(was, bad, done)
+    def swap(k, row): k[0], k[2] = k[2], k[0]
+    def move(k, row): ks = list(k[1].K); k[1].K = A(ks[-1:] + ks[:-1])
+    def end(k, row): ks = list(k[1].K)[-5:]; k[1].K = A(list(k[1].K)[:-5]); k[2].K = A(list(k[2].K) + ks)
+    def index(k, row): row[len(row) - 1] = k[0]
+    assert change(swap) == 'the reading order of other text changed' and change(move) == 'a line is not read in one piece'
+    assert change(end) == 'a line is read at another place' and change(index) == 'the tag-tree index does not lead to a line'
+
+
+def test_a_step_that_cannot_run_says_so(tmp_path):
+    p = str(tmp_path / 'none.pdf'); open(p, 'w').write('no PDF'); rec = intake.hidden_lines(p, None, str(tmp_path))
+    assert rec['error'] and [(f[0], f[3]) for f in hiddenlines.flags(rec)] == [('Hidden lines not checked', True)]
+
+
+def test_heads_at_one_height_are_found_by_page_not_by_line():
+    at = lambda page, h: {'page': page, 'at': h, 'foot': 700 - h}
+    assert hiddenlines._at_heads([at(1, 80 + k) for k in range(5)], 'at') == set()
+    assert hiddenlines._at_heads([at(n, 78 + n % 3) for n in range(5)] + [at(9, 200)], 'at') == set(range(5))
