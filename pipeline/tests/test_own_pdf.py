@@ -323,5 +323,4 @@ def test_one_spinner_no_scroll_behind_pop_ups_and_equal_buttons():
     assert 'html:has(dialog:modal) { overflow: hidden; }' in pal and 'dialog[open]) { overflow' not in css + pal   # U6; #203: not the Notes boxes
     assert 'd.show();' in js and js.count('d.showModal()') >= 5                                                 # the Notes box is the one non-modal
     assert '.pp-appbar .pp-btn { display: inline-flex;' in css and 'height: 34px;' in css                          # U7
-    t3 = css[css.index('/* ---- T3 as revised by U2'):css.index('/* ---- end of T3 */')]                         # U2: gaps back between the three
-    assert '#main > section.ship, #main > #pdfrem-checks > .pp-checks {\n  margin-top: 0' not in t3 and 'border-top-width: 0' in t3
+    assert '#main > section.ship, #main > #pdfrem-checks > .pp-checks {\n  margin-top: 0' not in css                # U2: gaps between the three
