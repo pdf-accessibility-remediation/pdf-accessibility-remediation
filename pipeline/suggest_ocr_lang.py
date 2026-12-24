@@ -22,7 +22,7 @@ and selects "Continue"; nothing goes on by itself.
 --plan SHA (the app's Spend): refused unless what would be sent is exactly what the estimate shown covered. The step refuses
 before any request when its worst case passes --max-usd (default OCR_LANG_MAX_USD, else $0.10), when the PDF's spending so
 far plus it passes --book-max-usd (BOOK_MAX_USD, else the per-PDF limit of lib/costs.py), or when the credit is lower. It
-asks y/N unless AUTO=1 or --yes. The model is anthropic/claude-sonnet-5.5 unless --model or OCR_LANG_AI_MODEL names another.
+asks y/N unless AUTO=1 or --yes. The model is anthropic/claude-sonnet-5.6 unless --model or OCR_LANG_AI_MODEL names another.
 --reply FILE uses a saved answer instead of a request (no cost, no network: the tests and the app's test mode).
 Exit 1: refused or failed, with the reason.
 """

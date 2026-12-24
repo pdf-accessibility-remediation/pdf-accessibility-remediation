@@ -672,7 +672,8 @@ def ai_view(s, R, q, js=None):
         from . import spend as SP
         e = costs.estimate(R, 'ocr_lang', costs.limits_of(s), credit_read=SP.credit_read(s))
     except Exception: e = None
-    if e and e.get('pdf_sha256') == sha and e.get('kind_of_question') == q['kind'] and e.get('choices') == codes:   # this question's own, never a stale one
+    if e and e.get('pdf_sha256') == sha and e.get('kind_of_question') == q['kind'] and e.get('choices') == codes \
+            and (e['model'], e.get('prompt_sha256')) == SP.current_ocr_lang(R, q['kind']):   # this question's own, never a stale one (#227: another model's either)
         est = {'pages': e['pages'], 'ceiling_usd': costs.up(e['ceiling_usd']), 'fingerprint': e['fingerprint'], 'blocked': (e['blocked'] or {}).get('words')}
     sv = ocrlang.saved(R)
     q['ai'] = {'state': 'offer', 'estimate': est, 'sampled': ai_sampled_pages(R, est['pages'] if est else None),

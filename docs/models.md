@@ -16,7 +16,7 @@ The AI that writes the work order is Claude Sonnet by default, reached through O
 | Page readings, scanned pages not in Chinese, Japanese or Korean | the work order's | `MODEL` |
 | Page readings, scanned Chinese, Japanese and Korean pages | Claude Sonnet 5.6 | `PAGE_READS_CJK_MODEL` |
 | Language step | Claude Sonnet 5.6 | `LANGUAGE_MODEL` |
-| "Suggest Language with AI" (the language of a scan) | Claude Sonnet 5.5 | `OCR_LANG_AI_MODEL` |
+| "Suggest Language with AI" (the language of a scan) | Claude Sonnet 5.6 | `OCR_LANG_AI_MODEL` |
 | Check of a PDF edited by hand | the work order's | `MODEL` |
 
 ## Choosing the model
