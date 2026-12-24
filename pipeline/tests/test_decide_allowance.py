@@ -19,12 +19,12 @@ def stop(body, cost=0.01, finish='stop', tokens=100, text=None):
     return {'choices': [{'message': {'content': reply_for(objs, 'Alt from a request.') if text is None else text}, 'finish_reason': finish}],
             'usage': {'prompt_tokens': 1000, 'completion_tokens': tokens, 'cost': cost}}
 
-def fake(calls, reply, max_out=128000, ctx=1000000):
+def fake(calls, reply, max_out=128000, ctx=1000000, more=()):
     def urlopen(req, timeout=None):
         url = req.full_url if hasattr(req, 'full_url') else req
         if url.endswith('/models'):
-            return Resp({'data': [{'id': MODEL, 'pricing': {'prompt': '0.000002', 'completion': '0.00001'}, 'architecture': {'input_modalities': ['text', 'image']},
-                                   'context_length': ctx, 'top_provider': {'max_completion_tokens': max_out}, 'supported_parameters': ['max_tokens']}]})
+            return Resp({'data': [{'id': i, 'pricing': {'prompt': '0.000002', 'completion': '0.00001'}, 'architecture': {'input_modalities': ['text', 'image']},
+                                   'context_length': ctx, 'top_provider': {'max_completion_tokens': max_out}, 'supported_parameters': ['max_tokens']} for i in dict.fromkeys((MODEL, *more))]})
         if url.endswith('/key'): return Resp({'data': {'limit_remaining': 100}})
         if url.endswith('/credits'): return Resp({'data': {'total_credits': 100, 'total_usage': 0}})
         calls.append(req.data); out = reply(json.loads(req.data), len(calls))

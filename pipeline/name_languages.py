@@ -602,7 +602,7 @@ def main():
                   'local': len(local_all), 'local_over_saved': sum(1 for k in by_key if k in local_keys),
                   'saved_fingerprint': old.get('fingerprint'), 'fingerprint': fp}
         rec = {**{k: old.get(k) for k in ('schema', 'model', 'prompt_file', 'prompt_sha256', 'started') + (('estimate',) if args.reuse else ())},
-               **({'earlier_models': old['earlier_models']} if old.get('earlier_models') else {}),
+               **{k: old[k] for k in ('earlier_models', 'carried_model') if old.get(k)},
                'response_from': os.path.abspath(src),
                'own_reply': bool(args.reuse) or os.path.abspath(src) == os.path.abspath(run_path), 'replay': replay,
                'decisions': old['decisions'], 'requests': old.get('requests') if args.reuse else [], 'cost_usd': (old.get('cost_usd') or 0) if args.reuse else 0,
@@ -715,7 +715,7 @@ def main():
     if args.dry_run: print('dry run: nothing sent'); return
     out('started'); STATE['started'] = True             # #151: from here a crash, a kill or Ctrl-C leaves the step unfinished
     stopped_before, earlier_usd = carried(done, can_reuse, used)       # review 02 M2: kept whatever reuse says
-    rec = {'schema': 'language-run/1', 'model': by, **({'earlier_models': earlier} if earlier else {}), 'prompt_file': os.path.basename(prompt_file), 'prompt_sha256': prompt_sha,
+    rec = {'schema': 'language-run/1', 'model': by, **({'earlier_models': earlier} if earlier else {}), **({'carried_model': had} if carry and had else {}), 'prompt_file': os.path.basename(prompt_file), 'prompt_sha256': prompt_sha,
            'started': time.strftime('%Y-%m-%dT%H:%M:%S'), 'estimate': est, 'fingerprint': fp, 'candidates': how,
            'options': {'grow': bool(args.grow), 'group': bool(args.group)}, 'reading_rule': rule_rec, **flt_meta,
            'local': {form_key(f): local[f['id']] for f in kept_fs if f['id'] in local},

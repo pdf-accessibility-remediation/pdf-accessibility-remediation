@@ -648,7 +648,8 @@ When some of the requests finished and the rest are sent later, the finished one
 never paid for again. Only the rest is sent: to the model named (`LANGUAGE_MODEL`), otherwise to the one that answered last,
 even if the default has changed since, otherwise to the default (when nothing finished, or when OpenRouter no longer offers
 the earlier model). A run can then hold two models' answers. Each request in `language_run.json` names its model, and
-`earlier_models` names the others beside `model`. To have everything answered by another model, start a new run.
+`earlier_models` names the others beside `model`. Suggestions kept after a correction of the OCR text have no request in that
+record, so `carried_model` names the model that answered last. To have everything answered by another model, start a new run.
 
 All requests are sent again when the prompt has changed. A request whose words, or the text around them, have changed is a
 new request, and is sent.

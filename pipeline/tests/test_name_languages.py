@@ -39,12 +39,13 @@ def folders(tmp_path, runs=None):
     return src, A, R
 
 LAST = {}
-def run(src, A, R, monkeypatch, *args, reply=None, ledger=None):
-    calls = []
-    monkeypatch.setattr(urllib.request, 'urlopen', fake(calls, reply or answer_all()))
+MORE = ('other/model',)                                     # listed beside MODEL, the default
+def run(src, A, R, monkeypatch, *args, reply=None, ledger=None, model=MODEL):
+    calls = []                                         # model=None: none is named
+    monkeypatch.setattr(urllib.request, 'urlopen', fake(calls, reply or answer_all(), more=MORE))
     monkeypatch.setenv('OPENROUTER_API_KEY', 'test-not-a-key')
     monkeypatch.setenv('COST_HISTORY', str(ledger or (R.parent / 'ledger.jsonl')))
-    monkeypatch.setattr(sys, 'argv', ['name_languages.py', str(A), str(R), '--pdf', str(src), '--model', MODEL, *map(str, args)]); monkeypatch.chdir(HERE)
+    monkeypatch.setattr(sys, 'argv', ['name_languages.py', str(A), str(R), '--pdf', str(src), *(['--model', model] if model else []), *map(str, args)]); monkeypatch.chdir(HERE)
     LAST['exit'] = None
     try: runpy.run_path(os.path.join(HERE, 'name_languages.py'), run_name='__main__')
     except SystemExit as e: LAST['exit'] = e.code

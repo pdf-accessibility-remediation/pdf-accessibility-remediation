@@ -17,7 +17,7 @@ HERE = os.path.dirname(os.path.abspath(__file__)); PIPE = os.path.dirname(HERE)
 sys.path.insert(0, PIPE); sys.path.insert(0, HERE)
 import langpdf  # noqa: E402
 from lib import plpages, langcands, langreq, ocrfix  # noqa: E402
-from test_name_languages import run, load, LAST  # noqa: E402
+from test_name_languages import run, load, LAST, MODEL  # noqa: E402
 
 OCR = 'The temple of Onjoji and mappo . the wahine dog'
 def pieces(text=OCR):
@@ -106,6 +106,25 @@ def test_a_decision_from_before_the_correction_is_kept_whichever_model_made_it(t
     lr = load(R / 'language_run.json')
     assert lr['model'] == json.loads(calls[0])['model'] != 'other/model' and lr['earlier_models'] == ['other/model'] and lr['cost_usd'] == 0.008
     assert run(src, A, R, monkeypatch) == [] and load(R / 'language_run.json')['earlier_models'] == ['other/model']      # and on the next run
+
+def test_after_a_correction_the_model_that_answered_goes_on(tmp_path, monkeypatch):
+    """#227 (240r F10): the answers kept after a correction have no request in the record. With no model named, the record still names the
+    model that gave them, however often the step runs, and a new word goes to it; also when another model was named in between and failed."""
+    monkeypatch.delenv('LANGUAGE_MODEL', raising=False); src, A, R = folders(tmp_path)
+    def step(model=None, reply=None):
+        calls = run(src, A, R, monkeypatch, model=model, reply=reply); assert LAST['exit'] is None
+        lr = load(R / 'language_run.json'); return [json.loads(c)['model'] for c in calls], lr['model'], lr.get('earlier_models')
+    assert step('other/model') == (['other/model'], 'other/model', None)
+    correct(R, OCR.replace('dog', 'dogs'))                                           # no new form: every answer is kept
+    for _ in range(3): assert step() == ([], 'other/model', None)
+    assert run(src, A, R, monkeypatch, '--reuse') == [] and step() == ([], 'other/model', None)
+    correct(R, OCR.replace('wahine', 'wahine kāne')); saved = (R / 'language_run.json').read_text()
+    assert step() == (['other/model'], 'other/model', None) and forms(R) == {'mappo', 'wahine kāne'}
+    d = json.loads(saved); del d['carried_model']; (R / 'language_run.json').write_text(json.dumps(d))       # a record made before the key
+    assert step() == (['other/model'], 'other/model', None)
+    (R / 'language_run.json').write_text(saved); fail = lambda body, n: OSError('no reply')
+    sent, named, earlier = step(MODEL, reply=fail)
+    assert set(sent) == {MODEL} and (named, earlier) == (MODEL, ['other/model']) and step() == (['other/model'], 'other/model', None)
 
 def test_later_language_run_carries_found_in_corrections_decisions_from_reviewed_workorder(tmp_path, monkeypatch):
     """#215 review 03 L1: forms decided by a person under "Found in Corrections" (tagged or left untagged) in

@@ -267,9 +267,10 @@ def page_model(run, cjk=False):
 
 def language_model(run):
     """The same for the language step: the model of the last finished request (a record made before each request named its model has one for
-    all of them)."""
+    all of them). After a person's correction of the OCR text the answers kept from before have no request in the record (240r F10):
+    `carried_model` names who gave the last of them, or the record's own model, where it is older than that key."""
     rows = [(max(x.get('finished_at') or 0 for x in (o, r or {})), o.get('model') or run.get('model')) for o, r in pairs(run) if finished(o, r)]
-    return max(rows, key=lambda x: x[0])[1] if rows else None
+    return max(rows, key=lambda x: x[0])[1] if rows else (run or {}).get('carried_model') or ((run or {}).get('model') if (run or {}).get('decisions') else None)
 
 def keep_models(R):
     """237c F6: a retry can name another model than its run had (MODEL=, LANGUAGE_MODEL=). The model of the last finished page reading and
