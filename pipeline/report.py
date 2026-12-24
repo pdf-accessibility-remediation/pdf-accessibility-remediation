@@ -1253,14 +1253,46 @@ if lft.get('tagged') or lft.get('left'):
     n += 1; L += [f'### {n}. Text the original left outside the tags ({n_lt} page{"" if n_lt == 1 else "s"})', '']
     L += leftover_lines(lft, pg) + ['']
 alts = wo.get('alt', [])
-if alts:
-    n += 1; L += [f'### {n}. Alt text written or changed {BY_AI} ({len(alts)})', '', '| Page | Before | After |', '|---|---|---|']
-    for a in by_page(alts, key=lambda a: figs.get(a['obj'], {}).get('page')):
+refused = {str(x.get('op')) for x in log.get('rejected') or []}
+alt_set = [a for a in alts if f'alt {a["obj"]}' not in refused]
+if any(x.get('op') == 'alt' for x in log.get('failed') or []):     # the step stopped with an error: the texts are written in the order's own order
+    alt_set = alt_set[:(log.get('applied') or {}).get('figure: alt text', 0)]
+alt_not = [a for a in alts if a not in alt_set]
+if alt_set:
+    n += 1; L += [f'### {n}. Alt text written or changed {BY_AI} ({len(alt_set)})', '', '| Page | Before | After |', '|---|---|---|']
+    for a in by_page(alt_set, key=lambda a: figs.get(a['obj'], {}).get('page')):
         f = figs.get(a['obj'], {})
         L.append(f'| {pg(f.get("page"))} | {f.get("alt") or "—"} | {a["alt"]} |')
     L.append('')
+if alt_not:
+    n += 1; L += [f'### {n}. Alt text not applied ({len(alt_not)})', '', 'The PDF does not hold these texts. The reasons are under "Decisions Not Applied".', '',
+                  '| Page | Alt text now | Not applied |', '|---|---|---|']
+    for a in by_page(alt_not, key=lambda a: figs.get(a['obj'], {}).get('page')):
+        f = figs.get(a['obj'], {})
+        L.append(f'| {pg(f.get("page"))} | {f.get("alt") or "—"} | {a["alt"]} |')
+    L.append('')
+fig_hidden = {e['obj']: e.get('label', 'element') for e in wo.get('artifacts', {}).get('elements', [])}
+fig_unhid = {o for o, label in fig_hidden.items()                  # marked as decoration, and refused: apply.py's two ways of naming it
+             if refused & {f'artifact {o}', f'artifact {label} ({o.replace(" ", ", ")})'}}
 kept = [f for o, f in figs.items() if o not in {a['obj'] for a in alts}
-        and o not in {e['obj'] for e in wo.get('artifacts', {}).get('elements', [])}]
+        and (o not in fig_hidden or o in fig_unhid)]
+bare =[f for f in kept if not (f.get('alt') or '').strip()]
+kept = [f for f in kept if (f.get('alt') or '').strip()]
+fig_done = {it['obj'] for k_ in ('retype', 'actual_text') for it in wo.get(k_) or []      # no figure any more, or it has spoken text
+            if it.get('type') != 'Figure' and f'{k_} {it["obj"]}' not in refused}
+bare = [f for f in bare if f['obj'] not in fig_done]
+if bare:
+    fig_def, glyph_def = structrows.figures_deferred(wo.get('deferrals'), [f.get('page') for f in bare if f.get('glyph_in_text')])
+    def bare_line(f):
+        said = ('Marked as decoration by the AI, not applied (see "Decisions Not Applied")' if f['obj'] in fig_unhid else
+                'Deferred to a person by the AI (see "Deferred by the AI")' if f.get('page') in fig_def or f.get('glyph_in_text') and glyph_def else
+                'No decision was made')
+        return f'| {pg(f.get("page"))} | {said}{". A tiny image inside a line of text" if f.get("glyph_in_text") else ""} |'
+    n += 1; L += [f'### {n}. Figures without alt text ({len(bare)})', '',
+                  'Each of these figures requires alt text, or a mark as decoration.'
+                  + (' A tiny image inside a line of text may be a printed character: it then requires spoken text (ActualText) instead.'
+                     if any(f.get('glyph_in_text') for f in bare) else ''), '', '| Page | Decision |', '|---|---|']
+    L += [bare_line(f) for f in by_page(bare)] + ['']
 if kept:
     n += 1; L += [f'### {n}. Figures that kept their existing alt text ({len(kept)})', '', f'Not changed {BY_AI}. Check they are adequate.', '',
                   '| Page | Alt text |', '|---|---|']

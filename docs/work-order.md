@@ -922,6 +922,18 @@ Alt text for such a Figure must describe the picture: the executor refuses alt t
 - **A reviewer's own alt text** in a reviewed work order (`reviewed_by` set, with `changed_by` or an "added by … in review" reason; `decide.py` strips any such fields from AI replies) is not checked.
 - **The review page runs the same check first** and shows it on the figure's card before "Finish Review".
 
+### What review.md lists about alt text
+
+Each figure is listed by what the finished PDF holds, not by what the AI proposed:
+- **"Alt Text Written or Changed by the AI":** only the texts that were written. A text the executor refused, or did not
+  reach because its step stopped with an error, is listed under **"Alt Text Not Applied"**, beside the alt text the
+  figure has now.
+- **"Figures without Alt Text":** figures that have none and were not hidden as decoration. Each line says whether the AI
+  deferred the figure to a person (a deferral about figures names its page), its mark as decoration was refused, or no
+  decision was made. The tiny images inside lines of text are deferred together, so one deferral about them stands for
+  all of them. A tag that is no longer a figure, or that has spoken text (ActualText), is not listed.
+- **"Figures That Kept Their Existing Alt Text":** only figures that have one.
+
 ### Tiny glyph images inside running text
 
 When a publisher exports a rare character, diacritic or symbol as a tiny bitmap inside a line of running text (at most 18 pt on both axes, on the same line within 40 pt of visible characters; `lib/glyphtext.py`), `audit.py` marks the Figure `glyph_in_text` and records any existing `/ActualText`. Such a Figure is never decorative: under `workorder_v13.md` and `figures_v3.md`, the AI defers all `glyph_in_text` figures together for the reviewer instead of marking them as decoration or inventing text.

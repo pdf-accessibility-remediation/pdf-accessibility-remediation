@@ -629,6 +629,22 @@ def notes_said(found, deferrals):
             and NOTES_SAID.search(str(d.get('what') or '')) and NOTES_HOW.search(how(d)) and _cited(d) & on]
 
 
+FIGURE = re.compile(r'\b(?:figures?|pictures?|images?|illustrations?|photo(?:graph)?s?|maps?|plates?|alt text)\b', re.I)
+
+
+GLYPHS = re.compile(r'\b(?:tiny|inline|glyphs?)\b|\bin(?:side)? (?:the )?(?:running )?text\b', re.I)
+
+
+def figures_deferred(deferrals, glyph_pages=()):
+    """(the pages whose figures the AI deferred to a person, whether it deferred the tiny images inside lines of text). A page is one
+    named in a deferral about figures (its topic; in a run made before the topics, its words). The tiny images are deferred together,
+    so a deferral about them that names one of their pages (glyph_pages) stands for them all."""
+    ds = [(f'{d.get("what") or ""} {d.get("why") or ""}', d) for d in deferrals or [] if isinstance(d, dict)]
+    ds = [(said, _cited(d)) for said, d in ds if (d['topic'] == 'Figures and Alt Text' if d.get('topic') else FIGURE.search(said))]
+    tiny = set(glyph_pages)
+    return {p for _, ps in ds for p in ps}, any(GLYPHS.search(said) and ps & tiny for said, ps in ds)
+
+
 MATH = re.compile(r'\b(?:equations?|formula(?:s|e)?|math(?:s|ematics|ematical)?)\b', re.I)
 
 
