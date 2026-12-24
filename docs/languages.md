@@ -644,6 +644,10 @@ The step is on by default (`LANG_TAGS=on`, see [Options](options.md#language-tag
 (`BOOK_MAX_USD`) is shared by the work order, the page readings and this step (see
 [The limit per PDF](options.md#the-limit-per-pdf)).
 
+When some of the requests finished and the rest are sent later, and no model is named, the step continues with the model that
+answered the finished ones, even if the default has changed since. The finished requests are then not paid for again. The step
+takes the default when nothing finished, when the prompt has changed, or when OpenRouter no longer offers the earlier model.
+
 ### Word forms not sent
 
 #159 (Language step: words over the 5,000-form limit are never tagged or shown): the dollar limits alone decide what is

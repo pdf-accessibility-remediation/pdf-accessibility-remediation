@@ -627,13 +627,16 @@ def main():
         print(f'language step: {len(local_all)} of {len(fs)} forms handled locally · no AI request · $0.0000 spent on this step'); return
     # --- the model, its price and parameters (any model is capped: M7)
     load_env()
-    model = args.model or os.environ.get('LANGUAGE_MODEL') or DEFAULT_MODEL     # its own default, never the work order's (Patrick, 2026-11-14)
-    try: m = next((x for x in get('https://openrouter.ai/api/v1/models')['data'] if x['id'] == model), None)
+    done = json.load(open(run_path, encoding='utf-8')) if os.path.exists(run_path) else {}
+    can_reuse = done.get('prompt_sha256') == prompt_sha and (not done.get('response_from') or done.get('own_reply'))   # #151: this folder's own replay too
+    try: listed = {x['id']: x for x in get('https://openrouter.ai/api/v1/models')['data']}
     except (urllib.error.URLError, TimeoutError, KeyError, ValueError) as e: refuse('lookup', f'could not reach OpenRouter to look up the model: {e}')
+    had = done.get('model') if can_reuse and done.get('model') in listed and reusable(done) else None      # #227: the default changed; a run begun with the earlier one keeps it, so no finished request is paid for again
+    model = args.model or os.environ.get('LANGUAGE_MODEL') or had or DEFAULT_MODEL     # its own default, never the work order's (Patrick, 2026-11-14)
+    m = listed.get(model)
     if m is None: refuse('lookup', f'refusing: model "{model}" is not on OpenRouter')
     pin, pout = float(m['pricing']['prompt']), float(m['pricing']['completion']); supported = m.get('supported_parameters')
-    done = json.load(open(run_path, encoding='utf-8')) if os.path.exists(run_path) else {}
-    reuse_ok = done.get('model') == model and done.get('prompt_sha256') == prompt_sha and (not done.get('response_from') or done.get('own_reply'))   # #151: this folder's own replay too
+    reuse_ok = can_reuse and done.get('model') == model
     answered = reusable(done) if reuse_ok else {}
     carry = {}                                         # #215: after a person's correction of the OCR text, the forms this
     if reuse_ok and corrections_of(R):                 # folder's own run decided keep their decisions, never asked or paid again;

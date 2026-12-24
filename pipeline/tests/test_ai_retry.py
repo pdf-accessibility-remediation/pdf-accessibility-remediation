@@ -9,7 +9,7 @@ OpenRouter put into every subprocess by tests/fakeor/sitecustomize.py (no networ
    language step with a failed request, replayed with --reuse, stays held.
 A synthetic tagged book of 170 made-up candidate words (two language requests: up to 150 forms each); veraPDF off.
 """
-import os, sys, json, subprocess
+import os, sys, json, shutil, subprocess
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import langpdf  # noqa: E402
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -64,6 +64,33 @@ def test_a_failed_request_holds_and_the_retry_sends_only_it(tmp_path):
     t = json.load(open(R / 'timing.json'))
     assert all(t[k] == v for k, v in first.items()) and 'retry: language tags via OpenRouter' in t
     assert json.load(open(R / 'review_stop.json'))['src'] == src
+
+OLD, NOW = 'anthropic/claude-sonnet-5.5', 'anthropic/claude-sonnet-5.6'       # the two models the stand-in for OpenRouter lists
+
+def begun_with(tmp_path, src, first, **change):
+    """A run with one language request finished and one not, begun when `first` was the default: nothing in the folder names a model of a
+    person's choice."""
+    r, R, _ = run(tmp_path, src, fail=(1, 2), REVIEW='1', AUTO='1', PAGE_READS='off', LANGUAGE_MODEL=first)
+    assert r.returncode == 0 and json.load(open(R / 'language_run.json'))['model'] == first, r.stdout[-3000:]
+    stop = json.load(open(R / 'review_stop.json')); stop['env'].pop('LANGUAGE_MODEL', None); (R / 'review_stop.json').write_text(json.dumps(stop))
+    if change: (R / 'language_run.json').write_text(json.dumps({**json.load(open(R / 'language_run.json')), **change}))
+
+def retried(tmp_path, src, **extra):
+    r, R, calls = run(tmp_path, src, **{'AI_RETRY': '1', 'AUTO': '1', 'PAGE_READS': 'off', 'LANGUAGE_MODEL': None, 'MODEL': None, **extra})
+    assert r.returncode == 0, r.stdout[-3000:] + r.stderr[-2000:]
+    return [c['model'] for c in calls if c['kind'] == 'language'], json.load(open(R / 'language_run.json'))
+
+def test_a_retry_goes_on_with_the_model_of_the_runs_own_requests(tmp_path):
+    """237c F1: a run begun with the earlier default paid for its finished requests again once the default changed."""
+    src = book(tmp_path); begun_with(tmp_path, src, OLD)
+    sent, rec = retried(tmp_path, src)
+    assert sent == [OLD] and rec['model'] == OLD and not rec.get('earlier_cost_usd')
+
+def test_a_named_model_wins_and_a_changed_prompt_takes_todays_default(tmp_path):
+    src = book(tmp_path)
+    begun_with(tmp_path, src, OLD); assert retried(tmp_path, src, LANGUAGE_MODEL=NOW)[0] == [NOW, NOW]
+    shutil.rmtree(tmp_path / 'run'); begun_with(tmp_path, src, OLD, prompt_sha256='older'); assert retried(tmp_path, src)[0] == [NOW, NOW]      # nothing to reuse
+    shutil.rmtree(tmp_path / 'run'); begun_with(tmp_path, src, OLD, model='anthropic/retired'); assert retried(tmp_path, src)[0] == [NOW, NOW]      # no longer on OpenRouter
 
 def test_ai_retry_refuses_when_nothing_is_unfinished(tmp_path):
     src = book(tmp_path, n=16)

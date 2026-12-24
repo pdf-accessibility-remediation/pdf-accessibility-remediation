@@ -30,7 +30,7 @@ if os.environ.get('FAKE_OR'):
         page = len(body['messages']) == 1 and isinstance(content, list) and sum(1 for c in content if c.get('type') == 'image_url') == 1 \
             and body.get('max_tokens') == 8000                    # read_pages.py: one page image and its prompt
         kind = 'language' if items else 'page' if page else 'workorder'
-        with open(_cfg['log'], 'a', encoding='utf-8') as f: f.write(json.dumps({'kind': kind, 'ids': [it['id'] for it in items or []]}) + '\n')
+        with open(_cfg['log'], 'a', encoding='utf-8') as f: f.write(json.dumps({'kind': kind, 'ids': [it['id'] for it in items or []], 'model': body['model']}) + '\n')
         n = sum(1 for l in open(_cfg['log'], encoding='utf-8') if f'"{kind}"' in l)
         if (kind == 'language' and n in (_cfg.get('fail_language') or [])) or (kind == 'page' and n in (_cfg.get('fail_page') or [])):
             raise urllib.error.HTTPError(url, 500, 'server error', {}, io.BytesIO(b'{"error": {"message": "fake 500"}}'))

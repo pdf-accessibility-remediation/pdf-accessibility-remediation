@@ -287,6 +287,19 @@ def test_the_card_says_every_request_goes_again_when_the_instructions_changed(se
     est['reused'] = 1
     assert runs.all_again(str(W), 'language', est) is None
 
+@pytest.mark.parametrize('model,prompt,why', [
+    ('anthropic/claude-sonnet-5', None, 'the AI model has changed from Claude Sonnet 5 to Claude Sonnet 5.5'),
+    ('anthropic/claude-sonnet-5', 'older', 'the AI model has changed from Claude Sonnet 5 to Claude Sonnet 5.5 and the instructions for language suggestions have changed'),
+    (CLAUDE, 'older', 'the instructions for language suggestions have changed'),
+    (CLAUDE, None, 'the words to ask about, or the text around them, have changed')])
+def test_the_card_says_what_changed_since_the_run(setup, model, prompt, why):
+    """237c F1: a change of model was put down to the instructions."""
+    W, _ = held_run(setup)
+    (W / 'language_run.json').write_text(json.dumps({'model': model, 'prompt_sha256': prompt or SP.current_language_prompt(), 'requests': [{'n': 1, 'sha256': 'a', 'ids': ['1'], 'finish': 'stop'}]}))
+    est = {**json.load(open(W / 'language_retry_estimate.json')), 'reused': 0}
+    assert runs.all_again(str(W), 'language', est) == f'All 2 requests are sent again because {why}.'
+    assert runs.all_again(str(W), 'language', {**est, 'to_send': 1}) == f'The request is sent again because {why}.'
+
 def test_the_retry_estimate_job_uses_the_current_limit(setup):
     """review 29 M2: "Get a New Estimate" runs under the step's limit from Settings (or the code's default), never the
     bound review_stop.json keeps."""

@@ -1006,15 +1006,17 @@ def held_back_view(R, name='language_estimate.json'):
     return {'held_back_words': w, **({'held_back_raise': raise_} if raise_ else {}), 'held_back_count': int(e.get('held_back') or 0), 'held_back_which': which}
 
 def all_again(R, part, est):
-    """review 29 L1: a language retry estimate that reuses nothing although the step had finished requests (the
-    instructions for language suggestions changed since the run): the card says every request is sent again."""
+    """review 29 L1: a language retry estimate that reuses nothing although the step had finished requests: the card says every request is
+    sent again, and what changed since the run (237c F1): the AI model, the instructions, or else the words asked about."""
     if part != 'language' or int(est.get('reused') or 0) or not int(est.get('to_send') or 0): return None
     try: run_ = json.load(open(os.path.join(R, 'language_run.json'), encoding='utf-8'))
     except (OSError, ValueError): return None
     from lib import aistatus as AS
     if not any(AS.finished(o, r_) for o, r_ in AS.pairs(run_)): return None
-    n = int(est['to_send'])
-    return (f'All {n:,} requests are' if n != 1 else 'The request is') + ' sent again because the instructions for language suggestions have changed.'
+    n, was, now = int(est['to_send']), run_.get('model'), est.get('model')
+    why = [f'the AI model has changed from {model_words(was)} to {model_words(now)}'] if was and now and was != now else []
+    if run_.get('prompt_sha256') != est.get('prompt_sha256'): why.append('the instructions for language suggestions have changed')
+    return (f'All {n:,} requests are' if n != 1 else 'The request is') + f' sent again because {" and ".join(why) or "the words to ask about, or the text around them, have changed"}.'
 
 def held_parts(R, st):
     """[{heading, text, detail}] for each held part, from aistatus.lines(); the step's own `detail` (a tool's words) only
