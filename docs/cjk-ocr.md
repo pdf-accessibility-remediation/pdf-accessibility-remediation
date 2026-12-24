@@ -20,8 +20,9 @@ the measurements behind it showed.
 2. **The page readings step reads them** (`read_pages.py`, the same paid step as Hawaiian pages, see
    [OCR words](ocr-words.md#pages-read-whole)), with its own prompt (`prompts/page_reading_cjk_v1.md`) and its own model:
    `PAGE_READS_CJK_MODEL`, by default Claude Sonnet 5.6, never the work order's. In a run that already holds finished CJK
-   readings, these stay, whichever model made them, and only the pages without one are sent: to the model the setting
-   names, else to the one that made the last finished reading. So no page is paid for twice. The AI transcribes the page exactly as
+   readings, these stay, whichever model made them and also when the prompt has changed since, and only the pages without
+   one are sent: to the model the setting names, else to the one that made the last finished reading. So no page is paid
+   for twice, unless its page image has changed. The AI transcribes the page exactly as
    printed, one printed line (or vertical column) per line, without furigana. A reply that refuses instead of reading is
    recorded as `refused` and never used. The readings go into the work order as `page_readings` with `kind: "cjk"`.
 3. **apply.py matches each reading to the OCR's lines** (`lib/cjkocr.py`):

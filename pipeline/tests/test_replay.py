@@ -269,6 +269,18 @@ def test_page_readings_of_two_models_are_used_when_the_record_names_both(saved, 
     d = load(f'{reply}.pages.json'); RP.validate_pages(d, RP.selection(A), False); d.pop('earlier_models')
     with pytest.raises(ValueError, match='wrong page model'): RP.validate_pages(d, RP.selection(A), False)
 
+@pytest.mark.parametrize('by_kind', [False, True])
+def test_page_readings_of_an_earlier_prompt_are_used_when_the_record_names_it(saved, monkeypatch, by_kind):
+    """#227: a retry keeps the finished readings also when the page prompt has changed since; a record with CJK pages names it for each kind."""
+    reply, src, A, R = saved; rec = record(A, src); pr = rec['page_reads']; [x.update(model='m', prompt_sha256=p) for x, p in zip(pr['pages'], ('p', 'older'))]
+    pr.update(model='m', prompt_sha256='p', **({} if by_kind else {'earlier_prompts': ['older']}))
+    if by_kind: pr['models'] = {'haw': {'model': 'm', 'prompt_sha256': 'p'}, 'cjk': {'model': 'm', 'prompt_sha256': 'c', 'earlier_prompts': ['older']}}
+    rec['saved_steps'] = RP.seal(rec, A); RP.export(rec, reply); use(saved, monkeypatch); RP.restore_pages(os.environ['PAGES_REPLY'], R)
+    got = load(R / 'page_reads_run.json'); named = got['models']['cjk'] if by_kind else got
+    assert named['earlier_prompts'] == ['older'] and [x['prompt_sha256'] for x in got['pages']] == ['p', 'older']
+    d = load(f'{reply}.pages.json'); RP.validate_pages(d, RP.selection(A), False); (d['models']['cjk'] if by_kind else d).pop('earlier_prompts')
+    with pytest.raises(ValueError, match='wrong page prompt_sha256'): RP.validate_pages(d, RP.selection(A), False)
+
 # ------------------------------------------------------------------ the language step's answers
 def lang_plan(R, mode, lineage='sealed'): dump(R / RP.PLAN, {'mode': mode, 'lineage': lineage, 'changes': {}, 'images': {}, 'pages': {}})
 

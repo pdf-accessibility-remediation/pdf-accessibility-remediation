@@ -284,6 +284,33 @@ def test_a_page_reading_is_kept_whichever_model_made_it(tmp_path):
     kept = json.load(open(R / 'record.json'))['page_reads']
     assert (kept['model'], kept['earlier_models'], kept['cost_usd']) == (NOW, [OLD], 0.012) and (R / 'review.md').exists()
 
+def test_a_page_reading_is_kept_when_only_the_instructions_changed(tmp_path):
+    """#227: a finished page was read again after the page prompt had changed, and lost when that failed. It stays and is not sent; the
+    record names the earlier prompt beside today's. Another page image still means reading the page again."""
+    from PIL import Image
+    src, R = page_held(tmp_path); page = lambda: json.load(open(R / 'page_reads_run.json')); wo = lambda: json.load(open(R / 'workorder.json')).get('page_readings') or []
+    (R / '_audit' / 'page_reads.json').write_text(json.dumps({'pages': [{'page': n, 'image': f'page_reads/p{n}.png'} for n in (1, 2)]}))
+    Image.new('RGB', (200, 260), 'grey').save(R / '_audit' / 'page_reads' / 'p2.png')
+    def again(*fail):
+        r, _, calls = run(tmp_path, src, fake={'fail_page': list(fail)}, AI_RETRY='1', AUTO='1')
+        assert r.returncode == 0, r.stdout[-3000:] + r.stderr[-2000:]
+        return len([c for c in calls if c['kind'] == 'page'])
+    again(2, 3); rec = page(); today = rec['prompt_sha256']
+    assert [x.get('finish') == 'stop' for x in rec['pages']] == [True, False] and 'earlier_prompts' not in rec
+    rec['pages'][0].update(prompt_sha256='older', text='The reading made first'); (R / 'page_reads_run.json').write_text(json.dumps(rec))
+    assert again(1, 2) == 2; rec = page()                                                   # page 2 alone, asked twice
+    assert (rec['pages'][0]['text'], rec['pages'][0]['prompt_sha256'], rec['cost_usd']) == ('The reading made first', 'older', 0.004)
+    assert (rec['prompt_sha256'], rec['earlier_prompts']) == (today, ['older']) and wo() == [{'page': 1, 'text': 'The reading made first'}]
+    est = json.load(open(R / 'page_reads_retry_estimate.json')); assert (est['to_read'], est['reused']) == (1, 1) and aistatus.status(str(R))['held']
+    before = (R / 'page_reads_run.json').read_text()
+    assert again() == 1; rec = page()
+    assert [x['prompt_sha256'] for x in rec['pages']] == ['older', today] and rec['earlier_prompts'] == ['older'] and rec['cost_usd'] == 0.008
+    assert [x['page'] for x in wo()] == [1, 2] and not aistatus.status(str(R))['held']
+    (R / 'page_reads_run.json').write_text(before); aistatus.record(str(R), 'pages', 'done')          # page 1's image changed: both pages are read
+    Image.new('RGB', (200, 260), 'black').save(R / '_audit' / 'page_reads' / 'p1.png')
+    assert again() == 2; rec = page()
+    assert [x['prompt_sha256'] for x in rec['pages']] == [today] * 2 and 'earlier_prompts' not in rec and wo()[0]['text'] != 'The reading made first'
+
 def test_a_language_answer_is_kept_whichever_model_made_it(tmp_path):
     """#227: a retry with another model sent the finished requests again, and when one of those failed its decisions were gone (150 word
     forms became 20). Three requests, one answered by OLD; then NOW fails on both others, answers one, is interrupted before its stop,

@@ -316,6 +316,21 @@ def test_one_model_for_both_kinds_keeps_their_prompts_apart(tmp_path, monkeypatc
     assert M['haw']['model'] == M['cjk']['model'] == SONNET and M['haw']['prompt_sha256'] != M['cjk']['prompt_sha256']
     assert [p['prompt_sha256'] for p in rec['pages']] == [M['cjk']['prompt_sha256'], M['haw']['prompt_sha256']] and [p.get('kind') for p in rec['pages']] == ['cjk', None]
 
+@pytest.mark.parametrize('was, now, sent', [('cjk', 'cjk', 0), (None, 'haw', 0), ('cjk', 'haw', 1), (None, 'cjk', 1)])
+def test_a_reading_made_with_an_earlier_prompt_stays_for_its_own_kind_only(tmp_path, monkeypatch, was, now, sent):
+    """#227: the prompt no longer tells the kinds apart, so a page that is now listed as the other kind is read again."""
+    import hashlib
+    def before(A, R):
+        (R / 'page_reads_run.json').write_text(json.dumps({'cost_usd': 0.004, 'pages': [
+            {'page': 1, **({'kind': was} if was else {}), 'text': 'first', 'finish': 'stop', 'model': SONNET, 'prompt_sha256': 'older', 'cost_usd': 0.004,
+             'image_sha256': hashlib.sha256((A / 'page_reads' / 'page_0001.png').read_bytes()).hexdigest()[:16]}]}))
+    monkeypatch.delenv('PAGE_READS_CJK_MODEL', raising=False)
+    R, bodies = read_pages(tmp_path, monkeypatch, [(1, now)], lambda body, n: {'choices': [{'message': {'content': READING}, 'finish_reason': 'stop'}],
+                           'usage': {'prompt_tokens': 900, 'completion_tokens': 300, 'cost': 0.002}}, before)
+    rec = json.load(open(R / 'page_reads_run.json')); by = (rec.get('models') or {}).get(now) or rec
+    assert len(bodies) == sent and (rec['pages'][0]['text'] == 'first') == (not sent) and rec['estimate']['reused'] == 1 - sent
+    assert by.get('earlier_prompts') == (None if sent else ['older']) and by['prompt_sha256'] != 'older'
+
 def test_the_expected_cost_is_asked_for_by_each_pages_own_prompt(tmp_path, monkeypatch):
     """#227: a page's figure comes from the calls made with its own prompt, by the model it is sent to, at that model's price."""
     from lib import costhistory as H

@@ -27,10 +27,11 @@ output limit), each only when its worst case fits this step's limit and the PDF'
 page. page_reads_run.json keeps one finished entry per page, with both calls' costs in its cost_usd; the pages being read
 are listed in `in_flight` with their worst case, and an interruption (Ctrl+C) keeps them in `stopped_in_flight`, counted
 toward the PDF's limit (lib/costs.pages_paid), never as money spent.
-A page already read with the same prompt and image is kept, whichever model read it, and never paid for again; only the rest
-is sent (#227). It goes to the model named (--model, --cjk-model), else to the one that read the last finished page of its
-kind, else to the default. When kept pages were read by another model, `earlier_models` names it beside `model`. --dry-run
-prints the estimate, writes it to RUN_DIR/page_reads_estimate.json (what the app's cost estimate adds to the book's, lib/costs.py)
+A page already read from the same image, for the same kind of text, is kept, whichever model read it and with whichever version
+of the prompt, and never paid for again; only the rest is sent (#227). It goes to the model named (--model, --cjk-model), else
+to the one that read the last finished page of its kind, else to the default. When kept pages were read by another model,
+`earlier_models` names it beside `model`; with another version of the prompt, `earlier_prompts` its hash beside `prompt_sha256`
+(today's). --dry-run prints the estimate, writes it to RUN_DIR/page_reads_estimate.json (what the app's cost estimate adds to the book's, lib/costs.py)
 and stops; it writes the file before the cap check, so the app sees an estimate over the default cap and judges it by its
 own limits. The step refuses before any call when the worst case passes --max-usd (PAGE_READS_MAX_USD, default 25, lib/costs.py) or the credit.
 The API key comes from OPENROUTER_API_KEY or the nearest .env, as for decide.py.
@@ -135,7 +136,7 @@ for p in pages:
     K = KINDS[kind_of(p)]
     img = os.path.join(args.audit_dir, p['image']); raw = open(img, 'rb').read(); sha = hashlib.sha256(raw).hexdigest()[:16]
     prev = next((x for x in done.get('pages') or [] if x.get('page') == p['page']), None)
-    if prev and prev.get('text') and prev.get('finish') == 'stop' and (prev.get('prompt_sha256'), prev.get('image_sha256')) == (K['prompt_sha'], sha):   # whichever model read it
+    if prev and prev.get('text') and prev.get('finish') == 'stop' and prev.get('image_sha256') == sha and (prev.get('kind') == 'cjk') == (kind_of(p) == 'cjk'):   # whichever model read it, with whichever prompt of its kind
         reused.append({**{k: v for k, v in prev.items() if k != 'passages'}, **({'passages': p['passages']} if p.get('passages') else {})}); continue   # #227: today's passages, never an earlier audit's
     w, h = Image.open(img).size
     t_in = (len(K['prompt']) / CHARS_PER_TOKEN + w * h / 750) * INPUT_MARGIN
@@ -144,6 +145,7 @@ for _k, K in KINDS.items():                        # who made this kind's readin
     _rows = [x for x in reused if kind_of(x) == _k]                                  # one of the last finished reading), and any other whose readings are kept
     K['by'] = K['model'] if any(t['kind'] == _k for t in todo) else aistatus.page_model({**done, 'pages': _rows}, _k == 'cjk') or K['model']
     K['earlier'] = sorted({x['model'] for x in _rows if x.get('model')} - {K['by']})
+    K['earlier_prompts'] = sorted({x['prompt_sha256'] for x in _rows if x.get('prompt_sha256')} - {K['prompt_sha']})
 worst = sum(t['worst'] for t in todo)
 est = {'pages': len(pages), 'to_read': len(todo), 'reused': len(reused), 'worst_case_usd': round(worst, 4),
        'per_page_worst_usd': round(max((t['worst'] for t in todo), default=0), 4),
@@ -187,7 +189,8 @@ _kept_ids = {id(x) for x in reused}
 _stopped = list(done.get('stopped_in_flight') or []) + aisend.stopped(done.get('in_flight') or [], 'in flight when the step stopped; any charge is not known') \
     + [{'page': x.get('page'), 'worst_usd': x['worst_usd'], 'stopped': False, 'note': 'no reply in time in an earlier attempt; any charge is not known'}
        for x in done.get('pages') or [] if isinstance(x, dict) and x.get('worst_usd') and id(x) not in _kept_ids]
-def made(K): return {'model': K['by'], **({'earlier_models': K['earlier']} if K['earlier'] else {}), 'prompt_file': os.path.basename(K['file']), 'prompt_sha256': K['prompt_sha']}
+def made(K): return {'model': K['by'], **({'earlier_models': K['earlier']} if K['earlier'] else {}), 'prompt_file': os.path.basename(K['file']), 'prompt_sha256': K['prompt_sha'],
+                       **({'earlier_prompts': K['earlier_prompts']} if K['earlier_prompts'] else {})}
 rec = {'schema': 'page-reads/1', **made(_first), 'estimate': est,
        **({'models': {k: made(K) for k, K in KINDS.items() if 'm' in K}} if 'cjk' in KINDS else {}),
        'pages': sorted(reused, key=lambda x: x['page']), 'cost_usd': round(max(done.get('cost_usd') or 0, sum(x.get('cost_usd') or 0 for x in done.get('pages') or [])), 6),
