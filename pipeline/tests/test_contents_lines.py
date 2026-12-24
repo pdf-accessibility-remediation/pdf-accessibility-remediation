@@ -313,6 +313,15 @@ def test_a_paragraph_of_entries_becomes_one_item_for_each(tmp_path):
     assert [pt[i].objgen for i in range(8)] == [r.objgen for r in refs] and all(str(k.P.S) == '/TOC' for k in els(tocs(pdf)[0]))
 
 
+@pytest.mark.parametrize('last,jumps', [(['3', '1'], 0), (['and Cole Reed', 'Harbor'], 1)])
+def test_a_page_number_read_after_the_author_is_no_jump_back(tmp_path, last, jumps):
+    """219b: title, author, then the number printed beside the title. Words read back up the entry in the same way are still a jump."""
+    p = str(tmp_path / 'b.pdf'); item = lambda i: {'S': 'Reference', 'page': 1, 'in': f'i{i}', 'lines': [TITLES[i], (0, 'Ann Marsh', -13), (60, last[0], 26), (66, last[1], 39)]}
+    book(p, 1, [item(i) for i in range(4)], {'t': {'S': 'TOC'}, **{f'i{i}': {'S': 'TOCI', 'in': 't'} for i in range(4)}})
+    run('verify.py', p, p); ro = json.load(open(p + '.verify.json'))['wcag']['reading_order']
+    assert [x['page'] for x in ro['flagged']] == [1] * jumps
+
+
 def test_the_step_can_be_switched_off(tmp_path):
     pdf, c, sr = case(tmp_path, [ONE], TOC2, env={'APPLY_CONTENTS': 'off'})
     assert c == {'built': [], 'refused': [], 'off': True} and not tocs(pdf) and 'built' not in sr

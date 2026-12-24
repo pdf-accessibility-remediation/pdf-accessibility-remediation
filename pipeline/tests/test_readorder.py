@@ -253,6 +253,11 @@ def test_the_rows_of_a_table_are_not_cut():
     rows = [chars('cell', 50, 112, tag=3) + chars('other', 310, 112, tag=3), two(3)]
     assert read(rows, TWO, False, lambda c: c['mcid'] == 3) == ['cellother', 'left 3', 'right 3'] and read(rows, TWO)[1] == 'left 3'
 
+def test_the_run_a_contents_entrys_page_number_starts_in():
+    n = ro.entry_number
+    assert n(['Harbor', 'Ann Marsh', '3', '1 ']) == 2 and n(['Harbor', ' . . . ', 'Ann Marsh', ' xii', ' ']) == 3 and n(['Harbor', ' . . . ', ' xii']) == 1
+    assert n(['31', 'Harbor', 'Ann Marsh']) is None and n(['31']) is None and n([' ', '31']) is None and n([]) is None
+
 def test_block_groups_the_runs_of_a_paragraph_and_of_a_list():
     p = ro.block(None, 'P', 'p1')
     assert p == ('p1', 'P') and ro.block(p, 'Span', 's') == p and ro.block(p, 'BibEntry', 'b')[0] == 'b'

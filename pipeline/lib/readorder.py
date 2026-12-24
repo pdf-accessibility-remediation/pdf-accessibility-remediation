@@ -112,10 +112,11 @@ def block(above, mapped, me):
 class Run:
     """One marked text run: its first character (top, x0, size), the box and the number of its characters, and how many of
     its letter steps go across or down the page. pieces: its lines, cut where a space is as wide as a gap between columns, each
-    [x0, middle, x1, size]. tag is the block it belongs to and table says it stands in a table; the caller sets both."""
-    __slots__ = ('top', 'x0', 'size', 'box', 'n', 'across', 'down', 'last', 'pieces', 'tag', 'table')
+    [x0, middle, x1, size]. tag is the block it belongs to, table says it stands in a table and number that a contents entry's page
+    number starts in it (entry_number); the caller sets them."""
+    __slots__ = ('top', 'x0', 'size', 'box', 'n', 'across', 'down', 'last', 'pieces', 'tag', 'table', 'number')
     def __init__(self):
-        self.top = self.x0 = self.size = self.box = self.last = self.tag = None; self.n = self.across = self.down = 0; self.pieces = []; self.table = False
+        self.top = self.x0 = self.size = self.box = self.last = self.tag = None; self.n = self.across = self.down = 0; self.pieces = []; self.table = self.number = False
     def add(self, c):
         x0, top, x1, bottom = c['x0'], c['top'], c['x1'], c['bottom']; b = self.box
         if b is None: self.top, self.x0, self.size, self.box = top, x0, c['size'], [x0, top, x1, bottom]
@@ -205,7 +206,7 @@ def _jumps(s):
     """How many jumps (page_jumps) the runs of one page make."""
     up, at = 0, blocks(s)[1]
     for a, b, p, q in zip(s, s[1:], at, at[1:]):
-        if not _up(a, b) or abs(b.x0 - a.x0) >= 72: continue
+        if b.number or not _up(a, b) or abs(b.x0 - a.x0) >= 72: continue
         if p is not q:
             if a.tag == b.tag or not _over(p, q): continue        # the same tag, on in its next column; or another column
         up += 1
@@ -215,7 +216,8 @@ def page_jumps(seq):
     """seq: {page: [Run of each tagged text run, in tag-tree order]}, leaving out runs in PLACED_ELSEWHERE tags. A jump is
     a run that starts more than two lines above the previous one (twice its size, at least 6 pt) in the same column: within
     72 pt across, in the same block or in two blocks that stand above each other. The step from the foot of a column to the top
-    of the next is no jump. Pages with 2+ jumps: [{page, jumps_up, runs}], most jumps first."""
+    of the next is no jump, nor is the step back to a contents entry's own page number, read after the lines under its title.
+    Pages with 2+ jumps: [{page, jumps_up, runs}], most jumps first."""
     ro = []
     for p, s in sorted(seq.items()):
         up = _jumps(s)
@@ -285,6 +287,16 @@ def _pieces(row, gutters, number, table):
 
 NUMBER = re.compile(r'\W*(?:[ivxlcdm]{1,7}|\d{1,4})\W*', re.I)
 def _number(cs): return NUMBER.fullmatch(''.join(c['text'] for c in cs)) is not None
+
+def entry_number(texts):
+    """The index of the run in which a contents entry's page number starts, with the leaders right before it, when the entry's
+    last runs are one; else None. texts: the text of each of its runs, in tag order. A number before its title, or alone in its entry, is none."""
+    at = None
+    for i in range(len(texts) - 1, 0, -1):
+        if not texts[i].strip(): continue
+        if not NUMBER.fullmatch(''.join(texts[i:])): break
+        at = i
+    return at if at and ''.join(texts[:at]).strip() else None
 
 def in_columns(rows, bs, contents=False, table=lambda c: False):
     """The printed lines of a page in the order its text is read. rows: the characters of each printed line, left to right, from

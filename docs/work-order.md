@@ -413,7 +413,8 @@ builds the tags again (`lib/contents.py`, `fix_contents()`, #227). It runs just 
   page look the same. A language on the old tags is kept, and a `Link` moves whole. No link is added. Contents that go on from one page to
   the next share one `TOC` when nothing stands between them. An entry printed over a page break gives two items.
 - **Reading order in an entry:** printed order, with the page number after the whole title when the title goes on in the next line. A
-  number moves whole or not at all: when its first digit shares a piece of text with the title, it is read where its line ends.
+  number moves whole or not at all: when its first digit shares a piece of text with the title, it is read where its line ends. An
+  author's name under the title is read before the number too, and `verify.py` doesn't count that step back up as a reading-order jump.
 - **Left alone:** a publisher's own `TOC`, and a `TOC` the `toc` operation made when each of its items holds one entry.
 - **Refused, and left as it was,** when any of these holds:
   - the page is in the index or the notes, or its own heading names an index, a bibliography or notes

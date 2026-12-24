@@ -1388,6 +1388,13 @@ for n in (x for t in readorder.PLACED_ELSEWHERE for x in W[t] if not (t == 'Note
 seq = collections.defaultdict(list)
 for r, (blk, tab) in run_seq.items():          # tag-tree order (3), page and form runs (#166), each run once
     if r in _POSS and r not in placed and ''.join(_TXS[r]).strip(): _POSS[r].tag, _POSS[r].table = blk, tab; seq[r[0]].append(_POSS[r])
+item_of = {r: n.objgen for n in W['TOCI'] for r in _runs_s(n)}      # the innermost contents entry of each run (parents come first in W)
+item_runs = collections.defaultdict(list)
+for r in run_seq:
+    if r in item_of and r in _POSS: item_runs[item_of[r]].append(r)
+for rs in item_runs.values():                  # #227: a page number read after the author's name under its title is no jump
+    k = readorder.entry_number([''.join(_TXS[r]) for r in rs])
+    if k is not None: _POSS[rs[k]].number = True
 ro = readorder.page_jumps(seq); ra = readorder.read_across(seq)   # read_across (#227): pages in columns read straight across them
 apart_ = collections.Counter()                 # the text the order check leaves out, by page: in_order (#227) judges no page that holds much of it
 for r in placed:
