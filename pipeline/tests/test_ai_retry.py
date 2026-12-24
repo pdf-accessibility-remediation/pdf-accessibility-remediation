@@ -9,7 +9,7 @@ OpenRouter put into every subprocess by tests/fakeor/sitecustomize.py (no networ
    language step with a failed request, replayed with --reuse, stays held.
 A synthetic tagged book of 170 made-up candidate words (two language requests: up to 150 forms each); veraPDF off.
 """
-import os, sys, json, shutil, subprocess
+import os, sys, json, shutil, subprocess, urllib.parse, urllib.request
 import pytest
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import langpdf  # noqa: E402
@@ -487,6 +487,48 @@ def test_a_run_asked_again_can_be_reviewed_again(tmp_path):
         assert json.load(open(s1)) == s and sessions.basis(str(R)) == first
     left(); kept.write_text(json.dumps({**ai, 'decided_by': 'another'})); (R / 'reviews' / 'basis.json').write_text(json.dumps(b)); s1.write_text(json.dumps(new))
     with pytest.raises(sessions.Refused, match=no): sessions.check_basis(str(R), rec)
+
+def page_rows(R, how):
+    """{form: its row} of the review page's "Languages" section, from its own server (how: '--serve' or, a finished run, '--reopen')."""
+    from test_review_sessions import free_port, up
+    port = free_port(); url = f'http://127.0.0.1:{port}'; rows = {}
+    p = subprocess.Popen([sys.executable, 'review_workorder.py', str(R), how, '--no-browser', '--port', str(port)], cwd=HERE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        up(port, 60); page = urllib.request.urlopen(url, timeout=60).read().decode()
+        data = json.JSONDecoder().raw_decode(page, page.index('{"book"'))[0]
+        for g in data['languages']['groups']:
+            for at in range(0, g['count'], data['languages']['page']):
+                q = urllib.parse.urlencode({'group': g['group'], 'start': at})
+                rows.update({x['form_key']: x for x in json.load(urllib.request.urlopen(f'{url}/languages.json?{q}', timeout=60))['rows']})
+    finally: p.terminate(); p.wait(30)
+    return rows
+
+def older_line(rows, folder):
+    """The form keys whose row, as page.html draws it, holds the line about an earlier try."""
+    from test_dates import js_runner, js_file_cmd
+    if js_runner() is None: pytest.skip('no JavaScript engine (node or jsc) runs here')
+    page = open(os.path.join(HERE, 'review', 'page.html'), encoding='utf-8').read(); i = page.index("    (r.older ? '"); line = page[i:page.index(' +   //', i)]
+    code = f'const out = {json.dumps(list(rows.values()))}.filter(r => {line.strip()}).map(r => [r.form_key, {line.strip()}]);\n(typeof print === "function" ? print : console.log)(JSON.stringify(out));'
+    r = subprocess.run(js_file_cmd(code, folder), capture_output=True, text=True, timeout=30); assert r.returncode == 0, r.stderr
+    out = dict(json.loads(r.stdout))
+    assert set(out.values()) <= {'<div class="lang-meta">Suggested in an earlier try. The last request to the AI brought no usable answer for this word form.</div>'}
+    return set(out)
+
+def test_the_review_page_says_which_suggestions_are_from_an_earlier_try(tmp_path):
+    """F11: every request of the retry finishes, but the answers to 150 of the 170 word forms can't be used, so nothing holds the review. The
+    rows of those 150 say so, and no other row, while the run waits and when it is reviewed again; none says so once a new answer came."""
+    src, R = half_done(tmp_path, 'instructions'); first = set(suggested(R)); go = dict(AI_RETRY='1', AUTO='1', PAGE_READS='off', LANGUAGE_MODEL=NOW)
+    r, _, _ = run(tmp_path, src, fake={'refuse_language': [1]}, **go); assert r.returncode == 0 and not aistatus.status(str(R))['held'], r.stdout[-3000:]
+    kept = older_kept(lang_rec(R)); new = tmp_path / 'new'; shutil.copytree(R, new)
+    rows = page_rows(R, '--serve'); assert len(rows) == 170 and len(kept) == 150 and {x['form'] for k, x in rows.items() if k in kept} == first
+    assert {k for k, x in rows.items() if x.get('older')} == kept == older_line(rows, tmp_path)
+    rw = subprocess.run([sys.executable, 'review_workorder.py', str(R), '--reviewer', 'Kim'], cwd=HERE, capture_output=True, text=True); assert rw.returncode == 0, rw.stderr
+    r, _, _ = run(tmp_path, src, PAGE_READS='off'); assert r.returncode == 0 and not (R / 'language_run.json').exists(), r.stdout[-3000:]
+    rows = page_rows(R, '--reopen'); assert len(rows) == 170 and older_line(rows, tmp_path) == kept
+    d = lang_rec(new); d['prompt_sha256'] = 'older'; (new / 'language_run.json').write_text(json.dumps(d))      # asked again: every answer comes
+    p = subprocess.run([sys.executable, 'name_languages.py', str(new / '_audit'), str(new), '--pdf', src, '--model', NOW], cwd=HERE, capture_output=True, text=True, env=fake_env(tmp_path))
+    from review import core
+    assert p.returncode == 0 and len(lang_rec(new)['decisions']) == 170 and core.language_older(str(new)) == set(), p.stdout + p.stderr
 
 def test_the_older_answers_survive_a_reuse_of_the_folders_own_record(tmp_path):
     """name_languages.py --reuse (after a later step failed) writes the same word forms again, with no request."""

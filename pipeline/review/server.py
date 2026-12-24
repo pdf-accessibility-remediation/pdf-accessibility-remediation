@@ -621,9 +621,10 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
                 q = parse_qs(self.path.split('?', 1)[1] if '?' in self.path else '')
                 try: start = max(0, int((q.get('start') or ['0'])[0]))
                 except ValueError: start = 0
-                if 'contexts' not in lang_ctx: lang_ctx['contexts'] = core.language_contexts(run_dir); lang_ctx['refused'] = core.language_refused(run_dir)
+                if 'older' not in lang_ctx:
+                    lang_ctx['contexts'] = core.language_contexts(run_dir); lang_ctx['refused'] = core.language_refused(run_dir); lang_ctx['older'] = core.language_older(run_dir)
                 return self.send(200, core.language_rows(data['items'], (q.get('group') or [''])[0], start, contexts=lang_ctx['contexts'],
-                                                         refused=lang_ctx['refused']))
+                                                         refused=lang_ctx['refused'], older=lang_ctx['older']))
             if path == '/lang-italics' and not ocr_only:  # round 30: the shown rows' italics, asked for after the rows (they read
                 from urllib.parse import parse_qs        #   the PDF's characters: never a wait before the rows show)
                 q = parse_qs(self.path.split('?', 1)[1] if '?' in self.path else '')

@@ -2960,6 +2960,7 @@ function langRowHtml(r) {
     '<div class="lang-meta lang-status" role="status">' + langStatusHtml(r, d) + '</div>' + langCantLine(r.untag) + '</div>' +   // round 43
     '<div class="lang-info"><div>' + what + '</div>' + langDict(r) + (r.snippet ?'<div class="lang-ctx">' + boldIn(r.snippet, r.form, r.italic_first) + '</div>' : '') +
     (reading ? '<div class="lang-meta">' + reading + '</div>' : '') +
+    (r.older ? '<div class="lang-meta">Suggested in an earlier try. The last request to the AI brought no usable answer for this word form.</div>' : '') +   // #227
     (r.code_conflict && !d.status ? '<div class="lang-meta lang-flag">The AI\'s explanations name ' + esc(r.code_conflict.says_name) + ', not ' + esc(r.code_conflict.name) + '. See "' + esc(langConflictTitle(r.code_conflict)) + '" above.</div>' : '') +   // #227
     '<div class="lang-meta">' + esc(r.places || 0) + ' place' + (r.places === 1 ? '' : 's') + (pagesTxt ? ' · ' + pagesTxt : '') +
     (r.evidence && !(r.rule && reading) ? ' · Evidence: ' + esc(r.evidence) : '') + '</div>' + langVariesHtml(r, d) + langPFoldHtml(r) + langUntagNote(r) + acroFlag(r) + '</div>' +   // #123: a rule row's reading, shown once

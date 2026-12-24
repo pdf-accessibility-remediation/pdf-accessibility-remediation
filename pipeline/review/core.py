@@ -1303,6 +1303,12 @@ def language_refused(R):
         if isinstance(e, dict) and e.get('code') == 'tag' and e.get('key') and isinstance(e.get('lang'), str): out.setdefault(e['key'], e['lang'])
     return out
 
+def language_older(R):
+    """The form keys that keep an earlier try's answer, the last request having brought none (#227): from the language step's own
+    record while the run waits for review, else from record.json."""
+    from lib import aistatus
+    return set(aistatus.older_used(load(os.path.join(R, 'language_run.json')) or (load(os.path.join(R, 'record.json')) or {}).get('language_run')))
+
 def form_italics(lp, key, search):
     """Round 30 (Patrick): {'all': every place of the word form printed in italics, 'first': its first place is}, read from
     the PDF by the review server's search (row_italic: the finder's rule on the characters' fonts); None when no place can
@@ -1316,9 +1322,9 @@ def form_italics(lp, key, search):
     first = v[0]
     return {'all': first if all(x == first for x in v) else False, 'first': first}
 
-def language_rows(items, group, start=0, n=LANG_PAGE, contexts=None, refused=None, italic_of=None):
+def language_rows(items, group, start=0, n=LANG_PAGE, contexts=None, refused=None, italic_of=None, older=()):
     """One page of a fold's rows: what the review page shows per word form. italic_of(form key) -> form_italics' answer
-    (round 30), or None."""
+    (round 30), or None. older: language_older's form keys (#227)."""
     rows = [it for it in items if it.get('kind') == LANG_KIND and lang_group(it) == group]
     out = []
     for it in rows[start:start + n]:
@@ -1336,6 +1342,7 @@ def language_rows(items, group, start=0, n=LANG_PAGE, contexts=None, refused=Non
                     'rule': c.get('rule'), 'reading_bulk': bool(c.get('reading_bulk')), 'rule_bulk': bool(c.get('rule_bulk')), 'no_answer': c.get('no_answer'),
                     'latin_list': bool(c.get('latin_list')), 'latin_phrase': c.get('latin_phrase'),   # proposal 14: shown, never decided
                     **({'code_conflict': c['code_conflict']} if c.get('code_conflict') else {}),                      # #227
+                    **({'older': True} if c.get('form_key') in older else {}),                                        # #227
                     **({'found_in': c['found_in'], 'corrected_pages': c.get('corrected_pages') or []} if c.get('found_in') else {}),   # #215
                     **({'reading': {'text': rd.get('text'), 'lang': rd.get('lang'), 'langs': rd.get('langs') or [],
                                     'names': [langtag.name(x) or x for x in rd.get('langs') or []], 'with': rd.get('with'), 'places': rd.get('places')}} if rd else {}),
