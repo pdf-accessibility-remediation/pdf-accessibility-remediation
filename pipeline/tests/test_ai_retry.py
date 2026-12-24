@@ -463,6 +463,31 @@ def test_a_new_answer_that_is_refused_leaves_the_older_one(tmp_path):
     md = (R / 'review.md').read_text(encoding='utf-8')
     assert 'Suggestions from an earlier try (150 word forms)' in md and 'Reviewed without missing' not in md
 
+def test_a_run_asked_again_can_be_reviewed_again(tmp_path):
+    """The retry's answers change the AI's work order after the first stop wrote reviews/basis.json: once the run is finished, the basis names the
+    order that was reviewed (the run id stays), so "Review Again" opens it. A run finished before that was so opens too, since its record keeps
+    the same order. An order changed after the review is still refused."""
+    from review import sessions
+    src, R = half_done(tmp_path, 'instructions'); first = sessions.basis(str(R))
+    r, _, _ = run(tmp_path, src, AI_RETRY='1', AUTO='1', PAGE_READS='off', LANGUAGE_MODEL=NOW); assert r.returncode == 0, r.stdout[-3000:]
+    ai = json.load(open(R / 'workorder.ai.json')); assert sessions.sha_obj(ai) != first['workorder_ai_sha256']
+    rw = subprocess.run([sys.executable, 'review_workorder.py', str(R), '--reviewer', 'Kim'], cwd=HERE, capture_output=True, text=True); assert rw.returncode == 0, rw.stderr
+    r, _, _ = run(tmp_path, src, PAGE_READS='off'); assert r.returncode == 0, r.stdout[-3000:]
+    rec, b = json.load(open(R / 'record.json')), sessions.basis(str(R)); got, _, order = sessions.check_basis(str(R), rec)
+    assert order == ai and got == b == {**first, 'workorder_ai_sha256': sessions.sha_obj(ai)} and sessions.sessions(str(R))[0]['basis']['workorder_ai_sha256'] == b['workorder_ai_sha256']
+    s1, kept, no = R / 'reviews' / 'sessions' / '001.json', R / 'reviews' / 'workorder.ai.json', 'not the one the basis recorded'; new = json.load(open(s1))
+    old = {**new, 'basis': {**new['basis'], 'workorder_ai_sha256': first['workorder_ai_sha256']}}       # as such a run was left before
+    def left(s=old, order=ai):
+        for f, x in ((R / 'reviews' / 'basis.json', first), (s1, s), (kept, order)): f.write_text(json.dumps(x))
+    left(); assert sessions.check_basis(str(R), rec)[0] == b == sessions.basis(str(R)) and json.load(open(s1)) == new
+    left(new); assert sessions.check_basis(str(R), rec)[0] == b                                          # stopped between the two files
+    for s, order in ((old, {**ai, 'decided_by': 'another'}), ({**old, 'basis': {**old['basis'], 'workorder_ai_sha256': 'x'}}, ai)):
+        left(s, order)
+        with pytest.raises(sessions.Refused, match=no): sessions.check_basis(str(R), rec)
+        assert json.load(open(s1)) == s and sessions.basis(str(R)) == first
+    left(); kept.write_text(json.dumps({**ai, 'decided_by': 'another'})); (R / 'reviews' / 'basis.json').write_text(json.dumps(b)); s1.write_text(json.dumps(new))
+    with pytest.raises(sessions.Refused, match=no): sessions.check_basis(str(R), rec)
+
 def test_the_older_answers_survive_a_reuse_of_the_folders_own_record(tmp_path):
     """name_languages.py --reuse (after a later step failed) writes the same word forms again, with no request."""
     src, R = half_done(tmp_path, 'instructions'); ask_again(tmp_path, src, 1, 2, 3, 4); before, first = lang_rec(R), suggested(R)

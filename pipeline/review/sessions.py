@@ -266,6 +266,11 @@ def first_basis(R, inp):
     save(P(R)['basis'], b)
     return b
 
+def order_reviewed(R, b, ai):
+    """The basis with the AI order the first review was done on: "Ask the AI Again" changes it after the first stop wrote the basis (#227)."""
+    b = {**b, 'workorder_ai_sha256': sha_obj(ai), 'decided_by': ai.get('decided_by')}; save(P(R)['basis'], b)
+    return b
+
 def own_source(R):
     """The run's own copy of its original PDF (R17, #45: <run>/source/<file>.pdf, moved or copied there by the app), or None."""
     d = os.path.join(R, 'source')
@@ -297,7 +302,12 @@ def check_basis(R, rec, pdf=None):
     ai = load(p['ai']) if os.path.exists(p['ai']) else ai_order(rec)
     if ai is None: raise Refused('the AI\'s work order cannot be recovered from the record')
     if b.get('workorder_ai_sha256') and sha_obj(ai) != b['workorder_ai_sha256']:
-        raise Refused('the AI\'s work order is not the one the basis recorded: nothing was changed')
+        ss = sessions(R); s = ss[0] if len(ss) == 1 else {}      # #227: a first review finished before order_reviewed() was there; the record's own copy vouches for the order
+        if rec.get('workorder_ai') != ai or s.get('id') != '001' or s.get('status') != 'applied' \
+           or (s.get('basis') or {}).get('workorder_ai_sha256') not in (b['workorder_ai_sha256'], sha_obj(ai)):
+            raise Refused('the AI\'s work order is not the one the basis recorded: nothing was changed')
+        s['basis']['workorder_ai_sha256'] = sha_obj(ai); save_session(R, s)
+        b = order_reviewed(R, b, ai)
     if not os.path.exists(p['ai']): save(p['ai'], ai)
     return b, inp, ai
 
@@ -797,6 +807,8 @@ def first_session(R, A, PDF):
     if basis(R) is None:
         inp = data.get('pdf') if data.get('pdf') and os.path.isfile(data['pdf']) else None
         if inp: first_basis(R, inp)
+    ai, b = load(os.path.join(R, 'workorder.ai.json')), basis(R)
+    if ai is not None and b and b.get('workorder_ai_sha256') != sha_obj(ai): order_reviewed(R, b, ai)      # #227
     again = [x for x in sessions(R) if (x.get('review') or {}).get('recorded') == v.get('recorded')]   # report.py run again
     sid = again[0]['id'] if again else next_id(R)
     s = {'id': sid, 'from': 'ai', 'started': (basis(R) or {}).get('made')}
