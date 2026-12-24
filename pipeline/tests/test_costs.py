@@ -254,6 +254,13 @@ def test_the_committed_seed_gives_cjk_page_readings_a_figure():
     assert len(G) >= H.MIN_CALLS and len({r['book'] for r in G}) >= H.MIN_BOOKS
     x = H.expected([{'kind': 'page', 'input_est': 4500, 'max_tokens': 8000}], 'google/gemini-3.8-flash', 0.825e-6, 4.125e-6, ceiling=0.04, history=H.seed_rows())
     assert 'none' not in x and 0 < x['usd'] < 0.04 and x['basis'] == {'calls': 12, 'books': 6}
+    # #227: the model read_pages.py uses for them now, at its price: the test's real scans cost $0.015 a page
+    import re as _re
+    m = _re.search(r"^CJK_MODEL = '([^']+)'", open(os.path.join(os.path.dirname(H.SEED), '..', 'read_pages.py'), encoding='utf-8').read(), _re.M).group(1)
+    S = [r for r in H.seed_rows() if r['kind'] == 'page' and r['model'] == m and r['prompt'] == 'page_reading_cjk_v1.md']
+    assert len(S) >= H.MIN_CALLS and len({r['book'] for r in S}) >= H.MIN_BOOKS
+    x = H.expected([{'kind': 'page', 'input_est': 4500, 'max_tokens': 8000}], m, ceiling=0.0912, history=H.seed_rows(), **P)
+    assert 'none' not in x and 0.01 < x['usd'] < 0.02
 
 def test_a_rebuilt_seed_takes_page_readings_from_the_ledger(tmp_path):
     """tools/cost_seed.py --only page: the ledger's page rows, their book id kept as it is (already sha-based, never hashed

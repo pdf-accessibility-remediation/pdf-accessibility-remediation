@@ -19,7 +19,9 @@ the measurements behind it showed.
    Also the pages intake's CJK stop named (and those the AI language check's page search found, when it ran on the same PDF), once the book is read again in a Chinese, Japanese or Korean language (`REOCR=1`), whenever their new OCR text holds any such character (intake.json `reocr.cjk_stop_pages`; `cjk_stop: true` in the list): handwriting the OCR barely reads (Sample T12: 9 to 11 characters a page) is still read by the AI.
 2. **The page readings step reads them** (`read_pages.py`, the same paid step as Hawaiian pages, see
    [OCR words](ocr-words.md#pages-read-whole)), with its own prompt (`prompts/page_reading_cjk_v1.md`) and its own model:
-   `PAGE_READS_CJK_MODEL`, by default Gemini 3.8 Flash, never the work order's. The AI transcribes the page exactly as
+   `PAGE_READS_CJK_MODEL`, by default Claude Sonnet 5.6, never the work order's. A run that already holds finished CJK
+   readings goes on with the model that made them, unless the setting names another, so no page is paid for twice when the
+   default changes. The AI transcribes the page exactly as
    printed, one printed line (or vertical column) per line, without furigana. A reply that refuses instead of reading is
    recorded as `refused` and never used. The readings go into the work order as `page_readings` with `kind: "cjk"`.
 3. **apply.py matches each reading to the OCR's lines** (`lib/cjkocr.py`):
@@ -93,7 +95,42 @@ the measurements behind it showed.
 The page image never changes, and nothing is read without the step's own estimate and limit (`PAGE_READS_MAX_USD`) and
 the PDF's (`BOOK_MAX_USD`). `PAGE_READS=off` turns the step off for Hawaiian and CJK pages alike.
 
-## Measurements (2026-11-22)
+The limit is checked against the most the readings could cost, about $0.09 a page with Sonnet 5.6, not against what they
+probably cost (about $0.019). The default limit of $25 therefore stops the readings of a PDF with more than 274 such pages,
+although 300 pages cost about $5.60. To read them, raise "AI Reading of Scanned Pages" in the app's Settings, or
+`PAGE_READS_MAX_USD` for one run, before the estimate.
+
+## Measurements
+
+### Sonnet 5.6 and Gemini 3.8 Flash (2026-12-24)
+
+The same prompt and the same page images for both models. The scored pages come from born-digital books made to look
+scanned, as in the test set below, so their own text is the answer key.
+
+| Pages | Gemini 3.8 Flash: errors, CER | Sonnet 5.6: errors, CER | 5.6 better on | Gemini better on |
+|---|---:|---:|---:|---:|
+| 111 fresh pages (decides) | 370, 1.55% | 282, 1.18% | 33 | 1 |
+| 55 unseen pages, run 1 | 475, 3.21% | 513, 3.47% | 16 | 1 |
+| 55 unseen pages, run 2 | 496, 3.36% | 440, 2.98% | 25 | 1 |
+| November's 27 pages, run 1 | 321, 2.16% | 311, 2.09% | 12 | 2 |
+
+Only CJK characters are counted. "Better on" counts the pages where one model has fewer errors than the other.
+
+- **The first rule failed.** It asked for fewer errors in run 1 of the 55 unseen pages, and 5.6 had more. One page decides that
+  total: 5.6 read the handwriting in a photograph, which the answer key doesn't hold.
+- **A second rule was written before the 111 fresh pages were read,** for pages without large pictures, and 5.6 passed it. 114
+  were planned. Three never reached Gemini because the credit ran out, and are left out for both models.
+- **Real scans:** on 42 scanned pages without an answer key the two readings differ on 16. Two AI judges, who were not told
+  which model wrote which reading, preferred 5.6 on 11 and 13 of them and Gemini on 2 and 1.
+- **Stable:** 5.6 gave the same text in both runs on 79 of 82 pages, Gemini on 45.
+- **Gemini's extra errors** are mostly variant characters changed (爲 to 為, 経 to 經) and text dropped or moved.
+- **Matched back to the OCR's lines** (what apply.py does), 5.6 is still slightly better: a CER of 10.5% against 10.7% on the
+  82 pages and 14.8% against 15.1% on the 111, both far below Tesseract alone (13.3% and 18.6%). Fewer pages are left as
+  drafts: 4 against 9, and 5 against 12.
+- **Refusals:** none in 320 readings by 5.6. The check for them stays.
+- **Cost:** $0.0188 a page, about five times Gemini's, so about $5.60 for a 300-page PDF with CJK on every page.
+
+### The first test (2026-11-22)
 
 **The test set** (`pipeline/tools/cjk_ocr_test.py`): 27 pages.
 - 20 born-digital pages made to look scanned (200 dpi, grayscale, slight skew, blur, speckle, JPEG), whose own text is
@@ -122,14 +159,15 @@ nothing in the answer key) and **CER** (edit distance over the answer key's leng
   less.
 - **Stable:** Gemini 3.8 Flash and Gemini 4 Carbon gave the same scores on three runs each.
 - **Sonnet 5.5 refused one page** as copyrighted text, the same page on both runs: whole-page reading needs the refusal
-  check (`lib/cjkocr.refused`), and Sonnet is not the default.
+  check (`lib/cjkocr.refused`). Gemini 3.8 Flash became the default then, and Sonnet 5.6 replaced it on 2026-12-24.
 - **Answer-key artifacts:** the traditional-Chinese group's remaining CER (about 11% for every method) is a map whose
   labels the answer key orders differently, and a PDF that writes 市 as the look-alike 巿. They are not misreadings.
 - **Real old print** (5 scanned pages, checked by eye): on clean horizontal pages Tesseract and the AI agree (98–99%); on
   a vertical Japanese newspaper clipping and a dense Korean newspaper with Hanja, Tesseract's text is noise and the AI's
   reads as printed. A whole real run on a synthetic Korean-with-Hanja scan (intake, then this step) took the output
   PDF's text from 37% to 99.7% read, for $0.003.
-- **Cost:** about $0.004 a page with Gemini 3.8 Flash, so about $1.10 for a 300-page PDF with CJK on every page.
+- **Cost:** about $0.004 a page with Gemini 3.8 Flash, so about $1.10 for a 300-page PDF with CJK on every page (Sonnet 5.6:
+  above).
 
 ## What it doesn't do yet
 

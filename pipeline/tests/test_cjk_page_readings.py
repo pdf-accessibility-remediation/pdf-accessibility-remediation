@@ -18,7 +18,7 @@ sys.path.insert(0, HERE)
 from test_decide_allowance import Resp  # noqa: E402
 from lib import cjkocr  # noqa: E402
 
-MODELS = ['anthropic/claude-sonnet-5.5', 'google/gemini-3.8-flash', 'google/gemini-4-carbon']
+MODELS = ['anthropic/claude-sonnet-5.5', 'anthropic/claude-sonnet-5.6', 'google/gemini-3.8-flash', 'google/gemini-4-carbon']
 def fake(calls, reply):
     """OpenRouter for these tests: the model list (Claude and Gemini, images in), the key, and each chat request answered
     by reply(body, n); calls gets each request body."""
@@ -27,7 +27,7 @@ def fake(calls, reply):
         if url.endswith('/models'):
             return Resp({'data': [{'id': m, 'pricing': {'prompt': '0.000001', 'completion': '0.000004'}, 'architecture': {'input_modalities': ['text', 'image']},
                                    'context_length': 1000000, 'top_provider': {'max_completion_tokens': 64000},
-                                   'supported_parameters': ['max_tokens', 'temperature'] + (['reasoning'] if m.startswith('google/') else [])} for m in MODELS]})
+                                   'supported_parameters': ['max_tokens', 'temperature'] + (['reasoning'] if m != 'anthropic/claude-sonnet-5.5' else [])} for m in MODELS]})
         if url.endswith('/key'): return Resp({'data': {'limit_remaining': 100}})
         if url.endswith('/credits'): return Resp({'data': {'total_credits': 100, 'total_usage': 0}})
         calls.append(req.data); return Resp(reply(json.loads(req.data), len(calls)))
@@ -215,8 +215,8 @@ def test_the_audit_lists_scanned_pages_with_cjk_as_kind_cjk(tmp_path):
     A2 = tmp_path / '_audit2'; run('audit.py', src2, A2)
     assert json.load(open(A2 / 'page_reads.json'))['pages'] == []
 
-def read_pages(tmp_path, monkeypatch, pages, reply):
-    """read_pages.py in this process against a fake OpenRouter; pages: [(page, kind)]."""
+def read_pages(tmp_path, monkeypatch, pages, reply, before=None):
+    """read_pages.py in this process against a fake OpenRouter; pages: [(page, kind)]. before(A, R): what the run folder holds already."""
     from PIL import Image
     A = tmp_path / '_audit'; (A / 'page_reads').mkdir(parents=True); R = tmp_path / 'run'; R.mkdir()
     listed = []
@@ -226,6 +226,7 @@ def read_pages(tmp_path, monkeypatch, pages, reply):
     (A / 'page_reads.json').write_text(json.dumps({'pages': listed})); (A / 'digest.json').write_text(json.dumps({'source': {'sha256': 'x'}}))
     (R / 'workorder.json').write_text(json.dumps({'document': {'title': 'T'}}))
     (R / 'run.json').write_text(json.dumps({'model': 'anthropic/claude-sonnet-5.5'}))
+    if before: before(A, R)
     calls = []
     monkeypatch.setattr(urllib.request, 'urlopen', fake(calls, reply))
     monkeypatch.setenv('OPENROUTER_API_KEY', 'test-not-a-key'); monkeypatch.setenv('COST_HISTORY', str(tmp_path / 'ledger.jsonl'))
@@ -241,13 +242,14 @@ def test_cjk_pages_are_read_with_their_own_model_and_prompt(tmp_path, monkeypatc
         return {'choices': [{'message': {'content': txt}, 'finish_reason': 'stop'}], 'usage': {'prompt_tokens': 900, 'completion_tokens': 300, 'cost': 0.002}}
     R, bodies = read_pages(tmp_path, monkeypatch, [(1, 'cjk'), (2, 'haw')], reply)
     models = sorted(b['model'] for b in bodies)
-    assert models == ['anthropic/claude-sonnet-5.5', 'google/gemini-3.8-flash']
-    cjk_body = next(b for b in bodies if b['model'] == 'google/gemini-3.8-flash')
+    assert models == ['anthropic/claude-sonnet-5.5', 'anthropic/claude-sonnet-5.6']
+    cjk_body = next(b for b in bodies if b['model'] == 'anthropic/claude-sonnet-5.6')
     assert 'Chinese, Japanese or Korean' in cjk_body['messages'][0]['content'][1]['text'] and cjk_body['provider'] == {'data_collection': 'deny'}
+    assert cjk_body['reasoning'] == {'effort': 'low'}                                 # as measured
     wo = json.load(open(R / 'workorder.json'))
     assert wo['page_readings'] == [{'page': 1, 'text': READING, 'kind': 'cjk'}, {'page': 2, 'text': 'Ua hele mai ka wahine'}]
     rec = json.load(open(R / 'page_reads_run.json'))
-    assert {p['page']: p.get('kind') for p in rec['pages']} == {1: 'cjk', 2: None} and rec['models']['cjk']['model'] == 'google/gemini-3.8-flash'
+    assert {p['page']: p.get('kind') for p in rec['pages']} == {1: 'cjk', 2: None} and rec['models']['cjk']['model'] == 'anthropic/claude-sonnet-5.6'
 
 def test_a_refusal_is_paid_for_but_never_used(tmp_path, monkeypatch):
     def reply(body, n):
@@ -265,6 +267,38 @@ def test_the_cjk_model_can_be_set_apart(tmp_path, monkeypatch):
     _, bodies = read_pages(tmp_path, monkeypatch, [(1, 'cjk')], reply)
     assert [b['model'] for b in bodies] == ['google/gemini-4-carbon']
 
+SONNET, FLASH = 'anthropic/claude-sonnet-5.6', 'google/gemini-3.8-flash'
+@pytest.mark.parametrize('finish, setting, asked, by', [
+    ('stop', None, [2], FLASH),                       # the earlier default's reading stays, and the page left is read by the same model
+    ('refused', None, [1, 2], SONNET),                # nothing finished to keep: today's default
+    ('stop', SONNET, [1, 2], SONNET)])                # the setting always wins
+def test_a_run_begun_with_the_earlier_model_never_pays_for_its_readings_twice(tmp_path, monkeypatch, finish, setting, asked, by):
+    """#227: the default for CJK pages changed. A run whose first pages the earlier model read goes on with that model."""
+    import hashlib
+    from lib import pagereads
+    def before(A, R):
+        prompt = open(os.path.join(HERE, '..', 'prompts', pagereads.CJK_PROMPT_NAME), encoding='utf-8').read()
+        page = {'page': 1, 'kind': 'cjk', 'text': READING, 'finish': finish, 'model': FLASH, 'prompt_sha256': hashlib.sha256(prompt.encode()).hexdigest()[:16],
+                'image_sha256': hashlib.sha256((A / 'page_reads' / 'page_0001.png').read_bytes()).hexdigest()[:16], 'cost_usd': 0.004}
+        (R / 'page_reads_run.json').write_text(json.dumps({'pages': [page], 'cost_usd': 0.004}))
+    monkeypatch.delenv('PAGE_READS_CJK_MODEL', raising=False)
+    if setting: monkeypatch.setenv('PAGE_READS_CJK_MODEL', setting)
+    R, bodies = read_pages(tmp_path, monkeypatch, [(1, 'cjk'), (2, 'cjk')], lambda body, n: {'choices': [{'message': {'content': READING}, 'finish_reason': 'stop'}],
+                           'usage': {'prompt_tokens': 900, 'completion_tokens': 300, 'cost': 0.002}}, before)
+    rec = json.load(open(R / 'page_reads_run.json'))
+    assert [b['model'] for b in bodies] == [by] * len(asked) and rec['cost_usd'] == round(0.004 + 0.002 * len(asked), 6)
+    assert [(p['page'], p['model'], p['finish']) for p in rec['pages']] == [(1, by, 'stop'), (2, by, 'stop')] and rec['models']['cjk']['model'] == by
+
+def test_one_model_for_both_kinds_keeps_their_prompts_apart(tmp_path, monkeypatch):
+    """The CJK pages' model and the work order's can be the same: each page still gets its own kind's prompt, and only its kind's reading."""
+    def before(A, R): (R / 'run.json').write_text(json.dumps({'model': SONNET}))
+    R, bodies = read_pages(tmp_path, monkeypatch, [(1, 'cjk'), (2, 'haw')], lambda body, n: {'choices': [{'message': {'content': READING}, 'finish_reason': 'stop'}],
+                           'usage': {'prompt_tokens': 900, 'completion_tokens': 300, 'cost': 0.002}}, before)
+    rec = json.load(open(R / 'page_reads_run.json')); M = rec['models']
+    assert [b['model'] for b in bodies] == [SONNET] * 2 and ['Hanja' in b['messages'][0]['content'][1]['text'] for b in bodies] == [True, False]
+    assert M['haw']['model'] == M['cjk']['model'] == SONNET and M['haw']['prompt_sha256'] != M['cjk']['prompt_sha256']
+    assert [p['prompt_sha256'] for p in rec['pages']] == [M['cjk']['prompt_sha256'], M['haw']['prompt_sha256']] and [p.get('kind') for p in rec['pages']] == ['cjk', None]
+
 # ---------------------------------------------------------------- the whole chain, run_api.sh with a fake OpenRouter
 FAKE = '''
 import os, sys, json, io, urllib.request
@@ -276,13 +310,13 @@ def _urlopen(req, *a, **k):
     if url.endswith('/models'):
         d = {'data': [{'id': m, 'pricing': {'prompt': '0.000002', 'completion': '0.00001'}, 'context_length': 1000000,
                        'architecture': {'input_modalities': ['text', 'image']}, 'top_provider': {'max_completion_tokens': 64000},
-                       'supported_parameters': ['max_tokens', 'temperature', 'reasoning']} for m in ('anthropic/claude-sonnet-5.5', 'google/gemini-3.8-flash')]}
+                       'supported_parameters': ['max_tokens', 'temperature', 'reasoning']} for m in ('anthropic/claude-sonnet-5.5', 'anthropic/claude-sonnet-5.6')]}
     elif url.endswith('/key'): d = {'data': {'limit_remaining': 100.0}}
     elif url.endswith('/credits'): d = {'data': {'total_credits': 100, 'total_usage': 0}}
     else:
         body = json.loads(req.data)
         with open(os.environ['FAKE_LOG'], 'a') as f: f.write(body['model'] + chr(10))
-        text = os.environ['FAKE_READING'] if body['model'].startswith('google/') else chr(96) * 3 + 'json' + chr(10) + json.dumps({'document': {'lang': 'ko', 'title': 'Synthetic CJK OCR test'}}) + chr(10) + chr(96) * 3
+        text = os.environ['FAKE_READING'] if 'Transcribe the text on this scanned page' in json.dumps(body) else chr(96) * 3 + 'json' + chr(10) + json.dumps({'document': {'lang': 'ko', 'title': 'Synthetic CJK OCR test'}}) + chr(10) + chr(96) * 3
         d = {'model': body['model'], 'choices': [{'message': {'content': text}, 'finish_reason': 'stop'}], 'usage': {'prompt_tokens': 1000, 'completion_tokens': 200, 'cost': 0.002}}
     return _R(json.dumps(d).encode())
 urllib.request.urlopen = _urlopen
@@ -298,8 +332,8 @@ def test_the_whole_chain_reads_a_cjk_scan_and_says_so_in_review_md(tmp_path):
     for k in ('REPLY', 'FROM', 'REVIEW', 'PAGE_READS', 'PAGE_READS_CJK_MODEL', 'KEEP'): env.pop(k, None)
     r = subprocess.run(['bash', 'run_api.sh', src, 'book', 'c119'], cwd=HERE, env=env, capture_output=True, text=True, timeout=600)
     assert r.returncode == 0, r.stdout[-3000:] + r.stderr[-2000:]
-    assert open(tmp_path / 'requests.log').read().split() == ['anthropic/claude-sonnet-5.5', 'google/gemini-3.8-flash']
-    assert '1 CJK page · google/gemini-3.8-flash' in r.stdout
+    assert open(tmp_path / 'requests.log').read().split() == ['anthropic/claude-sonnet-5.5', 'anthropic/claude-sonnet-5.6']
+    assert '1 CJK page · anthropic/claude-sonnet-5.6' in r.stdout
     R = tmp_path / 'run'; rec = json.load(open(R / 'record.json'))
     pr = rec['apply']['page_readings'][0]
     assert pr['kind'] == 'cjk' and pr['matched'] == 9 and pr['changed'] > 0 and not pr.get('draft')
@@ -464,7 +498,7 @@ def test_the_report_the_record_and_the_saved_reply_say_the_same(tmp_path):
         gone = O.cjk_removed(rec); assert [(r['page'], r['total'], len(r['words'])) for r in gone] == [(1, x['changed'], x['changed'])] and f'**OCR words no longer read: {x["changed"]}.**' in md      # the same list in the report and on the page
         assert x['unplaced'] == 4 and x['unplaced_lines'] == [{'n': 9, 'line': '祠堂 族譜', 'chars': '祠堂族譜'}]
         assert f'PDF 1, 4 of {x["reading_chars"]} Chinese, Japanese or Korean characters' in md and f'| 4 of {x["reading_chars"]}: 祠堂族譜 |' in md and NOTICE in md
-    assert got['one'] == got['two'] and open(tmp_path / 'requests.log').read().split() == ['anthropic/claude-sonnet-5.5', 'google/gemini-3.8-flash']      # the second run asked nothing
+    assert got['one'] == got['two'] and open(tmp_path / 'requests.log').read().split() == ['anthropic/claude-sonnet-5.5', 'anthropic/claude-sonnet-5.6']      # the second run asked nothing
 
 # ------------------------------------------------------------------ #227: every OCR word a reading replaced, for a person to compare with the page
 def test_every_replaced_word_is_listed_past_the_old_limits(tmp_path):

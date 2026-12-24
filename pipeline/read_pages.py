@@ -13,11 +13,12 @@ A page chosen only for a passage of running Hawaiian (#227; the listing's `passa
 reading carries the `passages`: apply.py may then change the words of those passages and no others (lib/pagereads.align_passages).
 
 CJK pages (#119; the audit's kind cjk: scanned pages whose OCR text holds CJK) are read with their own prompt
-(prompts/page_reading_cjk_v1.md) and their own model, PAGE_READS_CJK_MODEL or --cjk-model (default Gemini 3.8 Flash:
-measured on 27 CJK test pages, 98.5% of the characters read and 0.6% invented, the same on three runs, about $0.004 a
-page; docs/cjk-ocr.md). A reply that refuses instead of reading (Sonnet 5.5 refused one test page as copyrighted, on
-every run) is recorded as finish "refused" and never used. Their readings go into page_readings with kind "cjk";
-apply.py matches them to the OCR's lines (lib/cjkocr.py).
+(prompts/page_reading_cjk_v1.md) and their own model, PAGE_READS_CJK_MODEL or --cjk-model (default Claude Sonnet 5.6,
+CJK_MODEL below: on 111 fresh test pages it made fewer errors than Gemini 3.8 Flash, the default before it, on 33 pages
+and more on one, at about $0.019 a page; docs/cjk-ocr.md). A run folder that already holds finished CJK readings goes on
+with the model that made them, so they are never paid for twice. A reply that refuses instead of reading (Sonnet 5.5
+refused one test page as copyrighted, on every run; 5.6 none) is recorded as finish "refused" and never used. Their
+readings go into page_readings with kind "cjk"; apply.py matches them to the OCR's lines (lib/cjkocr.py).
 
     RUN_DIR/page_reads_run.json   model, prompt, the estimate, and each page's reply, usage and cost
 
@@ -37,6 +38,7 @@ import sys, os, re, json, time, base64, hashlib, argparse, urllib.request, urlli
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 from lib import pagereads, costhistory, costs, aisend, cjkocr
 from lib import peak  # noqa: F401  #167: this step's peak memory, written at exit when run_api.sh asks (PEAK_FILE)
+CJK_MODEL = 'anthropic/claude-sonnet-5.6'          # CJK pages' own default, set apart from decide.py's DEFAULT_MODEL
 
 ap = argparse.ArgumentParser()
 ap.add_argument('audit_dir'); ap.add_argument('run_dir')
@@ -46,8 +48,8 @@ ap.add_argument('--max-usd', type=float, default=float(os.environ.get('PAGE_READ
 ap.add_argument('--book-max-usd', type=float, default=float(os.environ.get('BOOK_MAX_USD') or costs.DEFAULT_LIMITS['per_book_usd']),
                 help="the PDF's limit, shared with the work order and the language step (review 06, M2)")
 ap.add_argument('--max-tokens', type=int, default=8000, help='output limit per page (a dense Hawaiian page took 2,300–3,400)')
-ap.add_argument('--cjk-model', default=os.environ.get('PAGE_READS_CJK_MODEL') or 'google/gemini-3.8-flash',
-                help="the model for CJK pages (#119; PAGE_READS_CJK_MODEL), set apart from the work order's")
+ap.add_argument('--cjk-model', default=os.environ.get('PAGE_READS_CJK_MODEL') or None,
+                help=f"the model for CJK pages (#119; PAGE_READS_CJK_MODEL), set apart from the work order's (default: the one that made this run's finished CJK readings, else {CJK_MODEL})")
 ap.add_argument('--outcome', action='store_true', help="record how the step ended in ai_outcome.json (#151; run_api.sh's own calls)")
 ap.add_argument('--estimate-to', help="a dry run's estimate written here instead of page_reads_estimate.json (#151: the retry's estimate)")
 args = ap.parse_args()
@@ -105,10 +107,13 @@ def get(url, key=None):
 run_json = os.path.join(args.run_dir, 'run.json')
 model = args.model or ((json.load(open(run_json, encoding='utf-8')).get('model') if os.path.exists(run_json) else None)) \
     or re.search(r"^DEFAULT_MODEL = '([^']+)'", open(os.path.join(HERE, 'decide.py'), encoding='utf-8').read(), re.M).group(1)
+out_path = os.path.join(args.run_dir, 'page_reads_run.json')
+done = json.load(open(out_path, encoding='utf-8')) if os.path.exists(out_path) else {}
 KINDS = {'haw': {'model': model, 'prompt': prompt, 'prompt_sha': prompt_sha, 'file': PROMPT_FILE}}
 if any(p.get('kind') == 'cjk' for p in pages):
     _cp = open(CJK_PROMPT_FILE, encoding='utf-8').read()
-    KINDS['cjk'] = {'model': args.cjk_model, 'prompt': _cp, 'prompt_sha': hashlib.sha256(_cp.encode()).hexdigest()[:16], 'file': CJK_PROMPT_FILE}
+    _had = next((x['model'] for x in done.get('pages') or [] if x.get('kind') == 'cjk' and x.get('finish') == 'stop' and x.get('text') and x.get('model')), None)   # #227: the default changed; a run begun with the earlier one keeps it
+    KINDS['cjk'] = {'model': args.cjk_model or _had or CJK_MODEL, 'prompt': _cp, 'prompt_sha': hashlib.sha256(_cp.encode()).hexdigest()[:16], 'file': CJK_PROMPT_FILE}
 def kind_of(p): return p.get('kind') if p.get('kind') in KINDS else 'haw'
 try:
     _list = get('https://openrouter.ai/api/v1/models')['data']
@@ -121,8 +126,6 @@ for _k in sorted({kind_of(p) for p in pages}):
 _first = KINDS['haw'] if 'm' in KINDS['haw'] else KINDS['cjk']
 model, m, pin, pout = _first['model'], _first['m'], _first['pin'], _first['pout']     # the step's main model (Hawaiian pages', else CJK pages')
 
-out_path = os.path.join(args.run_dir, 'page_reads_run.json')
-done = json.load(open(out_path, encoding='utf-8')) if os.path.exists(out_path) else {}
 from PIL import Image
 todo, reused = [], []
 for p in pages:

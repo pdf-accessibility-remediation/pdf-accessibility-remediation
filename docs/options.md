@@ -40,7 +40,7 @@ To apply a reviewed work order, rerun the same label without `REVIEW=1`.
 | `PAGE_READS=off` | No page readings: scanned Hawaiian pages, and scanned pages with Chinese, Japanese or Korean text, are not read whole by the AI (see [Page readings](#page-readings)) |
 | `PAGE_READS=all` | Page readings for every scanned page with text, not only mostly Hawaiian ones |
 | `PAGE_READS_MAX_USD=30` | The limit on what the page readings together could cost, in dollars (default 25) |
-| `PAGE_READS_CJK_MODEL=google/gemini-4-carbon` | The model that reads scanned Chinese, Japanese and Korean pages (default `google/gemini-3.8-flash`; see [CJK OCR](cjk-ocr.md)) |
+| `PAGE_READS_CJK_MODEL=google/gemini-4-carbon` | The model that reads scanned Chinese, Japanese and Korean pages (default `anthropic/claude-sonnet-5.6`, or the model that made the run's finished CJK readings; see [CJK OCR](cjk-ocr.md)) |
 | `OCR_LANG_AI_MODEL=…` | The model of the app's "Suggest Language with AI" (default `anthropic/claude-sonnet-5.5`; Claude models only; see [The AI language check](intake.md#the-ai-language-check)) |
 | `OCR_LANG_MAX_USD=0.20` | The limit on what one "Suggest Language with AI" check could cost, in dollars (default 0.10). The app's Spend sets it to the estimate shown |
 | `OCR_LANG_SEARCH=off` | "Suggest Language with AI" skips its CJK page search (a Chinese, Japanese or Korean question with fewer than 4 flagged pages then sends the flagged pages topped up from evenly spaced scanned pages, as before) ([intake.md](intake.md#the-ai-language-check)) |
@@ -357,10 +357,12 @@ and replaces only the language rows.
 - `--skip PATTERN` leaves out run folders whose path matches (the language seed of
 2026-11-27 left out the stress runs of the form limits: `--skip '(^|/)s[0-9]{3,5}(/|$|-)'`).
 - `--model ID` keeps every other model's rows and replaces this model's with its finished calls in the local file. Use it when
-a default model changes, so that a new computer shows an Expected Cost with the new model from the start.
+a default model changes, so that a new computer shows an Expected Cost with the new model from the start. It drops that model's rows
+that are not in the local file: the seed's page readings of Chinese, Japanese and Korean by Sonnet 5.6 came from a test's own file, so a
+rebuild for Sonnet 5.6 needs those lines too (`COST_HISTORY` names the file to read).
 
-An Expected Cost needs 12 calls from 6 PDFs of the same model and kind. For Sonnet 5.6 the seed has enough language requests and work
-orders, but not enough page readings (15, from one PDF) and no figure requests: those show "Not Available Yet" on a new computer until enough have been made there.
+An Expected Cost needs 12 calls from 6 PDFs of the same model and kind. For Sonnet 5.6 the seed has enough language requests, work
+orders and page readings, but no figure requests: those show "Not Available Yet" on a new computer until enough have been made there.
 
 The tool keeps every label it gave, and writes the link from each PDF to its label only to `runs/.cost-book-labels.json`. So a call in both the seed and the local file counts once, and a PDF in both counts as one PDF. On a computer without that file, a seed PDF run again there counts as one more PDF.
 
@@ -379,7 +381,9 @@ median bill was 1.01 times the figure. The 5 requests larger than any learned at
 seed, a new computer showed no Expected Cost for the language step until it had made 12 requests on 6 PDFs.
 
 **Sonnet 5.6** (seeded 2026-12-24): 53 language requests from 8 PDFs and 14 work orders from 10. That is enough for a figure, but too little to
-test it forward in time as above.
+test it forward in time as above. Its 33 page readings are 15 Hawaiian pages from one PDF and 18 scanned Chinese, Japanese and Korean pages
+from 9. On those scripts' test pages the figure is about $0.014 a page, where the bill was $0.015 on real scans and $0.019 on denser
+pages made to look scanned.
 
 **Figure requests** are thinner: 19 calls from 6 PDFs, tested by holding each PDF out in turn, because no earlier set is large enough to predict forward from.
 - The bill fell in the range on 14 of 19, and within 25% on 58%.
