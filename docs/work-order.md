@@ -538,7 +538,7 @@ a section are those of the step above, with these differences.
   Chapter 3", "Notes and References" or the like. A table's "Note: …" isn't one. Contents and index pages are left out.
 - **Where it ends:** at the next heading, a title such as "Bibliography", or the end of the book. The heading that ends it must be a
   chapter's: level 1 or 2, a back-matter title, one with "Chapter 2", "Part Two" or "Appendix C" printed above it, or one that itself
-  opens with "Chapter" or "Appendix" and a number or letter. Such a line doesn't count when it also stands on another page that was read
+  opens with "Chapter" or "Appendix" and a number or letter. Such a line doesn't count when it also stands, in the same or other capitals, on another page that was read
   (from the "Notes" heading to at least two pages past the end): it is then a running head. A chapter title that got no heading tag also
   counts when the chapter's number stands alone at the top of the page over a title in capitals, unless the text under it opens with a
   small letter: the last note then goes on there, under a running head. Any other smaller heading means the notes may stand in the middle
@@ -577,6 +577,13 @@ What this doesn't do:
 - A short closing line after the last note, such as an acknowledgment or an address, with nothing printed to set it apart, goes into the
   last note. It is listed when it had a tag of its own; when it shared one with the note, nothing shows it.
 - A section whose first number isn't read as 1 is left as it was and isn't listed in review.md.
+- A running head stays in a chapter's last note when it shares one tag with the end of the note or with the page number.
+- The end of a chapter's last note, on the next page under a running head, is still cut off when it opens with a capital letter, or when
+  the running head is split over two tags.
+- Three kinds of section are left as they were, which is the safe side:
+  - the next chapter's title has no heading tag, and its first line opens with a small letter because its large first capital was lost
+  - a real "Appendix C" above a level 3 heading also repeats as a running head. Only `record.json` says so
+  - notes numbered "(1)", when the last number may be the next note's. review.md mentions a section of eight such notes, but not one of six
 
 `APPLY_CHAPTER_NOTES=off` turns off only this part.
 

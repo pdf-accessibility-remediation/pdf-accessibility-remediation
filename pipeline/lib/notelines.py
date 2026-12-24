@@ -387,10 +387,10 @@ def _mid_sentence(rows, i):
     return i < len(rows) and rows[i]['pg'] == rows[i - 1]['pg'] and re.sub(r'^[\W\d_]+', '', rows[i]['text'])[:1].islower()
 
 def _repeated(rows, r):
-    """Does r's line stand on another page too, a page number beside it or not? A running head, then, and no chapter's title."""
+    """Does r's line stand on another page too, a page number beside it or not, in capitals or not? A running head, then, and no chapter's title."""
     t = r['text'].strip()
     if not CHAPTER_LABEL.match(t): t = PAGE_NO.sub('', t)      # "Chapter 2 The Garden 45"; in "Chapter 2" the number is its own
-    same = re.compile(rf'(?:\d{{1,4}}\W+)?{re.escape(t)}(?:\W+\d{{1,4}})?')
+    same = re.compile(rf'(?:\d{{1,4}}\W+)?{re.escape(t)}(?:\W+\d{{1,4}})?', re.I)
     return any(x['pg'] != r['pg'] and same.fullmatch(x['text'].strip()) for x in rows)
 
 def ends_chapter(rows, z, e):

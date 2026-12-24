@@ -108,6 +108,14 @@ def test_a_running_head_above_a_subheading_is_no_chapters_label(tmp_path, label,
     assert got == [([2, 2], 0, 'not_chapter_end') if again else ([2, 2], 4, None)]
 
 
+@pytest.mark.parametrize('label,again', [('Chapter 1', 'CHAPTER 1'), ('CHAPTER ONE', 'Chapter One 5'), ('Appendix A', '212 APPENDIX A')])
+def test_a_running_head_in_other_capitals_is_the_same_line(tmp_path, label, again):
+    """222r recheck a."""
+    more = [body(4), P(again, 5), body(5), *then(6)]
+    got = sections(tmp_path, ONE + A4 + [P(label, 3), h('Drills', 3, 'H3'), body(3)] + more, G4, n=7)[0]
+    assert got == [([2, 2], 0, 'not_chapter_end')]
+
+
 @pytest.mark.parametrize('end', [[P('CHAPTER TWO', 3), h('The Garden', 3, 'H3')], [P('Part Twenty-One', 3), h('The Garden', 3, 'H3')],
                                  [h('Appendix D', 3, 'H3')], [h('Chapter 2 The Garden', 3, 'H3')]])
 def test_a_spelled_out_label_and_a_smaller_heading_that_names_the_chapter_end_them(tmp_path, end):
