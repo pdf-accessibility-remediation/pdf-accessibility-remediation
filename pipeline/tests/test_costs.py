@@ -59,7 +59,7 @@ def test_the_settings_accept_each_limit_up_to_its_ceiling(k):
 def test_an_estimate_job_gets_the_apps_language_and_page_limits():
     """#155: the dry runs of an estimate judge the optional steps by the app's limits; other jobs, and a job's own value, are left alone."""
     from webapp import config as CF
-    s = {'tools': {'path_prepend': [], 'VERAPDF': None}, 'runs': '.', 'limits': {'language_usd': 40, 'page_reads_usd': 31.5}}
+    s = {'tools': {'path_prepend': [], 'VERAPDF': None}, 'runs': '.', 'jobs': '.', 'limits': {'language_usd': 40, 'page_reads_usd': 31.5}}
     e = CF.child_env(s, {'ESTIMATE': '1'}, environ={})
     assert e['LANGUAGE_MAX_USD'] == '40.00' and e['PAGE_READS_MAX_USD'] == '31.50'
     assert CF.child_env({**s, 'limits': {}}, {'ESTIMATE': '1'}, environ={})['LANGUAGE_MAX_USD'] == '25.00'           # the default
