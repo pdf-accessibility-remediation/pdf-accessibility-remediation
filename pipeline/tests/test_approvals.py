@@ -251,7 +251,7 @@ def test_pages_are_selected_one_by_one_and_each_opens_whole():
 
 def test_parts_of_a_reading_that_were_not_attached_are_only_shown():
     page = open(os.path.join(PIPE, 'review', 'page.html'), encoding='utf-8').read(); part = page[page.index('function unplacedBlock()'):page.index('// #227: findings for a person, every page listed')]
-    assert "if (!us.length) return '';" in part and not any(w in part for w in ('<input', '<button', 'fetch(', 'cjk-draft-ok', 'persist(')) and part.count('esc(t)') == 2 and 'esc(l.chars)' in part and '[not attached: ' in part
+    assert "if (!us.length) return '';" in part and not any(w in part for w in ('<input', '<button', 'fetch(', 'cjk-draft-ok', 'persist(')) and part[:part.index('\n}')].count('esc(t)') == 2 and 'esc(l.chars)' in part and '[not attached: ' in part
     assert 'pdfPage(' in part and 'function pdfPage(' in page and 'const pdfPage' not in page      # the OCR section is drawn before a const further down exists
 
 def test_the_page_approves_one_table_at_a_time_and_starts_with_nothing_chosen():

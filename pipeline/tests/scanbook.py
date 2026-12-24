@@ -12,7 +12,8 @@ quiet = lambda *a, **k: None
 sha = lambda p: hashlib.sha256(open(p, 'rb').read()).hexdigest()
 
 def layer(path, pages):
-    """An OCRmyPDF shaped book: pages = [[[word, …] per line] per page]; each page's OCR layer is a form of its own, every word its own marked content under one P."""
+    """An OCRmyPDF shaped book: pages = [[[word, …] per line] per page]; each page's OCR layer is a form of its own, every word its own marked content under one P.
+    A word '|' is not drawn: a column gap."""
     from fontTools.fontBuilder import FontBuilder
     from fontTools.pens.ttGlyphPen import TTGlyphPen
     chars = sorted({c for pg in pages for line in pg for w in line for c in w + ' '}); names = ['.notdef'] + [f'g{k}' for k in range(1, len(chars) + 1)]
@@ -33,7 +34,9 @@ def layer(path, pages):
         body, k = [], 0
         for n, line in enumerate(lines):
             ws = []
-            for w in line: ws.append(f'100 Tz /P <</MCID {k}>> BDC <{"".join(f"{codes[c]:04X}" for c in w + " ")}> Tj EMC {11 * len(w + " ")} 0 Td'); k += 1
+            for w in line:
+                if w == '|': ws.append('66 0 Td'); continue
+                ws.append(f'100 Tz /P <</MCID {k}>> BDC <{"".join(f"{codes[c]:04X}" for c in w + " ")}> Tj EMC {11 * len(w + " ")} 0 Td'); k += 1
             body.append(f'BT 3 Tr 40 {760 - 14 * n} Td /F1 11 Tf ' + ' '.join(ws) + ' ET')
         fx = pdf.make_indirect(pikepdf.Stream(pdf, '\n'.join(body).encode())); fx.Type = N.XObject; fx.Subtype = N.Form; fx.BBox = [0, 0, 1600, 792]; fx.Resources = D(Font=D(F1=font)); fx.StructParents = 2 * pn + 1
         pdf.pages.append(pikepdf.Page(D(Type=N.Page, MediaBox=[0, 0, 1600, 792], Resources=D(XObject=D(OCR=fx)), StructParents=2 * pn, Contents=pikepdf.Stream(pdf, b'q /OCR Do Q\n')))); pg = pdf.pages[-1].obj

@@ -7,6 +7,7 @@ only: nothing can be selected and nothing is sent. The page's own functions run 
 import os, re, json, subprocess
 import pytest
 from test_dates import js_runner, js_file_cmd
+from lib import cjkocr
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PAGE = open(os.path.join(HERE, 'review', 'page.html'), encoding='utf-8').read()
@@ -41,6 +42,30 @@ def test_a_preview_is_never_shown_as_what_happened(tmp_path):
     assert 'Preview: OCR Words the AI' in pre and 'Readings Would Replace (2)' in pre and 'Nothing is replaced yet.' in pre and 'OCR Words No Longer Read' not in pre and 'Not in this preview' not in pre
     assert 'Not in this preview' in part and 'PDF 30' in part and 'is not available yet: PDF 30' in none and 'Replace (' not in none and zero == ''
     assert all('id="ocr-replaced"' in x for x in (pre, part, none))
+
+# #227: the OCR lines that run across columns, every one listed, the least alike first
+ACROSS = {'page': 12, 'label': '4', 'reading': 'one\n<b>two</b>\nthree', 'total': 1, 'words': [W('x1')],
+          'parts': [{'ocr': '第三章', 'by': '第四章', 'line': 'one | 第三章', 'n': 1, 'first': True}, {'ocr': '<i>山', 'by': '', 'line': 'two | 山', 'n': 2, 'first': False}], 'stayed': [{'word': '市', 'line': '名 市'}]}
+
+def test_lines_across_columns_are_listed_with_the_doubtful_parts_first(tmp_path):
+    alone = {'page': 15, 'reading': '', 'total': 0, 'words': [], 'stayed': [{'word': '臺北', 'line': '臺北 市'}, {'word': '市', 'line': '臺北 市'}]}      # no word was replaced there
+    rows = [ACROSS, alone, {'page': 20, 'reading': '', 'total': 1, 'words': [W('x2')]}]; said = cjkocr.across_counts(rows)
+    assert said == {'all': 5, 'parts': 2, 'stayed': 3, 'first': 1, 'pages': [12, 15], 'first_pages': [12]} and cjkocr.across_counts(rows[2:]) is cjkocr.across_counts([]) is None
+    block, body, small, words = run(OCR(cjk_removed=rows, cjk_across=said),
+                                    ['acrossBlock()', 'acrossBody(OCR.cjk_removed[0])', 'acrossBody(OCR.cjk_removed[1])', 'removedBlock()'], tmp_path)
+    assert 'Lines That Run Across Columns (5)' in block and 'Preview' not in block and 'Nothing is changed yet' not in block and 'id="ocr-across"' in block and 'data-list="across"' in block
+    assert 'PDF 12 (printed 4) · 2 parts of lines, 1 to compare first · 1 OCR word that stayed<' in block and 'PDF 15 · 2 OCR words that stayed<' in block and 'PDF 20' not in block and 'differ most: PDF 12. Then compare the other entries too: one wrong character in a long line is not listed under Compare First.' in block
+    assert 'note the page for a language reader' in block and 'not which character is wrong' in block and '第三章' not in block      # a page's lines are drawn when it is opened
+    assert body.index('Compare First (1)') < body.index('第三章') < body.index('OCR Words That Stayed (1)') < body.index('市') < body.index('Other Parts of Lines (1)') < body.index('These are not checked.') < body.index('&lt;i&gt;山') < body.index('as scanned')
+    assert '<mark>&lt;b&gt;two&lt;/b&gt;</mark>\n<mark>three</mark>' in body and '<mark>one' not in body and '(nothing)' in body and '<i>' not in body and '<b>two' not in body
+    assert re.search(r'第三章</td><td[^>]*>第四章</td><td[^>]*>&lt;b&gt;two&lt;/b&gt;</td><td[^>]*>one \| 第三章</td>', body) and "The AI's Line" in body      # beside the text read aloud, the line it came from
+    assert 'OCR Words That Stayed (2)' in small and 'Compare First' not in small and 'Parts of Lines' not in small and '<mark>' not in small and 'are marked' not in small
+    assert 'PDF 15' not in words and 'No Longer Read (2)' in words                                     # each list has its own pages
+
+def test_the_lines_across_columns_are_a_preview_before_anything_is_applied(tmp_path):
+    pre, part, none, gone = run(OCR(cjk_removed=[ACROSS], cjk_across=cjkocr.across_counts([ACROSS]), cjk_removed_from='preview', cjk_removed_other=[]), ['acrossBlock()', '(OCR.cjk_removed_other = [30], acrossBlock())',
+                                '(OCR.cjk_across = null, OCR.cjk_removed = [], acrossBlock())', "(OCR.cjk_removed = [{page: 3, reading: '', total: 1, words: []}], acrossBlock())"], tmp_path)
+    assert 'Preview: Lines That Run Across Columns (3)' in pre and 'Nothing is changed yet.' in pre and 'Not in this preview' not in pre and 'Not in this preview' in part and 'PDF 30' in part and none == gone == ''
 
 def test_the_notice_stands_beside_the_verdict_with_a_link_to_the_list(tmp_path):
     with_, without = run(OCR(replaced_notice={'n': 2529, 'said': 'Given before. 2,529 OCR words were replaced since.'}), ["verdictLine({verdict: 'approved'})", "(OCR.replaced_notice = null, verdictLine({verdict: 'approved'}))"], tmp_path)
@@ -77,7 +102,7 @@ def test_a_finished_run_asks_for_the_text_of_the_pages_that_came_with_it_too(tmp
     assert (before, done, after, other) == (False, True, False, True) and PAGE.count('if (ocrAsk(') == 2 and 'OCR_TEXT[x.dataset.page] == null' not in PAGE
 
 def test_the_new_blocks_offer_no_choice_and_send_nothing():
-    assert not any(w in PART + FIN for w in ('<input', '<button', 'fetch(', 'persist(', 'cjk-draft-ok')) and 'verdictLine(cur) +' in PAGE and 'draftsBlock() + unplacedBlock() + removedBlock();' in PAGE and PAGE.count('liveBlocks()') == 4
+    assert not any(w in PART + FIN for w in ('<input', '<button', 'fetch(', 'persist(', 'cjk-draft-ok')) and 'verdictLine(cur) +' in PAGE and 'draftsBlock() + unplacedBlock() + removedBlock() + acrossBlock();' in PAGE and PAGE.count('liveBlocks()') == 4
 
 def test_the_page_says_that_a_lost_minus_sign_is_never_marked():
     assert '<b>A lost minus sign is never marked.</b> Compare the sign of every number with the page.' in PAGE

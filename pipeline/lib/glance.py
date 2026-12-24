@@ -678,6 +678,17 @@ def pages_text(ps, labels=None):
     if len(ps) <= 4: return ', '.join(one(n) for n in ps)
     return f'{len(ps)} pages, {one(ps[0])} to {one(ps[-1])}'
 
+def across_note(ap, labels=None):
+    """#227: the grey note under the row for the pages the AI read, about OCR lines that run across columns: how many to compare, on which pages, and
+    where the list is. None without such lines, and for an older result. A note only: nothing is counted for it."""
+    n = cjkocr.across_counts([{'page': x['page'], **cjkocr.across(x)} for x in ap.get('page_readings') or []
+                              if isinstance(x, dict) and x.get('kind') == 'cjk' and isinstance(x.get('page'), int)])
+    if not n: return None
+    on = lambda ps: ', '.join(pages_text([p], labels) for p in ps[:20]) + (f' and {len(ps) - 20} more page{"" if len(ps) == 21 else "s"}' if len(ps) > 20 else '')
+    return (f'OCR lines that run across columns: {n["all"]} entr{"y" if n["all"] == 1 else "ies"} to compare with the page ({on(n["pages"])}). '
+            + (f'Start with {n["first"]} where the OCR and the AI differ most ({on(n["first_pages"])}). ' if n['first'] else '')
+            + 'They are listed in the review page\'s "OCR Text" section, under "Lines That Run Across Columns".')
+
 def page_range_text(a, b, labels=None):
     """A continuous page stretch: "PDF 289–333 (printed 279–323)" (same wording as report.py's pgr)."""
     labels = labels or {}
@@ -1092,6 +1103,7 @@ def glance(record, md, labels=None, han_pages=None, sections=None, release=None)
                      else f'wcag:{wsc.group(1)}' if (wsc := re.search(r'\((1\.1\.1|1\.3\.1|2\.4\.\d)\)$', name))
                      else 'intake:ocr' if name.startswith('OCR text added') else f'check:{name}'),
                 topic=topics.for_check(name))
+            if name.startswith('CJK page readings:') and (note := across_note(ap, labels)): issues[-1]['note'] = note
     han_n = (ap.get('han_only_open') if 'han_only_open' in ap and ap['han_only_open'] is not None else ap.get('han_only_runs')) or 0   # review 19 M1: still open
     han_ran = 'han_only_open' not in ap or ap.get('han_only_open') is not None                          # a record before it: as before
     groups = {}

@@ -219,7 +219,7 @@ def js(code_, calls, folder):
     assert r.returncode == 0, r.stderr; return json.loads(r.stdout)
 line = lambda s: next(x for x in PAGE.splitlines() if x.startswith(s))
 PART = PAGE[PAGE.index('const DRAFTS = () =>'):PAGE.index('// #227: the page alone at full size')]
-STUB = ('let saved = 0; const OCR_ONLY = false, tc = s => s, png = () => "p", box = () => "", fmtDay = v => v, saveSoon = () => { saved++; }, unplacedBlock = () => "", removedBlock = () => "LIST " + JSON.stringify(OCR.cjk_removed || []);\n'
+STUB = ('let saved = 0; const OCR_ONLY = false, tc = s => s, png = () => "p", box = () => "", fmtDay = v => v, saveSoon = () => { saved++; }, unplacedBlock = () => "", acrossBlock = () => "", removedBlock = () => "LIST " + JSON.stringify(OCR.cjk_removed || []);\n'
         'const els = {ocrLive: {innerHTML: "", querySelectorAll: () => []}, ocrStale: {hidden: true, textContent: ""}}, document = {getElementById: i => els[i]};\n' + line('const esc = ') + '\n')
 
 def test_the_page_offers_no_use_where_it_cant_work_and_says_why(tmp_path):

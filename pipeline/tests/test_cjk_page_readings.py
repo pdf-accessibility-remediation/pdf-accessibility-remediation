@@ -574,6 +574,36 @@ def test_a_line_the_ai_left_out_can_be_read_as_a_like_one_and_is_listed(tmp_path
     page, = O.cjk_removed({'apply': {'page_readings': [r]}, 'workorder': {'page_readings': [{'page': 1, 'text': '\n'.join(reading), 'kind': 'cjk'}]}})
     assert [(w['word'], w['by']) for w in page['words']] == [('第三章', '第四章'), ('圖書館之將來', '圖書館之歷史')]
 
+# The person is shown every line the rule above acted on (lib/cjkocr.py across), so that what can go wrong there can be found
+def across(r, reading):
+    from review import ocr as O
+    return O.cjk_removed({'apply': {'page_readings': [r]}, 'workorder': {'page_readings': [{'page': 1, 'text': '\n'.join(reading), 'kind': 'cjk'}]}})
+part = lambda ocr, by, line, n, first=False: {'ocr': ocr, 'by': by, 'line': line, 'n': n, 'first': first}
+
+def test_stray_characters_that_stay_are_shown(tmp_path):
+    """Drawback 1: 櫃檯 stays, right or not, and no word of the page was replaced: the page is listed for that alone."""
+    reading = ['The library opens', 'Books are lent', '請歸還書籍至服務櫃檯']; r, text = columns(tmp_path, ['The library opens | 櫃檯', 'Books are lent'], reading)
+    page, = across(r, reading); assert text == '櫃檯' and (page['words'], page['total']) == ([], 0) and page['stayed'] == [{'word': '櫃檯', 'line': 'The library opens 櫃檯'}] and 'parts' not in page
+
+def test_a_like_line_read_in_place_of_one_left_out_is_shown_first(tmp_path):
+    """Drawback 2: 第三章 is printed, 第四章 is read."""
+    reading = ['The library opens', 'Books are lent', '圖書館開放', '第四章 圖書館之歷史']; r, _ = columns(tmp_path, ['The library opens | 圖書館 開放', 'Books are lent | 第三章 圖書館之將來'], reading)
+    page, = across(r, reading); assert page['parts'] == [part('第三章 圖書館之將來', '第四章 圖書館之歷史', 'Books are lent 第三章 圖書館之將來', 3, True), part('圖書館 開放', '圖書館 開放', 'The library opens 圖書館 開放', 2)]
+
+def test_a_part_with_the_ais_own_misreading_is_shown(tmp_path):
+    """Drawback 3: the AI's 圖書管, listed also where the OCR read the same and no word was replaced."""
+    (tmp_path / 'b').mkdir()
+    for d, word, changes in ((tmp_path, '圖書館', [['圖書館', '圖書管']]), (tmp_path / 'b', '圖書管', [])):
+        reading = ['The library opens', 'Books are lent', '圖書管每日開放']; r, text = columns(d, [f'The library opens | {word} 每日開放', 'Books are lent'], reading)
+        page, = across(r, reading); assert text == '圖書管每日開放' and r['changes'] == changes and page['parts'] == [part(f'{word} 每日開放', '圖書管 每日開放', f'The library opens {word} 每日開放', 2)] and page['total'] == len(changes)
+
+def test_a_page_without_lines_across_columns_and_an_older_result_show_none(tmp_path):
+    reading = ['山門 石橋', '大火 木材']; r, _, _ = placed(tmp_path, [['山門', '右橋'], ['大火', '木材']], '\n'.join(reading)); page, = across(r, reading)
+    assert not {'parts', 'parts_text', 'kept_elsewhere_list'} & set(r) and set(page) == {'page', 'reading', 'total', 'words'} and page['total'] == 1
+    (tmp_path / 'b').mkdir(); reading = ['The library opens', 'Books are lent', '圖書館開放', '請歸還書籍至服務櫃檯']; r, _ = columns(tmp_path / 'b', ['The library opens | 圖書館 開放', 'Books are lent | 櫃檯'], reading)
+    page, = across(r, reading); assert len(page['parts']) == len(page['stayed']) == 1
+    r.pop('parts_text'); page, = across(r, reading); assert 'parts' not in page and page['stayed'][0]['word'] == '櫃檯'      # a result from before the parts' text was kept still opens
+
 def test_a_page_with_no_ocr_line_is_a_draft_with_its_characters_counted(tmp_path):
     r, _, log = placed(tmp_path, [[]], '山門 石橋')
     assert r['draft'] and r['lines'] == 0 and (r['unplaced'], r['reading_chars']) == (4, 4) and not any(d['what'] == NOTICE for d in log['deferred'])

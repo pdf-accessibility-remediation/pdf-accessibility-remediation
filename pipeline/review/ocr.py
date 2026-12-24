@@ -139,18 +139,20 @@ def cjk_removed(rec):
     """#227: every OCR word an AI reading of its page replaced or took out, by page, to compare with the scan: [{page, reading, total,
     words: [{word, by, line, why, name}]}]. why: replaced, blanked, furigana or draft (under an approved whole-page reading);
     name: it may be printed (cjkocr.may_be_printed). Nothing is cut here: a record from before the whole list was kept has at most
-    200 words a page, and `total` says how many there were. Information only: it decides nothing."""
+    200 words a page, and `total` says how many there were. A page with OCR lines across columns (cjkocr.side_by_side) also has what
+    cjkocr.across says, and is listed for that alone, with no words and a total of 0. Information only: it decides nothing."""
     text = {x.get('page'): x.get('text') for x in ((rec or {}).get('workorder') or {}).get('page_readings') or [] if isinstance(x, dict) and x.get('kind') == 'cjk'}
     out = []
     for x in ((rec or {}).get('apply') or {}).get('page_readings') or []:
-        if not isinstance(x, dict) or x.get('kind') != 'cjk' or not x.get('changes') or not isinstance(x.get('page'), int): continue
-        ch, at, lines = x['changes'], x.get('changed_at') or [], x.get('ocr_lines') or {}; whole = text.get(x['page']) or ''
+        if not isinstance(x, dict) or x.get('kind') != 'cjk' or not isinstance(x.get('page'), int): continue
+        ch, at, lines = x.get('changes') or [], x.get('changed_at') or [], x.get('ocr_lines') or {}; whole = text.get(x['page']) or ''
         at = at if len(at) == len(ch) else [[None, 'draft' if x.get('checked_draft') else 'replaced' if b else 'blanked'] for _a, b in ch]
         now = collections.defaultdict(list)                      # what is read on each OCR line now
         for (_a, b), (li, _w) in zip(ch, at): now[li].append(b)
         words = [{'word': a, 'by': b, 'line': lines.get(str(li)) or '', 'why': why, 'name': cjkocr.may_be_printed(a, b, whole if why == 'draft' else ' '.join(now[li]) if li is not None else '')}
                  for (a, b), (li, why) in zip(ch, at) if a]
-        if words: out.append({'page': x['page'], 'reading': whole, 'total': max(len(words), x.get('changed') or 0), 'words': words})
+        across = cjkocr.across(x)
+        if words or across: out.append({'page': x['page'], 'reading': whole, 'total': max(len(words), x.get('changed') or 0) if words else 0, 'words': words, **across})
     return sorted(out, key=lambda r: r['page'])
 
 def cjk_checked(R, intake):
@@ -231,7 +233,7 @@ def live(R, intake=None, rec=None, wo=None):
     mark always belong together. Another tab's page never gets them: its `recorded` or its list is an older one, and its verdict is refused."""
     intake = intake or core.load(os.path.join(R, '_intake', 'intake.json')) or {}; rec = rec or core.load(os.path.join(R, 'record.json'))
     wo = wo if wo is not None else ocrcover.current_order(R, rec)[0]; gone = replaced_list(R, intake, rec, wo); cards = draft_cards(R, intake, rec, wo) if rec else []
-    return {'cjk_removed': gone['rows'], 'cjk_removed_from': gone['from'], 'cjk_removed_other': gone['other'], 'cjk_drafts': cards,
+    return {'cjk_removed': gone['rows'], 'cjk_across': cjkocr.across_counts(gone['rows']), 'cjk_removed_from': gone['from'], 'cjk_removed_other': gone['other'], 'cjk_drafts': cards,
             'recorded': recorded_token(intake, rec), 'state': state_token(intake, rec, gone, cards)}
 
 USE, LEAVE = 'use', 'leave'

@@ -55,6 +55,15 @@ are likely, not certain, and never change what "Ready to Ship?" asks for.
 - **Before anything is applied** the same list is a preview: "Preview: OCR Words the AI's Readings Would Replace". It comes from the trial run the review already makes, so it costs nothing more. A page whose reading was changed on its card, or that has a correction, isn't in the preview, and is named.
 - **When the list wasn't shown before an approval**, or is another one once the readings are attached, a notice stands beside the verdict: "This approval was given before the AI's readings were attached. N OCR words were replaced since." **See the Replaced Words** opens the list. "Ready to Ship?" and review.md say the same. The approval stands; a new verdict removes the notice. With nothing replaced there is no notice.
 
+**Lines That Run Across Columns (#227)** stands after that list when a page with columns or a table was read by the OCR as one line across two texts. It lists, page by page, every such line on which the AI's reading was matched part by part.
+- A page opens on selection, with its image and the AI's reading beside the entries. The lines of the reading that were used are marked.
+- "Compare First" holds the parts where the OCR and the AI differ most (under 80% alike). "Other Parts of Lines" stands last and holds the rest ("Parts of Lines" when nothing is under "Compare First"). These are not checked: one wrong character in a long line is listed there, so compare them with the page too. Each part shows the OCR's text, the text a screen reader reads, the AI's line it was matched to, and the whole OCR line. Numbers, signs and Latin letters usually stay as the OCR read them, so they can differ from the AI's line and from the page.
+- "OCR Words That Stayed" holds the words that were left as the OCR read them, because the AI's text for them could not be placed.
+- Three things can be wrong: the AI left a line out and a similar one is read in its place, the AI misread a character, or a word that stayed holds stray characters or is read twice.
+- The list shows where to look, not which character is wrong, and an entry can be correct. There is nothing to approve here, and nothing is sent. If the text is not what the page prints, note the page for a language reader.
+- Before anything is applied, the same list is a preview: "Preview: Lines That Run Across Columns". It comes from the same trial run.
+- In the report, a grey note on the "CJK page readings" row under "Deferred" says how many entries there are, how many to compare first and on which pages.
+
 For a flagged layer, **Show Another Page** shows any other page with the PDF's own OCR text. The page takes its place among the others in page order, and stays until the review page is reloaded.
 
 **OCR words** on a page are listed with their reading, linked to their card: they are work-order decisions, approved there, not here. The audit keeps only the first 3 pages of each word form, so a page's list can be incomplete.
@@ -190,7 +199,7 @@ An approval holds for the text it was given for (#227, `review/ocrcover.py`). Ea
 - `readings`, `corrections`, `words`: hashes of the AI readings, the reviewer's corrections and the OCR words the PDF was made from, or, before the first apply, of those decided up to then
 - `drafts`: for each page with an approved whole-page reading, the sha256 of each wording approved then (a 16-character hash in an approval from before 2026-12-19)
 - `unattached`: the pages whose whole-page reading only waited for a choice then, and no one chose it; left out when there are none
-- `replaced`: where the list of replaced OCR words shown at that moment came from (`preview`, `result` or `none`: not shown, as from a terminal) and a hash of each page's list
+- `replaced`: where the list of replaced OCR words shown at that moment came from (`preview`, `result` or `none`: not shown, as from a terminal) and a hash of each page's list, which also covers the page's lines that run across columns when it has some
 
 **After each apply** `report.py` compares the OCR pages of the new PDF with the PDF the approval was given for (`lib/ocrtext.py`: the text a reader gets, spoken text included; spaces and line-end hyphens don't count). The approval is kept when
 - every page's text is the same, or

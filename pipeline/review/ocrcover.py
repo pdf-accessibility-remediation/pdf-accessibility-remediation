@@ -139,8 +139,10 @@ def _unattached(log, ok):
     return {'unattached': ps} if ps else {}
 
 def list_sha(r):
-    """One page's list of replaced OCR words (review/ocr.py cjk_removed), as it is compared: the words, what is read instead and why."""
-    return _sha(json.dumps([[w['word'], w['by'], w['why']] for w in r['words']] + [r['total']], ensure_ascii=False))[:16]
+    """One page's list of replaced OCR words (review/ocr.py cjk_removed), as it is compared: the words, what is read instead and why; and its
+    lines across columns, when it has any (the mark of a list without them stays what it was)."""
+    across = [[[p['ocr'], p['by'], p['line']] for p in r.get('parts') or []], [[w['word'], w['line']] for w in r.get('stayed') or []]]
+    return _sha(json.dumps([[w['word'], w['by'], w['why']] for w in r['words']] + [r['total']] + (across if any(across) else []), ensure_ascii=False))[:16]
 
 def _result(D, rec):
     n = ((rec or {}).get('document') or {}).get('output'); p = os.path.join(D, n) if n else None
@@ -624,7 +626,7 @@ def judge(v, pages, new, base, source, now, was, c, code, held=None, bare=()):
 def _replaced(R, v, c, under, wo, log):
     """The notice's numbers: {n, pages, why} of the OCR words replaced on pages whose list the person didn't have before approving, or None."""
     from . import ocr as O
-    rows = [r for r in O.cjk_removed({'apply': log, 'workorder': wo}) if not all(w['why'] == 'draft' for w in r['words'])]      # a page read whole was compared whole
+    rows = [r for r in O.cjk_removed({'apply': log, 'workorder': wo}) if not all(w['why'] == 'draft' for w in r['words'])]      # a page read whole was compared whole; one listed only for its lines across columns has no word replaced
     saw = c.get('replaced')
     if saw is None:                                              # from before the list was recorded: early when it was given before any result
         first = results(R); early = not first or first[0].at > str(v.get('recorded') or '') or COVERS in v and not v[COVERS].get('result')

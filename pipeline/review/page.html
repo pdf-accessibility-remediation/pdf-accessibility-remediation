@@ -920,7 +920,7 @@ function draftsBlock() {
 // longer covers it. After each save of this page the server sends them with their mark (review/ocr.py live); the mark is taken only together with what
 // it stands for. x.recorded differs when a verdict or a correction was recorded elsewhere: this page then keeps what it shows, says so, and its next
 // verdict is refused. was: the section when the save was sent; a newer one drawn meanwhile (this page's own verdict) is asked for again.
-const liveBlocks = () => draftsBlock() + unplacedBlock() + removedBlock();
+const liveBlocks = () => draftsBlock() + unplacedBlock() + removedBlock() + acrossBlock();
 function ocrLive(x, was) {
   if (!OCR || !x) return;
   if (x.recorded !== OCR.recorded) { if (was !== OCR) saveSoon(); else ocrStale(); return; }
@@ -931,7 +931,8 @@ function ocrStale() {
   const at = document.getElementById('ocrStale'); if (!at || !at.hidden) return;
   at.hidden = false; at.textContent = 'This page is out of date: a verdict or a correction for this book was recorded in another window. Reload the page before recording a verdict.';
 }
-const removedOpen = root => root.querySelectorAll('details.removed').forEach(d => d.addEventListener('toggle', () => { const at = d.lastElementChild; if (d.open && !at.firstChild) at.innerHTML = removedBody(OCR.cjk_removed.find(r => r.page === Number(d.dataset.page))); }));
+const removedOpen = root => root.querySelectorAll('details.removed').forEach(d => d.addEventListener('toggle', () => { const at = d.lastElementChild; if (d.open && !at.firstChild) at.innerHTML = (d.dataset.list === 'across' ? acrossBody : removedBody)(OCR.cjk_removed.find(r => r.page === Number(d.dataset.page)));
+  const m = d.open && at.querySelector('pre mark'), box = m && m.closest('pre'); if (box) box.scrollTop += m.getBoundingClientRect().top - box.getBoundingClientRect().top - 12; }));      // a long reading opens at its first marked line
 const draftPicks = () => DRAFTS().filter(d => !d.corrected && draftPick[draftKey(d)]).map(d => ({ page: d.page, sha256: d.sha256, choice: draftPick[draftKey(d)] }));
 // a reading in the PDF needs a choice of its own; a page whose approved reading has to be chosen again (d.again) needs one on any of its readings
 const draftsMissing = () => { const picked = new Set(draftPicks().map(d => d.page)), seen = new Set(), ds = DRAFTS().filter(d => !d.corrected);
@@ -955,19 +956,19 @@ function unplacedBlock() {
 // no choice, and nothing is sent. A page's words are drawn when it is opened: a whole book can hold thousands.
 const REMOVED_WHY = { replaced: 'The AI\'s reading took its place', blanked: 'Taken out, and nothing took its place', furigana: 'Small reading aid above a line, taken out so that it is not read twice',
   draft: 'Still in the PDF, but not read aloud: the approved reading of the whole page is read instead' };
+const pageNames = ps => ps.slice(0, 20).map(n => 'PDF ' + n).join(', ') + (ps.length > 20 ? ' <details class="ended-more"><summary>' + fmtN(ps.length - 20) + ' More Pages</summary>' + ps.slice(20).map(n => 'PDF ' + n).join(', ') + '</details>' : '.');
 // Before anything is applied the list is a preview, from the review's trial run (OCR.cjk_removed_from); the pages it can't speak for are named (cjk_removed_other).
 // id ocr-replaced: the run page and the notice beside the verdict link here
 function removedBlock() {
-  const rs = (OCR && OCR.cjk_removed) || [], pre = OCR && OCR.cjk_removed_from !== 'result', other = (OCR && OCR.cjk_removed_other) || []; if (!rs.length && !other.length) return '';
+  const rs = ((OCR && OCR.cjk_removed) || []).filter(r => r.total), pre = OCR && OCR.cjk_removed_from !== 'result', other = (OCR && OCR.cjk_removed_other) || []; if (!rs.length && !other.length) return '';      // no total: a page listed for its lines across columns (acrossBlock)
   const all = rs.reduce((n, r) => n + r.total, 0), named = r => (r.words || []).filter(w => w.name).length, open = t => '<section class="cjk-removed" id="ocr-replaced" aria-labelledby="cjkRemovedH"><h3 id="cjkRemovedH" tabindex="-1">' + esc(tc(t)) + '</h3><div class="ctx">';
-  const list = ps => ps.slice(0, 20).map(n => 'PDF ' + n).join(', ') + (ps.length > 20 ? ' <details class="ended-more"><summary>' + fmtN(ps.length - 20) + ' More Pages</summary>' + ps.slice(20).map(n => 'PDF ' + n).join(', ') + '</details>' : '.');
   const later = ' Once the readings are attached, the number of words replaced is shown beside an approval given before that.';
-  if (!OCR.cjk_removed_from) return open('Preview of Replaced OCR Words') + 'The AI\'s readings of these pages will take the place of some OCR words, and the list of those words is not available yet: ' + list(other) + later + '</div></section>';
+  if (!OCR.cjk_removed_from) return open('Preview of Replaced OCR Words') + 'The AI\'s readings of these pages will take the place of some OCR words, and the list of those words is not available yet: ' + pageNames(other) + later + '</div></section>';
   return open(pre ? 'Preview: OCR Words the AI\'s Readings Would Replace (' + fmtN(all) + ')' : 'OCR Words No Longer Read (' + fmtN(all) + ')') +
     (pre ? '<b>Nothing is replaced yet.</b> A trial run on a copy shows which OCR words the AI\'s readings will take the place of at <b>Finish Review</b>. ' : 'On these pages the AI\'s reading stands in place of words that the OCR had read. ') +
     'Most of them are misreadings. A printed name, number or sign can be among them if the AI left it out, so compare the words listed under ' +
     '<b>May Be Printed</b> with the page first. If a printed word is missing, note the page for a language reader. There is nothing to approve here.' +
-    (other.length ? ' <b>Not in this preview</b>, because the reading was changed or a correction takes its place: ' + list(other) + later : '') + '</div>' +
+    (other.length ? ' <b>Not in this preview</b>, because the reading was changed or a correction takes its place: ' + pageNames(other) + later : '') + '</div>' +
     rs.map(r => '<details class="removed" data-page="' + r.page + '"><summary>' + pdfPage(r.page, r.label) + ' · ' + plural(r.total, 'word', 'words') + (named(r) ? ', ' + fmtN(named(r)) + ' may be printed' : '') + '</summary><div></div></details>').join('') + '</section>';
 }
 function removedRows(ws) {
@@ -978,9 +979,36 @@ function removedBody(r) {
   const ws = r.words || [], first = ws.filter(w => w.name), rest = ws.filter(w => !w.name), gone = r.total - ws.length;
   return (gone > 0 ? '<p><b>' + fmtN(gone) + ' more ' + (gone === 1 ? 'word is' : 'words are') + ' not listed here:</b> this result was made before the full list was kept.</p>' : '') +
     (first.length ? '<h4>May Be Printed (' + fmtN(first.length) + ')</h4>' + removedRows(first) : '') +
-    (rest.length ? '<details' + (first.length || rest.length > 20 ? '' : ' open') + '><summary>' + (first.length ? 'Other Words' : 'Words') + ' (' + fmtN(rest.length) + ')</summary>' + removedRows(rest) + '</details>' : '') +
-    '<div class="ocr-pair"><div><div class="imgs"><img loading="lazy" src="' + png(r.page) + '"' + box(png(r.page).slice(1), 0) + ' alt="PDF ' + r.page + ', the page as scanned"></div>' + wholePage(r.page, r.label) + '</div>' +
-    '<div><div class="edit-label">The AI\'s Reading</div><pre class="ocrtext"' + ocrLang() + '>' + esc(r.reading || '') + '</pre></div></div>';
+    (rest.length ? '<details' + (first.length || rest.length > 20 ? '' : ' open') + '><summary>' + (first.length ? 'Other Words' : 'Words') + ' (' + fmtN(rest.length) + ')</summary>' + removedRows(rest) + '</details>' : '') + besideScan(r, esc(r.reading || ''));
+}
+const besideScan = (r, text) => '<div class="ocr-pair"><div><div class="imgs"><img loading="lazy" src="' + png(r.page) + '"' + box(png(r.page).slice(1), 0) + ' alt="PDF ' + r.page + ', the page as scanned"></div>' + wholePage(r.page, r.label) + '</div>' +
+  '<div><div class="edit-label">The AI\'s Reading</div><pre class="ocrtext"' + ocrLang() + '>' + text + '</pre></div></div>';
+// #227: OCR lines that run across columns (a row's parts and stayed: lib/cjkocr.py across), every one listed: the parts that got another line of the
+// AI's reading, the least alike first, and the OCR words left as they were. Whether one is wrong can't be told from here. For inspection only, as above.
+// The book's numbers come with the section (OCR.cjk_across: across_counts), the same ones as in the report.
+function acrossBlock() {
+  const said = OCR && OCR.cjk_across; if (!said) return '';
+  const rs = OCR.cjk_removed.filter(r => r.parts || r.stayed), pre = OCR.cjk_removed_from !== 'result', other = (pre && OCR.cjk_removed_other) || [], start = said.first_pages;
+  const parts = r => (r.parts || []).length, stayed = r => (r.stayed || []).length, first = r => (r.parts || []).filter(p => p.first).length;
+  const count = r => [parts(r) ? plural(parts(r), 'part of a line', 'parts of lines') + (first(r) ? ', ' + fmtN(first(r)) + ' to compare first' : '') : '', stayed(r) ? plural(stayed(r), 'OCR word that stayed', 'OCR words that stayed') : ''].filter(Boolean).join(' · ');
+  return '<section class="cjk-removed" id="ocr-across" aria-labelledby="cjkAcrossH"><h3 id="cjkAcrossH" tabindex="-1">' + esc(tc((pre ? 'Preview: ' : '') + 'Lines That Run Across Columns (' + fmtN(said.all) + ')')) + '</h3><div class="ctx">' +
+    (pre ? '<b>Nothing is changed yet.</b> A trial run on a copy shows what <b>Finish Review</b> will do on these lines. ' : '') +
+    'On a page with columns or a table, the OCR can read two separate texts as one line. For the lines listed here, each part is matched to its own line of the AI\'s reading. A word stays as the OCR read it where the AI\'s text for it could not be placed. Numbers, signs and Latin letters usually stay as the OCR read them, even where the AI\'s line differs. ' +
+    'Compare each entry with the page. Three things can be wrong: the AI left a line out and a similar one is read in its place, the AI misread a character, or a word that stayed holds stray characters or is read twice. ' +
+    'If the text is not what the page prints, note the page for a language reader. This list shows where to look, not which character is wrong, and an entry can be correct. There is nothing to approve here.' +
+    (start.length ? ' <b>Start with the parts under Compare First</b>, where the OCR and the AI differ most: ' + pageNames(start) + ' Then compare the other entries too: one wrong character in a long line is not listed under Compare First.' : said.parts ? ' One wrong character in a long line looks like any other entry here, so compare every one.' : '') +
+    (other.length ? ' <b>Not in this preview</b>, because the reading was changed or a correction takes its place: ' + pageNames(other) : '') + '</div>' +
+    rs.map(r => '<details class="removed" data-list="across" data-page="' + r.page + '"><summary>' + pdfPage(r.page, r.label) + ' · ' + count(r) + '</summary><div></div></details>').join('') + '</section>';
+}
+function acrossBody(r) {
+  const parts = r.parts || [], stayed = r.stayed || [], first = parts.filter(p => p.first), rest = parts.filter(p => !p.first), used = new Set(parts.map(p => p.n));
+  const cell = t => '<td' + (t === null ? '><span class="ctx">(nothing)</span>' : ocrLang() + '>' + esc(t)) + '</td>';
+  const table = (title, heads, rows, note) => rows.length ? '<h4>' + title + ' (' + fmtN(rows.length) + ')</h4>' + (note ? '<p class="ctx">' + note + '</p>' : '') + '<div class="removed-scroll"><table><thead><tr>' + heads.map(h => '<th scope="col">' + h + '</th>').join('') + '</tr></thead><tbody>' + rows.map(cs => '<tr>' + cs.map(cell).join('') + '</tr>').join('') + '</tbody></table></div>' : '';
+  const lines = String(r.reading || '').split('\n'), heads = ['OCR Text', 'Text Read Aloud', 'The AI\'s Line', 'Whole OCR Line'], row = p => [p.ocr, p.by || null, lines[p.n] || null, p.line];
+  return table('Compare First', heads, first.map(row)) + table('OCR Words That Stayed', ['OCR Word', 'OCR Line'], stayed.map(w => [w.word, w.line])) +
+    table(first.length ? 'Other Parts of Lines' : 'Parts of Lines', heads, rest.map(row), 'These are not checked. The OCR and the AI mostly agree here, but one character can still be wrong: compare each with the page.') +
+    (used.size ? '<p class="ctx">In the AI\'s reading, the lines used for these parts are marked.</p>' : '') +
+    besideScan(r, lines.map((t, i) => used.has(i) ? '<mark>' + esc(t) + '</mark>' : esc(t)).join('\n'));
 }
 // #227: an approval that ended because other text was attached (OCR.approval_ended), in place of the short sentence a correction leaves (OCR.reset)
 function verdictLine(cur) {

@@ -5559,11 +5559,12 @@ def cjk_checked_draft(it, page, cand, conts, lines, st):
     if changes: ok('CJK page readings: a reading approved by a person attached as spoken text', len(changes))
     return {'checked_draft': True, 'changed': len(changes), 'operators': n_rw + n_sp, 'rewritten': n_rw, 'spans': n_sp, **_word_list(changes, at, cand, lines)}
 
-def _word_list(changes, at, cand, lines):
+def _word_list(changes, at, cand, lines, also=()):
     """#227: every OCR word a CJK reading replaced or took out, none left off: changes [[OCR word, what is read instead], …], changed_at
-    [[OCR line number, why], …] in the same order (replaced, blanked, furigana, draft), and those lines' OCR text. For the list a
-    person compares with the page (review/ocr.py cjk_removed). Only recorded: nothing in the PDF depends on it."""
-    return {'changes': changes, **({'changed_at': at, 'ocr_lines': {str(li): ''.join(cand[ci][2] for ci in lines[li]).strip() for li in sorted({a for a, _ in at})}} if changes else {})}
+    [[OCR line number, why], …] in the same order (replaced, blanked, furigana, draft), and those lines' OCR text, with that of the lines in
+    also. For the list a person compares with the page (review/ocr.py cjk_removed). Only recorded: nothing in the PDF depends on it."""
+    named = sorted({a for a, _ in at} | set(also))
+    return {'changes': changes, **({'changed_at': at} if changes else {}), **({'ocr_lines': {str(li): ''.join(cand[ci][2] for ci in lines[li]).strip() for li in named}} if named else {})}
 
 def cjk_page_reading(it, page):
     """#119: a CJK page's AI reading (read_pages.py, kind cjk) matched to the page's OCR lines (lib/cjkocr.align_page:
@@ -5576,7 +5577,8 @@ def cjk_page_reading(it, page):
     (cjkocr.unplaced: reading_chars, unplaced, unplaced_lines): a reading line with no OCR line, characters a word kept out.
     Counting only: nothing is written for it, it makes no page a draft and it asks for no approval.
     An OCR line across two columns takes more than one line of the reading (cjkocr.side_by_side): parts lists [OCR line, the reading line's
-    number, words] for each stretch, kept_elsewhere_list [OCR line, word] for each word that stays, its characters written nowhere else."""
+    number, words] for each stretch, parts_text [the OCR's text of those words, what they read now] in the same order, kept_elsewhere_list
+    [OCR line, word] for each word that stays, its characters written nowhere else. A person compares them with the page (review/ocr.py)."""
     from lib import cjkocr
     st, other = {}, []; cand, conts = _page_text_ops(page, state=st, other=other)
     lines = _ocr_lines(cand, conts); beside = [''.join(other[k][2] for k in L) for L in _ocr_lines(other, conts)]
@@ -5625,14 +5627,18 @@ def cjk_page_reading(it, page):
             for ci in L:
                 ckey, idx, t = cand[ci]
                 if t.strip(): wrap[ckey][idx] = ' '; changes.append([t.strip(), '']); at.append([li, 'furigana'])
-    lost = missing(pieces, lambda ci: (wrap.get(cand[ci][0]) or {}).get(cand[ci][1], cand[ci][2]))
+    now = lambda ci: (wrap.get(cand[ci][0]) or {}).get(cand[ci][1], cand[ci][2])
+    lost = missing(pieces, now)
+    recovered = [[li, n, ix] for li, xs in sorted(parts.items()) for ix, n in xs]
+    whole = lambda li, ix, read_as: ' '.join(''.join(read_as(lines[li][k]) for k in ix).split())
     n_rw, n_sp = _write_fixes(page, conts, wrap, st) if wrap else (0, 0)
     if changes: ok('CJK page readings: printed text written into the OCR text', len(changes))
     return {**r, 'changed': len(changes), 'chars_changed': n_chars, 'furigana_lines': ruby, 'operators': n_rw + n_sp, 'rewritten': n_rw, 'spans': n_sp,
             'latin_kept': skipped_latin, **({'cjk_words_kept': len(kept_mixed), 'cjk_words_kept_list': kept_mixed} if kept_mixed else {}),
-            **({'parts': [[li, n, len(ix)] for li, xs in sorted(parts.items()) for ix, n in xs]} if parts else {}),
+            **({'parts': [[li, n, len(ix)] for li, n, ix in recovered],
+                'parts_text': [[whole(li, ix, lambda ci: cand[ci][2]), whole(li, ix, now)] for li, _n, ix in recovered]} if recovered else {}),
             **({'kept_elsewhere': len(kept_words), 'kept_elsewhere_list': kept_words} if kept_words else {}),
-            **lost, **_word_list(changes, at, cand, lines)}
+            **lost, **_word_list(changes, at, cand, lines, also=[x[0] for x in recovered + kept_words])}
 
 # ================================================================== #210: a person's corrections of a page's OCR text
 # Typed beside the page image on the review page (review/ocr.py record_correction) and named by APPLY_OCR_CORRECTIONS:

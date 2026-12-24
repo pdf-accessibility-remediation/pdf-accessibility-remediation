@@ -31,6 +31,7 @@ from lib.sections import line, pdfua, nolink, excerpt, to_sections, render_md, V
 from lib.glance import WCAG_NAMES
 from lib import glance as G0
 from lib import dates as DT
+from lib import cjkocr  # #227: the numbers said about OCR lines that run across columns
 from lib import readorder
 from lib import colorder
 from lib import pagemap
@@ -1495,8 +1496,9 @@ if prd_cjk:                                            # #119: the lines the AI 
     L.append('')
     from review import ocr as RO
     gone = RO.cjk_removed({'apply': {'page_readings': prd_cjk}, 'workorder': {'page_readings': wo.get('page_readings') or []}})      # #227: the same list as the review page's
+    across, n_across = gone, cjkocr.across_counts(gone); gone = [r for r in gone if r['words']]
+    cell = lambda t: excerpt(t).replace('|', '/').replace('](', '] (')
     if gone:
-        cell = lambda t: excerpt(t).replace('|', '/').replace('](', '] (')
         look = [(r, [w for w in r['words'] if w['name']]) for r in gone]; look = [(r, ws) for r, ws in look if ws]; n_look = sum(len(ws) for _, ws in look); total = sum(r['total'] for r in gone); lost = total - sum(len(r['words']) for r in gone)
         L += [f'**OCR words no longer read: {total}.** The AI\'s readings stand in their place. ' + (f'{n_look} of them may be printed (a name, a number or a sign the AI left out): compare these with the page first. ' if n_look else 'None of them looks like a printed name, number or sign. ')
               + 'Every word is listed page by page in the "OCR Words No Longer Read" part of the review page\'s "OCR Text" section.' + (f' {lost} of them are not in the list: this result was made before the full list was kept.' if lost else ''), '']
@@ -1504,6 +1506,14 @@ if prd_cjk:                                            # #119: the lines the AI 
             why = {'replaced': 'replaced', 'blanked': 'taken out', 'furigana': 'reading aid above a line', 'draft': 'under an approved reading of the whole page'}
             L += ['| Page | OCR words that may be printed (read instead) |', '|---|---|'] + [f'| {pg(r["page"])} | ' + ', '.join(f'{cell(w["word"])} ({cell(w["by"]) if w["by"] and w["why"] != "draft" else why.get(w["why"], w["why"])})' for w in ws[:20])
                   + (f', and {len(ws) - 20} more' if len(ws) > 20 else '') + ' |' for r, ws in look] + ['']
+    if n_across:                                       # #227: OCR lines that run across columns, the least alike parts named here
+        look = [(r, [p for p in r.get('parts') or [] if p['first']]) for r in across]; look = [(r, ps) for r, ps in look if ps]; on = n_across['pages']
+        L += [f'**OCR lines that run across columns: {n_across["all"]} entr{"y" if n_across["all"] == 1 else "ies"} to compare with the page.** On these pages the OCR read two separate texts as one line. Parts of lines matched to their own line of the AI\'s reading: {n_across["parts"]}. '
+              f'OCR words that stayed, because the AI\'s text for them could not be placed: {n_across["stayed"]}. A similar line can be read in place of one the AI left out, the AI can have misread a character, and a word that stayed can hold stray characters or be read twice. '
+              + (f'In {n_across["first"]} of the parts the OCR and the AI differ most: compare these with the page first. ' if n_across['first'] else '') + 'The list shows where to look, not which character is wrong. '
+              + f'Every one is listed for {", ".join(map(pg, on[:20]))}{f" and {len(on) - 20} more pages" if len(on) > 20 else ""} in the "Lines That Run Across Columns" part of the review page\'s "OCR Text" section.', '']
+        if look: L += ['| Page | Parts of lines to compare first (read instead) |', '|---|---|'] + [f'| {pg(r["page"])} | ' + ', '.join(f'{cell(p["ocr"])} ({cell(p["by"]) or "nothing"})' for p in ps[:20])
+                       + (f', and {len(ps) - 20} more' if len(ps) > 20 else '') + ' |' for r, ps in look] + ['']
 if ocx_on:                                             # #210: each page a person corrected, and what changed
     n += 1
     L += [f'### {n}. OCR text corrected by a person ({len(ocx_on)} page{"" if len(ocx_on) == 1 else "s"})', '',

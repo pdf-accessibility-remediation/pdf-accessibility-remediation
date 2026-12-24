@@ -78,6 +78,8 @@ RUN_MIN = 2            # characters in a row that a stretch and a free line shar
 KEEP_RUN = 4           # characters in a row that keep a word in a line without a column gap
                        # Varied on 239 test pages (2026-12-24): a gap of 0.8 to 4, a likeness of 0.35 to 0.7 and a run of 2 to 6
                        # gave nearly the same text
+COMPARE_FIRST = 0.8    # a stretch less like its new text than this is the first a person compares with the page (4 of 63 on those pages).
+                       # A sort order only: every stretch is listed, and nothing is decided by it
 RUBY_HEIGHT, RUBY_KANA = 0.7, 0.8   # furigana: under 0.7 of the page's median line height, 80%+ of its letters kana
 
 def lev(a, b):
@@ -325,6 +327,27 @@ def _runs(a, b):
 def letters(t):
     """The Chinese, Japanese and Korean characters of a text, in order (the middle dot between katakana is no letter)."""
     return ''.join(c for c in CJK.findall(t or '') if c.isalnum())
+
+def across(x):
+    """#227: a page's OCR lines that run across columns (side_by_side), from its entry x in apply.py's log: {parts: [{ocr, by, line, n, first}],
+    stayed: [{word, line}]}, a key only when it has something. parts: words that got another line of the reading (n, its number), the least
+    alike first; first: under COMPARE_FIRST. stayed: words left as the OCR has them. Any of them can be right: what the AI left out or
+    misread can't be told from here, so all are listed. {} for a page without such lines, and for an older result."""
+    lines, parts = x.get('ocr_lines') or {}, []
+    for (li, n, _words), (ocr, by) in zip(x.get('parts') or [], x.get('parts_text') or []):
+        likeness = sim(letters(ocr), letters(by))
+        parts.append((likeness, {'ocr': ocr, 'by': by, 'line': lines.get(str(li)) or '', 'n': n, 'first': likeness < COMPARE_FIRST}))
+    parts = [p for _likeness, p in sorted(parts, key=lambda p: p[0])]
+    stayed = [{'word': w, 'line': lines.get(str(li)) or ''} for li, w in x.get('kept_elsewhere_list') or []]
+    return {**({'parts': parts} if parts else {}), **({'stayed': stayed} if stayed else {})}
+
+def across_counts(rows):
+    """#227: the numbers said about those lines, for the review page, the report's "Deferred" and review.md alike: {all, parts, stayed, first,
+    pages, first_pages}, None when there are none. rows: a book's pages, each with its number (`page`) and what across says."""
+    rows = [r for r in rows if r.get('parts') or r.get('stayed')]
+    if not rows: return None
+    parts, stayed = sum(len(r.get('parts') or []) for r in rows), sum(len(r.get('stayed') or []) for r in rows); first = [r['page'] for r in rows for p in r.get('parts') or [] if p['first']]
+    return {'all': parts + stayed, 'parts': parts, 'stayed': stayed, 'first': len(first), 'pages': sorted({r['page'] for r in rows}), 'first_pages': sorted(set(first))}
 
 def once(words, new, line):
     """#227: a word that stays as printed (keeps_print refuses its reading) isn't also read in the word beside it. "花園 市 GARDENCITY"

@@ -60,13 +60,14 @@ the measurements behind it showed.
        in a row in text that is written nowhere: two in a row on a line with such a gap, else four or the whole of a short line
        (columns printed too close together to cut).
 
-     The page's log entry lists the parts as `parts` (OCR line, the reading's line, number of words) and the words that stay as
-     `kept_elsewhere` and `kept_elsewhere_list`. A word that stays can hold a character the OCR misread, or be stray marks the OCR took
+     The page's log entry lists the parts as `parts` (OCR line, the reading's line, number of words), their OCR text and the text
+     read now as `parts_text` (same order), and the words that stay as `kept_elsewhere` and `kept_elsewhere_list`. A word that stays can hold a character the OCR misread, or be stray marks the OCR took
      for characters that also stand in the reading.
 
      When the AI leaves a printed line out, a similar line from elsewhere on the page can be read in its place, if the OCR missed that
-     one: 第三章 圖書館之將來 is then read as 第四章 圖書館之歷史. `unplaced` doesn't count it. The replaced words are on the review
-     page's list "OCR Words No Longer Read", where a reviewer who reads the language can compare them with the page.
+     one: 第三章 圖書館之將來 is then read as 第四章 圖書館之歷史. `unplaced` doesn't count it. A recovered part can also hold a
+     misreading by the AI. Neither can be told from a correct part, so the review page lists every part and every word that stayed under
+     "Lines That Run Across Columns" (below), where a reviewer who reads the language can compare them with the page.
 4. **Furigana Tesseract read as its own line** (type under 70% of the page's usual size, mostly kana, and not paired with
    the reading, which leaves furigana out) is blanked, so a screen reader doesn't read the word twice. Logged like every
    rewrite.
@@ -112,6 +113,11 @@ the measurements behind it showed.
      initials, numbers and signs the reading doesn't hold, and Chinese, Japanese or Korean characters taken out with nothing in their place).
      review.md names up to 20 of those a page, and says how many more there are. A record made before 2026-12-18 holds at most 200 words a
      page: the list says how many are missing.
+   - **The lines that run across columns are all listed** (#227), beside that list: each part and each word that stayed. A page where no
+     word was replaced is listed too. `cjkocr.across` reads them from the log. Parts whose OCR text and the text read now are under 80%
+     alike (`COMPARE_FIRST`) come first, the least alike at the top. `cjkocr.across_counts` counts them once, for the review page, for review.md and for the grey
+     note on the "CJK page readings" row under "Deferred", so the three can't disagree. The note adds no row and no count. review.md names the parts to compare first.
+     A record without `parts_text` opens without its parts; its words that stayed are listed.
    - This is for information. The count changes nothing in the PDF, such a page is no draft, and there is nothing to tick: an
      approval of the OCR text doesn't attach the missing part. A reviewer who reads the language compares the reading with the
      page. A missing character isn't always an error in the PDF: where the OCR was right and the AI wrong, the OCR's text is what stays.
