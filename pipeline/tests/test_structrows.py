@@ -100,6 +100,13 @@ def test_possible_running_heads_are_one_row_without_the_titles_and_the_lines_nam
     assert 'this line stands' in SR.rows({}, rule, [], cite, cite_range, possible=one)[0][0]['why']
 
 
+def test_a_running_head_the_hiding_rule_stopped_short_of_is_listed():
+    """219b: the digest gives pages 10 to 14, the rule hid 10 to 12. Page 14 is still read; 13, between, may be a page without the line."""
+    found, scan = {'read_edges': {'top': [[13, 15]]}}, [{'line': 'Harbor Lights', 'position': 'top', 'pages': [[10, 14]]}]
+    assert SR.possible_heads(found, scan, []) == [{'page': 14, 'zone': 'top', 'text': 'Harbor Lights'}]
+    assert SR.possible_heads(found, [{**scan[0], 'title_on': [14]}], []) == SR.possible_heads(found, [{**scan[0], 'line': 'Chapter'}], []) == []
+
+
 def test_unreachable_text_only_with_ink_and_no_figure_and_not_already_listed():
     INKED.clear(); INKED.update({5, 7})
     ch = {}; ps = [body(n, chains=ch) for n in range(1, 21)]

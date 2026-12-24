@@ -400,11 +400,13 @@ def close(found, rules):
 
 def possible_heads(found, repeated, band_rules):
     """The lines still read that may be running heads (#227, 199d Gap 2): find()'s 'maybe', and on a scan the pages the digest's
-    repeated_lines call unclear, while their first or last line is still read. Not the pages where the line is the section's title,
-    nor a line another item or a hiding rule's own result already names. repeated: the digest's, only when it holds whole lines."""
+    repeated_lines call unclear and the first and last page of each of their ranges (pages between may not show the line), while
+    their first or last line is still read. Not the pages where the line is the section's title, nor a line another item or a
+    hiding rule's own result already names. repeated: the digest's, only when it holds whole lines."""
     on = (found or {}).get('read_edges') or {}; lines = {(L['page'], L['zone']): L for L in (found or {}).get('maybe') or []}
     for r in repeated or []:
-        for p in r.get('unclear') or []:
+        ends = [] if LABEL.match(clean(r['line']) + ' 1') else [p for ab in r.get('pages') or [] for p in ab]      # "Chapter" + 1: a chapter's label
+        for p in (r.get('unclear') or []) + ends:
             if any(a <= p <= b for a, b in on.get(r['position']) or []): lines.setdefault((p, r['position']), {'page': p, 'zone': r['position'], 'text': r['line'][:80]})
     told = {(p, r['position']) for r in repeated or [] for p in r.get('title_on') or []}
     told |= {(x['page'], b.get('band')) for b in band_rules or [] for k in ('left', 'outside', 'titles', 'still_read') for x in b.get(k) or []}

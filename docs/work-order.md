@@ -578,7 +578,8 @@ under "Left for a Person by the Pipeline":
 
   - a top or bottom line with at least 4 letters and, at either end, the page's own number in the book's page sequence. Its words can
     stand on that one page only (a chapter of two pages), or be tagged as a heading;
-  - on a scan, a page whose line the digest calls `unclear` ([The digest](digest.md)), while the page's first or last line is still read.
+  - on a scan, a page whose line the digest calls `unclear` ([The digest](digest.md)), and the first and last page of each range the
+    digest gives a running head, while the page's first or last line is still read.
 
   - **Left out:** a line another item or a hiding rule's result already names, a line the digest gives as the section's title, a chapter
     label ("Chapter 5"), a contents entry, a last line as close to the text as the lines above it, and a 1 on page 1.
