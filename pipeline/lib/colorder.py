@@ -23,6 +23,7 @@ import pdfplumber
 from lib import edgelines, readorder, reread, scantables
 
 NEAR = 2.0                  # the same tag stands within this many points in both readings
+SAME = 0.01                 # two tags of one reading this close are drawn over each other
 SCAN = 0.85                 # an image over this share of the page is the scan itself (as intake.artifact_page_scans)
 ROW, ROWS, IN_ROWS = 4, 4, 0.6   # tags that start within ROW points of each other are a row; so many rows, holding this share of the tags, are a table
 WORSE = 0.02                # a table's rows are read out of order when this share more of their tag pairs is
@@ -30,7 +31,9 @@ LISTED, SORTED, BETTER = 20, 0.85, 0.1   # so many tags, this share of their pai
                             #   across them (a table's column of names is as sorted either way): a glossary or an index, not a table
 GAP, OVER = 40, 20          # a column's text goes on below when its next tag starts at most GAP points under the last one (or overlaps it by up to OVER)
 LINE = 15                   # a tag no taller than this is one line
+LABEL = 12                  # fewer characters than this: a label in a picture, not its caption
 FOLIO = re.compile(r'^(?:.{0,5}\d|[ivxlc]{1,6})$', re.I)   # a page number, alone or after a short word (a tag's text has no spaces)
+PICTURE = re.compile(r'(?i:Figure|Fig\.|Table|Map|Plate|Photo|Chart|Illustration)\W?(?:\d|l(?![a-z])|[IVX]+(?![a-z]|[A-Z]{2}))')   # a caption (no spaces, so "Mapleton" isn't one)
 SCRAPS, SCRAP_TEXT, TALL = 30, 4, 0.4   # a page of so many tags, mostly this short and this often taller than wide, was recognized in pieces
 WHY = {'table': 'a table without table tags spans the columns',
        'turned': 'the text is printed sideways or in vertical lines, or was recognized only in small pieces',
@@ -114,6 +117,21 @@ def _box(items):
     return [min(float(c['x0']) for c in items), min(float(c['top']) for c in items), max(float(c['x1']) for c in items), max(float(c['bottom']) for c in items)]
 
 
+def _head(chars):
+    """The foot of the page's top line, when clear space (0.8 of its height) parts it from the text below; else None."""
+    cs = sorted((c for c in chars if c['text'].strip()), key=lambda c: c['top'])
+    if not cs: return None
+    end = cs[0]['bottom']; top = [c for c in cs if c['top'] < end - 1]; low = [c['top'] for c in cs if c['top'] >= end - 1]
+    foot = max(c['bottom'] for c in top)
+    return foot if low and min(low) - foot >= .8 * (foot - cs[0]['top']) else None
+
+
+def _below(cs, line):
+    """A tag's characters without the page's top line, when the tag took it in with the text below it: a running head that is part of
+    a column's first tag would make that tag as wide as the page."""
+    return [c for c in cs if line is None or c['top'] > line] or cs
+
+
 def look(path, pages):
     """{page: Page} for these pages of a tagged file; {} when its tree is not one flat list."""
     out = {}
@@ -130,9 +148,9 @@ def look(path, pages):
                     k = (n, c.get('mcs'), c['mcid']); got[own.get(k)].append(c); runs[k].append(c)
                 for o in (*g.images, *g.rects, *g.curves, *g.lines):
                     if o.get('mcid') is not None: drawn[own.get((n, o.get('mcs'), o['mcid']))].append(o)
-                tags = []
+                tags = []; line = _head(g.chars)
                 for s in sorted(at[n]):
-                    cs = got.get(s); b = _box(cs or drawn[s]) if cs or s in drawn else None
+                    cs = got.get(s); b = _box(_below(cs, line) if cs else drawn[s]) if cs or s in drawn else None
                     tags.append(Tag(s, str(doc.K[s].get('/S')).lstrip('/'), ''.join(c['text'] for c in cs or ()), b, on[s] == {n},
                                     not cs and b is not None and (min(b[2], w) - max(b[0], 0)) * (min(b[3], h) - max(b[1], 0)) >= SCAN * w * h))
                 steps = [readorder.of_chars(cs) for cs in runs.values()]
@@ -209,8 +227,12 @@ def alphabetical(tags):
 
 def listed(band, at):
     """The band is a list in alphabetical order down its printed columns (a glossary, an index), clearly more so than read by `at`, the
-    order the page has now ({slot: place})."""
-    g = gutters(band); down = sorted(band, key=lambda t: (sum(t.box[0] > x for x in g), t.box[1]))
+    order the page has now ({slot: place}). So is one whose tags at the left edge of their columns are: an entry's second line, set in
+    from it, starts with any word."""
+    g = gutters(band); col = lambda t: sum(t.box[0] > x for x in g); down = sorted(band, key=lambda t: (col(t), t.box[1])); edge = {}
+    for t in band: edge[col(t)] = min(edge.get(col(t), t.box[0]), t.box[0])
+    own = {t.slot for t in band if t.box[0] <= edge[col(t)] + ROW}; heads = lambda ts: alphabetical([t for t in ts if t.slot in own])
+    if heads(down) >= max(SORTED, heads(sorted(band, key=lambda t: at[t.slot])) + BETTER): return True
     return alphabetical(down) >= max(SORTED, alphabetical(sorted(band, key=lambda t: at[t.slot])) + BETTER)
 
 
@@ -244,7 +266,8 @@ def splits_table(page, old, new):
 
 def order(tags, second):
     """tags in the order of the second reading, or a reason. Each tag is the one with the same text in the same place; a tag that
-    draws no text goes by its own place there. The page image, and a tag with nothing on the page, stay behind the tag before them."""
+    draws no text goes by its own place there. Tags with the same text in exactly the same place (a letter drawn twice for bold) are taken
+    in turn: which is which changes nothing. The page image, and a tag with nothing on the page, stay behind the tag before them."""
     put = lambda t: t.box is not None and not t.scan
     a = [t for t in tags if put(t)]; b = [t for t in second if put(t)]; by = collections.defaultdict(list)
     if len(a) != len(b): return 'tags differ'
@@ -252,8 +275,9 @@ def order(tags, second):
     at = {}
     for t in a:
         hits = [i for i in by[t.text] if all(abs(x - y) <= NEAR for x, y in zip(t.box, b[i].box))]
-        if len(hits) != 1: return 'alike' if hits else 'tags differ'
-        if hits[0] in at: return 'alike'
+        hits = [i for i in hits if i not in at]
+        if not hits: return 'tags differ'
+        if len(hits) > 1 and not (t.text and all(abs(x - y) <= SAME for i in hits for x, y in zip(b[hits[0]].box, b[i].box))): return 'alike'
         at[hits[0]] = t
     behind, last = collections.defaultdict(list), None
     for t in tags:
@@ -268,7 +292,7 @@ def join(tags):
     """tags (a page's, in reading order) with the parts of each column put together. The auto-tagger also cuts a page at a blank line
     that both columns share, and then reads left top, right top, left bottom, right bottom. Tags between two that stand over the gap
     between the columns (a centered heading, a full-width figure) are joined on their own; so are none whose column goes on only
-    after more than GAP points without text (pictures with captions below them, a new part of the page). A single line above or below
+    after more than GAP points without text (a new part of the page), unless a picture fills the gap (_join). A single line above or below
     all of them (a page number, a table's title) belongs to no column and keeps its place (_edge)."""
     got = readorder.columns(blocks(tags)); cuts = gutters(got[0]) if got else []
     if not cuts: return tags
@@ -305,15 +329,24 @@ def _parts(part):
 
 def _join(part):
     """The parts of each column put together, unless a column goes on only after a wide gap. What comes before the leftmost column (a
-    running head over the right one) stays first."""
+    running head over the right one) stays first. A picture leaves such gaps too, above its caption: a column that goes on with one is
+    joined over the gap when text of another column stands beside the gap (else a new part of the page begins there, 225r C8), and
+    text before a left column that opens with one is the right column's own."""
     if not part: return []
     ks = [k for _, k in part]; i = ks.index(min(ks)); head, rest = part[:i], part[i:]; asis = [t for t, _ in part]; far, last = max(ks), {}
+    text = lambda t: t.n >= readorder.BODY and t.box and not PICTURE.match(t.text)
+    def picture(i, k):                                  # from place i on, column k goes on with a caption: only a picture's labels before it
+        return bool(PICTURE.match(next((t.text for t, q in rest[i:] if q == k and t.n >= LABEL and t.box), '')))
+    def beside(top, bottom, k): return any(text(u) and u.box[1] < bottom - LINE and u.box[3] > top + LINE for u, q in rest if q != k)
+    if head and picture(0, min(ks)) and any(text(t) and t.box[3] - t.box[1] > LINE for t, _ in head) and any(text(t) for t, k in rest if k == min(ks)): head, rest = [], part
     if any(readorder.beside(t, h) for t in blocks([t for t, _ in rest]) for h in blocks([h for h, _ in head])): return asis
     for i, (t, k) in enumerate(rest):
         if not (t.n and t.box): continue
         if k in last and k != far:
             j, above = last[k]
-            if any(q != k for _, q in rest[j:i]) and not -OVER <= t.box[1] - above.box[3] <= GAP: return asis
+            if any(q != k for _, q in rest[j:i]) and not -OVER <= t.box[1] - above.box[3] <= GAP:
+                over = t.box[1] > above.box[3] and beside(above.box[3], t.box[1], k) and picture(i, k) and any(text(u) for u, q in rest[i:] if q == k)
+                if not over: return asis
         last[k] = i, t
     return [t for t, _ in head + sorted(rest, key=lambda x: x[1])]
 

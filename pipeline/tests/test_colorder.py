@@ -242,6 +242,91 @@ def test_a_glossary_whose_lines_stand_side_by_side_is_no_table(tmp_path):
     assert r['moved'] == [] and colorder.decide(look('a.pdf'), look('b.pdf')) == (None, 'table')
 
 
+FIG = 'Figure 3 The old harbor'
+GO_ON = ['AL', 'BL', 'Fi', 'CL', 'AR', 'BR', 'CR']
+
+
+def picture(name='Fi', text=FIG, right=(212, 440)):
+    """A page in two columns: a picture (no tag) under BL leaves a wide gap in the left column, which goes on with the picture's
+    caption. right: where the right column's second block stands."""
+    return [B('AL', 50, 100, 290, 200), B('AR', 310, 100, 550, 200), B('BL', 50, 212, 290, 300), B('BR', 310, right[0], 550, right[1]),
+            B(name, 50, 440, 290, 452, text=text), B('CL', 50, 470, 290, 600), B('CR', 310, 452, 550, 600)]
+
+
+def test_a_column_goes_on_under_a_picture_when_text_of_the_other_stands_beside_it(tmp_path):
+    r, out = both(tmp_path, picture(), ['AL', 'BL', 'AR', 'BR', 'Fi', 'CL', 'CR'])
+    assert r['moved'] == [1] and names(out) == GO_ON
+
+
+@pytest.mark.parametrize('how', ['no text beside', 'a heading over the page', 'no caption', 'a word that only starts like one', 'no text under the caption'])
+def test_two_stories_one_above_the_other_stay_apart(tmp_path, how):
+    """The lower story opens with a picture, so its caption stands under a wide gap: nothing beside the gap says the column goes on.
+    The same without a caption under the gap, or without text under the caption."""
+    page = {'no text beside': picture(right=(212, 300)), 'a heading over the page': picture(right=(212, 300)), 'no caption': picture('Ha', 'Harbor road and the old boats'),
+            'a word that only starts like one': picture('Ma', 'Mapleton and the old boats'), 'no text under the caption': picture(text='\n'.join([FIG] + [words('boats', 48)] * 4))}[how]
+    if how == 'a heading over the page': page.insert(4, B('HH', 50, 400, 550, 412))
+    if how == 'no text under the caption': page = [b for b in page if b['name'] != 'CL']
+    left = [b['name'] for b in page if b['name'] not in ('AR', 'BR', 'CR')]
+    down = ['AL', 'BL', 'AR', 'BR'] + left[2:] + ['CR']        # as the copy gives it: the upper story, then the lower one
+    _, out = both(tmp_path, page, down); assert names(out) == down
+
+
+def test_text_over_the_right_column_beside_a_picture_belongs_to_that_column(tmp_path):
+    """The left column opens with a picture, so the copy starts with the text beside it: the right column's own. A one-line running
+    head over the right column still comes first, and so does everything when the left column opens with text."""
+    rest = [B('Fi', 50, 240, 290, 252, text=FIG), B('LA', 50, 270, 290, 400), B('RA', 310, 270, 550, 400), B('LB', 50, 412, 290, 600), B('RB', 310, 412, 550, 600)]
+    def read(folder, page, down): (tmp_path / folder).mkdir(); return names(both(tmp_path / folder, page, down)[1])
+    assert read('a', [B('IN', 310, 100, 550, 260)] + rest, ['IN', 'Fi', 'LA', 'RA', 'LB', 'RB']) == ['Fi', 'LA', 'LB', 'IN', 'RA', 'RB']
+    assert read('b', [B('IN', 310, 100, 550, 110)] + rest, ['IN', 'Fi', 'LA', 'RA', 'LB', 'RB']) == ['IN', 'Fi', 'LA', 'LB', 'RA', 'RB']
+    two = [B('IN', 310, 100, 550, 110), B('IM', 310, 120, 550, 130)]
+    assert read('two', two + rest, ['IN', 'IM', 'Fi', 'LA', 'RA', 'LB', 'RB']) == ['IN', 'IM', 'Fi', 'LA', 'LB', 'RA', 'RB']
+    text = [B('Ha', 50, 240, 290, 252, text='Harbor road and the old boats')] + rest[1:]
+    assert read('c', [B('IN', 310, 100, 550, 230)] + text, ['IN', 'Ha', 'LA', 'RA', 'LB', 'RB']) == ['IN', 'Ha', 'LA', 'LB', 'RA', 'RB']
+
+
+def test_a_caption_is_a_word_and_a_number():
+    for t in ('Figure3Theoldharbor', 'Fig.12', 'FIGURE4', 'Figurel.Theold', 'MapIVHarbors', 'PlateIHarbor', 'Photo:3'): assert colorder.PICTURE.match(t), t
+    for t in ('Mapletonisatown', 'Mapsofthe', 'Chartingthe', 'CHARTING', 'Tablelandsof', 'Plateaus', 'Illustrationsof', 'Harbor3'): assert not colorder.PICTURE.match(t), t
+
+
+def test_a_running_head_taken_in_by_a_column_does_not_make_it_as_wide_as_the_page(tmp_path):
+    """The tag of the left column's first block also holds the running head, which stands over both columns."""
+    a = book(str(tmp_path / 'a.pdf'), [[B('RH', 50, 60, 550, 70)] + COLS]); b = book(str(tmp_path / 'b.pdf'), [[B('RH', 50, 60, 550, 70)] + COLS], {1: ['RH'] + DOWN}, scan=False)
+    for path in (a, b):
+        with pikepdf.open(path, allow_overwriting_input=True) as pdf:
+            doc = pdf.Root.StructTreeRoot.K[0]; ks = list(doc.K); head, first = ks[0], ks[1]
+            first.K = pikepdf.Array([*head.K, *first.K]); doc.K = pikepdf.Array(ks[1:]); pdf.Root.StructTreeRoot.ParentTree.Nums[1][0] = first; pdf.save(path)
+    look = colorder.look(a, [1]); out = str(tmp_path / 'out.pdf')
+    assert look[1].tags[0].box[1] > 90 and look[1].tags[0].box[2] < 300
+    r = colorder.transfer(a, out, look, colorder.look(b, [1]), [1])
+    assert r['moved'] == [1] and names(out) == ['RH'] + DOWN[1:]
+
+
+def test_a_first_line_close_to_the_text_below_it_is_no_running_head():
+    c = lambda top, bottom: {'text': 'a', 'top': top, 'bottom': bottom, 'x0': 50, 'x1': 60}
+    assert colorder._head([c(60, 70), c(80, 90), c(92, 102)]) == 70 and colorder._head([c(60, 70), c(74, 84)]) is None
+    assert colorder._head([c(60, 70)]) is None and colorder._head([]) is None
+    assert colorder._below([c(60, 70)], 70) == [c(60, 70)]     # a tag that is only the running head keeps its place
+
+
+def test_a_glossary_with_second_lines_set_in_is_no_table(tmp_path):
+    """Each entry's second line is a tag of its own, set in from the first, and starts with any word."""
+    A = 'abcdefghijklmnopqrstuvwxyz'; row = lambda x, y, t: B(t[:2], x, y, x + 220, y + 10, text=words(t, 45).replace(' ', '-'))
+    def column(x, first):
+        return [row(x + 12 * (k % 2), 100 + 22 * k, f'{A[(first + k // 4) if k % 2 == 0 else (k * 11 + first) % 26]}{A[k]}') for k in range(24)]
+    left, right = column(50, 0), column(320, 13); page = [b for pair in zip(left, right) for b in pair]; down = [b['name'] for b in left + right]
+    r, out = both(tmp_path, page, down); assert r == {'moved': [1], 'left': {}, 'ok': True} and names(out) == down
+
+
+def test_a_letter_drawn_twice_can_be_told_apart_and_two_like_words_cannot(tmp_path):
+    """The same tag in exactly the same place twice: which is which changes nothing. A little apart, the page is left alone."""
+    twice = lambda dx: COLS[:2] + [B('LB', 50, 262, 290, 272, text='A'), B('LX', 50 + dx, 262, 290 + dx, 272, text='A')] + [dict(COLS[2], name='LC', box=(50, 284, 290, 420))] + COLS[3:4] + [dict(COLS[4], name='LD')] + COLS[5:]
+    down = ['LA', 'LB', 'LX', 'LC', 'LD', 'RA', 'RB', 'RC']
+    (tmp_path / 's').mkdir(); r, out = both(tmp_path / 's', twice(0), down)
+    assert r['moved'] == [1] and names(out) == ['LA', 'A', 'A', 'LC', 'LD', 'RA', 'RB', 'RC']
+    (tmp_path / 'd').mkdir(); r, _ = both(tmp_path / 'd', twice(1), down); assert r['moved'] == [] and list(r['left'].values()) == ['alike']
+
+
 def test_a_tag_that_runs_over_from_another_page_never_moves(tmp_path):
     two = [COLS[:-1] + [B('RC', 310, 492, 550, 700)], [B('RC', 50, 100, 290, 200)] + [dict(b, box=(b['box'][0], b['box'][1] + 110, b['box'][2], min(b['box'][3] + 110, 740))) for b in COLS[:-1]]]
     down = {1: DOWN, 2: ['LA', 'LB', 'LC', 'RA', 'RB']}
