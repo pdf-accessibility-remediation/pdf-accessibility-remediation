@@ -25,6 +25,8 @@ KINDS = r'(?:tables?|figures?|maps?|plates?|charts?|graphs?|diagrams?|photograph
 PAGE_NO, CONT = r'(?:[ivxlc\d]{1,6})', r'(?:\s*\(?cont(?:inued|[.\'’]?d)?\.?\)?)?'      # the page's own number beside the title; "(continued)"
 LIST_TITLE = re.compile(rf'^(?:{PAGE_NO}\s+)?(?:(?:a\s+)?list\s+of\s+)?{KINDS}(?:(?:\s*,\s*|\s+(?:and|&)\s+|\s*,\s*and\s+){KINDS})*{CONT}[\s.:]*{PAGE_NO}?$', re.I)
 CONTENTS_TITLE = re.compile(rf'^(?:{PAGE_NO}\s+)?(?:table\s+of\s+)?contents{CONT}[\s.:]*{PAGE_NO}?$', re.I)
+BACK = re.compile(r'^(?:(?:selected\s+|general\s+)?(?:bibliography|index)|(?:end)?notes|references|works\s+cited|sources|glossary|appendi(?:x(?:\s+[a-z\d]{1,3})?|ces))'
+                  r'(?:[\s.·…]+\d{1,4})?$', re.I)                                                                             # an entry that is plainly no table: "Index", never "Index of Prices"
 CAPTIONED = re.compile(r'^(?:fig(?:ure)?s?|tables?|maps?|plates?|charts?|graphs?|diagrams?|photo(?:graph)?s?|illustrations?|exhibits?)\b[\s.]*(?:'
                        r'(?:[a-z][-–.]?)?\d+(?:[.\-–]\d+)*[a-z]?\b|(?:[ivxlc]+|[a-z])[.:)]|'                              # "Table 4", "Fig. 4.2a", "Table C-3", "Table II."
                        r'(?-i:(?=[XVILC]{2})(?:XC|XL|L?X{0,3})(?:IX|IV|V?I{0,3})(?!\w)|[XVI]$))', re.I)      # "Table II" too, but not "Map A Route" or "Map I Drew"
@@ -37,21 +39,24 @@ def letters(t): return ''.join(c for c in t.casefold() if c.isalpha())
 def in_lists(pages):
     """The ids of the entries that stand in a list of tables, figures or maps, where a table's title may have no "Table 4" before it. pages: [(page,
     [(text, segments before it)] of its first line and its heading tags, [(segment, item)])], in order. A list goes on over the next pages, until a
-    page opens with "Contents" where the one before didn't, or "Contents" stands further down a page and the page numbers start again below it."""
-    out, on, was, top, last = set(), False, None, '', None
+    page opens with "Contents" where the one before didn't, or "Contents" stands further down a page and the page numbers start again below it. Where a
+    page's first line could be a list's title or an entry, it is a title: a heading that is missing is better than a wrong one."""
+    out, on, was, top, last, over = set(), False, None, '', None, False      # over: "Contents" stands above the page's first entry
     arabic = lambda it: it['number'][1] if it['number'] and it['number'][0] == 1 else None
     for p, heads, got in pages:
         first = heads[0][0] if heads else ''
         if p - 1 != was or CONTENTS_TITLE.match(first) and not CONTENTS_TITLE.match(top): on, last = False, None
+        head = over and p - 1 == was      # on the page before too: a running head, also under the page's own number
+        over = any(CONTENTS_TITLE.match(t) for t in (*(t for t, n in heads if not n), *(it['text'] for _, it in got[:1] if it['kind'] == 'heading')))
         was, top, todo = p, first, list(heads)
         nos = [arabic(it) for _, it in got]; after = lambda k: next((n for n in nos[k:] if n is not None), None)
-        if got and got[0][1]['kind'] == 'entry' and None not in (nos[0], last) and last <= nos[0] <= (nos[0] if after(1) is None else after(1)):
-            todo = [(t, n) for t, n in heads if n or key(t) != key(got[0][1]['text'])]      # "Maps 245" at the top, the next entry of the page before: no list's title
+        if got and got[0][1]['kind'] == 'entry' and None not in (nos[0], last) and last <= nos[0] <= (nos[0] if after(1) is None else after(1)) and any(BACK.match(it['text'].strip()) for _, it in got[1:]):
+            todo = [(t, n) for t, n in heads if n or key(t) != key(got[0][1]['text'])]      # "Maps 245" at the top, the next entry of the page before, over "Index": no list's title
         for k, (seg, it) in enumerate(got):
             again = last is not None and after(k) is not None and after(k) < last      # the page numbers start again here
             here, todo = [t for t, n in todo if n <= seg], [(t, n) for t, n in todo if n > seg]
             line = it['text'] if it['kind'] == 'heading' and not it['unread'] else ''      # a title among the entries
-            if on and again and (k or not CONTENTS_TITLE.match(first)) and any(CONTENTS_TITLE.match(t) for t in (*here, line)): on = False      # never by the running head over a list that goes on
+            if on and again and (k or not (CONTENTS_TITLE.match(first) or head)) and any(CONTENTS_TITLE.match(t) for t in (*here, line)): on = False      # never by the running head over a list that goes on
             if any(LIST_TITLE.match(t) for t in here) or again and LIST_TITLE.match(line): on = True
             if on: out.add(id(it))
             if nos[k] is not None: last = nos[k]
