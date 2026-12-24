@@ -466,6 +466,7 @@ FOUR = ['hsin 心 the mind of the master', 'tao 道 the way that was lost', 'li 
     ([['The', 'ship', 'left'], ['at', 'noon', 'today']], 'The ship left\nat noon today', False, ''),      # no such character in the reading
     ([['大火', '木材'], ['山門', '石橋'], ['祠堂', '族譜']], '祠堂 族譜\n大火 木材\n山門 石橋', True, ''),   # another order, all of it on the page
     ([['iB', 'Wi']], '山門 石橋\n大火 木材', True, '山門石橋大火木材'),                                     # noise only
+    ([['44', '祠堂3'], ['山門', '石橋'], ['大火', '木材']], '44\n山門 石橋\n祠堂\n大火 木材', False, ''),    # 祠堂 stands on the line matched to the page number
 ])
 def test_the_readings_characters_missing_from_the_page_are_counted(tmp_path, lines, reading, draft, gone):
     r, text, log = placed(tmp_path, lines, reading)
@@ -505,6 +506,12 @@ def test_text_hidden_as_decoration_is_on_the_page():
     assert cjkocr.unplaced('山門\n大火 木材', {1: '大火木材'}, ['山門12']) == (6, 0, [])                   # a running head, an artifact by then
     assert cjkocr.unplaced('山門\n山門\n大火', {2: '大火'}, ['山門'])[1:] == (2, [{'n': 1, 'line': '山門', 'chars': '山門'}])      # each place counts once
     assert cjkocr.unplaced('ア・イ', {}, [])[:2] == (2, 2) and cjkocr.unplaced('', {}, ['山']) == (0, 0, []) and cjkocr.unplaced(None, {}, []) == (0, 0, [])
+
+def test_what_stands_on_a_line_matched_to_one_without_cjk_is_on_the_page():
+    """239r F5: a page number matched to an OCR line that keeps four characters. The page said 32 characters missing, and 28 were."""
+    reading, paired = '44\n山門 石橋\n祠堂 族譜\n大火 木材', {0: '祠堂族譜 any', 1: '山門', 3: '大火'}
+    assert cjkocr.unplaced(reading, paired, []) == (12, 4, [{'n': 1, 'line': '山門 石橋', 'chars': '石橋'}, {'n': 3, 'line': '大火 木材', 'chars': '木材'}])
+    assert cjkocr.unplaced(reading, {**paired, 0: '44 any'}, [])[1] == 8           # it holds none: 祠堂 族譜 is missing
 
 def test_the_review_page_gets_partly_attached_readings_apart_from_the_drafts():
     from review import ocr as O

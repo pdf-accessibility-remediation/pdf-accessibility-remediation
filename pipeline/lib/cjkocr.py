@@ -177,7 +177,9 @@ def unplaced(reading, paired, rest):
     lines = (reading or '').split('\n'); pool = [x for x in map(letters, rest) if x]; gone = []        # gone: [line number, missing piece, a whole line]
     for n, line in enumerate(lines):
         a = letters(line)
-        if not a: continue
+        if not a:
+            if letters(paired.get(n)): pool.append(letters(paired[n]))     # none in the reading's line (a page number), but its OCR line kept some
+            continue
         if n not in paired: gone.append([n, a, True]); continue
         b = letters(paired[n]); i = j = 0
         for m in difflib.SequenceMatcher(None, a, b, autojunk=False).get_matching_blocks():

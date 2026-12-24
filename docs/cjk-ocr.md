@@ -82,7 +82,8 @@ the measurements behind it showed.
      these keys: its pages were not counted.
    - Each line of the reading is compared with the OCR line it was matched to, so a character that stands somewhere else on
      the page doesn't hide its loss. Text that is on the page in another line, or hidden as decoration (a running head),
-     isn't counted as missing.
+     isn't counted as missing. The same goes for characters on an OCR line that was matched to a reading line without any, such as a page
+     number.
    - review.md names the pages and counts in the "CJK page readings" row, in the page table and as a deferral ("Characters of AI
      readings not placed"). The review page shows each such reading beside its page image.
    - **The OCR words a reading replaced are all listed** (#227). `changes` holds every pair of OCR word and text read instead, `changed_at` the
