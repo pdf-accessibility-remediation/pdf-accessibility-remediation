@@ -400,6 +400,9 @@ for line in open(books):
     p = os.path.join(R, 'run.json')
     if not os.path.exists(p): bad.append(name); continue
     e = json.load(open(p))['estimate']
+    # 240: the optional steps left out of this PDF's run, by its limit or their own, said before "Send" (both are off in a batch unless set)
+    out = costs.left_out_lines(R, e.get('spent_before_usd') or 0, e['worst_case_total_usd'], None if e.get('approximate') else float(os.environ.get('BOOK_MAX_USD') or costs.DEFAULT_LIMITS['per_book_usd']),
+                               {'PAGE_READS': 'off', 'LANG_TAGS': 'off', **os.environ})
     pr = costs.page_estimate(R) if os.environ.get('PAGE_READS', 'off') != 'off' else None   # page readings still to come (#49): part of what this PDF could cost
     if pr: e = {**e, 'worst_case_total_usd': round(e['worst_case_total_usd'] + pr['worst_case_usd'], 4), 'requests': (e.get('requests') or 1) + pr['to_read']}
     # 114: the language step too, at the bound its run is held to (costs.own_language_bound, as in step 2): cov30r showed $26.85 for a
@@ -422,6 +425,7 @@ for line in open(books):
             + (f'; language tags up to ${lb:.2f}' if lb else '') + ')')
     rows.append(f'  {name:28} about ${e["worst_case_total_usd"]:.2f}, approximate, not counted against the limit (the OpenRouter bill is the real cost)  {size}' if e.get('approximate')
                 else f'  {name:28} {expected_words(e.get("expected"))}Max Estimated Cost: ${e["worst_case_total_usd"]:.2f}  {size}')
+    rows += ['  ' + x for x in out]
 print('\n'.join(rows))
 sp = costs.batch_spent(os.path.join(runs, 'batches', label))
 spent, could = sp['usd'], sp['usd'] + total

@@ -44,10 +44,10 @@ The upload list holds only PDFs not used yet.
 1. **New Run** opens a pop-up on the page with one field, **Run Name** (required), and **Get the Estimate** and **Cancel**. There is no OCR language and no review choice: every app run stops for review, and the language is asked only when needed (see [The pop-ups](#the-pop-ups)).
 2. **Get the Estimate** queues a free job: intake, the audit and the cost estimate. It asks OpenRouter for prices and the credit (free calls; no content of the PDF is sent). The browser goes to the run's own page at once, which follows each step.
 3. **Language of the Scanned Pages:** when pages need OCR, the estimate stops before any OCR and the run page asks their language (see [below](#language-of-the-scanned-pages)). Otherwise this step doesn't appear.
-4. **The estimate card** says "Expected Cost: $0.31", then "Max Estimated Cost: $0.67 · Credit: $22.68", and **Start Remediation**, nothing else. Expected Cost is what to read first; it can also read "Not Available Yet" (see [What a run may cost](options.md#what-a-run-may-cost)).
+4. **The estimate card** says "Expected Cost: $0.31", then "Max Estimated Cost: $0.67 · Credit: $22.68", and **Start Remediation**. Nothing else is there unless something won't be sent: an optional AI step left out for its cost (see [below](#when-an-optional-ai-step-is-left-out)), or word forms held back. Expected Cost is what to read first; it can also read "Not Available Yet" (see [What a run may cost](options.md#what-a-run-may-cost)).
    - A PDF with more than 100 images needs several AI requests (see [Files](files.md)). The second line then gives the whole PDF's maximum, every request together, and names the parts beyond the first request: "Max Estimated Cost: $3.13 for 6 AI requests, including $1.20 for the extra alt-text requests · Credit: …". Page readings (Hawaiian or CJK pages: "$0.40 for 12 CJK pages to be read by the AI") and the language tags join the same list ("…, including $0.34 for the extra alt-text requests and $1.63 for the language tags").
    - For a detected dictionary or catalog, the estimate card also summarizes suspected OCR misreads (regular books hide that note). The word forms excluded before the AI request have no note on the run page since #220: they are listed in `review.md` and the run's records, and "Add a Word Form" on the review page says when a form it finds is one of them.
-5. **Start Remediation** is the only button that leads to a paid request. It is shown only when the estimate fits the limits and the credit. Both cost lines are read with the button by a screen reader. See [What "Start Remediation" checks](#what-start-remediation-checks).
+5. **Start Remediation** is the only button that leads to a paid request. It is shown only when the estimate fits the limits and the credit. A screen reader reads both cost lines, and every warning under them, with the button. See [What "Start Remediation" checks](#what-start-remediation-checks).
 6. **Progress:** the run page shows each step and the step running now. The run always stops after the AI request: every run the app starts stops for review (the terminal's `REVIEW=1` stays optional). The page announces "The AI's decisions are ready for your review" and shows **Open the Review Page**.
    - Focus moves to that button only when it is still where the page put it after **Start Remediation**, and no key or click has happened since. Otherwise the page only announces it. This is the one exception to "focus stays where it is" ([Where focus goes](app-run-page.md#where-focus-goes)).
 7. **"Finish Review" applies at once.** The review page goes back to the run page, which shows "Applying the reviewed decisions" (or "Queued", with its place in line, while other runs hold the places), then the result: it loads by itself, or with **Show the Result** when something on the page is in use. There is no "Apply" button: if the apply can't start or fails, the page says why and offers **Try Again**.
@@ -138,6 +138,21 @@ An estimate reads the OpenRouter credit (free: nothing of the PDF is sent). When
 
 The advice under a refusal fits its reason: not enough credit says to add credit, a limit says to raise it or use fewer PDFs, and a credit that couldn't be read never says either. The reason stays on the page (it has no ×) while it is why "Start Remediation" is missing.
 
+### When an optional AI step is left out
+
+The AI reading of scanned pages and the language tags are optional. One that could cost more than its limit is left out, and the PDF is processed without it. The run page says so in orange under the cost, before anything is paid, and a screen reader reads that line with "Start Remediation". The batch page lists each PDF it concerns by name.
+
+For a step over its own limit, the line reads:
+
+> The AI reading of scanned pages is left out of this run: it could cost up to $36.00, more than its limit of $25.00. The PDF is processed without it, and it can't be added to this run later. To include it, raise "AI Reading of Scanned Pages" to at least $36 on the Settings page, then get a new estimate.
+
+- **To include it,** raise what the line names on the [Settings page](home-settings.md#spending-limits), then select **Get a New Estimate** beside "Start Remediation" (**Get New Estimates** on the batch page). It is free. Do this before "Start Remediation": a step left out can't be added to the run once its work order is made.
+- The line follows the limits as they are now. When the whole PDF wouldn't fit either, it also names "Per PDF", with an amount that covers what was spent, the work order and both optional steps. When the limits have been raised far enough, it only says to get a new estimate. When the amount is more than the Settings page accepts, it says that instead.
+- **A limit raised on the Settings page also applies to later runs,** until it is lowered again.
+- **Including the page readings leaves less room under "Per PDF" for the language suggestions,** so some word forms may be held back (not sent and not tagged). The page says so under the cost, before anything is paid (see [Languages](languages.md)). Raising "Per PDF" as well makes the room.
+
+A step that fits its own limit, but not the PDF's together with the work order, is named too. It needs only a higher "Per PDF": the page counts it again as soon as the limit is raised, without a new estimate.
+
 ### What "Start Remediation" checks
 
 At the click, the app checks:
@@ -153,7 +168,7 @@ The request is then sent, bound to the estimate shown: it can't spend more than 
 - **Try Again** is decided from the run folder. When a complete AI reply is saved, the run goes on with it, free. Otherwise the app gets a new estimate first, and a new request needs **Start Remediation** again. A free rerun that would reach a new request stops before it, and the page says to get a new estimate.
 - **When a run stopped during its figure requests,** "Try Again" asks for a new estimate first: what it spent is logged and counted toward the PDF's limit.
 - **Continue** appears when the estimate found a saved reply: "No AI request is needed".
-- **Get a New Estimate** appears only when the estimate is stale: the app restarted before the paid request started. The card is then headed "Waiting for a New Estimate".
+- **Get a New Estimate** appears when the estimate is stale (the app restarted before the paid request started; the card is then headed "Waiting for a New Estimate"), when the run can't be sent under the limits or the credit, and beside "Start Remediation" when a step is left out for its own limit (see [above](#when-an-optional-ai-step-is-left-out)).
 - **New Run from the Saved Reply** appears on a finished run that can no longer be reviewed, because the pipeline changed since. It makes a new run of the PDF from its saved reply, free, on today's code, stopping for review. It is refused for a cleared PDF.
 - **A run made from the terminal** (an estimate-only folder, for example) is listed and opens, but its page offers no "Start Remediation", Get a New Estimate or Try Again: its settings are not known to the app. It says to start a new run of the PDF from the home page.
 - **A PDF in a batch** has no "Start Remediation" of its own: its page points to the batch page, where the batch is sent. Its page is headed "Batch".

@@ -675,7 +675,7 @@ def main():
     if args.dry_run:                                   # one over its own cap is marked refused: never counted toward the PDF (review 08, H1)
         new = {'schema': 'language-estimate/1', 'model': model, 'prompt_sha256': prompt_sha, **est}
         kept = {} if over_cap else costs.kept_refusal(R, 'language', new)      # decide.py's "left out" survives this dry run
-        json.dump({**new, **({'refused': {'why': 'cap', 'words': f'The language step could cost up to ${worst:.2f}, more than its limit of ${args.max_usd:.2f}.'}} if over_cap else kept)},
+        json.dump({**new, **({'refused': {'why': 'cap', 'worst_usd': worst, 'words': f'The language step could cost up to ${worst:.2f}, more than its limit of ${args.max_usd:.2f}.'}} if over_cap else kept)},
                   open(est_path, 'w', encoding='utf-8'), indent=1)
     if carry: print(f'language step: {len(carry)} word form{"" if len(carry) == 1 else "s"} decided before the correction of the OCR text kept (no AI request)')
     print(f'language step: {len(fs)} forms ({len(local)} decided by the reading rule; {len(held)} held back{" by the dollar limit" if held_why == "dollars" else " by LANGUAGE_MAX_FORMS" if held else ""}); '
@@ -684,7 +684,7 @@ def main():
     print(f'language step: Max Estimated Cost: ${worst:.2f} · Limit: ${args.max_usd:.2f}')
     if over_cap:
         refuse('cap', f'refusing before any AI request: the language step could cost up to ${worst:.2f}, more than the limit of ${args.max_usd:.2f}. '
-                      f'To run it, raise the limit for this run: LANGUAGE_MAX_USD={int(worst) + 1}', aistatus.WORDS['cap']['language'])
+                      f'To run it, raise the limit for this run: LANGUAGE_MAX_USD={costs.raise_to(worst)}', aistatus.WORDS['cap']['language'])
     if kept and os.path.exists(os.path.join(R, 'response.json')):       # the work order has run: the step stays left out
         refuse('book', f'refusing before any AI request: {kept["refused"].get("words")}', kept['refused'].get('words') or '')
     ref = costs.refused(R, 'language') if not args.dry_run and send else None

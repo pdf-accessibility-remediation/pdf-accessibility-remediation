@@ -74,6 +74,9 @@ The audits are kept, so a rerun with a higher limit reuses them.
   ends "language tags up to $X". An estimate refused for its cost, or one with nothing to send, adds nothing. (Before this,
   the language step was left out: one 30-PDF batch showed $26.85 when it could spend up to about $63.)
 
+A line under the PDF's row names each of these two steps that is left out for its cost, with the limit to raise (see
+[The limit per PDF](options.md#the-limit-per-pdf)). A step that is off for the batch says nothing.
+
 It doesn't hold what runs later and is checked on its own: a `RETRY=1` send counts what the batch spent before it.
 
 Only Claude models count against the limit and the credit check (see [Choosing the model](models.md#choosing-the-model)), so the total lines depend on the model:

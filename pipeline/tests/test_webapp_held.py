@@ -344,7 +344,7 @@ def test_the_run_page_warns_beside_the_cost_when_forms_are_held_back(setup):
 def test_the_batch_estimate_lists_the_pdfs_that_hold_forms_back(setup):
     from webapp import batches as BT
     src = open(os.path.join(HERE, 'webapp', 'batches.py'), encoding='utf-8').read()
-    assert "held_back.append({'name': b.get('title') or b['name'], 'count': hb_['held_back_count'], 'which': hb_['held_back_which']})" in src and "'held_back': held_back}" in src
+    assert "held_back.append({'name': titles[R], 'count': hb_['held_back_count'], 'which': hb_['held_back_which']})" in src and "'held_back': held_back}" in src
     js = open(os.path.join(HERE, 'webapp', 'batch.js'), encoding='utf-8').read()
     assert 'heldBackLine(T.held_back)' in js
     # review 31 L4: the line names the limit that held each PDF's forms back (the page's own function, run through a JS engine)

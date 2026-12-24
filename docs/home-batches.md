@@ -40,6 +40,8 @@ The batch's progress and costs are under its name, each with a small label, as a
 - while the estimates come in: **Max Estimated Cost So Far** ("$0.42 for 1 of 4 PDFs") and **Batch Limit**. No cost is shown before the first estimate: never "$0.00".
 - once it is sent: **Total Cost**, "$1.20 so far (expected $4.10, max estimated $8.80)". Every PDF's cost counts, also while it waits for review, and so do PDFs moved to the Trash.
 
+Before the batch is sent, orange lines name each PDF with an optional AI step left out for its cost, word forms held back, or a note about its language. A screen reader reads them with "Start Remediation". When a step is left out for its own limit, **Get New Estimates** stands beside that button: raise the limit the line names on the Settings page, then select it. It is free, and works out every unfinished PDF again (see [When an optional AI step is left out](home-runs.md#when-an-optional-ai-step-is-left-out)).
+
 The batch dashboard is a card of its own, "Batch Dashboard", under "This Batch": no separate page to open. Each PDF's status is a pill in the same words and colors as [My Workspace's](home-workspace.md#status-groups), with any detail under it. Under the table are **Move Selected to Trash** and **Move This Batch to Trash**. While the batch is estimating or running they are replaced by a line saying that "Move to Trash" comes back when the batch stops, because a move is refused then (#203).
 
 **The dashboard's rows** each have **Open** and a "⋯" menu side by side, the same menu button as My Workspace's ("More Actions for <PDF name>"):

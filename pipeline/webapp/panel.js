@@ -890,10 +890,14 @@ function costLines(e) {                                          // #65 (costs i
   return (x ? 'Expected Cost: ' + (x.usd != null ? usd(x.usd) : 'Not Available Yet' + noneWhy(x)) + '<br>' : '') +
     'Max Estimated Cost: ' + usd(e.ceiling_usd) + (e.requests > 1 ? ' for ' + esc(e.requests) + ' AI requests' : '') + including(e) +
     (e.credit_usd != null ? ' · Credit: ' + usd(e.credit_usd) : ' · Credit: Not Checked') +
-    (e.left_out || []).map(x => '<br>' + esc(x.words)).join('') +   // review 08, H1: an optional step that doesn't fit is left out, never the PDF
+    // review 08, H1: an optional step that doesn't fit is left out, never the PDF; 240: one over its own limit too, a warning as below
+    ((e.left_out || []).length ? '</p><p class="pp-warn-t" id="pp-left-out">' + e.left_out.map(x => esc(x.words)).join('<br>') : '') +
     (e.held_back_words ? '</p><p class="pp-warn-t" id="pp-held-back">' + esc(e.held_back_words) +      // #159: a warning before money is spent
       (e.held_back_raise ? ' ' + esc(e.held_back_raise) : '') : '') +
     (e.reread_note ? '</p><p class="pp-warn-t" id="pp-reread-note">' + esc(e.reread_note) : '');      // #227: text read again in a language its characters speak against
+}
+function costIds(e) {                                            // what "Start Remediation" is described by: the cost and every warning costLines wrote (240r point 1)
+  return ['pp-cost', (e.left_out || []).length && 'pp-left-out', e.held_back_words && 'pp-held-back', e.reread_note && 'pp-reread-note'].filter(Boolean).join(' ');
 }
 const NEXT = { estimate: ['estimate', 'Get a New Estimate'], retry: ['retry', 'Try Again'], dismiss: ['dismiss', 'Dismiss'], home: null };
 function failureCard(f) {
@@ -975,7 +979,9 @@ function pendingBlock(s) {
       'Select "Get a New Estimate" to try again.') + '</p>' +
     '<div class="pp-row"><button type="button" id="pp-reest" data-act="estimate">Get a New Estimate</button></div>';
   return h +
-    '<div class="pp-row"><button type="button" class="pp-primary" id="pp-spend" data-act="spend" aria-describedby="pp-cost">Start Remediation</button></div>' +
+    '<div class="pp-row"><button type="button" class="pp-primary" id="pp-spend" data-act="spend" aria-describedby="' + costIds(e) + '">Start Remediation</button>' +
+    // 240: a step over its own limit comes back only with a new estimate
+    ((e.left_out || []).some(x => x.why === 'cap') ? '<button type="button" id="pp-reest" data-act="estimate">Get a New Estimate</button>' : '') + '</div>' +
     (s.test ? '<p class="pp-note">Test: "Start Remediation" uses the saved reply; nothing is sent to the AI service.</p>' :
     '<p class="pp-note">"Start Remediation" sends the PDF to the AI service. "Expected Cost" is based on the PDF\'s content and may vary. "Max Estimated Cost" is the estimated cost ceiling; it must fit within your spending limits and available credit. The actual cost is usually much lower.</p>');
 }

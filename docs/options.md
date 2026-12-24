@@ -112,8 +112,20 @@ For any other model the estimate is approximate and is not a limit. The line pri
 The page readings and the language step are optional, and never stop the work order. Each counts toward `BOOK_MAX_USD`
 only when it fits together with the work order (the page readings first, then the language step). One that doesn't fit is
 left out: the run says so with the value to set, the step refuses itself, and the PDF goes on without it. A step over its
-own limit (`PAGE_READS_MAX_USD`, `LANGUAGE_MAX_USD`) is never counted either. The app's estimate does the same, and lists
-what it left out under "Max Estimated Cost".
+own limit (`PAGE_READS_MAX_USD`, `LANGUAGE_MAX_USD`) is never counted either, and the run says so before it asks to send:
+
+```
+  ⚠ The AI reading of scanned pages is left out of this run: it could cost up to $36.00, more than its limit of $25.00. The PDF is processed without it. To include it, raise the limit for this run: PAGE_READS_MAX_USD=36
+```
+
+- When the whole PDF wouldn't fit `BOOK_MAX_USD` either, the line names both values. The one for `BOOK_MAX_USD` covers what
+  was spent, the work order and both optional steps.
+- A step that is off (`PAGE_READS=off`, `LANG_TAGS=off`), or that reads saved decisions (`LANG_REPLY`), says nothing.
+- Including the page readings leaves less room in `BOOK_MAX_USD` for the language step, so some word forms may be held back.
+  The run says so before it asks (see [Languages](languages.md)).
+
+The app's estimate does the same, and says what it left out under "Max Estimated Cost" (see
+[When an optional AI step is left out](home-runs.md#when-an-optional-ai-step-is-left-out)).
 
 ### No AI request
 

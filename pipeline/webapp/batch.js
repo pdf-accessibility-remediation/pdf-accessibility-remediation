@@ -127,7 +127,12 @@ function body(s) {
       '. Those word forms will not be sent to the AI or tagged, and ' + (hb.length === 1 ? 'that PDF' : 'those PDFs') +
       ' can\'t be Ready until someone accepts that.</p>';
   }
-  if (beforeSend(s)) h += heldBackLine(T.held_back) + (T.reread_notes || []).map(x => '<p class="pp-warn-t"><b>' + esc(x.name) + ':</b> ' + esc(x.words) + '</p>').join('');   // #227
+  const named = (id, xs) => (xs || []).length ? '<div id="' + id + '">' + xs.map(x => '<p class="pp-warn-t"><b>' + esc(x.name) + ':</b> ' + esc(x.words) + '</p>').join('') + '</div>' : '';
+  if (beforeSend(s)) h += named('bt-left-out', T.left_out) + heldBackLine(T.held_back) + named('bt-reread-notes', T.reread_notes);   // 240, #227
+  // what "Start Remediation" is described by: the cost and every warning above (240r point 1)
+  const costIds = ['bt-cost', (T.left_out || []).length && 'bt-left-out', (T.held_back || []).length && 'bt-held-back', (T.reread_notes || []).length && 'bt-reread-notes'].filter(Boolean).join(' ');
+  // 240: a step over its own limit comes back only with a new estimate
+  const reest = s.from_app && (T.left_out || []).some(x => x.why === 'cap') ? '<button type="button" id="bt-again" data-act="again">Get New Estimates</button>' : '';
   if (s.trashed && s.trashed.n) h += '<p>' + esc(s.trashed.n) + ' PDF' + plural(s.trashed.n) + ' moved to the Trash (AI cost ' + usd(s.trashed.cost_usd) + (T.spent_usd ? ', counted in the cost above' : '') + ')</p>';   // D8: the spend stays shown
   if (s.flagged.length) h += '<p>' + s.flagged.length + ' PDF' + (s.flagged.length === 1 ? '' : 's') + ' stopped and need' + (s.flagged.length === 1 ? 's' : '') +
     ' a person: ' + (s.flagged.length === 1 ? 'it is' : 'they are') + ' not sent. Each PDF\'s page says why.</p>';
@@ -138,14 +143,14 @@ function body(s) {
     '<button type="button" id="bt-dismiss" data-act="dismiss">Dismiss</button></div>';
   if (s.phase === 'ready') {
     if (s.spend && s.spend.ok) h +=
-      '<div class="pp-row"><button type="button" class="pp-primary" id="bt-spend" data-act="spend" aria-describedby="bt-cost">Start Remediation</button></div>' +
+      '<div class="pp-row"><button type="button" class="pp-primary" id="bt-spend" data-act="spend" aria-describedby="' + costIds + '">Start Remediation</button>' + reest + '</div>' +
       '<p class="pp-note">' + (s.test ? 'Test: "Start Remediation" uses saved replies; nothing is sent to the AI service.' : '"Start Remediation" sends every PDF to the AI service. "Expected Cost" is based on the PDFs\' content and may vary. "Max Estimated Cost" is the estimated cost ceiling; it must fit within your spending limits and available credit. The actual cost is usually much lower.') + '</p>';
     else if (s.spend && s.spend.code === 'no_credit') h += '<p class="pp-warn-t" id="bt-why">' + esc(s.spend.why) + '</p>' +   // U8: stays while it is the reason
-      '<div class="pp-row"><button type="button" class="pp-primary" id="bt-credit" data-act="credit">Check Credit Again</button></div>';
+      '<div class="pp-row"><button type="button" class="pp-primary" id="bt-credit" data-act="credit">Check Credit Again</button>' + reest + '</div>';
     else h += '<p class="pp-warn-t" id="bt-why">' + esc((s.spend && s.spend.why) || 'This batch can\'t be sent yet.') + '</p><p>' +
       (s.spend && s.spend.code === 'credit' ? 'The app administrator can add credit.' :
        s.spend && s.spend.code === 'limit' ? esc(s.spend.advice) :
-       'Each PDF\'s page says more.') + '</p>';
+       'Each PDF\'s page says more.') + '</p>' + (reest ? '<div class="pp-row">' + reest + '</div>' : '');
   }
   if (reviewed) h += applying ? '<p>You can leave this page; the reviewed decisions are still applied.</p>' : '<p>Each PDF\'s page says what happened.</p>';
   if (s.to_review.length && s.phase !== 'running') h += '<p>' + s.to_review.length + ' PDF' + (s.to_review.length === 1 ? ' is' : 's are') +

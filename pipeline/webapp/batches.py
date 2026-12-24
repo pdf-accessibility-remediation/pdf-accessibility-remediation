@@ -306,6 +306,8 @@ def state(s, label, nm=None, with_dashboard=True):
     batch_job = bj[-1] if bj else None
     B = folder(s, label)
     out, Rs, flagged, missing, est_active, reviewing, to_review, asking, held_n, held_back, fits = [], [], [], [], False, [], [], [], 0, [], []
+    # what the lines about one PDF call it: its name on the page, never its folder's
+    titles = {os.path.join(B, b['name']): nm.book_name(b.get('key'), b.get('file') or '') if b.get('key') else b.get('book') or b['name'] for b in bs}
     for b in bs:
         R = os.path.join(B, b['name'])
         row = _book_status(s, label, b, R, jl, batch_job, rd, nm)
@@ -324,9 +326,9 @@ def state(s, label, nm=None, with_dashboard=True):
             Rs.append(R)
             from . import runs as RN_
             hb_ = RN_.held_back_view(R)                                           # #159: word forms this PDF's estimate holds back
-            if hb_: held_back.append({'name': b.get('title') or b['name'], 'count': hb_['held_back_count'], 'which': hb_['held_back_which']})   # review 31 L4: why
+            if hb_: held_back.append({'name': titles[R], 'count': hb_['held_back_count'], 'which': hb_['held_back_which']})   # review 31 L4: why
             fit_ = LG.reread_note(R, rd(os.path.join(R, '_intake', 'intake.json')))
-            if fit_: fits.append({'name': nm.book_name(b.get('key'), b.get('file') or '') if b.get('key') else b.get('book') or b['name'], 'words': fit_})      # #227
+            if fit_: fits.append({'name': titles[R], 'words': fit_})      # #227
             if not costs.estimate(R) and not (os.path.isfile(os.path.join(R, 'workorder.json')) and os.path.isfile(os.path.join(R, 'response.json'))):
                 missing.append(b['name'])
         t = tone(row, R, rd)
@@ -337,6 +339,8 @@ def state(s, label, nm=None, with_dashboard=True):
     from . import spend as SP_
     total = costs.batch(Rs, limits=costs.limits_of(s), credit_read=SP_.credit_read(s), folder=B, rd=rd)   # U8: a fresh read counts; spent: the whole batch's
     spent = total['spent_usd']
+    # 240: the optional steps left out of a PDF's run, by the limit per PDF or their own, in its page's words
+    left_out = [{'name': titles[x['R']], 'words': y['words'], 'why': y.get('why')} for x in total['books'] for y in (x['estimate'] or {}).get('left_out') or []]
     active = batch_job and batch_job['status'] in jobs.ACTIVE
     shown = (batch_job or {}).get('shown') or {}             # what the click agreed to, frozen: finished books drop out of a live sum
     cost_words = costs.shown_words(B, shown, so_far=bool(active), rd=rd)
@@ -366,7 +370,7 @@ def state(s, label, nm=None, with_dashboard=True):
             'totals': {'ceiling_usd': total['ceiling_usd'], 'limit_usd': total['limit_usd'], 'credit_usd': total['credit_usd'],
                        'spent_usd': spent, 'cost_words': cost_words, 'books_to_send': len(Rs), 'finished': finished, 'expected': total['expected'], 'requests': total['requests'],
                        'estimated': sum(1 for x in total['books'] if x['adds_usd'] is not None), 'to_estimate': len(Rs) + len(asking),   # R14
-                       'shown_ceiling_usd': shown.get('ceiling_usd'), 'reread_notes': fits, 'held_back': held_back},
+                       'shown_ceiling_usd': shown.get('ceiling_usd'), 'left_out': left_out, 'reread_notes': fits, 'held_back': held_back},
             'fingerprint': fingerprint(total), 'spend': spend, 'summary': summary, 'dashboard': dashboard(s, label, out, al=jl) if with_dashboard else None,
             'again': bool(meta) and phase in ('stopped', 'finished') and finished + len(reviewing) < len(out),
             'job': ({k: batch_job.get(k) for k in ('id', 'status', 'exit', 'started', 'ended')} if batch_job else None)}

@@ -536,7 +536,7 @@ if not args.response_file:                            # the lines a person reads
     for _k in _kept: costs.mark_refused(args.run_dir, _k, None, None)      # fits under this run's limit: an earlier refusal is lifted
     for _x in _left:
         costs.mark_refused(args.run_dir, _x['kind'], 'book', _x['words'])
-        print(f'  ⚠ {_x["words"].split(" To include ")[0]} To include them, raise the limit for this run: BOOK_MAX_USD={math.ceil(_x["could_usd"])}')
+    for _x in costs.left_out_lines(args.run_dir, spent_before, total, args.book_max_usd if IS_CLAUDE else None): print(_x)   # 240: one over its own limit too
     def pages_named(e):                       # #119: CJK pages are read by the same step (cjk_to_read), the rest are Hawaiian
         cjk = e.get('cjk_to_read') or 0; haw = max((e.get('to_read') or 0) - cjk, 0)
         return ' and '.join(f'{n} {k} page{"" if n == 1 else "s"}' for n, k in ((haw, 'Hawaiian'), (cjk, 'CJK')) if n) or '0 pages'

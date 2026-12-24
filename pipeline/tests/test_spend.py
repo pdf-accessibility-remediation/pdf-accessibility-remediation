@@ -123,8 +123,8 @@ def test_the_language_step_never_blocks_spend(setup):
     R = run_folder(setup, label='l3', worst=0.62, passes=[{'pass': '1', 'worst_case_usd': 0.62}], book_cap_usd=5.0)
     language_estimate(R, 4.50, refused={'why': 'cap', 'words': 'over its limit'})
     e = costs.estimate(str(R))
-    assert e['blocked'] is None and e['language'] is None and e['left_out'] == [] and e['ceiling_usd'] == 0.62
-    language_estimate(R, 4.39)                                              # fits its own cap, not the PDF with the work order
+    assert e['blocked'] is None and e['language'] is None and [(x['kind'], x['why']) for x in e['left_out']] == [('language', 'cap')] and e['ceiling_usd'] == 0.62
+    language_estimate(R, 4.39)                                             # fits its own cap, not the PDF with the work order
     e = costs.estimate(str(R))
     assert e['blocked'] is None and e['language'] is None and [x['kind'] for x in e['left_out']] == ['language']
     assert SP.language_env(e) == {} and e['bounds']['BOOK_MAX_USD'] == 0.63
@@ -524,8 +524,8 @@ def test_start_remediation_is_described_by_its_worst_case_line():
     import re
     pj = open(os.path.join(HERE, 'webapp', 'panel.js'), encoding='utf-8').read()
     bj = open(os.path.join(HERE, 'webapp', 'batch.js'), encoding='utf-8').read()
-    assert 'aria-describedby="pp-cost">Start Remediation</button>' in pj and '<p id="pp-cost">' in pj
-    assert 'aria-describedby="bt-cost">Start Remediation</button>' in bj
+    assert "aria-describedby=\"' + costIds(e) + '\">Start Remediation</button>" in pj and "return ['pp-cost', " in pj and '<p id="pp-cost">' in pj
+    assert "aria-describedby=\"' + costIds + '\">Start Remediation</button>" in bj and "const costIds = ['bt-cost', " in bj   # and every warning above the button: test_left_out.py
     assert "facts_id='bt-cost'" in open(os.path.join(HERE, 'webapp', 'batches.py'), encoding='utf-8').read()    # the batch's facts, under its name
     for f in ('panel.js', 'batch.js', 'home.js', 'failures.py', 'newrun.py', 'batches.py', 'runs.py', 'home.py', 'jobs.py', 'spend.py'):
         src = open(os.path.join(HERE, 'webapp', f), encoding='utf-8').read()

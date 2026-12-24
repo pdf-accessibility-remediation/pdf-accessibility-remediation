@@ -151,7 +151,7 @@ _kept = {}
 if args.dry_run:                                   # one over its own cap is marked refused: never counted toward the PDF (review 08, H1)
     _new = {'schema': 'page-reads-estimate/1', 'model': model, 'prompt_sha256': _first['prompt_sha'], **est, 'images': {str(t['page']): t['image_sha256'] for t in todo}}
     _kept = {} if worst > args.max_usd else costs.kept_refusal(args.run_dir, 'page_reads', _new)   # decide.py's "left out" survives this dry run
-    json.dump({**_new, **({'refused': {'why': 'cap', 'words': f'The page readings could cost up to ${worst:.2f}, more than their limit of ${args.max_usd:.2f}.'}} if worst > args.max_usd else _kept)},
+    json.dump({**_new, **({'refused': {'why': 'cap', 'worst_usd': worst, 'words': f'The page readings could cost up to ${worst:.2f}, more than their limit of ${args.max_usd:.2f}.'}} if worst > args.max_usd else _kept)},
               open(EST_PATH, 'w', encoding='utf-8'), indent=1)
 _nc = sum(1 for p in pages if kind_of(p) == 'cjk'); _nh = len(pages) - _nc
 print('page readings: ' + ' and '.join(x for x in (f'{_nh} Hawaiian page{"s" if _nh != 1 else ""} · {KINDS["haw"]["model"]}' if _nh else '',
@@ -160,7 +160,7 @@ print('page readings: ' + ' and '.join(x for x in (f'{_nh} Hawaiian page{"s" if 
 if todo: print('page readings: ' + costhistory.terminal_line(est['expected']))
 print(f'page readings: Max Estimated Cost: ${worst:.2f} · Limit: ${args.max_usd:.2f}')
 if worst > args.max_usd:
-    refuse('cap', f'refusing before any AI request: the page readings could cost up to ${worst:.2f}, more than the limit of ${args.max_usd:.2f}. To run it, raise the limit for this run: PAGE_READS_MAX_USD={int(worst) + 1}',
+    refuse('cap', f'refusing before any AI request: the page readings could cost up to ${worst:.2f}, more than the limit of ${args.max_usd:.2f}. To run it, raise the limit for this run: PAGE_READS_MAX_USD={costs.raise_to(worst)}',
            aistatus.WORDS['cap']['pages'])
 if _kept and os.path.exists(os.path.join(args.run_dir, 'response.json')):   # the work order has run: the readings stay left out
     refuse('book', f'refusing before any AI request: {_kept["refused"].get("words")}', _kept['refused'].get('words') or '')
