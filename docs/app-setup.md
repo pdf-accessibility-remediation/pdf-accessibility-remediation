@@ -11,7 +11,7 @@ This page is for whoever installs and runs the app: what it needs, its settings 
 
 ## Setup
 
-The app needs what the pipeline needs ([Setup](setup.md)). At start it checks each item and prints it as ready or missing, with the command that fixes it. The run page shows a **Setup** warning only when a tool is missing.
+The app needs what the pipeline needs ([Setup](setup.md)). At start it checks every item at the same time and prints each as ready or missing, with the command that fixes it. The run page shows a **Setup** warning only when a tool is missing.
 
 - **Required** (the app does not start without them): the Python libraries, veraPDF (its version line, for example `veraPDF 1.30.3`) and Java.
 - **Untagged PDFs only** (a warning): OCRmyPDF, Tesseract and its language packs.

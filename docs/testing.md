@@ -248,7 +248,7 @@ The tests in `pipeline/tests/` call one function at a time with hand-made inputs
   - `test_cjkocr.py`, `test_cjk_probe.py`, `test_hanreading.py`: CJK OCR and page readings matched to the OCR's lines (#119), and Han-only words decided by their printed reading (#123).
   - `test_ocr_correction_heading.py`, `test_ocr_correction_lang.py`, `test_ocr_correction_languages.py`, `test_ocr_correction_reset.py`: a reviewer's correction of the OCR text (#210, #215), its headings, bookmarks and language tags, and the approval it resets.
   - `test_form_steps.py`, `test_form_named.py`, `test_strays.py`, `test_tagfix.py`: text drawn inside a form XObject (#166), tag-tree references to text not drawn there (#168), and the checks around the auto-tagger (#127).
-  - `test_review_views.py`: the review page's Show views (#58). `test_webapp_settings.py`: the Settings page (#87). `test_webapp_theme.py`: the home page's switch for light or dark, and its choice on every page. `test_trash.py`: Move to Trash and Recover (#96).
+  - `test_review_views.py`: the review page's Show views (#58). `test_webapp_settings.py`: the Settings page (#87). `test_webapp_theme.py`: the Settings page's switch for light or dark, and its choice on every page. `test_setup_checks.py`: the checks at the app's start, made at the same time and listed in one order. `test_trash.py`: Move to Trash and Recover (#96).
 The expected values come from the module docstrings and from [Work order](work-order.md) and [OCR words](ocr-words.md), not from what the code happens to return. A failing unit test means a rule changed. If the change was intended, update the test's expected value in the same PR.
 
 ### apply.py's kept tag-tree index and its check mode
