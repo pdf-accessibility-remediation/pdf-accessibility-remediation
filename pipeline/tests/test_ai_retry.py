@@ -14,7 +14,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import langpdf  # noqa: E402
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, HERE)
-from lib import aistatus  # noqa: E402
+from lib import aistatus, costs  # noqa: E402
 
 def words(n):
     """n distinct made-up words with a macron (class marks): candidate forms, no book text."""
@@ -235,7 +235,7 @@ def test_the_page_part_goes_first_and_alone(tmp_path):
     assert aistatus.outcome(str(R), 'language')['why'] == 'done' and not aistatus.status(str(R))['held']
 
 def test_the_next_page_retry_keeps_the_model_named_on_this_one(tmp_path):
-    """237c F6, the page readings: the next retry took the work order's model again, and read the finished page again. A
+    """237c F6, the page readings: the next retry took the work order's model again instead of the one named on this one. A
     CJK page has its own model, so its reading names none for the others."""
     src, R = page_held(tmp_path)
     f = R / '_audit' / 'page_reads.json'
@@ -249,6 +249,32 @@ def test_the_next_page_retry_keeps_the_model_named_on_this_one(tmp_path):
     p = R / 'review_stop.json'; stop = json.load(open(p)); stop['env'].pop('MODEL'); p.write_text(json.dumps(stop))
     pr = json.load(open(R / 'page_reads_run.json')); [x.update(kind='cjk') for x in pr['pages']]; (R / 'page_reads_run.json').write_text(json.dumps(pr))
     aistatus.keep_models(str(R)); assert 'MODEL' not in stop_env(tmp_path)
+
+def test_a_page_reading_is_kept_whichever_model_made_it(tmp_path):
+    """#227: a retry with another model read a finished page again, and when that failed the good reading was gone. Three pages, one read by
+    OLD; then NOW fails on both others, reads one, is interrupted before its stop, and reads the last. Each reading is paid for once."""
+    src, R = page_held(tmp_path); page = lambda: json.load(open(R / 'page_reads_run.json')); wo = lambda: json.load(open(R / 'workorder.json'))
+    (R / '_audit' / 'page_reads.json').write_text(json.dumps({'pages': [{'page': n, 'image': 'page_reads/p1.png'} for n in (1, 2, 3)]}))
+    def again(model, *fail, **fake):
+        r, _, calls = run(tmp_path, src, fake={'fail_page': list(fail), **fake}, AI_RETRY='1', AUTO='1', MODEL=model)
+        assert r.returncode == 0, r.stdout[-3000:] + r.stderr[-2000:]
+        return r.stdout, [c['model'] for c in calls if c['kind'] == 'page']
+    again(OLD, 2, 3, 4, 5); assert [x.get('finish') for x in page()['pages']][0] == 'stop' and page()['cost_usd'] == 0.004 and 'earlier_models' not in page()
+    out, sent = again(NOW, 1, 2, 3, 4); rec = page()
+    assert sent == [NOW] * 4 and (rec['pages'][0]['model'], bool(rec['pages'][0]['text'])) == (OLD, True) and rec['cost_usd'] == 0.004
+    assert [x['page'] for x in wo()['page_readings']] == [1] and (rec['model'], rec['earlier_models']) == (NOW, [OLD]) and stop_env(tmp_path)['MODEL'] == OLD
+    assert f'3 Hawaiian pages · {NOW} (earlier pages: {OLD}) (1 already read)' in out
+    _, sent = again(NOW, 2, 3, prices={OLD: 50}); assert sent == [NOW] * 3 and stop_env(tmp_path)['MODEL'] == NOW and page()['cost_usd'] == 0.008
+    est = json.load(open(R / 'page_reads_retry_estimate.json'))                             # only the page left, at NOW's price
+    assert (est['to_read'], est['reused'], est['model']) == (1, 2, NOW) and 0.08 < est['worst_case_usd'] < 0.2
+    p = R / 'review_stop.json'; stop = json.load(open(p)); stop['env']['MODEL'] = OLD; p.write_text(json.dumps(stop))       # interrupted before its stop
+    _, sent = again(None); rec = page()
+    assert sent == [NOW] and [x['model'] for x in rec['pages']] == [OLD, NOW, NOW] and rec['cost_usd'] == 0.012 == costs.pages_paid(str(R))
+    assert not aistatus.status(str(R))['held'] and [x['page'] for x in wo()['page_readings']] == [1, 2, 3]
+    rw = subprocess.run([sys.executable, 'review_workorder.py', str(R), '--reviewer', 'Kim'], cwd=HERE, capture_output=True, text=True); assert rw.returncode == 0, rw.stderr
+    r, _, calls = run(tmp_path, src, PAGE_READS='off'); assert r.returncode == 0 and calls == [], r.stdout[-3000:]
+    kept = json.load(open(R / 'record.json'))['page_reads']
+    assert (kept['model'], kept['earlier_models'], kept['cost_usd']) == (NOW, [OLD], 0.012) and (R / 'review.md').exists()
 
 def test_after_the_page_part_changed_words_hold_for_a_second_part(tmp_path):
     """review 26 M2: when the language step's re-estimate after the page part has requests to send, the outcome is

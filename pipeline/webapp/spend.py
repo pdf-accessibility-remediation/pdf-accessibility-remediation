@@ -68,6 +68,18 @@ def current_language_model():
     m = re.search(r"^DEFAULT_MODEL = '([^']+)'", src, re.M)
     return m.group(1) if m else None
 
+def current_cjk_model():
+    """The model for CJK pages' readings (CJK_MODEL), from read_pages.py's source, or None."""
+    try: src = open(os.path.join(config.PIPELINE, 'read_pages.py'), encoding='utf-8').read()
+    except OSError: return None
+    m = re.search(r"^CJK_MODEL = '([^']+)'", src, re.M)
+    return m.group(1) if m else None
+
+def page_models(est):
+    """{'haw': model, 'cjk': model} of a page readings estimate, only for the kinds it has a page to send of."""
+    m = est.get('models') or {}; cjk = int(est.get('cjk_to_read') or 0)
+    return {**({'haw': str(m.get('haw') or est.get('model') or '')} if int(est.get('to_read') or 0) > cjk else {}), **({'cjk': str(m.get('cjk') or '')} if cjk else {})}
+
 def language_env(est):
     """The language step as the estimate showed it (issue 118): its cap and model when it was in the estimate, else off, so a
     job never sends what the person was not shown (config.child_env keeps it off otherwise). #162: carries dictionary_settings
@@ -374,8 +386,10 @@ def authorize_retry(s, run, R, fingerprint):
     if fingerprint != retry_fingerprint(R, part): raise Refused(RETRY_CHANGED)
     if isinstance(est.get('refused'), dict): raise Refused(est['refused'].get('words') or 'Asking the AI again was left out for its cost.')
     if not int(est.get('to_read' if part == 'pages' else 'to_send') or 0): raise Refused(NO_RETRY_ESTIMATE)
+    sends = page_models(est) if part == 'pages' else {'language': str(est.get('model') or '')}      # the model of each request to send
     model = str(est.get('model') or '')
-    if not model.startswith('anthropic/'):
+    if part == 'pages' and 'haw' not in sends and not model.startswith('anthropic/'): model = sends['cjk']   # only CJK pages are left to send
+    if not all(x.startswith('anthropic/') for x in sends.values()):
         raise Refused('The AI model set for the app isn\'t one whose cost the app can check, so it can\'t be sent from here.')
     if part == 'language' and est.get('prompt_sha256') != current_language_prompt(): raise Refused(OUT_OF_DATE)
     worst = float(est.get('worst_case_usd') or 0)
@@ -391,7 +405,7 @@ def authorize_retry(s, run, R, fingerprint):
            'AI_RETRY': '1', 'AUTO': '1', 'BOOK_MAX_USD': f'{L["per_book_usd"]:.2f}'}
     other = se.get('LANGUAGE_MODEL' if part == 'pages' else 'MODEL')   # the other step's model, as the run had it (Claude only)
     if part == 'pages':
-        env.update(MODEL=model, PAGE_READS_MAX_USD=cap)
+        env.update(MODEL=model, PAGE_READS_MAX_USD=cap, **({'PAGE_READS_CJK_MODEL': sends['cjk']} if 'cjk' in sends else {}))
         if str(other or '').startswith('anthropic/'): env['LANGUAGE_MODEL'] = other
     else:
         env.update(LANGUAGE_MODEL=model, LANGUAGE_MAX_USD=cap)

@@ -97,7 +97,9 @@ def test_child_env_is_clean(setup):
     assert 'BOOK_MAX_USD' not in env and 'LANGUAGE_MAX_USD' not in env                       # a review job gets no bound
     assert env['PAGE_READS'] == 'off' and env['LANG_TAGS'] == 'off'      # #118: the language step only when a Spend showed it
     assert env['VERAPDF'] == s['tools']['VERAPDF'] and env['PATH'].split(os.pathsep)[0] == os.path.dirname(sys.executable)
-    with pytest.raises(ValueError): config.child_env(s, {'MODEL': 'x'}, environ=dirty)
+    for k in ('MODEL', 'LANGUAGE_MODEL', 'PAGE_READS_CJK_MODEL'):
+        with pytest.raises(ValueError, match='only to a Claude model'): config.child_env(s, {k: 'openai/gpt-5'}, environ=dirty)
+        assert config.child_env(s, {k: 'anthropic/x'}, environ=dirty)[k] == 'anthropic/x'
 
 # ------------------------------------------------------------------ setup check
 def test_setup_check_needs_a_verapdf_version_line(setup):

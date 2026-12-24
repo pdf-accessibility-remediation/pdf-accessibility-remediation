@@ -135,26 +135,28 @@ def predict(m, input_est, max_tokens):
     return tuple(min(p * m[k], max_tokens) for k in ('lo', 'md', 'hi'))
 
 def expected(requests, model, price_in, price_out, ceiling, cut_off=False, history=None):
-    """requests: [{kind, input_est, max_tokens, prompt (optional: its file's name)}]. Returns {usd, low, high, basis: {calls, books}} (with beyond: True when a request is
+    """requests: [{kind, input_est, max_tokens, prompt (optional: its file's name), model and prices (optional: this request's own model
+    and its (input, output) price)}]. Returns {usd, low, high, basis: {calls, books}} (with beyond: True when a request is
     larger than any its kind has learned from), or {none: reason, …} with the reason a person could be told: too_few (calls and books
     so far), cut_off. The basis is the thinnest of the kinds used, so the terminal names the weaker evidence."""
     if cut_off: return {'none': 'cut_off'}
     history = rows() if history is None else history
     usd = low = high = 0.0; basis, learned, beyond = None, {}, False
     for q in requests:
-        k, pr = q['kind'], q.get('prompt')
-        if (k, pr) not in learned:
+        k, pr, by = q['kind'], q.get('prompt'), q.get('model') or model
+        p_in, p_out = q.get('prices') or (price_in, price_out)
+        if (k, pr, by) not in learned:
             of = lambda *models: sorted((r for r in history if r['model'] in models and r['kind'] == k), key=lambda r: r['date'])
-            all_ = of(model)
-            learned[k, pr] = ((learn([r for r in all_ if r.get('prompt') == pr]) if pr else None) or learn(all_)
-                              or (learn(of(model, EARLIER[model])) if model in EARLIER else None), all_)
-        m, all_ = learned[k, pr]
+            all_ = of(by)
+            learned[k, pr, by] = ((learn([r for r in all_ if r.get('prompt') == pr]) if pr else None) or learn(all_)
+                                  or (learn(of(by, EARLIER[by])) if by in EARLIER else None), all_)
+        m, all_ = learned[k, pr, by]
         if m is None:
             return {'none': 'too_few', 'kind': k, 'calls': len(all_), 'books': len({r['book'] for r in all_})}
         beyond = beyond or q['input_est'] > m['max_input']
         lo, md, hi = predict(m, q['input_est'], q['max_tokens'])
-        cost_in = q['input_est'] * m['input_ratio'] * price_in
-        usd += cost_in + md * price_out; low += cost_in + lo * price_out; high += cost_in + hi * price_out
+        cost_in = q['input_est'] * m['input_ratio'] * p_in
+        usd += cost_in + md * p_out; low += cost_in + lo * p_out; high += cost_in + hi * p_out
         if basis is None or m['calls'] < basis['calls']: basis = {'calls': m['calls'], 'books': m['books']}
     usd, high = min(usd, ceiling), min(high, ceiling)
     return {'usd': round(usd, 4), 'low': round(min(low, usd), 4), 'high': round(max(high, usd), 4), 'basis': basis, **({'beyond': True} if beyond else {})}

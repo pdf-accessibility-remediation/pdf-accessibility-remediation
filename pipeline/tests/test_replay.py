@@ -259,6 +259,16 @@ def test_a_page_file_given_by_hand_is_held_to_the_listed_pages(saved, case):
     elif case == 'another picture': rows[1]['image_sha256'] = rows[0]['image_sha256']
     with pytest.raises(ValueError): RP.validate_pages(d, RP.selection(A), False)
 
+def test_page_readings_of_two_models_are_used_when_the_record_names_both(saved, monkeypatch):
+    """#227: a retry keeps the finished readings whichever model made them."""
+    reply, src, A, R = saved; rec = record(A, src); pr = rec['page_reads']
+    pr.update(model='new', prompt_sha256='p', earlier_models=['old']); [x.update(model=m, prompt_sha256='p') for x, m in zip(pr['pages'], ('old', 'new'))]
+    rec['saved_steps'] = RP.seal(rec, A); RP.export(rec, reply); use(saved, monkeypatch); RP.restore_pages(os.environ['PAGES_REPLY'], R)
+    got = load(R / 'page_reads_run.json')
+    assert (got['model'], got['earlier_models'], [x['model'] for x in got['pages']]) == ('new', ['old'], ['old', 'new'])
+    d = load(f'{reply}.pages.json'); RP.validate_pages(d, RP.selection(A), False); d.pop('earlier_models')
+    with pytest.raises(ValueError, match='wrong page model'): RP.validate_pages(d, RP.selection(A), False)
+
 # ------------------------------------------------------------------ the language step's answers
 def lang_plan(R, mode, lineage='sealed'): dump(R / RP.PLAN, {'mode': mode, 'lineage': lineage, 'changes': {}, 'images': {}, 'pages': {}})
 

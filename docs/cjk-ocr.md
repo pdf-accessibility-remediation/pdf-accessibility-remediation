@@ -19,9 +19,9 @@ the measurements behind it showed.
    Also the pages intake's CJK stop named (and those the AI language check's page search found, when it ran on the same PDF), once the book is read again in a Chinese, Japanese or Korean language (`REOCR=1`), whenever their new OCR text holds any such character (intake.json `reocr.cjk_stop_pages`; `cjk_stop: true` in the list): handwriting the OCR barely reads (Sample T12: 9 to 11 characters a page) is still read by the AI.
 2. **The page readings step reads them** (`read_pages.py`, the same paid step as Hawaiian pages, see
    [OCR words](ocr-words.md#pages-read-whole)), with its own prompt (`prompts/page_reading_cjk_v1.md`) and its own model:
-   `PAGE_READS_CJK_MODEL`, by default Claude Sonnet 5.6, never the work order's. A run that already holds finished CJK
-   readings goes on with the model that made them, unless the setting names another, so no page is paid for twice when the
-   default changes. The AI transcribes the page exactly as
+   `PAGE_READS_CJK_MODEL`, by default Claude Sonnet 5.6, never the work order's. In a run that already holds finished CJK
+   readings, these stay, whichever model made them, and only the pages without one are sent: to the model the setting
+   names, else to the one that made the last finished reading. So no page is paid for twice. The AI transcribes the page exactly as
    printed, one printed line (or vertical column) per line, without furigana. A reply that refuses instead of reading is
    recorded as `refused` and never used. The readings go into the work order as `page_readings` with `kind: "cjk"`.
 3. **apply.py matches each reading to the OCR's lines** (`lib/cjkocr.py`):

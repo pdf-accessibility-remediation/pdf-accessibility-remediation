@@ -258,17 +258,23 @@ def retry_parts(s):
     if (st.get('language') or {}).get('retry'): return 'language'
     return None
 
+def page_model(run, cjk=False):
+    """The model that made the last finished page reading (#227: finished readings are kept whichever model made them, so a run can hold two
+    models'), of the CJK pages or of the others; None when none finished."""
+    rows = [x for x in (run or {}).get('pages') or [] if isinstance(x, dict) and (x.get('kind') == 'cjk') == cjk and x.get('model')
+            and x.get('finish') == 'stop' and (x.get('text') or '').strip()]
+    return max(rows, key=lambda x: x.get('finished_at') or 0)['model'] if rows else None
+
 def keep_models(R):
-    """237c F6: a retry can name another model than its run had (MODEL=, LANGUAGE_MODEL=). The model of the finished page readings and
-    language requests goes into review_stop.json, where the next retry finds it; else that one takes the run's first model again and pays for
-    them again. Written only when the next retry would take another model: a run that names none keeps none. CJK pages need nothing here
-    (read_pages.py goes on with the model of their finished readings)."""
+    """237c F6: a retry can name another model than its run had (MODEL=, LANGUAGE_MODEL=). The model of the last finished page reading and
+    of the finished language requests goes into review_stop.json, where the next retry finds it; else that one takes the run's first model
+    again. Written only when the next retry would take another model: a run that names none keeps none. CJK pages need nothing here
+    (read_pages.py goes on with the model of their last finished reading)."""
     p = os.path.join(R, 'review_stop.json'); stop = _load(p)
     if not isinstance(stop, dict): return
     env = dict(stop.get('env') or {}); run = _load(os.path.join(R, 'language_run.json')) or {}
     lang = run.get('model') if any(finished(o, r) for o, r in pairs(run)) else None
-    page = next((x.get('model') for x in (_load(os.path.join(R, 'page_reads_run.json')) or {}).get('pages') or []
-                 if x.get('kind') != 'cjk' and x.get('finish') == 'stop' and (x.get('text') or '').strip()), None)
+    page = page_model(_load(os.path.join(R, 'page_reads_run.json')))
     now = {**({'LANGUAGE_MODEL': lang} if lang and env.get('LANGUAGE_MODEL', lang) != lang else {}),
            **({'MODEL': page} if page and (env.get('MODEL') or (_load(os.path.join(R, 'run.json')) or {}).get('model')) != page else {})}
     if now: _write(p, {**stop, 'env': {**env, **now}})

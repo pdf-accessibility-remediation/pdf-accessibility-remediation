@@ -1100,6 +1100,10 @@ def start_ai_retry_estimate(s, run, R):
     if part == 'pages':
         argv = [sys.executable, 'read_pages.py', A, R, '--dry-run', '--estimate-to', out]
         model, cap = se.get('MODEL'), 'PAGE_READS_MAX_USD'
+        done = load(os.path.join(R, 'page_reads_run.json')) or {}                          # as for the language step below, for each kind of page
+        ran = model or AS.page_model(done) or (load(os.path.join(R, 'run.json')) or {}).get('model')
+        if ran and not str(ran).startswith('anthropic/'): model = SP.current_model_and_prompt()[0]
+        if not str(AS.page_model(done, cjk=True) or 'anthropic/').startswith('anthropic/'): argv += ['--cjk-model', SP.current_cjk_model()]
     else:
         psrc = os.path.join(R, '_intake', 'intake.pdf')
         if not os.path.isfile(psrc):

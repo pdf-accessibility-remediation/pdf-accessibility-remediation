@@ -25,7 +25,7 @@ def fake(calls, reply):
     def urlopen(req, timeout=None):
         url = req.full_url if hasattr(req, 'full_url') else req
         if url.endswith('/models'):
-            return Resp({'data': [{'id': m, 'pricing': {'prompt': '0.000001', 'completion': '0.000004'}, 'architecture': {'input_modalities': ['text', 'image']},
+            return Resp({'data': [{'id': m, 'pricing': {'prompt': '0.000001', 'completion': '0.000004' if m.startswith('anthropic/') else '0.000002'}, 'architecture': {'input_modalities': ['text', 'image']},
                                    'context_length': 1000000, 'top_provider': {'max_completion_tokens': 64000},
                                    'supported_parameters': ['max_tokens', 'temperature'] + (['reasoning'] if m != 'anthropic/claude-sonnet-5.5' else [])} for m in MODELS]})
         if url.endswith('/key'): return Resp({'data': {'limit_remaining': 100}})
@@ -271,14 +271,16 @@ SONNET, FLASH = 'anthropic/claude-sonnet-5.6', 'google/gemini-3.8-flash'
 @pytest.mark.parametrize('finish, setting, asked, by', [
     ('stop', None, [2], FLASH),                       # the earlier default's reading stays, and the page left is read by the same model
     ('refused', None, [1, 2], SONNET),                # nothing finished to keep: today's default
-    ('stop', SONNET, [1, 2], SONNET)])                # the setting always wins
+    ('stop', SONNET, [2], SONNET),                    # the setting wins for the page left; the reading already made stays
+    ('retired', None, [2], SONNET)])                  # its model isn't on OpenRouter any more: the same, with today's default
 def test_a_run_begun_with_the_earlier_model_never_pays_for_its_readings_twice(tmp_path, monkeypatch, finish, setting, asked, by):
     """#227: the default for CJK pages changed. A run whose first pages the earlier model read goes on with that model."""
+    first = FLASH if finish != 'retired' else 'google/retired'; finish = finish.replace('retired', 'stop'); kept = first if finish == 'stop' else by
     import hashlib
     from lib import pagereads
     def before(A, R):
         prompt = open(os.path.join(HERE, '..', 'prompts', pagereads.CJK_PROMPT_NAME), encoding='utf-8').read()
-        page = {'page': 1, 'kind': 'cjk', 'text': READING, 'finish': finish, 'model': FLASH, 'prompt_sha256': hashlib.sha256(prompt.encode()).hexdigest()[:16],
+        page = {'page': 1, 'kind': 'cjk', 'text': READING, 'finish': finish, 'model': first, 'prompt_sha256': hashlib.sha256(prompt.encode()).hexdigest()[:16],
                 'image_sha256': hashlib.sha256((A / 'page_reads' / 'page_0001.png').read_bytes()).hexdigest()[:16], 'cost_usd': 0.004}
         (R / 'page_reads_run.json').write_text(json.dumps({'pages': [page], 'cost_usd': 0.004}))
     monkeypatch.delenv('PAGE_READS_CJK_MODEL', raising=False)
@@ -287,7 +289,22 @@ def test_a_run_begun_with_the_earlier_model_never_pays_for_its_readings_twice(tm
                            'usage': {'prompt_tokens': 900, 'completion_tokens': 300, 'cost': 0.002}}, before)
     rec = json.load(open(R / 'page_reads_run.json'))
     assert [b['model'] for b in bodies] == [by] * len(asked) and rec['cost_usd'] == round(0.004 + 0.002 * len(asked), 6)
-    assert [(p['page'], p['model'], p['finish']) for p in rec['pages']] == [(1, by, 'stop'), (2, by, 'stop')] and rec['models']['cjk']['model'] == by
+    assert [(p['page'], p['model'], p['finish']) for p in rec['pages']] == [(1, kept, 'stop'), (2, by, 'stop')] and rec['models']['cjk']['model'] == by
+    assert rec['models']['cjk'].get('earlier_models') == ([kept] if kept != by else None) and rec['estimate']['cjk_to_read'] == len(asked)
+
+def test_with_nothing_left_to_read_the_record_names_the_models_that_read(tmp_path, monkeypatch):
+    """#227: a setting for the CJK pages' model that no page is sent to isn't put down as the one that read them."""
+    import hashlib
+    from lib import pagereads
+    def before(A, R):
+        prompt = open(os.path.join(HERE, '..', 'prompts', pagereads.CJK_PROMPT_NAME), encoding='utf-8').read()
+        (R / 'page_reads_run.json').write_text(json.dumps({'cost_usd': 0.004, 'pages': [
+            {'page': n, 'kind': 'cjk', 'text': READING, 'finish': 'stop', 'model': m, 'prompt_sha256': hashlib.sha256(prompt.encode()).hexdigest()[:16], 'finished_at': at,
+             'image_sha256': hashlib.sha256((A / 'page_reads' / f'page_{n:04d}.png').read_bytes()).hexdigest()[:16], 'cost_usd': 0.002} for n, m, at in ((1, FLASH, 20), (2, OTHER, 10))]}))
+    monkeypatch.setenv('PAGE_READS_CJK_MODEL', SONNET); OTHER = 'google/gemini-4-carbon'
+    R, bodies = read_pages(tmp_path, monkeypatch, [(1, 'cjk'), (2, 'cjk')], None, before)
+    M = json.load(open(R / 'page_reads_run.json'))['models']['cjk']
+    assert bodies == [] and (M['model'], M['earlier_models']) == (FLASH, [OTHER])           # the last finished one, and the other
 
 def test_one_model_for_both_kinds_keeps_their_prompts_apart(tmp_path, monkeypatch):
     """The CJK pages' model and the work order's can be the same: each page still gets its own kind's prompt, and only its kind's reading."""
@@ -300,13 +317,14 @@ def test_one_model_for_both_kinds_keeps_their_prompts_apart(tmp_path, monkeypatc
     assert [p['prompt_sha256'] for p in rec['pages']] == [M['cjk']['prompt_sha256'], M['haw']['prompt_sha256']] and [p.get('kind') for p in rec['pages']] == ['cjk', None]
 
 def test_the_expected_cost_is_asked_for_by_each_pages_own_prompt(tmp_path, monkeypatch):
-    """#227: with one model for both kinds, a page's figure comes from the calls made with its own prompt."""
+    """#227: a page's figure comes from the calls made with its own prompt, by the model it is sent to, at that model's price."""
     from lib import costhistory as H
     asked, expected = [], H.expected
-    monkeypatch.setattr(H, 'expected', lambda q, *a, **k: asked.append([x.get('prompt') for x in q]) or expected(q, *a, **k))
+    monkeypatch.setattr(H, 'expected', lambda q, *a, **k: asked.append([(x.get('prompt'), x['model'], x['prices']) for x in q]) or expected(q, *a, **k))
+    monkeypatch.setenv('PAGE_READS_CJK_MODEL', FLASH)
     read_pages(tmp_path, monkeypatch, [(1, 'cjk'), (2, 'haw')], lambda body, n: {'choices': [{'message': {'content': READING}, 'finish_reason': 'stop'}],
                'usage': {'prompt_tokens': 900, 'completion_tokens': 300, 'cost': 0.002}})
-    assert asked and all(a == ['page_reading_cjk_v1.md', 'page_reading_v1.md'] for a in asked)
+    assert asked and all(a == [('page_reading_cjk_v1.md', FLASH, (0.000001, 0.000002)), ('page_reading_v1.md', 'anthropic/claude-sonnet-5.5', (0.000001, 0.000004))] for a in asked)
 
 # ---------------------------------------------------------------- the whole chain, run_api.sh with a fake OpenRouter
 FAKE = '''

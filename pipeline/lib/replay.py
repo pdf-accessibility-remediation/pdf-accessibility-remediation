@@ -613,7 +613,8 @@ def validate_pages(data, selected, bound):
         config = (data.get('models') or {}).get(kind, data)
         for field in ('model', 'prompt_sha256'):
             if not bound or config.get(field):
-                check(row.get(field) and row[field] == config.get(field), 'wrong page ' + field)
+                known = [config.get(field), *((config.get('earlier_models') or []) if field == 'model' else [])]   # #227: kept readings of another model
+                check(row.get(field) and row[field] in known, 'wrong page ' + field)
         if row.get('finish') == 'stop':
             check(isinstance(row.get('text'), str) and row['text'].strip(), 'empty successful reading')
         else:
@@ -626,7 +627,7 @@ def restore_pages(src, run):
     units = p.get('pages') or {}
     if not comparing(p):
         check(all(u['status'] in ('same', 'unbound') for u in units.values()),f'a saved page reading no longer fits; {USE_COMPARE}')
-    result = {k: data[k] for k in ('model', 'models', 'prompt_file', 'prompt_sha256', 'schema',
+    result = {k: data[k] for k in ('model', 'earlier_models', 'models', 'prompt_file', 'prompt_sha256', 'schema',
                                    'input_sha256', 'partial') if k in data}
     result.update(cost_usd=0, response_from=src, original_cost_usd=data.get('original_cost_usd', data.get('cost_usd')))
     result['pages'] = []

@@ -48,6 +48,7 @@ JOB_ENV = ('REVIEW', 'AUTO', 'ESTIMATE', 'OCR_LANG', 'RUN_DIR', 'INTAKE_REUSE', 
            'SUMMARY_ONLY', 'ASK_LANG',                                         # round 4: the batch summary rebuild (D3, D8), the language question (D4)
            'FIGURE_RETRY_MAX_USD', 'FIGURE_RETRY_BOOK_MAX_USD',                # #65: the person's real limits, for a figure request's doubled retry only
            'PAGE_READS', 'PAGE_READS_MAX_USD',                                 # #49: page readings, set by Spend from the estimate shown
+           'PAGE_READS_CJK_MODEL',                                             # #227: CJK pages' own model, set by "Ask the AI Again" the same way
            'LANG_TAGS', 'LANGUAGE_MAX_USD', 'LANGUAGE_MODEL',                  # #118: the language step, the same way
            'DICT_SCOPE', 'DICT_LANG', 'DICT_BRACKETS_AI',                      # #162: dictionary language rule settings from Estimate card / Spend
            'LANG_HELD_SHOWN',                                                  # review 33 F1: word forms the estimate shown held back
@@ -256,7 +257,7 @@ def child_env(s, job_env=None, environ=None):
     env['APP_BOOK_MAX_USD'] = f'{L["per_book_usd"]:.2f}'
     for k, v in (job_env or {}).items():
         if k not in JOB_ENV: raise ValueError(f'{k} is not a variable a job may set')
-        if k in ('MODEL', 'LANGUAGE_MODEL') and not str(v).startswith('anthropic/'): raise ValueError(f'{k} {v!r}: the app sends only to a Claude model whose cost it can check')
+        if k in ('MODEL', 'LANGUAGE_MODEL', 'PAGE_READS_CJK_MODEL') and not str(v).startswith('anthropic/'): raise ValueError(f'{k} {v!r}: the app sends only to a Claude model whose cost it can check')
         if k == 'FROM' and not s.get('test_batch_from'): raise ValueError('FROM is for test mode only (test_batch_from, from --config)')
         env[k] = str(v)
     return env

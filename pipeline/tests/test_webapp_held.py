@@ -335,6 +335,30 @@ def test_a_new_estimate_after_a_model_that_is_not_claude_takes_the_default(setup
     assert runs.all_again(str(R), 'language', est) == 'All 2 requests are sent again because the AI model has changed from GPT 5 to Claude Sonnet 5.6.'
     assert ask_again(s, R)['LANGUAGE_MODEL'] == T.NOW
 
+def test_the_pages_left_go_to_claude_after_readings_by_another_model(setup, credit):
+    """#227: the app's new estimate for the page readings, each kind of page by itself; the readings already made stay."""
+    s = settings(setup); W, _ = held_run(setup, part='pages'); other = 'google/gemini-3.8-flash'
+    def argv(*rows, kept=CLAUDE):
+        (W / 'page_reads_run.json').write_text(json.dumps({'pages': [{'page': n, 'model': m, 'finish': 'stop', 'text': 'x', **({'kind': 'cjk'} if c else {})} for n, (m, c) in enumerate(rows, 1)]}))
+        st = json.load(open(W / 'review_stop.json')); st['env'].pop('MODEL', None); st['env'].update({'MODEL': kept} if kept else {}); (W / 'review_stop.json').write_text(json.dumps(st))
+        j = runs.start_ai_retry_estimate(s, 'book/rv', str(W)); a = j['argv']; jobs.update(s['jobs'], j['id'], status='done', exit=0)
+        return tuple(a[a.index(k) + 1] if k in a else None for k in ('--model', '--cjk-model'))
+    today, cjk = SP.current_model_and_prompt()[0], SP.current_cjk_model()
+    assert cjk == 'anthropic/claude-sonnet-5.6'
+    assert argv() == argv((CLAUDE, True)) == (CLAUDE, None)
+    assert argv((other, True)) == (CLAUDE, cjk)
+    assert argv((other, False), kept=other) == argv((other, False), kept=None) == (today, None)
+
+def test_ask_again_names_the_model_of_each_kind_of_page_it_sends(setup, credit):
+    s = settings(setup); W, _ = held_run(setup, part='pages'); other, p = 'google/gemini-3.8-flash', W / 'page_reads_retry_estimate.json'
+    def sent(haw, cjk, cjk_to_read):
+        p.write_text(json.dumps({**json.load(open(p)), 'model': haw, 'models': {'haw': haw, 'cjk': cjk}, 'cjk_to_read': cjk_to_read}))
+        e = SP.authorize(s, 'retry', 'book/rv', str(W), SP.retry_fingerprint(str(W), 'pages'))['env_set']
+        return e['MODEL'], e.get('PAGE_READS_CJK_MODEL')
+    assert sent(CLAUDE, CLAUDE, 1) == (CLAUDE, CLAUDE) and sent(CLAUDE, other, 0) == (CLAUDE, None) and sent(other, CLAUDE, 2) == (CLAUDE, CLAUDE)
+    for bad in ((CLAUDE, other, 1), (other, CLAUDE, 1)):
+        with pytest.raises(SP.Refused, match="isn't one whose cost the app can check"): sent(*bad)
+
 def test_a_model_that_finished_nothing_leaves_the_runs_own_for_the_new_estimate(setup):
     s = settings(setup); W, _ = held_run(setup)
     (W / 'language_run.json').write_text(json.dumps({'model': 'openai/gpt-5', 'requests': []}))

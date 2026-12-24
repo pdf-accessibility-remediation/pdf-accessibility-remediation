@@ -136,6 +136,14 @@ def test_a_multi_request_book_adds_its_requests_and_needs_both_kinds():
     assert both['usd'] == pytest.approx(2 * ask(wo, ceiling=9)['usd'], abs=1e-3)
     assert H.expected(q, MODEL, ceiling=9, history=wo, **P)['none'] == 'too_few'
 
+def test_each_request_can_name_its_own_model_and_price():
+    """#227: page readings of both kinds in one estimate, each sent to its own model. The larger one had the other's history and price."""
+    of = lambda m, out: [row(f'b{i % 6}', i, kind='page', model=m, output=out) for i in range(12)]
+    q = {'kind': 'page', 'input_est': 60000, 'max_tokens': 32000}
+    x = H.expected([q, {**q, 'model': 'google/other', 'prices': (1e-6, 5e-6)}], MODEL, ceiling=9, history=of(MODEL, 3000) + of('google/other', 9000), **P)
+    assert x['usd'] == pytest.approx(60000 * 2e-6 + 3000 * 10e-6 + 60000 * 1e-6 + 9000 * 5e-6, abs=1e-3)
+    assert H.expected([{**q, 'model': 'google/other'}], MODEL, ceiling=9, history=of(MODEL, 3000), **P)['none'] == 'too_few'
+
 def test_a_new_default_learns_from_the_model_it_replaced_until_it_has_enough():
     """#227: the move to Sonnet 5.6. Its figure requests had no history, so any PDF with one lost its Expected Cost."""
     new, old = next(iter(H.EARLIER.items()))

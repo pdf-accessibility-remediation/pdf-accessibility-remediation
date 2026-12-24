@@ -2,7 +2,7 @@
 process replaces urllib.request.urlopen (and time.sleep). Config: {"log": path (one line per chat call), "fail_language":
 [1, 2] and "fail_page": [1] (which calls answer HTTP 500, counted by kind across processes), "language": "ja-Latn",
 "page_text": a page reading, "doc_lang": the work order's document language (default en), "more_models": [ids listed
-beside the two Claude ones]}. The work order request gets a minimal work order; a language request gets every item answered. No network, no key."""
+beside the two Claude ones], "price_mult": all prices times this, "prices": {a model id: its own}}. The work order request gets a minimal work order; a language request gets every item answered. No network, no key."""
 import os
 if os.environ.get('FAKE_OR'):
     import json, io, time, urllib.request, urllib.error
@@ -18,8 +18,8 @@ if os.environ.get('FAKE_OR'):
     def _urlopen(req, timeout=None, *a, **k):
         url = req.full_url if hasattr(req, 'full_url') else req
         if url.endswith('/models'):
-            m_ = float(_cfg.get('price_mult', 1))                 # review 29 M2: prices that rose since the run
-            return _Resp({'data': [{'id': i, 'pricing': {'prompt': str(0.000002 * m_), 'completion': str(0.00001 * m_)}, 'architecture': {'input_modalities': ['text', 'image']},
+            m_ = {i: float((_cfg.get('prices') or {}).get(i, _cfg.get('price_mult', 1))) for i in MODELS}      # review 29 M2: prices that rose since the run
+            return _Resp({'data': [{'id': i, 'pricing': {'prompt': str(0.000002 * m_[i]), 'completion': str(0.00001 * m_[i])}, 'architecture': {'input_modalities': ['text', 'image']},
                                     'context_length': 1000000, 'top_provider': {'max_completion_tokens': 128000}, 'supported_parameters': ['max_tokens']} for i in MODELS]})
         if url.endswith('/key'): return _Resp({'data': {'limit_remaining': 100}})
         if url.endswith('/credits'): return _Resp({'data': {'total_credits': 100, 'total_usage': 0}})
