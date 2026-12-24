@@ -447,6 +447,35 @@ check for items that hold several entries (below) reads the built pages in its o
 
 `APPLY_CONTENTS=off` turns the step off. The review page's previews are made before this step, so they don't show it.
 
+### Headings named by the contents page
+
+A typewritten book sets its headings in the size and weight of its text. The auto-tagger makes them paragraphs, and the AI is given no
+line to choose. The contents page still names each heading and its page. In a book tagged at intake, the executor uses the entries it
+just built to find them (`lib/contentsheads.py`, `fix_contents_heads()`, #227). A publisher's own tags are never changed by this step.
+
+- **Which line:** a paragraph of at most 200 characters that is the entry's title, on the page that the entry's number points to. A number
+  or label may stand before the title ("III. The Tides"), but no other words. An OCR slip in a title of 8 letters or more is allowed;
+  its digits must agree. Figures, tables and maps in the contents are left out.
+- **Which page:** at least 3 titles must agree on how far the printed page numbers stand from the PDF's, and no other distance may have as
+  many. Otherwise nothing is changed. Only entries with an Arabic page number are looked for.
+- **A title without a page number** (a part's title) counts only when it stands directly above the title of the entry after it, with nothing
+  between them. Anywhere else it could be a table's title.
+- **Never a running head:** a line that opens its page is left when a page up to 4 away opens with the same words, or when at least 8 hidden
+  running heads stand at its height.
+- **The level:** that of the entries beside it that are headings already. Otherwise an entry at the left edge gets the level most such
+  entries have (H2 when none has one), and an entry set in from the left edge gets one level below the entry it belongs to. Numbered parts under a title
+  without a page number belong to that title. Edges are compared within one contents page.
+- **Never a new H1, and never a skipped level.** When the level can't be told, the title stays a paragraph and is listed.
+- **What the AI or a person decided stands:** a tag whose type the work order sets, by itself or by its style; a change a person turned down;
+  and a paragraph inside a list, a table, a quotation or a note, or with spoken text of its own. A list the work order took apart
+  (`flatten`) was judged to be no list, so its line can still become a heading.
+
+Bookmarks the executor made from the headings are made again with the new ones. A file's own bookmarks stay as they are.
+
+review.md names every added heading, with its page and level, under "Headings Added from the Contents Page", for a person to check: the
+review page doesn't show them. The titles left as paragraphs because of their level are listed there too. (`contents_heads` in the log and
+the record: `made`, `level`, `already` for the entries that have a heading, and `offset`.) `APPLY_CONTENTS_HEADS=off` turns the step off.
+
 ### Endnotes built from their printed lines
 
 An auto-tagger has no tag for a note. It gives a scanned book's endnotes as lists whose items cut across the printed notes, or as

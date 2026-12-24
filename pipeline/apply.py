@@ -23,7 +23,7 @@ from lib import peak  # noqa: F401  #167: this step's peak memory, written at ex
 from lib import tablereview, textpages, scantables  # #227: what a person approved beside the page
 from lib import pagefig, inputrole, bands, topics, runheads  # #223: the one page-figure test; the input's role, band rule, and running-head labels
 from lib import bandlines, structrows  # #227: a running head's whole line, and its words without the page number
-from lib import contents               # #227: a contents page read from its printed lines (fix_contents)
+from lib import contents, contentsheads  # #227: a contents page read from its printed lines (fix_contents), and the headings it names
 from lib import notelines              # #227: endnotes read from their printed lines (fix_note_lines)
 from lib import dropcaps  # #227: a paragraph's large first letter in a tag of its own
 from lib.sections import excerpt
@@ -1139,6 +1139,7 @@ def off_range(rules, pats, out, hid, cache, targets, form_mcids, in_band, guarde
     else: log['deferred'].append({'what': f'Lines to check on pages a hiding rule leaves out: {named(unclear)}', 'why': title, 'pages': pages, 'off_range': True})
 MORE_HEADS = os.environ.get('APPLY_MORE_HEADS', '') != 'off'
 HEAD_ADDED = 'running head on a page no rule covers'
+HEADS_AT = []                                 # how far from its page's top each hidden running head stands (fix_contents_heads)
 def ai_order():
     """The AI's own work order: this one, or the one kept beside it when a person reviewed it. {} when that one isn't there."""
     try: return json.load(open(os.path.join(os.path.dirname(os.path.abspath(WO)), 'workorder.ai.json'), encoding='utf-8'))
@@ -1305,6 +1306,13 @@ def op_artifacts(spec):
         that are still read: [(the line, with its runs, why)]. What the AI or a person decided stands: a line that a rule's
         exclusion, or a rule the person took away, leaves out isn't asked, nor is one the work order makes a heading."""
         rules, ai = spec.get('text_rules', []), ai_order(); hidden, seen = [], []
+        def read(L, pno):
+            """The line as lib/bandlines.py compares it, or None: below the top band, or too few letters."""
+            text = GT(sorted(L['text_chars'], key=lambda c: c['x0'])) if in_band('top', L['top'], pno) else ''
+            return bandlines.line(L['text_chars'], text, pno, L['top'] - PL.pages[pno - 1].vis[1]) if sum(c.isalpha() for c in text) >= bandlines.TITLE_LETTERS else None
+        for pno in range(1, len(PL.pages) + 1):
+            visible_lines(pno); hidden += [{**x, 'already': True} for L in lines_on[pno][1] if (x := read(L, pno))]
+        HEADS_AT.extend(x['at'] for x in hidden)
         if not any(r.get('band') == 'top' for r in rules): return []
         gone = [(r, gaptext.rule_patterns(r['regex'])) for r in (ai.get('artifacts') or {}).get('text_rules') or [] if r.get('regex')] if wo.get('reviewed_by') else []
         said = gone + [(r, gaptext.rule_patterns(r.get('regex', '.*'))) for r in rules if not r.get('orphans')]
@@ -1320,24 +1328,20 @@ def op_artifacts(spec):
                     e_ = by_obj.get(e_[1].objgen)               # its parent; the tag tree's root has none
             return False
         for pno in range(1, len(PL.pages) + 1):
-            lines, vt, here = visible_lines(pno), PL.pages[pno - 1].vis[1], None
-            def read(L):
-                """The line as lib/bandlines.py compares it, or None: below the top band, or too few letters."""
-                text = GT(sorted(L['text_chars'], key=lambda c: c['x0'])) if in_band('top', L['top'], pno) else ''
-                return bandlines.line(L['text_chars'], text, pno, L['top'] - vt) if sum(c.isalpha() for c in text) >= bandlines.TITLE_LETTERS else None
-            hidden += [{**x, 'already': True} for L in lines_on[pno][1] if (x := read(L))]
+            lines, here = visible_lines(pno), None
             for i, L in enumerate(lines):
                 ks = L['keys']
                 if not in_band('top', L['top'], pno): break
-                if not ks or L['untagged'] or ks[0] in titles or not (x := read(L)): continue
+                if not ks or L['untagged'] or ks[0] in titles or not (x := read(L, pno)): continue
                 x.update(under=len(lines) - i - 1, keys=ks)
-                if band_match[pno].issuperset(ks): hidden.append(x); continue
+                if band_match[pno].issuperset(ks): hidden.append(x); HEADS_AT.append(x['at']); continue
                 if here is None: here = [(r.get('regex', '.*'), rxs) for r, rxs in said if r['pages'][0] <= pno <= r['pages'][1] and (r.get('band') or 'any') != 'bottom']
                 if not all(k in owned_now and k not in targets for k in ks) or any(heading(k) for k in ks) or not left[pno].isdisjoint(ks): continue
                 if any(gaptext.excluded(rx, [x['text']]) or any(p.fullmatch(t) for p in rxs for t in (x['text'], re.sub(r'\s+', '', x['text']))) for rx, rxs in here): continue
                 seen.append(x)
         return bandlines.more_heads(seen, hidden, body_size)
-    order, added = spec, missing_heads() if MORE_HEADS else []      # each is hidden as a rule for its one line would hide it, with every check a rule has
+    order, added = spec, missing_heads()        # each is hidden as a rule for its one line would hide it, with every check a rule has
+    if not MORE_HEADS: added = []
     ROWS = len(order.get('text_rules', []))
     if added:
         spec = {**order, 'text_rules': order['text_rules'] + [
@@ -4666,35 +4670,39 @@ def fix_empty_tags():
 
 # ================================================================== always: bookmarks from the heading tags, when the file has none
 HEADING_LEVEL = {'H1': 1, 'H2': 2, 'H3': 3, 'H4': 4, 'H5': 5, 'H6': 6}
+OUTLINE_OF = {}                               # heading -> (title, page, place) of its bookmark
 def fix_outline():
     """Only when the file has heading tags and no bookmarks at all: build them from the headings, in tag-tree order,
     nested by level. Title = the heading's ActualText if it has one, else its text (as a reader gets it: the OCR rewrites
     and a person's corrections made, #215); target = the heading's page and top.
-    An existing bookmark tree is never touched."""
+    An existing bookmark tree is never touched. Called again for the headings fix_contents_heads() makes: the bookmarks
+    made before keep the title and place they have, read before the language step moved any text."""
     ol_root = pdf.Root.get('/Outlines')
-    if ol_root is not None and '/First' in ol_root:
+    if ol_root is not None and '/First' in ol_root and not (log['bookmarks'] or {}).get('built'):
         log['bookmarks'] = {'built': False, 'why': 'the file already has bookmarks'}; return
     reindex(); heads = []
     for el, _ in all_elems():
         lvl = HEADING_LEVEL.get(mapped(S(el)))
         if not lvl: continue
+        if el.objgen in OUTLINE_OF: heads.append((lvl, *OUTLINE_OF[el.objgen])); continue
         title = norm_ws(SPOKEN_OF[el.objgen]) if el.objgen in SPOKEN_OF else norm_ws(str(el.get('/ActualText'))) if '/ActualText' in el else norm_ws(elem_text(el, now=True))   # #180 L4; #215: corrected words
         ms = desc_mcids(el, eff_pg.get(el.objgen)); pg = eff_pg.get(el.objgen) or min((p for p, _ in ms if p), default=None)
         if not title or pg is None: continue
         tops = [c['top'] for p_, sk, m in desc_runs(el, eff_pg.get(el.objgen)) if p_ == pg for c in RI.chars_at(pg, sk, m)]   # #166: by stream
         pc = PL.pages[pg - 1]; top = min(tops, default=pc.mediabox[1])               # no text: the page's top
         x, _, _, y = plpages.in_pdf(pc, pc.mediabox[0], top, pc.mediabox[2], top); above = -4 if pc.rotation in (90, 180) else 4
-        heads.append((lvl, title[:200], pg, {'left': x + above} if pc.rotation in (90, 270) else {'top': y + above}))      # a page on its side: its height is the PDF's x
+        OUTLINE_OF[el.objgen] = (title[:200], pg, {'left': x + above} if pc.rotation in (90, 270) else {'top': y + above})      # a page on its side: its height is the PDF's x
+        heads.append((lvl, *OUTLINE_OF[el.objgen]))
     if not heads:
         log['bookmarks'] = {'built': False, 'why': 'no heading tags with text'}; return
     with pdf.open_outline() as outline:
-        stack = []                                   # (level, OutlineItem)
+        outline.root.clear(); stack = []                                 # (level, OutlineItem)
         for lvl, title, pg, at in heads:
             item = pikepdf.OutlineItem(title, pg - 1, 'XYZ', **at)
             while stack and stack[-1][0] >= lvl: stack.pop()
             (stack[-1][1].children if stack else outline.root).append(item)
             stack.append((lvl, item))
-    log['bookmarks'] = {'built': True, 'items': len(heads)}; ok('bookmarks: built from heading tags', len(heads))
+    ok('bookmarks: built from heading tags', len(heads) - (log['bookmarks'] or {}).get('items', 0)); log['bookmarks'] = {'built': True, 'items': len(heads)}
 
 # ================================================================== always: a page with no tags at all that holds a drawing becomes one Figure
 def _page_inventory(page):
@@ -8595,7 +8603,41 @@ def fix_contents():
                              'layout': plan[p]['r']['layout'], **{k: True for k, on_ in (('after', plan[p]['after']), ('between', p in between)) if on_},
                              **({'under': plan[p]['under']} if plan[p]['under'] else {})})
         ok('contents: entries built from the printed lines', n)
+        CT_ITEMS.extend({'page': p, 'text': g['item']['text'], 'number': g['item']['number'], 'unread': bool(g['item']['unread']), 'x': min(float(c['x0']) for _, u in g['us'] for c in u['chars'] if c['text'].strip())}
+                        for g in plan[p]['got'] if g['item']['kind'] != 'keep')
     out['refused'] = [{'page': p, **x, **({'between': True} if p in between else {})} for p, x in sorted(refused.items()) if not (p in between and x['why'] == 'no_lines')]
+CT_ITEMS = []                                 # the entries built above, for the next step
+CT_HEADS = os.environ.get('APPLY_CONTENTS_HEADS', '') != 'off'
+def fix_contents_heads():
+    """#227 (224b H-2): a paragraph that is a title the contents page names, on the page the entry points to, becomes a heading, in a
+    book tagged at intake (lib/contentsheads.py). What the AI or a person decided stands: a tag whose type the work order sets, by
+    itself or by its style, one whose text is in a table a person made, or one whose change a person turned down (225r C4). A list it took apart
+    ("flatten") was judged to be no list, which leaves open what its line is."""
+    if ROLE != 'intake' or not CT_HEADS or not CT_ITEMS: return
+    ai = ai_order()
+    if not ai: return                            # reviewed, and what the person turned down isn't known
+    said = {obj(it['obj']).objgen for o in (wo, ai) for it in o.get('retype') or []} | IN_TABLE
+    styles = {*(wo.get('rolemap') or {}), *(ai.get('rolemap') or {})}
+    reindex(); lines, els, plain = [], [], {DOC.objgen}      # plain: the document, its sections, and Divs: a paragraph anywhere else is part of something
+    for e, par in all_elems():
+        t = _bm_type(e); og = e.objgen; inside = isinstance(par, pikepdf.Dictionary) and par.objgen in plain
+        if inside and (is_container(e) or t == 'Div') and '/ActualText' not in e and '/Alt' not in e: plain.add(og)
+        if t not in BM_HEADS and t != 'P': continue
+        cs = [c for c in elem_chars(e) if c['text'].strip()]
+        if not cs: continue
+        pg = eff_pg.get(og) or cs[0].get('pg'); short = len(cs) <= contentsheads.LINE_MAX
+        lines.append({'page': pg, 'text': elem_gaptext(e) if short else '', 'level': (BM_HEADS[t] or 0) if t in BM_HEADS else None,
+                      'at': min(c['top'] for c in cs) - PL.pages[pg - 1].vis[1] if pg else 0,
+                      'free': bool(pg) and inside and og not in said and S(e) not in styles and '/ActualText' not in e and '/Alt' not in e
+                              and not any(is_elem(k) and _bm_type(k) not in CT_INLINE for k in kids(e))})
+        els.append(e)
+    r = contentsheads.plan(CT_ITEMS, lines, lambda p: _ct_top_line(p) if 1 <= p <= len(pages) else '', HEADS_AT)
+    told = lambda i: {'page': lines[i]['page'], 'text': excerpt(lines[i]['text'])}
+    log['contents_heads'] = {**r, 'made': [{**told(i), 'to': f'H{n}'} for i, n in r['made']], 'level': [told(i) for i in r['level']]}
+    for i, n in r['made']: els[i].S = pikepdf.Name(f'/H{n}'); ok('heading: a title that the contents page names')
+    if not r['made']: return
+    reindex(); _bm_refresh_parents({els[i].objgen for i, _ in r['made']})
+    fix_outline()
 def fix_backmatter():
     import time
     t0 = time.time()
@@ -9101,6 +9143,8 @@ if not (LANG['spans'] or LANG['refused'] or LANG.get('existing_removed') or LANG
 trial_stop('lang')
 try: fix_contents()                        # #227: before the back matter, so that its step finds the contents pages' tags as they stay
 except Exception as e: log['failed'].append({'op': 'fix_contents', 'error': f'{type(e).__name__}: {e}'[:300]})
+try: fix_contents_heads()                  # #227: right after the entries it reads, and before the steps that look for headings
+except Exception as e: log['failed'].append({'op': 'fix_contents_heads', 'error': f'{type(e).__name__}: {e}'[:300]})
 try: fix_note_lines()                      # #227: after the contents pages, which it leaves out, and before the bibliography and the index
 except Exception as e: log['failed'].append({'op': 'fix_note_lines', 'error': f'{type(e).__name__}: {e}'[:300]})
 try: fix_backmatter()                     # #209: after every Span is written (review 02 H1), before the tag-tree index is rebuilt

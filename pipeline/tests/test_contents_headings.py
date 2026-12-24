@@ -1,0 +1,222 @@
+"""#227 (224b H-2, 225r C4-C7): in a book tagged at intake, a paragraph that is a title the contents page names, on the page its entry
+points to, becomes a heading when its level is certain. Made-up books and titles, no book content.
+
+    python -m pytest tests/test_contents_headings.py -q
+"""
+import json, os, sys
+import pikepdf
+import pytest
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from lib import contentsheads  # noqa: E402
+from test_backmatter import book  # noqa: E402
+from test_band_whole_lines import report  # noqa: E402
+from test_contents_lines import doc, setk, walk  # noqa: E402
+from test_hyphens import run  # noqa: E402
+
+FOUR = [('The Harbor Towns', 1), ('The Long Winter', 11), ('Boats and Nets', 21), ('The Stone Road', 31)]       # printed page 1 is PDF 11
+THREE = [(11, 2, 'The Harbor Towns'), (21, 2, 'The Long Winter'), (31, 2, 'Boats and Nets')]
+
+
+def plan(items, lines, tops=None, head_at=()):
+    """({page: level given}, [pages left for their level], the plan). items: (text, number or None, x, contents page); lines: (page,
+    level or None, text, what differs)."""
+    def item(t, n, x=50, page=5): return {'page': page, 'text': t + (f' {n}' if n else ''), 'number': (1, n) if n else None, 'unread': False, 'x': x}
+    def line(p, level, t, **more): return {'page': p, 'level': level, 'text': t, 'free': level is None, 'at': 100, **more}
+    ls = [line(*l[:3], **(l[3] if len(l) > 3 else {})) for l in lines]
+    r = contentsheads.plan([item(*i) for i in items], ls, lambda p: (tops or {}).get(p, ''), head_at)
+    return {ls[i]['page']: n for i, n in r['made']}, [ls[i]['page'] for i in r['level']], r
+
+
+def road(text='The Stone Road', items=FOUR, lines=THREE, page=41, **k): return plan(items, [*lines, (page, None, text)], **k)[0]
+
+
+def test_a_title_on_its_page_takes_the_level_of_the_entries_beside_it():
+    made, left, r = plan(FOUR, [*THREE, (41, None, 'The Stone Road')])
+    assert made == {41: 2} and not left and r['offset'] == 10 and r['already'] == 3
+    assert road(lines=[(p, 3, t) for p, _, t in THREE[:1]] + [(p, 2, t) for p, _, t in THREE[1:]]) == {41: 2}
+    assert plan(FOUR, [(p, None, t) for p, _, t in THREE] + [(41, None, 'The Stone Road')])[0] == dict.fromkeys((11, 21, 31, 41), 2)
+
+
+@pytest.mark.parametrize('text,ok', [
+    ('THE STONE ROAD', True), ('IV. The Stone Road', True), ('Chapter 4 The Stone Road', True), ('4 The Stone Road', True), ('The Stoue Road', True),
+    ('He took The Stone Road', False), ('Along The Stone Road', False), ('The Stone Road, 1901', False), ('The Stone Road to the north', False), ('Mill The Stone Road', False)])
+def test_only_the_title_itself_with_a_number_or_label_before_it(text, ok):
+    """225r C6: other words before the title made a body line a heading."""
+    assert road(text) == ({41: 2} if ok else {})
+
+
+def test_digits_must_agree():
+    items = FOUR[:3] + [('Survey of the Coast 1902', 31)]
+    assert road('Survey of the Coast 1901', items) == {} and road('Survey of the Coast 1902', items) == {41: 2}
+
+
+def test_the_page_must_be_the_entrys_and_sure():
+    assert road(page=42) == {}
+    assert road(lines=THREE[:1]) == {}                                               # two titles agree, not three
+    two = [(p + 1, None, t) for p, _, t in THREE] + [(42, None, 'The Stone Road')]
+    assert plan(FOUR, THREE + [(41, None, 'The Stone Road')] + two)[2]['offset'] is None      # two distances, as many titles each
+    assert plan(FOUR, THREE + [(41, None, 'The Stone Road'), (41, None, 'The Stone Road')])[0] == {}
+
+
+def test_a_running_head_is_no_title():
+    """225r C6: a chapter of two pages has its head on one page only, where the height of the hidden heads tells it."""
+    assert road(tops={41: 'The Stone Road', 43: 'The Stone Road 33'}) == {}
+    assert road(tops={41: 'The Stone Road'}) == {41: 2} == road(tops={41: 'The Stone Road', 47: 'The Stone Road'})
+    assert road(tops={41: 'The Stone Road'}, head_at=[101] * 8) == {}
+    assert road(head_at=[60] * 8) == {41: 2} == road(head_at=[101] * 3)
+
+
+def test_never_a_new_top_level_heading():
+    """225r C5: chapter titles tagged H1 give no further H1."""
+    made, left, _ = plan(FOUR, [(p, 1, t) for p, _, t in THREE] + [(41, None, 'The Stone Road')])
+    assert made == {} and left == [41]
+
+
+def test_never_a_skipped_level():
+    """225r C5: before the added heading, or after it."""
+    made, left, _ = plan(FOUR, [(p, 3, t) for p, _, t in THREE] + [(35, 1, 'Another Book'), (41, None, 'The Stone Road')])
+    assert made == {} and left == [41]
+    items = FOUR + [('The Ferry', 33, 70)]
+    made, left, _ = plan(items, [(p, 3, t) for p, _, t in THREE] + [(40, 2, 'A Part'), (41, 3, 'The Stone Road'), (42, 4, 'The Pier'), (43, None, 'The Ferry')])
+    assert made == {43: 4}
+    after = [(35, 3, 'Nets'), (41, None, 'The Stone Road')]
+    assert plan(FOUR, THREE + after + [(42, 3, 'The Pier')])[0] == {41: 2} and plan(FOUR, THREE + after + [(42, 4, 'The Pier')])[1] == [41]
+    assert plan(FOUR, THREE + after[1:] + [(42, 4, 'The Pier')])[0] == {41: 2}       # the book skips a level there already
+
+
+def test_an_indented_entry_goes_under_its_own():
+    items = FOUR + [('The First Mile', 33, 70)]
+    assert plan(items, THREE + [(41, None, 'The Stone Road'), (43, None, 'The First Mile')])[0] == {41: 2, 43: 3}
+    made, left, _ = plan(items, THREE + [(43, None, 'The First Mile')])              # its title wasn't found: no level 3 without its level 2
+    assert made == {} and left == [43]
+
+
+def test_indents_are_compared_within_one_contents_page():
+    """225r C5: the second contents page is printed 20 pt further to the right."""
+    items = FOUR[:3] + [('The Stone Road', 31, 70, 6), ('The Deep Well', 41, 70, 6)]
+    assert plan(items, THREE + [(41, None, 'The Stone Road'), (51, None, 'The Deep Well')])[0] == {41: 2, 51: 2}
+
+
+def test_numbered_parts_go_under_a_title_without_a_page_number():
+    items = FOUR[:3] + [('THE ISLAND', None), ('I. The Stone Road', 31), ('II. The Deep Well', 41)]
+    lines = THREE + [(41, None, 'THE ISLAND'), (41, None, 'The Stone Road'), (51, None, 'II. The Deep Well')]
+    assert plan(items, lines)[2]['made'] == [(3, 2), (4, 3), (5, 3)]
+
+
+def test_a_title_without_a_page_number_must_stand_right_above_the_next_one():
+    """225r C6: "Population" is a table's title, not the group's."""
+    items = FOUR[:3] + [('Population', None), ('The Stone Road', 31)]
+    r = plan(items, THREE + [(41, None, 'Population'), (41, None, 'The Stone Road')])[2]
+    assert r['made'] == [(3, 2), (4, 2)]
+    for lines in ([(35, None, 'Population')], [(41, None, 'Population'), (41, None, 'Towns by the sea')]):
+        r = plan(items, THREE + lines + [(41, None, 'The Stone Road')])[2]
+        assert [i for i, _ in r['made']] == [3 + len(lines)]
+    assert [i for i, _ in plan(items, THREE + [(41, None, 'The Stone Road'), (41, None, 'Population')])[2]['made']] == [3]
+
+
+@pytest.mark.parametrize('title', ['Figure 4 The Stone Road', 'Table 2. The Stone Road', 'Map of the Stone Road'])
+def test_a_list_of_figures_or_tables_names_no_heading(title):
+    assert road(title, FOUR[:3] + [(title, 31)]) == {}
+
+
+def test_a_line_that_may_not_change_or_has_its_heading_already():
+    assert plan(FOUR, THREE + [(41, None, 'The Stone Road', {'free': False})])[0] == {}
+    made, _, r = plan(FOUR, THREE + [(41, 2, '4. The Stone Road'), (41, None, 'The Stone Road')])
+    assert made == {} and r['already'] == 4
+
+
+# ------------------------------------------------------------------ apply.py on a made-up book
+WORDS = [('The Harbor Towns', 1), ('The Long Winter', 2), ('Boats and Nets', 3), ('The Stone Road', 4), ('The Deep Well', 5)]
+TOC = {'sections': {'toc_pages': [2]}}
+
+
+def case(tmp_path, wo=None, ai=None, role='intake', heads=('H2', 'H2', 'H2', 'P', 'P'), wrap=None, mod=None, env=None):
+    """(the headings of the result, the log, the open result). The book: its title, a contents page, and five chapters from PDF 3 on.
+    wrap: (chapter, tags around its title, outermost first). wo and ai: called with {title: its object}."""
+    src, out, w = str(tmp_path / 'b.pdf'), str(tmp_path / 'out.pdf'), tmp_path / 'workorder.json'
+    blocks = [{'S': 'H1', 'text': 'The Island Book', 'page': 1}, {'S': 'P', 'lines': [f'{t} {n}' for t, n in WORDS], 'page': 2}]; groups = {}
+    for i, ((t, n), S) in enumerate(zip(WORDS, heads)):
+        b = {'S': S, 'text': t, 'page': n + 2}
+        if wrap and wrap[0] == i:
+            for j, g in enumerate(wrap[1]): groups[j] = {'S': g, **({'in': j - 1} if j else {})}
+            b['in'] = len(wrap[1]) - 1
+        blocks += [b, {'S': 'P', 'text': f'Body text of chapter {n} goes on for a line.', 'page': n + 2}]
+    book(src, 7, blocks, groups)
+    if mod:
+        with pikepdf.open(src, allow_overwriting_input=True) as pdf: mod(pdf); pdf.save(src)
+    with pikepdf.open(src) as pdf:
+        ps = [e for e in walk(doc(pdf)) if e.S not in ('/Document', '/Div', '/L', '/LI', '/BlockQuote')]
+        at = {t: f'{e.objgen[0]} {e.objgen[1]}' for t, e in zip([b['text'] if 'text' in b else 'contents' for b in blocks], ps)}
+        at['around'] = next((f'{e.objgen[0]} {e.objgen[1]}' for e in walk(doc(pdf)) if e.S == '/L'), None)
+    def order(f): return {**TOC, **(f(at) if f else {})}
+    w.write_text(json.dumps({**order(wo), **({'reviewed_by': 'Kim'} if ai is not None else {})}))
+    if ai: (tmp_path / 'workorder.ai.json').write_text(json.dumps(order(ai)))
+    args = [f'--role={role}'] if role else []
+    run('apply.py', src, w, out, *args, env=env); run('verify.py', src, out, *args)
+    log, ver = json.load(open(out + '.log.json')), json.load(open(out + '.verify.json'))
+    assert not log['failed'] and ver['pixel_pages_differing'] == [] and ver['text_pages_changed'] == [] and not ver['index'].get('dangling')
+    return ver['headings']['counts'], log, pikepdf.open(out)
+
+
+def made(log): return {x['text']: x['to'] for x in (log.get('contents_heads') or {}).get('made') or []}
+
+
+def test_the_headings_are_written_and_the_bookmarks_follow(tmp_path):
+    n, log, pdf = case(tmp_path)
+    assert made(log) == {'The Stone Road': 'H2', 'The Deep Well': 'H2'} and n['H1'] == 1 and n['H2'] == 5
+    with pdf, pdf.open_outline() as o:
+        top, = o.root
+        assert [str(c.title) for c in top.children] == [t for t, _ in WORDS]
+    assert log['applied']['heading: a title that the contents page names'] == 2
+
+
+def test_a_files_own_bookmarks_stay(tmp_path):
+    def mark(pdf):
+        with pdf.open_outline() as o: o.root.append(pikepdf.OutlineItem('Start', 0))
+    _, log, pdf = case(tmp_path, mod=mark)
+    with pdf, pdf.open_outline() as o: assert [str(x.title) for x in o.root] == ['Start'] and len(made(log)) == 2
+
+
+def test_a_publishers_tags_and_the_switch(tmp_path):
+    for i, kw in enumerate((dict(role=None), dict(env={'APPLY_CONTENTS_HEADS': 'off'}))):
+        d = tmp_path / str(i); d.mkdir(); n, log, pdf = case(d, **kw); pdf.close()
+        assert n['H2'] == 3 and 'contents_heads' not in log
+
+
+def test_what_the_ai_or_a_person_decided_stands(tmp_path):
+    """225r C4."""
+    def road(S): return lambda at: {'retype': [{'obj': at['The Stone Road'], 'type': S}]}
+    for i, (kw, want) in enumerate((
+            (dict(wo=road('P')), {'The Deep Well'}),                                          # the AI said paragraph
+            (dict(wo=None, ai=road('H2')), {'The Deep Well'}),                                # the AI said heading, a person turned it down
+            (dict(wo=road('P'), ai=lambda at: {}), {'The Deep Well'}),                        # a person's own change
+            (dict(ai=()), set()),                                                             # reviewed, and the AI's order isn't there
+            (dict(heads=('H2', 'H2', 'H2', 'Lead', 'P'), wo=lambda at: {'rolemap': {'Lead': 'P'}}), {'The Deep Well'}))):      # by its style
+        d = tmp_path / str(i); d.mkdir(); _, log, pdf = case(d, **kw); pdf.close()
+        assert set(made(log)) == want, i
+
+
+@pytest.mark.parametrize('around,wo,becomes', [
+    (['Div'], None, True), (['BlockQuote'], None, False), (['L', 'LI'], None, False), (['L', 'LI'], lambda at: {'flatten': [{'obj': at['around'], 'why': 'one item'}]}, True)])
+def test_a_paragraph_inside_something_else_stays(tmp_path, around, wo, becomes):
+    """A list the work order took apart was judged to be no list; that says nothing on what its line is."""
+    _, log, pdf = case(tmp_path, wrap=(3, around), wo=wo); pdf.close()
+    assert ('The Stone Road' in made(log)) == becomes
+
+
+def test_a_title_with_spoken_text_of_its_own_stays(tmp_path):
+    def speak(pdf): next(e for e in walk(doc(pdf)) if e.S == '/P' and e.Pg.objgen == pdf.pages[5].obj.objgen)['/ActualText'] = pikepdf.String('The Stone Road')
+    _, log, pdf = case(tmp_path, mod=speak); pdf.close()
+    assert set(made(log)) == {'The Deep Well'}
+
+
+def test_the_report_asks_a_person_to_check(tmp_path):
+    """225r C7: added by the executor, never said to be approved."""
+    heads = {'made': [{'page': 1, 'text': 'The Stone Road', 'to': 'H2'}], 'already': 3, 'level': [{'page': 2, 'text': 'The Deep Well'}], 'offset': 10}
+    md, rec = report(tmp_path, [], {'contents_heads': heads})
+    part = md[md.index('Headings Added from the Contents Page (1)'):].split('\n### ')[0]
+    assert '- PDF 1: "The Stone Road" is now H2' in part and '- PDF 2: "The Deep Well"' in part and rec['apply']['contents_heads'] == heads
+    assert 'for a person to check' in part and 'approved' not in part.lower()
+    none = tmp_path / 'none'; none.mkdir()
+    md, _ = report(none, [], {'contents_heads': {'made': [], 'already': 3, 'level': [], 'offset': 10}})
+    assert 'from the Contents Page' not in md

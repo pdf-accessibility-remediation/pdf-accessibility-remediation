@@ -425,6 +425,7 @@ record = {
                                  | {'written': len(log['split_words'].get('written') or [])}} if log.get('split_words') else {}),
               **({'backmatter': log['backmatter']} if log.get('backmatter') else {}),    # #209: sections tagged, refusals with their reasons
               **({'contents': log['contents']} if any((log.get('contents') or {}).values()) else {}),    # #227: contents pages built from their printed lines, and those left as they were
+              **({'contents_heads': log['contents_heads']} if log.get('contents_heads') else {}),      # #227: headings made from the contents page's titles
               **({'note_lines': log['note_lines']} if log.get('note_lines') else {}),    # #227: endnotes built from their printed lines, or why they were left
               **({'hyphens': {k: v for k, v in log['hyphens'].items() if k != 'written'}            # #176: counts and reasons, and every word joined
                              | {'written': [{'page': x['page'], 'text': x['text'], 'spoken': x['spoken'], **({'lang': x['lang']} if x.get('lang') else {}),
@@ -1307,6 +1308,16 @@ if mh:                                             # 212b L3
                   'Each was still tagged as a title (H1). It now has the level that the AI gave to a heading of the same kind (tag, font and size) on the same page. '
                   'Check the level.', '']
     L += [xl(lambda X: f'- {pg(x["page"])}: "{X(x["text"])}" is now {x["to"]}, like "{X(x["like"])}"') for x in mh] + ['']
+_ch = log.get('contents_heads') or {}
+if _ch.get('made') or _ch.get('level'):            # #227: not in the work order, so the review page didn't show them
+    n += 1; L += [f'### {n}. Headings added from the contents page ({len(_ch["made"])})', '']
+    if _ch['made']:
+        L += ['The contents page names each of these titles and its page. The line there was tagged as a paragraph, and was made a heading by the executor, '
+              'for a person to check. These are not decisions of the AI, and the review page did not show them. Check that each is a heading and that its level is right.', '']
+        L += [xl(lambda X: f'- {pg(x["page"])}: "{X(x["text"])}" is now {x["to"]}', pages=[x['page']]) for x in _ch['made']] + ['']
+    if _ch['level']:
+        L += ['These titles were found on their pages too, but were left as paragraphs, because their level could not be told. Check whether each requires a heading tag.', '']
+        L += [xl(lambda X: f'- {pg(x["page"])}: "{X(x["text"])}"', pages=[x['page']]) for x in _ch['level']] + ['']
 fl = wo.get('flatten', []); flat_ = {f['obj'] for f in fl}
 kept_tables = [t for o, t in tables_.items() if o not in flat_]
 if fl or kept_tables:
