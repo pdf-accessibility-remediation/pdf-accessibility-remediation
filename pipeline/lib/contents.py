@@ -6,7 +6,7 @@ entry ends (or, on some pages, starts) with its page number. The rules are about
 refuse a page whose own heading names an index, a bibliography or notes. A page that doesn't read clearly is refused whole, with
 the reason, for a person. A list of names with rising amounts has the shape of a contents page and can't be told from one here:
 the step only reads pages the work order names as contents, and a page between two of those."""
-import collections, re
+import collections, re, unicodedata
 from lib import backmatter, structrows
 
 ENTRIES_MIN = 3                 # a contents page has at least this many entries with a page number (a page after a built one: 2)
@@ -18,9 +18,12 @@ LINES_EACH = 3                  # more printed lines than this for each item, ov
 LIKE_MIN = 0.6                  # this share of the entries written as index entries, citations or notes: refused as that
 JOIN_MIN, JOIN_SHARE = 5, 0.8   # headings that each stand above one entry (a country above its author): joined when a page has this many
 PAGES_MAX = 25                  # as op_toc's guard: more pages than this is no table of contents
+MIXED = 3                       # so many letters at another height in a line printed close over another: the two are still mixed, refused
+LETTERS = {'Lu', 'Ll', 'Lt', 'Lo', 'Nd'}      # letters and digits, by their Unicode category: an accent on its own is not one
 ROMAN = re.compile(r'^m{0,3}(?:cm|cd|d?c{0,3})(?:xc|xl|l?x{0,3})(?:ix|iv|v?i{0,3})$', re.I)
 LABEL = re.compile(r'^(?:(?:chapter|part|section|appendix|lesson|unit|book|volume|tour|table|figure|chart|map|plate)\b|(?:\d{1,3}|[ivxl]{1,6}|[a-z])\s?[.):]\s?\S|\d{1,2}\s+[^\W\d_])', re.I)
 NUMBERED = re.compile(r'^\d{1,2}[.–-]\d{1,3}\s|^(?:\d{1,3}|[ivxl]{1,6}|[a-z])\s?[.):]\s?\S|^\d{1,2}\s+[^\W\d_]', re.I)
+WORD_NO = re.compile(r'^(?:' + '|'.join(r'\s?'.join(w) for w in ('chapter', 'appendix', 'lesson', 'unit')) + r')\s+(?:\d{1,2}|[ivxl]{1,6}|[a-z])\b[.:]?\s+\S', re.I)      # "CHAPTER 3 The Tides", its word also printed wide
 INITIALS = re.compile(r'^(?:[A-Z]\.\s?){1,3}[A-Z][a-z]')
 TWO_INITIALS = re.compile(r'^(?:[A-Z]\.\s?){2,3}[A-Z][a-z]')               # "A. B. Marsh"; "B. History" is a group's own label
 PART_NO = re.compile(r'^(?:PART|BOOK|SECTION|CHAPTER|UNIT|VOLUME)\s+(\w{1,4})[.:]?\s+(?=\S)')      # "PART n THE OUTER ISLANDS": its number may be misread
@@ -45,7 +48,7 @@ NOTES_ON = re.compile(r'^notes\s+on\s+the\s+text$', re.I)
 NOTE_LIKE = re.compile(r'^\d{1,3}\s?[.)]?\s.*\d\.$')                       # "12. Title, 45."
 
 # why a page kept its tags, as review.md says it: read_page()'s reasons first, then those of apply.py's fix_contents()
-SAID = {'no_lines': 'no printed line could be read on it', 'side_by_side': 'its entries stand in columns or side by side',
+SAID = {'no_lines': 'no printed line could be read on it', 'lines_mixed': 'two of its printed lines overlap and could not be told apart', 'side_by_side': 'its entries stand in columns or side by side',
         'few_entries': 'too few of its lines end or start with a page number', 'few_numbered': 'too few of its lines end or start with a page number',
         'numbers_unreadable': 'too many of its page numbers could not be read', 'numbers_out_of_order': 'its page numbers go back too often',
         'item_too_long': 'an entry is too long to be a title', 'reads_as_prose': 'it reads as running text', 'reads_as_index': 'it reads as an index',
@@ -84,22 +87,60 @@ def _number(tok, top):
     if re.fullmatch(r'[ivxlc]{1,7}|[IVXLC]{1,7}', t) and t not in ('l', 'L', 'c', 'C') and roman(t) and roman(t) <= 60: return (0, roman(t))
     return None
 
+def _level(a, b):
+    """Two characters (left, right, top, bottom, its category when it is a letter or digit) printed at one height: less than a quarter of a line's height apart, as in a line
+    scanned at a slant, or a letter drawn twice for bold. Lines printed close over each other stand further apart than that."""
+    h = 0.25 * min(a[3] - a[2], b[3] - b[2])
+    return abs(a[2] - b[2]) <= h and abs(a[3] - b[3]) <= h
+
+def _over_each_other(a, b): return a[4] and b[4] and min(a[1], b[1]) - max(a[0], b[0]) > 0.5 * min(a[1] - a[0], b[1] - b[0]) and not _level(a, b)
+
+def _printed_over(l, q):
+    """Two printed lines whose heights overlap in the scan's text: their letters stand over each other, at the same place across the
+    page. Pieces of one line stand beside each other. An accent drawn on its own above its letter is no line."""
+    return sum(any(_over_each_other(a, b) for a in l['at']) for b in q['at']) >= max(1, 0.3 * len(q['at']))
+
+def _give_back(l, q):
+    """The last characters of l that stand at q's height and not at l's own begin the new line q: they were read into l because nothing
+    of it stood over them yet."""
+    n = len(l['at'])
+    while n > 1 and _level(l['at'][n - 1], q['at'][0]) and not _level(l['at'][n - 1], l['at'][0]): n -= 1
+    q['at'], q['chars'], l['at'], l['chars'] = l['at'][n:] + q['at'], l['chars'][n:] + q['chars'], l['at'][:n], l['chars'][:n]
+    for m in (l, q): m['x'], m['x1'], m['top'], m['bottom'] = (f(a[k] for a in m['at']) for k, f in enumerate((min, max, min, max)))
+
+def _mixed(l):
+    """One of two lines printed over each other that still holds words of the other: from left to right its letters change height."""
+    runs = []
+    for a in sorted(a for a in l['at'] if a[4] not in ('', 'Nd')) if l.get('close') else ():
+        if runs and _level(runs[-1][-1], a): runs[-1].append(a)
+        else: runs.append([a])
+    return sum(len(r) >= MIXED for r in runs) > 1
+
 def rows(units):
     """The printed lines, top to bottom, each joined across the page: a page number belongs to the title at its height, however
-    wide the space between them. Pieces are put together in content order first, so a page scanned at a slant holds."""
+    wide the space between them. Pieces are put together in content order first, so a page scanned at a slant holds. Two lines
+    printed so close that their heights overlap stay two: each piece goes with the one at its own height (#227, 224b M-1)."""
     bits, open_ = [], {}
     def over(a, b, share=0.5): return min(a['bottom'], b['bottom']) - max(a['top'], b['top']) >= share * min(a['bottom'] - a['top'], b['bottom'] - b['top'])
     for u, cs in enumerate(units):
         for k, c in enumerate(cs):
             if not str(c.get('text') or '').strip() or c.get('pg') is None: continue
             q = {'pg': c['pg'], 'x': float(c['x0']), 'x1': float(c.get('x1', float(c['x0']) + 1)), 'top': float(c['top']), 'bottom': max(float(c['bottom']), float(c['top']) + 1), 'chars': [(u, k)]}
+            letter = unicodedata.category(str(c['text']).strip()[0]); letter = letter if letter in LETTERS else ''
+            q['at'] = [(q['x'], q['x1'], q['top'], q['bottom'], letter)]
             L = open_.setdefault(c['pg'], [])
-            ln = next((l for l in reversed(L[-4:]) if over(l, q)), None)
+            near = [l for l in reversed(L[-4:]) if over(l, q)]; ln = near[0] if near else None
+            if ln and (ln.get('close') or letter and _printed_over(ln, q)):      # two lines over each other: the one at its own height
+                end = lambda l: next((a for a in reversed(l['at']) if a[4]), l['at'][-1])      # its last letter
+                ln = min((l for l in near if not (letter and _printed_over(l, q))), key=lambda l: abs(end(l)[3] - q['bottom']), default=None)
+                if ln and letter and len(near) > 1 and not _level(end(ln), q['at'][0]): ln = None
+                for l in (q, *near): l['close'] = True
+                if ln is None: _give_back(near[0], q)
             if ln is None: L.append(q); bits.append(q)
             else: _join(ln, q)
     out = []
     for b in sorted(bits, key=lambda l: (l['pg'], (l['top'] + l['bottom']) / 2)):
-        ln = next((l for l in reversed(out[-3:]) if l['pg'] == b['pg'] and over(l, b)), None)
+        ln = next((l for l in reversed(out[-3:]) if l['pg'] == b['pg'] and over(l, b) and not _printed_over(l, b) and not (l.get('close') and b.get('close') and not _level(l['at'][0], b['at'][0]))), None)
         if ln is None: out.append(b)
         else: _join(ln, b)
     out = sorted(out, key=lambda l: (l['pg'], (l['top'] + l['bottom']) / 2))
@@ -113,7 +154,8 @@ def rows(units):
     return out
 
 def _join(a, b):
-    a['chars'] = a['chars'] + b['chars']
+    a['chars'] = a['chars'] + b['chars']; a['at'] = a['at'] + b['at']
+    if b.get('close'): a['close'] = True
     for k, f in (('x', min), ('top', min), ('x1', max), ('bottom', max)): a[k] = f(a[k], b[k])
 
 def _measure(l, units, gt, top):
@@ -200,6 +242,7 @@ def read_page(segments, npages, gt, after=False, heads=(), page=None, under=()):
         segs.append([{**l, 'col': 0, **_measure(l, units, gt, top)} for l in rows(units)])
     every = [l for ls in segs for l in ls if l['toks']]
     if not every: return {'why': 'no_lines'}
+    if any(_mixed(l) for l in every): return {'why': 'lines_mixed', 'lines': len(every)}
     if page is not None:
         lead = next((l['text'] for l in every if sum(c.isalpha() for c in l['text']) >= 3), '')      # its first printed line with words
         own = next((k for t, n in [(lead, 0), *heads] if (n == 0 or n < len(segs) and not re.search(r'\d', t)) and (k := other_kind(t, page))), None)
@@ -322,6 +365,9 @@ def _items(ls, first, body, right, names):
         if NUMBERED.match(l['text']): per.append(0)
         if per and (l['num'] or l['unread']): per[-1] += 1
     lab = len(per) >= 3 and sum(n == 1 for n in per[:-1]) >= 0.7 * len(per[:-1])
+    own = [n for n, l in enumerate(body) if WORD_NO.match(l['text'])]      # the same for "CHAPTER 3 …": one page number each on most of them
+    each = [sum(bool(m['num'] or m['unread']) for m in body[a:b]) for a, b in zip(own, own[1:])]
+    chap = len(own) >= 3 and sum(n == 1 for n in each) >= 0.7 * len(each)
     big = [bool(l['num'] or l['unread']) for l in body if l['caps'] and NUMBERED.match(l['text'])]      # chapters in capitals ("IV. TAXES …")
     bigs = sum(big) >= 2 and sum(big) >= 0.5 * len(big)
     small = sum(bool(a['num'] or a['unread']) and not (b['num'] or b['unread']) and b['h'] <= 0.9 * a['h'] and a['pg'] == b['pg'] for a, b in zip(body, body[1:]))
@@ -351,7 +397,8 @@ def _items(ls, first, body, right, names):
         cur.append(l)
         if l['num'] or l['unread']: close(); continue
         if nx is None or nx['keep'] or not (bigs and l['caps'] and nx['caps'] and NUMBERED.match(cur[0]['text']) and not nx['label'] and nx['x'] > cur[0]['x'] + 4 and (gap(l, nx) or 99) <= 1.3 * st[k]) and not _goes_on(cur, l, nx, nx2, gap(l, nx), max((m.get('tx1', 0) for m in col[k] if m is not l), default=0), lo[k], st[k],
-                                                    sum(abs(x - nx['x']) <= 3 for x in one[k]) >= 2, lab, right.get(k)): close()
+                                                    sum(abs(x - nx['x']) <= 3 for x in one[k]) >= 2, lab, right.get(k),
+                                                    chap and len(cur) == 1 and WORD_NO.match(l['text']) and i and (up := gap(ls[i - 1], l)) and gap(l, nx) and gap(l, nx) <= 0.85 * up): close()
     close()
     out = []
     for g in groups:
@@ -389,9 +436,10 @@ def _tail(prev, l, nx, gap, lines, names, usual):
     l['tail'] = True; names.append((round(l['h'], 1), round(inset, 1)))
     return True
 
-def _goes_on(cur, l, nx, nx2, g, lim, lo, step, starts, labelled, right):
+def _goes_on(cur, l, nx, nx2, g, lim, lo, step, starts, labelled, right, chapter=False):
     """The title goes on in the next line. nx2: the line after that one; lim: where the other titles of the page end at most; starts: entries of one line start
-    where the next line starts; labelled: titles with numbers of their own have page numbers here; right: the line of page numbers."""
+    where the next line starts; labelled: titles with numbers of their own have page numbers here; right: the line of page numbers;
+    chapter: "CHAPTER 3 …" without a page number, nearer to the next line than to the one above, where chapters have one page number each."""
     if g is None: return False
     if l['label_only']: return True
     if nx['label'] and not nx['text'][:1].islower():
@@ -402,6 +450,7 @@ def _goes_on(cur, l, nx, nx2, g, lim, lo, step, starts, labelled, right):
     if l['caps'] and not nx['caps'] or nx['caps'] and not l['caps'] and PART_LINE.match(cur[0]['text']): return False      # "Part Two: The Hills" over an entry in capitals
     if g < 0.8 * step and g <= 1.8 * l['h'] : return True
     if labelled and NUMBERED.match(cur[0]['text']) and g <= 1.3 * step: return True
+    if chapter and nx['num'] and g <= 1.3 * step: return True
     if right is not None and l['tx1'] >= lo + 0.8 * (right - lo) and l['caps'] == nx['caps'] and g <= 1.3 * step: return True
     if l['caps'] and re.match(r'(?:AND|OF|OR|FROM|FOR|IN|TO|WITH|BY)\b', nx['text']) and g <= 1.3 * step: return True
     if starts: return False

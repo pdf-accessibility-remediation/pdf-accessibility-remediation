@@ -265,6 +265,49 @@ def test_a_page_number_moves_after_the_title_whole_or_not_at_all(pieces, read_as
     assert [''.join(c['text'] for c in units[u]) for u in got['order']] == read_as and r['entries'] == 8
 
 
+def drawn(*pieces, by_letter=False):
+    """Seven clear entries under a first one drawn as pieces (x, text, distance below the first line's height); one unit each, or one a letter."""
+    def put(x, t, y): return [dict(text=ch, x0=x + 5.2 * i, x1=x + 5.2 * i + 5, top=y, bottom=y + 10, size=10, upright=True, pg=8) for i, ch in enumerate(t)]
+    first = [c for x, t, dy in pieces for c in ([[ch] for ch in put(x, t, 80 + dy)] if by_letter else [put(x, t, 80 + dy)])]
+    units = [*first, *(put(60, f'{t} {50 + 4 * i}', 115 + 20 * i) for i, t in enumerate(TITLES[1:]))]
+    r = C.read_page([units], 300, gaptext.gap_text)
+    return r, ([''.join(c['text'] for u in i['order'] for c in units[u]) for i in r['segments'][0]][:-7] if 'segments' in r else None)
+
+
+@pytest.mark.parametrize('turn', [1, -1], ids=['label first', 'title first'])
+def test_two_lines_whose_heights_overlap_stay_two(turn):
+    """224b M-1: a label and, 4 points lower, its title over the label's end: their words were sorted together from left to right."""
+    r, got = drawn(*[(60, 'APPENDIX III:', 0), (100, "Garden winter's end and sea 46", 4)][::turn], by_letter=True)
+    assert got == ["APPENDIXIII:Gardenwinter'sendandsea46"] and r['entries'] == 8                     # a space on its own belongs to no line
+    r, got = drawn((60, 'Garde', 4), (60, 'APPENDIX', 0), (86, "n winter'", 4), (107, 'III:', 0), (133, 's end and sea 46', 4), by_letter=True)
+    assert got == ["APPENDIXIII:Gardenwinter'sendandsea46"]                                             # the pieces of both take turns in the content
+
+
+def test_a_letter_drawn_twice_or_an_accent_of_its_own_makes_no_second_line():
+    """225r C9: bold drawn 0.7 points lower, and macrons 4 points above their letters."""
+    r, got = drawn((60, 'Garden winter 46', 0), (60.3, 'Garden winter 46', 0.7), by_letter=True)
+    assert len(got) == 1 and r['items'] == 8
+    r, got = drawn((60, 'Gar', 0), (65.2, '¯', -4), (75.6, 'den winter 46', 0), by_letter=True)
+    assert [''.join(got[0].split()).replace('¯', '')] == ['Gardenwinter46'] and got[0].index('¯') in (1, 2) and r['items'] == 8
+
+
+def test_lines_that_cannot_be_told_apart_leave_the_page_as_it_was():
+    """224b M-1's guard: the end of the lower line is drawn beside the start of the upper one, so each would hold words of both."""
+    r, _ = drawn((60, 'Garden', 0), (100, 'maple harbor 46', 4), (100, 'winter stone', 0), (60, 'copper', 4))
+    assert r['why'] == 'lines_mixed'
+
+
+@pytest.mark.parametrize('word', ['CHAPTER', 'C H A P T E R', 'Lesson', 'Appendix', 'Unit'])
+def test_a_chapter_label_without_a_page_number_goes_on_in_the_next_line(word):
+    """224b M-2: "CHAPTER 3 The Winter Harbor" over "Stone Rivers 37", not set in, where each chapter has one page number."""
+    def page(above, under, over=(2,), n=5): return items(placed([x for i in range(n) for x in (
+        [(60, f'{word} {i + 1} {TITLES[i].title()}', None, above, 10), (60, f'{TITLES[i + 3].title()} Road', str(3 + 9 * i), under, 10)] if i in over
+        else [(60, f'{word} {i + 1} {TITLES[i].title()} Beside the Outer Islands', str(3 + 9 * i), 8, 10)])]))
+    assert [k for k, _ in page(8, 5)] == ['entry'] * 5 and page(8, 5)[2][1].endswith('Garden Winter River Garden Road 21')
+    assert [k for k, _ in page(8, 8)].count('heading') == 1                                             # as near to the entry above: a line of its own
+    assert [k for k, _ in page(8, 5, (0, 1, 2), 3)].count('entry') == 3                                 # every chapter over two lines
+
+
 def test_a_page_between_carries_the_numbers_on():
     n = lambda *v: [(1, x) for x in v]
     assert C.carries_on(n(20, 31), n(3, 12), n(40, 50)) and C.carries_on(n(12, 40), n(3, 12), n(40, 50))

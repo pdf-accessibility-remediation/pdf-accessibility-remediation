@@ -399,6 +399,10 @@ builds the tags again (`lib/contents.py`, `fix_contents()`, #227). It runs just 
     unless it stands as near to the next title (it may be a group's title). A single small line between two entries, such as a group's
     title, stays an item of its own.
   - A page number printed a few points higher or lower than its title belongs to that title.
+  - Two printed lines can stand so close that their heights overlap in the scan's text. They are read as two lines when letters of one stand
+    over letters of the other and their heights differ by at least a quarter of a line. Below that, it is one line drawn twice for bold.
+  - "CHAPTER 3 …" (also appendix, lesson or unit) without a page number goes on in the next line when that line has one and stands clearly
+    nearer than the line above. This applies only on a page with at least 3 such labels, most of them with one page number each.
   - A second line that opens with one initial ("… by Ann" and "B. Hill 12") goes on from a title with a number of its own when that
     title fills its line. With other lettered lines before the next numbered title, or "II." after "I.", the letters are parts and stay apart.
   - A part's title in mixed case ("Part Two: …") never goes on into a line in capitals.
@@ -420,6 +424,7 @@ builds the tags again (`lib/contents.py`, `fix_contents()`, #227). It runs just 
 - **Refused, and left as it was,** when any of these holds:
   - the page is in the index or the notes, or its own heading names an index, a bibliography or notes
   - its entries stand side by side, or read as an index, a bibliography, notes or running text
+  - two of its printed lines overlap, and a line would still hold words of both
   - fewer than 3 entries have a page number (2 on a page that goes on from a built one), or fewer than half of the items do
   - too many page numbers can't be read, or they go back too often
   - a tag there, or one around it, has its own spoken text (`/ActualText`, `/Alt` or `/E`)
