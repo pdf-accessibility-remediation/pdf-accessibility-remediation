@@ -283,3 +283,53 @@ def test_a_scan_with_a_head_per_essay_lists_them_all(tmp_path):
 
 def test_heads_no_tag_owns_are_told_and_counted():
     h, = edgelines.heads([ln(p, f'The Old Town {p + 10}', orphan=p > 5) for p in range(1, 8)]); assert (h['count'], h['orphan']) == (7, 2)
+
+
+# ---- probable running heads (212b M1d, Option B): a list of their own, since a person must look at each page
+SURE = [ln(p, f'The Old Town {p + 10}') for p in range(1, 7)]
+
+
+def probable(*lines, headings=(), hidden=(), sure=SURE): return edgelines.book_heads([*sure, *lines], headings, hidden)
+
+
+def test_a_head_on_one_or_two_pages_is_probable_and_not_a_repeated_line():
+    rows, more = probable(ln(20, 'Harbor Lights 30'), ln(24, 'Harbor Lights 34', orphan=True), ln(40, '50 Night Ferry'))
+    assert [r['line'] for r in rows] == ['The Old Town']
+    assert more == [{'line': 'Harbor Lights', 'position': 'top', 'count': 2, 'pages': [[20, 24]], 'example': 'Harbor Lights 30', 'orphan': 1},
+                    {'line': 'Night Ferry', 'position': 'top', 'count': 1, 'pages': [[40, 40]], 'example': '50 Night Ferry'}]
+    assert probable()[1] == [] and edgelines.heads(SURE) == rows
+
+
+def test_a_line_that_lacks_one_sign_of_a_head_is_not_probable():
+    for x in (ln(20, 'Harbor Lights'), ln(20, 'Harbor Lights 7'),                                      # no page number, and one that doesn't fit the page
+              ln(20, 'Harbor Lights 30', size=12), ln(20, 'Harbor Lights 30', at=45),                  # larger, and lower than the heads
+              ln(20, 'Harbor Lights 30', rows=4), ln(20, 'Harbor Lights (continued) 30')):             # hardly any text below it, and a table carried over
+        assert probable(x)[1] == [], x['text']
+    assert probable(ln(20, 'Harbor Lights 30'), sure=[])[1] == []                                      # no sure head to compare it with
+    assert probable(ln(20, 'Harbor Lights 30', where='bottom', at=700, row=5))[1] == []                # nor one at that edge
+
+
+def test_a_range_of_a_probable_head_stops_at_the_same_words_elsewhere():
+    heads = [(p, 'Harbor Lights', None) for p in (20, 24)]                                             # each may be the title, for all the tags say
+    rows, more = probable(ln(20, 'Harbor Lights 30'), ln(22, 'Harbor Lights', size=16, at=60), ln(24, 'Harbor Lights 34'), headings=heads)
+    assert [r['line'] for r in rows] == ['The Old Town']
+    assert [(r['count'], r['pages']) for r in more] == [(2, [[20, 20], [24, 24]])]
+
+
+def test_a_title_among_its_heads_is_not_probable():
+    rows, more = probable(ln(7, 'The Old Town', size=16), ln(8, 'The Old Town 18'), ln(9, 'The Old Town 19'))
+    assert rows[0]['title_on'] == [7] and more == []
+
+
+def test_the_digest_gives_probable_heads_their_own_list_and_a_rule_hides_only_them(tmp_path, monkeypatch):
+    head = lambda i: {3: 'Harbor Lights', 7: 'Night Ferry'}.get(i, 'The Old Town')
+    src = made(tmp_path, [[('The Harbor Book' if i == 5 else f'{head(i)} {i + 11}', 72, 745)] + body(i) for i in range(12)], scan=True)
+    d = digest(tmp_path, src); more = d['probable_running_heads']
+    assert [(r['line'], r['pages']) for r in more] == [('Harbor Lights', [[4, 4]]), ('Night Ferry', [[8, 8]])]
+    assert d['probable_running_heads_format'] == edgelines.PROBABLE_FORMAT and [r['line'] for r in d['repeated_lines']] == ['The Old Town']
+    rules = rules_for(d); got = left(tmp_path, src, rules, monkeypatch)
+    assert {n: t for n, t in got.items() if t} == {4: ['Harbor Lights 14'], 6: ['The Harbor Book'], 8: ['Night Ferry 18']}          # nothing is hidden by the list itself
+    got = left(tmp_path, src, rules + rules_for({**d, 'repeated_lines': more}), monkeypatch)
+    assert {n: t for n, t in got.items() if t} == {6: ['The Harbor Book']}
+    d = digest(tmp_path, made(tmp_path, [[(f'The Old Town {i + 11}', 72, 745)] + body(i) for i in range(6)], scan=True, name='sure'), 'sure')
+    assert 'repeated_lines_format' in d and not [k for k in d if k.startswith('probable')]                                         # nothing probable: no field

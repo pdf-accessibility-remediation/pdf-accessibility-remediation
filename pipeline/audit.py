@@ -549,7 +549,7 @@ page_number_lines = edgelines.page_numbers(edge_lines)
 if is_scan:                                                # the lines intake hid are only earlier uses of a head's words: they are never listed
     hidden_ = [x for n, p in enumerate(PL.pages, 1) for x in edgelines.page_lines([dict(c, tag=None, mcid=c.get('mcid') or 0) for c in p.chars if c.get('tag') == 'Artifact'],
                                                                                   n, p.vis, lambda sk, m: ())]
-    repeated = edgelines.heads(edge_lines, [(h['page'], h['text'], h.get('running_head')) for h in headings], hidden_)
+    repeated, probable_heads = edgelines.book_heads(edge_lines,[(h['page'], h['text'], h.get('running_head')) for h in headings], hidden_)
 # Note tags that hold nothing (#227): a book can carry a Note tag a reader hears nothing from, while its notes are plain paragraphs
 notes_ = [e for e in elems if mapped(e['style']) == 'Note']; empty_notes = [e for e in notes_ if not page_span(e) and not raw_text(e).strip()]
 if is_scan:
@@ -792,6 +792,7 @@ digest = {
     **({'page_number_lines_format': edgelines.NUMBERS_FORMAT, 'page_number_lines': page_number_lines} if page_number_lines else {}),
     **({'repeated_lines_format': edgelines.HEADS_FORMAT} if is_scan and repeated else {}),
     'repeated_lines': sorted(repeated, key=lambda r: -r['count'])[:edgelines.CAP if is_scan else 25],      # a book of essays has a head per essay
+    **({'probable_running_heads_format': edgelines.PROBABLE_FORMAT, 'probable_running_heads': probable_heads} if is_scan and probable_heads else {}),
     'page_map_format': 'page|printed label|first tagged line',
     'page_map': page_map,
     **colorder.for_digest((tablereview.intake_record(SRC, src_sha) or {}).get('column_order'), readorder.in_order(jump_seq, jump_apart)[0]),   # #227

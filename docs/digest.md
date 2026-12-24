@@ -54,6 +54,15 @@ A marked heading stays in `headings`. Nothing is hidden or retyped because of a 
 - At most 60 heads are listed, the most frequent first, so that a book of essays shows every essay's head. Other books list at most 25 repeated lines.
 - Running heads that intake already hid are never listed. They only show that a line still read has been used before, and only at the same edge and with a page number that fits their page.
 
+`probable_running_heads` is a second list on a scan, with its own `probable_running_heads_format`. It gives lines that look like running heads but stand on too few pages to be sure of, such as the head of a two-page essay, or on a page where one sign speaks against it. Each one passes all of these tests:
+
+- The line carries its page number, and the number fits its page.
+- At least four more lines of text stand on the page, and the line doesn't say "(continued)".
+- The book has sure running heads at the same edge. The line stands within 4 pt of their usual height, in type at most 1.18 times their size.
+- The page isn't one where the same words are known to be the title.
+
+The digest asks the AI to write a rule with a confidence of 0.7 and the reason "probable running head", and to write none where the line is the section's own title. The review page marks a confidence below 1, so a person sees the rule before it is applied. The risk is a section title that carries its page number and is no larger than a running head: the AI could hide it. That is why these lines are never mixed with the sure ones, and why nothing is hidden from this list without a rule the AI wrote. A run without the review step applies the rule at once, and `review.md` lists it with the other hiding rules. The two fields are left out when there is nothing to list.
+
 The report lists the lines still read at the end that may be running heads, `unclear` ones included ("Possible running heads still read aloud", [the checks](work-order.md#the-pipelines-own-structure-checks)).
 
 ## Page numbers in the tags

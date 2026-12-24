@@ -4,6 +4,7 @@ and 2, 171r conditions 1-11). It only tells the AI what stands at the top and bo
     page_lines(chars, page, vis, chain_of)  the lines of one page a hiding rule can reach (lib/bands.py)
     page_numbers(lines)                     the digest's page_number_lines, or {}
     heads(lines, headings, hidden)          a scanned book's repeated_lines: whole lines, not the single words OCR draws
+    book_heads(lines, headings, hidden)     those, and its probable_running_heads: a list of its own, since a person must look at each page
 
 A hiding rule hides every line its pattern takes on its pages. So the pages given here for a pattern are only those where such a rule
 hides page numbers or running heads and nothing else: they are split around a chapter number, a note number, a section's own title and
@@ -30,7 +31,13 @@ HEADS_FORMAT = ('scanned book: whole printed lines that come back at the top or 
                 'and the sign between them if there is one, as in example. Where example shows other changing numbers ("Notes to Pages 12-15"), let the regex '
                 'take any numbers there. pages lists PDF page ranges, not printed numbers. Write one rule per range, and use these ranges, not the pages of '
                 'running_heads. title_on: PDF pages where the same words are the section\'s own title. unclear: PDF pages where they may be. Both are left out '
-                'of pages: never hide the line there. orphan: how many of these lines no tag owns; hiding those takes a rule with "orphans": true')
+                'of pages: never hide the line there with a rule from this list. orphan: how many of these lines no tag owns; hiding those takes a rule with "orphans": true')
+PROBABLE_FORMAT = ('scanned book: whole printed lines that are probably running heads but not certainly, on pages repeated_lines does not give. Their words come '
+                   'back on too few pages, or one sign speaks against them. Each carries its page number, stands where the book\'s other running heads stand, in '
+                   'type no larger than theirs, with text below it (or above it, at the bottom). A section\'s own title can look the same. For each one, write a text '
+                   'rule as repeated_lines_format says, with these pages, "confidence": 0.7 and "why": "probable running head", so that a person looks at the page '
+                   'before it is hidden. This holds for a page repeated_lines calls unclear too. Write no rule where headings or page_map show that the line is the '
+                   'section\'s own title. The report lists every line still read by itself, so do not defer them')
 _value = runheads.value
 
 
@@ -164,9 +171,12 @@ def _split(words, i, page, own):
 def _fits(x, own): return any(n['end'] and n['off'] in own for n in x['numbers'])
 
 
-def heads(lines, headings=(), hidden=()):
-    """headings: [(page, text, the running_head mark lib/runheads.py gave it or None)]. A page whose own heading is the line, and isn't
-    marked 'likely', is unclear, unless the mark is 'unclear' and the line is no first one: it carries its page number, the same words
+def heads(lines, headings=(), hidden=()): return book_heads(lines, headings, hidden)[0]
+
+
+def book_heads(lines, headings=(), hidden=()):
+    """(the repeated_lines, the probable_running_heads). headings: [(page, text, the running_head mark lib/runheads.py gave it or None)].
+    A page whose own heading is the line, and isn't marked 'likely', is unclear, unless the mark is 'unclear' and the line is no first one: it carries its page number, the same words
     stand within the 16 pages before it, and text follows. hidden: page_lines() of what intake already hid. Those with a fitting page
     number, at the same edge, only count as earlier uses: they are never listed."""
     cands = [x for x in _candidates(lines) if len(x['letters']) >= LETTERS]
@@ -203,10 +213,12 @@ def heads(lines, headings=(), hidden=()):
     def follows(x):
         """A running head after all, although runheads can't tell: not the first use of its words, which may be the section's title. "Lesson 2"
         is no use of "Lesson 3"."""
-        if not _fits(x, own) or (x['rows'] - 1 - x['row'] if x['where'] == 'top' else x['row']) < UNDER or scantables.CONT.search(x['text']): return False
-        return any(0 < x['page'] - y['page'] <= runheads.NEAR and y['where'] in (None, x['where']) and bandlines.alike(x, y, own) for y in uses)
+        return over_text(x) and any(0 < x['page'] - y['page'] <= runheads.NEAR and y['where'] in (None, x['where']) and bandlines.alike(x, y, own) for y in uses)
+    def over_text(x):
+        """It carries its page number, the page's text is on it too, and it doesn't say "(continued)"."""
+        return _fits(x, own) and (x['rows'] - 1 - x['row'] if x['where'] == 'top' else x['row']) >= UNDER and not scantables.CONT.search(x['text'])
     gone = [(h['page'], h['where'], *read(h)[::2]) for h in gone]
-    out = []
+    out, sure, titles = [], [], set()
     for g in joined:
         where, figures, _k = g['key']; xs = g['lines']; pages = {x['page'] for x in xs}
         bare = {id(x): not told[id(x)][1] for x in xs}
@@ -230,8 +242,9 @@ def heads(lines, headings=(), hidden=()):
         for x in lines:
             if id(x) in mine or x['where'] != where or x['page'] in title or not min(keep) <= x['page'] <= max(keep): continue
             if told[id(x)][2] == figures and any(bandlines.same_letters(k, _letters(words(x))) for k in g['letters']): unclear.add(x['page'])
-        stops = title | unclear; good = [x for x in xs if x['page'] not in stops]
+        stops = title | unclear; good = [x for x in xs if x['page'] not in stops]; titles |= {(p, where) for p in title}
         if len(good) < 2: continue
+        sure += good
         spelled = collections.Counter(' '.join(words(x)) for x in good); line = spelled.most_common(1)[0][0]; orphans = sum(x['orphan'] for x in good)
         plain = lambda t: re.sub(r'\s+', '', t); shown = {plain(line)}; others = []
         for t, _n in spelled.most_common():
@@ -240,4 +253,23 @@ def heads(lines, headings=(), hidden=()):
                     'example': good[len(good) // 2]['text'][:100], **({'spellings': others[:SPELLINGS]} if others else {}),
                     **({'spellings_count': len(others)} if len(others) > SPELLINGS else {}), **({'title_on': sorted(title)} if title else {}),
                     **({'unclear': sorted(unclear)} if unclear else {}), **({'orphan': orphans} if orphans else {})})
-    return sorted(out, key=lambda r: (-r['count'], r['pages'][0]))[:CAP]
+    # what stands on too few pages to be sure of, or where one sign speaks against it, and looks like the book's other heads in every way (212b M1d)
+    told_, probable = {id(x) for x in sure}, []
+    for where in ('top', 'bottom'):
+        like = [x for x in sure if x['where'] == where]
+        if len({x['page'] for x in like}) < MIN: continue                                 # no usual place to compare with
+        at, size = statistics.median(x['at'] for x in like), statistics.median(x['size'] for x in like); rows = []
+        for x in cands:
+            if id(x) in told_ or x['where'] != where or (x['page'], where) in titles or not over_text(x): continue
+            if abs(x['at'] - at) > bandlines.HEIGHT or x['size'] > bandlines.LARGER * size: continue
+            w, _had, f = told[id(x)]; k = _letters(w)
+            row = next((r for r in rows if r['figures'] == f and bandlines.same_letters(r['letters'], k)), None)
+            if row: row['lines'].append(x)
+            else: rows.append({'figures': f, 'letters': k, 'lines': [x]})
+        for r in rows:
+            xs = r['lines']; mine = {x['page'] for x in xs}; orphans = sum(x['orphan'] for x in xs)
+            stops = {x['page'] for x in lines if x['where'] == where and bandlines.same_letters(r['letters'], _letters(words(x)))} - mine
+            spelled = list(dict.fromkeys(' '.join(words(x))[:100] for x in xs))
+            probable.append({'line': spelled[0], 'position': where, 'count': len(xs), 'pages': ranges(mine, stops, runheads.NEAR), 'example': xs[0]['text'][:100],
+                             **({'spellings': spelled[1:SPELLINGS + 1]} if spelled[1:] else {}), **({'orphan': orphans} if orphans else {})})
+    return sorted(out, key=lambda r: (-r['count'], r['pages'][0]))[:CAP], sorted(probable, key=lambda r: r['pages'][0])[:CAP]
