@@ -455,7 +455,12 @@ just built to find them (`lib/contentsheads.py`, `fix_contents_heads()`, #227). 
 
 - **Which line:** a paragraph of at most 200 characters that is the entry's title, on the page that the entry's number points to. A number
   or label may stand before the title ("III. The Tides"), but no other words. An OCR slip in a title of 8 letters or more is allowed;
-  its digits must agree. Figures, tables and maps in the contents are left out.
+  its digits must agree.
+- **Never the title of a table, figure or map:** every entry under a title such as "List of Tables", "Figures" or "Maps and Illustrations" is
+  left out, on that page and the pages after it, until a page opens with "Contents" again. On a contents page that also names chapters, such
+  a line counts as a list's title only when the page numbers start again below it. An entry that opens with a word such as "Table",
+  "Figure" or "Map" is left out anywhere, and so is a line numbered like a caption ("Table 4", "Figure C-3", "Table II"). A chapter with a
+  title such as "Table Manners" therefore gets no heading from this step. One that is a heading already stays one.
 - **Which page:** at least 3 titles must agree on how far the printed page numbers stand from the PDF's, and no other distance may have as
   many. Otherwise nothing is changed. Only entries with an Arabic page number are looked for.
 - **A title without a page number** (a part's title) counts only when it stands directly above the title of the entry after it, with nothing

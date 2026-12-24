@@ -8530,9 +8530,9 @@ def fix_contents():
             leads = _ct_leads(s, us, blocks)             # an item in two languages, or one that would move under another language
             if leads is None or any(len({(blocks[us[u][0]]['lang'].lower(), tongue(u)) for u in it['order']}) > 1 for it in s): why = 'mixed_languages'; break
             if stm_refusal([u['kid'] for _, u in us if isinstance(u['kid'], pikepdf.Dictionary)]): why = 'form_content'; break
-            got += [{'item': it, 'us': [us[u] for u in it['order']], 'at': bi} for it, bi in zip(s, leads)]
+            got += [{'item': it, 'us': [us[u] for u in it['order']], 'at': bi, 'seg': si} for it, bi in zip(s, leads)]
         if why: refused[p] = {'why': why, 'entries': r['entries'], **x}; continue
-        plan[p] = {'r': r, 'got': got, 'after': after == p - 1, 'under': [list(x) for x in before]}; after = p
+        plan[p] = {'r': r, 'got': got, 'heads': heads, 'after': after == p - 1, 'under': [list(x) for x in before]}; after = p
     def leave(p, why): refused[p] = {'why': why, 'entries': plan.pop(p)['r']['entries']}
     refs, _, dests = _reference_map(drawn_read=False) if plan else ({}, None, set()); named = _ids_named() if plan else {}
     def going():                                         # the tags that are taken apart whole: a list that says it goes on from another names nothing once both go
@@ -8605,13 +8605,14 @@ def fix_contents():
             up = parent_of[par.objgen]; set_kids(up, without(kids(up), par)); par = up      #   fix_index drops its ID, if it had one
     if plan: reindex(); _bm_refresh_parents(new)
     said = lambda t: t if len(t) <= CT_SAID else t[:CT_SAID].rstrip() + '…'
+    in_list = contentsheads.in_lists([(p, plan[p]['heads'], [(g['seg'], g['item']) for g in plan[p]['got']]) for p in sorted(plan)])
     for p in sorted(plan):
         its = [g['item'] for g in plan[p]['got'] if g['item']['kind'] != 'keep']; n = sum(i['kind'] == 'entry' for i in its)
         out['built'].append({'page': p, 'entries': n, 'no_number': [said(i['text']) for i in its if i['kind'] == 'heading'], 'unread': [said(i['text']) for i in its if i['unread']],
                              'layout': plan[p]['r']['layout'], **{k: True for k, on_ in (('after', plan[p]['after']), ('between', p in between)) if on_},
                              **({'under': plan[p]['under']} if plan[p]['under'] else {})})
         ok('contents: entries built from the printed lines', n)
-        CT_ITEMS.extend({'page': p, 'text': g['item']['text'], 'number': g['item']['number'], 'unread': bool(g['item']['unread']), 'starts': g['item']['starts'], 'x': min(float(c['x0']) for _, u in g['us'] for c in u['chars'] if c['text'].strip())}
+        CT_ITEMS.extend({'page': p, 'text': g['item']['text'], 'number': g['item']['number'], 'unread': bool(g['item']['unread']), 'starts': g['item']['starts'], 'in_list': id(g['item']) in in_list, 'x': min(float(c['x0']) for _, u in g['us'] for c in u['chars'] if c['text'].strip())}
                         for g in plan[p]['got'] if g['item']['kind'] != 'keep')
     out['refused'] = [{'page': p, **x, **({'between': True} if p in between else {})} for p, x in sorted(refused.items()) if not (p in between and x['why'] == 'no_lines')]
 CT_ITEMS = []                                 # the entries built above, for the next step

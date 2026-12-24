@@ -21,19 +21,46 @@ LABEL = re.compile(rf'^(?:{WORD}\s+)?{NO}\s?[.:)]\s+|^{WORD}\s+{NO}\s+', re.I)
 SERIES = re.compile(rf'^(?:({WORD})\s+)?{NO.replace("(?:", "(", 1)}(?:\s?([.:)])\s+|\s+)', re.I)      # the word, the number, its punctuation
 LABEL_KEY = re.compile(rf'{WORD}?(?:\d{{1,3}}|[a-z]|([ivxl]{{2,7}}))|{WORD}', re.I)      # the same, letters and digits only
 CAPTION = re.compile(r'^(?:fig(?:ure)?s?|tables?|maps?|plates?|charts?|photo(?:graph)?s?|illustrations?)\b|^\d+[.-]\d+\b', re.I)
+KINDS = r'(?:tables?|figures?|maps?|plates?|charts?|graphs?|diagrams?|photographs?|illustrations?|exhibits?)'
+PAGE_NO, CONT = r'(?:[ivxlc\d]{1,6})', r'(?:\s*\(?cont(?:inued|[.\'’]?d)?\.?\)?)?'      # the page's own number beside the title; "(continued)"
+LIST_TITLE = re.compile(rf'^(?:{PAGE_NO}\s+)?(?:(?:a\s+)?list\s+of\s+)?{KINDS}(?:(?:\s*,\s*|\s+(?:and|&)\s+|\s*,\s*and\s+){KINDS})*{CONT}[\s.:]*{PAGE_NO}?$', re.I)
+CONTENTS_TITLE = re.compile(rf'^(?:{PAGE_NO}\s+)?(?:table\s+of\s+)?contents{CONT}[\s.:]*{PAGE_NO}?$', re.I)
+CAPTIONED = re.compile(r'^(?:fig(?:ure)?s?|tables?|maps?|plates?|charts?|graphs?|diagrams?|photo(?:graph)?s?|illustrations?|exhibits?)\b[\s.]*(?:'
+                       r'(?:[a-z][-–.]?)?\d+(?:[.\-–]\d+)*[a-z]?\b|(?:[ivxlc]+|[a-z])[.:)]|'                              # "Table 4", "Fig. 4.2a", "Table C-3", "Table II."
+                       r'(?-i:(?=[XVILC]{2})(?:XC|XL|L?X{0,3})(?:IX|IV|V?I{0,3})(?!\w)|[XVI]$))', re.I)      # "Table II" too, but not "Map A Route" or "Map I Drew"
 
 
 def key(t): return ''.join(c for c in t.casefold() if c.isalnum())
 def letters(t): return ''.join(c for c in t.casefold() if c.isalpha())
 
 
+def in_lists(pages):
+    """The ids of the entries that stand in a list of tables, figures or maps, where a table's title may have no "Table 4" before it. pages: [(page,
+    [(text, segments before it)] of its first line and its heading tags, [(segment, item)])], in order. A list goes on over the next pages, until a
+    page opens with "Contents" where the one before didn't."""
+    out, on, was, top, last = set(), False, None, '', None
+    for p, heads, got in pages:
+        first = heads[0][0] if heads else ''
+        if p - 1 != was or CONTENTS_TITLE.match(first) and not CONTENTS_TITLE.match(top): on, last = False, None
+        was, top = p, first
+        for k, (seg, it) in enumerate(got):
+            if any(LIST_TITLE.match(t) for t, n in heads if n <= seg): on = True
+            no = it['number'][1] if it['number'] and it['number'][0] == 1 else None
+            if it['kind'] == 'heading' and not it['unread'] and LIST_TITLE.match(it['text']) and last is not None:      # a title among the entries: the list's page numbers start again
+                nx = next((x['number'][1] for _, x in got[k + 1:] if x['number'] and x['number'][0] == 1), None)
+                if nx is not None and nx < last: on = True
+            if on: out.add(id(it))
+            if no is not None: last = no
+    return out
+
+
 def entries(items):
-    """[{'page', 'text', 'number', 'x', 'starts'}] of the built contents entries, in order -> the titles to look for: 'title', 'keys' (with its own
-    label and without it), 'label', and what the item had. A figure, table or map in a list of them is no heading."""
+    """[{'page', 'text', 'number', 'x', 'starts', 'in_list'}] of the built contents entries, in order -> the titles to look for: 'title', 'keys' (with
+    its own label and without it), 'label', and what the item had. A figure, table or map in a list of them is no heading."""
     out = []
     for it in items:
         t = (re.sub(r'[\s.·…]+[\divxlcIO]{1,6}$', '', it['text']) if it['number'] else it['text']).strip(' .')
-        if CAPTION.match(t): continue
+        if CAPTION.match(t) or it.get('in_list'): continue
         bare = LABEL.sub('', t)
         out.append({**it, 'title': t, 'keys': {k for k in (key(t), key(bare)) if sum(c.isalpha() for c in k) >= LETTERS_MIN}, 'label': bare != t})
     return out
@@ -169,7 +196,7 @@ def plan(items, lines, top, head_at=()):
     for j, e in reversed(list(enumerate(ents))):
         page = e['on']
         if page is None and not e['number'] and j + 1 < len(ents): page = ents[j + 1]['on']      # a title over its parts: on the first one's page
-        here = [h for h in e['hits'] if h['page'] == page] if page else []
+        here = [h for h in e['hits'] if h['page'] == page and (h['level'] is not None or not CAPTIONED.match(h['text'].strip()))] if page else []      # nor a table's own caption
         if e['on'] is None and here:                        # and just above it: "Population" could be a table's title anywhere else (225r C6)
             nx = found.get(j + 1) or ents[j + 1].get('head')
             here = [h for h in here if nx and h['i'] < nx['i'] and not any(lines[i]['page'] == page for i in range(h['i'] + 1, nx['i']))]

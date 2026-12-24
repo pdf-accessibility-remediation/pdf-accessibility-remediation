@@ -192,6 +192,69 @@ def test_a_list_of_figures_or_tables_names_no_heading(title):
     assert road(title, FOUR[:3] + [(title, 31)]) == {}
 
 
+CHAPTERS = [('The Harbor Towns', 1), ('The Long Winter', 11), ('Boats and Nets', 21)]
+TABLES = [('Harvest by Island', 4), ('Boats Built', 14), ('Rain in Winter', 24)]
+
+
+def lists(*pages):
+    """The entries that in_lists() finds. pages: (page, its first line, [the heading tags or entries: a text alone is a heading tag, (text, None) an
+    item without a number, (text, number) an entry])."""
+    seen, out = {}, []
+    for p, top, rows in pages:
+        heads, got, seg = [(top, 0)], [], 0
+        for r in rows:
+            if isinstance(r, str): seg += bool(got) and got[-1][0] == seg; heads.append((r, seg)); continue
+            it = {'text': r[0], 'number': (1, r[1]) if r[1] else None, 'kind': 'entry' if r[1] else 'heading', 'unread': False}; seen[id(it)] = r[0]; got.append((seg, it))
+        out.append((p, heads, got))
+    return [seen[i] for i in seen if i in contentsheads.in_lists(out)]
+
+
+names = [t for t, _ in TABLES]
+
+
+def test_the_entries_of_a_list_of_tables_are_no_headings():
+    """231b: a list of tables whose entries have no "Table 4" before them gave each table's title a heading."""
+    assert lists((5, 'Contents', CHAPTERS), (6, 'List of Tables', TABLES)) == names
+    assert lists((5, 'Contents', [*CHAPTERS, 'Tables', *TABLES])) == names                              # its title is a heading tag on the same page
+    assert lists((5, 'Contents', [*CHAPTERS, ('Maps', None), *TABLES])) == ['Maps', *names]             # or a line of the contents page: the numbers start again
+    assert lists((5, 'Contents', [*CHAPTERS[:2], ('Maps', None), *CHAPTERS[2:]])) == []                 # the numbers go on: a part of the book called "Maps"
+    assert lists((5, 'Contents', [('Maps', None), *CHAPTERS])) == []
+
+
+def test_a_list_goes_on_over_its_pages_and_ends_at_the_contents():
+    assert lists((5, 'List of Tables', TABLES[:1]), (6, 'x', TABLES[1:])) == names
+    assert lists((5, 'List of Tables', TABLES), (6, 'Contents', CHAPTERS)) == names
+    assert lists((5, 'List of Tables', TABLES), (6, 'Contents (continued)', CHAPTERS)) == names          # 233r C1
+    assert lists((5, 'List of Tables', TABLES), (8, 'x', CHAPTERS)) == names
+    assert lists((5, 'Contents', [*CHAPTERS, 'Tables', *TABLES[:1]]), (6, 'Contents', TABLES[1:])) == names      # the same running head over the list
+
+
+@pytest.mark.parametrize('title,ok', [
+    *((t, True) for t in ('List of Tables', 'TABLES', 'ix List of Figures', 'Maps and Figures', 'Tables, Figures, and Maps', 'List of Illustrations (continued)', 'Figures cont’d. xi', 'Tables:')),
+    *((t, False) for t in ('Table Manners', 'Maps of the Coast', 'The Tables', 'Charting the Coast', 'Table of Contents', 'Contents'))])
+def test_what_a_lists_title_is(title, ok): assert bool(contentsheads.LIST_TITLE.match(title)) == ok
+
+
+@pytest.mark.parametrize('title,ok', [('Contents', True), ('vi CONTENTS', True), ('Table of Contents', True), ('Contents (continued)', True), ('Contents, cont. vii', False), ('Contents cont. vii', True), ('Contents of the Boat', False)])
+def test_what_a_contents_title_is(title, ok): assert bool(contentsheads.CONTENTS_TITLE.match(title)) == ok
+
+
+@pytest.mark.parametrize('text,ok', [
+    *((t, True) for t in ('Table 4. The Stone Road', 'Fig. 4.2a The Stone Road', 'Table C-3', 'Table A-1. The Stone Road', 'Table A1 The Stone Road', 'Table A.2 The Stone Road', 'Table I',
+                          'Table II The Stone Road', 'Table XC','TABLE XIV THE STONE ROAD', 'Table iv. The Stone Road', 'Map A. The Stone Road')),
+    *((t, False) for t in ('Map A Route', 'Map I Drew', 'Tables and Chairs', 'Chart a Course', 'CHARTS CIVIL AND NAVAL', 'TABLES ILL SET', 'MAP IC', 'Table Manners', 'The Table 4', 'Tablets 4', 'Map ii the coast'))])
+def test_what_a_numbered_caption_is(text, ok):
+    """233r C1: a letter joined to a number and a capital Roman numeral too, but not a letter with a word after it."""
+    assert bool(contentsheads.CAPTIONED.match(text)) == ok
+
+
+def test_a_numbered_caption_never_becomes_a_heading():
+    """The contents has "Tahle 4": a misread word that the list's own check can't know."""
+    items = FOUR[:3] + [('Tahle 4 The Stone Road', 31)]
+    assert road('Table 4 The Stone Road', items) == {} and road('Tahle 4 The Stone Road', items) == {41: 2}
+    assert plan(items, THREE + [(41, 3, 'Table 4 The Stone Road')])[2]['already'] == 4      # one that is a heading stays
+
+
 def test_a_line_that_may_not_change_or_has_its_heading_already():
     assert plan(FOUR, THREE + [(41, None, 'The Stone Road', {'free': False})])[0] == {}
     made, _, r = plan(FOUR, THREE + [(41, 2, '4. The Stone Road'), (41, None, 'The Stone Road')])
@@ -241,6 +304,21 @@ def test_the_headings_are_written_and_the_bookmarks_follow(tmp_path):
         top, = o.root
         assert [str(c.title) for c in top.children] == [t for t, _ in WORDS]
     assert log['applied']['heading: a title that the contents page names'] == 2
+
+
+@pytest.mark.parametrize('own_page', [True, False])
+def test_a_list_of_tables_through_the_whole_step(tmp_path, own_page):
+    """231b: the tables' titles stay paragraphs, with the list on a page of its own or below the chapters. The chapters still get their headings."""
+    src, out, w = str(tmp_path / 'b.pdf'), str(tmp_path / 'out.pdf'), tmp_path / 'workorder.json'
+    at = 3 if own_page else 2; tables = [('Harvest by Island', 1), ('Boats Built', 2), ('Rain in Winter', 3), ('Fish Sold', 5)]
+    blocks = [{'S': 'H1', 'text': 'The Island Book', 'page': 1}, {'S': 'P', 'lines': [f'{t} {n}' for t, n in WORDS], 'page': 2},
+              {'S': 'H2', 'text': 'List of Tables', 'page': at}, {'S': 'P', 'lines': [f'{t} {n}' for t, n in tables], 'page': at}]
+    for i, (t, n) in enumerate(WORDS):
+        blocks += [{'S': 'H2' if i < 3 else 'P', 'text': t, 'page': n + 3}, {'S': 'P', 'text': 'Body text goes on for a line.', 'page': n + 3},
+                   *({'S': 'P', 'text': x, 'page': n + 3} for x, m in tables if m == n), {'S': 'P', 'text': 'And one more line of it.', 'page': n + 3}]
+    book(src, 9, blocks); w.write_text(json.dumps({'sections': {'toc_pages': [2, 3] if own_page else [2]}})); run('apply.py', src, w, out, '--role=intake')
+    log = json.load(open(out + '.log.json'))
+    assert not log['failed'] and sum(b['entries'] for b in log['contents']['built']) == 9 and made(log) == {'The Stone Road': 'H2', 'The Deep Well': 'H2'}
 
 
 def test_right_aligned_numerals_through_the_whole_step(tmp_path):
