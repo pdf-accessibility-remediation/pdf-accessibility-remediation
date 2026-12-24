@@ -325,6 +325,13 @@ def test_a_section_read_away_from_its_printed_place_is_listed_by_its_pages(tmp_p
     (x,) = got[flagged[0]]
     assert x['tag'] == 'Sect' and x['pages'] == [flagged[0]] * 2 and x['read_between'][0] is not None
 
+def test_a_section_read_after_the_one_that_skips_its_pages_is_listed_with_the_page_before_it(tmp_path):
+    """#227: the pages a container skips are read from the edited copy's tags too."""
+    path = sections_pdf(str(tmp_path / 'c.pdf'), (1, (2, 3, 7, 8, 9), (4, 5, 6), 10)); ed = tagdiff.walk(path, handedit.read(path)[1])
+    assert [e['ranges'] for e in tagdiff.containers(ed)] == [[[1, 10]], [[1, 1]], [[2, 3], [7, 9]], [[4, 6]], [[10, 10]]]
+    got = tagdiff.read_away(ed, [3, 5, 7])
+    assert got[3] == got[7] == [] and [{k: x[k] for k in x if k != 'text'} for x in got[5]] == [{'tag': 'Sect', 'pages': [4, 6], 'read_after_page': 9}]
+
 def test_a_table_is_shown_in_the_work_orders_row_format_with_scope_and_its_index(tmp_path):
     t = [list(r) for r in TABLE]; t[0][1] = ('TD', 'Rain', '')
     base, ed = walked(tmp_path, 'b.pdf', table=TABLE), walked(tmp_path, 'e.pdf', table=t)

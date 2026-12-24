@@ -2038,8 +2038,6 @@ if wc and (wc['alt_text']['flagged'] or wc['tables_without_header'] or wc['readi
         L.append(line(f'- 1.3.2 the text is read across the columns on {len(ra)} page{"" if len(ra) == 1 else "s"}: text of one column comes after text of the column to its right. '
                  'Put the columns in order in Acrobat\'s Tags panel, first column first: ' + ', '.join(pg(x['page']) for x in by_page(ra)),
                  key='wcag:1.3.2-across', pages=[x['page'] for x in ra]))
-    def _away(x): return ('between ' + pg(x['prev']) + ' and ' + pg(x['next']) if x['prev'] is not None and x['next'] is not None
-                          else 'after ' + pg(x['prev']) if x['prev'] is not None else 'before ' + pg(x['next']))
     late = (so or {}).get('late') or []
     if late:
         nf = sum(1 for x in late if x['figure'])
@@ -2057,7 +2055,7 @@ if wc and (wc['alt_text']['flagged'] or wc['tables_without_header'] or wc['readi
         L.append(line(f'- 1.3.2 {len(fs)} section{"" if one else "s"} read away from {"its" if one else "their"} printed place, '
                       + WHY[state].format(it='it' if one else 'them') + '. Listen through each where it is read, or move it with move_section:',
                       key='wcag:1.3.2-sections' + tail, pages=[x['page'] for x in fs]))
-        L += [xl(lambda X: f'  - {pgr(x["page"], x["last"])}: {x["style"]}' + (f' "{X(x["text"])}"' if x.get('text') else '') + f', read {_away(x)}',
+        L += [xl(lambda X: f'  - {pgr(x["page"], x["last"])}: {x["style"]}' + (f' "{X(x["text"])}"' if x.get('text') else '') + f', {readorder.where(x, pg)}',
                  key='wcag:1.3.2-sections' + tail, pages=[x['page']]) for x in by_page(fs)]
     if wc['title_generic']: L.append(line(f'- 2.4.2 the title "{doc.get("title")}" looks like a file name or a placeholder. Use the book\'s real title.', key='wcag:2.4.2'))
     L += [xl(lambda X: f'- 2.4.4 {pg(x["page"])}: link text "{X(x["text"])}" does not say where the link goes', key='wcag:2.4.4', pages=[x['page']]) for x in by_page(wc['links_generic'])]

@@ -81,6 +81,13 @@ def test_an_unchanged_audit_uses_every_answer(saved, monkeypatch, mode):
     assert [x['text'] for x in load(saved[3] / 'workorder.json')['page_readings']] == ['page 2 text', 'page 5 text']
     run = load(saved[3] / 'page_reads_run.json'); assert run['cost_usd'] == 0 and run['original_cost_usd'] == 0.2
 
+def test_the_pages_a_section_skips_are_no_change_in_the_evidence(saved, monkeypatch):
+    """#227: today's audit also records which pages each section holds. An answer saved before that is still used as it is."""
+    A = saved[2]; order = [{'id': '4 0', 'first': 2, 'last': 9}, 'b']
+    def evidence(es): dump(A / 'fulltext.json', {'reading_order': es}); return EV.audit(A)['fulltext']
+    old = evidence(order)
+    assert evidence([{**order[0], 'ranges': [[2, 3], [7, 9]]}, 'b']) == old and evidence([{**order[0], 'last': 8}, 'b']) != old
+
 @BOTH
 @pytest.mark.parametrize('part', ['reply', 'pages'])
 def test_a_swap_with_another_book_of_the_same_length_is_refused(saved, tmp_path, monkeypatch, mode, part):

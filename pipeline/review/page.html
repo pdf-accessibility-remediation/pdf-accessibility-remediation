@@ -1680,7 +1680,7 @@ function addCard(a) {
 const RO = DATA.reading_order || { entries: [], flagged: [], flat: true, detail: false };
 const roFlag = Object.fromEntries((RO.flagged || []).map(f => [f.i, f])), roLate = Object.fromEntries((RO.late || []).map(f => [f.i, f]));
 const roPages = e => e.first == null ? 'no marked content' : 'PDF ' + e.first + (e.last !== e.first ? '–' + e.last : '');
-const roWhere = f => 'it is read ' + (f.prev != null && f.next != null ? 'between PDF ' + f.prev + ' and PDF ' + f.next : f.prev != null ? 'after PDF ' + f.prev : 'before PDF ' + f.next);
+const roWhere = f => 'it is read ' + (f.after != null ? 'after PDF ' + f.after + ', not between PDF ' + f.prev + ' and PDF ' + f.next + ' where it is printed' : f.prev != null && f.next != null ? 'between PDF ' + f.prev + ' and PDF ' + f.next : f.prev != null ? 'after PDF ' + f.prev : 'before PDF ' + f.next);
 const plural = (n, one, many) => n + ' ' + (n === 1 ? one : many);
 // a finding the work order takes care of counts only while the decisions that do it stand (text rules and the captions
 // decision are approved or rejected on this page, never edited): every run still matched by a rule not rejected, or the tie

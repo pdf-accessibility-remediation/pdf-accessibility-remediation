@@ -4,7 +4,10 @@
 
 The expected results follow docs/review-page.md ("What the page shows": group 5) and docs/review-reading-order.md (the reading-order list).
 """
+import json, subprocess
+import pytest
 from review import core
+from lib import readorder
 
 def digest():
     return {'source': {'pages': 240}, 'figures': [{'obj': '9 0', 'page': 1, 'image': 'figures/9_0.png'}],
@@ -210,6 +213,47 @@ def test_a_move_can_be_added_for_a_section_out_of_place_when_the_ai_made_none():
     three = [{'pages': [p, p], 'before_page': p + 1} for p in (20, 30, 40)]
     assert 'move_section' not in core.addable({'move_section': three}, {'source': {'pages': 70}}, ro)   # already 3
     assert 'move_section' not in core.addable({}, {'source': {'pages': 70}})              # no reading order given
+
+def skips_case(wo=None):
+    """#227: 'back' holds PDF 40-45 and, after a gap, 60-80 (the index). 'notes' (46-59) are read after it. 'head' is a running
+    head on PDF 46, a section of its own."""
+    def e(id_, *rs, **kw): return dict(entry(id_, rs[0][0], rs[-1][1], 'part', 2, False, 'part', kw.pop('firsts', [rs[0][0]])), ranges=[list(r) for r in rs], **kw)
+    es = [dict(entry('part', 1, 80, firsts=[1, 40, 46, 46]), ranges=[[1, 80]]), e('body', (1, 39)), e('back', (40, 45), (60, 80), firsts=[40, 60]),
+          e('notes', (46, 59)), e('head', (46, 46), runs=['Notes'])]
+    return es, core.reading_order({}, {'reading_order': es}, wo or {})
+
+HEADS = {'artifacts': {'text_rules': [{'label': 'running head', 'pages': [1, 80], 'regex': 'Notes'}]}}
+
+def test_a_section_read_after_the_one_that_skips_its_pages_gets_a_card_and_a_move_back():
+    es, ro = skips_case(HEADS)
+    assert ro['removed'] == [4] and 'cleared_by' not in ro['flagged'][0]            # hiding the running heads doesn't settle it
+    assert [(es[x['i']]['id'], x['prev'], x['next'], x.get('after')) for x in ro['flagged']] == [('notes', 45, 60, 80)]
+    c = {it['id']: it for it in core.build_items(HEADS, {'source': {'pages': 80}}, es, ro)}['reading_order:away:notes']
+    assert c['ai'] == {'finding': 'away', 'entry': 'notes', 'pages': [46, 59], 'prev': 45, 'next': 60, 'after': 80} and c['context']['show_pages'] == [45, 46, 80]
+    (t,) = core.addable(HEADS, {'source': {'pages': 80}}, ro)['move_section']        # never the running head
+    assert t['target'] == 'notes' and t['default'] == {'pages': [46, 59], 'before_page': 60}      # where the skipped pages end, not PDF 46
+    assert (t['context']['host_pages'], t['context']['flags_before'], t['context']['flags_after']) == ([40, 80], 1, 0)
+
+def test_a_running_head_no_rule_hides_is_found_and_never_moved():
+    """Two sections lie in PDF 46-59, so the executor would refuse a move: the finding keeps its card, and no move is offered."""
+    es, ro = skips_case()
+    assert [es[x['i']]['id'] for x in ro['flagged']] == ['notes'] and 'move_section' not in core.addable({}, {'source': {'pages': 80}}, ro)
+
+def test_the_section_a_move_joins_holds_its_pages_in_the_next_preview():
+    """Moved into back, the notes fill the pages back skips, and those the part around both of them skips."""
+    es, _ = skips_case(); es = es[:4]; es[0]['ranges'] = [[1, 45], [60, 80]]
+    _, after = core._preview(es, 46, 59, 60)
+    got = {e['id']: e['ranges'] for e in after}
+    assert got['back'] == [[40, 80]] and got['part'] == [[1, 80]] and got['body'] == [[1, 39]] and got['notes'] == [[46, 59]]
+
+def test_the_page_says_where_a_section_is_read_in_the_reports_words():
+    from test_dates import js_runner, src
+    if js_runner() is None: pytest.skip('no JavaScript engine (node or jsc) runs here')
+    rows = [{'prev': 45, 'next': 60, 'after': 80}, {'prev': 3, 'next': 9}, {'prev': 3, 'next': None}, {'prev': None, 'next': 9}]
+    line, = [x for x in src('review/page.html').splitlines() if x.startswith('const roWhere = ')]
+    out = subprocess.run(js_runner() + [f'{line}\n(typeof print === "function" ? print : console.log)(JSON.stringify({json.dumps(rows)}.map(roWhere)));'],
+                         capture_output=True, text=True, timeout=30, check=True).stdout
+    assert json.loads(out) == ['it is ' + readorder.where(x) for x in rows]
 
 def test_an_added_move_is_written_and_a_second_one_refused():
     es, ro = away_case()

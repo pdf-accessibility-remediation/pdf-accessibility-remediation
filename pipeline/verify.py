@@ -1465,7 +1465,7 @@ def _order(p):
         if readorder.is_container(s_, mp(s_)):
             ps = span(n, g, set()) - {None}
             es.append({'id': len(es), 'parent': above, 'style': s_, 'first': min(ps) if ps else None, 'last': max(ps) if ps else None,
-                       'depth': d, 'skip': readorder.skip(mp(s_), [mp(str(k.S).lstrip('/')) for k in _kids(n) if _is_el(k)])})
+                       'ranges': readorder.ranges(ps), 'depth': d, 'skip': readorder.skip(mp(s_), [mp(str(k.S).lstrip('/')) for k in _kids(n) if _is_el(k)])})
             nodes.append(n); above = len(es) - 1
         for k in reversed(_kids(n)): stk.append((k, above, g, d + 1))
     return es, nodes
@@ -1487,7 +1487,7 @@ so = []
 for x in readorder.out_of_order(_res):
     e = _res[x['i']]; k = _key(e)
     state = 'new' if k not in _was else 'original' if _place(_res, x['i']) in _was[k] else 'moved'
-    so.append({'page': x['first'], 'last': x['last'], 'prev': x['prev'], 'next': x['next'], 'style': e['style'],
+    so.append({'page': x['first'], 'last': x['last'], **{n: x[n] for n in ('prev', 'next', 'after') if n in x}, 'style': e['style'],
                'text': _first_text(_res_nodes[x['i']])[:80], 'state': state, 'new': state != 'original'})
 _late = [{'page': x['first'], 'last': x['last'], 'after': x['after'], 'style': _res[x['i']]['style'],
           'figure': _first_figure(_res_nodes[x['i']]) is not None, 'text': _first_text(_res_nodes[x['i']])[:80]}

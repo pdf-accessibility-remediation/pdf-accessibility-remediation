@@ -74,6 +74,8 @@ def audit(folder):
     folder = Path(folder)
     digest = load(folder / 'digest.json')
     candidates, text = load(folder / 'lang_candidates.json'), load(folder / 'fulltext.json')
+    if isinstance(text.get('reading_order'), list):          # #227: the pages a section skips are recorded since, and never shown to the AI
+        text['reading_order'] = [{k: v for k, v in e.items() if k != 'ranges'} if isinstance(e, dict) else e for e in text['reading_order']]
     pictures = []
     for group in GROUPS:
         for n, item in enumerate(digest.get(group) or []):

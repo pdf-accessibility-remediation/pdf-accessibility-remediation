@@ -200,7 +200,7 @@ for e in elems:
     ps = page_span(e); par = container_above(e); top = e['par'] is None or mapped(S(e['par'])) == 'Document'
     FULL['reading_order'].append({
         'id': ref(e['el']), 'parent': ref(par) if par is not None else None, 'style': e['style'],
-        'first': min(ps) if ps else None, 'last': max(ps) if ps else None, 'depth': e['depth'],
+        'first': min(ps) if ps else None, 'last': max(ps) if ps else None, 'ranges': readorder.ranges(ps), 'depth': e['depth'],
         'text': clip(next((text_of(k) for k in e['kids'] if text_of(k).strip()), ''), 80),
         'skip': readorder.skip(mapped(e['style']), [mapped(k['style']) for k in e['kids']]),
         'group': e['style'] in readorder.GROUPING or mapped(e['style']) in readorder.GROUPING,

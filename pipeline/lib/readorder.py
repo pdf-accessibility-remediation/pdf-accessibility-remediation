@@ -5,6 +5,8 @@ it works on plain entries and on callables the caller passes, so each script kee
     readorder.is_container(style, mapped)          # a tag the order is shown and checked over (Sect, Story, Div, …)
     readorder.line(style, first, last, depth, text) / readorder.parse_line(s)   # the digest's one-line form, and back
     readorder.out_of_order(entries)                # the entries read away from their printed place
+    readorder.where(row)                           # where one of them is read, in words (review page, report)
+    readorder.ranges(pages)                        # an entry's pages as ranges, so the pages it skips are known
     readorder.read_late(entries)                   # small entries read well after their page, inside a longer one's span
     readorder.section_move(root, groups, firsts, span, a, b, before)   # the move_section match (apply.py, review page)
     readorder.moves(wo)                            # a work order's section moves as a list (one object, or a list of them)
@@ -14,15 +16,18 @@ it works on plain entries and on callables the caller passes, so each script kee
     readorder.in_order(seq, apart)                 # pages in columns whose text is read in column order, with nothing left to doubt (verify)
     readorder.in_columns(rows, blocks)             # a page's printed lines in the order its text is read (audit, the digest's page text)
 
-An entry is {id, parent, style, first, last, depth, text, skip}: one container, in tree order (a parent before its
+An entry is {id, parent, style, first, last, ranges, depth, text, skip}: one container, in tree order (a parent before its
 children). parent is the id of the nearest container above it (None at the top). first/last are its PDF pages (None
-when it holds no marked content). skip marks content placed where it is referred to, not where it is printed.
+when it holds no marked content); ranges, the pages between them that do hold some of it, [[first, last], …] (#227;
+missing in older audits and the digest's lines: which pages it skips is then not known). skip marks content placed where
+it is referred to, not where it is printed.
 """
 import re
 
 GROUPING = {'Sect', 'Art', 'Part', 'Story', 'Article'}      # what apply.py treats as a section (and moves)
 PLACED_ELSEWHERE = ('Note', 'Figure', 'Caption')             # placed where they are referred to: never out of order
 MAX_MOVES = 3                                                # section moves one work order may hold
+SKIPPED = 3                                                  # _skipped: a section of so many pages, and so many pages read after the ones skipped
 LINE = re.compile(r'^(\S+) pp(\d+)-(\d+) depth(\d+): (.*)$', re.S)
 
 def is_container(style, mapped):
@@ -52,6 +57,18 @@ def parse_lines(lines):
         e['parent'] = next((es[j]['id'] for j in range(i - 1, -1, -1) if es[j]['depth'] < e['depth']), None)
     return es
 
+def ranges(pages):
+    """Pages as [[first, last], …], in order: an entry's ranges."""
+    out = []
+    for p in sorted(set(pages)):
+        if out and p == out[-1][1] + 1: out[-1][1] = p
+        else: out.append([p, p])
+    return out
+
+def joined(a, b):
+    """The ranges of two entries' pages together."""
+    return ranges(p for x, y in [*(a or []), *(b or [])] for p in range(x, y + 1))
+
 def _backbone(sib):
     """Indexes of the heaviest run of siblings whose first pages never go back, weighted by the pages each covers:
     what reads in printed order. The rest are what is out of place. Ties go to the earliest entries."""
@@ -73,24 +90,47 @@ def _backbone(sib):
     while i is not None: keep.add(i); i = prev[i]
     return keep
 
+def _skipped(sib):
+    """{index: (page before, page after, last page)} of the siblings printed inside pages that a sibling read before them skips,
+    such as notes read after the index they stand in front of (#227). Their first pages go up, so _backbone sees nothing. Only a
+    section of SKIPPED pages or more, and only when the earlier one goes on over so many pages after them: pages that hold some
+    of it, so a story with a picture here and there doesn't put the chapters between them out of place."""
+    out, gaps = {}, []
+    for i, e in enumerate(sib):
+        rs = e.get('ranges') or []
+        if e['last'] - e['first'] + 1 >= SKIPPED:
+            hit = next((g for g in gaps if g[0] < e['first'] and e['last'] < g[1]), None)
+            if hit: out[i] = hit
+        gaps += [(a[1], b[0], e['last']) for k, (a, b) in enumerate(zip(rs, rs[1:]), 1) if sum(y - x + 1 for x, y in rs[k:]) >= SKIPPED]
+    return out
+
 def out_of_order(entries):
     """Entries read away from their printed place: among the siblings under one container, those outside the longest
-    run that reads in page order (most pages covered). A child is never compared with its parent, and skipped entries
-    or entries with no pages are left out. Returns [{i, first, last, prev, next}] in tree order: i is the entry's index,
-    prev the last page of the in-order sibling read just before it, next the first page of the one just after (None
-    at either end)."""
+    run that reads in page order (most pages covered), and those printed inside pages an earlier one skips (_skipped). A child
+    is never compared with its parent, and skipped entries or entries with no pages are left out. Returns [{i, first, last, prev,
+    next}] in tree order: i is the entry's index, prev the last page of the in-order sibling read just before it, next the first
+    page of the one just after (None at either end). A row of _skipped also has after, the last page of the sibling read before
+    it, and its prev and next are the pages it is printed between."""
     groups = {}
     for i, e in enumerate(entries):
         if e.get('first') is not None and not e.get('skip'): groups.setdefault(e.get('parent'), []).append(i)
     out = []
     for idx in groups.values():
-        sib = [entries[i] for i in idx]; keep = _backbone(sib)
+        sib = [entries[i] for i in idx]; keep = _backbone(sib); late = _skipped(sib)
         for k, i in enumerate(idx):
-            if k in keep: continue
+            row = {'i': i, 'first': entries[i]['first'], 'last': entries[i]['last']}
+            if k in keep:
+                if k in late: out.append({**row, 'prev': late[k][0], 'next': late[k][1], 'after': late[k][2]})
+                continue
             before = [entries[idx[j]] for j in sorted(keep) if j < k]; after = [entries[idx[j]] for j in sorted(keep) if j > k]
-            out.append({'i': i, 'first': entries[i]['first'], 'last': entries[i]['last'],
-                        'prev': before[-1]['last'] if before else None, 'next': after[0]['first'] if after else None})
+            out.append({**row, 'prev': before[-1]['last'] if before else None, 'next': after[0]['first'] if after else None})
     return sorted(out, key=lambda x: x['i'])
+
+def where(x, pg='PDF {}'.format):
+    """Where the section of an out_of_order row is read, in words: 'read between PDF 3 and PDF 22'. pg: a page in words."""
+    a, b = x.get('prev'), x.get('next')
+    if x.get('after') is not None: return f'read after {pg(x["after"])}, not between {pg(a)} and {pg(b)} where it is printed'
+    return 'read ' + (f'between {pg(a)} and {pg(b)}' if a is not None and b is not None else f'after {pg(a)}' if a is not None else f'before {pg(b)}')
 
 # ---- the order inside a page (#227): text runs, the blocks they stand in, and the page's columns
 INLINE = {'Span', 'Link', 'Reference', 'Quote', 'Code', 'Em', 'Strong', 'Sub', 'Annot', 'Lbl', 'Ruby', 'RB', 'RT', 'RP', 'Warichu', 'WT', 'WP'}
@@ -360,11 +400,12 @@ def section_move(root, groups, firsts, span, a, b, before):
     order; span(n): (first, last) page of n, or None. Sections are found by walking down from root through sections
     only, in apply.py's order. Returns (candidates, host): candidates are the (section, parent) pairs whose pages lie
     inside a–b (exactly one is needed); host is the first section with a child starting at or after page before and one
-    starting before page a, where the section goes (None if there is none)."""
+    starting before page a, where the section goes (None if there is none). One with a child starting on page before itself
+    comes first (#227): a section put back in pages another one skips goes inside that one, not after it."""
     found, stack = [], [root]
     while stack:
         n = stack.pop()
         for k in groups(n): found.append((k, n)); stack.append(k)
     cand = [(c, p) for c, p in found if span(c) and span(c)[0] >= a and span(c)[1] <= b]
-    host = next((c for c, _ in found if any(x >= before for x in firsts(c)) and any(x < a for x in firsts(c))), None)
-    return cand, host
+    hosts = [c for c, _ in found if any(x >= before for x in firsts(c)) and any(x < a for x in firsts(c))]
+    return cand, next((c for c in hosts if before in firsts(c)), hosts[0] if hosts else None)

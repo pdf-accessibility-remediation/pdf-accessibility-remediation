@@ -708,10 +708,10 @@ def _order_findings(ro, add, items, wo=None):
         if settled(x): continue
         e = es[x['i']]
         add(f'reading_order:away:{e["id"]}', 'reading_order', 'Reading order check', None,
-            {'finding': 'away', 'entry': e['id'], 'pages': [x['first'], x['last']], 'prev': x.get('prev'), 'next': x.get('next')},
+            {'finding': 'away', 'entry': e['id'], 'pages': [x['first'], x['last']], 'prev': x.get('prev'), 'next': x.get('next'), **({'after': x['after']} if 'after' in x else {})},
             f'{e.get("style") or "Section"} on PDF {x["first"]}' + (f': “{short(e)}”' if short(e) else ''),
             page=x['first'], pages=[x['first'], x['last']], style=e.get('style'), text=short(e), prev=x.get('prev'), next=x.get('next'),
-            show_pages=sorted({x['first']} | ({x['prev']} if x.get('prev') is not None else set())))
+            show_pages=sorted({x['first'], x.get('prev'), x.get('after')} - {None}))
     for j in ro.get('page_jumps') or []:
         add(f'reading_order:jump:{j["page"]}', 'reading_order', 'Reading order check', None,
             {'finding': 'jump', 'page': j['page'], 'jumps_up': j['jumps_up']}, f'Text on PDF {j["page"]} jumps back up the page',
@@ -836,7 +836,9 @@ def _preview(order, a, b, before):
         if e['id'] == old and by[s].get('first') in fs: fs.remove(by[s]['first'])
         if e['id'] == host and by[s].get('first') is not None: fs.append(by[s]['first'])
         return dict(e, firsts=fs) if e['id'] in (old, host) else e
-    after = [firsts(e) for e in rest[:j] + moved + rest[j:]]
+    def pages(e):                                                  # the section it joins, and those around that, now hold its pages (#227)
+        return dict(e, ranges=readorder.joined(e['ranges'], by[s].get('ranges'))) if e.get('ranges') and (e['id'] == host or _under(order, by, by[host], e['id'])) else e
+    after = [pages(firsts(e)) for e in rest[:j] + moved + rest[j:]]
     def kids_of(es): return [{k: e.get(k) for k in ('id', 'style', 'first', 'last', 'text')} for e in es if e.get('parent') == host and not e.get('removed')]
     return {**out, 'moved': s, 'lands_before': rest[j]['id'] if j < len(rest) else None,
             'siblings_before': kids_of(order), 'siblings_after': kids_of(after), 'flags_after': len(readorder.out_of_order(after))}, after
@@ -938,13 +940,11 @@ def addable(wo, digest, ro=None, scans=None):
         for x in ro.get('flagged') or []:
             if x.get('hidden_by_rules') or x.get('tied_by') or x.get('cleared_by'): continue
             if any(isinstance(p[0], int) and isinstance(p[1], int) and p[0] <= x['first'] <= p[1] for p, _ in have): continue   # the AI moves it
-            e, b = es[x['i']], suggest_before(es, x['i'], flagged)
+            e, b = es[x['i']], x['next'] if 'after' in x else suggest_before(es, x['i'], flagged)   # #227: printed inside pages another section skips, so before that one goes on
             pv = chain_previews(es, have + [([x['first'], x['last']], b)], ro.get('removed_by'))[-1]
             if pv.get('candidates') != 1 or not pv.get('host_found'): continue   # the executor would refuse it: not offered
             add('move_section', e['id'], f'{e.get("style") or "Section"} on PDF {x["first"]}' + (f': “{str(e.get("text")).strip()[:60]}”' if (e.get('text') or '').strip() else ''),
-                page=x['first'], before='read ' + ('between PDF {} and PDF {}'.format(x['prev'], x['next']) if x.get('prev') is not None and x.get('next') is not None
-                                                   else f'after PDF {x["prev"]}' if x.get('prev') is not None else f'before PDF {x["next"]}'),
-                default={'pages': [x['first'], x['last']], 'before_page': b}, edit='move', **pv)
+                page=x['first'], before=readorder.where(x), default={'pages': [x['first'], x['last']], 'before_page': b}, edit='move', **pv)
     return {k: v for k, v in out.items() if v}
 
 def suggest_before(es, i, flagged=()):

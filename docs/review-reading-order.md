@@ -30,6 +30,8 @@ Its heading says how many findings there are to check ("3 findings to check"). I
 
 …that no decoration rule removes. A section is out of place when it does not fit the longest run of its sibling sections that reads in page order (the run covering the most pages). So a one-page running-head story read before the chapter it sits in is flagged, not the chapter.
 
+A section of 3 pages or more is also out of place when the section read before it skips its pages and goes on after them, for at least 3 pages (#227). In one reference book, one section held a chapter and the index, and the notes printed between them were read last. The card says "it is read after PDF 323, not between PDF 252 and PDF 283 where it is printed". The review page finds these in runs audited since this was added; review.md's own check finds them in every run.
+
 A child section is never compared with the section around it, and a Div around a figure or a note is not compared ("placed where the text refers to it"). Each such section gets a card, for example a cover that is a top-level Article read last.
 
 #### Sections the AI's decisions take care of
@@ -106,7 +108,7 @@ The preview leaves out the blocks the text rules remove: `apply.py` removes them
 
 #### Adding a section move
 
-While the work order holds fewer than 3 section moves, an out-of-place card that no move of the AI's covers has **Add a Section Move**. It opens **Add a Decision** with that section, a suggested page to read it before, and the same preview the AI's move card has. The suggestion is the first page of the next sibling that reads in page order, leaving out blocks the rules remove.
+While the work order holds fewer than 3 section moves, an out-of-place card that no move of the AI's covers has **Add a Section Move**. It opens **Add a Decision** with that section, a suggested page to read it before, and the same preview the AI's move card has. The suggestion is the first page of the next sibling that reads in page order, leaving out blocks the rules remove. For a section whose pages another one skips, it is the page the other one goes on at.
 
 It is offered only when that preview shows the executor can make the move. The executor moves a section within the section around it, before a page another section of it starts on. So a section at the top of the tree (a cover, for example), or one that belongs before everything else in its section, cannot be moved this way, and its card says so.
 

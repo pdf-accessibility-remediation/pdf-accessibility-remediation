@@ -1217,13 +1217,15 @@ The reviewer can also add entries the AI left out: a retype, alt text, table hea
 
 `move_section` is one move `{"pages": [a, b], "before_page": c}` (prompt v8), or a list of up to 3 (v9). They are made in the order listed, each matched on the tag tree the earlier ones left, so a later move sees an earlier one's result. Each one the executor refuses is logged on its own (`move 2 (PDF a–b): …`). `review.md` gives one line per move made (`Move 1: Section on …`).
 
+The section goes inside one that holds pages both before the moved ones and from `before_page` on. When several do, one with a part that starts exactly on `before_page` comes first (#227), so a section put back in pages another one skips goes inside that one.
+
 The check drops, each with its reason:
 - **a move where the audit finds no section read out of place** inside its pages or at the page it lands before. Of two swapped sections, either may be the one flagged. The reason reads "the audit finds no section read out of place in these pages or where it lands". Under v9 the AI asked for such moves in two earlier samples, and they only re-nested a section or left it where it was.
 - a move past the third
 - a move whose pages overlap another's
 - a move that lands inside another's pages
 
-It judges by the audit's full reading order (`fulltext.json`), or by the digest's lines for an audit made before that was kept. With neither, moves are not judged this way.
+It judges by the audit's full reading order (`fulltext.json`), or by the digest's lines for an audit made before that was kept. With neither, moves are not judged this way. The digest's lines give a section's first and last page only, so a section whose pages another one skips (#227) is known from the full order alone, in an audit made since that was added.
 
 ### One work order per reply
 

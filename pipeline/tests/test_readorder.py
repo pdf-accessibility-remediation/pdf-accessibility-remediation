@@ -45,6 +45,50 @@ def test_cover_read_last_is_flagged_with_no_next():
     x = ro.out_of_order([E('body', 2, 300), E('cover', 1)])
     assert [(y['first'], y['prev'], y['next']) for y in x] == [(1, 300, None)]
 
+# the pages a section skips (#227): notes read after an index they are printed in front of
+def S(id_, *rs, **kw): return {**E(id_, rs[0][0], rs[-1][1], **kw), 'ranges': [list(r) for r in rs]}
+
+def test_ranges_are_the_runs_of_pages():
+    assert ro.ranges([7, 3, 2, 8, 2]) == [[2, 3], [7, 8]] and ro.ranges([]) == []
+    assert ro.joined([[2, 3], [7, 8]], [[4, 6]]) == [[2, 8]] and ro.joined(None, [[4, 6]]) == [[4, 6]]
+
+def test_a_section_read_after_the_one_that_skips_its_pages_is_flagged():
+    es = [S('body', (1, 9)), S('back', (10, 15), (40, 60)), S('notes', (16, 39)), S('end', (61, 62))]
+    assert flagged(es) == ['notes']
+    x = ro.out_of_order(es)[0]
+    assert x == {'i': 2, 'first': 16, 'last': 39, 'prev': 15, 'next': 40, 'after': 60}
+    assert ro.where(x) == 'read after PDF 60, not between PDF 15 and PDF 40 where it is printed'
+    assert [x for x in ro.out_of_order([es[0], es[2], es[1], es[3]]) if 'after' in x] == []      # read before it: the first pages decide alone
+    old = [{k: v for k, v in e.items() if k != 'ranges'} for e in es]             # an audit from before, or the digest's lines
+    assert flagged(old) == []
+
+def test_a_section_the_page_order_flags_is_listed_once_without_after():
+    es = [S('a', (1, 2), (9, 20)), S('c', (21, 30)), S('b', (3, 8)), S('d', (31, 40))]
+    assert ro.out_of_order(es) == [{'i': 2, 'first': 3, 'last': 8, 'prev': 30, 'next': 31}]
+
+def test_a_short_section_or_one_with_little_read_after_it_is_not_flagged():
+    three = [S('a', (1, 2), (6, 8)), S('b', (3, 5))]
+    assert flagged(three) == ['b']
+    assert flagged([S('a', (1, 2), (5, 7)), S('b', (3, 4))]) == []                  # two pages: a running head, a boxed text
+    assert flagged([S('a', (1, 2), (6, 7)), S('b', (3, 5))]) == []                  # two pages after it: a section that ends on a late page
+    assert flagged([S('a', (1, 2), (6, 8)), S('b', (3, 6))]) == []                  # they share PDF 6: not inside the pages it skips
+
+def test_the_pages_read_after_the_gap_are_counted_not_their_span():
+    """A section of plates on PDF 10, 40 and 80, read before the chapters between them, puts none of them out of place."""
+    plates = S('plates', (10, 10), (40, 40), (80, 80))
+    assert flagged([plates, S('one', (11, 39)), S('two', (41, 79)), S('three', (81, 90))]) == []
+    assert flagged([S('plates', (10, 10), (40, 40), (80, 81)), S('one', (11, 39)), S('two', (41, 79))]) == ['one']      # PDF 40, 80 and 81
+
+def test_only_a_sibling_counts_and_never_one_that_is_skipped_or_empty():
+    assert flagged([S('a', (1, 2), (9, 20)), S('p', (21, 40)), S('in', (3, 8), parent='x', depth=2)]) == []
+    assert flagged([S('a', (1, 2), (9, 20), skip=True), S('b', (3, 8))]) == []
+    assert flagged([S('a', (1, 2), (9, 20)), S('b', (3, 8), skip=True)]) == []
+
+def test_where_a_section_is_read_in_words():
+    pg = lambda p: f'page {p}'
+    assert ro.where({'prev': 3, 'next': 9}) == 'read between PDF 3 and PDF 9'
+    assert ro.where({'prev': 3, 'next': None}, pg) == 'read after page 3' and ro.where({'prev': None, 'next': 9}, pg) == 'read before page 9'
+
 # skip
 def test_skip_is_a_div_around_placed_content():
     assert ro.skip('Div', ['Figure', 'Caption']) and ro.skip('Div', ['P', 'Note'])
@@ -85,6 +129,15 @@ def test_section_move_no_candidate():
 def test_section_move_two_candidates_when_sections_nest_inside_the_range():
     cand, _ = move(11, 200, 231, tree={**TREE, 'root': ['front', 'body', 'notes']})
     assert len(cand) == 3                                   # body, ch1 and ch2 all lie inside 11-200: refused
+
+def test_section_move_goes_inside_the_section_that_goes_on_at_the_page_before():
+    """#227: back holds 201-210 and 231-260, notes 211-230 are read after it, then end. book, found first, has a child after PDF 231 too (end)."""
+    tree = {'root': ['book'], 'book': ['back', 'notes', 'end']}
+    span = {'book': (1, 280), 'back': (201, 260), 'notes': (211, 230), 'end': (261, 280)}
+    firsts = {'book': [201, 211, 261], 'back': [201, 231], 'notes': [211], 'end': [261]}
+    assert move(211, 230, 231, tree, span, firsts) == ([('notes', 'book')], 'back')
+    assert move(211, 230, 240, tree, span, firsts)[1] == 'book'              # no child starts there: the first section that can take it, as before
+    assert move(211, 230, 261, tree, span, firsts)[1] == 'book'
 
 def test_section_move_no_host():
     cand, host = move(201, 230, 500)

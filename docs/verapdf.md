@@ -77,6 +77,8 @@ The executor sets `/Tabs /S` on every page with annotations (WCAG 2.4.3), so tab
 
 The 1.3.2 section check flags sections outside the longest run of sibling sections that reads in page order, by pages covered. A Div around a figure or note is skipped. A tag tree with no sections has nothing to compare. The rule is in `lib/readorder.py`, shared with the review page.
 
+It also flags a section read after another one that skips its pages (#227): the pages before and after it are in one section, read first, and the section printed between them comes later. In one reference book the index was read before the notes printed in front of it, and nothing had flagged that. The section must have at least 3 pages, and the one read first must hold at least 3 more pages after the ones it skips, so a picture page or a table set between two pages of a chapter is not flagged. The row says "read after PDF 323, not between PDF 252 and PDF 283 where it is printed".
+
 The same check runs on the original, and each flag is marked:
 - **new:** this run caused it
 - **moved again:** out of place in the original too, but now read somewhere else (its section, or its nearest earlier sibling that still holds content, changed)

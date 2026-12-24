@@ -195,11 +195,12 @@ def test_a_saved_answer_may_still_flatten_a_list_inside_a_list(tmp_path):
 
 # ---- reading order: a section read out of printed order, moved back with move_section (no sample book has one)
 def sections_pdf(path, order=(1, 3, 2, 4)):
-    """One page per entry of order, one paragraph each, each in its own Sect under one Part, read in the given page order."""
-    pdf = pikepdf.new()
+    """One page per entry of order, one paragraph each, each in its own Sect under one Part, read in the given page order. An
+    entry of several pages, (2, 3, 7), is one Sect over them."""
+    pdf = pikepdf.new(); order = [g if isinstance(g, tuple) else (g,) for g in order]; N = sum(len(g) for g in order)
     font = pikepdf.Dictionary(Type=pikepdf.Name.Font, Subtype=pikepdf.Name.Type1, BaseFont=pikepdf.Name.Helvetica,
                               Encoding=pikepdf.Name.WinAnsiEncoding)
-    for n in range(1, len(order) + 1):
+    for n in range(1, N + 1):
         content = f'/P <</MCID 0>> BDC BT /F1 11 Tf 72 500 Td (Section {n} opens on page {n}.) Tj ET EMC\n'
         pdf.pages.append(pikepdf.Page(pikepdf.Dictionary(Type=pikepdf.Name.Page, MediaBox=[0, 0, 432, 576], StructParents=n - 1,
                          Resources=pikepdf.Dictionary(Font=pikepdf.Dictionary(F1=font)), Contents=pikepdf.Stream(pdf, content.encode('latin-1')))))
@@ -207,12 +208,12 @@ def sections_pdf(path, order=(1, 3, 2, 4)):
     doc = pdf.make_indirect(pikepdf.Dictionary(Type=pikepdf.Name.StructElem, S=pikepdf.Name.Document, P=root))
     part = pdf.make_indirect(pikepdf.Dictionary(Type=pikepdf.Name.StructElem, S=pikepdf.Name.Part, P=doc))
     nums, sects = pikepdf.Array(), {}
-    for n in range(1, len(order) + 1):
-        pg = pdf.pages[n - 1].obj
-        sect = pdf.make_indirect(pikepdf.Dictionary(Type=pikepdf.Name.StructElem, S=pikepdf.Name.Sect, P=part, Pg=pg))
+    for n in range(1, N + 1):
+        pg = pdf.pages[n - 1].obj; g = next(g for g in order if n in g)
+        sect = sects.get(g) or pdf.make_indirect(pikepdf.Dictionary(Type=pikepdf.Name.StructElem, S=pikepdf.Name.Sect, P=part, Pg=pg, K=pikepdf.Array([])))
         p = pdf.make_indirect(pikepdf.Dictionary(Type=pikepdf.Name.StructElem, S=pikepdf.Name.P, P=sect, Pg=pg, K=0))
-        sect.K = pikepdf.Array([p]); sects[n] = sect; nums.append(n - 1); nums.append(pikepdf.Array([p]))
-    part.K = pikepdf.Array([sects[n] for n in order]); doc.K = pikepdf.Array([part]); root.K = doc
+        sect.K.append(p); sects[g] = sect; nums.append(n - 1); nums.append(pikepdf.Array([p]))
+    part.K = pikepdf.Array([sects[g] for g in order]); doc.K = pikepdf.Array([part]); root.K = doc
     root.ParentTree = pdf.make_indirect(pikepdf.Dictionary(Nums=nums))
     pdf.Root.StructTreeRoot = root; pdf.Root.MarkInfo = pikepdf.Dictionary(Marked=True); pdf.Root.Lang = pikepdf.String('en')
     pdf.save(path, deterministic_id=True)
@@ -264,6 +265,43 @@ def test_a_move_the_reviewer_adds_is_made_like_the_ais(tmp_path):
     assert core.add_entries(wo, [{'kind': 'move_section', 'target': t['target'], 'value': t['default']}], {'move_section': [t]}, 'Kim') == []
     out, so = apply_and_verify(tmp_path, src, wo, 'added')
     assert part_pages(out) == [e['first'] for e in t['context']['siblings_after']] == [1, 2, 3, 4] and so['flagged'] == []
+
+SKIPS = (1, (2, 3, 7, 8, 9), (4, 5, 6), 10)                   # #227: one Sect goes from PDF 3 on to PDF 7, and PDF 4-6 are read after it
+
+def reads(path):
+    """The pages of the PDF's paragraphs, in the order they are read."""
+    with pikepdf.open(path) as p:
+        px, out = {g.obj.objgen: i for i, g in enumerate(p.pages, 1)}, []
+        def walk(o):
+            if o.S == '/P': out.append(px[o.Pg.objgen]); return
+            for k in (o.K if isinstance(o.K, pikepdf.Array) else [o.K]): walk(k)
+        r = p.Root.StructTreeRoot.K; walk(r[0] if isinstance(r, pikepdf.Array) else r)
+        return out
+
+def test_a_section_read_after_the_one_that_skips_its_pages_is_found_and_put_back(tmp_path):
+    """#227: the first pages go up (2, then 4), so only the pages the Sect skips show it. The move the review page offers puts the
+    section where those pages are, inside the Sect, and nothing is out of place after it."""
+    from review import core
+    src = sections_pdf(tmp_path / 'skips.pdf', SKIPS); assert reads(src) == [1, 2, 3, 7, 8, 9, 4, 5, 6, 10]
+    run('audit.py', src, tmp_path / 'audit')
+    digest = json.load(open(tmp_path / 'audit' / 'digest.json', encoding='utf-8'))
+    full = json.load(open(tmp_path / 'audit' / 'fulltext.json', encoding='utf-8'))
+    ro = core.reading_order(digest, full)
+    assert [{k: x[k] for k in ('first', 'last', 'prev', 'next', 'after')} for x in ro['flagged']] == [{'first': 4, 'last': 6, 'prev': 3, 'next': 7, 'after': 9}]
+    t = core.addable({}, digest, ro)['move_section'][0]
+    assert t['default'] == {'pages': [4, 6], 'before_page': 7} and t['before'] == 'read after PDF 9, not between PDF 3 and PDF 7 where it is printed'
+    assert (t['context']['flags_before'], t['context']['flags_after']) == (1, 0)
+    out, so = apply_and_verify(tmp_path, src, {'move_section': t['default']}, 'back')
+    assert reads(out) == list(range(1, 11)) and so['flagged'] == [] and (so['new_count'], so['original_flagged']) == (0, 1)
+    R = tmp_path / 'run'; R.mkdir(); (R / 'workorder.json').write_text(json.dumps({'schema': 'workorder/0.1', 'source': {'file': 'skips.pdf'}}))   # left as it was: the report says where it is read
+    run('apply.py', src, R / 'workorder.json', R / 'skips.pdf'); run('verify.py', src, R / 'skips.pdf'); run('report.py', R, tmp_path / 'audit', '--keep')
+    so = json.load(open(R / 'skips.pdf.verify.json', encoding='utf-8'))['wcag']['section_order']
+    assert [(x['page'], x['prev'], x['next'], x['after'], x['state']) for x in so['flagged']] == [(4, 3, 7, 9, 'original')] and so['new_count'] == 0
+    assert ': Sect "Section 4 opens on page 4.", read after PDF 9, not between PDF 3 and PDF 7 where it is printed' in (R / 'review.md').read_text(encoding='utf-8')
+    from lib import workorder_check
+    for order, kept in ((full['reading_order'], True), (None, False)):          # the digest's own lines give first and last pages only
+        wo = {'move_section': dict(t['default'])}
+        assert bool(workorder_check.check(wo, digest, set(), set(), order=order)) != kept and ('move_section' in wo) == kept
 
 def test_the_trial_run_reports_the_executors_figure_moves(tmp_path):
     from review import core
