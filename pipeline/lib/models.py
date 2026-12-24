@@ -1,9 +1,10 @@
-"""models.py: what the pipeline knows about models, shared by every step that sends a request (decide.py, the language
-step's requests in lib/langreq.py).
+"""models.py: what the pipeline knows about models, shared by decide.py and the language step's requests
+(lib/langreq.py).
 
     models.temperature_omitted(model_id) -> the OMIT_TEMPERATURE entry it matches, or None
 """
-# The temperature sent with every request. Changing it changes every run that sends one; there is no command-line override.
+# The temperature of the work order, the figure requests and the language step. Changing it changes every such run that sends one; there is no
+# command-line override. read_pages.py and suggest_ocr_lang.py send their own 0 whatever the model; lib/hecheck.py sends none.
 TEMPERATURE = 0
 # Models whose maker says to leave temperature at its default, or that reject any other value: no temperature is sent.
 # An id matches if it starts with an entry. A model OpenRouter lists as not accepting temperature is also left out.

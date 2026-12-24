@@ -67,10 +67,10 @@ def test_a_failed_request_holds_and_the_retry_sends_only_it(tmp_path):
 
 OLD, NOW = 'anthropic/claude-sonnet-5.5', 'anthropic/claude-sonnet-5.6'       # the two models the stand-in for OpenRouter lists
 
-def begun_with(tmp_path, src, first, **change):
+def begun_with(tmp_path, src, first, fail=(1, 2), **change):
     """A run with one language request finished and one not, begun when `first` was the default: nothing in the folder names a model of a
-    person's choice."""
-    r, R, _ = run(tmp_path, src, fail=(1, 2), REVIEW='1', AUTO='1', PAGE_READS='off', LANGUAGE_MODEL=first)
+    person's choice. fail=(1, 2, 3, 4): neither finished."""
+    r, R, _ = run(tmp_path, src, fail=fail, REVIEW='1', AUTO='1', PAGE_READS='off', LANGUAGE_MODEL=first)
     assert r.returncode == 0 and json.load(open(R / 'language_run.json'))['model'] == first, r.stdout[-3000:]
     stop = json.load(open(R / 'review_stop.json')); stop['env'].pop('LANGUAGE_MODEL', None); (R / 'review_stop.json').write_text(json.dumps(stop))
     if change: (R / 'language_run.json').write_text(json.dumps({**json.load(open(R / 'language_run.json')), **change}))
@@ -91,6 +91,11 @@ def test_a_named_model_wins_and_a_changed_prompt_takes_todays_default(tmp_path):
     begun_with(tmp_path, src, OLD); assert retried(tmp_path, src, LANGUAGE_MODEL=NOW)[0] == [NOW, NOW]
     shutil.rmtree(tmp_path / 'run'); begun_with(tmp_path, src, OLD, prompt_sha256='older'); assert retried(tmp_path, src)[0] == [NOW, NOW]      # nothing to reuse
     shutil.rmtree(tmp_path / 'run'); begun_with(tmp_path, src, OLD, model='anthropic/retired'); assert retried(tmp_path, src)[0] == [NOW, NOW]      # no longer on OpenRouter
+
+def test_a_run_with_no_finished_request_takes_todays_default(tmp_path):
+    src = book(tmp_path); begun_with(tmp_path, src, OLD, fail=(1, 2, 3, 4))
+    assert not [r for r, rs in aistatus.pairs(json.load(open(tmp_path / 'run' / 'language_run.json'))) if aistatus.finished(r, rs)]
+    assert retried(tmp_path, src)[0] == [NOW, NOW]
 
 def test_ai_retry_refuses_when_nothing_is_unfinished(tmp_path):
     src = book(tmp_path, n=16)
