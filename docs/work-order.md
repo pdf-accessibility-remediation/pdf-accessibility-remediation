@@ -652,9 +652,9 @@ under "Left for a Person by the Pipeline":
   running text ("(Doe 1950)"). A share of 15% is enough. A page of contributors or credits also ends it.
 
   Some parts of a bibliography list sources without a year. A heading of the list's own level stays inside when it has a usual name for
-  such a part ("Archives", "Manuscripts", "Newspapers"), or when a later heading of the same level, within five pages, has references
-  under it. That search stops at a heading of a higher level and at the heading of a section of its own, such as another chapter's
-  "References".
+  such a part ("Archives", "Newspapers Consulted", "A. Manuscripts"), or when a later heading of the same level, within five pages, has
+  references under it. That search stops at a heading of a higher level and at the heading of a section of its own, such as another
+  chapter's "References", "Further Reading" or "Literature".
 
   A contents page that the AI also left to a person isn't counted a second time. It is left out of this row when a deferral under
   "Headings and Contents" opens with the contents pages and names that page, and the deferral's own row then says "The

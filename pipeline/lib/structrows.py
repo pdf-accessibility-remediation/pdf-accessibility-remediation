@@ -57,8 +57,9 @@ SECT = {'notes': re.compile(r'^(?:notes|endnotes|notes\s+to\s+.{0,40})$', re.I),
         'other': re.compile(r'^(?:glossary|appendix.*|about the authors?|(?:about the |notes on (?:the )?|list of )?contributors|(?:\w+ )?credits)$', re.I)}
 _PART = (r'(?:(?:primary|secondary|archival|manuscript|unpublished|published|printed|oral|online|electronic|official|government|other)\s+'
          r'(?:sources|materials|works|collections|documents|records|publications|histories)|archives|manuscripts|newspapers|magazines|journals'
-         r'|periodicals|interviews|books|articles|theses|dissertations|websites)')
-PART = re.compile(rf'^{_PART}(?:\s+(?:and\s+)?{_PART})*$', re.I)       # what a bibliography calls its own parts, whose lines may have no year
+         r'|periodicals|interviews|books|articles|theses|dissertations|websites|libraries|collections)')
+PART = re.compile(rf'^(?:[a-z]\.?\s+)?{_PART}(?:\s+(?:and\s+)?{_PART})*(?:\s+consulted)?$', re.I)       # what a bibliography calls its own parts ("A. Archives"), whose lines may have no year
+READING = re.compile(r'^(?:(?:suggestions\s+)?for\s+)?(?:further|suggested)\s+readings?$|^literature$', re.I)      # another chapter's own list, under a name that opens no section here
 HEADING = re.compile(r'H[1-6]?')
 SHOWN = 12                                              # pages named in a row before "and N more"
 STAR = re.compile(r'^\s*\*(?:\s?\*){0,2}\s*(?=[A-Z"“‘\'(\[])')      # a note marked with stars, not with a number: numbered lines are mostly lists
@@ -181,9 +182,9 @@ def refers(t):
 
 
 def _names(t):
-    """What a line names when it is a heading: a 'section' of the book (SECT), a 'part' of a bibliography (PART), or None."""
+    """What a line names when it is a heading: a 'section' of the book (SECT, READING), a 'part' of a bibliography (PART), or None."""
     s = strip_num(t)
-    return 'section' if any(rx.match(s) for rx in SECT.values()) else 'part' if PART.match(s) else None
+    return 'section' if any(rx.match(s) for rx in (*SECT.values(), READING)) else 'part' if PART.match(s) else None
 
 
 def _apart(ls):

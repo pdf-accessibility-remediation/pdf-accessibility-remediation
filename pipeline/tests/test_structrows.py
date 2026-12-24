@@ -312,6 +312,20 @@ def test_undated_sources_at_the_end_stay_in_a_bibliography(own, h, at):
         assert bib_book(own, (18, at, h, t, UNDATED)) == list(range(16, 25)), t
 
 
+@pytest.mark.parametrize('name', ['Archives Consulted', 'Newspapers Consulted', 'Archives and Libraries', 'Collections', 'A. Archives', 'B. Manuscripts and Books Consulted'])
+def test_more_names_for_undated_sources_at_the_end_of_a_bibliography(name):
+    """220r recheck, b: "Consulted" after a usual name, a letter in front of it, and libraries and collections."""
+    for own, h, at in LEVELS: assert bib_book(own, (18, at, h, name, UNDATED)) == list(range(16, 25)), (own, h, at)
+
+
+@pytest.mark.parametrize('name', ['Further Reading', 'Suggested Reading', 'Suggestions for Further Reading', 'Literature'])
+def test_the_next_chapters_reading_list_is_no_later_part_of_a_bibliography(name):
+    """220r recheck, a: a short chapter with its own list stays out of the bibliography before it. In the bibliography itself such a part stays in."""
+    for own, h in ((2, 2), (1, 1), (3, 3), (None, 2)):
+        assert bib_book(own, (18, 0, h, 'The Harbor Wall', PROSE), (20, 0, h, name, REFS)) == [16, 17], (own, h)
+        assert bib_book(own, (18, 0, h, name, REFS)) == list(range(16, 25)), (own, h)
+
+
 @pytest.mark.parametrize('own,h,at', LEVELS)
 def test_newspapers_with_only_years_stay_in_a_bibliography(own, h, at):
     papers = ['Harbor News, 1901-1912.', 'Gate Courier, 1920.', 'The Wall, 1931-40.', 'Island Post.', 'Lantern Weekly, 1899.', 'Boat Times.']
