@@ -12,7 +12,7 @@ The AI that writes the work order is Claude Sonnet by default, reached through O
 
 | AI step | Default model | Setting |
 |---|---|---|
-| Work order (alt text, table headers, headings and the other decisions) and figure requests | Claude Sonnet 5.5 | `MODEL` |
+| Work order (alt text, table headers, headings and the other decisions) and figure requests | Claude Sonnet 5.6 | `MODEL` |
 | Page readings, scanned pages not in Chinese, Japanese or Korean | the work order's | `MODEL` |
 | Page readings, scanned Chinese, Japanese and Korean pages | Claude Sonnet 5.6 | `PAGE_READS_CJK_MODEL` |
 | Language step | Claude Sonnet 5.6 | `LANGUAGE_MODEL` |
@@ -21,7 +21,7 @@ The AI that writes the work order is Claude Sonnet by default, reached through O
 
 ## Choosing the model
 
-The default is one line near the top of `decide.py`: `DEFAULT_MODEL = 'anthropic/claude-sonnet-5.5'`. Change it to any id from https://openrouter.ai/models. For one run or one batch, put `MODEL=` in front instead:
+The default is one line near the top of `decide.py`: `DEFAULT_MODEL = 'anthropic/claude-sonnet-5.6'`. Change it to any id from https://openrouter.ai/models. For one run or one batch, put `MODEL=` in front instead:
 
 ```bash
 # default model (DEFAULT_MODEL in decide.py), with the y/N question
@@ -41,7 +41,7 @@ RETRY=1 JOBS=1 MODEL=openai/gpt-6.1-sol AUTO=1 bash batch_api.sh t-sol ../sample
 FROM=t-opus AUTO=1 bash batch_api.sh t-opus-rerun ../samples/tagged
 ```
 
-Ids that exist on OpenRouter and take images: `anthropic/claude-sonnet-5.5`, `anthropic/claude-opus-5.5`, `google/gemini-3.8-flash`, `openai/gpt-5`.
+Ids that exist on OpenRouter and take images: `anthropic/claude-sonnet-5.6`, `anthropic/claude-sonnet-5.5`, `anthropic/claude-opus-5.5`, `google/gemini-3.8-flash`, `openai/gpt-5`.
 
 Before anything is sent, `decide.py` looks the model up on OpenRouter and refuses it if:
 

@@ -201,13 +201,18 @@ def test_a_page_and_a_work_order_started_in_the_same_second_both_count(tmp_path)
     rows = H.rows(str(L), seed=str(tmp_path / 'no-seed.json'))
     assert sorted(r['kind'] for r in rows) == ['page', 'workorder']
 
-def test_no_history_means_not_available_yet(tmp_path, monkeypatch):
+@pytest.fixture
+def no_seed(monkeypatch):
+    """A model the committed seed has no calls of (it has some of the default's, #227)."""
+    monkeypatch.setattr(H, 'seed_rows', lambda *a: [])
+
+def test_no_history_means_not_available_yet(tmp_path, monkeypatch, no_seed):
     A, R, L = audit_with_pages(tmp_path), tmp_path / 'r', tmp_path / 'ledger.jsonl'
     assert read(A, R, monkeypatch, '--dry-run', ledger=L) == []
     e = load(R / 'page_reads_estimate.json')['expected']
     assert e == {'none': 'too_few', 'kind': 'page', 'calls': 0, 'books': 0}
 
-def test_enough_history_gives_a_figure(tmp_path, monkeypatch):
+def test_enough_history_gives_a_figure(tmp_path, monkeypatch, no_seed):
     A, R, L = audit_with_pages(tmp_path), tmp_path / 'r', tmp_path / 'ledger.jsonl'; page_history(L)
     read(A, R, monkeypatch, '--dry-run', ledger=L)
     e = load(R / 'page_reads_estimate.json'); assert e['expected']['usd'] > 0 and e['expected']['usd'] <= e['worst_case_usd'] and e['expected']['basis'] == {'calls': 12, 'books': 6}
@@ -218,7 +223,7 @@ def test_a_cut_off_page_in_the_folder_means_no_figure(tmp_path, monkeypatch):
     read(A, R, monkeypatch, '--dry-run', ledger=L)
     assert load(R / 'page_reads_estimate.json')['expected'] == {'none': 'cut_off'}
 
-def test_the_terminal_says_ai_request_and_limit(tmp_path, monkeypatch, capsys):
+def test_the_terminal_says_ai_request_and_limit(tmp_path, monkeypatch, capsys, no_seed):
     A, R, L = audit_with_pages(tmp_path), tmp_path / 'r', tmp_path / 'ledger.jsonl'
     read(A, R, monkeypatch, '--dry-run', ledger=L); out = capsys.readouterr().out
     assert 'Expected Cost: Not Available Yet (0 past page readings, from 0 PDFs; needs 12 from 6)' in out and 'Max Estimated Cost: $' in out

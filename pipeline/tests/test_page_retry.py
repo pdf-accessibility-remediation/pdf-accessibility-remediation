@@ -8,10 +8,10 @@ review.md says what happened. A saved reply from another folder still reads no p
 run_api.sh end to end on a synthetic scanned page set (no book content), with a fake OpenRouter: a sitecustomize.py on
 PYTHONPATH replaces urlopen in every python3 the script starts and logs each AI request. Nothing leaves the machine.
 """
-import os, sys, json, subprocess, textwrap
+import os, re, sys, json, subprocess, textwrap
 import pikepdf
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-MODEL = 'anthropic/claude-sonnet-5.5'
+MODEL = re.search(r"^DEFAULT_MODEL = '([^']+)'", open(os.path.join(HERE, 'decide.py'), encoding='utf-8').read(), re.M).group(1)      # what a run asks when no model is named
 
 FAKE = textwrap.dedent('''
     import os, sys, json, io, signal, urllib.request

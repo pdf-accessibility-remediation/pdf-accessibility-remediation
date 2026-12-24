@@ -136,6 +136,35 @@ def test_a_multi_request_book_adds_its_requests_and_needs_both_kinds():
     assert both['usd'] == pytest.approx(2 * ask(wo, ceiling=9)['usd'], abs=1e-3)
     assert H.expected(q, MODEL, ceiling=9, history=wo, **P)['none'] == 'too_few'
 
+def test_a_new_default_learns_from_the_model_it_replaced_until_it_has_enough():
+    """#227: the move to Sonnet 5.6. Its figure requests had no history, so any PDF with one lost its Expected Cost."""
+    new, old = next(iter(H.EARLIER.items()))
+    of = lambda m, n, out, books=6: [row(f'b{i % books}', i, kind='figure', model=m, output=out) for i in range(n)]
+    go = lambda h, m=new: H.expected([{'kind': 'figure', 'input_est': 60000, 'max_tokens': 32000}], m, ceiling=9, history=h, **P)
+    usd = lambda out: pytest.approx(60000 * 2e-6 + out * 1e-5, abs=1e-3)
+    assert go(of(old, 19, 9000))['usd'] == usd(9000) and go(of(old, 19, 9000))['basis'] == {'calls': 19, 'books': 6}
+    assert go(of(old, 19, 9000) + of(new, 3, 9000))['basis'] == {'calls': 22, 'books': 6}      # its own few count too
+    assert go(of(old, 19, 9000) + of(new, 12, 4000))['usd'] == usd(4000)                        # enough of its own: the other's no longer count
+    x = go(of(old, 5, 9000) + of(new, 3, 9000)); assert (x['none'], x['calls']) == ('too_few', 3)   # both too few: its own count is named
+    assert go(of(new, 19, 9000), old)['none'] == 'too_few'                                      # never the other way round
+
+def test_the_default_model_has_a_figure_for_every_kind_on_a_new_computer():
+    import re as _re
+    m = _re.search(r"^DEFAULT_MODEL = '([^']+)'", open(os.path.join(os.path.dirname(H.SEED), '..', 'decide.py'), encoding='utf-8').read(), _re.M).group(1)
+    for kind, est, room in (('workorder', 60000, 48000), ('figure', 40000, 32000), ('page', 4500, 8000)):
+        assert 'none' not in H.expected([{'kind': kind, 'input_est': est, 'max_tokens': room}], m, ceiling=9, history=H.seed_rows(), **P), kind
+
+def test_a_request_that_names_its_prompt_learns_from_that_prompt_when_it_can():
+    """#227: Hawaiian and CJK page readings share the kind "page", and now the model."""
+    of = lambda prompt, n, out: [row(f'b{i % 6}', i, kind='page', input_est=4500, output=out, prompt=prompt) for i in range(n)]
+    go = lambda h, **q: H.expected([{'kind': 'page', 'input_est': 4500, 'max_tokens': 8000, **q}], MODEL, ceiling=9, history=h, **P)
+    usd = lambda out: pytest.approx(4500 * 2e-6 + out * 1e-5, abs=2e-4)
+    h = of('page_a.md', 20, 1200) + of('page_b.md', 20, 600)
+    assert go(h, prompt='page_a.md')['usd'] == usd(1200) and go(h, prompt='page_b.md')['usd'] == usd(600)
+    two = H.expected([{'kind': 'page', 'input_est': 4500, 'max_tokens': 8000, 'prompt': p} for p in ('page_a.md', 'page_b.md')], MODEL, ceiling=9, history=h, **P)
+    assert two['usd'] == pytest.approx(2 * 4500 * 2e-6 + 1800 * 1e-5, abs=4e-4)
+    assert go(h, prompt='page_c.md') == go(h) and go(of('page_a.md', 20, 1200) + of('page_b.md', 4, 600), prompt='page_b.md')['basis']['calls'] == 24   # too few of it: every page
+
 def test_models_and_kinds_are_learned_apart():
     h = history(30, 6)
     assert H.expected([{'kind': 'workorder', 'input_est': 60000, 'max_tokens': 48000}], 'anthropic/other', ceiling=9, history=h, **P)['none'] == 'too_few'

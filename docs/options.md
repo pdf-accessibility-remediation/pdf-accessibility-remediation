@@ -33,7 +33,7 @@ To apply a reviewed work order, rerun the same label without `REVIEW=1`.
 
 | Before the command | Effect |
 |---|---|
-| `MODEL=openai/gpt-5` | Any OpenRouter model id for this run or batch (default: `DEFAULT_MODEL` in `decide.py`, `anthropic/claude-sonnet-5.5`; see [Models](models.md)) |
+| `MODEL=openai/gpt-5` | Any OpenRouter model id for this run or batch (default: `DEFAULT_MODEL` in `decide.py`, `anthropic/claude-sonnet-5.6`; see [Models](models.md)) |
 | `MAX_USD=3` | The limit on what one AI request could cost, in dollars (default 2). Claude models only |
 | `BOOK_MAX_USD=60` | The limit on what all of a PDF's requests could cost together (default 50). Claude models only (see [The limit per PDF](#the-limit-per-pdf)) |
 | `BATCH_MAX_USD=300` | Batches only: the limit on what the batch has already spent plus what it could still cost (default 250) |
@@ -362,7 +362,9 @@ that are not in the local file: the seed's page readings of Chinese, Japanese an
 rebuild for Sonnet 5.6 needs those lines too (`COST_HISTORY` names the file to read).
 
 An Expected Cost needs 12 calls from 6 PDFs of the same model and kind. For Sonnet 5.6 the seed has enough language requests, work
-orders and page readings, but no figure requests: those show "Not Available Yet" on a new computer until enough have been made there.
+orders and page readings, but no figure requests. A kind with too few calls on Sonnet 5.6 learns from Sonnet 5.5's as well, at the same
+price per token, until it has enough of its own (`EARLIER` in `lib/costhistory.py`). Page readings learn from past readings with the same
+instructions when there are enough, since a Hawaiian page's reply is longer than a Chinese one's.
 
 The tool keeps every label it gave, and writes the link from each PDF to its label only to `runs/.cost-book-labels.json`. So a call in both the seed and the local file counts once, and a PDF in both counts as one PDF. On a computer without that file, a seed PDF run again there counts as one more PDF.
 

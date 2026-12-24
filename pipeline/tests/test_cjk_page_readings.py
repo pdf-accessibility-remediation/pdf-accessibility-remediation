@@ -299,6 +299,15 @@ def test_one_model_for_both_kinds_keeps_their_prompts_apart(tmp_path, monkeypatc
     assert M['haw']['model'] == M['cjk']['model'] == SONNET and M['haw']['prompt_sha256'] != M['cjk']['prompt_sha256']
     assert [p['prompt_sha256'] for p in rec['pages']] == [M['cjk']['prompt_sha256'], M['haw']['prompt_sha256']] and [p.get('kind') for p in rec['pages']] == ['cjk', None]
 
+def test_the_expected_cost_is_asked_for_by_each_pages_own_prompt(tmp_path, monkeypatch):
+    """#227: with one model for both kinds, a page's figure comes from the calls made with its own prompt."""
+    from lib import costhistory as H
+    asked, expected = [], H.expected
+    monkeypatch.setattr(H, 'expected', lambda q, *a, **k: asked.append([x.get('prompt') for x in q]) or expected(q, *a, **k))
+    read_pages(tmp_path, monkeypatch, [(1, 'cjk'), (2, 'haw')], lambda body, n: {'choices': [{'message': {'content': READING}, 'finish_reason': 'stop'}],
+               'usage': {'prompt_tokens': 900, 'completion_tokens': 300, 'cost': 0.002}})
+    assert asked and all(a == ['page_reading_cjk_v1.md', 'page_reading_v1.md'] for a in asked)
+
 # ---------------------------------------------------------------- the whole chain, run_api.sh with a fake OpenRouter
 FAKE = '''
 import os, sys, json, io, urllib.request
@@ -332,7 +341,7 @@ def test_the_whole_chain_reads_a_cjk_scan_and_says_so_in_review_md(tmp_path):
     for k in ('REPLY', 'FROM', 'REVIEW', 'PAGE_READS', 'PAGE_READS_CJK_MODEL', 'KEEP'): env.pop(k, None)
     r = subprocess.run(['bash', 'run_api.sh', src, 'book', 'c119'], cwd=HERE, env=env, capture_output=True, text=True, timeout=600)
     assert r.returncode == 0, r.stdout[-3000:] + r.stderr[-2000:]
-    assert open(tmp_path / 'requests.log').read().split() == ['anthropic/claude-sonnet-5.5', 'anthropic/claude-sonnet-5.6']
+    assert open(tmp_path / 'requests.log').read().split() == ['anthropic/claude-sonnet-5.6'] * 2      # the work order and the page
     assert '1 CJK page · anthropic/claude-sonnet-5.6' in r.stdout
     R = tmp_path / 'run'; rec = json.load(open(R / 'record.json'))
     pr = rec['apply']['page_readings'][0]
@@ -498,7 +507,7 @@ def test_the_report_the_record_and_the_saved_reply_say_the_same(tmp_path):
         gone = O.cjk_removed(rec); assert [(r['page'], r['total'], len(r['words'])) for r in gone] == [(1, x['changed'], x['changed'])] and f'**OCR words no longer read: {x["changed"]}.**' in md      # the same list in the report and on the page
         assert x['unplaced'] == 4 and x['unplaced_lines'] == [{'n': 9, 'line': '祠堂 族譜', 'chars': '祠堂族譜'}]
         assert f'PDF 1, 4 of {x["reading_chars"]} Chinese, Japanese or Korean characters' in md and f'| 4 of {x["reading_chars"]}: 祠堂族譜 |' in md and NOTICE in md
-    assert got['one'] == got['two'] and open(tmp_path / 'requests.log').read().split() == ['anthropic/claude-sonnet-5.5', 'anthropic/claude-sonnet-5.6']      # the second run asked nothing
+    assert got['one'] == got['two'] and open(tmp_path / 'requests.log').read().split() == ['anthropic/claude-sonnet-5.6'] * 2      # the second run asked nothing
 
 # ------------------------------------------------------------------ #227: every OCR word a reading replaced, for a person to compare with the page
 def test_every_replaced_word_is_listed_past_the_old_limits(tmp_path):

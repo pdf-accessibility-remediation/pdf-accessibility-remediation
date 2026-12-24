@@ -9,11 +9,9 @@ key is a dummy); everything else is a dry run or a replay with the network block
 import os, sys, json, runpy, shutil, time, io, urllib.request, urllib.error
 import pytest
 
-from test_figure_requests_run import book, decide, small_audit, reply_for, env, Resp, HERE   # noqa: F401  (book is a fixture)
+from test_figure_requests_run import book, decide, small_audit, reply_for, env, Resp, HERE, MODEL   # noqa: F401  (book is a fixture)
 sys.path.insert(0, HERE)
 from lib import costs as C, costhistory as H, figpasses as F
-
-MODEL = 'anthropic/claude-sonnet-5.5'
 
 def stop(body, cost=0.01, finish='stop', tokens=100, text=None):
     import re
@@ -342,7 +340,8 @@ def small_with_expected(book, tmp_path, *extra, **kw):
 
 def test_the_estimate_stores_the_expected_figure_and_the_terminal_prints_both(book, tmp_path):
     A = small_audit(book, tmp_path, 3); R = tmp_path / 'r'; r = decide(A, R, '--dry-run')
-    x = load(R / 'run.json')['estimate']['expected']; assert x['usd'] > 0 and x['low'] <= x['usd'] <= x['high'] and x['basis']['calls'] == 80
+    n = sum(r['kind'] == 'workorder' and r['model'] == MODEL for r in H.seed_rows())
+    x = load(R / 'run.json')['estimate']['expected']; assert x['usd'] > 0 and x['low'] <= x['usd'] <= x['high'] and x['basis']['calls'] == min(n, H.WINDOW)
     assert 'Expected Cost: $' in r.stdout and '(usually $' in r.stdout and 'Max Estimated Cost: $' in r.stdout and 'Limits: $2.00 per AI request, $50.00 per PDF' in r.stdout
 
 def stored(R, value, **changes):

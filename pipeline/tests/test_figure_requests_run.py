@@ -13,13 +13,14 @@ check". The one live run happens in this process, against a fake OpenRouter (url
 - run_api.sh: MAX_USD and BOOK_MAX_USD must be numbers.
 The helpers (the book, env, saved_reply, run_api) are used by test_figure_requests_restart.py and _report.py too.
 """
-import os, sys, json, shutil, hashlib, subprocess
+import os, re, sys, json, shutil, hashlib, subprocess
 import pikepdf, pytest
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))            # pipeline/
 sys.path.insert(0, HERE)
 from lib import figpasses as F
 
+MODEL = re.search(r"^DEFAULT_MODEL = '([^']+)'", open(os.path.join(HERE, 'decide.py'), encoding='utf-8').read(), re.M).group(1)      # what a live run asks when no model is named
 OFFLINE = {'HTTPS_PROXY': 'http://127.0.0.1:9', 'HTTP_PROXY': 'http://127.0.0.1:9', 'https_proxy': 'http://127.0.0.1:9',
            'http_proxy': 'http://127.0.0.1:9', 'NO_PROXY': '', 'no_proxy': ''}
 
@@ -167,7 +168,7 @@ def fake_openrouter(calls, late=None):
     def urlopen(req, timeout=None):
         url = req.full_url if hasattr(req, 'full_url') else req
         if url.endswith('/models'):
-            return Resp({'data': [{'id': 'anthropic/claude-sonnet-5.5', 'pricing': {'prompt': '0.000002', 'completion': '0.00001'},
+            return Resp({'data': [{'id': MODEL, 'pricing': {'prompt': '0.000002', 'completion': '0.00001'},
                                    'architecture': {'input_modalities': ['text', 'image']}, 'context_length': 1000000,
                                    'top_provider': {'max_completion_tokens': 128000}, 'supported_parameters': ['max_tokens']}]})
         if url.endswith('/key'): return Resp({'data': {'limit_remaining': 100}})

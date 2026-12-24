@@ -29,6 +29,10 @@ It never decides anything: limits and credit are checked against the ceiling. No
 12 calls from 6 books, or after a cut-off in the same folder. A request larger than any learned still gets a figure, marked `beyond`
 for the terminal, because it tends to read high. A predicted output never passes the request's allowance and the figure never
 passes the ceiling.
+
+Two exceptions to "per model and kind" (#227, the move to Sonnet 5.6). A kind with too few calls on a new default learns from the
+model it replaced as well (EARLIER) until it has enough of its own. And a request that names its `prompt` learns from the calls made
+with that prompt when they are enough: the page readings' two prompts share one kind, and their replies differ in length.
 """
 import os, sys, json, math, hashlib, collections
 
@@ -36,6 +40,7 @@ SEED = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'cost_seed.json'
 LEDGER_NAME, LABELS_NAME = '.cost-history.jsonl', '.cost-book-labels.json'
 WINDOW, MIN_CALLS, MIN_BOOKS = 80, 12, 6
 LOW, HIGH = 0.05, 0.95
+EARLIER = {'anthropic/claude-sonnet-5.6': 'anthropic/claude-sonnet-5.5'}      # a default model → the one it replaced (same prices, similar lengths)
 SEED_KEYS = ('kind', 'model', 'prompt', 'input_est', 'input_billed', 'output', 'images', 'forms', 'date', 'book')
 
 def ledger_path(environ=None):
@@ -130,18 +135,20 @@ def predict(m, input_est, max_tokens):
     return tuple(min(p * m[k], max_tokens) for k in ('lo', 'md', 'hi'))
 
 def expected(requests, model, price_in, price_out, ceiling, cut_off=False, history=None):
-    """requests: [{kind, input_est, max_tokens}]. Returns {usd, low, high, basis: {calls, books}} (with beyond: True when a request is
+    """requests: [{kind, input_est, max_tokens, prompt (optional: its file's name)}]. Returns {usd, low, high, basis: {calls, books}} (with beyond: True when a request is
     larger than any its kind has learned from), or {none: reason, …} with the reason a person could be told: too_few (calls and books
     so far), cut_off. The basis is the thinnest of the kinds used, so the terminal names the weaker evidence."""
     if cut_off: return {'none': 'cut_off'}
     history = rows() if history is None else history
     usd = low = high = 0.0; basis, learned, beyond = None, {}, False
     for q in requests:
-        k = q['kind']
-        if k not in learned:
-            all_ = sorted((r for r in history if r['model'] == model and r['kind'] == k), key=lambda r: r['date'])
-            learned[k] = (learn(all_), all_)
-        m, all_ = learned[k]
+        k, pr = q['kind'], q.get('prompt')
+        if (k, pr) not in learned:
+            of = lambda *models: sorted((r for r in history if r['model'] in models and r['kind'] == k), key=lambda r: r['date'])
+            all_ = of(model)
+            learned[k, pr] = ((learn([r for r in all_ if r.get('prompt') == pr]) if pr else None) or learn(all_)
+                              or (learn(of(model, EARLIER[model])) if model in EARLIER else None), all_)
+        m, all_ = learned[k, pr]
         if m is None:
             return {'none': 'too_few', 'kind': k, 'calls': len(all_), 'books': len({r['book'] for r in all_})}
         beyond = beyond or q['input_est'] > m['max_input']

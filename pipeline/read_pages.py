@@ -144,7 +144,7 @@ est = {'pages': len(pages), 'to_read': len(todo), 'reused': len(reused), 'worst_
        **({'models': {k: K['model'] for k, K in KINDS.items() if 'm' in K}, 'cjk_pages': sum(1 for p in pages if kind_of(p) == 'cjk'),
            'cjk_to_read': sum(1 for t in todo if t['kind'] == 'cjk')} if 'cjk' in KINDS else {})}
 if todo:                                           # the expected cost (#65): learned from past page readings, kind "page"; shown only
-    try: est['expected'] = costhistory.expected([{'kind': 'page', 'input_est': t['input_est'], 'max_tokens': args.max_tokens} for t in todo], model, pin, pout, worst,  # the main model's history
+    try: est['expected'] = costhistory.expected([{'kind': 'page', 'input_est': t['input_est'], 'max_tokens': args.max_tokens, 'prompt': os.path.basename(KINDS[t['kind']]['file'])} for t in todo], model, pin, pout, worst,  # the main model's history
                                                 cut_off=any(x.get('finish') == 'length' for x in done.get('pages') or []))
     except Exception as ex: est['expected'] = {'none': 'error'}; print(f'note: the expected cost could not be worked out ({type(ex).__name__})')
 _kept = {}

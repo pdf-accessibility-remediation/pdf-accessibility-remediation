@@ -108,7 +108,7 @@ def main(argv=None):
     if not prompt_file: sys.exit(f'refused: no prompt file {hecheck.PROMPT_FILE} in pipeline/prompts/ or prompts/')
     prompt = open(prompt_file, encoding='utf-8').read()
     model = args.model or os.environ.get('MODEL') or re.search(r"^DEFAULT_MODEL = '([^']+)'", open(os.path.join(HERE, 'decide.py'), encoding='utf-8').read(), re.M).group(1)
-    if model.startswith('auto:'): sys.exit(f'refused: {model} is a choice of the work order\'s step, not a model: name one (--model or MODEL=, for example anthropic/claude-sonnet-5.5)')
+    if model.startswith('auto:'): sys.exit(f'refused: {model} is a choice of the work order\'s step, not a model: name one (--model or MODEL=, for example anthropic/claude-sonnet-5.6)')
     raw = read_asks(args); asks = None
     if raw or args.asks:
         try: asks, refused = hecheck.clean_asks(raw, hecheck.saved(R))

@@ -24,7 +24,7 @@ The model's reply is only parsed as JSON data; nothing in it is ever executed.
 import sys, os, re, json, time, math, copy, socket, base64, hashlib, argparse, datetime, urllib.request, urllib.error
 
 # The model used when no --model / MODEL= is given. Any OpenRouter model id (https://openrouter.ai/models).
-DEFAULT_MODEL = 'anthropic/claude-sonnet-5.5'
+DEFAULT_MODEL = 'anthropic/claude-sonnet-5.6'
 API_TIMEOUT = 1800        # seconds to wait for the reply: 48,000 output tokens at ~40 tokens/s is ~20 minutes
 
 from lib.models import TEMPERATURE, OMIT_TEMPERATURE   # shared with the language step's requests (lib/langreq.py)
