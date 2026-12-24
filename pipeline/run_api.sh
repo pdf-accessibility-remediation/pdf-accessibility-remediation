@@ -191,6 +191,7 @@ print(part)' "$R" 2>&1) || { echo "${RETRY_PART:-refusing}"; exit 1; }
   # review 29 M1: the run's own settings, from its review stop, for each one this call didn't set (a terminal retry gives
   # none). The step and per-PDF limits are not taken from it: those figures are the first call's bounds, not limits
   # (review 29 M2); the current limits apply, and the app's Spend binds its job to the amount it showed.
+  python3 -m lib.aistatus keep-models "$R"       # 237c F6: also after a retry that was interrupted before its stop
   while IFS='=' read -r k v; do
     if [[ $k == OUT ]]; then                     # OUT has its default already (line 48): USER_OUT says whether the caller gave one
       [[ -z $USER_OUT ]] && USER_OUT=$v && OUT=$v && { [[ $OUT == *.[pP][dD][fF] ]] || OUT=$OUT.pdf; } && echo "  OUT=$v (from this run's review stop)"
@@ -527,6 +528,7 @@ if [[ -n ${REVIEW:-} && -z $REVIEWED ]]; then     # stop here: a person reviews 
   # (#151: and what "Ask the AI Again" runs with: the models and the limits this run had)
   [[ -n $RETRY ]] || python3 -c "import json,sys; ks=('OCR_LANG', 'INTAKE_REUSE', 'INTAKE', 'OUT', 'MODEL', 'LANGUAGE_MODEL', 'BOOK_MAX_USD', 'LANGUAGE_MAX_USD', 'PAGE_READS_MAX_USD', 'DICT_SCOPE', 'DICT_LANG', 'DICT_BRACKETS_AI'); json.dump({'src': sys.argv[1], 'name': sys.argv[2], 'env': {k: v for k, v in zip(ks, sys.argv[3:15]) if v}}, open(sys.argv[15], 'w'), indent=1)" \
     "$SRC" "$NAME" "${OCR_LANG:-}" "${INTAKE_REUSE:-}" "${INTAKE:-}" "$USER_OUT" "${MODEL:-}" "${LANGUAGE_MODEL:-}" "${BOOK_MAX_USD:-}" "${LANGUAGE_MAX_USD:-}" "${PAGE_READS_MAX_USD:-}" "${DICT_SCOPE:-}" "${DICT_LANG:-}" "${DICT_BRACKETS_AI:-}" "$R/review_stop.json"
+  [[ -z $RETRY ]] || python3 -m lib.aistatus keep-models "$R"      # 237c F6: a model named on this retry, for the next one and the app's
   summary
   echo
   echo "stopped for review: nothing has been applied yet"

@@ -97,6 +97,32 @@ def test_a_run_with_no_finished_request_takes_todays_default(tmp_path):
     assert not [r for r, rs in aistatus.pairs(json.load(open(tmp_path / 'run' / 'language_run.json'))) if aistatus.finished(r, rs)]
     assert retried(tmp_path, src)[0] == [NOW, NOW]
 
+def stop_env(tmp_path): return json.load(open(tmp_path / 'run' / 'review_stop.json'))['env']
+
+def named_once(tmp_path, src, fail=(2, 3)):
+    """A run begun with OLD, asked again with NOW named: by default one of its two requests finishes and one doesn't."""
+    r, _, _ = run(tmp_path, src, fail=(1, 2), REVIEW='1', AUTO='1', PAGE_READS='off', LANGUAGE_MODEL=OLD)
+    assert r.returncode == 0 and stop_env(tmp_path)['LANGUAGE_MODEL'] == OLD, r.stdout[-3000:]
+    r, R, calls = run(tmp_path, src, fail=fail, AI_RETRY='1', AUTO='1', PAGE_READS='off', LANGUAGE_MODEL=NOW, MODEL=None)
+    assert r.returncode == 0 and {c['model'] for c in calls} == {NOW} and aistatus.status(str(R))['held'], r.stdout[-3000:]
+    return json.load(open(R / 'language_run.json'))
+
+def test_the_next_retry_keeps_the_model_named_on_this_one(tmp_path):
+    """237c F6: it took the run's first model again, and paid for the request that the named one had finished again."""
+    src = book(tmp_path); before = named_once(tmp_path, src)
+    assert stop_env(tmp_path)['LANGUAGE_MODEL'] == NOW
+    sent, rec = retried(tmp_path, src)
+    assert sent == [NOW] and rec.get('earlier_cost_usd') == before.get('earlier_cost_usd') and not aistatus.status(str(tmp_path / 'run'))['held']
+
+def test_a_retry_interrupted_before_its_stop_keeps_its_model_too(tmp_path):
+    src = book(tmp_path); named_once(tmp_path, src)
+    p = tmp_path / 'run' / 'review_stop.json'; stop = json.load(open(p)); stop['env']['LANGUAGE_MODEL'] = OLD; p.write_text(json.dumps(stop))   # as the first call left it
+    assert retried(tmp_path, src)[0] == [NOW]
+
+def test_a_named_model_that_finished_nothing_is_not_kept(tmp_path):
+    src = book(tmp_path); named_once(tmp_path, src, fail=(1, 2, 3, 4))
+    assert stop_env(tmp_path)['LANGUAGE_MODEL'] == OLD
+
 def test_ai_retry_refuses_when_nothing_is_unfinished(tmp_path):
     src = book(tmp_path, n=16)
     r, R, _ = run(tmp_path, src, REVIEW='1', AUTO='1', PAGE_READS='off')
@@ -207,6 +233,22 @@ def test_the_page_part_goes_first_and_alone(tmp_path):
     assert json.load(open(R / 'workorder.ai.json'))['page_readings'] == [{'page': 1, 'text': 'Ua hele mai ka wahine i ka hale'}]
     assert json.load(open(R / 'language_retry_estimate.json'))['to_send'] == 0
     assert aistatus.outcome(str(R), 'language')['why'] == 'done' and not aistatus.status(str(R))['held']
+
+def test_the_next_page_retry_keeps_the_model_named_on_this_one(tmp_path):
+    """237c F6, the page readings: the next retry took the work order's model again, and read the finished page again. A
+    CJK page has its own model, so its reading names none for the others."""
+    src, R = page_held(tmp_path)
+    f = R / '_audit' / 'page_reads.json'
+    f.write_text(json.dumps({'pages': [{'page': n, 'image': 'page_reads/p1.png'} for n in (1, 2)]}))
+    assert json.load(open(R / 'run.json'))['model'] == NOW and 'MODEL' not in stop_env(tmp_path)
+    r, R, calls = run(tmp_path, src, fake={'fail_page': [2, 3]}, AI_RETRY='1', AUTO='1', MODEL=OLD)
+    assert r.returncode == 0 and [(c['kind'], c['model']) for c in calls] == [('page', OLD)] * 3, r.stdout[-3000:]
+    assert aistatus.status(str(R))['held'] and stop_env(tmp_path)['MODEL'] == OLD
+    r, R, calls = run(tmp_path, src, AI_RETRY='1', AUTO='1', MODEL=None)
+    assert r.returncode == 0 and [(c['kind'], c['model']) for c in calls] == [('page', OLD)] and not aistatus.status(str(R))['held'], r.stdout[-3000:]
+    p = R / 'review_stop.json'; stop = json.load(open(p)); stop['env'].pop('MODEL'); p.write_text(json.dumps(stop))
+    pr = json.load(open(R / 'page_reads_run.json')); [x.update(kind='cjk') for x in pr['pages']]; (R / 'page_reads_run.json').write_text(json.dumps(pr))
+    aistatus.keep_models(str(R)); assert 'MODEL' not in stop_env(tmp_path)
 
 def test_after_the_page_part_changed_words_hold_for_a_second_part(tmp_path):
     """review 26 M2: when the language step's re-estimate after the page part has requests to send, the outcome is

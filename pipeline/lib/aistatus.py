@@ -29,6 +29,7 @@ unreadable; and an entry whose resend was needed (`resend` set: its unreached fo
     python3 -m lib.aistatus refused RUN_DIR STEP ESTIMATE_FILE     a kept refusal in an estimate, recorded (exit 0 if one was)
     python3 -m lib.aistatus held RUN_DIR [AUDIT_DIR]               exit 0 when the review is held; prints why
     python3 -m lib.aistatus retry RUN_DIR [AUDIT_DIR]              prints "pages", "language" or nothing: what a retry sends
+    python3 -m lib.aistatus keep-models RUN_DIR                    the models of the finished parts, for the next retry
     python3 -m lib.aistatus held-count ESTIMATE_FILE              prints how many word forms the estimate holds back (0 if none or unreadable)
 """
 import os, sys, json, time, tempfile
@@ -257,6 +258,21 @@ def retry_parts(s):
     if (st.get('language') or {}).get('retry'): return 'language'
     return None
 
+def keep_models(R):
+    """237c F6: a retry can name another model than its run had (MODEL=, LANGUAGE_MODEL=). The model of the finished page readings and
+    language requests goes into review_stop.json, where the next retry finds it; else that one takes the run's first model again and pays for
+    them again. Written only when the next retry would take another model: a run that names none keeps none. CJK pages need nothing here
+    (read_pages.py goes on with the model of their finished readings)."""
+    p = os.path.join(R, 'review_stop.json'); stop = _load(p)
+    if not isinstance(stop, dict): return
+    env = dict(stop.get('env') or {}); run = _load(os.path.join(R, 'language_run.json')) or {}
+    lang = run.get('model') if any(finished(o, r) for o, r in pairs(run)) else None
+    page = next((x.get('model') for x in (_load(os.path.join(R, 'page_reads_run.json')) or {}).get('pages') or []
+                 if x.get('kind') != 'cjk' and x.get('finish') == 'stop' and (x.get('text') or '').strip()), None)
+    now = {**({'LANGUAGE_MODEL': lang} if lang and env.get('LANGUAGE_MODEL', lang) != lang else {}),
+           **({'MODEL': page} if page and (env.get('MODEL') or (_load(os.path.join(R, 'run.json')) or {}).get('model')) != page else {})}
+    if now: _write(p, {**stop, 'env': {**env, **now}})
+
 def lines(s):
     """Plain sentences for the terminal and the review page's refusal: one per held part."""
     def n_(c, one, many): return f'{c:,} {one if c == 1 else many}'
@@ -291,6 +307,7 @@ def _main(argv):
     if cmd == 'retry':
         s = status(argv[1], argv[2] if len(argv) > 2 else None)
         print(retry_parts(s) or ''); return 0
+    if cmd == 'keep-models': keep_models(argv[1]); return 0
     if cmd == 'held-count':
         print(held_count(_load(argv[1]))); return 0
     print(__doc__); return 2
