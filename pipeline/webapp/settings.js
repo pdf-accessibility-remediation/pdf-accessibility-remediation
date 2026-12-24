@@ -5,7 +5,7 @@
    field (aria-invalid, and the field's description names it) and read out; the box keeps what was typed, so it can be
    corrected. A saved value is read out too, and the "Changes Made Here" table is drawn again from the server's answer.
    "Reset to Defaults" asks first, in a native <dialog> (Esc or Cancel change nothing and give focus back); "Check Credit Again"
-   is POST /api/credit, which answers with dollars and a reason only. */
+   is POST /api/credit, which answers with dollars and a reason only. "Dark Mode" is Pdfrem.theme(), called right after its switch. */
 (() => {
 'use strict';
 const $ = id => document.getElementById(id);
@@ -116,5 +116,27 @@ function settings() {
   });
 }
 
-const P = window.Pdfrem = window.Pdfrem || {}; P.settings = settings;
+// "Dark Mode": called right after the switch, at the right of the page's title. A click changes the page at once, then saves
+// the look for every page (POST /api/settings/theme); a look that couldn't be saved is taken back, with the reason under the title
+function theme() {
+  const b = $('st-theme'), look = P.look; let want = look.chosen(), saved = want, saving = false;
+  const draw = () => { const d = look.dark(); b.setAttribute('aria-checked', String(d)); b.title = d ? 'Switch to Light Mode' : 'Switch to Dark Mode'; };
+  const says = t => { const e = $('st-theme-err'); if (e) { e.textContent = t; e.hidden = !t; } if (t) live(t); };
+  async function keep() {                                 // one request at a time, until the last click is the saved one
+    if (saving) return;
+    saving = true;
+    while (want !== saved) {
+      const v = want; let c, d = {};
+      try { [c, d] = await api('/api/settings/theme', { theme: v }); } catch (e) {}
+      if (c !== 200) { want = saved; look.show(saved); draw(); says('The light or dark choice was not saved. ' + (d.error || DOWN)); break; }
+      saved = v; look.keep(v);
+    }
+    saving = false;
+  }
+  b.addEventListener('click', () => { want = look.dark() ? 'light' : 'dark'; look.show(want); draw(); says(''); keep(); });
+  look.onChange(() => { if (!saving) want = saved = look.chosen(); draw(); });   // the computer's setting, or another tab's switch
+  draw();
+}
+
+const P = window.Pdfrem = window.Pdfrem || {}; P.settings = settings; P.theme = theme;
 })();

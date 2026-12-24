@@ -18,6 +18,9 @@ body:not(:has(#pdfrem-panel,#pdfrem-version)) #main {max-width:1152px}
 /* one card for every section and for the app's two boxes: a thin outline, 8 px corners and a darker title bar, 39 px tall */
 #main :is(.toprow .pp.pp,.band,.ship) {background:var(--panel);border:1px solid var(--line);border-radius:var(--r);overflow:clip}
 #main :is(.toprow #pdfrem-panel .pp,.toprow #pdfrem-checks .pp,.band,.ship,#mc-fold>summary)>h2 {margin:0;padding:6px 20px 5px;border:0;border-bottom:1px solid var(--head-rule);background:var(--head);color:var(--ink);font-size:18px;line-height:27px;letter-spacing:0}
+/* what follows a title in its bar (a count, a smaller note, the ship card's status) sits 1 px above the baseline: on it, it
+   looks low beside the bold title */
+h2>.cnt,h2>.q,#main .ship>p.st {position:relative;top:-1px}
 h2>.cnt {color:var(--muted)}
 h2>.q {font-size:15px;line-height:20px;font-weight:400;letter-spacing:0;color:var(--muted)}
 /* the ship card: the status on the title's line, 12 px after it, in the same bar (::before draws the bar behind both) */

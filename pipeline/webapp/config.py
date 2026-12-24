@@ -203,7 +203,7 @@ def check_value(key, v):
 def chosen_path(s): return os.path.join(s['jobs'], CHOSEN)
 
 def theme_path(s):
-    """The light or dark look chosen on the home page (review/theme.py). Its own file: a key an older version of the
+    """The light or dark look chosen on the Settings page (review/theme.py). Its own file: a key an older version of the
     app doesn't know in settings-chosen.json would make that version drop every saved setting, spending limits included."""
     return os.path.join(s['jobs'], THEME)
 

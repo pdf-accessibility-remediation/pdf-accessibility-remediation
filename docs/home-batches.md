@@ -32,7 +32,7 @@ Saving runs nothing, so it never needs text recognition (OCR). A batch with unta
 
 ### The batch page
 
-The state is one of: Waiting for a Language, Estimating, Ready to Start, Running, Ready to Review, Finished, Stopped, or "Stopped: An Estimate Is Missing". **Start Remediation** is the page's main button when the batch is ready. While the batch runs, the page says "You can leave this page; the batch keeps running.", and a PDF whose turn has not come reads "Queued". If the app stops, the page says so once, and the message goes when the app answers again.
+The state is one of: Waiting for a Language, Estimating, Ready to Start, Running, Ready to Review, Applying the Reviewed Decisions, Finished, Stopped, or "Stopped: An Estimate Is Missing". Under Ready to Review, the page says how many PDFs are ready to review. A PDF whose review is finished isn't counted. When every review is finished, the state is Applying the Reviewed Decisions until the PDFs are done, or Stopped when applying them failed. **Start Remediation** is the page's main button when the batch is ready. While the batch runs, the page says "You can leave this page; the batch keeps running.", and a PDF whose turn has not come reads "Queued". If the app stops, the page says so once, and the message goes when the app answers again.
 
 The batch's progress and costs are under its name, each with a small label, as a run's facts are on its page:
 - **Finished:** "3 of 14 PDFs", always shown
@@ -79,7 +79,7 @@ On a PDF's page the list needs only the PDFs' statuses, so the page and its chec
 
 Each of these numbers can be changed on the [Settings page](home-settings.md).
 
-A queued batch starts only when no run is going, and the runs queued after it wait behind it. So jobs still start oldest first, and none waits forever. A waiting job's card on the run page says "Waiting: it starts when the batch "Spring backlist" ends", or its place in line; under **Running or Open** on the home page it reads "Queued (#2): …".
+A queued batch starts only when no run is going, and the runs queued after it wait behind it. So jobs still start oldest first, and none waits forever. A waiting job's card on the run page says "Queued (#2): it starts when the batch "Spring backlist" ends", or only "Queued (#2)" when it waits for its place in line. It reads the same under **Running or Open** on the home page.
 
 One accepted exception: the apply that "Review Again" makes runs inside its own review process after "Finish Review", so it can run beside a batch.
 

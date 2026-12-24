@@ -304,7 +304,7 @@ def with_scheme(page):
 
 THEME_JS = '<script src="/app/theme.js"></script>'
 def with_theme(page, theme):
-    """Every HTML page the app serves in the look chosen with "Dark Mode" on the home page (review/theme.py), already
+    """Every HTML page the app serves in the look chosen with "Dark Mode" on the Settings page (review/theme.py), already
     in the page as it is sent, and the script that lets it change while it is open (theme.js)."""
     return in_head(TH.dress(page, theme), THEME_JS)
 
@@ -403,7 +403,7 @@ def make(s, setup, code=None):
                 if why: return self.send(400, {'key': key, 'error': why})
                 jobs.tick(J, s)
                 return self.send(200, {'key': key, 'values': PF.values(s), 'log': PF.log_html(s)})
-            if p == '/api/settings/theme':                        # "Dark Mode" beside the home page's "Settings"
+            if p == '/api/settings/theme':                        # the Settings page's "Dark Mode"
                 from . import prefs as PF
                 v, why = PF.set_theme(s, body.get('theme'))
                 return self.send(400, {'error': why}) if why else self.send(200, {'theme': v})

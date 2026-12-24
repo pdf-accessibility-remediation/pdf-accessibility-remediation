@@ -350,12 +350,12 @@ def test_every_pages_top_is_on_the_canvas(app):
         assert page.count('<h1>') == 1 and page.count('aria-label="App"') == 1, path
 
 def test_the_home_page_is_the_upload_card_then_my_workspace(app):
-    """Patrick, 2026-12-22: the app's name and what it does in the middle, the two buttons at the right, and the cards at
-    full width, one under the other; no "Continue Your Work" card, and New Run stays a pop-up."""
+    """Patrick, 2026-12-22: the app's name and what it does in the middle, "Settings" alone at the right (2026-12-24), and
+    the cards at full width, one under the other; no "Continue Your Work" card, and New Run stays a pop-up."""
     page = get(app['port'], '/')[1].decode()
     top = page[page.index('<header'):page.index('</header>')]
     assert '<h1>PDF Accessibility Remediation</h1>' in top and 'Preparing PDFs for WCAG 2.1 AA and ADA Title II' in top
-    assert top.index('id="st-theme"') < top.index('href="/settings"') and HM.home_btn() not in page
+    assert top.count('hd-home') == 1 and 'href="/settings"' in top and '<button' not in top and HM.home_btn() not in page
     assert page.index('>Upload a PDF</h2>') < page.index('>My Workspace</h2>') and 'Continue Your Work' not in page
 
 def test_run_details_in_plain_words(setup):

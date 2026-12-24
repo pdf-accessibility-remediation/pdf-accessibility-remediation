@@ -14,8 +14,7 @@ Running, Stopped: Needs a Person, Failed, Cleared. A finished run's status is wo
 """
 import os, json, html, hashlib, threading, datetime, urllib.parse
 from lib import dates as D, costs, release as REL
-from review import theme as TH
-from . import books as BK, jobs, config, lang as LG
+from . import books as BK, jobs, lang as LG
 
 E = html.escape
 MARKS = ('record.json', 'run.json', 'workorder.ai.json', 'review.json', os.path.join('_intake', 'intake.json'), os.path.join('_intake', 'languages.json'))
@@ -400,9 +399,9 @@ def page(s, q='', n=25, test=False, added=None, bn=25, renamed=None, view='runs'
          '<script src="/app/shared.js"></script><script src="/app/home.js"></script></head>',   # 15: in the head; the calls below draw
          '<body class="pp-page hm-page" data-home="1"><a class="skip" href="#main">Skip to the content</a>',
          '<header class="top hm-top"><div class="hm-top-t"><h1>PDF Accessibility Remediation</h1>'
-         '<p>Preparing PDFs for WCAG 2.1 AA and ADA Title II</p></div><nav aria-label="Settings">' + theme_btn(TH.read(config.theme_path(s))) +
+         '<p>Preparing PDFs for WCAG 2.1 AA and ADA Title II</p></div><nav aria-label="Settings">'
          f'<a class="pp-btn hd-home" href="/settings" title="Settings">{GEAR}<span class="vh">Settings</span></a></nav></header>'   # #87: Settings
-         '<main id="main" tabindex="-1"><p class="pp pp-warn-t" id="st-theme-err" hidden></p>']
+         '<main id="main" tabindex="-1">']
     if test: B.append('<p class="pp pp-bar">Test: saved replies, no AI request.</p>')
     # the PDFs added through the drop zone (samples/ is never listed: P3). Patrick's test, 2026-11-07 (Q1, Q3, Q4): one
     # drop zone for several PDFs; a new PDF comes first, highlighted, with its name box open (home.js); Edit Name in place.
@@ -546,12 +545,13 @@ def trash_table(items):
     B.append('</tbody></table></div>')
     return ''.join(B)
 
-def page_top(h1, facts=None, extra='', rest='', facts_id=''):
+def page_top(h1, facts=None, extra='', rest='', facts_id='', end=''):
     """The top of every page but the home page and the Review Page (Patrick, 2026-12-22: no bar across the page): "Home
     Page" and right below it the page's other button (`extra`: the way back to the run, the PDF list's button), the page's
     name beside them, and its facts under the name. The buttons are the app bar's own nav, so with_appbar adds none.
-    h1, facts (a <dl>'s contents, or None: no facts) and rest (lines under the facts): escaped HTML."""
-    return (f'<header class="top pp-head pp-hd pp-run-hd hdr-bl"><div class="hd-in"><div class="hd-row">{appbar(extra=extra)}<h1>{h1}</h1></div>'
+    h1, facts (a <dl>'s contents, or None: no facts), rest (lines under the facts) and end (a button at the right end of the
+    name's row, over the cards' right edge: the Settings page's "Dark Mode"): escaped HTML."""
+    return (f'<header class="top pp-head pp-hd pp-run-hd hdr-bl"><div class="hd-in"><div class="hd-row">{appbar(extra=extra)}<h1>{h1}</h1>{end}</div>'
             + (f'<dl class="hd-facts"{f" id={chr(34)}{facts_id}{chr(34)}" if facts_id else ""}>{facts}</dl>' if facts is not None else '') + rest + '</div></header>')
 
 HOME_IN_BAR = 'data-appbar="bar"'      # on the bar of a page whose own bar holds "Home Page" (server.py with_appbar)
@@ -586,9 +586,9 @@ SUN = ('<svg class="st-sun" viewBox="0 0 24 24" width="20" height="20" fill="non
 MOON = ('<svg class="st-moon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" '
         'aria-hidden="true" focusable="false"><path d="M20.5 13.2A8.5 8.5 0 1 1 10.8 3.5a6.8 6.8 0 0 0 9.7 9.7z"/></svg>')
 def theme_btn(theme):
-    """The home page's "Dark Mode" switch, just left of "Settings" (Patrick, 2026-12-22: the only one; it sets every page).
-    `theme`: the saved choice, or None (the computer's own setting, which only the browser knows: home.js theme(), called
-    right after the button, sets the switch from it before the first frame)."""
+    """The Settings page's "Dark Mode" switch, at the right end of its title's row (Patrick, 2026-12-24: moved from the home
+    page; the only one, and it sets every page). `theme`: the saved choice, or None (the computer's own setting, which only
+    the browser knows: settings.js theme(), called right after the button, sets the switch from it before the first frame)."""
     on = theme == 'dark'
     return (f'<button type="button" class="pp-btn hd-home st-theme" id="st-theme" role="switch" aria-checked="{"true" if on else "false"}" '
             f'title="Switch to {"Light" if on else "Dark"} Mode">{SUN}{MOON}<span class="vh">Dark Mode</span></button>' + call('theme'))

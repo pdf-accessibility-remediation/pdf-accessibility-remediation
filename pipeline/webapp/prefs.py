@@ -4,7 +4,7 @@ sizes and a default reviewer name, seen and changed while the app runs, each cha
     page(s)                   the page's HTML (GET /settings; webapp/settings.js saves each field as it changes)
     change(s, key, value)     (value kept, None) or (None, the reason, for under the field): POST /api/settings {key, value}
     reset(s)                  "Reset to Defaults": the settings files' values back, [log entry …]: POST /api/settings/reset
-    set_theme(s, theme)       "Dark Mode", the switch beside "Settings" on the home page: POST /api/settings/theme
+    set_theme(s, theme)       "Dark Mode", the switch at the right of the page's title: POST /api/settings/theme
     machine()                 {'cores': n or None, 'memory_gb': n or None}: this computer, for the "at once" hint
 
 What a change does: the value is checked (webapp/config.py check_value: the one rule, with its range), written to
@@ -199,7 +199,8 @@ def page(s):
          '<title>Settings</title><link rel="stylesheet" href="/app/palette.css"><link rel="stylesheet" href="/app/panel.css">'
          '<script src="/app/settings.js"></script></head>'
          '<body class="pp-page st-page"><a class="skip" href="#main">Skip to the content</a>',
-         HM.page_top('Settings') + '<main id="main" tabindex="-1">']
+         HM.page_top('Settings', end=HM.theme_btn(TH.read(config.theme_path(s)))) +
+         '<main id="main" tabindex="-1"><p class="pp pp-warn-t" id="st-theme-err" hidden></p>']
     if s.get('test_reply_dir'): B.append('<p class="pp pp-bar">Test: saved replies, no AI request.</p>')
     B.append('<div class="pp st-intro"><p>A change is saved as soon as you leave its box, and counts from the next run, '
              'estimate or batch. Anything already running keeps the settings it started with. Every change to a box is recorded at the '

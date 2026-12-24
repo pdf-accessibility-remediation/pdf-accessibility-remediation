@@ -214,6 +214,41 @@ def test_the_batchs_progress_and_costs_are_under_its_name(tmp_path, phase, total
     got = facts(tmp_path, phase=phase, books=[{}, {}], totals={'finished': 1, 'limit_usd': 20, **totals})
     assert got == [('Finished', '1 of 2 PDFs')] + want
 
+def body(tmp_path, st):
+    """batch.js's body() for one state, as the page draws it: the "This Batch" card's HTML."""
+    import subprocess, test_dates
+    js = open(os.path.join(HERE, 'webapp', 'batch.js'), encoding='utf-8').read()
+    code = "const esc = t => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;'), usd = v => '$' + Number(v).toFixed(2);\n" + \
+        js[js.index('const PHASE = '):js.index('// Review 08 C4 (the run page')] + f'\n(typeof print === "function" ? print : console.log)(body({json.dumps(st)}));'
+    cmd = test_dates.js_file_cmd(code, tmp_path)
+    if cmd is None: pytest.skip('no JavaScript engine (node or jsc) runs here')
+    r = subprocess.run(cmd, capture_output=True, text=True, timeout=30)
+    assert r.returncode == 0, r.stderr
+    return r.stdout
+
+def test_a_reviewed_pdf_is_not_counted_as_ready_to_review(two, tmp_path):
+    """Reviewer A, 2026-12-24 (229r F1): a PDF whose review is finished, waiting to be applied, isn't counted, and the state
+    isn't "Ready to Review" when no other PDF is; it is still never sent to the AI again."""
+    s = settings(two); ready_batch(two, s)
+    names = [b['name'] for b in BT.books_of(s, 'bb')]; Rs = [two / 'runs' / 'batches' / 'bb' / n for n in names]
+    def reviewed(i):
+        (Rs[i] / 'review.json').write_text('{}')
+        return jobs.create(s['jobs'], 'apply', f'batches/bb/{names[i]}', ['true'], {}, R=str(Rs[i]))
+    for R in Rs: (R / 'workorder.ai.json').write_text('{}')
+    st = BT.state(s, 'bb'); h = body(tmp_path, st)
+    assert st['to_review'] == st['reviewing'] == names and '>Ready to Review</h3>' in h and '2 PDFs are ready to review.' in h
+    j = [reviewed(0)]
+    st = BT.state(s, 'bb'); h = body(tmp_path, st)
+    assert st['phase'] == 'review' and st['to_review'] == names[1:] and st['reviewing'] == names and st['again'] is False
+    assert st['books'][0]['tone'] == 'queued' and '>Ready to Review</h3>' in h and '1 PDF is ready to review.' in h
+    j.append(reviewed(1))
+    st = BT.state(s, 'bb'); h = body(tmp_path, st)
+    assert st['to_review'] == [] and st['reviewing'] == names and st['again'] is False and st['held'] == 0
+    assert '>Applying the Reviewed Decisions</h3>' in h and 'eady to' not in h and 'ready to review' not in h
+    for x in j: jobs.update(s['jobs'], x['id'], status='failed', exit=1)            # applying them failed: nothing to review, nothing sent
+    st = BT.state(s, 'bb'); h = body(tmp_path, st)
+    assert st['to_review'] == [] and st['reviewing'] == names and '>Stopped</h3>' in h and 'eady to' not in h and "Each PDF's page says what happened." in h
+
 def test_the_batch_pages_cost_wording():
     """The wording Patrick decided, in batch.js's source: the note under the button."""
     js = open(os.path.join(HERE, 'webapp', 'batch.js'), encoding='utf-8').read()

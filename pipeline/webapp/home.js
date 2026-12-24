@@ -273,32 +273,6 @@ async function poll() {
 }
 function startActive() { if (!$('hm-active')) return; first = readBlock('hm-first'); poll(); }
 
-// ---------------------------------------------------------------- Dark Mode
-// called right after the switch beside "Settings": a click changes the page at once, then saves the look for every page (POST
-// /api/settings/theme); a look that couldn't be saved is taken back, with the reason at the top of the page
-function theme() {
-  const b = $('st-theme'), look = P.look; let want = look.chosen(), saved = want, saving = false;
-  const draw = () => { const d = look.dark(); b.setAttribute('aria-checked', String(d)); b.title = d ? 'Switch to Light Mode' : 'Switch to Dark Mode'; };
-  const says = t => { const e = $('st-theme-err'); if (e) { e.textContent = t; e.hidden = !t; } if (t) live(t); };
-  async function save() {                                          // one request at a time, until the last click is the saved one
-    if (saving) return;
-    saving = true;
-    while (want !== saved) {
-      const v = want; let c, d = {};
-      try {
-        const r = await fetch('/api/settings/theme', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ theme: v }) });
-        c = r.status; d = await r.json();
-      } catch (e) {}
-      if (c !== 200) { want = saved; look.show(saved); draw(); says('The light or dark choice was not saved. ' + (d.error || 'The app is not running. ' + START)); break; }
-      saved = v; look.keep(v);
-    }
-    saving = false;
-  }
-  b.addEventListener('click', () => { want = look.dark() ? 'light' : 'dark'; look.show(want); draw(); says(''); save(); });
-  look.onChange(() => { if (!saving) want = saved = look.chosen(); draw(); });   // the computer's setting, or another tab's switch
-  draw();
-}
-
 const P = window.Pdfrem = window.Pdfrem || {};
-P.theme = theme; P.homeActive = startActive; P.homeAdded = startAdded; P.home = () => { startHome(); startRest(); };
+P.homeActive = startActive; P.homeAdded = startAdded; P.home = () => { startHome(); startRest(); };
 })();

@@ -20,7 +20,7 @@ html { scroll-padding-bottom: 76px; scrollbar-gutter: stable; }   /* a focused f
 .mc .mc-card > :is(h2, .mc-bar) { margin: 0 -20px 10px; padding: 6px 20px 5px; border-bottom: 1px solid var(--head-rule); background: var(--head); }
 .mc .mc-card > h2, .mc .mc-bar h2 { font-size: 18px; line-height: 27px; font-weight: 700; }
 .mc-bar { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 12px; } .mc .mc-bar :is(h2, p) { margin: 0; }
-.mc .mc-status { position: relative; top: -2px; color: var(--muted); line-height: 1.5; } .mc-status strong { font-weight: 700; }
+.mc .mc-status { position: relative; top: -1px; color: var(--muted); line-height: 1.5; } .mc-status strong { font-weight: 700; }
 .mc-status .st-ok { color: var(--ok); } .mc-status .st-wait { color: var(--change); } .mc-status .st-bad { color: var(--reject); }
 .mc h3 { margin: 14px 0 4px; font-size: 15px; font-weight: 700; } .mc h2 + h3 { margin-top: 0; }
 .mc h4, .mc h5 { margin: 12px 0 4px; font-size: 15px; font-weight: 700; }
@@ -70,7 +70,7 @@ html { scroll-padding-bottom: 76px; scrollbar-gutter: stable; }   /* a focused f
 /* the grid: one framed table per area under one frame; each area's name is a filled row, a step above the checks below it */
 .mc-grid { border: 1px solid var(--rule); border-radius: var(--r); overflow: clip; }
 .mc .mc-grid h4 { margin: 0; padding: 7px 10px; border-top: 2px solid var(--area-line); background: var(--area); font-size: 16px; line-height: 24px; letter-spacing: -.01em; } .mc .mc-grid h4:first-child { border-top: 0; }
-.mc-n { margin-left: 8px; font-size: 14px; font-weight: 400; letter-spacing: 0; color: var(--muted); }
+.mc-n { position: relative; top: -1px; margin-left: 8px; font-size: 14px; font-weight: 400; letter-spacing: 0; color: var(--muted); }
 .mc .mc-t { width: 100%; margin: 0; table-layout: fixed; border-collapse: separate; border-spacing: 0; font-size: 14px; }
 .mc-t .c1 { width: 27%; } .mc-t .c2 { width: 24%; } .mc-t .c3 { width: 330px; }
 .mc .mc-t :is(th, td) { padding: 8px 10px; border: 0; border-top: 1px solid var(--rule); background: none; font-weight: 400; text-align: left; vertical-align: top; white-space: normal; overflow-wrap: anywhere; }

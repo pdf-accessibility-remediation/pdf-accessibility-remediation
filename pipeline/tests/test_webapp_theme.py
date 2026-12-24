@@ -1,5 +1,5 @@
-"""test_webapp_theme.py: the light or dark look (review/theme.py, webapp/theme.js) and "Dark Mode" on the home page
-(webapp/home.py, home.js): the switch beside "Settings" and on no other page; the choice saved, read back by a new start
+"""test_webapp_theme.py: the light or dark look (review/theme.py, webapp/theme.js) and "Dark Mode" on the Settings
+page (webapp/prefs.py, settings.js): the switch at the end of the title's row and on no other page; the choice saved, read back by a new start
 of the app at another port, and already in every page as it is sent; no choice follows the computer; "Reset to Defaults"
 leaves it alone; the review page's own server; both dark blocks of every stylesheet the same. No book, no model, no paid
 call.
@@ -65,23 +65,26 @@ def test_a_page_is_dressed_once_and_only_with_a_choice():
     assert TH.dress('<p>x</p>', 'light') == '<html data-theme="light"><p>x</p>'
 
 # ------------------------------------------------------------------ the switch
-def test_the_switch_is_on_the_home_page_beside_settings_and_nowhere_else(app):
-    for p in ('/', '/?view=batches'):
-        page = unver(get(app['port'], p)[1])
-        bar = page[page.index('<header'):page.index('</header>')]
-        b = bar[bar.index('<button'):bar.index('href="/settings"')]                 # just left of "Settings"
-        assert b.startswith('<button type="button" class="pp-btn hd-home st-theme" id="st-theme" role="switch" aria-checked="false" title="Switch to Dark Mode">')
-        assert b.count('<svg') == 2 and b.count('aria-hidden="true"') == 2 and b.count('<button') == 1
-        assert '<span class="vh">Dark Mode</span></button>' + HM.call('theme') in b     # its name never changes; its state is set before the first frame
-        assert 'id="st-theme-err" hidden' in page and page.count('id="st-theme"') == 1
-    for p in PAGES + ('/settings', '/run/book/r1/checks'):
-        if p not in ('/', '/?view=batches'): assert 'st-theme' not in unver(get(app['port'], p)[1]), p
-    assert W._sha('Pdfrem.theme()') in get(app['port'], '/')[2]['Content-Security-Policy']
+def test_the_switch_is_on_the_settings_page_and_nowhere_else(app):
+    """Patrick, 2026-12-24: moved from the home page, which keeps "Settings" alone at its right."""
+    st, b, h = get(app['port'], '/settings'); page = unver(b)
+    bar = page[page.index('<header'):page.index('</header>')]
+    b = bar[bar.index('</h1>') + 5:]                                                # after the house and the title
+    assert bar.index('href="/"') < bar.index('<h1>Settings</h1>')
+    assert b.startswith('<button type="button" class="pp-btn hd-home st-theme" id="st-theme" role="switch" aria-checked="false" title="Switch to Dark Mode">')
+    assert b.count('<svg') == 2 and b.count('aria-hidden="true"') == 2 and b.count('<button') == 1
+    assert '<span class="vh">Dark Mode</span></button>' + HM.call('theme') in b         # its name never changes; its state is set before the first frame
+    assert 'id="st-theme-err" hidden' in page and page.count('id="st-theme"') == 1
+    assert page.index('src="/app/settings.js"') < page.index('</head>') and W._sha('Pdfrem.theme()') in h['Content-Security-Policy']
+    assert {'/', '/?view=batches'} <= set(PAGES)
+    for p in PAGES + ('/run/book/r1/checks',):
+        if p != '/settings': assert 'st-theme' not in unver(get(app['port'], p)[1]), p
+    assert 'function theme(' not in read('webapp', 'home.js')
 
 def test_the_switch_shows_the_saved_choice(setup):
     s = settings(setup)
-    PF.set_theme(s, 'dark'); assert 'role="switch" aria-checked="true" title="Switch to Light Mode"' in HM.page(s)
-    PF.set_theme(s, 'light'); assert 'role="switch" aria-checked="false" title="Switch to Dark Mode"' in HM.page(s)
+    PF.set_theme(s, 'dark'); assert 'role="switch" aria-checked="true" title="Switch to Light Mode"' in PF.page(s)
+    PF.set_theme(s, 'light'); assert 'role="switch" aria-checked="false" title="Switch to Dark Mode"' in PF.page(s)
 
 def test_every_icon_is_a_whole_picture():
     """The browser says nothing about a broken icon: it just isn't there."""
@@ -116,15 +119,18 @@ def test_the_choice_needs_the_apps_own_page(app):
     assert st == 403 and 'data-theme' not in unver(get(app['port'], '/')[1])
 
 def test_reset_to_defaults_leaves_the_look_alone(app):
-    """Patrick, 2026-12-22: the look is chosen on the home page, so nothing on the Settings page changes or mentions it."""
+    """Patrick, 2026-12-22: only the switch changes the look. The reset neither changes nor mentions it."""
     port = app['port']; reset = lambda: json.loads(get(port, '/api/settings/reset', method='POST', headers=JS, body='{}')[1])
     for v in ('dark', 'light'):
         choose(port, v)
         d = reset(); assert d['changed'] == 0 and 'theme_reset' not in d
         assert f'data-theme="{v}"' in html_tag(get(port, '/')[1])
-    page = unver(get(port, '/settings')[1])
-    assert 'ark mode' not in page.lower() and 'ark mode' not in read('webapp', 'settings.js').lower()
-    assert 'Every change to a box is recorded' in page
+        page = unver(get(port, '/settings')[1])
+        assert f'aria-checked="{"true" if v == "dark" else "false"}"' in page
+    main = page[page.index('<main'):]
+    assert 'ark mode' not in main.lower() and 'Every change to a box is recorded' in main
+    js = read('webapp', 'settings.js'); reset_js = js[js.index("reset.addEventListener('click'"):js.index('// "Dark Mode"')]
+    assert 'theme' not in reset_js.lower() and 'look' not in reset_js
 
 # ------------------------------------------------------------------ the review page's own server
 def test_the_review_page_has_the_choice_too(tmp_path, monkeypatch):
@@ -189,9 +195,10 @@ const out = [], note = () => out.push(now()), later = f => new Promise(r => setT
 def run_js(tmp_path, steps, start=None, system=False, store=None, blocked=False, down=False):
     code = PAGE.replace('STORE', json.dumps(store or {})).replace('START', json.dumps(start)).replace('SYSTEM', json.dumps(system)) \
         .replace('BLOCKED', json.dumps(blocked)).replace('DOWN_', json.dumps(down))
-    js = read('webapp', 'home.js')
+    js = read('webapp', 'settings.js')
     code += read('webapp', 'theme.js') + "\nconst P = window.Pdfrem, $ = id => document.getElementById(id), live = t => said.push(t), " \
-        "HOW = 'Start it again.';\n" + js[js.index('function theme() {'):js.index('const P = window.Pdfrem')].replace('START', 'HOW') + '\ntheme(); note();\n(async () => {' + steps + \
+        "DOWN = 'The app is not running.';\n" + js[js.index('async function api('):js.index('function labelOf(')] + \
+        js[js.index('function theme() {'):js.index('const P = window.Pdfrem')] + '\ntheme(); note();\n(async () => {' + steps + \
         '\n(typeof console !== "undefined" && typeof print === "undefined" ? console.log : print)(JSON.stringify(out)); })();\n'
     cmd = js_file_cmd(code, tmp_path)
     if cmd is None: pytest.skip('no JavaScript engine (node or jsc) runs here')

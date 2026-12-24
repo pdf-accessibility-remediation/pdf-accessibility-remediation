@@ -11,7 +11,7 @@ This page explains the home page's lists of PDFs, runs and batches, how to move 
 
 ## The home page
 
-The page is titled "PDF Accessibility Remediation", with "Preparing PDFs for WCAG 2.1 AA and ADA Title II" under it. At the right of the title are the button for [light or dark mode](home-settings.md#dark-mode) and **Settings**. The title sits directly on the page's background, with no bar behind it, and scrolls away with the page.
+The page is titled "PDF Accessibility Remediation", with "Preparing PDFs for WCAG 2.1 AA and ADA Title II" under it. At the right of the title is **Settings**, where [light or dark mode](home-settings.md#dark-mode) is chosen too. The title sits directly on the page's background, with no bar behind it, and scrolls away with the page.
 
 Its sections are full-width cards with a thin outline, as on the run page: 20 px apart, or 12 px on a phone. In light mode a card's title has a thin line under it; in dark mode it has a gray title bar. The main buttons and the selected view are blue. The filters' top lines and the status pills keep their own colors.
 
@@ -87,7 +87,7 @@ Under the name, everywhere a PDF is named (the home page, a run page's header, t
 
 **The top of a page.** On every page except the review page, the title and its buttons sit directly on the page's background, with no bar behind them, and scroll away with the page. The review page keeps its header in view while you scroll.
 
-**The Settings button.** The home page has a **Settings** button (a gear, its name spoken and shown on hover) at the right of its title, after the button for light or dark mode. No other page has either button. It opens the [Settings page](home-settings.md), where the spending limits, how many runs go at once and the other limits are changed.
+**The Settings button.** The home page has a **Settings** button (a gear, its name spoken and shown on hover) at the right of its title. No other page has it. It opens the [Settings page](home-settings.md), where the spending limits, how many runs go at once, the other limits, and light or dark mode are changed.
 
 **Links that act look like buttons.** A link that opens one of the app's pages is drawn as a button; the side list's entries, "Batch: <name>" at its top included, are drawn as list rows. Links inside text (a report's details, "The Plain File") are blue and underlined. A button's only hover feedback is a highlight, never an underline. The keyboard's focus ring stays.
 

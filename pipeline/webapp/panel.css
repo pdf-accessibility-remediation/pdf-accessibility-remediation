@@ -159,10 +159,10 @@ body:has(#pdfrem-panel) .edits, body:has(#pdfrem-panel) .linked { display: none;
 .pp-appbar { max-width: 1200px; margin: 0 auto; padding: 6px 16px 0; box-sizing: border-box; font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
 .pp-appbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .pp-appbar:has(+ header.top) { max-width: none; padding-left: 16px; }   /* a batch's summary.html: the house over the saved page's title, at the window's left */
-:is(.pp-appbar, .pp-hd-batch, .hm-top) .pp-btn { font: inherit; font-size: 14px; padding: 6px 12px; min-height: 32px; border: 1px solid var(--edge); border-radius: var(--r); box-sizing: border-box;
+:is(.pp-appbar, .pp-hd-batch, .hm-top) .pp-btn, .pp-btn.st-theme { font: inherit; font-size: 14px; padding: 6px 12px; min-height: 32px; border: 1px solid var(--edge); border-radius: var(--r); box-sizing: border-box;
       background: none; color: var(--ink); cursor: pointer; text-decoration: none; display: inline-block; font-weight: 600; }
-:is(.pp-appbar, .pp-hd-batch, .hm-top) .pp-btn:hover { background: var(--btn-hover); }
-:is(.pp-appbar, .pp-hd-batch, .hm-top) :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+:is(.pp-appbar, .pp-hd-batch, .hm-top) .pp-btn:hover, .pp-btn.st-theme:hover { background: var(--btn-hover); }
+:is(.pp-appbar, .pp-hd-batch, .hm-top) :focus-visible, .st-theme:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 /* the home page (P14: the run page's cards; D6: one pill per status group, its name in words). The filters' top edges and
    the pills keep their own status colours (Patrick), a little stronger than review/palette.css's; the --st-… ones are at the top */
 .hm-filter { --f-gray: #5f5f5a; } .hm-pill { --muted: #5f5f5a; } .hm-filter, .hm-pill { --change: #9a5b00; --ok: #1d7a3e; }
@@ -331,9 +331,9 @@ dialog.pp-zoom-dlg::backdrop { background: rgba(0, 0, 0, .75); }
 .pp .pp-askrow input[type=text] { font: inherit; font-size: 14px; min-height: 32px; padding: 2px 6px; border: 1px solid var(--edge); border-radius: var(--r); background: var(--field); color: var(--ink); flex: 1 1 14em; min-width: 8em; }
 .pp .pp-askrow label { flex: 1 1 100%; }
 .pp button[hidden] { display: none; }
-/* the home page's top, on the page's own background: the app's name and what it does, centred; at the right the "Dark Mode"
-   switch and #87's "Settings" (a gear), each the house's size. On a phone the two buttons sit above the name */
-.pp-page header.hm-top { position: relative; padding: var(--gap) 108px 0; text-align: center; }
+/* the home page's top, on the page's own background: the app's name and what it does, centred; at the right #87's "Settings"
+   (a gear), the house's size, over the cards' right edge. On a phone the button sits above the name */
+.pp-page header.hm-top { position: relative; padding: var(--gap) 66px 0; text-align: center; }
 .pp-page .hm-top h1 { margin: 0; font-size: 28px; line-height: 34px; font-weight: 700; letter-spacing: -.025em; overflow-wrap: anywhere; text-wrap: balance; }
 .hm-top p { margin: 2px 0 0; font-size: 15px; line-height: 21px; color: var(--muted); text-wrap: balance; }
 .hm-top nav { position: absolute; top: calc(var(--gap) + 11px); right: 16px; display: flex; gap: 8px; }
@@ -368,7 +368,7 @@ a.pp-btn.hd-home, .pp-btn.hd-home { display: inline-flex !important; align-items
   min-height: 0 !important; padding: 0 !important; gap: 0 !important; line-height: 0 !important; border-radius: 8px; vertical-align: middle; }
 .pp-btn.hd-home svg { display: block; flex: none; width: 20px; height: 20px; margin: 0 !important; }
 .pp-btn.hd-home[hidden] { display: none !important; }
-/* the home page's "Dark Mode" switch, left of "Settings": a sun while the page is light, a moon while it is dark */
+/* the Settings page's "Dark Mode" switch: a sun while the page is light, a moon while it is dark */
 .pp-btn.hd-home.st-theme[aria-checked="false"] .st-moon, .pp-btn.hd-home.st-theme[aria-checked="true"] .st-sun { display: none; }
 #hm-bulk { margin: 0 0 0 auto; }                                    /* "Move selected PDFs to Trash", at the right end of New Batch's row */
 @media (min-width: 601px) { #hm-bulk { margin-right: 9px; } }       /* its right edge under the "⋯" buttons': the table's border (1px) + the cell's padding (8px) */
@@ -380,6 +380,9 @@ header.top.pp-run-hd.hdr-bl .hd-row { display: contents; }
 header.top.pp-run-hd.hdr-bl .pp-appbar { grid-area: 1 / 1 / 7 / 2; flex-flow: column; align-self: start; gap: 5px; margin: 0; padding: 0; }
 header.top.pp-run-hd.hdr-bl :is(h1, .hd-facts, .pp-hd-long, .pp-hd-batch) { grid-column: 2; }
 header.top.pp-run-hd.hdr-bl h1 { margin: 0; font-size: 24px; line-height: 34px; font-weight: 700; letter-spacing: -.02em; overflow-wrap: anywhere; text-wrap: balance; }
+/* the Settings page's "Dark Mode" ends the title's row, over the cards' right edge as the house is over their left */
+.st-page header.top.pp-run-hd.hdr-bl .hd-in { grid-template-columns: 34px minmax(0, 1fr) 34px; }
+.st-page header.top.pp-run-hd.hdr-bl .st-theme { grid-area: 1 / 3; align-self: start; }
 /* every fact has its divider, and the one at the start of a line is clipped away, so they stay right when the facts wrap */
 header.top.pp-run-hd.hdr-bl .hd-facts { display: flex; flex-wrap: wrap; gap: 8px 0; margin: 4px 0 0 -12px; clip-path: inset(-4px -4px -4px 2px); }
 header.top.pp-run-hd.hdr-bl .hd-facts:empty { display: none; }

@@ -110,7 +110,9 @@ function facts(s) {
 }
 function body(s) {
   const T = s.totals;
-  let h = '<h3 id="bt-phase" tabindex="-1">' + esc(PHASE[s.phase] || s.phase) + '</h3>';
+  // every review is finished: nothing is left to review while the decisions are applied, or when applying them failed
+  const reviewed = s.phase === 'review' && !s.to_review.length, applying = reviewed && s.books.some(b => b.tone === 'queued' || b.tone === 'processing');
+  let h = '<h3 id="bt-phase" tabindex="-1">' + esc(applying ? 'Applying the Reviewed Decisions' : reviewed ? PHASE.stopped : PHASE[s.phase] || s.phase) + '</h3>';
   if (s.test) h += '<p class="pp pp-bar">Test: saved replies, no AI request.</p>';
   // #159 (Patrick's decision: a warning before money is spent, never a refusal): PDFs whose estimate holds word forms back
   function heldBackLine(hb) {
@@ -145,7 +147,8 @@ function body(s) {
        s.spend && s.spend.code === 'limit' ? esc(s.spend.advice) :
        'Each PDF\'s page says more.') + '</p>';
   }
-  if (s.phase === 'review' || (s.reviewing && s.reviewing.length && s.phase !== 'running')) h += '<p>' + s.reviewing.length + ' PDF' + (s.reviewing.length === 1 ? ' is' : 's are') +
+  if (reviewed) h += applying ? '<p>You can leave this page; the reviewed decisions are still applied.</p>' : '<p>Each PDF\'s page says what happened.</p>';
+  if (s.to_review.length && s.phase !== 'running') h += '<p>' + s.to_review.length + ' PDF' + (s.to_review.length === 1 ? ' is' : 's are') +
     ' ready to review. Open each one from the list; its "Finish Review" applies it, and this page and the dashboard follow.' +
     (s.held ? ' ' + s.held + ' of them ' + (s.held === 1 ? 'has' : 'have') + ' missing AI suggestions: open ' + (s.held === 1 ? 'it' : 'each') +
      ' to ask the AI again or to review without them.' : '') + '</p>';      // #151 (review 29 M3)
