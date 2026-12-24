@@ -1093,6 +1093,7 @@ def start_ai_retry_estimate(s, run, R):
     if why: raise ValueError(why)
     st = AS.status(R); part = AS.retry_parts(st)
     if not st['held'] or not part: raise ValueError(SP.NOTHING_TO_RETRY)
+    AS.keep_models(R)                                        # 237c F8: a terminal retry interrupted before its stop, as run_api.sh reads it
     stop = load(os.path.join(R, 'review_stop.json')) or {}
     se = stop.get('env') if isinstance(stop.get('env'), dict) else {}
     A, out = os.path.join(R, '_audit'), os.path.join(R, SP.RETRY_FILES[part])
@@ -1106,6 +1107,8 @@ def start_ai_retry_estimate(s, run, R):
             if why: raise ValueError(why.replace('Applying the reviewed decisions requires', 'A new estimate requires'))
         argv = [sys.executable, 'name_languages.py', A, R, '--pdf', psrc, '--dry-run', '--estimate-to', out]
         model, cap = se.get('LANGUAGE_MODEL'), 'LANGUAGE_MAX_USD'
+        ran = model or (load(os.path.join(R, 'language_run.json')) or {}).get('model')      # 237c F7: the app sends only to a Claude model, so a
+        if ran and not str(ran).startswith('anthropic/'): model = SP.current_language_model()   #   run that went on with another takes the default
     if str(model or '').startswith('anthropic/'): argv += ['--model', model]
     env = {}                                                 # review 29 M2: the step's current limit (Settings, else the code's default),
     L = costs.limits_of(s)                                   #   never the bound review_stop.json keeps

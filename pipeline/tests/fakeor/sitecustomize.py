@@ -1,13 +1,13 @@
 """A fake OpenRouter for run_api.sh's subprocesses (#151 tests): on PYTHONPATH with FAKE_OR=<config.json>, every Python
 process replaces urllib.request.urlopen (and time.sleep). Config: {"log": path (one line per chat call), "fail_language":
 [1, 2] and "fail_page": [1] (which calls answer HTTP 500, counted by kind across processes), "language": "ja-Latn",
-"page_text": a page reading, "doc_lang": the work order's document language (default en)}. The work order request
-gets a minimal work order; a language request gets every item answered. No network, no key."""
+"page_text": a page reading, "doc_lang": the work order's document language (default en), "more_models": [ids listed
+beside the two Claude ones]}. The work order request gets a minimal work order; a language request gets every item answered. No network, no key."""
 import os
 if os.environ.get('FAKE_OR'):
     import json, io, time, urllib.request, urllib.error
     _cfg = json.load(open(os.environ['FAKE_OR'], encoding='utf-8'))
-    MODELS = ['anthropic/claude-sonnet-5.5', 'anthropic/claude-sonnet-5.6']      # the steps don't all use the same default (#227)
+    MODELS = ['anthropic/claude-sonnet-5.5', 'anthropic/claude-sonnet-5.6', *(_cfg.get('more_models') or [])]      # the steps don't all use the same default (#227)
     class _Resp(io.BytesIO):
         def __init__(self, d): super().__init__(json.dumps(d).encode()); self.status = 200
         def __enter__(self): return self

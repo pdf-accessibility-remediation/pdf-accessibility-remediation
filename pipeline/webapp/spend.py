@@ -61,6 +61,13 @@ def current_language_prompt():
         if os.path.isfile(p): return hashlib.sha256(open(p, encoding='utf-8').read().encode()).hexdigest()[:16]
     return None
 
+def current_language_model():
+    """The language step's DEFAULT_MODEL, from name_languages.py's source, or None."""
+    try: src = open(os.path.join(config.PIPELINE, 'name_languages.py'), encoding='utf-8').read()
+    except OSError: return None
+    m = re.search(r"^DEFAULT_MODEL = '([^']+)'", src, re.M)
+    return m.group(1) if m else None
+
 def language_env(est):
     """The language step as the estimate showed it (issue 118): its cap and model when it was in the estimate, else off, so a
     job never sends what the person was not shown (config.child_env keeps it off otherwise). #162: carries dictionary_settings

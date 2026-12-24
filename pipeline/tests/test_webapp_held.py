@@ -308,6 +308,49 @@ def test_the_retry_estimate_job_uses_the_current_limit(setup):
     j = runs.start_ai_retry_estimate(s, 'book/rv', str(W))
     assert j['env_set'].get('LANGUAGE_MAX_USD') != '0.01'
 
+def new_estimate(t, s, R):
+    """"Get a New Estimate" for the run in R, its command run against tests/fakeor: the estimate it writes."""
+    e = runs.start_ai_retry_estimate(s, 'book/r1', str(R))
+    fake = dict(PYTHONPATH=os.path.join(HERE, 'tests', 'fakeor'), FAKE_OR=str(t / 'fake.json'), HTTPS_PROXY='http://127.0.0.1:9', https_proxy='http://127.0.0.1:9')
+    p = subprocess.run(e['argv'], cwd=HERE, env=dict(e['env'], **fake), capture_output=True, text=True, timeout=120)
+    assert p.returncode == 0, p.stdout + p.stderr
+    return json.load(open(R / 'language_retry_estimate.json'))
+
+def ask_again(s, R):
+    """The settings "Ask the AI Again" would send with, or Refused."""
+    return SP.authorize(s, 'retry', 'book/r1', str(R), SP.retry_fingerprint(str(R), 'language'))['env_set']
+
+@pytest.mark.parametrize('kept', [True, False])
+def test_a_new_estimate_after_a_model_that_is_not_claude_takes_the_default(setup, credit, kept):
+    """237c F7: a terminal retry named another model; the app's new estimate stayed with it, and "Ask the AI Again" was refused.
+    kept: review_stop.json names it; else only the finished requests do."""
+    import test_ai_retry as T
+    s = settings(setup); src = T.book(setup / 'samples'); R = setup / 'run'; other = 'openai/gpt-5'
+    T.begun_with(setup, src, T.OLD, model=other)
+    if kept:
+        st = json.load(open(R / 'review_stop.json')); st['env']['LANGUAGE_MODEL'] = other; (R / 'review_stop.json').write_text(json.dumps(st))
+    (setup / 'fake.json').write_text(json.dumps({**json.load(open(setup / 'fake.json')), 'more_models': [other]}))
+    est = new_estimate(setup, s, R)
+    assert est['model'] == SP.current_language_model() == T.NOW and (est['to_send'], est['reused']) == (2, 0)
+    assert runs.all_again(str(R), 'language', est) == 'All 2 requests are sent again because the AI model has changed from GPT 5 to Claude Sonnet 5.6.'
+    assert ask_again(s, R)['LANGUAGE_MODEL'] == T.NOW
+
+def test_a_model_that_finished_nothing_leaves_the_runs_own_for_the_new_estimate(setup):
+    s = settings(setup); W, _ = held_run(setup)
+    (W / 'language_run.json').write_text(json.dumps({'model': 'openai/gpt-5', 'requests': []}))
+    argv = runs.start_ai_retry_estimate(s, 'book/rv', str(W))['argv']
+    assert argv[argv.index('--model') + 1] == CLAUDE != SP.current_language_model()
+
+def test_a_new_estimate_after_an_interrupted_terminal_retry_keeps_its_model(setup, credit):
+    """237c F8: the retry finished a request with the model named on it and was interrupted before its stop: the app's new
+    estimate went back to the run's first model, and counted the finished request again."""
+    import test_ai_retry as T
+    s = settings(setup); src = T.book(setup / 'samples'); T.named_once(setup, src); R = setup / 'run'
+    st = json.load(open(R / 'review_stop.json')); st['env']['LANGUAGE_MODEL'] = T.OLD; (R / 'review_stop.json').write_text(json.dumps(st))   # as the first stop left it
+    est = new_estimate(setup, s, R)
+    assert est['model'] == T.NOW and (est['to_send'], est['reused']) == (1, 1) and runs.all_again(str(R), 'language', est) is None
+    assert ask_again(s, R)['LANGUAGE_MODEL'] == T.NOW
+
 def test_a_dictionarys_new_estimate_is_what_the_retry_sends(setup, credit):
     """237c F5: without the run's dictionary settings, "Get a New Estimate" asked about every word again, at too high an
     amount, and said that the words had changed. The run, the estimate job and the retry, against tests/fakeor."""
@@ -316,11 +359,7 @@ def test_a_dictionarys_new_estimate_is_what_the_retry_sends(setup, credit):
     r, _, _ = T.run(setup, src, fail=(1, 2), RUN_DIR=str(R), REVIEW='1', AUTO='1', PAGE_READS='off', DICT_LANG='haw', DICT_SCOPE='headwords')
     assert r.returncode == 0 and AS.status(str(R))['held'], r.stdout[-3000:] + r.stderr[-2000:]
     at_stop = json.load(open(R / 'language_retry_estimate.json')); (R / 'language_retry_estimate.json').unlink()
-    e = runs.start_ai_retry_estimate(s, 'book/r1', str(R))
-    fake = dict(PYTHONPATH=os.path.join(HERE, 'tests', 'fakeor'), FAKE_OR=str(setup / 'fake.json'), HTTPS_PROXY='http://127.0.0.1:9', https_proxy='http://127.0.0.1:9')
-    p = subprocess.run(e['argv'], cwd=HERE, env=dict(e['env'], **fake), capture_output=True, text=True, timeout=120)
-    assert p.returncode == 0, p.stdout + p.stderr
-    est = json.load(open(R / 'language_retry_estimate.json'))
+    est = new_estimate(setup, s, R)
     assert est['to_send'] == 1 and est['reused'] >= 1 and runs.all_again(str(R), 'language', est) is None
     assert est['worst_case_usd'] == at_stop['worst_case_usd']                 # what run_api.sh's own estimate said, with the settings
     r2, _, calls = T.run(setup, src, RUN_DIR=str(R), AI_RETRY='1', AUTO='1', PAGE_READS='off')
