@@ -348,7 +348,8 @@ out['tree'].update(strays.counts(pdf))            # #168: kids pointing at no dr
 lv = [l for l, _ in seq]
 out['headings'] = {'first': seq[0] if seq else None, 'counts': dict(collections.Counter(f'H{l}' for l in lv)),
                    'skipped_levels': [(a, b) for a, b in zip(lv, lv[1:]) if b > a + 1][:5],
-                   'skipped_level_pages': [p for (a, _), (b, p) in zip(seq, seq[1:]) if b > a + 1][:5]}
+                   'skipped_level_pages': [p for (a, _), (b, p) in zip(seq, seq[1:]) if b > a + 1][:5],
+                   'h1_pages': [p for l, p in seq if l == 1]}
 figs = []
 st2 = [st.K]
 while st2:

@@ -394,6 +394,7 @@ record = {
               **({'leftover_text': log['leftover_text']} if (log.get('leftover_text') or {}).get('tagged') or (log.get('leftover_text') or {}).get('left') else {}),   # #223
               **({'offpage': log['offpage']} if any((log.get('offpage') or {}).get(k) for k in ('artifacted', 'left', 'rejected', 'already')) else {}),
               **({'list_rule': log['list_rule']} if any((log.get('list_rule') or {}).get(k) for k in ('flattened', 'opened', 'kept', 'skipped')) else {}),
+              **({'missed_h1': log['missed_h1']} if log.get('missed_h1') else {}),                                      # 212b L3
               **({'drop_caps': log['drop_caps']} if any((log.get('drop_caps') or {}).get(k) for k in ('moved', 'left')) else {}),   # #227
               **({'actual_text_checked': log['actual_text_checked']} if log.get('actual_text_checked') else {}),
               **({'spoken_text': {k: v for k, v in log['spoken_text'].items() if k != 'written'}                 # #180: each item's outcome
@@ -496,8 +497,6 @@ SR_BY_RULE = {}
 SR_SAID = structrows.contents_said(ver.get('structure_rules'), wo.get('deferrals'))     # contents pages an AI deferral names too: its row says so
 SR_ITEMS = structrows.contents_said(ver.get('structure_rules'), wo.get('deferrals'), 'items')     # the same for contents items that hold several entries (#227)
 SR_MATH = structrows.equations_said(ver.get('structure_rules'), wo.get('deferrals'))     # and for pages with numbered equations an AI deferral about math names
-SR_DONE = structrows.answered(ver.get('structure_rules'), wo.get('deferrals'))     # AI deferrals the built contents pages answer in full: listed, not counted (#227)
-PAGE_NOTES = structrows.page_notes(ver.get('structure_rules'), wo.get('deferrals'), PLAB)     # what the pipeline found on an AI deferral's pages: no tagged text, such items, or equations
 if ver.get('structure_rules') and not any(str(d.get('what', '')).startswith(structrows.PREFIXES) for d in log.get('deferred') or []):
     _tr = (wo.get('artifacts') or {}).get('text_rules') or []       # 135c: an any-band rule's own "was not hidden" item counts its heads
     _any = frozenset(d['rule'] for d in log.get('deferred') or [] if isinstance(d.get('rule'), int) and 0 < d['rule'] <= len(_tr)
@@ -525,6 +524,9 @@ if ver.get('structure_rules') and not any(str(d.get('what', '')).startswith(stru
                                                    'why': '; '.join(f'{w} ({n} line{"" if n == 1 else "s"})' for w, n in _whys.most_common())
                                                           + '; check them on the page and mark them as decoration'})
             record['apply']['deferred'] = log['deferred']
+record['apply']['rows_answer'] = True     # 212b L4: this report compares the AI's deferrals with the rows above; an older one didn't (lib/glance.py)
+SR_DONE = structrows.answered(ver.get('structure_rules'), wo.get('deferrals'), log)     # AI deferrals the pipeline answers in full: listed, not counted (#227)
+PAGE_NOTES = structrows.page_notes(ver.get('structure_rules'), wo.get('deferrals'), PLAB, log)     # what the pipeline found or did on an AI deferral's pages
 def hand_edit_tags(he):
     """The "Edited by hand" lines for the tag changes (lib/tagdiff.py, #101). A hand edit imported before tags were
     compared has no tags_compared: nothing is said, since nothing was looked at."""
@@ -903,7 +905,8 @@ checks = [
          for (a, b), p in zip(hd['skipped_levels'], (hd.get('skipped_level_pages') or []) + [None] * len(hd['skipped_levels']))
      ) if hd.get('skipped_levels') else '')),
     ('Headings: exactly one H1 (the title)', ok((hd.get('counts') or {}).get('H1') == 1),
-     f'{(hd.get("counts") or {}).get("H1", 0)} H1 (several H1s usually mean parts or chapters were not demoted)'),
+     f'{(hd.get("counts") or {}).get("H1", 0)} H1 (several H1s usually mean parts or chapters were not demoted)'
+     + (f': {structrows.first_pages([p for p in hd["h1_pages"] if p], pg)}' if len(hd.get('h1_pages') or []) > 1 and any(hd['h1_pages']) else '')),
     ('Figures: none with empty or placeholder alt', ok(fg.get('generic_or_empty') == 0), f'{nc(fg.get("count"))} figures, {nc(fg.get("generic_or_empty"))} placeholder'),
     *([('Figures: no AI alt text on a page scan quotes the printed page', ok(False),     # 102c: only in a book that has one
         f'{len(log["alt_quotes_page_text"])} alt text{"" if len(log["alt_quotes_page_text"]) == 1 else "s"} '
@@ -1297,6 +1300,12 @@ if rt:
         t_ = (fulltext.get('elements') or {}).get(r['obj']) or e.get('text')
         L.append(xl(lambda X: f'| {pg(e.get("page"))} | {X(t_) if t_ else "(no text)"} | {e.get("level") or e.get("style") or "(no style)"} | {r["type"]} |'))
     L.append('')
+mh = log.get('missed_h1') or []
+if mh:                                             # 212b L3
+    n += 1; L += [f'### {n}. Second top-level headings given a level by rule ({len(mh)})', '',
+                  'Each was still tagged as a title (H1). It now has the level that the AI gave to a heading of the same kind (tag, font and size) on the same page. '
+                  'Check the level.', '']
+    L += [xl(lambda X: f'- {pg(x["page"])}: "{X(x["text"])}" is now {x["to"]}, like "{X(x["like"])}"') for x in mh] + ['']
 fl = wo.get('flatten', []); flat_ = {f['obj'] for f in fl}
 kept_tables = [t for o, t in tables_.items() if o not in flat_]
 if fl or kept_tables:

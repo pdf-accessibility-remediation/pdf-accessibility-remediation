@@ -498,14 +498,79 @@ def built_said(found, deferrals):
             and OPENS_CONTENTS.match(str(d.get('what') or '')) and (ps := _cited(d) & built)}
 
 
-def answered(found, deferrals):
-    """The numbers (from 0) of the AI deferrals the built contents pages answer in full (#227, 191r's C7): listed in the AI's own words,
-    and not counted. Only when every page it names was built, every item on those pages has a page number that could be read, none
-    appears to hold several entries, verify.py found no problem, and its text raises nothing else (ELSE). Any doubt keeps it counting."""
+def answered(found, deferrals, log=None):
+    """The numbers (from 0) of the AI deferrals the pipeline answers in full: listed in the AI's own words, and not counted.
+    The built contents pages (#227, 191r's C7): only when every page it names was built, every item on those pages has a page number that
+    could be read, none appears to hold several entries, verify.py found no problem, and its text raises nothing else (ELSE). With apply.py's
+    log (212b L4), also one about large first letters that were all joined to their paragraphs, and one about running heads whose every page
+    the pipeline's own rows list. Any doubt keeps it counting."""
     by = {x['page']: x for x in (found or {}).get('built') or []}; many = {x['page'] for x in (found or {}).get('items') or []}
-    return {i for i in built_said(found, deferrals) if (ps := _cited(deferrals[i])) <= set(by) and not ps & many
+    done = {i for i in built_said(found, deferrals) if (ps := _cited(deferrals[i])) <= set(by) and not ps & many
             and not any(by[p]['no_page'] or by[p]['problems'] or not by[p]['items'] for p in ps)
             and not ELSE.search(f'{deferrals[i].get("what") or ""} {deferrals[i].get("why") or ""}')}
+    return done | {i for i, (_ps, full) in letters_said(deferrals, log).items() if full} | heads_said(found, deferrals, log)
+
+
+LETTERS = re.compile(r'\b(?:(?:large|big|enlarged|decorat\w+|ornament\w*)\s+){1,2}(?:(?:first|initial|opening)\s+(?:letters?|capitals?)|initials?\b|capitals?\b)|\bdrop[\s-]?(?:caps?|capitals?|letters?|initials?)\b', re.I)
+SPLIT_OFF = re.compile(r'\bseparate\w*|\bsplit|\bdetach|\bapart\b|\btwo pieces\b|\b(?:their|its) own (?:tag|paragraph)', re.I)
+TITLE = re.compile(r'\btitles?\b|\blabels?\b|\bcaptions?\b|punctuat|quotation', re.I)
+
+
+def letters_said(deferrals, log):
+    """{number of an AI deferral (from 0): (the pages it names where apply.py has since joined the large first letter to its paragraph,
+    whether that answers all of it)}, for the deferrals about large first letters read apart from their word. All of it: every page it names
+    has such a letter, none was left apart there, and its text raises nothing else."""
+    x = (log or {}).get('drop_caps') or {}; moved, left = ({y['page'] for y in x.get(k) or []} for k in ('moved', 'left')); out = {}
+    for i, d in enumerate(deferrals or []) if moved else ():
+        if not isinstance(d, dict): continue
+        what, text = str(d.get('what') or ''), f'{d.get("what") or ""} {d.get("why") or ""}'
+        if not (LETTERS.search(what) and SPLIT_OFF.search(text) and (ps := _cited(d)) & moved): continue
+        rest = LETTERS.sub(' ', text)
+        out[i] = sorted(ps & moved), ps <= moved and not ps & left and not ELSE.search(rest) and not TITLE.search(rest)
+    return out
+
+
+HEADS = re.compile(r'\brunning (?:heads?|headers?|titles?)\b', re.I)
+PAGE_NO = re.compile(r'\bpage num(?:ber|eral)s?\b|\bfolios?\b', re.I)
+AT_END = re.compile(r'^\W*(?:\d{1,4}|[ivxlc]{1,7})(?=\W|$)|(?:^|\W)(?:\d{1,4}|[ivxlc]{1,7})\W*$', re.I)
+# the question the pipeline's rows ask too: a running head, or the page's own heading or title?
+SAME_ASKED = re.compile(r'\b(?:real|actual|true|genuine|own)\s+(?:\w+\s+)?(?:headings?|titles?)\b|\bunclear\b|\brepeat(?:s|ed)?\b|\bnot hidden\b|\bthe scan reads (?:them|it) differently\b', re.I)
+
+
+def heads_said(found, deferrals, log):
+    """The numbers (from 0) of the AI deferrals about running heads left visible whose every page a row of the pipeline's own lists for the
+    same check: a hiding rule's lines outside its pages, or running heads or possible ones still read aloud. When it mentions page numbers too,
+    the line listed on each page must carry one, or the page be in the row for page numbers. Any other problem in its text keeps it counting."""
+    rows_ = [r for r in (log or {}).get('deferred') or [] if isinstance(r, dict)]
+    listed = {p for r in rows_ if r.get('off_range') or r.get('structure_rule') in ('heads', 'possible_heads') for p in r.get('pages') or []}
+    if not listed: return set()
+    lines = [x for b in (log or {}).get('band_rules') or [] for x in b.get('outside') or []] + ((found or {}).get('maybe') or []) + ((found or {}).get('heads') or [])
+    numbered = {x['page'] for x in lines if AT_END.search(str(x.get('text') or ''))} | {p for r in rows_ if r.get('page_numbers') for p in r.get('pages') or []}
+    out = set()
+    for i, d in enumerate(deferrals or []):
+        if not isinstance(d, dict) or d.get('topic') != 'Page Furniture' or not HEADS.search(str(d.get('what') or '')): continue
+        text, ps = f'{d.get("what") or ""} {d.get("why") or ""}', _cited(d)
+        if ps and ps <= listed and (not PAGE_NO.search(text) or ps <= numbered) and not re.search(r'\bfoot|\bfeet\b', text, re.I) \
+                and not ELSE.search(SAME_ASKED.sub(' ', text)): out.add(i)
+    return out
+
+
+SECTIONS = {'bib': (re.compile(r'\breferences?\b|\bbibliograph|\b(?:works|literature|sources) cited\b', re.I), ('bibliography entry', 'bibliography entries')),
+            'index': (re.compile(r'\bindex(?:es)?\b', re.I), ('index entry', 'index entries'))}
+
+
+def sections_said(deferrals, log):
+    """{number of an AI deferral (from 0): [(kind, entries, pages)]} for the deferrals about how a bibliography or an index is tagged, on pages
+    whose entries apply.py has since built from their printed lines. The deferral still counts: it can ask for more than the tags."""
+    built = [x for x in ((log or {}).get('backmatter') or {}).get('rebuilt') or [] if x.get('entries') and x.get('pages')]; out = {}
+    for i, d in enumerate(deferrals or []) if built else ():
+        if not isinstance(d, dict) or d.get('topic') not in ('Tables and Lists', 'Tags and Structure'): continue
+        ps = _cited(d)
+        for kind, (named, _names) in SECTIONS.items():
+            on = [x for x in built if x['kind'] == kind and ps & set(range(x['pages'][0], x['pages'][1] + 1))]
+            if on and named.search(str(d.get('what') or '')):
+                out.setdefault(i, []).append((kind, sum(x['entries'] for x in on), sorted({p for x in on for p in range(x['pages'][0], x['pages'][1] + 1)})))
+    return out
 
 
 NOTES_SAID = re.compile(r'\b(?:end\s?)?notes?\b', re.I)
@@ -577,7 +642,7 @@ def _pdfs(ps):
     return _and(at if len(at) <= SHOWN else at[:SHOWN] + [f'{len(at) - SHOWN} more'])
 
 
-def page_notes(found, deferrals, labels=None):
+def page_notes(found, deferrals, labels=None, log=None):
     """{number of an AI deferral (from 0): what the pipeline found on its pages}, for the deferrals that say pages have no tagged
     text, for those about contents pages that were built from their printed lines since, or where items appear to hold several entries,
     for those about endnotes built the same way, for those about math on pages with numbered equations, and for those about the reading
@@ -585,7 +650,8 @@ def page_notes(found, deferrals, labels=None):
     and the deferral still counts, unless the built pages answer all of it (answered()): a page that looks blank to a check can hold
     print too faint for it. labels: {page: its printed
     number}: the AI sometimes gives a page's printed number for its place in the PDF, which is said only when exactly one other page
-    carries that number and holds no tagged text. {} for a record made before these were kept."""
+    carries that number and holds no tagged text. log: apply.py's, with the pipeline's own rows in 'deferred': the sentences about large
+    first letters, running heads, bibliographies and indexes (212b L4). {} for a record made before these were kept."""
     said = {}
     for i, ps in contents_said(found, deferrals, 'items').items():
         k = sum(x['page'] in ps for x in found['items'])
@@ -606,6 +672,16 @@ def page_notes(found, deferrals, labels=None):
         on = 'this page' if len(named) == 1 else 'these pages' if ps == named else f'{len(ps)} of these pages'
         said[i] = (said[i] + ' ' if i in said else '') + (f"In the finished PDF, the pipeline's check found {on} printed in columns and read down one column, then the next"
                                                           + ('.' if ps == named else ', and found no columns on the others.'))
+    also = collections.defaultdict(list)
+    for i, (ps, whole) in letters_said(deferrals, log).items():
+        also[i].append(f'The pipeline has since joined the large first letter to its paragraph on {_pdfs(ps)}.'
+                       + (' This answers the item, so it is listed here and not counted.' if whole else ''))
+    for i in heads_said(found, deferrals, log):
+        also[i].append(f"The pipeline's own check lists {'this page' if len(_cited(deferrals[i])) == 1 else 'these pages'} too and asks for the same decision, "
+                       'so this item is listed here and not counted.')
+    for i, xs in sections_said(deferrals, log).items():
+        also[i] += [f'The pipeline has since tagged {n:,} {SECTIONS[kind][1][n != 1]} on {_pdfs(ps)}, built from the printed lines.' for kind, n, ps in xs]
+    for i, xs in also.items(): said[i] = ' '.join(([said[i]] if i in said else []) + xs)
     states = (found or {}).get('page_state') or {}
     at = {p: s for s, ps in states.items() if s != 'text' for p in ps}
     def state(p): return at.get(p) or ('text' if any(a <= p <= b for a, b in states.get('text') or []) else None)

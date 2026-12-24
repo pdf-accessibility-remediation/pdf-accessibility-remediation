@@ -1,7 +1,7 @@
 """lib/structrows.py (#227, 124b): the pipeline's own checks of problems the AI reports only sometimes, on invented page data (no
 book content): each check fires where it should and not where it shouldn't, running heads a band rule names go to that rule and
 never to a second row, the rows are worded for staff, and the same data always gives the same result."""
-import os, sys
+import json, os, sys
 import pytest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from lib import structrows as SR, topics, bands  # noqa: E402
@@ -430,8 +430,75 @@ def test_an_answered_deferral_is_listed_and_not_counted(tmp_path):
         assert sum(x['kind'] == 'ai' for x in g['issues']) == n and f'({n} deferred by the AI' in md and ('1 more deferred by the AI and since answered by the pipeline, not counted' in md) == (n == 1)
 
 
+# ------------------------------------------------------------------ #227 (212b L4): deferrals about what the pipeline has since done or lists itself
+def caps(moved=(), left=()): return {'drop_caps': {k: [{'page': p, 'letter': 'T', 'word': 'he', 'why': 'a tag there has its own language'} for p in ps] for k, ps in (('moved', moved), ('left', left))}}
+
+
+CAPS = {'topic': 'OCR and Text', 'what': 'Large decorative first letters at chapter openings are separated from the rest of their first word.',
+        'why': 'The letter and the rest are read as two pieces; a person should repair the first word.', 'pages': [4, 9]}
+
+
+def test_a_deferral_about_large_first_letters_is_answered_only_when_every_one_was_joined():
+    ok = lambda log, d=CAPS: SR.answered({}, [{}, d], log) == {1}
+    assert ok(caps((4, 9))) and ok(caps((4, 9, 12), (12,))) and ok(caps((4, 9)), dict(CAPS, what='Drop caps are split from their words'))
+    assert not ok(caps((4,))) and not ok(caps((4, 9), (9,))) and not ok(caps((4, 9)), dict(CAPS, page_range=[4, 5])) and not ok({}) and not ok(None)
+    for why in ('Some letters are missing.', 'The chapter titles are read last.', 'The word is garbled.', 'The heading needs a level.', 'The letters are images.'):
+        assert not ok(caps((4, 9)), dict(CAPS, why=why)), why
+    n = lambda log: SR.page_notes({}, [CAPS], None, log).get(0)
+    assert n(caps((4, 9))) == ('The pipeline has since joined the large first letter to its paragraph on PDF 4 and PDF 9. '
+                               'This answers the item, so it is listed here and not counted.')
+    assert n(caps((4,))) == 'The pipeline has since joined the large first letter to its paragraph on PDF 4.' and n(caps((), (4,))) is None and n(None) is None
+
+
+HEAD = {'topic': 'Page Furniture', 'what': 'Running heads on these pages could not be told apart from real headings and were left visible.',
+        'why': "The same words may be the section's own title; a person should hide or keep them.", 'pages': [21, 30]}
+
+
+def heads_log(off=(21,), possible=(30,), text='Harbor Lights', numbers=()):
+    return {'deferred': [{'what': 'x', 'pages': list(off), 'off_range': True}, {'what': 'x', 'pages': list(possible), 'structure_rule': 'possible_heads'},
+                         {'what': 'x', 'pages': list(numbers), 'page_numbers': True}, {'what': 'other', 'pages': [44], 'structure_rule': 'structure'}],
+            'band_rules': [{'rule': 1, 'outside': [{'page': p, 'text': text} for p in off]}]}
+
+
+def test_a_deferral_about_running_heads_is_answered_only_when_each_page_is_listed():
+    ok = lambda log, d=HEAD, f=None: SR.answered(f, [d], log) == {0}
+    assert ok(heads_log()) and ok(heads_log((21, 30), ())) and ok(heads_log(), dict(HEAD, pages=[30]))
+    assert not ok(heads_log(possible=())) and not ok(heads_log(), dict(HEAD, pages=[21, 30, 44])) and not ok(heads_log(), dict(HEAD, pages=[]))      # 44: another row's
+    assert not ok(heads_log(), dict(HEAD, topic='Headings and Contents')) and not ok({}) and not ok(None)
+    for why in ('Some are misread.', 'A section heading is hidden on one of them.', 'The running feet stay too.', 'The reading order is wrong.', 'One covers a figure.'):
+        assert not ok(heads_log(), dict(HEAD, why=why)), why
+    # page numbers named too: the line on every page carries one, or the page is in the row for page numbers
+    both = dict(HEAD, what='Running heads and page numbers on these pages were left visible.'); maybe = {'maybe': [{'page': 30, 'zone': 'top', 'text': '14 Harbor Lights'}]}
+    assert not ok(heads_log(), both) and not ok(heads_log(text='Harbor Lights 5'), both) and ok(heads_log(text='Harbor Lights 5'), both, maybe)
+    assert ok(heads_log(numbers=(21, 30)), both) and not ok(heads_log(numbers=(21,)), both)
+    said = "The pipeline's own check lists {} too and asks for the same decision, so this item is listed here and not counted."
+    assert SR.page_notes(None, [HEAD, dict(HEAD, pages=[21])], None, heads_log()) == {0: said.format('these pages'), 1: said.format('this page')}
+
+
+def test_a_deferral_about_a_bibliography_or_an_index_says_what_was_built_and_counts():
+    log = {'backmatter': {'rebuilt': [{'kind': 'bib', 'entries': 12, 'pages': [40, 41]}, {'kind': 'bib', 'entries': 8, 'pages': [60, 60]}, {'kind': 'index', 'entries': 1, 'pages': [70, 72]}]}}
+    d = {'topic': 'Tables and Lists', 'what': 'References are tagged as many small lists', 'why': 'Check them.', 'page_range': [39, 60]}
+    n = lambda d: SR.page_notes({}, [d], None, log).get(0)
+    assert n(d) == 'The pipeline has since tagged 20 bibliography entries on PDF 40–41 and PDF 60, built from the printed lines.' and SR.answered({}, [d], log) == set()
+    assert n(dict(d, what='Bibliography and index entries run together', page_range=[41, 70])).endswith('The pipeline has since tagged 1 index entry on PDF 70–72, built from the printed lines.')
+    assert n(dict(d, page_range=[42, 59])) is None and n(dict(d, topic='OCR and Text')) is None and n(dict(d, what='Notes are split')) is None
+
+
+def test_the_report_and_the_overview_agree_on_what_was_answered(tmp_path):
+    """A record made before the report compared the two keeps its count and its sentences."""
+    from test_band_whole_lines import report
+    from lib import glance
+    d = dict(HEAD, pages=[1]); f = {'maybe': [{'page': 1, 'zone': 'top', 'text': 'Harbor Lights'}]}
+    row = {'what': 'Possible running heads still read aloud: "Harbor Lights" on PDF 1', 'why': 'Mark it as decoration only if it is a running head', 'pages': [1], 'structure_rule': 'possible_heads'}
+    md, rec = report(tmp_path, [], {'deferred': [row]}, {'structure_rules': f}, [d, dict(AI, what='Table headers', topic='Tables', pages=[2])])
+    g = rec['glance']
+    assert g['needs_person']['ai_deferrals'] == 1 and [x['pages'] for x in g['answered']] == [[1]] and "own check lists this page too" in md
+    old = json.loads(json.dumps(rec)); del old['apply']['rows_answer']
+    assert glance.glance(old, None, {}, [], sections=old['sections'])['needs_person']['ai_deferrals'] == 2
+
+
 # ------------------------------------------------------------------ #227 (184e): a note marked with a star
-STARRED = '* See the letters of the harbor master, 1901.'
+STARRED ='* See the letters of the harbor master, 1901.'
 def star_page(n, chains, text=STARRED, at=0.86, gap=0.04, owner='P', lines=14):
     """A body page through page_entry() itself: lines 13 pt apart, then the starred line and one line under it."""
     ls = [('Body text of the page goes on here.', 0.10 + 0.0165 * i) for i in range(lines)] + [(text, at), ('and the papers kept beside them.', at + 0.0165)]

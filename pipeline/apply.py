@@ -2542,6 +2542,34 @@ def op_retype(spec):
         if IN_TABLE and obj(it['obj']).objgen in IN_TABLE: reject(f'retype {it["obj"]}', 'its text is now in a table a person approved'); continue   # #227
         if it['type'] not in STD_HEADINGS | {'Figure'}: reject(f'retype {it["obj"]}', 'type not allowed'); continue
         if set_attr(it, '/S', pikepdf.Name('/' + it['type'])): ok(f'retype → {it["type"]}')   # 137b: counted only when written
+# 212b L3: an auto-tagger makes most headings H1, and the AI moves each to its level: one it missed stays a second title. When the
+# same page holds headings with the same tag, font and size that all took one level, the missed one takes it too. A heading the AI or
+# a person decided is never changed: one they named, one whose style they set, or one whose change a person turned down.
+H1_WAS = {e.objgen: S(e) for e, _ in all_elems() if mapped(S(e)) == 'H1'} if ROLE == 'intake' else {}
+H1_SIZE = 0.03                                   # a size within this share of the other's is the same size
+def op_missed_h1(_spec):
+    now = [e for e, _ in all_elems() if mapped(S(e)) == 'H1']
+    if len(now) < 2 or not H1_WAS: return
+    ai = {} if wo.get('reviewed_by') else wo
+    try: ai = json.load(open(os.path.join(os.path.dirname(os.path.abspath(WO)), 'workorder.ai.json'), encoding='utf-8'))
+    except (OSError, ValueError): pass
+    if not ai: return                            # reviewed, and what the person turned down isn't known
+    gave, said = ({obj(it['obj']).objgen for it in x.get('retype') or []} for x in (wo, ai)); said |= gave
+    styles = {*(wo.get('rolemap') or {}), *(ai.get('rolemap') or {})}
+    def look(e):
+        cs = [c for c in elem_chars(e) if c['text'].strip()]
+        return cs and (collections.Counter(c['fontname'].split('+')[-1] for c in cs).most_common(1)[0][0], statistics.median(c['size'] for c in cs))
+    on = collections.defaultdict(list)           # the headings the work order decided, by page
+    for e, _ in all_elems():
+        if e.objgen in gave and e.objgen in H1_WAS: on[eff_pg.get(e.objgen)].append(e)
+    for e in now[1:]:
+        pg, was = eff_pg.get(e.objgen), H1_WAS.get(e.objgen)
+        if was is None or e.objgen in said or was in styles or e.objgen in IN_TABLE or not on.get(pg): continue
+        a = look(e); like = [o for o in on[pg] if H1_WAS[o.objgen] == was and a and (b := look(o)) and a[0] == b[0] and abs(a[1] - b[1]) <= H1_SIZE * a[1]]
+        lv = {mapped(S(o)) for o in like}
+        if len(lv) != 1 or not re.fullmatch('H[2-6]', to := lv.pop()): continue
+        e.S = pikepdf.Name('/' + to); ok('heading: second H1 given the level of the same kind of heading on its page')
+        log.setdefault('missed_h1', []).append({'obj': f'{e.objgen[0]} {e.objgen[1]}', 'page': pg, 'text': excerpt(elem_gaptext(e)), 'to': to, 'like': excerpt(elem_gaptext(like[0]))})
 
 # ================================================================== 4. figures
 KEPT_SCANS = keptscans.from_intake(SRC)        # review 06 H2: page scans intake kept as figures (lib/keptscans.py)
@@ -8825,7 +8853,7 @@ def _nl_write(res, units, r, p):
 # ================================================================== run, in a fixed order
 STEPS = [('leftover_text', op_leftover_text), ('artifacts', op_artifacts), ('offpage', fix_offpage_text), ('document', op_document), ('adopt_orphans', op_adopt_orphans), ('rolemap', op_rolemap), ('merges', op_merges),
          ('ocr_corrections', op_ocr_corrections), ('actual_text', op_actual_text), ('page_readings', op_page_readings), ('ocr_words', op_ocr_words),
-         ('tables_from_scans', op_tables_from_scans), ('text_pages', op_text_pages), ('rolemap', op_rolemap_standard), ('retype', op_retype), ('list_rule', op_list_rule), ('flatten', op_flatten), ('tables', op_tables), ('alt', op_alt),
+         ('tables_from_scans', op_tables_from_scans), ('text_pages', op_text_pages), ('rolemap', op_rolemap_standard), ('retype', op_retype), ('missed_h1', op_missed_h1), ('list_rule', op_list_rule), ('flatten', op_flatten), ('tables', op_tables), ('alt', op_alt),
          ('move_to_document_start', op_move_to_document_start), ('captions', op_captions), ('lists', op_lists),
          ('toc', op_toc), ('notes', op_notes), ('drop_caps', op_drop_caps), ('language', op_language), ('hyphens', op_hyphens), ('split_words', op_split_words), ('links', op_links), ('spoken_words', op_spoken_words),
          ('move_section', op_move_section), ('fix_figure_order', op_fix_figure_order),
@@ -8835,7 +8863,7 @@ PICTURE_PAGES = {eff_pg.get(el.objgen) for el, _ in all_elems() if mapped(S(el))
 for fn in (fix_root, fix_flags):
     try: fn()
     except Exception as e: log['failed'].append({'op': fn.__name__, 'error': f'{type(e).__name__}: {e}'[:300]})
-ALWAYS = {'leftover_text', 'offpage', 'list_rule', 'drop_caps', 'language', 'hyphens', 'spoken_words', 'split_words', 'ocr_corrections'}    # mechanical: run whether or not the work order asks (#176: hyphens; #210: a person's corrections, from APPLY_OCR_CORRECTIONS)
+ALWAYS = {'leftover_text', 'offpage', 'missed_h1', 'list_rule', 'drop_caps', 'language', 'hyphens', 'spoken_words', 'split_words', 'ocr_corrections'}    # mechanical: run whether or not the work order asks (#176: hyphens; #210: a person's corrections, from APPLY_OCR_CORRECTIONS)
 ON_UNLESS_FALSE = {'fix_figure_order'}            # runs unless the work order turns it off for this book (false)
 if wo.get('fix_figure_order') is False: log['figure_order_off'] = True
 def trial_stop(mode):

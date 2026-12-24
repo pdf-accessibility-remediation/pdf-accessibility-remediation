@@ -33,7 +33,7 @@ Each run writes its results to its own folder, beside `pipeline/`. This page lis
 
 `review.md` is the report as text. It holds:
 
-- the automated checks, including exactly one H1, bookmarks present, every decision applied, and nothing deferred. A green row is evidence, not proof.
+- the automated checks, including exactly one H1 (with the pages when there are several), bookmarks present, every decision applied, and nothing deferred. A green row is evidence, not proof.
   - "Title and language set" is a CHECK when no title was set and the PDF keeps its own: the AI set none, or a person rejected the AI's. The kept title may be right. A person confirms it by setting it on the review page, the same words included.
 - every alt text the AI wrote (before and after), and the ones it left alone
 - heading levels and spoken heading text
@@ -129,8 +129,8 @@ The page has five parts, in this order (#223 (Report page: make the page cleaner
    (debounced while typing). Its title has a green line beside it once this version's evaluation marks "What Needs a Person" as Pass
    ("Considered during the evaluation"), or an amber one on a Fail. The last line counts the deferred findings by source (and notes any findings
    under "To-Do" or "Language Tags"). Below the table, "Deferred by the AI and since answered by the pipeline, not
-   counted (N)" lists the AI's items about contents pages that were built since, when nothing is left in them for a
-   person ([the rule](work-order.md#the-pipelines-own-structure-checks)). record.json keeps them in `glance.answered`,
+   counted (N)" lists the AI's items about contents pages that were built since, large first letters that were joined since
+   and running heads that the pipeline's own rows list too, when nothing else is left in them for a person ([the rule](work-order.md#the-pipelines-own-structure-checks)). record.json keeps them in `glance.answered`,
    and the pages built or left in `apply.contents`. The endnotes built from their printed lines, or why they were left, are in
    `apply.note_lines` ([the step](work-order.md#endnotes-built-from-their-printed-lines)).
 5. **"Record"**, five folded rows, each with a one-line summary:

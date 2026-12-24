@@ -677,6 +677,20 @@ PDF, the note says so, if exactly one other page carries that number and has no 
 - A page with a figure, formula or table is never called blank, however faint it is printed.
 - A run verified before this check has no page states and gets no note.
 
+**AI deferrals about something the pipeline has since done, or lists itself** (#227). The AI answers before the pipeline's own steps
+run, so the same problem could be listed twice. The report adds a sentence after the AI's own words. The first two kinds stop counting
+only when nothing else is left in them, as the contents pages above do. Any doubt keeps them counting.
+
+- **Large first letters read apart from their word:** "The pipeline has since joined the large first letter to its paragraph on
+  PDF …." It stops counting when that was done on every page it names, no letter was left apart there, and its words raise nothing
+  else, such as titles, captions or misread text. The pages stay listed for a person to listen to in the pipeline's own row.
+- **Running heads left visible:** "The pipeline's own check lists these pages too and asks for the same decision, so this item is
+  listed here and not counted." It stops counting when the pipeline's rows for running heads list every page it names. When it
+  mentions page numbers too, the line listed on each page must carry one, or the page must be in the row for page numbers.
+- **A bibliography or an index:** "The pipeline has since tagged 365 bibliography entries on PDF …, built from the printed lines."
+  It still counts, since it can ask for more than the tags.
+- A run reported before this comparison keeps its count and its sentences.
+
 Each row names its first pages and a count. verify.json keeps the findings (`structure_rules`), and the record keeps the rows
 (`structure_rule` on each).
 
@@ -933,6 +947,21 @@ Then a graphic reused in several places loses a claim on the index that it doesn
 - no tag points at the form
 
 `review.md` lists each one with its pages, under "Reused graphics that claimed a place in the tag tree". See [veraPDF](verapdf.md#executor-fixes) for what a pass on the rule doesn't show.
+
+### Second top-level headings
+
+An auto-tagger can tag several headings on a page as titles (H1), and the AI's list of level changes sometimes misses one of them. In a
+PDF that intake tagged, the executor gives such a heading the level the AI gave to the others of its kind (#227). It does so only when
+all of these hold:
+
+- the PDF would otherwise have more than one H1. The first one, in reading order, is never changed
+- the AI gave another heading on the same page a level from H2 to H6. That heading had the same tag, and has the same font and size
+  (within 3%)
+- every such heading on the page got the same level
+- the AI's decisions don't name the heading. When a person changed or turned down the AI's level for it, it stays as the person left it
+
+Each one is listed in review.md under "Second top-level headings given a level by rule", for a person to look at. An H1 that is still
+one too many stays, and the check "Headings: exactly one H1 (the title)" names the pages.
 
 ### Structure checks
 

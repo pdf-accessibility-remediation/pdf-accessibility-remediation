@@ -506,7 +506,7 @@ EXECUTOR = [('links: /Contents set', 'links tied and described'), ('links: URL-o
             ('structure: empty', 'empty tags removed'), ('artifact: untagged path', 'decorative lines marked'),
             ('tab order:', 'pages given tab order'), ('font map:', 'character codes given Unicode (font maps)'),
             ('fonts: invisible OCR-layer font', 'OCR fonts given defined glyphs'), ('one-item list → paragraph', 'one-item lists turned into paragraphs'),
-            ('large first letter joined', 'large first letters joined to their paragraphs'),
+            ('large first letter joined', 'large first letters joined to their paragraphs'), ('heading: second H1', 'second top-level headings given a level'),
             ('bookmarks: built', 'bookmarks built'), ('table: header cells given a direction', 'table header directions'),
             ('figure: whole page wrapped', 'whole-page figures wrapped'), ('order: figure moved to its page', 'figures moved to their page'),
             ('document: DisplayDocTitle', 'title shown in the window'), ('document: marked as tagged', 'marked as tagged'),
@@ -927,6 +927,9 @@ def glance(record, md, labels=None, han_pages=None, sections=None, release=None)
                         if p_ is not None: pgs_.append(p_)
                 if jumps: return f'Headings skip a level: {", ".join(jumps)}', sorted(set(pgs_))
             return f'Headings skip a level: {clean}', pgs_
+        if name == 'Headings: exactly one H1 (the title)' and (h1_ := (ve.get('headings') or {}).get('h1_pages')):      # 212b L3
+            at_ = sorted({p for p in h1_ if isinstance(p, int)})
+            return f'{FAIL_LABEL[name]}: {len(h1_)} are at that level' + (f', on {each_page(at_, labels) if len(at_) <= 12 else pages_text(at_, labels)}' if at_ else ''), at_
         if name == 'One Document root':
             rc_ = {k.lstrip('/'): v for k, v in ((ve.get('tree') or {}).get('root_children') or {}).items()}
             extra = {k: v for k, v in rc_.items() if k != 'Document'}
@@ -1114,8 +1117,9 @@ def glance(record, md, labels=None, han_pages=None, sections=None, release=None)
         add(3, 'executor', txt, real, s_ex, cnt_, find='- caption (' if what == 'caption' else f'- {what}', key=f'exec:{what}', topic=topics.for_exec(what))
     d_ai = wo.get('deferrals') or []
     s_ai = sec('Deferred by the AI')
-    page_said = structrows.page_notes(ve.get('structure_rules'), d_ai, labels)     # #227: the sentence report.py writes after the AI's
-    done, answered = structrows.answered(ve.get('structure_rules'), d_ai), []      # answered in full by the contents pages built since: listed, not counted
+    log_ = ap if ap.get('rows_answer') else None                                   # 212b L4: as its report said it
+    page_said = structrows.page_notes(ve.get('structure_rules'), d_ai, labels, log_)     # #227: the sentence report.py writes after the AI's
+    done, answered = structrows.answered(ve.get('structure_rules'), d_ai, log_), []      # answered in full by the pipeline since: listed, not counted
     for i_, d in enumerate(d_ai):
         t = re.sub(r'\*\*', '', str(d.get('what') or 'not described')).strip()           # in full: the AI's sentence as written
         ps_ = [p for p in d.get('pages') or [] if isinstance(p, int) and not isinstance(p, bool)]
