@@ -265,15 +265,21 @@ def page_model(run, cjk=False):
             and x.get('finish') == 'stop' and (x.get('text') or '').strip()]
     return max(rows, key=lambda x: x.get('finished_at') or 0)['model'] if rows else None
 
+def language_model(run):
+    """The same for the language step: the model of the last finished request (a record made before each request named its model has one for
+    all of them)."""
+    rows = [(max(x.get('finished_at') or 0 for x in (o, r or {})), o.get('model') or run.get('model')) for o, r in pairs(run) if finished(o, r)]
+    return max(rows, key=lambda x: x[0])[1] if rows else None
+
 def keep_models(R):
     """237c F6: a retry can name another model than its run had (MODEL=, LANGUAGE_MODEL=). The model of the last finished page reading and
-    of the finished language requests goes into review_stop.json, where the next retry finds it; else that one takes the run's first model
+    of the last finished language request goes into review_stop.json, where the next retry finds it; else that one takes the run's first model
     again. Written only when the next retry would take another model: a run that names none keeps none. CJK pages need nothing here
     (read_pages.py goes on with the model of their last finished reading)."""
     p = os.path.join(R, 'review_stop.json'); stop = _load(p)
     if not isinstance(stop, dict): return
-    env = dict(stop.get('env') or {}); run = _load(os.path.join(R, 'language_run.json')) or {}
-    lang = run.get('model') if any(finished(o, r) for o, r in pairs(run)) else None
+    env = dict(stop.get('env') or {})
+    lang = language_model(_load(os.path.join(R, 'language_run.json')))
     page = page_model(_load(os.path.join(R, 'page_reads_run.json')))
     now = {**({'LANGUAGE_MODEL': lang} if lang and env.get('LANGUAGE_MODEL', lang) != lang else {}),
            **({'MODEL': page} if page and (env.get('MODEL') or (_load(os.path.join(R, 'run.json')) or {}).get('model')) != page else {})}

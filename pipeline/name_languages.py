@@ -16,7 +16,10 @@ context, each snippet once per request, data_collection deny. The decisions beco
 
 No request is ever sent with --response-file (a saved language_run.json: FROM= or REPLY=) or --reuse (this folder's own
 language_run.json, complete): the saved decisions are applied by printed form (review 02, M4), and forms no longer found
-or not decided are listed. A request already answered with the same model and prompt is reused, never paid for again.
+or not decided are listed. A request already answered with the same prompt is kept, whichever model answered it, and never
+paid for again; only the rest is sent (#227): to the model named (--model, LANGUAGE_MODEL), else to the one that answered
+last, else to the default. Each request names its model; when kept ones are another model's, `earlier_models` names it
+beside `model`.
 The step sends what fits its dollar limit (--max-usd: LANGUAGE_MAX_USD, default 25, lib/costs.py; #159) and refuses before any call over the credit, for any
 model (review 02, M7). The dollar limits decide what is sent (#159): the step's own limit and the room left in the PDF's
 limit (BOOK_MAX_USD); the rest is held back and listed, never the step refused for its own cost. LANGUAGE_MAX_FORMS is an
@@ -263,16 +266,26 @@ def _load(p):
     except (OSError, ValueError): return None
 
 def reusable(done):
-    """{request sha256: [entries]} of a finished language_run.json that a rerun with the same model and prompt reuses: a
-    request that finished (finish 'stop'), with its resend when it had one, and a request cut off whose resend finished
-    (01 §4.6: the pair is reused together, and both replies are read)."""
+    """{request sha256: [entries]} of a finished language_run.json that a rerun with the same prompt keeps, whichever model
+    answered (#227): a request that finished (finish 'stop'), with its resend when it had one, and a request cut off whose
+    resend finished (01 §4.6: the pair is reused together, and both replies are read). Each entry names its model: a record
+    made before the entries did has one for the whole step."""
     # #151: the one rule aistatus.finished() also holds the review by (review 22 H1, 24 M1): an unreadable reply, and a
     # request whose resend was needed but failed or wasn't sent, are not reused: a retry sends them again
     out = {}
     for r, rs in aistatus.pairs(done):
         if not r.get('sha256') or not aistatus.finished(r, rs): continue
+        for x in (r, rs):
+            if x and not x.get('model') and done.get('model'): x['model'] = done['model']
         out[r['sha256']] = [r] + ([rs] if rs else [])
     return out
+
+def models_of(done):
+    """The models a language_run.json's decisions came from: those of its requests that brought a reply, and its `earlier_models`
+    (with no request of its own, every decision was kept: the record's model made them)."""
+    rs = [x for x in done.get('requests') or [] if isinstance(x, dict)]
+    own = {x.get('model') or done.get('model') for x in rs if not x.get('error')} if rs else {done.get('model')}
+    return (own | set(done.get('earlier_models') or [])) - {None}
 
 def carried(done, reuse_ok, answered):
     """What an earlier attempt in this folder leaves that the new record keeps whatever reuse says (review 02, M2):
@@ -304,7 +317,7 @@ def send_live(R, rec_d, send, todo, sent, words, title, doc_lang, model, prompt,
     def path(n, resend): return os.path.join(R, 'language_requests', f'{n:03d}{"r" if resend else ""}.request.json')
     def entry(t, r, req):
         f = r['final']; ids = [it['id'] for it in req['items']]
-        x = {'n': t['n'], 'sha256': t['sha256'], 'ids': ids, 'id_keys': {i: form_key(by_id[i]) for i in ids if i in by_id},
+        x = {'n': t['n'], 'sha256': t['sha256'], 'model': model, 'ids': ids, 'id_keys': {i: form_key(by_id[i]) for i in ids if i in by_id},
              'id_marks': langreq.marks_of(req),          # #137: what the reply may echo, by the ids as sent (review 02, M5)
              'text': f.get('text') or '', 'finish': f.get('finish'), 'input_tokens': f.get('input_tokens'), 'output_tokens': f.get('output_tokens'),
              'cost_usd': r['cost_usd'], 'seconds': round(sum(c.get('seconds') or 0 for c in r['calls']), 1),
@@ -589,6 +602,7 @@ def main():
                   'local': len(local_all), 'local_over_saved': sum(1 for k in by_key if k in local_keys),
                   'saved_fingerprint': old.get('fingerprint'), 'fingerprint': fp}
         rec = {**{k: old.get(k) for k in ('schema', 'model', 'prompt_file', 'prompt_sha256', 'started') + (('estimate',) if args.reuse else ())},
+               **({'earlier_models': old['earlier_models']} if old.get('earlier_models') else {}),
                'response_from': os.path.abspath(src),
                'own_reply': bool(args.reuse) or os.path.abspath(src) == os.path.abspath(run_path), 'replay': replay,
                'decisions': old['decisions'], 'requests': old.get('requests') if args.reuse else [], 'cost_usd': (old.get('cost_usd') or 0) if args.reuse else 0,
@@ -617,10 +631,12 @@ def main():
                            'held_back': 0, 'requests': 0, 'to_send': 0, 'reused': 0, 'worst_case_usd': 0.0, 'per_call_worst_usd': 0.0, 'cap_usd': args.max_usd,
                            'max_tokens': [], 'words_sent': 0, **est_flt_meta}, f_, indent=1)
             print(f'language step: {len(fs)} forms, all handled locally · nothing to send'); print('dry run: nothing sent'); return
+        stopped_before, earlier_usd = carried(json.load(open(run_path, encoding='utf-8')) if os.path.exists(run_path) else {}, False, {})   # what this folder paid before still counts (#227)
         rec = {'schema': 'language-run/1', 'model': None, 'prompt_file': os.path.basename(prompt_file), 'prompt_sha256': prompt_sha,
                'started': time.strftime('%Y-%m-%dT%H:%M:%S'), 'fingerprint': fp, 'candidates': how, 'options': {'grow': bool(args.grow), 'group': bool(args.group)},
                'reading_rule': rule_rec, 'local': {form_key(f): local[f['id']] for f in kept_fs if f['id'] in local}, **flt_meta,
-               'requests': [], 'decisions': {}, 'bindings': {}, 'cost_usd': 0, 'not_decided': 0}
+               'requests': [], 'decisions': {}, 'bindings': {}, 'cost_usd': 0, 'not_decided': 0,
+               **({'earlier_cost_usd': earlier_usd} if earlier_usd else {}), **({'stopped_in_flight': stopped_before} if stopped_before else {})}
         json.dump(rec, open(run_path, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
         merge(R, wo_path, written, dict(local_all), rec, contexts=_ctx_written(written), readings=readings, dict_rule=dict_rule)
         out('done')
@@ -631,15 +647,14 @@ def main():
     can_reuse = done.get('prompt_sha256') == prompt_sha and (not done.get('response_from') or done.get('own_reply'))   # #151: this folder's own replay too
     try: listed = {x['id']: x for x in get('https://openrouter.ai/api/v1/models')['data']}
     except (urllib.error.URLError, TimeoutError, KeyError, ValueError) as e: refuse('lookup', f'could not reach OpenRouter to look up the model: {e}')
-    had = done.get('model') if can_reuse and done.get('model') in listed and reusable(done) else None      # #227: the default changed; a run begun with the earlier one keeps it, so no finished request is paid for again
-    model = args.model or os.environ.get('LANGUAGE_MODEL') or had or DEFAULT_MODEL     # its own default, never the work order's (Patrick, 2026-11-14)
+    answered = reusable(done) if can_reuse else {}         # #227: whichever model answered; only the rest is sent
+    had = aistatus.language_model(done) if can_reuse else None      # the model of the last finished request, while OpenRouter lists it
+    model = args.model or os.environ.get('LANGUAGE_MODEL') or (had if had in listed else None) or DEFAULT_MODEL     # its own default, never the work order's (Patrick, 2026-11-14)
     m = listed.get(model)
     if m is None: refuse('lookup', f'refusing: model "{model}" is not on OpenRouter')
     pin, pout = float(m['pricing']['prompt']), float(m['pricing']['completion']); supported = m.get('supported_parameters')
-    reuse_ok = can_reuse and done.get('model') == model
-    answered = reusable(done) if reuse_ok else {}
     carry = {}                                         # #215: after a person's correction of the OCR text, the forms this
-    if reuse_ok and corrections_of(R):                 # folder's own run decided keep their decisions, never asked or paid again;
+    if can_reuse and corrections_of(R):                # folder's own run decided keep their decisions, never asked or paid again;
         by_key_ = {**(done.get('decisions') or {}), **reviewed_decisions(wo)}   # also a person's "Found in Corrections" decisions
         carry = {f['id']: by_key_[k] for f in sent if (k := saved_key(f, by_key_)) is not None}
         sent = [f for f in sent if f['id'] not in carry]
@@ -661,6 +676,9 @@ def main():
         ins_x = langreq.size(dict(r, book=lbook), prompt) if lbook else ins
         todo.append({'n': n, 'req': r, 'sha256': sha, 'max_tokens': mt, 'input_est': ins, 'input_exp': ins_x, 'worst': ins * pin + mt * pout, 'reused': sha in answered})
     send = [t for t in todo if not t['reused']]
+    used = {t['sha256']: answered[t['sha256']] for t in todo if t['reused']}
+    by = model if send else had or model                # who answered: the model sent the rest (none left: the last finished request's), and any other whose answers are kept
+    earlier = sorted(({x['model'] for xs in used.values() for x in xs if x.get('model')} | (models_of(done) if carry else set())) - {by})
     worst = sum(t['worst'] for t in send)
     est = {'forms': len(fs), 'sent': len(sent), 'held_back': len(held), **est_flt_meta, **(held_summary(held, held_why, room) if held else {}),
            **({'all_usd_about': round(sum(t['worst'] for t in todo if not t['reused']) * (len(sent) + len(held)) / max(len(sent), 1), 2)} if held and sent else {}),
@@ -679,7 +697,7 @@ def main():
                   open(est_path, 'w', encoding='utf-8'), indent=1)
     if carry: print(f'language step: {len(carry)} word form{"" if len(carry) == 1 else "s"} decided before the correction of the OCR text kept (no AI request)')
     print(f'language step: {len(fs)} forms ({len(local)} decided by the reading rule; {len(held)} held back{" by the dollar limit" if held_why == "dollars" else " by LANGUAGE_MAX_FORMS" if held else ""}); '
-          f'{len(sent)} in {len(todo)} requests ({len(todo) - len(send)} answered before) · {model}')
+          f'{len(sent)} in {len(todo)} requests ({len(todo) - len(send)} answered before) · {by}' + (f' (earlier requests: {", ".join(earlier)})' if earlier else ''))
     if send: print('language step: ' + costhistory.terminal_line(est['expected']))
     print(f'language step: Max Estimated Cost: ${worst:.2f} · Limit: ${args.max_usd:.2f}')
     if over_cap:
@@ -696,13 +714,13 @@ def main():
                        f'limit of ${args.book_max_usd:.2f} per PDF. To run it, raise the limit for this run: BOOK_MAX_USD={int(spent + worst) + 1}', aistatus.WORDS['book']['language'])
     if args.dry_run: print('dry run: nothing sent'); return
     out('started'); STATE['started'] = True             # #151: from here a crash, a kill or Ctrl-C leaves the step unfinished
-    stopped_before, earlier_usd = carried(done, reuse_ok, answered)    # review 02 M2: kept whatever reuse says
-    rec = {'schema': 'language-run/1', 'model': model, 'prompt_file': os.path.basename(prompt_file), 'prompt_sha256': prompt_sha,
+    stopped_before, earlier_usd = carried(done, can_reuse, used)       # review 02 M2: kept whatever reuse says
+    rec = {'schema': 'language-run/1', 'model': by, **({'earlier_models': earlier} if earlier else {}), 'prompt_file': os.path.basename(prompt_file), 'prompt_sha256': prompt_sha,
            'started': time.strftime('%Y-%m-%dT%H:%M:%S'), 'estimate': est, 'fingerprint': fp, 'candidates': how,
            'options': {'grow': bool(args.grow), 'group': bool(args.group)}, 'reading_rule': rule_rec, **flt_meta,
            'local': {form_key(f): local[f['id']] for f in kept_fs if f['id'] in local},
-           'requests': [x for t in todo if t['reused'] for x in answered[t['sha256']]], 'decisions': {},
-           'cost_usd': round(done.get('cost_usd') or 0, 6) if reuse_ok else 0,
+           'requests': [x for xs in used.values() for x in xs], 'decisions': {},
+           'cost_usd': round(done.get('cost_usd') or 0, 6) if can_reuse else 0,
            **({'earlier_cost_usd': earlier_usd} if earlier_usd else {}), **({'stopped_in_flight': stopped_before} if stopped_before else {})}
     if send:
         key = os.environ.get('OPENROUTER_API_KEY') or refuse('error', 'no OPENROUTER_API_KEY: put it in .env or export it')

@@ -55,6 +55,7 @@ def record_of(folder):
          (json.load(open(lp, encoding='utf-8')) if os.path.exists(lp) else {})
     if not lr.get('requests'): sys.exit(f'{folder}: no language run with requests (record.json or language_run.json)')
     if lr.get('response_from'): sys.exit(f'refusing: {folder}\'s language run was a replay, not requests it sent')
+    if lr.get('earlier_models'): sys.exit(f'refusing: {folder}\'s language requests were answered by two models, and a sweep prices them all at one')
     return lr
 
 def worst_of(body, pin, pout):

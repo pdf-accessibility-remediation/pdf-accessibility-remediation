@@ -94,6 +94,19 @@ def test_a_live_run_sends_the_new_form_through_its_estimate_and_pays_once(tmp_pa
     sent = [it['form'] for c in calls for it in json.loads(json.loads(c)['messages'][1]['content'])['items']]
     assert sent == ['wahine kāne'] and forms(R) == {'mappo', 'wahine kāne'}          # only the new form is asked about
 
+def test_a_decision_from_before_the_correction_is_kept_whichever_model_made_it(tmp_path, monkeypatch):
+    """#227: another model is named after the correction: it gets only the new form, and the record names both."""
+    src, A, R = folders(tmp_path)
+    run(src, A, R, monkeypatch)
+    lr = load(R / 'language_run.json'); lr['model'] = lr['requests'][0]['model'] = 'other/model'; (R / 'language_run.json').write_text(json.dumps(lr))
+    correct(R, OCR.replace('wahine', 'wahine kāne'))
+    calls = run(src, A, R, monkeypatch)
+    sent = [it['form'] for c in calls for it in json.loads(json.loads(c)['messages'][1]['content'])['items']]
+    assert sent == ['wahine kāne'] and forms(R) == {'mappo', 'wahine kāne'}
+    lr = load(R / 'language_run.json')
+    assert lr['model'] == json.loads(calls[0])['model'] != 'other/model' and lr['earlier_models'] == ['other/model'] and lr['cost_usd'] == 0.008
+    assert run(src, A, R, monkeypatch) == [] and load(R / 'language_run.json')['earlier_models'] == ['other/model']      # and on the next run
+
 def test_later_language_run_carries_found_in_corrections_decisions_from_reviewed_workorder(tmp_path, monkeypatch):
     """#215 review 03 L1: forms decided by a person under "Found in Corrections" (tagged or left untagged) in
     workorder.json are carried by form key into a later language step of the same run (live and --reuse), so they are never

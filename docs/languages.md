@@ -644,9 +644,14 @@ The step is on by default (`LANG_TAGS=on`, see [Options](options.md#language-tag
 (`BOOK_MAX_USD`) is shared by the work order, the page readings and this step (see
 [The limit per PDF](options.md#the-limit-per-pdf)).
 
-When some of the requests finished and the rest are sent later, and no model is named, the step continues with the model that
-answered the finished ones, even if the default has changed since. The finished requests are then not paid for again. The step
-takes the default when nothing finished, when the prompt has changed, or when OpenRouter no longer offers the earlier model.
+When some of the requests finished and the rest are sent later, the finished ones are kept, whichever model answered them, and
+never paid for again. Only the rest is sent: to the model named (`LANGUAGE_MODEL`), otherwise to the one that answered last,
+even if the default has changed since, otherwise to the default (when nothing finished, or when OpenRouter no longer offers
+the earlier model). A run can then hold two models' answers. Each request in `language_run.json` names its model, and
+`earlier_models` names the others beside `model`. To have everything answered by another model, start a new run.
+
+All requests are sent again when the prompt has changed. A request whose words, or the text around them, have changed is a
+new request, and is sent.
 
 ### Word forms not sent
 
@@ -796,7 +801,7 @@ listed here. On the test books this moved one test book's list from 573 words to
   more, as one smaller request
   (`language_requests/NNNr.request.json`; its entry in `language_run.json` has `resend_of`). That resend is never resent
   itself. Answers the check refused (`echo`, `tag`, `invalid`) are never sent again: the same answer would most likely
-  come back, and it would be paid for twice. A rerun with the same model and prompt reuses the pair, with no new request.
+  come back, and it would be paid for twice. A rerun with the same prompt keeps the pair, with no new request.
 - **An interruption** (Ctrl+C in a terminal run of `run_api.sh`, `batch_api.sh` or `name_languages.py`, or an error
   while requests are out) sends nothing more: no waiting request starts, and the step does not wait for the requests
   already sent. Those may still be charged. Each is kept in `language_run.json` under `stopped_in_flight` at its worst
@@ -809,7 +814,7 @@ listed here. On the test books this moved one test book's list from 573 words to
 |---|---|
 | `_audit/lang_candidates.json` | every candidate form and its places (a working file, deleted with the audit after the report) |
 | `language_estimate.json` | the expected and worst-case cost, before any request (a working file) |
-| `language_run.json` | (a working file; `record.json` keeps it as `language_run`, without the requests' text) model, prompt, each request's reply, usage, cost, when it was sent and finished (`sent_at`, `finished_at`, clock seconds, comparable across PDFs run side by side), the AI's decisions by form, the reading rule's (`local`, `reading_rule`); while requests are out, `in_flight` (each one's worst case); after an interruption, `stopped_in_flight` |
+| `language_run.json` | (a working file; `record.json` keeps it as `language_run`, without the requests' text) model (and `earlier_models`, when kept requests were answered by another), prompt, each request's model, reply, usage, cost, when it was sent and finished (`sent_at`, `finished_at`, clock seconds, comparable across PDFs run side by side), the AI's decisions by form, the reading rule's (`local`, `reading_rule`); while requests are out, `in_flight` (each one's worst case); after an interruption, `stopped_in_flight` |
 | `reviews/_audit/language_contexts.json` | the context lines the review page shows |
 
 ## The Ready rule

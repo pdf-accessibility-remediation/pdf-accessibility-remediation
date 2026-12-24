@@ -580,7 +580,7 @@ def _language_money(lr):
     """(paid, requests paid for) of the language step: the record's language_run or language_run.json. A saved reply from
     elsewhere costs nothing here."""
     if not isinstance(lr, dict): return 0.0, 0
-    earlier = lr.get('earlier_cost_usd') or 0                   # what an earlier attempt here paid (a model or prompt change since)
+    earlier = lr.get('earlier_cost_usd') or 0                   # what an earlier attempt here paid (the prompt has changed since)
     if lr.get('response_from') and not lr.get('own_reply'): return round(earlier, 6), 0
     return round((lr.get('cost_usd') or 0) + earlier, 6), sum(1 for r in lr.get('requests') or [] if isinstance(r, dict) and r.get('cost_usd'))
 

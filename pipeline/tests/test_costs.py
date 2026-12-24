@@ -274,6 +274,13 @@ def test_a_rebuilt_seed_takes_the_language_steps_requests_once():
         assert len(cost_seed.collect(str(T))[0]) == 4                      # without --skip the stress run's two are in
         assert cost_seed.collect(str(T), only='workorder')[0] == []
 
+def test_a_rebuilt_seed_counts_each_language_request_for_the_model_that_answered_it(tmp_path):
+    """#227: a retry with another model keeps the finished requests, so one record can hold two models' calls."""
+    import cost_seed
+    lang_run(tmp_path / 'book', '2026-11-20T10:00:00'); p = tmp_path / 'book' / 'language_run.json'
+    j = json.loads(p.read_text()); j['requests'][0]['model'] = 'other/model'; p.write_text(json.dumps(j))       # the second: the record's own
+    assert [(r['model'], r['output']) for r in cost_seed.collect(str(tmp_path))[0]] == [('other/model', 301), (MODEL, 302)]
+
 def test_the_committed_seed_gives_the_language_step_a_figure():
     """#176 round 06, item 8: 6 books and 12 requests at least (41 and 392 when seeded), so a new computer has an expected
     cost for the language step; the backtest's forward check holds."""

@@ -261,9 +261,9 @@ def test_a_resend_with_no_room_under_the_step_limit_is_not_sent(tmp_path, monkey
     lr = load(R / 'language_run.json')
     assert est == [] and len(calls) == 1 and 'the language step limit has no room' in lr['requests'][0]['resend']
 
-def test_a_stopped_step_counts_what_was_in_flight_and_a_new_model_keeps_it(tmp_path, monkeypatch):
+def test_a_stopped_step_counts_what_was_in_flight_and_a_new_prompt_keeps_it(tmp_path, monkeypatch):
     """review 02 M2: between steps an entry in flight means the step stopped; it counts at its worst case toward the PDF, and
-    a rerun with another model keeps it (stopped_in_flight) and what the earlier attempt paid (earlier_cost_usd)."""
+    a rerun with another prompt keeps it (stopped_in_flight) and what the earlier attempt paid (earlier_cost_usd)."""
     from lib import costs
     src, A, R = folders(tmp_path)
     (R / 'language_run.json').write_text(json.dumps({'schema': 'language-run/1', 'model': 'other/model', 'prompt_sha256': 'x', 'cost_usd': 0.2,
@@ -525,3 +525,67 @@ def test_a_replay_finds_a_passages_decision_by_its_key_from_before_the_joined_wo
     assert run(src2, A2, R2, monkeypatch, '--reuse') == []
     assert {p['lang'] for p in tagged(R2)} == {'fr'}
     assert old not in load(R2 / 'language_run.json')['decisions']
+
+# ------------------------------------------------------------------ #227: a finished answer is kept, whichever model made it
+def begun_with_another(R, model='other/model', **entry):
+    """The record as another model would have left it: its requests name no model (a record made before they did)."""
+    lr = load(R / 'language_run.json'); lr['model'] = model
+    for x in lr['requests']: x.pop('model'); x.update(entry)
+    (R / 'language_run.json').write_text(json.dumps(lr))
+
+def test_a_finished_answer_is_kept_whichever_model_made_it(tmp_path, monkeypatch):
+    """Another model is named and nothing is missing: nothing is sent, and the record goes on naming the model that answered."""
+    src, A, R = folders(tmp_path)
+    run(src, A, R, monkeypatch)
+    x, = load(R / 'language_run.json')['requests']; assert x['model'] == MODEL           # each request names its own
+    begun_with_another(R)
+    assert run(src, A, R, monkeypatch) == [] and LAST['exit'] is None                    # --model MODEL
+    lr = load(R / 'language_run.json')
+    assert lr['model'] == 'other/model' and 'earlier_models' not in lr and [x['model'] for x in lr['requests']] == ['other/model']
+    assert len(lr['decisions']) == 3 and lr['cost_usd'] == 0.004
+
+def test_a_call_not_answered_in_time_still_counts_when_its_answer_is_no_longer_asked_for(tmp_path, monkeypatch):
+    """The finished request's first call timed out. The title changes, so the request is a new one and is sent; the earlier one leaves
+    the record, and its timed-out call goes on counting at its worst case, once, however often the step runs again."""
+    from lib import costs
+    src, A, R = folders(tmp_path)
+    run(src, A, R, monkeypatch); begun_with_another(R, worst_usd=0.3)
+    assert costs.language_paid(str(R)) == 0.304
+    (R / 'workorder.json').write_text(json.dumps({'document': {'lang': 'en', 'title': 'Another title'}}))
+    assert len(run(src, A, R, monkeypatch)) == 1
+    assert costs.language_paid(str(R)) == pytest.approx(0.308) and costs.actual(str(R))['usd'] == pytest.approx(0.008)
+    assert run(src, A, R, monkeypatch) == [] and costs.language_paid(str(R)) == pytest.approx(0.308)
+    assert load(R / 'language_run.json')['model'] == MODEL and 'earlier_models' not in load(R / 'language_run.json')
+
+def test_what_the_step_paid_still_counts_when_nothing_is_left_to_ask(tmp_path, monkeypatch):
+    """Every word form is handled locally on a later run (here: left out by the local filters): what was paid before stays."""
+    from lib import costs, langfilter
+    src, A, R = folders(tmp_path)
+    run(src, A, R, monkeypatch); begun_with_another(R, worst_usd=0.3)
+    real = langfilter.filter_forms
+    monkeypatch.setattr(langfilter, 'filter_forms', lambda *a, **k: {**real(*a, **k), 'kept': []})
+    for _ in (1, 2):
+        assert run(src, A, R, monkeypatch) == [] and LAST['exit'] is None
+        lr = load(R / 'language_run.json')
+        assert lr['cost_usd'] == 0 and lr['earlier_cost_usd'] == 0.004 and costs.language_paid(str(R)) == 0.304 and costs.actual(str(R))['usd'] == 0.004
+
+def test_only_the_missing_requests_go_to_the_model_named_and_at_its_price(tmp_path, monkeypatch):
+    """Three requests, the second without a reply: the estimate and the request are for that one only, the record names both models,
+    and the money of both counts once."""
+    from lib import costs
+    monkeypatch.setattr(langreq.requests, '__defaults__', (1, None)); monkeypatch.setattr('time.sleep', lambda s: None)     # one form per request
+    src, A, R = folders(tmp_path)
+    run(src, A, R, monkeypatch, '--dry-run'); each = load(R / 'language_estimate.json')['worst_case_usd'] / 3
+    def broken(b, n): return {'error': {'code': 500, 'message': 'x'}} if items_of(b)[0]['form'] == 'mappō' else answer(items_of(b))
+    run(src, A, R, monkeypatch, reply=broken)
+    begun_with_another(R)
+    before = load(R / 'language_run.json'); assert before['not_decided'] == 1 and before['cost_usd'] == 0.008
+    assert run(src, A, R, monkeypatch, '--dry-run') == []
+    e = load(R / 'language_estimate.json')
+    assert (e['to_send'], e['reused'], e['model']) == (1, 2, MODEL) and 0 < e['worst_case_usd'] < each * 1.5
+    calls = run(src, A, R, monkeypatch)
+    assert [[it['form'] for it in items_of(json.loads(c))] for c in calls] == [['mappō']]
+    lr = load(R / 'language_run.json')
+    assert lr['model'] == MODEL and lr['earlier_models'] == ['other/model'] and sorted(x['model'] for x in lr['requests']) == [MODEL] + ['other/model'] * 2
+    assert len(lr['decisions']) == 3 and lr['not_decided'] == 0 and len(tagged(R)) == 3
+    assert lr['cost_usd'] == 0.012 and costs.actual(str(R))['usd'] == 0.012 == costs.language_paid(str(R))

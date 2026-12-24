@@ -73,7 +73,10 @@ def begun_with(tmp_path, src, first, fail=(1, 2), **change):
     r, R, _ = run(tmp_path, src, fail=fail, REVIEW='1', AUTO='1', PAGE_READS='off', LANGUAGE_MODEL=first)
     assert r.returncode == 0 and json.load(open(R / 'language_run.json'))['model'] == first, r.stdout[-3000:]
     stop = json.load(open(R / 'review_stop.json')); stop['env'].pop('LANGUAGE_MODEL', None); (R / 'review_stop.json').write_text(json.dumps(stop))
-    if change: (R / 'language_run.json').write_text(json.dumps({**json.load(open(R / 'language_run.json')), **change}))
+    if change:
+        rec = {**json.load(open(R / 'language_run.json')), **change}
+        if 'model' in change: rec['requests'] = [{**x, 'model': change['model']} for x in rec['requests']]      # each request names its own
+        (R / 'language_run.json').write_text(json.dumps(rec))
 
 def retried(tmp_path, src, **extra):
     r, R, calls = run(tmp_path, src, **{'AI_RETRY': '1', 'AUTO': '1', 'PAGE_READS': 'off', 'LANGUAGE_MODEL': None, 'MODEL': None, **extra})
@@ -81,16 +84,17 @@ def retried(tmp_path, src, **extra):
     return [c['model'] for c in calls if c['kind'] == 'language'], json.load(open(R / 'language_run.json'))
 
 def test_a_retry_goes_on_with_the_model_of_the_runs_own_requests(tmp_path):
-    """237c F1: a run begun with the earlier default paid for its finished requests again once the default changed."""
+    """237c F1: the default changed since the run began: what is left still goes to the model that answered the rest."""
     src = book(tmp_path); begun_with(tmp_path, src, OLD)
     sent, rec = retried(tmp_path, src)
     assert sent == [OLD] and rec['model'] == OLD and not rec.get('earlier_cost_usd')
 
 def test_a_named_model_wins_and_a_changed_prompt_takes_todays_default(tmp_path):
     src = book(tmp_path)
-    begun_with(tmp_path, src, OLD); assert retried(tmp_path, src, LANGUAGE_MODEL=NOW)[0] == [NOW, NOW]
+    begun_with(tmp_path, src, OLD); assert retried(tmp_path, src, LANGUAGE_MODEL=NOW)[0] == [NOW]             # only what is missing (#227)
     shutil.rmtree(tmp_path / 'run'); begun_with(tmp_path, src, OLD, prompt_sha256='older'); assert retried(tmp_path, src)[0] == [NOW, NOW]      # nothing to reuse
-    shutil.rmtree(tmp_path / 'run'); begun_with(tmp_path, src, OLD, model='anthropic/retired'); assert retried(tmp_path, src)[0] == [NOW, NOW]      # no longer on OpenRouter
+    shutil.rmtree(tmp_path / 'run'); begun_with(tmp_path, src, OLD, model='anthropic/retired'); sent, rec = retried(tmp_path, src)
+    assert sent == [NOW] and (rec['model'], rec['earlier_models']) == (NOW, ['anthropic/retired'])            # no longer on OpenRouter: its answers stay
 
 def test_a_run_with_no_finished_request_takes_todays_default(tmp_path):
     src = book(tmp_path); begun_with(tmp_path, src, OLD, fail=(1, 2, 3, 4))
@@ -100,27 +104,28 @@ def test_a_run_with_no_finished_request_takes_todays_default(tmp_path):
 def stop_env(tmp_path): return json.load(open(tmp_path / 'run' / 'review_stop.json'))['env']
 
 def named_once(tmp_path, src, fail=(2, 3)):
-    """A run begun with OLD, asked again with NOW named: by default one of its two requests finishes and one doesn't."""
-    r, _, _ = run(tmp_path, src, fail=(1, 2), REVIEW='1', AUTO='1', PAGE_READS='off', LANGUAGE_MODEL=OLD)
+    """A run of three requests (book of 320 words) begun with OLD, which finished the last; asked again with NOW named: by default one of the
+    other two finishes and one doesn't."""
+    r, _, _ = run(tmp_path, src, fail=(1, 2, 3, 4), REVIEW='1', AUTO='1', PAGE_READS='off', LANGUAGE_MODEL=OLD)
     assert r.returncode == 0 and stop_env(tmp_path)['LANGUAGE_MODEL'] == OLD, r.stdout[-3000:]
     r, R, calls = run(tmp_path, src, fail=fail, AI_RETRY='1', AUTO='1', PAGE_READS='off', LANGUAGE_MODEL=NOW, MODEL=None)
     assert r.returncode == 0 and {c['model'] for c in calls} == {NOW} and aistatus.status(str(R))['held'], r.stdout[-3000:]
     return json.load(open(R / 'language_run.json'))
 
 def test_the_next_retry_keeps_the_model_named_on_this_one(tmp_path):
-    """237c F6: it took the run's first model again, and paid for the request that the named one had finished again."""
-    src = book(tmp_path); before = named_once(tmp_path, src)
-    assert stop_env(tmp_path)['LANGUAGE_MODEL'] == NOW
+    """237c F6: it took the run's first model again."""
+    src = book(tmp_path, 320); before = named_once(tmp_path, src)
+    assert stop_env(tmp_path)['LANGUAGE_MODEL'] == NOW and before['cost_usd'] == 0.008
     sent, rec = retried(tmp_path, src)
-    assert sent == [NOW] and rec.get('earlier_cost_usd') == before.get('earlier_cost_usd') and not aistatus.status(str(tmp_path / 'run'))['held']
+    assert sent == [NOW] and rec['cost_usd'] == 0.012 and not aistatus.status(str(tmp_path / 'run'))['held']
 
 def test_a_retry_interrupted_before_its_stop_keeps_its_model_too(tmp_path):
-    src = book(tmp_path); named_once(tmp_path, src)
+    src = book(tmp_path, 320); named_once(tmp_path, src)
     p = tmp_path / 'run' / 'review_stop.json'; stop = json.load(open(p)); stop['env']['LANGUAGE_MODEL'] = OLD; p.write_text(json.dumps(stop))   # as the first call left it
     assert retried(tmp_path, src)[0] == [NOW]
 
 def test_a_named_model_that_finished_nothing_is_not_kept(tmp_path):
-    src = book(tmp_path); named_once(tmp_path, src, fail=(1, 2, 3, 4))
+    src = book(tmp_path, 320); named_once(tmp_path, src, fail=(1, 2, 3, 4))
     assert stop_env(tmp_path)['LANGUAGE_MODEL'] == OLD
 
 def test_ai_retry_refuses_when_nothing_is_unfinished(tmp_path):
@@ -275,6 +280,42 @@ def test_a_page_reading_is_kept_whichever_model_made_it(tmp_path):
     r, _, calls = run(tmp_path, src, PAGE_READS='off'); assert r.returncode == 0 and calls == [], r.stdout[-3000:]
     kept = json.load(open(R / 'record.json'))['page_reads']
     assert (kept['model'], kept['earlier_models'], kept['cost_usd']) == (NOW, [OLD], 0.012) and (R / 'review.md').exists()
+
+def test_a_language_answer_is_kept_whichever_model_made_it(tmp_path):
+    """#227: a retry with another model sent the finished requests again, and when one of those failed its decisions were gone (150 word
+    forms became 20). Three requests, one answered by OLD; then NOW fails on both others, answers one, is interrupted before its stop,
+    and answers the last. Then the review, the record and a rerun from it (FROM=)."""
+    src = book(tmp_path, 320); R = tmp_path / 'run'; rec = lambda: json.load(open(R / 'language_run.json'))
+    def again(model, *fail, **fake):
+        r, _, calls = run(tmp_path, src, fail=fail, fake=fake, AI_RETRY='1', AUTO='1', PAGE_READS='off', LANGUAGE_MODEL=model, MODEL=None)
+        assert r.returncode == 0, r.stdout[-3000:] + r.stderr[-2000:]
+        return r.stdout, [c['model'] for c in calls]
+    begun_with(tmp_path, src, OLD, fail=(2, 3, 4, 5)); first = rec()['decisions']
+    assert (len(first), rec()['cost_usd'], rec()['not_decided']) == (150, 0.004, 170) and 'earlier_models' not in rec()
+    out, sent = again(NOW, 1, 2, 3, 4); x = rec()
+    assert sent == [NOW] * 4 and x['decisions'] == first and x['cost_usd'] == 0.004 == costs.language_paid(str(R))
+    assert (x['model'], x['earlier_models'], x['requests'][0]['model']) == (NOW, [OLD], OLD)
+    assert f'320 in 3 requests (1 answered before) · {NOW} (earlier requests: {OLD})' in out
+    _, sent = again(NOW, 2, 3, prices={OLD: 50}); x = rec()
+    assert sent == [NOW] * 3 and x['cost_usd'] == 0.008 and first.items() <= x['decisions'].items()
+    est = json.load(open(R / 'language_retry_estimate.json'))                               # only the request left, at NOW's price
+    assert (est['to_send'], est['reused'], est['model']) == (1, 2, NOW) and 0.03 < est['worst_case_usd'] < 0.1
+    p = R / 'review_stop.json'; stop = json.load(open(p)); stop['env']['LANGUAGE_MODEL'] = OLD; p.write_text(json.dumps(stop))      # interrupted before its stop
+    _, sent = again(None); x = rec()
+    assert sent == [NOW] and sorted(q['model'] for q in x['requests']) == [OLD, NOW, NOW] and (x['model'], x['earlier_models']) == (NOW, [OLD])
+    assert (len(x['decisions']), x['not_decided'], x['cost_usd']) == (320, 0, 0.012) and costs.language_paid(str(R)) == 0.012 and not aistatus.status(str(R))['held']
+    rw = subprocess.run([sys.executable, 'review_workorder.py', str(R), '--reviewer', 'Kim'], cwd=HERE, capture_output=True, text=True); assert rw.returncode == 0, rw.stderr
+    r, _, calls = run(tmp_path, src, PAGE_READS='off'); assert r.returncode == 0 and calls == [], r.stdout[-3000:]
+    done = json.load(open(R / 'record.json')); kept = done['language_run']
+    assert (kept['model'], kept['earlier_models'], sorted(q['model'] for q in kept['requests'])) == (NOW, [OLD], [OLD, NOW, NOW])
+    assert done['cost_total_usd'] == 0.016 and (R / 'review.md').exists()                  # the work order's request and three language requests, once each
+    from lib import replay
+    replay.export(done, tmp_path / 'saved.txt')
+    r, _, calls = run(tmp_path, src, REPLY=str(tmp_path / 'saved.txt'), REPLAY_REQUIRED='1', RUN_DIR=str(tmp_path / 'rerun'))
+    assert r.returncode == 0 and calls == [], r.stdout[-3000:] + r.stderr[-2000:]
+    again_ = json.load(open(tmp_path / 'rerun' / 'record.json')); x = again_['language_run']
+    assert (x['model'], x['earlier_models'], x['decisions']) == (NOW, [OLD], kept['decisions']) and not again_['cost_total_usd']
+    assert again_['workorder']['language_parts'] == done['workorder']['language_parts'] and len(done['workorder']['language_parts']['forms']) == 320
 
 def test_after_the_page_part_changed_words_hold_for_a_second_part(tmp_path):
     """review 26 M2: when the language step's re-estimate after the page part has requests to send, the outcome is

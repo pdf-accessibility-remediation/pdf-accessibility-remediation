@@ -38,7 +38,7 @@ if os.environ.get('FAKE_OR'):
             dec = [{'id': it['id'], 'lang': _cfg.get('language', 'ja-Latn'), 'confidence': 'high', 'why': 'language', 'evidence': 'x'} for it in items]
             text = json.dumps({'decisions': dec})
         elif kind == 'page': text = _cfg.get('page_text', 'Ua hele mai ka wahine i ka hale')      # a whole-page reading
-        else: text = json.dumps({'document': {'lang': _cfg.get('doc_lang', 'en'), 'title': 'Synthetic retry test'}})   # doc_lang: review 33 F1
+        else: text = json.dumps({'schema': 'workorder/0.2', 'document': {'lang': _cfg.get('doc_lang', 'en'), 'title': 'Synthetic retry test'}})   # doc_lang: review 33 F1
         return _Resp({'model': body['model'],'choices': [{'message': {'content': text}, 'finish_reason': 'stop'}],
                       'usage': {'prompt_tokens': 900, 'completion_tokens': 100, 'cost': 0.004}})
     urllib.request.urlopen = _urlopen

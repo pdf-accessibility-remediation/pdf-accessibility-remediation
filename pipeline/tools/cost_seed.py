@@ -85,7 +85,7 @@ def language_calls(d, sha):
         try:
             req = json.loads(body['messages'][-1]['content']); est = langreq.size(req, body['messages'][0]['content'])
         except (TypeError, KeyError, IndexError, ValueError): continue
-        out.append({'kind': 'language', 'model': L.get('model'), 'prompt': L['prompt_file'], 'input_est': est, 'input_billed': r['input_tokens'],
+        out.append({'kind': 'language', 'model': r.get('model') or L.get('model'), 'prompt': L['prompt_file'], 'input_est': est, 'input_billed': r['input_tokens'],
                     'output': r['output_tokens'], 'images': 0, 'forms': len(r.get('ids') or []), 'date': L.get('started'), 'sha': sha,
                     '_sent': r.get('sent_at'), '_proved': True})
     return out

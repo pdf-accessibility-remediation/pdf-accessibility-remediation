@@ -67,6 +67,13 @@ def test_a_file_without_data_collection_deny_is_refused_before_anything_is_sent(
     with pytest.raises(SystemExit) as e: cap_sweep.requests_of(str(folder(tmp_path, deny=False)))
     assert 'data_collection deny' in str(e.value)
 
+def test_a_run_answered_by_two_models_is_refused(tmp_path):
+    """#227: finished requests are kept whichever model answered them; the sweep has one model and one price."""
+    F = folder(tmp_path, step_only=True); p = F / 'language_run.json'
+    p.write_text(json.dumps({**json.loads(p.read_text()), 'earlier_models': ['other/model']}))
+    with pytest.raises(SystemExit) as e: cap_sweep.plan([str(F)])
+    assert 'answered by two models' in str(e.value)
+
 def test_a_run_sends_each_file_as_saved_retries_a_429_and_records_every_call(tmp_path, monkeypatch):
     F = folder(tmp_path); A = folder(tmp_path, 'other'); sent = []; waits = []
     monkeypatch.setattr(urllib.request, 'urlopen', fake(sent)); monkeypatch.setattr('time.sleep', waits.append)

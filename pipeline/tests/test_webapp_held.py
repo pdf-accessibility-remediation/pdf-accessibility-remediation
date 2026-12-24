@@ -287,13 +287,12 @@ def test_the_card_says_every_request_goes_again_when_the_instructions_changed(se
     est['reused'] = 1
     assert runs.all_again(str(W), 'language', est) is None
 
-@pytest.mark.parametrize('model,prompt,why', [
-    ('anthropic/claude-sonnet-5', None, 'the AI model has changed from Claude Sonnet 5 to Claude Sonnet 5.5'),
-    ('anthropic/claude-sonnet-5', 'older', 'the AI model has changed from Claude Sonnet 5 to Claude Sonnet 5.5 and the instructions for language suggestions have changed'),
-    (CLAUDE, 'older', 'the instructions for language suggestions have changed'),
-    (CLAUDE, None, 'the words to ask about, or the text around them, have changed')])
+@pytest.mark.parametrize('model', [CLAUDE, 'anthropic/claude-sonnet-5'])
+@pytest.mark.parametrize('prompt,why', [
+    ('older', 'the instructions for language suggestions have changed'),
+    (None, 'the words to ask about, or the text around them, have changed')])
 def test_the_card_says_what_changed_since_the_run(setup, model, prompt, why):
-    """237c F1: a change of model was put down to the instructions."""
+    """237c F1: which of the two it was. Another model is no reason (#227): it gets only what is missing."""
     W, _ = held_run(setup)
     (W / 'language_run.json').write_text(json.dumps({'model': model, 'prompt_sha256': prompt or SP.current_language_prompt(), 'requests': [{'n': 1, 'sha256': 'a', 'ids': ['1'], 'finish': 'stop'}]}))
     est = {**json.load(open(W / 'language_retry_estimate.json')), 'reused': 0}
@@ -320,19 +319,21 @@ def ask_again(s, R):
     """The settings "Ask the AI Again" would send with, or Refused."""
     return SP.authorize(s, 'retry', 'book/r1', str(R), SP.retry_fingerprint(str(R), 'language'))['env_set']
 
-@pytest.mark.parametrize('kept', [True, False])
-def test_a_new_estimate_after_a_model_that_is_not_claude_takes_the_default(setup, credit, kept):
+@pytest.mark.parametrize('names', ['the stop', 'the run', 'a request'])
+def test_a_new_estimate_after_a_model_that_is_not_claude_takes_the_default(setup, credit, names):
     """237c F7: a terminal retry named another model; the app's new estimate stayed with it, and "Ask the AI Again" was refused.
-    kept: review_stop.json names it; else only the finished requests do."""
+    names: review_stop.json names it; or only the record does; or only its finished request (a later retry with Claude finished nothing)."""
     import test_ai_retry as T
     s = settings(setup); src = T.book(setup / 'samples'); R = setup / 'run'; other = 'openai/gpt-5'
     T.begun_with(setup, src, T.OLD, model=other)
-    if kept:
+    if names == 'a request':
+        rec = json.load(open(R / 'language_run.json')); rec.update(model=T.OLD, earlier_models=[other]); (R / 'language_run.json').write_text(json.dumps(rec))
+    if names == 'the stop':
         st = json.load(open(R / 'review_stop.json')); st['env']['LANGUAGE_MODEL'] = other; (R / 'review_stop.json').write_text(json.dumps(st))
     (setup / 'fake.json').write_text(json.dumps({**json.load(open(setup / 'fake.json')), 'more_models': [other]}))
     est = new_estimate(setup, s, R)
-    assert est['model'] == SP.current_language_model() == T.NOW and (est['to_send'], est['reused']) == (2, 0)
-    assert runs.all_again(str(R), 'language', est) == 'All 2 requests are sent again because the AI model has changed from GPT 5 to Claude Sonnet 5.6.'
+    assert est['model'] == SP.current_language_model() == T.NOW and (est['to_send'], est['reused']) == (1, 1)      # the other model's answer is kept (#227)
+    assert runs.all_again(str(R), 'language', est) is None
     assert ask_again(s, R)['LANGUAGE_MODEL'] == T.NOW
 
 def test_the_pages_left_go_to_claude_after_readings_by_another_model(setup, credit):
@@ -367,12 +368,12 @@ def test_a_model_that_finished_nothing_leaves_the_runs_own_for_the_new_estimate(
 
 def test_a_new_estimate_after_an_interrupted_terminal_retry_keeps_its_model(setup, credit):
     """237c F8: the retry finished a request with the model named on it and was interrupted before its stop: the app's new
-    estimate went back to the run's first model, and counted the finished request again."""
+    estimate went back to the run's first model."""
     import test_ai_retry as T
-    s = settings(setup); src = T.book(setup / 'samples'); T.named_once(setup, src); R = setup / 'run'
+    s = settings(setup); src = T.book(setup / 'samples', 320); T.named_once(setup, src); R = setup / 'run'
     st = json.load(open(R / 'review_stop.json')); st['env']['LANGUAGE_MODEL'] = T.OLD; (R / 'review_stop.json').write_text(json.dumps(st))   # as the first stop left it
     est = new_estimate(setup, s, R)
-    assert est['model'] == T.NOW and (est['to_send'], est['reused']) == (1, 1) and runs.all_again(str(R), 'language', est) is None
+    assert est['model'] == T.NOW and (est['to_send'], est['reused']) == (1, 2) and runs.all_again(str(R), 'language', est) is None
     assert ask_again(s, R)['LANGUAGE_MODEL'] == T.NOW
 
 def test_a_dictionarys_new_estimate_is_what_the_retry_sends(setup, credit):

@@ -1007,16 +1007,17 @@ def held_back_view(R, name='language_estimate.json'):
 
 def all_again(R, part, est):
     """review 29 L1: a language retry estimate that reuses nothing although the step had finished requests: the card says every request is
-    sent again, and what changed since the run (237c F1): the AI model, the instructions, or else the words asked about."""
+    sent again, and what changed since the run (237c F1): the instructions, or else the words asked about (another model sends nothing again,
+    #227)."""
     if part != 'language' or int(est.get('reused') or 0) or not int(est.get('to_send') or 0): return None
     try: run_ = json.load(open(os.path.join(R, 'language_run.json'), encoding='utf-8'))
     except (OSError, ValueError): return None
     from lib import aistatus as AS
     if not any(AS.finished(o, r_) for o, r_ in AS.pairs(run_)): return None
-    n, was, now = int(est['to_send']), run_.get('model'), est.get('model')
-    why = [f'the AI model has changed from {model_words(was)} to {model_words(now)}'] if was and now and was != now else []
-    if run_.get('prompt_sha256') != est.get('prompt_sha256'): why.append('the instructions for language suggestions have changed')
-    return (f'All {n:,} requests are' if n != 1 else 'The request is') + f' sent again because {" and ".join(why) or "the words to ask about, or the text around them, have changed"}.'
+    n = int(est['to_send'])
+    why = ('the instructions for language suggestions have changed' if run_.get('prompt_sha256') != est.get('prompt_sha256')
+           else 'the words to ask about, or the text around them, have changed')
+    return (f'All {n:,} requests are' if n != 1 else 'The request is') + f' sent again because {why}.'
 
 def held_parts(R, st):
     """[{heading, text, detail}] for each held part, from aistatus.lines(); the step's own `detail` (a tool's words) only
@@ -1111,8 +1112,8 @@ def start_ai_retry_estimate(s, run, R):
             if why: raise ValueError(why.replace('Applying the reviewed decisions requires', 'A new estimate requires'))
         argv = [sys.executable, 'name_languages.py', A, R, '--pdf', psrc, '--dry-run', '--estimate-to', out]
         model, cap = se.get('LANGUAGE_MODEL'), 'LANGUAGE_MAX_USD'
-        ran = model or (load(os.path.join(R, 'language_run.json')) or {}).get('model')      # 237c F7: the app sends only to a Claude model, so a
-        if ran and not str(ran).startswith('anthropic/'): model = SP.current_language_model()   #   run that went on with another takes the default
+        ran = model or AS.language_model(load(os.path.join(R, 'language_run.json')))     # 237c F7: the app sends only to a Claude model, so
+        if ran and not str(ran).startswith('anthropic/'): model = SP.current_language_model()     # what is left goes to the default
     if str(model or '').startswith('anthropic/'): argv += ['--model', model]
     env = {}                                                 # review 29 M2: the step's current limit (Settings, else the code's default),
     L = costs.limits_of(s)                                   #   never the bound review_stop.json keeps
