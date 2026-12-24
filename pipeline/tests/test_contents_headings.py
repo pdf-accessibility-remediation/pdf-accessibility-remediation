@@ -229,6 +229,48 @@ def test_a_list_goes_on_over_its_pages_and_ends_at_the_contents():
     assert lists((5, 'Contents', [*CHAPTERS, 'Tables', *TABLES[:1]]), (6, 'Contents', TABLES[1:])) == names      # the same running head over the list
 
 
+LAST = [('Maps 245', 245), ('Sources', 251), ('Index', 260)]
+
+
+def test_an_entry_at_the_top_of_a_page_is_no_lists_title():
+    """234r F3: a second contents page that opened with the entry "Maps 245" was taken for a list of maps, so the entries after it got no heading."""
+    assert lists((5, 'Contents', CHAPTERS), (6, 'Maps 245', LAST)) == []
+    assert lists((5, 'Contents', CHAPTERS), (6, 'Maps 245', [('Maps . . . . 245', 245), *LAST[1:]])) == []
+    assert lists((5, 'Contents', CHAPTERS), (6, 'Maps 245', ['Maps 245', *LAST])) == []                  # the entry is a heading tag as well
+    assert lists((5, 'Contents', CHAPTERS), (6, 'Maps 245', LAST[:1])) == []
+    assert lists((5, 'Contents', CHAPTERS), (6, 'Maps 245', [*LAST, 'Tables', *TABLES])) == names         # a list further down is still one
+    assert lists((5, 'List of Tables', TABLES), (6, 'Maps 245', LAST)) == [*names, *(t for t, _ in LAST)]      # a list that goes on
+
+
+def test_a_title_with_the_pages_own_number_is_still_a_lists_title():
+    assert lists((5, 'Contents', CHAPTERS), (6, 'Tables ix', TABLES)) == names
+    assert lists((5, 'Contents', CHAPTERS), (6, 'Tables 3', [('Tables 3', 3), *TABLES])) == ['Tables 3', *names]       # 3 comes before the last chapter's page
+    assert lists((5, 'Contents', CHAPTERS), (6, 'Tables 30', [('Tables 30', 30), *TABLES])) == ['Tables 30', *names]   # the numbers start again below it
+    assert lists((5, 'Tables 2', [('Tables 2', 2), *TABLES])) == ['Tables 2', *names]                                   # no page before it says which one it is
+
+
+def test_contents_further_down_a_page_ends_the_list():
+    """234r F3: chapters under a "Contents" that stood below a list, on the same page, got no heading."""
+    assert lists((5, 'List of Tables', [*TABLES, 'Contents', *CHAPTERS])) == names
+    assert lists((5, 'List of Tables', [*TABLES, ('Contents', None), *CHAPTERS])) == names                # a line of the page, not a heading tag
+    assert lists((5, 'List of Tables', TABLES[:1]), (6, 'x', [*TABLES[1:], 'Contents', *CHAPTERS[:2]]), (7, 'x', CHAPTERS[2:])) == names
+    assert lists((5, 'List of Tables', [*TABLES, 'Contents', *CHAPTERS, 'Maps', *LAST[1:]])) == [*names, 'Sources', 'Index']
+    assert lists((5, 'List of Tables', TABLES), (6, 'vi', ['Contents', *CHAPTERS])) == names              # the page's own number is its first line
+
+
+def test_a_running_head_among_the_entries_ends_no_list():
+    assert lists((5, 'List of Tables', [*TABLES[:2], 'Contents', *TABLES[2:]])) == names                  # the page numbers go on
+    assert lists((5, 'List of Tables', [*TABLES[:2], ('Contents', None), *TABLES[2:]])) == ['Harvest by Island', 'Boats Built', 'Contents', 'Rain in Winter']
+    assert lists((5, 'List of Tables', [*TABLES[:2], 'Contents']), (6, 'x', TABLES[2:])) == names         # at the foot of the page
+    assert lists((5, 'Contents', [*CHAPTERS, 'Tables', 'Contents', *TABLES])) == names                    # beside the list's own title
+    assert lists((5, 'Contents', [*CHAPTERS, 'Tables', *TABLES[:2]]), (6, 'Contents', ['Contents', ('Rain in Winter', 2)])) == names      # at the top of both pages, over a number read wrong
+
+
+def test_chapters_below_a_list_without_a_title_stay_in_it():
+    """234r F3: nothing on the page says where the list ends, so its later entries get no heading (named in the manual)."""
+    assert lists((5, 'List of Tables', [*TABLES, *CHAPTERS])) == [*names, *(t for t, _ in CHAPTERS)]
+
+
 @pytest.mark.parametrize('title,ok', [
     *((t, True) for t in ('List of Tables', 'TABLES', 'ix List of Figures', 'Maps and Figures', 'Tables, Figures, and Maps', 'List of Illustrations (continued)', 'Figures cont’d. xi', 'Tables:')),
     *((t, False) for t in ('Table Manners', 'Maps of the Coast', 'The Tables', 'Charting the Coast', 'Table of Contents', 'Contents'))])

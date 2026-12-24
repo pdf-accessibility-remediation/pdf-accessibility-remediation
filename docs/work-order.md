@@ -457,8 +457,11 @@ just built to find them (`lib/contentsheads.py`, `fix_contents_heads()`, #227). 
   or label may stand before the title ("III. The Tides"), but no other words. An OCR slip in a title of 8 letters or more is allowed;
   its digits must agree.
 - **Never the title of a table, figure or map:** every entry under a title such as "List of Tables", "Figures" or "Maps and Illustrations" is
-  left out, on that page and the pages after it, until a page opens with "Contents" again. On a contents page that also names chapters, such
-  a line counts as a list's title only when the page numbers start again below it. An entry that opens with a word such as "Table",
+  left out, on that page and the pages after it, until a page opens with "Contents" again, or "Contents" stands further down a page and the
+  page numbers start again below it. On a contents page that also names chapters, such a line counts as a list's title only when the page
+  numbers start again below it. The first line of a page is no list's title when it is the next entry of the contents page before it, such
+  as "Maps 245". **Known gap:** chapters that follow a list on the same page, with no title such as "Contents" between them, get no heading,
+  because nothing on the page says where the list ends. An entry that opens with a word such as "Table",
   "Figure" or "Map" is left out anywhere, and so is a line numbered like a caption ("Table 4", "Figure C-3", "Table II"). A chapter with a
   title such as "Table Manners" therefore gets no heading from this step. One that is a heading already stays one.
 - **Which page:** at least 3 titles must agree on how far the printed page numbers stand from the PDF's, and no other distance may have as

@@ -37,20 +37,24 @@ def letters(t): return ''.join(c for c in t.casefold() if c.isalpha())
 def in_lists(pages):
     """The ids of the entries that stand in a list of tables, figures or maps, where a table's title may have no "Table 4" before it. pages: [(page,
     [(text, segments before it)] of its first line and its heading tags, [(segment, item)])], in order. A list goes on over the next pages, until a
-    page opens with "Contents" where the one before didn't."""
+    page opens with "Contents" where the one before didn't, or "Contents" stands further down a page and the page numbers start again below it."""
     out, on, was, top, last = set(), False, None, '', None
+    arabic = lambda it: it['number'][1] if it['number'] and it['number'][0] == 1 else None
     for p, heads, got in pages:
         first = heads[0][0] if heads else ''
         if p - 1 != was or CONTENTS_TITLE.match(first) and not CONTENTS_TITLE.match(top): on, last = False, None
-        was, top = p, first
+        was, top, todo = p, first, list(heads)
+        nos = [arabic(it) for _, it in got]; after = lambda k: next((n for n in nos[k:] if n is not None), None)
+        if got and got[0][1]['kind'] == 'entry' and None not in (nos[0], last) and last <= nos[0] <= (nos[0] if after(1) is None else after(1)):
+            todo = [(t, n) for t, n in heads if n or key(t) != key(got[0][1]['text'])]      # "Maps 245" at the top, the next entry of the page before: no list's title
         for k, (seg, it) in enumerate(got):
-            if any(LIST_TITLE.match(t) for t, n in heads if n <= seg): on = True
-            no = it['number'][1] if it['number'] and it['number'][0] == 1 else None
-            if it['kind'] == 'heading' and not it['unread'] and LIST_TITLE.match(it['text']) and last is not None:      # a title among the entries: the list's page numbers start again
-                nx = next((x['number'][1] for _, x in got[k + 1:] if x['number'] and x['number'][0] == 1), None)
-                if nx is not None and nx < last: on = True
+            again = last is not None and after(k) is not None and after(k) < last      # the page numbers start again here
+            here, todo = [t for t, n in todo if n <= seg], [(t, n) for t, n in todo if n > seg]
+            line = it['text'] if it['kind'] == 'heading' and not it['unread'] else ''      # a title among the entries
+            if on and again and (k or not CONTENTS_TITLE.match(first)) and any(CONTENTS_TITLE.match(t) for t in (*here, line)): on = False      # never by the running head over a list that goes on
+            if any(LIST_TITLE.match(t) for t in here) or again and LIST_TITLE.match(line): on = True
             if on: out.add(id(it))
-            if no is not None: last = no
+            if nos[k] is not None: last = nos[k]
     return out
 
 
