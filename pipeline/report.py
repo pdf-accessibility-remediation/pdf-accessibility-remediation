@@ -1755,7 +1755,7 @@ if _en.get('pages') and not _en.get('off'):
         L.append(line(f'- {pgr(*_en["pages"])}: left as they were, because {notelines.SAID.get(_en["refused"]["why"], "they could not be read clearly")}', pages=[_en['pages'][0]]))
     elif _en['notes']:
         _eno = structrows.notes_on(ver.get('note_lines') or _en)      # where the notes stand: the AI's range can begin pages before them
-        L.append(line(f'- {pgr(*_eno)}: {_en["notes"]} notes built'
+        L.append(line(f'- {pgr(_eno[0], _eno[-1])}: {_en["notes"]} notes built'
                       + ('' if _en.get('headed') else '. No "Notes" heading was found where they begin: check on the page that these are the book\'s notes'), pages=[_eno[0]]))
         L += [xl(lambda X: f'- {pg(x["page"])}: left as ordinary text, because where the note begins or ends could not be read clearly'
                  + (' (it runs on past the last page the AI named)' if x.get('runs_on') else '') + f': "{X(x["starts"])}"', pages=[x['page']]) for x in by_page(_enu)]
@@ -1764,6 +1764,30 @@ if _en.get('pages') and not _en.get('off'):
         if _ena: L.append(line(f'- {pgr(*_ena["pages"])}: {"at least " if _ena.get("more") else ""}{_ena["notes"]} more numbered {"note follows" if _ena["notes"] == 1 else "notes follow"} '
                                f'after the pages the AI named, not tagged as {"a note" if _ena["notes"] == 1 else "notes"}', pages=[_ena['pages'][0]]))
         L += [line(f'- {pg(x["page"])}: the check of the finished PDF found a place to compare with the page: {x["why"]}', pages=[x['page']] if x.get('page') else []) for x in by_page(_enp)]
+    L.append('')
+_enc = [x for x in _en.get('sections') or [] if x['notes'] or x.get('read')]      # the notes at the chapters' ends; a "Notes" line with no notes read under it is only in the record
+if _enc:
+    _enr = {x['pages'][0]: x['problems'] for x in (ver.get('note_lines') or {}).get('chapters') or []}
+    n += 1; L += [f'### {n}. Endnotes at the ends of chapters read from their printed lines ({_en["notes"]} built)', '',
+                  *(['Under each "Notes" heading at the end of a chapter, each printed note was read from its lines and given one note tag. The text and '
+                     'the page look the same. The number in the book\'s text is not linked to its note. This list is not counted: what is left for a '
+                     'person is counted once, under "Left for a Person by the Pipeline".'] if _en['notes'] else
+                    ['Under a "Notes" heading at the end of a chapter, the printed notes were read from their lines, but no note tags were made. Nothing there was changed. '
+                     'This list is not counted.']), '']
+    for x in _enc:
+        if not x['notes']:
+            L.append(line(f'- {pgr(*x["pages"])}: left as they were, because {notelines.SAID.get(x["refused"]["why"], "they could not be read clearly")}', pages=[x['pages'][0]])); continue
+        L.append(line(f'- {pgr(*x["pages"])}: {x["notes"]} {"note" if x["notes"] == 1 else "notes"} built', pages=[x['pages'][0]]))
+        L += [xl(lambda X: f'  - {pg(u["page"])}: left as ordinary text, because ' + ('it may be another note, its number misread' if u.get('maybe') else 'where the note begins or ends could not be read clearly')
+                 + f': "{X(u["starts"])}"', pages=[u['page']]) for u in by_page(x.get('unsure') or [])]
+        if x.get('goes_on'):
+            L.append(line(f'  - {page_ranges(x["goes_on"])}: the count of notes goes on here, after the heading where these were taken to end. Those notes were not tagged', pages=x['goes_on'][:1]))
+        if x.get('last_note'):
+            L.append(xl(lambda X: f'  - {pg(x["last_note"]["also_page"])}: the last note took in text that had a tag of its own. Check on the page that it belongs to the note: "{X(x["last_note"]["also"])}"',
+                        pages=[x['last_note']['also_page']]))
+        L += [line(f'  - {pg(p_)}: text on this page comes before the first note in the tag order, although it is printed after it. Any notes on the page were not tagged',
+                   pages=[p_]) for p_ in x.get('tagged_early') or []]
+        L += [line(f'  - {pg(u["page"])}: the check of the finished PDF found a place to compare with the page: {u["why"]}', pages=[u['page']] if u.get('page') else []) for u in by_page(_enr.get(x['pages'][0]) or [])]
     L.append('')
 tg = {}                                            # one row per line, whatever number of runs OCR drew its number in
 for x in by_page(log.get('text_rule_guard') or []): tg.setdefault((x['page'], x.get('index'), x['rule'], x['line']), []).append(x['text'])

@@ -592,7 +592,7 @@ def test_the_pages_named_are_where_the_notes_stand_not_the_whole_range_the_ai_ga
     r, = counted(late); assert r['what'].endswith('90 on PDF 20–24') and r['pages'] == [20]
     ds = [{'what': 'Endnotes are tagged as lists', 'pages': [22]}, {'what': 'Notes under the tables are tagged as lists', 'pages': [12]}]
     assert SR.notes_said(late, ds) == [0] and 'notes on PDF 20–24,' in SR.page_notes(late, ds)[0]
-    assert SR.notes_on({'pages': [10, 24], 'tag_pages': []}) == (10, 24)
+    assert SR.notes_on({'pages': [10, 24], 'tag_pages': []}) == list(range(10, 25))
 
 
 def test_the_ai_item_about_the_same_notes_says_what_was_done_and_still_counts():

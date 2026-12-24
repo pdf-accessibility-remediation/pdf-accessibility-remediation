@@ -449,7 +449,8 @@ and gives each one a `Note` tag (`lib/notelines.py`, `fix_note_lines()`, #227). 
 bibliography step.
 
 - **Which pages:** the range the work order names (`sections.notes_pages`), only in a PDF that intake tagged. A publisher's own tags
-  are left to `notes`. A page already built as contents is left out.
+  are left to `notes`. A page already built as contents is left out. When the work order names no range, the executor looks for
+  [the notes at the ends of chapters](#endnotes-at-the-ends-of-chapters) instead.
 - **How a note is read:** a printed line opens with the note's number, one more than the last or 1 again for a new chapter, where the
   page's other note numbers stand. "9a." after note 9 is a note of its own. A number OCR misread ("I." for 1) is recognized as the one
   expected; the text stays as it is.
@@ -490,6 +491,48 @@ printed note (`note_lines`). It uses the same reader, so this shows the tags wer
 second count doesn't depend on the run of the numbers: a page where at least 3 more lines open with a number than notes start is listed.
 
 `APPLY_NOTE_LINES=off` turns the step off. The review page's previews are made before this step, so they don't show it.
+
+### Endnotes at the ends of chapters
+
+Some books print each chapter's notes at the end of that chapter, so there is no one range for the work order to name. When
+`sections.notes_pages` is missing, the executor looks for these sections itself, in a PDF that intake tagged (`_nl_chapters()` in
+`apply.py`, `chapter_end()` in `lib/notelines.py`, #227). The reading, the tags written and the reasons for leaving a note or refusing
+a section are those of the step above, with these differences.
+
+- **Where a section begins:** at a line, tagged as a heading or a paragraph of its own, that reads only "Notes", "Endnotes", "Notes to
+  Chapter 3", "Notes and References" or the like. A table's "Note: …" isn't one. Contents and index pages are left out.
+- **Where it ends:** at the next heading, a title such as "Bibliography", or the end of the book. The heading that ends it must be a
+  chapter's: level 1 or 2, a back-matter title, or one with "Chapter", "Part" or "Appendix" printed above it. A chapter title that got no
+  heading tag also counts when the chapter's number stands alone at the top of the page over a title in capitals. A smaller heading
+  means the notes may stand in the middle of a chapter, and the section is left as it was.
+- **What doesn't end it:** "Notes" repeated at the top of a later page, and a subheading with the count going on right below it.
+- **The count** must begin at 1. The "Notes" heading and a count from 1 tell the notes from an ordinary list, so one note is enough.
+- **Text around the notes:** text between the heading and note 1 stays a paragraph, whatever its length. More than 200 characters after the
+  last note, or a table before the next heading, refuses the section.
+- **Notes that can't be told apart:** 10% of a section's notes, as above, but one is always allowed in 5 notes or more, and two in 12 or
+  more. A number missing from the text counts as two: its own note, and the note above that holds its lines.
+- **The last note:** no next number shows where it ends, so three things are listed for a person: a short mark that may be the next note's
+  number, misread ("II." for 11), which then stays ordinary text; text the last note took in that had a tag of its own; and the pages
+  where the count goes on after the heading that ended the section. "n." where note 11 comes is read as 11. `verify.py` looks for such a
+  mark in the finished tags by itself, without the numbers the build read.
+
+review.md lists each section under "Endnotes At the Ends of Chapters Read from Their Printed Lines", with its pages. A refused section is
+listed there only when numbered notes from 1 were read in it: a textbook's "Notes" line over ordinary text is in `record.json` alone
+(`apply.note_lines.sections`), and so is a section left because it may not stand at a chapter's end. The row for a person and the
+sentence beside an AI deferral name only the pages the notes stand on, never the chapters between them. An AI deferral gets that
+sentence when a page it names is one of them. It still counts.
+
+What this doesn't do:
+
+- When the work order names a range, only that range is built. Notes at the ends of chapters elsewhere in the book then stay as they
+  were, and nothing is said about them.
+- A subsection in mid-chapter that was wrongly tagged as a level 2 heading looks like the next chapter, so a short numbered list under
+  "Notes" just before it is built as notes. So is a list under "Notes" at the very end of a book.
+- A short closing line after the last note, such as an acknowledgment or an address, with nothing printed to set it apart, goes into the
+  last note. It is listed when it had a tag of its own; when it shared one with the note, nothing shows it.
+- A section whose first number isn't read as 1 is left as it was and isn't listed in review.md.
+
+`APPLY_CHAPTER_NOTES=off` turns off only this part.
 
 ### Text rules
 
@@ -653,7 +696,9 @@ under "Left for a Person by the Pipeline":
   the notes begin, a note was left as ordinary text, verify.py could not confirm a place, text on a later page is tagged before the
   first note, or more numbered notes follow the pages the AI named. An AI deferral about how those pages' notes are tagged then says
   "The pipeline has since tagged 83 notes on PDF 280–289, built from the printed lines." It still counts, since it can ask for more
-  than the tags.
+  than the tags. In a book with [notes at the ends of chapters](#endnotes-at-the-ends-of-chapters), the row also counts what is listed
+  about a chapter's last note, and the sentence reads "The pipeline has since tagged 90 notes at the ends of 2 chapters, built from the
+  printed lines. Of the pages this item names, they stand on PDF 60."
 - **"Notes marked \* on N pages are not tagged as notes"** (topic "Tags and Structure"), one row a book (#227), when at least 5 pages
   have one, or on fewer pages when it is sure (below). A page is listed when a line in its lower 60% opens with \*, \*\* or \*\*\*, stands apart from the line above it, isn't
   the page's last line, has at least three words after the mark, and is in no `Note`. Contents, notes, index and bibliography pages

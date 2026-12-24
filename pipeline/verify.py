@@ -153,7 +153,9 @@ _HYC = collections.defaultdict(list)
 _BMR = [r for r in ((_alog.get('backmatter') or {}).get('rebuilt') or []) if r.get('pages')]   # review 08 §3 A: the sections apply rebuilt
 _BMP = {p_ for r in _BMR for p_ in range(r['pages'][0], r['pages'][1] + 1)}
 _NL = _alog.get('note_lines') or {}                         # #227: the endnotes apply built from their printed lines, and the pages it read them with
-_NLP = set(range(_NL['pages'][0], _NL['read_to'] + 1)) - set(_NL.get('left_out') or []) if _NL.get('notes') else set()
+_NLC = [s_ for s_ in _NL.get('sections') or [] if s_.get('notes')]      # the notes each chapter ends with: one section each, with its own pages
+_NLP = {p_ for s_ in _NLC for p_ in range(s_['pages'][0], s_['pages'][1] + 1)} if _NL.get('chapters') else \
+    set(range(_NL['pages'][0], _NL['read_to'] + 1)) - set(_NL.get('left_out') or []) if _NL.get('notes') else set()
 _BMP |= _NLP
 _BMC, _BMPG = collections.defaultdict(list), {}             # their pages' characters in the result: per (page, stream, MCID), and per page
 _TXS, _POSS = collections.defaultdict(list), {}    # #166: the same per (page, stream, MCID): stream None for the page's content,
@@ -1068,39 +1070,51 @@ def _bm_rebuilt_check(doc):
                      'entry_tags': len(held), 'not_moved': loose, 'problems': probs})
     return out_
 out['backmatter'] = _backmatter_section()
-def _note_lines_check():
+_INLINE = {'Span', 'Link', 'Reference', 'Quote', 'Code', 'Em', 'Strong', 'Sub', 'Annot', 'Ruby', 'Warichu'}
+def _note_lines_check(_NL=_NL, _NLP=_NLP, chapter=False):
     """#227: the notes apply.py built from their printed lines, read again here from the result's own characters and tag tree
     (apply's record gives only the pages, and the notes it left). Every printed note must sit wholly in one Note, no Note may
     hold two or none, no run may be held twice, and a printed note in no Note must be one apply recorded, by its page and
-    opening text. The pages after the last one are read as apply read them: only the last note may run on there."""
+    opening text. The pages after the last one are read as apply read them: only the last note may run on there.
+    chapter: _NL is one chapter's section, _NLP its pages; its heading and its end are found again here."""
     if not _NLP: return None
-    p0, p1 = _NL['pages']; units, heads, tag, probs = [], set(), [], []
-    stack = [(k, None, False, None) for k in reversed(_kids(st))]
+    p0, p1 = _NL['pages']; units, heads, tag, owns, probs = [], {}, [], [], []
+    stack = [(k, None, '', None, None) for k in reversed(_kids(st))]
     seen, ids = collections.Counter(), {}
     def problem(pg, why): probs.append({'tag': 'Note', 'page': pg, 'why': why})
-    def put(pg, m, k, note, head):
+    def put(pg, m, k, note, head, own):
         if pg not in _NLP: return
         seen[pg, m, k] += 1
-        if head: heads.add(len(units))
-        units.append(_BMC.get((pg, m, k), [])); tag.append(note)
+        if head: heads[len(units)] = head
+        units.append(_BMC.get((pg, m, k), [])); tag.append(note); owns.append(own)
     while stack:
-        n, pg, head, note = stack.pop()
-        if isinstance(n, int): put(pg, None, n, note, head); continue
+        n, pg, head, note, own = stack.pop()
+        if isinstance(n, int): put(pg, None, n, note, head, own); continue
         if not isinstance(n, pikepdf.Dictionary): continue
         if '/Pg' in n and n.Pg.objgen in pidx: pg = pidx[n.Pg.objgen]
         if not _is_el(n):
-            if '/MCID' in n: put(pg, _skey(n.get('/Stm')), int(n.MCID), note, head)
+            if '/MCID' in n: put(pg, _skey(n.get('/Stm')), int(n.MCID), note, head, own)
             continue
         t = mapped(str(n.get('/S', '')).lstrip('/'))
         if t in notelines.NOT_READ: continue
         if t == 'Note':
             if note is not None: problem(_first_pg(n), 'it sits in another Note')
             note = n.objgen; ids[note] = _first_pg(n)
-        head = head or bool(re.fullmatch(r'H[1-6]?|Title', t))
-        for k in reversed(_kids(n)): stack.append((k, pg, head, note))
+        if t not in _INLINE: own = n.objgen
+        head = head or (t if re.fullmatch(r'H[1-6]?' if chapter else r'H[1-6]?|Title', t) else '')
+        for k in reversed(_kids(n)): stack.append((k, pg, head, note, own))
     twice = [k for k, v in seen.items() if v > 1]
     if twice: problem(twice[0][0], f'{len(twice)} runs held twice')
-    r = notelines.read_notes(units, heads, lambda cs: gaptext.gap_text(cs, lambda p_: _BMPG.get(p_, [])), last=p1)
+    def said(cs): return gaptext.gap_text(cs, lambda p_: _BMPG.get(p_, []))
+    if chapter:
+        size = collections.Counter()
+        for cs, o in zip(units, owns): size[o] += sum(1 for c in cs if str(c.get('text') or '').strip())
+        def whole(l): return len({owns[u] for u, _ in l['chars']}) == 1 and len(l['chars']) == size[owns[l['chars'][0][0]]]
+        r = notelines.read_chapter(units, heads, said, p0, whole)
+        if r is None:
+            problem(p0, 'its "Notes" heading was not found again')
+            return {'pages': [p0, p1], 'printed_notes': 0, 'problems': probs}
+    else: r = notelines.read_notes(units, heads, said, last=p1)
     if r['why']:
         problem(p0, f"the notes were not read again ({r['why']})")
         return {'pages': [p0, p1], 'printed_notes': r['notes'], 'problems': probs}
@@ -1136,9 +1150,29 @@ def _note_lines_check():
     for pg, n in sorted(more.items()):
         if n >= 3: problem(pg, f'{n} more lines open with a number than notes start on the page')
     if len(held) != _NL['notes']: problem(p0, f"{len(held)} Note tags where the build recorded {_NL['notes']}")
+    if chapter and held:                             # no next number closes a chapter's last note
+        for pg, t in _last_note(units, tag, said): problem(pg, f'the last note may hold another one, whose number was misread: "{t}"')
     return {'pages': [p0, p1], 'printed_notes': r['notes'], 'note_tags': len(held), 'not_tagged': len(loose),
             'tag_pages': sorted({ids[t] for t in held if ids[t]}), 'problems': probs}
-_nl = _note_lines_check()
+def _last_note(units, tag, said):
+    """The lines in a section's last Note tag that open with a short mark where the notes' numbers stand, after a line that ends
+    a sentence: told from the finished tags alone, not from the numbers the build read."""
+    lines = backmatter.read_lines(units, visual={c['pg'] for cs in units for c in cs})
+    text, by, first = [said(backmatter.line_chars(l, units)).strip() for l in lines], collections.defaultdict(list), collections.defaultdict(list)
+    for i, l in enumerate(lines):
+        t = collections.Counter(tag[u] for u, _ in l['chars']).most_common(1)[0][0]
+        if t is not None: by[t].append(i)
+    if not by: return []
+    for ii in by.values(): first[lines[ii[0]]['pg'], lines[ii[0]]['col']].append(lines[ii[0]]['x'])
+    out_, ii = [], by[max(by, key=lambda t: by[t][0])]
+    for a, b in zip(ii, ii[1:]):
+        m = re.match(r'\W{0,2}([^\s.,;:()]{1,4}|\S \S)\s?[.)\]]\s*(\S)', text[b]); xs = first.get((lines[b]['pg'], lines[b]['col']))
+        if not m or m.group(1).lower() in notelines.NOT_NUMBERS or not re.search(r'[.!?]["”’\')\]]*$', text[a]): continue
+        if re.fullmatch(r'[^\W\d_]{4}|[A-Z]', m.group(1)) or m.group(1).isalpha() and m.group(2).isdigit(): continue      # a word, a person's initial, "c. 1920"
+        if xs is None or min(abs(lines[b]['x'] - x) for x in xs) <= notelines.X_TOL: out_.append((lines[b]['pg'], text[b][:40]))
+    return out_
+_nl = _note_lines_check() if not _NL.get('chapters') else \
+    {'chapters': [_note_lines_check(s_, set(range(s_['pages'][0], s_['pages'][1] + 1)), True) for s_ in _NLC]} if _NLC else None
 if _nl: out['note_lines'] = _nl
 # 6 pages wrapped whole as one Figure, and pages with no tags at all that still hold drawn content
 src = pikepdf.open(A)
@@ -1580,9 +1614,15 @@ _ctr = {x['page'] for x in _ctl.get('refused') or [] if x['why'] not in ('too_ma
         and (not x.get('between') or x.get('entries', 0) >= contents.ENTRIES_MIN)} - set(_tocp)
 if _ctr: out['structure_rules']['contents'] = sorted(_ctr | set(out['structure_rules'].get('contents') or []))
 # #227: the endnotes apply.py built from their printed lines: how many, and what about them is left for a person
-if _nl: out['structure_rules']['notes_built'] = {'pages': _nl['pages'], 'notes': _NL['notes'], 'tag_pages': _nl.get('tag_pages') or [],
-        'headed': bool(_NL.get('headed')), 'left': sorted(x['page'] for x in _NL.get('unsure') or []), 'problems': len(_nl['problems']),
-        'problem_pages': sorted({x['page'] for x in _nl['problems'] if x.get('page')}), **{k: _NL[k] for k in ('after', 'tagged_early') if _NL.get(k)}}
+#   the notes at chapters' ends: `on` is every page they stand on, never the chapters between them
+if _nl:
+    _nls, _nlr = (_NLC, _nl['chapters']) if _NL.get('chapters') else ([_NL], [_nl])
+    _nlu, _nlb = [x for s_ in _nls for x in s_.get('unsure') or []], [x for r_ in _nlr for x in r_['problems']]
+    out['structure_rules']['notes_built'] = {'pages': [_nlr[0]['pages'][0], _nlr[-1]['pages'][1]], **({'on': sorted(_NLP), 'chapters': len(_NLC)} if _NL.get('chapters') else {}),
+        'notes': _NL['notes'], 'tag_pages': sorted({p_ for r_ in _nlr for p_ in r_.get('tag_pages') or []}), 'headed': all(s_.get('headed') for s_ in _nls),
+        'left': sorted(x['page'] for x in _nlu if not x.get('maybe')), 'problems': len(_nlb), 'problem_pages': sorted({x['page'] for x in _nlb if x.get('page')}),
+        **{k: v for k, v in (('after', _NL.get('after')), ('tagged_early', sorted({p_ for s_ in _nls for p_ in s_.get('tagged_early') or []})), ('maybe', sorted(x['page'] for x in _nlu if x.get('maybe'))),
+                             ('goes_on', sorted({p_ for s_ in _nls for p_ in s_.get('goes_on') or []})), ('last_note', sorted(s_['last_note']['also_page'] for s_ in _nls if s_.get('last_note')))) if v}}
 # 124b R2(a): page numbers in the book's page sequence that the zones above miss (OCR'd pages whose numbers drift in height) join
 # the page-number report as one more group, so a line is listed once and the book keeps one page-number item
 _have = {(x['page'], x['zone']) for x in _pn}

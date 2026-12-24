@@ -8628,15 +8628,138 @@ def fix_backmatter():
 # printed lines and each becomes one Note, its marked content moved whole, never changed. The pages after them are read too, so
 # that the last note is taken whole; a contents page built above is left out. Only an intake's PDF: a publisher's tags are left
 # to op_notes. Every check is made before anything is written; APPLY_NOTE_LINES=off turns the step off.
+# When the work order names no such pages, the notes each chapter ends with are read the same way, chapter by chapter: from a
+# line that reads only "Notes" to the next heading, a count that begins at 1 (APPLY_CHAPTER_NOTES=off turns only this off).
 NL_STEP = os.environ.get('APPLY_NOTE_LINES', '') != 'off'
+NL_CHAPTERS = NL_STEP and os.environ.get('APPLY_CHAPTER_NOTES', '') != 'off'
+NL_TRAIL_MAX = 200                               # characters after a chapter's last note: more is text of the chapter's, or the next one's
 def fix_note_lines():
     import time
     t0 = time.time()
-    if not NOTES or ROLE != 'intake' or DOC is None: return
+    if ROLE != 'intake' or DOC is None: return
+    if not NOTES: return _nl_chapters() if NL_CHAPTERS else None
     if not NL_STEP: log['note_lines'] = {'off': True}; return
     res = log['note_lines'] = {'pages': [NOTES[0], NOTES[-1]], 'notes': 0}
     try: _note_lines(res)
     finally: res['seconds'] = round(time.time() - t0, 2)
+def _nl_chapters():
+    """The notes at the end of each chapter, one section per "Notes" heading (notelines.chapter_end says where it ends). What
+    covers the whole book (the blocks, their characters, each page's lines, what points at what) is read once for them all."""
+    import time
+    t0 = time.time()
+    built_ct = {b['page'] for b in (log.get('contents') or {}).get('built') or []}
+    blocks, belem, _, text = _bm_collect()
+    heads = []
+    for i, b in enumerate(blocks):
+        if not b['page'] or b['page'] >= INDEX_FROM or b['page'] in built_ct or _bm_type(belem[i]) not in ('P', *BM_HEADS): continue
+        if len(elem_chars(belem[i])) <= 60 and notelines.section_head(text(i)): heads.append(i)
+    if not heads: return
+    chars, on_page = [elem_chars(e) for e in belem], collections.defaultdict(list)
+    for i, cs in enumerate(chars):
+        for p in {c['pg'] for c in cs}: on_page[p].append(i)
+    kept = {}
+    def rows_of(p):                                  # the page's printed lines, for chapter_end, each with the blocks it holds
+        if p in kept: return kept[p]
+        ii, out = on_page[p], []
+        cs = [[c for c in chars[i] if c['pg'] == p] for i in ii]
+        for l in backmatter.read_lines(cs, visual={p}):
+            n = collections.Counter(ii[u] for u, _ in l['chars']); b, k = n.most_common(1)[0]; t = _bm_type(belem[b])
+            out.append({'pg': p, 'top': l['top'], 'text': backmatter.norm(GT(backmatter.line_chars(l, cs))), 'blocks': set(n),
+                        'level': t if k * 2 > len(l['chars']) and t in BM_HEADS else '',
+                        'whole': len(n) == 1 and k == sum(1 for c in chars[b] if str(c.get('text') or '').strip())})
+        kept[p] = out
+        return out
+    els = all_elems()
+    tables = [(cs[0]['pg'], cs[0]['top']) for e, _ in els if mapped(S(e)) in ('Table', 'TOC') for cs in [elem_chars(e)] if cs]      # not among the blocks
+    shared = {'noted': {eff_pg.get(e.objgen) for e, _ in els if mapped(S(e)) == 'Note'}, 'created': set(), 'gone': set()}
+    secs, again = [], set()
+    for h in heads:
+        if h in again: continue
+        t1 = time.time(); p0 = p = blocks[h]['page']; rows = list(rows_of(p0))
+        a = max((i for i, r in enumerate(rows) if h in r['blocks']), default=None)
+        if a is None: continue
+        lim = min(q for q in (*built_ct, INDEX_FROM, len(pages) + 1) if q > p0)
+        def more(to):                                # the rows of the pages up to `to` too
+            nonlocal p
+            for q in range(p + 1, min(to, lim - 1) + 1): rows.extend(rows_of(q))
+            p = min(max(p, to), lim - 1)
+        more(p0 + 3)
+        while True:
+            z, e, rep, n = notelines.chapter_end(rows, a)
+            if e is not None and rows[e]['pg'] <= p - 2 or p >= lim - 1: break
+            more(p + (p - p0))                       # a section with no end near: twice as far each time
+        repeats = {b for i in rep for b in rows[i]['blocks']}; again |= repeats
+        on = {b for r in rows[a + 1:z] for b in r['blocks']} - {h}
+        res = {'heading': text(h)[:60], 'pages': [p0, max([r['pg'] for r in rows[a + 1:z]], default=p0)],
+               'end': {'page': rows[e]['pg'], 'text': rows[e]['text'][:60], 'level': rows[e]['level']} if e is not None else None, 'notes': 0}
+        last = rows[e] if e is not None else {'pg': p + 1, 'top': 0}
+        at0, at1 = (p0, max(c['bottom'] for c in chars[h])), (last['pg'], last['top'])
+        out_of = {b for r in rows[:a + 1] + rows[z:] for b in r['blocks']} | {b for b in on for c in chars[b] if not p0 <= c['pg'] <= p}
+        why = 'starts_inside_text' if on & out_of else 'table_inside' if any(at0 <= t < at1 for t in tables) else None
+        if why: res['refused'] = {'why': why}
+        else: n = _nl_chapter(res, h, on, repeats, n, blocks, belem, text, shared, e is None or notelines.ends_chapter(rows, z, e))
+        if res['notes']:
+            while True:
+                res['goes_on'] = notelines.goes_on(rows, z, n)
+                if p >= lim - 1 or not res['goes_on'] or res['goes_on'][-1] < p - 2: break
+                more(p + (p - p0))
+            if not res['goes_on']: del res['goes_on']
+        res['seconds'] = round(time.time() - t1, 2); secs.append(res)
+    if shared['created']:
+        fix_notes()                                  # a unique /ID on each, and the IDTree
+        reindex(); _bm_refresh_parents(shared['created'])
+    if secs: log['note_lines'] = {'chapters': True, 'notes': sum(s['notes'] for s in secs), 'sections': secs, 'seconds': round(time.time() - t0, 2)}
+def _nl_chapter(res, h, on, repeats, n, blocks, belem, text, shared, ends):
+    """One chapter's notes, from the blocks `on` between their heading h and what ends them (ends: that is a chapter's end),
+    written when every check holds. Returns the number the count reached, for what goes on past them."""
+    def refuse(why, **kw): res['refused'] = {'why': why, **kw}; return n
+    if on: on |= {i for i in range(min(on), max(on)) if not text(i)}      # what holds no text goes with what stands around it
+    all_on = on = sorted(on)
+    for _ in range(3):
+        E = [i for i in on if _bm_type(belem[i]) not in BM_HEADS]
+        if not E: return refuse('no_lines')
+        if shared['noted'] & {blocks[i]['page'] for i in E}: return refuse('has_note_tags')
+        lists, extra, why = _bm_lists(E, belem)
+        if why: return refuse(why)
+        if extra: return refuse('list_outside_section')
+        if any(blocks[i].get('spoken') or '/E' in belem[i] for i in E): return refuse('spoken_text')
+        units = _bm_units(belem, sorted({h, *on}), lists)
+        heads = {u for u, un in enumerate(units) if un['block'] == h or _bm_type(belem[un['block']]) in BM_HEADS}
+        r = notelines.read_notes([un['chars'] for un in units], heads, GT, chapter=True, repeats={u for u, un in enumerate(units) if un['block'] in repeats})
+        has = {x['page'] for x in r['groups'] if x['kind'] in ('note', 'unsure')}
+        if not has: return refuse(r['why'])
+        top = min(has)                               # the notes end where a page has none that starts on it: one page more, for the end of the last
+        while top + 1 in has or top + 2 in has and any(blocks[i]['page'] == top + 1 for i in on): top += 1
+        fewer = [i for i in on if blocks[i]['page'] <= top + 1]
+        if fewer == on: break
+        on = fewer
+    G_, line = r['groups'], r['line_text']
+    z = max(g for g, x in enumerate(G_) if x['kind'] in ('note', 'unsure'))
+    rest = sum(len(line[i]) for x in G_[z + 1:] if x['kind'] != 'running' for q in x['paras'] for i in q)
+    rest += sum(len(text(i)) for i in set(all_on) - set(on) if _bm_type(belem[i]) not in BM_HEADS and len(text(i)) > 60)
+    from1 = G_[min(g for g, x in enumerate(G_) if x['kind'] in ('note', 'unsure'))]['n'] == 1
+    if rest > NL_TRAIL_MAX or G_[z]['kind'] == 'unsure' and not G_[z].get('maybe'):      # a "Notes" line in mid-chapter, or a next title with no tag
+        if from1 and r['notes'] >= notelines.NOTES_MIN: res['read'] = r['notes']
+        return refuse('text_after')
+    end = res['end']; lastp = max(r['read'][i]['pg'] for q in G_[z]['paras'] for i in q)
+    if not ends: return refuse('not_chapter_end')
+    if end and end['page'] <= lastp and not notelines.chapter_level('', end['text']): return refuse('not_chapter_end')      # a chapter begins on a page of its own
+    if from1: res['read'] = r['notes']               # a chapter's numbered notes: a refusal from here on is told in review.md
+    if r['why']: return refuse(r['why'], notes=r['notes'], unread=r['unread'])
+    p = _nl_plan(units, len(units), r, belem, lists, set(), None, shared)
+    if 'why' in p: return refuse(**p)
+    res['pages'][1] = max(r['read'][i]['pg'] for x in G_ if x['kind'] in ('note', 'unsure') for q in x['paras'] for i in q)
+    res['headed'] = True
+    _nl_write(res, units, r, p, shared)
+    z = max(g for g, x in enumerate(G_) if x['kind'] in ('note', 'unsure') and x['n'] is not None)
+    if z in p['built']:                              # nothing printed closes the last note: a tag of its own that it took in is one to look at
+        def tags(i): return {(units[u]['block'], units[u]['orig']) for u, _ in r['read'][i]['chars']}
+        ii = [i for q in G_[z]['paras'] for i in q]; seen = tags(ii[0])
+        for a, b in zip(ii, ii[1:]):
+            if not tags(b) & seen and notelines.SENTENCE_END.search(line[a]) and not (line[b][:1].islower() or re.match(r'\d+,', line[b])):      # "1986, no." | "2, p. 27."
+                res['last_note'] = {'page': G_[z]['page'], 'starts': line[ii[0]][:40], 'also': line[b][:40], 'also_page': r['read'][b]['pg']}; break
+            seen |= tags(b)
+    return G_[z]['n'] + sum(1 for x in G_ if x.get('maybe'))
 def _nl_after(last, to, skip):
     """The content of the pages after the notes, one piece of marked content at a time, outside the tags `skip`:
     [(characters, is it a heading's)], page by page."""
@@ -8689,9 +8812,10 @@ def _note_lines(res):
     if joins and ('why' in p or z not in p['built']): p = _nl_plan(units, n_on, r, belem, lists, set(), z)      # the notes before it don't depend on it
     if 'why' in p: return refuse(**p)
     _nl_write(res, units, r, p)
-def _nl_plan(units, n_on, r, belem, lists, joins, left):
+def _nl_plan(units, n_on, r, belem, lists, joins, left, shared=None):
     """What becomes of each piece of content, or {'why': the reason nothing is written}. joins: the paragraphs after the last
-    notes page that belong to the last note; left: a note that stays as it was. Nothing is written here."""
+    notes page that belong to the last note; left: a note that stays as it was; shared: what the chapters' sections have in
+    common (_nl_chapters). Nothing is written here."""
     use = [u for u, un in enumerate(units) if u < n_on or un['block'] in joins]
     G_, stay, one = r['groups'], set() if left is None else {left}, set()
     own = {}                                         # each run's (group, paragraph)
@@ -8720,7 +8844,7 @@ def _nl_plan(units, n_on, r, belem, lists, joins, left):
     stay |= {g for g, v in langs.items() if len(v) > 1}
     unsure = [g for g, x in enumerate(G_) if x['kind'] == 'unsure' or x['kind'] == 'note' and g in stay]
     built = {g for g, x in enumerate(G_) if x['kind'] == 'note' and g not in stay}
-    if len(built) < notelines.NOTES_MIN or r['unread'] + sum(1 for g in unsure if G_[g]['kind'] == 'note') > notelines.UNREAD_MAX * (len(built) + len(unsure)):
+    if len(built) < r['least'] or r['unread'] + sum(1 for g in unsure if G_[g]['kind'] == 'note') > notelines.spare(len(built) + sum(1 for g in unsure if not G_[g].get('maybe')), r['chapter']):
         return {'why': 'notes_cannot_move', 'notes': len(built), 'unread': len(unsure)}
     # what becomes of each run: its note's; its old list's or paragraph's, when that holds no line of a built note and so stays
     # as it was; else a paragraph of its own
@@ -8758,10 +8882,13 @@ def _nl_plan(units, n_on, r, belem, lists, joins, left):
         for k in kids(e):
             if is_elem(k) and k.objgen not in moves: under(k)
     for m in gone: under(tops[m])
-    refs, _, dests = _reference_map(drawn_read=False); named, el = _ids_named(), {e.objgen: e for e, _ in all_elems()}
+    shared = {'gone': set()} if shared is None else shared
+    if 'refs' not in shared:                         # an earlier section's lists are `gone`: what they name counts no more
+        shared['refs'], _, shared['dests'] = _reference_map(drawn_read=False); shared['named'], shared['el'] = _ids_named(), {e.objgen: e for e, _ in all_elems()}
+    refs, dests, named, el = (shared[k] for k in ('refs', 'dests', 'named', 'el'))
     ids = {bytes(el[o].ID) for o in going if o in el and '/ID' in el[o]}
     if any(not x.startswith('ParentTree') for o in going for x in refs.get(o, ())) or ids & dests: return {'why': 'named_elsewhere'}
-    for o in {w for i in ids for w in named.get(i, ())} - going:
+    for o in {w for i in ids for w in named.get(i, ())} - going - shared['gone']:
         own_a = [] if o not in el or mapped(S(el[o])) != 'L' else list(el[o].A) if isinstance(el[o].A, pikepdf.Array) else [el[o].A]
         at = [a for a in own_a if isinstance(a, pikepdf.Dictionary) and isinstance(a.get('/ContinuedFrom'), pikepdf.String) and bytes(a.ContinuedFrom) in ids]
         if not at: return {'why': 'named_elsewhere'}
@@ -8795,9 +8922,9 @@ def _nl_plan(units, n_on, r, belem, lists, joins, left):
     lang = {}                                        # each new element's own /Lang: none when its new parent already says it
     for key, par in home.items():
         said, by = lang_of[us_of[key][0]]; lang[key] = '' if by == lang_at(par)[1] else said
-    return {'built': built, 'unsure': unsure, 'us_of': us_of, 'own': own, 'one': one, 'lang': lang, 'home': home, 'layout': layout, 'reordered': moved, 'left': left, 'resume': resume,
+    return {'built': built, 'unsure': unsure, 'us_of': us_of, 'own': own, 'one': one, 'lang': lang, 'home': home, 'layout': layout, 'reordered': moved, 'left': left, 'resume': resume, 'going': going,
             'lists': sum(1 for m in gone if m in lfirst)}
-def _nl_write(res, units, r, p):
+def _nl_write(res, units, r, p, shared=None):
     """The notes and paragraphs of _nl_plan's plan p, written: every check is made by then."""
     G_, own, line = r['groups'], p['own'], r['line_text']; created, new = set(), {}
     def fill(el_type, parent, us, pg0, lang):
@@ -8839,14 +8966,15 @@ def _nl_write(res, units, r, p):
     for a in p['resume']:
         for k in ('/ContinuedFrom', '/ContinuedList'):
             if k in a: del a[k]
-    def named(gs): return [{'page': G_[g]['page'], 'starts': line[G_[g]['paras'][0][0]][:40], **({'runs_on': True} if g == p['left'] else {})} for g in gs]
+    def named(gs): return [{'page': G_[g]['page'], 'starts': line[G_[g]['paras'][0][0]][:40], **({'runs_on': True} if g == p['left'] else {'maybe': True} if G_[g].get('maybe') else {})} for g in gs]
     res.update(notes=len(p['built']), sequences=r['counts'], lists_dissolved=p['lists'], lines=r['lines'], reordered=p['reordered'], unsure=named(p['unsure']),
                subheadings=named([g for g, x in enumerate(G_) if x['kind'] == 'head']))
     g0 = min(p['built'])                            # 196r: a later page tagged before the first note is read as text before the notes: say so
     early = {r['read'][i]['pg'] for x in G_[:g0] for q in x['paras'] for i in q}
-    early = sorted(n for n in early if G_[g0]['page'] < n <= NOTES[-1])
+    early = sorted(n for n in early if G_[g0]['page'] < n <= (NOTES[-1] if NOTES else res['pages'][1]))
     if early: res['tagged_early'] = early
     ok('notes: endnote read from its printed lines tagged Note', len(p['built']))
+    if shared is not None: shared['created'] |= created; shared['gone'] |= p['going']; return      # the rest once, after the last chapter
     fix_notes()                                      # a unique /ID on each, and the IDTree
     reindex(); _bm_refresh_parents(created)
 

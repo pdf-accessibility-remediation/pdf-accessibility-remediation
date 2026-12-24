@@ -176,7 +176,8 @@ book, under "Left for a Person by the Pipeline" and on the report page's "To-Do"
   of its paragraph ([the rule](work-order.md#large-first-letters)). A screen reader can still say it apart from the rest of its
   word, so a person listens to them. A letter that couldn't be moved is named with the reason;
 - **"Endnotes built from their printed lines"**, under **"Tags and Structure"**: what is left for a person in the endnotes the pipeline
-  tagged, such as a note whose end couldn't be read clearly, or notes after the pages the AI named;
+  tagged, such as a note whose end couldn't be read clearly, notes after the pages the AI named, or text that a chapter's last note took
+  in;
 - **"Notes marked \* on N pages are not tagged as notes"**, under **"Tags and Structure"**: footnotes marked with a star that are read
   as ordinary text. Footnotes with numbers aren't checked, so a book without this row can still have footnotes that aren't tagged.
 

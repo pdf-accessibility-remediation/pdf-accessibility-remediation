@@ -77,6 +77,9 @@ The tests in `pipeline/tests/` call one function at a time with hand-made inputs
   `verify.py` and `report.py` on made-up PDFs: languages and spoken text on the tags around, the page between two contents pages, a
   page that is also a notes page, an emptied `Div` with an ID, links, the IDTree and the ParentTree. When an AI deferral stops
   counting is in `test_structrows.py`.
+- `test_chapter_notes.py` (#227, endnotes at the ends of chapters): where a section begins and ends, what stays exactly as it was (a
+  "Notes" line in mid-chapter, a table inside, a count that doesn't begin at 1), the last note with a misread number or other text after
+  it, a count that goes on, one number missing from the text, and what review.md and the row for a person say.
 - `test_notelines.py` (#227, endnotes built from their printed lines): lettered notes, the last note past the end of the range, a later
   line with a note's own number beside a date that only looks like one, misread numbers, the introduction, headings such as "Notes and
   References", how far the last note may run on, each refusal; then `apply.py`, `verify.py` and `report.py` on made-up PDFs: tables,
