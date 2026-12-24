@@ -116,7 +116,7 @@ NON_LATIN_PREFIX = ('cjk:', 'script:')
 # use their plain tag (mh, haw, pau, pon, tl) or -Latn when their main script is non-Latin (ryu -> ryu-Latn).
 LATIN_ROMANIZE = {'ryu': 'ryu-Latn', 'ja': 'ja-Latn', 'zh': 'zh-Latn', 'ko': 'ko-Latn',
                   'sa': 'sa-Latn', 'pi': 'pi-Latn', 'bo': 'bo-Latn', 'hi': 'hi-Latn',
-                  'ar': 'ar-Latn', 'el': 'el-Latn', 'grc': 'grc-Latn', 'yue': 'yue-Latn'}
+                  'ar': 'ar-Latn', 'el': 'el-Latn', 'grc': 'grc-Latn', 'yue': 'yue-Latn', 'bn': 'bn-Latn', 'he': 'he-Latn'}
 SKIP_FRONT_LANGS = {'en', 'la', 'qaa'}
 
 

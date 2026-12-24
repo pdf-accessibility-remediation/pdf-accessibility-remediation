@@ -77,6 +77,13 @@ def test_the_languages_later_runs_named_are_written():
         assert langtag.shortest(long) == short and not langtag.valid_part(long), long
     assert langtag.without_suppressed_script('is-Latn') == 'is' and langtag.without_suppressed_script('ta-Latn') == 'ta-Latn'
 
+def test_the_languages_the_holdout_books_named_are_written():
+    """212b: six the AI named and the table lacked. pup is Pulabu, not the atoll language it was given for; hwc, nah and btk stay out."""
+    for t, n in (('bi', 'Bislama'), ('mpj', 'Martu Wangka'), ('rtm', 'Rotuman'), ('bn', 'Bengali'), ('bn-Latn', 'Bengali (Romanized)'), ('he-Latn', 'Hebrew (Romanized)')):
+        assert langtag.valid_part(t) and langtag.name(t) == n and langtag.without_suppressed_script(t) == t, t
+    assert langtag.shortest('bis') == 'bi' and langtag.shortest('ben-Latn') == 'bn-Latn' and langtag.from_name('Rotuman') == 'rtm'
+    assert not any(langtag.valid_part(t) for t in ('bis', 'ben', 'pup', 'hwc', 'nah', 'btk'))
+
 def test_every_tag_in_the_table_is_one_registered_language():
     """Each tag is in the IANA registry in this spelling: no group of languages (nah, btk) and no tag out of use. A
     macrolanguage (Chinese, Malay, Hmong) is a language. qaa is the placeholder, for local use."""

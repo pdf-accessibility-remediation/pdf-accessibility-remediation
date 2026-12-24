@@ -69,6 +69,8 @@ NAMES = {'en': 'English', 'fr': 'French', 'de': 'German', 'es': 'Spanish', 'pt':
          'lo-Latn': 'Lao (Romanized)', 'hmn-Latn': 'Hmong (Romanized)', 'th-Latn': 'Thai (Romanized)', 'te-Latn': 'Telugu (Romanized)',
          'ta-Latn': 'Tamil (Romanized)', 'ru-Latn': 'Russian (Romanized)', 'hak-Latn': 'Hakka Chinese (Romanized)',
          'kaw-Latn': 'Kawi (Romanized)', 'nan-Latn': 'Min Nan Chinese (Romanized)',
+         # #227 (212b): named in the holdout books' answers. Not added: pup, a language no book there holds.
+         'bi': 'Bislama', 'mpj': 'Martu Wangka', 'rtm': 'Rotuman', 'bn': 'Bengali', 'bn-Latn': 'Bengali (Romanized)', 'he-Latn': 'Hebrew (Romanized)',
          'qaa': 'Placeholder (local use)'}
 
 # The table's languages whose Suppress-Script in the IANA registry is Latn (File-Date 2026-09-17): for them a "-Latn"
@@ -94,7 +96,7 @@ SHORT = {'eng': 'en', 'fra': 'fr', 'fre': 'fr', 'deu': 'de', 'ger': 'de', 'spa':
          'bod': 'bo', 'tib': 'bo', 'mon': 'mn', 'hin': 'hi', 'urd': 'ur', 'fas': 'fa', 'per': 'fa', 'tur': 'tr', 'khm': 'km',
          'mya': 'my', 'bur': 'my', 'lao': 'lo', 'uig': 'ug', 'swe': 'sv', 'dan': 'da', 'nor': 'no', 'pol': 'pl', 'ces': 'cs',
          'cze': 'cs', 'hun': 'hu', 'fin': 'fi', 'jav': 'jv', 'isl': 'is', 'ice': 'is', 'srp': 'sr', 'tam': 'ta', 'tel': 'te',
-         'yid': 'yi', 'cre': 'cr'}
+         'yid': 'yi', 'cre': 'cr', 'bis': 'bi', 'ben': 'bn'}
 DEPRECATED = {'iw', 'in', 'jw', 'ji', 'mo'}      # replaced by he, id, jv, yi, ro
 
 def shortest(tag):

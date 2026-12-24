@@ -214,6 +214,10 @@ approved.
        the Pacific and Southeast Asia: Tuamotuan (`pmt`), Yapese (`yap`), Hakka Chinese (`hak`), Icelandic
        (`is`), Tamil (`ta`) and others, with nine romanizations (`lo-Latn`, `th-Latn`, `ru-Latn`, `nan-Latn`, …). A
        free rerun with a book's saved language answers (`LANG_REPLY`) uses the ones refused before.
+     - Six more came with the unseen test books (#227): Bislama (`bi`), Martu Wangka (`mpj`), Rotuman (`rtm`), Bengali (`bn`,
+       `bn-Latn`) and romanized Hebrew (`he-Latn`). A dictionary whose title names Bengali or Hebrew is offered the romanized
+       form, as one of Japanese is, since only words in Latin letters go through that rule. A word after "Bislama", "Rotuman" or
+       "Bengali" is no longer taken for the second half of a scientific name, so it is sent to the AI.
      - A specific language is written as itself, never as its macrolanguage: Central Bikol is `bcl`, not `bik`. A
        collection code (`btk`, "Batak languages"; `nah`, "Nahuatl languages") is no language and stays refused. The
        review page and review.md then say "the AI named a language that is not in the pipeline's list, or a group of
