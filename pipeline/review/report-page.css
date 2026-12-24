@@ -8,20 +8,22 @@ header.top {padding:16px max(16px, (100% - 1120px)/2);background:var(--bg)}
 header.top h1 {font-size:21px;letter-spacing:-.02em}
 header.top .meta {font-size:14px}
 header.top .meta a {white-space:nowrap}
-#main {overflow-wrap:anywhere;padding-top:14px}
-@media(max-width:640px){#main {padding-top:8px}}
+/* 20 px between the page's top and its cards, and between the cards; 12 px on a phone (the app's own pages: panel.css's --gap) */
+:root {--gap:20px}
+@media(max-width:640px){:root {--gap:12px}}
+#main {overflow-wrap:anywhere;padding-top:var(--gap)}
 body:not(:has(#pdfrem-panel,#pdfrem-version)) #main {max-width:1152px}
 /* 10 (Patrick): never a dialog's heading (the app's dialogs sit inside #main): panel.css spaces those */
 #main h2:not(#pdfrem-checks h2):not(dialog h2) {font-size:19px;letter-spacing:-.015em;margin:28px 0 10px;border:0;padding:0}
 /* one card for every section and for the app's two boxes: a thin outline, 8 px corners and a darker title bar, 39 px tall */
 #main :is(.toprow .pp.pp,.band,.ship) {background:var(--panel);border:1px solid var(--line);border-radius:var(--r);overflow:clip}
-#main :is(.toprow #pdfrem-panel .pp,.toprow #pdfrem-checks .pp,.band,.ship,#mc-fold>summary)>h2 {margin:0;padding:6px 20px 5px;border:0;border-bottom:1px solid var(--line);background:var(--sunk);color:var(--ink);font-size:18px;line-height:27px;letter-spacing:0}
+#main :is(.toprow #pdfrem-panel .pp,.toprow #pdfrem-checks .pp,.band,.ship,#mc-fold>summary)>h2 {margin:0;padding:6px 20px 5px;border:0;border-bottom:1px solid var(--head-rule);background:var(--head);color:var(--ink);font-size:18px;line-height:27px;letter-spacing:0}
 h2>.cnt {color:var(--muted)}
 h2>.q {font-size:15px;line-height:20px;font-weight:400;letter-spacing:0;color:var(--muted)}
 /* the ship card: the status on the title's line, 12 px after it, in the same bar (::before draws the bar behind both) */
 #main .ship {display:grid;grid-template-columns:auto minmax(0,1fr);align-items:baseline;padding:0 20px 12px}
 #main .ship>* {grid-column:1/-1}
-#main .ship::before {content:"";grid-area:1/1/2/3;align-self:stretch;margin:0 -20px;background:var(--sunk);border-bottom:1px solid var(--line)}
+#main .ship::before {content:"";grid-area:1/1/2/3;align-self:stretch;margin:0 -20px;background:var(--head);border-bottom:1px solid var(--head-rule)}
 #main .ship.ship>h2:not(#pdfrem-checks h2) {grid-area:1/1;padding:6px 0;border:0;background:none}
 #main .ship>p.st {grid-area:1/2;margin:0 0 0 12px;font-size:16px;line-height:24px;color:var(--muted)}
 .ship .st strong {color:var(--reject)}
@@ -86,7 +88,7 @@ body:has(#pdfrem-panel) .filebit {display:none}
 /* tables: the grid a clear step above the cards' outlines, the header row shaded */
 #main table {background:none}
 #main :is(th,td) {border-color:var(--rule)}
-#main th {background:var(--sunk)}
+#main th {background:var(--thead)}
 @media(forced-colors:active){
  #main .cell,#main .legend .sw {forced-color-adjust:none;background:Canvas!important;border:1px solid CanvasText!important}
  #main .cell.person {background:CanvasText!important}
@@ -138,7 +140,7 @@ body:has(#pdfrem-panel) .filebit {display:none}
 .steps-sec>ul.group-issue>li,.steps-sec details ul.group-issue>li {padding:7px 2px;border-top:1px solid var(--line)}
 .bysource {margin:8px 0 0;padding-top:8px;border-top:1px solid var(--line)}
 #main .steps-sec>details.fold summary {font-size:15px;font-weight:600}
-#main .noted {background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:2px 20px 8px;margin-top:14px}
+#main .noted {background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:2px 20px 8px;margin-top:var(--gap)}
 #main .noted h2:not(#pdfrem-checks h2) {margin-top:12px}
 /* the record */
 #main .record {margin-top:32px}
@@ -170,7 +172,7 @@ body:has(#pdfrem-panel) .filebit {display:none}
 .index{display:grid;grid-template-columns:1fr 1fr;gap:0 24px}.index>*{min-width:0}.index>details[open]{grid-column:1/-1}
 @media(max-width:700px){.index{grid-template-columns:1fr}}
 /* C revised. Font sizes are the original page's own: 18 section headings, 16 subheadings, 15 text, 14 details. */
-#main .band {margin:14px 0 0}
+#main .band {margin:var(--gap) 0 0}
 #main .band>.body,#main #mc-fold>.body {padding:10px 20px 14px}
 #main .band .intro {margin:0 0 6px;font-size:14px}
 #main .band .steps {border:0;border-radius:0;background:none;margin:0 -20px}
@@ -189,7 +191,7 @@ body:has(#pdfrem-panel) .filebit {display:none}
 #main .band ul.tied>li {padding:0;border:0}
 #main .band ul.tied>li+li {margin-top:10px}
 /* "Deferred": the evaluation's answer on the title's line, as the ship card's status; under the title when there is no room */
-#main .band>.hbar {display:flex;flex-wrap:wrap;align-items:baseline;gap:0 12px;padding:6px 20px 5px;border-bottom:1px solid var(--line);background:var(--sunk)}
+#main .band>.hbar {display:flex;flex-wrap:wrap;align-items:baseline;gap:0 12px;padding:6px 20px 5px;border-bottom:1px solid var(--head-rule);background:var(--head)}
 #main .band>.hbar>h2:not(#pdfrem-checks h2) {margin:0;font-size:18px;line-height:27px;letter-spacing:0}
 #main .band p.considered {font-size:16px;line-height:24px;margin:0}
 #main .band details.fold>summary,#main .band details.sec>summary {font-size:15px}
@@ -252,9 +254,9 @@ body:has(#pdfrem-panel) .filebit {display:none}
 #main .band details.fold .tw {margin-top:8px}
 @media(max-width:650px){#main #issues {min-width:660px}#main .band .topics {gap:5px}#main .band .topics button {padding:4px 8px}}
 /* "Run Actions" and "Accessibility Evaluation" side by side at the top of #main; each box tighter. */
-#main .toprow {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px;align-items:stretch;margin:0 0 14px}
+#main .toprow {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:var(--gap);align-items:stretch;margin:0 0 var(--gap)}
 #main .toprow>#pdfrem-panel {max-width:none;margin:0;padding:0;display:flex;flex-direction:column}
-#main .pp-offline:has(+.toprow) {margin:0 0 12px}   /* the app-stopped banner, above both boxes (panel.js banner) */
+#main .pp-offline:has(+.toprow) {margin:0 0 var(--gap)}   /* the app-stopped banner, above both boxes (panel.js banner) */
 #main .toprow>#pdfrem-checks {margin:0;display:flex}
 #main .toprow .pp.pp {margin:0;flex:1;min-width:0;padding:12px 20px 10px}
 #main .toprow :is(#pdfrem-panel,#pdfrem-checks) .pp>h2 {margin:-12px -20px 6px}
@@ -270,7 +272,7 @@ body:has(#pdfrem-panel) .filebit {display:none}
 #main .toprow .pp-dl select {width:100%}
 #main .toprow #pp-hist {margin-top:6px}
 #main .toprow #pp-hist table {display:block;overflow-x:auto}
-@media(max-width:900px){#main .toprow {grid-template-columns:minmax(0,1fr);gap:12px}}
+@media(max-width:900px){#main .toprow {grid-template-columns:minmax(0,1fr)}}
 /* the evaluation box: one even rhythm, 10 px between its parts */
 #main .toprow #pdfrem-checks .pp>:is(.pp-warn-t,.pp-msg,.pp-warn) {margin:0 0 10px}
 #main .toprow #pdfrem-checks .pp>.pp-row {margin:0 0 10px;gap:8px 10px}
@@ -311,4 +313,4 @@ body:has(#pdfrem-panel) .filebit {display:none}
 #main .band details.rec>summary .side {vertical-align:middle;position:relative;top:-1px}
 /* a session's notes, and a part's full results: the same outline and bar as the cards */
 dialog.ndlg {border-color:var(--edge);border-radius:var(--r)}
-.nbar {background:var(--sunk)}
+.nbar {background:var(--head);border-bottom-color:var(--head-rule)}

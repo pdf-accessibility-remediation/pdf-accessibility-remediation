@@ -208,7 +208,7 @@ AFTER_STOP = ('review', 'ocr', 'apply')
 def stopped_in_batch(run, R, other, kind):
     """A PDF of a batch that stopped for its review (workorder.ai.json): the batch never touches it again, so its review
     may open, and its apply be queued, while the batch's own job (`other`) still runs (Patrick, 2026-11-06: a review
-    finished while the batch runs shows "Waiting to Start" until the batch ends; tick() keeps the apply waiting)."""
+    finished while the batch runs shows "Queued" until the batch ends; tick() keeps the apply waiting)."""
     return (kind in AFTER_STOP and other.startswith('batches/') and other.count('/') == 1 and run.startswith(other + '/')
             and bool(R) and os.path.isfile(os.path.join(R, 'workorder.ai.json')))
 
@@ -411,8 +411,15 @@ def recover(J):
 
 def position(J, jid):
     """1-based place in line among queued jobs, or None."""
-    q = [j['id'] for j in all_jobs(J) if j['status'] == 'queued']
-    return q.index(jid) + 1 if jid in q else None
+    return places(all_jobs(J)).get(jid)
+
+def places(js):
+    """Each queued job's 1-based place in line, by id. js: every job (all_jobs), in its order."""
+    return {jid: i + 1 for i, jid in enumerate(j['id'] for j in js if j['status'] == 'queued')}
+
+def queued_words(place=None):
+    """A queued job's status in words, the same on every page: "Queued (#2)", or "Queued" with no place in line."""
+    return f'Queued (#{place})' if place else 'Queued'
 
 def read_log(J, jid, offset=0, limit=256 * 1024, job=None):
     """(text, next offset) from byte offset; whole lines only while the job may still write. jid is a loaded job's own id

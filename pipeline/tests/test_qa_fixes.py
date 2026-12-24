@@ -63,7 +63,7 @@ def test_the_ocr_text_pages_keep_their_proportions():
 
 # ------------------------------------------------------------------ N1: the home page's rows follow the jobs
 HOME = r'''
-let said = [], drawn = 0, ok = true; const seen = {}; let primed = false, refreshWs = async () => { drawn++; return ok; }, stale = false, first = null;
+let said = [], drawn = 0, ok = true; const seen = {}, places = {}; let primed = false, refreshWs = async () => { drawn++; return ok; }, stale = false, first = null;
 const CAN_CHANGE = ['queued', 'running', 'needs-spend', 'interrupted'], START = '';
 const boxes = { 'hm-active': { dataset: {} }, 'hm-act-sec': {} }, $ = id => boxes[id];
 const esc = s => String(s), enc = esc, jobLine = j => j.status, href = j => '';

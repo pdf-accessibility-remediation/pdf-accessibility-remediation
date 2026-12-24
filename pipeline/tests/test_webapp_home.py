@@ -193,7 +193,7 @@ def test_index_rows_and_cache(setup):
     (setup / 'runs' / 'deep' / 'x' / 'y').mkdir(parents=True); (setup / 'runs' / 'deep' / 'x' / 'y' / 'record.json').write_text('{}')
     rows = {r['run']: r for r in HM.index(s)['runs']}
     assert set(rows) == {'bk/l1', 'bk/l2', 'bk/l3', 'bk/l4'}
-    assert rows['bk/l1']['words'] == 'Not Ready' and rows['bk/l1']['cost'] == 0.25 and rows['bk/l2']['words'] == 'Waiting for Review'
+    assert rows['bk/l1']['words'] == 'Not Ready' and rows['bk/l1']['cost'] == 0.25 and rows['bk/l2']['words'] == 'Ready to Review'
     assert rows['bk/l3']['words'] == 'Estimate Ready' and rows['bk/l4']['words'] == 'Stopped: Needs a Person'
     assert os.path.isfile(os.path.join(s['jobs'], 'home-index.json'))
     (W2 / 'review.json').write_text('{}'); (W2 / 'record.json').write_text(json.dumps({'document': {'file': 'bk.pdf'}}))
@@ -218,7 +218,7 @@ def test_a_run_waiting_for_a_new_estimate_says_so_on_home(setup):
     assert rows[0]['words'] == 'Waiting: open it and select "Get a New Estimate"'
 
 @pytest.mark.parametrize('row,g', [({'status': 'Estimate Ready'}, 'not-started'), ({'status': 'Running', 'active': True}, 'processing'),
-                                   ({'status': 'Waiting to Start', 'active': True}, 'processing'), ({'status': 'Waiting for Review'}, 'waiting-review'),
+                                   ({'status': 'Queued', 'active': True}, 'processing'), ({'status': 'Ready to Review'}, 'waiting-review'),
                                    ({'status': 'AI Suggestions Missing'}, 'waiting-review'), ({'status': 'Not Ready', 'session_open': True}, 'waiting-review'),
                                    ({'status': 'Ready', 'session_open': True}, 'waiting-review'), ({'status': 'Cleared', 'session_open': True}, 'done'),
                                    ({'status': 'Running', 'active': True, 'session_open': True}, 'processing'),
@@ -228,12 +228,28 @@ def test_a_run_waiting_for_a_new_estimate_says_so_on_home(setup):
                                    ({'status': 'Ready'}, 'done'), ({'status': 'Shipped'}, 'done'), ({'status': 'Failed'}, 'failed')])
 def test_status_groups(row, g):
     """D6 (Patrick, 2026-11-06): Done is Ready or Shipped only; an interrupted run is In Progress, not Failed. #203: a waiting
-    review, a run held for missing AI suggestions or an open Review Again session is Waiting for Review; a language
+    review, a run held for missing AI suggestions or an open Review Again session is Ready to Review; a language
     question and a reviewed, unapplied run stay In Progress."""
     assert HM.group_of(row) == g
 
+def test_a_queued_run_says_its_place_in_line_in_its_own_pill(setup):
+    """Patrick, 2026-12-22: "Queued (#2)" inside the pill, plain "Queued" with no place; still counted under "Processing"."""
+    from webapp import jobs
+    assert HM.pill('processing', 'Queued (#2)') == '<span class="hm-pill hm-g-queued">Queued (#2)</span>'
+    assert HM.pill('processing', 'Queued') == '<span class="hm-pill hm-g-queued">Queued</span>' and jobs.queued_words() == 'Queued'
+    assert HM.pill('processing', 'Processing') == '<span class="hm-pill hm-g-processing">Processing</span>'
+    s = S(setup)
+    for n in ('q1', 'q2'):
+        R = setup / 'runs' / 'bk' / n; R.mkdir(parents=True); (R / 'run.json').write_text('{}')
+        jobs.create(s['jobs'], 'estimate', f'bk/{n}', ['true'], {}, R=str(R))
+    rows = [r for r in HM.index(s)['runs'] if r['run'] in ('bk/q1', 'bk/q2')]
+    assert sorted(r['words'] for r in rows) == ['Queued (#1)', 'Queued (#2)'] and {HM.group_of(r) for r in rows} == {'processing'}
+    page = HM.page(s)
+    assert '>Processing (2)' in page and page.count('class="hm-pill hm-g-queued">Queued (#') == 2
+    tabs = page[page.index('aria-label="Filter by Status"'):]; assert 'Queued' not in tabs[:tabs.index('</div>')]
+
 def test_active_review_and_ocr_jobs_wait_for_review_until_past_finish(setup):
-    """UI Fix 2 + review 02 M2, #203: active review / ocr server jobs are 'Waiting for Review' on the home page (single runs
+    """UI Fix 2 + review 02 M2, #203: active review / ocr server jobs are 'Ready to Review' on the home page (single runs
     and batches; In Progress before #203), switching to 'Processing' once a running review is past Finish; non-person jobs
     remain 'Processing'."""
     from webapp import jobs
@@ -266,14 +282,14 @@ def test_active_review_and_ocr_jobs_wait_for_review_until_past_finish(setup):
     assert HM.group_of(by['bk/past']) == 'processing' and by['bk/past']['status'] == 'Running'
     assert HM.group_of(by['bk/app']) == 'processing'
     b1 = {b['label']: b for b in idx['batches']}['b1']
-    assert b1['group'] == 'waiting-review' and b1['state'] == '1 of 1 Waiting for Review'
+    assert b1['group'] == 'waiting-review' and b1['state'] == '1 of 1 Ready to Review'
     html_page = HM.page(s)
-    assert '<span class="hm-pill hm-g-waiting-review">Waiting for Review</span>' in html_page
-    assert html_page.index('>Processing (') < html_page.index('>Waiting for Review (') < html_page.index('>In Progress (')   # the filters, in order
+    assert '<span class="hm-pill hm-g-waiting-review">Ready to Review</span>' in html_page
+    assert html_page.index('>Processing (') < html_page.index('>Ready to Review (') < html_page.index('>In Progress (')   # the filters, in order
 
 
 def test_an_open_review_again_session_waits_for_review(setup):
-    """#203: a finished run with a Review Again session left open (no job running) is Waiting for Review; once the
+    """#203: a finished run with a Review Again session left open (no job running) is Ready to Review; once the
     session is finished it is its release status again, read anew (the sessions folder is in the cache key)."""
     s = S(setup)
     R = setup / 'runs' / 'bk' / 'again'; (R / 'reviews' / 'sessions').mkdir(parents=True)
@@ -320,11 +336,27 @@ def test_run_page_header_is_the_apps(app):
 def test_a_job_recorded_before_the_wording_changed_reads_the_new_way():
     assert RN.shown('Start remediation: the AI call') == 'Start remediation: the AI request'
 
-def test_the_home_page_button_moves_on_the_run_page_only():
-    """#223 B3: the house's own offset on the run page (the design's final header), in place of the old bar's -4 px."""
-    css = open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'webapp', 'panel.css'), encoding='utf-8').read()
-    assert 'header.top.pp-run-hd.hdr-bl .hd-home.pp-btn { position: relative; top: 2px; left: 2px; }' in css
-    assert '.pp-run-hd .pp-appbar { position: relative; left: -4px; }' not in css
+def test_every_pages_top_is_on_the_canvas(app):
+    """Patrick, 2026-12-22: no bar across the page and nothing that stays while scrolling; the house, and right below it the
+    page's other button, left of the name, on every page but Home (its own top) and the Review Page (its own bar)."""
+    css = open(os.path.join(HERE, 'webapp', 'panel.css'), encoding='utf-8').read()
+    top = re.search(r'^header\.top\.pp-run-hd\.hdr-bl \{([^}]*)\}', css, re.M).group(1)
+    for want in ('position: static;', 'max-width: 1200px;', 'padding: var(--gap) 16px 0;', 'border: 0;', 'background: none;'): assert want in top, want
+    assert re.search(r'^header\.top\.pp-run-hd\.hdr-bl \.pp-appbar \{[^}]*grid-area: 1 / 1[^}]*flex-flow: column;', css, re.M)
+    assert '.hd-home.pp-btn { position: relative;' not in css                    # no offset of its own
+    for path in ('/settings', '/run/old/r0/', '/run/book/r1/checks', '/batch/b1/', '/run/batches/b1/x/'):
+        page = get(app['port'], path)[1].decode()
+        assert page.count('<header class="top pp-head pp-hd pp-run-hd hdr-bl"><div class="hd-in"><div class="hd-row"><nav class="pp-appbar" aria-label="App">' + HM.home_btn()) == 1, path
+        assert page.count('<h1>') == 1 and page.count('aria-label="App"') == 1, path
+
+def test_the_home_page_is_the_upload_card_then_my_workspace(app):
+    """Patrick, 2026-12-22: the app's name and what it does in the middle, the two buttons at the right, and the cards at
+    full width, one under the other; no "Continue Your Work" card, and New Run stays a pop-up."""
+    page = get(app['port'], '/')[1].decode()
+    top = page[page.index('<header'):page.index('</header>')]
+    assert '<h1>PDF Accessibility Remediation</h1>' in top and 'Preparing PDFs for WCAG 2.1 AA and ADA Title II' in top
+    assert top.index('id="st-theme"') < top.index('href="/settings"') and HM.home_btn() not in page
+    assert page.index('>Upload a PDF</h2>') < page.index('>My Workspace</h2>') and 'Continue Your Work' not in page
 
 def test_run_details_in_plain_words(setup):
     """Q6: Run Name, pages, when it ran, the AI by its plain name and the AI cost with the max estimated cost; a saved
@@ -357,8 +389,8 @@ def test_run_details_of_a_run_with_no_ai_request(setup):
 def test_a_batch_pdfs_header_and_the_batch_page_header(app):
     """Q8, Q9, S4, and Patrick (09, replacing S3): a batch PDF's run page has the house on its title row, as a single run
     does, and says "Assigned to the batch" with "Show/Hide the PDF List (N)" on the batch line under the facts (no "Open
-    the Batch Page", no house there); the batch page's header has the list's button first, then "Home Page", beside
-    "Batch: <name>"."""
+    the Batch Page", no house there); the batch page's top has "Home Page", then the list's button, beside
+    "Batch: <name>" (Patrick, 2026-12-22)."""
     page = get(app['port'], '/run/batches/b1/x/')[1].decode()
     hd = page[page.index('<header class="top pp-head pp-hd pp-run-hd hdr-bl">'):page.index('</header>')]   # #223: the run page's header
     line = hd[hd.index('<div class="pp-hd-batch">'):]
@@ -371,7 +403,7 @@ def test_a_batch_pdfs_header_and_the_batch_page_header(app):
     assert page.index('Skip to the content') < page.index('id="pp-bnav"') < page.index('<header')     # the side list: never in the header
     bp = get(app['port'], '/batch/b1/')[1].decode()
     hd = bp[bp.index('<header'):bp.index('</header>')]
-    assert '<h1>Batch: b1</h1>' in hd and hd.index('<h1>') < hd.index('id="bn-toggle"') < hd.index(HM.home_btn()) and bp.count('aria-label="App"') == 1
+    assert '<h1>Batch: ' in hd and hd.index(HM.home_btn()) < hd.index('id="bn-toggle"') < hd.index('<h1>') and bp.count('aria-label="App"') == 1
     js = open(os.path.join(HERE, 'webapp', 'panel.js'), encoding='utf-8').read()
     assert 'AI Cost: ' not in js and 'Part of the batch' not in js                  # Q7: the cost is in the header now
 
@@ -494,14 +526,9 @@ def test_home_page_sits_beside_each_pages_name(app):
     pages = {'run': '/run/old/r0/', 'batch': '/batch/b1/'}
     for what, path in pages.items():
         page = get(app['port'], path)[1].decode()
-        if what == 'run':                                    # #223 B3 (the design Patrick picked): the house, then the name
-            row = page[page.index('<div class="hd-row">'):]; row = row[:row.index('</h1></div>') + 11]
-            assert row.index(HM.home_btn()) < row.index('<h1>') and page.count('aria-label="App"') == 1, what
-            continue
-        assert "<div class=\"pp-hd-top\">" in page, what
-        row = page[page.index("<div class=\"pp-hd-top\">"):]; row = row[:row.index("</nav></div>") + 12]
-        assert row.index('<h1>') < row.index(HM.home_btn()) and page.count('aria-label="App"') == 1, what
-        assert row.index('id="bn-toggle"') < row.index(HM.home_btn()), what     # S4: the list's button first
+        row = page[page.index('<div class="hd-row">'):]; row = row[:row.index('</h1></div>') + 11]      # #223 B3: the house, then the name
+        assert row.index(HM.home_btn()) < row.index('<h1>') and page.count('aria-label="App"') == 1, what
+        if what == 'batch': assert row.index(HM.home_btn()) < row.index('id="bn-toggle"') < row.index('<h1>'), what     # the list's button under the house
     for path in ('/new?book=' + keys[0], '/new-batch?book=' + keys[0] + '&book=' + keys[1]):            # T4: pop-ups on the home page now
         assert get(app['port'], path)[2].get('Location') == '/'
 
@@ -598,12 +625,13 @@ def test_the_icon_buttons_have_spoken_names(app):
         b = rp[rp.index(f'id="{i}"'):]; b = b[:b.index('</button>')]
         assert f'title="{words}"' in b and 'aria-hidden="true"' in b and f'<span class="vh">{words}</span>' in b, i
 
-def test_this_batch_reaches_the_right_edge_with_scrollbars_always_shown():
-    """Room for a scrollbar is kept on every page (a pop-up hides the scrollbar), but on a batch page only while it scrolls."""
+def test_room_for_a_scrollbar_is_kept_on_every_page():
+    """A pop-up hides the page's scrollbar: its room is kept, so nothing moves. The batch page too, since "This Batch" is a
+    card like the others and no longer fills the window (Patrick, 2026-12-22)."""
     read = lambda f: open(os.path.join(HERE, 'webapp', f), encoding='utf-8').read()
     css = read('panel.css')
-    assert css.index('html { scrollbar-gutter: stable; }') < css.index('html:has(#bt-panel):not(.bt-long) { scrollbar-gutter: auto; }')
-    assert "r.classList.toggle('bt-long', r.scrollHeight > r.clientHeight)" in read('batch.js')
+    assert css.count('scrollbar-gutter') == 1 and 'html { scrollbar-gutter: stable; }' in css and '#main > #bt-panel {' not in css
+    assert 'bt-long' not in read('batch.js')
 
 def test_a_saved_summary_and_report_are_shown_in_todays_colours():
     """The app's palette.css comes after the page's own copy and after panel.css, so files saved before show today's colours."""

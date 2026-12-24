@@ -4,7 +4,7 @@ sizes and a default reviewer name, seen and changed while the app runs, each cha
     page(s)                   the page's HTML (GET /settings; webapp/settings.js saves each field as it changes)
     change(s, key, value)     (value kept, None) or (None, the reason, for under the field): POST /api/settings {key, value}
     reset(s)                  "Reset to Defaults": the settings files' values back, [log entry …]: POST /api/settings/reset
-    set_theme(s, theme)       "Dark Mode", the switch beside "Home Page": POST /api/settings/theme; reset_theme(s): "Reset to Defaults"
+    set_theme(s, theme)       "Dark Mode", the switch beside "Settings" on the home page: POST /api/settings/theme
     machine()                 {'cores': n or None, 'memory_gb': n or None}: this computer, for the "at once" hint
 
 What a change does: the value is checked (webapp/config.py check_value: the one rule, with its range), written to
@@ -14,7 +14,7 @@ change keeps the limits it was made with: they are in its own environment (confi
 
 The light or dark look is not one of those settings: it changes how pages look and nothing a run does, so it has its own
 small file (config.theme_path; review/theme.py reads it) and no line in the log, where each switch would push a changed
-spending limit further down. "Reset to Defaults" clears it: the app then follows the computer again.
+spending limit further down. "Reset to Defaults" leaves it as it is (Patrick, 2026-12-22).
 
 The OpenRouter key is never read here: the credit shown is the last "Check Again" (webapp/spend.py credit_now), and
 "Check Again" is the existing POST /api/credit, which answers with dollars and a reason only.
@@ -138,17 +138,11 @@ def reset(s):
 def set_theme(s, theme):
     """The look for every page: 'light', 'dark', or None (as the computer is set). (kept, None) or (None, the reason)."""
     if theme is not None and not (isinstance(theme, str) and theme in TH.THEMES): return None, 'Dark mode can only be on or off.'
-    if theme is None: reset_theme(s)
-    else:
-        with _lock(s): _write(config.theme_path(s), {'theme': theme})
-    return theme, None
-
-def reset_theme(s):
-    """Back to the computer's own setting; True when a look had been chosen."""
     with _lock(s):
-        had = TH.read(config.theme_path(s)) is not None
-        with contextlib.suppress(FileNotFoundError): os.remove(config.theme_path(s))
-    return had
+        if theme is not None: _write(config.theme_path(s), {'theme': theme})
+        else:
+            with contextlib.suppress(FileNotFoundError): os.remove(config.theme_path(s))
+    return theme, None
 
 def values(s):
     """What the page's script needs after a change: each key's value and its default."""
@@ -205,8 +199,7 @@ def page(s):
          '<title>Settings</title><link rel="stylesheet" href="/app/palette.css"><link rel="stylesheet" href="/app/panel.css">'
          '<script src="/app/settings.js"></script></head>'
          '<body class="pp-page st-page"><a class="skip" href="#main">Skip to the content</a>',
-         '<header class="top pp-head pp-hd">' + HM.title_row('Settings', extra=HM.theme_btn(TH.read(config.theme_path(s)))) + '</header>', '<main id="main" tabindex="-1">',
-         '<p class="pp pp-warn-t" id="st-theme-err" hidden></p>']
+         HM.page_top('Settings') + '<main id="main" tabindex="-1">']
     if s.get('test_reply_dir'): B.append('<p class="pp pp-bar">Test: saved replies, no AI request.</p>')
     B.append('<div class="pp st-intro"><p>A change is saved as soon as you leave its box, and counts from the next run, '
              'estimate or batch. Anything already running keeps the settings it started with. Every change to a box is recorded at the '
@@ -221,12 +214,12 @@ def page(s):
         B.append('</section>')
     B.append(_credit(s))
     B.append('<section class="pp hm-card st-sec" aria-labelledby="st-reset-h"><h2 id="st-reset-h">Default Settings</h2>'
-             '<p class="pp-note">Puts back every value above as the app was set up. The change is recorded. Dark mode follows this computer\'s setting again.</p>'
+             '<p class="pp-note">Puts back every value above as the app was set up. The change is recorded.</p>'
              '<div class="pp-row"><button type="button" id="st-reset">Reset to Defaults</button> <span id="st-reset-msg"></span></div></section>')
     B.append('<section class="pp hm-card st-sec" aria-labelledby="st-log-h"><h2 id="st-log-h">Changes Made Here</h2>'
              f'<p class="pp-note">The latest {SHOWN} changes, newest first.</p><div id="st-log">{_log_table(s)}</div></section>')
     B.append('<dialog class="pp-dlg" id="st-confirm" aria-labelledby="st-confirm-h"><h2 id="st-confirm-h">Reset Every Setting to Its Default?</h2>'
-             '<p>Every setting on this page goes back to the value the app was set up with, and dark mode follows this computer\'s setting again. Runs already going are not changed.</p>'
+             '<p>Every setting on this page goes back to the value the app was set up with. Runs already going are not changed.</p>'
              '<div class="pp-row"><button type="button" class="pp-primary" id="st-confirm-yes">Reset to Defaults</button> '
              '<button type="button" id="st-confirm-no">Cancel</button></div></dialog>')
     B.append(HM.first_answer('st-data', {'cores': m['cores'], 'counts': list(COUNTS)}))

@@ -525,7 +525,8 @@ def test_start_remediation_is_described_by_its_worst_case_line():
     pj = open(os.path.join(HERE, 'webapp', 'panel.js'), encoding='utf-8').read()
     bj = open(os.path.join(HERE, 'webapp', 'batch.js'), encoding='utf-8').read()
     assert 'aria-describedby="pp-cost">Start Remediation</button>' in pj and '<p id="pp-cost">' in pj
-    assert 'aria-describedby="bt-cost">Start Remediation</button>' in bj and '<p id="bt-cost">' in bj
+    assert 'aria-describedby="bt-cost">Start Remediation</button>' in bj
+    assert "facts_id='bt-cost'" in open(os.path.join(HERE, 'webapp', 'batches.py'), encoding='utf-8').read()    # the batch's facts, under its name
     for f in ('panel.js', 'batch.js', 'home.js', 'failures.py', 'newrun.py', 'batches.py', 'runs.py', 'home.py', 'jobs.py', 'spend.py'):
         src = open(os.path.join(HERE, 'webapp', f), encoding='utf-8').read()
         code = '\n'.join(l.split('//')[0] if f.endswith('.js') else l.split('#')[0] for l in src.splitlines())
@@ -542,7 +543,7 @@ def test_a_job_writes_into_the_apps_runs_folder(setup):
 
 def test_a_stopped_pdfs_review_opens_while_its_batch_runs_and_its_apply_waits(setup):
     """Patrick, 2026-11-06 (D2a): a PDF stopped for review may be reviewed while its batch still runs; its apply shows
-    "Waiting to Start" until the batch's job ends."""
+    "Queued" until the batch's job ends."""
     s = settings(setup, max_jobs=3); J = s['jobs']
     B = setup / 'runs' / 'batches' / 'b1'; R = B / 'bk'; R.mkdir(parents=True); (R / 'workorder.ai.json').write_text('{}')
     b = jobs.create(J, 'batch', 'batches/b1', [sys.executable, '-c', 'import time; time.sleep(2)'], config.child_env(s), R=str(B), paid=True, fingerprint='f')
@@ -616,7 +617,8 @@ def test_try_again_with_figure_requests(tmp_path, files, run, want):
 def test_the_pages_name_the_number_of_requests():
     js = open(os.path.join(HERE, 'webapp', 'panel.js'), encoding='utf-8').read()
     assert "' for ' + esc(e.requests) + ' AI requests'" in js
-    assert "esc(T.requests) + ' AI requests" in open(os.path.join(HERE, 'webapp', 'batch.js'), encoding='utf-8').read()   # escaped (#93, CodeQL)
+    bj = open(os.path.join(HERE, 'webapp', 'batch.js'), encoding='utf-8').read()
+    assert "T.requests + ' AI requests)'" in bj and "'</dt><dd>' + esc(f[1]) + '</dd>" in bj       # escaped with its fact (#93, CodeQL)
 
 @pytest.fixture(autouse=True)
 def _limits(limits_of_2026_11):

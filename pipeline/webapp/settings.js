@@ -5,10 +5,7 @@
    field (aria-invalid, and the field's description names it) and read out; the box keeps what was typed, so it can be
    corrected. A saved value is read out too, and the "Changes Made Here" table is drawn again from the server's answer.
    "Reset to Defaults" asks first, in a native <dialog> (Esc or Cancel change nothing and give focus back); "Check Credit Again"
-   is POST /api/credit, which answers with dollars and a reason only.
-
-   Pdfrem.theme(), called right after the "Dark Mode" switch beside "Home Page": a click changes the page at once, then saves
-   (POST /api/settings/theme); a look that couldn't be saved is taken back, with the reason under the header. */
+   is POST /api/credit, which answers with dollars and a reason only. */
 (() => {
 'use strict';
 const $ = id => document.getElementById(id);
@@ -82,28 +79,6 @@ async function save(f, cores) {
   if (d.log != null) $('st-log').innerHTML = d.log;       // the server's own escaped table
 }
 
-let lookReset = () => {};                                 // after "Reset to Defaults": the page follows the computer again
-function theme() {
-  const b = $('st-theme'), look = P.look; let want = look.chosen(), saved = want, saving = false;
-  const draw = () => { const d = look.dark(); b.setAttribute('aria-checked', String(d)); b.title = d ? 'Switch to Light Mode' : 'Switch to Dark Mode'; };
-  const says = t => { const e = $('st-theme-err'); if (e) { e.textContent = t; e.hidden = !t; } if (t) live(t); };
-  async function save() {                                 // one request at a time, until the last click is the saved one
-    if (saving) return;
-    saving = true;
-    while (want !== saved) {
-      const v = want; let c, d;
-      try { [c, d] = await api('/api/settings/theme', { theme: v }); } catch (e) { c = 0; d = {}; }
-      if (c !== 200) { want = saved; look.show(saved); draw(); says('The change to dark mode was not saved. ' + (d.error || DOWN)); break; }
-      saved = v; look.keep(v);
-    }
-    saving = false;
-  }
-  b.addEventListener('click', () => { want = look.dark() ? 'light' : 'dark'; look.show(want); draw(); says(''); save(); });
-  look.onChange(() => { if (!saving) want = saved = look.chosen(); draw(); });   // the computer's setting, or another tab's switch
-  lookReset = () => { want = saved = null; look.show(null); look.keep(null); draw(); says(''); };
-  draw();
-}
-
 function settings() {
   const data = JSON.parse(($('st-data') || {}).textContent || '{}'), cores = data.cores;
   for (const f of document.querySelectorAll('.st-field')) {
@@ -136,12 +111,10 @@ function settings() {
     fill(d.values); for (const f of document.querySelectorAll('.st-field')) hint(f, cores);
     if (d.log != null) $('st-log').innerHTML = d.log;
     const p = $('st-problem'); if (p) p.remove();
-    lookReset();
-    resetSays((d.changed ? 'Settings reset to their defaults. ' + d.changed + (d.changed === 1 ? ' setting changed.' : ' settings changed.')
-                         : d.theme_reset ? 'Every other setting already had its default value.' : 'Every setting already had its default value.')
-              + (d.theme_reset ? ' Dark mode follows this computer\'s setting again.' : ''));
+    resetSays(d.changed ? 'Settings reset to their defaults. ' + d.changed + (d.changed === 1 ? ' setting changed.' : ' settings changed.')
+                        : 'Every setting already had its default value.');
   });
 }
 
-const P = window.Pdfrem = window.Pdfrem || {}; P.settings = settings; P.theme = theme;
+const P = window.Pdfrem = window.Pdfrem || {}; P.settings = settings;
 })();

@@ -66,7 +66,7 @@ PAGE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'page.html')
 PALETTE = os.path.join(os.path.dirname(PAGE), 'palette.css')
 
 def in_look(page):
-    """An HTML page (text, or a file's bytes) in the light or dark look chosen on the app's Settings page; as it is with no
+    """An HTML page (text, or a file's bytes) in the light or dark look chosen on the app's home page; as it is with no
     choice, or when the app didn't start this server (theme.py). A run's review.html made before palette.css knew the
     choice gets today's colours after its own."""
     look = TH.read(os.environ.get('APP_THEME_FILE'))

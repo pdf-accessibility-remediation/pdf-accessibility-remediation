@@ -119,12 +119,12 @@ def test_the_review_page_finishes_once():
     assert "else if (DATA.mode !== 'ocr') { allSaved(); saveNow(); }" in p                   # said from the start: nothing moves at the first change
 
 # ------------------------------------------------------------------ the batch page
-def test_a_pdf_whose_turn_has_not_come_reads_waiting(two):
+def test_a_pdf_whose_turn_has_not_come_reads_queued(two):
     s = settings(two, test_batch_from='v8-p7a'); ready_batch(two, s)
     j = BT.spend(s, 'bb', {'fingerprint': BT.state(s, 'bb')['fingerprint']})
     jobs.update(s['jobs'], j['id'], status='running')
     st = BT.state(s, 'bb'); first = st['books'][0]['name']
-    assert st['phase'] == 'running' and [b['status'] for b in st['books']] == ['Waiting', 'Waiting']
+    assert st['phase'] == 'running' and [b['status'] for b in st['books']] == ['Queued', 'Queued']
     open(os.path.join(BT.folder(s, 'bb'), f'{first}.log'), 'w').close()                      # batch_api.sh began it
     assert {b['name']: b['status'] for b in BT.state(s, 'bb')['books']}[first].startswith('Running')
 
@@ -202,8 +202,11 @@ def test_reset_says_its_result_beside_the_button(app):
 def test_run_actions_distance_and_the_palettes_own_names():
     c = src('webapp', 'run-page.css')
     assert '--rp-' not in c and '--rp-' not in src('webapp', 'panel.css')
-    box = 'body > #pdfrem-panel > section.pp.pp:first-of-type'
-    phone = [x for x in c.splitlines() if x.startswith('@media (max-width: 650px)')]
-    assert any(f'{box} {{ margin-top: 8px; }}' in x for x in phone) and re.search(r'(?m)^' + re.escape(box) + r' \{[^}]*margin-top: 14px', c)
+    # Patrick, 2026-12-22: one distance between the cards of every page, 20 px (12 px on a phone); no page sets its own
+    p = src('webapp', 'panel.css'); gap = ':root { --gap: 20px; } @media (max-width: 640px) { :root { --gap: 12px; } }'
+    assert gap in p and re.search(r'(?m)^\.pp \{ margin: var\(--gap\) 0;', p)
+    assert not re.search(r'section\.pp\.pp:first-of-type \{[^}]*margin', c)
+    r = src('review', 'report-page.css')
+    assert ':root {--gap:20px}\n@media(max-width:640px){:root {--gap:12px}}' in r                        # the report's own sections too
     names = set(re.findall(r'(?<![\w-])(--[\w-]+)\s*:', src('review', 'palette.css') + src('webapp', 'panel.css') + c))
     assert set(re.findall(r'var\((--[\w-]+)', c)) <= names                                   # every color it uses is defined

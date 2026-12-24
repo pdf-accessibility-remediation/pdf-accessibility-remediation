@@ -42,7 +42,7 @@ Every page except the home page has a **Home Page** button, at the top or in the
 The run page's Run Actions panel shows only what can be done now, and one button stands out as the next step:
 
 - **Before the AI request:** **Start Remediation**, under the cost lines. When the run stopped, its card's first button (often **Get a New Estimate** or **Try Again**).
-- **Waiting for review:** **Open the Review Page**. For a PDF edited by hand, the optional **Draft with the AI** comes first.
+- **Ready to review:** **Open the Review Page**. For a PDF edited by hand, the optional **Draft with the AI** comes first.
 - **Some AI suggestions missing:** **Ask the AI Again**, or **Review Without the Missing Suggestions** when the AI can't be asked again.
 - **A finished result:** **Complete Evaluation**, then **Mark as Shipped** once the PDF is ready. **Continue Review** stands out while a review session is open.
 

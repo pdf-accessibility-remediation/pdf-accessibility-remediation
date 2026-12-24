@@ -214,13 +214,13 @@ if (ws) {
 }
 
 // ---------------------------------------------------------------- Running or Open
-const seen = {}; let primed = false;
+const seen = {}, places = {}; let primed = false;                 // each job's status and its place in line, as last answered
 let refreshWs = null, stale = false;                               // My Workspace's redraw (set by startRest()), and whether it is due
 // #93: the app is asked only about jobs whose status can still change, and about the ones last seen in one of these
 // statuses (review 02 H1: a dismissed paid job, an interrupted job that finishes), so an end is announced as before
 const CAN_CHANGE = ['queued', 'running', 'needs-spend', 'interrupted'];
 function words(j) {
-  if (j.status === 'queued') return 'Waiting to Start' + (j.waiting_for ? ': it starts when ' + j.waiting_for + ' ends' : j.position ? ' (' + j.position + ' in line)' : '');
+  if (j.status === 'queued') return 'Queued' + (j.position ? ' (#' + j.position + ')' : '') + (j.waiting_for ? ': it starts when ' + j.waiting_for + ' ends' : '');
   if (j.status === 'needs-spend') return 'The app restarted before the AI request started: open it to get a new estimate';
   if (j.kind === 'review' && !j.past_finish) return j.url ? 'Waiting for you: the review page is open' : 'Opening the review page';
   return 'Running' + (j.step ? ': ' + j.step.words.charAt(0).toUpperCase() + j.step.words.slice(1) : '');
@@ -250,7 +250,8 @@ async function poll() {
     const act = js.filter(j => j.status === 'queued' || j.status === 'running');
     js.forEach(j => {
       const k = j.status, was = seen[j.id]; seen[j.id] = k;
-      if (primed && was !== k) stale = true;                       // started, moved on or ended: its row says something else now
+      if (primed && (was !== k || places[j.id] !== j.position)) stale = true;   // started, moved on or up, or ended: its row says something else now
+      places[j.id] = j.position;
       if (primed && was && was !== k && !['queued', 'running'].includes(k))
         live((j.book_name || j.run) + ': ' + (j.action || j.kind) + ' ' + (k === 'done' ? 'finished' : k === 'failed' ? 'stopped with a problem' : 'stopped') + '.');
     });
@@ -272,6 +273,32 @@ async function poll() {
 }
 function startActive() { if (!$('hm-active')) return; first = readBlock('hm-first'); poll(); }
 
+// ---------------------------------------------------------------- Dark Mode
+// called right after the switch beside "Settings": a click changes the page at once, then saves the look for every page (POST
+// /api/settings/theme); a look that couldn't be saved is taken back, with the reason at the top of the page
+function theme() {
+  const b = $('st-theme'), look = P.look; let want = look.chosen(), saved = want, saving = false;
+  const draw = () => { const d = look.dark(); b.setAttribute('aria-checked', String(d)); b.title = d ? 'Switch to Light Mode' : 'Switch to Dark Mode'; };
+  const says = t => { const e = $('st-theme-err'); if (e) { e.textContent = t; e.hidden = !t; } if (t) live(t); };
+  async function save() {                                          // one request at a time, until the last click is the saved one
+    if (saving) return;
+    saving = true;
+    while (want !== saved) {
+      const v = want; let c, d = {};
+      try {
+        const r = await fetch('/api/settings/theme', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ theme: v }) });
+        c = r.status; d = await r.json();
+      } catch (e) {}
+      if (c !== 200) { want = saved; look.show(saved); draw(); says('The light or dark choice was not saved. ' + (d.error || 'The app is not running. ' + START)); break; }
+      saved = v; look.keep(v);
+    }
+    saving = false;
+  }
+  b.addEventListener('click', () => { want = look.dark() ? 'light' : 'dark'; look.show(want); draw(); says(''); save(); });
+  look.onChange(() => { if (!saving) want = saved = look.chosen(); draw(); });   // the computer's setting, or another tab's switch
+  draw();
+}
+
 const P = window.Pdfrem = window.Pdfrem || {};
-P.homeActive = startActive; P.homeAdded = startAdded; P.home = () => { startHome(); startRest(); };
+P.theme = theme; P.homeActive = startActive; P.homeAdded = startAdded; P.home = () => { startHome(); startRest(); };
 })();

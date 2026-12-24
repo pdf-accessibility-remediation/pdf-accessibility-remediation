@@ -25,11 +25,11 @@ Both read the job files once per answer, and a job's place in line counts every 
 
 These counts can be changed on the [Settings page](home-settings.md) while the app runs. A job already running keeps going; the new count decides what starts next.
 
-Others wait in line, under "Running or Open" as "Waiting to Start". Each card says what it waits for: "it starts when the batch "Spring backlist" ends", or its place in line. One accepted exception: "Review Again"'s apply runs inside its own review process after "Finish Review", so it is never queued and can run beside a batch.
+Others wait in line, under "Running or Open" as "Queued (#2)". Each card says what it waits for: "it starts when the batch "Spring backlist" ends", or its place in line. One accepted exception: "Review Again"'s apply runs inside its own review process after "Finish Review", so it is never queued and can run beside a batch.
 
 - **An open review page waits on a person,** so it does not count until it is past Finish (applying).
 - **One job at a time per run.** A second click is refused with the reason: another job for this run is waiting or running, or a review started from a terminal holds the run.
-- **Related runs** (a batch and its PDFs) never run jobs at the same time; a batch has `batch_jobs` of its PDFs in progress at once ([The home page](home-batches.md#batches)). One exception: a PDF that stopped for review (the batch never touches it again) may open its review page while the batch still runs. Its apply waits ("Waiting to Start") until the batch's job ends.
+- **Related runs** (a batch and its PDFs) never run jobs at the same time; a batch has `batch_jobs` of its PDFs in progress at once ([The home page](home-batches.md#batches)). One exception: a PDF that stopped for review (the batch never touches it again) may open its review page while the batch still runs. Its apply waits ("Queued") until the batch's job ends.
 - **Two app servers on one jobs folder** (see `--port` below) share the queue and the limit.
 
 ## When something goes wrong

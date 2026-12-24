@@ -135,8 +135,7 @@ def view_context(s, nm=None):
     the ones the answer shows), the running batch and the running counted jobs (what a queued job waits for)."""
     from . import names as NM
     nm = nm or NM.snapshot(s); al = nm.jobs()
-    q = [j['id'] for j in al if j['status'] == 'queued']
-    return {'nm': nm, 'pos': {jid: i + 1 for i, jid in enumerate(q)},
+    return {'nm': nm, 'pos': jobs.places(al),
             'batch': next((x for x in al if x['status'] == 'running' and x['kind'] == 'batch'), None),
             'running': [x for x in al if x['status'] == 'running' and x.get('counted', True)]}
 

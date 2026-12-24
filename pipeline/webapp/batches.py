@@ -227,19 +227,20 @@ def _book_status(s, label, b, R, jl, batch_job, rd=None, nm=None):
     if HM.is_run(R):
         row = HM.row_of(s, f'batches/{label}/{b["name"]}', R, rd, nm)
         HM.over(s, [row], nm)
-    else: row = {'status': 'Waiting', 'words': 'Waiting', 'finished': False}
+    else: row = {'status': 'Not Started', 'words': 'Not Started', 'finished': False}
     mine = [j for j in jl if j['run'] == f'batches/{label}/{b["name"]}']
     if mine and mine[-1]['status'] in jobs.ACTIVE:
         k = mine[-1]['kind']
-        row['words'] = 'Waiting to Start' if mine[-1]['status'] == 'queued' else 'Applying the Reviewed Decisions' if k == 'apply' else \
-                       'Waiting for Review' if k == 'review' else 'Writing the Batch Summary' if k == 'summary' else \
+        row['words'] = jobs.queued_words(jobs.places(jl).get(mine[-1]['id'])) if mine[-1]['status'] == 'queued' else \
+                       'Applying the Reviewed Decisions' if k == 'apply' or k == 'review' and row.get('active') else \
+                       'Ready to Review' if k == 'review' else 'Writing the Batch Summary' if k == 'summary' else \
                        'Running' if k == 'ai-retry' else 'Estimating'                  # #151: "Ask the AI Again" (its estimate: Estimating)
     elif batch_job and batch_job['status'] == 'running' and not row['finished']:
         lp = os.path.join(folder(s, label), f'{b["name"]}.log')
         try: st = logs.now_step('apply', logs.steps(open(lp, encoding='utf-8', errors='replace').read()))
         except OSError: st = None
         if st or os.path.exists(lp): row['words'] = 'Running' + (f': {st["words"][:1].upper()}{st["words"][1:]}' if st else '')
-        elif row['status'] in ('Estimate Ready', 'Not Started'): row['words'] = 'Waiting'     # its turn has not come: the batch runs a few at a time
+        elif row['status'] in ('Estimate Ready', 'Not Started'): row['words'] = 'Queued'     # its turn has not come: the batch runs a few at a time
     elif not row["finished"] and LG.question(s, R, mine, nm):     # D4: its language is asked on its row
         row['status'] = row['words'] = 'Waiting for a Language'
     elif mine and mine[-1]['status'] in ('failed', 'interrupted') and not row['finished'] and mine[-1]['kind'] not in ('ai-retry', 'ai-retry-estimate'):   # #151: the held card says why
@@ -281,7 +282,7 @@ def dashboard(s, label, out, al):
         he = None
         if os.path.isfile(os.path.join(R, 'hand_edits.json')):     # most PDFs have no copy: one stat
             he = RN.hand_edits(s, R, {}, al=al)
-        rows.append({'name': b['name'], 'book': b['book'], 'file': b['file'], 'status': b['status'], 'tone': b.get('tone'), 'href': b['href'], 'result': r,
+        rows.append({'name': b['name'], 'book': b['book'], 'file': b['file'], 'status': b['status'], 'tone': b.get('tone'), 'pill': b.get('pill'), 'href': b['href'], 'result': r,
                      'long': b.get('long'), 'new_run': HM.can_new_run(s, {'run': f'batches/{label}/{b["name"]}', 'sha': b.get('key')}, trashed),
                      'edited': [{'label': c['label'], 'state': c['state'], 'words': EL.words(c['state'], inline=True), 'url': c['url']}
                                 for c in (he or {}).get('children') or []]})   # #145: linked when finished or waiting for its review
@@ -326,8 +327,9 @@ def state(s, label, nm=None, with_dashboard=True):
             if fit_: fits.append({'name': nm.book_name(b.get('key'), b.get('file') or '') if b.get('key') else b.get('book') or b['name'], 'words': fit_})      # #227
             if not costs.estimate(R) and not (os.path.isfile(os.path.join(R, 'workorder.json')) and os.path.isfile(os.path.join(R, 'response.json'))):
                 missing.append(b['name'])
+        t = tone(row, R, rd)
         out.append({'name': b['name'], 'book': nm.book_name(b.get('key'), b.get('file') or '') if b.get('key') else b.get('book'), 'file': BK.shown_file(b.get('file') or ''), 'status': row['words'], 'finished': row['finished'],
-                    'tone': tone(row, R, rd), 'language': q,
+                    'tone': t, 'pill': pill(row, t), 'language': q,
                     'long': not row['finished'] and (BK.cached_pages(s, b.get('key'), nm) or 0) > RN.LONG_BOOK,   # M6 (review 04)
                     'href': HM.run_href(f'batches/{label}/{b["name"]}'), 'cost': row.get('cost') or 0, 'key': b.get('key')})
     from . import spend as SP_
@@ -637,11 +639,12 @@ def form_part(s, keys, saved=None):
 
 def tone(row, R, rd=None):
     """A book's state in the side list's left border (P15, Patrick 2026-11-06), always with its status in words beside it:
-    processing (gray, with a spinner), new (gray: its review not opened yet), review (the page's accent, blue: the review
-    opened, choices saved or finished, up to Pending Evaluation), person (yellow: stopped for a person), done (green: Ready
-    or Shipped), failed (red: the last job failed)."""
+    queued (steel, its pill's color), processing (gray, with a spinner), new (gray: its review not opened yet), review (the page's accent, blue:
+    the review opened, choices saved or finished, up to Pending Evaluation), person (yellow: stopped for a person), done
+    (green: Ready or Shipped), failed (red: the last job failed)."""
     st, w = row.get('status') or '', row.get('words') or ''
-    if row.get('active') or w in ('Estimating', 'Waiting to Start') or w.startswith('Running') or w.startswith('Applying'): return 'processing'
+    if w.startswith('Queued'): return 'queued'
+    if row.get('active') or w == 'Estimating' or w.startswith('Running') or w.startswith('Applying'): return 'processing'
     if st == 'Failed' or w == 'Failed': return 'failed'
     if st in ('Ready', 'Shipped', 'Cleared'): return 'done'
     if w.startswith('Stopped') or w.startswith('Waiting for a Language') or w == HM.HELD_WORDS: return 'person'   # #151: held for a person's choice
@@ -652,6 +655,18 @@ def tone(row, R, rd=None):
         ship = (rec.get('glance') or {}).get('ship') or []
         opened = bool(ship and ship[0].get('ok')) or os.path.isdir(os.path.join(R, 'reviews', 'sessions'))
     return 'review' if opened else 'new'
+
+def pill(row, tone_):
+    """A PDF's status in the dashboard, drawn as the home page's pills are: {'g': the group its colour comes from, 'w': the
+    pill's words, 'more': the rest of the status, shown under it}. The words are the exact status ("Ready", with "2 issues
+    noted" under it); a job that runs reads "Processing", with what it does under it."""
+    w = row.get('words') or ''
+    if tone_ == 'queued': return {'g': 'queued', 'w': w, 'more': ''}
+    if tone_ == 'processing': return {'g': 'processing', 'w': HM.GROUP_NAMES['processing'], 'more': '' if w == 'Running' else w[9:] if w.startswith('Running: ') else w}
+    g = 'failed' if w == 'Failed' else 'in-progress' if w.startswith('Stopped') else HM.group_of(row)
+    head, _, more = w.partition(' · ')
+    if not more: head, _, more = w.partition(': ')
+    return {'g': g, 'w': head, 'more': more[:1].upper() + more[1:]}
 
 def body_class(page, closed):
     """The side list's layout written into the page's <body> (D7): bn-on, and bn-closed or bn-auto (no choice made yet)."""
@@ -728,10 +743,12 @@ def page(s, label, closed=None, trashed=None, trashed_more=None, undo=None, rest
             f'<title>Batch: {E(nm.shown_run("batches/" + label))}</title><link rel="stylesheet" href="/app/palette.css"><link rel="stylesheet" href="/app/panel.css">'
             '<script src="/app/shared.js"></script><script src="/app/batch.js"></script></head>'   # 15: in the head; the calls below draw
             '<body class="pp-page hm-page" data-batch-page="1"><a class="skip" href="#main">Skip to the content</a>' + nav(s, label, st=st, closed=closed, nm=nm) + HM.call('batchNav') +
-            f'<header class="top pp-head pp-hd">' + HM.title_row(f'Batch: {E(nm.shown_run("batches/" + label))}', first=toggle(len(st['books']), not closed)) +
-            '</header>' + HM.call('batchNav') + f'<main id="main" tabindex="-1"><section class="pp" id="bt-panel" data-label="{E(label)}" aria-labelledby="bt-h">'
+            HM.page_top(f'Batch: {E(nm.shown_run("batches/" + label))}', facts='', facts_id='bt-cost',   # batch.js facts(): progress and costs
+                        extra=toggle(len(st['books']), not closed)) +
+            HM.call('batchNav') + f'<main id="main" tabindex="-1"><section class="pp" id="bt-panel" data-label="{E(label)}" aria-labelledby="bt-h">'
             '<h2 id="bt-h" tabindex="-1">This Batch</h2>' + (f'<p id="bt-trashed" hidden' + (f' data-undo="{E(u)}"' if u else '') + f'>{gone}</p>' if gone else '') + '<div id="bt-body"></div><div id="pp-msg" class="pp-msg" tabindex="-1" hidden></div>'
-            '<div id="pp-live" class="pp-sr" role="status" aria-live="polite" aria-atomic="true"></div></section></main>'
+            '<div id="pp-live" class="pp-sr" role="status" aria-live="polite" aria-atomic="true"></div></section>'
+            '<section class="pp" id="bt-dash" aria-labelledby="bt-dash-h" hidden><h2 id="bt-dash-h">Batch Dashboard</h2><div id="bt-dash-body"></div></section></main>'
             + HM.first_answer('bt-first', st) + HM.call('batchPage') +   # #93: the panel drawn from the page itself, no "Loading…"; 15: right here
             '<script src="/app/trash.js" defer></script></body></html>', closed)   # trash.js draws nothing until it is used
 
@@ -743,7 +760,7 @@ def with_nav(page, s, label, current, closed=None, nm=None):
     from . import server as W, names as NM
     nm = nm or NM.snapshot(s)
     st = state(s, label, nm, with_dashboard=False)          # the side list never shows the dashboard (review 09, 12a)
-    bar = HM.appbar(first=toggle(len(st['books']), not closed)); side = nav(s, label, current, st=st, closed=closed, nm=nm) + HM.call('batchNav')   # S3: the list's button first
+    bar = HM.appbar(extra=toggle(len(st['books']), not closed)); side = nav(s, label, current, st=st, closed=closed, nm=nm) + HM.call('batchNav')
     page = body_class(page, closed)
     bl = page.find('<div class="pp-hd-batch">')
     if bl >= 0:                                             # Patrick (09): the run header's batch line takes the list's button;

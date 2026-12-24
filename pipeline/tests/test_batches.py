@@ -185,18 +185,39 @@ def test_the_cost_line_while_estimating_never_says_zero():
     """R14 (Patrick's test, 2026-11-07): while a batch is estimating, the line says how far the estimates are, or nothing
     before the first one; never "Max Estimated Cost: $0.00"."""
     js = open(os.path.join(HERE, 'webapp', 'batch.js'), encoding='utf-8').read()
-    assert "if (T.estimated) h += '<p id=\"bt-cost\"><b>Max Estimated Cost So Far: '" in js and "' (estimating) · Batch Limit: '" in js
-    assert "} else if (before)" in js and "const before = s.phase === 'ready' || s.phase === 'missing';" in js
+    assert "if (T.estimated) F.push(['Max Estimated Cost So Far', usd(T.ceiling_usd) + ' for ' + T.estimated + ' of '" in js
+    assert "} else if (beforeSend(s)) {" in js and "const beforeSend = s => s.phase === 'ready' || s.phase === 'missing';" in js
 
-def test_the_batch_pages_expected_cost_is_not_bold():
+def facts(tmp_path, **s):
+    """batch.js's facts() for one state: [label, value] of each fact under the batch's name."""
+    import subprocess, test_dates
     js = open(os.path.join(HERE, 'webapp', 'batch.js'), encoding='utf-8').read()
-    assert "(exp ? exp + '<br>' : '')" in js and "'<b>' + exp" not in js
+    code = "const esc = t => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;'), usd = v => '$' + Number(v).toFixed(2);\n" + \
+        js[js.index('const plural = '):js.index('function body(s) {')] + f'\n(typeof print === "function" ? print : console.log)(facts({json.dumps(s)}));'
+    cmd = test_dates.js_file_cmd(code, tmp_path)
+    if cmd is None: pytest.skip('no JavaScript engine (node or jsc) runs here')
+    r = subprocess.run(cmd, capture_output=True, text=True, timeout=30)
+    assert r.returncode == 0, r.stderr
+    return re.findall(r'<div class="hd-f"><dt>(.*?)</dt><dd>(.*?)</dd></div>', r.stdout)
+
+@pytest.mark.parametrize('phase,totals,want', [
+    ('estimating', {'estimated': 0}, []),                                         # nothing yet: no cost, never "$0.00"
+    ('estimating', {'estimated': 1, 'to_estimate': 2, 'ceiling_usd': 0.3}, [('Max Estimated Cost So Far', '$0.30 for 1 of 2 PDFs'), ('Batch Limit', '$20.00')]),
+    ('ready', {'expected': {'usd': 0.2, 'books': 1, 'of': 2}, 'ceiling_usd': 0.6, 'books_to_send': 2, 'requests': 3, 'spent_usd': 0.7, 'credit_usd': None},
+     [('Expected Cost', '$0.20 for 1 of 2 PDFs (Not Available Yet for 1 PDF)'), ('Max Estimated Cost', '$0.60 for 2 PDFs (3 AI requests)'),
+      ('Batch Limit', '$20.00'), ('Already Spent in This Batch', '$0.70'), ('Credit', 'Not Checked')]),
+    ('ready', {'expected': {'usd': None, 'none': 'too_few'}, 'ceiling_usd': 0.6, 'books_to_send': 1, 'requests': 1, 'credit_usd': 9},
+     [('Expected Cost', 'Not Available Yet (not enough past runs to calculate it)'), ('Max Estimated Cost', '$0.60 for 1 PDF'), ('Batch Limit', '$20.00'), ('Credit', '$9.00')]),
+    ('finished', {'spent_usd': 1, 'cost_words': '$1.00 <b>'}, [('Total Cost', '$1.00 &lt;b>')])])      # every value is escaped
+def test_the_batchs_progress_and_costs_are_under_its_name(tmp_path, phase, totals, want):
+    """Patrick, 2026-12-22: under the title, as labeled facts, no longer inside the card; the words he decided are unchanged."""
+    got = facts(tmp_path, phase=phase, books=[{}, {}], totals={'finished': 1, 'limit_usd': 20, **totals})
+    assert got == [('Finished', '1 of 2 PDFs')] + want
 
 def test_the_batch_pages_cost_wording():
-    """The wording Patrick decided, in batch.js's source: both lines, the partial and missing figure, and the note under the button."""
+    """The wording Patrick decided, in batch.js's source: the note under the button."""
     js = open(os.path.join(HERE, 'webapp', 'batch.js'), encoding='utf-8').read()
-    for w in ("'Expected Cost: Not Available Yet'", "'Expected Cost: ' + usd(x.usd) + ' for '", "' (Not Available Yet for '", "'Max Estimated Cost: ' + usd(T.ceiling_usd) + ' for '",
-              "' AI requests)'", "' · Batch Limit: '", "' · Already Spent in This Batch: '", "' · Credit: Not Checked'", "'<p><b>Total Cost:</b> ' + esc(T.cost_words)", "esc(s.spend.advice)",
+    for w in ("esc(s.spend.advice)",
               '"Start Remediation" sends every PDF to the AI service. "Expected Cost" is based on the PDFs\\\' content and may vary. "Max Estimated Cost" is the estimated cost ceiling; it must fit within your spending limits and available credit. The actual cost is usually much lower.'):
         assert w in js, w
     assert 'usually $' not in js and '(usually' not in js                        # no batch range on a page

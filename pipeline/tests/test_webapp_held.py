@@ -217,7 +217,7 @@ def test_the_home_label_of_a_held_run(setup):
     s = settings(setup); W, _ = held_run(setup)
     assert [r['status'] for r in HM.index(s)['runs'] if r['run'] == 'book/rv'] == ['AI Suggestions Missing']
     AS.set_override(str(W), 'Kim')
-    assert [r['status'] for r in HM.index(s)['runs'] if r['run'] == 'book/rv'] == ['Waiting for Review']   # the cached row is read again
+    assert [r['status'] for r in HM.index(s)['runs'] if r['run'] == 'book/rv'] == ['Ready to Review']   # the cached row is read again
 
 def test_the_retry_lines_are_run_api_shs():
     sh = open(os.path.join(HERE, 'run_api.sh'), encoding='utf-8').read()

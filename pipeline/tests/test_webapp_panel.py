@@ -572,7 +572,7 @@ def test_steps_in_plain_words():
     for s in logs.steps('▶ 0/5 intake\n▶ 1/5 audit (no model)\n▶ 2/5 veraPDF on the original\n▶ 3/5 decide\n▶ figure request 2 of 3\n▶ figure requests: 1 of 3 done\n'):
         w = logs.plain(s['label'] if isinstance(s, dict) else s)
         assert not re.search(r'\d/\d|OpenRouter', w), w
-    assert "!st.waiting.reviewed ? (working ? 'In progress' : st.held ? 'AI suggestions missing' : 'Waiting for review') :" in src('webapp/panel.js')   # #151; "Waiting for Review" only once the job has ended
+    assert "!st.waiting.reviewed ? (working ? 'In progress' : st.held ? 'AI suggestions missing' : 'Ready to review') :" in src('webapp/panel.js')   # #151; "Ready to Review" only once the job has ended
     assert "(j.first ? 'Stop Reviewing (your choices are saved)' : 'Stop Reviewing (the session stays open)')" in src('webapp/panel.js')   # no session before Finish
 
 def test_job_titles_say_what_happened(tmp_path):
@@ -1254,11 +1254,10 @@ def test_session_historys_result_button_reads_open_and_says_what_it_opens():
 
 def test_a_previous_results_bar_is_as_far_from_ready_to_ship_as_that_is_from_the_cards():
     """Patrick, 2026-11-11: on a previous result, the space from its bar to "Ready to Ship?" equals the space from "Ready to
-    Ship?" to the cards below it: <main> after the bar has no top padding, and the bar's bottom margin is review.html's
-    .cards margin (14 px), at every width."""
-    css, rep = src('webapp/panel.css'), src('report_html.py')
-    assert '#pdfrem-version ~ main { padding-top: 0; }' in css and '#pdfrem-version > nav.pp { margin-bottom: 14px; }' in css
-    assert '.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin: 14px 0; }' in rep
+    Ship?" to the cards below it: <main> after the bar has no top padding, and the bar keeps the distance every card has
+    (--gap, 2026-12-22), at every width."""
+    css = src('webapp/panel.css')
+    assert '#pdfrem-version ~ main { padding-top: 0; }' in css and not re.search(r'#pdfrem-version > nav\.pp \{[^}]*margin', css)
 
 
 def test_job_card_headings_read_processing():

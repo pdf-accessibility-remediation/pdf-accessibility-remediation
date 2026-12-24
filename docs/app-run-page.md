@@ -13,13 +13,15 @@ The run page shows one run's dashboard with the buttons that review it again, ap
 
 `http://127.0.0.1:8760/run/<run>/` is the run's `review.html` with a **Run Actions** panel at the top. The panel is added when the app serves the page; the file on disk is not changed. Opened as a file, `review.html` is the same report as before.
 
-**The look:** every section is a card with a thin outline, rounded corners and a neutral title bar. The main button of a
-part is filled in blue, and the others are outlined. Links are the same blue. The other colors are kept for meaning:
+**The look:** every section is a card with a thin outline and rounded corners, 20 px apart (12 px on a phone). In light
+mode a card's title has a thin line under it; in dark mode it has a gray title bar. The main button of a
+part is filled in blue, and the others are outlined. Links are blue too. The other colors are kept for meaning:
 green for done, amber for what waits on a person, red for what failed. The page follows the computer's light or dark
-setting, or the choice made on the Settings page ([Dark mode](home-settings.md#dark-mode)). Buttons, links and fields show a 3 px blue outline when the keyboard reaches them. The page before a run has a
+setting, or the choice made on the home page ([Dark mode](home-settings.md#dark-mode)). Buttons, links and fields show a 3 px blue outline when the keyboard reaches them. The page before a run has a
 result (waiting, running, stopped) looks the same.
 
-**The header** (#223 (Report page: make the page cleaner and easier to read)): the **Home Page** button (a house; its
+**The header** (#223 (Report page: make the page cleaner and easier to read)) sits directly on the page's background, with no bar behind it, and scrolls
+away with the page: the **Home Page** button (a house; its
 name is spoken and shown on hover), the PDF's display name, and under them its facts, each with a small label: **Source
 PDF**, **Run Name**, **Pages**, **Run Date**, **AI Model** and **AI Cost** (the cost only: the estimate is under
 "Record" → "Run Record", beside the cost). A PDF in a batch has the house on its title row too, and "Assigned to the
@@ -198,9 +200,9 @@ Every run the app starts, single or in a batch, stops after the AI's decisions f
 
 **The OCR language** is asked only when it matters ([The home page](home-runs.md#language-of-the-scanned-pages)). At intake's stop for Chinese, Japanese or Korean text the existing OCR text lacks, both answers need "Your Name" and a confirm, and each says under the list what it does (which pages are read again: only those listed, or the whole PDF, the page readings that follow, the approval). Scans in the Latin script, or with no text to read, are OCR'd as English, as before. That includes a Hawaiian, Ilokano or Bikol scan; lost ʻokina or kahakō are caught at "OCR Text Approval", and the catalogue language (part 2 of #37) is the later fix.
 
-**Before the first review.** A run stopped before its first review gets a page with **Open the Review Page** ("Waiting for Review"); `python3 app.py <run>` opens it too. Until the first apply, only that page, its state and those buttons answer for the run: no evaluation, downloads or files. See [Review step](review-page.md#steps).
+**Before the first review.** A run stopped before its first review gets a page with **Open the Review Page** ("Ready to Review"); `python3 app.py <run>` opens it too. Until the first apply, only that page, its state and those buttons answer for the run: no evaluation, downloads or files. See [Review step](review-page.md#steps).
 
-**"Finish Review" applies at once.** When the review page closes with its review written, the app starts the apply once, in the run's own folder, with the original PDF looked up at that moment. The run page shows "Applying the reviewed decisions", or "Waiting to Start" while other runs hold the places. For a PDF in a batch, the apply writes the batch's summary again after it.
+**"Finish Review" applies at once.** When the review page closes with its review written, the app starts the apply once, in the run's own folder, with the original PDF looked up at that moment. The run page shows "Applying the reviewed decisions", or "Queued", with its place in line, while other runs hold the places. For a PDF in a batch, the apply writes the batch's summary again after it.
 
 There is no **Apply** button. When the apply can't start (the original PDF is gone, for example) or fails, the page says why, with **Try Again**. While a Try Again is waiting or running, the page shows it applying; if it fails too, the page shows its own reason (the page follows the newest apply). A review finished before this change, never applied, still offers **Apply the Reviewed Decisions**.
 

@@ -11,11 +11,13 @@ This page explains the home page's lists of PDFs, runs and batches, how to move 
 
 ## The home page
 
-The page is titled "PDF Accessibility Remediation". Its sections are cards with a thin outline and a neutral title bar, as on the run page. The main buttons and the selected view are blue. The filters' top lines and the status pills keep their own colors.
+The page is titled "PDF Accessibility Remediation", with "Preparing PDFs for WCAG 2.1 AA and ADA Title II" under it. At the right of the title are the button for [light or dark mode](home-settings.md#dark-mode) and **Settings**. The title sits directly on the page's background, with no bar behind it, and scrolls away with the page.
+
+Its sections are full-width cards with a thin outline, as on the run page: 20 px apart, or 12 px on a phone. In light mode a card's title has a thin line under it; in dark mode it has a gray title bar. The main buttons and the selected view are blue. The filters' top lines and the status pills keep their own colors.
 
 - **Upload a PDF:** a drop zone to add PDFs, and the list of PDFs added (see [Upload a PDF](home-runs.md#upload-a-pdf)).
 - **Running or Open:** shown only while a job runs or waits to start, a review page left open included (the app keeps it ready until **Finish Review** or **Stop Reviewing**). A line under the heading says so: "Jobs the app is running, and review pages still open: select Open to go back to one."
-  - Each line has its PDF, its run name, its step or "Waiting to Start", and **Open**, kept current while the page is open.
+  - Each line has its PDF, its run name, its step or its place in line ("Queued (#2)"), and **Open**, kept current while the page is open.
   - A running estimate reads as what it is doing: "Getting the estimate: Auditing the PDF", "Getting a new estimate: …" (#176). Other jobs read "Running: …" after their action.
   - A job that ends is announced; focus never moves by itself. How the list stays current: [For developers](#how-running-or-open-stays-current).
 - **My Workspace:** your single runs and batches, and what was moved to the Trash (below). When a job starts or ends, the rows, their statuses and the filters' counts are drawn again without a reload. Focus, the filter and the search stay; while a menu, a name box or a pop-up is open, or a search is being typed, the redraw waits.
@@ -46,18 +48,19 @@ Each row has a pill naming its group in words; color is never the only signal. A
 | Pill | Color | A run is in it when |
 |---|---|---|
 | Not Started | gray | its estimate is ready (or waits for a new one), nothing paid |
-| Processing | blue | a job runs or waits to start for it (an apply after "Finish Review" included; an open review or OCR review page stays in Waiting for Review until "Finish Review" applies it) |
-| Waiting for Review | blue outline | its review or OCR review page waits for a reviewer (open or not), it is held because some AI suggestions are missing, or a Review Again session is open |
+| Processing | teal | a job runs for it (an apply after "Finish Review" included; an open review or OCR review page stays in Ready to Review until "Finish Review" applies it) |
+| Queued (#2) | steel blue | its job waits to start. The number is its place in line, and is left out when it has none. The filters count it under Processing |
+| Ready to Review | blue | its review or OCR review page waits for a reviewer (open or not), it is held because some AI suggestions are missing, or a Review Again session is open |
 | In Progress | amber | it waits for its language, was reviewed but not applied, stopped for a reviewer or was stopped, was interrupted (going on costs nothing when the reply is saved), Not Ready, Pending Evaluation |
 | Done | green | Ready or Shipped only |
 | Failed | red | its last job ended with an error |
 
-A batch is Processing while it runs, Failed when its job failed, Waiting for Review when one of its PDFs is (its state says how many), Done when every PDF is Ready or Shipped, Not Started before "Start Remediation", else In Progress.
+A batch is Queued while it waits to start, Processing while it runs, Failed when its job failed, Ready to Review when one of its PDFs is (its state says how many), Done when every PDF is Ready or Shipped, Not Started before "Start Remediation", else In Progress.
 
 **Statuses** use one set of words everywhere:
 - Not Ready, Pending Evaluation, Ready, Shipped (each followed by "· N issues noted" when it has them)
-- Waiting for Review, Waiting for a Language
-- Estimating, Estimate Ready, Running, Waiting to Start
+- Ready to Review, Waiting for a Language
+- Estimating, Estimate Ready, Running, Queued (with its place in line, "Queued (#2)", when it has one)
 - Stopped: Needs a Person, Failed, Cleared
 
 ### PDF names
@@ -73,8 +76,8 @@ Under the name, everywhere a PDF is named (the home page, a run page's header, t
 ## Moving around the app
 
 **The Home Page button.** Every page the app serves except the home page itself has a **Home Page** button at the top, after "Skip to the content":
-- On a single run's page it is the house left of the PDF's name (#223).
-- On the batch page, **Hide the PDF List** / **Show the PDF List (N)** (a button with three lines on it) comes first, then **Home Page**, both right of the title.
+- On a single run's page it is the house left of the PDF's name (#223). The Settings page has it left of its title too.
+- On the batch page it is the house left of the batch's name, with **Hide the PDF List** / **Show the PDF List (N)** (a button with three lines on it) right below it.
 - On a batch PDF's page, **Home Page** is the house left of the name, as on a single run's page, and the list's button
   is on the "Assigned to the batch" line under the facts.
 - On the Accessibility Evaluation page, the review page, the OCR-only page and review.md in a page, it is at the title's left, with **Back to the Run Page** (a button with a page on it) right below it. On the review page and the OCR-only page, both stay at the window's top right beside **Show Header** while the header is hidden.
@@ -82,13 +85,15 @@ Under the name, everywhere a PDF is named (the home page, a run page's header, t
 
 "Home Page" and "Show/Hide the PDF List" are the same size wherever they sit together.
 
-**The Settings button.** The home page has a **Settings** button (a gear, its name spoken and shown on hover) at the right of its title. It opens the [Settings page](home-settings.md), where the spending limits, how many runs go at once and the other limits are changed.
+**The top of a page.** On every page except the review page, the title and its buttons sit directly on the page's background, with no bar behind them, and scroll away with the page. The review page keeps its header in view while you scroll.
+
+**The Settings button.** The home page has a **Settings** button (a gear, its name spoken and shown on hover) at the right of its title, after the button for light or dark mode. No other page has either button. It opens the [Settings page](home-settings.md), where the spending limits, how many runs go at once and the other limits are changed.
 
 **Links that act look like buttons.** A link that opens one of the app's pages is drawn as a button; the side list's entries, "Batch: <name>" at its top included, are drawn as list rows. Links inside text (a report's details, "The Plain File") are blue and underlined. A button's only hover feedback is a highlight, never an underline. The keyboard's focus ring stays.
 
 ### The run page's header
 
-The header starts at the top of the screen: the PDF's name, "Source PDF: <file name>", then the run's details in plain words on one line where the width allows.
+The header is at the top of the page, on its background: the PDF's name, "Source PDF: <file name>", then the run's details in plain words on one line where the width allows.
 
 They start with the run's name, for example "mm · 321 pages · Run on November 6, 2026, at 9:29 PM · AI Model: Claude Sonnet 5.5 · AI Cost: $0.27 (expected $0.31, max estimated $0.67)". Labels are in Title Case. The expected and maximum figures are the ones the run page showed and the person agreed to with "Start Remediation" (#176: the app passes them to the run, which records them as `run.shown`), for the whole run: the work order and figure requests, the pages read, and the language step.
 
@@ -103,7 +108,7 @@ The model is named in plain words, never by its id; for a run made from a saved 
 A PDF in a batch adds "Assigned to the batch "<name>"" under its facts, with the list's button after it; its **Home
 Page** is the house on the title row. "Batch: <name>" in the side list leads to the batch page.
 
-Run Actions meets the header with no gap, and doesn't repeat the cost. Run Actions, "Ready to Ship?" and the Accessibility Evaluation keep their gaps between each other, and start at the side list's edge when it is shown. The review's own sections below them keep their gap from the list. While a job runs, its card has the one spinner, on its status line.
+Run Actions is a card below the header and doesn't repeat the cost. Run Actions, the Accessibility Evaluation and "Ready to Ship?" are 20 px apart (12 px on a phone), and keep a gap from the side list when it is shown. While a job runs, its card has the one spinner, on its status line.
 
 ## Move to Trash
 

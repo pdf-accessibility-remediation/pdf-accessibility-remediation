@@ -1,7 +1,8 @@
-"""test_webapp_theme.py: the light or dark look (review/theme.py, webapp/theme.js) and "Dark Mode" on the Settings page
-(webapp/prefs.py, settings.js): the switch beside "Home Page"; the choice saved, read back by a new start of the app at
-another port, and already in every page as it is sent; no choice follows the computer; "Reset to Defaults"; the review
-page's own server; both dark blocks of every stylesheet the same. No book, no model, no paid call.
+"""test_webapp_theme.py: the light or dark look (review/theme.py, webapp/theme.js) and "Dark Mode" on the home page
+(webapp/home.py, home.js): the switch beside "Settings" and on no other page; the choice saved, read back by a new start
+of the app at another port, and already in every page as it is sent; no choice follows the computer; "Reset to Defaults"
+leaves it alone; the review page's own server; both dark blocks of every stylesheet the same. No book, no model, no paid
+call.
 
     python -m pytest tests/test_webapp_theme.py -q
 """
@@ -64,21 +65,23 @@ def test_a_page_is_dressed_once_and_only_with_a_choice():
     assert TH.dress('<p>x</p>', 'light') == '<html data-theme="light"><p>x</p>'
 
 # ------------------------------------------------------------------ the switch
-def test_the_switch_is_beside_home_page_and_nowhere_else(app):
-    page = unver(get(app['port'], '/settings')[1])
-    bar = page[page.index('<nav class="pp-appbar"'):page.index('</nav>')]
-    b = bar[bar.index('</a>') + 4:]                                              # right after the house
-    assert b.startswith('<button type="button" class="pp-btn hd-home st-theme" id="st-theme" role="switch" aria-checked="false" title="Switch to Dark Mode">')
-    assert bar.index('href="/"') < bar.index('id="st-theme"') and b.count('<svg') == 2 and b.count('aria-hidden="true"') == 2
-    assert '<span class="vh">Dark Mode</span></button>' + HM.call('theme') in b     # its name never changes; its state is set before the first frame
-    assert 'id="st-theme-err" hidden' in page and page.count('id="st-theme"') == 1
-    for p in PAGES: assert 'st-theme' not in unver(get(app['port'], p)[1]), p
-    assert W._sha('Pdfrem.theme()') in get(app['port'], '/settings')[2]['Content-Security-Policy']
+def test_the_switch_is_on_the_home_page_beside_settings_and_nowhere_else(app):
+    for p in ('/', '/?view=batches'):
+        page = unver(get(app['port'], p)[1])
+        bar = page[page.index('<header'):page.index('</header>')]
+        b = bar[bar.index('<button'):bar.index('href="/settings"')]                 # just left of "Settings"
+        assert b.startswith('<button type="button" class="pp-btn hd-home st-theme" id="st-theme" role="switch" aria-checked="false" title="Switch to Dark Mode">')
+        assert b.count('<svg') == 2 and b.count('aria-hidden="true"') == 2 and b.count('<button') == 1
+        assert '<span class="vh">Dark Mode</span></button>' + HM.call('theme') in b     # its name never changes; its state is set before the first frame
+        assert 'id="st-theme-err" hidden' in page and page.count('id="st-theme"') == 1
+    for p in PAGES + ('/settings', '/run/book/r1/checks'):
+        if p not in ('/', '/?view=batches'): assert 'st-theme' not in unver(get(app['port'], p)[1]), p
+    assert W._sha('Pdfrem.theme()') in get(app['port'], '/')[2]['Content-Security-Policy']
 
 def test_the_switch_shows_the_saved_choice(setup):
     s = settings(setup)
-    PF.set_theme(s, 'dark'); assert 'role="switch" aria-checked="true" title="Switch to Light Mode"' in PF.page(s)
-    PF.set_theme(s, 'light'); assert 'role="switch" aria-checked="false" title="Switch to Dark Mode"' in PF.page(s)
+    PF.set_theme(s, 'dark'); assert 'role="switch" aria-checked="true" title="Switch to Light Mode"' in HM.page(s)
+    PF.set_theme(s, 'light'); assert 'role="switch" aria-checked="false" title="Switch to Dark Mode"' in HM.page(s)
 
 def test_every_icon_is_a_whole_picture():
     """The browser says nothing about a broken icon: it just isn't there."""
@@ -112,14 +115,15 @@ def test_the_choice_needs_the_apps_own_page(app):
     st, _, _ = get(app['port'], '/api/settings/theme', method='POST', headers={**JS, 'Origin': 'http://example.org'}, body='{"theme": "dark"}')
     assert st == 403 and 'data-theme' not in unver(get(app['port'], '/')[1])
 
-def test_reset_to_defaults_follows_the_computer_again(app):
+def test_reset_to_defaults_leaves_the_look_alone(app):
+    """Patrick, 2026-12-22: the look is chosen on the home page, so nothing on the Settings page changes or mentions it."""
     port = app['port']; reset = lambda: json.loads(get(port, '/api/settings/reset', method='POST', headers=JS, body='{}')[1])
-    choose(port, 'dark')
-    d = reset(); assert d['theme_reset'] is True and d['changed'] == 0
-    assert 'data-theme' not in unver(get(port, '/')[1])
-    assert reset()['theme_reset'] is False
+    for v in ('dark', 'light'):
+        choose(port, v)
+        d = reset(); assert d['changed'] == 0 and 'theme_reset' not in d
+        assert f'data-theme="{v}"' in html_tag(get(port, '/')[1])
     page = unver(get(port, '/settings')[1])
-    assert page.count('ark mode follows this computer\'s setting again') == 2    # the card and the question it asks first
+    assert 'ark mode' not in page.lower() and 'ark mode' not in read('webapp', 'settings.js').lower()
     assert 'Every change to a box is recorded' in page
 
 # ------------------------------------------------------------------ the review page's own server
@@ -185,7 +189,9 @@ const out = [], note = () => out.push(now()), later = f => new Promise(r => setT
 def run_js(tmp_path, steps, start=None, system=False, store=None, blocked=False, down=False):
     code = PAGE.replace('STORE', json.dumps(store or {})).replace('START', json.dumps(start)).replace('SYSTEM', json.dumps(system)) \
         .replace('BLOCKED', json.dumps(blocked)).replace('DOWN_', json.dumps(down))
-    code += read('webapp', 'settings.js') + '\n' + read('webapp', 'theme.js') + '\nPdfrem.theme(); note();\n(async () => {' + steps + \
+    js = read('webapp', 'home.js')
+    code += read('webapp', 'theme.js') + "\nconst P = window.Pdfrem, $ = id => document.getElementById(id), live = t => said.push(t), " \
+        "HOW = 'Start it again.';\n" + js[js.index('function theme() {'):js.index('const P = window.Pdfrem')].replace('START', 'HOW') + '\ntheme(); note();\n(async () => {' + steps + \
         '\n(typeof console !== "undefined" && typeof print === "undefined" ? console.log : print)(JSON.stringify(out)); })();\n'
     cmd = js_file_cmd(code, tmp_path)
     if cmd is None: pytest.skip('no JavaScript engine (node or jsc) runs here')
@@ -219,7 +225,7 @@ def test_quick_clicks_end_with_the_last_one_saved(tmp_path):
 def test_a_choice_that_could_not_be_saved_is_taken_back_with_the_reason(tmp_path):
     out = run_js(tmp_path, CLICK, start='light', down=True)
     assert out[1]['theme'] == 'dark' and out[-1]['theme'] == 'light' and out[-1]['on'] == 'false' and out[-1]['kept'] == 'light'
-    assert out[-1]['err'].startswith('The change to dark mode was not saved. The app is not running.')
+    assert out[-1]['err'].startswith('The light or dark choice was not saved. The app is not running.')
 
 def test_other_tabs_and_blocked_storage(tmp_path):
     a, b, c = run_js(tmp_path, "listeners.storage({key: 'other', newValue: 'dark'}); note(); listeners.storage({key: 'pdfrem-theme', newValue: 'dark'}); note();", start='light')

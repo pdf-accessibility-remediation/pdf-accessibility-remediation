@@ -35,5 +35,5 @@ def test_estimate_jobs_read_getting(tmp_path):
                    'Getting the estimate: Auditing the PDF',
                    'Getting a new estimate: Auditing the PDF',
                    'Getting an estimate for the AI draft',
-                   'Get the estimate: Waiting to Start (2 in line)',             # waiting: the action as asked for
+                   'Get the estimate: Queued (#2)',                              # waiting: the action as asked for
                    'Start remediation: the AI request: Running: Auditing the PDF']   # other jobs as before

@@ -304,7 +304,7 @@ def with_scheme(page):
 
 THEME_JS = '<script src="/app/theme.js"></script>'
 def with_theme(page, theme):
-    """Every HTML page the app serves in the look chosen with "Dark Mode" on the Settings page (review/theme.py), already
+    """Every HTML page the app serves in the look chosen with "Dark Mode" on the home page (review/theme.py), already
     in the page as it is sent, and the script that lets it change while it is open (theme.js)."""
     return in_head(TH.dress(page, theme), THEME_JS)
 
@@ -396,14 +396,14 @@ def make(s, setup, code=None):
             if p in ('/api/settings', '/api/settings/reset'):     # #87: the Settings page (webapp/prefs.py): one field, or Reset to Defaults
                 from . import prefs as PF
                 if p == '/api/settings/reset':
-                    done = PF.reset(s); look = PF.reset_theme(s); jobs.tick(J, s)   # a raised count can start a waiting job now
-                    return self.send(200, {'values': PF.values(s), 'changed': len(done), 'theme_reset': look, 'log': PF.log_html(s)})
+                    done = PF.reset(s); jobs.tick(J, s)      # a raised count can start a waiting job now
+                    return self.send(200, {'values': PF.values(s), 'changed': len(done), 'log': PF.log_html(s)})
                 key = str(body.get('key') or '')
                 v, why = PF.change(s, key, body.get('value'))
                 if why: return self.send(400, {'key': key, 'error': why})
                 jobs.tick(J, s)
                 return self.send(200, {'key': key, 'values': PF.values(s), 'log': PF.log_html(s)})
-            if p == '/api/settings/theme':                        # "Dark Mode" beside the Settings page's "Home Page"
+            if p == '/api/settings/theme':                        # "Dark Mode" beside the home page's "Settings"
                 from . import prefs as PF
                 v, why = PF.set_theme(s, body.get('theme'))
                 return self.send(400, {'error': why}) if why else self.send(200, {'theme': v})
@@ -964,10 +964,7 @@ def app_header(s, run, R, pages=None, nm=None):
     # word of the run's facts is lost
     dl = ''.join(f'<div class="hd-f{" hm-file" if k == "Source PDF" else ""}"><dt>{E_(k)}</dt><dd>{E_(v)}'
                  + (f'<span class="hd-n">{E_(n)}</span>' if n and k != 'AI Cost' else '') + '</dd></div>' for k, v, n in fs)
-    return (f'<header class="top pp-head pp-hd pp-run-hd hdr-bl"><div class="hd-in"><div class="hd-row">{HM.appbar()}<h1>{E_(name)}</h1></div>'
-            + f'<dl class="hd-facts">{dl}</dl>'
-            + (f'<p class="pp-note pp-hd-long">{E_(runs.long_words(lb))}</p>' if (lb := runs.long_book(s, run, R, nm=nm)) else '')
-            + f'{batch}</div></header>')
+    return HM.page_top(E_(name), dl, rest=(f'<p class="pp-note pp-hd-long">{E_(runs.long_words(lb))}</p>' if (lb := runs.long_book(s, run, R, nm=nm)) else '') + batch)
 
 def with_cost_in_record(page, s, run, R, pages=None, nm=None):
     """Patrick (07): the header's "AI Cost" shows the cost only; the cost with its estimate ("$0.27 (expected $0.31, max

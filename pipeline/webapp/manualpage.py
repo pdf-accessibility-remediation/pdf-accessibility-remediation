@@ -517,11 +517,9 @@ def page(R, run, recorded=None):
     b = st['book']; lang = f' lang="{E(b["lang"])}"' if b['lang'] else ''
     ready = st['ready']; why = [x for x in ready['lines'] if not x['ok']]
     name = st.get('status_name') or ''; name = name if name and st['status'].startswith(name) else st['status']   # the word that takes the colour; the rest follows it
-    B = ['<header class="top pp-head pp-hd pp-run-hd hdr-bl"><div class="hd-in"><div class="hd-row">'
-         + HM.appbar(extra=HM.run_btn(st['base']))                 # the house, and right below it the way back to the run (Patrick, 2026-12-22)
-         + '<h1>Accessibility Evaluation (PAC 2026 &amp; Screen-Reader Test)</h1></div><dl class="hd-facts">'
-         f'<div class="hd-f"><dt>PDF Title</dt><dd{lang}>{E(b["title"])}</dd></div>'
-         + ''.join(f'<div class="hd-f"><dt>{E(k)}</dt><dd>{E(x)}</dd></div>' for k, x in st['facts']) + '</dl></div></header>',
+    facts = f'<div class="hd-f"><dt>PDF Title</dt><dd{lang}>{E(b["title"])}</dd></div>' + ''.join(f'<div class="hd-f"><dt>{E(k)}</dt><dd>{E(x)}</dd></div>' for k, x in st['facts'])
+    B = [HM.page_top('Accessibility Evaluation (PAC 2026 &amp; Screen-Reader Test)', facts,
+                     extra=HM.run_btn(st['base'])),                # the house, and right below it the way back to the run (Patrick, 2026-12-22)
          '<main id="main" tabindex="-1"><div class="pp mc"><section class="mc-card" aria-labelledby="mc-st"><div class="mc-bar"><h2 id="mc-st">Overall Status</h2>'
          f'<p class="mc-status"><strong class="st-{STATUS_CLASS.get(name, "bad")}">{E(name)}</strong>{E(st["status"][len(name):])}'
          + (f' · {E(st["newer"])}' if st.get('newer') else '') + '</p></div>']

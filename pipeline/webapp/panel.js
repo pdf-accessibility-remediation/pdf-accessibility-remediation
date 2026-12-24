@@ -237,15 +237,13 @@ const live = t => { const l = $('pp-live'); l.textContent = ''; setTimeout(() =>
 function msg(text, ok, focus) { showMsg($('pp-msg'), text, ok, focus); }
 
 // ---------------------------------------------------------------- the view
-const ordinal = n => n + ({ 1: 'st', 2: 'nd', 3: 'rd' }[n % 100 > 10 && n % 100 < 14 ? 0 : n % 10] || 'th');
 const lost = j => j.status === 'interrupted' && j.interrupted && j.interrupted.state === 'done';
 const ended = j => j.status === 'done' || j.status === 'stopped' || lost(j);   // U4: a designed stop ended as planned
 const stepWords = j => j.step ? cap(j.step.words) : '';          // no "(2 of 6)": the total changes as a job goes on
 const running = s => (s.jobs || []).some(j => j.status === 'running');
 // a job's status line, in sentence case: what it is doing, or what came of it ("Done: session 5 applied (Kim, 21:04)")
 function jobWords(j) {
-  if (j.status === 'queued') return j.waiting_for ? 'Waiting: it starts when ' + j.waiting_for + ' ends' + (j.position > 1 ? ' (' + ordinal(j.position) + ' in line)' : '')
-                                                    : 'Waiting' + (j.position ? ': ' + ordinal(j.position) + ' in line' : '');
+  if (j.status === 'queued') return 'Queued' + (j.position ? ' (#' + j.position + ')' : '') + (j.waiting_for ? ': it starts when ' + j.waiting_for + ' ends' : '');   // as home.js
   if (j.status === 'running') {
     if (j.kind === 'ocr') return j.url ? 'Waiting for you: the OCR Text Review page is open' : 'Opening the OCR Text Review page';
     if (j.kind === 'review' && !j.past_finish) return j.url ? 'Waiting for you: the review page is open' : 'Opening the review page';
@@ -1194,9 +1192,9 @@ function render() {
     return;
   }
   if (WAITING) {                                                 // no result, no strip: the review, then the first apply
-    const working = (st.jobs || []).some(j => (j.status === 'queued' || j.status === 'running') && !person(j));   // "Waiting for Review" only once the job has ended
+    const working = (st.jobs || []).some(j => (j.status === 'queued' || j.status === 'running') && !person(j));   // "Ready to Review" only once the job has ended
     const h = setupBlock() + '<h3 id="pp-cur" tabindex="-1">' + esc(tc(!st.waiting ? (!running(st) ? 'First result' : (st.jobs || []).some(j => j.status === 'running' && j.kind === 'apply') ? 'Applying the reviewed decisions' : 'In progress') :
-      !st.waiting.reviewed ? (working ? 'In progress' : st.held ? 'AI suggestions missing' : 'Waiting for review') :
+      !st.waiting.reviewed ? (working ? 'In progress' : st.held ? 'AI suggestions missing' : 'Ready to review') :
       !(st.live_review && st.live_review.past_finish) && st.waiting.auto && st.waiting.auto.state !== 'starting' ? 'Stopped' : 'Applying the reviewed decisions')) + '</h3>' +
       waitingBlock(st) + jobsBlock(st), body = $('pp-body'), keepFocus = document.activeElement && document.activeElement.id;
     if (body.dataset.h === h) return;
