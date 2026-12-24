@@ -460,11 +460,10 @@ just built to find them (`lib/contentsheads.py`, `fix_contents_heads()`, #227). 
   left out, on that page and the pages after it, until a page opens with "Contents" again, or "Contents" stands further down a page and the
   page numbers start again below it. On a contents page that also names chapters, such a line counts as a list's title only when the page
   numbers start again below it. A "Contents" at the top of a page, also under the page's own number, is a running head when the page before
-  had one too, and doesn't end the list. The first line of a page is no list's title when it is the next entry of the contents page before
-  it, such as "Maps 245", and an entry that is plainly no table stands below it, such as "Bibliography", "Notes", "Appendix" or "Index".
-  **Known gaps:** two layouts get no heading, because nothing on the page tells the chapters from a list's entries: chapters that follow a
-  list on the same page with no title such as "Contents" between them, and chapters below a first line such as "Maps 245" on a page with no
-  entry such as "Index". An entry that opens with a word such as "Table",
+  had one too, and doesn't end the list.
+  **Known gaps:** chapters that follow a list on the same page with no title such as "Contents" between them get no heading, because nothing
+  on the page tells them from the list's entries. Chapters below a page's first line such as "Maps 245" get none either, because such a line
+  is always read as a list's title. An entry that opens with a word such as "Table",
   "Figure" or "Map" is left out anywhere, and so is a line numbered like a caption ("Table 4", "Figure C-3", "Table II"). A chapter with a
   title such as "Table Manners" therefore gets no heading from this step. One that is a heading already stays one.
 - **Which page:** at least 3 titles must agree on how far the printed page numbers stand from the PDF's, and no other distance may have as

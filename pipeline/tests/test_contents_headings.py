@@ -232,13 +232,15 @@ def test_a_list_goes_on_over_its_pages_and_ends_at_the_contents():
 LAST = [('Maps 245', 245), ('Sources', 251), ('Index', 260)]
 
 
-def test_an_entry_at_the_top_of_a_page_is_no_lists_title():
-    """234r F3: a second contents page that opened with the entry "Maps 245" was taken for a list of maps, so the entries after it got no heading."""
-    assert lists((5, 'Contents', CHAPTERS), (6, 'Maps 245', LAST)) == []
-    assert lists((5, 'Contents', CHAPTERS), (6, 'Maps 245', [('Maps . . . . 245', 245), *LAST[1:]])) == []
-    assert lists((5, 'Contents', CHAPTERS), (6, 'Maps 245', ['Maps 245', *LAST])) == []                  # the entry is a heading tag as well
-    assert lists((5, 'Contents', CHAPTERS), (6, 'Maps 245', [*LAST, 'Tables', *TABLES])) == names         # a list further down is still one
-    assert lists((5, 'List of Tables', TABLES), (6, 'Maps 245', LAST)) == [*names, *(t for t, _ in LAST)]      # a list that goes on
+def test_an_entry_at_the_top_of_a_page_is_read_as_a_lists_title():
+    """234r F6: chapters below a first line such as "Maps 245" get no heading: one that is missing, never one that is wrong (named in the manual)."""
+    last = [t for t, _ in LAST]
+    assert lists((5, 'Contents', CHAPTERS), (6, 'Maps 245', LAST)) == last
+    assert lists((5, 'Contents', CHAPTERS), (6, 'Maps 245', [('Maps . . . . 245', 245), *LAST[1:]])) == ['Maps . . . . 245', *last[1:]]
+    assert lists((5, 'Contents', CHAPTERS), (6, 'Maps 245', ['Maps 245', *LAST])) == last                 # the entry is a heading tag as well
+    assert lists((5, 'Contents', CHAPTERS), (6, 'Maps 245', LAST[:1])) == last[:1]
+    assert lists((5, 'Contents', CHAPTERS), (6, 'Maps 245', [*LAST, 'Contents', *CHAPTERS])) == last      # "Contents" with new page numbers ends it
+    assert lists((5, 'List of Tables', TABLES), (6, 'Maps 245', LAST)) == [*names, *last]                 # a list that goes on
 
 
 def test_a_title_with_the_pages_own_number_is_still_a_lists_title():
@@ -248,23 +250,13 @@ def test_a_title_with_the_pages_own_number_is_still_a_lists_title():
     assert lists((5, 'Tables 2', [('Tables 2', 2), *TABLES])) == ['Tables 2', *names]                                   # no page before it says which one it is
 
 
-@pytest.mark.parametrize('later', [(), [('Index of Prices', 50)], [('Notes on Rain', 50)], [('Appendix Fishing Crews', 50)]])
+@pytest.mark.parametrize('later', [(), [('Index of Prices', 50)], [('Bibliography', 210), ('Index', 230)], [('Notes', 50), ('Rain in Winter', 60)], [('Appendix B', 210)]])
 def test_a_title_whose_number_fits_the_chapters_before_it_is_still_a_lists_title(later):
-    """234r: "Tables 24" after a chapter on page 21, over tables on later pages, read like the entry "Maps 245", and the tables' titles became headings."""
+    """234r F6: "Tables 24" after a chapter on page 21, over tables on later pages, read like the entry "Maps 245", and the tables' titles became
+    headings. "Bibliography", "Notes" or "Index" below them says nothing, and doesn't end the list: a table may have that title too."""
     rows = [('Tables 24', 24), ('Harvest by Island', 30), ('Boats Built', 44), *later]
     assert lists((5, 'Contents', CHAPTERS), (6, 'Tables 24', rows)) == [t for t, _ in rows]
     assert lists((5, 'Contents', CHAPTERS), (6, 'Tables 24', ['Tables 24', *rows])) == [t for t, _ in rows]
-
-
-@pytest.mark.parametrize('title', ['Bibliography', 'Selected Bibliography . . . 300', 'NOTES', 'Appendix', 'Appendix B', 'Appendices 300', 'General Index', 'Works Cited', 'Glossary 300'])
-def test_an_entry_that_is_plainly_no_table_says_the_first_line_is_an_entry(title):
-    assert lists((5, 'Contents', CHAPTERS), (6, 'Maps 245', [('Maps 245', 245), ('The Tides', 251), (title, 300)])) == []
-
-
-def test_an_entry_at_the_top_with_only_chapters_below_it_is_read_as_a_title():
-    """The price of the case before: a heading that is missing, never one that is wrong (named in the manual)."""
-    assert lists((5, 'Contents', CHAPTERS), (6, 'Maps 245', [('Maps 245', 245), ('The Tides', 251)])) == ['Maps 245', 'The Tides']
-    assert lists((5, 'Contents', CHAPTERS), (6, 'Maps 245', LAST[:1])) == ['Maps 245']                    # by itself on its page: an entry that opens with "Maps" gets no heading anyway
 
 
 def test_contents_further_down_a_page_ends_the_list():
