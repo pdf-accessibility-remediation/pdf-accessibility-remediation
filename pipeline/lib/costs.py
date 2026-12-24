@@ -592,7 +592,7 @@ def _page_money(pr):
 
 _READ = object()                                   # actual()'s rec when the caller didn't read it
 
-def actual(R, rec=_READ):
+def actual(R, rec=_READ, rd=None, call=True):
     """What the run's AI calls cost: the record's (with earlier cut-off attempts), else run.json's and attempts.json's for
     a run that has not finished. A reply reused from elsewhere costs nothing new: its original call's cost is reported apart. A
     reply this folder paid for and read again is different (run.own_reply, decided by decide.py when it reads it): that money was
@@ -600,8 +600,10 @@ def actual(R, rec=_READ):
     page_reads_run.json until report.py moves them into the record, then from the record, once. retry_usd: the
     part that retried a figure request cut off; expected_usd and estimate_usd: what was shown before it was sent. no_model:
     run.no_model, set for a run with no AI request at all (decide.py --no-model: a PDF edited by hand), whose calls are 0.
-    rec: record.json as the caller already read it (None: there is none), so a page reads it once (#93); never changed here."""
-    if rec is _READ: rec = _load(os.path.join(R, 'record.json'))
+    rec: record.json as the caller already read it (None: there is none), so a page reads it once (#93); never changed here.
+    rd: the caller's JSON reader, for the same reason. call=False: original_call is left out (None), which reads other runs' records."""
+    rd = rd or _load
+    if rec is _READ: rec = rd(os.path.join(R, 'record.json'))
     if rec:
         run = rec.get('run') or {}
         nm = run.get('no_model') or None
@@ -618,20 +620,22 @@ def actual(R, rec=_READ):
         earlier = sum((a.get('cost_usd') or 0) for a in rec.get('earlier_attempts') or [] if isinstance(a, dict))
         this = pages + (0.0 if saved else ((run.get('usage') or {}).get('cost_usd') or 0.0))
         if not saved and not own and isinstance(rec.get('cost_total_usd'), (int, float)): this = max(rec['cost_total_usd'] - earlier, this)   # report.py's sum; a re-apply's record from before the page readings were kept in it has less
+        call = call and reused
         try:
             from lib import origin
-            ai = origin.summary(rec)
+            ai = origin.summary(rec) if call else {}
         except Exception: ai = {}
         doc_pages = (rec.get('document') or {}).get('pages')
         return {'usd': round(this + earlier, 6), 'earlier_usd': round(earlier, 6), 'calls': (0 if saved or nm else len(run.get('passes') or []) or 1) + len(rec.get('earlier_attempts') or []) + page_calls,
                 'per_page_usd': round((this + earlier) / doc_pages, 6) if doc_pages and (this + earlier) else None, 'reused': reused,
-                'original_call': {'usd': ai.get('cost_usd'), 'date': ai.get('date')} if reused else None, 'finished': True,
+                'original_call': {'usd': ai.get('cost_usd'), 'date': ai.get('date')} if call else None, 'finished': True,
                 'estimate_usd': _estimate_usd(run, pr, _lang_est(rec.get('language_run'))),
                 'expected_usd': None if reused else _expected_usd(run, pr, _lang_est(rec.get('language_run'))), 'retry_usd': 0.0 if saved else _retry_usd(run), 'no_model': nm, 'check_usd': chk, 'ocr_lang_usd': ol}
-    run = _load(os.path.join(R, 'run.json')) or {}
+    run = rd(os.path.join(R, 'run.json')) or {}
+    att = rd(os.path.join(R, 'attempts.json')) or []
     saved = bool(run.get('response_from')) and not run.get('own_reply')
-    pages, page_calls, pr = _page_money(_load(os.path.join(R, 'page_reads_run.json')))
-    lr = _load(os.path.join(R, 'language_run.json'))
+    pages, page_calls, pr = _page_money(rd(os.path.join(R, 'page_reads_run.json')))
+    lr = rd(os.path.join(R, 'language_run.json'))
     lang, lang_calls = _language_money(lr)
     pages, page_calls = round(pages + lang, 6), page_calls + lang_calls
     chk, chk_calls = _check_money(R)
@@ -641,8 +645,8 @@ def actual(R, rec=_READ):
     reused = saved and not pages
     decided = 0.0 if saved else ((run.get('usage') or {}).get('cost_usd') or 0.0)
     this = decided + pages
-    earlier = sum((a.get('cost_usd') or 0) for a in _load(os.path.join(R, 'attempts.json')) or [] if isinstance(a, dict))
-    return {'usd': round(this + earlier, 6), 'earlier_usd': round(earlier, 6), 'calls': (len(run.get('passes') or []) or (1 if decided else 0)) + len(_load(os.path.join(R, 'attempts.json')) or []) + page_calls,
+    earlier = sum((a.get('cost_usd') or 0) for a in att if isinstance(a, dict))
+    return {'usd': round(this + earlier, 6), 'earlier_usd': round(earlier, 6), 'calls': (len(run.get('passes') or []) or (1 if decided else 0)) + len(att) + page_calls,
             'per_page_usd': None, 'reused': reused, 'original_call': None, 'finished': False,
             'estimate_usd': _estimate_usd(run, pr, _lang_est(lr)),
             'expected_usd': None if reused else _expected_usd(run, pr, _lang_est(lr)), 'retry_usd': 0.0 if saved else _retry_usd(run),

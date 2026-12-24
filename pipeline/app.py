@@ -14,7 +14,7 @@ it is past Finish (then it is applying, and is left to finish).
 """
 import os, sys, json, signal, argparse, threading, webbrowser, urllib.request, urllib.parse, datetime, traceback
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from webapp import config, checks, jobs, runs, server  # noqa: E402
+from webapp import config, checks, home as HM, jobs, runs, server  # noqa: E402
 
 def ping(port):
     """The app answering on port: its ping, or None when nothing answers; 'other' when something else does."""
@@ -27,7 +27,6 @@ def ping(port):
 def interrupted(*a): raise KeyboardInterrupt
 
 def dispatcher(s, stop):
-    from webapp import home as HM
     ended = None
     HM.warm(s)                                                    # U3: the home list ready before the first click
     while not stop.wait(1.0):
@@ -65,6 +64,7 @@ def main():
             return
         sys.exit(f'another app answers at {url}/ with other settings (or from another checkout, {other.get("root")}): start this one with --port N')
     if other == 'other': sys.exit(f'port {s["port"]} is in use by another program: start the app with --port N')
+    HM.start_ahead(s)                                             # beside the checks: the home list's rows after an update (#227); a refused start ends it
     items = checks.check(s)
     for x in items:
         print(f'  {"ready  " if x["ok"] else "MISSING" if x["required"] else "missing"}  {x["name"]}: {x["detail"]}' + (f'\n           fix: {x["fix"]}' if x['fix'] else ''))

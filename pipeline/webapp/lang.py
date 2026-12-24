@@ -71,15 +71,17 @@ def stopped_to_ask(j):
     """An estimate job that stopped to ask the language (run_api.sh ASK_LANG=1, exit 4)."""
     return bool(j) and j.get('kind') in ('estimate', 'batch-estimate') and j.get('status') == 'failed' and j.get('exit') == 4
 
-def asks(R):
+def asks(R, rd=None):
     """'cjk' (intake's CJK stop), 'first' (languages.json: pages need OCR, before intake), or None, from the folder alone
     (the home page's cached rows). A 'first' is a question only while the run's latest estimate stopped to ask
-    (stopped_to_ask): the home page checks that against the jobs, question() too, so a later failure is never hidden."""
-    ij = _load(os.path.join(R, '_intake', 'intake.json'))
+    (stopped_to_ask): the home page checks that against the jobs, question() too, so a later failure is never hidden.
+    rd: the row's JSON reader (home.py reader)."""
+    rd = rd or _load
+    ij = rd(os.path.join(R, '_intake', 'intake.json'))
     if ij: return 'cjk' if ij.get('status') == 'stopped' and any(f.get('what') == 'OCR language needed' for f in ij.get('flags') or []) \
         else 'reocr' if reocr_stopped(R, ij) or reocr_pending(R, ij) else None
     if os.path.isfile(os.path.join(R, 'record.json')): return None
-    lj = _load(os.path.join(R, '_intake', 'languages.json')) or {}
+    lj = rd(os.path.join(R, '_intake', 'languages.json')) or {}
     return 'first' if lj.get('needs_ocr') and lj.get('ask', True) else None       # ask: the language matters (intake.py)
 
 def question(s, R, js=None, nm=None):

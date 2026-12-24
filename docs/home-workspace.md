@@ -188,7 +188,11 @@ Its first answer comes with the page, as a JSON data block (`hm-first`): what th
 
 - Display names of runs and batches: `runs/.app/run-names.json`.
 - PDF names: `runs/.app/book-names.json`, by sha256, with each earlier name kept.
-- The home list's cache: `runs/.app/home-index.json`, by each run's path, the times its records changed and the version of the pipeline that worked the row out. Only the rows whose records changed are read again; after an update of the pipeline every row is worked out again once, in the background when the app starts (#227).
+- The home list's cache: `runs/.app/home-index.json`, by each run's path, the times its records changed and the version of the pipeline that worked the row out. Only the rows whose records changed are read again; after an update of the pipeline every row is worked out again once, when the app starts (#227).
+
+The list is brought up to date by one pass over the runs at a time (#227). A page asked for while a pass is running waits for it, then makes its own quick pass, so what changed meanwhile is on the page; rows from before an update are never shown. A pass that fails holds nothing up: the page works the rows out itself.
+
+After an update, up to four processes work out the rows while the app checks its setup (`webapp/ahead.py`, for 300 rows or more). They write nothing, and the first pass checks each of their rows against the run's files before using it, so a row they didn't finish is worked out as usual. On 2,060 runs, the time from the start command to the first home page went from about 17 s to 3.4 s after an update, and from 1.4 s to 1.3 s otherwise.
 
 A finished run's status in the list is worked out from its record and `release/`, without hashing any PDF; the run page does the full check. Names are applied when the list is read, so a rename keeps the cache. The app refreshes the list in the background whenever a job ends and after a move to the Trash, so a click on **Home Page** is served from a ready list.
 

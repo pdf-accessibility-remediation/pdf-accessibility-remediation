@@ -3,7 +3,9 @@ with its status, date and AI cost, and a button that opens it. Listing a run nev
 
     index(s)            {'runs': [row …], 'batches': [row …]}, newest first; rows are cached in runs/.app/home-index.json by
                         the run's path and the mtimes of its records (record.json, run.json, workorder.ai.json, review.json,
-                        _intake/intake.json, release/*.json), and the app's jobs are laid over them when read (03 §12 L3)
+                        _intake/intake.json, release/*.json), and the app's jobs are laid over them when read (03 §12 L3).
+                        One pass over the runs at a time (#227): a page waits for the one under way, then makes its own
+    start_ahead(s)      at the app's start: the rows several processes work out beside the setup checks (webapp/ahead.py)
     page(s, q, n)       the home page's HTML (home.js adds the drop zone, the "⋯" menus, Edit Name, New Batch's selection and the live "Running or Open")
 
 What is listed: runs/<name>/<label>/ and runs/batches/<label>/<name>/ holding record.json, workorder.ai.json, run.json,
@@ -22,7 +24,6 @@ RELEASE = ('checks.json', 'shipped.json', 'cleared.json')
 HELD_MARKS = ('ai_outcome.json', 'ai_override.json', 'language_run.json', 'page_reads_run.json')   # #151: what the hold is read from
 ACT_LINE = 'Jobs the app is running, and review pages still open: select Open to go back to one.'   # #203: under "Running or Open"
 HELD_WORDS = 'AI Suggestions Missing'                    # a waiting run held because AI suggestions are missing (#151)
-_lock = threading.Lock()
 
 def _load(p):
     try: return json.load(open(p, encoding='utf-8'))
@@ -157,6 +158,7 @@ def row_of(s, run, R, rd=None, nm=None):
     rec = rd(os.path.join(R, 'record.json'))
     intake = rd(os.path.join(R, '_intake', 'intake.json')) or {}
     runj = rd(os.path.join(R, 'run.json')) or {}
+    ask = None if rec else LG.asks(R, rd)
     if rec:
         doc = rec.get('document') or {}
         file, sha = doc.get('file') or '', doc.get('sha256')
@@ -172,7 +174,7 @@ def row_of(s, run, R, rd=None, nm=None):
         when = runj.get('started') or intake.get('written') or ''
         if os.path.isfile(os.path.join(R, 'workorder.ai.json')):
             name = words = 'Queued' if os.path.isfile(os.path.join(R, 'review.json')) else HELD_WORDS if held(R) else 'Ready to Review'  # reviewed: its apply comes next (D3)
-        elif LG.asks(R): name = words = 'Waiting for a Language'                 # D4 (a 'first' one is checked against the jobs in over())
+        elif ask: name = words = 'Waiting for a Language'                        # D4 (a 'first' one is checked against the jobs in over())
         elif intake.get('status') == 'stopped': name, words = 'Stopped', 'Stopped: Needs a Person'
         elif intake.get('status') == 'failed' or runj.get('error') or runj.get('parse_error'): name = words = 'Failed'
         elif isinstance(runj.get('estimate'), dict) and not runj.get('usage'): name = words = 'Estimate Ready'
@@ -181,11 +183,11 @@ def row_of(s, run, R, rd=None, nm=None):
     if not when:
         try: when = datetime.datetime.fromtimestamp(os.path.getmtime(R)).isoformat(timespec='seconds')
         except OSError: when = ''
-    a = costs.actual(R, rec)                                # the record read above: once (#93)
+    a = costs.actual(R, rec, rd=rd, call=False)             # the record read above: once (#93); a reused reply's own call isn't shown here (#227)
     parts = run.split('/')
     pages = ((rec or {}).get('document') or {}).get('pages') or (intake.get('original') or {}).get('pages')
     if not pages and sha: pages = (nm.cache() if nm else (_load(os.path.join(s['jobs'], 'books-cache.json')) or {})).get(sha, {}).get('pages')
-    return {'run': run, 'lang_kind': None if rec else LG.asks(R), 'sha': sha, 'book': (BK.name_of_sha(s, sha, file, nm) if sha else None) or BK.stem_name(file or parts[-2 if parts[0] != 'batches' else -1]),
+    return {'run': run, 'lang_kind': ask, 'sha': sha, 'book': (BK.name_of_sha(s, sha, file, nm) if sha else None) or BK.stem_name(file or parts[-2 if parts[0] != 'batches' else -1]),
             'file': BK.shown_file(file) if file else '', 'status': name, 'words': words, 'when': when,
             'cost': a['usd'], 'reused': a['reused'], 'batch': parts[1] if parts[0] == 'batches' else None, 'finished': bool(rec),
             'session_open': bool(rec) and session_open(R),
@@ -200,24 +202,41 @@ def reader():
         return memo[p]
     return rd
 
+def key(R): return [code()] + key_of(R)
+
+_pass = threading.Lock()                                    # one pass over the runs at a time: the next one starts from the list it saved (#227)
+_ahead = None                                               # the rows being worked out since before the start was accepted (webapp/ahead.py)
+def start_ahead(s):
+    """At app.py's start, beside the setup checks: the rows this version hasn't worked out yet, by several processes. Nothing is saved before the first pass."""
+    global _ahead
+    from . import ahead
+    _ahead = ahead.Ahead(s)
+
+def settled():
+    """Waits for a pass that is under way (#227). A page then reads its names and jobs, and its own pass finds what changed meanwhile."""
+    with _pass:
+        if _ahead: _ahead.wait()
+
 def index(s, nm=None):
     """Every run's row (cached by its records' mtimes and the version of the code that worked it out), newest first, with the app's jobs laid over them, and the batches.
     nm: the request's names snapshot (webapp/names.py), which reads each names file and the job files once."""
+    global _ahead
     from . import names as NM
-    nm = nm or NM.snapshot(s)
     cp = os.path.join(s['jobs'], 'home-index.json')
-    with _lock: cache = _load(cp) or {}
-    rows, fresh, dirty = [], {}, False
-    for run, R in run_folders(s['runs']):
-        k = [code()] + key_of(R); c = cache.get(run)
-        if c and c.get('key') == k and 'pages' in c['row']: row = c['row']   # a row cached before Q5 has no pages: drawn again
-        else:
-            try: row = row_of(s, run, R, nm=nm)
-            except Exception: continue                      # an unreadable folder is left out, never fails the page
-            dirty = True
-        fresh[run] = {'key': k, 'row': row}; rows.append(dict(row))
-    if dirty or set(fresh) != set(cache):
-        with _lock:
+    with _pass:
+        a, _ahead = _ahead, None
+        more = a.rows() if a else {}
+        nm = nm or NM.snapshot(s)
+        cache = _load(cp) or {}; have = {**cache, **more}
+        rows, fresh = [], {}
+        for run, R in run_folders(s['runs']):
+            k = key(R); c = have.get(run)
+            if c and c.get('key') == k and 'pages' in c['row']: row = c['row']   # a row cached before Q5 has no pages: drawn again
+            else:
+                try: row = row_of(s, run, R, rd=reader(), nm=nm)   # the row's own reader: what it read goes with it
+                except Exception: continue                  # an unreadable folder is left out, never fails the page
+            fresh[run] = {'key': k, 'row': row}; rows.append(dict(row))
+        if fresh != cache:
             tmp = cp + f'.{os.getpid()}.tmp'
             os.makedirs(os.path.dirname(cp), exist_ok=True); json.dump(fresh, open(tmp, 'w', encoding='utf-8'), ensure_ascii=False); os.replace(tmp, cp)
     over(s, rows, nm)
@@ -390,6 +409,7 @@ def page(s, q='', n=25, test=False, added=None, bn=25, renamed=None, view='runs'
     group = group if group in GROUP_NAMES or group == 'trash' else ''
     in_trash = group == 'trash'
     from . import names as NM
+    settled()                                               # first: what is read below is then as new as the rows
     nm = NM.snapshot(s)                                     # #93: each names file and the job files read once for the page
     bk = BK.listing(s, nm)                                  # first: it reads each PDF's Title, which the rows' names use
     idx = index(s, nm)
