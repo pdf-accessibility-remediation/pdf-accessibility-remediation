@@ -17,8 +17,12 @@ removed, letter case ignored) that are also in the page's OCR text:
     rule refused were descriptions that quoted their caption: handoff/227-deferrals/102c).
 
 Refused alt text is not replaced (apply.py never invents alt text): the figure is left without alt and listed for a person.
+
+On a page whose text intake found unusable (printed sideways or upside down, or in pieces: unreadable()), the page scan is all there is, so the
+executor doesn't hide it as decoration on the AI's word (#227). The copy test above can't tell copied text there: it has no good text to compare with.
 """
 import os, re, json, hashlib
+from lib import sideways
 
 ALT_SHARED_RUN = 20               # a copied run this long counts (and alone is listed to check)
 ALT_COPY_SHARE = 0.5              # refused when this share of the alt text, or more, is copied
@@ -39,25 +43,53 @@ def covers_page(box, vis):
 _CJK = re.compile(r'[぀-ヿ㐀-䶿一-鿿가-힯豈-﫿\U00020000-\U0002fa1f]')
 
 
+def _record(src):
+    """The intake.json beside src (run_api.sh's _intake/intake.pdf), or None."""
+    if os.path.basename(src) != 'intake.pdf': return None
+    try: j = json.load(open(os.path.join(os.path.dirname(os.path.abspath(src)), 'intake.json'), encoding='utf-8'))
+    except (OSError, ValueError): return None
+    return j if isinstance(j, dict) else None
+
+
+def _this_file(src, j):
+    """The record's result is src itself (its sha256)."""
+    h = hashlib.sha256()
+    with open(src, 'rb') as f:
+        for b in iter(lambda: f.read(1 << 20), b''): h.update(b)
+    return h.hexdigest() == (j.get('result') or {}).get('sha256')
+
+
+def unreadable(src):
+    """{page: 'sideways', 'upside_down' or 'pieces'} of the scanned pages whose text intake found unusable (sideways.unreadable), so that their page scan is
+    not hidden as if the text said the same: #227, checklist 8.1. From the same record as from_intake(), under the same conditions."""
+    j = _record(src)
+    if not j or not any(sideways.kinds(j.get(k)) for k in ('ocr_layer_test', 'ocr')) or not _this_file(src, j): return {}
+    doc = []
+    def text(p):
+        import pypdfium2 as pdfium
+        if not doc: doc.append(pdfium.PdfDocument(src))
+        return doc[0][p - 1].get_textpage().get_text_range() if p <= len(doc[0]) else ''
+    out = sideways.unreadable(j, text)
+    if doc: doc[0].close()
+    return out
+
+
+UNREADABLE_WHY = {'sideways': 'the page is printed sideways, and its text is missing or in no order',      # a clause: the log, the report and the review page
+                  'upside_down': 'the page is printed upside down, and its text is missing or in no order', 'pieces': 'the page\'s text may be in pieces'}
+
+
 def from_intake(src):
     """{page: {ink_outside_text, reason?}} of the page scans intake kept as figures, read from the intake.json beside src
     (run_api.sh's _intake/intake.pdf) only when that record's result is this file (its sha256); {} otherwise (a tagged
     book, INTAKE=off, a file edited since). ink_outside_text is None for a page kept without being measured; reason is
     "kept by a person" for a page in KEEP_CJK_PAGES (review 08, decision 5: kept whatever its ink). The PDF is hashed only
     when the record names kept page scans (review 08 L8)."""
-    if os.path.basename(src) != 'intake.pdf': return {}
-    try: j = json.load(open(os.path.join(os.path.dirname(os.path.abspath(src)), 'intake.json'), encoding='utf-8'))
-    except (OSError, ValueError): return {}
-    out = {}
+    j, out = _record(src), {}
+    if not j: return {}
     for d in ((j.get('page_scans') or {}).get('kept_as_figure') or {}, (j.get('ocr') or {}).get('scan_images_kept_as_figure') or {}):
         for k, v in d.items():
             if str(k).isdigit(): out[int(k)] = {'ink_outside_text': v}
-    want = (j.get('result') or {}).get('sha256')
-    if not out or not want: return {}
-    h = hashlib.sha256()
-    with open(src, 'rb') as f:
-        for b in iter(lambda: f.read(1 << 20), b''): h.update(b)
-    if h.hexdigest() != want: return {}
+    if not out or not _this_file(src, j): return {}
     for p in ((j.get('ocr_layer_test') or {}).get('cjk_kept') or {}).get('pages') or []:
         if isinstance(p, int) and p in out: out[p]['reason'] = 'kept by a person'
     return out

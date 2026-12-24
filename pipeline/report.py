@@ -404,6 +404,7 @@ record = {
               **({'alt_refused_copied_text': log['alt_refused_copied_text']} if log.get('alt_refused_copied_text') else {}),
               **({'alt_quotes_page_text': log['alt_quotes_page_text']} if log.get('alt_quotes_page_text') else {}),   # 102c
               **({'artifact_refused_glyph_in_text': log['artifact_refused_glyph_in_text']} if log.get('artifact_refused_glyph_in_text') else {}),
+              **({'artifact_refused_unreadable_page': log['artifact_refused_unreadable_page']} if log.get('artifact_refused_unreadable_page') else {}),   # #227
               **({'section_move': log['section_move']} if log.get('section_move') else {}),   # where move_section put the section
               **({'section_moves': log['section_moves']} if len(log.get('section_moves') or []) > 1 else {}),   # each, when there are several
               **({'figure_order_off': True} if log.get('figure_order_off') else {}),   # fix_figure_order: false for this book
@@ -1753,6 +1754,12 @@ if arg:                                                # #125: tiny glyph images
                   'The AI marked them as decoration, which would drop characters from the text, so the executor left them as figures for a person '
                   'to give spoken text (ActualText) in review, or to mark as decoration if an item is truly an ornament.', '']
     L += [f'- **Refused**, {pg(x["page"])}, Figure {x["obj"]}: AI label "{x.get("label") or "glyph"}"' for x in by_page(arg)] + ['']
+aru = log.get('artifact_refused_unreadable_page') or []
+if aru:                                                # #227: page scans whose page has no usable text
+    n += 1; L += [f'### {n}. Page scans not hidden, because the page\'s text may not be usable ({len(aru)})', '',
+                  'The AI marked these whole-page pictures as decoration. A screen reader then has only the page\'s hidden text, which is missing, in no order '
+                  'or in pieces on these pages, so each picture was left as a figure. A person looks at the page, then describes the figure or marks it as decoration.', '']
+    L += [f'- **Not hidden**, {pg(x["page"])}, Figure {x["obj"]}: {x["why"]}' for x in by_page(aru)] + ['']
 if PN_LINES:                                           # 70c B-report: every page, by group (counted once, under "Left for a Person by the Pipeline")
     from lib import pagenums as _pagenums
     n += 1; L += [f'### {n}. Possible page numbers still read as text ({len(PN_LINES)})', '',

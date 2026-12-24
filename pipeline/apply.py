@@ -1178,6 +1178,13 @@ def op_artifacts(spec):
                 reject(f'artifact {item["obj"]}', f'tiny glyph image inside running text on {PG(pg_g)} (Figure {item["obj"]}) refused as decoration; left for a person')
                 log.setdefault('artifact_refused_glyph_in_text', []).append({'obj': item['obj'], 'page': pg_g, 'label': item.get('label') or 'glyph'})
                 continue
+        if UNREADABLE and S(hit[0]) == 'Figure' and not glyphtext.is_person_decision(wo, item):   # #227 (231b): the page's text can't stand in for it
+            pg_u = eff_pg.get(hit[0].objgen) or min((p for p, _sk, _m in hit[2] if p), default=None)
+            if pg_u in UNREADABLE and page_scan_figure(hit[0], pg_u):
+                why = keptscans.UNREADABLE_WHY[UNREADABLE[pg_u]]
+                reject(f'artifact {item["obj"]}', f'the page scan of {PG(pg_u)} (Figure {item["obj"]}) refused as decoration: {why}; left for a person')
+                log.setdefault('artifact_refused_unreadable_page', []).append({'obj': item['obj'], 'page': pg_u, 'why': why, 'label': item.get('label') or 'page scan'})
+                continue
         take(*hit, pikepdf.Dictionary(Type=pikepdf.Name('/' + item.get('type', 'Layout'))), item.get('label', 'element'))
     owned_now = {pm for _, _, ms in elems for pm in ms}
     elems_at = collections.defaultdict(list)        # (page, stream, MCID) -> its owning entries of elems, in elems' order
@@ -2643,6 +2650,7 @@ def op_missed_h1(_spec):
 
 # ================================================================== 4. figures
 KEPT_SCANS = keptscans.from_intake(SRC)        # review 06 H2: page scans intake kept as figures (lib/keptscans.py)
+UNREADABLE = keptscans.unreadable(SRC)         # #227: pages whose text intake found unusable: their page scan isn't hidden on the AI's word (op_artifacts)
 def page_scan_figure(o, pg):
     """The Figure's images cover PAGE_SCAN_AREA or more of the visible page: the audit's test for the figure it marks
     kept_by_picture_test (audit.py), so the guard applies to that figure only, not to another figure on the page. Images

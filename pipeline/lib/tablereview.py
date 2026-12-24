@@ -15,7 +15,7 @@ Doesn't import the report, the review page or the executor. Rows and columns are
 """
 import collections, hashlib, json, os, re, statistics
 import pikepdf
-from lib import listrule, scantables, tablegrid
+from lib import listrule, scantables, sideways, tablegrid
 
 VERSION, FILE = 1, 'table_offers.json'
 DPI, CROP_MAX, AROUND = 130, 1500, 26              # the rendering the rules are read from; the picture's longest side; the page shown above and below a table, in points
@@ -300,15 +300,13 @@ def intake_record(src, sha256):
     except (OSError, ValueError): return None
     return j if isinstance(j, dict) and (j.get('result') or {}).get('sha256') == sha256 else None
 
+DIRECTION = {'not_looked_at': 'the direction of its print was not checked', 'little_text_not_looked_at': 'the direction of its print was not checked',
+             'unclear': 'the direction of its print is not clear', 'upright': 'its words were read in pieces', 'sideways': 'printed sideways', 'upside_down': 'printed sideways'}
 def directions(intake):
     """{page: reason} of the pages whose print isn't known to run upright, or None when intake never looked (an older record, or no intake)."""
-    out, looked = {}, False
-    for part in ('ocr_layer_test', 'ocr'):
-        rec = (intake or {}).get(part) or {}; s = rec.get('sideways') or {}; looked |= bool(rec.get('sideways_checked'))
-        for key, why in (('not_looked_at', 'the direction of its print was not checked'), ('little_text_not_looked_at', 'the direction of its print was not checked'), ('unclear', 'the direction of its print is not clear'), ('upright', 'its words were read in pieces')):
-            out.update({int(p): why for p in s.get(key) or []})
-        out.update({int(p): 'printed sideways' for p in s.get('pages') or {}})
-    return out if looked else None
+    parts = [(intake or {}).get(part) or {} for part in ('ocr_layer_test', 'ocr')]
+    if not any(part.get('sideways_checked') for part in parts): return None
+    return {p: DIRECTION[k] for part in parts for p, k in sideways.kinds(part).items()}
 
 def _half(r, near):
     """The region and one on the facing page look like two halves of one table: the rows of the shorter one stand beside rows of the other, once the two

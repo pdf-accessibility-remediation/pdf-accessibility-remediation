@@ -315,7 +315,7 @@ It takes the result of a run from its saved reply, replaces one figure's image i
 | `lib/scripts.py` | Which CJK script a run is in (hangul, kana, Han-only, mixed with Latin), and what language tag it needs against the document's language. Shared by `audit.py` (the digest's `cjk_runs`) and `apply.py` (the language step) |
 | `lib/ocrwords.py` | Which OCR words in a scanned PDF look misread, and where words break (spaces, and gaps by `gaptext.py`'s rule). Used by `audit.py` for the word sheets. See [OCR words](ocr-words.md) |
 | `lib/reread.py` | Which scanned pages are offered for a new OCR reading, and what that reading lost (note numbers) or left out (characters the check saw) (#227). Local; it reports them and changes nothing. See [Intake](intake.md#which-pages-are-read-again) |
-| `lib/sideways.py` | Which scanned pages are printed sideways and were read as if upright, or have little or no text (#227). Local; it reports them and changes nothing. See [Intake](intake.md#an-existing-ocr-layer-on-scanned-pages) |
+| `lib/sideways.py` | Which scanned pages are printed sideways and were read as if upright, or have little or no text (#227). Local; it reports them and changes nothing. Its record has one reader (`kinds`), used by the table drafts, the page pictures offered as text and the guard on hiding a page scan (`unreadable`, which leaves out upright tables of numbers). See [Intake](intake.md#an-existing-ocr-layer-on-scanned-pages) |
 | `lib/cjkpages.py` | Which pages of an existing OCR layer intake looks at for dropped Chinese, Japanese or Korean characters: glossary pages, and pages with many marks the layer has no text for (#227). Local. See [Intake](intake.md#an-existing-ocr-layer-on-scanned-pages) |
 | `lib/pagereads.py` | Which scanned pages are mostly Hawaiian or hold a passage of it (`audit.py`), and how a page's reading is paired with the OCR words, place by place (`apply.py`). See [OCR words](ocr-words.md#pages-read-whole) |
 | `lib/langtag.py` | Checks and tidies a BCP 47 language tag. Used by `apply.py` (`/Lang` spelling) and `decide.py` (the work order's `document.lang`) |
@@ -363,7 +363,7 @@ It takes the result of a run from its saved reply, replaces one figure's image i
 | `lib/langresult.py` | What the executor actually tagged, per word form, so the review page and `review.md` match the result |
 | `lib/latinlist.py` | Latin dictionary marks on the review page's Languages rows (#141); they decide nothing |
 | `lib/mcsplit.py` | Tags part of a marked-content run by splitting it into new runs (#118) |
-| `lib/keptscans.py` | Page scans intake kept as figures (#128), and the guard on their alt text |
+| `lib/keptscans.py` | Page scans intake kept as figures (#128), and the guard on their alt text; the pages whose scan is not hidden on the AI's decision alone, because their text may not be usable (`unreadable`, #227) |
 | `lib/auditrows.py` | What the audit marked for a person, as check rows and `review.md` lines (#227) |
 | `lib/intakerows.py` | What intake found about the OCR text that only a person can settle, as check rows, `review.md` lines and the review page's list (#227) |
 | `lib/lowres.py` | Figures whose images are drawn at a low resolution (#97) |

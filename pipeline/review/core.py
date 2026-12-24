@@ -126,6 +126,25 @@ def alt_quote_notes(R, items, digest):
         if f and isinstance(it.get('ai'), str) and keptscans.alt_verdict(it['ai'], kt.get(str(f.get('page')), ''))[0] == 'check':
             it['context']['notes'] = list(it['context'].get('notes') or []) + [ALT_QUOTES_NOTE]
 
+def unreadable_scans(pdf, digest):
+    """#227 (231b): {figure obj: 'sideways', 'upside_down' or 'pieces'} of the page scans apply.py doesn't hide on the AI's decision alone: the page's text can't
+    stand in for them (keptscans.unreadable, from the intake record beside the run's input PDF)."""
+    ps = keptscans.unreadable(pdf)
+    return {f['obj']: ps[f['page']] for f in digest.get('figures') or [] if f.get('page') in ps and (f.get('area_pct') or 0) >= 100 * keptscans.PAGE_SCAN_AREA}
+
+ONLY_COPY = 'so this picture may be the only usable copy of the page. Look at the page before hiding it.'
+def unreadable_note(kind, then):
+    w = keptscans.UNREADABLE_WHY[kind]; return f'{w[0].upper()}{w[1:]}, {then}'
+
+def unreadable_scan_notes(items, scans):
+    """The AI's cards on those figures: what to look at, and the mark that problems() warns from (its decoration cards)."""
+    for it in items:
+        c = it.setdefault('context', {}); o = c.get('obj') or str(it.get('id')).partition(':')[2]
+        if o not in scans or not (it.get('key') == 'alt' or str(it.get('id')).startswith('artifacts.elements:')): continue
+        if it['key'] == 'alt': note = unreadable_note(scans[o], 'so this alt text can\'t be compared with it. Check that it describes the picture and does not copy lines of the page.')
+        else: c['unreadable'] = scans[o]; note = unreadable_note(scans[o], ONLY_COPY)
+        c['notes'] = list(c.get('notes') or []) + [note]
+
 def heading_notes(x):
     """#227: a heading that repeats a line printed at the top of nearby pages."""
     return {'likely': ['The same line comes back at the top of nearby pages, so this is likely a running head and not a heading. Compare it with the page.'],
@@ -832,12 +851,13 @@ def pages_to_render(items, N):
     return want
 
 # ------------------------------------------------------------------ addable
-def addable(wo, digest, ro=None):
+def addable(wo, digest, ro=None, scans=None):
     """What a person can add that the AI did not decide, by kind: targets from the digest lists only, so the checks
     apply to an addition as they do to the AI's decisions. A target the AI already decided is changed on its card instead.
     ro (the reading order): a section move for each section read out of place that the work order does not take care
     of and no move of the AI's covers, while the work order holds fewer than readorder.MAX_MOVES; its preview comes
-    after the AI's moves, as apply.py makes them."""
+    after the AI's moves, as apply.py makes them.
+    scans (unreadable_scans): the page scans only a person's own decision can hide."""
     N = digest['source']['pages']
     labels, by_obj, styles, figs, pfigs, words, sheet_of = _index(digest)
     doc = digest.get('document') or {}
@@ -875,6 +895,11 @@ def addable(wo, digest, ro=None):
                 default='ornament', edit='text', figure=f.get('image'), area_pct=f.get('area_pct'),
                 next=(f.get('next') or {}).get('text'), decoration=f'artifacts.elements:{o}' if o in decoration else None,
                 glyph_in_text=True)
+        kind = (scans or {}).get(o)
+        if kind:                                         # #227 (231b): the AI's hide is refused, so a person can confirm it here
+            add('decoration', o, f'Figure {o} (page scan)', page=f.get('page'), before=f.get('alt'), default='page scan', edit='text', figure=f.get('image'), area_pct=f.get('area_pct'),
+                decoration=f'artifacts.elements:{o}' if o in decoration else None, unreadable=kind,
+                notes=[unreadable_note(kind, ONLY_COPY)])
         if o in has_alt: continue
         add('alt', o, f'Figure {o}', page=f.get('page'), before=f.get('alt'), default='', edit='text',
             figure=f.get('image'), area_pct=f.get('area_pct'), next=(f.get('next') or {}).get('text'),
@@ -1327,6 +1352,7 @@ def prepare(R, pdf):
     ro = reading_order_for(os.path.join(R, '_audit'), digest, ai)
     items = build_items(ai, digest, ro['entries'], ro)
     alt_quote_notes(R, items, digest)                 # 102c: AI alt text that quotes the page's printed text, to check
+    scans = unreadable_scans(pdf, digest); unreadable_scan_notes(items, scans)   # #227
     run = load(os.path.join(R, 'run.json')) or (load(os.path.join(os.path.dirname(os.path.normpath(R)), 'record.json')) or {}).get('run') or {}
     carry_marks(items, {}, run.get('carry'))          # #105: cards carried onto an edited original are Check First, so their pages are rendered up front
     pages_to_render(items, digest['source']['pages'])
@@ -1335,7 +1361,7 @@ def prepare(R, pdf):
     found = approvals.load(R)                         # #227: tables on scans and text pages a person may approve
     data = {'book': digest['source'].get('file'), 'run': os.path.basename(os.path.normpath(R)), 'pages': digest['source']['pages'],
             'pdf': os.path.abspath(pdf), 'groups': GROUPS, 'levels': LEVELS, 'add_kinds': ADD_KINDS, 'items': items,
-            'addable': {**addable(ai, digest, ro), **approvals.addable(found)}, 'reading_order': ro,
+            'addable': {**addable(ai, digest, ro, scans), **approvals.addable(found)}, 'reading_order': ro,
             'not_offered': {'tables': found['by_hand'], 'text_pages': found['kept']}}   # #227
     raw = hand_edit_raw(R); he = hand_edit(R, raw)
     if he:                                           # a PDF edited by hand: one-click alt text for what the edit touched
@@ -2777,6 +2803,12 @@ def problems(R, ai_wo, items, decisions, additions, adds, reviewer='', set_in=No
             out['fields'].append({'card': c, 'origin': origin(c), 'tail': False,
                                   'fix': 'Reject this card, then add spoken text or mark it as decoration under "Add a Decision".',
                                   'why': 'this is a tiny glyph image inside running text; the executor refuses AI decoration of it'})
+    us = {it['id'] for it in items if (it.get('context') or {}).get('unreadable')}
+    for el in (wo.get('artifacts') or {}).get('elements') or [] if us else []:      # #227 (231b): the same for a page scan whose page has no usable text
+        if not isinstance(el, dict) or el.get('_card') not in us or el.get('changed_by') or str(el.get('why') or '').startswith(('added by ', 'added in review')): continue
+        out['fields'].append({'card': el['_card'], 'origin': origin(el['_card']), 'tail': False,
+                              'fix': 'Reject this card, then describe the figure or mark it as decoration under "Add a Decision".',
+                              'why': 'the text of this page may not be usable, so the picture of the page is not hidden on the AI\'s decision alone'})
     for c, aid in approvals.clashes(items, decisions, additions):
         out['conflicts'].append({'cards': [c, aid], 'why': approvals.ALT_CARD, 'fix': fix(approvals.ALT_CARD, N), 'origin': 'review'})
     for r in refused:

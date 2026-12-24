@@ -881,7 +881,7 @@ In a run made from a PDF edited by hand ([Editing the PDF by hand](hand-edits.md
 | Heading or tag change (`retype`) | an element the audit listed (headings, heading candidates, other elements) that the AI did not retype | a level from the list |
 | Alt text (`alt`) | a figure with no alt text from the AI, including figures whose images were not sent | text |
 | Spoken text (glyph in text) (`actual_text`) | a tiny inline glyph image inside running text (`glyph_in_text`, #125) that has no spoken text yet | the exact printed character(s) |
-| Mark as decoration (`decoration`) | a tiny inline image flagged `glyph_in_text` (#125) that is truly a decorative ornament with no meaning | short label (for example `ornament`) |
+| Mark as decoration (`decoration`) | a tiny inline image flagged `glyph_in_text` (#125) that is truly a decorative ornament with no meaning; the scan of a whole page whose text may not be usable (#227) | short label (for example `ornament` or `page scan`) |
 | Alt text, whole page (`page_figures`) | a whole-page figure with no alt text from the AI | text |
 | Table rows and headers (`tables`) | a table the AI neither gave headers nor flattened | title, header and note rows and header columns, 0–3; group and repeated header rows, row numbers |
 | Style mapping (`rolemap`) | a text style (mapped to a heading, P, Span and the like) the AI did not map | a level from the list |
@@ -893,6 +893,7 @@ For example, after changing a half-title (PDF 2) from H1 to P on its card, add a
 
 - **A target the AI already decided is not in the list:** change it on its card.
 - **A figure the AI marked as decoration needs that decision rejected first,** before alt text can be added; the form says so.
+- **A page scan the AI marked as decoration on a page whose text may not be usable** (printed sideways or upside down, or read in pieces) is not hidden on the AI's decision alone (#227; see [Work order](work-order.md#page-scans-whose-text-may-not-be-usable)). Its card says why, and "Finish Review" asks for it to be settled first: reject the card, then describe the figure or mark it as decoration here. An alt text the AI wrote for such a page carries a note to check that it doesn't copy lines of the page.
 - **Additions go through the same checks as the AI's decisions,** except for the two rules about images the AI never saw. Those exist so the AI cannot describe a figure it did not see; you see the page. An addition is written in the AI's shape, with `why` "added by <name> in review", and appears in the record as `added`.
 - **Only targets the audit listed can be chosen.** Artifact text rules (a pattern over a page range) and the remaining keys (`sections`, `toc` and the like) cannot be added on the page; edit `workorder.json` by hand (see [Without the page](review-again.md#without-the-page)).
 

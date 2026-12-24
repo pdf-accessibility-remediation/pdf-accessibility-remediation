@@ -5,6 +5,8 @@ local readings of such a table can agree on a wrong number (handoff 227-deferral
     garbled(text)        -> the page's hidden text is mostly one- and two-letter pieces: worth a look
     direction(scores)    -> the way the page is printed (0, 90, 180, 270: how far to turn it counterclockwise), or None when unclear
     find(texts, pages, read, ink) -> {'pages': {page: {'direction', 'known_words', 'little_text'}}, 'unclear': […], 'not_looked_at': […], 'seconds'}
+    kinds(part)          -> {page: what one part of the intake record found}: the one reader of what find() recorded
+    unreadable(intake, text) -> {page: 'sideways', 'upside_down' or 'pieces'}: the pages whose text can't stand in for their picture
 """
 import collections, re, time
 
@@ -19,6 +21,8 @@ PAGES_MAX = 60                      # looked at per book; the rest are listed, n
 INK, LITTLE_MAX = 0.005, 100        # a page with fewer than HOLDS words of the book, and at least 0.5% ink, is looked at too. Its own limit: 65 scanned
                                     #   books had 842 such pages, 84 at most in one book, 56 of them sideways
 DPI = 200
+NUMBER, NUMBERS = re.compile(r'[\d.,%$()-]+|NA|[AD]'), 0.7      # an upright table of numbers: its only letters are marks such as "NA", so it counts as in pieces, yet its
+                                    #   text reads row by row. The 4 found were 75-93% numbers and marks; the other pages in pieces 60% at most (plots)
 
 def garbled(text):
     t = LETTERS.findall(text or '')
@@ -68,6 +72,27 @@ def find(texts, pages, read, ink=None):
     if not bad and not out and not over: return None
     return {'pages': out, 'unclear': unclear, 'upright': upright, 'not_looked_at': sorted(bad[PAGES_MAX:]), **({'little_text_not_looked_at': over} if over else {}),
             'seconds': round(time.time() - t0, 1)}
+
+def kinds(part):
+    """{page: 'not_looked_at', 'little_text_not_looked_at', 'unclear', 'upright' (in pieces, with a clear upright direction), 'sideways' or 'upside_down'} from one part of
+    the intake record (ocr_layer_test: the PDF's own text; ocr: intake's)."""
+    s = (part or {}).get('sideways') or {}; out = {}
+    for k in ('not_looked_at', 'little_text_not_looked_at', 'unclear', 'upright'): out.update({int(p): k for p in s.get(k) or []})
+    return {**out, **{int(p): 'upside_down' if (v or {}).get('direction') == 180 else 'sideways' for p, v in (s.get('pages') or {}).items()}}
+
+def number_table(text):
+    """The page's text is a table of numbers, whose pieces are its cells."""
+    t = (text or '').split(); return bool(t) and sum(bool(NUMBER.fullmatch(x)) for x in t) >= NUMBERS * len(t)
+
+def unreadable(intake, text):
+    """The pages whose picture must not be hidden as if their text said the same: turned ones, and ones in pieces. text(page) -> the page's text, asked only for a page in
+    pieces, to leave out an upright table of numbers. A page OCR read again counts by the check of its new text. Pages nobody looked at for having little text are not
+    known to be unreadable."""
+    old, new = (intake or {}).get('ocr_layer_test') or {}, (intake or {}).get('ocr') or {}
+    again = {int(p) for p in new.get('pages_with_ocr_text') or []} if new.get('sideways_checked') else set()
+    found = {**{p: k for p, k in kinds(old).items() if p not in again}, **kinds(new)}
+    out = {p: k if k in ('sideways', 'upside_down') else 'pieces' for p, k in found.items() if k != 'little_text_not_looked_at'}
+    return {p: k for p, k in sorted(out.items()) if k != 'pieces' or not number_table(text(p))}
 
 def ink_of(page):
     """The dark share of a pypdfium2 page, from a small image of it."""

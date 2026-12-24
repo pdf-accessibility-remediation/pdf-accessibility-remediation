@@ -1,0 +1,151 @@
+"""#227 (231b): the page scan of a page whose text intake found unusable (printed sideways or upside down, or in pieces) is all there is of the page, so
+the executor doesn't hide it on the AI's decision alone, the review page says so and lets a person confirm it, and the report lists it.
+Synthetic PDFs and made-up text only; no model call."""
+import copy, hashlib, json, os, sys, zlib
+import pikepdf, pytest
+PIPE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, PIPE)
+from lib import keptscans, sideways, textpages  # noqa: E402
+from review import core  # noqa: E402
+from tests.test_glyph_in_text import _run_apply  # noqa: E402
+
+N = pikepdf.Name
+PIECES = ' '.join('b q r x z k'.split() * 8)                     # single letters in no order
+NUMBERS = ' '.join(['NA', '12.5', '3', '(4.1)', '67%'] * 12)     # an upright table: its only letters are "NA"
+TEXT = 'The boats came home late in the day and the market stayed open'
+PAGES = ['Kl m', 'Kl m', PIECES, NUMBERS, TEXT]                  # 1 sideways, 2 upside down, 3 in pieces, 4 a table of numbers, 5 plain text
+FOUND = {'pages': {'1': {'direction': 90, 'known_words': 30}, '2': {'direction': 180, 'known_words': 30}}, 'unclear': [3], 'upright': [4], 'not_looked_at': []}
+WHY = keptscans.UNREADABLE_WHY
+
+
+def scans_pdf(d, found=FOUND, part='ocr_layer_test', sha=None, pages=PAGES):
+    """d/intake.pdf: one full-page picture tagged Figure per page over a line of text, page 1 with a small picture too, and its intake.json.
+    Returns (path, [page scan refs], small figure's ref)."""
+    os.makedirs(d, exist_ok=True); path = os.path.join(str(d), 'intake.pdf'); pdf = pikepdf.new()
+    new = lambda **k: pdf.make_indirect(pikepdf.Dictionary(Type=N.StructElem, **k))
+    im = pikepdf.Stream(pdf, zlib.compress(bytes([200] * 64)), Type=N.XObject, Subtype=N.Image, Width=8, Height=8, ColorSpace=N.DeviceGray, BitsPerComponent=8, Filter=N.FlateDecode)
+    st = pdf.make_indirect(pikepdf.Dictionary(Type=N.StructTreeRoot)); doc = new(S=N.Document, P=st, K=pikepdf.Array()); nums, refs, small = [], [], None
+    for i, t in enumerate(pages):
+        p = pdf.add_blank_page(page_size=(612, 792)).obj; words = t.split()
+        lines = ''.join(f'1 0 0 1 72 {700 - 14 * k} Tm ({" ".join(words[j:j + 12])}) Tj '.replace('((', '(\\(') for k, j in enumerate(range(0, len(words), 12)))
+        lines = lines.replace('(4.1)', '\\(4.1\\)').replace('(\\\\(', '(\\(')
+        body = f'/Figure <</MCID 0>> BDC q 612 0 0 792 0 0 cm /Im0 Do Q EMC\n/P <</MCID 1>> BDC BT /F1 11 Tf 3 Tr {lines}ET EMC\n'
+        els = [new(S=N.Figure, P=doc, Pg=p, K=pikepdf.Array([0])), new(S=N.P, P=doc, Pg=p, K=pikepdf.Array([1]))]
+        if i == 0:
+            body += '/Figure <</MCID 2>> BDC q 90 0 0 90 72 200 cm /Im0 Do Q EMC\n'; small = new(S=N.Figure, P=doc, Pg=p, K=pikepdf.Array([2])); els.append(small)
+        p.Resources = pikepdf.Dictionary(Font=pikepdf.Dictionary(F1=pikepdf.Dictionary(Type=N.Font, Subtype=N.Type1, BaseFont=N.Helvetica, Encoding=N.WinAnsiEncoding)), XObject=pikepdf.Dictionary(Im0=im))
+        p.Contents = pdf.make_stream(body.encode('latin-1')); p.StructParents = i; doc.K.extend(els); nums += [i, pdf.make_indirect(pikepdf.Array(els))]; refs.append(els[0])
+    st.K = pikepdf.Array([doc]); st.ParentTree = pikepdf.Dictionary(Nums=pikepdf.Array(nums)); st.ParentTreeNextKey = len(pages)
+    pdf.Root.StructTreeRoot = st; pdf.Root.MarkInfo = pikepdf.Dictionary(Marked=True); pdf.Root.Lang = pikepdf.String('en'); pdf.docinfo['/Title'] = 'Boats'
+    pdf.Root.ViewerPreferences = pikepdf.Dictionary(DisplayDocTitle=True); pdf.save(path, deterministic_id=True)
+    with pikepdf.open(path) as q:
+        figs = [k for k in q.Root.StructTreeRoot.K[0].K if str(k.S) == '/Figure']; got = [f'{k.objgen[0]} {k.objgen[1]}' for k in figs]
+    json.dump({part: {'sideways_checked': True, 'sideways': found}, 'result': {'sha256': sha or hashlib.sha256(open(path, 'rb').read()).hexdigest()}},
+              open(os.path.join(str(d), 'intake.json'), 'w', encoding='utf-8'))
+    return path, [got[0], *got[2:]], got[1]
+
+
+def hide(*refs, **more): return {'schema': 'workorder/0.2', 'artifacts': {'elements': [{'obj': r, 'type': 'Layout', 'label': 'page scan', **more} for r in refs]}}
+
+
+def test_unreadable_reads_one_record_and_leaves_out_tables_of_numbers():
+    texts = dict(enumerate(PAGES, 1)); rec = {'ocr_layer_test': {'sideways': FOUND}}
+    assert sideways.unreadable(rec, texts.get) == {1: 'sideways', 2: 'upside_down', 3: 'pieces'}      # not 4, a table of numbers, and not 5
+    more = {'pages': {}, 'unclear': [], 'upright': [], 'not_looked_at': [3], 'little_text_not_looked_at': [5]}
+    assert sideways.unreadable({'ocr': {'sideways': more}}, texts.get) == {3: 'pieces'}               # nobody knows whether page 5 can be read
+    assert sideways.unreadable({}, texts.get) == sideways.unreadable(None, texts.get) == {}
+    asked = []; sideways.unreadable({'ocr': {'sideways': {'pages': FOUND['pages']}}}, asked.append); assert asked == []   # a turned page's text isn't read
+    again = {**rec, 'ocr': {'pages_with_ocr_text': [1, 3], 'sideways_checked': True}}
+    assert sideways.unreadable(again, texts.get) == {2: 'upside_down'}                                # read again and nothing found
+    assert 1 in sideways.unreadable({**rec, 'ocr': {'pages_with_ocr_text': [1]}}, texts.get)          # read again, but the new text was not checked
+
+
+@pytest.mark.parametrize('share, table', [(0.6, False), (0.69, False), (0.75, True), (0.93, True)])
+def test_a_table_of_numbers_by_its_share_of_numbers(share, table):
+    """The pages in pieces found in real books: four upright tables at 75 to 93%, plots at 60% and less."""
+    n = round(100 * share); assert sideways.number_table(' '.join(['4.5'] * (n - 10) + ['NA', 'A', 'D', '-', '(3)', '12%', '$5', '1,200', '7', '8'] + ['kg'] * (100 - n))) is table
+    assert not sideways.number_table('') and not sideways.number_table(None)
+
+
+def test_only_the_record_of_this_very_file_counts(tmp_path):
+    p, _, _ = scans_pdf(tmp_path / 'a'); assert keptscans.unreadable(p) == {1: 'sideways', 2: 'upside_down', 3: 'pieces'}
+    p, _, _ = scans_pdf(tmp_path / 'b', sha='0' * 64); assert keptscans.unreadable(p) == {}
+    p, _, _ = scans_pdf(tmp_path / 'c'); q = str(tmp_path / 'c' / 'other.pdf'); os.rename(p, q); assert keptscans.unreadable(q) == {}
+    p, _, _ = scans_pdf(tmp_path / 'd'); os.remove(tmp_path / 'd' / 'intake.json'); assert keptscans.unreadable(p) == {}
+    p, _, _ = scans_pdf(tmp_path / 'e', found=None); assert keptscans.unreadable(p) == {}
+
+
+@pytest.mark.parametrize('part', ['ocr_layer_test', 'ocr'])
+def test_the_ai_cannot_hide_an_unreadable_page_scan(tmp_path, monkeypatch, part):
+    p, refs, small = scans_pdf(tmp_path, part=part); log = _run_apply(p, hide(*refs, small), tmp_path / 'out.pdf', monkeypatch)
+    assert [(x['page'], x['obj'], x['why']) for x in log['artifact_refused_unreadable_page']] == [(1, refs[0], WHY['sideways']), (2, refs[1], WHY['upside_down']), (3, refs[2], WHY['pieces'])]
+    assert {x['op'] for x in log['rejected']} == {f'artifact {r}' for r in refs[:3]} and all('left for a person' in x['why'] for x in log['rejected'])
+    with pikepdf.open(tmp_path / 'out.pdf') as q: left = [k for k in q.Root.StructTreeRoot.K[0].K if str(k.get('/S')) == '/Figure']
+    assert len(left) == 3                              # pages 1 to 3; the table of numbers, the text page and the small picture are hidden as asked
+    assert "can't be read" not in json.dumps(log)      # 233r G3: only what is known
+
+
+def test_a_plain_approval_is_not_enough_and_a_persons_own_decision_is(tmp_path, monkeypatch):
+    p, refs, _ = scans_pdf(tmp_path); r = refs[0]
+    log = _run_apply(p, {**hide(r), 'reviewed_by': 'Pat'}, tmp_path / 'o1.pdf', monkeypatch); assert log['artifact_refused_unreadable_page']      # approved as it was
+    log = _run_apply(p, {**hide(r, why='added by Pat in review'), 'reviewed_by': 'Pat'}, tmp_path / 'o2.pdf', monkeypatch)
+    assert not log.get('artifact_refused_unreadable_page') and not log.get('rejected') and log['applied']['artifact: "page scan"'] == 1
+    log = _run_apply(p, hide(r, why='added by Pat in review', approved=True), tmp_path / 'o3.pdf', monkeypatch); assert log['artifact_refused_unreadable_page']   # nothing the AI writes
+
+
+def test_without_a_record_the_page_scan_is_hidden_as_before(tmp_path, monkeypatch):
+    p, refs, small = scans_pdf(tmp_path); os.remove(tmp_path / 'intake.json')
+    log = _run_apply(p, hide(*refs, small), tmp_path / 'out.pdf', monkeypatch); assert not log.get('rejected') and not log.get('artifact_refused_unreadable_page')
+
+
+def digest_of(refs, small):
+    return {'source': {'pages': len(PAGES), 'file': 'boats.pdf'}, 'document': {'title': 'Boats'}, 'styles': [], 'headings': [], 'heading_candidates': [], 'elements': [], 'lists': [], 'tables': [],
+            'figures': [{'obj': small, 'page': 1, 'single_run': True, 'area_pct': 1.7}] + [{'obj': r, 'page': i, 'single_run': True, 'area_pct': 100.0} for i, r in enumerate(refs, 1)]}
+
+
+def test_the_review_page_warns_and_lets_a_person_confirm(tmp_path, monkeypatch):
+    """233r G1: the card says why, "Finish Review" is held with what to do, and "Add a Decision" offers the hide that the executor then accepts."""
+    p, refs, small = scans_pdf(tmp_path / '_intake'); R = str(tmp_path / 'run'); os.makedirs(os.path.join(R, '_audit'))
+    dg, ai = digest_of(refs, small), hide(*refs, small); core.save(os.path.join(R, '_audit', 'digest.json'), dg); core.save(os.path.join(R, 'workorder.ai.json'), ai)
+    scans = core.unreadable_scans(p, dg); assert scans == {refs[0]: 'sideways', refs[1]: 'upside_down', refs[2]: 'pieces'}
+    monkeypatch.setattr(core, 'render_pages', lambda *a, **k: None); monkeypatch.setattr(core, 'dry_run', lambda *a, **k: {}); data = core.prepare(R, p)
+    items, adds = data['items'], data['addable']; card = {it['id']: it for it in items}; cid = lambda r: f'artifacts.elements:{r}'
+    assert 'printed sideways' in card[cid(refs[0])]['context']['notes'][0] and 'may be in pieces' in card[cid(refs[2])]['context']['notes'][0]
+    assert not card[cid(refs[4])]['context'].get('notes') and not card[cid(small)]['context'].get('notes')
+    offered = {t['target']: t for t in adds['decoration']}; assert set(offered) == set(refs[:3])
+    assert offered[refs[0]]['default'] == 'page scan' and offered[refs[0]]['context']['decoration'] == cid(refs[0]) and offered[refs[0]]['context']['unreadable'] == 'sideways'
+    probs, _ = core.problems(R, ai, items, {}, [], adds, reviewer='Pat')
+    mine = {x['card']: x for x in probs['fields'] if 'not hidden on the AI' in x['why']}; assert set(mine) == {cid(r) for r in refs[:3]}
+    assert mine[cid(refs[0])]['fix'] == 'Reject this card, then describe the figure or mark it as decoration under "Add a Decision".'
+    probs, _ = core.problems(R, ai, items, {cid(r): {'status': 'approved'} for r in refs[:3]}, [], adds, reviewer='Pat'); assert len([x for x in probs['fields'] if 'not hidden on the AI' in x['why']]) == 3
+    decisions, add = {cid(r): {'status': 'rejected'} for r in refs[:3]}, [{'kind': 'decoration', 'target': refs[0], 'value': 'page scan'}]
+    assert 'reject that decision first' in core.add_entries(copy.deepcopy(ai), add, adds, reviewer='Pat')[0]['why']
+    probs, _ = core.problems(R, ai, items, decisions, add, adds, reviewer='Pat'); assert not [x for x in probs['fields'] if 'not hidden on the AI' in x['why']]
+    wo = core.apply_decisions(ai, items, decisions); assert core.add_entries(wo, add, adds, reviewer='Pat') == []; wo['reviewed_by'] = 'Pat'
+    log = _run_apply(p, wo, tmp_path / 'out.pdf', monkeypatch); assert not log.get('rejected') and not log.get('artifact_refused_unreadable_page')
+    assert log['applied']['artifact: "page scan"'] == 4                   # the person's, the AI's two on pages that read well, and its small picture
+
+
+def test_the_ais_alt_text_on_such_a_page_is_marked_to_look_at(tmp_path):
+    """The copy check compares with the page's own text, which is of no use here."""
+    p, refs, small = scans_pdf(tmp_path); dg = digest_of(refs, small); ai = {'alt': [{'obj': r, 'alt': 'A table of catches by year.'} for r in (refs[0], refs[4])]}
+    items = core.build_items(ai, dg); core.unreadable_scan_notes(items, core.unreadable_scans(p, dg)); a, b = items
+    assert a['context']['notes'][0].endswith('Check that it describes the picture and does not copy lines of the page.') and not a['context'].get('unreadable') and not b['context'].get('notes')
+    assert not (core.addable({}, dg).get('decoration') or [])                                           # without the intake record nothing new is offered
+
+
+def test_the_page_picture_group_still_leaves_these_pages_out(tmp_path):
+    """233r G2: one reader of the record (sideways.kinds) for the executor, the table drafts and the pages a person may treat as text."""
+    (tmp_path / 'p.png').write_bytes(b'invented'); rec = {'ocr_layer_test': {'sideways_checked': True, 'sideways': FOUND}}
+    figs = [{'obj': f'{p}0 0', 'page': p, 'image': 'p.png', 'single_run': True, 'looks_like_text': True} for p in range(1, 6)]
+    got = textpages.offers(figs, {p: (200, 200) for p in range(1, 6)}, rec, str(tmp_path), 's' * 64); why = {x['page']: x['why'] for x in got['not_offered']}
+    unreadable = sideways.unreadable(rec, dict(enumerate(PAGES, 1)).get); assert set(unreadable) == {1, 2, 3} <= set(why) and not set(unreadable) & {o['page'] for o in got['offers']}
+    assert [o['page'] for o in got['offers']] == [5] and why[1] == 'printed sideways' and why[3] == 'the direction of its print is not clear'
+
+
+def test_the_report_lists_them(tmp_path):
+    from tests.test_keptscans import report_md
+    x = [{'obj': '9 0', 'page': 2, 'why': WHY['pieces'], 'label': 'page scan'}]; md = report_md(tmp_path, {'artifact_refused_unreadable_page': x, 'rejected': [{'op': 'artifact 9 0', 'why': 'refused'}]})
+    assert "Page Scans Not Hidden, Because the Page's Text May Not Be Usable (1)" in md and f'- **Not hidden**, PDF 2, Figure 9 0: {WHY["pieces"]}' in md
+    assert json.load(open(tmp_path / 'r' / 'record.json'))['apply']['artifact_refused_unreadable_page'] == x
+    assert 'Page Scans Not Hidden' not in report_md(tmp_path / 'none', {'rejected': []})
