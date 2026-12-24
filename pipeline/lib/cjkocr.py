@@ -6,6 +6,7 @@
     cjkocr.is_ruby(line_text, height, median_height) -> True for furigana cut out as its own line
     cjkocr.refused(reading)               -> True when a model answered with a refusal instead of the page's text
     cjkocr.split_line(words, reading)     -> one reading per OCR word of a line, by character alignment
+    cjkocr.once(words, new, line)         -> split_line's result without the characters a word beside keeps as printed (#227)
     cjkocr.reading_sha(text)              -> the fingerprint a person's approval of a whole-page reading is bound to (#227)
     cjkocr.keeps_print(word, reading)     -> True when the reading changes only the word's CJK characters (review 10 F4)
 
@@ -141,6 +142,29 @@ def _pairs(read, ai, used):
 def letters(t):
     """The Chinese, Japanese and Korean characters of a text, in order (the middle dot between katakana is no letter)."""
     return ''.join(c for c in CJK.findall(t or '') if c.isalnum())
+
+def once(words, new, line):
+    """#227: a word that stays as printed (keeps_print refuses its reading) isn't also read in the word beside it. "花園 市 GARDENCITY"
+    read "花園市 GARDEN CITY" has as many words by chance, so split_line maps them one to one: 花園市 goes to the first word, and 市,
+    which can't become "GARDEN", stays and would be read twice. The word beside it gives those characters up, but never holds
+    fewer than the OCR has there, and only when the line is then at least as close to the reading: the same character can be printed
+    twice ("臺館 館22", the first 館 missed by the OCR). words: the OCR's; new: split_line's, one per word; line: the reading's line.
+    -> new, put right."""
+    new = list(new)
+    for k, word in enumerate(words):
+        stays = letters(word)
+        if not stays or keeps_print(word, new[k], line=line): continue
+        for j, without in ((k - 1, str.removesuffix), (k + 1, str.removeprefix)):
+            if not 0 <= j < len(new) or not keeps_print(words[j], new[j], line=line): continue
+            t = without(new[j], stays)
+            if t == new[j] or len(letters(t)) < len(letters(words[j])): continue
+            shorter = new[:j] + [t if letters(t) else words[j]] + new[j + 1:]                    # ")" read "園)" beside a printed 園: ")" again
+            if _errors(words, shorter, line) <= _errors(words, new, line): new = shorter; break
+    return new
+
+def _errors(words, new, line):
+    """once: how far the CJK characters an OCR line would hold are from the reading's line (a word whose reading is refused stays as printed)."""
+    return lev(letters(''.join(x if keeps_print(w, x, line=line) else w for w, x in zip(words, new))), letters(line))
 
 def unplaced(reading, paired, rest):
     """#227: the characters of a page's AI reading that the page's finished text doesn't hold.

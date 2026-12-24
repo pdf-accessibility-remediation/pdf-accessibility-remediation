@@ -5582,7 +5582,7 @@ def cjk_page_reading(it, page):
     for li, reading in read.items():
         L = lines[li]; words = [cand[ci][2] for ci in L]
         cores = [w.strip() for w in words]
-        new = cjkocr.split_line(cores, reading)
+        new = cjkocr.once(cores, cjkocr.split_line(cores, reading), reading)
         # each word keeps its own trailing space: dropping it where the reading has none (two OCR boxes of one printed word)
         # made pdfium drop characters whose box overlaps the next word's (measured on a real OCRmyPDF layer, 2026-11-22)
         for ci, w, core, nw in zip(L, words, cores, new):

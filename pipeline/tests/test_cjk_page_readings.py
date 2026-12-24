@@ -382,6 +382,16 @@ def test_each_word_keeps_its_own_space(tmp_path):
     assert json.load(open(out + '.log.json'))['page_readings'][0]['changed'] == 0          # the OCR read every word right
     assert '博物 館과' in page_text(out)
 
+def test_a_word_kept_as_printed_is_read_once(tmp_path):
+    """#227: the OCR's line and the reading's have as many words by chance. 市 stays, because "GARDEN" can't take its place, and 花園
+    doesn't become 花園市 beside it."""
+    src = cjk_layer(str(tmp_path / 'ocr.pdf'), lines=[['花園', '市', 'GARDENCITY'], ['山門', '右橋']], spaced=True)
+    wo = tmp_path / 'wo.json'; wo.write_text(json.dumps({'page_readings': [{'page': 1, 'text': '花園市 GARDEN CITY\n山門 石橋', 'kind': 'cjk'}]}, ensure_ascii=False))
+    out = str(tmp_path / 'out.pdf'); run('apply.py', src, wo, out); run('verify.py', src, out)
+    r = json.load(open(out + '.log.json'))['page_readings'][0]
+    assert cjkocr.letters(page_text(out)) == '花園市山門石橋' and r['changes'] == [['右橋', '石橋']] and r['unplaced'] == 0
+    v = json.load(open(out + '.verify.json')); assert v['text_pages_changed'] == [] and v['pixel_pages_differing'] == []
+
 def test_furigana_read_as_its_own_line_is_blanked(tmp_path):
     """Japanese with furigana: the OCR read the small kana above the line as a line of its own (drawn at a much smaller
     size); the reading leaves furigana out, so that line is not paired, and its words are blanked: a screen reader

@@ -43,7 +43,11 @@ the measurements behind it showed.
      note number, "「Ran」" is not made "「ラン」". The one exception is an OCR word with no CJK at all, whose letters were
      noise for CJK the OCR missed ("MEE" read "博物館과"): its letters may go, its digits and marks stay. For this test CJK
      punctuation and full-width forms, Hangul Jamo and the Ext B+ ideographs count as CJK; they don't count towards
-     listing a page for a reading (`cjkocr.CJK`), so a page made of them alone keeps its OCR text.
+     listing a page for a reading (`cjkocr.CJK`), so a page made of them alone keeps its OCR text;
+   - a word that keeps its OCR text isn't also read in the word beside it (`cjkocr.once`, #227). "花園 市 GARDENCITY" read
+     "花園市 GARDEN CITY" has as many words by chance: the first word would get 花園市 and 市 would stay, so 市 would be read
+     twice. The first word gets 花園. It gives 市 up only when the line is then at least as close to the reading, because a page can
+     print a character twice.
 4. **Furigana Tesseract read as its own line** (type under 70% of the page's usual size, mostly kana, and not paired with
    the reading, which leaves furigana out) is blanked, so a screen reader doesn't read the word twice. Logged like every
    rewrite.

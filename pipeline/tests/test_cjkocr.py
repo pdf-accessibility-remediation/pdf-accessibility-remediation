@@ -56,6 +56,42 @@ def test_a_line_reading_is_split_over_its_words():
     assert C.split_line(['host', '(主人:', '女主人)'], 'host（主人：女主人）') == ['host', '（主人：', '女主人）']
     assert C.split_line(['朝から'], '今朝から') == ['今朝から'] and C.split_line([], 'x') == []
 
+def test_a_word_that_stays_as_printed_is_not_read_in_the_word_beside_it():
+    """#227: as many words on both sides by chance, so split_line maps them one to one; a Latin word can't take the place of 市, which stays."""
+    def read(words, line): return C.once(words, C.split_line(words, line), line)
+    assert read(['花園', '市', 'GARDENCITY'], '花園市 GARDEN CITY') == ['花園', 'GARDEN', 'CITY']            # the word before gives 市 up
+    assert read(['GARDEN', '市', '花園'], 'GARDEN CITY 市花園') == ['GARDEN', 'CITY', '花園']                # the word after
+    assert read(['(園', ')', 'GARDENCITY'], '(園 園) GARDEN') == ['(園', '園)', 'GARDEN']                    # no word stays: nothing to give up
+
+def test_a_word_beside_never_falls_below_what_the_ocr_has():
+    words, line = ['花園市', '市', 'GARDENCITY'], '花園市 GARDEN CITY'                                       # 市 twice in the OCR: printed twice, or a slip of the AI's
+    assert C.once(words, C.split_line(words, line), line) == ['花園市', 'GARDEN', 'CITY']
+
+def test_a_mark_beside_a_word_that_stays_is_a_mark_again():
+    words, line = ['花', '園', ')', 'GARDENCITY'], '花 GARDEN 園) CITY'
+    assert C.split_line(words, line)[2] == '園)' and C.once(words, C.split_line(words, line), line) == ['花', 'GARDEN', ')', 'CITY']
+
+def test_a_word_that_takes_its_reading_changes_nothing_beside_it():
+    words, line = ['花園', '市', '市場'], '花園市 市 市場'                                                   # 市 takes its own reading: 花園市 stays whole
+    assert C.once(words, C.split_line(words, line), line) == ['花園市', '市', '市場']
+
+def test_a_character_printed_twice_is_not_given_up():
+    """The OCR missed the first 館 and misread the number: 館02 stays, and the 館 before it is another one."""
+    words, line = ['臺', '館02'], '臺館 館22'
+    assert C.once(words, C.split_line(words, line), line) == ['臺館', '館22']
+
+def test_a_word_read_twice_goes_in_a_line_that_lacks_other_characters():
+    """One character too many beside one missing is one slip, and one missing alone is one too: as close as before, and nothing is read twice."""
+    words, line = ['国', '术', 'LIBRARY'], '国术 GUOSHU 论'
+    assert C.split_line(words, line) == ['国术', 'GUOSHU', '论'] and C.once(words, C.split_line(words, line), line)[0] == '国'
+    words, line = ['国术', '救国', 'LIBRARY'], '国术救国 GUOSHU 论'                                          # nearer than before
+    assert C.once(words, C.split_line(words, line), line)[0] == '国术'
+
+def test_a_word_that_stays_takes_its_characters_from_one_side_only():
+    assert C.once(['花園', '市', '市場'], ['花園市', 'GARDEN', '市市場'], '花園市 GARDEN 論 市場') == ['花園', 'GARDEN', '市市場']
+    assert C.once(['City', '市', '花園'], ['Town市', 'GARDEN', '市花園'], 'Town GARDEN 市花園')[2] == '花園'          # "City" doesn't take its reading: it has nothing to give up
+    assert C.once(['MEE', '市'], ['市', 'GARDEN'], '市 GARDEN') == ['MEE', 'GARDEN']                          # nothing left for a word: it stays as printed
+
 def test_furigana_lines_are_short_and_kana():
     assert C.is_ruby('きょう かぜ', 30, 85) and C.is_ruby('ぅあきかぜつよ 。くも', 51, 85)
     assert not C.is_ruby('今日は朝から', 80, 85) and not C.is_ruby('きょう', 80, 85) and not C.is_ruby('漢字', 30, 85)
