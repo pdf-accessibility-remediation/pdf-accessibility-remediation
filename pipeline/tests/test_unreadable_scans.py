@@ -1,14 +1,15 @@
 """#227 (231b): the page scan of a page whose text intake found unusable (printed sideways or upside down, or in pieces) is all there is of the page, so
 the executor doesn't hide it on the AI's decision alone, the review page says so and lets a person confirm it, the report lists it, and intake keeps it
 as a figure from the start. Synthetic PDFs and made-up text only; no model call."""
-import collections, copy, hashlib, json, os, subprocess, sys, zlib
+import collections, copy, hashlib, json, os, subprocess, sys, threading, urllib.request, zlib
 import pikepdf, pytest
 PIPE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, PIPE)
 import intake  # noqa: E402
 from lib import keptscans, sideways, textpages  # noqa: E402
-from review import core  # noqa: E402
+from review import core, server  # noqa: E402
 from tests.test_glyph_in_text import _run_apply  # noqa: E402
+from tests.test_review_sessions import free_port, up  # noqa: E402
 
 N = pikepdf.Name
 PIECES = ' '.join('b q r x z k'.split() * 8)                     # single letters in no order
@@ -125,6 +126,42 @@ def test_the_review_page_warns_and_lets_a_person_confirm(tmp_path, monkeypatch):
     wo = core.apply_decisions(ai, items, decisions); assert core.add_entries(wo, add, adds, reviewer='Pat') == []; wo['reviewed_by'] = 'Pat'
     log = _run_apply(p, wo, tmp_path / 'out.pdf', monkeypatch); assert not log.get('rejected') and not log.get('artifact_refused_unreadable_page')
     assert log['applied']['artifact: "page scan"'] == 4                   # the person's, the AI's two on pages that read well, and its small picture
+
+
+def older(data):
+    """review_items.json as it was written before the notes: no note, no mark, and no such decoration offered."""
+    data = copy.deepcopy(data); data['addable'].pop('decoration'); data['add_kinds'] = {k: v for k, v in data['add_kinds'].items() if k != 'decoration'}
+    for it in data['items']: it['context'].pop('unreadable', None); it['context'].pop('notes', None)
+    return data
+
+
+def test_a_review_prepared_before_the_notes_gets_them_when_it_opens(tmp_path, monkeypatch):
+    """234r F1: the page of an older review_items.json shows the notes and offers the hide, "Finish Review" is held, and the saved answers stay."""
+    p, refs, small = scans_pdf(tmp_path / '_intake'); R = str(tmp_path / 'run'); os.makedirs(os.path.join(R, '_audit')); at = lambda n: os.path.join(R, n)
+    dg, ai = digest_of(refs, small), {**hide(*refs[:2], small), 'alt': [{'obj': refs[2], 'alt': 'A table of catches by year.'}]}; core.save(at('_audit/digest.json'), dg); core.save(at('workorder.ai.json'), ai)
+    monkeypatch.setattr(core, 'render_pages', lambda *a, **k: None); monkeypatch.setattr(core, 'dry_run', lambda *a, **k: {}); new = json.loads(json.dumps(core.prepare(R, p)))
+    was = older(new); core.save(at('review_items.json'), was); cid = lambda r: f'artifacts.elements:{r}'
+    said = {cid(r): {'status': 'approved'} for r in (*refs[:2], small)} | {f'alt:{refs[2]}': {'status': 'approved'}}
+    core.save(at('review_decisions.json'), {'reviewer': 'Pat', 'decisions': said, 'additions': []})
+    data = copy.deepcopy(was); core.unreadable_scans_again(data, ai, dg); assert data == new
+    core.unreadable_scans_again(data, ai, dg); assert data == new                                       # once each, also for a review prepared today
+    key = lambda d: [[it['id'], it['ai']] for it in d['items']]; assert key(data) == key(was)              # what a saved answer is matched by
+    port = free_port(); threading.Thread(target=lambda: server.serve(R, '2026-12-24', port, open_browser=False), daemon=True).start(); up(port)
+    def call(path, body=None):
+        q = urllib.request.Request(f'http://127.0.0.1:{port}{path}', data=body and json.dumps(body).encode(), headers={'Content-Type': 'application/json', 'Host': f'127.0.0.1:{port}'})
+        with urllib.request.urlopen(q) as r: return r.read().decode()
+    page = call('/'); assert page.count('the only usable copy of the page') >= 5 and f'add:decoration:{refs[0]}' in page      # two cards, three offered
+    body = {'reviewer': 'Pat', 'decisions': said, 'additions': [], 'accept_unreviewed': True}; r = json.loads(call('/finish', body)); assert not r['finished'] and r['needs'] == 'invalid'
+    assert {x['card'] for x in r['problems']['fields']} == {cid(r) for r in refs[:2]}
+    assert core.load(at('review_decisions.json'))['decisions'] == said
+    body.update(decisions={**said, **{cid(r): {'status': 'rejected'} for r in refs[:2]}}, additions=[{'kind': 'decoration', 'target': r, 'value': 'page scan'} for r in refs[:2]])
+    r = json.loads(call('/finish', body)); assert r.get('finished') or r['needs'] == 'gaps', r
+
+
+def test_an_older_review_opens_when_its_pdf_or_record_is_gone(tmp_path):
+    p, refs, small = scans_pdf(tmp_path); dg, ai = digest_of(refs, small), hide(*refs); items = core.build_items(ai, dg)
+    for gone in ('intake.pdf', 'intake.json'):
+        os.remove(tmp_path / gone); data = {'pdf': p, 'items': copy.deepcopy(items), 'addable': {}}; core.unreadable_scans_again(data, ai, dg); assert data == {'pdf': p, 'items': items, 'addable': {}}
 
 
 def test_the_ais_alt_text_on_such_a_page_is_marked_to_look_at(tmp_path):

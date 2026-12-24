@@ -143,7 +143,18 @@ def unreadable_scan_notes(items, scans):
         if o not in scans or not (it.get('key') == 'alt' or str(it.get('id')).startswith('artifacts.elements:')): continue
         if it['key'] == 'alt': note = unreadable_note(scans[o], 'so this alt text can\'t be compared with it. Check that it describes the picture and does not copy lines of the page.')
         else: c['unreadable'] = scans[o]; note = unreadable_note(scans[o], ONLY_COPY)
-        c['notes'] = list(c.get('notes') or []) + [note]
+        if note not in (c.get('notes') or []): c['notes'] = list(c.get('notes') or []) + [note]
+
+def unreadable_scans_again(data, ai, digest):
+    """#227 (234r F1): the same for a review prepared before these notes existed, when its saved items are loaded: the notes, the mark and the offered
+    "Mark as decoration" it lacks. No id, AI value or saved answer changes. A PDF or record that can't be read adds nothing (apply.py's own guard stays)."""
+    try: scans = unreadable_scans(data.get('pdf') or '', digest)
+    except Exception: return
+    if not scans: return
+    unreadable_scan_notes(data['items'], scans)
+    adds = data.setdefault('addable', {}); have = {t['id'] for t in adds.get('decoration') or []}
+    new = [t for t in addable(ai, digest, scans=scans).get('decoration') or [] if t['id'] not in have]
+    if new: adds['decoration'] = (adds.get('decoration') or []) + new; data['add_kinds'] = ADD_KINDS
 
 def heading_notes(x):
     """#227: a heading that repeats a line printed at the top of nearby pages."""
