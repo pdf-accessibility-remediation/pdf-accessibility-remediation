@@ -44,7 +44,7 @@ def test_a_preview_is_never_shown_as_what_happened(tmp_path):
     assert all('id="ocr-replaced"' in x for x in (pre, part, none))
 
 # #227: the OCR lines that run across columns, every one listed, the least alike first
-ACROSS = {'page': 12, 'label': '4', 'reading': 'one\n<b>two</b>\nthree', 'total': 1, 'words': [W('x1')],
+ACROSS = {'page': 12, 'label': '4', 'reading': '<u>one\n<b>two</b>\nthree', 'total': 1, 'words': [W('x1')],
           'parts': [{'ocr': '第三章', 'by': '第四章', 'line': 'one | 第三章', 'n': 1, 'first': True}, {'ocr': '<i>山', 'by': '', 'line': 'two | 山', 'n': 2, 'first': False}], 'stayed': [{'word': '市', 'line': '名 市'}]}
 
 def test_lines_across_columns_are_listed_with_the_doubtful_parts_first(tmp_path):
@@ -57,7 +57,7 @@ def test_lines_across_columns_are_listed_with_the_doubtful_parts_first(tmp_path)
     assert 'PDF 12 (printed 4) · 2 parts of lines, 1 to compare first · 1 OCR word that stayed<' in block and 'PDF 15 · 2 OCR words that stayed<' in block and 'PDF 20' not in block and 'differ most: PDF 12. Then compare the other entries too: one wrong character in a long line is not listed under Compare First.' in block
     assert 'note the page for a language reader' in block and 'not which character is wrong' in block and '第三章' not in block      # a page's lines are drawn when it is opened
     assert body.index('Compare First (1)') < body.index('第三章') < body.index('OCR Words That Stayed (1)') < body.index('市') < body.index('Other Parts of Lines (1)') < body.index('These are not checked.') < body.index('&lt;i&gt;山') < body.index('as scanned')
-    assert '<mark>&lt;b&gt;two&lt;/b&gt;</mark>\n<mark>three</mark>' in body and '<mark>one' not in body and '(nothing)' in body and '<i>' not in body and '<b>two' not in body
+    assert '>&lt;u&gt;one\n<mark>&lt;b&gt;two&lt;/b&gt;</mark>\n<mark>three</mark>' in body and '<mark>one' not in body and '(nothing)' in body and '<i>' not in body and '<b>two' not in body
     assert re.search(r'第三章</td><td[^>]*>第四章</td><td[^>]*>&lt;b&gt;two&lt;/b&gt;</td><td[^>]*>one \| 第三章</td>', body) and "The AI's Line" in body      # beside the text read aloud, the line it came from
     assert 'OCR Words That Stayed (2)' in small and 'Compare First' not in small and 'Parts of Lines' not in small and '<mark>' not in small and 'are marked' not in small
     assert 'PDF 15' not in words and 'No Longer Read (2)' in words                                     # each list has its own pages
