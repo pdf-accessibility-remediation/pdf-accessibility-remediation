@@ -172,8 +172,10 @@ def _whole(kind, base, worst, limits=None):
     if limits:
         top = LIMIT_CEILINGS['per_book_usd']
         others = {k: w for k, w in others.items() if raise_to(w) <= LIMIT_CEILINGS[STEP_LIMIT[k][0]]}
-        # the page readings are fitted first: within their own limit already, they would take the room the language step's own amount makes
-        first = kind == 'language' and 'page_reads' in others and worst['page_reads'] <= limits['page_reads_usd'] and base + worst['page_reads'] <= raise_to(round(alone, 6))
+        # the page readings are fitted first: within their own limit already, they would take the room the language step's own amount
+        # makes, or the limit set now when that is higher (240r F9)
+        room = max(raise_to(round(alone, 6)), limits['per_book_usd'])
+        first = kind == 'language' and 'page_reads' in others and worst['page_reads'] <= limits['page_reads_usd'] and base + worst['page_reads'] <= room
         if raise_to(round(alone + sum(others.values()), 6)) > top and not first: others = {}
     return round(alone + sum(others.values()), 6)
 

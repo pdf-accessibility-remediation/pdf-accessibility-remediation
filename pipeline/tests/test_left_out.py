@@ -92,6 +92,15 @@ def test_no_amount_that_the_page_readings_would_take(setup):
     language_estimate(R, 235.0, cap_usd=25, refused=CAP); page_reads_estimate(R, worst=248.0, cap_usd=250)      # too much for the readings, enough for the language step
     assert f'{PDF}255 on' in est(R, page_reads_usd=250)['left_out'][-1]['words']
 
+def test_the_page_readings_take_the_room_of_a_limit_already_set_higher(setup):
+    """240r F9: "Per PDF" is above the language step's own amount already, and the page readings fit in it first: raising "Language
+    Suggestions" alone, as the line said, still left the language tags out."""
+    R = folder(setup, wo=200.0, lang=70.0); page_reads_estimate(R, worst=240.0, cap_usd=250)
+    x = est(R, page_reads_usd=250, per_book_usd=500)['left_out'][-1]
+    assert x['kind'] == 'language' and x['words'].endswith('for "Per PDF" is $500, so they can\'t be included.')
+    language_estimate(R, 70.0, cap_usd=70)
+    assert est(R, page_reads_usd=250, language_usd=70, per_book_usd=500)['language'] is None         # the line's advice before, followed
+
 def test_a_limit_raised_but_still_too_low(setup):
     assert 'more than its limit of $30.00.' in words(folder(setup, reads=36.0), page_reads_usd=30)[0]
 
