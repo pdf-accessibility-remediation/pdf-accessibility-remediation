@@ -498,11 +498,81 @@ def test_seven_of_eight_lines_matched_and_nothing_attached_is_said(tmp_path):
     assert (r['unplaced'], r['reading_chars'], len(r['unplaced_lines'])) == (12, 12, 12)
     assert any(d['what'] == NOTICE and 'PDF 1, 12 of 12' in d['why'] for d in log['deferred'])
 
-def test_a_reading_line_broken_in_two_is_listed(tmp_path):
-    """The OCR has one line where the reading has two: the second half has no line of its own. What is written into the PDF is
-    not changed by the count; the missing half is named."""
+def test_a_reading_line_broken_in_two_keeps_what_the_ocr_has_of_it(tmp_path):
+    """The OCR has one line where the reading has two: the second half has no line of its own. The OCR's words for it stay
+    (cjkocr.side_by_side); a half the OCR misread is named, as before."""
     r, text, _ = placed(tmp_path, [['山門', '石橋'], ['大火', '木材']], '山門\n石橋\n大火 木材')
+    assert text == '山門石橋大火木材' and r['unplaced'] == 0
+    (tmp_path / 'b').mkdir(); r, text, _ = placed(tmp_path / 'b', [['山門', '右矯'], ['大火', '木材']], '山門\n石橋\n大火 木材')
     assert r['unplaced_lines'] == [{'n': 1, 'line': '石橋', 'chars': '石橋'}] and '石橋' not in text
+
+GAP = '□' * 5                                                                     # a word drawn nowhere: a column gap of its width
+def columns(tmp_path, lines, reading):
+    """placed() for an invented page whose '|' words are column gaps, then verify.py: (the page's row in the log, the page's CJK)."""
+    cjk_layer(str(tmp_path / 'ocr.pdf'), lines=[[GAP if w == '|' else w for w in line.split(' ')] for line in lines], spaced=True, sizes={n: 6 for n in range(len(lines))},
+              missed={(n, k) for n, line in enumerate(lines) for k, w in enumerate(line.split(' ')) if w == '|'})
+    r, text, _ = placed(tmp_path, None, '\n'.join(reading))
+    run('verify.py', str(tmp_path / 'ocr.pdf'), str(tmp_path / 'out.pdf'))
+    v = json.load(open(str(tmp_path / 'out.pdf') + '.verify.json')); assert v['text_pages_changed'] == [] and v['pixel_pages_differing'] == []
+    return r, text
+
+def test_two_languages_side_by_side_both_get_their_reading(tmp_path):
+    """#227: the OCR reads across the columns, the reading goes down them. The second column's words take their own lines, and a misread one
+    is put right; before, they were all taken out, with the page still counted as matched."""
+    r, text = columns(tmp_path, ['The library opens | 圖書舘 開放', 'Books are lent | 書籍 借閱'], ['The library opens', 'Books are lent', '圖書館開放', '書籍借閱'])
+    assert text == '圖書館開放書籍借閱' and r['changes'] == [['圖書舘', '圖書館']] and (r['unplaced'], r['reading_chars']) == (0, 9)
+    assert sorted(r['parts']) == [[0, 2, 2], [1, 3, 2]] and 'kept_elsewhere' not in r
+
+def test_a_word_that_stays_is_logged_and_not_counted_as_missing(tmp_path):
+    r, text = columns(tmp_path, ['The library opens | 櫃檯', 'Books are lent'], ['The library opens', 'Books are lent', '請歸還書籍至服務櫃檯'])
+    assert text == '櫃檯' and r['changes'] == [] and (r['kept_elsewhere'], r['kept_elsewhere_list']) == (1, [[0, '櫃檯']])
+    assert r['unplaced_lines'] == [{'n': 2, 'line': '請歸還書籍至服務櫃檯', 'chars': '請歸還書籍至服務'}] and 'parts' not in r
+
+def test_an_item_number_read_as_a_character_goes_in_a_column_too(tmp_path):
+    r, text = columns(tmp_path, ['The library opens | 口 圖書館 開放', 'Books are lent | 日 服務 櫃檯'], ['The library opens', 'Books are lent', '① 圖書館開放', '② 服務櫃檯'])
+    assert text == '圖書館開放服務櫃檯' and sorted(r['changes']) == [['口', ''], ['日', '']]
+
+def test_a_word_the_columns_line_does_have_stays(tmp_path):
+    """As many words by chance: 市 meets "GARDEN", which it can't become. The line holds 市, so it is no item number."""
+    r, text = columns(tmp_path, ['The library opens | 花園 市 GARDENCITY', 'Books are lent'], ['The library opens', 'Books are lent', '花園市 GARDEN CITY'])
+    assert text == '花園市' and r['changes'] == [] and r['parts'] == [[0, 2, 3]] and r['unplaced'] == 0
+
+def test_a_character_read_as_a_mark_stays_in_a_line_that_is_not_cut(tmp_path):
+    r, text, _ = placed(tmp_path, [['一', '山門', '石橋'], ['大火', '木材']], '- 山門 石橋\n大火 木材')
+    assert text == '一山門石橋大火木材' and r['changes'] == []
+
+def test_a_reading_line_written_on_another_line_is_counted_there(tmp_path):
+    """The reading's first line is paired with an OCR line of Latin words, which can't take its characters; the column below has them."""
+    r, text = columns(tmp_path, ['Tosho N Library', 'Books are lent | 圖書館 開放'], ['Tosho N 圖書館 開放', 'Books are lent'])
+    assert text == '圖書館開放' and r['parts'] == [[1, 0, 2]] and r['unplaced'] == 0
+
+def test_a_turned_line_is_not_cut(tmp_path):
+    """The words' places are measured along the page, so a turned line's gaps aren't known: two characters don't stay in it, as in a line
+    without a gap."""
+    src = cjk_layer(str(tmp_path / 'ocr.pdf'), lines=[['The', 'library', 'opens', GAP, '櫃檯'], ['Books', 'are', 'lent']], spaced=True, sizes={0: 6, 1: 6}, missed={(0, 3)})
+    with pikepdf.open(src, allow_overwriting_input=True) as pdf:
+        form = pdf.pages[0].obj.Resources.XObject.OCR; form.write(form.read_bytes().replace(b' 72 700 Td', b' 0.99 0.1 -0.1 0.99 72 700 Tm', 1)); pdf.save(src)
+    r, text, _ = placed(tmp_path, None, 'The library opens\nBooks are lent\n請歸還書籍至服務櫃檯')
+    assert text == '' and r['changes'] == [['櫃檯', '']] and 'kept_elsewhere' not in r
+
+def test_upright_text_is_cut_along_its_own_line(tmp_path):
+    """OCRmyPDF turns an upright line with cm, outside the text object: its places run down the column. Two tiers it read as one line are cut."""
+    src = cjk_layer(str(tmp_path / 'ocr.pdf'), lines=[['圖書館', '開放', GAP, '服務', '櫃臺'], ['書籍', '借閱', GAP, '閱覽室', '安靜']], spaced=True, sizes={0: 6, 1: 6}, missed={(0, 2), (1, 2)})
+    with pikepdf.open(src, allow_overwriting_input=True) as pdf:
+        form = pdf.pages[0].obj.Resources.XObject.OCR; body = form.read_bytes()
+        for n in (0, 1): body = body.replace(b'BT 3 Tr 72 %d Td' % (700 - 30 * n), b'Q q 0 -1 1 0 %d 720 cm BT 3 Tr 0 0 Td' % (500 - 30 * n))
+        form.write(b'q ' + body + b' Q'); pdf.save(src)
+    r, text, _ = placed(tmp_path, None, '圖書館開放\n書籍借閱\n服務櫃檯\n閱覽室安靜')
+    assert text == '圖書館開放服務櫃檯書籍借閱閱覽室安靜' and sorted(r['parts']) == [[0, 2, 2], [1, 1, 2]] and r['changes'] == [['櫃臺', '櫃檯']]
+
+def test_a_line_the_ai_left_out_can_be_read_as_a_like_one_and_is_listed(tmp_path):
+    """A limit (docs/cjk-ocr.md): 第三章 is printed and the AI left it out; the OCR missed 第四章, which the AI has. The words it replaced are listed."""
+    from review import ocr as O
+    reading = ['The library opens', 'Books are lent', '第四章 圖書館之歷史']
+    r, text = columns(tmp_path, ['The library opens | 第三章 圖書館之將來', 'Books are lent'], reading)
+    assert text == '第四章圖書館之歷史' and r['unplaced'] == 0 and r['changes'] == [['第三章', '第四章'], ['圖書館之將來', '圖書館之歷史']]
+    page, = O.cjk_removed({'apply': {'page_readings': [r]}, 'workorder': {'page_readings': [{'page': 1, 'text': '\n'.join(reading), 'kind': 'cjk'}]}})
+    assert [(w['word'], w['by']) for w in page['words']] == [('第三章', '第四章'), ('圖書館之將來', '圖書館之歷史')]
 
 def test_a_page_with_no_ocr_line_is_a_draft_with_its_characters_counted(tmp_path):
     r, _, log = placed(tmp_path, [[]], '山門 石橋')

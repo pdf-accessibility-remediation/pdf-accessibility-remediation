@@ -5357,6 +5357,12 @@ def _gap_after(page, conts, cand, ci, st, text, lays):
     if m is None or str(conts[ckey][1][i].operator) != 'Tj': return None, 'its font can\'t be written'
     j = next((cand[k][1] for k in range(ci + 1, len(cand)) if cand[k][0] == ckey and cand[k][2].strip()), None)
     if j is None: return None, 'no word after it on the line'
+    lay = _ocr_layout(page, conts, ckey, lays)
+    g, why = ocrgap.gap(lay, i, j, _text_units(m, text))
+    if g: g.update(a=lay[i]['tlm'][0], fs=lay[i]['fs'], tc=lay[i]['tc'])
+    return g, why
+def _ocr_layout(page, conts, ckey, lays):
+    """Where each text operator of a container stands (lib/ocrgap.layout); lays caches it."""
     if ckey not in lays:
         c = conts[ckey][0]
         res = (_inherited(page, '/Resources') or {}) if ckey == 'page' else (c.get('/Resources') or _inherited(page, '/Resources') or {})
@@ -5366,9 +5372,15 @@ def _gap_after(page, conts, cand, ci, st, text, lays):
             cs = [int.from_bytes(b[k:k + 2], 'big') for k in range(0, len(b), 2)]
             return _width(fm, cs), len(cs)
         lays[ckey] = ocrgap.layout(conts[ckey][1], {str(k): v for k, v in (res.get('/Font') or {}).items()}, width)
-    g, why = ocrgap.gap(lays[ckey], i, j, _text_units(m, text))
-    if g: g.update(a=lays[ckey][i]['tlm'][0], fs=lays[ckey][i]['fs'], tc=lays[ckey][i]['tc'])
-    return g, why
+    return lays[ckey]
+def _ocr_places(L, cand, page, conts, lays):
+    """#227: one OCR line's words with their places, as cjkocr.stretches takes them: [(text, x0, x1, type size)], None where the layout
+    doesn't know the place or the text matrix turns the line. An upright line OCRmyPDF turned with cm has its places down the column."""
+    out = []
+    for ci in L:
+        ckey, i, t = cand[ci]; g = _ocr_layout(page, conts, ckey, lays).get(i)
+        out.append((t.strip(), g['x0'], g['x1'], g['fs'] * g['tlm'][0]) if g and not g['skew'] else (t.strip(), None, None, None))
+    return out
 def _write_fixes(page, conts, wrap, state, spans=False, keep_span=(), olds=None, adds=None):
     """wrap: {container key: {instruction index: printed spelling}}. An operator of an invisible OCR layer (render mode 3)
     in a font _ocr_font_map can rewrite gets the printed spelling as its own text, at the same width (Tz around it):
@@ -5562,27 +5574,35 @@ def cjk_page_reading(it, page):
     person who reads the language. The page image never changes.
     #227: each result says how many of the reading's Chinese, Japanese and Korean characters the finished page doesn't hold
     (cjkocr.unplaced: reading_chars, unplaced, unplaced_lines): a reading line with no OCR line, characters a word kept out.
-    Counting only: nothing is written for it, it makes no page a draft and it asks for no approval."""
+    Counting only: nothing is written for it, it makes no page a draft and it asks for no approval.
+    An OCR line across two columns takes more than one line of the reading (cjkocr.side_by_side): parts lists [OCR line, the reading line's
+    number, words] for each stretch, kept_elsewhere_list [OCR line, word] for each word that stays, its characters written nowhere else."""
     from lib import cjkocr
     st, other = {}, []; cand, conts = _page_text_ops(page, state=st, other=other)
     lines = _ocr_lines(cand, conts); beside = [''.join(other[k][2] for k in L) for L in _ocr_lines(other, conts)]
     texts = [''.join(cand[ci][2] for ci in L) for L in lines]; where = {}
     read, unused, share = cjkocr.align_page(texts, it['text'], where=where)
     r = {'page': it['page'], 'kind': 'cjk', 'lines': len(lines), 'matched': len(read), 'share': round(share, 3), 'unused_lines': len(unused)}
-    def missing(now):                                    # now: {line index: its finished text}
-        n, gone, rows = cjkocr.unplaced(it['text'], {where[li]: now[li] for li in read}, [now[li] for li in range(len(lines)) if li not in read] + beside)
+    def missing(pieces, now):                            # pieces: page_words'; now(ci): a word's finished text
+        paired = collections.defaultdict(str)
+        for li, ix, n, _new in pieces:
+            paired[n] += ''.join(now(lines[li][k]) for k in ix)      # added to: a part's line can also be paired with an OCR line whose words can't take it
+        n, gone, rows = cjkocr.unplaced(it['text'], paired, [''.join(map(now, L)) for li, L in enumerate(lines) if li not in read] + beside)
         return {'reading_chars': n, 'unplaced': gone, **({'unplaced_lines': rows} if rows else {})}
     draft, sha = not lines or share < cjkocr.MATCH_MIN, cjkocr.reading_sha(it['text'])
     if lines and draft and sha in CJK_CHECKED.get(it['page'], ()):
         return {**r, 'reading_sha256': sha, **cjk_checked_draft(it, page, cand, conts, lines, st), 'reading_chars': len(cjkocr.letters(it['text'])), 'unplaced': 0}   # the whole reading is attached
     if draft:                                            # other_wording: a reading of this page is approved, but not this one; not_attached: this one is, and the page has nothing to carry it
-        ok_ = CJK_CHECKED.get(it['page']) or ()
-        return {**r, 'draft': True, **({'reading_sha256': sha, 'not_attached': 'no OCR words'} if sha in ok_ else {'other_wording': True} if ok_ else {}), 'changed': 0, 'operators': 0, 'rewritten': 0, 'spans': 0, 'changes': [], **missing(dict(enumerate(texts)))}
+        ok_ = CJK_CHECKED.get(it['page']) or (); as_paired = [(li, range(len(lines[li])), where[li], None) for li in read]
+        return {**r, 'draft': True, **({'reading_sha256': sha, 'not_attached': 'no OCR words'} if sha in ok_ else {'other_wording': True} if ok_ else {}), 'changed': 0, 'operators': 0, 'rewritten': 0, 'spans': 0, 'changes': [], **missing(as_paired, lambda ci: cand[ci][2])}
     wrap = collections.defaultdict(dict); changes, at, n_chars, skipped_latin, kept_mixed = [], [], 0, 0, []
-    for li, reading in read.items():
-        L = lines[li]; words = [cand[ci][2] for ci in L]
+    lays = {}; places = [_ocr_places(L, cand, page, conts, lays) for L in lines]
+    pieces, parts, kept = cjkocr.page_words(places, read, where, it['text'])
+    kept_words = [[li, places[li][k][0]] for li in read for k in sorted(kept.get(li, ()))]
+    source = it['text'].split('\n')
+    for li, ix, n, new in pieces:
+        L = [lines[li][k] for k in ix]; words = [cand[ci][2] for ci in L]; reading = source[n].strip()
         cores = [w.strip() for w in words]
-        new = cjkocr.once(cores, cjkocr.split_line(cores, reading), reading)
         # each word keeps its own trailing space: dropping it where the reading has none (two OCR boxes of one printed word)
         # made pdfium drop characters whose box overlaps the next word's (measured on a real OCRmyPDF layer, 2026-11-22)
         for ci, w, core, nw in zip(L, words, cores, new):
@@ -5605,11 +5625,13 @@ def cjk_page_reading(it, page):
             for ci in L:
                 ckey, idx, t = cand[ci]
                 if t.strip(): wrap[ckey][idx] = ' '; changes.append([t.strip(), '']); at.append([li, 'furigana'])
-    lost = missing({li: ''.join((wrap.get(cand[ci][0]) or {}).get(cand[ci][1], cand[ci][2]) for ci in L) for li, L in enumerate(lines)})
+    lost = missing(pieces, lambda ci: (wrap.get(cand[ci][0]) or {}).get(cand[ci][1], cand[ci][2]))
     n_rw, n_sp = _write_fixes(page, conts, wrap, st) if wrap else (0, 0)
     if changes: ok('CJK page readings: printed text written into the OCR text', len(changes))
     return {**r, 'changed': len(changes), 'chars_changed': n_chars, 'furigana_lines': ruby, 'operators': n_rw + n_sp, 'rewritten': n_rw, 'spans': n_sp,
             'latin_kept': skipped_latin, **({'cjk_words_kept': len(kept_mixed), 'cjk_words_kept_list': kept_mixed} if kept_mixed else {}),
+            **({'parts': [[li, n, len(ix)] for li, xs in sorted(parts.items()) for ix, n in xs]} if parts else {}),
+            **({'kept_elsewhere': len(kept_words), 'kept_elsewhere_list': kept_words} if kept_words else {}),
             **lost, **_word_list(changes, at, cand, lines)}
 
 # ================================================================== #210: a person's corrections of a page's OCR text

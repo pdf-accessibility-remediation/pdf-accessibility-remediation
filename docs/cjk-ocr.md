@@ -48,7 +48,25 @@ the measurements behind it showed.
    - a word that keeps its OCR text isn't also read in the word beside it (`cjkocr.once`, #227). "花園 市 GARDENCITY" read
      "花園市 GARDEN CITY" has as many words by chance: the first word would get 花園市 and 市 would stay, so 市 would be read
      twice. The first word gets 花園. It gives 市 up only when the line is then at least as close to the reading, because a page can
-     print a character twice.
+     print a character twice;
+   - **two languages printed side by side, or a table**, can come out of the OCR as one line across the columns, while the reading
+     holds each column in lines of its own (`cjkocr.side_by_side`, #227). Such an OCR line is paired with one line of the reading, and the
+     other column's words would be taken out. Two things prevent it, for paired lines only:
+     - **Parts.** The line is cut where a gap of more than 1.5 times the type size stands in it (in vertical text, down the column). A piece, or pieces next to each other,
+       takes a line of the reading that would be written nowhere, when the two are alike (`PART_MIN`) and share two characters in a
+       row. It doesn't when it is as much like its own line, or more like a line that is already written. An OCR line without a pair
+       that is more like the reading's line holds it back: that text is on the page already.
+     - **Words that stay.** Words that would lose most of their characters keep their OCR text when the reading has those characters
+       in a row in text that is written nowhere: two in a row on a line with such a gap, else four or the whole of a short line
+       (columns printed too close together to cut).
+
+     The page's log entry lists the parts as `parts` (OCR line, the reading's line, number of words) and the words that stay as
+     `kept_elsewhere` and `kept_elsewhere_list`. A word that stays can hold a character the OCR misread, or be stray marks the OCR took
+     for characters that also stand in the reading.
+
+     When the AI leaves a printed line out, a similar line from elsewhere on the page can be read in its place, if the OCR missed that
+     one: 第三章 圖書館之將來 is then read as 第四章 圖書館之歷史. `unplaced` doesn't count it. The replaced words are on the review
+     page's list "OCR Words No Longer Read", where a reviewer who reads the language can compare them with the page.
 4. **Furigana Tesseract read as its own line** (type under 70% of the page's usual size, mostly kana, and not paired with
    the reading, which leaves furigana out) is blanked, so a screen reader doesn't read the word twice. Logged like every
    rewrite.
@@ -75,7 +93,7 @@ the measurements behind it showed.
      earlier is listed in review.md under "Approved AI readings that could not be attached", with "Leave It Out" as the step.
 8. **Parts of a reading that were not placed are counted and listed** (#227, `cjkocr.unplaced`). A page can pass step 5 and
    still lose part of its reading: a line the OCR has no line for, characters a word kept out (step 3: "首都3" read "首部"), or
-   the second half of a line the AI broke in two. Lines of plain English can also match by chance, so that nothing of the
+   the second half of a line the AI broke in two, where the OCR misread it. Lines of plain English can also match by chance, so that nothing of the
    reading is attached.
    - Each page's entry in `apply.page_readings` says how many Chinese, Japanese and Korean characters the reading holds
      (`reading_chars`), how many of them the finished page's text doesn't hold (`unplaced`), and in which lines
@@ -131,8 +149,8 @@ Only CJK characters are counted. "Better on" counts the pages where one model ha
   is; the other isn't. No person who reads the languages has checked any of it.
 - **Stable:** 5.6 gave the same text in both runs on 79 of 82 pages, Gemini on 45.
 - **Gemini's extra errors** are mostly variant characters changed (爲 to 為, 経 to 經) and text dropped or moved.
-- **Matched back to the OCR's lines** (what apply.py does), 5.6 is still slightly better: a CER of 10.5% against 10.7% on the
-  82 pages and 14.8% against 15.1% on the 111, both far below Tesseract alone (13.3% and 18.6%). Fewer pages are left as
+- **Matched back to the OCR's lines** (what apply.py does), 5.6 is still slightly better: a CER of 10.2% against 10.4% on the
+  82 pages and 14.4% against 14.9% on the 111, both far below Tesseract alone (13.3% and 18.6%). Fewer pages are left as
   drafts: 4 against 9, and 5 against 12.
 - **Refusals:** none in 320 readings by 5.6. The check for them stays.
 - **Cost:** $0.0188 a page, about five times Gemini's, so about $5.60 for a 300-page PDF with CJK on every page.

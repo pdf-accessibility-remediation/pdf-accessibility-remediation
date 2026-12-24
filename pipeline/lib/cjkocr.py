@@ -2,6 +2,10 @@
 
     cjkocr.score(ref, got)                -> {ref, ocr, matched, edits}: CJK characters only (the measure of #119)
     cjkocr.align_page(lines, reading)     -> (readings {line index: text}, unused AI lines, matched share)
+    cjkocr.stretches(words)               -> an OCR line's words, cut where a column gap stands (#227)
+    cjkocr.side_by_side(lines, read, where, reading) -> (parts, kept): the words of a paired line that another line of the reading is for,
+                                             and the ones that stay as the OCR has them (#227)
+    cjkocr.page_words(lines, read, where, reading) -> (pieces, parts, kept): the new text of each word of the paired lines (#227)
     cjkocr.unplaced(reading, paired, rest) -> the reading's characters the finished page doesn't hold, line by line (#227)
     cjkocr.is_ruby(line_text, height, median_height) -> True for furigana cut out as its own line
     cjkocr.refused(reading)               -> True when a model answered with a refusal instead of the page's text
@@ -15,7 +19,7 @@ furigana, Korean with Hanja, Japanese only; 2026-11-22, tools/cjk_ocr_test.py): 
 Tesseract's lines read 98.4% of the CJK characters (Tesseract alone 89.7%) and invented 1.2%. Pages whose lines don't
 match (maps, newspapers) are left to a person as a whole-page draft (MATCH_MIN).
 """
-import re, difflib, collections, unicodedata, hashlib
+import re, difflib, collections, itertools, unicodedata, hashlib
 
 def reading_sha(text):
     """#227: the sha256 of a whole-page reading, character for character. apply.py attaches an approved draft only when the text it is about
@@ -68,6 +72,12 @@ MATCH_MIN = 0.7       # share of a page's text lines that must be paired for its
                       # below it the page (a map, a newspaper, lines Tesseract never found) is a draft for a person.
                       # Measured: 0.57–0.79 on the four map and chart pages, 0.82–1.0 on the text pages
 GAP_MAX = 3            # unpaired lines filled by order between two pairs (equal counts on both sides only)
+COLUMN_GAP = 1.5       # #227, side_by_side: a gap this many times the type size cuts an OCR line into stretches
+PART_MIN = 0.5         # likeness a stretch and a free line of the reading need to be the same words
+RUN_MIN = 2            # characters in a row that a stretch and a free line share, and that keep a word in a line with a column gap
+KEEP_RUN = 4           # characters in a row that keep a word in a line without a column gap
+                       # Varied on 239 test pages (2026-12-24): a gap of 0.8 to 4, a likeness of 0.35 to 0.7 and a run of 2 to 6
+                       # gave nearly the same text
 RUBY_HEIGHT, RUBY_KANA = 0.7, 0.8   # furigana: under 0.7 of the page's median line height, 80%+ of its letters kana
 
 def lev(a, b):
@@ -138,6 +148,179 @@ def _pairs(read, ai, used):
     for i in sorted(read):
         j = next(j for j in free if ai[j] == read[i]); free.remove(j); out.append((i, j))
     return out
+
+def stretches(words):
+    """#227: an OCR line cut where a column gap stands in it (COLUMN_GAP). words: [(text, x0, x1, type size)], None for a place or size
+    that isn't known (no cut there). -> [[word index, …], …], in the OCR's order."""
+    if not words: return []
+    out = [[0]]
+    for k in range(1, len(words)):
+        end, (_, start, _, size) = words[k - 1][2], words[k]
+        known = None not in (end, start, size) and size > 0
+        if known and start - end > COLUMN_GAP * size: out.append([k])
+        else: out[-1].append(k)
+    return out
+
+def page_words(lines, read, where, reading):
+    """#227: what a page's reading puts in place of each OCR word of the paired lines. lines, read, where, reading: as side_by_side takes them.
+    -> (pieces, parts, kept). pieces: [(line index, [word index, …], the reading line's number, [new text, …]), …], for each paired line the
+    words that are its own, then its parts. parts, kept: side_by_side's. Whether a word can take its new text (keeps_print) is for the caller."""
+    source = (reading or '').split('\n')
+    parts, kept = side_by_side(lines, read, where, reading)
+    pieces = []
+    for li in read:
+        own, stay = _own_words(len(lines[li]), parts.get(li, ())), kept.get(li, ())
+        for ix, n in [(own, where[li])] + parts.get(li, []):
+            words, line = [lines[li][k][0] for k in ix], source[n].strip()
+            new = split_line(words, line)
+            new = [word if k in stay else x for k, word, x in zip(ix, words, new)]
+            if n != where[li]: new = without_strays(words, new, line)
+            pieces.append((li, ix, n, once(words, new, line)))
+    return pieces, parts, kept
+
+def _own_words(count, parts):
+    """The indices of an OCR line's words that no part of it took."""
+    taken = {k for ix, _ in parts for k in ix}
+    return [k for k in range(count) if k not in taken]
+
+def without_strays(words, new, line):
+    """#227: a part's CJK word goes when its reading has no CJK and the part's line holds none of its characters: "口" read for a printed ①.
+    words, new, line: as once takes them. -> new, put right."""
+    held = set(letters(line)); out = []
+    for word, x in zip(words, new):
+        stray = letters(word) and not letters(x) and not held & set(letters(word))
+        out.append('' if stray else x)
+    return out
+
+def side_by_side(lines, read, where, reading):
+    """#227: two languages printed side by side, or a table, can come out of the OCR as one line across the columns. align_page pairs it with
+    one line of the reading, and the other column's words would be taken out, although the reading holds them in a line of its own.
+    lines: every OCR line's words, as stretches takes them; read, where: align_page's. -> (parts, kept), for paired lines only:
+    parts {line index: [([word index, …], the reading line's number), …]}: words that are another line of the reading (_parts);
+    kept {line index: {word index, …}}: words that stay as the OCR has them, since the reading holds them where nothing is written (_kept)."""
+    source = (reading or '').split('\n')
+    words = [[w[0] for w in line] for line in lines]
+    written, free = _free_lines(words, read, where, source)
+    if not free: return {}, {}
+    cut = {}                                             # {line index: its stretches}, for the paired lines with a column gap
+    for li in read:
+        pieces = stretches(lines[li])
+        if len(pieces) > 1: cut[li] = pieces
+    parts, placed = _parts(words, cut, read, source, written, free)
+    return parts, _kept(words, cut, read, where, source, free, parts, placed)
+
+def _free_lines(words, read, where, source):
+    """side_by_side: -> (written, free), numbers of the reading's lines: the ones an OCR line takes, and the ones with CJK that would be written
+    nowhere. A line is free too when its OCR line can't take any of its CJK (Latin words alone)."""
+    written = set()
+    for li, n in where.items():
+        nowhere = _nowhere(words[li], split_line(words[li], read[li]), read[li])
+        if nowhere.strip('\n') != letters(read[li]): written.add(n)
+    return written, [n for n, line in enumerate(source) if n not in written and letters(line)]
+
+def _parts(words, cut, read, source, written, free):
+    """side_by_side: a stretch of a cut line, or neighbouring ones (two cells the reading holds in one line), that are a free line's words. The two
+    share two characters in a row and are alike (PART_MIN), more than the stretch and its own line, and more than the stretch and any line
+    already written. An OCR line with no pair that is more like the free line holds it back: that text stands on the page already.
+    -> (parts, the free lines that are placed or held back)."""
+    fits = _stretch_fits(words, cut, read, source, written, free) + _unpaired_fits(words, read, source, free)
+    fits.sort(key=lambda fit: (-fit[0], *fit[1:]))       # the best first; each reading line and each stretch once
+    parts, placed, done = {}, set(), set()
+    for _likeness, li, n, numbers in fits:
+        if n in placed or any((li, number) in done for number in numbers): continue
+        placed.add(n)
+        done.update((li, number) for number in numbers)
+        if li in read: parts.setdefault(li, []).append(([k for number in numbers for k in cut[li][number]], n))
+    return parts, placed
+
+def _stretch_fits(words, cut, read, source, written, free):
+    """_parts: -> [(likeness, OCR line, free line, (stretch number, …)), …], every stretch or neighbouring ones that can be a free line."""
+    fits = []
+    for li, pieces in cut.items():
+        new = split_line(words[li], read[li])
+        for first, end in itertools.combinations(range(len(pieces) + 1), 2):
+            if end - first == len(pieces): continue      # the whole line: align_page has chosen for it
+            ix = [k for piece in pieces[first:end] for k in piece]
+            text = ' '.join(words[li][k] for k in ix)
+            near = [n for n in free if _runs(letters(text), letters(source[n]))]
+            if not near: continue
+            share = ' '.join(new[k] for k in ix)         # what the stretch gets of its own line
+            own = max(sim(text, read[li]), sim(text, share))
+            for n in near:
+                likeness = sim(text, source[n])
+                if likeness < PART_MIN or likeness <= own: continue
+                if any(sim(text, source[m]) > likeness for m in written): continue
+                fits.append((likeness, li, n, tuple(range(first, end))))
+    return fits
+
+def _unpaired_fits(words, read, source, free):
+    """_parts: the same for an OCR line with no pair, which is one piece (None)."""
+    fits = []
+    for li, line in enumerate(words):
+        if li in read: continue
+        for n in free:
+            likeness = sim(' '.join(line), source[n])
+            if likeness >= PART_MIN: fits.append((likeness, li, n, (None,)))
+    return fits
+
+def _kept(words, cut, read, where, source, free, parts, placed):
+    """side_by_side: words next to each other that would lose most of their characters, although the reading holds these in a row where nothing is
+    written: in a free line, or in the CJK its own OCR line can't take. In a row: RUN_MIN characters in a line with a column gap, else KEEP_RUN
+    or the whole of a short line (columns too close to cut). Each place in the reading counts once."""
+    left = {n: letters(source[n]) for n in free if n not in placed}                      # {reading line: its CJK written nowhere}
+    new = {}                                             # {OCR line: {word index: its reading}}, without the parts' words
+    for li in read:
+        ix = _own_words(len(words[li]), parts.get(li, ()))
+        own = [words[li][k] for k in ix]
+        got = split_line(own, read[li])
+        new[li] = dict(zip(ix, got))
+        if where[li] not in placed: left.setdefault(where[li], _nowhere(own, got, read[li]))
+    kept = {}
+    for li in read:
+        column = {k: number for number, ix in enumerate(cut.get(li, ())) for k in ix}
+        if column: least = dict.fromkeys(left, RUN_MIN)
+        else: least = {n: min(KEEP_RUN, len(letters(source[n]))) for n in left}
+        for going in _losing(words[li], new[li], column):
+            found = _take_rows(''.join(c for _, c in going), left, least)
+            if found: kept.setdefault(li, set()).update(going[at][0] for at in found)
+    return kept
+
+def _losing(words, new, column):
+    """_kept: the words that would lose most of their characters, [[(word index, character), …], …]: together when they stand next to each other
+    in one column. new: {word index: its reading}; column: {word index: its stretch}. A word without CJK between them doesn't part them."""
+    out = [[]]
+    for k, x in new.items():
+        old = letters(words[k])
+        if not old: continue
+        same = sum((collections.Counter(old) & collections.Counter(x)).values())
+        if 2 * same >= len(old): out.append([]); continue
+        if out[-1] and column.get(k) != column.get(out[-1][-1][0]): out.append([])
+        out[-1] += [(k, c) for c in old]
+    return [going for going in out if going]
+
+def _take_rows(text, left, least):
+    """_kept: the characters of text that stand in a row in left ({reading line: its CJK written nowhere}), the longest row first. least: {reading line:
+    how many a row needs}. -> their positions in text. What is found is blanked on both sides, in left for the next call too."""
+    found = set()
+    while True:
+        best = None                                      # (length, start in text, start in the reading's line, that line)
+        for n, nowhere in left.items():
+            for at, there, size in _runs(text, nowhere):
+                if size >= least[n] and (best is None or size > best[0]): best = (size, at, there, n)
+        if best is None: return found
+        size, at, there, n = best
+        found.update(range(at, at + size))
+        text = text[:at] + '\0' * size + text[at + size:]
+        left[n] = left[n][:there] + '\n' + left[n][there + size:]
+
+def _nowhere(words, new, line):
+    """The CJK of a reading line that falls on words that can't take it (Latin words keeps_print keeps): it would be written nowhere. A line break
+    stands for each word that takes its reading, or holds CJK itself."""
+    return ''.join('\n' if letters(w) or keeps_print(w, x, line=line) else letters(x) for w, x in zip(words, new))
+
+def _runs(a, b):
+    """Where characters of a stand in b, RUN_MIN or more in a row, each place in b once: [(start in a, start in b, length)]."""
+    return [(m.a, m.b, m.size) for m in difflib.SequenceMatcher(None, a, b, autojunk=False).get_matching_blocks() if m.size >= RUN_MIN]
 
 def letters(t):
     """The Chinese, Japanese and Korean characters of a text, in order (the middle dot between katakana is no letter)."""
