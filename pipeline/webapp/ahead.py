@@ -8,19 +8,19 @@ pass (home.py index) uses the rows it gets.
     a.rows()         waits for them: {run: {'key', 'row'}}, as home-index.json keeps them
     a.stop()         ends them; also when the start is refused or the app stops (atexit)
 
-    python3 -m webapp.ahead     one of the processes: {'s': the settings, 'runs': [run …]} on stdin, its rows on stdout
+    python3 -m webapp.ahead     one of the processes: {'s': the settings, 'runs': [run …]} on stdin, each row on stdout as it is worked out
 
 Only a help, never needed: the pass checks each row's key as it does for a saved one, and works out the rows that are missing
 or whose files changed meanwhile. So no process, or one that fails, only makes the start slower. Nothing is written here, so
 that a refused start leaves nothing behind: a row that would save its PDF's sha256 is left to the pass, and so is one that
 prints a note.
 """
-import atexit, contextlib, io, json, os, subprocess, sys, threading
+import atexit, contextlib, io, json, os, subprocess, sys, threading, time
 from . import config, home as HM, names as NM
 
 MANY = 300                                                   # rows to work out: with fewer, one process is as fast
 MOST = 4                                                     # processes at once (up to about 230 MB each while they run), two cores left to the setup checks; six were 0.3 s faster
-WAIT = 120                                                   # seconds: then the pass goes on without them
+WAIT = 15                                                    # seconds without a new row: then the pass goes on with the rows it has
 
 def missing(s):
     """The runs whose rows this version hasn't worked out, the largest records first. The saved list is asked first: with none to do, no folder is read."""
@@ -55,13 +55,20 @@ class Ahead:
 
     def _read(self, p, runs):
         try:
-            rows = json.loads(p.communicate(json.dumps({'s': self.s, 'runs': runs}).encode())[0])
-            with self.lock: self.got.update(rows)
+            with p.stdin: p.stdin.write(json.dumps({'s': self.s, 'runs': runs}).encode())
+            with p.stdout:
+                for line in p.stdout:
+                    row = json.loads(line)
+                    with self.lock: self.got.update(row)
+            p.wait()
         except Exception: pass                               # its rows are left to the pass
 
     def wait(self):
-        self.thread.join(WAIT)
-        if self.thread.is_alive(): self.stop()
+        n, t = len(self.got), time.monotonic()
+        while self.thread.is_alive():
+            self.thread.join(0.1)
+            if len(self.got) != n: n, t = len(self.got), time.monotonic()
+            elif time.monotonic() - t > WAIT: return self.stop()
 
     def rows(self):
         self.wait()
@@ -74,7 +81,7 @@ class Ahead:
                 if p.poll() is None: p.kill()
 
 def work(s, runs):
-    nm, out = NM.snapshot(s), {}
+    nm = NM.snapshot(s)
     for run in runs:
         R, rd, said = os.path.join(s['runs'], *run.split('/')), HM.reader(), io.StringIO()
         try:
@@ -83,8 +90,8 @@ def work(s, runs):
                 if not rd(os.path.join(R, 'record.json')) and HM.has_source(R): continue      # its PDF's sha256 may have to be saved
                 row = HM.row_of(s, run, R, rd=rd, nm=nm)
         except Exception: continue
-        if not said.getvalue(): out[run] = {'key': k, 'row': row}
-    return out
+        if not said.getvalue(): yield {run: {'key': k, 'row': row}}
 
 if __name__ == '__main__':
-    d = json.load(sys.stdin); json.dump(work(d['s'], d['runs']), sys.stdout)
+    d = json.load(sys.stdin)
+    for x in work(d['s'], d['runs']): print(json.dumps(x), flush=True)

@@ -127,6 +127,14 @@ def test_processes_that_fail_only_leave_the_work_to_the_pass(s, setup, drawn, mo
     t0 = time.time(); HM.start_ahead(s); a = HM._ahead; assert rows(s) == want and len(drawn) == len(want) and time.time() - t0 < 20
     assert wait(lambda: all(q.poll() is not None for q in a.procs), 10) and len(a.procs) == {'cannot start': 0, 'one core': 0}.get(how, 4)
 
+def test_a_process_that_stops_answering_keeps_the_rows_it_gave(s, setup, drawn, monkeypatch):
+    """The page waits only while rows still come, and works out the others."""
+    want = rows(s); os.remove(os.path.join(s['jobs'], 'home-index.json')); drawn.clear(); real = sys.executable
+    code = 'import sys, json, time; from webapp import ahead as A; d = json.load(sys.stdin); print(json.dumps(next(A.work(d["s"], d["runs"]))), flush=True); time.sleep(60)'
+    p = setup / 'bin' / 'py'; p.write_text(f"#!/bin/sh\nexec {real} -c '{code}'\n"); p.chmod(0o700)
+    monkeypatch.setattr(A.sys, 'executable', str(p)); monkeypatch.setattr(A, 'WAIT', 5); t0 = time.time(); HM.start_ahead(s); a = HM._ahead
+    assert rows(s) == want and time.time() - t0 < 25 and len(a.got) == 4 and len(drawn) == len(want) - 4
+
 def test_no_process_for_a_few_rows_and_no_folder_read_for_a_kept_list(s, setup, monkeypatch):
     HM.index(s); assert A.missing(s) == []
     put(setup / 'runs' / 'bk' / 'r05', 'release/shipped.json', {}); assert A.missing(s) == []             # its key tells the pass
