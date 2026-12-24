@@ -121,7 +121,8 @@ Only CJK characters are counted. "Better on" counts the pages where one model ha
 - **A second rule was written before the 111 fresh pages were read,** for pages without large pictures, and 5.6 passed it. 114
   were planned. Three never reached Gemini because the credit ran out, and are left out for both models.
 - **Real scans:** on 42 scanned pages without an answer key the two readings differ on 16. Two AI judges, who were not told
-  which model wrote which reading, preferred 5.6 on 11 and 13 of them and Gemini on 2 and 1.
+  which model wrote which reading, preferred 5.6 on 11 and 13 of them and Gemini on 2 and 1. One judge is a Claude model, as 5.6
+  is; the other isn't. No person who reads the languages has checked any of it.
 - **Stable:** 5.6 gave the same text in both runs on 79 of 82 pages, Gemini on 45.
 - **Gemini's extra errors** are mostly variant characters changed (爲 to 為, 経 to 經) and text dropped or moved.
 - **Matched back to the OCR's lines** (what apply.py does), 5.6 is still slightly better: a CER of 10.5% against 10.7% on the
