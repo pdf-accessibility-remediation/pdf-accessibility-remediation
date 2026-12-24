@@ -19,7 +19,9 @@ language_run.json, complete): the saved decisions are applied by printed form (r
 or not decided are listed. A request already answered with the same prompt is kept, whichever model answered it, and never
 paid for again; only the rest is sent (#227): to the model named (--model, LANGUAGE_MODEL), else to the one that answered
 last, else to the default. Each request names its model; when kept ones are another model's, `earlier_models` names it
-beside `model`.
+beside `model`. A form this try brought no decision for keeps the one an earlier try in this folder made (another prompt's, or a
+request whose words changed or whose reply was cut off): `older_answers`, by form key, with its model and prompt. The step is
+unfinished all the same, and the form is sent again.
 The step sends what fits its dollar limit (--max-usd: LANGUAGE_MAX_USD, default 25, lib/costs.py; #159) and refuses before any call over the credit, for any
 model (review 02, M7). The dollar limits decide what is sent (#159): the step's own limit and the room left in the PDF's
 limit (BOOK_MAX_USD); the rest is held back and listed, never the step refused for its own cost. LANGUAGE_MAX_FORMS is an
@@ -279,6 +281,51 @@ def reusable(done):
             if x and not x.get('model') and done.get('model'): x['model'] = done['model']
         out[r['sha256']] = [r] + ([rs] if rs else [])
     return out
+
+def read_replies(old, folder, fs):
+    """(decisions, dropped, reasons), by form key, of a language_run.json with its requests. The saved replies themselves are
+    read again (review 06, M3): a step that stopped after paying and before parsing left decisions {} beside complete
+    replies; reading them costs nothing. folder: the run that sent the requests (review 02, M5)."""
+    found = dict(old.get('decisions') or {})
+    drops, why_by_key = [], {}                                # #137: what the saved replies threw away, by form key
+    form_of = {form_key(f): f['form'] for f in fs}
+    for x in old['requests']:
+        if not x.get('text'): continue
+        idk = x.get('id_keys') or dict(zip(x.get('ids') or [], x.get('keys') or []))
+        # with the forms and the marks as sent, as the first parse: a decision whose form echo names another item stays
+        # dropped (review 12, M1; #137 rule U)
+        d, dr = langreq.parse(x['text'], set(idk), forms={i: form_of.get(k, k.split('|')[1] if '|' in k else k) for i, k in idk.items()},
+                              marks=marks_for(x, folder, old.get('prompt_sha256')))
+        for i, v in d.items(): found.setdefault(idk[i], v)
+        drops += keyed(dr, idk, form_of)                          # review 02, M5: the codes on the replay path too
+        for i, c in langreq.no_answer([i for i in idk if i not in d], dr, x.get('finish')).items(): why_by_key.setdefault(idk[i], c)
+    if not any(x.get('text') for x in old['requests']):      # a finished run's record keeps no reply text: its own list
+        ik = {i: k for x in old['requests'] for i, k in (x.get('id_keys') or {}).items()}
+        drops = keyed([{**e, 'code': e.get('code') or code_of(e.get('why'))} for e in old.get('dropped') or [] if isinstance(e, dict)], ik, form_of)
+        # #176 round 12 (Patrick): an answer refused as "tag not allowed" when its run was made is read again against
+        # today's tag table (pharmakon, el-Latn, allowed since): it decides the form as a parsed answer would
+        for e in [e for e in drops if e.get('code') == 'tag' and e.get('key') and e['key'] not in found]:
+            lg = langtag.without_suppressed_script(e.get('lang'))
+            if lg and langtag.valid_part(lg) and e.get('confidence') in langreq.CONF:
+                found[e['key']] = {'lang': lg, 'confidence': e['confidence'], 'why': 'language'}
+                drops.remove(e)
+        why_by_key = {e['key']: e['code'] for e in drops if e.get('key') and e.get('code') in langreq.NO_ANSWER}
+    return found, drops, why_by_key
+
+def older_answers(done, folder, fs, input_sha):
+    """#227: {form key: {answer, model, prompt_file, prompt_sha256}}: what this folder's earlier record decided, and under it
+    the still older answers that record kept. A form this try brings no decision for takes its answer from here (stand_in); it is
+    sent and counted as missing all the same. {} when the record is of another PDF."""
+    if not done or done.get('input_sha256', input_sha) != input_sha: return {}
+    out = {k: {x: v for x, v in e.items() if x != 'used'} for k, e in (done.get('older_answers') or {}).items()}
+    by = {k: x.get('model') for x in done.get('requests') or [] if not x.get('error') for k in (x.get('id_keys') or {}).values()}
+    for k, d in read_replies({**done, 'requests': done.get('requests') or []}, folder, fs)[0].items():
+        out[k] = {'answer': d, 'model': by.get(k) or done.get('carried_model') or done.get('model'), 'prompt_file': done.get('prompt_file'), 'prompt_sha256': done.get('prompt_sha256')}
+    return out
+
+def stand_in(older, sent, got):
+    """{form id: its key in `older`} of the forms of `sent` with no decision in `got`."""
+    return {f['id']: k for f in sent if f['id'] not in got and (k := saved_key(f, older)) is not None}
 
 def models_of(done):
     """The models a language_run.json's decisions came from: those of its requests that brought a reply, and its `earlier_models`
@@ -543,34 +590,7 @@ def main():
         st_, paid_ = carried(here, True, {'': here.get('requests') or []}) if args.reuse else carried(here, False, {})
         keep = {**({'earlier_cost_usd': paid_} if paid_ else {}), **({'stopped_in_flight': st_} if st_ else {})}
         if isinstance(old, dict) and old.get('requests'):
-            # the saved replies themselves, read again (review 06, M3): a step that stopped after paying and before parsing
-            # left decisions {} beside complete replies; reading them costs nothing
-            found = dict(old.get('decisions') or {})
-            drops, why_by_key = [], {}                                # #137: what the saved replies threw away, by form key
-            form_of = {form_key(f): f['form'] for f in fs}
-            src_dir = os.path.dirname(os.path.abspath(src))          # the run that sent these requests (review 02, M5)
-            for x in old['requests']:
-                if not x.get('text'): continue
-                idk = x.get('id_keys') or dict(zip(x.get('ids') or [], x.get('keys') or []))
-                # with the forms and the marks as sent, as the first parse: a decision whose form echo names another item stays
-                # dropped (review 12, M1; #137 rule U)
-                d, dr = langreq.parse(x['text'], set(idk), forms={i: form_of.get(k, k.split('|')[1] if '|' in k else k) for i, k in idk.items()},
-                                      marks=marks_for(x, src_dir, old.get('prompt_sha256')))
-                for i, v in d.items(): found.setdefault(idk[i], v)
-                drops += keyed(dr, idk, form_of)                          # review 02, M5: the codes on the replay path too
-                for i, c in langreq.no_answer([i for i in idk if i not in d], dr, x.get('finish')).items(): why_by_key.setdefault(idk[i], c)
-            if not any(x.get('text') for x in old['requests']):      # a finished run's record keeps no reply text: its own list
-                ik = {i: k for x in old['requests'] for i, k in (x.get('id_keys') or {}).items()}
-                drops = keyed([{**e, 'code': e.get('code') or code_of(e.get('why'))} for e in old.get('dropped') or [] if isinstance(e, dict)], ik, form_of)
-                # #176 round 12 (Patrick): an answer refused as "tag not allowed" when its run was made is read again against
-                # today's tag table (pharmakon, el-Latn, allowed since): it decides the form as a parsed answer would
-                for e in [e for e in drops if e.get('code') == 'tag' and e.get('key') and e['key'] not in found]:
-                    lg = langtag.without_suppressed_script(e.get('lang'))
-                    if lg and langtag.valid_part(lg) and e.get('confidence') in langreq.CONF:
-                        found[e['key']] = {'lang': lg, 'confidence': e['confidence'], 'why': 'language'}
-                        drops.remove(e)
-                why_by_key = {e['key']: e['code'] for e in drops if e.get('key') and e.get('code') in langreq.NO_ANSWER}
-            old['decisions'] = found; old['_drops'], old['_why'] = drops, why_by_key
+            old['decisions'], old['_drops'], old['_why'] = read_replies(old, os.path.dirname(os.path.abspath(src)), fs)
         if not isinstance(old, dict) or not isinstance(old.get('decisions'), dict):
             sys.exit('missing or malformed saved language decisions')
         # Only explicit recovery of this very run may include corrections by a person.
@@ -588,13 +608,16 @@ def main():
             sent_ids = {f['id'] for f in sent}
             written = [f for f in fs if f['id'] in local_all or f['id'] in sent_ids]
         dec = {f['id']: by_key[k] for f in sent if (k := saved_key(f, by_key)) is not None}
+        older = old.get('older_answers') or {}           # #227: the forms that held an earlier try's answer hold it again
+        use = stand_in({k: e for k, e in older.items() if e.get('used')}, sent, dec)
         if not args.reuse:                               # each answer against the text it was given for (lib/replay.py)
             asked = {f['id']: saved_key(f, old.get('bindings') or {}) or form_key(f) for f in sent}
             now_bound = bindings({'title': title, 'language': doc_lang}, sent, words)
             try: left_out = saved_steps.languages(R, {asked[f['id']]: now_bound[form_key(f)] for f in sent}, old.get('bindings'),
-                                                  {asked[i] for i in dec}, len(held))
+                                                  {asked[i] for i in [*dec, *use]}, len(held))
             except ValueError as exc: sys.exit(str(exc))
-            dec = {i: v for i, v in dec.items() if asked[i] not in left_out}
+            dec, use = ({i: v for i, v in d.items() if asked[i] not in left_out} for d in (dec, use))
+        kept_older = {k: e for k, e in older.items() if k in use.values() or (args.reuse and not e.get('used'))}
         now_keys = {form_key(f) for f in sent} | {old_key(f) for f in sent if old_key(f)}      # #220: an old key found too
         local_keys = {form_key(f) for f in fs if f['id'] in local_all}      # decided by a local rule now: never the saved answer
         replay = {'from': os.path.abspath(src), 'used': len(dec), 'vanished': sorted(k for k in by_key if k not in now_keys and k not in local_keys)[:200],
@@ -607,7 +630,7 @@ def main():
                'own_reply': bool(args.reuse) or os.path.abspath(src) == os.path.abspath(run_path), 'replay': replay,
                'decisions': old['decisions'], 'requests': old.get('requests') if args.reuse else [], 'cost_usd': (old.get('cost_usd') or 0) if args.reuse else 0,
                'original_cost_usd': old.get('original_cost_usd', old.get('cost_usd')),
-               'candidates': how, 'reading_rule': rule_rec, **keep, **flt_meta,
+               'candidates': how, 'reading_rule': rule_rec, **keep, **flt_meta, **({'older_answers': kept_older} if kept_older else {}),
                'local': {form_key(f): local[f['id']] for f in kept_fs if f['id'] in local},
                **({'dropped': old['_drops'][:DROPPED_KEPT], 'dropped_count': len(old['_drops'])} if old.get('_drops') else {})}
         reasons = {f['id']: old['_why'][k] for f in sent if f['id'] not in dec and (k := saved_key(f, old.get('_why') or {})) is not None}
@@ -620,9 +643,9 @@ def main():
             if held:
                 rec['estimate'] = {k: v for k, v in old.items() if k.startswith('held_back_')}
             json.dump(rec, open(run_path, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
-        merge(R, wo_path, written, {**dec, **local_all}, rec, held=held, contexts=_ctx_written(written), readings=readings, reasons=reasons, dict_rule=dict_rule)
+        merge(R, wo_path, written, {**dec, **{i: older[k]['answer'] for i, k in use.items()}, **local_all}, rec, held=held, contexts=_ctx_written(written), readings=readings, reasons=reasons, dict_rule=dict_rule, older=use)
         print(f'language step: saved decisions applied by form ({len(dec)} of {len(sent)} forms; {replay["vanished_count"]} no longer found; '
-              f'{replay["not_decided"]} not decided) · {len(local)} decided by the reading rule'
+              f'{replay["not_decided"]} not decided{older_words(use)}) · {len(local)} decided by the reading rule'
               + (f' · {len(dict_fs)} by dictionary rule' if dict_fs else '') + ' · no AI request'); return
     if not ai_fs:                                      # every form handled locally (#123/#162): nothing to send, no network
         if args.dry_run:
@@ -719,9 +742,38 @@ def main():
            'started': time.strftime('%Y-%m-%dT%H:%M:%S'), 'estimate': est, 'fingerprint': fp, 'candidates': how,
            'options': {'grow': bool(args.grow), 'group': bool(args.group)}, 'reading_rule': rule_rec, **flt_meta,
            'local': {form_key(f): local[f['id']] for f in kept_fs if f['id'] in local},
-           'requests': [x for xs in used.values() for x in xs], 'decisions': {},
+           'requests': [x for xs in used.values() for x in xs],
+           'decisions': {form_key(f): carry[f['id']] for f in fs if f['id'] in carry},       # from the start: a kill leaves them there
            'cost_usd': round(done.get('cost_usd') or 0, 6) if can_reuse else 0,
            **({'earlier_cost_usd': earlier_usd} if earlier_usd else {}), **({'stopped_in_flight': stopped_before} if stopped_before else {})}
+    older = older_answers(done, R, fs, input_sha)
+    def close():                                       # the decisions by form, from every reply that came, into the record and the work order
+        dec, dropped, reasons = {}, [], {}
+        by_id = {f['id']: f for f in sent}
+        for x in rec['requests']:                    # a reply cut off (finish 'length') keeps every decision it finished
+            if x.get('error'): continue              # no reply (an error, no reply in time, after its retry): its forms are `failed`
+            d, dr = langreq.parse(x.get('text') or '', set(x['ids']), forms={i: by_id[i]['form'] for i in x['ids'] if i in by_id},
+                                  marks=marks_for(x, R, rec.get('prompt_sha256'))); dec.update(d)
+            dropped += keyed(dr, x.get('id_keys') or {}, {form_key(f): f['form'] for f in sent})
+            reasons.update(langreq.no_answer([i for i in x['ids'] if i not in d], dr, x.get('finish')))
+        for f in sent:                               # #137: a form whose request has no reply at all (an error, no reply in time)
+            if f['id'] not in dec and f['id'] not in reasons: reasons[f['id']] = 'failed'
+        reasons = {i: c for i, c in reasons.items() if i not in dec}
+        rec['decisions'] = {form_key(by_id[i]): v for i, v in dec.items() if i in by_id}     # the AI's only: the rule's are under `local`
+        rec['decisions'].update({form_key(f): carry[f['id']] for f in fs if f['id'] in carry})   # #215: the AI's, from this folder's run before
+        rec['bindings'] = bindings({'title': title, 'language': doc_lang}, [f for f in fs if f['id'] in sent_ids or f['id'] in carry], words)
+        if carry: rec['carried'] = len(carry)
+        rec['dropped'] = dropped[:DROPPED_KEPT]; rec['dropped_count'] = len(dropped)
+        rec['not_decided'] = sum(1 for f in sent if f['id'] not in dec)      # cut off, invalid, or never sent: listed for a person
+        # #227: a form with no decision keeps the answer of an earlier try, marked `used`. The answers not needed now stay in the
+        # record while a request is unfinished or forms are held back (the next try may need them); those of a form decided now go
+        use = stand_in(older, sent, dec); gone = {saved_key(f, older) for f in fs if f['id'] in dec or f['id'] in carry or f['id'] in local_all}
+        open_ = bool(aistatus.language_unfinished(rec) or held)
+        rec.pop('older_answers', None)
+        if left := {k: {**e, 'used': True} if k in use.values() else e for k, e in older.items() if k in use.values() or (open_ and k not in gone)}: rec['older_answers'] = left
+        json.dump(rec, open(run_path, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
+        merge(R, wo_path, written, {**dec, **{i: older[k]['answer'] for i, k in use.items()}, **carry, **local_all}, rec, held=held, contexts=_ctx_written(written), readings=readings, reasons=reasons, dict_rule=dict_rule, older=use)
+        return dec, use
     if send:
         key = os.environ.get('OPENROUTER_API_KEY') or refuse('error', 'no OPENROUTER_API_KEY: put it in .env or export it')
         try:
@@ -731,29 +783,16 @@ def main():
         os.makedirs(os.path.join(R, 'language_requests'), exist_ok=True)
         try: digest = json.load(open(os.path.join(args.audit_dir, 'digest.json'), encoding='utf-8'))
         except (OSError, ValueError): digest = None
-        send_live(R, rec, send, todo, sent, words, title, doc_lang, model, prompt, prompt_file, supported, pin, pout, key, digest, args.max_usd, spent, args.book_max_usd)
-    # decisions by form, from every complete reply
-    dec, dropped, reasons = {}, [], {}
-    by_id = {f['id']: f for f in sent}
-    for x in rec['requests']:                        # a reply cut off (finish 'length') keeps every decision it finished
-        if x.get('error'): continue                  # no reply (an error, no reply in time, after its retry): its forms are `failed`
-        d, dr = langreq.parse(x.get('text') or '', set(x['ids']), forms={i: by_id[i]['form'] for i in x['ids'] if i in by_id},
-                              marks=marks_for(x, R, rec.get('prompt_sha256'))); dec.update(d)
-        dropped += keyed(dr, x.get('id_keys') or {}, {form_key(f): f['form'] for f in sent})
-        reasons.update(langreq.no_answer([i for i in x['ids'] if i not in d], dr, x.get('finish')))
-    for f in sent:                                   # #137: a form whose request has no reply at all (an error, no reply in time)
-        if f['id'] not in dec and f['id'] not in reasons: reasons[f['id']] = 'failed'
-    reasons = {i: c for i, c in reasons.items() if i not in dec}
-    rec['decisions'] = {form_key(by_id[i]): v for i, v in dec.items() if i in by_id}     # the AI's only: the rule's are under `local`
-    rec['decisions'].update({form_key(f): carry[f['id']] for f in fs if f['id'] in carry})   # #215: the AI's, from this folder's run before
-    rec['bindings'] = bindings({'title': title, 'language': doc_lang}, [f for f in fs if f['id'] in sent_ids or f['id'] in carry], words)
-    if carry: rec['carried'] = len(carry)
-    rec['dropped'] = dropped[:DROPPED_KEPT]; rec['dropped_count'] = len(dropped)
-    rec['not_decided'] = sum(1 for f in sent if f['id'] not in dec)          # cut off, invalid, or never sent: listed for a person
-    json.dump(rec, open(run_path, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
-    merge(R, wo_path, written, {**dec, **carry, **local_all}, rec, held=held, contexts=_ctx_written(written), readings=readings, reasons=reasons, dict_rule=dict_rule)
+        if older:                                      # in the record from the start: a kill leaves them there, and the work order as it was
+            now = set(stand_in(older, [f for f in sent if f['id'] in {it['id'] for t in send for it in t['req']['items']}], ()).values())
+            rec['older_answers'] = {k: {**e, 'used': True} if k in now else e for k, e in older.items()}
+        try: send_live(R, rec, send, todo, sent, words, title, doc_lang, model, prompt, prompt_file, supported, pin, pout, key, digest, args.max_usd, spent, args.book_max_usd)
+        except BaseException:                          # Ctrl-C, or a request that broke the step: what came, and the earlier answers for the rest
+            if older: close()
+            raise
+    dec, use = close()
     out('done')
-    print(f'language step: {len(dec)} of {len(sent)} forms decided by the AI ({rec["not_decided"]} not decided), {len(local)} by the reading rule'
+    print(f'language step: {len(dec)} of {len(sent)} forms decided by the AI ({rec["not_decided"]} not decided{older_words(use)}), {len(local)} by the reading rule'
           + (f', {len(dict_fs)} by the dictionary rule' if dict_fs else '')
           + f' · ${rec["cost_usd"]:.4f} spent on this step')
 
@@ -771,11 +810,15 @@ def contexts_of(fs, words, reqs=None):
         out[f['id']] = langreq.place_text(p, words)[:CONTEXT_CUT]
     return out
 
-def merge(R, wo_path, fs, dec, rec, held=(), note=None, contexts=None, readings=None, reasons=None, dict_rule=None):
+def older_words(use):
+    return f'; {len(use)} of them {"keeps the answer" if len(use) == 1 else "keep the answers"} of an earlier try' if use else ''
+
+def merge(R, wo_path, fs, dec, rec, held=(), note=None, contexts=None, readings=None, reasons=None, dict_rule=None, older=()):
     """workorder.json's language_parts from the decisions (checked as every work order is), and, beside them in
     language_run.json, what a person must decide: non-Latin places the AI left untagged (review 02, M6) and every
     existing tag's answer. Always written, on every path (a fresh call, a reuse, a saved reply), so a later rebuild of
-    workorder.json (decide.py --response-file) can put them back (review 02, M8)."""
+    workorder.json (decide.py --response-file) can put them back (review 02, M8). older: the ids of the forms whose decision
+    is an earlier try's (#227): still counted as not decided."""
     if not os.path.exists(wo_path): return
     wo = json.load(open(wo_path, encoding='utf-8'))
     lp = langreq.to_rows(fs, dec, readings=readings, reasons=reasons, dict_rule=dict_rule)
@@ -811,7 +854,7 @@ def merge(R, wo_path, fs, dec, rec, held=(), note=None, contexts=None, readings=
         for k in ('held_back_by_kind', 'held_back_sha', 'held_back_why', 'held_back_limit'): rec.pop(k, None)
     nd = collections.defaultdict(list)                  # forms with no decision (cut off, invalid, a failed request), by group
     for f in fs:
-        if f['id'] not in dec: nd[f['group']].append(f['form'])
+        if f['id'] not in dec or f['id'] in older: nd[f['group']].append(f['form'])
     rec['not_decided_forms'] = {g: v[:200] for g, v in nd.items()}; rec['not_decided'] = sum(len(v) for v in nd.values())
     rec['parts_local'] = sum(1 for f in (wo.get('language_parts') or {}).get('forms') or [] if f.get('rule'))       # #123
     if note: rec['note'] = note

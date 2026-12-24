@@ -2213,6 +2213,16 @@ if langreq_.has_forms(lp_) or lang_log or haw_el_ or (isinstance(ai_override, di
     if isinstance(ai_override, dict) and ai_override.get('by'):          # #151: the person chose to review without what was missing
         L += [line(f'**Reviewed without missing AI suggestions:** {ai_override["by"]} on {DT.day(ai_override.get("date"))}'
                    + (f' ({"; ".join(ai_override["missing"])})' if ai_override.get('missing') else ''), entry=False), '']
+    _old = _aistatus.older_used(lr_run)                                   # #227: the last request brought nothing for these: an earlier answer stays
+    if _old:
+        _by = collections.Counter((e.get('model') or 'model not recorded', e.get('prompt_sha256') == lr_run.get('prompt_sha256')) for e in _old.values())
+        _fm = {f.get('key'): f.get('form') for f in forms_}
+        _of = [_fm.get(k) or k.split('|')[1] for k in _old][:200]
+        L += [line(f'**Suggestions from an earlier try ({len(_old):,} word form{"" if len(_old) == 1 else "s"}):** the last request to the AI brought no suggestion for '
+                   f'{"it" if len(_old) == 1 else "them"}, so the one from an earlier try was kept. '
+                   + ' · '.join(f'{"Made" if i == 0 else "made"} by `{m}`{"" if same else " with earlier instructions"}' + (f' ({c:,})' if len(_by) > 1 else '')
+                                for i, ((m, same), c) in enumerate(_by.most_common())) + '.', entry=False),
+              line(('The first 200: ' if len(_old) > 200 else '') + ' · '.join(f'"{excerpt(x)}"' for x in _of), entry=False), '']
     res_ = langresult_.read(lp_, lang_log)                                  # review 25: what the executor tagged, per word form (exact
     def _res(i, f): return res_['forms'].get(f.get('key') or f'form{i}') if res_['exact'] else None   #   from a record that says so)
     def _tagged_n(i, f):

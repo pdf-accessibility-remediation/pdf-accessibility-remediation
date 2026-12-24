@@ -1,6 +1,8 @@
 """A fake OpenRouter for run_api.sh's subprocesses (#151 tests): on PYTHONPATH with FAKE_OR=<config.json>, every Python
 process replaces urllib.request.urlopen (and time.sleep). Config: {"log": path (one line per chat call), "fail_language":
-[1, 2] and "fail_page": [1] (which calls answer HTTP 500, counted by kind across processes), "language": "ja-Latn",
+[1, 2] and "fail_page": [1] (which calls answer HTTP 500, or "fail_code", counted by kind across processes),"refuse_language", "cut_language",
+"stop_language" and "kill_language": [1] (which language calls answer with a tag that isn't one, are cut off after half their word forms
+or "cut_after" of them, are interrupted as by Ctrl-C, or end the process at once), "language": "ja-Latn",
 "page_text": a page reading, "doc_lang": the work order's document language (default en), "more_models": [ids listed
 beside the two Claude ones], "price_mult": all prices times this, "prices": {a model id: its own}}. The work order request gets a minimal work order; a language request gets every item answered. No network, no key."""
 import os
@@ -33,13 +35,19 @@ if os.environ.get('FAKE_OR'):
         with open(_cfg['log'], 'a', encoding='utf-8') as f: f.write(json.dumps({'kind': kind, 'ids': [it['id'] for it in items or []], 'model': body['model']}) + '\n')
         n = sum(1 for l in open(_cfg['log'], encoding='utf-8') if f'"{kind}"' in l)
         if (kind == 'language' and n in (_cfg.get('fail_language') or [])) or (kind == 'page' and n in (_cfg.get('fail_page') or [])):
-            raise urllib.error.HTTPError(url, 500, 'server error', {}, io.BytesIO(b'{"error": {"message": "fake 500"}}'))
+            code = _cfg.get('fail_code') or 500
+            raise urllib.error.HTTPError(url, code, 'server error', {}, io.BytesIO(json.dumps({'error': {'message': f'fake {code}'}}).encode()))
         if kind == 'language':
-            dec = [{'id': it['id'], 'lang': _cfg.get('language', 'ja-Latn'), 'confidence': 'high', 'why': 'language', 'evidence': 'x'} for it in items]
+            if n in (_cfg.get('stop_language') or []): raise KeyboardInterrupt
+            if n in (_cfg.get('kill_language') or []): os._exit(137)
+            cut = n in (_cfg.get('cut_language') or [])
+            tag = 'not a tag' if n in (_cfg.get('refuse_language') or []) else _cfg.get('language', 'ja-Latn')
+            dec = [{'id': it['id'], 'lang': tag, 'confidence': 'high', 'why': 'language', 'evidence': 'x'} for it in items]
             text = json.dumps({'decisions': dec})
+            if cut: text = json.dumps({'decisions': dec[:_cfg.get('cut_after') or len(dec) // 2]})[:-2] + ', {"id": '      # in the middle of the next answer
         elif kind == 'page': text = _cfg.get('page_text', 'Ua hele mai ka wahine i ka hale')      # a whole-page reading
         else: text = json.dumps({'schema': 'workorder/0.2', 'document': {'lang': _cfg.get('doc_lang', 'en'), 'title': 'Synthetic retry test'}})   # doc_lang: review 33 F1
-        return _Resp({'model': body['model'],'choices': [{'message': {'content': text}, 'finish_reason': 'stop'}],
+        return _Resp({'model': body['model'],'choices': [{'message': {'content': text}, 'finish_reason': 'length' if kind == 'language' and cut else 'stop'}],
                       'usage': {'prompt_tokens': 900, 'completion_tokens': 100, 'cost': 0.004}})
     urllib.request.urlopen = _urlopen
     time.sleep = lambda s: None

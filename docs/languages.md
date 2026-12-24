@@ -654,6 +654,19 @@ record, so `carried_model` names the model that answered last. To have everythin
 All requests are sent again when the prompt has changed. A request whose words, or the text around them, have changed is a
 new request, and is sent.
 
+An earlier suggestion for the same word form stays until a new one arrives. When the new request fails, is interrupted, or
+brings an answer that can't be used, the word form keeps what the last try that answered said about it, however many tries ago
+that was. This changes nothing in what is sent or paid for: the request still counts as not finished, the review is still
+held, and "Ask the AI Again" sends the word form again. The run page and the terminal say how many word forms keep the
+suggestion from an earlier try, and review.md lists them under "Language Tags", with the model that made each suggestion and
+whether its instructions were earlier ones. In `language_run.json` they are under `older_answers`; `decisions` holds only
+what this try's requests decided, and what is kept after a correction of the OCR text. Both are in the record before the first
+request goes out, so stopping the step loses none of them. The word forms that a cut-off reply did finish are kept in the same
+way while the rest is asked for again.
+
+Word forms the limits hold back (next section) don't take an earlier suggestion: they are listed as not sent, and are not
+tagged. Their earlier suggestions stay in `older_answers`, for the try that sends them.
+
 ### Word forms not sent
 
 #159 (Language step: words over the 5,000-form limit are never tagged or shown): the dollar limits alone decide what is
@@ -815,7 +828,7 @@ listed here. On the test books this moved one test book's list from 573 words to
 |---|---|
 | `_audit/lang_candidates.json` | every candidate form and its places (a working file, deleted with the audit after the report) |
 | `language_estimate.json` | the expected and worst-case cost, before any request (a working file) |
-| `language_run.json` | (a working file; `record.json` keeps it as `language_run`, without the requests' text) model (and `earlier_models`, when kept requests were answered by another), prompt, each request's model, reply, usage, cost, when it was sent and finished (`sent_at`, `finished_at`, clock seconds, comparable across PDFs run side by side), the AI's decisions by form, the reading rule's (`local`, `reading_rule`); while requests are out, `in_flight` (each one's worst case); after an interruption, `stopped_in_flight` |
+| `language_run.json` | (a working file; `record.json` keeps it as `language_run`, without the requests' text) model (and `earlier_models`, when kept requests were answered by another), prompt, each request's model, reply, usage, cost, when it was sent and finished (`sent_at`, `finished_at`, clock seconds, comparable across PDFs run side by side), the AI's decisions by form, those of an earlier try (`older_answers`, by form, each with its model and prompt; `used` marks the ones that hold now), the reading rule's (`local`, `reading_rule`); while requests are out, `in_flight` (each one's worst case); after an interruption, `stopped_in_flight` |
 | `reviews/_audit/language_contexts.json` | the context lines the review page shows |
 
 ## The Ready rule

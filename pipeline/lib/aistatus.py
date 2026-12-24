@@ -115,6 +115,11 @@ def language_unfinished(run):
     if not n: n = max(seen | {0})
     return [i for i in range(1, n + 1) if i not in ok]
 
+def older_used(run):
+    """{form key: {answer, model, prompt_file, prompt_sha256}} of the word forms that hold an earlier try's answer, because the last one
+    brought none (#227, name_languages.py). They change nothing in what is unfinished."""
+    return {k: e for k, e in ((run or {}).get('older_answers') or {}).items() if e.get('used')}
+
 def pages_unfinished(run, listed):
     """Pages the audit lists with no reading that finished (text and finish 'stop')."""
     done = {x.get('page') for x in (run or {}).get('pages') or [] if isinstance(x, dict) and x.get('finish') == 'stop' and (x.get('text') or '').strip()}
@@ -163,7 +168,8 @@ def status(R, A=None):
     if (run or {}).get('saved_unfinished'):
         st = ('unfinished', len(run['saved_unfinished']), False)
     if st: steps['language'] = {'state': st[0], 'why': why or 'done', 'count': st[1], 'retry': st[2],
-                                'words': o.get('words') or (WORDS[why][('language')] if why in ('cap', 'book') else WORDS.get(why, ''))}
+                                'words': o.get('words') or (WORDS[why][('language')] if why in ('cap', 'book') else WORDS.get(why, '')),
+                                **({'older': len(older)} if (older := older_used(run)) else {})}
     # the page readings
     o = outcome(R, 'pages'); why = o.get('why')
     prun = _load(os.path.join(R, 'page_reads_run.json'))
@@ -298,6 +304,7 @@ def lines(s):
             text = v['words'] or 'Some AI requests did not finish.'
             if v['count']: text = text.rstrip('.') + f' ({n_(v["count"], *unit)}).'
             out.append(f'{title} Not Finished: {text}')
+        if v.get('older'): out[-1] += f' {n_(v["older"], "word form keeps", "word forms keep")} the suggestion from an earlier try.'
     if s['figures']:
         c = s['figures']['count']
         out.append(f'Figure Descriptions Not Finished: {n_(c, "figure request", "figure requests")} did not finish.')

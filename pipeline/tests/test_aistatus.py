@@ -95,6 +95,16 @@ def test_left_out_holds_with_no_retry_and_credit_offers_one(tmp_path):
     s = aistatus.status(str(R))
     assert s['steps']['language']['retry'] and aistatus.retry_parts(s) == 'language'
 
+def test_an_earlier_trys_answers_are_counted_and_finish_nothing(tmp_path):
+    """#227: the hold and its count are the same with them; the line says how many word forms hold one (`used`), nothing when none does."""
+    R = tmp_path; (R / '_audit').mkdir(); aistatus.create(str(R)); aistatus.record(str(R), 'language', 'done')
+    said = []
+    for used in (0, 1, 2):
+        write(R, 'language_run.json', {**fixture(), 'older_answers': {f'k|{i}': {'answer': {'lang': 'ja-Latn'}, **({'used': True} if i < used else {})} for i in range(3)}})
+        s = aistatus.status(str(R)); said.append(aistatus.lines(s)[0]); assert s['held'] and s['steps']['language'].get('older', 0) == used
+        assert s['steps']['language']['count'] == len(aistatus.language_unfinished(fixture()))
+    assert said[1] == said[0] + ' 1 word form keeps the suggestion from an earlier try.' and said[2] == said[0] + ' 2 word forms keep the suggestion from an earlier try.'
+
 def test_pages_come_first_and_an_override_clears_the_hold(tmp_path):
     R = tmp_path; A = R / '_audit'; A.mkdir(); aistatus.create(str(R))
     write(A, 'page_reads.json', {'pages': [{'page': 3}, {'page': 5}]})

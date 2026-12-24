@@ -10,6 +10,7 @@ OpenRouter put into every subprocess by tests/fakeor/sitecustomize.py (no networ
 A synthetic tagged book of 170 made-up candidate words (two language requests: up to 150 forms each); veraPDF off.
 """
 import os, sys, json, shutil, subprocess
+import pytest
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import langpdf  # noqa: E402
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -27,15 +28,17 @@ def book(tmp_path, n=170):
     lines = [' and '.join(ws[i:i + 5]) for i in range(0, n, 5)]                # each word its own form, never a passage
     return langpdf.build(str(tmp_path / 'book.pdf'), [{'font': 'F3', 'text': t} for t in lines], step=20)
 
-def run(tmp_path, src, fail=(), fake=None, **extra):
+def fake_env(tmp_path, **fake):
     cfg = tmp_path / 'fake.json'; log = tmp_path / 'calls.jsonl'
-    cfg.write_text(json.dumps({'log': str(log), 'fail_language': list(fail), **(fake or {})}))
+    cfg.write_text(json.dumps({'log': str(log), **fake}))
     if log.exists(): log.unlink()
-    env = dict(os.environ, VERAPDF='off', RUN_DIR=str(tmp_path / 'run'), INTAKE='off', OPENROUTER_API_KEY='test-not-a-key', FAKE_OR=str(cfg),
+    return dict(os.environ, VERAPDF='off', RUN_DIR=str(tmp_path / 'run'), INTAKE='off', OPENROUTER_API_KEY='test-not-a-key', FAKE_OR=str(cfg),
                PYTHONPATH=os.path.join(HERE, 'tests', 'fakeor'), AI_PARALLEL='1', LANGUAGE_PARALLEL='1', COST_HISTORY=str(tmp_path / 'ledger.jsonl'),
                HTTPS_PROXY='http://127.0.0.1:9', HTTP_PROXY='http://127.0.0.1:9', https_proxy='http://127.0.0.1:9', http_proxy='http://127.0.0.1:9',
                RUNS_DIR=str(tmp_path / 'runs'), PATH=os.path.dirname(sys.executable) + os.pathsep + os.environ.get('PATH', ''))
-    env.update(extra)
+
+def run(tmp_path, src, fail=(), fake=None, **extra):
+    env = fake_env(tmp_path, **{'fail_language': list(fail), **(fake or {})}); log = tmp_path / 'calls.jsonl'; env.update(extra)
     for k in ('FROM', 'REPLY', 'LANG_REPLY', 'LANG_TAGS', 'ESTIMATE', 'OUT'):
         if k not in extra: env.pop(k, None)
     for k in [k for k, v in env.items() if v is None]: env.pop(k)              # None: left unset (a terminal call with no settings)
@@ -316,6 +319,129 @@ def test_a_language_answer_is_kept_whichever_model_made_it(tmp_path):
     again_ = json.load(open(tmp_path / 'rerun' / 'record.json')); x = again_['language_run']
     assert (x['model'], x['earlier_models'], x['decisions']) == (NOW, [OLD], kept['decisions']) and not again_['cost_total_usd']
     assert again_['workorder']['language_parts'] == done['workorder']['language_parts'] and len(done['workorder']['language_parts']['forms']) == 320
+
+def lang_rec(R): return json.load(open(R / 'language_run.json'))
+def suggested(R):
+    """{form: its language} of the word forms with a suggestion in the work order."""
+    return {f['form']: f['lang'] for f in (json.load(open(R / 'workorder.json')).get('language_parts') or {}).get('forms') or [] if f.get('lang')}
+
+def older_kept(rec): return {k for k, e in (rec.get('older_answers') or {}).items() if e.get('used')}
+
+CHANGES = {'instructions': lambda d: d.update(prompt_sha256='older', prompt_file='older.md'), 'words': lambda d: d['requests'][0].update(sha256='other words'),
+           'cut off': lambda d: d['requests'][0].update(finish='length')}
+
+def half_done(tmp_path, change, fail=(2, 3)):
+    """A run whose first request (150 word forms) finished and whose second (20) didn't, after `change` made the first one count as not asked."""
+    src = book(tmp_path); r, R, _ = run(tmp_path, src, fail=fail, REVIEW='1', AUTO='1', PAGE_READS='off', LANGUAGE_MODEL=OLD)
+    assert r.returncode == 0 and len(suggested(R)) == 150, r.stdout[-3000:]
+    d = lang_rec(R); CHANGES[change](d); (R / 'language_run.json').write_text(json.dumps(d))
+    return src, R
+
+def ask_again(tmp_path, src, *fail, **fake):
+    r, R, calls = run(tmp_path, src, fail=fail, fake=fake, AI_RETRY='1', AUTO='1', PAGE_READS='off', LANGUAGE_MODEL=NOW)
+    assert r.returncode == 0, r.stdout[-3000:] + r.stderr[-2000:]
+    return r.stdout, len(calls)
+
+@pytest.mark.parametrize('change', CHANGES)
+def test_an_older_answer_stays_until_a_new_one_arrives(tmp_path, change):
+    """#227: the finished request is sent again (its instructions or words changed, or its reply was cut off). Its 150 suggestions stay while
+    every new request fails, twice; they count as missing all the same, and each goes when a new one comes."""
+    src, R = half_done(tmp_path, change); first = suggested(R)
+    for _ in range(2):                                                         # the third try still finds the first one's
+        out, n = ask_again(tmp_path, src, 1, 2, 3, 4); d = lang_rec(R); s = aistatus.status(str(R))
+        assert n == 4 and suggested(R) == first and len(older_kept(d)) == 150 and d['decisions'] == {} and d['not_decided'] == 170
+        assert {(e['model'], e['prompt_file'] == 'older.md') for e in d['older_answers'].values()} == {(OLD, change == 'instructions')}
+        assert s['held'] and s['steps']['language']['count'] == 2 and aistatus.lines(s)[0].endswith('150 word forms keep the suggestion from an earlier try.')
+        assert '170 not decided; 150 of them keep the answers of an earlier try' in out and costs.language_paid(str(R)) == 0.004
+        est = json.load(open(R / 'language_retry_estimate.json')); assert (est['to_send'], est['reused']) == (2, 0)
+    ask_again(tmp_path, src, 2, 3, language='haw'); d = lang_rec(R)             # the first 150 come, the other 20 don't
+    assert suggested(R) == {k: 'haw' for k in first} and 'older_answers' not in d and len(d['decisions']) == 150 and d['not_decided'] == 20
+    assert aistatus.status(str(R))['held'] and 'older' not in aistatus.status(str(R))['steps']['language']
+
+def test_what_a_cut_off_reply_finished_stays_until_a_whole_one_comes(tmp_path):
+    """The credit runs out (HTTP 402) after a cut-off reply: 75 of its 150 word forms came, the request for the rest failed. The 75 stay while
+    every retry fails, then make way, one by one, for what a later reply brings, itself cut off, and all of them for a whole one."""
+    src = book(tmp_path); r, R, calls = run(tmp_path, src, fail=(2, 3), fake={'cut_language': [1], 'fail_code': 402}, REVIEW='1', AUTO='1', PAGE_READS='off', LANGUAGE_MODEL=OLD)
+    assert r.returncode == 0 and [len(c['ids']) for c in calls if c['kind'] == 'language'] == [150, 75, 75, 20], r.stdout[-3000:]
+    first = suggested(R); d = lang_rec(R); cut = set(d['requests'][0]['id_keys'].values()) & set(d['decisions'])
+    assert len(first) == 95 and len(cut) == 75 and 'older_answers' not in d and aistatus.status(str(R))['steps']['language']['count'] == 1
+    d['decisions']['Latn|gone|'] = d['decisions'][min(cut)]; (R / 'language_run.json').write_text(json.dumps(d))      # a word form the finder doesn't find now
+    for _ in range(2):
+        out, n = ask_again(tmp_path, src, 1, 2, fail_code=402); d = lang_rec(R); s = aistatus.status(str(R))
+        assert n == 2 and suggested(R) == first and older_kept(d) == cut and len(d['decisions']) == 20 and d['not_decided'] == 150
+        assert {e['model'] for e in d['older_answers'].values()} == {OLD} and s['held'] and s['steps']['language']['count'] == 1 and '75 of them keep' in out
+        assert costs.language_paid(str(R)) == 0.008                              # the two replies of the first try, once each
+        assert 'Latn|gone|' in d['older_answers']                                # not used, and there while something is missing
+    run(tmp_path, src, fake={'kill_language': [1]}, AI_RETRY='1', AUTO='1', PAGE_READS='off', LANGUAGE_MODEL=NOW)      # ended while the request is out
+    assert suggested(R) == first and older_kept(lang_rec(R)) == cut
+    ask_again(tmp_path, src, 2, 3, cut_language=[1], cut_after=30, language='haw'); d = lang_rec(R); got = suggested(R)
+    assert sorted(got.values()) == ['haw'] * 30 + ['ja-Latn'] * 65 and got.keys() == first.keys() and len(older_kept(d)) == 45 and aistatus.status(str(R))['held']
+    ask_again(tmp_path, src, 1, 2); assert suggested(R) == got and {e['model'] for e in lang_rec(R)['older_answers'].values()} == {OLD, NOW}
+    ask_again(tmp_path, src, language='mi'); d = lang_rec(R)
+    assert len(suggested(R)) == 170 and sum(v == 'mi' for v in suggested(R).values()) == 150 and 'older_answers' not in d and d['not_decided'] == 0
+    assert not aistatus.status(str(R))['held']
+
+def test_an_answer_for_a_word_form_held_back_is_there_when_it_is_sent(tmp_path):
+    """The next try has room for 100 of the 150 word forms: the other 50 are listed as not sent and take no suggestion. Their answers stay in the
+    record for the try after it, when they are sent and nothing comes."""
+    src, R = half_done(tmp_path, 'instructions'); first = suggested(R); go = dict(AI_RETRY='1', AUTO='1', PAGE_READS='off', LANGUAGE_MODEL=NOW)
+    r, _, _ = run(tmp_path, src, fake={'language': 'haw'}, LANGUAGE_MAX_FORMS='100', **go); d = lang_rec(R)
+    assert r.returncode == 0 and set(suggested(R).values()) == {'haw'} and len(suggested(R)) == 100, r.stdout[-3000:]
+    assert not older_kept(d) and len(d['older_answers']) == 50
+    p = subprocess.run([sys.executable, 'name_languages.py', str(R / '_audit'), str(R), '--pdf', src, '--model', NOW], cwd=HERE, capture_output=True, text=True,
+                       env=fake_env(tmp_path, fail_language=[1, 2, 3, 4])); assert p.returncode == 0, p.stdout + p.stderr
+    got = suggested(R); assert sum(v == 'haw' for v in got.values()) == 100 and sum(first.get(k) == v for k, v in got.items()) == 50
+
+def test_an_older_answer_not_needed_now_is_there_for_the_next_try(tmp_path):
+    """The cut-off request of the first try comes back whole and the other fails; then the instructions change and nothing comes: every
+    answer of the try before stays."""
+    src, R = half_done(tmp_path, 'cut off'); ask_again(tmp_path, src, 2, 3); d = lang_rec(R)
+    assert len(d['decisions']) == 150 and 'older_answers' not in d
+    d['prompt_sha256'] = 'older'; (R / 'language_run.json').write_text(json.dumps(d))
+    ask_again(tmp_path, src, 1, 2, 3, 4)
+    assert len(suggested(R)) == 150 and {e['model'] for e in lang_rec(R)['older_answers'].values()} == {NOW}
+
+def test_an_interrupted_try_keeps_the_older_answers(tmp_path):
+    """Ctrl-C while the first of the new requests is out: the step stops, what it had stays."""
+    src, R = half_done(tmp_path, 'instructions'); first = suggested(R)
+    run(tmp_path, src, fake={'stop_language': [1]}, AI_RETRY='1', AUTO='1', PAGE_READS='off', LANGUAGE_MODEL=NOW); d = lang_rec(R)
+    assert suggested(R) == first and len(older_kept(d)) == 150 and aistatus.status(str(R))['held'] and d['language_parts']['forms']
+
+def test_review_md_names_the_suggestions_from_an_earlier_try(tmp_path):
+    """Reviewed without the missing suggestions: a person sees which come from an earlier try, whose they are, and that the instructions were
+    others; a rerun from the record (FROM=) gives the same work order and the same line."""
+    src, R = half_done(tmp_path, 'instructions'); first = suggested(R); ask_again(tmp_path, src, 1, 2, 3, 4)
+    rw = subprocess.run([sys.executable, 'review_workorder.py', str(R), '--reviewer', 'Kim', '--override', 'Kim'], cwd=HERE, capture_output=True, text=True); assert rw.returncode == 0, rw.stderr
+    r, _, calls = run(tmp_path, src, PAGE_READS='off'); assert r.returncode == 0 and calls == [], r.stdout[-3000:]
+    said = (f'**Suggestions from an earlier try (150 word forms):** the last request to the AI brought no suggestion for them, so the one from an earlier try was kept. '
+            f'Made by `{OLD}` with earlier instructions.')
+    md = (R / 'review.md').read_text(encoding='utf-8'); done = json.load(open(R / 'record.json'))
+    assert '**Reviewed without missing AI suggestions:** Kim on ' in md and '150 word forms keep the suggestion from an earlier try.' in md
+    assert said in md and md.index('Reviewed without missing') < md.index(said) and f'"{next(iter(first))}"' in md[md.index(said):]
+    from lib import replay
+    replay.export(done, tmp_path / 'saved.txt')
+    r, _, calls = run(tmp_path, src, REPLY=str(tmp_path / 'saved.txt'), REPLAY_REQUIRED='1', RUN_DIR=str(tmp_path / 'rerun'))
+    assert r.returncode == 0 and calls == [], r.stdout[-3000:] + r.stderr[-2000:]
+    again_ = json.load(open(tmp_path / 'rerun' / 'record.json')); assert said in (tmp_path / 'rerun' / 'review.md').read_text(encoding='utf-8')
+    forms = lambda d: [{k: v for k, v in f.items() if k != 'no_answer'} for f in d['workorder']['language_parts']['forms']]      # why a request brought nothing isn't in a rerun
+    assert forms(again_) == forms(done) and older_kept(again_['language_run']) == older_kept(done['language_run']) != set()
+
+def test_a_new_answer_that_is_refused_leaves_the_older_one(tmp_path):
+    """The new requests all finish, one with a tag that isn't one: nothing is missing, so the review isn't held, and review.md says it alone."""
+    src, R = half_done(tmp_path, 'instructions'); first = suggested(R)
+    r, _, _ = run(tmp_path, src, fake={'refuse_language': [1]}, AI_RETRY='1', AUTO='1', PAGE_READS='off', LANGUAGE_MODEL=NOW); assert r.returncode == 0, r.stdout[-3000:]
+    kept = older_kept(lang_rec(R)); assert len(kept) == 150 and first.items() <= suggested(R).items() and not aistatus.status(str(R))['held']
+    rw = subprocess.run([sys.executable, 'review_workorder.py', str(R), '--reviewer', 'Kim'], cwd=HERE, capture_output=True, text=True); assert rw.returncode == 0, rw.stderr
+    r, _, _ = run(tmp_path, src, PAGE_READS='off'); assert r.returncode == 0, r.stdout[-3000:]
+    md = (R / 'review.md').read_text(encoding='utf-8')
+    assert 'Suggestions from an earlier try (150 word forms)' in md and 'Reviewed without missing' not in md
+
+def test_the_older_answers_survive_a_reuse_of_the_folders_own_record(tmp_path):
+    """name_languages.py --reuse (after a later step failed) writes the same word forms again, with no request."""
+    src, R = half_done(tmp_path, 'instructions'); ask_again(tmp_path, src, 1, 2, 3, 4); before, first = lang_rec(R), suggested(R)
+    p = subprocess.run([sys.executable, 'name_languages.py', str(R / '_audit'), str(R), '--pdf', src, '--reuse'], cwd=HERE, capture_output=True, text=True, env=dict(os.environ, VERAPDF='off'))
+    d = lang_rec(R); assert p.returncode == 0, p.stdout + p.stderr
+    assert suggested(R) == first and d['older_answers'] == before['older_answers'] and d['not_decided'] == before['not_decided'] == 170
 
 def test_after_the_page_part_changed_words_hold_for_a_second_part(tmp_path):
     """review 26 M2: when the language step's re-estimate after the page part has requests to send, the outcome is

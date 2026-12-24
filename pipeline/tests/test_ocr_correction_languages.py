@@ -13,6 +13,7 @@ request is made, the forms decided before keep their decisions and a form only t
 decided; a live run sends the new form only through its estimate, and a request answered before is not paid again.
 """
 import json, os, sys
+import pytest
 HERE = os.path.dirname(os.path.abspath(__file__)); PIPE = os.path.dirname(HERE)
 sys.path.insert(0, PIPE); sys.path.insert(0, HERE)
 import langpdf  # noqa: E402
@@ -125,6 +126,21 @@ def test_after_a_correction_the_model_that_answered_goes_on(tmp_path, monkeypatc
     (R / 'language_run.json').write_text(saved); fail = lambda body, n: OSError('no reply')
     sent, named, earlier = step(MODEL, reply=fail)
     assert set(sent) == {MODEL} and (named, earlier) == (MODEL, ['other/model']) and step() == (['other/model'], 'other/model', None)
+
+@pytest.mark.parametrize('how', ['Ctrl-C', 'killed'])
+def test_the_answers_kept_after_a_correction_survive_an_interruption(tmp_path, monkeypatch, how):
+    """#227: the step is stopped while the new word's request is out. The answers from before the correction are in the record from the start,
+    so the next try sends the new word only."""
+    src, A, R = folders(tmp_path); run(src, A, R, monkeypatch); before = load(R / 'language_run.json')['decisions']; assert len(before) == 1
+    correct(R, OCR.replace('wahine', 'wahine kāne')); out = {}
+    def stop(body, n): out['record'] = (R / 'language_run.json').read_text(encoding='utf-8'); raise KeyboardInterrupt
+    try: run(src, A, R, monkeypatch, reply=stop)
+    except KeyboardInterrupt: pass
+    if how == 'killed': (R / 'language_run.json').write_text(out['record'], encoding='utf-8')      # what was on disk while the request was out
+    lr = load(R / 'language_run.json'); assert lr['decisions'] == before and lr['carried_model'] == MODEL
+    sent = [it['form'] for c in run(src, A, R, monkeypatch) for it in json.loads(json.loads(c)['messages'][1]['content'])['items']]
+    lr = load(R / 'language_run.json')
+    assert sent == ['wahine kāne'] and forms(R) == {'mappo', 'wahine kāne'} and before.items() <= lr['decisions'].items() and len(lr['stopped_in_flight']) == 1
 
 def test_later_language_run_carries_found_in_corrections_decisions_from_reviewed_workorder(tmp_path, monkeypatch):
     """#215 review 03 L1: forms decided by a person under "Found in Corrections" (tagged or left untagged) in

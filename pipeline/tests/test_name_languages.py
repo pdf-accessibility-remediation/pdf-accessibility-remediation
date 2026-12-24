@@ -545,6 +545,17 @@ def test_a_finished_answer_is_kept_whichever_model_made_it(tmp_path, monkeypatch
     assert lr['model'] == 'other/model' and 'earlier_models' not in lr and [x['model'] for x in lr['requests']] == ['other/model']
     assert len(lr['decisions']) == 3 and lr['cost_usd'] == 0.004
 
+def test_the_older_answers_name_the_model_that_made_each_and_are_this_pdfs_only(tmp_path, monkeypatch):
+    import name_languages as nl
+    src, A, R = folders(tmp_path)
+    run(src, A, R, monkeypatch); lr = load(R / 'language_run.json')
+    x, = lr['requests']; x['model'] = 'other/model'; still = {'answer': {'lang': 'fr'}, 'model': 'first/model', 'prompt_file': 'p1', 'prompt_sha256': '1'}
+    lr['older_answers'] = {'other|gone|p9': {**still, 'used': True}, next(iter(lr['decisions'])): still}
+    lr['input_sha256'] = 'this PDF'; older = nl.older_answers(lr, str(R), [], 'this PDF')
+    assert older.pop('other|gone|p9') == still                                             # the still older one, with its own model, and not yet used
+    assert older == {k: {'answer': d, 'model': 'other/model', 'prompt_file': lr['prompt_file'], 'prompt_sha256': lr['prompt_sha256']} for k, d in lr['decisions'].items()}
+    assert nl.older_answers(lr, str(R), [], 'another PDF') == {} == nl.older_answers({}, str(R), [], 'this PDF')
+
 def test_a_call_not_answered_in_time_still_counts_when_its_answer_is_no_longer_asked_for(tmp_path, monkeypatch):
     """The finished request's first call timed out. The title changes, so the request is a new one and is sent; the earlier one leaves
     the record, and its timed-out call goes on counting at its worst case, once, however often the step runs again."""
