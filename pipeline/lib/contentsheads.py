@@ -14,9 +14,11 @@ LETTERS_MIN = 4                 # a title with fewer letters says too little
 ALIKE_MIN, ALIKE = 8, 0.88      # a title this long may differ by an OCR slip: this alike
 SET_IN = 12                     # pt: an entry printed this far to the right of its page's others belongs to the one above it
 SAME_X = 3
+A_LETTER = 10                   # pt: the most a letter of a numeral takes, when numerals are lined up on the right by eye
 WORD = r'(?:chapter|appendix|lesson|unit|part|section|book)'
 NO = r'(?:[ivxlc]{1,7}|\d{1,3}|[a-z])'
 LABEL = re.compile(rf'^(?:{WORD}\s+)?{NO}\s?[.:)]\s+|^{WORD}\s+{NO}\s+', re.I)
+SERIES = re.compile(rf'^(?:({WORD})\s+)?{NO.replace("(?:", "(", 1)}(?:\s?([.:)])\s+|\s+)', re.I)      # the word, the number, its punctuation
 LABEL_KEY = re.compile(rf'{WORD}?(?:\d{{1,3}}|[a-z]|([ivxl]{{2,7}}))|{WORD}', re.I)      # the same, letters and digits only
 CAPTION = re.compile(r'^(?:fig(?:ure)?s?|tables?|maps?|plates?|charts?|photo(?:graph)?s?|illustrations?)\b|^\d+[.-]\d+\b', re.I)
 
@@ -26,7 +28,7 @@ def letters(t): return ''.join(c for c in t.casefold() if c.isalpha())
 
 
 def entries(items):
-    """[{'page', 'text', 'number', 'x'}] of the built contents entries, in order -> the titles to look for: 'title', 'keys' (with its own
+    """[{'page', 'text', 'number', 'x', 'starts'}] of the built contents entries, in order -> the titles to look for: 'title', 'keys' (with its own
     label and without it), 'label', and what the item had. A figure, table or map in a list of them is no heading."""
     out = []
     for it in items:
@@ -71,17 +73,83 @@ def running(l, top, head_at):
     return opens(l['page']) and any(opens(l['page'] + d) for d in (-4, -3, -2, -1, 1, 2, 3, 4))
 
 
+def numbering(e):
+    """An entry's own number: ({what kind of numbering it can be: its value}, where the title after it starts or None, its length), or None
+    without one. "C." is a letter or a Roman 100, so it has two readings; a misread numeral ("VIL.") has none."""
+    m = SERIES.match(e['text'])
+    if not m or not (m[3] or m[1] or m[2].isdigit() or m[2].isupper() and contents.roman(m[2])): return None
+    no, word = m[2], (m[1] or '').lower(); case = no.isupper()
+    if no.isdigit(): vals = {(word, 'arabic'): int(no)}
+    else: vals = {(word, k, case): v for k, v in (('roman', contents.roman(no)), ('letter', len(no) == 1 and ord(no.lower()))) if v}
+    label, seen = ''.join(m[0].split()), ''
+    for x, t in e.get('starts') or ():
+        if len(seen) >= len(label): return vals, x if seen == label else None, len(no)
+        seen += t
+    return vals, None, len(no)
+
+
+def places(ents):
+    """Sets where each entry starts for the comparison ('at'), and 'unsure' when that says nothing about its level (227r F1).
+    Chapters of one series (I, II, III …) start at one place, the leftmost, also when their numerals are lined up on the right: "I." is
+    then printed further in than "VIII.", and only the titles after them start alike."""
+    runs = []                                               # [{'page', 'vals': the last member's, 'in': its members}]
+    for j, e in enumerate(ents):
+        e['at'], e['unsure'], e['numbered'] = e['x'], False, e['label']
+        n = numbering(e); e['title_x'], e['digits'] = n[1:] if n else (None, 0)
+        if not n: continue
+        best = None
+        for r in runs:
+            if r['page'] != e['page']: continue
+            last = ents[r['in'][-1]]; beside = e['title_x'] is not None and last['title_x'] is not None and abs(e['title_x'] - last['title_x']) <= SAME_X
+            step = min((v - r['vals'][k] for k, v in n[0].items() if k in r['vals'] and v > r['vals'][k]), default=None)
+            #   the very next number, not quite in line: further in for each letter it is shorter by, further out for each it is longer by
+            shift, more = e['x'] - last['x'], last['digits'] - e['digits']
+            if beside or abs(shift) <= SAME_X: rank = (0, step) if step else (2, 0) if beside and not n[0] else None      # (2, 0): a misread numeral, in its place
+            else: rank = (1, step) if step == 1 and shift * more > 0 and abs(shift) <= A_LETTER * abs(more) else None
+            if rank and (best is None or rank <= best[0]): best = rank, r
+        if best is None: runs.append({'page': e['page'], 'vals': n[0], 'in': [j]}); continue
+        r = best[1]; r['in'].append(j)
+        if n[0]: r['vals'] = {k: v for k, v in n[0].items() if v > r['vals'].get(k, v)}
+    left, wide = {}, {}                                     # wide: kind of numbering -> its widest numeral, when they are lined up on the right
+    for e in ents: left[e['page']] = min(left.get(e['page'], e['x']), e['x'])
+    for r in runs:
+        xs, ts = [ents[i]['x'] for i in r['in']], [ents[i]['title_x'] for i in r['in']]
+        r['right'] = None not in ts and max(xs) - min(xs) > max(SAME_X, max(ts) - min(ts))
+        r['title'] = min(ts) if r['right'] else None
+        for k in r['vals'] if r['right'] else (): wide[k] = max(wide.get(k, 0), *(t - x for t, x in zip(ts, xs)))
+    for r in runs:
+        r['at'] = min(ents[i]['x'] for i in r['in'])        # short numerals only ("I." to "III."): the place of the widest one in the contents
+        if r['right'] and not any(q is not r and q['page'] == r['page'] and q['vals'].keys() & r['vals'].keys() for q in runs):
+            r['at'] = min(r['at'], max(left[r['page']], r['title'] - max(wide[k] for k in r['vals'])))
+        for i in r['in']: ents[i]['at'] = r['at']; ents[i]['numbered'] = any(ents[n]['label'] for n in r['in'])
+    for r in runs:
+        for i, e in enumerate(ents):
+            if e['page'] != r['page'] or i in r['in']: continue
+            #   it starts among the numerals, or as a numeral of the same column, but is none of the series: a misread one
+            if r['right'] and e['x'] > r['at'] + SET_IN and (e['x'] < r['title'] - SAME_X or e['title_x'] is not None and abs(e['title_x'] - r['title']) <= SAME_X): e['unsure'] = True
+            #   "Bibliography" below the last chapter's title: a chapter too, unless the chapters before have entries there as well
+            own = ents[r['in'][-1]]['title_x']
+            if len(r['in']) >= AGREE and i > r['in'][-1] and own is not None and abs(e['x'] - own) <= SAME_X and e['title_x'] is None and \
+                    not any(ents[n]['title_x'] is None and abs(ents[n]['x'] - e['x']) <= SAME_X for n in range(r['in'][0], r['in'][-1]) if n not in r['in']): e['unsure'] = True
+    for p in left:                                          # centered titles: nearly every entry starts at a place of its own
+        here = [e for e in ents if e['page'] == p]; starts = []
+        for x in sorted(e['at'] for e in here):
+            if not starts or x > starts[-1] + SAME_X: starts.append(x)
+        if len(starts) > max(3, len(here) / 2):
+            for e in here: e['unsure'] = True
+
+
 def parents(ents):
     """The entry each one belongs to (its place in ents), None for one that stands by itself, or 'unknown'. Indents are compared within
     one contents page, since the next may be printed further to the right (225r C5)."""
-    left = {}
-    for e in ents: left[e['page']] = min(left.get(e['page'], e['x']), e['x'])
+    places(ents); left = {}
+    for e in ents: left[e['page']] = min(left.get(e['page'], e['at']), e['at'])
     out = []
     for j, e in enumerate(ents):
         before = [i for i in range(j) if ents[i]['page'] == e['page']]
-        if e['x'] > left[e['page']] + SET_IN: out.append(next((i for i in reversed(before) if ents[i]['x'] < e['x'] - SET_IN / 2), 'unknown')); continue
-        up = next((i for i in reversed(range(j)) if not ents[i]['label']), None)       # numbered parts under a title without a page number
-        out.append(up if e['label'] and up is not None and not ents[up]['number'] else None)
+        if e['at'] > left[e['page']] + SET_IN: out.append(next((i for i in reversed(before) if ents[i]['at'] < e['at'] - SET_IN / 2), 'unknown')); continue
+        up = next((i for i in reversed(range(j)) if not ents[i]['numbered']), None)    # numbered parts under a title without a page number
+        out.append(up if e['numbered'] and up is not None and not ents[up]['number'] else None)
     return out
 
 
@@ -108,14 +176,15 @@ def plan(items, lines, top, head_at=()):
         heads = [h for h in here if h['level'] is not None] or \
                 [{**lines[i], 'i': i} for i in at if e['on'] and lines[i]['page'] == e['on'] and lines[i]['level'] is not None and any(len(q) >= ALIKE_MIN and q in key(lines[i]['text']) for q in e['keys'])]
         if heads: e['head'] = heads[0]; out['already'] += 1; level[j] = heads[0]['level']; continue
-        here = [h for h in here if not running(h, top, head_at)]
+        here = [h for h in here if not running(h, lambda p: '' if p in toc else top(p), head_at)]      # the contents page may open with this very entry
         if len(here) == 1 and here[0]['free']: found[j] = here[0]
     ups = parents(ents); had = dict(level)
     tops = collections.Counter(v for j, v in had.items() if v and ups[j] is None)
     for j in sorted(found):
         e, up = ents[j], ups[j]
-        like = collections.Counter(had[i] for i in had if had[i] and i != j and ents[i]['page'] == e['page'] and abs(ents[i]['x'] - e['x']) <= SAME_X and ups[i] == up)
-        if like: to = like.most_common(1)[0][0]             # the entries beside it are headings already: their level
+        like = collections.Counter(had[i] for i in had if had[i] and i != j and ents[i]['page'] == e['page'] and abs(ents[i]['at'] - e['at']) <= SAME_X and ups[i] == up)
+        if e['unsure']: to = None
+        elif like: to = like.most_common(1)[0][0]             # the entries beside it are headings already: their level
         elif up is None: to = tops.most_common(1)[0][0] if tops else 2
         else: to = level[up] + 1 if up != 'unknown' and level.get(up) else None      # its title wasn't found, so it has nothing to stand under
         i = found[j]['i']; now = {**{n: l['level'] for n, l in enumerate(lines) if l['level']}, **dict(out['made'])}

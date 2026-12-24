@@ -1313,7 +1313,7 @@ def op_artifacts(spec):
         for pno in range(1, len(PL.pages) + 1):
             visible_lines(pno); hidden += [{**x, 'already': True} for L in lines_on[pno][1] if (x := read(L, pno))]
         HEADS_AT.extend(x['at'] for x in hidden)
-        if not any(r.get('band') == 'top' for r in rules): return []
+        if not ai or not any(r.get('band') == 'top' for r in rules): return []       # not ai: reviewed, and the rules the person took away aren't known
         gone = [(r, gaptext.rule_patterns(r['regex'])) for r in (ai.get('artifacts') or {}).get('text_rules') or [] if r.get('regex')] if wo.get('reviewed_by') else []
         said = gone + [(r, gaptext.rule_patterns(r.get('regex', '.*'))) for r in rules if not r.get('orphans')]
         text_types = HEADING_TYPES | {'Caption'}
@@ -8603,7 +8603,7 @@ def fix_contents():
                              'layout': plan[p]['r']['layout'], **{k: True for k, on_ in (('after', plan[p]['after']), ('between', p in between)) if on_},
                              **({'under': plan[p]['under']} if plan[p]['under'] else {})})
         ok('contents: entries built from the printed lines', n)
-        CT_ITEMS.extend({'page': p, 'text': g['item']['text'], 'number': g['item']['number'], 'unread': bool(g['item']['unread']), 'x': min(float(c['x0']) for _, u in g['us'] for c in u['chars'] if c['text'].strip())}
+        CT_ITEMS.extend({'page': p, 'text': g['item']['text'], 'number': g['item']['number'], 'unread': bool(g['item']['unread']), 'starts': g['item']['starts'], 'x': min(float(c['x0']) for _, u in g['us'] for c in u['chars'] if c['text'].strip())}
                         for g in plan[p]['got'] if g['item']['kind'] != 'keep')
     out['refused'] = [{'page': p, **x, **({'between': True} if p in between else {})} for p, x in sorted(refused.items()) if not (p in between and x['why'] == 'no_lines')]
 CT_ITEMS = []                                 # the entries built above, for the next step

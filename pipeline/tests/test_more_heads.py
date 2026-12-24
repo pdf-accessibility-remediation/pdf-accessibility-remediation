@@ -31,6 +31,14 @@ def test_the_three_cases():
     assert found([ln(40, 'The Garden'), ln(42, 'The Garden 38')]) == {42: 'repeats'}           # page 40 could be its title
 
 
+def test_a_title_near_a_repeated_head_stays():
+    """227r F2: without its page's number, a line no rule names needs what 'before' needs: the same capitals and text below it."""
+    head = [ln(38, 'THE GARDEN 34'), ln(40, 'THE GARDEN 36')]
+    assert found([*head, ln(42, 'The Garden')]) == {38: 'repeats', 40: 'repeats'} == found([*head, ln(42, 'THE GARDEN', under=3)])
+    assert found([*head, ln(42, 'THE GARDEN', under=4)]) == {38: 'repeats', 40: 'repeats', 42: 'repeats'}
+    assert found([*head, ln(42, 'The Garden 38', under=2)]) == {38: 'repeats', 40: 'repeats', 42: 'repeats'}      # its page's own number says enough
+
+
 @pytest.mark.parametrize('page,text', [(5, 'CHAPTER 1'), (11, 'LESSON 7'), (34, 'TABLE 30'), (34, '30 The Garden'), (34, '30 boats left the harbor that winter')])
 def test_the_pages_own_number_is_never_enough(page, text):
     """225r C1: a line no rule names must also come back on another page."""
@@ -136,6 +144,13 @@ def test_an_exclusion_and_a_rule_a_person_took_away_stand(tmp_path, monkeypatch)
     ai = {'artifacts': {'text_rules': [dict(TOWN, pages=[1, 10]), garden]}}
     log, _ = run(tmp_path, src, order(reviewed_by='Kim'), monkeypatch, 'b', ai=ai)
     assert set(added(log)) == {11, 12}
+
+
+def test_nothing_is_added_when_the_ais_own_order_is_not_there(tmp_path, monkeypatch):
+    """227r F3: reviewed, so a person may have taken a rule away, and which one isn't known."""
+    src = town(tmp_path, TOPS)
+    assert added(run(tmp_path, src, order(reviewed_by='Kim'), monkeypatch, 'a')[0]) == {}
+    assert set(added(run(tmp_path, src, order(reviewed_by='Kim'), monkeypatch, 'b', ai=order())[0])) == {11, 12, 13, 14}
 
 
 def test_the_report_names_every_added_line(tmp_path):

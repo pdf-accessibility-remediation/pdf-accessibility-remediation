@@ -159,7 +159,7 @@ def more_heads(seen, hidden, body):
       'number'   the words of a hidden head, at its height, with the page's own printed number, and not set as a title is
       'before'   the same without the number, when the head is hidden on one of the few pages before, no larger, in the same capitals
       'repeats'  words no rule names, at the height and size of the hidden heads, that come back on a page nearby: with the page's own
-                 number, or after an earlier page while one of them carries its number
+                 number, or after an earlier page while one of them carries its number, in the same capitals and over as much text as 'before'
     A number of its own is never enough, since a chapter's number can be the page's (225r C1)."""
     off = main_offset(hidden); out, rest = [], []
     def look(x):
@@ -188,6 +188,7 @@ def more_heads(seen, hidden, body):
     for x in rest:
         if len(x['words']) < CASED or x['caption'] or x['size'] > LARGER * size or sum(abs(h['at'] - x['at']) <= HEIGHT for h in heads) < AS_HIGH: continue
         mates = [y for y in rest if 0 < abs(y['page'] - x['page']) <= MATES and same(x, y) and abs(y['at'] - x['at']) <= HEIGHT]
+        if not x['own']: mates = [y for y in mates if y['capitals'] == x['capitals']] if x['under'] >= UNDER else []      # it could be a title (227r F2)
         if mates and x['own'] or any(y['own'] for y in mates) and any(y['page'] < x['page'] for y in mates): out.append((x, 'repeats'))
     return out
 

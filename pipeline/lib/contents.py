@@ -171,6 +171,7 @@ def _measure(l, units, gt, top):
     m = PART_NO.match(txt); own = txt[m.end():] if m and not OPEN_END.search(m[1]) else txt      # a part's title is judged without its number
     if sum(c.isalpha() for c in own) < 4: own = txt
     x['caps'] = own == own.upper() and sum(c.isalpha() for c in own) >= 4
+    x['starts'] = [(float(c['x0']), str(c['text']).strip()) for c in vis[:20]]      # where a title starts after its number (contentsheads.py)
     if not toks: return x
     if x['label_only'] and len(toks) == 2 and _number(toks[1], top) and edge(len(toks[1]), True) >= 1.2 * h: x['label_only'] = False
     if len(toks) > 1 and not x['label_only'] and not CITES.search(txt):
@@ -217,7 +218,7 @@ def _join_heads(out):
         if s != z or b != a + 1 or k in doubt: continue
         h, e = out[s][a], out[s][b]; parts = {u: set(cs) for u, cs in h['parts'].items()}
         for u, cs in e['parts'].items(): parts[u] = parts.get(u, set()) | cs
-        out[s][a:b + 1] = [{**e, 'lines': h['lines'] + e['lines'], 'text': h['text'] + ' ' + e['text'], 'parts': parts, 'first': min(h['first'], e['first']),
+        out[s][a:b + 1] = [{**e, 'lines': h['lines'] + e['lines'], 'text': h['text'] + ' ' + e['text'], 'starts': h['starts'], 'parts': parts, 'first': min(h['first'], e['first']),
                             'order': h['order'] + [u for u in e['order'] if u not in h['order']], 'joined': True}]
 
 def _reads_as(num, flat, body):
@@ -408,7 +409,7 @@ def _items(ls, first, body, right, names):
             for u, k in l['chars']: parts[u].add(k)
         un = not n and any(l.get('unread') for l in g if not l['keep'])
         out.append({'kind': 'keep' if g[0]['keep'] else 'entry' if n or un else 'heading', 'lines': len(g), 'text': ' '.join(l['text'] for l in g),
-                    'ls': g, 'parts': dict(parts), 'number': n if not g[0]['keep'] else None, 'unread': un, 'page': g[0]['pg'], 'top': g[0]['top'], 'bottom': g[-1]['bottom'], 'first': min(min(l['chars']) for l in g)})
+                    'ls': g, 'starts': g[0]['starts'], 'parts': dict(parts), 'number': n if not g[0]['keep'] else None, 'unread': un, 'page': g[0]['pg'], 'top': g[0]['top'], 'bottom': g[-1]['bottom'], 'first': min(min(l['chars']) for l in g)})
     return out
 
 def _tail(prev, l, nx, gap, lines, names, usual):

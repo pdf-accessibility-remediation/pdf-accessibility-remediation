@@ -97,6 +97,79 @@ def test_indents_are_compared_within_one_contents_page():
     assert plan(items, THREE + [(41, None, 'The Stone Road'), (51, None, 'The Deep Well')])[0] == {41: 2, 51: 2}
 
 
+NAMES = ['The Harbor Towns', 'The Long Winter', 'Boats and Nets', 'The Stone Road', 'The Deep Well', 'Salt and Smoke', 'A Bridge of Rope', 'The Quiet Orchard', 'Lanterns at Night',
+         'The Last Ferry', 'Bells of Morning', 'A Narrow Gate', 'The Potter and Clay', 'Winter Barley', 'The Blue Lantern', 'Under the Bridge', 'The Old Garden Wall', 'Home by Water']
+NOS = 'I II III IV V VI VII VIII IX X XI XII XIII XIV XV XVI XVII XVIII'.split()
+
+
+def lined(rows, tagged=(), w=7.2, column=100, gap=7.2):
+    """The levels by place in the contents, and the places left for their level, of a contents page whose numerals are lined up on the right:
+    they end at `column`, each letter w wide, and the titles start `gap` after it. rows: (numeral or None, title, where it starts
+    when it isn't in line, contents page), each with the next page number; tagged: the places that are H2 already."""
+    items, lines = [], []
+    for i, (no, t, x, page) in enumerate((*r, *(None, 5)[len(r) - 2:]) for r in rows):
+        label = f'{no}.' if no else ''; at = column - w * len(label) if x is None else x; title = column + gap if x is None else x + w * len(label) + gap
+        starts = [(at + k * w, c) for k, c in enumerate(label)] + [((title if label else at) + k * w, c) for k, c in enumerate(t.replace(' ', ''))]
+        text = f'{label} {t}'.strip(); items.append({'page': page, 'text': f'{text} {i + 1}', 'number': (1, i + 1), 'unread': False, 'x': at, 'starts': starts[:20]})
+        lines.append({'page': i + 11, 'level': 2 if i in tagged else None, 'text': text, 'free': i not in tagged, 'at': 100})
+    r = contentsheads.plan(items, lines, lambda p: ''); assert r['offset'] == 10
+    return dict(r['made']), r['level']
+
+
+@pytest.mark.parametrize('n,tagged', [(18, (0, 1, 2)), (18, tuple(i for i in range(18) if i != 9)), (18, ()), (10, (0, 1, 2)), (10, ())])
+@pytest.mark.parametrize('w', [5, 7.2])
+def test_chapters_with_numerals_lined_up_on_the_right_get_one_level(n, tagged, w):
+    """227r F1: "X." starts further in than "XVIII.", which made it a sub-entry of the chapter above it."""
+    assert lined(list(zip(NOS[:n], NAMES)), tagged, w) == ({i: 2 for i in range(n) if i not in tagged}, [])
+
+
+def test_numerals_lined_up_by_eye():
+    """227r F1, its typewriter case: neither the numerals nor the titles start in line, but each number is the next one, and the shorter
+    ones start further in."""
+    rows = [(no, t, 60 - 7.2 * len(no)) for no, t in zip(NOS[:10], NAMES)]
+    assert lined(rows, (0, 1, 2), w=4) == (dict.fromkeys(range(3, 10), 2), [])
+
+
+def test_entries_under_chapters_lined_up_on_the_right_stay_below_them():
+    rows = [('I', NAMES[0]), (None, NAMES[1], 125), ('II', NAMES[2]), ('III', NAMES[3]), (None, NAMES[4], 125), ('IV', NAMES[5]), ('V', NAMES[6]), (None, NAMES[7], 125),
+            ('VI', NAMES[8]), ('VII', NAMES[9]), ('VIII', NAMES[10])]
+    assert lined(rows) == ({i: 3 if i in (1, 4, 7) else 2 for i in range(11)}, [])
+    under = [(no, NAMES[i], 50) if no in ('I', 'II') else (no, NAMES[i], 80) for i, no in enumerate(['I', 'A', 'B', 'C', 'II', 'A', 'B', 'C'])]      # each chapter's parts start again
+    assert lined(under) == ({i: 2 if i in (0, 4) else 3 for i in range(8)}, [])
+
+
+def test_short_numerals_beside_an_entry_at_the_edge():
+    """The first page has "I." to "III." only, further in than "Foreword": the widest numeral of the contents says where their column starts."""
+    rows = [(None, 'Foreword', 57)] + list(zip(NOS[:3], NAMES)) + [(no, t, None, 6) for no, t in zip(NOS[3:8], NAMES[3:])]
+    assert lined(rows) == (dict.fromkeys(range(9), 2), [])
+
+
+def test_a_level_that_the_place_does_not_tell_is_left_to_a_person():
+    """227r F1: a wrong heading is worse than one that is missing."""
+    chapters = list(zip(NOS[:8], NAMES))
+    misread = [*chapters[:3], ('1V', NAMES[3], 78.4), *chapters[4:]]                 # no numeral, but it starts among them
+    assert lined(misread) == ({i: 2 for i in range(8) if i != 3}, [3])
+    assert lined([*chapters[:4], ('VL', NAMES[4]), *chapters[5:]]) == (dict.fromkeys(range(8), 2), [])        # in the numerals' place, and the titles are in line
+    last = [*chapters, (None, 'Bibliography', 107.2)]                                # in line with the titles: no part of chapter VIII
+    assert lined(last) == (dict.fromkeys(range(8), 2), [8])
+    assert lined([*chapters[:2], (None, 'The Pier', 107.2), *chapters[2:], (None, 'Bibliography', 107.2)])[0][9] == 3      # chapter II has one there too
+    assert lined([*chapters[:2], ('1', 'The Pier', 107.2), *chapters[2:], (None, 'Bibliography', 107.2)])[1] == [9]                # only a numbered one
+
+
+def test_centered_titles_have_no_place_of_their_own():
+    """227r F1, the related case: nearly every entry starts somewhere else."""
+    rows = [(None, t, x) for t, x in zip(NAMES, (90, 110, 50, 120, 75))]
+    assert lined(rows, (0, 1, 2)) == ({}, [3, 4]) and lined(rows, (0, 1, 2, 3))[1] == [4]
+    deep = [(None, t, x) for t, x in zip(NAMES, (50, 70, 90, 50, 70, 90, 50))]       # three levels, each with its place
+    assert lined(deep) == ({0: 2, 1: 3, 2: 4, 3: 2, 4: 3, 5: 4, 6: 2}, [])
+
+
+def test_the_contents_pages_own_first_line_is_no_running_head():
+    assert road(tops={41: 'The Stone Road', 40: 'The Stone Road 31'}) == {}
+    items = [(t, n, 50, 40) for t, n in FOUR]                                        # the contents stand on the page before
+    assert road(items=items, tops={41: 'The Stone Road', 40: 'The Stone Road 31'}) == {41: 2}
+
+
 def test_numbered_parts_go_under_a_title_without_a_page_number():
     items = FOUR[:3] + [('THE ISLAND', None), ('I. The Stone Road', 31), ('II. The Deep Well', 41)]
     lines = THREE + [(41, None, 'THE ISLAND'), (41, None, 'The Stone Road'), (51, None, 'II. The Deep Well')]
@@ -168,6 +241,20 @@ def test_the_headings_are_written_and_the_bookmarks_follow(tmp_path):
         top, = o.root
         assert [str(c.title) for c in top.children] == [t for t, _ in WORDS]
     assert log['applied']['heading: a title that the contents page names'] == 2
+
+
+def test_right_aligned_numerals_through_the_whole_step(tmp_path):
+    """227r F1: where each title starts comes from the contents page as it is read. Helvetica's widths, 10 pt type. The contents leave out
+    chapters IX and XI, so that only its title's place says that X belongs with VIII and XII."""
+    wide = {'I': 2.78, 'V': 6.67, 'X': 6.67}; size = lambda no: sum(wide[c] for c in no); chapters = [(no, t) for no, t in zip(NOS, NAMES) if no not in ('IX', 'XI')]
+    src, out, w = str(tmp_path / 'b.pdf'), str(tmp_path / 'out.pdf'), tmp_path / 'workorder.json'
+    blocks = [{'S': 'H1', 'text': 'The Island Book', 'page': 1},
+              {'S': 'P', 'lines': [(40 + size('XVIII') - size(no), f'{no}. {t} {i + 1}') for i, (no, t) in enumerate(chapters)], 'page': 2}]
+    for i, (no, t) in enumerate(chapters):
+        blocks += [{'S': 'H2' if i < 3 else 'P', 'text': f'{no}. {t}', 'page': i + 3}, {'S': 'P', 'text': 'Body text goes on for a line.', 'page': i + 3}]
+    book(src, 20, blocks); w.write_text(json.dumps(TOC)); run('apply.py', src, w, out, '--role=intake')
+    log = json.load(open(out + '.log.json'))
+    assert not log['failed'] and log['contents_heads']['level'] == [] and [x['to'] for x in log['contents_heads']['made']] == ['H2'] * 13
 
 
 def test_a_files_own_bookmarks_stay(tmp_path):
