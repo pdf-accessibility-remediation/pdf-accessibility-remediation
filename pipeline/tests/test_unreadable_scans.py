@@ -1,10 +1,11 @@
 """#227 (231b): the page scan of a page whose text intake found unusable (printed sideways or upside down, or in pieces) is all there is of the page, so
-the executor doesn't hide it on the AI's decision alone, the review page says so and lets a person confirm it, and the report lists it.
-Synthetic PDFs and made-up text only; no model call."""
-import copy, hashlib, json, os, sys, zlib
+the executor doesn't hide it on the AI's decision alone, the review page says so and lets a person confirm it, the report lists it, and intake keeps it
+as a figure from the start. Synthetic PDFs and made-up text only; no model call."""
+import collections, copy, hashlib, json, os, subprocess, sys, zlib
 import pikepdf, pytest
 PIPE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, PIPE)
+import intake  # noqa: E402
 from lib import keptscans, sideways, textpages  # noqa: E402
 from review import core  # noqa: E402
 from tests.test_glyph_in_text import _run_apply  # noqa: E402
@@ -18,12 +19,12 @@ FOUND = {'pages': {'1': {'direction': 90, 'known_words': 30}, '2': {'direction':
 WHY = keptscans.UNREADABLE_WHY
 
 
-def scans_pdf(d, found=FOUND, part='ocr_layer_test', sha=None, pages=PAGES):
+def scans_pdf(d, found=FOUND, part='ocr_layer_test', sha=None, pages=PAGES, gray=200):
     """d/intake.pdf: one full-page picture tagged Figure per page over a line of text, page 1 with a small picture too, and its intake.json.
     Returns (path, [page scan refs], small figure's ref)."""
     os.makedirs(d, exist_ok=True); path = os.path.join(str(d), 'intake.pdf'); pdf = pikepdf.new()
     new = lambda **k: pdf.make_indirect(pikepdf.Dictionary(Type=N.StructElem, **k))
-    im = pikepdf.Stream(pdf, zlib.compress(bytes([200] * 64)), Type=N.XObject, Subtype=N.Image, Width=8, Height=8, ColorSpace=N.DeviceGray, BitsPerComponent=8, Filter=N.FlateDecode)
+    im = pikepdf.Stream(pdf, zlib.compress(bytes([gray] * 64)), Type=N.XObject, Subtype=N.Image, Width=8, Height=8, ColorSpace=N.DeviceGray, BitsPerComponent=8, Filter=N.FlateDecode)
     st = pdf.make_indirect(pikepdf.Dictionary(Type=N.StructTreeRoot)); doc = new(S=N.Document, P=st, K=pikepdf.Array()); nums, refs, small = [], [], None
     for i, t in enumerate(pages):
         p = pdf.add_blank_page(page_size=(612, 792)).obj; words = t.split()
@@ -149,3 +150,97 @@ def test_the_report_lists_them(tmp_path):
     assert "Page Scans Not Hidden, Because the Page's Text May Not Be Usable (1)" in md and f'- **Not hidden**, PDF 2, Figure 9 0: {WHY["pieces"]}' in md
     assert json.load(open(tmp_path / 'r' / 'record.json'))['apply']['artifact_refused_unreadable_page'] == x
     assert 'Page Scans Not Hidden' not in report_md(tmp_path / 'none', {'rejected': []})
+
+
+# ------------------------------------------------------------------ intake keeps such a page scan as a figure (231b, 233r I1 to I3)
+KINDS = {1: 'sideways', 2: 'upside_down', 3: 'pieces'}
+KEPT, OLD = 'Page scans kept, text may not be usable', 'Page scans kept as figures'
+
+
+def step(p, layer=(1, 2, 3, 4, 5), ocr_done=(), keep=(), found=FOUND, part='ocr_layer_test'):
+    """intake.page_scans_step on the synthetic book. Returns (what it did, the record, {note: pages})."""
+    rec = {'ocr_layer_test': {}, 'ocr': {}}; rec[part] = {'sideways_checked': True, 'sideways': found}; said = {}
+    def flag(what, why, pages, check=True): assert not check; said[what] = pages
+    return intake.page_scans_step(p, rec, list(layer), list(ocr_done), list(keep), flag), rec, said
+
+
+def left(p):
+    """{page: how many figures it still has}"""
+    with pikepdf.open(p) as q: pg = {x.obj.objgen: i for i, x in enumerate(q.pages, 1)}; return dict(collections.Counter(pg[k.Pg.objgen] for k in q.Root.StructTreeRoot.K[0].K if str(k.S) == '/Figure'))
+
+
+def test_intake_keeps_the_scan_of_a_page_whose_text_is_not_usable(tmp_path):
+    """I1: not the upright table of numbers. I2: recorded and said apart, not as a page that holds more than text."""
+    p, _, _ = scans_pdf(tmp_path); art, rec, said = step(p); ps = rec['page_scans']
+    assert art['pages'] == [4, 5] and art['kept_unreadable'] == KINDS and left(p) == {1: 2, 2: 1, 3: 1}      # page 1 with its small picture
+    assert set(ps['kept_as_figure']) == {'1', '2', '3'} and ps['kept_text_unusable'] == {str(k): v for k, v in KINDS.items()} and said == {KEPT: [1, 2, 3]}
+    assert 'kept_by_person' not in ps and set(ps['ink_outside_text']) == set('12345') and rec['ocr'] == {}
+
+
+def test_intake_without_such_a_page_records_what_it_always_did(tmp_path):
+    p, _, _ = scans_pdf(tmp_path); art, rec, said = step(p, found=None); ps = rec['page_scans']
+    assert art['pages'] == [1, 2, 3, 4, 5] and not said and list(ps) == ['layer_pages', 'marked_decoration', 'kept_as_figure', 'ink_outside_text', 'rule', 'misfits'] and ps['kept_as_figure'] == {}
+
+
+def test_intake_keeps_it_on_a_page_it_read_itself(tmp_path):
+    p, _, _ = scans_pdf(tmp_path); art, rec, said = step(p, layer=(), ocr_done=(1, 2, 3, 4, 5), part='ocr')
+    assert 'page_scans' not in rec and rec['ocr']['scan_images_marked_decoration'] == [4, 5] and set(rec['ocr']['scan_images_kept_as_figure']) == {'1', '2', '3'}
+    assert rec['ocr']['scan_images_kept_text_unusable'] == {str(k): v for k, v in KINDS.items()} == {str(k): v for k, v in keptscans.kept_for_text(rec).items()} and said == {KEPT: [1, 2, 3]}
+    p, _, _ = scans_pdf(tmp_path / 'both'); _, rec, _ = step(p, layer=(1, 4), ocr_done=(2, 3, 5))              # each page in the record of its own kind
+    assert rec['page_scans']['kept_text_unusable'] == {'1': 'sideways'} and rec['ocr']['scan_images_kept_text_unusable'] == {'2': 'upside_down', '3': 'pieces'}
+
+
+def test_a_page_a_person_kept_or_with_a_picture_keeps_its_own_reason(tmp_path):
+    p, _, _ = scans_pdf(tmp_path / 'a'); art, rec, said = step(p, keep=(1,))
+    assert art['kept_by_person'] == [1] and set(art['kept_unreadable']) == {2, 3} and said == {OLD: [1], KEPT: [2, 3]}
+    p, _, _ = scans_pdf(tmp_path / 'b', gray=0); art, rec, said = step(p)                                         # a dark picture on every page: more than text
+    assert art['pages'] == [] and art['kept_unreadable'] == {} and 'kept_text_unusable' not in rec['page_scans'] and said == {OLD: [1, 2, 3, 4, 5]}
+
+
+def finished(tmp_path, **k):
+    """intake's result and record of the synthetic book, as intake.py leaves them in _intake/."""
+    p, refs, small = scans_pdf(tmp_path / '_intake'); _, rec, _ = step(p, **k); rec['result'] = {'sha256': hashlib.sha256(open(p, 'rb').read()).hexdigest()}
+    json.dump(rec, open(tmp_path / '_intake' / 'intake.json', 'w', encoding='utf-8')); return p, refs, small
+
+
+def test_the_audit_tells_the_ai_why_the_page_scan_is_there(tmp_path):
+    from lib import figpasses
+    def audit(p, out):
+        r = subprocess.run([sys.executable, os.path.join(PIPE, 'audit.py'), p, str(out)], env={**os.environ, 'VERAPDF': 'off'}, capture_output=True, text=True); assert r.returncode == 0, r.stderr[-900:]
+        return json.load(open(out / 'digest.json', encoding='utf-8'))
+    p, _, small = finished(tmp_path); assert keptscans.from_intake(p) == {n: {'ink_outside_text': 0.0, 'text_unusable': k} for n, k in KINDS.items()}   # no `reason`: that one is a person's
+    dg = audit(p, tmp_path / 'a'); marks = {f['page']: f.get('kept_by_picture_test') for f in dg['figures'] if f['obj'] != small}
+    assert marks == {n: {'ink_outside_text': 0.0, 'text_unusable': k} for n, k in KINDS.items()} and 'Do not mark it as decoration' in dg['kept_page_scans_format']
+    mine = [f for f in dg['figures'] if f['obj'] != small]
+    assert figpasses.context(dg, None, mine, {}, [])['kept_page_scans_format'] == dg['kept_page_scans_format'] and 'kept_page_scans_format' not in figpasses.context(dg, None, [f for f in dg['figures'] if f['obj'] == small], {}, [])
+    rec = json.load(open(tmp_path / '_intake' / 'intake.json')); del rec['page_scans']['kept_text_unusable']; json.dump(rec, open(tmp_path / '_intake' / 'intake.json', 'w'))
+    dg = audit(p, tmp_path / 'b'); assert dg['kept_page_scans_format'].endswith("never copy the page's printed text into the alt text")      # kept for its picture: the words as before
+    assert 'kept_page_scans_format' not in figpasses.context(dg, None, dg['figures'], {}, [])
+
+
+def test_the_pages_a_person_may_treat_as_text_name_the_page_not_a_person(tmp_path):
+    """233r I2: with `reason` set, the group would say that a person kept the picture."""
+    (tmp_path / 'p.png').write_bytes(b'invented'); p, _, _ = finished(tmp_path); marks = keptscans.from_intake(p); rec = json.load(open(tmp_path / '_intake' / 'intake.json'))
+    figs = [{'obj': f'{n}0 0', 'page': n, 'image': 'p.png', 'single_run': True, 'looks_like_text': True, 'kept_by_picture_test': m} for n, m in marks.items()]
+    why = {x['page']: x['why'] for x in textpages.offers(figs, {n: (200, 200) for n in marks}, rec, str(tmp_path), 's' * 64)['not_offered']}
+    assert why == {1: 'printed sideways', 2: 'printed sideways', 3:'the direction of its print is not clear'}
+
+
+def test_the_ais_hide_is_still_refused_after_intake_kept_it(tmp_path, monkeypatch):
+    """I3: keeping the figure in intake is worth nothing unless the executor also keeps it."""
+    p, refs, small = finished(tmp_path); log = _run_apply(p, hide(*refs[:3], small), tmp_path / 'out.pdf', monkeypatch)
+    assert [x['page'] for x in log['artifact_refused_unreadable_page']] == [1, 2, 3] and left(tmp_path / 'out.pdf') == {1: 1, 2: 1, 3: 1}
+
+
+def test_the_report_does_not_say_that_such_a_page_holds_more_than_text(tmp_path):
+    from tests.test_keptscans import report_md
+    report_md(tmp_path, {'rejected': []}); r = tmp_path / 'r'; (r / '_intake').mkdir()
+    def md(rec):
+        json.dump({'status': 'done', 'original': {'file': 'boats.pdf', 'pages': 5}, 'settings': {}, 'tools': {}, **rec}, open(r / '_intake' / 'intake.json', 'w', encoding='utf-8'))
+        subprocess.run([sys.executable, os.path.join(PIPE, 'report.py'), str(r), str(tmp_path / 'a'), '--keep'], check=True, capture_output=True, text=True); return (r / 'review.md').read_text(encoding='utf-8')
+    ps = {'marked_decoration': [5], 'kept_as_figure': {'1': 0.0, '2': 0.3}}; o = {'scan_images_kept_as_figure': {'3': 0.0, '4': 0.3}}
+    got = md({'page_scans': {**ps, 'kept_text_unusable': {'1': 'sideways'}}, 'ocr': {**o, 'scan_images_kept_text_unusable': {'3': 'pieces'}}, 'flags': [{'what': KEPT, 'why': 'the note intake wrote', 'pages': [1, 3], 'check': False}]})
+    assert '1 such pages kept their figure: their image holds more than text.' in got and 'The whole-page scan image on PDF 4 kept its figure' in got and f'**{KEPT}**: the note intake wrote' in got
+    got = md({'page_scans': ps, 'ocr': o}); assert '2 such pages kept their figure' in got and 'scan image on PDF 3, PDF 4 kept its figure' in got
+    got = md({'page_scans': {**ps, 'kept_as_figure': {'1': 0.0}, 'kept_text_unusable': {'1': 'sideways'}}, 'ocr': {'scan_images_kept_as_figure': {'3': 0.0}, 'scan_images_kept_text_unusable': {'3': 'pieces'}}})
+    assert 'kept their figure' not in got and 'kept its figure' not in got

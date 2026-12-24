@@ -79,11 +79,12 @@ UNREADABLE_WHY = {'sideways': 'the page is printed sideways, and its text is mis
 
 
 def from_intake(src):
-    """{page: {ink_outside_text, reason?}} of the page scans intake kept as figures, read from the intake.json beside src
+    """{page: {ink_outside_text, reason?, text_unusable?}} of the page scans intake kept as figures, read from the intake.json beside src
     (run_api.sh's _intake/intake.pdf) only when that record's result is this file (its sha256); {} otherwise (a tagged
     book, INTAKE=off, a file edited since). ink_outside_text is None for a page kept without being measured; reason is
-    "kept by a person" for a page in KEEP_CJK_PAGES (review 08, decision 5: kept whatever its ink). The PDF is hashed only
-    when the record names kept page scans (review 08 L8)."""
+    "kept by a person" for a page in KEEP_CJK_PAGES (review 08, decision 5: kept whatever its ink); text_unusable is 'sideways',
+    'upside_down' or 'pieces' for a page of text kept because its text is not usable (#227; not a `reason`: lib/textpages.py reads
+    any reason as a person's). The PDF is hashed only when the record names kept page scans (review 08 L8)."""
     j, out = _record(src), {}
     if not j: return {}
     for d in ((j.get('page_scans') or {}).get('kept_as_figure') or {}, (j.get('ocr') or {}).get('scan_images_kept_as_figure') or {}):
@@ -92,7 +93,15 @@ def from_intake(src):
     if not out or not _this_file(src, j): return {}
     for p in ((j.get('ocr_layer_test') or {}).get('cjk_kept') or {}).get('pages') or []:
         if isinstance(p, int) and p in out: out[p]['reason'] = 'kept by a person'
+    for p, kind in kept_for_text(j).items():
+        if p in out: out[p]['text_unusable'] = kind
     return out
+
+
+def kept_for_text(intake):
+    """{page: kind} of the page scans intake kept only because the page's text is not usable (#227), for the audit and the report."""
+    return {int(k): v for d in ((intake.get('page_scans') or {}).get('kept_text_unusable') or {}, (intake.get('ocr') or {}).get('scan_images_kept_text_unusable') or {})
+            for k, v in d.items() if str(k).isdigit()}
 
 
 def _squash(t, fold=True):

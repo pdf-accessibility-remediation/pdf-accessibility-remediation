@@ -267,6 +267,10 @@ OpenDataLoader (local mode) adds a tag tree: headings, paragraphs, lists, tables
   - The page is measured: rendered at 100 dpi, with the OCR text's boxes masked out (where the text stands as seen, on a turned page too), how much ink is left (gray below 200, so thin lines of a drawing count). A page of plain text leaves almost none. A photo, a plate, a map or a drawing leaves a lot.
   - When 1% of the page or less is ink outside the text, the scan becomes decoration; above that, it stays a figure, for the AI or a reviewer to describe.
   - Earlier, every page intake OCR'd lost its scan figure, so a plate with a caption long enough to keep its OCR text was decorated.
+  - **A page whose text may not be usable keeps its scan as a figure (#227),** whatever its ink: a page printed sideways or upside down, or one whose text is in pieces (see [Pages printed sideways](#an-existing-ocr-layer-on-scanned-pages)). There the picture may be the only usable copy of the page, so the AI or a reviewer describes it, and the executor doesn't hide it on the AI's decision alone (see [Work order](work-order.md#page-scans-whose-text-may-not-be-usable)).
+    - An upright table of numbers is left out: at least 70% of its text pieces are numbers, which read well, so its scan becomes decoration like that of any page of text.
+    - The record gives these pages a reason of their own (`kept_text_unusable` in `page_scans`, `scan_images_kept_text_unusable` in `ocr`), beside the pages kept because the image holds more than text.
+    - A run that reuses an earlier intake keeps that intake's result until intake runs again.
 
 **The 1% line is interim: no line separates the pages.** 96 existing-layer pages from 21 PDFs were labelled by eye from contact sheets before they were measured (`runs/127-intake-cover-figures/labels/`, local only):
 
@@ -294,7 +298,7 @@ At 1%, 3 of the 41 picture and mixed pages are decorated (one an informative dia
 
 A small photo in a page of text gets no figure of its own until region detection exists. The scan image may be drawn directly in the page or inside a form (the sponsors' scans wrap each page in one); a form another page also uses, or one nested more than 3 deep, is left as tagged and listed ("Page scans not checked").
 
-Pages kept as figures are a note in `intake.md` ("Page scans kept as figures"). In review.md, the intake section names the pages whose scan became decoration, and the pages intake OCR'd whose scan kept its figure.
+Pages kept as figures are a note in `intake.md` ("Page scans kept as figures"). The pages kept because their text may not be usable have a note of their own ("Page scans kept, text may not be usable") and are not counted among those whose image holds more than text. In review.md, the intake section names the pages whose scan became decoration, and the pages intake OCR'd whose scan kept its figure.
 
 **Spreads.** The tagger's own reading order mixes the two halves of a spread. On spread pages only, intake reorders the tagger's elements by half:
 - the right half first when the text is vertical CJK, with its columns from right to left

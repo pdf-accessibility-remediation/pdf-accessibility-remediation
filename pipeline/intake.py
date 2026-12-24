@@ -1487,18 +1487,19 @@ def _form_pages(pdf):
                 if isinstance(x, pikepdf.Stream) and x.get('/Subtype') == '/Form' and x.objgen not in seen:
                     seen.add(x.objgen); use[x.objgen].add(n); todo.append(x.get('/Resources'))
     return use
-def artifact_page_scans(path, pages, picture_test=(), keep=()):
+def artifact_page_scans(path, pages, picture_test=(), keep=(), unreadable=None):
     """A Figure that is only the whole-page scan image becomes decoration (checklist 5.1: an image covering the whole page
     is the scan itself, not a figure), on the given pages. The image may be drawn in the page or inside a form (the
     sponsors' scans wrap each page in one form; the tagger then numbers the form's own marked content through its
     /StructParents). picture_test: pages with an existing OCR layer, where the scan becomes decoration only on a page of
     text (scan_page_is_text); any other page keeps its Figure (pictures, plates, pages with photos, and unclear pages).
     keep (review 08, decision 5): pages a person kept at the CJK stop (KEEP_CJK_PAGES): their scan always keeps its Figure,
-    whatever its ink, so the page reaches the AI as a picture, as the Keep note says. A form shared with another page, or one
-    nested deeper than FORM_DEPTH, is a misfit (left as tagged).
-    Returns {'pages': changed pages, 'kept': {page: ink share}, 'kept_by_person': [pages], 'measured': {page: ink share},
-    'misfits': [[page, why]]}."""
-    out = {'pages': [], 'kept': {}, 'kept_by_person': [], 'measured': {}, 'misfits': []}; keep = set(keep)
+    whatever its ink, so the page reaches the AI as a picture, as the Keep note says. unreadable (#227): {page: kind} of the
+    pages whose text can't stand in for their picture (sideways.unreadable): a page of text by its ink keeps its Figure too.
+    A form shared with another page, or one nested deeper than FORM_DEPTH, is a misfit (left as tagged).
+    Returns {'pages': changed pages, 'kept': {page: ink share}, 'kept_by_person': [pages], 'kept_unreadable': {page: kind} (kept
+    for that reason alone), 'measured': {page: ink share}, 'misfits': [[page, why]]}."""
+    out = {'pages': [], 'kept': {}, 'kept_by_person': [], 'kept_unreadable': {}, 'measured': {}, 'misfits': []}; keep, unreadable = set(keep), unreadable or {}
     picture_test = set(picture_test); doc = pdfium.PdfDocument(path) if picture_test else None
     try:
         with pikepdf.open(path, allow_overwriting_input=True) as p:
@@ -1552,9 +1553,10 @@ def artifact_page_scans(path, pages, picture_test=(), keep=()):
                 if not hits: continue
                 if n in picture_test:
                     is_text, share = scan_page_is_text(doc, n); out['measured'][n] = share
-                    if not is_text or n in keep:
+                    if not is_text or n in keep or n in unreadable:
                         out['kept'][n] = share
-                        if n in keep and is_text: out['kept_by_person'].append(n)
+                        if is_text and n in keep: out['kept_by_person'].append(n)
+                        elif is_text: out['kept_unreadable'][n] = unreadable[n]
                         continue
                 elif n in keep: out['kept'][n] = None; out['kept_by_person'].append(n); continue
                 if any(len(shared.get(k[-1], ())) > 1 for k, _, _, _ in hits if k != ('page',)):
@@ -1584,6 +1586,36 @@ def artifact_page_scans(path, pages, picture_test=(), keep=()):
     finally:
         if doc is not None: doc.close()
     return out
+def page_scans_step(path, rec, layer_pages, ocr_done, keep, flag):
+    """artifact_page_scans on the pages with an existing OCR layer and those intake OCR'd, with its record in rec and its notes. A page printed sideways or
+    upside down, or whose text may be in pieces (rec's two sideways checks), keeps its scan as a Figure, recorded and said apart (#227, checklist 8.1)."""
+    both = sorted(set(ocr_done) | set(layer_pages))
+    with contextlib.closing(pdfium.PdfDocument(path)) as doc: bad_text = sideways.unreadable(rec, lambda p: doc[p - 1].get_textpage().get_text_range())
+    art = artifact_page_scans(path, both, picture_test=both, keep=keep, unreadable=bad_text); no_text = art['kept_unreadable']
+    of = lambda d, ps: {str(k): v for k, v in sorted(d.items()) if k in ps}
+    if ocr_done:
+        rec['ocr']['scan_images_marked_decoration'] = [p for p in art['pages'] if p in ocr_done]
+        rec['ocr']['scan_images_kept_as_figure'] = of(art['kept'], ocr_done)
+        if of(no_text, ocr_done): rec['ocr']['scan_images_kept_text_unusable'] = of(no_text, ocr_done)
+    if layer_pages:
+        rec['page_scans'] = {'layer_pages': len(layer_pages), 'marked_decoration': [p for p in art['pages'] if p in layer_pages],
+                             'kept_as_figure': of(art['kept'], layer_pages),
+                             **({'kept_by_person': [p for p in art['kept_by_person'] if p in layer_pages]} if art['kept_by_person'] else {}),
+                             **({'kept_text_unusable': of(no_text, layer_pages)} if of(no_text, layer_pages) else {}),
+                             'ink_outside_text': of(art['measured'], layer_pages),
+                             'rule': f'ink outside the OCR text boxes at most {SCAN_TEXT_INK:.0%} of the page', 'misfits': art['misfits'][:30]}
+    if no_text:
+        flag('Page scans kept, text may not be usable', 'these pages are printed sideways or upside down, or their text may be in pieces, so the '
+             'picture of the page may be its only usable copy: it stays a figure for the AI or a person to describe', sorted(no_text), check=False)
+    if more := sorted(set(art['kept']) - set(no_text)):
+        flag('Page scans kept as figures', f'on these pages with OCR text, the page image holds more than text (a picture, '
+             f'a plate, a map or a drawing: over {SCAN_TEXT_INK:.0%} of the page is ink outside the OCR text), so the whole-page '
+             'image stays a figure for the AI or a person to describe; a page of text in boxes or ruled tables can land here too. '
+             'A photo inside a page of text gets no figure of its own', more[:20], check=False)
+    if art['misfits']:
+        flag('Page scans not checked', 'on these pages the whole-page scan could not be marked as decoration safely ('
+             f'{art["misfits"][0][1]}): it stays a figure', [m[0] for m in art['misfits']][:20], check=False)
+    return art
 
 # ------------------------------------------------------------------ column pages of scanned books (#227, checklist 6.2 and 6.4)
 def without_page_scans(src, dst, pages):
@@ -2798,26 +2830,7 @@ def main():
         layer_pages = list(kinds['ocr-layer'])           # with an existing OCR layer (also when read again by REOCR)
         ocr_done = [p_ for p_ in (rec['ocr']['pages_with_ocr_text'] if plan['ocr_mode'] else []) if p_ not in layer_pages]
         if ocr_done or layer_pages:
-            both = sorted(set(ocr_done) | set(layer_pages))
-            art = artifact_page_scans(tagged_out, both, picture_test=both, keep=settings['KEEP_CJK_PAGES'])
-            rule_ = f'ink outside the OCR text boxes at most {SCAN_TEXT_INK:.0%} of the page'
-            if plan['ocr_mode']:
-                rec['ocr']['scan_images_marked_decoration'] = [p_ for p_ in art['pages'] if p_ in ocr_done]
-                if ocr_done: rec['ocr']['scan_images_kept_as_figure'] = {str(k): v for k, v in sorted(art['kept'].items()) if k in ocr_done}
-            if layer_pages:
-                rec['page_scans'] = {'layer_pages': len(layer_pages), 'marked_decoration': [p_ for p_ in art['pages'] if p_ in layer_pages],
-                                     'kept_as_figure': {str(k): v for k, v in sorted(art['kept'].items()) if k in layer_pages},
-                                     **({'kept_by_person': [p_ for p_ in art['kept_by_person'] if p_ in layer_pages]} if art['kept_by_person'] else {}),
-                                     'ink_outside_text': {str(k): v for k, v in sorted(art['measured'].items()) if k in layer_pages},
-                                     'rule': rule_, 'misfits': art['misfits'][:30]}
-            if art['kept']:
-                flag('Page scans kept as figures', f'on these pages with OCR text, the page image holds more than text (a picture, '
-                     f'a plate, a map or a drawing: over {SCAN_TEXT_INK:.0%} of the page is ink outside the OCR text), so the whole-page '
-                     'image stays a figure for the AI or a person to describe; a page of text in boxes or ruled tables can land here too. '
-                     'A photo inside a page of text gets no figure of its own', sorted(art['kept'])[:20], check=False)
-            if art['misfits']:
-                flag('Page scans not checked', 'on these pages the whole-page scan could not be marked as decoration safely ('
-                     f'{art["misfits"][0][1]}): it stays a figure', [m[0] for m in art['misfits']][:20], check=False)
+            art = page_scans_step(tagged_out, rec, layer_pages, ocr_done, settings['KEEP_CJK_PAGES'], flag)
             cmp = compare(cur, tagged_out, near=True, only=set(art['pages']))   # only those pages' content changed (shared forms are misfits)
             if cmp['pixels'] or cmp['text']: return stop('failed', 'marking page scans as decoration changed a page: stopped', 1)
         ph = drop_placeholder_alt(tagged_out); rec['checks']['placeholder_alt_removed'] = ph

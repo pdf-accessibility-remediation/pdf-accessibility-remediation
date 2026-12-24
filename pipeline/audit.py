@@ -763,7 +763,10 @@ digest = {
     **({'captions_format': captions.FORMAT} if any('later_caption' in f or (f.get('next') or {}).get('cut') or (f.get('next') or {}).get('captions') for f in figures) else {}),
     **({'kept_page_scans_format': 'figures marked kept_by_picture_test are whole-page scans that intake kept because the image holds more than '
                                   'text (a plate, a map, a photo page): ink_outside_text is the share of the page inked outside the OCR text. '
-                                  'Describe the picture; never copy the page\'s printed text into the alt text'} if any(f.get('kept_by_picture_test') for f in figures) else {}),
+                                  'Describe the picture; never copy the page\'s printed text into the alt text'
+                                  + ('. text_unusable: kept for another reason. The page is printed sideways or upside down, or its text may be in pieces, so the picture '
+                                     'may be its only usable copy. Do not mark it as decoration: say what the page shows (what a table or chart is about), or defer it to a person'
+                                     if any((f.get('kept_by_picture_test') or {}).get('text_unusable') for f in figures) else '')} if any(f.get('kept_by_picture_test') for f in figures) else {}),   # #227
     **({'photographs_format': 'a page scan that holds separate photographs: how many were found, where each stands, in reading order, and other_areas = '
                               'printed areas that are not photographs or could not be told. The page is one Figure, so its one alt text must describe every '
                               'photograph, in that order. Name a photograph from a caption only when the page shows which one the caption belongs to'}

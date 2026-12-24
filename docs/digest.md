@@ -156,7 +156,9 @@ The text after a figure used to be cut at 80 characters, often before the fact t
 
 ## Page scans kept as pictures
 
-On a scanned book, intake keeps a page's scan as a Figure when the page holds more than text. Two marks from `lib/scanpics.py` say more about such a page:
+On a scanned book, intake keeps a page's scan as a Figure when the page holds more than text. It also keeps the scan of a page of text whose text may not be usable (#227). `text_unusable` in `kept_by_picture_test` then says why: `sideways`, `upside_down` or `pieces`. Only then does `kept_page_scans_format` ask the AI to say what the page shows, or defer it to a person, and never to mark it as decoration. The request about the figures carries the same words when one of its figures has the mark.
+
+Two marks from `lib/scanpics.py` say more about such a page:
 
 - `photographs`: the page holds two or more separate photographs. It gives how many, where each stands ("top left"), and whether anything else is printed there (`other_areas`). The page is still one Figure with one description, so that description has to cover every photograph. Which caption belongs to which photograph is not said, because it can't be told reliably from positions.
 - `looks_like_text`: the page has almost no ink outside its lines of text, so it is probably not a picture. Nothing is hidden because of it. The mark is strict: many text pages don't get it, so a page without it may still be text. In its only blind test an earlier version found 3 of 14 text pages and marked none of 45 pictures. The limit used now was set on those same pages, so the mark is advice for a person and never a reason to hide a page without one. The audit also writes the marked pages to `_audit/text_pages.json` (`lib/textpages.py`), so a person can treat them as text together. A page is in that group only when at least 90% of its words can be read by a screen reader already and the direction of its print was checked. The others are named there with the reason.

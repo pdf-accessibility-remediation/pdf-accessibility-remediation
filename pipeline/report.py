@@ -48,6 +48,7 @@ from lib import structrows  # 124b: the structure checks' counted items
 from lib import contents  # #227: why a contents page was not built, in words
 from lib import notelines  # #227: the same for the endnotes
 from lib import topics  # 124b: a band rule's label as staff read it
+from lib import keptscans  # #227: which page scans intake kept because the page's text is not usable
 
 COUNT_WORDS = {'accepted_unreviewed': 'accepted without review'}   # the stored key stays; these are review.html's and the review page's words
 args = [a for a in sys.argv[1:] if not a.startswith('--')]
@@ -1091,14 +1092,14 @@ if intake and intake.get('status') == 'done':
               'Moved: ' + '; '.join(f'"{x}"' for x in r['moved'])]
     if o.get('scan_images_marked_decoration'):
         L += ['- The whole-page scan image on ' + pgs(o['scan_images_marked_decoration']) + ' is marked as decoration: it is the page itself, not a figure (checklist 5.1).']
-    if o.get('scan_images_kept_as_figure'):           # review 04, decision 4: pages intake OCR'd whose image holds more than text
-        L += ['- The whole-page scan image on ' + pgs([int(k) for k in o['scan_images_kept_as_figure']])
+    ps_, own_ = intake.get('page_scans') or {}, keptscans.kept_for_text(intake)     # own_ (#227): kept because the page's text is not usable; intake's own note says so
+    if kept_ := [int(k) for k in o.get('scan_images_kept_as_figure') or {} if int(k) not in own_]:      # review 04, decision 4: pages intake OCR'd whose image holds more than text
+        L += ['- The whole-page scan image on ' + pgs(kept_)
               + ' kept its figure: OCR text was added to the page, but the image holds more than text (a picture, a plate, a map or a drawing).']
-    ps_ = intake.get('page_scans') or {}
     if ps_.get('marked_decoration'):                  # #128: pages with an existing OCR layer
+        more_ = sum(int(k) not in own_ for k in ps_.get('kept_as_figure') or {})
         L += ['- On pages with an existing OCR layer, the whole-page scan image on ' + pgs(ps_['marked_decoration']) + ' is marked as decoration: '
-              'it is the page itself, not a figure (checklist 5.1).' + (f' {len(ps_.get("kept_as_figure") or {})} such pages kept their figure: their image holds more than text.'
-                                                                     if ps_.get('kept_as_figure') else '')]
+              'it is the page itself, not a figure (checklist 5.1).' + (f' {more_} such pages kept their figure: their image holds more than text.' if more_ else '')]
     said_ = intakerows.said(intake)                    # #227: listed page by page under "OCR Text to Check", so not twice
     fine_ = ((wc or {}).get('reading_order') or {}).get('in_order')   # #227: pages in columns that verify.py found in order since
     for f in [x for x in colorder.notes(intake, fine_) if x not in said_]:
