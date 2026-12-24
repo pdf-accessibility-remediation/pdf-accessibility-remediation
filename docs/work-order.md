@@ -928,7 +928,7 @@ Each figure is listed by what the finished PDF holds, not by what the AI propose
 - **"Alt Text Written or Changed by the AI":** only the texts that were written. A text the executor refused, or did not
   reach because its step stopped with an error, is listed under **"Alt Text Not Applied"**, beside the alt text the
   figure has now.
-- **"Figures without Alt Text":** figures that have none and were not hidden as decoration. Each line says whether the AI
+- **"Figures Without Alt Text":** figures that have none and were not hidden as decoration. Each line says whether the AI
   deferred the figure to a person (a deferral about figures names its page), its mark as decoration was refused, or no
   decision was made. The tiny images inside lines of text are deferred together, so one deferral about them stands for
   all of them. A tag that is no longer a figure, or that has spoken text (ActualText), is not listed.
