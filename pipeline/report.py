@@ -410,6 +410,7 @@ record = {
               **({'font_maps': log['font_maps']} if (log.get('font_maps') or {}).get('fonts') or (log.get('font_maps') or {}).get('skipped') else {}),
               'tabs_set': log.get('tabs_set'), **({'text_rule_guard': log['text_rule_guard']} if log.get('text_rule_guard') else {}),
               **({'band_rules': log['band_rules']} if log.get('band_rules') else {}),          # 70c A-report: each band rule's result
+              **({'heads_added': log['heads_added']} if log.get('heads_added') else {}),       # #227: running heads on pages no rule covers
               **({'text_rules_refused': log['text_rules_refused']} if log.get('text_rules_refused') else {}),
               **({'band_lines_closed': log['band_lines_closed']} if log.get('band_lines_closed') else {}),   # 70c A-executor: lines hidden whole
               **({'band_lines_released': log['band_lines_released']} if log.get('band_lines_released') else {}),   # 147b: lines taken out of a shared tag
@@ -1548,6 +1549,20 @@ if art.get('elements') or art.get('text_rules') or art.get('untagged'):
                                                            if b_['visible_in_band'] else '; no text stands visible there (not counted).'))
         elif b_['nothing'] and len(b_['nothing']) < (b_['pages'][1] - b_['pages'][0] + 1):
             L.append(f'  - Matched nothing on {page_ranges(b_["nothing"])} (not counted).')
+    ha_ = [x for x in log.get('heads_added') or [] if not x.get('read')]        # #227: hidden after the review, so every line is named, none cut off
+    if ha_: L.append(f'- Running heads on pages no rule covers: {len(ha_)} more line{" was" if len(ha_) == 1 else "s were"} hidden by the executor. '
+                     'The work order doesn\'t ask for this, so the review page didn\'t show it. Each line requires a look on its page:')
+    for why_, say_ in (('number', 'Same words and height as a running head that a rule hides, with the page\'s own number'),
+                       ('before', 'Same words, size and height as a running head hidden on a page shortly before, without a page number'),
+                       ('repeats', 'No rule in the work order names these words. They stand at the height and size of the hidden running heads and repeat on a page nearby')):
+        xs_ = [x for x in ha_ if x['why'] == why_]
+        if xs_: L.append(f'  - {say_} ({len(xs_)}): ' + '; '.join(f'{pg(x["page"])} "{x["text"]}"' for x in xs_) + '.')
+    hh_ = [x for x in ha_ if x.get('heading')]
+    if hh_: L.append(f'  - {len(hh_)} of these lines {"was" if len(hh_) == 1 else "were"} part of a heading (check on the page that the heading kept all its words): '
+                     + '; '.join(f'{pg(x["page"])} "{x["text"]}"' for x in hh_) + '.')
+    hr_ = [x for x in log.get('heads_added') or [] if x.get('read')]
+    if hr_: L.append(f'- Running heads on pages no rule covers, still read because hiding {"it" if len(hr_) == 1 else "them"} could touch other text ({len(hr_)}): '
+                     + '; '.join(f'{pg(x["page"])} "{x["text"]}"' for x in hr_) + '.')
     for r in art.get('untagged', []):
         L.append(f'- "{r.get("label") or "(no label given)"}": untagged text ' + (f'matching `{r["regex"]}`' if r.get('regex') else 'inside Figures') + f' on {pgr(r["pages"][0], r["pages"][1])}')
     L.append('')

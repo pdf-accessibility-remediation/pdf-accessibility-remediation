@@ -989,7 +989,7 @@ def whole_lines(spec, by_obj, elems_at, targets, target_rule, why_left, in_band,
                                                           'elements': sorted({mapped(S(n)) for n in x['owners'].values()}), 'runs': len(x['owners']),
                                                           **({'heading': True} if heads else {}), **({'heading_removed': True} if heads and all(heads) else {})})
     if not log_cl: log.pop('band_lines_closed', None)
-def band_outcomes(spec, targets, target_rule, why_left, form_mcids, in_band, guarded=frozenset(), reach_of=None, owned=None, titles=None):
+def band_outcomes(spec, targets, target_rule, why_left, form_mcids, in_band, guarded=frozenset(), reach_of=None, owned=None, titles=None, lines_on=None):
     """70c A-report (64c section 2, 69a section 4): what each top or bottom band rule did, page by page, judged from the
     evidence once every rule is planned and before any page changes. Writes log['band_rules'] (one entry per rule, keyed by
     its 1-based index in the order's text rules) and one counted executor deferral per rule that left a line it matched
@@ -1004,8 +1004,9 @@ def band_outcomes(spec, targets, target_rule, why_left, form_mcids, in_band, gua
     it is no page furniture. 137b: a line hidden only because it is the page's first (last) line inside lib/bands.py's wider
     area, not inside the fixed 70 pt (60 pt), is also listed under 'zone' (page and text), for a person to check; not counted.
     owned: the runs a tag owns. #227: with it, a rule's lines on pages outside its range are listed too (off_range()).
-    titles: the runs of the lines kept as the section's title, each with its rule: under 'titles' there, and nowhere else."""
-    cache, out, titles = {}, [], titles or {}
+    titles: the runs of the lines kept as the section's title, each with its rule: under 'titles' there, and nowhere else.
+    lines_on: {page: band_lines_of(page)} for the pages read already."""
+    cache, out, titles = lines_on if lines_on is not None else {}, [], titles or {}
     pats = [gaptext.rule_patterns(r.get('regex', '.*')) for r in spec.get('text_rules', [])]
     hid = collections.defaultdict(list)                 # rule -> the lines it hid, as lib/bandlines.py reads them
     left_by = collections.defaultdict(set)              # run -> the rules that matched it and could not hide it
@@ -1136,6 +1137,12 @@ def off_range(rules, pats, out, hid, cache, targets, form_mcids, in_band, guarde
                                        'why': 'the same words stand at the same height as the running heads that were hidden, but the rule\'s pages don\'t include these. Check them on the page and '
                                               'mark them as decoration' + (f'; also check {named(unclear)}: {title}' if unclear else ''), 'pages': pages, 'off_range': True})
     else: log['deferred'].append({'what': f'Lines to check on pages a hiding rule leaves out: {named(unclear)}', 'why': title, 'pages': pages, 'off_range': True})
+MORE_HEADS = os.environ.get('APPLY_MORE_HEADS', '') != 'off'
+HEAD_ADDED = 'running head on a page no rule covers'
+def ai_order():
+    """The AI's own work order: this one, or the one kept beside it when a person reviewed it. {} when that one isn't there."""
+    try: return json.load(open(os.path.join(os.path.dirname(os.path.abspath(WO)), 'workorder.ai.json'), encoding='utf-8'))
+    except (OSError, ValueError): return {} if wo.get('reviewed_by') else wo
 def op_artifacts(spec):
     elems = []
     stack = [(k, st, None) for k in kids(st)]
@@ -1257,8 +1264,8 @@ def op_artifacts(spec):
         return None
     lines_on, numbers_on = {}, {}
     def visible_lines(pno):
-        if pno not in lines_on: lines_on[pno] = band_lines_of(pno)[0]
-        return lines_on[pno]
+        if pno not in lines_on: lines_on[pno] = band_lines_of(pno)
+        return lines_on[pno][0]
     def text_sizes(pno):
         """The type size of every letter that is still read on a page once the band rules have hidden their lines."""
         ks = band_match.get(pno) or ()
@@ -1293,6 +1300,51 @@ def op_artifacts(spec):
         return {k: ri for ks, ri in found.items() if ks not in usual_ for k in ks}
     titles = section_titles()
     for k in titles: band_match[k[0]].discard(k)      # no rule hides it, or counts on it to hide the rest of a line
+    def missing_heads():
+        """#227 (224b H-1): the same running heads on pages no rule covers, as bandlines.more_heads() finds them among the top lines
+        that are still read: [(the line, with its runs, why)]. What the AI or a person decided stands: a line that a rule's
+        exclusion, or a rule the person took away, leaves out isn't asked, nor is one the work order makes a heading."""
+        rules, ai = spec.get('text_rules', []), ai_order(); hidden, seen = [], []
+        if not any(r.get('band') == 'top' for r in rules): return []
+        gone = [(r, gaptext.rule_patterns(r['regex'])) for r in (ai.get('artifacts') or {}).get('text_rules') or [] if r.get('regex')] if wo.get('reviewed_by') else []
+        said = gone + [(r, gaptext.rule_patterns(r.get('regex', '.*'))) for r in rules if not r.get('orphans')]
+        text_types = HEADING_TYPES | {'Caption'}
+        made = {obj(it['obj']).objgen for o in (wo, ai) for it in o.get('retype') or [] if it['type'] in text_types}
+        styles = {s for o in (wo, ai) for s, to in (o.get('rolemap') or {}).items() if to in text_types}
+        left = collections.defaultdict(set)                          # page -> the runs a rule's exclusion leaves out
+        for (_ri, p), ks in excluded_of.items(): left[p] |= ks
+        def heading(k):
+            for e_ in elems_at.get(k, ()):
+                while e_ is not None:
+                    if e_[0].objgen in made or S(e_[0]) in styles: return True
+                    e_ = by_obj.get(e_[1].objgen)               # its parent; the tag tree's root has none
+            return False
+        for pno in range(1, len(PL.pages) + 1):
+            lines, vt, here = visible_lines(pno), PL.pages[pno - 1].vis[1], None
+            def read(L):
+                """The line as lib/bandlines.py compares it, or None: below the top band, or too few letters."""
+                text = GT(sorted(L['text_chars'], key=lambda c: c['x0'])) if in_band('top', L['top'], pno) else ''
+                return bandlines.line(L['text_chars'], text, pno, L['top'] - vt) if sum(c.isalpha() for c in text) >= bandlines.TITLE_LETTERS else None
+            hidden += [{**x, 'already': True} for L in lines_on[pno][1] if (x := read(L))]
+            for i, L in enumerate(lines):
+                ks = L['keys']
+                if not in_band('top', L['top'], pno): break
+                if not ks or L['untagged'] or ks[0] in titles or not (x := read(L)): continue
+                x.update(under=len(lines) - i - 1, keys=ks)
+                if band_match[pno].issuperset(ks): hidden.append(x); continue
+                if here is None: here = [(r.get('regex', '.*'), rxs) for r, rxs in said if r['pages'][0] <= pno <= r['pages'][1] and (r.get('band') or 'any') != 'bottom']
+                if not all(k in owned_now and k not in targets for k in ks) or any(heading(k) for k in ks) or not left[pno].isdisjoint(ks): continue
+                if any(gaptext.excluded(rx, [x['text']]) or any(p.fullmatch(t) for p in rxs for t in (x['text'], re.sub(r'\s+', '', x['text']))) for rx, rxs in here): continue
+                seen.append(x)
+        return bandlines.more_heads(seen, hidden, body_size)
+    order, added = spec, missing_heads() if MORE_HEADS else []      # each is hidden as a rule for its one line would hide it, with every check a rule has
+    ROWS = len(order.get('text_rules', []))
+    if added:
+        spec = {**order, 'text_rules': order['text_rules'] + [
+            {'label': HEAD_ADDED, 'regex': r'\s*'.join(re.escape(c) for c in x['text'] if not c.isspace()), 'pages': [x['page']] * 2, 'band': 'top', 'type': 'Pagination',
+             'subtype': 'Header'} for x, _why in added]}
+        for ri, (x, _why) in enumerate(added, ROWS):
+            at = (ri, x['page']); hits_of[at], excluded_of[at] = rule_hits(spec['text_rules'][ri], x['page'], runs_by_cached(x['page'])); band_match[x['page']] |= hits_of[at]
     def matched_numbers(pno):
         """The numbers any band rule matched on a page, raised ones aside, whatever else stands on their lines."""
         if pno not in numbers_on:
@@ -1319,7 +1371,9 @@ def op_artifacts(spec):
     guarded = set()                                   # runs on a body line the line guard kept (listed, never counted)
     def leave(ri, ms_, why):
         for r in ms_: why_left.setdefault((ri, r), why)
+    before = len(log['rejected'])
     for ri, rule in enumerate(spec.get('text_rules', [])):
+        if ri == ROWS: before = len(log['rejected'])      # what follows is no decision of the work order's
         rxs = gaptext.rule_patterns(rule.get('regex', '.*')); orphans = bool(rule.get('orphans'))      # as written, and with every space optional
         band = rule.get('band', 'any'); label = rule.get('label', 'orphan rule' if orphans else 'text rule'); matched = 0
         props = pikepdf.Dictionary(Type=pikepdf.Name('/' + rule.get('type', 'Pagination')))
@@ -1444,11 +1498,25 @@ def op_artifacts(spec):
                 log['deferred'].append({'what': f'running head "{rh_lbl}" was not hidden on {PGR(rule["pages"][0], rule["pages"][1])}',
                                         'why': 'nothing was hidden by this rule; check its pattern against the page (spacing, split runs)',
                                         'pages': list(range(rule['pages'][0], rule['pages'][1] + 1)), 'rule': ri + 1})
+    extra = {id(x) for x in log['rejected'][before:]} if added else set()
     whole_lines(spec, by_obj, elems_at, targets, target_rule, why_left, in_band, band_match, guard, guarded, released)
     drop = {id(x) for k, xs in shared.items() if k in targets for x in xs}     # refused by its tag, then hidden with its line, by whatever rule
     drop -= {id(x) for k, xs in shared.items() if k not in targets for x in xs}      # one record for two runs: kept while one of them is still read
+    drop |= extra
     log['rejected'][:] = [x for x in log['rejected'] if id(x) not in drop]     # or path (154r F1): not a decision that wasn't applied
-    band_outcomes(spec, targets, target_rule, why_left, form_mcids, in_band, guarded, reach_of, owned_now, titles)
+    if added:                                         # listed on their own: they have no number among the work order's rules
+        for name in ('text_rule_guard', 'text_rules_refused'):
+            if name in log: log[name][:] = [x for x in log[name] if x['index'] <= ROWS]
+        heading_ = {n for x in log.get('band_lines_released') or [] if x.get('heading') and not x.get('heading_removed') for n in x['rules']}
+        for x in (log.get('band_lines_closed') or []) + (log.get('band_lines_released') or []):
+            if any(n > ROWS for n in x['rules']): x['rules'] = [n for n in x['rules'] if n <= ROWS]; x['added'] = True
+        why_left = {k: w for k, w in why_left.items() if k[0] < ROWS}
+    band_outcomes(order, targets, target_rule, why_left, form_mcids, in_band, guarded, reach_of, owned_now, titles, lines_on)
+    if added:
+        told = {(x['page'], x['text']) for b in log.get('band_rules') or [] for k in ('outside', 'left') for x in b.get(k) or []}
+        heads_ = [{'page': x['page'], 'text': excerpt(x['text']), 'why': why, **({} if all(k in targets for k in x['keys']) else {'read': True}), **({'heading': True} if n in heading_ else {})}
+                  for n, (x, why) in enumerate(added, ROWS + 1)]
+        log['heads_added'] = sorted((x for x in heads_ if not x.get('read') or (x['page'], x['text']) not in told), key=lambda x: x['page'])
     gone = set().union(*forms_done.values()) if forms_done else set()
     if gone:                                          # no ParentTree entry may point at an element that left the tree
         def clear(node):
@@ -2550,9 +2618,7 @@ H1_SIZE = 0.03                                   # a size within this share of t
 def op_missed_h1(_spec):
     now = [e for e, _ in all_elems() if mapped(S(e)) == 'H1']
     if len(now) < 2 or not H1_WAS: return
-    ai = {} if wo.get('reviewed_by') else wo
-    try: ai = json.load(open(os.path.join(os.path.dirname(os.path.abspath(WO)), 'workorder.ai.json'), encoding='utf-8'))
-    except (OSError, ValueError): pass
+    ai = ai_order()
     if not ai: return                            # reviewed, and what the person turned down isn't known
     gave, said = ({obj(it['obj']).objgen for it in x.get('retype') or []} for x in (wo, ai)); said |= gave
     styles = {*(wo.get('rolemap') or {}), *(ai.get('rolemap') or {})}

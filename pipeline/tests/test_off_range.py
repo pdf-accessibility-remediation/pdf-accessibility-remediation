@@ -5,6 +5,7 @@ Nothing is hidden because of it. Made-up books and lines, no book content.
     python -m pytest tests/test_off_range.py -q
 """
 import os, sys
+import pytest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from lib import bandlines, structrows, topics  # noqa: E402
 from test_band_rules import apply as run, artifacts, book  # noqa: E402
@@ -12,6 +13,10 @@ from test_band_whole_lines import report  # noqa: E402
 from test_strays import Book  # noqa: E402
 
 TOWN = {'label': 'town', 'regex': r'(?i:the old town of the hills)( \d+)?', 'band': 'top', 'type': 'Pagination', 'subtype': 'Header'}
+
+
+@pytest.fixture(autouse=True)
+def only_listed(monkeypatch): monkeypatch.setenv('APPLY_MORE_HEADS', 'off')       # test_more_heads.py: most of these lines are now hidden first
 
 
 def apply(*a):
