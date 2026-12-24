@@ -21,8 +21,8 @@ PAGES_MAX = 60                      # looked at per book; the rest are listed, n
 INK, LITTLE_MAX = 0.005, 100        # a page with fewer than HOLDS words of the book, and at least 0.5% ink, is looked at too. Its own limit: 65 scanned
                                     #   books had 842 such pages, 84 at most in one book, 56 of them sideways
 DPI = 200
-NUMBER, NUMBERS = re.compile(r'[\d.,%$()-]+|NA|[AD]'), 0.7      # an upright table of numbers: its only letters are marks such as "NA", so it counts as in pieces, yet its
-                                    #   text reads row by row. The 4 found were 75-93% numbers and marks; the other pages in pieces 60% at most (plots)
+NUMBER, NUMBERS = re.compile(r'[\d.,%$()-]+|NA|[AD]'), 0.7      # a page whose text is mostly numbers (a table): its only letters are marks such as "NA", so it counts as in pieces, yet its
+                                    #   text reads row by row. The 4 found were 75-93% numbers and marks; the other pages in pieces 62% at most. Its direction isn't checked
 TABLE_PIECES = 150                  # and it has at least this many pieces: those 4 had 235 to 850, a page of charts 70, mostly the numbers along their axes
 
 def garbled(text):
@@ -87,7 +87,7 @@ def number_table(text):
 
 def unreadable(intake, text):
     """The pages whose picture must not be hidden as if their text said the same: turned ones, and ones in pieces. text(page) -> the page's text, asked only for a page in
-    pieces, to leave out an upright table of numbers. A page OCR read again counts by the check of its new text. Pages nobody looked at for having little text are not
+    pieces, to leave out a page whose text is mostly numbers. A page OCR read again counts by the check of its new text. Pages nobody looked at for having little text are not
     known to be unreadable."""
     old, new = (intake or {}).get('ocr_layer_test') or {}, (intake or {}).get('ocr') or {}
     again = {int(p) for p in new.get('pages_with_ocr_text') or []} if new.get('sideways_checked') else set()
