@@ -760,7 +760,8 @@ the book shows it.
 - **Nothing is changed silently.** The AI's tags stay in the PDF, as it gave them, until a person decides.
 - **On the review page**, "Languages" opens with "Check the Language of N Word Forms Tagged …": what the code says, what the
   explanations say, the word forms, and "Change to …", "Keep …" and "Undo (N)" for the whole group. "Approve All" skips these forms.
-  Each form can still be decided on its own row.
+  Each form can still be decided on its own row. When suggestions in the group were kept from an earlier try, a grey line says how
+  many, and each of those word forms is marked "Suggested in an earlier try" in the list.
 - **In review.md**, the check "Language codes agree with the AI's explanations" needs a person, and "Language Tags" lists every
   form with its pages. The record keeps the AI's code, the person's choice and the group button that made it
   (`group_approval`: `code_conflict`).

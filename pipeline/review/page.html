@@ -3111,14 +3111,15 @@ function langConflictsSync() {                           // a choice made in a r
 }
 function langConflicts() {
   return CONFLICTS().map((c, i) => {
-    const left = conflictLeft(c).length, set = conflictSet(c).length, n = c.rows.length;
+    const left = conflictLeft(c).length, set = conflictSet(c).length, n = c.rows.length, older = c.rows.filter(r => r.older).length;
     const all = c.named === c.of ? 'its explanation of every one names ' : 'its explanations of ' + fmtN(c.named) + ' of them name ';
     return '<div class="pp-note lang-conflict" data-conflict="' + i + '" role="group" aria-labelledby="langConflict' + i + '"><h3 id="langConflict' + i + '" tabindex="-1">' + esc(langConflictTitle(c)) + '</h3>' +
       '<p>The AI gave ' + fmtN(n) + ' word forms the language ' + esc(c.name) + ', but ' + all + esc(c.says_name) + '. A screen reader would use the wrong language if ' + esc(c.name) + ' is wrong. ' +
       'The tags stay as the AI gave them until a person decides.</p>' +
+      (older ? '<p class="lang-meta">' + (older === n ? 'All of them were' : fmtN(older) + ' of them ' + (older === 1 ? 'was' : 'were')) + ' suggested in an earlier try. The last request to the AI brought no usable answer for ' + (older === 1 ? 'it' : 'them') + '.</p>' : '') +   // #227
       '<details' + (CONFLICT_OPEN.has(i) ? ' open' : '') + '><summary>Word Forms (' + fmtN(n) + ')</summary><ul class="unplaced-list">' +
       c.rows.map(r => '<li><strong lang="' + esc(c.says) + '">' + esc(r.form) + '</strong> <span class="lang-meta">(' + (r.pages || []).map(p => 'PDF page ' + esc(p)).join(', ') + ')' +
-        (r.evidence ? ' · Evidence: ' + esc(r.evidence) : '') + '</span></li>').join('') + '</ul></details>' +
+        (r.evidence ? ' · Evidence: ' + esc(r.evidence) : '') + (r.older ? ' · Suggested in an earlier try' : '') + '</span></li>').join('') + '</ul></details>' +
       '<p class="lang-meta" role="status">' + (left ? fmtN(left) + ' of ' + fmtN(n) + ' not reviewed' : 'All ' + fmtN(n) + ' reviewed') + '</p>' +
       (finished ? '' : '<div class="lang-bar"><button type="button" data-conflict-act="change"' + (left ? '' : ' disabled') + '>Change to ' + esc(c.says_name) + ' (' + fmtN(left) + ')</button>' +
         '<button type="button" data-conflict-act="keep"' + (left ? '' : ' disabled') + '>Keep ' + esc(c.name) + ' (' + fmtN(left) + ')</button>' +

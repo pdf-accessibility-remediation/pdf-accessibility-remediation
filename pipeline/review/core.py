@@ -1252,7 +1252,7 @@ def lang_written(it):
     vals = {'marks': [raw], 'mixed': [el, raw]}.get(c.get('carried'), [el])       # no `carried` (made before it): on an element
     return ', '.join(dict.fromkeys(vals))
 
-def language_summary(items):
+def language_summary(items, older=()):
     """The Languages section's folds, for the page's first load (the rows themselves come by language_rows). `code`: the
     one value the fold's rows write, when they all write the same (review 12, C), else None. `reading_ids`: the fold's
     rows that "Approve Forms with Matching Readings" may approve (#124), whether their rows are loaded or not. `ids`:
@@ -1273,17 +1273,18 @@ def language_summary(items):
     order = sorted(g.values(), key=lambda x: (x['group'] in (LANG_UNTAGGED, LANG_EXISTING, LANG_CORRECTED), x['group']))
     names = sorted({(code, name) for code, name in langtag.NAMES.items() if code != 'qaa'}, key=lambda x: x[1])
     return {'groups': order, 'total': sum(x['count'] for x in order), 'names': [{'code': c, 'name': n} for c, n in names], 'page': LANG_PAGE,
-            'code_conflicts': code_conflicts(items)}
+            'code_conflicts': code_conflicts(items, older)}
 
-def code_conflicts(items):
+def code_conflicts(items, older=()):
     """#227: the groups of word forms whose language code their explanations contradict, for the box above the folds: every
-    form with its pages and explanation, none left out."""
+    form with its pages and explanation, none left out. older: language_older's form keys."""
     g = collections.OrderedDict()
     for it in items:
         c = it.get('context') or {}
         if it.get('kind') != LANG_KIND or not c.get('code_conflict'): continue
         x = g.setdefault(c['code_conflict']['lang'], {**c['code_conflict'], 'rows': []})
-        x['rows'].append({'id': it['id'], 'form': it['label'], 'pages': c.get('page_list') or [], 'places': c.get('places'), 'evidence': c.get('evidence')})
+        x['rows'].append({'id': it['id'], 'form': it['label'], 'pages': c.get('page_list') or [], 'places': c.get('places'), 'evidence': c.get('evidence'),
+                          **({'older': True} if c.get('form_key') in older else {})})
     return list(g.values())
 
 def language_contexts(R):

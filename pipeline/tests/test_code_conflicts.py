@@ -3,7 +3,8 @@ changed without a person: the check, the review page's group decision, the recor
 
     python -m pytest tests/test_code_conflicts.py -q
 """
-import json, os, sys
+import json, os, subprocess, sys
+import pytest
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import langpdf  # noqa: E402
 from test_review_group_approval import DIGEST, run_api  # noqa: E402
@@ -73,6 +74,23 @@ def test_the_review_page_gets_every_form_and_no_other_button_approves_them():
         out = core.apply_decisions(w, items, {i: d for i in ids})['language_parts']['forms']
         assert not any(f.get('decided') for f in out) and [f['lang'] for f in out[:3]] == ['aly'] * 3, d
     assert not core.language_summary(core.build_items(wo([form('mappō', 'ja-Latn', 'Japanese')]), DIGEST))['code_conflicts']
+
+@pytest.mark.parametrize('k', [0, 1, 2, 3])
+def test_the_group_box_says_which_suggestions_are_from_an_earlier_try(tmp_path, k):
+    """F12: the box decides a whole group in one click, so it says how many of its suggestions are from an earlier try, and marks each."""
+    from test_dates import js_runner, js_file_cmd
+    if js_runner() is None: pytest.skip('no JavaScript engine (node or jsc) runs here')
+    _, items = page_items(WRONG); keys = [f['key'] for f in WRONG]
+    s = core.language_summary(items, {*keys[:k], 'unknown|another form'}); assert [bool(r.get('older')) for r in s['code_conflicts'][0]['rows']] == [i < k for i in range(3)]
+    with open(os.path.join(os.path.dirname(core.__file__), 'page.html'), encoding='utf-8') as f: page = f.read()
+    i = page.index('function langConflicts() {'); fn = page[i:page.index('\n}\n', i) + 3]
+    code = ('const esc = x => String(x), fmtN = x => String(x), finished = false, CONFLICT_OPEN = new Set(), conflictLeft = c => c.rows, conflictSet = c => [], langConflictTitle = c => "T", '
+            f'CONFLICTS = () => ({json.dumps(s["code_conflicts"])});\n{fn}\n(typeof print === "function" ? print : console.log)(langConflicts());')
+    r = subprocess.run(js_file_cmd(code, tmp_path), capture_output=True, text=True, timeout=30); assert r.returncode == 0, r.stderr
+    said = {0: '', 1: '1 of them was suggested in an earlier try. The last request to the AI brought no usable answer for it.',
+            2: '2 of them were suggested in an earlier try. The last request to the AI brought no usable answer for them.',
+            3: 'All of them were suggested in an earlier try. The last request to the AI brought no usable answer for them.'}[k]
+    assert r.stdout.count(' · Suggested in an earlier try</span>') == k and r.stdout.count('The last request to the AI') == bool(k) and f'<p class="lang-meta">{said}</p>' in r.stdout + '<p class="lang-meta"></p>'
 
 def test_the_group_decision_keeps_what_the_ai_proposed_and_what_the_person_chose_apart():
     w, items = page_items(WRONG); ids = [r['id'] for r in core.code_conflicts(items)[0]['rows']]

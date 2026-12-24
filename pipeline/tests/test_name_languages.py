@@ -527,6 +527,36 @@ def test_a_replay_finds_a_passages_decision_by_its_key_from_before_the_joined_wo
     assert {p['lang'] for p in tagged(R2)} == {'fr'}
     assert old not in load(R2 / 'language_run.json')['decisions']
 
+def test_a_passage_kept_from_an_earlier_try_under_its_old_key_is_known_to_the_review_page(tmp_path, monkeypatch):
+    """F13: a first try made before the joined-word fix, then retries that bring no answer. The passage keeps its suggestion under
+    the key the review page looks up, so its row says it is from an earlier try; a new answer ends that."""
+    from langpdf import show
+    from review import core
+    src, A, R = folders(tmp_path, runs=[{'text': 'This short paragraph is written in English.'},
+                                        {'body': [show('F1', 'élève théâtre préféré écoutée kalé-'), 'T*', show('F1', 'mània déjà répété bientôt')]}])
+    run(src, A, R, monkeypatch, reply=answer_all('fr'))
+    p, = [x for x in load(A / 'lang_candidates.json')['places'] if 'passage' in x['class']]; new, old = f"passage|{p['form']}", f"passage|{p['form_was']}"
+    d = load(R / 'language_run.json'); assert new in d['decisions']
+    d['decisions'] = {old if k == new else k: v for k, v in d['decisions'].items()}
+    for x in d['requests']: x['id_keys'] = {i: old if k == new else k for i, k in x['id_keys'].items()}
+    (R / 'language_run.json').write_text(json.dumps(d))
+    def changed_prompt(): (R / 'language_run.json').write_text(json.dumps({**load(R / 'language_run.json'), 'prompt_sha256': 'older'}))      # so the form is sent again
+    none = lambda b, n: answer(items_of(b), text=json.dumps({'decisions': []}))
+    def kept(): return {f['lang'] for f in load(R / 'workorder.json')['language_parts']['forms'] if f['group'] == 'passage'} == {'fr'} and new in core.language_older(str(R))
+    for _ in range(2): changed_prompt(); assert run(src, A, R, monkeypatch, reply=none) and kept()
+    assert old not in load(R / 'language_run.json')['older_answers']
+    assert run(src, A, R, monkeypatch, '--response-file', R / 'language_run.json') == [] and kept()       # a replay keeps it
+    changed_prompt(); assert run(src, A, R, monkeypatch, reply=answer_all('de')) and core.language_older(str(R)) == set()
+
+def test_an_older_answer_is_never_taken_from_another_form():
+    """F13: a passage whose old key is another form's own key reads that answer, as stand_in does, and the other form keeps it."""
+    import name_languages as NL
+    older = lambda keys, *fs: {k: e['answer']['lang'] for k, e in NL.older_answers(
+        {'older_answers': {k: {'answer': {'lang': k[-1]}} for k in keys}, 'requests': []}, '', [{'group': 'passage', **f} for f in fs], 'x').items()}
+    a, b = {'form': 'a', 'form_was': 'b'}, {'form': 'b'}
+    assert older(['passage|b'], a) == {'passage|a': 'b'} and older(['passage|b'], a, b) == {'passage|a': 'b', 'passage|b': 'b'}
+    assert older(['passage|a', 'passage|b', 'passage|c'], a) == {'passage|a': 'a', 'passage|b': 'b', 'passage|c': 'c'}      # its own answer first; nothing else moves
+
 # ------------------------------------------------------------------ #227: a finished answer is kept, whichever model made it
 def begun_with_another(R, model='other/model', **entry):
     """The record as another model would have left it: its requests name no model (a record made before they did)."""

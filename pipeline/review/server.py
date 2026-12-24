@@ -599,7 +599,7 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
                          'symbols': None if ocr_only else core.symbols_info(R, run_dir),                             # #227
                          'to_check': None if ocr_only else core.to_check_info(R, run_dir, ai),                       # #227
                          'ocr_check': None if oc else O.to_check(R),                                                 # #227: an OCR text that needs no approval
-                         'languages': {**core.language_summary(data['items']),
+                         'languages': {**core.language_summary(data['items'], core.language_older(run_dir)),
                                        'added_untag': untag.get('added') or {},                                    # review 25 C9
                                        'added_more': added_more,                                                   # review 29 N1; UI Fix 3
                                        'held_back': None if ocr_only else core.held_back_info(R, run_dir),
@@ -772,7 +772,7 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
                         return self.send(500, {'error': f'The correction was not {"removed" if fields["remove"] else "saved"} ({type(e).__name__}).'})
                     correction_rows()                       # #215: the words it holds as "Languages" rows, at once
                     return self.send(200, {'recorded': {k: c.get(k) for k in ('page', 'reviewer', 'date')}, 'removed': fields['remove'], 'ocr': ocr_section(),
-                                           **({} if ocr_only else {'languages': core.language_summary(data['items'])})})
+                                           **({} if ocr_only else {'languages': core.language_summary(data['items'], core.language_older(run_dir))})})
             if self.path == '/close':
                 if not ocr_only: return self.send(404, {'error': 'not found'})
                 with write_lock: done.set()

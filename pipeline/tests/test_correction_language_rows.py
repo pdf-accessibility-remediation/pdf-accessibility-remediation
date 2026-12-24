@@ -135,6 +135,25 @@ def test_a_saved_correction_lists_its_words_at_once_and_finish_tags_the_decided_
     assert (f['kāne']['lang'], f['kāne']['tag'], f['kāne']['found_in']) == ('haw', True, core.FOUND_IN)
     assert {(p['form'], p['lang']) for p in langreq.expand(wo['language_parts'])} == {('mappō', 'ja-Latn'), ('kāne', 'haw')}
 
+def test_the_group_box_keeps_its_earlier_try_marks_after_a_saved_correction(R, monkeypatch):
+    """#227 F12: the page's first load and a saved correction's answer both say which of the group's suggestions are from an earlier try."""
+    from test_review_acrobat import call, start
+    wo = core.load(str(R / 'workorder.ai.json')); lp = wo['language_parts']
+    lp['forms'] += [{**lp['forms'][0], 'key': f'unknown|{w}', 'form': w, 'group': 'unknown', 'lang': 'aly', 'evidence': 'an Anindilyakwa word', 'places': 0} for w in ('emeba', 'yiraka')]
+    core.save(str(R / 'workorder.ai.json'), wo); core.prepare(str(R), str(R.parent / 'b.pdf'))
+    core.save(str(R / 'language_run.json'), {'older_answers': {'unknown|emeba': {'answer': {}, 'used': True}, 'unknown|yiraka': {'answer': {}}}})
+    marked = lambda d: [(x['form'], bool(x.get('older'))) for c in d['languages']['code_conflicts'] for x in c['rows']]
+    port, t, _ = start(R, monkeypatch, 'mac')
+    try:
+        page = call(port, '/')[1].decode(); first = json.JSONDecoder().raw_decode(page, page.index('{"book"'))[0]
+        assert marked(first) == [('emeba', True), ('yiraka', False)]
+        st, b, _ = call(port, '/ocr-correction', {'page': 1, 'text': FIXED, 'reviewer': 'Kim'})
+        assert st == 200 and marked(json.loads(b)) == marked(first), b
+    finally:
+        call(port, '/finish', {'reviewer': 'Kim', 'decisions': {}, 'additions': [], 'accept_unreviewed': True,
+                               'gaps_ack': {'h1': 'later', 'figures_without_alt': 'later', 'no_title': 'later', 'title_kept': 'later'}})
+        t.join(15)
+
 def test_the_page_shows_the_rows_and_counts_only_rows_listed_now():
     """The row's line; a saved correction's answer reloads the section; a choice for a row whose correction was removed
     stays saved but is not counted (the header's "Languages: n of m decided", the sidebar, the Finish dialog);

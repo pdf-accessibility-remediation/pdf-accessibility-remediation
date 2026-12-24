@@ -264,7 +264,8 @@ It opens with one paragraph, the same on every PDF:
   the AI left untagged: "Leave Untagged", "Change Language").
   - A form whose suggestion was kept from an earlier try, because the last request brought no usable answer for it, says so
     in a grey line: "Suggested in an earlier try. The last request to the AI brought no usable answer for this word form."
-    The line stays after a choice, and when the run is reviewed again.
+    The line stays after a choice, and when the run is reviewed again. "Check the Language of N Word Forms Tagged …", whose
+    buttons decide a whole group at once, says how many of its suggestions are from an earlier try and marks each in its list.
   - "Change Language" sits right after the last button, and
     the text block starts at the list's edge. The rows of one fold line up on that edge; it may differ from fold to fold,
     since the buttons differ.

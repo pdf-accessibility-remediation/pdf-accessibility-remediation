@@ -321,7 +321,9 @@ def older_answers(done, folder, fs, input_sha):
     by = {k: x.get('model') for x in done.get('requests') or [] if not x.get('error') for k in (x.get('id_keys') or {}).values()}
     for k, d in read_replies({**done, 'requests': done.get('requests') or []}, folder, fs)[0].items():
         out[k] = {'answer': d, 'model': by.get(k) or done.get('carried_model') or done.get('model'), 'prompt_file': done.get('prompt_file'), 'prompt_sha256': done.get('prompt_sha256')}
-    return out
+    was = {form_key(f): k for f in fs if (k := saved_key(f, out)) not in (None, form_key(f))}      # an answer under a passage's old key (#220) goes under the key the review page looks up
+    gone = set(was.values()) - {form_key(f) for f in fs}
+    return {**{k: e for k, e in out.items() if k not in gone}, **{n: out[k] for n, k in was.items()}}
 
 def stand_in(older, sent, got):
     """{form id: its key in `older`} of the forms of `sent` with no decision in `got`."""
