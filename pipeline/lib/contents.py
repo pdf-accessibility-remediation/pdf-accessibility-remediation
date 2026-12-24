@@ -370,7 +370,8 @@ def _tail(prev, l, nx, gap, lines, names, usual):
     so it is taken under a title with a label of its own, or with two initials where at least 2 names above it on the page start.
     A name in small type under a larger title stands further off for its own height, and so does the title of a group of entries. That
     line is a name when most entries of the page have one and the white space above it is clearly the smaller (usual), or when 2 names
-    before it have its size and place. Else it stays loose, and review.md lists it."""
+    before it have its size and place and it stands at least a little nearer to the title above (220r: at the same distance it may be a
+    group's title). Else it stays loose, and review.md lists it."""
     if not prev: return False
     if l['label'] and not (prev[0]['label'] and INITIALS.match(l['text'])) and not (
             TWO_INITIALS.match(l['text']) and sum(bool(m.get('tail')) and abs(m['x'] - l['x']) <= 3 for m in lines) >= 2): return False
@@ -380,7 +381,7 @@ def _tail(prev, l, nx, gap, lines, names, usual):
     if a > 1.8 * l['h']:
         up, down = l['top'] - prev[-1]['bottom'], nx['top'] - l['bottom'] if b is not None else 0
         like = sum(abs(h - l['h']) <= 0.5 and abs(x - inset) <= 5 for h, x in names) >= 2
-        if l['h'] > 0.9 * prev[-1]['h'] or up > prev[-1]['h'] or not (usual and up <= 0.75 * down or like and (b is None or up <= down)): return False
+        if l['h'] > 0.9 * prev[-1]['h'] or up > prev[-1]['h'] or not (usual and up <= 0.75 * down or like and (b is None or up <= 0.97 * down)): return False
         b = None
     more = nx is not None and not (nx.get('num') or nx.get('unread')) and (nx['text'][:1].islower() or OPEN_END.search(l['text']))      # the names go on in the next line; one with a page number ends a title that starts here
     if b is not None and a > 0.95 * b and not (more and prev[-1].get('num')): return False

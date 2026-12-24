@@ -293,6 +293,42 @@ def test_a_bibliography_ends_at_the_next_chapter():
     assert bib_book(2, (18, 0, 2, 'The Harbor Wall', cited)) == [16, 17]                   # running text that names its sources
 
 
+UNDATED = ['Records of the Harbor Office.', 'Letters of the Harbor Master, box 4.', 'Minutes of the Gate Board, box 7.', 'Papers of the Wall Society.', 'Log of the Lantern.', 'Maps, drawer 3.']
+LEVELS = [(own, h, at) for own, h in ((2, 2), (1, 1), (3, 3), (None, 2)) for at in (0, 3)]
+
+
+@pytest.mark.parametrize('own,h,at', LEVELS)
+@pytest.mark.parametrize('name', ['Archives', 'Records Consulted'])
+def test_undated_sources_before_a_later_part_with_references_stay_in_a_bibliography(own, h, at, name):
+    """220r: "Archives" over sources without a year, then "Books": the list goes on, also when the part's name is not a usual one."""
+    assert bib_book(own, (18, at, h, name, UNDATED), (20, 0, h, 'Books', REFS)) == list(range(16, 25))
+    assert bib_book(own, (18, at, h, name, UNDATED), (18, at + 2, h, 'Maps', UNDATED), (21, 2, h, 'Books', REFS)) == list(range(16, 25))
+
+
+@pytest.mark.parametrize('own,h,at', LEVELS)
+def test_undated_sources_at_the_end_stay_in_a_bibliography(own, h, at):
+    """220r: with no later part to tell by, the names bibliographies use for their parts do."""
+    for t in ('Archives', 'Manuscripts', 'Archives and Manuscript Collections', 'Primary Sources', 'Books, Articles, and Theses'):
+        assert bib_book(own, (18, at, h, t, UNDATED)) == list(range(16, 25)), t
+
+
+@pytest.mark.parametrize('own,h,at', LEVELS)
+def test_newspapers_with_only_years_stay_in_a_bibliography(own, h, at):
+    papers = ['Harbor News, 1901-1912.', 'Gate Courier, 1920.', 'The Wall, 1931-40.', 'Island Post.', 'Lantern Weekly, 1899.', 'Boat Times.']
+    for t in ('Newspapers', 'Papers Read'): assert bib_book(own, (18, at, h, t, papers)) == list(range(16, 25)), t
+
+
+@pytest.mark.parametrize('own,h', [(2, 2), (1, 1), (3, 3), (None, 2)])
+def test_a_chapter_that_opens_with_dates_ends_a_bibliography(own, h):
+    """220r: years in running text are no references; nor is the chapter's own list, which its name tells, a later part of this one."""
+    dated = ['In 1950 the harbor was built.', 'Every boat was counted by 1962, and', *PROSE[2:]]
+    loose = ['The harbor, opened 1950, was stone.', *PROSE[1:]]
+    for text in (dated, loose):
+        assert bib_book(own, (18, 0, h, 'The Harbor Wall', text)) == [16, 17]
+        assert bib_book(own, (18, 0, h, 'The Harbor Wall', text), (20, 0, h, 'The Gate', text)) == [16, 17]
+    assert bib_book(own, (18, 0, h, 'The Harbor Wall', dated), (20, 0, h, 'References', REFS)) == [16, 17, 20, 21, 22, 23, 24]
+
+
 def test_the_parts_after_a_bibliography_are_not_in_it():
     for t in ('Contributors', 'About the Contributors', 'Notes on Contributors', 'Illustration Credits'):
         assert bib_book(2, (20, 0, None, t, REFS)) == [16, 17, 18, 19], t
@@ -300,7 +336,8 @@ def test_the_parts_after_a_bibliography_are_not_in_it():
 
 def test_a_line_that_reads_as_a_reference():
     for t in (*REFS[:4], REFS[5], 'de la Cruz, Ana. Boats.', '12. Alder, J. Boats.', 'Harbor Office. 1964. Annual count.', '- - - . Boats.'): assert SR.refers(t), t
-    for t in (*PROSE, 'Alder, Jane, 26, 261–262', 'boats, 14, 20', 'as the gate was (Alder 1950).', 'Alder, who kept the gate, said so.'): assert not SR.refers(t), t
+    for t in (*PROSE, 'Alder, Jane, 26, 261–262', 'boats, 14, 20', 'as the gate was (Alder 1950).', 'Alder, who kept the gate, said so.', 'In 1950 the harbor was built.'): assert not SR.refers(t), t
+    assert SR.refers('Alder, Jane. Boats. 1950.') == 1 and SR.refers('Harbor Office. 1964. Annual count.') == 0.5       # 220r: running text has years too
 
 
 def test_multi_word_section_names_with_no_space_glyphs_are_found():

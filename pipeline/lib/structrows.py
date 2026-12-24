@@ -38,9 +38,9 @@ A character is read when its run has an MCID, is no artifact and an element owns
                  a row when 5 pages have one
     footnotes    a page with such a line that is a footnote for sure (_footnote()), a gap above it or not: a row on any number of pages
 A section runs from its heading to the next heading of another kind, or to a page that opens with another H1–H3; a bibliography
-ends at a heading above its own, and at one of its own level only when no references follow (212b). The same PDF
-always gives the same result. A line's text has spaces from the gaps between its glyphs (lib/gaptext.py, as apply.py reads a
-line: 137b Fix 2), since most PDFs draw no space glyphs: "46 BOMBS FALL", "Chapter 3", "Table of Contents"."""
+ends at a heading above its own, and at one of its own level only when it doesn't name a part of a bibliography ("Archives") and
+no references follow it or a later heading of that level (212b, 220r). The same PDF always gives the same result. A line's
+text has spaces from the gaps between its glyphs (lib/gaptext.py, as apply.py reads a line: 137b Fix 2), since most PDFs draw no space glyphs: "46 BOMBS FALL", "Chapter 3", "Table of Contents"."""
 import re, collections
 from lib import gaptext, bands
 
@@ -55,6 +55,10 @@ SECT = {'notes': re.compile(r'^(?:notes|endnotes|notes\s+to\s+.{0,40})$', re.I),
         'index': re.compile(r'^(?:general\s+|subject\s+)?index$', re.I),
         'bib': re.compile(r'^(?:selected\s+)?(?:bibliography|references|works\s+cited|literature\s+cited)$', re.I),
         'other': re.compile(r'^(?:glossary|appendix.*|about the authors?|(?:about the |notes on (?:the )?|list of )?contributors|(?:\w+ )?credits)$', re.I)}
+_PART = (r'(?:(?:primary|secondary|archival|manuscript|unpublished|published|printed|oral|online|electronic|official|government|other)\s+'
+         r'(?:sources|materials|works|collections|documents|records|publications|histories)|archives|manuscripts|newspapers|magazines|journals'
+         r'|periodicals|interviews|books|articles|theses|dissertations|websites)')
+PART = re.compile(rf'^{_PART}(?:\s+(?:and\s+)?{_PART})*$', re.I)       # what a bibliography calls its own parts, whose lines may have no year
 HEADING = re.compile(r'H[1-6]?')
 SHOWN = 12                                              # pages named in a row before "and N more"
 STAR = re.compile(r'^\s*\*(?:\s?\*){0,2}\s*(?=[A-Z"“‘\'(\[])')      # a note marked with stars, not with a number: numbered lines are mostly lists
@@ -66,7 +70,9 @@ INTEXT = re.compile(r'[^\W\d_]\.?\s(?:1[5-9]|20)\d\d[a-z]?(?=[;)])')  # "(Doe 19
 CITED = re.compile(r"^\W{0,3}(?:\d{1,3}[.)]\s+)?(?:(?:[a-z]{1,3}|[A-Z][\w'’-]+)\s){0,2}[^\W\d_][\w'’\-]+,\s+\W?(?P<next>[^\W\d_])")     # "Doe, J.", "de la Cruz, Ana"
 INDEXED = re.compile(r',\s\d{1,3}(?:\s?[,;–-]|\s|$)')              # "Doe, John, 26, 261–262": an index's entry
 DASHED = re.compile(r'^\s*(?:[-–—_]\s?){2,}')                       # the same author again: "———. 1970."
-REF_LINES, REF_FEW, REF_SHARE = 40, 5, 0.2                         # lines read under a heading; lines before a next heading ends them; the share that read as references
+TOLD = re.compile(r'\b(?:in|by|of|since|until|from|to|and|before|after|during|between|the|early|late)\s(?:1[5-9]|20)\d\d(?!\d)', re.I)  # "In 1950 the …": a year running text tells
+REF_LINES, REF_FEW, REF_SHARE = 40, 5, 0.15                        # lines read under a heading; lines before a next heading ends them; the share that read as references
+REF_AHEAD = 5                                                      # pages looked through for a later part of the same bibliography
 
 
 def clean(s): return re.sub(r'\s+', ' ', re.sub(r'[^\w\s.]', ' ', s or '')).strip()
@@ -124,7 +130,7 @@ def page_entry(lines, page, vt, vh, edges=(None, None), vx=0):
     labels = [(x, ls[j + 1] if j + 1 < len(ls) else None) for j, x in enumerate(ls) if LABEL.match(clean(x['text']))]
     runs = sorted({r for x in ls for r in x['runs']}, key=str)
     star, foot = _starred(ls), _footnote(ls)
-    return {'page': page, 'first': ls[:4], 'last': ls[-1:], 'above_last': ls[-2:-1], 'labels': labels, 'runs': runs, 'lines': [(x['runs'], refers(x['text'])) for x in ls],
+    return {'page': page, 'first': ls[:4], 'last': ls[-1:], 'above_last': ls[-2:-1], 'labels': labels, 'runs': runs, 'lines': [(x['runs'], refers(x['text']), _names(x['text'])) for x in ls],
             **({'star': star['runs']} if star else {}), **({'footnote': foot} if foot else {}),
             **({'hidden': [(c['x0'] - vx, c['top'] - vt, c['x1'] - vx, c['bottom'] - vt) for L in lines for c in L[2] if c['text'].strip()]}
                if runs and all(a for _s, _m, a in runs) else {})}
@@ -167,8 +173,17 @@ def _footnote(ls):
 
 
 def refers(t):
-    """A line that reads as part of a list of references: it opens with a name turned round or a dash, or holds a year."""
-    m = CITED.match(t); return bool(YEAR.search(INTEXT.sub('', t)) or DASHED.match(t) or m and m['next'].isupper() and not INDEXED.search(t))
+    """How far a line reads as part of a list of references: 1 when it opens with a name turned round or a dash; a half when it holds
+    a year, which running text has too (220r), but not as in "in 1950" or "(Doe 1964)"; else 0."""
+    m = CITED.match(t)
+    if DASHED.match(t) or m and m['next'].isupper() and not INDEXED.search(t): return 1
+    return 0.5 if YEAR.search(TOLD.sub('', INTEXT.sub('', t))) else 0
+
+
+def _names(t):
+    """What a line names when it is a heading: a 'section' of the book (SECT), a 'part' of a bibliography (PART), or None."""
+    s = strip_num(t)
+    return 'section' if any(rx.match(s) for rx in SECT.values()) else 'part' if PART.match(s) else None
 
 
 def _apart(ls):
@@ -322,25 +337,37 @@ def find(pages, owner_of, chain_of, page_types, skip=frozenset(), ink=None):
     tops = collections.Counter(head_key(x['first'][0]['text']) for x in pages if x['first'] and (x['first'][0].get('reach') or {}).get('top'))
     def furniture(L): return bool((L.get('reach') or {}).get('top')) and tops[head_key(L['text']) or ''] >= REPEAT and bool(head_key(L['text']))
     # 212b: a bibliography ends at a heading of a higher level than its own, wherever it stands on the page; and at one of its own level
-    # (H1 or H2 when its own isn't known), or that opens a page, only when what follows doesn't read as references ("Primary Sources")
+    # (H1 or H2 when its own isn't known), or that opens a page, only when what follows doesn't read as references ("Primary Sources").
+    # 220r: "Archives" over lines without years stays inside, by its name or because a later heading of its level has references under it
     level = lambda runs, p, deep=1: next((int(t[1:] or 3) for t in own_chain(p, runs)[:deep] if HEADING.fullmatch(t or '')), None)
     def references(i, j, h):
         """The lines under the heading of level h at line j of page i, up to the next one of its level or above, read as references."""
         got = []
         for x in pages[i:]:
-            for runs, r in (x.get('lines') or [])[j:]:
+            for runs, r, _name in (x.get('lines') or [])[j:]:
                 if not read(x['page'], runs): continue
                 n = level(runs, x['page'], 3)
                 if not n: got.append(r)
                 if len(got) == REF_LINES or n and n <= h and len(got) >= REF_FEW: return sum(got) >= REF_SHARE * len(got)
             j = 0
         return bool(got) and sum(got) >= REF_SHARE * len(got)
+    def goes_on(i, j, h):
+        """A heading of level h after line j of page i has references under it: a later part of the same bibliography. Looks no farther
+        than a heading above that level, or one that names a section of its own (the next chapter's "References")."""
+        for q, x in enumerate(pages[i:i + REF_AHEAD], i):
+            for m, (runs, _r, name) in enumerate(x.get('lines') or []):
+                n = level(runs, x['page'], 3) if m > j else None
+                if not n or n > h: continue
+                if n < h or name == 'section': return False
+                if references(q, m, h): return True
+            j = -1
+        return False
     def ends(i, own):
         """The line of page i whose heading ends the bibliography opened at heading level own (None: not known), or None."""
         x = pages[i]
-        for j, (runs, _r) in enumerate(x.get('lines') or [(L['runs'], False) for L in x['first'][:1]]):
+        for j, (runs, _r, name) in enumerate(x.get('lines') or [(L['runs'], 0, None) for L in x['first'][:1]]):
             h = level(runs, x['page'], 1 if j else 3)
-            if h and (own and h < own or (h <= (own or 2) or not j and h <= 3) and not references(i, j, h)): return j
+            if h and (own and h < own or (h <= (own or 2) or not j and h <= 3) and name != 'part' and not references(i, j, h) and not goes_on(i, j, h)): return j
         return None
     cur = own = None
     for i, x in enumerate(pages):
@@ -356,7 +383,7 @@ def find(pages, owner_of, chain_of, page_types, skip=frozenset(), ink=None):
                                                          # bibliography also at a Span in an H1 (sands' "PART IV"), notes as 124b
                                                          # measured them (their chapter subheads stay inside)
         elif not k and cur == 'bib' and (at := ends(i, own)) is not None:
-            above = [r for runs, r in (x.get('lines') or [])[:at] if read(x['page'], runs)]
+            above = [r for runs, r, _name in (x.get('lines') or [])[:at] if read(x['page'], runs)]
             last = len(above) >= REF_FEW and sum(above) >= REF_SHARE * len(above)           # the list's last entries stand above the heading
             if not last: cur = None
         if cur == 'bib' and was != 'bib': own = min((h for L in fl if SECT['bib'].match(strip_num(L['text'])) and (h := level(L['runs'], x['page'], 3))), default=None)

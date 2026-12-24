@@ -395,8 +395,9 @@ builds the tags again (`lib/contents.py`, `fix_contents()`, #227). It runs just 
   below it. When titles there have a number of their own ("12. …"), such a line joins the entry below only when it clearly stands nearer
   to it than to the entry above. Otherwise it stays an item of its own, listed for a person.
   - A name in small type goes with the title above it when at least half of the page's entries have such a line and it clearly stands nearer to that
-    title than to the next one. On a page where that can't be told, two names of the same size and place on the page before settle it.
-    A single small line between two entries, such as a group's title, stays an item of its own.
+    title than to the next one. On a page where that can't be told, two names of the same size and place before it settle it,
+    unless it stands as near to the next title (it may be a group's title). A single small line between two entries, such as a group's
+    title, stays an item of its own.
   - A page number printed a few points higher or lower than its title belongs to that title.
   - A second line that opens with one initial ("… by Ann" and "B. Hill 12") goes on from a title with a number of its own when that
     title fills its line. With other lettered lines before the next numbered title, or "II." after "I.", the letters are parts and stay apart.
@@ -635,8 +636,14 @@ under "Left for a Person by the Pipeline":
 
   A bibliography ends at a heading of a higher level than its own, wherever it stands on the page (#227). At a heading of its own
   level it ends only when the lines under it don't read as references, so "Primary Sources" and "Secondary Sources" stay inside. A
-  line reads as a reference when it opens with a name turned round ("Doe, Jane") or a dash for the same author, or holds a year that
-  isn't part of a citation in running text ("(Doe 1950)"). One line in five is enough. A page of contributors or credits also ends it.
+  line reads as a reference when it opens with a name turned round ("Doe, Jane") or a dash for the same author. A line with a year
+  counts half, because running text has years too, and not at all when the year is part of a phrase ("in 1950") or of a citation in
+  running text ("(Doe 1950)"). A share of 15% is enough. A page of contributors or credits also ends it.
+
+  Some parts of a bibliography list sources without a year. A heading of the list's own level stays inside when it has a usual name for
+  such a part ("Archives", "Manuscripts", "Newspapers"), or when a later heading of the same level, within five pages, has references
+  under it. That search stops at a heading of a higher level and at the heading of a section of its own, such as another chapter's
+  "References".
 
   A contents page that the AI also left to a person isn't counted a second time. It is left out of this row when a deferral under
   "Headings and Contents" opens with the contents pages and names that page, and the deferral's own row then says "The

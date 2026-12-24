@@ -176,6 +176,15 @@ def test_a_small_group_title_between_two_entries_stays_apart(above, below):
     assert ('heading', 'THE SOUTH') in items(r) and r['entries'] == 7 and r['items'] == 8
 
 
+@pytest.mark.parametrize('space', [(10, 10), (9, 9), (8, 8), (9.8, 10)])
+def test_a_group_title_halfway_between_two_entries_is_no_name(space):
+    """220r: every other entry has a name; the one without is followed by a group's title of the names' size and place, as near to it as to the next."""
+    up, down = space
+    r = placed([x for i in range(4) for x in (titled(i), small(NAMES[i], 4))] + [titled(4), small('THE SOUTH', up), titled(5, down), small(NAMES[5], 4)])
+    assert ('heading', 'THE SOUTH') in items(r) and r['entries'] == 6
+    assert ('entry', f'5. {TITLES[4]} 39') in items(r)
+
+
 # the last chapter's name and a page number set 5 points above its title: the shape of a page that goes on from the one before
 LAST = [(66, '12. Maple river, stone harbor, and the long search for a', None, 24, 9.5), (82, 'garden in winter', '259', 2.7, 9.5), small('IDA MOSS', 8.8, 82),
         (65, 'References', '281', 9.2, 9.5, 5), (65, 'Contributors', '311', 9, 9.5), (65, 'Index', '315', 9, 9.5)]
