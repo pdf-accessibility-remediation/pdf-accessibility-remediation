@@ -15,8 +15,9 @@ _WITH = r'(?:references?|sources?|bibliography|citations?|abbreviations?|comment
 _BEFORE = rf'(?:(?:chapter|source|reference|{_WITH}\s+(?:and|&))\s+)?'
 _AFTER = rf'(?:\s+(?:and|&)\s+{_WITH})?'
 _NOTES = rf'(?:{_BEFORE}|end\s?)notes?{_AFTER}(?:\s+(?:to|on|for)\b.{{0,60}})?'
-HEADING = re.compile(rf'^(?:{_NOTES}|' r'(?:chapter|part|section|book)\s+(?:[\divxlc]+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|'
-                     r'twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|[^\W\d_]{1,3}\s?[^\W\d_]{1,3})\b(?!\s?[;,)]).{0,80}|introduction|preface|prologue|epilogue|conclusions?|'
+_SPELLED = r'one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty'
+HEADING = re.compile(rf'^(?:{_NOTES}|' r'(?:chapter|part|section|book)\s+(?:[\divxlc]+|' + _SPELLED +
+                     r'|[^\W\d_]{1,3}\s?[^\W\d_]{1,3})\b(?!\s?[;,)]).{0,80}|introduction|preface|prologue|epilogue|conclusions?|'
                      r'afterword|foreword|appendix(?:\s+\w{1,4})?)\W*$', re.I)
 NOTES_HEAD = re.compile(rf'^{_NOTES}\W*$', re.I)
 NOTES_LINE = re.compile(rf'^(?:{_BEFORE}|e\s?n\s?d\s?)n\s?o\s?t\s?e\s?s?{_AFTER}' r'(?:\s(?:to|on|for)\b.{0,60}|\s?[:.–—-].{0,60}|\W*)$', re.I)   # the same, its letters set apart ("N O T ES") or its chapter named ("NOTES: Welcome")
@@ -36,11 +37,14 @@ NOT_READ = {'Figure', 'Formula', 'Table', 'TOC', 'TOCI', 'Caption', 'Form'}     
 TAIL_NEXT = 2                                   # the next number closes the last note only this many pages past the range, or sooner
 # the notes a chapter ends with, under a "Notes" heading of their own (chapter=True)
 CHAPTER_MIN = 1                                  # the heading and a count from 1 tell them apart, so one note is enough
-CHAPTER_LABEL = re.compile(r'^\W*(?:(?:(?:chapter|part)\s*)?(?:\d{1,3}|[ivxl]{1,6})|appendix(?:\s+(?:\d{1,3}|[ivxl]{1,6}|[a-z]))?)\W*$', re.I)      # a chapter's number above its title
+CHAPTER_LABEL = re.compile(r'^\W*(?:(?:(?:chapter|part)\s*)?(?:\d{1,3}|[ivxl]{1,6})|appendix(?:\s+(?:\d{1,3}|[ivxl]{1,6}|[a-z]))?|'
+                           rf'(?:chapter|part|appendix)\s+(?:{_SPELLED})(?:[\s-]+(?:{_SPELLED}))?)\W*$', re.I)      # a chapter's number above its title
 NAMED_LABEL = re.compile(r'^\W*(?:chapter|part|appendix)\b', re.I)       # one that says so: a number alone may be the page's
+NAMED_HEAD = re.compile(rf'^\W*(?:chapter|appendix)\s+(?:\d{{1,3}}|[ivxl]{{1,6}}|{_SPELLED}|(?-i:[A-Z]))\b', re.I)      # the same in the heading itself: "Appendix D"
 FEW_LINES = 5                                    # on a page with no more lines than this, two numbers can look like the margin
 PAGE_OFFSET = 40                                 # a figure this far below its PDF page is no page number: front matter is shorter
 JOINED = {'n': 11}                               # figures an OCR runs together into one letter ("n." for 11.)
+NO_DATE = re.compile(r'^\W*n\s?\.\s?[dps]\s?\.')     # but not in "n. d.", "n. p." and "n. s."
 MAYBE = re.compile(r'^[\[(]?\s?([^\s.,;:()\[\]]{1,3}|[^\s.,;:()\[\]]\s[^\s.,;:()\[\]])\s?[.)\]]\s+(\S)')     # a short mark where a note's number would be
 NOT_NUMBERS = {'cf', 'ed', 'eds', 'id', 'no', 'nos', 'vol', 'p', 'pp', 'st', 'dr', 'mr', 'mrs', 'ms', 'fig', 'see', 'op', 'etc', 'rev', 'vs'}
 CLOSED = re.compile(r'[.!?]["”’\')\]]*\s*$')     # a sentence's end, more strictly than SENTENCE_END: no bare figure or quote mark
@@ -128,7 +132,7 @@ def _chain(lines, txt, xs, head, skip, near=None, chapter=False):
         v = num[i]
         if v is None and chapter and near is not None and n is not None and i not in skip:
             m = MAYBE.match(txt[i]); up = next((j for j in range(i - 1, -1, -1) if j not in skip), None)
-            if m and JOINED.get(m.group(1)) == n + 1 and not m.group(2).isdigit() and near(i) and up is not None and SENTENCE_END.search(txt[up]): v = n + 1, True, True
+            if m and JOINED.get(m.group(1)) == n + 1 and not m.group(2).isdigit() and not NO_DATE.match(txt[i]) and near(i) and up is not None and SENTENCE_END.search(txt[up]): v = n + 1, True, True
         if v is None: continue
         m = LETTERED.match(txt[i]) if n is not None and near is not None else None   # before the plain number: "9a." opens with a 9 too
         if m and int(m.group(1)) == n and m.group(2) == _next_letter(txt[starts[-1][0]], n) and near(i): starts.append((i, n, 0, False)); continue
@@ -272,7 +276,8 @@ def read_notes(units, heads, text_of, last=None, chapter=False, repeats=()):
     def there(i):
         k = (lines[i]['pg'], lines[i]['col'])
         return abs(xs[i] - stand.get(k, marg.get(k, xs[i]) + (usual or 0.0))) <= X_TOL
-    def point(i): return chapter and txt[i][:1] == '(' and not there(i)      # "(2)" at a line's start: a point of the note's own sentence
+    paren = sum(1 for i in at if txt[i][:1] in '([') * 2 > len(at)           # the notes themselves are numbered "(1)": "(8)" may be the next one
+    def point(i): return chapter and not paren and txt[i][:1] == '(' and not there(i)      # "(2)" at a line's start: a point of the note's own sentence
     for g_, fw in zip(notes, notes[1:] + [nx]):
         held = _numbers_inside([txt[i] for i in [i for p in g_['paras'] for i in p][1:] if not point(i)], g_['n'], fw is not None and _follows(g_, fw) and not g_.get('gap'))
         if held: g_['kind'] = 'unsure'; g_['gap'] = max(g_.get('gap', 0), held)
@@ -368,15 +373,32 @@ def chapter_level(level, t):
 def untagged_title(rows, i):
     """Do rows[i] and the next open a chapter whose title has no heading tag: its number alone at the top of a page, too low to
     be the page's own, over a title in capitals that no other page repeats as its running head?"""
+    return _number_over_capitals(rows, i) and not _mid_sentence(rows, i + 2)
+
+def _number_over_capitals(rows, i):
     r, t = rows[i], rows[i + 1] if i + 1 < len(rows) else None
     if not t or r['level'] or t['level'] or not r['whole'] or t['pg'] != r['pg'] or not _first(rows, i) or not re.fullmatch(r'\d{1,2}', r['text'].strip()): return False
     w = [c for c in t['text'] if c.isalpha()]
     return r['pg'] - int(r['text']) > PAGE_OFFSET and len(t['text'].split()) > 1 and len(w) >= 8 and all(c.isupper() for c in w) and \
         not any(x['text'] == t['text'] for x in rows if x is not t)
 
+def _mid_sentence(rows, i):
+    """Does the text at rows[i], under a page's top lines, open with a small letter? It goes on from the page before."""
+    return i < len(rows) and rows[i]['pg'] == rows[i - 1]['pg'] and re.sub(r'^[\W\d_]+', '', rows[i]['text'])[:1].islower()
+
+def _repeated(rows, r):
+    """Does r's line stand on another page too, a page number beside it or not? A running head, then, and no chapter's title."""
+    t = r['text'].strip()
+    if not CHAPTER_LABEL.match(t): t = PAGE_NO.sub('', t)      # "Chapter 2 The Garden 45"; in "Chapter 2" the number is its own
+    same = re.compile(rf'(?:\d{{1,4}}\W+)?{re.escape(t)}(?:\W+\d{{1,4}})?')
+    return any(x['pg'] != r['pg'] and same.fullmatch(x['text'].strip()) for x in rows)
+
 def ends_chapter(rows, z, e):
-    """Is what chapter_end stopped at (rows z to e) a chapter's end, and not a subheading in mid-chapter?"""
-    return chapter_level(rows[e]['level'], rows[e]['text']) or any(NAMED_LABEL.match(r['text']) for r in rows[z:e]) or untagged_title(rows, e)
+    """Is what chapter_end stopped at (rows z to e) a chapter's end, and not a subheading in mid-chapter? "Chapter", "Part" or
+    "Appendix" above a smaller heading, or opening it, says so when no other page repeats the line."""
+    return chapter_level(rows[e]['level'], rows[e]['text']) or untagged_title(rows, e) or \
+        any(NAMED_LABEL.match(r['text']) and not _repeated(rows, r) for r in rows[z:e]) or \
+        bool(rows[e]['level'] and NAMED_HEAD.match(rows[e]['text'])) and not _repeated(rows, rows[e])
 
 def _opens_with(row):
     v = number(row['text'])
@@ -387,15 +409,16 @@ def chapter_end(rows, a):
     the type of the heading it stands in or '', 'whole': the line is all its tag holds}. They end at the next heading, a
     bibliography's title or the like, with a chapter's number printed above it; not at "NOTES" repeated as a running head, nor at
     a subheading, when the count goes on right below. Returns (the first row past them, the row of the heading that ends them
-    or None, {the rows that repeat the heading}, the last number read)."""
+    or None, {the rows that repeat the heading, or are another running head}, the last number read)."""
     n, again = 0, set()
     def title(i): return rows[i]['whole'] and (section_head(rows[i]['text']) or backmatter.heading_kind(rows[i]['text']) or _first(rows, i) and backmatter.end_matter(rows[i]['text']))
     def stops(i): return bool(rows[i]['level'] or title(i))
     for i in range(a + 1, len(rows)):
         r = rows[i]
-        if r['pg'] > rows[a]['pg'] and untagged_title(rows, i):
+        if r['pg'] > rows[a]['pg'] and _number_over_capitals(rows, i):
             nx = next((v for v in (_opens_with(x) for x in rows[i + 1:] if x['pg'] == r['pg']) if v), None)
-            if not (nx and max(1, n) < nx <= n + 1 + GAP_MAX): return i, i, again, n      # else the count goes on under it: a misread page number
+            if untagged_title(rows, i) and not (nx and max(1, n) < nx <= n + 1 + GAP_MAX): return i, i, again, n
+            if rows[i + 1]['whole']: again.add(i + 1)      # a note or the count goes on under it: a running head below a misread page number
         if not stops(i):
             v = _opens_with(r)
             if v and n < v <= n + 1 + GAP_MAX: n = v

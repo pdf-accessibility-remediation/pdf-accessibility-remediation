@@ -99,20 +99,54 @@ def test_a_named_label_above_the_next_heading_makes_it_a_chapters(tmp_path):
     assert sections(tmp_path / 'b', ONE + A8 + [P('212', 3), h('The Garden', 3, 'H3'), body(3)], G8)[0] == [([2, 2], 0, 'not_chapter_end')]
 
 
+@pytest.mark.parametrize('label', ['Chapter 1', 'PART II', 'Appendix A'])
+@pytest.mark.parametrize('again', ['{}', '{} 5', None])
+def test_a_running_head_above_a_subheading_is_no_chapters_label(tmp_path, label, again):
+    """222r fix 1. A label that stands on no other page read can't be told from a chapter's own (docs/work-order.md)."""
+    more = [body(4), *([P(again.format(label), 5)] if again else []), body(5), *then(6)]
+    got = sections(tmp_path, ONE + A4 + [P(label, 3), h('Drills', 3, 'H3'), body(3)] + more, G4, n=7)[0]
+    assert got == [([2, 2], 0, 'not_chapter_end') if again else ([2, 2], 4, None)]
+
+
+@pytest.mark.parametrize('end', [[P('CHAPTER TWO', 3), h('The Garden', 3, 'H3')], [P('Part Twenty-One', 3), h('The Garden', 3, 'H3')],
+                                 [h('Appendix D', 3, 'H3')], [h('Chapter 2 The Garden', 3, 'H3')]])
+def test_a_spelled_out_label_and_a_smaller_heading_that_names_the_chapter_end_them(tmp_path, end):
+    """222r fix 5; not when the line is a running head."""
+    (tmp_path / 'b').mkdir(); name = end[0]['text']
+    assert sections(tmp_path, ONE + A8 + end + [body(3)], G8)[0] == [([2, 2], 8, None)]
+    assert sections(tmp_path / 'b', ONE + A8 + end + [body(3), body(4), P(name, 5), body(5), *then(6)], G8, n=7)[0] == [([2, 2], 0, 'not_chapter_end')]
+
+
+@pytest.mark.parametrize('t', ['Appendix a list of rivers', 'Chapter in Review', 'Part 2 Drills', 'Drills'])
+def test_a_smaller_heading_that_names_no_chapter_does_not(t):
+    rs = rows((8, [('NOTES', 'H3'), ('1. See the river.', '')]), (9, [(t, 'H3'), (PROSE, '')])); assert not N.ends_chapter(rs, 2, 2)
+
+
+def test_a_running_head_under_a_misread_page_number_does_not_cut_the_last_note(tmp_path):
+    """222r fix 3: the page holds only the end of note 9, which opens with a small letter. The head is not part of the note."""
+    A, ga = lst(1, 8, 45, [3, 9], 'a')
+    note = [{'S': 'P', 'lines': [(X, '9. See the long passage on the river and the'), (D, 'harbor, which goes on for')], 'page': 45},
+            P('2', 46), P('THE GARDEN IN WINTER', 46), ps('many pages and ends in the garden.', 46)]
+    got, _, pdf, _ = sections(tmp_path, [h('NOTES', 45, 'H3')] + A + note + [h('Chapter Three', 47, 'H1'), body(47)], ga, n=48)
+    assert got == [([45, 46], 9, None)]
+    assert said(pdf, tags(pdf)[-1]) == ['9. See the long passage on the river and the', 'harbor, which goes on for', 'many pages and ends in the garden.']
+
+
 def test_a_next_chapter_whose_title_has_no_tag_ends_them_by_its_number(tmp_path):
     A, ga = lst(1, 8, 45, [3, 9], 'a')
-    got, ss, pdf, _ = sections(tmp_path, [h('NOTES', 45, 'H3')] + A + [P('2', 46), P('THE GARDEN IN WINTER', 46), body(46), body(47)], ga, n=48)
+    got, ss, pdf, _ = sections(tmp_path, [h('NOTES', 45, 'H3')] + A + [P('2', 46), P('THE GARDEN IN WINTER', 46), ps(PROSE.capitalize(), 46), body(46), body(47)], ga, n=48)
     assert got == [([45, 45], 8, None)] and ss[0]['end'] == {'page': 46, 'text': '2', 'level': ''}
 
 
 def rows(*pages): return [{'pg': pg, 'text': t, 'level': lv, 'whole': True} for pg, ls in pages for t, lv in ls]
-NEXT = [('2', ''), ('THE GARDEN IN WINTER', ''), (PROSE, '')]
+NEXT = [('2', ''), ('THE GARDEN IN WINTER', ''), (PROSE.capitalize(), '')]
 
 
 @pytest.mark.parametrize('page,ls,more,ends', [
     (88, NEXT, [], True), (30, NEXT, [], False),                          # the page's own number
     (88, [('2', ''), ('The Garden in Winter', ''), (PROSE, '')], [], False), (88, [(PROSE, ''), (PROSE, '')] + NEXT, [], False),
     (88, NEXT, [(89, [('THE GARDEN IN WINTER', ''), (PROSE, '')])], False),      # a running head under a misread page number
+    (88, NEXT[:2] + [('many pages and ends in the garden.', '')], [], False),    # and one over the end of the last note (222r fix 3)
     (88, NEXT[:2] + [('3. See the river, p. 4.', '')], [], False)])       # and one with the count going on
 def test_what_opens_a_chapter_with_no_heading_tag(page, ls, more, ends):
     rs = rows((page - 1, [('NOTES', 'H3'), ('1. See the river.', ''), ('2. See the harbor.', '')]), (page, ls), *more, (page + 3, [('Chapter Three', 'H1')]))
@@ -185,6 +219,14 @@ def test_a_last_number_misread_is_read_as_the_next_note_or_named(tmp_path):
         x = ver['structure_rules']['notes_built']; assert (x['maybe'], x['left']) == ([2], [])
 
 
+@pytest.mark.parametrize('mark', ['n. d.', 'n. p.', 'n. s.'])
+def test_no_date_after_note_10_is_not_note_11(tmp_path, mark):
+    """222r fix 4: it stays a paragraph, and is named."""
+    A, ga = lst(1, 10, 2, [3, 9], 'a')
+    got, ss, pdf, _ = sections(tmp_path, ONE + A + [last(mark)] + then(3), ga)
+    assert got == [([2, 2], 10, None)] and said(pdf, tags(pdf)[-1]) == plain(two(10)) and [u.get('maybe') for u in ss[0]['unsure']] == [True]
+
+
 @pytest.mark.parametrize('mark,odd', [('n.', True), ('II.', True), ('ll)', True), ('cf.', False), ('J.', False), ('See', False)])
 def test_the_check_looks_for_a_misread_number_without_the_builds_reading(tmp_path, mark, odd):
     """The last note took in a paragraph that opens with a word; in the finished file that word is a short mark."""
@@ -221,6 +263,14 @@ def test_a_point_in_parentheses_at_a_lines_start_is_no_note():
     """Note 1's second line opens "(2)" on the margin: the sentence's own second point. Where the numbers stand it could be a note."""
     def r(x): return read([('NOTES', D), ('1. The river had (1) a harbor and', X), ('(2) a garden, p. 4.', x)] + [(t, q) for i in range(2, 6) for q, t in two(i)])
     a, b = r(D), r(X); assert (a['why'], a['notes'], a['unread']) == (None, 5, 0) and b['notes'] < 5
+
+
+@pytest.mark.parametrize('shared', [True, False])
+def test_a_last_note_set_off_is_not_hidden_when_the_notes_are_numbered_in_parentheses(tmp_path, shared):
+    """222r fix 2: "(8)" stands on the margin, away from the other numbers. The section is refused, and review.md says so."""
+    def n(i, x): return [(x, f'({i}) See the river and the'), (D, 'garden, p. 4.')]
+    A = [{'S': 'P', 'lines': ls, 'page': 2} for ls in ([n(i, X) for i in range(1, 7)] + ([n(7, X) + n(8, D)] if shared else [n(7, X), n(8, D)]))]
+    got, ss, _, _ = sections(tmp_path, ONE + A + then(3), {}); assert got == [([2, 2], 0, 'text_after')] and ss[0]['read'] >= N.NOTES_MIN
 
 
 def read(*pages):

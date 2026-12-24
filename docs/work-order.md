@@ -503,19 +503,25 @@ a section are those of the step above, with these differences.
 - **Where a section begins:** at a line, tagged as a heading or a paragraph of its own, that reads only "Notes", "Endnotes", "Notes to
   Chapter 3", "Notes and References" or the like. A table's "Note: …" isn't one. Contents and index pages are left out.
 - **Where it ends:** at the next heading, a title such as "Bibliography", or the end of the book. The heading that ends it must be a
-  chapter's: level 1 or 2, a back-matter title, or one with "Chapter", "Part" or "Appendix" printed above it. A chapter title that got no
-  heading tag also counts when the chapter's number stands alone at the top of the page over a title in capitals. A smaller heading
-  means the notes may stand in the middle of a chapter, and the section is left as it was.
+  chapter's: level 1 or 2, a back-matter title, one with "Chapter 2", "Part Two" or "Appendix C" printed above it, or one that itself
+  opens with "Chapter" or "Appendix" and a number or letter. Such a line doesn't count when it also stands on another page that was read
+  (from the "Notes" heading to at least two pages past the end): it is then a running head. A chapter title that got no heading tag also
+  counts when the chapter's number stands alone at the top of the page over a title in capitals, unless the text under it opens with a
+  small letter: the last note then goes on there, under a running head. Any other smaller heading means the notes may stand in the middle
+  of a chapter, and the section is left as it was.
 - **What doesn't end it:** "Notes" repeated at the top of a later page, and a subheading with the count going on right below it.
 - **The count** must begin at 1. The "Notes" heading and a count from 1 tell the notes from an ordinary list, so one note is enough.
 - **Text around the notes:** text between the heading and note 1 stays a paragraph, whatever its length. More than 200 characters after the
   last note, or a table before the next heading, refuses the section.
 - **Notes that can't be told apart:** 10% of a section's notes, as above, but one is always allowed in 5 notes or more, and two in 12 or
   more. A number missing from the text counts as two: its own note, and the note above that holds its lines.
+- **"(2)" at the start of a line,** away from where the numbers stand, is a point inside a note. When most of the section's notes are
+  numbered in parentheses or brackets, it may be the next note: the note above can't then be told apart, and when that is the section's
+  last note, the section is left as it was and listed.
 - **The last note:** no next number shows where it ends, so three things are listed for a person: a short mark that may be the next note's
   number, misread ("II." for 11), which then stays ordinary text; text the last note took in that had a tag of its own; and the pages
-  where the count goes on after the heading that ended the section. "n." where note 11 comes is read as 11. `verify.py` looks for such a
-  mark in the finished tags by itself, without the numbers the build read.
+  where the count goes on after the heading that ended the section. "n." where note 11 comes is read as 11, but not in "n. d.", "n. p."
+  or "n. s.". `verify.py` looks for such a mark in the finished tags by itself, without the numbers the build read.
 
 review.md lists each section under "Endnotes At the Ends of Chapters Read from Their Printed Lines", with its pages. A refused section is
 listed there only when numbered notes from 1 were read in it: a textbook's "Notes" line over ordinary text is in `record.json` alone
@@ -529,6 +535,11 @@ What this doesn't do:
   were, and nothing is said about them.
 - A subsection in mid-chapter that was wrongly tagged as a level 2 heading looks like the next chapter, so a short numbered list under
   "Notes" just before it is built as notes. So is a list under "Notes" at the very end of a book.
+- A running head such as "Chapter 1" above a smaller heading can't be told from a chapter's own label when it stands on only one of the
+  pages read. Nor can a smaller heading in mid-chapter that names the chapter ("Chapter 2 Exercises"). A list under "Notes" just before
+  either is then built as notes.
+- A numbered section in mid-chapter ("3" over "RESULTS AND DISCUSSION" at the top of a page) with no heading tag looks like a chapter title
+  with no heading tag. A list under "Notes" just before it is then built as notes too.
 - A short closing line after the last note, such as an acknowledgment or an address, with nothing printed to set it apart, goes into the
   last note. It is listed when it had a tag of its own; when it shared one with the note, nothing shows it.
 - A section whose first number isn't read as 1 is left as it was and isn't listed in review.md.
