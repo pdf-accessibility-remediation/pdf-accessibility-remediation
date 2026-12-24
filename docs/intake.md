@@ -268,7 +268,7 @@ OpenDataLoader (local mode) adds a tag tree: headings, paragraphs, lists, tables
   - When 1% of the page or less is ink outside the text, the scan becomes decoration; above that, it stays a figure, for the AI or a reviewer to describe.
   - Earlier, every page intake OCR'd lost its scan figure, so a plate with a caption long enough to keep its OCR text was decorated.
   - **A page whose text may not be usable keeps its scan as a figure (#227),** whatever its ink: a page printed sideways or upside down, or one whose text is in pieces (see [Pages printed sideways](#an-existing-ocr-layer-on-scanned-pages)). There the picture may be the only usable copy of the page, so the AI or a reviewer describes it, and the executor doesn't hide it on the AI's decision alone (see [Work order](work-order.md#page-scans-whose-text-may-not-be-usable)).
-    - An upright table of numbers is left out: at least 70% of its text pieces are numbers, which read well, so its scan becomes decoration like that of any page of text.
+    - An upright table of numbers is left out: it holds at least 150 pieces of text, and at least 70% of them are numbers, which read well, so its scan becomes decoration like that of any page of text.
     - The record gives these pages a reason of their own (`kept_text_unusable` in `page_scans`, `scan_images_kept_text_unusable` in `ocr`), beside the pages kept because the image holds more than text.
     - A run that reuses an earlier intake keeps that intake's result until intake runs again.
 

@@ -23,6 +23,7 @@ INK, LITTLE_MAX = 0.005, 100        # a page with fewer than HOLDS words of the 
 DPI = 200
 NUMBER, NUMBERS = re.compile(r'[\d.,%$()-]+|NA|[AD]'), 0.7      # an upright table of numbers: its only letters are marks such as "NA", so it counts as in pieces, yet its
                                     #   text reads row by row. The 4 found were 75-93% numbers and marks; the other pages in pieces 60% at most (plots)
+TABLE_PIECES = 150                  # and it has at least this many pieces: those 4 had 235 to 850, a page of charts 70, mostly the numbers along their axes
 
 def garbled(text):
     t = LETTERS.findall(text or '')
@@ -82,7 +83,7 @@ def kinds(part):
 
 def number_table(text):
     """The page's text is a table of numbers, whose pieces are its cells."""
-    t = (text or '').split(); return bool(t) and sum(bool(NUMBER.fullmatch(x)) for x in t) >= NUMBERS * len(t)
+    t = (text or '').split(); return len(t) >= TABLE_PIECES and sum(bool(NUMBER.fullmatch(x)) for x in t) >= NUMBERS * len(t)
 
 def unreadable(intake, text):
     """The pages whose picture must not be hidden as if their text said the same: turned ones, and ones in pieces. text(page) -> the page's text, asked only for a page in

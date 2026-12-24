@@ -13,7 +13,7 @@ from tests.test_review_sessions import free_port, up  # noqa: E402
 
 N = pikepdf.Name
 PIECES = ' '.join('b q r x z k'.split() * 8)                     # single letters in no order
-NUMBERS = ' '.join(['NA', '12.5', '3', '(4.1)', '67%'] * 12)     # an upright table: its only letters are "NA"
+NUMBERS = ' '.join(['NA', '12.5', '3', '(4.1)', '67%'] * 30)     # an upright table: its only letters are "NA"
 TEXT = 'The boats came home late in the day and the market stayed open'
 PAGES = ['Kl m', 'Kl m', PIECES, NUMBERS, TEXT]                  # 1 sideways, 2 upside down, 3 in pieces, 4 a table of numbers, 5 plain text
 FOUND = {'pages': {'1': {'direction': 90, 'known_words': 30}, '2': {'direction': 180, 'known_words': 30}}, 'unclear': [3], 'upright': [4], 'not_looked_at': []}
@@ -65,8 +65,14 @@ def test_unreadable_reads_one_record_and_leaves_out_tables_of_numbers():
 @pytest.mark.parametrize('share, table', [(0.6, False), (0.69, False), (0.75, True), (0.93, True)])
 def test_a_table_of_numbers_by_its_share_of_numbers(share, table):
     """The pages in pieces found in real books: four upright tables at 75 to 93%, plots at 60% and less."""
-    n = round(100 * share); assert sideways.number_table(' '.join(['4.5'] * (n - 10) + ['NA', 'A', 'D', '-', '(3)', '12%', '$5', '1,200', '7', '8'] + ['kg'] * (100 - n))) is table
+    n = round(200 * share); assert sideways.number_table(' '.join(['4.5'] * (n - 10) + ['NA', 'A', 'D', '-', '(3)', '12%', '$5', '1,200', '7', '8'] + ['kg'] * (200 - n))) is table
     assert not sideways.number_table('') and not sideways.number_table(None)
+
+
+def test_a_chart_with_numbers_along_its_axes_is_no_table():
+    """234r F2: a page of charts holds few pieces of text, 70 on the one found, and four fifths of them can be numbers."""
+    chart = lambda n: ' '.join(['0', '20', '40', '60', 'kg'] * (n // 5)); assert not sideways.number_table(chart(70)) and not sideways.number_table(chart(145)) and sideways.number_table(chart(150))
+    assert sideways.unreadable({'ocr': {'sideways': {'pages': {}, 'unclear': [1, 2], 'upright': [], 'not_looked_at': []}}}, {1: chart(70), 2: chart(235)}.get) == {1: 'pieces'}
 
 
 def test_only_the_record_of_this_very_file_counts(tmp_path):
