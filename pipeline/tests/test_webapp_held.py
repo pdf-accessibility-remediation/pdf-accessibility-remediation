@@ -308,6 +308,33 @@ def test_the_retry_estimate_job_uses_the_current_limit(setup):
     j = runs.start_ai_retry_estimate(s, 'book/rv', str(W))
     assert j['env_set'].get('LANGUAGE_MAX_USD') != '0.01'
 
+def test_a_dictionarys_new_estimate_is_what_the_retry_sends(setup, credit):
+    """237c F5: without the run's dictionary settings, "Get a New Estimate" asked about every word again, at too high an
+    amount, and said that the words had changed. The run, the estimate job and the retry, against tests/fakeor."""
+    import test_ai_retry as T
+    s = settings(setup); src = T.book(setup / 'samples', 400); R = setup / 'runs' / 'book' / 'r1'
+    r, _, _ = T.run(setup, src, fail=(1, 2), RUN_DIR=str(R), REVIEW='1', AUTO='1', PAGE_READS='off', DICT_LANG='haw', DICT_SCOPE='headwords')
+    assert r.returncode == 0 and AS.status(str(R))['held'], r.stdout[-3000:] + r.stderr[-2000:]
+    at_stop = json.load(open(R / 'language_retry_estimate.json')); (R / 'language_retry_estimate.json').unlink()
+    e = runs.start_ai_retry_estimate(s, 'book/r1', str(R))
+    fake = dict(PYTHONPATH=os.path.join(HERE, 'tests', 'fakeor'), FAKE_OR=str(setup / 'fake.json'), HTTPS_PROXY='http://127.0.0.1:9', https_proxy='http://127.0.0.1:9')
+    p = subprocess.run(e['argv'], cwd=HERE, env=dict(e['env'], **fake), capture_output=True, text=True, timeout=120)
+    assert p.returncode == 0, p.stdout + p.stderr
+    est = json.load(open(R / 'language_retry_estimate.json'))
+    assert est['to_send'] == 1 and est['reused'] >= 1 and runs.all_again(str(R), 'language', est) is None
+    assert est['worst_case_usd'] == at_stop['worst_case_usd']                 # what run_api.sh's own estimate said, with the settings
+    r2, _, calls = T.run(setup, src, RUN_DIR=str(R), AI_RETRY='1', AUTO='1', PAGE_READS='off')
+    assert r2.returncode == 0 and [c['kind'] for c in calls] == ['language'], r2.stdout[-3000:]
+
+def test_a_new_estimate_carries_only_the_settings_its_step_reads(setup):
+    s = settings(setup); D = {'DICT_SCOPE': 'entries', 'DICT_LANG': 'haw', 'DICT_BRACKETS_AI': 'on'}
+    def env(part, **more):
+        W, _ = held_run(setup, part=part, label=f'{part}{len(more)}')
+        st = json.load(open(W / 'review_stop.json')); st['env'].update(more); (W / 'review_stop.json').write_text(json.dumps(st))
+        return runs.start_ai_retry_estimate(s, f'book/{part}{len(more)}', str(W))['env']
+    assert {k: v for k, v in env('language', **D).items() if k.startswith('DICT_')} == D
+    assert not [k for k in {**env('language'), **env('pages', **D)} if k.startswith('DICT_')]      # a normal run's estimate is unchanged
+
 def test_estimate_jobs_get_the_per_pdf_limit_from_settings(setup):
     """review 31 M1: an estimate job and "Get a New Estimate" for a retry carry the per-PDF limit from Settings, since the
     language step fills to the room left in it; L1: every job carries the app's limits under their own names (APP_*), for

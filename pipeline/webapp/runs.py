@@ -1112,6 +1112,8 @@ def start_ai_retry_estimate(s, run, R):
     lim = L.get('page_reads_usd' if cap == 'PAGE_READS_MAX_USD' else 'language_usd')
     if lim: env[cap] = f'{float(lim):.2f}'
     env['BOOK_MAX_USD'] = f'{L["per_book_usd"]:.2f}'        # review 31 M1: the language step fills to the room left in the PDF's limit
+    if part == 'language':                                   # 237c F5: the dictionary settings decide which words are sent, and the retry runs with them
+        env.update({k: str(se[k]) for k in ('DICT_SCOPE', 'DICT_LANG', 'DICT_BRACKETS_AI') if se.get(k)})
     return jobs.create(s['jobs'], 'ai-retry-estimate', run, argv, config.child_env(s, env), env_set=env, R=R, supersede_waiting=True,
                        what='Get a new estimate', part=part)
 
