@@ -42,7 +42,8 @@ from lib import peak  # noqa: F401  #167: this step's peak memory, written at ex
 RULE_NAME = hanreading.RULE
 PROMPT_NAME = 'language_v4.md'                   # v3 with the italics and marks rules (#176 item 7 e, Patrick 2026-11-26); v3: v1 with
                                                  # v2's form echo and dictionary-phrase line (adopted 2026-11-13, 11 §2)
-DEFAULT_MODEL = 'anthropic/claude-sonnet-5.5'   # kept after round 15's experiment: Opus 5.5 no more accurate at 2.2 times the cost
+DEFAULT_MODEL = 'anthropic/claude-sonnet-5.6'    # level with Sonnet 5.5 on 927 test items (language_v4.md) and preferred where the two differ on
+                                                 # real books (#227, Patrick 2026-12-24); round 15: Opus 5.5 no more accurate than 5.5 at 2.2 times the cost
 CHARS_PER_TOKEN = 3.5
 
 def load_env():

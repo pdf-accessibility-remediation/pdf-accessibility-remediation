@@ -266,6 +266,37 @@ def test_a_rebuilt_seed_takes_page_readings_from_the_ledger(tmp_path):
     assert [(x['kind'], x['_bid'], x['output']) for x in rows] == [('page', 'ab12cd34ab12cd34', 199)] and dropped == unproved == 0
     assert cost_seed.collect(str(tmp_path), only='language')[0] == []
 
+def test_the_seed_gives_the_language_steps_own_model_a_figure():
+    """#227: the default model changed, and history is kept per model: without the new one's calls in the seed, a new
+    computer showed "Not Available Yet" for every PDF until it had made 12 requests on 6 PDFs."""
+    import re as _re
+    src = open(os.path.join(os.path.dirname(H.SEED), '..', 'name_languages.py'), encoding='utf-8').read()
+    m = _re.search(r"^DEFAULT_MODEL = '([^']+)'", src, _re.M).group(1)
+    for kind, est, room, top in (('language', 14000, 24000, 0.27), ('workorder', 60000, 48000, 0.61)):
+        x = H.expected([{'kind': kind, 'input_est': est, 'max_tokens': room}], m, ceiling=top, history=H.seed_rows(), **P)
+        assert 'none' not in x and 0.04 < x['usd'] < top, (kind, x)
+
+def test_one_models_calls_are_added_from_the_ledger_alone(tmp_path, monkeypatch):
+    """tools/cost_seed.py --model: every other row stays, no run folder is read, a cut-off line and an older prompt are left out."""
+    import cost_seed
+    runs = tmp_path / 'runs'; runs.mkdir(); out = tmp_path / 'seed.json'; NEW = 'maker/new-model'; monkeypatch.delenv('COST_HISTORY', raising=False)
+    kept = [row('b01', 1), row('b02', 2, kind='language', prompt='language_v4.md')]; stale = row('b01', 3, model=NEW)
+    out.write_text(json.dumps({'format': 'cost-seed/1', 'rows': [*kept, stale]}))
+    a = row('ab12cd34ab12cd34', 5, model=NEW); b = row('ffffcd34ab12cd34', 6, model=NEW, kind='language', prompt='language_v4.md')
+    for r in (a, dict(a), b, row('ffffcd34ab12cd34', 7, model=NEW, kind='language', prompt='language_v2.md'), dict(b, output=0), row('ab12cd34ab12cd34', 8)):
+        H.append(r, str(runs / H.LEDGER_NAME))
+    seed_run(runs / 'book', '2026-11-09T10:00:00')
+    monkeypatch.setattr(cost_seed, 'calls_of', lambda *a: pytest.fail('a run folder was read'))
+    def go(*args): monkeypatch.setattr(sys, 'argv', ['cost_seed.py', '--runs', str(runs), '--out', str(out), *args]); cost_seed.main(); return H.seed_rows(str(out))
+    got = go('--model', NEW)
+    assert [r for r in got if r['model'] == MODEL] == kept and stale not in got
+    assert [(r['kind'], r['output'], r['date']) for r in got if r['model'] == NEW] == [('workorder', a['output'], a['date']), ('language', b['output'], b['date'])]
+    assert all(LABEL.match(r['book']) for r in got)
+    again = go('--model', NEW, '--only', 'language')                 # one kind of them: the model's other rows stay
+    assert again == got
+    with pytest.raises(SystemExit, match='no finished call of maker/other'): go('--model', 'maker/other')
+    assert H.seed_rows(str(out)) == got
+
 def test_the_committed_seed_alone_gives_a_figure():
     x = H.expected([{'kind': 'workorder', 'input_est': 60000, 'max_tokens': 48000}], MODEL, ceiling=0.61, history=H.seed_rows(), **P)
     assert 0.05 < x['usd'] < 0.61 and x['basis']['calls'] == 80

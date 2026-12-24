@@ -640,7 +640,7 @@ switches once, not mid-title. `LANG_GROW=off` turns it off.
 [Options](options.md#language-tags).
 
 The step is on by default (`LANG_TAGS=on`, see [Options](options.md#language-tags)). It has its own model
-(`LANGUAGE_MODEL`, default Sonnet 5.5, whatever model the work order uses) and limit (`LANGUAGE_MAX_USD`). The PDF's limit
+(`LANGUAGE_MODEL`, default Sonnet 5.6, whatever model the work order uses) and limit (`LANGUAGE_MAX_USD`). The PDF's limit
 (`BOOK_MAX_USD`) is shared by the work order, the page readings and this step (see
 [The limit per PDF](options.md#the-limit-per-pdf)).
 
@@ -867,9 +867,10 @@ Output is billed as used, so this raises only the worst case the estimate shows,
 On the large Japanese-subject test book (2,722 forms, 19 requests, 10 words of context) the worst case is about $4.84 (expected about $2.90),
 within the language step's default limit ($6 then, $25 since #155); with the work order it is about $5.46, within the default per PDF ($8 then, $50 since #155).
 
-Sonnet 5.5 stays the language step's model: Opus 5.5 was no more accurate on the 473 test items and costs
-about 2.2 times as much. Sonnet 5.5, measured on the test books (2026-11-13): about $0.09 per 100 forms. A PDF with 2,800 forms (the large Japanese-subject test book)
-cost $2.53; one with 840 forms (ryukyu) $0.78. A PDF with no candidates costs nothing.
+The language step's model is Sonnet 5.6 since 2026-12-24 (see [Sonnet 5.6 against 5.5](#sonnet-56-against-55)). Opus 5.5 was no more accurate
+than Sonnet 5.5 on the 473 test items and costs about 2.2 times as much. Sonnet 5.6 and 5.5 have the same price per token and cost about
+the same: in paid runs with the current prompt, $0.094 per 100 forms with 5.6 (7,403 forms) and $0.096 with 5.5 (101,414 forms). With Sonnet 5.5, a PDF with 2,800 forms
+(the large Japanese-subject test book) cost $2.53; one with 840 forms (ryukyu) $0.78. A PDF with no candidates costs nothing.
 
 ## Dictionary Marks
 
@@ -967,7 +968,7 @@ Paid: each run is approved first, with its amount.
 
 | Model | Everyday items right (wrong) | Harder items right (wrong) | Cost a run | Seconds a request |
 |---|---|---|---:|---:|
-| Claude Sonnet 5.5 (the default) | 98.0% (0.8%) | 96.6% (1.8%) | $0.86 | – |
+| Claude Sonnet 5.5 (the default then) | 98.0% (0.8%) | 96.6% (1.8%) | $0.86 | – |
 | Gemini 3.8 Flash | 99.1% (0.7%) | 96.6% (3.4%) | $0.22 | 4.8 |
 | Gemini 4 Hydrogen | 99.2% (0.8%) | 96.6% (3.1%) | $0.76 | 13.4 |
 | Gemini 4 Argon | 97.3% (0.8%) | 96.7% (3.3%) | $0.56 | 11.5 |
@@ -986,3 +987,19 @@ Neon's answer on every item comes at the price of about 5 more wrong tags on
 the harder items (17 against 12 over three runs), at about twice the cost ($1.63 a run against $0.86). An untagged item
 is left for the reviewer to name, while a wrong tag is put before the reviewer as the answer. Gemini 3.8 Flash matches Sonnet on everyday items at a
 quarter of the cost; a change of default would need a paid run on a test book first.
+
+### Sonnet 5.6 against 5.5
+
+**Results (#227, 2026-12-24):** 927 test items (the 473 above and 454 newer ones), one run of each model, both with the current prompt
+`language_v4.md`. The table above was scored with `language_v3.md` on the 473 items alone, so its percentages can't be set beside these.
+
+| Model | Everyday items (507): right, wrong, untagged | Harder items (420): right, wrong, untagged | All right | Cost of the run |
+|---|---|---|---|---:|
+| Claude Sonnet 5.5 (the default until then) | 501, 2, 4 | 404, 11, 5 | 905 (97.6%) | $1.79 |
+| Claude Sonnet 5.6 (the default) | 499, 3, 5 | 408, 12, 0 | 907 (97.8%) | $1.86 |
+
+- **On the test items the two are level.** 5.6 leaves fewer items untagged (5 against 9) and gives two more wrong tags (15 against 13).
+- **On real books 5.6 was preferred.** On eight test books the two models' answers differed in 100 of 7,370 word forms. Two AI judges looked at
+  all 100 without knowing which model gave which answer; where both preferred the same one, it was 5.6 for 32 and 5.5 for 13. The judges are AI models, not people.
+- **Cantonese:** one test book prints Cantonese readings, so Cantonese (`yue`) counts as right for its Chinese items, everyday and harder alike. Both
+  models are scored that way here. `tools/lang_test.py` builds new test sets with that rule; test sets built earlier stay as they are.

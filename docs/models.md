@@ -6,7 +6,18 @@ nav_order: 5
 
 # Models
 
-The AI that writes the work order is Claude Sonnet by default, reached through OpenRouter. The language step has its own model setting, `LANGUAGE_MODEL` (default `anthropic/claude-sonnet-5.5`, set in `name_languages.py`; `MODEL=` doesn't change it; see [Language tags](languages.md)); Haiku 5.5 was measured for it and not adopted (one confident wrong answer in 569 test items). This page explains how to choose another model, what that changes about costs, and the temperature setting sent with each request.
+The AI that writes the work order is Claude Sonnet by default, reached through OpenRouter. The language step has its own model setting, `LANGUAGE_MODEL` (default `anthropic/claude-sonnet-5.6`, set in `name_languages.py`; `MODEL=` doesn't change it; see [Language tags](languages.md)); Haiku 5.5 was measured for it and not adopted (one confident wrong answer in 569 test items). This page explains how to choose another model, what that changes about costs, and the temperature setting sent with each request.
+
+## Which model each AI step uses
+
+| AI step | Default model | Setting |
+|---|---|---|
+| Work order (alt text, table headers, headings and the other decisions) and figure requests | Claude Sonnet 5.5 | `MODEL` |
+| Page readings, scanned pages not in Chinese, Japanese or Korean | the work order's | `MODEL` |
+| Page readings, scanned Chinese, Japanese and Korean pages | Gemini 3.8 Flash | `PAGE_READS_CJK_MODEL` |
+| Language step | Claude Sonnet 5.6 | `LANGUAGE_MODEL` |
+| "Suggest Language with AI" (the language of a scan) | Claude Sonnet 5.5 | `OCR_LANG_AI_MODEL` |
+| Check of a PDF edited by hand | the work order's | `MODEL` |
 
 ## Choosing the model
 

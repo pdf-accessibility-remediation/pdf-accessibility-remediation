@@ -7,7 +7,7 @@ import os
 if os.environ.get('FAKE_OR'):
     import json, io, time, urllib.request, urllib.error
     _cfg = json.load(open(os.environ['FAKE_OR'], encoding='utf-8'))
-    MODEL = 'anthropic/claude-sonnet-5.5'
+    MODELS = ['anthropic/claude-sonnet-5.5', 'anthropic/claude-sonnet-5.6']      # the steps don't all use the same default (#227)
     class _Resp(io.BytesIO):
         def __init__(self, d): super().__init__(json.dumps(d).encode()); self.status = 200
         def __enter__(self): return self
@@ -19,8 +19,8 @@ if os.environ.get('FAKE_OR'):
         url = req.full_url if hasattr(req, 'full_url') else req
         if url.endswith('/models'):
             m_ = float(_cfg.get('price_mult', 1))                 # review 29 M2: prices that rose since the run
-            return _Resp({'data': [{'id': MODEL, 'pricing': {'prompt': str(0.000002 * m_), 'completion': str(0.00001 * m_)}, 'architecture': {'input_modalities': ['text', 'image']},
-                                    'context_length': 1000000, 'top_provider': {'max_completion_tokens': 128000}, 'supported_parameters': ['max_tokens']}]})
+            return _Resp({'data': [{'id': i, 'pricing': {'prompt': str(0.000002 * m_), 'completion': str(0.00001 * m_)}, 'architecture': {'input_modalities': ['text', 'image']},
+                                    'context_length': 1000000, 'top_provider': {'max_completion_tokens': 128000}, 'supported_parameters': ['max_tokens']} for i in MODELS]})
         if url.endswith('/key'): return _Resp({'data': {'limit_remaining': 100}})
         if url.endswith('/credits'): return _Resp({'data': {'total_credits': 100, 'total_usage': 0}})
         body = json.loads(req.data)
@@ -39,7 +39,7 @@ if os.environ.get('FAKE_OR'):
             text = json.dumps({'decisions': dec})
         elif kind == 'page': text = _cfg.get('page_text', 'Ua hele mai ka wahine i ka hale')      # a whole-page reading
         else: text = json.dumps({'document': {'lang': _cfg.get('doc_lang', 'en'), 'title': 'Synthetic retry test'}})   # doc_lang: review 33 F1
-        return _Resp({'model': MODEL, 'choices': [{'message': {'content': text}, 'finish_reason': 'stop'}],
+        return _Resp({'model': body['model'],'choices': [{'message': {'content': text}, 'finish_reason': 'stop'}],
                       'usage': {'prompt_tokens': 900, 'completion_tokens': 100, 'cost': 0.004}})
     urllib.request.urlopen = _urlopen
     time.sleep = lambda s: None

@@ -18,7 +18,7 @@ sys.path.insert(0, HERE); sys.path.insert(0, os.path.join(HERE, 'tools'))
 from lib import aisend, langreq
 import cap_sweep
 
-MODEL = 'anthropic/claude-sonnet-5.5'                 # name_languages.py's DEFAULT_MODEL
+MODEL = 'anthropic/claude-sonnet-5.6'                 # name_languages.py's DEFAULT_MODEL
 PROMPT = 'Reply with the single word: ok'
 MAX_TOKENS = 20
 PRICE = (2.0e-6, 10.0e-6)                             # $ per token, in and out: the dry run's prices (Cadatest2's record); a run reads today's
