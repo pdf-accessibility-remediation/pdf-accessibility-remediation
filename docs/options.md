@@ -119,7 +119,8 @@ own limit (`PAGE_READS_MAX_USD`, `LANGUAGE_MAX_USD`) is never counted either, an
 ```
 
 - When the whole PDF wouldn't fit `BOOK_MAX_USD` either, the line names both values. The one for `BOOK_MAX_USD` covers what
-  was spent, the work order and both optional steps.
+  was spent, the work order and every optional step that is on. The line for a step left out by `BOOK_MAX_USD` alone names the
+  same amount.
 - A step that is off (`PAGE_READS=off`, `LANG_TAGS=off`), or that reads saved decisions (`LANG_REPLY`), says nothing.
 - Including the page readings leaves less room in `BOOK_MAX_USD` for the language step, so some word forms may be held back.
   The run says so before it asks (see [Languages](languages.md)).

@@ -64,6 +64,34 @@ def test_the_per_pdf_amount_counts_the_other_step_too(setup):
     e = est(R, page_reads_usd=36, per_book_usd=60)
     assert e['left_out'] == [] and e['page_reads'] and e['language']
 
+LANG, READS, PDF = '"Language Suggestions" to at least $', '"AI Reading of Scanned Pages" to at least $', '"Per PDF" to at least $'
+
+@pytest.mark.parametrize('wo,reads,lang,said', [
+    (2.0, 260.0, 30.2, {'page_reads': 'is $250, so it can\'t be included.', 'language': f'raise {LANG}31 on'}),          # the readings pass their highest limit
+    (2.0, 480.0, 30.2, {'page_reads': 'is $250, so it can\'t be included.', 'language': f'raise {LANG}31 on'}),
+    (20.0, 240.0, 249.0, {'page_reads': f'raise {READS}240 and {PDF}260 on', 'language': f'raise {LANG}249 and {PDF}269 on'}),   # either fits alone, not both
+    (20.0, 240.0, 240.0, {'page_reads': f'raise {READS}240 and {PDF}500 on', 'language': f'raise {LANG}240 and {PDF}500 on'})])  # both fit, just
+def test_the_per_pdf_amount_counts_only_a_step_that_can_be_included(setup, wo, reads, lang, said):
+    """240r F1: the other step's cost made the amount too high, or said a step that fits can't be included."""
+    out = {x['kind']: x['words'] for x in est(folder(setup, wo=wo, reads=reads, lang=lang))['left_out']}
+    assert all(v in out[k] for k, v in said.items()), out
+
+def test_the_amount_for_the_step_alone_is_enough(setup):
+    """The third row's advice followed: at $269 with the language limit raised, the language tags are in and the readings are not."""
+    R = folder(setup, wo=20.0, reads=240.0); language_estimate(R, 249.0, cap_usd=249)
+    e = est(R, language_usd=249, per_book_usd=269)
+    assert e['language'] and [x['kind'] for x in e['left_out']] == ['page_reads']
+
+def test_no_amount_that_the_page_readings_would_take(setup):
+    """The page readings are fitted first: once they fit their own limit, the language step's own amount would let them in, not it."""
+    R = folder(setup, wo=20.0, lang=249.0); page_reads_estimate(R, worst=240.0, cap_usd=250)
+    x = est(R, page_reads_usd=250)['left_out'][-1]
+    assert x['kind'] == 'language' and x['words'].endswith('for "Per PDF" is $500, so they can\'t be included.')
+    language_estimate(R, 249.0, cap_usd=249)
+    assert est(R, page_reads_usd=250, language_usd=249, per_book_usd=269)['language'] is None        # what the amount alone would have given
+    language_estimate(R, 235.0, cap_usd=25, refused=CAP); page_reads_estimate(R, worst=248.0, cap_usd=250)      # too much for the readings, enough for the language step
+    assert f'{PDF}255 on' in est(R, page_reads_usd=250)['left_out'][-1]['words']
+
 def test_a_limit_raised_but_still_too_low(setup):
     assert 'more than its limit of $30.00.' in words(folder(setup, reads=36.0), page_reads_usd=30)[0]
 
@@ -217,6 +245,32 @@ def test_decide_says_it_before_the_question(book, tmp_path, monkeypatch):
                                  ('LANG_REPLY', '/a/saved.language.json', 'LANGUAGE_MAX_USD', 'PAGE_READS_MAX_USD')):     # a step that is off says nothing
         monkeypatch.setenv(var, off); out = decide(A, R, '--dry-run').stdout; monkeypatch.delenv(var)
         assert gone not in out and kept in out, var
+
+def test_the_terminals_two_lines_name_one_amount_in_the_same_words(setup):
+    """240r F2: the older line, for the PDF's limit, named 51 beside the new one's 87, and said "them" for the page readings."""
+    R = folder(setup, reads=36.0); language_estimate(R, 49.0, cap_usd=60)
+    book, own = C.left_out_lines(str(R), 0, 2.0, 50.0, {})
+    assert book == ('  ⚠ Language tags from the AI are left out of this run: with them, this PDF could cost up to $87.00, more than the limit of $50.00 per PDF. '
+                    'The PDF is processed without them. To include them, raise the limit for this run: BOOK_MAX_USD=87')
+    assert own.endswith('raise the limits for this run: PAGE_READS_MAX_USD=36 BOOK_MAX_USD=87')
+    R = folder(setup, label='l2', lang=30.0); page_reads_estimate(R, worst=49.0, cap_usd=60)
+    book, own = C.left_out_lines(str(R), 0, 2.0, 50.0, {})
+    assert book == ('  ⚠ The AI reading of scanned pages is left out of this run: with it, this PDF could cost up to $81.00, more than the limit of $50.00 per PDF. '
+                    'The PDF is processed without it. To include it, raise the limit for this run: BOOK_MAX_USD=81')
+    assert own.endswith('LANGUAGE_MAX_USD=30 BOOK_MAX_USD=81')
+
+def test_the_terminals_amount_leaves_out_a_step_that_is_off(setup):
+    R = folder(setup, reads=36.0); language_estimate(R, 49.0, cap_usd=60)
+    x, = C.left_out_lines(str(R), 0, 2.0, 50.0, {'PAGE_READS': 'off'})
+    assert 'Language tags' in x and x.endswith('BOOK_MAX_USD=51')
+    R = folder(setup, label='l2', reads=36.0, lang=30.0)
+    x, = C.left_out_lines(str(R), 0, 2.0, 50.0, {'LANG_TAGS': 'off'})
+    assert x.endswith('raise the limit for this run: PAGE_READS_MAX_USD=36')
+    R = folder(setup, label='l3'); page_reads_estimate(R, worst=20.0, cap_usd=25); language_estimate(R, 35.0, cap_usd=60)
+    x, = C.left_out_lines(str(R), 0, 2.0, 50.0, {'PAGE_READS': 'off'})          # an old estimate that this run's total still counts
+    assert x.endswith('BOOK_MAX_USD=57')
+    w(R / '_audit' / 'page_reads.json', {'pages': []})                        # the same, with no page listed any more
+    assert C.left_out_lines(str(R), 0, 2.0, 50.0, {'PAGE_READS': 'off'}) == [x]
 
 def test_an_old_estimate_without_its_limit_still_names_the_amount(setup):
     R = folder(setup); language_estimate(R, 12.0, refused=CAP)               # under today's default limit

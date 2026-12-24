@@ -139,7 +139,7 @@ def fit_optional(spent, wo_total, steps, per_book):
             continue
         could = spent + wo_total + sum(float(x['worst_case_usd']) for x in kept.values()) + w
         out.append({'kind': kind, 'worst_case_usd': round(w, 4), 'could_usd': round(could, 4), 'limit_usd': per_book,
-                    'words': f'{OPTIONAL_WORDS[kind][0]} left out of this run: with them, this PDF could cost up to ${up(could):.2f}, more '
+                    'words': f'{OPTIONAL_WORDS[kind][0]} left out of this run: with {OPTIONAL_WORDS[kind][2]}, this PDF could cost up to ${up(could):.2f}, more '
                              f'than the limit of ${per_book:.2f} per PDF. The PDF is processed without {OPTIONAL_WORDS[kind][1]}. '
                              f'To include {OPTIONAL_WORDS[kind][2]}, raise the limit per PDF on the Settings page.'})
     return kept, out
@@ -152,26 +152,42 @@ def raise_to(x):
     """The amount to raise a limit to so that x fits: whole dollars, never under x ($36.00 → 36, $36.20 → 37)."""
     return math.ceil(x)
 
-def over_own_limit(R, spent, wo_total, per_book, limits=None):
+def _worst(R, steps=None):
+    """({kind: estimate}, {kind: its worst case}) of the optional steps with something to send, refused ones too. steps: only these."""
+    es = {}
+    for kind, name, n in OPTIONAL:
+        e = _load(os.path.join(R, name))
+        if (steps is None or kind in steps) and isinstance(e, dict) and isinstance(e.get('worst_case_usd'), (int, float)) and e.get(n): es[kind] = e
+    listed = _load(os.path.join(R, '_audit', 'page_reads.json'))
+    if isinstance(listed, dict) and not listed.get('pages') and ((es.get('page_reads') or {}).get('refused') or {}).get('why') == 'cap':
+        es.pop('page_reads')                               # run_api.sh keeps a refused estimate though no page is listed any more
+    # the refusal keeps the exact worst case: the estimate's own is rounded, and could name an amount a hair too low
+    return es, {k: float((e.get('refused') or {}).get('worst_usd') or e['worst_case_usd']) for k, e in es.items()}
+
+def _whole(kind, base, worst, limits=None):
+    """What the whole PDF could cost with this step: base (spent and the work order), the step and the other one, so a limit raised
+    to it leaves neither out. limits (the app, where Settings has a highest limit): the other step counts only when it can be
+    included itself, and when both together pass the highest limit, the amount is this step's alone (240r F1)."""
+    alone, others = base + worst[kind], {k: w for k, w in worst.items() if k != kind}
+    if limits:
+        top = LIMIT_CEILINGS['per_book_usd']
+        others = {k: w for k, w in others.items() if raise_to(w) <= LIMIT_CEILINGS[STEP_LIMIT[k][0]]}
+        # the page readings are fitted first: within their own limit already, they would take the room the language step's own amount makes
+        first = kind == 'language' and 'page_reads' in others and worst['page_reads'] <= limits['page_reads_usd'] and base + worst['page_reads'] <= raise_to(round(alone, 6))
+        if raise_to(round(alone + sum(others.values()), 6)) > top and not first: others = {}
+    return round(alone + sum(others.values()), 6)
+
+def over_own_limit(R, spent, wo_total, per_book, limits=None, steps=None):
     """The optional steps left out because they cost more than their own limit, said before payment (240): [{kind, why: 'cap',
     worst_case_usd, limit_usd, could_usd, words, terminal}]. Words only: nothing here is counted, bound or in the fingerprint,
     and it is never part of fit_optional's return, which decide.py marks as left out for the PDF's limit. limits: today's
     (the app's Settings), so the words fit a limit changed since the estimate; None: the limit the estimate was made with
-    (the terminal). per_book None: no limit per PDF. could_usd is the whole PDF with every optional step, so a limit raised to
-    it leaves none of them out."""
-    es = {}
-    for kind, name, n in OPTIONAL:
-        e = _load(os.path.join(R, name))
-        if isinstance(e, dict) and isinstance(e.get('worst_case_usd'), (int, float)) and e.get(n): es[kind] = e
-    listed = _load(os.path.join(R, '_audit', 'page_reads.json'))
-    if isinstance(listed, dict) and not listed.get('pages'): es.pop('page_reads', None)      # run_api.sh keeps a refused estimate though no page is listed any more
-    # the refusal keeps the exact worst case: the estimate's own is rounded, and could name an amount a hair too low
-    worst = {k: float((e.get('refused') or {}).get('worst_usd') or e['worst_case_usd']) for k, e in es.items()}
-    could, out = round(spent + wo_total + sum(worst.values()), 6), []
+    (the terminal). per_book None: no limit per PDF. could_usd: _whole's. steps: the kinds this run has (None: both)."""
+    (es, worst), out = _worst(R, steps), []
     for kind, e in es.items():
         if (e.get('refused') or {}).get('why') != 'cap': continue
         key, setting, var = STEP_LIMIT[kind]
-        was = e.get('cap_usd')
+        was, could = e.get('cap_usd'), _whole(kind, spent + wo_total, worst, limits)
         lim = limits[key] if limits else was if was is not None else DEFAULT_LIMITS[key]
         w, them = worst[kind], kind == 'language'
         it, its = ('they', 'their') if them else ('it', 'its')
@@ -201,11 +217,17 @@ def step_on(kind, env=None):
     return (env.get({'page_reads': 'PAGE_READS', 'language': 'LANG_TAGS'}[kind]) or '') not in ('off', '0', 'no')
 
 def left_out_lines(R, spent, wo_total, per_book, env=None):
-    """The terminal's lines before payment for the optional steps left out of the run, by the PDF's limit and by their own."""
-    _, book = fit_optional(spent, wo_total, [(k, _optional(R, k, book=False)) for k, _, _ in OPTIONAL], per_book)
-    return [f'  ⚠ {x["words"].split(" To include ")[0]} To include them, raise the limit for this run: BOOK_MAX_USD={math.ceil(x["could_usd"])}'
-            for x in book if step_on(x['kind'], env)] + \
-           [f'  ⚠ {x["terminal"]}' for x in over_own_limit(R, spent, wo_total, per_book) if step_on(x['kind'], env)]
+    """The terminal's lines before payment for the optional steps left out of the run, by the PDF's limit and by their own. Both name
+    the same BOOK_MAX_USD: the whole PDF with every optional step of this run (240r F2)."""
+    kept, book = fit_optional(spent, wo_total, [(k, _optional(R, k, book=False)) for k, _, _ in OPTIONAL], per_book)
+    steps = [k for k, _, _ in OPTIONAL if step_on(k, env) or k in kept]      # one kept is counted in this run's total, on or off
+    worst = _worst(R, steps)[1]; out = []
+    for x in book:
+        if not step_on(x['kind'], env): continue
+        could, it = _whole(x['kind'], spent + wo_total, worst), OPTIONAL_WORDS[x['kind']][2]
+        out.append(f'  ⚠ {OPTIONAL_WORDS[x["kind"]][0]} left out of this run: with {it}, this PDF could cost up to ${up(could):.2f}, more than the limit of '
+                   f'${per_book:.2f} per PDF. The PDF is processed without {it}. To include {it}, raise the limit for this run: BOOK_MAX_USD={raise_to(could)}')
+    return out + [f'  ⚠ {x["terminal"]}' for x in over_own_limit(R, spent, wo_total, per_book, steps=steps) if step_on(x['kind'], env)]
 
 def mark_refused(R, kind, why, words):
     """Record in the step's own estimate file that it will not run (why: 'cap' or 'book'), so it is never counted and the step
