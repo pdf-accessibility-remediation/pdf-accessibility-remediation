@@ -31,8 +31,11 @@ A character is read when its run has an MCID, is no artifact and an element owns
     notes_built  the endnotes apply.py built from their printed lines (lib/notelines.py), read again by verify.py: {'pages', 'notes',
                  'tag_pages', 'headed', 'left' (the pages of notes left as paragraphs), 'problems', 'problem_pages', 'after',
                  'tagged_early' (pages printed after the first note, with text tagged before it)}
-    starred      a page with a line that opens with *, ** or *** in its lower part, a gap above it and words after it, held by no Note
-A section runs from its heading to the next heading of another kind, or to a page that opens with another H1–H3. The same PDF
+    starred      a page with a line that opens with *, ** or *** in its lower part, a gap above it and words after it, held by no Note:
+                 a row when 5 pages have one
+    footnotes    a page with such a line that is a footnote for sure (_footnote()), a gap above it or not: a row on any number of pages
+A section runs from its heading to the next heading of another kind, or to a page that opens with another H1–H3; a bibliography
+ends at a heading above its own, and at one of its own level only when no references follow (212b). The same PDF
 always gives the same result. A line's text has spaces from the gaps between its glyphs (lib/gaptext.py, as apply.py reads a
 line: 137b Fix 2), since most PDFs draw no space glyphs: "46 BOMBS FALL", "Chapter 3", "Table of Contents"."""
 import re, collections
@@ -48,11 +51,19 @@ CONTENTS = re.compile(r'^(?:table\s+of\s+)?contents$', re.I)
 SECT = {'notes': re.compile(r'^(?:notes|endnotes|notes\s+to\s+.{0,40})$', re.I),
         'index': re.compile(r'^(?:general\s+|subject\s+)?index$', re.I),
         'bib': re.compile(r'^(?:selected\s+)?(?:bibliography|references|works\s+cited|literature\s+cited)$', re.I),
-        'other': re.compile(r'^(?:glossary|appendix.*|about the authors?)$', re.I)}
+        'other': re.compile(r'^(?:glossary|appendix.*|about the authors?|(?:about the |notes on (?:the )?|list of )?contributors|(?:\w+ )?credits)$', re.I)}
 HEADING = re.compile(r'H[1-6]?')
 SHOWN = 12                                              # pages named in a row before "and N more"
 STAR = re.compile(r'^\s*\*(?:\s?\*){0,2}\s*(?=[A-Z"“‘\'(\[])')      # a note marked with stars, not with a number: numbered lines are mostly lists
 STAR_PAGES, STAR_LINES, STAR_FROM, STAR_GAP = 5, 10, 0.4, 1.4      # pages for a row; lines on the page; its place on the page; line steps above it
+STARRED_WORD = re.compile(r'[^\W\d_][.,;:!?"”’\')\]]*\s?\*(?!\w)')  # a word that carries a star: where a starred note belongs
+STAR_FOOT, STAR_TYPE, CELL_GAP = 0.8, 1.1, 2.0                    # where the page's text ends at least; the largest type under a footnote; a table row's gaps, in type heights
+YEAR = re.compile(r'(?<!\d)(?:1[5-9]|20)\d\d[a-z]?(?!\d)')
+INTEXT = re.compile(r'[^\W\d_]\.?\s(?:1[5-9]|20)\d\d[a-z]?(?=[;)])')  # "(Doe 1964)": running text naming a source
+CITED = re.compile(r"^\W{0,3}(?:\d{1,3}[.)]\s+)?(?:(?:[a-z]{1,3}|[A-Z][\w'’-]+)\s){0,2}[^\W\d_][\w'’\-]+,\s+\W?(?P<next>[^\W\d_])")     # "Doe, J.", "de la Cruz, Ana"
+INDEXED = re.compile(r',\s\d{1,3}(?:\s?[,;–-]|\s|$)')              # "Doe, John, 26, 261–262": an index's entry
+DASHED = re.compile(r'^\s*(?:[-–—_]\s?){2,}')                       # the same author again: "———. 1970."
+REF_LINES, REF_FEW, REF_SHARE = 40, 5, 0.2                         # lines read under a heading; lines before a next heading ends them; the share that read as references
 
 
 def clean(s): return re.sub(r'\s+', ' ', re.sub(r'[^\w\s.]', ' ', s or '')).strip()
@@ -101,7 +112,7 @@ def page_entry(lines, page, vt, vh, edges=(None, None), vx=0):
         s = next((c for c in cs if c['text'] == '*' and c['top'] - top0 <= 0.5 * (c['bottom'] - c['top'])), None)   # small notes set tight are read
         own = [c for c in cs if s and abs(c['top'] - s['top']) <= 0.5 * (s['bottom'] - s['top'])]                  # as one line: the star's own words
         return {**({'star_text': gaptext.gap_text(own)} if own else {}), 'text': gaptext.gap_text(cs), **({'x': (cs[0]['x0'], max(c['x1'] for c in cs))} if cs else {}), 'top': (L[0] - vt) / vh if vh else 0, 'bottom': (L[1] - vt) / vh if vh else 1,
-                'top_pt': round(L[0] - vt, 2), 'bottom_pt': round(L[1] - vt, 2), 'vh': round(vh, 2),
+                'top_pt': round(L[0] - vt, 2), 'bottom_pt': round(L[1] - vt, 2), 'vh': round(vh, 2), **_type(cs),
                 'reach': {b: bands.reach(b, top0, vt, vt + vh, edges) for b in ('top', 'bottom')},
                 'runs': sorted({(c.get('mcs'), c.get('mcid'), c.get('tag') == 'Artifact') for c in cs}, key=str)}
     ls = [one(L) for L in lines]
@@ -109,8 +120,9 @@ def page_entry(lines, page, vt, vh, edges=(None, None), vx=0):
     if ls: ls[-1]['apart'] = _apart(ls)
     labels = [(x, ls[j + 1] if j + 1 < len(ls) else None) for j, x in enumerate(ls) if LABEL.match(clean(x['text']))]
     runs = sorted({r for x in ls for r in x['runs']}, key=str)
-    star = _starred(ls)
-    return {'page': page, 'first': ls[:4], 'last': ls[-1:], 'above_last': ls[-2:-1], 'labels': labels, 'runs': runs, **({'star': star['runs']} if star else {}),
+    star, foot = _starred(ls), _footnote(ls)
+    return {'page': page, 'first': ls[:4], 'last': ls[-1:], 'above_last': ls[-2:-1], 'labels': labels, 'runs': runs, 'lines': [(x['runs'], refers(x['text'])) for x in ls],
+            **({'star': star['runs']} if star else {}), **({'footnote': foot} if foot else {}),
             **({'hidden': [(c['x0'] - vx, c['top'] - vt, c['x1'] - vx, c['bottom'] - vt) for L in lines for c in L[2] if c['text'].strip()]}
                if runs and all(a for _s, _m, a in runs) else {})}
 
@@ -126,6 +138,34 @@ def _starred(ls):
             m = STAR.match(t); words = re.findall(r'\w+', t[m.end():]) if m else []
             if len(words) >= 3 and sum(len(w) > 1 and w.isalpha() for w in words) >= 2: return x
     return None
+
+
+def _type(cs):
+    """A line's type size (its middle character's height) and whether its words stand in columns, as a table row's do."""
+    hs = sorted(c['bottom'] - c['top'] for c in cs)
+    if not hs: return {}
+    h = hs[len(hs) // 2]
+    return {'type': h, 'cells': any(b['x0'] - a['x1'] > CELL_GAP * h for a, b in zip(cs, cs[1:]))}
+
+
+def _footnote(ls):
+    """A line that is a starred footnote for sure, on however few pages the book has them (#227, 212b), as (its runs, the runs of the
+    lines above whose words carry a star), or None: at least three real words after the mark, a word above it that carries a star
+    (not in a line set as a table's row: a table's note isn't the page's), no larger type under it, and the page's text ends at its foot."""
+    if len(ls) < STAR_LINES or ls[-1]['bottom'] < STAR_FOOT: return None
+    for i, x in enumerate(ls):
+        t = next((t for t in (x['text'], x.get('star_text', '')) if STAR.match(t)), None) if x['top'] >= STAR_FROM else None
+        if t is None or sum(len(w) > 2 for w in re.findall(r'[^\W\d_]+', t)) < 3: continue
+        if any(y['type'] > STAR_TYPE * x['type'] for y in ls[i:] if len(y['text'].replace(' ', '')) >= 8): continue
+        if any(y['cells'] and STARRED_WORD.search(y['text']) for y in ls[:i]): continue
+        at = [y['runs'] for y in ls[:i] if STARRED_WORD.search(y['text'])]
+        if at: return x['runs'], at
+    return None
+
+
+def refers(t):
+    """A line that reads as part of a list of references: it opens with a name turned round or a dash, or holds a year."""
+    m = CITED.match(t); return bool(YEAR.search(INTEXT.sub('', t)) or DASHED.match(t) or m and m['next'].isupper() and not INDEXED.search(t))
 
 
 def _apart(ls):
@@ -235,7 +275,7 @@ def find(pages, owner_of, chain_of, page_types, skip=frozenset(), ink=None):
             o = None if m is None or a else owner_of(x['page'], s, m)
             if o is not None: t.update(chain_of(o))
         return t
-    out = {'unreachable': [], 'heads': [], 'close': [], 'numbers': [], 'contents': [], 'notes': [], 'backmatter': [], 'labels': [], 'starred': []}
+    out = {'unreachable': [], 'heads': [], 'close': [], 'numbers': [], 'contents': [], 'notes': [], 'backmatter': [], 'labels': [], 'starred': [], 'footnotes': []}
     # unreachable text
     for x in pages:
         if x['page'] in skip or any(m is not None and not a and owner_of(x['page'], s, m) is not None for s, m, a in x['runs']): continue
@@ -278,18 +318,45 @@ def find(pages, owner_of, chain_of, page_types, skip=frozenset(), ink=None):
     # there); and an index or a bibliography also ends at a first line in a Span inside an H1–H3 (sands' "PART IV")
     tops = collections.Counter(head_key(x['first'][0]['text']) for x in pages if x['first'] and (x['first'][0].get('reach') or {}).get('top'))
     def furniture(L): return bool((L.get('reach') or {}).get('top')) and tops[head_key(L['text']) or ''] >= REPEAT and bool(head_key(L['text']))
-    cur = None
+    # 212b: a bibliography ends at a heading of a higher level than its own, wherever it stands on the page; and at one of its own level
+    # (H1 or H2 when its own isn't known), or that opens a page, only when what follows doesn't read as references ("Primary Sources")
+    level = lambda runs, p, deep=1: next((int(t[1:] or 3) for t in own_chain(p, runs)[:deep] if HEADING.fullmatch(t or '')), None)
+    def references(i, j, h):
+        """The lines under the heading of level h at line j of page i, up to the next one of its level or above, read as references."""
+        got = []
+        for x in pages[i:]:
+            for runs, r in (x.get('lines') or [])[j:]:
+                if not read(x['page'], runs): continue
+                n = level(runs, x['page'], 3)
+                if not n: got.append(r)
+                if len(got) == REF_LINES or n and n <= h and len(got) >= REF_FEW: return sum(got) >= REF_SHARE * len(got)
+            j = 0
+        return bool(got) and sum(got) >= REF_SHARE * len(got)
+    def ends(i, own):
+        """The line of page i whose heading ends the bibliography opened at heading level own (None: not known), or None."""
+        x = pages[i]
+        for j, (runs, _r) in enumerate(x.get('lines') or [(L['runs'], False) for L in x['first'][:1]]):
+            h = level(runs, x['page'], 1 if j else 3)
+            if h and (own and h < own or (h <= (own or 2) or not j and h <= 3) and not references(i, j, h)): return j
+        return None
+    cur = own = None
     for i, x in enumerate(pages):
+        was, last = cur, False
         fl = x['first'] if cur is None else [L for L in x['first'] if not furniture(L)]
         k = next((k for k, rx in SECT.items() if any(rx.match(strip_num(L['text'])) for L in fl)), None)
         opener = x['first'][0] if x['first'] else None   # the page's first line, as 124b measured it
         if k and k != cur and (k == 'notes' and i > N // 3 or k in ('index', 'bib') and i > N // 2 or k == 'other'): cur = k
         elif k and k != cur: cur = None
-        elif not k and cur and opener and any(re.fullmatch(r'H[1-3]?', t or '') for t in
-                                              (own_chain(x['page'], opener['runs'])[:3] if cur in ('index', 'bib') else [own_type(x['page'], opener['runs'])])):
+        elif not k and cur in ('index', 'notes', 'other') and opener and any(re.fullmatch(r'H[1-3]?', t or '') for t in
+                                              (own_chain(x['page'], opener['runs'])[:3] if cur == 'index' else [own_type(x['page'], opener['runs'])])):
             cur = None                                   # a page that opens with another heading ends the section; an index or a
                                                          # bibliography also at a Span in an H1 (sands' "PART IV"), notes as 124b
                                                          # measured them (their chapter subheads stay inside)
+        elif not k and cur == 'bib' and (at := ends(i, own)) is not None:
+            above = [r for runs, r in (x.get('lines') or [])[:at] if read(x['page'], runs)]
+            last = len(above) >= REF_FEW and sum(above) >= REF_SHARE * len(above)           # the list's last entries stand above the heading
+            if not last: cur = None
+        if cur == 'bib' and was != 'bib': own = min((h for L in fl if SECT['bib'].match(strip_num(L['text'])) and (h := level(L['runs'], x['page'], 3))), default=None)
         t = types(x)
         if cur == 'notes' and ({'L', 'LI'} & t) and 'Note' not in t: out['notes'].append(x['page'])
         if cur in ('index', 'bib') and any(not a and m is not None for _s, m, a in x['runs']):
@@ -298,6 +365,10 @@ def find(pages, owner_of, chain_of, page_types, skip=frozenset(), ink=None):
         if x.get('star') and cur not in ('notes', 'index', 'bib'):       # a starred note a screen reader reads as ordinary text
             over = [set(chain_of(o) or []) for o in (owner_of(x['page'], s, m) for s, m, a in x['star'] if m is not None and not a) if o is not None]
             if over and not any({'Note', 'TOC', 'TOCI', 'Index', 'BibEntry'} & c for c in over): out['starred'].append(x['page'])
+        if x.get('footnote') and cur not in ('notes', 'index', 'bib'):   # one that is a footnote for sure; a table's note is none
+            note, at = own_chain(x['page'], x['footnote'][0]), [own_chain(x['page'], r) for r in x['footnote'][1]]
+            if note and not {'Note', 'TOC', 'TOCI', 'Index', 'BibEntry', 'Table'} & set(note) and not any('Table' in c for c in at): out['footnotes'].append(x['page'])
+        if last: cur = None
     # chapter labels apart from their titles
     for x in pages:
         for L, nxt in x['labels']:
@@ -682,9 +753,10 @@ def rows(found, rules, band_rules, cite, cite_range, counted_any=frozenset(), sa
                     f'after the pages the AI named, and {"is" if k == 1 else "are"} not tagged as {"a note" if k == 1 else "notes"}')
     if whys:
         out.append({'what': PREFIXES[6] + f'{nb["notes"]} on {cite_range(*notes_on(nb))}', 'pages': sorted(ps), 'structure_rule': 'notes_built', 'why': '; '.join(whys)})
-    stars = sorted(set(found.get('starred') or []) - set(apart_from))
-    if len(stars) >= STAR_PAGES:
-        out.append({'what': PREFIXES[7] + f'{len(stars)} pages are not tagged as notes: {first_pages(stars, cite)}', 'pages': stars, 'structure_rule': 'starred',
+    stars = set(found.get('starred') or []) - set(apart_from)
+    stars = sorted((stars if len(stars) >= STAR_PAGES else set()) | set(found.get('footnotes') or []) - set(apart_from))      # a sure one is listed on any number of pages
+    if stars:
+        out.append({'what': PREFIXES[7] + f'{len(stars)} page{"" if len(stars) == 1 else "s"} are not tagged as notes: {first_pages(stars, cite)}', 'pages': stars, 'structure_rule': 'starred',
                     'why': 'a screen reader reads each one as ordinary text, wherever it stands on the page. Tag each as a note, after the words it belongs to'})
     parts = []
     if contents: parts.append(f'contents page not tagged as contents ({first_pages(contents, cite)})')

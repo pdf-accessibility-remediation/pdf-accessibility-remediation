@@ -245,6 +245,57 @@ def test_a_part_title_in_a_span_inside_a_heading_ends_a_bibliography():
     assert [x['page'] for x in book(ps, ch)['backmatter']] == [20, 21]
 
 
+REFS = ['Alder, Jane. A Study of Rivers. 1950.', '———. Rivers Again. 1962.', 'Birch, Tom, and Ann Reed. Boats.', 'Cedar, Lee. Letters. 1971.', 'printed at the harbor press.', 'Dale, Kim. Two Maps. 1980.']
+PROSE = ['The harbor was built in a single year.', 'Every boat that came was counted, and', 'the count was kept at the gate.', 'No one read it until much later.', 'By then the gate was gone.', 'What was left was the wall.']
+
+
+def bib_book(own, *heads, n=24, opens=16, name='Bibliography'):
+    """A list of references from page `opens` on, its heading of level own (None: a P), through references to the last page but where
+    heads say so: (page, line, level, text, what follows it on that page and after)."""
+    ch, ps, text = {}, [], REFS
+    for p in range(1, n + 1):
+        ls = [] if p != opens else [(name, own)]
+        for k in range(6):
+            for page_, at, h, t, then in heads:
+                if (page_, at) == (p, k): ls.append((t, h)); text = then
+            ls.append(((PROSE if p < opens else text)[k], None))
+        ps.append(entry(p, [(t, 80.0 + 14 * k, k + 1) for k, (t, _h) in enumerate(ls)]))
+        for k, (_t, h) in enumerate(ls): ch[(p, k + 1)] = [f'H{h}' if h else 'P', 'Document']
+    return [x['page'] for x in book(ps, ch)['backmatter'] if x['kind'] == 'bibliography']
+
+
+def test_a_bibliography_runs_through_its_own_subheadings():
+    """215r condition 4: "Primary Sources", at the list's own level or under it, mid-page or at a page's top, never closes the list."""
+    assert bib_book(1) == list(range(16, 25))
+    for own, h in ((2, 2), (1, 2), (3, 3), (1, 1), (2, 3), (None, 2), (None, 1)):
+        for at in (0, 3):
+            assert bib_book(own, (18, at, h, 'Primary Sources', REFS)) == list(range(16, 25)), (own, h, at)
+    assert bib_book(2, (17, 2, 2, 'Books', REFS), (19, 0, 2, 'Letters and Papers', REFS), (21, 4, 2, 'Maps', REFS)) == list(range(16, 25))
+
+
+def test_a_bibliography_ends_at_the_next_chapter():
+    """212b: a chapter's own list closes at the next chapter, wherever its heading stands: 38 pages of a real book were listed."""
+    for own, h in ((2, 2), (2, 1), (1, 1), (3, 3), (3, 2), (None, 2), (None, 1)):
+        assert bib_book(own, (18, 0, h, 'The Harbor Wall', PROSE)) == [16, 17], (own, h)
+    assert bib_book(2, (18, 0, 1, 'The Harbor Wall', REFS)) == [16, 17]                    # a level above its own: whatever follows
+    assert bib_book(1, (18, 0, 2, 'The Harbor Wall', PROSE)) == [16, 17]                   # opens a page, as before
+    assert bib_book(1, (18, 3, 2, 'A Note on the Maps', PROSE), (18, 5, 3, 'Maps', REFS)) == list(range(16, 25))     # under its own level, mid-page
+    assert bib_book(2, (18, 5, 2, 'The Harbor Wall', PROSE)) == [16, 17, 18]               # its last entries stand above the heading
+    assert bib_book(2, (18, 1, 2, 'The Harbor Wall', PROSE)) == [16, 17]                   # one line above it isn't enough to say
+    cited = ['The gate stood open (Alder 1950),', 'as others say (Birch 1962; Dale 1980).', *PROSE[2:]]
+    assert bib_book(2, (18, 0, 2, 'The Harbor Wall', cited)) == [16, 17]                   # running text that names its sources
+
+
+def test_the_parts_after_a_bibliography_are_not_in_it():
+    for t in ('Contributors', 'About the Contributors', 'Notes on Contributors', 'Illustration Credits'):
+        assert bib_book(2, (20, 0, None, t, REFS)) == [16, 17, 18, 19], t
+
+
+def test_a_line_that_reads_as_a_reference():
+    for t in (*REFS[:4], REFS[5], 'de la Cruz, Ana. Boats.', '12. Alder, J. Boats.', 'Harbor Office. 1964. Annual count.', '- - - . Boats.'): assert SR.refers(t), t
+    for t in (*PROSE, 'Alder, Jane, 26, 261–262', 'boats, 14, 20', 'as the gate was (Alder 1950).', 'Alder, who kept the gate, said so.'): assert not SR.refers(t), t
+
+
 def test_multi_word_section_names_with_no_space_glyphs_are_found():
     ch, ps = {}, []
     for n in range(1, 21):
@@ -413,6 +464,41 @@ def test_starred_notes_on_five_pages_are_one_row_and_on_four_none():
     assert pages_ == [4, 8, 12, 16, 20] and [r['pages'] for r in rows] == [pages_] and rows[0]['what'].startswith('Notes marked * on 5 pages are not tagged as notes: PDF 4')
     assert 'footnote' not in (rows[0]['what'] + rows[0]['why']).lower() and topics.for_exec(rows[0]['what']) == 'Tags and Structure'
     assert starred(ps[:19], ch)[1] == [] and starred(ps, ch, apart_from={20})[1] == []      # four pages; a bibliography's page
+
+
+def foot_page(n, ch, word='The count was kept at the gate.*', note=STARRED, size=8, after=(), at=690, owner='P', word_owner='P', columns=False, lines=14):
+    """A body page with a word that carries a star, and a starred line at its foot, no wider apart than the lines above."""
+    rows = [[80 + 13 * k, 90 + 13 * k, glyphs('Body text of the page goes on here.', 72, 80 + 13 * k, k + 1)] for k in range(lines)]
+    y = at - 13 * (len(after) + 1); w = glyphs(word, 72, y, 50)
+    if columns: w += glyphs('1,204', 330, y, 50)
+    rows.append([y, y + 10, w])
+    for k, (t, s) in enumerate(((note, size), *after)): y += 13; rows.append([y, y + s, glyphs(t, 72, y, 60 + k, size=s)])
+    for m in range(1, 80): ch[(n, m)] = [owner if m == 60 else word_owner if m == 50 else 'P', 'Document']
+    return SR.page_entry(rows, n, 0, 792.0)
+
+
+def foot(**k):
+    ch = {}; ps = [star_page(n, ch, text='Plain text at the foot of the page') if n != 5 else foot_page(n, ch, **k) for n in range(1, 11)]
+    return starred(ps, ch)[1]
+
+
+def test_a_sure_starred_footnote_is_listed_on_any_number_of_pages():
+    """212b: a word on the page carries the star, and the note stands at the foot, in no larger type under it."""
+    r, = foot(); assert r['pages'] == [5] and r['what'] == 'Notes marked * on 1 page are not tagged as notes: PDF 5'
+    assert foot(after=[('and the papers kept beside them.', 8)]) and foot(word='The gate* was kept.') and foot(word='“The gate.”* It was kept.')
+    ch = {}; ps = [foot_page(n, ch) if n < 3 else star_page(n, ch, text='Plain text at the foot of the page') for n in range(1, 11)]
+    assert starred(ps, ch)[1][0]['what'] == 'Notes marked * on 2 pages are not tagged as notes: PDF 1, PDF 2'
+    assert starred(ps, ch, apart_from={1, 2})[1] == []
+
+
+def test_what_is_not_a_sure_starred_footnote():
+    """215r condition 5: a table's note at the foot of the page, also when the star stands both in the table and in its note."""
+    for k in (dict(word='The count was kept at the gate.'),                                 # no word carries the star
+              dict(word_owner='Table'), dict(columns=True), dict(owner='Table'),            # a table's star, by its tag or by its columns
+              dict(word='Total boats*', columns=True), dict(word='Total boats*', word_owner='Table'),
+              dict(after=[('The harbor was built in a single year.', 10)]),                 # larger type under it: the text goes on
+              dict(note='* H 4'), dict(note='* See 4'), dict(owner='Note'), dict(at=560), dict(lines=4), dict(word='2 * 3 were kept')):
+        assert foot(**k) == [], k
 
 
 def test_a_starred_note_set_so_tight_that_its_lines_read_as_one():

@@ -588,6 +588,11 @@ under "Left for a Person by the Pipeline":
   heading to the next heading of another kind, or to a page that opens with another heading. Section names of several words
   ("Table of Contents", "Selected Bibliography", "Notes to Chapter 4") are recognized.
 
+  A bibliography ends at a heading of a higher level than its own, wherever it stands on the page (#227). At a heading of its own
+  level it ends only when the lines under it don't read as references, so "Primary Sources" and "Secondary Sources" stay inside. A
+  line reads as a reference when it opens with a name turned round ("Doe, Jane") or a dash for the same author, or holds a year that
+  isn't part of a citation in running text ("(Doe 1950)"). One line in five is enough. A page of contributors or credits also ends it.
+
   A contents page that the AI also left to a person isn't counted a second time. It is left out of this row when a deferral under
   "Headings and Contents" opens with the contents pages and names that page, and the deferral's own row then says "The
   pipeline's check found the same: no contents tags on …". Pages are compared one by one, so a page the AI missed stays here.
@@ -648,11 +653,15 @@ under "Left for a Person by the Pipeline":
   "The pipeline has since tagged 83 notes on PDF 280–289, built from the printed lines." It still counts, since it can ask for more
   than the tags.
 - **"Notes marked \* on N pages are not tagged as notes"** (topic "Tags and Structure"), one row a book (#227), when at least 5 pages
-  have one. A page is listed when a line in its lower 60% opens with \*, \*\* or \*\*\*, stands apart from the line above it, isn't
+  have one, or on fewer pages when it is sure (below). A page is listed when a line in its lower 60% opens with \*, \*\* or \*\*\*, stands apart from the line above it, isn't
   the page's last line, has at least three words after the mark, and is in no `Note`. Contents, notes, index and bibliography pages
   are left out.
 
-  - **Misses:** a page with fewer than 10 lines, a note whose star OCR lost or misread, and a note of one line at the foot of the page.
+  - **Listed on any number of pages:** a page where the note is a footnote for sure, however close it stands to the line above and also
+    when it is one line long. A word above it carries a star, no larger type stands under it, and the page's text ends at its foot. A
+    table's note isn't one: a star in a tagged table, or in a line set in columns, doesn't count.
+  - **Misses:** a page with fewer than 10 lines, a note whose star OCR lost or misread, and, on fewer than 5 pages, a note whose word
+    lost its star.
   - **Numbered footnotes have no row:** they can't be told reliably from numbered lists. A book without the row can still have
     footnotes that aren't tagged.
 
