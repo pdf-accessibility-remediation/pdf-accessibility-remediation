@@ -7,7 +7,7 @@ nav_order: 3
 
 # Reviewing a run again
 
-A finished run can be reviewed again, starting from the AI's decisions or from an earlier session, and a reviewer can also edit the work order without the page. This page covers both. Internals are at the end, under [For developers](#for-developers).
+A finished run can be reviewed again, starting from the AI's decisions or from a previous session, and a reviewer can also edit the work order without the page. This page covers both. Internals are at the end, under [For developers](#for-developers).
 
 ## From the browser
 
@@ -22,7 +22,7 @@ A finished run, with or without `REVIEW=1`, can be reviewed again. The page open
 ```bash
 cd pipeline
 python3 review_workorder.py ../runs/teika/rv1 --reopen                # the latest session's choices, preloaded
-python3 review_workorder.py ../runs/teika/rv1 --reopen --from 1       # start from an earlier session (--from ai: the AI's decisions)
+python3 review_workorder.py ../runs/teika/rv1 --reopen --from 1       # start from a previous session (--from ai: the AI's decisions)
 python3 review_workorder.py ../runs/teika/rv1 --sessions              # every session: who, when, from where, what changed, which is current
 python3 review_workorder.py ../runs/teika/rv1 --apply                 # apply a finished session that was not applied (--no-apply, or a failed apply)
 ```
@@ -31,7 +31,7 @@ python3 review_workorder.py ../runs/teika/rv1 --apply                 # apply a 
 
 ### What the page shows
 
-The page says which session it is, where it started, how many choices were preloaded, and any that could not be carried. Each preloaded card says which session set its choice. The **Set in an Earlier Session** view under **Show** lists the cards whose choice, value and note are still as they were preloaded, so you can check what carries over (#58). A card you change in this session leaves that view the next time you pick it. Finish records it as set in this session.
+The page says which session it is, where it started, how many choices were preloaded, and any that could not be carried. Each preloaded card says which session set its choice. The **Set in a Previous Session** view under **Show** lists the cards whose choice, value and note are still as they were preloaded, so you can check what carries over (#58). A card you change in this session leaves that view the next time you pick it. Finish records it as set in this session.
 
 The page links the current result's `review.html`, served by the review server, because a browser cannot open a local file from the page. It keeps the gap reasons given last time.
 

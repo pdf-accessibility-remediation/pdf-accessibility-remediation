@@ -582,7 +582,7 @@ def page_decisions(ds):
     return {k: {x: d[x] for x in KEPT if x in d} for k, d in ds.items()}
 
 def preloaded(start):
-    """A reopened session's preloaded choices as the page holds them, for its "Set in an Earlier Session" view (#58): the
+    """A reopened session's preloaded choices as the page holds them, for its "Set in a Previous Session" view (#58): the
     page lists a card while its choice is still this one (finish_session's test: the same status, value and note)."""
     return page_decisions({k: d for k, d in (start or {}).items() if d.get('set_in')})
 
@@ -672,7 +672,7 @@ def may_reopen(R, rec, src=None, discard_open=False):
     cur = current_id(rec)                                  # 60b: the current result's session lost or incomplete: no older one is taken for it unasked
     if src is None and str(cur).isdigit() and (rec.get('review') or {}).get('sessions') and (session(R, cur) or {}).get('status') not in ('applied', 'finished'):
         raise Refused(f'The record of Session {int(cur)}, which made the current result, is missing or incomplete, so a review can\'t carry on from it. '
-                      'Nothing was changed. A review can still start from an earlier session or from the beginning; whoever looks after the app can check it.')
+                      'Nothing was changed. A review can still start from a previous session or from the beginning; whoever looks after the app can check it.')
     if src is not None and src != 'ai':
         want = f'{int(src):03d}' if str(src).isdigit() else str(src)
         if not (legacy and want == '001') and not any(s['id'] == want and s.get('status') in ('finished', 'applied') for s in good):

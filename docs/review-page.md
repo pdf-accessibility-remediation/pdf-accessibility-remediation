@@ -128,7 +128,7 @@ A run made from a PDF edited by hand ([Editing the PDF by hand](hand-edits.md)) 
 - **Changed**, **Rejected** and **Approved** list the decisions with that choice. Approved includes the cards marked **Seen**.
 - **Added by You** lists your additions.
 - **Needs Fixing** lists the cards the check marks (see [Checks as you go](#checks-as-you-go)).
-- **Set in an Earlier Session**, in a review opened again, lists the choices still as an earlier session left them (see [Reviewing again](review-again.md#what-the-page-shows)).
+- **Set in a Previous Session**, in a review opened again, lists the choices still as a previous session left them (see [Reviewing again](review-again.md#what-the-page-shows)).
 
 Each view after All shows its count, for example "Changed (4)", updated as you work (#58). A card whose choice you change stays in the view until you pick the view again, so it never disappears while you work on it. An empty view says "Nothing to show here" and why.
 
@@ -862,7 +862,7 @@ Every save also runs the check: the same rules `decide.py` uses on the AI's repl
 - **A table reading that doesn't fit the table.** The check tries the table's header rows and columns, with any title, note, group and repeated header rows the AI read, on the table's real cells. When they don't fit, the card says why and names the row as counted on the page, from 1: "Row 1 is read as a title, note or group row but holds more than one thing".
   - Finish Review waits until the choice is changed or rejected. A PDF audited before the page kept each table's cells is not tested here; the report lists a table that is refused later.
 - **Choices that clash** are a conflict: each card involved shows the message, with links to the others. Examples: two section moves whose pages overlap, a table that is both given headers and flattened, an addition the AI already decided.
-- **Choices you didn't make.** The check can flag one of the AI's choices that you never touched (it judges section moves against the full reading order), or a choice carried over from an earlier session that is no longer accepted. Its message adds "reject it to continue, or change it". **Reject** is on the card.
+- **Choices you didn't make.** The check can flag one of the AI's choices that you never touched (it judges section moves against the full reading order), or a choice carried over from a previous session that is no longer accepted. Its message adds "reject it to continue, or change it". **Reject** is on the card.
 - **Alt text on a page scan kept as a picture.** For a figure intake kept because its scan holds more than text, the AI's alt text may not copy the page's own printed text (half of the alt text or more, or one run of 50 characters or more, a run being one unbroken piece of the page's text), or hold Chinese, Japanese or Korean characters the page's text lacks.
   - A shorter quote, such as the caption, is no problem for the check. The card shows it under "To check": "This alt text quotes a short phrase that the page prints, such as a caption, a name or a title, so a screen reader reads it twice. Check that it describes the picture and does not copy lines of the page." It never stops **Finish Review**.
   - The card says which, in one of two texts, each opening with what was found: "This alt text repeats the page's own printed text. This page is a scan kept as a picture: its alt text should describe the picture…", or "This alt text holds Chinese, Japanese or Korean characters that the page's OCR text lacks. The AI must not write the book's text…"; both end with what to do ("Select "Change" and describe the picture, or select "Reject" when the image is only printed text."), with no further line after it.
@@ -936,7 +936,7 @@ When the run stops, it keeps:
 
 The app's Apply runs the second call in the run's own folder (`RUN_DIR`). It finds the original from `review_stop.json`, or, if that file has moved, by its sha256 in the folder of original PDFs or of uploads.
 
-The **Show** views (#58) are worked out in the page from the choices alone, in one block (`inView`, `viewCounts`) that `tests/test_review_views.py` runs through node. Needs Fixing follows the marks each save's check returns. A reopened session's page data carries `session.start`, each preloaded choice in the page's format (`sessions.preloaded`). A card is listed under Set in an Earlier Session while its status, value and note equal it, the same test Finish uses to keep a choice's earlier session. The chosen view is kept in the browser's `review:view`.
+The **Show** views (#58) are worked out in the page from the choices alone, in one block (`inView`, `viewCounts`) that `tests/test_review_views.py` runs through node. Needs Fixing follows the marks each save's check returns. A reopened session's page data carries `session.start`, each preloaded choice in the page's format (`sessions.preloaded`). A card is listed under Set in a Previous Session while its status, value and note equal it, the same test Finish uses to keep a choice's earlier session. The chosen view is kept in the browser's `review:view`.
 
 Saving uses `POST /keep`, under the server's write lock. One review at a time is enforced by `reviews/.lock`, held from the moment the page opens until the re-apply ends.
 

@@ -23,7 +23,9 @@ Approving it is part of "Ready to ship?", because a person must approve AI and O
 
 **Accent marks the PDF's existing OCR text lacks (#71).** When intake found the existing OCR layer missing the accent marks a new
 OCR scan finds, a sentence under the fold says how many, on how many of the sample pages ("On 9 of the 10 sample pages …"), and
-links to each page that lacks them (a link opens **Pages** first).
+links to each page that lacks them, after "Pages with missing accent marks:" (a link opens **Pages** first). When accent marks were
+not compared on some of the sample pages, a last sentence names those pages and the reason: too little text, math on the page,
+or an existing OCR text that differs too much from the new OCR scan. A run made before intake saved the reason doesn't have that sentence.
 
 For example: "On the 6 sample pages checked during intake, a new OCR
 scan found 222 letters with accent marks (ex. ā, ǐ), and the book's existing OCR text has none of them." With some marks in

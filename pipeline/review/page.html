@@ -401,6 +401,7 @@ button.clear { padding: 1px 8px; font-size: 13px; color: var(--muted); }
 #ocr-text fieldset label { display: inline-flex; align-items: center; gap: 6px; margin-right: 16px; white-space: nowrap; position: relative; top: 1px; }
 #ocr-text .ctx b { font-weight: 600; }   /* in the section's helper lines, names of buttons, choices and sections: semi-bold, no quotes */
 #ocr-text fieldset input[type=radio] { margin: 0; }
+#ocr-text fieldset label > span { position: relative; top: -1px; }   /* the words level with the middle of the button */
 #ocr-text .cur-verdict { margin-bottom: 2px; }
 #ocr-text .prev-verdicts { margin: 0 0 10px; } #ocr-text .prev-verdicts ul { margin-top: 2px; }
 #ocr-text .field { margin: 6px 0; }
@@ -622,7 +623,7 @@ const cardName = id => { if (String(id).startsWith('add:language_form:')) return
   const t = byId[id] || addById[id]; return t ? (t.kind || '') + ': ' + String(t.label).slice(0, 80) : id; };
 const probLink = id => byId[id] || addById[id] ? '<a href="#card-' + esc(id) + '" data-card="card-' + esc(id) + '">' + esc(cardName(id)) + '</a>' : esc(cardName(id));   // in a card: goCard
 const NOT_YOURS = { ai: ' This is the AI\'s choice: reject it to continue, or change it.',
-                    earlier: ' This choice was carried over from an earlier session: reject it to continue, or change it.' };
+                    earlier: ' This choice was carried over from a previous session: reject it to continue, or change it.' };
 const tailOf = p => p.tail === false ? '' : (NOT_YOURS[p.origin] || '');   // review 11 M2: a text that says it already has no tail
 function gotCheck(b, at) {
   if (!b || at !== state.saved_at) return;
@@ -800,7 +801,7 @@ const png = n => '/review_pages/page_' + String(n).padStart(3, '0') + '.png';
 // the verdict is the name of a choice, so it keeps that name's capitalization after a label (CLAUDE.md):
 // "Approved by Kim on 2026-10-31 (pages 381-386): read against the scans"
 function verdictText(v) {
-  if (!v) return 'not reviewed';
+  if (!v) return 'Not Reviewed';
   return (VERDICT_LABEL[v.verdict] || v.verdict) + (v.to ? ' (' + v.to + ')' : '') + ' by ' + v.reviewer + ' on ' + fmtDay(v.date) + (v.pages ? ' (pages ' + v.pages + ')' : '') +
     (v.reason ? ': ' + v.reason : '') + (v.reads && v.reads.length ? '; reads ' + v.reads.join(', ') : '') +
     (v.cjk_drafts && v.cjk_drafts.length ? '; AI readings approved: PDF ' + v.cjk_drafts.join(', ') : '') +
@@ -917,7 +918,7 @@ function draftState(d) {
   return (d.newer ? 'This wording was changed in the review and is not in the PDF yet. ' : '') + (d.approved ? 'Approved by ' + by(d.approved) + ': it is attached ' + atFinish() + '.' : d.left ? 'Left out by ' + by(d.left) + '.' : 'No choice is required: without one it stays out of the PDF.');
 }
 function draftCard(d) {
-  const k = draftKey(d), opt = (v, t) => '<label><input type="radio" class="draft-pick" name="draft-' + k + '" data-key="' + k + '" value="' + v + '"' + (draftPick[k] === v ? ' checked' : '') + ' aria-describedby="draft-' + k + '-state"> ' + t + '</label>';
+  const k = draftKey(d), opt = (v, t) => '<label><input type="radio" class="draft-pick" name="draft-' + k + '" data-key="' + k + '" value="' + v + '"' + (draftPick[k] === v ? ' checked' : '') + ' aria-describedby="draft-' + k + '-state"> <span>' + t + '</span></label>';
   return '<article class="card ocr-card" id="cjk-draft-' + k + '"><h3>PDF ' + d.page + ' · ' + (d.attached ? 'AI Reading in This PDF' : d.newer ? 'AI Reading, Changed in This Review' : 'AI Reading, Not in This PDF') + '</h3>' +
     '<div class="ocr-pair"><div class="imgs"><img loading="lazy" src="' + png(d.page) + '"' + box(png(d.page).slice(1), 0) + ' alt="PDF ' + d.page + ', the page as scanned"></div>' +
     '<div><div class="edit-label">The AI\'s Reading</div><pre class="ocrtext"' + (OCR.lang ? ' lang="' + esc(OCR.lang) + '"' : '') + '>' + esc(d.reading) + '</pre></div></div>' +
@@ -1072,8 +1073,8 @@ function renderOcr() {
     'A correction takes the place of the OCR\'s words in the PDF\'s text, and the page image stays as it is. ' +
     'A correction saved, changed or removed after <b>Approved</b> sets the verdict back to Not Reviewed, so the corrected text is approved again. ' +
     'Removing a correction that was never written into the PDF brings the approval back when nothing else changed since.</div></details>' +
-    (OCR.marks ? '<p class="ctx" id="ocrMarks">' + esc(OCR.marks.text) + (OCR.marks.pages.length ? ' ' + OCR.marks.pages.map(n =>   // #71
-      '<a href="#ocr-page-' + n + '" class="ocr-jump">PDF ' + n + '</a>').join(', ') + '.' : '') + '</p>' : '') +
+    (OCR.marks ? '<p class="ctx" id="ocrMarks">' + esc(OCR.marks.text).replace(/Not Approved|Sent to a Language Reader/g, '<b>$&</b>') + (OCR.marks.pages.length ? ' ' + OCR.marks.pages.map(n =>   // #71
+      '<a href="#ocr-page-' + n + '" class="ocr-jump">PDF ' + n + '</a>').join(', ') + '.' : '') + (OCR.marks.not_compared ? ' ' + esc(OCR.marks.not_compared) : '') + '</p>' : '') +
     checkList(OCR.check, 'Check Before Approving') +
     verdictLine(cur) +
     (fixes.length ? '<p class="ctx" id="ocrFixed"><b>Corrected Pages:</b> ' + fixes.map(c => '<a href="#ocr-page-' + c.page + '" class="ocr-jump">PDF ' + c.page + '</a> (' +
@@ -1083,7 +1084,7 @@ function renderOcr() {
       hist.slice().reverse().map(v => '<li>' + esc(verdictText(v)) + '</li>').join('') + '</ul></details>' : '') +
     (OCR.ship ? '' : '<p class="ctx">This run has not finished yet: the verdict is kept, and the report shows it once the run finishes.</p>') +
     '<form id="ocrForm" novalidate><fieldset><legend>Record a Verdict</legend>' +
-    OCR.verdicts.map(v => '<label><input type="radio" name="ocrV" value="' + esc(v) + '"> ' + esc(VERDICT_LABEL[v] || v) + '</label>').join('') + '</fieldset>' +
+    OCR.verdicts.map(v => '<label><input type="radio" name="ocrV" value="' + esc(v) + '"> <span>' + esc(VERDICT_LABEL[v] || v) + '</span></label>').join('') + '</fieldset>' +
     // the OCR section's helper lines name buttons, choices and sections in semi-bold, without quotes (CLAUDE.md's exception)
     '<div class="ctx" id="ocrHelp"><b>Approved</b> passes this part of <b>Ready to Ship?</b> <b>Not Approved</b> keeps it closed. <b>Sent to a Language Reader</b> keeps it closed and says it is waiting for a reader, who then records <b>Approved</b> or <b>Not Approved</b>.' +
       (OCR_ONLY ? ' <b>Finish OCR Review</b> records the verdict and closes this page.' : ' <b>Record Verdict</b> records it at once, on its own; this page stays open.') + '</div>' +
@@ -1569,7 +1570,7 @@ function viewCounts(c, ids, addIds) {                  // each filter view's num
 const EMPTY_WHY = { left: 'Every decision has a choice.', changed: 'No decision has a changed value.', rejected: 'No decision is rejected.',
   approved: 'No decision is approved or marked as seen.', added: 'Nothing has been added. "Add a Decision" adds what the AI left out.',
   fixing: 'The check finds nothing to fix on the cards.',
-  earlier: 'No choice is still as an earlier session left it: each has been changed or cleared in this session.' };
+  earlier: 'No choice is still as a previous session left it: each has been changed or cleared in this session.' };
 // ---- end of views
 const viewCtx = () => ({ decisions: state.decisions, marks, start: (SESSION || {}).start || {} });
 function setView(v) { view = v; const r = document.querySelector('input[name=view][value=' + v + ']'); if (r) r.checked = true; }
@@ -2094,7 +2095,7 @@ function renderToCheck() {
 // "Build This Table" on that table; there is no button for several. Changing the headers takes an approval back. The server checks every choice again.
 const SCANT = ADDABLE.scan_table || [], TEXTP = ADDABLE.text_page || [], headDraft = {};
 const headNow = t => { const a = added(t), v = a ? a.value : t.default; return headDraft[t.id] || [v.header_rows, v.header_cols]; };
-const wasBy = (t, same) => t.earlier && same ? ' Approved by ' + esc(t.earlier.approved.by) + ' on ' + esc(t.earlier.approved.on) + ', in an earlier session.' : '';
+const wasBy = (t, same) => t.earlier && same ? ' Approved by ' + esc(t.earlier.approved.by) + ' on ' + esc(t.earlier.approved.on) + ', in a previous session.' : '';
 // an approval for something that has changed since (a saved draft's, an earlier session's) counts no longer, and the card says so
 const outdated = new Set(SCANT.concat(TEXTP).filter(t => { const a = added(t); return a && (a.value || {}).sha !== t.sha; }).map(t => t.id));
 state.additions = state.additions.filter(a => !outdated.has(aid(a)));
@@ -4302,7 +4303,7 @@ function progressLang() {
 }
 LANG_READY = true; renderLanguages(); progressLang();
 
-// the view this browser last chose (#58); "Set in an Earlier Session" only in a review opened again
+// the view this browser last chose (#58); "Set in a Previous Session" only in a review opened again
 const REOPENED = !!(SESSION && SESSION.reopened);
 document.getElementById('viewEarlier').hidden = !REOPENED;
 if (!OCR_ONLY) try {
@@ -4335,7 +4336,7 @@ else if (DATA.mode !== 'ocr') { allSaved(); saveNow(); }   // nothing new: one q
       <label><input type="radio" name="view" value="approved"> Approved <span data-count="approved"></span></label>
       <label><input type="radio" name="view" value="added"> Added by You <span data-count="added"></span></label>
       <label><input type="radio" name="view" value="fixing"> Needs Fixing <span data-count="fixing"></span></label>
-      <label id="viewEarlier" hidden><input type="radio" name="view" value="earlier"> Set in an Earlier Session <span data-count="earlier"></span></label>
+      <label id="viewEarlier" hidden><input type="radio" name="view" value="earlier"> Set in a Previous Session <span data-count="earlier"></span></label>
       <span id="viewLive" class="sr-only" role="status"></span>
     </span>
     <span class="actions"><button id="addBtn" type="button">Add a Decision</button>

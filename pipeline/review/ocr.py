@@ -691,7 +691,21 @@ def marks_words(m, linked=None):
              f'missing from the book\'s existing OCR text ({m["ocr"]} found, {m["layer"]} in the text).')
     return (s + ' A screen reader says those words without their accents, there and most likely on the other pages. Correct the '
             'text before approving it; until then, record Not Approved or Sent to a Language Reader.'
-            + (' Pages:' if linked else ''))
+            + (' Pages with missing accent marks:' if linked else ''))
+
+def marks_not_compared(ol):
+    """#224: the sample pages whose accent marks intake did not compare, each with its reason, in one sentence; None when there is no
+    such page. Intake counts the marks of a page only where the letters of the two texts agree (marked_vowels_ocr in its row)."""
+    by = {}
+    for t in (ol or {}).get('pages') or []:
+        if not isinstance(t, dict) or 'marked_vowels_ocr' in t or not isinstance(t.get('page'), int): continue
+        r = str(t.get('reason') or '')
+        why = ('too little text' if r.startswith('only ') else 'math on the page' if r.startswith('math') else
+               'the OCR language needed is not installed on this computer' if r.startswith('Tesseract model') else
+               'text in Chinese, Japanese or Korean' if t.get('script') in ('kana', 'hangul', 'han') else
+               'the existing OCR text differs too much from the new OCR scan' if t.get('script') == 'latin' and t.get('cer') is not None else None)
+        if why: by.setdefault(why, []).append(t['page'])         # a row that doesn't say why is left out: never a guess
+    return ('Accent marks were not compared on ' + and_list([f'PDF {and_list(sorted(ps))} ({why})' for why, ps in by.items()]) + '.') if by else None
 
 def _day(v):
     """An ISO date and time as people read it ("November 15, 2026"); lib/dates.py."""
@@ -790,7 +804,7 @@ def section(R, digest=None, wo=None):
     snaps = [{'session': s['id'], 'verdict': s.get('ocr_verdict')} for s in S.read_all(R)[0] if 'ocr_verdict' in s] if rec else []   # one that can't be read: its snapshot isn't shown
     mm = G.marks_missing(intake) if flagged else None           # #71: links only to affected pages the section lists
     linked = [p for p in mm['pages'] if p in pages] if mm else []
-    marks = {'text': marks_words(mm, linked), 'pages': linked} if mm else None
+    marks = {'text': marks_words(mm, linked), 'pages': linked, 'not_compared': marks_not_compared(ol)} if mm else None
     done = attached(rec)                                       # #210: what the current result carries
     read = {x.get('page') for x in (wo or {}).get('page_readings') or [] if isinstance(x, dict)}
     waiting, left_out = map(set, G.corrections_waiting(intake, rec) if rec else ((), ()))   # left_out: the last apply left these out: corrected again

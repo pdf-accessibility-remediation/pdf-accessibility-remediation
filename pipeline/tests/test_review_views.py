@@ -67,7 +67,7 @@ def test_set_in_an_earlier_session_lists_the_choices_still_as_preloaded(tmp_path
 
 def test_the_show_group_has_every_view_with_its_count_in_the_label():
     """One labelled radio group; each filter view's count sits inside its label, so a screen reader reads it with the view;
-    "Set in an Earlier Session" is hidden until the page knows the review was opened again."""
+    "Set in a Previous Session" is hidden until the page knows the review was opened again."""
     m = re.search(r'<span class="show" role="radiogroup" aria-label="Show">(.*?)\n    </span>', PAGE, re.S)
     assert m
     grp = m.group(1)
