@@ -136,6 +136,8 @@ An estimate reads the OpenRouter credit (free: nothing of the PDF is sent). When
 - OpenRouter couldn't be reached: check this computer's connection
 - any other answer: try again in a moment
 
+OpenRouter gives the account's balance to some keys only. When it gives just the limit of the app's key, the page shows "Credit: Up to $30.35 (the limit of the app's key; the account's balance couldn't be read)": the account may hold less, and OpenRouter then refuses the request (error 402, nothing is charged). The checks below use that figure like any other.
+
 **Check Credit Again** reads the credit now and keeps it for 10 minutes. When it fits, "Start Remediation" comes back. Every check below still applies to it, and the estimate's fingerprint never covers the credit, so nothing else changes.
 
 The advice under a refusal fits its reason: not enough credit says to add credit, a limit says to raise it or use fewer PDFs, and a credit that couldn't be read never says either. The reason stays on the page (it has no ×) while it is why "Start Remediation" is missing.

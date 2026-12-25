@@ -88,6 +88,7 @@ function column(s) {                                             // the statuses
 }
 const PHASE = { language: 'Waiting for a Language', estimating: 'Estimating', ready: 'Ready to Start', running: 'Running', finished: 'Finished', stopped: 'Stopped', review: 'Ready to Review', missing: 'Stopped: An Estimate Is Missing', 'needs-spend': 'Waiting for a New Estimate' };
 const plural = k => k === 1 ? '' : 's';
+const credit = (x, d) => d.credit_note ? 'Up to ' + usd(x) + ' (' + d.credit_note + ')' : usd(x);   // the key's limit alone: lib/costs.py credit_note()
 const beforeSend = s => s.phase === 'ready' || s.phase === 'missing';
 // the batch's progress and costs, under its name at the top of the page ("Start Remediation" is described by them)
 function facts(s) {
@@ -103,7 +104,7 @@ function facts(s) {
       usd(x.usd) + ' for ' + (x.books === x.of ? '' : x.books + ' of ') + x.of + ' PDF' + plural(x.of) + (x.books === x.of ? '' : ' (Not Available Yet for ' + (x.of - x.books) + ' PDF' + plural(x.of - x.books) + ')')]);
     F.push(['Max Estimated Cost', usd(T.ceiling_usd) + ' for ' + T.books_to_send + ' PDF' + plural(T.books_to_send) + (T.requests > T.books_to_send ? ' (' + T.requests + ' AI requests)' : '')], limit);
     if (T.spent_usd) F.push(['Already Spent in This Batch', usd(T.spent_usd)]);
-    F.push(['Credit', T.credit_usd != null ? usd(T.credit_usd) : 'Not Checked']);
+    F.push(['Credit', T.credit_usd != null ? credit(T.credit_usd, T) : 'Not Checked']);
   } else if (T.spent_usd || s.phase === 'running' || s.phase === 'finished' || (s.trashed && s.trashed.n))
     F.push(['Total Cost', T.cost_words]);                        // one wording with the run page and the terminal (lib/costs.py)
   return F.map(f => '<div class="hd-f"><dt>' + esc(f[0]) + '</dt><dd>' + esc(f[1]) + '</dd></div>').join('');
@@ -406,7 +407,7 @@ if (panel) panel.addEventListener('click', async e => {
       b.disabled = true;
       const [c2, d] = await api('/api/credit', {});
       await poll(); b.disabled = false;
-      live(d.usd != null ? 'Credit checked: ' + usd(d.usd) + '.' : 'The credit still couldn\'t be checked.');
+      live(d.usd != null ? 'Credit checked: ' + credit(d.usd, d) + '.' : 'The credit still couldn\'t be checked.');
       const f = $('bt-spend') || $('bt-credit'); if (f) f.focus();
       return;
     } else if (act === 'language' || act === 'language-all') {

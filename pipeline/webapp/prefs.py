@@ -175,7 +175,8 @@ def _field(s, key, m):
 def _credit(s):
     c = SP.credit_now(s)
     if c.get('usd') is not None:
-        line = f'Credit: ${c["usd"]:,.2f}, checked {D.when(c.get("at"))}.'
+        note = costs.credit_note(SP.credit_read(s)).get('credit_note')
+        line = f'Credit: {"Up to " if note else ""}${c["usd"]:,.2f}{f" ({note})" if note else ""}, checked {D.when(c.get("at"))}.'
     elif c: line = SP.credit_words(s)
     else: line = 'The credit hasn\'t been checked recently.'
     return ('<section class="pp hm-card st-sec" aria-labelledby="st-credit-h"><h2 id="st-credit-h">AI Credit</h2>'

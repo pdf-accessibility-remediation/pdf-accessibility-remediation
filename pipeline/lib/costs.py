@@ -344,7 +344,7 @@ def _workorder(R):
     att = _load(os.path.join(R, 'attempts.json')) or []
     spent = e.get('spent_before_usd')
     if spent is None: spent = round(sum((a.get('cost_usd') or 0) + (a.get('worst_usd') or 0) for a in att if isinstance(a, dict)) + pages_paid(R) + language_paid(R) + ocr_lang_paid(R), 6)   # decide.py's sum: a charge not known counts at its worst case
-    covered = {'estimate': {k: v for k, v in e.items() if k not in ('credit_available_usd', 'expected')},
+    covered = {'estimate': {k: v for k, v in e.items() if k not in ('credit_available_usd', 'credit_is_key_limit', 'expected')},
                'request': _sha(os.path.join(R, 'request.json')), 'digest': _sha(os.path.join(R, '_audit', 'digest.json')),
                'model': run.get('model'), 'prompt': run.get('prompt_sha256')}
     sheets = (run.get('ocr_words') or {}).get('sheets') if isinstance(run.get('ocr_words'), dict) else None
@@ -399,6 +399,16 @@ def _later(passes):
     """The requests of one kind after the first, with what they could cost; None without any."""
     return {'requests': len(passes), 'ceiling_usd': round(sum(float(p.get('worst_case_usd') or 0) for p in passes), 4)} if passes else None
 
+class KeyLimit(float):
+    """A credit figure that is only what the key's own limit leaves: OpenRouter gives the account's balance to some keys only, and
+    the account may hold less. The checks use it as any other figure; the pages say what it is (credit_note)."""
+
+KEY_LIMIT_NOTE = 'the limit of the app\'s key; the account\'s balance couldn\'t be read'
+
+def credit_note(usd):
+    """{'credit_note': words} for a figure shown as "Up to $X (words)", or {} for a credit that was read whole."""
+    return {'credit_note': KEY_LIMIT_NOTE} if isinstance(usd, KeyLimit) else {}
+
 def estimate(R, kind='workorder', limits=None, credit_read=None):
     """The estimate of the paid step `kind` in run folder R, or None when there is none yet. limits: limits_of(settings).
     credit_read: a fresher credit read ("Check Credit Again", U8) used when the estimate's own couldn't be read; the same checks
@@ -416,6 +426,7 @@ def estimate(R, kind='workorder', limits=None, credit_read=None):
     prices = bool(run.get('price_source')) and not str(run.get('price_source')).startswith(OFFLINE)
     wo_total = float(e['worst_case_total_usd'])                 # the work order's own: decide.py's caps bind it
     credit = e.get('credit_available_usd')
+    if credit is not None and e.get('credit_is_key_limit'): credit = KeyLimit(credit)
     if credit is None and credit_read is not None: credit = credit_read
     book_cap = e.get('book_cap_usd')                     # present on #63's shape; the app's own limit is the one that binds (Spend passes it as BOOK_MAX_USD)
     per_book = L['per_book_usd']
@@ -459,7 +470,7 @@ def estimate(R, kind='workorder', limits=None, credit_read=None):
             **({'language_misreads': {'count': int(x['language_misreads'].get('count') or 0)}}
                if x.get('language_misreads') and x['language_misreads'].get('count') else {}),
             'limits': {'per_call_usd': L['per_call_usd'], 'per_book_usd': per_book if book_cap is not None else None},
-            'credit_usd': credit, 'fits': fits, 'blocked': blocked, 'expected': _expected({**x, 'page_reads': pr, 'language': le}), 'fingerprint': fp,
+            'credit_usd': credit, **credit_note(credit), 'fits': fits, 'blocked': blocked, 'expected': _expected({**x, 'page_reads': pr, 'language': le}), 'fingerprint': fp,
             # a step over its own limit is said here too, as words only (240)
             'left_out': left_out + over_own_limit(R, x['spent_before'], wo_total, per_book if claude and book_cap is not None else None, L),
             'bounds': {'MAX_USD': bound(x['per_call'], L['per_call_usd']),
@@ -776,7 +787,7 @@ def batch(Rs, limit=None, limits=None, credit_read=None, folder=None, rd=None):
             'expected': {'usd': round(exp_usd, 4) if exp_n else None, 'books': exp_n, 'of': exp_of,
                          **({'none': next(r for r in ('cut_off', 'too_few') if r in exp_none)} if not exp_n and exp_none & {'cut_off', 'too_few'} else {})}
                         if exp_seen else None, 'requests': requests,
-            'spent_usd': round(spent, 6), 'retry_usd': sp['retry_usd'], 'could_cost_usd': round(could, 6), 'fit_n': fit_n, 'credit_usd': credit, 'limit_usd': lim,
+            'spent_usd': round(spent, 6), 'retry_usd': sp['retry_usd'], 'could_cost_usd': round(could, 6), 'fit_n': fit_n, 'credit_usd': credit, **credit_note(credit), 'limit_usd': lim,
             'language_local': local,
             'fits': {'batch': could <= lim, 'credit': None if credit is None else ceiling <= credit},
             'blocked': blocked,

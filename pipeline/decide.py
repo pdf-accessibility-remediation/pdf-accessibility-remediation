@@ -57,18 +57,22 @@ KEY_IN_ENV = bool(os.environ.get('OPENROUTER_API_KEY'))   # for --check-key: set
 ENV_FILE = load_env()
 
 def available_credit():
-    """Smallest of: the key's remaining limit and the account balance. None if it can't be checked."""
+    """Smallest of: the key's remaining limit and the account balance. None if it can't be checked. OpenRouter gives the balance
+    only to some keys: key_limit_only says that the figure is the key's limit alone, so the account may hold less."""
+    global key_limit_only
     key = os.environ.get('OPENROUTER_API_KEY')
     if not key: return None
-    vals = []
+    vals = {}
     for url, pick in (('https://openrouter.ai/api/v1/key', lambda d: d.get('limit_remaining')),
                       ('https://openrouter.ai/api/v1/credits', lambda d: (d['total_credits'] - d['total_usage']) if 'total_credits' in d else None)):
         try:
             req = urllib.request.Request(url, headers={'Authorization': f'Bearer {key}', 'User-Agent': 'pdfremproto1'})
             with urllib.request.urlopen(req, timeout=30) as r: v = pick(json.load(r).get('data', {}))
-            if v is not None: vals.append(float(v))
+            if v is not None: vals[url.rsplit('/', 1)[1]] = float(v)
         except Exception: pass
-    return min(vals) if vals else None
+    key_limit_only = list(vals) == ['key']
+    return min(vals.values()) if vals else None
+key_limit_only = False
 if sys.argv[1:2] == ['--credit']:                # credit left, for the end of a run; costs nothing
     # With a record.json, also works it out from the credit seen before the call minus what the call cost, and
     # prints the lower of that and OpenRouter's figure: OpenRouter's balance can lag a minute behind new calls.
@@ -630,7 +634,7 @@ if not args.response_file:                            # never on a saved reply: 
     except Exception as ex:                           # the figure is only ever shown: never a reason to stop
         est_['expected'] = {'none': 'error'}; print(f'note: the expected cost could not be worked out ({type(ex).__name__})')
 if args.response_file and own_prev and isinstance(own_prev.get('estimate'), dict):   # the estimate that was shown for this money; the credit is read again below
-    run['estimate'] = {k: v for k, v in own_prev['estimate'].items() if k != 'credit_available_usd'}
+    run['estimate'] = {k: v for k, v in own_prev['estimate'].items() if k not in ('credit_available_usd', 'credit_is_key_limit')}
 print(json.dumps(run['estimate']), '| model', model, '|', run['price_source'])
 if reqs:
     n_fig = len([r for r in reqs if r['pass'] != 'probe' and not r.get('kind')])
@@ -640,6 +644,7 @@ if reqs:
 
 if credit is None: credit = available_credit()
 if credit is not None: run['estimate']['credit_available_usd'] = round(credit, 4)
+if credit is not None and key_limit_only: run['estimate']['credit_is_key_limit'] = True
 if not args.response_file:                            # the lines a person reads first, then the one the limits are checked against
     # the page readings (#49) and the language step (#118) still to come, when they priced themselves: each counts only when it
     # fits the PDF's limit together with the work order; one that doesn't is left out and refuses itself later, never the
@@ -664,7 +669,7 @@ if not args.response_file:                            # the lines a person reads
     if IS_CLAUDE:
         print(f'Max Estimated Cost: ${total + _pr_usd + _le_usd:.2f}' + (f' for {n_} AI requests' if n_ > 1 else '') + _pr_words + f' · Limits: ${args.max_usd:.2f} per AI request, ${args.book_max_usd:.2f} per PDF'
               + (f' · Counted Toward This PDF\'s Limit So Far: ${spent_before:.2f} (previous attempts in this folder)' if spent_before else '')
-              + (' · Credit: Not Checked' if credit is None else f' · Credit: ${credit:.2f}'))
+              + (' · Credit: Not Checked' if credit is None else f' · Credit: Up to ${credit:.2f} ({costs.KEY_LIMIT_NOTE})' if key_limit_only else f' · Credit: ${credit:.2f}'))
         if more_reqs: print(f'If requests are cut off, each is sent once more with twice the room, as long as the limits allow it: ${est_["worst_case_with_second_attempts_usd"] + _pr_usd + _le_usd:.2f} at most then')
         if spent_before + total + _pr_usd + _le_usd > args.book_max_usd:
             print(f'  ⚠ this PDF could cost up to ${costs.up(spent_before + total + _pr_usd + _le_usd):.2f}' + (f', including ${spent_before:.2f} already spent' if spent_before else '')

@@ -875,6 +875,7 @@ const usd = x => '$' + Number(x || 0).toFixed(2);
 // unknown reason shows nothing more. batch.js has the same words.
 const NONE_WHY = { too_few: 'not enough past runs to calculate it', cut_off: "an earlier answer was cut off, so it can't be calculated" };
 function noneWhy(x) { return x && NONE_WHY[x.none] ? ' (' + NONE_WHY[x.none] + ')' : ''; }
+const credit = (x, d) => d.credit_note ? 'Up to ' + usd(x) + ' (' + d.credit_note + ')' : usd(x);   // the key's limit alone: lib/costs.py credit_note()
 function including(e) {                                         // the parts of the ceiling beyond the first request, in one list (round 24)
   const parts = [e.figures && e.figures.requests ? usd(e.figures.ceiling_usd) + ' for the extra alt-text request' + (e.figures.requests === 1 ? '' : 's') : '',   // #63
     e.additional ? usd(e.additional.ceiling_usd) + ' for the ' + (e.additional.requests === 1 ? 'additional request' : esc(e.additional.requests) + ' additional requests') + ' about the rest of the book' : '',   // #227
@@ -890,7 +891,7 @@ function costLines(e) {                                          // #65 (costs i
   const x = e.expected;                                          // no key (an estimate made before #65): no line; {none}: "Not Available Yet"
   return (x ? 'Expected Cost: ' + (x.usd != null ? usd(x.usd) : 'Not Available Yet' + noneWhy(x)) + '<br>' : '') +
     'Max Estimated Cost: ' + usd(e.ceiling_usd) + (e.requests > 1 ? ' for ' + esc(e.requests) + ' AI requests' : '') + including(e) +
-    (e.credit_usd != null ? ' · Credit: ' + usd(e.credit_usd) : ' · Credit: Not Checked') +
+    (e.credit_usd != null ? ' · Credit: ' + esc(credit(e.credit_usd, e)) : ' · Credit: Not Checked') +
     // review 08, H1: an optional step that doesn't fit is left out, never the PDF; 240: one over its own limit too, a warning as below
     ((e.left_out || []).length ? '</p><p class="pp-warn-t" id="pp-left-out">' + e.left_out.map(x => esc(x.words)).join('<br>') : '') +
     (e.held_back_words ? '</p><p class="pp-warn-t" id="pp-held-back">' + esc(e.held_back_words) +      // #159: a warning before money is spent
@@ -1398,7 +1399,7 @@ box.addEventListener('click', async e => {
       const r = await fetch('/api/credit', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
       const d = await r.json().catch(() => ({}));
       await poll(true);
-      live(d.usd != null ? 'Credit checked: ' + usd(d.usd) + '.' : 'The credit still couldn\'t be checked.');
+      live(d.usd != null ? 'Credit checked: ' + credit(d.usd, d) + '.' : 'The credit still couldn\'t be checked.');
       const f = $('pp-spend') || $('pp-credit'); if (f) f.focus();
     } catch (err) { msg('The app is not running. ' + START + ' Then try again.', false, true); }
     b.disabled = false;

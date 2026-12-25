@@ -67,7 +67,7 @@ When an estimate is over a limit, the page names the limit, what the PDF or batc
 
 A value here or in `settings.local.json` overrides them, and the [Settings page](home-settings.md) overrides both while the app runs. See [What a run may cost](options.md#what-a-run-may-cost).
 
-"Check Credit Again" keeps the last credit read for 10 minutes in `runs/.app/credit.json`: dollars and the reason a read failed, never the key.
+"Check Credit Again" keeps the last credit read for 10 minutes in `runs/.app/credit.json`: dollars, whether they are the key's limit alone, and the reason a read failed, never the key.
 
 ### Java that is not on PATH
 

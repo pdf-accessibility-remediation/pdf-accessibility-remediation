@@ -62,7 +62,7 @@ The page shows this computer's cores and memory. When an allowed number is highe
 
 ## AI credit
 
-The page shows the credit left on the app's OpenRouter key, from the last check. **Check Credit Again** reads it now and shows the time of the check. Checking is free and sends nothing from any PDF. The key itself is never shown and can't be changed here.
+The page shows the credit left on the app's OpenRouter key, from the last check. When OpenRouter doesn't give the account's balance, the figure is the key's limit alone, and the page says so ("Up to …"). **Check Credit Again** reads it now and shows the time of the check. Checking is free and sends nothing from any PDF. The key itself is never shown and can't be changed here.
 
 ## Reset to Defaults and the record of changes
 

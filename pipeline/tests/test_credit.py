@@ -33,6 +33,32 @@ def test_the_credit_is_the_smaller_of_the_two(monkeypatch):
     monkeypatch.setattr(CR.urllib.request, 'urlopen', lambda *a, **k: Resp(json.dumps(next(answers)).encode()))
     assert CR.check() == (7.5, None)
 
+def test_the_keys_limit_alone_is_said_to_be_that(setup, monkeypatch):
+    """OpenRouter gives the account's balance to some keys only (HTTP 403 to the others). The key's limit is then all that is
+    known: the figure still counts in every check, and each page says what it is. A balance that was read adds no words."""
+    monkeypatch.setenv('OPENROUTER_API_KEY', 'sk-test'); s = settings(setup)
+    def answer(req, timeout=None):
+        if req.full_url.endswith('/key'): return Resp(json.dumps({'data': {'limit_remaining': 30.35}}).encode())
+        raise urllib.error.HTTPError('u', 403, 'Forbidden', {}, None)
+    monkeypatch.setattr(CR.urllib.request, 'urlopen', answer)
+    assert CR.check() == (30.35, None) and isinstance(CR.check()[0], costs.KeyLimit)
+    SP.check_credit(s)
+    said = 'Up to $30.35 (the limit of the app\'s key; the account\'s balance couldn\'t be read)'
+    from webapp import prefs as PF
+    import html
+    assert f'Credit: {said}, checked ' in html.unescape(PF.page(s))
+    R = run_folder(setup, credit=None); est = costs.estimate(str(R), credit_read=SP.credit_read(s))      # the app's own read
+    assert est['credit_usd'] == 30.35 and est['blocked'] is None and est['credit_note'] == costs.KEY_LIMIT_NOTE
+    whole = costs.estimate(str(run_folder(setup, label='l2', credit=30.35))); assert 'credit_note' not in whole
+    marked = costs.estimate(str(run_folder(setup, label='l3', credit=30.35, credit_is_key_limit=True)))    # the estimate's own read
+    assert marked['credit_note'] == costs.KEY_LIMIT_NOTE and marked['fingerprint'] == whole['fingerprint']
+    assert json.loads(json.dumps(marked))['credit_usd'] == 30.35
+    both = costs.batch([str(setup / 'runs' / 'bk' / 'l3')]); assert both['credit_usd'] == 30.35 and both['credit_note'] == costs.KEY_LIMIT_NOTE
+    assert 'credit_note' not in costs.batch([str(setup / 'runs' / 'bk' / 'l2')])
+    for f, calls in (('panel.js', ('credit(e.credit_usd, e)', 'credit(d.usd, d)')), ('batch.js', ('credit(T.credit_usd, T)', 'credit(d.usd, d)'))):
+        js = open(os.path.join(HERE, 'webapp', f), encoding='utf-8').read()
+        assert all(c in js for c in calls) and "d.credit_note ? 'Up to ' + usd(x) + ' (' + d.credit_note + ')' : usd(x)" in js
+
 def test_no_key(monkeypatch):
     monkeypatch.delenv('OPENROUTER_API_KEY', raising=False)
     monkeypatch.setattr(CR, 'HERE', '/')                                         # no .env above /

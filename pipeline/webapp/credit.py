@@ -4,8 +4,10 @@ content and costs nothing. The key is read from the environment or the nearest .
 
     check(timeout=30) → (usd or None, why or None); why: 'no_key' | 'refused' (HTTP 401/403: the key was refused)
                          | 'unreachable' (no connection, a timeout) | 'error' (another answer)
+                         usd is a costs.KeyLimit when only the key's limit could be read: OpenRouter gives the balance to some keys only
 """
 import os, json, urllib.request, urllib.error
+from lib import costs
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # pipeline/ (this file is in webapp/)
 
@@ -28,14 +30,15 @@ def _key():
 def check(timeout=30):
     key = _key()
     if not key: return None, 'no_key'
-    vals, why = [], None
+    vals, why = {}, None
     for url, pick in (('https://openrouter.ai/api/v1/key', lambda d: d.get('limit_remaining')),
                       ('https://openrouter.ai/api/v1/credits', lambda d: (d['total_credits'] - d['total_usage']) if 'total_credits' in d else None)):
         try:
             req = urllib.request.Request(url, headers={'Authorization': f'Bearer {key}', 'User-Agent': 'pdfremproto1'})
             with urllib.request.urlopen(req, timeout=timeout) as r: v = pick(json.load(r).get('data', {}))
-            if v is not None: vals.append(float(v))
+            if v is not None: vals[url.rsplit('/', 1)[1]] = float(v)
         except urllib.error.HTTPError as e: why = why or ('refused' if e.code in (401, 403) else 'error')
         except (urllib.error.URLError, TimeoutError, OSError): why = why or 'unreachable'
         except (ValueError, KeyError, TypeError): why = why or 'error'
-    return (min(vals), None) if vals else (None, why or 'error')
+    if list(vals) == ['key']: return costs.KeyLimit(vals['key']), None      # the balance couldn't be read: the pages say so beside the figure
+    return (min(vals.values()), None) if vals else (None, why or 'error')

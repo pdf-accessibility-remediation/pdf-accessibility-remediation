@@ -93,7 +93,7 @@ function settings() {
     credit.disabled = true; $('st-credit').textContent = 'Checking…';
     try {
       const [c, d] = await api('/api/credit', {});
-      const line = c === 200 && d.usd != null ? 'Credit: ' + usd(d.usd) + ', checked at ' + new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) + '.' : (d.words || d.error || DOWN);
+      const line = c === 200 && d.usd != null ? 'Credit: ' + (d.credit_note ? 'Up to ' + usd(d.usd) + ' (' + d.credit_note + ')' : usd(d.usd)) + ', checked at ' + new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) + '.' : (d.words || d.error || DOWN);
       $('st-credit').textContent = line; live(line);
     } catch (e) { $('st-credit').textContent = DOWN; live(DOWN); }
     credit.disabled = false; credit.focus();

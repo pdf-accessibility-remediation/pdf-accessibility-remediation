@@ -154,6 +154,24 @@ def test_the_in_flight_fields_are_gone_once_a_request_is_done(book, tmp_path, mo
     R = tmp_path / 'r'; live(book[1], R, monkeypatch, reply=cut_second)
     assert not [k for k in load(R / 'run.json')['figure_passes'] if k.startswith('in_flight')]
 
+@pytest.mark.parametrize('balance', [True, False])
+def test_the_estimate_says_when_the_credit_is_the_keys_limit_alone(book, tmp_path, monkeypatch, capsys, balance):
+    """The account's balance is refused to some keys (HTTP 403): the record is marked, and the line says what the figure is."""
+    def only_key(*a, **kw):
+        inner = fake(*a, **kw)
+        def urlopen(req, timeout=None):
+            if not balance and getattr(req, 'full_url', req).endswith('/credits'): raise urllib.error.HTTPError('u', 403, 'Forbidden', {}, None)
+            return inner(req, timeout)
+        return urlopen
+    calls = []; monkeypatch.setattr(urllib.request, 'urlopen', only_key(calls, lambda b, n: stop(b)))
+    for k, v in env().items(): monkeypatch.setenv(k, v)
+    monkeypatch.setattr(sys, 'argv', ['decide.py', str(book[1]), str(tmp_path / 'r'), '--dry-run']); monkeypatch.chdir(HERE)
+    try: runpy.run_path(os.path.join(HERE, 'decide.py'), run_name='__main__')
+    except SystemExit as e: assert not e.code
+    est, out = load(tmp_path / 'r' / 'run.json')['estimate'], capsys.readouterr().out
+    assert est['credit_available_usd'] == 100 and est.get('credit_is_key_limit') is (None if balance else True) and not calls
+    assert (' · Credit: $100.00' if balance else f' · Credit: Up to $100.00 ({C.KEY_LIMIT_NOTE})') in out
+
 # ------------------------------------------------------------------ a reply read again in its own folder (review 04 H1)
 PAID_REPLY = {'model': MODEL, 'choices': [{'message': {'content': reply_for([])}, 'finish_reason': 'stop'}], 'usage': {'prompt_tokens': 1000, 'completion_tokens': 100, 'cost': 0.3}}
 def paid_folder(book, tmp_path, name='r'):
