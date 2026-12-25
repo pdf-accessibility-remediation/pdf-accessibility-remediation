@@ -14,6 +14,9 @@ from lib import digestcover, scripts
 
 BIG = 1.3                       # times the body text: a line this large is a title far more often than a running head
 EDGE_TOP, EDGE_BOTTOM = 75, 65  # points from the page's edge where running heads and page numbers stand
+SHORT_BOLD = 1.1                # times the body text: a short bold line this large is a title, also in lowercase
+COUNT_TOP, COUNT_BOTTOM = .16, .14      # parts of the page's height where a line that carries the page number may stand
+SAME_HEIGHT = 6                 # points
 REPEATS = 3                     # pages a running head, or a page number's count, comes back on
 GARBLED_PAGE = 5                # lines without words that make a page a map, a chart or a damaged text layer
 LONG = 45                       # characters: longer than most headings
@@ -24,14 +27,15 @@ REASONS = {'outside': ('line outside the visible page', 'lines outside the visib
            'index': ('index entry', 'index entries'), 'sentence': ('sentence or part of one', 'sentences or parts of one')}
 
 CAPTION = re.compile(r'\W*(?:fig(?:ure|s)?|tables?|plates?|maps?|charts?|photos?|photographs?|illus(?:tration)?|graphs?|diagrams?|exhibits?)\b\.?\s*'
-                     r'(?:\d|[ivxl]+\b[.:]?|[A-Z]?\d|[A-Z][-.]\d)', re.I)
+                     r'(?:(?!(?:1[5-9]|20)\d\d\b)\d|[ivxl]+\b[.:]?|[A-Z]\d|[A-Z][-.]\d)', re.I)          # not years: Photographs 1890–1920
 CONTENTS_TITLE = re.compile(r'\W*(?:table of )?contents\W*|(?:list of )?(?:figures|tables|maps|illustrations|plates|abbreviations).{0,30}', re.I)
 CODE = re.compile(r'\W*(?:[A-Z][a-z]+ [A-Z][a-z]+\W*)?[A-Z]{1,3}[- ]?\d{3,}\b.*')      # a catalogue's own number opens its entry
 NUMBER = re.compile(r'\W*(?:\d{1,3}|[ivxlc]{1,7})\W*', re.I)
 _UNIT = r'(?<![^\W\d_])(?:mm|cm|km|kg|ha|hr|hrs|min|sec|ft|lb|in|pct|per cent|percent|[A-Za-z])(?![^\W\d_])'
 MEASURE = re.compile(rf'[\W\d_]*(?:{_UNIT}[\W\d_]*)*')
 MASK = re.compile(r'[\dIVXLCivxlc]+\b')
-INDEX_ENTRY = re.compile(r'[^\W\d_]{3,}.*,\s*\d{1,3}(?:[-–—]\d{1,3})?(?:\s*[,(].*)?$')
+END_NUMBERS = re.compile(r'^\W*(\d{1,4})\b|\b(\d{1,4})\W*$')          # a number that opens or ends a line
+INDEX_ENTRY = re.compile(r'[^\W\d_]{3,}.*,\s*\d{1,3}(?!,\d{3}\b)(?!\d)(?:[-–—]\d{1,3})?(?:\s*[,(].*)?$')
 INDEX_PAGES = re.compile(r'[^\W\d_].*(?:,\s*\d{1,3}(?:[-–]\d{1,3})?){2,}[,.]?$')
 
 _ONES = 'one|two|three|four|five|six|seven|eight|nine'
@@ -88,6 +92,18 @@ def _text(x): return unicodedata.normalize('NFC', x['text']).strip()
 def _key(x): return MASK.sub('#', _text(x).lower()), round(x['box'][1] / 8)          # the same words at the same height, whatever their numbers
 
 
+def _with_page_number(lines):
+    """The lines at the top or bottom of the page that carry the page number, whatever their words are (Name of the Author 57): the number
+    counts along with the pages, at the same height, on three pages or more."""
+    at, rows = collections.defaultdict(list), []
+    for x in lines:
+        t, p, b, v = _text(x), x['page'] or 1, x['box'], x['vis']; down, up = b[1] - v[1], v[3] - b[3]; part = PART.match(t)
+        side = 'top' if down < COUNT_TOP * (v[3] - v[1]) else 'bottom' if up < COUNT_BOTTOM * (v[3] - v[1]) else None
+        if not side or part and not re.search(r'\w', t[part.end():]): continue
+        for n in {int(a or z) for a, z in END_NUMBERS.findall(t)}: at[side, p - n].append((down if side == 'top' else up, p)); rows.append((x['obj'], (side, p - n), down if side == 'top' else up))
+    return {o for o, k, y in rows if len({p for y2, p in at[k] if abs(y2 - y) <= SAME_HEIGHT}) >= REPEATS}
+
+
 def _book(lines):
     """What only the whole list shows: the lines without words on each page, the pages each line comes back on, and the lone numbers that count
     along with the pages (page minus number stays the same)."""
@@ -98,11 +114,11 @@ def _book(lines):
         n = re.sub(r'\W', '', t)
         if n.isdigit() and NUMBER.fullmatch(t): count[p - int(n)].add(p)
         for n in set(re.findall(r'^\W*(\d{1,4})\b|\b(\d{1,4})\W*$', t)): count[_key(x), p - int(n[0] or n[1])].add(p)
-    return wordless_on, again, same, count
+    return wordless_on, again, same, count, _with_page_number(lines)
 
 
 def _why(x, book, pages, body, contents):
-    wordless_on, again, same, count = book
+    wordless_on, again, same, count, with_number = book
     t, p, b, v = _text(x), x['page'] or 1, x['box'], x['vis']; size = x['size'] / body; bold = (x['bold'] or 0) >= .9
     if b[3] <= v[1] or b[1] >= v[3] or b[2] <= v[0] or b[0] >= v[2]: return 'outside'
     part = PART.match(t)
@@ -121,11 +137,13 @@ def _why(x, book, pages, body, contents):
     if edge and len(again[_key(x)]) >= REPEATS:
         numbered = any(len(count[_key(x), p - int(n[0] or n[1])]) >= REPEATS for n in re.findall(r'^\W*(\d{1,4})\b|\b(\d{1,4})\W*$', t))
         if numbered or size < BIG and not ((part or years) and len(same[t.lower()]) < REPEATS): return 'running_head'
-    if p > .85 * pages and INDEX_ENTRY.search(t) or p > .8 * pages and INDEX_PAGES.search(t): return 'index'
+    if x['obj'] in with_number and size < BIG: return 'running_head'
+    if size < BIG and (p > .85 * pages and INDEX_ENTRY.search(t) or p > .8 * pages and INDEX_PAGES.search(t)): return 'index'
     before, after = x['prev'] or ('', ''), x['next'] or ('', '')
     if size < BIG:
-        if re.match(r'[a-zà-ÿ]', t) and before[0] == 'P' and len(before[1]) > LONG and not re.match(r'[a-z][.)] ', t): return 'sentence'
-        if len(t) > LONG and after[0] == 'P' and re.match(r'[a-zà-ÿ]{2}', after[1]) and not re.match(r'(?:\d{1,2}|[A-Z]|[IVX]{1,5})[.)] ?[A-Z]', t): return 'sentence'
+        short = bold and size >= SHORT_BOLD and len(t) <= LONG
+        if re.match(r'[a-zà-ÿ]', t) and not short and before[0] == 'P' and len(before[1]) > LONG and not re.match(r'[a-z][.)] ', t): return 'sentence'
+        if len(t) > LONG and after[0] == 'P' and re.match(r'[a-zà-ÿ]{2}', after[1]) and not re.match(r'(?:(?:\d{1,2}|[A-Z]|[IVX]{1,5})[.)] ?|\d{1,2}(?:\.\d{1,2})+[.)]? )[A-Z]', t): return 'sentence'
         if len(t) > LONG and t.endswith('.') and not bold: return 'sentence'
     if t.endswith('.') and len(words(t)) >= 4 and size < 1.5 and not bold and not t.isupper() and before[0] in ('P', 'L') and after[0] in ('P', 'L'): return 'sentence'
     return None

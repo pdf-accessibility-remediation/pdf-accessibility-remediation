@@ -43,7 +43,7 @@ Most lines in a very long list are captions, running heads, page numbers or part
 | `contents` | It stands on a contents page. The AI gets the whole text of those pages anyway. |
 | `page_number` | It is a number at the page's edge, or a number that counts along with the pages. |
 | `no_words` | Under half of it is made of whole words, on a page full of such lines, or beside other text, or as a measure ("12 cm"). |
-| `running_head` | The same words, whatever their numbers, stand at the same height near the top or bottom of three pages or more. |
+| `running_head` | The same words, whatever their numbers, stand at the same height near the top or bottom of three pages or more. So is a line whose first or last number counts along with the pages at the same height on three pages or more, also when its words change ("Name of the Author 57"). |
 | `index` | It is an entry with page numbers near the end of the book. |
 | `sentence` | It is a sentence or a part of one. |
 
@@ -51,6 +51,7 @@ Most lines in a very long list are captions, running heads, page numbers or part
 
 - "Chapter", "Lesson", "Unit", "Part", "Section" or "Book" with a number and nothing else. The number may be in digits, Roman numerals or words. Only a line outside the visible page is left out.
 - A line of 1.3 times the text size or more is not taken for a running head, unless a number in it counts along with the pages.
+- A short bold line of 1.1 times the text size or more, also when it starts in lowercase.
 - Large or bold years and ranges of years, large single letters (an index's A, B, C) and words with a space after each letter.
 - Letters of every script count as letters. Chinese, Japanese and Korean lines are judged only by place, caption and contents page.
 
@@ -59,7 +60,7 @@ Most lines in a very long list are captions, running heads, page numbers or part
 1. When fewer than 200 lines are left, all of them are shown. The free places go to the other lines, the largest and boldest first.
 2. When more than 200 are left, the 100 largest are shown, and 100 of the others from the whole document. No line judged unlikely is shown then.
 
-**Nothing is lost without a word.** `not_shown_lines` gives the page, the text and, for a line judged unlikely, the reason of each line left out. Like `not_shown_objects`, it stays on the machine. review.md and the review page say how many of the lines not shown are most likely not headings, and on which pages the others are, so a person can check those first. The unlikely lines that fill free places are in `fulltext.json` (`heading_candidates_unlikely_shown`).
+**Nothing is lost without a word.** `not_shown_lines` gives the page, the text and, for a line judged unlikely, the reason of each line left out. Like `not_shown_objects`, it stays on the machine. review.md and the review page say how many of the lines not shown are most likely not headings, and on which pages the others are, so a person can check those first. When an earlier answer makes such a line a heading, its card on the review page says what the line looks like. The unlikely lines that fill free places are in `fulltext.json` (`heading_candidates_unlikely_shown`).
 
 The judgment only chooses what the AI sees. It never changes a tag. It reaches a PDF at its next AI request. An earlier answer still applies as it is, also when it names a line that is not shown now.
 

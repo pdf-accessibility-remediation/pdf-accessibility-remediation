@@ -25,7 +25,7 @@ import os, re, sys, copy, json, time, shutil, datetime, tempfile, subprocess, th
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, HERE)
-from lib import auditrows, intakerows, workorder_check, readorder, gaptext, langtag, langreq, keptscans, pagemap, tagdiff, spokenwords, ocrfix, ocrwords, ruleheads, headlist, keeplines  # noqa: E402
+from lib import auditrows, headfilter, intakerows, workorder_check, readorder, gaptext, langtag, langreq, keptscans, pagemap, tagdiff, spokenwords, ocrfix, ocrwords, ruleheads, headlist, keeplines  # noqa: E402
 
 from review import approvals  # noqa: E402  #227
 
@@ -207,8 +207,11 @@ def unreadable_scans_again(data, ai, digest):
     new = [t for t in addable(ai, digest, scans=scans).get('decoration') or [] if t['id'] not in have]
     if new: adds['decoration'] = (adds.get('decoration') or []) + new; data['add_kinds'] = ADD_KINDS
 
-def heading_notes(x):
-    """#227: a heading that repeats a line printed at the top of nearby pages."""
+def heading_notes(x, to=''):
+    """#227: a heading that repeats a line printed at the top of nearby pages, or a line the audit takes for something else (lib/headfilter.py)."""
+    if x.get('unlikely') in headfilter.REASONS and str(to or '').startswith('H'):
+        kind = headfilter.REASONS[x['unlikely']][0]
+        return [f'This looks like {"an" if kind[0] in "aeiou" else "a"} {kind}, so it may not be a heading. Compare it with the page.']
     return {'likely': ['The same line comes back at the top of nearby pages, so this is likely a running head and not a heading. Compare it with the page.'],
             'unclear': ['The same line comes back at the top of nearby pages. This may be the real heading that the running head repeats, or the running head itself. Compare it with the page.']}.get(x.get('running_head')) or []
 
@@ -257,7 +260,7 @@ def build_items(wo, digest, order=None, ro=None):
         x = by_obj.get(it.get('obj')) or {}
         add(f'retype:{it.get("obj")}', 'retype', 'Heading or tag change', ['retype', i], it.get('type'), x.get('text') or it.get('obj'),
             page=x.get('page'), before=level_of(it.get('obj')), edit='level', field='type', options=sorted(workorder_check.ALLOWED, key=lambda t: (not t.startswith('H'), t)),
-            why=it.get('why'), confidence=it.get('confidence'), obj=it.get('obj'), notes=heading_notes(x))
+            why=it.get('why'), confidence=it.get('confidence'), obj=it.get('obj'), notes=heading_notes(x, it.get('type')))
     heads = collections.Counter(h.get('style') for h in digest.get('headings') or [] if h.get('running_head'))   # #227
     for s, t in (wo.get('rolemap') or {}).items():
         st = styles.get(s) or {}
@@ -2596,11 +2599,11 @@ def _gaps_59(wo, digest, by_obj, styles, figs, ai=None, heads=None):
     # heading levels that skip (an H2 followed by an H4), in page order, once the order's retypes and style mappings apply
     retype = {it.get('obj'): it.get('type') for it in wo.get('retype') or [] if isinstance(it, dict)}
     hs, seen = [], set()
-    for k in ('headings', 'heading_candidates', 'elements'):
+    for k in ('headings', 'heading_candidates', 'not_shown_lines', 'elements'):
         for i, x in enumerate(digest.get(k) or []):
             o = x.get('obj')
             if o in seen or (k == 'elements' and o not in retype): continue
-            lv = retype.get(o) or (_level(x.get('style'), wo, styles) if k != 'heading_candidates' else (wo.get('rolemap') or {}).get(x.get('style')))
+            lv = retype.get(o) or (_level(x.get('style'), wo, styles) if k not in ('heading_candidates', 'not_shown_lines') else (wo.get('rolemap') or {}).get(x.get('style')))
             if k == 'headings' and o not in retype and x.get('level') and not (wo.get('rolemap') or {}).get(x.get('style')): lv = x['level']
             if isinstance(lv, str) and re.fullmatch(r'H[1-6]', lv) and isinstance(x.get('page'), int):
                 seen.add(o); hs.append((x['page'], k != 'headings', i, int(lv[1]), x))

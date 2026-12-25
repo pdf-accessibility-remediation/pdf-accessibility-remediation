@@ -154,3 +154,37 @@ def test_a_saved_answers_heading_not_shown_now_is_still_made_and_reported(tmp_pa
     R = tmp_path / 'run'; run_api(tmp_path, R, LANG_TAGS='off', KEEP='1')
     line, = [x for x in (R / 'review.md').read_text().splitlines() if x.startswith('| ') and x.endswith(' | P | H2 |')]
     assert line == f'| PDF {gone["page"]} | {gone["text"]} | P | H2 |'
+
+# ---- 282r: lines the first version put last, page numbers beside changing words, and what a person is told
+KEPT_TOO = {
+    'an amount near the end of the book': [line('Planting, 1,000 ml Procedure', page=290, size=12)],
+    'a large title that ends with a number': [line('Harbor, 12', page=290, size=14)],
+    'a short bold title in lowercase': [line('hula kahiko', size=12, bold=1.0, prev=BEFORE)],
+    'years after a caption word': [line('Photographs 1890–1920'), line('Tables 1950–1960', page=60)],
+    'a numbered title before a sentence': [line('1.2 Why the people of the valley left their old houses', size=11, next=AFTER)],
+    'a number at the same place on two pages': [line(f'{n} Banana', page=p, size=11, top=77) for n, p in ((1, 21), (2, 22))],
+    'large numbered titles, one on each page': [line(f'{n} {t}', page=20 + n, size=14, top=77) for n, t in enumerate(('Banana', 'Mango', 'Taro', 'Yam'), 1)],
+    'numbered chapters in step with the pages': [line(f'Chapter {n}', page=20 + n, size=11, top=77) for n in range(1, 5)],
+}
+
+@pytest.mark.parametrize('name', KEPT_TOO)
+def test_more_titles_that_look_odd_are_kept(name): assert why(*KEPT_TOO[name]) == [None] * len(KEPT_TOO[name])
+
+def test_a_page_number_beside_changing_words_is_a_running_head():
+    heads = [line(t, page=p, size=11, top=77) for t, p in (('Name One 21', 30), ('22 Name Two', 31), ('Name Three 40', 49))]           # just below the 75 points
+    assert why(*heads) == ['running_head'] * 3 and why(*heads[:2]) == [None] * 2
+    assert why(*heads[:2], line('Name Three 40', page=49, size=11, top=100)) == [None] * 3                                           # not at the same height
+
+def test_the_report_names_only_the_pages_the_lines_stand_on():
+    gone = [{'obj': f'{p} 0', 'page': p, 'unlikely': 'caption'} for p in (4, 60)]
+    dg = {'left_out': {'heading_candidates': {'total': 202, 'shown': 200, 'pages_not_shown': [[4, 60]], 'unlikely': {'caption': 2}}}, 'not_shown_lines': gone}
+    row = auditrows.findings(dg, {}, {}, lambda ps: ', '.join(f'PDF {p}' for p in ps))[0]
+    assert row['lines'][0][1] == [4, 60] and 'the other 2, on PDF 4, PDF 60. They are' in row['lines'][0][0]
+
+def test_a_line_not_shown_now_has_its_reason_on_the_card_and_counts_for_the_levels():
+    dg = {'source': {'pages': 9}, 'styles': [], 'elements': [], 'figures': [], 'headings': [{'obj': '1 0', 'page': 1, 'style': 'H1', 'level': 'H1', 'text': 'The Valley'},
+          {'obj': '3 0', 'page': 5, 'style': 'H3', 'level': 'H3', 'text': 'The Flood'}], 'not_shown_lines': [{'obj': '2 0', 'page': 3, 'style': 'P', 'text': 'Planting', 'unlikely': 'index'}]}
+    wo = lambda t: {'retype': [{'obj': '2 0', 'type': t}]}; notes = lambda t: core.build_items(wo(t), dg)[0]['context'].get('notes')
+    assert notes('H2') == ['This looks like an index entry, so it may not be a heading. Compare it with the page.'] and not notes('P')
+    skips = lambda t: [g for g in core.gaps(wo(t), dg) if g['id'] == 'heading_skips']
+    assert skips('P') and not skips('H2')

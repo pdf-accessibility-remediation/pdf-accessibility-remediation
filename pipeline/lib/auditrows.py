@@ -81,6 +81,8 @@ def findings(digest, wo, log, pages, full=None, hidden=None):
         lines = []
         for k, v in left.items():
             ps = sorted({p for r in v.get('pages_not_shown') or [] for p in span(r)}); one, many = KINDS.get(k, (k, k))
+            unseen = (digest.get('not_shown_lines') if k == 'heading_candidates' else (full or {}).get('headings_not_shown') if k == 'headings' else None) or []
+            if len(unseen) == v['total'] - v['shown']: ps = sorted({x['page'] for x in unseen if x.get('page')})        # the lines' own pages: the note's stretches run across pages between them
             rest = v['total'] - v['shown']; inside = ((full or {}).get('lists_inside_not_shown') or 0) if k == 'lists' else 0        # 150r L2: lists inside those
             lines.append((f'{n_of(v["total"], one, many)}, {v["shown"]:,} shown to the AI. The AI was not shown the other {rest:,}'
                           + (f', and {n_of(inside, one, many)} inside {"it" if rest == 1 else "them"}' if inside else '') + (f', on {pages(ps)}' if ps else '') + _unlikely(v.get('unlikely'), rest, digest, pages), ps))
