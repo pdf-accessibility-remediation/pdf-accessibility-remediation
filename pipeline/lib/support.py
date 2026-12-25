@@ -16,6 +16,9 @@ password). Encrypted PDFs are rejected, not decrypted (the sponsors, 2026-10-26)
 the protection, so a new run stops: at intake, or at the audit (INTAKE=off). A run made before this check goes on:
 apply.py never asks, and "Review Again" audits its original with AUDIT_AGAIN=1 (review/sessions.py).
 
+A draft PDF downloaded from the review page (marked by apply.py, APPLY_DRAFT=1) stops a new run in the same places (#227): it is an
+unverified result that already holds the AI's text, not a book to remediate.
+
 ALLOW_PDF20=1 lets it through: only for building PDF 2.0 support, never for real work.
 """
 import os, sys
@@ -26,6 +29,7 @@ REASON = ('not supported yet. The checks and fixes are for PDF 1.x tagging (PDF/
 # the words printed for a locked PDF (not named after a password, so code scanners don't take it for a secret)
 LOCKED = 'the PDF needs a password to open; a person must supply an unlocked copy'
 PROTECTED = 'the PDF is protected: it opens, but its settings restrict copying or changing it; a person must supply an unprotected copy'
+DRAFT = 'the PDF is a draft from a review, not an original; a person must add the original PDF'
 
 
 def cannot_open(e):
@@ -63,15 +67,22 @@ def protected(pdf):
     return PROTECTED if pdf.is_encrypted else None
 
 
+def draft(pdf):
+    """DRAFT for a PDF built with "Build a Draft PDF" on the review page (apply.py marks it), or a copy of one; None otherwise (#227)."""
+    info = pdf.trailer.get('/Info')
+    return DRAFT if info is not None and '/RemediationDraft' in info else None
+
+
 def open_or_stop(path, step, new=False):
     """For audit.py and apply.py: the PDF opened with pikepdf, or exit before anything is written. Locked with a password:
     exit 3 (flagged for a person, as at intake). Not readable (a damaged file): exit 1 (failed, as at intake). Then the
-    PDF 2.0 check, and with `new` (the audit of a new run) the check for a protected PDF, exit 3 too. Only the open is
+    PDF 2.0 check, and with `new` (the audit of a new run) the checks for a protected PDF and a draft, exit 3 too. Only the open is
     guarded, so an error further on is never mistaken for a damaged file."""
     import pikepdf
     try: pdf = pikepdf.open(path)
     except pikepdf.PasswordError: print(f'{step}: stopped: {LOCKED}', file=sys.stderr); sys.exit(3)
     except Exception as e: print(f'{step}: failed: {cannot_open(e)}', file=sys.stderr); sys.exit(1)
     stop_if_unsupported(pdf, step)
-    if new and protected(pdf): print(f'{step}: stopped: {PROTECTED}', file=sys.stderr); sys.exit(3)
+    why = new and (protected(pdf) or draft(pdf))
+    if why: print(f'{step}: stopped: {why}', file=sys.stderr); sys.exit(3)
     return pdf

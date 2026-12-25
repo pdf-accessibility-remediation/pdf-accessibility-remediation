@@ -72,7 +72,7 @@ def check_untagged(s, setup, book):
 # ------------------------------------------------------------------ the PDF a new run takes (R17, Patrick 2026-11-07)
 def book_of_run(s, run):
     """"New Run of This PDF": the PDF of an existing run (its own copy, or for a run made before R17 the original found
-    by sha256 in samples/ or uploads/), as a book entry {path, key, file, name, locked, protected}, or None."""
+    by sha256 in samples/ or uploads/), as a book entry {path, key, file, name, locked, protected, draft}, or None."""
     from . import home as HM, runs as RN, names as NM
     R = dict(HM.run_folders(s['runs'])).get(run)
     if not R: return None
@@ -86,7 +86,7 @@ def book_of_run(s, run):
         if not p: return None
     m = BK.read_meta(p)
     return {'path': p, 'key': sha, 'file': BK.shown_file(file or os.path.basename(p)), 'name': NM.book_name(s, sha, file or os.path.basename(p)),
-            'locked': bool(m.get('locked')), 'protected': bool(m.get('protected')), 'from_run': run}
+            'locked': bool(m.get('locked')), 'protected': bool(m.get('protected')), 'draft': bool(m.get('draft')), 'from_run': run}
 
 def take_pdf(s, book, R):
     """The new run's own PDF: the upload moved into <R>/source/ (rename; it leaves the upload list), or a copy when it

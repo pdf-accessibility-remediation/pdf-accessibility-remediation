@@ -2128,6 +2128,7 @@ def main():
     except Exception as e: return stop('failed', support.cannot_open(e), 1)
     rec['original']['pages'] = len(pdf.pages); rec['original']['encrypted'] = pdf.is_encrypted
     if support.protected(pdf) and not support.unsupported(pdf): return stop('stopped', support.PROTECTED, 3)   # a PDF 2.0 one gets that reason below
+    if support.draft(pdf): return stop('stopped', support.DRAFT, 3)                                             # #227: a draft from the review page
     kraw = os.environ.get('KEEP_CJK_PAGES') or ''          # review 09 L-B: a comma list of pages the last CJK stop named (or kept before)
     if kraw.strip():
         named = set(prior_cjk.get('pages') or []) | set(prior_kept)

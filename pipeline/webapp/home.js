@@ -59,6 +59,8 @@ async function upload(files) {
       if (r.status === 201) {
         ok.push(d.book.key);
         if (d.book.locked) notes.push('"' + f.name + '" was added, but it is locked with a password: add an unlocked copy.');
+        else if (d.book.protected) notes.push('"' + f.name + '" was added, but it is protected: add an unprotected copy.');
+        else if (d.book.draft) notes.push('"' + f.name + '" was added, but it is a draft from a review: add the original PDF.');
         else if (d.book.unreadable) notes.push('"' + f.name + '" was added, but it couldn\'t be read.');
       } else bad.push('"' + f.name + '": ' + (d.error || 'it was not added.'));
     } catch (err) { bad.push('"' + f.name + '": the app is not running. ' + START); break; }

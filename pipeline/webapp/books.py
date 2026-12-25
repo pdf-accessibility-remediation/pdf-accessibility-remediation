@@ -14,7 +14,7 @@ program name), else the file name without ".pdf", with "_" and "-" read as space
 shows "Source PDF: <file name>" under it (the one file name the pages show; docs/home-workspace.md). Titles and page counts
 are read once per sha256 into runs/.app/books-cache.json. Reading an untrusted PDF never fails the page: any error falls
 back to the file name, and a password-locked PDF is listed as locked. A protected PDF (it opens, but
-its settings restrict copying or changing it) is listed as protected; neither can start a run (cant_start).
+its settings restrict copying or changing it) is listed as protected, and a draft PDF from the review page as a draft (#227); none of them can start a run (cant_start).
 """
 import os, re, json, fcntl, shutil, hashlib, secrets, unicodedata, datetime, contextlib, threading
 
@@ -112,12 +112,13 @@ def clean_upload_name(raw):
 
 # ------------------------------------------------------------------ titles and pages
 def read_meta(p):
-    """{title, pages, locked, protected, unreadable} of a PDF; never raises (an untrusted file)."""
+    """{title, pages, locked, protected, draft, unreadable} of a PDF; never raises (an untrusted file)."""
     try:
         import pikepdf
+        from lib import support
         try:
             with pikepdf.open(p) as pdf:
-                out = {'pages': len(pdf.pages), 'title': None, 'locked': False, 'protected': bool(pdf.is_encrypted), 'unreadable': False}
+                out = {'pages': len(pdf.pages), 'title': None, 'locked': False, 'protected': bool(pdf.is_encrypted), 'draft': bool(support.draft(pdf)), 'unreadable': False}
                 try:
                     st = pdf.Root.get('/StructTreeRoot')
                     out['tagged'] = bool(st is not None and st.get('/K') is not None)
@@ -131,8 +132,8 @@ def read_meta(p):
                         if t: out['title'] = str(t)
                     except Exception: pass
                 return out
-        except pikepdf.PasswordError: return {'pages': None, 'title': None, 'locked': True, 'protected': False, 'unreadable': False}
-    except Exception: return {'pages': None, 'title': None, 'locked': False, 'protected': False, 'unreadable': True}
+        except pikepdf.PasswordError: return {'pages': None, 'title': None, 'locked': True, 'protected': False, 'draft': False, 'unreadable': False}
+    except Exception: return {'pages': None, 'title': None, 'locked': False, 'protected': False, 'draft': False, 'unreadable': True}
 
 def cant_start(b):
     """Why this PDF can't start a run, as (the note on the home page, the sentence of New Run, the end of New Batch's
@@ -144,6 +145,9 @@ def cant_start(b):
         return ('Protected: its settings restrict copying or changing it. Add an unprotected copy.',
                 'This PDF is protected. It opens, but its settings restrict copying or changing it. Add an unprotected copy from the publisher or the library.',
                 'is protected (its settings restrict copying or changing it): add an unprotected copy, or leave it out.')
+    if b.get('draft'):                                 # #227
+        return ('A draft from a review. Add the original PDF.', 'This is a draft from a review. Add the original PDF.',
+                'is a draft from a review: add the original PDF, or leave it out.')
     return None
 
 def meta(s, sha, path, nm=None):
@@ -189,7 +193,7 @@ def listing(s, nm=None):
             try: size = os.path.getsize(p)
             except OSError: continue
             out.append({'key': sha, 'name': nm.book_name(sha, f, m.get('title')), 'auto': NM.auto_name(m.get('title'), f), 'file': shown_file(f), 'group': group, 'pages': m.get('pages'),
-                        'size': size, 'locked': bool(m.get('locked')), 'protected': bool(m.get('protected')), 'unreadable': bool(m.get('unreadable')), 'path': p,
+                        'size': size, 'locked': bool(m.get('locked')), 'protected': bool(m.get('protected')), 'draft': bool(m.get('draft')), 'unreadable': bool(m.get('unreadable')), 'path': p,
                         'folder': os.path.relpath(os.path.dirname(p), root)})
     return out
 

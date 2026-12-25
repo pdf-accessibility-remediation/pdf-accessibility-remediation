@@ -76,6 +76,13 @@ def test_bring_back_refuses_a_locked_or_protected_edited_pdf(setup):
         with pytest.raises(ValueError, match=words): runs.start_bring_back(s, 'book/r1', str(R), 'edited.pdf', 'Pat', 'n')
     assert jobs.all_jobs(s['jobs']) == []
 
+def test_bring_back_refuses_an_edited_draft(setup):
+    import pikepdf
+    s = settings(setup); R = finished_run(setup); f = upload(setup)
+    with pikepdf.new() as p: p.add_blank_page(); p.docinfo['/RemediationDraft'] = pikepdf.String('Not final'); p.save(f)
+    with pytest.raises(ValueError, match='is a draft from a review. Edit the finished PDF or the original instead'): runs.start_bring_back(s, 'book/r1', str(R), 'edited.pdf', 'Pat', 'n')
+    assert jobs.all_jobs(s['jobs']) == []
+
 def test_bring_back_refuses_the_same_file_and_a_run_whose_pdf_changed(setup):
     s = settings(setup); R = finished_run(setup)
     upload(setup, 'same.pdf', (R / 'book_remediated.pdf').read_bytes())

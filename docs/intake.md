@@ -26,6 +26,7 @@ The result, `_intake/intake.pdf`, is what the rest of the run works on. Intake's
 - pages to be OCR'd hold Chinese, Japanese or Korean text, and `OCR_LANG` names no CJK language
 - a safety check fails
 - the PDF is locked with a password, is protected (it opens, but its settings restrict copying or changing it), or is PDF 2.0
+- the PDF is a draft built with **Build a Draft PDF** on the review page, or a copy of one: the original PDF has to be added instead
 
 A rerun with the same settings reuses an earlier intake. `FROM=` reruns copy the earlier PDF's intake, so a saved reply still fits the same file.
 

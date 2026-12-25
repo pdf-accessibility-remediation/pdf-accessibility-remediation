@@ -49,7 +49,7 @@ def test_reading_an_untrusted_pdf_never_raises(tmp_path):
     m = BK.read_meta(str(tmp_path / 'locked.pdf'))
     assert m['locked'] is True and m['pages'] is None
     (tmp_path / 'ok.pdf').write_bytes(pdf_bytes(3, 'A Title Here'))
-    assert BK.read_meta(str(tmp_path / 'ok.pdf')) == {'pages': 3, 'title': 'A Title Here', 'locked': False, 'protected': False, 'unreadable': False, 'tagged': False}
+    assert BK.read_meta(str(tmp_path / 'ok.pdf')) == {'pages': 3, 'title': 'A Title Here', 'locked': False, 'protected': False, 'draft': False, 'unreadable': False, 'tagged': False}
     (tmp_path / 'shut.pdf').write_bytes(pdf_bytes(2, password=''))
     m = BK.read_meta(str(tmp_path / 'shut.pdf'))
     assert m['protected'] is True and m['locked'] is False and m['pages'] == 2
@@ -468,8 +468,22 @@ def test_a_protected_pdf_is_listed_with_its_reason_and_starts_nothing(app, setup
     with pytest.raises(ValueError, match='This PDF is protected. It opens, but'): NR.start_estimate(s, [], d['book']['key'], 'try')
     with pytest.raises(ValueError, match='"Shut Book" is protected'): BT.start(s, [], [o['book']['key'], d['book']['key']], 'try')
 
+def test_a_draft_from_a_review_is_listed_with_its_reason_and_starts_nothing(app, setup):
+    """#227: a downloaded draft PDF, added as a new one, already holds the AI's unchecked text."""
+    import io, pikepdf
+    from webapp import batches as BT, newrun as NR
+    b = io.BytesIO()
+    with pikepdf.open(io.BytesIO(pdf_bytes(1, 'Draft Book'))) as p: p.docinfo['/RemediationDraft'] = pikepdf.String('Not final'); p.save(b)
+    s = settings(app['t']); good = {'Content-Type': 'application/pdf', 'X-Pdfrem-Upload': '1', 'X-Pdfrem-Filename': 'draft.pdf'}
+    st, d = raw(app['port'], good, b.getvalue()); assert st == 201 and d['book']['draft'] is True and d['book']['protected'] is False
+    st, o = raw(app['port'], dict(good, **{'X-Pdfrem-Filename': 'open.pdf'}), pdf_bytes(1, 'Open Book')); assert o['book']['draft'] is False
+    page = get(app['port'], '/')[1].decode(); row = next(r for r in page.split('<tr') if 'Draft Book' in r and '<td' in r)
+    assert 'A draft from a review. Add the original PDF.' in row and '>New Run<' not in row and 'type="checkbox"' not in row
+    with pytest.raises(ValueError, match='This is a draft from a review. Add the original PDF.'): NR.start_estimate(s, [], d['book']['key'], 'try')
+    with pytest.raises(ValueError, match='"Draft Book" is a draft from a review'): BT.start(s, [], [o['book']['key'], d['book']['key']], 'try')
+
 def test_home_js_menu_and_drop_zone():
-    js = open(os.path.join(HERE, 'webapp', 'home.js'), encoding='utf-8').read() + open(os.path.join(HERE, 'webapp', 'shared.js'), encoding='utf-8').read()
+    js =open(os.path.join(HERE, 'webapp', 'home.js'), encoding='utf-8').read() + open(os.path.join(HERE, 'webapp', 'shared.js'), encoding='utf-8').read()
     for x in ("e.key === 'Escape') { e.preventDefault(); closeMenu(true); }", "else if (e.key === 'Tab') closeMenu(false);",
               "['dragover', 'drop'].forEach(k => addEventListener(k,", "if (e.key === 'Enter' && e.target === input) { e.preventDefault(); save(); }",
               "fresh.forEach(tr => edit(tr.querySelector('[data-edit]'), false));"):

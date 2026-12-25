@@ -842,7 +842,7 @@ def make(s, setup, code=None):
                 self.close_connection = True
                 return self.send(400, {'error': 'The upload stopped before the whole file arrived. Try again.'})
             applog(f'book added: {b["file"]} ({b["key"][:16]})')
-            self.send(201, {'book': {k: b[k] for k in ('key', 'name', 'file', 'pages', 'size', 'group', 'locked', 'protected', 'unreadable')}})
+            self.send(201, {'book': {k: b[k] for k in ('key', 'name', 'file', 'pages', 'size', 'group', 'locked', 'protected', 'draft', 'unreadable')}})
 
         def checks_post(self, rsegs, act, body):
             """POST …/checks/draft and …/checks/record: through review/manual.py, the one writer (the record lock, 5 s at most)."""

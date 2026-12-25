@@ -482,6 +482,7 @@ def start_bring_back(s, run, R, name, by, note, base='output'):
     m = BK.read_meta(p)
     if m['locked']: raise ValueError(f'"{name}" is locked with a password. Save an unlocked copy of the edited PDF, then try again.')
     if m['protected']: raise ValueError(f'"{name}" is protected: its settings restrict copying or changing it. Save an unprotected copy of the edited PDF, then try again.')
+    if m.get('draft'): raise ValueError(f'"{name}" is a draft from a review. Edit the finished PDF or the original instead, then try again.')
     h = hashlib.sha256()
     with open(p, 'rb') as f:
         for b in iter(lambda: f.read(1 << 20), b''): h.update(b)
