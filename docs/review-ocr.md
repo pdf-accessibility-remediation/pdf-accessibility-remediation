@@ -235,12 +235,12 @@ NVDA, JAWS and Adobe Acrobat on Windows have not been tested on corrected OCR te
 **NVDA**
 1. Open the PDF in Acrobat with NVDA running. If Acrobat asks about reading order, keep the suggested choice.
 2. Open NVDA's menu (NVDA+N), then Tools, then Speech Viewer: it shows each word NVDA says.
-3. Go to the top (Ctrl+Home) and start reading (NVDA+Down Arrow). Let it read both pages.
+3. Go to the top (Ctrl+Home) and start reading (NVDA+Down Arrow, or NVDA+A with the laptop keys). Let it read both pages.
 4. Go back to the top and read line by line with Down Arrow, then a few of the corrected words letter by letter with Right Arrow.
 
 **JAWS**
 1. Open the PDF in Acrobat with JAWS running.
-2. Go to the top (Ctrl+Home) and start reading (Insert+Down Arrow). Let it read both pages.
+2. Go to the top (Ctrl+Home) and start reading (Insert+Down Arrow, or CapsLock+A with the laptop keys). Let it read both pages.
 3. Press Insert+Space, then H, for the speech history: it shows what JAWS said.
 4. Go back to the top and read line by line with Down Arrow, then a few of the corrected words letter by letter with Right Arrow.
 
@@ -254,7 +254,7 @@ NVDA, JAWS and Adobe Acrobat on Windows have not been tested on corrected OCR te
 - a highlight that is wider or narrower than the printed word. On lines 6 and 16 it covers the word before too
 - on line 10, a search or a copy that gives the printed word: only what is heard counts there.
 
-**The words.** Write "pass", or the word that was heard:
+**The words.** Write "pass", or the word that was heard. Lines 6 and 16 are read with the word before too, "blue umbrella" and "old crocodile", because the OCR had left no gap for the missed word. On line 8, note whether "here" is heard as a word of its own: Preview on a Mac joins it to the Japanese word.
 
 | Line | What It Tests | Printed | To Hear | NVDA | JAWS | Acrobat |
 |---|---|---|---|---|---|---|
