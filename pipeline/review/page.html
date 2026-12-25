@@ -2008,7 +2008,8 @@ function card(it) {
   const rows = [];
   const row = (k, v) => rows.push('<dt>' + tc(k) + '</dt><dd>' + v + '</dd>');
   const where = pg(it.page, it.page_label);
-  const span = it.pages && it.pages[0] != null && it.pages[1] !== it.pages[0] ? 'PDF pp. ' + it.pages[0] + '–' + it.pages[1] : '';
+  const span = !it.pages || it.pages[0] == null ? '' : it.pages.length > 2 ? 'PDF pp. ' + it.pages.join(', ')      // a hiding rule's list of pages
+    : it.pages[1] !== it.pages[0] ? 'PDF pp. ' + it.pages[0] + '–' + it.pages[1] : '';
   row('Page', esc(span || where || 'not on one page'));
   row('Decision type', esc(it.kind) + (c.confidence != null && c.confidence < 1 ? ' <span class="flag">AI confidence ' + esc(c.confidence) + ' (below 1: the AI was unsure)</span>' : ''));
   row((it.key === 'reading_order' ? FINDING_WHAT[it.ai.finding] : WHAT[it.key]) || 'Decision', '<b>' + esc(it.label) + '</b>');

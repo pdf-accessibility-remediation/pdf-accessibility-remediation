@@ -27,7 +27,7 @@ from lib import contents, contentsheads  # #227: a contents page read from its p
 from lib import notelines              # #227: endnotes read from their printed lines (fix_note_lines)
 from lib import dropcaps  # #227: a paragraph's large first letter in a tag of its own
 from lib.sections import excerpt
-from lib.workorder_check import STANDARD_TYPES
+from lib.workorder_check import STANDARD_TYPES, pages_named
 import pikepdf, pdfplumber
 import fontTools.cffLib, fontTools.ttLib, fontTools.fontBuilder  # noqa: F401  required: reads font programs (no silent skip)
 
@@ -691,7 +691,7 @@ def whole_lines(spec, by_obj, elems_at, targets, target_rule, why_left, in_band,
     if not band_rules: return
     rule_pages = collections.defaultdict(list)
     for ri, r in band_rules:
-        for pno in range(r['pages'][0], r['pages'][1] + 1): rule_pages[pno].append((ri, r))
+        for pno in pages_named(r['pages']): rule_pages[pno].append((ri, r))
     split_runs = collections.defaultdict(set)              # page -> runs a band rule matched whole but left split across tags
     for (ri, k), w in why_left.items():
         if w in ('the line is split across tags that also hold other runs', SHARED_TAG): split_runs[k[0]].add((ri, k))
@@ -1032,7 +1032,7 @@ def band_outcomes(spec, targets, target_rule, why_left, form_mcids, in_band, gua
         label = rule.get('label', 'orphan rule' if rule.get('orphans') else 'text rule'); tmax = rule.get('top_max', 1e9)
         res = {'rule': ri + 1, 'label': label, 'band': band, 'pages': list(rule['pages']), 'hidden': {}, 'already': {}, 'part': [], 'left': [],
                'nothing': [], 'visible_in_band': []}
-        for pno in range(rule['pages'][0], rule['pages'][1] + 1):
+        for pno in pages_named(rule['pages']):
             if pno not in cache: cache[pno] = band_lines_of(pno)
             vis, art = cache[pno]; seen = other = False
             for L in art:
@@ -1090,6 +1090,7 @@ def band_outcomes(spec, targets, target_rule, why_left, form_mcids, in_band, gua
         out.append(res)
     if out: log['band_rules'] = out
     if out and owned is not None: off_range(spec.get('text_rules', []), pats, out, hid, cache, {**targets, **titles}, form_mcids, in_band, guarded, owned, forms_of, as_line)
+def rule_pages(ps): return PGR(*ps) if len(ps) == 2 else pages_text(ps)      # a hiding rule's pages in words: a range, or the pages it lists
 NONSENSE = ('Qzx jjq wvu', 'QZX JJQ WVU')               # a pattern that takes these takes any words: it names no head
 def off_range(rules, pats, out, hid, cache, targets, form_mcids, in_band, guarded, owned, forms_of, as_line):
     """#227 (169d Gap 6): a rule's running head still read aloud on pages its range leaves out. Nothing is hidden and no range is
@@ -1104,7 +1105,8 @@ def off_range(rules, pats, out, hid, cache, targets, form_mcids, in_band, guarde
     pool = {b: [x for ri, xs in hid.items() if by[ri]['band'] == b for x in xs] for b in ('top', 'bottom')}
     seek = [ri for ri in seek if pool[by[ri]['band']]]
     def takes(ri, words): return any(rx.fullmatch(w) for rx in pats[ri] for w in words)
-    def covers(ri, pno): return rules[ri]['pages'][0] <= pno <= rules[ri]['pages'][1]
+    on_ = [frozenset(pages_named(r['pages'])) for r in rules]
+    def covers(ri, pno): return pno in on_[ri]
     found = collections.defaultdict(list)
     for pno in range(1, len(PL.pages) + 1):
         here = [ri for ri in seek if not covers(ri, pno)]
@@ -1127,7 +1129,7 @@ def off_range(rules, pats, out, hid, cache, targets, form_mcids, in_band, guarde
         mine = hid.get(ri) or []; u = usual[ri] = bandlines.usual(mine or pool[by[ri]['band']]); fit = u['own'] | own[by[ri]['band']]
         found[ri] = [x for x in found[ri] if abs(x['at'] - u['at']) <= bandlines.HEIGHT and (not mine or any(bandlines.alike(x, y, fit) for y in mine))]
         for x in found[ri]:                              # a line two rules take is the nearest one's, a rule that hid something first
-            a, b = rules[ri]['pages']; rank = (not mine, max(a - x['page'], x['page'] - b), ri); at = (x['page'], x['text'], by[ri]['band'])
+            rank = (not mine, min(abs(p - x['page']) for p in on_[ri]), ri); at = (x['page'], x['text'], by[ri]['band'])
             best[at] = min(best.get(at, rank), rank)
     for ri in found:
         res, mine, u = by[ri], hid.get(ri) or [], usual[ri]
@@ -1139,7 +1141,7 @@ def off_range(rules, pats, out, hid, cache, targets, form_mcids, in_band, guarde
             res.setdefault('outside', []).append({'page': x['page'], 'text': excerpt(x['text']), **({'title': 'likely' if bandlines.clear(s) else 'unclear', 'signs': s} if s else {})})
     missed, unclear = ({r['rule']: ps for r in out if (ps := sorted({x['page'] for x in r.get('outside') or [] if x.get('title') == t}))} for t in (None, 'unclear'))
     if not missed and not unclear: return
-    def named(rs): return '; '.join(f'rule {n} ("{topics.clean_rh_label(by[n - 1]["label"]) or by[n - 1]["label"]}", {PGR(*by[n - 1]["pages"])}) on {pages_text(ps)}' for n, ps in rs.items())
+    def named(rs): return '; '.join(f'rule {n} ("{topics.clean_rh_label(by[n - 1]["label"]) or by[n - 1]["label"]}", {rule_pages(by[n - 1]["pages"])}) on {pages_text(ps)}' for n, ps in rs.items())
     title = 'each has a running head\'s words but may be the section\'s title. Mark it as decoration only if it is a running head'
     pages = sorted({p for rs in (missed, unclear) for ps in rs.values() for p in ps})
     if missed: log['deferred'].append({'what': f'Running heads still read aloud on pages their hiding rule leaves out: {named(missed)}',
@@ -1264,7 +1266,7 @@ def op_artifacts(spec):
     hits_of, excluded_of = {}, {}                     # (rule index, page) -> the MCIDs that rule matches there, and those its exclusion leaves out
     for ri, rule in enumerate(spec.get('text_rules', [])):
         if rule.get('band', 'any') not in ('top', 'bottom'): continue
-        for pno in range(rule['pages'][0], rule['pages'][1] + 1):
+        for pno in pages_named(rule['pages']):
             hits_of[(ri, pno)], excluded_of[(ri, pno)] = rule_hits(rule, pno, runs_by_cached(pno)); band_match[pno] |= hits_of[(ri, pno)]
     def line_blocker(pno, m, cs, allowed):
         """A band rule may hide a run only when everything else on its line is matched too (or already decoration): a
@@ -1303,7 +1305,7 @@ def op_artifacts(spec):
         for ri, rule in enumerate(spec.get('text_rules', [])):
             if rule.get('band', 'any') not in ('top', 'bottom') or rule.get('orphans'): continue      # what no tag owns is never read
             sizes, texts = {}, {}
-            for pno in range(rule['pages'][0], rule['pages'][1] + 1):
+            for pno in pages_named(rule['pages']):
                 if not hits_of[(ri, pno)]: continue
                 for L in visible_lines(pno):
                     ks = tuple(L['keys'])
@@ -1351,7 +1353,7 @@ def op_artifacts(spec):
                 if not ks or L['untagged'] or ks[0] in titles or not (x := read(L, pno)): continue
                 x.update(under=len(lines) - i - 1, keys=ks)
                 if band_match[pno].issuperset(ks): hidden.append(x); HEADS_AT.append(x['at']); continue
-                if here is None: here = [(r.get('regex', '.*'), rxs) for r, rxs in said if r['pages'][0] <= pno <= r['pages'][1] and (r.get('band') or 'any') != 'bottom']
+                if here is None: here = [(r.get('regex', '.*'), rxs) for r, rxs in said if pno in pages_named(r['pages']) and (r.get('band') or 'any') != 'bottom']
                 if not all(k in owned_now and k not in targets for k in ks) or any(heading(k) for k in ks) or not left[pno].isdisjoint(ks): continue
                 if any(gaptext.excluded(rx, [x['text']]) or any(p.fullmatch(t) for p in rxs for t in (x['text'], re.sub(r'\s+', '', x['text']))) for rx, rxs in here): continue
                 seen.append(x)
@@ -1398,7 +1400,7 @@ def op_artifacts(spec):
         band = rule.get('band', 'any'); label = rule.get('label', 'orphan rule' if orphans else 'text rule'); matched = 0
         props = pikepdf.Dictionary(Type=pikepdf.Name('/' + rule.get('type', 'Pagination')))
         if rule.get('subtype'): props.Subtype = pikepdf.Name('/' + rule['subtype'])
-        for pno in range(rule['pages'][0], rule['pages'][1] + 1):
+        for pno in pages_named(rule['pages']):
             by = runs_by_cached(pno); hit_on_page = set(); not_its = excluded_of.get((ri, pno), ())
             if band == 'any':                      # decoration drawn by a shared Form XObject (e.g. a junk text grid)
                 for form in page_forms(pno, forms_done):
@@ -1494,30 +1496,30 @@ def op_artifacts(spec):
         rh_has = topics.has_rh_words(rh_lbl)
         if matched == 0 and any(x['rule'] == label for x in log.get('text_rules_refused') or []):   # review 04 M4: it did match
             if not rh_lbl:
-                log['deferred'].append({'what': f'running heads could not be hidden on {PGR(rule["pages"][0], rule["pages"][1])}',
+                log['deferred'].append({'what': f'running heads could not be hidden on {rule_pages(rule["pages"])}',
                                         'why': 'matched text drawn inside a form that can\'t be changed (listed with each reason)',
-                                        'pages': list(range(rule['pages'][0], rule['pages'][1] + 1))})
+                                        'pages': list(pages_named(rule['pages']))})
             elif rh_has:
-                log['deferred'].append({'what': f'"{rh_lbl}" could not be hidden on {PGR(rule["pages"][0], rule["pages"][1])}',
+                log['deferred'].append({'what': f'"{rh_lbl}" could not be hidden on {rule_pages(rule["pages"])}',
                                         'why': 'matched text drawn inside a form that can\'t be changed (listed with each reason)',
-                                        'pages': list(range(rule['pages'][0], rule['pages'][1] + 1))})
+                                        'pages': list(pages_named(rule['pages']))})
             else:
-                log['deferred'].append({'what': f'running head "{rh_lbl}" could not be hidden on {PGR(rule["pages"][0], rule["pages"][1])}',
+                log['deferred'].append({'what': f'running head "{rh_lbl}" could not be hidden on {rule_pages(rule["pages"])}',
                                         'why': 'matched text drawn inside a form that can\'t be changed (listed with each reason)',
-                                        'pages': list(range(rule['pages'][0], rule['pages'][1] + 1))})
+                                        'pages': list(pages_named(rule['pages']))})
         elif matched == 0:
             if not rh_lbl:
-                log['deferred'].append({'what': f'running heads were not hidden on {PGR(rule["pages"][0], rule["pages"][1])}',
+                log['deferred'].append({'what': f'running heads were not hidden on {rule_pages(rule["pages"])}',
                                         'why': 'nothing was hidden by this rule; check its pattern against the page (spacing, split runs)',
-                                        'pages': list(range(rule['pages'][0], rule['pages'][1] + 1)), 'rule': ri + 1})
+                                        'pages': list(pages_named(rule['pages'])), 'rule': ri + 1})
             elif rh_has:
-                log['deferred'].append({'what': f'"{rh_lbl}" was not hidden on {PGR(rule["pages"][0], rule["pages"][1])}',
+                log['deferred'].append({'what': f'"{rh_lbl}" was not hidden on {rule_pages(rule["pages"])}',
                                         'why': 'nothing was hidden by this rule; check its pattern against the page (spacing, split runs)',
-                                        'pages': list(range(rule['pages'][0], rule['pages'][1] + 1)), 'rule': ri + 1})
+                                        'pages': list(pages_named(rule['pages'])), 'rule': ri + 1})
             else:                                     # 'rule': its running heads still read are counted here, once (structrows)
-                log['deferred'].append({'what': f'running head "{rh_lbl}" was not hidden on {PGR(rule["pages"][0], rule["pages"][1])}',
+                log['deferred'].append({'what': f'running head "{rh_lbl}" was not hidden on {rule_pages(rule["pages"])}',
                                         'why': 'nothing was hidden by this rule; check its pattern against the page (spacing, split runs)',
-                                        'pages': list(range(rule['pages'][0], rule['pages'][1] + 1)), 'rule': ri + 1})
+                                        'pages': list(pages_named(rule['pages'])), 'rule': ri + 1})
     extra = {id(x) for x in log['rejected'][before:]} if added else set()
     whole_lines(spec, by_obj, elems_at, targets, target_rule, why_left, in_band, band_match, guard, guarded, released)
     drop = {id(x) for k, xs in shared.items() if k in targets for x in xs}     # refused by its tag, then hidden with its line, by whatever rule
@@ -1553,7 +1555,7 @@ def op_artifacts(spec):
     for rule in spec.get('text_rules', []):          # report orphan runs a rule's band covered but its regex missed
         if not rule.get('orphans') or rule.get('band', 'any') == 'any': continue
         missed = []
-        for pno in range(rule['pages'][0], rule['pages'][1] + 1):
+        for pno in pages_named(rule['pages']):
             H = float(PL.pages[pno - 1].height); by = runs_by_key(pno, keep=lambda k: k not in owned_now)
             for m, cs in by.items():
                 if in_band(rule['band'], min(c['top'] for c in cs), pno) and m not in targets:   # 137b: the same area as the rules
@@ -1618,7 +1620,7 @@ def untagged_rule(rule):
     every untagged character on it must qualify, and then every free text-showing operator on it is wrapped as an artifact."""
     label = rule.get('label', 'untagged text'); where = rule.get('where'); rxs = gaptext.rule_patterns(rule['regex']) if rule.get('regex') else None
     props = pikepdf.Dictionary(Type=pikepdf.Name('/' + rule.get('type', 'Layout')))
-    for pno in range(rule['pages'][0], rule['pages'][1] + 1):
+    for pno in pages_named(rule['pages']):
         U = [c for c in PL.pages[pno - 1].chars if c.get('mcid') is None and c.get('tag') != 'Artifact']
         if not U: continue
         if rxs is not None:
@@ -2023,7 +2025,7 @@ def op_leftover_text(_spec=None):
         return
     named = set()
     for rule in (wo.get('artifacts') or {}).get('untagged') or []:
-        try: named |= set(range(int(rule['pages'][0]), int(rule['pages'][1]) + 1))
+        try: named |= set(pages_named([int(p) for p in rule['pages']]))
         except Exception: pass      # a malformed range names no page here (the work-order check drops it, logged)
     cand = []
     for pno in range(1, len(pages) + 1):
@@ -2246,7 +2248,7 @@ def op_adopt_orphans(spec):
         return block_of(LAST['map'].get(pno))
     for rule in spec:
         label = rule.get('label', 'orphan content')
-        for pno in range(rule['pages'][0], rule['pages'][1] + 1):
+        for pno in pages_named(rule['pages']):
             pres = _inherited(pages[pno - 1], '/Resources') or {}     # only the page's own marked content, never a form XObject's
             in_stream = {m_ for m_ in (tagfix.bdc_mcid(ins.operands, pres) for ins in pikepdf.parse_content_stream(pages[pno - 1], 'BDC')) if m_ is not None}
             order, by = [], collections.defaultdict(list)

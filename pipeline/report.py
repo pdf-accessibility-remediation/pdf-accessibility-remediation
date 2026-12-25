@@ -29,6 +29,7 @@ run the review is kept as session 001 in reviews/sessions/ and the AI's order as
 import sys, os, re, json, shutil, datetime, collections, itertools
 from lib.sections import line, pdfua, nolink, excerpt, to_sections, render_md, VERSION as SECTIONS_VERSION
 from lib.glance import WCAG_NAMES
+from lib.workorder_check import pages_named
 from lib import glance as G0
 from lib import dates as DT
 from lib import cjkocr  # #227: the numbers said about OCR lines that run across columns
@@ -231,7 +232,7 @@ if (ver.get('page_numbers') or {}).get('lines') and not any(str(d.get('what', ''
         r_ = _left.get((x['page'], x['text']))
         if r_ is not None: PN_RULES.setdefault(r_, []).append(x['page']); continue
         x = dict(x, rules=sorted(b['rule'] for b in log.get('band_rules') or [] if b['band'] == x['zone'] and x['page'] in b['nothing']
-                                 and b['pages'][0] <= x['page'] <= b['pages'][1]))
+                                 and x['page'] in pages_named(b['pages'])))
         PN_LINES.append(x)
     PN_CHAPTERS = _pagenums.chapters([x for x in PN_LINES if x['group'] == 'mismatch'])      # listed apart, not counted
     PN_LINES = [x for x in PN_LINES if not any(x is c for c in PN_CHAPTERS)]
@@ -1567,7 +1568,7 @@ if art.get('elements') or art.get('text_rules') or art.get('untagged'):
     br_ = {b['rule']: b for b in log.get('band_rules') or []}       # 70c A-report: what each top or bottom band rule did
     for i_, r in enumerate(art.get('text_rules', []), 1):
         L.append(f'- Rule {i_}, "{r.get("label") or "(no label given)"}": ' + (f'text matching `{r["regex"]}`' if r.get('regex') else f'every {"orphan " if r.get("orphans") else ""}run in the {r.get("band") or "any"} band')
-                 + f' on {pgr(r["pages"][0], r["pages"][1])}' + (f' ({r["band"]} band)' if r.get('band') in ('top', 'bottom') else ''))
+                 + f' on {pgr(*r["pages"]) if len(r["pages"]) == 2 else pgs(r["pages"])}' + (f' ({r["band"]} band)' if r.get('band') in ('top', 'bottom') else ''))
         if r.get('band') not in ('top', 'bottom'): continue
         b_ = br_.get(i_)
         if b_ is None: L.append('  - Asked; the result isn\'t recorded in this older run.'); continue
@@ -1624,7 +1625,7 @@ if art.get('elements') or art.get('text_rules') or art.get('untagged'):
         if not (hid_ or alr_ or b_['left'] or b_.get('part') or ti_):
             L.append('  - Matched nothing in its band' + (f'; other text stands visible in its band on {page_ranges(b_["visible_in_band"])} (counted under "Left for a Person by the Pipeline").'
                                                            if b_['visible_in_band'] else '; no text stands visible there (not counted).'))
-        elif b_['nothing'] and len(b_['nothing']) < (b_['pages'][1] - b_['pages'][0] + 1):
+        elif b_['nothing'] and len(b_['nothing']) < len(pages_named(b_['pages'])):
             L.append(f'  - Matched nothing on {page_ranges(b_["nothing"])} (not counted).')
     ha_ = [x for x in log.get('heads_added') or [] if not x.get('read')]        # #227: hidden after the review, so every line is named, none cut off
     if ha_: L.append(f'- Running heads on pages no rule covers: {len(ha_)} more line{" was" if len(ha_) == 1 else "s were"} hidden by the pipeline. '

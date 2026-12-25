@@ -9,6 +9,7 @@ the names). Each finding is a likelihood from positions and words, never a decis
 """
 import re
 from lib import glyphtext
+from lib.workorder_check import pages_named
 
 LISTS, TABLES, HEADS, NOTES, COLUMNS, PHOTOS, TEXT_PAGES, SYMBOLS = (
     'Long lists shown to the AI in full', 'Printed tables have table tags', 'Headings: none that looks like a running head', 'Notes: no empty Note tags',
@@ -54,10 +55,10 @@ def still_heading(h, wo, log):
     if to and not str(to).startswith('H'): return False
     kept = {(x.get('page'), ' '.join(str(x.get('text') or '').split())) for x in log.get('text_rules_refused') or []}
     for r in (wo.get('artifacts') or {}).get('text_rules') or []:            # a running-head rule whose words are the whole heading
-        a, b = (list(r.get('pages') or []) + [None, None])[:2]
+        ps = r.get('pages') or []
         try: hit = r.get('regex') and text and re.search(r['regex'], text)
         except re.error: hit = None
-        if hit and hit.group(0).strip() == text and (a is None or b is None or a <= (h.get('page') or 0) <= b) and (h.get('page'), ' '.join(text.split())) not in kept: return False
+        if hit and hit.group(0).strip() == text and (len(ps) < 2 or (h.get('page') or 0) in pages_named(ps)) and (h.get('page'), ' '.join(text.split())) not in kept: return False
     return True
 
 def findings(digest, wo, log, pages, full=None):

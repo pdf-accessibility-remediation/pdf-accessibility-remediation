@@ -203,12 +203,12 @@ def carry(parent_wo, base, child, pm=None):
     def pages_of(it):
         return it.get('pages') if isinstance(it, dict) else None
     def rules(sub):
-        """Running-head and untagged-text rules: each rule's `pages` range moved; a rule the edit took the pages of is listed."""
+        """Running-head and untagged-text rules: each rule's `pages` moved; a rule the edit took the pages of is listed."""
         out = []
         for it in a.get(sub) or []:
             pr = pages_of(it)
             if pr is None: out.append(it); continue
-            r, how, why = pagemap.shift_range(pm, pr)
+            r, how, why = (pagemap.shift_rule if sub == 'text_rules' else pagemap.shift_range)(pm, pr)
             if r is None: skip('artifacts', None, why, page=pr[0] if pr and isinstance(pr[0], int) else None, label=it.get('label') or WORDS['artifacts']); continue
             out.append({**it, 'pages': r}); note(f'artifacts.{sub}:{len(out) - 1}', pr[0], r[0], how)
         return out

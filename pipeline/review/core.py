@@ -658,7 +658,7 @@ def run_rules(e, wo):
     rules = []
     for i, r in enumerate(((wo or {}).get('artifacts') or {}).get('text_rules') or []):
         ps = r.get('pages') if isinstance(r, dict) else None
-        if not (isinstance(ps, list) and len(ps) == 2 and ps[0] <= e['first'] <= ps[1]): continue
+        if not (isinstance(ps, list) and len(ps) > 1 and e['first'] in workorder_check.pages_named(ps)): continue
         try: rules.append((f'artifacts.text_rules:{i}', gaptext.rule_patterns(r.get('regex', '.*')), r.get('regex', '.*')))
         except re.error: continue
     hits = [[rid for rid, rx, _ in rules if any(x.fullmatch(t) or x.fullmatch(re.sub(r'\s+', ' ', t)) for x in rx)] for t in runs]

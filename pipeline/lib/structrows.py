@@ -43,6 +43,7 @@ no references follow it or a later heading of that level (212b, 220r). The same 
 text has spaces from the gaps between its glyphs (lib/gaptext.py, as apply.py reads a line: 137b Fix 2), since most PDFs draw no space glyphs: "46 BOMBS FALL", "Chapter 3", "Table of Contents"."""
 import re, collections
 from lib import gaptext, bands
+from lib.workorder_check import pages_named
 
 REPEAT = 4
 APART, ALIGN = 1.1, 3.0                                 # a running foot: times the page's usual line step below the text; pt between its places
@@ -415,7 +416,7 @@ def named(line, rules, any_band=frozenset()):
         if ri + 1 in any_band and (r.get('band') or 'any') == 'any': pass
         elif r.get('band') not in ('top', 'bottom') or r.get('band') != line['zone']: continue
         pg = r.get('pages') or [0, 0]
-        if not (pg[0] <= line['page'] <= pg[-1]): continue
+        if line['page'] not in pages_named(pg): continue
         try: rxs = gaptext.rule_patterns(r.get('regex', '.*'))
         except re.error: continue
         t = line['text']                               # 135c: spaces optional, as apply.py matches the rules (gaptext.rule_patterns)

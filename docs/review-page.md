@@ -145,7 +145,7 @@ These are decisions in categories where a mistake is likely or affects much of t
 1. **H1 and title:** any decision that makes or unmakes an H1, and the document title.
 2. **Style-wide mappings:** each `rolemap` entry, most elements first. One entry changes every element of that style.
 3. **Heading-level changes:** a `retype` that changes a heading level, or turns a heading into body text or the reverse.
-4. **Rules that can hide text:** artifact text rules and untagged rules, with their pattern and page range.
+4. **Rules that can hide text:** artifact text rules and untagged rules, with their pattern and their pages, a range or a list.
 5. **Reading order** (see [The reading-order group](review-reading-order.md#the-reading-order-group)).
 6. **Pages the AI asked about:** deferrals with a specific page range, and the AI's note when it names pages ("PDF 4").
 7. **General:** deferrals with no pages, or covering more than half the PDF.

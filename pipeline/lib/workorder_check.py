@@ -47,6 +47,11 @@ def distance(ocr, reading):
         row = new
     return row[-1]
 
+def pages_named(ps):
+    """The pages a hiding rule works on. Two numbers are a first and a last page, as the prompt asks; three or more are the
+    pages themselves. Every step that reads a rule's `pages` reads them here, so none can take a list for its whole stretch."""
+    return range(ps[0], ps[1] + 1) if len(ps) == 2 else ps
+
 def check(wo, digest, not_sent, words_sent, order=None, tables=None, check_topics=False, person=None):
     N = digest['source']['pages']
     objs = ({e['obj'] for e in digest['elements']} | {f['obj'] for f in digest['figures']} | {h['obj'] for h in digest.get('headings', [])}
@@ -66,6 +71,10 @@ def check(wo, digest, not_sent, words_sent, order=None, tables=None, check_topic
     def range_why(ps, bad='bad page range'):
         if not (isinstance(ps, list) and len(ps) == 2 and all(page_ok(p) for p in ps)): return bad
         return BACKWARDS if ps[0] > ps[1] else None
+    def rule_pages_why(ps):
+        """The pages of a hiding rule: a range, or three or more pages in rising order (those the AI saw the line on)."""
+        if isinstance(ps, list) and len(ps) > 2 and all(page_ok(p) for p in ps) and all(a < b for a, b in zip(ps, ps[1:])): return None
+        return range_why(ps)
     for k in list(wo):
         if k not in KNOWN and k not in META and not (person and k in PERSON): drop(k, wo.pop(k), 'unknown key')
     if person: person(wo, drop)                         # #227: the review page checks what a person approved; decide.py passes nothing here
@@ -84,7 +93,7 @@ def check(wo, digest, not_sent, words_sent, order=None, tables=None, check_topic
             try: re.compile(r.get('regex', '.*'))
             except Exception: return 'bad regex'
             if r.get('band', 'any') not in ('top', 'bottom', 'any'): return 'band must be top, bottom or any'
-            return range_why(r.get('pages', []))
+            return rule_pages_why(r.get('pages', []))
         a['text_rules'] = keep('artifacts.text_rules', a.get('text_rules'), rule_ok)
         def untagged_ok(r):
             if range_why(r.get('pages', [])): return range_why(r.get('pages', []))

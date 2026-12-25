@@ -275,7 +275,7 @@ A replaced block of equal length pairs page by page when the texts read alike (r
 
 The same page count with every page keeping its number is the identity: every page is `same`, as before.
 
-`shift` and `shift_range` return the new page or range with `same` or `place`, or the reason there is none. A range is `same` only when no page was added or removed inside it and every page is `same`.
+`shift` and `shift_range` return the new page or range with `same` or `place`, or the reason there is none. A range is `same` only when no page was added or removed inside it and every page is `same`. `shift_rule` moves the pages of a hiding rule: a range as `shift_range` does, and a list page by page. When the edit removed a listed page, the others are kept as `place`; with fewer than three left the rule is not carried, because two numbers would be read as a range (#227).
 
 `carryover.carry` uses the map for the page keys (`sections`, `toc`, `page_figures`, `adopt_orphans`, `move_section`, `artifacts.text_rules` and `untagged`, and `links`, which follows `sections`) and for the repeat tie-break, which accepts `same` pages only. `decide.py` leaves `sections` and `links` quiet unless they are in `unsure_keys`.
 

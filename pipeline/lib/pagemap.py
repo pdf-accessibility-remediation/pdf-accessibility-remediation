@@ -114,6 +114,17 @@ def shift_range(pm, pages):
     sure = nb - na == b - a and all(pm['how'][p] == 'same' for p in inside) and len(inside) == b - a + 1
     return [na, nb], 'same' if sure else 'place', None
 
+def shift_rule(pm, pages):
+    """A hiding rule's pages: a range as shift_range() moves it, or three or more pages, each moved on its own. A list the edit took a
+    page of keeps the others, as one to check, but never fewer than three: two numbers would be read as a range."""
+    if not (isinstance(pages, (list, tuple)) and len(pages) > 2 and all(isinstance(p, int) and not isinstance(p, bool) for p in pages)): return shift_range(pm, pages)
+    if pm['identity']: return list(pages), 'same', None
+    if any(not 1 <= p <= pm['before'] for p in pages): return None, None, 'its pages are not in the earlier PDF'
+    kept = [p for p in pages if pm['to'].get(p) is not None]; new = [pm['to'][p] for p in kept]
+    if len(new) < 3: return None, None, 'the edit removed pages of its list, and too few are left'
+    if any(a >= b for a, b in zip(new, new[1:])): return None, None, 'the edit moved the pages of its list apart'
+    return new, 'same' if len(new) == len(pages) and all(pm['how'][p] == 'same' for p in kept) else 'place', None
+
 def _spans(pages):
     pages = sorted(pages); out = []
     for p in pages:
