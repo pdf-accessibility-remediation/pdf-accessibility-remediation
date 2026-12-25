@@ -9,7 +9,7 @@ real readers' engines (Chrome's, PDFium; and pdfplumber). No model, nothing sent
 What is tested: the corrected word is one word in both readers, whatever the operators, the scaling, the spacing and the direction are; no
 other word moves or joins its neighbour; a font name the page already uses is never written over, also when a finished PDF is the new
 source; words drawn in pieces; words the OCR missed; soft hyphens; text that can't be followed, which gets spoken text with the reason
-logged; Chinese across and down the page, also drawn in pieces; language tags inside a corrected run; two columns the OCR read as one line; the same bytes twice.
+logged; Chinese across and down the page, also drawn in pieces; the letters' widths; letters set wide apart; language tags inside a corrected run; two columns the OCR read as one line; the same bytes twice.
 """
 import collections, hashlib, json, os, shutil, sys
 import pikepdf, pytest
@@ -105,6 +105,18 @@ def test_the_corrected_word_is_one_word_in_the_readers(tmp_path, body, k):
         if y[0] != 'quick': assert x[0] == y[0] and max(abs(a - b) for a, b in zip(x[1:], y[1:])) < 0.6, (x, y)
         else: assert abs(x[1] - y[1]) < 1.5 and x[3] - 8 < y[3] < x[3] + 1.5             # its highlight, over the printed word
 
+def test_the_hidden_letters_are_as_wide_as_print_has_them(tmp_path):
+    """All were half an em: a search for a part of the word marked another part, and a one-letter word ran into the next."""
+    import pypdfium2
+    src, out, r, _ = fixed(tmp_path, [('mi11iw', 'milliw')], line('(The mi11iw fox) Tj')); d = pypdfium2.PdfDocument(out); tp = d[0].get_textpage()
+    t = tp.get_text_range(); k = t.index('milliw'); w = [(lambda b: b[2] - b[0])(tp.get_charbox(k + n)) for n in range(6)]; tp.close(); d.close()
+    assert w[0] > 2 * w[1] and w[5] > 2 * w[1] and max(w[1:5]) < 1.2 * min(w[1:5])
+    assert [hidfont.width(c) for c in 'imʻ圖'] == [300, 800, hidfont.width('ʻ'), 1000] and hidfont.width('ā') == hidfont.width('a')
+
+def test_a_word_of_letters_set_wide_apart_is_one_word(tmp_path):
+    src, out, r, _ = fixed(tmp_path, [('q n i', 'q u i'), ('f o x', 'f a x')], line(FOX, '6 Tc 10 Tw'))   # only the changed letters are typed: the rest of the word goes with them
+    assert r['rewritten'] == 1 and read_by(out)[0] == ['The', 'quick', 'brown', 'fax']
+
 def test_a_two_line_operator_keeps_its_line_step_and_spacing(tmp_path):
     """The operator " sets the word and letter spacing and goes to the next line first; the line after it keeps both."""
     src, out, r, _ = fixed(tmp_path, QUICK, line('(First line here) Tj 3 1 (The qnick brown fox) " (Next line here) \'', '14 TL'))
@@ -159,7 +171,7 @@ def test_a_shorter_word_keeps_letters_of_a_common_width(tmp_path):
     import pdfplumber
     _, out, r, _ = fixed(tmp_path, [('marnalanaia', 'malana')], line('1 0 0 1 72 700 Tm (marnalanaia) Tj 1 0 0 1 142 700 Tm (town) Tj'))
     with pdfplumber.open(out) as p: w = [c['x1'] - c['x0'] for c in p.pages[0].chars if 'Hidden' in c['fontname']]
-    assert r['spans'] == 0 and all(x == ['malana', 'town'] for x in read_by(out)) and len(w) == 6 and max(w) <= 12 * hidfont.CELL / 1000 * 1.25 + 0.01
+    assert r['spans'] == 0 and all(x == ['malana', 'town'] for x in read_by(out)) and len(w) == 6 and all(x <= 12 * hidfont.width(c) / 1000 * 1.25 + 0.01 for c, x in zip('malana', w))
 
 # ------------------------------------------------------------------ F4: a word the OCR missed
 @pytest.mark.parametrize('show', [
@@ -199,8 +211,8 @@ def test_the_hidden_fonts_space_is_as_wide_as_its_font_says(tmp_path):
         from fontTools.ttLib import TTFont
         import io
         t = TTFont(io.BytesIO(d.FontDescriptor.FontFile2.read_bytes())); codes = f.ToUnicode.read_bytes()
-        assert (n, v, int(d.DW)) == (2, False, hidfont.CELL) and b'<0020>' in codes and {t['hmtx'][g][0] for g in t.getGlyphOrder()} == {hidfont.CELL}
-        assert all(w(c) == hidfont.CELL for c in range(1, 12)) and len(d.CIDToGIDMap.read_bytes()) >= 2 * 8
+        assert (n, v, int(d.DW)) == (2, False, hidfont.CELL) and b'<0020>' in codes and w(1) == hidfont.width(' ')
+        gid = d.CIDToGIDMap.read_bytes(); order = t.getGlyphOrder(); assert len(gid) >= 2 * 8 and all(t['hmtx'][order[int.from_bytes(gid[2 * c:2 * c + 2], 'big')]][0] == w(c) for c in range(1, len(gid) // 2))
 
 # ------------------------------------------------------------------ soft hyphens (faults 1 and 2)
 SHY = ('BT /F1 12 Tf 3 Tr 14 TL 1 0 0 1 72 700 Tm {0}(The qnick brown fo\xadx jum\xad) Tj~T* {1}(ped over the lazy dog) Tj~ET')

@@ -5403,7 +5403,7 @@ def _encode(m, text):
             if code > 0xFFFF: return None
             m['cmap'][code] = ch; m['rev'][ch] = code; m['added'][code] = ch
             base = unicodedata.normalize('NFD', ch)[0]       # the width of the letter without its mark (ō as o), else the default
-            m['widths'][code] = m['widths'].get(m['rev'][base], m['dw']) if base in m['rev'] and base != ch else m['dw']
+            m['widths'][code] = float(hidfont.width(ch)) if m.get('hidden') else m['widths'].get(m['rev'][base], m['dw']) if base in m['rev'] and base != ch else m['dw']
         out += m['rev'][ch].to_bytes(2, 'big')
     return bytes(out)
 def _width(m, codes):
@@ -5419,7 +5419,7 @@ def _finish_font_maps():
         first = next((gid(c) for c in sorted(m['cmap']) if c not in m['added'] and gid(c)), 1)
         for code, ch in sorted(m['added'].items()):
             base = unicodedata.normalize('NFD', ch)[0]
-            want = gid(m['rev'][base]) if base in m['rev'] and m['rev'][base] not in m['added'] else 0
+            want = hidfont.glyph(ch) if m.get('hidden') else gid(m['rev'][base]) if base in m['rev'] and m['rev'][base] not in m['added'] else 0
             if len(g) < 2 * code + 2: g += b'\x00' * (2 * code + 2 - len(g))
             g[2 * code:2 * code + 2] = (want or first).to_bytes(2, 'big')
         d.CIDToGIDMap.write(bytes(g))
@@ -5500,7 +5500,7 @@ STRETCH = 1.25                                          # a short word is stretc
 def _hidden_map(vertical):
     if vertical not in _HID:
         f = hidfont.blank_font(pdf, vertical); w = 1000.0 if vertical else float(hidfont.CELL)
-        _HID[vertical] = _FONT_MAPS[f.objgen] = {'font': f, 'cmap': {1: ' '}, 'rev': {' ': 1}, 'added': {1: ' '}, 'widths': {1: w}, 'dw': w}
+        _HID[vertical] = _FONT_MAPS[f.objgen] = {'font': f, 'cmap': {1: ' '}, 'rev': {' ': 1}, 'added': {1: ' '}, 'widths': {1: w if vertical else float(hidfont.width(' '))}, 'dw': w, 'hidden': not vertical}
     return _HID[vertical]
 def _hidden(ins, st):
     """(the operator's codes, does its text run down the page) when its words can be written in the hidden font, or None: visible text, a
@@ -5521,15 +5521,16 @@ def _hidden_name(fonts, m):
     fonts[f'/{nm}{k}'] = m['font']
     return f'/{nm}{k}'
 _ins = lambda ops, op: pikepdf.ContentStreamInstruction(ops, pikepdf.Operator(op))
-def _hidden_text(text, adv, tail, vertical, st, whole=False):
+def _hidden_text(text, adv, tail, vertical, st, whole=False, spaced=1.0):
     """The instructions that draw text in the hidden font over a stretch adv wide (before Tz; tail of it is the spacing after its last letter),
-    the layer's font and spacing put back, the pen at the stretch's end. whole: the text goes on at once after it, so it fills the stretch."""
+    the layer's font and spacing put back, the pen at the stretch's end. whole: the text goes on at once after it, so it fills the stretch.
+    spaced: how far apart the old letters stood, as a share of their own widths."""
     tz, x = st[2], st[4]; m = _hidden_map(vertical); nm = _hidden_name(x['res']['/Font'], m); c = _encode(m, text); n = len(c) // 2; rest = 0
     fs = min(x['fs'], round(-adv / n, 4)) if vertical else x['fs']      # down the page Tz does nothing: smaller letters where more must fit
     out = [_ins([pikepdf.Name(nm), fs], 'Tf')]
     if vertical: out.append(_ins([round((adv + n * fs) / n, 5)], 'Tc'))
     else:
-        w = n * hidfont.CELL / 1000 * x['fs']; inner = adv - tail; z = inner / w if whole else min(inner / w, STRETCH); rest = adv - z * w
+        w = hidfont.units(text) / 1000 * x['fs']; inner = adv - tail; z = inner / w if whole else min(inner / w, STRETCH * (spaced if spaced > 1.5 else 1)); rest = adv - z * w
         out += [_ins([0], 'Tc'), _ins([round(z * tz, 4)], 'Tz')]
     if x['tw']: out.append(_ins([0], 'Tw'))
     out += [_ins([pikepdf.String(c)], 'Tj'), _ins([pikepdf.Name(x['name']), x['fs']], 'Tf'), _ins([x['tc']], 'Tc')]
@@ -5555,7 +5556,7 @@ def _hidden_ops(gl, vertical, st, segs, goes_on=False):
             after = next((x for x in (u if u is not None else ''.join(y[1] for y in gl[c:d]) for c, d, u in segs[j + 1:]) if x), None)
             on = goes_on if after is None else not after[0].isspace() and tail <= fs / 6
             if vertical: tail = 0
-            ops, n = _hidden_text(t, adv, min(tail, 0) if on else tail, vertical, st, whole=on or bool(scripts.CJK.match(t.rstrip()[-1:] or ' ')))
+            ops, n = _hidden_text(t, adv, min(tail, 0) if on else tail, vertical, st, whole=on or bool(scripts.CJK.match(t.rstrip()[-1:] or ' ')), spaced=(adv - tail) / (sum(abs(y[4]) for y in g) or adv))
             for x in ops: out.append((x, was if str(x.operator) == 'Tj' else None, n - sum(1 for y in g if y[0]) if str(x.operator) == 'Tj' else 0, j))
     return out
 def _forget_content(pno, c, ckey):
@@ -5602,7 +5603,7 @@ def _gap_after(page, conts, cand, ci, st, text, lays):
     j = next((cand[k][1] for k in range(ci + 1, len(cand)) if cand[k][0] == ckey and cand[k][2].strip()), None)
     if j is None: return None, 'no word after it on the line'
     lay = _ocr_layout(page, conts, ckey, lays)
-    g, why = ocrgap.gap(lay, i, j, _text_units(m, text) if m else hidfont.CELL * len(text))
+    g, why = ocrgap.gap(lay, i, j, _text_units(m, text) if m else hidfont.units(text))
     if g: g.update(a=lay[i]['tlm'][0], fs=lay[i]['fs'], tc=lay[i]['tc'])
     return g, why
 def _ocr_layout(page, conts, ckey, lays):

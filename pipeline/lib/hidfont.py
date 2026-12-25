@@ -13,15 +13,25 @@ word, which spoken text (/ActualText) gives only some readers.
 
 apply.py writes (_hidden_ops); nothing here changes a page.
 """
-import difflib, io, re
+import difflib, io, re, unicodedata
 import pikepdf
 from pikepdf import Array, Dictionary, Name, String
 
-CELL = 500                                              # the blank glyph's width across (1/1000 em); down the page it is a full em
+CELL = 500                                              # a character's width across where no other is known (1/1000 em); down the page it is a full em
+STEP = 50                                               # the blank glyphs' widths across go up by this much, to a full em: a narrow i, a wide m
 TIGHT = 0.3                                             # tight setting takes the pen back by less than this much of a letter; a kern that takes it back further is a move
 CJK = r'　-鿿豈-﫿＀-￯'         # a CJK character is a word of its own
 CJK_ONE = re.compile(f'[{CJK}]')
 TOKEN = re.compile(rf'\s+|\xad|[{CJK}]|[^\s\xad{CJK}]+')
+
+def width(ch):
+    """How wide ch is drawn across, as print does (Times), so a search for part of a word highlights that part."""
+    from pdfminer.fontmetrics import FONT_METRICS
+    if CJK_ONE.match(ch): return 1000
+    w = FONT_METRICS['Times-Roman'][1].get(unicodedata.normalize('NFD', ch)[0], CELL)
+    return min(max(round(w / STEP), 4), 1000 // STEP) * STEP
+def units(text): return sum(map(width, text))
+def glyph(ch): return width(ch) // STEP                 # blank_font's glyph of that width
 
 def widths(f):
     """(code size in bytes, code -> advance in 1/1000 em, whether the text runs down the page), or None when the font's widths can't be read."""
@@ -87,7 +97,7 @@ def segments(gl, new, edits=None, edges=()):
     else:
         old = ''.join(g[1] for g in gl); pos = [0]; places, out, last = [], [], 0
         for g in gl: pos.append(pos[-1] + len(g[1]))
-        ends = {*edges, *(x for m in re.finditer(r'\S+', old) for x in m.span())}
+        ends = {*(edges if set(edges) <= {0, len(old)} else _word_edges(gl, old, pos, edges)), *(x for m in re.finditer(r'\S+', old) for x in m.span())}
         for a, b, t in sorted(edits):
             lo, hi = max((e for e in ends if e <= a), default=a), min((e for e in ends if e >= b), default=b)
             if places and lo < places[-1][1]: places[-1][1] = max(hi, places[-1][1]); places[-1][2].append((a, b, t))
@@ -108,6 +118,18 @@ def segments(gl, new, edits=None, edges=()):
     if any(t is not None for _x, _y, t in out):
         out = [(x, y, gl[x][1] if t is None and y - x == 1 and gl[x][1].strip(' \t\r\n\xa0\xad') else t) for x, y, t in out]
     return [(0, len(gl), new)] if any(t and not fits(gl, gl[x:y]) for x, y, t in out) else out
+
+def _word_edges(gl, old, pos, edges):
+    """edges without those inside a word whose letters are set wide apart: a page shows each of them as a word of its own."""
+    after = dict(zip(pos[1:], gl)); es = sorted({0, len(old), *edges}); drop = set()
+    parted = lambda x: x in (0, len(old)) or old[x - 1].isspace() or old[x].isspace() or x in after and after[x][3] < 0
+    runs, run = [], []
+    for a, b in zip(es, es[1:]):                         # the pieces between two edges; one letter each, three or more in a row
+        if run and parted(a) or b - a != 1 or CJK_ONE.match(old[a:b]): runs.append(run); run = []
+        if b - a == 1 and not old[a:b].isspace() and not CJK_ONE.match(old[a:b]): run.append(a)
+    for r in [*runs, run]:
+        if len(r) > 2: drop.update(r[1:])
+    return set(edges) - drop
 
 def _changed(gl, new):
     old = ''.join(g[1] for g in gl); a, b = TOKEN.findall(old), TOKEN.findall(new)
@@ -158,15 +180,16 @@ def blank_font(pdf, vertical):
     _finish_font_maps). Fixed dates: the same input gives the same bytes."""
     from fontTools.fontBuilder import FontBuilder
     from fontTools.pens.ttGlyphPen import TTGlyphPen
-    w = 1000 if vertical else CELL
-    fb = FontBuilder(1000, isTTF=True); fb.setupGlyphOrder(['.notdef', 'blank']); fb.setupCharacterMap({})
+    w = 1000 if vertical else CELL; names = ['blank'] if vertical else [f'blank{k * STEP}' for k in range(1, 1000 // STEP + 1)]; wide = [w] if vertical else [k * STEP for k in range(1, len(names) + 1)]
+    fb = FontBuilder(1000, isTTF=True); fb.setupGlyphOrder(['.notdef', *names]); fb.setupCharacterMap({})
     fb.updateHead(created=0x7C259DC0, modified=0x7C259DC0)
     p = TTGlyphPen(None); p.moveTo((0, 0)); p.lineTo((0, 1)); p.lineTo((1, 1)); p.closePath()
-    q = TTGlyphPen(None); q.moveTo((0, 0)); q.lineTo((w, 750)); q.closePath()      # out and back along one line: a box, but no ink
-    fb.setupGlyf({'.notdef': p.glyph(), 'blank': q.glyph()}); fb.setupHorizontalMetrics({'.notdef': (w, 0), 'blank': (w, 0)})
+    def box(x):                                          # out and back along one line: a box, but no ink
+        q = TTGlyphPen(None); q.moveTo((0, 0)); q.lineTo((x, 750)); q.closePath(); return q.glyph()
+    fb.setupGlyf({'.notdef': p.glyph(), **{n: box(x) for n, x in zip(names, wide)}}); fb.setupHorizontalMetrics({'.notdef': (w, 0), **{n: (x, 0) for n, x in zip(names, wide)}})
     fb.setupHorizontalHeader(ascent=1000, descent=-250); fb.setupNameTable({'familyName': 'HiddenCorrection', 'styleName': 'Regular'}); fb.setupOS2(); fb.setupPost()
     b = io.BytesIO(); fb.save(b); s = pdf.make_stream(b.getvalue()); s.Length1 = len(b.getvalue()); nm = Name('/HiddenCorrection')
-    d = Dictionary(Type=Name.FontDescriptor, FontName=nm, Flags=4, FontBBox=Array([0, -250, w, 1000]), ItalicAngle=0, Ascent=1000, Descent=-250, CapHeight=1000, StemV=80, FontFile2=s)
+    d = Dictionary(Type=Name.FontDescriptor, FontName=nm, Flags=4, FontBBox=Array([0, -250, 1000, 1000]), ItalicAngle=0, Ascent=1000, Descent=-250, CapHeight=1000, StemV=80, FontFile2=s)
     c = Dictionary(Type=Name.Font, Subtype=Name.CIDFontType2, BaseFont=nm, CIDSystemInfo=Dictionary(Registry=String('Adobe'), Ordering=String('Identity'), Supplement=0),
                    FontDescriptor=pdf.make_indirect(d), CIDToGIDMap=pdf.make_stream(b'\0\0'), DW=w, **({'DW2': Array([880, -1000])} if vertical else {}))
     return pdf.make_indirect(Dictionary(Type=Name.Font, Subtype=Name.Type0, BaseFont=nm, Encoding=Name('/Identity-V' if vertical else '/Identity-H'),
