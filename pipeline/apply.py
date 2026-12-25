@@ -6054,7 +6054,7 @@ def op_page_readings(spec):
         if words is None:                                # #224: the words a person corrected or set back are theirs; the reading has the others
             words, loose, whole = _left_words(it['page'], cand, conts, st, sp); persons = {n for n, w in enumerate(words) if w[2]}; words = [w[:2] for w in words]
         changes, n, slip = pagereads.word_changes([w[0] for w in words], it)          # #227: on a page read for a passage, that passage's words only
-        by_cand = collections.defaultdict(list)
+        by_cand = collections.defaultdict(list); before = {y[:2]: x for _w, rs in whole for x, y in zip(rs, rs[1:])}      # the run of its word before each run
         for wi, reading in list(changes.items()):
             if not words[wi][1]:
                 k_ = 'corrected_by_person' if wi in persons else 'split_left'; del changes[wi]; n['changed'] -= 1; n[k_] = n.get(k_, 0) + 1; continue
@@ -6063,6 +6063,9 @@ def op_page_readings(spec):
             for (ci, a, b), part in zip(words[wi][1], parts):
                 if part.startswith(pagereads.ocrwords.OKINA) and cand[ci][2][max(0, a - 1):a] in tuple(pagereads.OKINA_LIKE):
                     a -= 1                               # the OCR's quote mark was the ʻokina the reading now has: ‘o → ʻo, never ‘ʻo
+                elif part.startswith(pagereads.ocrwords.OKINA) and (ci, a) in before:      # #224: the mark drawn by the operator before the word's
+                    k, _x, y = before[ci, a]
+                    if k < len(cand) and cand[k][2][y - 1:y] in tuple(pagereads.OKINA_LIKE): by_cand[k].append((y - 1, y, ''))
                 by_cand[ci].append((a, b, part))
         drawn = [(w, [(None, ci, a) for ci, a, _b in ps]) for w, ps in words if ps]
         wrap = _respelled(cand, conts, st, by_cand, drawn, loose)      # container key -> {instruction index: ActualText}

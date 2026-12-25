@@ -43,3 +43,12 @@ def test_the_whole_words_come_with_their_punctuation():
     whole = []; got = pagereads.op_words(['(ka', 'la), ,', 'o'], ['(kala),', ',', 'o'], whole)
     assert got == [('kala', [(0, 1, 3), (1, 0, 2)]), ('o', [(2, 0, 1)])]
     assert whole == [('(kala),', [(0, 0, 3), (1, 0, 4)]), (',', [(1, 5, 6)]), ('o', [(2, 0, 1)])]
+
+@pytest.mark.parametrize('show, text, want', [
+    ("(') Tj (0 mai nei) Tj", 'ʻO mai nei', 'ʻO mai nei'),                                          # the ʻokina's mark drawn by an operator of its own
+    ("(mai ') Tj (0) Tj ( nei) Tj", 'mai ʻO nei', 'mai ʻO nei'),                                    # at the end of the operator before
+    ("('0 mai nei) Tj", 'ʻO mai nei', 'ʻO mai nei'),                                               # in the same operator, as always
+    ("(') Tj (mai nei loa) Tj", 'mai nei loā', "'mai nei loā"),                                     # no ʻokina in the reading: the mark is another one
+])
+def test_the_okinas_mark_is_not_kept_beside_it(tmp_path, show, text, want):
+    before, after = read(tmp_path, line(show), text); assert all(x == want.split() for x in after), (before, after)
