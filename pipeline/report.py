@@ -55,6 +55,7 @@ from lib import plainwhy  # #227: why saved readings were not used, in words
 from lib import topics  # 124b: a band rule's label as staff read it
 from lib import ruleheads  # #227: what a person decided for a rule's heading, in words
 from lib import hiddenlines  # #227: printed lines the auto-tagger hid like running heads
+from lib import morenumbers  # #227: the page numbers the AI's rule missed and the book confirms
 from lib import keptscans  # #227: which page scans intake kept because the page's text is not usable
 
 COUNT_WORDS = {'accepted_unreviewed': 'accepted without review'}   # the stored key stays; these are review.html's and the review page's words
@@ -406,7 +407,7 @@ record = {
               'han_only_pages': sorted({h['page'] for h in han_shown if isinstance(h.get('page'), int)}), 'empty_notes_removed': log.get('empty_notes_removed', []),
               'ocr_words': log.get('ocr_words'), **({'page_readings': log['page_readings']} if log.get('page_readings') else {}),
               **({'ocr_corrections': log['ocr_corrections']} if log.get('ocr_corrections') else {}),                    # #210: a person's
-              **{k: log[k] for k in ('tables_from_scans', 'text_pages', 'cjk_checked', 'rule_headings', 'hidden_odd', 'lines_kept', 'rules_kept') if log.get(k)},                   # #227: what a person approved, done or refused
+              **{k: log[k] for k in ('tables_from_scans', 'text_pages', 'cjk_checked', 'rule_headings', 'hidden_odd', 'lines_kept', 'rules_kept', 'page_numbers') if log.get(k)},                   # #227: what a person approved, done or refused
               **({'leftover_text': log['leftover_text']} if (log.get('leftover_text') or {}).get('tagged') or (log.get('leftover_text') or {}).get('left') else {}),   # #223
               **({'offpage': log['offpage']} if any((log.get('offpage') or {}).get(k) for k in ('artifacted', 'left', 'rejected', 'already')) else {}),
               **({'list_rule': log['list_rule']} if any((log.get('list_rule') or {}).get(k) for k in ('flattened', 'opened', 'kept', 'skipped')) else {}),
@@ -1157,7 +1158,7 @@ if he:                                                # handedit.py import: what
           'Neither file was changed by this run.']
     if run.get('carried_from_parent'):
         L += ['- Carried from that run\'s work order, ' + ('moved to the pages the edit gave them' if pagemap.words((run.get('carry') or {}).get('pages')) else 'since the pages are the same') + ': '
-              + ' and '.join({'sections': 'which pages are contents, notes and index', 'links': 'its fixes to contents link text'}.get(k, f'`{k}`')
+              + ' and '.join({'sections': 'which pages are contents, notes and index', 'links': 'its fixes to contents link text', 'keep_lines': 'its choices for hidden lines', 'page_numbers': 'its choices for additional page numbers'}.get(k, f'`{k}`')
                              for k in run['carried_from_parent']) + ' (applied without a review card: nothing to decide). Its other decisions are already in the file.']
     cy = run.get('carry') or {}                       # #105: matched by content onto an edited original
     if cy.get('why'): L += [f'- No earlier decision was carried onto this PDF: {cy["why"]}.']
@@ -1686,6 +1687,7 @@ if art.get('elements') or art.get('text_rules') or art.get('untagged'):
     for on_, say_ in (('keep', 'Lines that a hiding rule names, kept readable by a person'), ('hide', 'Lines that a person chose to hide')):
         xs_ = [x for x in lk_ if x['choice'] == on_]
         if xs_: L += [f'- {say_} ({len(xs_)}):'] + [xl(lambda X: f'  - {pg(x["page"])} "{X(x["text"])}"' + (f', read as {as_(x)}' if on_ == 'keep' else '') + f' ({x["by"]}, {x["on"]})', pages=[x['page']]) for x in xs_]
+    L += [f'- {t_}' for t_ in morenumbers.report(log.get('page_numbers') or {}, pg, page_ranges)]        # 288: each with its page
     ha_ = [x for x in log.get('heads_added') or [] if not x.get('read')]        # #227: hidden after the review, so every line is named, none cut off
     if ha_: L.append(f'- Running heads on pages no rule covers: {len(ha_)} more line{" was" if len(ha_) == 1 else "s were"} hidden by the pipeline. '
                      'The work order doesn\'t ask for this, so the review page didn\'t show it. Each line requires a look on its page:')

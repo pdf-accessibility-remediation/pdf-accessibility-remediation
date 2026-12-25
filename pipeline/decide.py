@@ -29,7 +29,7 @@ API_TIMEOUT = 1800        # seconds to wait for the reply: 48,000 output tokens 
 
 from lib.models import TEMPERATURE, OMIT_TEMPERATURE   # shared with the language step's requests (lib/langreq.py)
 from lib import peak  # noqa: F401  #167: this step's peak memory, written at exit when run_api.sh asks (PEAK_FILE)
-from lib import digestfit, topics, keeplines
+from lib import digestfit, topics, keeplines, morenumbers
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -200,7 +200,7 @@ if args.no_model:
         carried = [k for k in CARRY if pwo.get(k)]
         for k in carried: wo[k] = pwo[k]
         if carried: run['carried_from_parent'] = carried
-    dropped = workorder_check.check(wo, digest, set(), set(), person=lambda w, drop: keeplines.check_carried(w, digest['source']['pages'], drop))      # #227: a person's choices for hidden lines come with the edited PDF
+    dropped = workorder_check.check(wo, digest, set(), set(), person=lambda w, drop: [m.check_carried(w, digest['source']['pages'], drop) for m in (keeplines, morenumbers)])      # #227: a person's choices for hidden lines and page numbers come with the edited PDF
     if carry and not carry.get('why'): carryover.apply_dropped(carry, dropped)
     if carry: run['carry'] = {'from': 'original', **carry}
     wo['source'] = {'file': digest['source']['file'], 'sha256': digest['source']['sha256']}

@@ -25,14 +25,14 @@ Nothing is sent anywhere and no file is written.
 """
 import os, json, re, copy, unicodedata
 from lib import plumb_fix  # noqa: F401  patches pdfplumber before it reads a page
-from lib import handedit, tagdiff, pagemap, keeplines
+from lib import handedit, tagdiff, pagemap, keeplines, morenumbers
 
 OBJ_KEYS = ('retype', 'actual_text', 'alt', 'tables', 'flatten', 'keep_lists')    # lists of {'obj': …}
 STYLE_KEYS = ('rolemap', 'merges', 'lists', 'notes', 'captions', 'document', 'language', 'fix_figure_order',
               'remove_empty_containers')
 WORDS = {'sections': 'contents, notes and index pages', 'links': 'contents-text fixes', 'page_figures': 'whole-page figures',
          'move_section': 'section moves', 'adopt_orphans': 'orphan text', 'toc': 'contents entries', 'artifacts': 'running-head rules',
-         'keep_lines': 'hidden lines a person decided on'}
+         'keep_lines': 'hidden lines a person decided on', 'page_numbers': 'additional page numbers a person decided on'}
 
 def _key(t): return re.sub(r'\s+', '', unicodedata.normalize('NFC', t or ''))
 def _load(p):
@@ -291,6 +291,10 @@ def carry(parent_wo, base, child, pm=None):
         if n is None: skip(keeplines.KEY, None, why, page=it.get('page') if isinstance(it, dict) else None, label=f'a hidden line that a person {"kept readable" if it.get("choice", "keep") == "keep" else "hid again"}: "{it.get("text")}"' if isinstance(it, dict) else None); continue
         out.append({**it, 'page': n, **({'id': keeplines.name_of({**it, 'page': n})} if it.get('edge') and isinstance(it.get('at'), (int, float)) else {})})
     if out: wo[keeplines.KEY] = out; keys.append(keeplines.KEY)
+    out, lost = morenumbers.carry(parent_wo.get(morenumbers.KEY), lambda p: pagemap.shift(pm, p))      # #227 (288): the same for the page numbers they saw
+    for why, ps, choice in lost:
+        skip(morenumbers.KEY, None, why, page=ps[0] if ps else None, label=f'{len(ps)} additional page number{"" if len(ps) == 1 else "s"} that a person chose to {"hide" if choice == "hide" else "leave readable"}, on PDF {", ".join(map(str, ps[:12]))}{", …" if len(ps) > 12 else ""}' if ps else None)
+    if out: wo[morenumbers.KEY] = out; keys.append(morenumbers.KEY)
     for k in unsure: items[f'key:{k}'] = {'how': 'page_place', 'page_before': None, 'page': None}     # their cards say why they are to check
     return wo, {'items': items, 'keys': sorted(set(keys)), 'unsure_keys': sorted(unsure), 'pages': pagemap.summary(pm), 'not_carried': not_carried}
 

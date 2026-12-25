@@ -27,7 +27,7 @@ UNKNOWN = 'not a line that this review offered'
 
 def _l(x): return [r for r in x if isinstance(r, dict)] if isinstance(x, list) else []
 def _bare(t): return re.sub(r'\s+', '', t)
-def _day(x):
+def day(x):
     try: return datetime.date.fromisoformat(x) <= datetime.date.today() + datetime.timedelta(1)      # the reader's day may be ahead of this computer's
     except (TypeError, ValueError): return False
 def _number(x): return isinstance(x, (int, float)) and not isinstance(x, bool)
@@ -82,7 +82,7 @@ def add(wo, t, v, reviewer='', tag=None):
     v = v if isinstance(v, dict) else {'choice': v}; choice = v.get('choice')
     if choice not in CHOICES: return 'not a choice for a line'
     e = t.get('earlier') or {}; said = v if v.get('by') else e if e.get('choice') == choice and e.get('by') else {}
-    who = {'by': str(said.get('by') or reviewer or '').strip(), 'on': said.get('on') if _day(said.get('on')) else datetime.date.today().isoformat()}
+    who = {'by': str(said.get('by') or reviewer or '').strip(), 'on': said.get('on') if day(said.get('on')) else datetime.date.today().isoformat()}
     wo[KEY] = [it for it in wo.get(KEY) or [] if it.get('id') != t['target']]      # one that came with an edited PDF: this choice takes its place
     wo[KEY].append({**{k: t['offer'][k] for k in SPEC if k in t['offer']}, 'choice': choice, **who, **(tag or {})})
     return None
