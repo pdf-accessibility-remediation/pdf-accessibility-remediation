@@ -156,7 +156,7 @@ def test_a_runs_own_apply_is_kept_and_the_first_review_again_reuses_it(book, mon
     line = core.keep_trial(str(R), str(R / '_audit'), OUT, str(src))
     assert line.startswith('figure moves and section moves kept for a later review (1 figure move, 0 section moves)'), line
     kept = core.load(str(R / '_audit' / 'dryrun.json'))
-    assert list(kept) == ['figure_moves', 'seconds', 'section_moves', 'section_move', 'page_readings', 'hidden_odd', 'key', 'made'] and kept['seconds'] == 2.5
+    assert list(kept) == ['figure_moves', 'seconds', 'section_moves', 'section_move', 'page_readings', 'hidden_odd', 'page_numbers', 'key', 'made'] and kept['seconds'] == 2.5
     assert kept['key'] == core.dryrun_key(str(src), core.trial_order(wo))
     S.keep_audit(str(R), str(R / '_audit'), wo, inp=str(src))
     first = reopen(R, src)

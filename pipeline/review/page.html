@@ -273,6 +273,8 @@ section > h2 { font-size: 16px; margin: 18px 0 8px; padding-bottom: 4px; border-
 .tp-grid > li.yes { border-color: var(--ok); } .tp-grid > li > a { display: inline-block; margin-top: 6px; } .tp-grid .imgs { margin: 0 0 6px; } .tp-sure { background: var(--flag); border-radius: 8px; padding: 10px 14px; margin: 8px 0; }
 #navList a span + span { white-space: nowrap; }
 @media (max-width: 900px) { .st-two { grid-template-columns: 1fr; } }
+.pn-strip { position: relative; overflow: hidden; width: 100%; border: 1px solid var(--rule); } .tp-grid .pn-strip img { position: absolute; width: 200%; max-width: none; max-height: none; border: 0; } .pn-strip.bottom img { bottom: 0; } .pn-strip.top img { top: 0; }
+.long-list { margin: 10px 0; } .long-list > summary { cursor: pointer; font-weight: 600; } .pn-choice { margin: 10px 0; } .pn-choice p { margin: 4px 0; }
 .hg-strip { position: relative; overflow: hidden; max-width: 560px; margin: 4px 0; border: 1px solid var(--line); background: #fff; } .hg-strip img { position: absolute; left: 0; width: 100%; max-width: none; } .hg-strip i { position: absolute; outline: 2px solid #1f5fae; background: rgba(31, 95, 174, .16); pointer-events: none; }
 .rh-group { border: 1px solid var(--line); border-radius: 6px; padding: 10px 12px; margin: 0 0 10px; } .rh-group h4 { margin: 0 0 6px; font-size: 15px; }
 .rh-note:empty { display: none; } .rh-note { margin: 6px 0; }
@@ -482,7 +484,7 @@ try {
   if (s && s.decisions && (!state.saved_at || (s.saved_at && new Date(s.saved_at) >= new Date(state.saved_at)))) state = Object.assign({ additions: [] }, s);
 } catch (e) {}
 state.additions = (state.additions || []).filter(a => addById[aid(a)] || (a.kind === 'language_form' && DATA.word_forms_addable));   // item 13: a word form has no addable target
-const OWN_PLACE = new Set(['language_form', 'scan_table', 'text_page', 'rule_heading', 'keep_line']);      // #227: decided in sections of their own
+const OWN_PLACE = new Set(['language_form', 'scan_table', 'text_page', 'rule_heading', 'keep_line', 'page_numbers']);      // #227: decided in sections of their own, or on another card
 const cardAdds = () => state.additions.filter(a => !OWN_PLACE.has(a.kind));   // the "Added by You" cards (word forms are listed under "Languages")
 let view = 'priority', finished = false;
 let draftPoll = null, draftBasis = null, draftStale = false, draftLast = null;   // Build a Draft PDF (below)
@@ -757,7 +759,7 @@ rv.addEventListener('input', () => { state.reviewer = rv.value; persist(); if (r
 // A choice made before any name was typed takes the first one
 const pressed = (it, d) => { if (it.key === 'alt') { d.by = state.reviewer.trim() || null; delete d.by_in; } };
 function nameChoices() {
-  const by = state.reviewer.trim(), ds = by ? Object.values(state.decisions).filter(d => d && d.by === null) : [];
+  const by = state.reviewer.trim(), ds = by ? Object.values(state.decisions).concat(state.additions.map(a => a.value)).filter(d => d && d.by === null) : [];
   ds.forEach(d => { d.by = by; }); return ds.length;
 }
 nameChoices(); rv.addEventListener('change', () => { if (nameChoices()) persist(); });
@@ -2248,6 +2250,7 @@ function card(it) {
     if (hl.length) row('Lines to check', '<p>' + (hl.length === 1 ? 'This rule names a line' : 'This rule names ' + hl.length + ' lines') + ' that may be part of the text. Compare ' + (hl.length === 1 ? 'it' : 'each line') + ' with the page. If it belongs to the text, select "Keep this line readable" beside it.</p>' +
       '<ul class="rh-list" data-hl="card" data-ids="' + esc(hl.map(t => t.id).join(' ')) + '">' + hl.map(t => hlLine(t, true)).join('') + '</ul>');
   } else { if (it.key !== 'flatten' && it.key !== 'keep_lists') row('AI\'s choice', esc(entryWords(it))); exact = true; }
+  const more = moreOf(it); if (more) moreRows(more, row);
   if (c.ties) row('Reading order', settlesWords(c.ties, true));
   if (c.why && it.key !== 'deferrals') row('AI\'s reason', esc(c.why));
   if (c.count != null) row(it.key === 'ocr_words' ? 'Occurs' : 'Elements', it.key === 'ocr_words' ? (c.count === 1 ? 'once in the book' : esc(c.count) + ' times in the book') : esc(c.count) + ' in this style');
@@ -2261,12 +2264,13 @@ function card(it) {
   if (was) row('Previous review', 'preloaded from session ' + Number(was) + (SESSION.inferred && SESSION.inferred[it.id] ? ': ' + esc(SESSION.inferred[it.id]) + ' (inferred from that session\'s recorded changes and counts)' : ''));
   h += '<dl class="fields">' + rows.join('') + '</dl>';
   if (exact) h += '<details class="exact"><summary>The AI\'s Exact Entry</summary><pre>' + esc(JSON.stringify(it.ai, null, 1)) + '</pre></details>';
-  h += imagesHtml(it);
+  h += imagesHtml(it) + (more ? morePics(more) : '');
   if (it.key === 'retype' || it.key === 'rolemap') h += '<div class="h1flag" hidden></div>';
   const opts = SEEN_ONLY.has(it.key) && it.id !== 'reading_order:figures' ? [['seen', 'Seen']] : [['approved', 'Approve'], ...(it.edit ? [['changed', 'Change']] : []), ['rejected', 'Reject']];
   h += '<div class="controls" role="radiogroup" aria-label="Decision">' + opts.map(([v, l]) =>
     '<label><input type="radio" name="st-' + esc(it.id) + '" data-act="status" value="' + v + '"' + (st === v ? ' checked' : '') + '> ' + l + '</label>').join('') +
     '<button type="button" class="clear" data-act="clear"' + (st ? '' : ' hidden') + ' title="Clear this choice: back to not reviewed">Clear</button></div>';
+  if (more) h += '<div class="pn-choice" id="card-' + esc(more.id) + '" data-aid="' + esc(more.id) + '"' + (st === 'approved' ? '' : ' hidden') + '>' + moreChoice(more) + '</div>';
   if (it.edit && !SEEN_ONLY.has(it.key)) h += '<div class="edit"' + (st === 'changed' ? '' : ' hidden') + '><div class="edit-label">New Value</div>' + (it.key === 'alt' && c.quote ? cutsBox(it, d) : '') + editor(it, d) + '</div>';
   if (c.quote && c.quote.keep === true) { const kept = isKept(it); h += '<div class="ctx kept-line" tabindex="-1"' + (kept ? '' : ' hidden') + '>' + (kept ? keptWords : '') + '</div>'; }
   if (it.key === 'alt' && c.kept_scan) h += '<div class="ctx repeat-line" aria-live="polite"></div>';
@@ -2586,6 +2590,77 @@ document.addEventListener('click', e => {
   where.querySelector('li[data-aid="' + CSS.escape(t.id) + '"]').focus({ preventScroll: true });
 });
 // end of the hidden lines
+// #227: a long list on a card (LONG: its rows and how one is drawn): a fold, ten rows at a time, drawn only while it is open
+const LONG = {}, LONG_ROWS = 10;
+function longList(id, title, intro, rows, draw, cls) {
+  LONG[id] = { rows, draw, cls, page: (LONG[id] || {}).page || 1 };
+  return '<details class="long-list" data-long="' + esc(id) + '"><summary>' + title + '</summary>' + (intro ? '<p class="ctx">' + intro + '</p>' : '') + '<div class="long-body"></div></details>';
+}
+function longDraw(d) {
+  const l = LONG[d.dataset.long], body = d.querySelector('.long-body'), pages = Math.ceil(l.rows.length / LONG_ROWS); if (!d.open) { body.innerHTML = ''; return; }
+  const pager = pos => pages < 2 ? '' : '<div class="lang-pager" role="group" aria-label="Pages of This List' + (pos ? ', Below the Rows' : '') + '">' + pageButtons(l.page, pages, 'data-longpage') + '</div>';
+  body.innerHTML = pager('') + (pages < 2 ? '' : '<h4 class="long-h" tabindex="-1">Page ' + fmtN(l.page) + ' of ' + fmtN(pages) + '</h4>') + '<ul class="' + l.cls + '">' + l.rows.slice((l.page - 1) * LONG_ROWS, l.page * LONG_ROWS).map(l.draw).join('') + '</ul>' + pager('b');
+}
+document.addEventListener('toggle', e => { if (e.target.matches && e.target.matches('details[data-long]')) longDraw(e.target); }, true);
+document.addEventListener('click', e => {
+  const b = e.target.closest('button[data-longpage]'); if (!b) return; const d = b.closest('details[data-long]');
+  LONG[d.dataset.long].page = +b.dataset.page; longDraw(d); const h = d.querySelector('.long-h'); h.focus({ preventScroll: true }); h.scrollIntoView({ block: 'nearest' });
+});
+// #227: the page numbers that the AI's rule missed and the book confirms (DATA.addable.page_numbers, lib/morenumbers.py): on the card of their rule.
+// "Approve" hides them too, unless the tick below it is taken out. The choice holds the list that was shown (sha): when that has changed, it no longer counts
+const MOREN = (ADDABLE.page_numbers || []).filter(t => t.offer);
+const moreOf = it => it.id.startsWith('artifacts.text_rules:') ? MOREN.find(t => 'artifacts.text_rules:' + (t.offer.rule - 1) === it.id) : null;
+const moreOld = new Set(MOREN.filter(t => { const a = added(t); return a && (a.value || {}).sha !== t.sha; }).map(t => t.id));
+state.additions = state.additions.filter(a => a.kind !== 'page_numbers' || !moreOld.has(aid(a)));
+const moreCount = t => plural(t.offer.numbers.length, 'additional page number', 'additional page numbers');
+const moreValue = t => { const a = added(t), e = t.earlier; return a ? a.value.choice : e && e.same ? e.choice : null; };
+const andMore = (xs, n) => xs.slice(0, n).join('; ') + (xs.length > n ? '; and ' + (xs.length - n) + ' additional' : '');
+function moreRows(t, row) {
+  const o = t.offer, ns = o.numbers, a = ns[0].page, b = ns[ns.length - 1].page, near = ns.filter(n => n.way === 'place').length;
+  row('Also hides', '<b>' + moreCount(t) + '</b> on ' + (a === b ? 'PDF ' + a : 'PDF pp. ' + a + '–' + b) + ', found by a comparison with the ' + (o.already ? 'hidden page numbers' : 'page labels stored in the PDF') + ', not by the AI');
+  row('Confirmed by', [o.already ? fmtN(o.already) + (o.already === 1 ? ' page number' : ' page numbers') + ' that ' + (o.tagger ? 'the automatic tagging has hidden' : (o.already === 1 ? 'was' : 'were') + ' already hidden in the original PDF') +
+      '. The additional numbers count on from them, at the same place on the page.' : '', o.labels ? 'The page labels stored in the PDF show the same numbers.' : '',
+      near ? (near === 1 ? '1 of them is' : fmtN(near) + ' of them are') + ' confirmed only by the page numbers around ' + (near === 1 ? 'it.' : 'them.') : ''].filter(Boolean).join(' '));
+  for (const [edge, other] of [['bottom', 'top'], ['top', 'bottom']]) {      // what stands at the other edge of these pages: a page has one page number
+    const xs = ns.filter(n => n.edge === edge); if (!xs.length) continue;
+    const by = new Map(), digits = xs.filter(n => /\d/.test(n.across || ''));
+    xs.forEach(n => { const w = (n.across || '').replace(/^[\d\s|·.–-]+|[\d\s|·.–-]+$/g, ''); if (w) by.set(w, (by.get(w) || 0) + 1); });
+    const often = [...by].filter(x => x[1] > 2).sort((x, y) => y[1] - x[1]).map(x => '“' + esc(x[0]) + '”'), rest = [...by].filter(x => x[1] < 3).length;
+    row('At the ' + other + ' of these pages', (often.length ? (often.length === 1 ? 'the running head ' : 'the running heads ') + andMore(often, 3) : '') + (rest ? (often.length ? ', and ' : '') + plural(rest, 'other line', 'other lines') : '') + (often.length || rest ? '. ' : '') +
+      (digits.length ? '<span class="flag">Numbers also stand there:</span> ' + andMore(digits.map(n => pdfPage(n.page, n.text) + ' “' + esc(n.across) + '”'), 5) + '.' : often.length || rest ? 'No other number.' : 'Nothing is printed there.'));
+  }
+}
+function moreStrip(n) {                                 // half the page's width at its edge, with the number in the middle, cut from the page's picture by the browser
+  const s = SIZES[png(n.page).slice(1)] || [612, 792], h = Math.min(s[1], Math.max(.1 * s[1], n.at + 30)), left = Math.min(0, Math.max(-100, 50 - 200 * (n.x == null ? s[0] / 2 : n.x) / s[0]));
+  return '<li><div class="imgs"><div class="pn-strip ' + n.edge + '" style="aspect-ratio:' + Math.round(s[0] / 2) + ' / ' + Math.round(h) + '"><img loading="lazy" src="' + png(n.page) + '" style="left:' + left.toFixed(1) + '%" alt="The ' + n.edge + ' of PDF ' + n.page + ', with the page number ' + esc(n.text) + '"></div></div><b>' + pdfPage(n.page, n.text) + '</b><br>' + wholePage(n.page, n.text) + '</li>';
+}
+function morePics(t) {
+  const o = t.offer, all = o.numbers.length <= o.first.length;
+  return '<p class="ctx">' + (all ? '' : 'These are the least certain ones. ') + 'Compare ' + (o.numbers.length === 1 ? 'the number' : 'each number') + ' with the page.</p><ul class="tp-grid">' + o.first.map(i => moreStrip(o.numbers[i])).join('') + '</ul>' +
+    (all ? '' : longList(t.id, 'All ' + fmtN(o.numbers.length) + ' Additional Page Numbers', '', o.numbers, moreStrip, 'tp-grid'));
+}
+function moreStatus(t) {
+  const v = moreValue(t), n = t.offer.numbers.length;
+  if (v === 'hide') return 'Approved, with ' + moreCount(t) + '.';
+  if (v === 'leave') return 'Approved, without the ' + moreCount(t) + ': a screen reader still reads ' + (n === 1 ? 'it' : 'them') + '.';
+  return 'Approved. ' + (moreOld.has(t.id) || t.was ? 'The list of additional page numbers has changed since it was approved. Compare it with the pages again. ' : '') + 'A screen reader still reads the ' + moreCount(t) + '. To hide ' + (n === 1 ? 'it' : 'them') + ', select the box above.';
+}
+function moreChoice(t) {
+  const v = moreValue(t);
+  return (finished ? '' : '<label><input type="checkbox" data-more' + (v === 'hide' ? ' checked' : '') + '> Also hide the ' + moreCount(t) + '</label>') + '<p class="st-status' + (v ? ' yes' : '') + '" role="status">' + moreStatus(t) + '</p>';
+}
+function moreSet(t, choice) {
+  drop(t.id); if (choice) { state.additions.push({ kind: 'page_numbers', target: t.target, value: { choice, sha: t.sha, by: state.reviewer.trim() || null, on: localDay() } }); moreOld.delete(t.id); }
+}
+function moreDecided(it) {                              // the rule's own choice was made or cleared: the numbers go with it
+  const t = moreOf(it); if (!t) return; const on = (state.decisions[it.id] || {}).status === 'approved', at = document.getElementById('card-' + t.id);
+  moreSet(t, on && (moreValue(t) || 'hide')); at.hidden = !on; at.innerHTML = moreChoice(t);
+}
+document.addEventListener('change', e => {
+  const x = e.target; if (!x.matches('input[data-more]') || finished) return; const at = x.closest('[data-aid]'), t = addById[at.dataset.aid];
+  moreSet(t, x.checked ? 'hide' : 'leave'); const s = at.querySelector('.st-status'); s.textContent = moreStatus(t); s.classList.add('yes'); persist(); progress();
+});
+// end of the additional page numbers
 // #227: symbols drawn as tiny pictures inside words (DATA.symbols), one row per drawing: a person enters its text once for every place.
 // Each place becomes an ordinary addition ("Added by You"), where one place can be changed or removed on its own. No text is suggested.
 const symPlaces = g => g.places.filter(p => addById['add:actual_text:' + p.obj]);
@@ -2698,7 +2773,7 @@ function clearChoice(art) {
   art.querySelectorAll('input[data-act=status]').forEach(r => { r.checked = false; });
   const ed = art.querySelector('.edit'); if (ed) ed.hidden = true;
   art.querySelector('.clear').hidden = true; keptLine(art);
-  persist(); progress(); orderChanged(byId[art.dataset.id]);
+  moreDecided(byId[art.dataset.id]); persist(); progress(); orderChanged(byId[art.dataset.id]);
 }
 // the reading-order panel follows the section move and the text rules (a rejected rule no longer hides its sections)
 function orderChanged(it) { if (it && (it.key === 'move_section' || it.key === 'captions' || it.id.startsWith('artifacts.text_rules:'))) renderOrder(); }
@@ -2734,7 +2809,7 @@ function onEdit(e) {
     d.status = el.value;
     if (el.value === 'changed' && !('value' in d)) d.value = it.ai;
     const ed = art.querySelector('.edit'); if (ed) ed.hidden = el.value !== 'changed';
-    markCard(art);                                     // its message now ties to the value shown, or to the choice
+    markCard(art); moreDecided(it);                    // its message now ties to the value shown, or to the choice
   } else if (act === 'note') d.note = el.value;
   else if (act === 'value') {
     if (it.edit === 'table') {
@@ -3554,14 +3629,16 @@ function langInfo(g) {
 }
 // review 31, Patrick's pages: numbered buttons in fixed blocks of ten, "<" and ">" to the previous or next block (its first
 // page), "..." for a "Go to Page" field; above and below the rows (pos 't', 'b'), so every id carries the fold and the place
+function pageButtons(p, pages, attr) {
+  const first = Math.floor((p - 1) / 10) * 10 + 1, last = Math.min(first + 9, pages); let h = '';
+  if (first > 1) h += '<button type="button" class="lang-arrow" ' + attr + ' data-page="' + (first - 10) + '" aria-label="Previous Pages" title="Previous Pages">&lt;</button>';
+  for (let n = first; n <= last; n++)
+    h += '<button type="button" ' + attr + ' data-page="' + n + '" aria-label="Page ' + n + '"' + (n === p ? ' aria-current="page"' : '') + '>' + n + '</button>';
+  return h + (last < pages ? '<button type="button" class="lang-arrow" ' + attr + ' data-page="' + (last + 1) + '" aria-label="Next Pages" title="Next Pages">&gt;</button>' : '');
+}
 function langPager(g, pos) {
   const pages = langPages(g), p = langPage[g.group] || 1, i = langIdx(g), k = i + pos;
-  const first = Math.floor((p - 1) / 10) * 10 + 1, last = Math.min(first + 9, pages);
-  let h = '<div class="lang-pager" role="group" aria-label="Pages of ' + esc(g.group) + (pos === 'b' ? ', Below the Word Forms' : '') + '">';
-  if (first > 1) h += '<button type="button" class="lang-arrow" data-lang="page" data-page="' + (first - 10) + '" aria-label="Previous Pages" title="Previous Pages">&lt;</button>';
-  for (let n = first; n <= last; n++)
-    h += '<button type="button" data-lang="page" data-page="' + n + '" aria-label="Page ' + n + '"' + (n === p ? ' aria-current="page"' : '') + '>' + n + '</button>';
-  if (last < pages) h += '<button type="button" class="lang-arrow" data-lang="page" data-page="' + (last + 1) + '" aria-label="Next Pages" title="Next Pages">&gt;</button>';
+  let h = '<div class="lang-pager" role="group" aria-label="Pages of ' + esc(g.group) + (pos === 'b' ? ', Below the Word Forms' : '') + '">' + pageButtons(p, pages, 'data-lang="page"');
   h += '<button type="button" data-lang="goto" aria-expanded="false" aria-controls="lang-go-' + k + '" aria-label="Go to Page" title="Go to Page">...</button>' +
     '<div class="lang-go" id="lang-go-' + k + '" hidden><label for="lang-gi-' + k + '">Go to Page</label>' +
     '<input type="text" inputmode="numeric" id="lang-gi-' + k + '" data-lang="gofield" size="5" autocomplete="off" aria-describedby="lang-ge-' + k + '">' +

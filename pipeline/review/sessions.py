@@ -24,7 +24,7 @@ they were written for). A choice is carried into a new session only onto the ite
 """
 import os, re, sys, copy, json, uuid, fcntl, shutil, hashlib, datetime, subprocess, tempfile, threading, time
 from . import core, approvals
-from lib import digestfit, headlist, ruleheads, keeplines, tablereview, textpages
+from lib import digestfit, headlist, ruleheads, keeplines, tablereview, textpages, morenumbers
 
 HERE = core.HERE                                           # pipeline/
 SINCE = '2026-10-27'                                       # per-decision choices are recorded from this date (branch review-loop)
@@ -788,6 +788,7 @@ def open_session(R, rec, src=None, pdf=None, discard_open=False, say=say_):
     offered = ruleheads.offers(rec.get('apply'), was); data.setdefault('addable', {})[ruleheads.KIND] = ruleheads.addable(offered, core._index(digest)[0]); data['add_kinds'] = core.ADD_KINDS
     ai = core.load(p['ai']) or {}; trial = ((data.get('reading_order') or {}).get('dryrun') or {}).get('hidden_odd')      # #227: the lines that hiding rules name, in the AI's own order and in the current result
     data['addable'][keeplines.KIND] = keeplines.addable(keeplines.offers([trial, keeplines.renumber((rec.get('apply') or {}).get('hidden_odd'), rec.get('workorder'), ai)], order or ai), core._index(digest)[0], ai)
+    data['addable'][morenumbers.KIND] = morenumbers.addable(((data.get('reading_order') or {}).get('dryrun') or {}).get('page_numbers'), ai, core._index(digest)[0])      # #227: always for the AI's own rules, which the cards show
     lp, lv = os.path.join(p['dir'], headlist.FILE), headlist.basis(rec.get('apply'), rec.get('workorder'), offered)      # #227 (283): the result's headings, for the check of their levels
     if lv: save(lp, lv)
     elif os.path.exists(lp): os.remove(lp)

@@ -815,6 +815,26 @@ earlier name and date, and a PDF edited by hand brings it back with its page.
 
 A hidden line that isn't named here can't be kept from this page. Reject its rule or change the rule's pages instead.
 
+### Additional page numbers
+
+A rule for page numbers often leaves out some pages, and a screen reader then reads those numbers aloud in the middle of a sentence.
+The pipeline compares the numbers at the top and bottom of the pages with the page numbers that were already hidden in the PDF and with
+the page labels stored in it (#227; how: "Additional page numbers" under [Work order](work-order.md)). The numbers that fit are shown on
+the card of the rule that missed them.
+
+- **What the card shows:** how many numbers, on which pages, what confirms them, and what stands at the other end of these pages. A number
+  there is marked, because a page has only one page number. Below are the edges of three pages, the least certain ones, each with
+  "Open the Whole Page". "All 36 Additional Page Numbers" opens the full list, ten at a time.
+- **"Approve"** hides these numbers together with the rule's own. The tick "Also hide the 36 additional page numbers" stands below it.
+  Without the tick the rule is approved alone, and a screen reader still reads the additional numbers. The line below the tick says which
+  of the two holds.
+- **"Reject"** hides none of them.
+- **A list that has changed:** the choice covers exactly the numbers that were shown. When a later review finds other numbers, the tick
+  is empty again and the card asks for a new comparison. A number whose page has changed since stays readable, and `review.md` names it.
+
+The choice is stored with the name and the day, and `review.md` names both. Without a review the numbers are hidden with the rule, and
+`review.md` says that no person has approved them. A line that a person kept readable is never among these numbers.
+
 ### Marked for a person
 
 "Marked for a Person", above "Symbols Inside Words", holds what the audit noticed about the whole PDF (#227), each with its
