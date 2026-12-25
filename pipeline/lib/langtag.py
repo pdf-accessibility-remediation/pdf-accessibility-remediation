@@ -267,7 +267,30 @@ def _plain(x):
 
 CONFLICT_MIN_FORMS = 2          # 114/114s: one word form is never enough to question a code (cov30r's 3 warnings were all one-form false alarms)
 SAME_LANGUAGE = ({'fil', 'tl'},)   # 114: Filipino is the standard form of Tagalog; an explanation naming either names the code's own
-ALSO_CALLED = {'hwc': {'pidgin', 'creole'}}   # #227 (274): "Hawaiian Pidgin" and "Hawaiian Creole" name this language, not Hawaiian
+HWC = 'hwc:'                    # #227 (274): Hawaiʻi Creole English in an explanation, whatever it is called there
+_HWC_SAID = re.compile(r"(?<!\w)hawai(?:ian|\W?i(?:['’]?s)?)\s+(?:local\s+|plantation\s+)?(?:pidgin|creole)(?:\s+english)?(?!\w)")   # "Hawaiian Pidgin", "Hawaiʻi Creole English": not Hawaiian
+# The names and places another people's pidgin or creole goes by, as _plain() writes them. One list for the question about a code (below) and for
+# the words the AI calls Pidgin but leaves untagged (#227, 290 and 291). A name that isn't here is still seen by its ending ("Tahitian
+# pidgin": _UNLISTED), but says less, since a word such as "American" ends so too.
+OTHER_PIDGINS = ('aboriginal', 'african', 'atlantic', 'australian', 'bahamian', 'bajan', 'barbadian', 'belize', 'belizean', 'cameroon', 'cameroonian', 'canton',
+                 'cantonese', 'cape verdean', 'caribbean', 'china', 'chinese', 'chinook', 'fiji', 'fijian', 'french', 'ghana', 'ghanaian', 'guinea', 'guinean',
+                 'guyanese', 'haitian', 'jamaica', 'jamaican', 'liberian', 'louisiana', 'mauritian', 'melanesia', 'melanesian', 'micronesian', 'new guinean',
+                 'nigeria', 'nigerian', 'pacific', 'papuan', 'portuguese-based', 'queensland', 'samoan', 'seychelles', 'solomon', 'solomons', 'south seas',
+                 'strait', 'trinidadian', 'vanuatu')
+_O = '|'.join(re.escape(x) for x in OTHER_PIDGINS)
+_PC = r'(?:pidgin|creole)(?:\s+english)?(?!\w)'
+_OTHER_CREOLE = re.compile(rf"(?<!\w)(?:(?:{_O})(?:['’]?s)?[\s-]+(?:(?:coast|islands?|islander|speakers?)(?:['’]s?)?\s+)?{_PC}|{_PC}\s+(?:of|in|(?:spoken|used)\s+in)\s+(?:the\s+)?"
+                           rf"(?:papua\s+new\s+|papua\s+|new\s+|west\s+)?(?:{_O})(?!\w)(?!\s+origin)|beche-de-mer(?!\w))")
+_UNLISTED = re.compile(rf'(?<!\w)(?!hawaiian|woman|human)\w{{3,}}(?:an|ese)\s+{_PC}')
+_CREOLE = re.compile(r'(?<!\w)(?:pidgin|creole)(?!\w)')
+
+
+def _says_hwc(e, others):
+    """The explanation of a word tagged hwc, with "Hawaiian Pidgin" and the like replaced by HWC. "Pidgin" or "creole" alone means the same
+    unless another language is named with it ("Tok Pisin, a creole"). Another people's ("Melanesian pidgin", "Chinese pidgin English")
+    is taken out: it names neither Hawaiʻi's nor Chinese."""
+    e = _UNLISTED.sub(' ', _OTHER_CREOLE.sub(' ', _HWC_SAID.sub(HWC, e)))
+    return e if any(re.search(r'(?<!\w)' + re.escape(o) + r'(?!\w)', e) for o in others) else _CREOLE.sub(HWC, e)
 
 
 def code_conflicts(forms):
@@ -285,14 +308,16 @@ def code_conflicts(forms):
     base = lambda n: _plain(str(n).split(' (')[0])
     names = {}
     for code, n in NAMES.items():
-        if code not in ('en', 'qaa'): names.setdefault(base(n), (code, n))
+        if code not in ('en', 'qaa'): names.setdefault(HWC if code == 'hwc' else base(n), (code, n))
+    others = [n for n in names if n not in (HWC, 'hawaiian')]
     out = []
     for lang, rows in groups.items():
-        own = base(name(lang) or '')
+        own = HWC if lang.split('-')[0] == 'hwc' else base(name(lang) or '')
+        rows = [(i, _says_hwc(e, others) if own == HWC else _HWC_SAID.sub(HWC, e)) for i, e in rows]
         if not own or len(rows) < CONFLICT_MIN_FORMS: continue
         kin = next((g for g in SAME_LANGUAGE if lang.split('-')[0] in g), {lang.split('-')[0]})
-        owns = {own} | {base(name(c) or '') for c in kin} - {''} | ALSO_CALLED.get(lang.split('-')[0], set())
-        says = lambda n, e: re.search(r'(?<!\w)' + re.escape(n) + r'(?!\w)', e)
+        owns = {own} | {base(name(c) or '') for c in kin} - {''}
+        says = lambda n, e: n in e if n == HWC else re.search(r'(?<!\w)' + re.escape(n) + r'(?!\w)', e)
         if any(says(o, e) for o in owns for _, e in rows): continue
         n, other = max(((sum(1 for _, e in rows if says(o, e)), o) for o in names
                         if not any(o in w or w in o for w in owns)), default=(0, ''))

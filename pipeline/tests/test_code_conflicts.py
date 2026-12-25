@@ -64,6 +64,46 @@ def test_hawaiian_pidgin_and_hawaiian_creole_name_the_creole_not_hawaiian():
     assert not langtag.code_conflicts([form(f'word{i}', 'haw', 'a Hawaiian word') for i in range(4)])
 
 
+def test_another_pidgin_or_creole_does_not_name_hawaiis():
+    """#227 (274): "pidgin" and "creole" alone are no name of Hawaiʻi Creole English when the explanation names another language."""
+    for says in ('Tok Pisin, a creole of Papua New Guinea', 'Tok Pisin word (Melanesian Pidgin)'):
+        c, = langtag.code_conflicts([form(f'w{i}', 'hwc', says) for i in range(4)])
+        assert (c['says'], c['named'], c['of']) == ('tpi', 4, 4), says
+    c, = langtag.code_conflicts([*(form(f'w{i}', 'hwc', 'a Tok Pisin word') for i in range(3)), form('x', 'hwc', 'Melanesian Pidgin')])
+    assert (c['says'], c['named'], c['of']) == ('tpi', 3, 4)
+    for says in ('Melanesian pidgin pronoun', 'Chinese pidgin English form of "catch"', 'Jamaican creole form'):      # says nothing about the code
+        assert not langtag.code_conflicts([form(f'w{i}', 'hwc', says) for i in range(4)]), says
+        assert langtag.code_conflicts([*(form(f'w{i}', 'hwc', 'a Tok Pisin word') for i in range(3)), form('x', 'hwc', says)])[0]['says'] == 'tpi', says
+    for says in ('a Pidgin word', "pidgin spelling of English 'there'", 'Hawaii pidgin English expression', 'local creole spelling of "brother"', 'Pidgin word that came from Hawaiian'):       # still its own name
+        assert not langtag.code_conflicts([form(f'w{i}', 'hwc', says) for i in range(4)]), says
+
+
+@pytest.mark.parametrize('says', ['Nigerian Pidgin', 'Solomon Islands Pidgin', 'Solomons pidgin', 'Vanuatu pidgin', 'Cameroon Pidgin English', 'Torres Strait Creole',
+                                  'Torres Strait Islander creole', 'Papua New Guinea pidgin', 'Jamaican Creole', 'China Coast pidgin', 'Chinese-speaker pidgin', 'Canton pidgin English', 'Bêche-de-mer',
+                                  'Tahitian pidgin', 'the pidgin of Papua New Guinea', 'pidgin used in the Solomon Islands', 'the creole of Jamaica'])
+def test_the_pidgins_of_other_places_are_known_by_name(says):
+    """290: by the ending of the name alone ("Nigerian"), a name such as "Vanuatu" or "Torres Strait" was taken for Hawaiʻi's."""
+    assert langtag.HWC not in langtag._says_hwc(langtag._plain(f'{says} spelling of "there"'), []), says
+
+
+@pytest.mark.parametrize('says', ["Hawaiʻi's local pidgin", 'Hawaii pidgin', 'Hawaiian plantation pidgin', 'an pidgin form', 'more than pidgin', 'local pidgin', 'the woman, pidgin',
+                                  'a Pidgin word of Chinese origin', 'a pidgin of Hawaiian and English'])
+def test_these_words_before_pidgin_name_no_other_place(says):
+    assert langtag.HWC in langtag._says_hwc(langtag._plain(f'{says} for "there"'), []), says
+
+
+def test_words_explained_as_hawaiian_pidgin_are_questioned_under_hawaiian():
+    c, = langtag.code_conflicts([form(f'w{i}', 'haw', 'a Hawaiian Pidgin word') for i in range(3)])
+    assert (c['says'], c['says_name']) == ('hwc', 'Hawaiʻi Creole English (Pidgin)')
+    assert not langtag.code_conflicts([form('w', 'haw', 'a Hawaiian Pidgin word'), form('x', 'haw', 'a Hawaiian word')])
+
+def test_a_word_with_hawaiian_marks_called_pidgin_is_not_approved_with_the_page():
+    fs = [form('fadda', 'hwc', 'a Pidgin word'), form('ʻāina', 'hwc', 'a Pidgin word', **{'class': ['hawaiian']}), form('ʻohana', 'haw', 'a Hawaiian word', **{'class': ['hawaiian']})]
+    assert [bool((it.get('context') or {}).get('bulk')) for it in page_items(fs)[1]] == [True, False, True]
+    fs = [form(w, 'hwc', 'a Pidgin word', **{'class': c}) for w, c in (('kine', ['hawaiian']), ('da kine', ['unknown', 'hawaiian']), ('wen', ['unknown']),      # 290: the class also stands
+          ('Hawai‘i', ['hawaiian']), ('mālama da land', ['marks']), ('pahaʻe', ['marks']))]                                                                 # for the shape alone
+    assert [bool((it.get('context') or {}).get('bulk')) for it in page_items(fs)[1]] == [True, True, True, False, False, False]
+
 def test_forms_a_person_or_a_rule_decided_are_not_questioned():
     for more in ({'decided': 'tagged'}, {'decided': 'changed'}, {'rule': 'reading'}, {'current': 'aly'}, {'custom': True}, {'tag': False}):
         assert not langtag.code_conflicts([{**f, **more} for f in WRONG]), more

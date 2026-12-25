@@ -336,7 +336,8 @@ def build_items(wo, digest, order=None, ro=None):
             ps = sorted(pages_of.get(i) or [])
             han_only = 'cjk:han_only' in (f.get('class') or [])
             bulk = bool(f.get('tag') and f.get('confidence') == 'high' and not han_only and f.get('group') != 'existing' and f.get('why') != 'varies'
-                        and i not in clash)                     # #227: never approved unseen with a page of others
+                        and i not in clash                      # #227: never approved unseen with a page of others
+                        and not (str(f.get('lang')).split('-')[0] == 'hwc' and ocrwords.hawaiian_marks(f.get('form'))))   # 274: nor a word with Hawaiian marks as Pidgin
             rd = f.get('reading') if isinstance(f.get('reading'), dict) else None
             reading_bulk = reading_match(f, rd) if han_only else False      # #124: the printed reading names the row's language
             rule_bulk = rule_match(f)                                       # #132: the row the reading rule decided

@@ -226,7 +226,13 @@ approved.
          Those stay untagged and are not listed. A person can tag them with
          ["Add a Word Form"](review-page.md#languages).
        - Words of Hawaiian shape under this tag are not questioned, and neither is an explanation that calls it "Hawaiian
-         Pidgin". A title that names Pidgin suggests no language for a dictionary, as before, since other countries have
+         Pidgin". An explanation that names another place's pidgin ("Melanesian Pidgin", "Torres Strait Creole") does not
+         count as naming Hawaiʻi's: a book whose words the AI explains as Tok Pisin but tags `hwc` is questioned. The names
+         are one list (`OTHER_PIDGINS` in `lib/langtag.py`); a name missing from it is still seen when it ends in "-an" or
+         "-ese".
+       - A word with an ʻokina or a kahakō under this tag is not approved with its page: a person approves it by itself, since
+         it may be Hawaiian. A word that only looks Hawaiian ("kine") is approved with the page like the others.
+       - A title that names Pidgin suggests no language for a dictionary, as before, since other countries have
          languages of that name too.
      - A specific language is written as itself, never as its macrolanguage: Central Bikol is `bcl`, not `bik`. A
        collection code (`btk`, "Batak languages"; `nah`, "Nahuatl languages") is no language and stays refused. The

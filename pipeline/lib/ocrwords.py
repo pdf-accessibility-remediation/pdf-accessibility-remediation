@@ -67,6 +67,12 @@ def okina_lookalike(w):
     """A quote mark standing for an ʻokina inside a word of Hawaiian shape (Hawai‘i, Lili‘uokalani)."""
     return hawaiian_shape(w) and any(ch in OKINA_LIKE for ch in w)
 
+KAHAKO = re.compile('[āēīōūĀĒĪŌŪ]')
+def hawaiian_marks(text):
+    """Whether a word of text is spelled with an ʻokina (or a quote mark standing for one) or a kahakō. A word's `hawaiian` class doesn't say
+    this: it is also given for the shape alone ("kine"), and to every word of a Hawaiian sentence."""
+    return any(OKINA in w or KAHAKO.search(w) or okina_lookalike(w) for w in unicodedata.normalize('NFC', str(text or '')).split())
+
 LETTER_MARKS = 'ʻʼʾʿ'                        # romanization's letters that look like an apostrophe: in a reading they are letters, never added marks
 APOSTROPHES = LETTER_MARKS + OKINA_LIKE + '´′'      # what the OCR prints for one
 def added_marks(ocr, reads):
