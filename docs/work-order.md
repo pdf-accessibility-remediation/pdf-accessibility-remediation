@@ -1028,6 +1028,10 @@ The executor (`apply.py`):
 
 `verify.py` accepts a non-empty `/ActualText` on a Figure as addressing it and checks both `/Alt` and `/ActualText` for NUL bytes.
 
+### Links that say "link object"
+
+Some publishing programs give every link the alt text "link object". A screen reader then says those two words instead of the printed text, such as each page number in an index (#227). On every PDF, this alt text is taken away from a link that has readable printed text. A link without printed text keeps it, so that it has a name, and any other alt text of a link stays as it is. `review.md` gives the number and the pages, only when it happened.
+
 ### Captions and figure order
 
 - **A caption is grouped with the element just before it** when that element holds nothing but figures, on the caption's page and above it. The element becomes a Div, whether or not the work order names a wrapper style. A paragraph left behind when a figure moves out to join its caption is removed only when proven empty (the same proof as Note shells).

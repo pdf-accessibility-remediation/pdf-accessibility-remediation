@@ -2735,6 +2735,23 @@ def drop_figure_speech(wait=()):
             log.setdefault('figure_speech', []).append({'obj': f'{og[0]} {og[1]}', 'page': min(pages_of(e, eff_pg.get(og)) - {None}, default=None), 'type': now(S(e)), **gone})
             ok('figure made text: its old alt or spoken text taken away')
 
+PLACEHOLDER_LINKS = {}                         # {a link with printed text whose alt text is only "link object": (the tag, its page)}
+def is_placeholder(alt): return ''.join(c for c in alt if not c.isspace() and unicodedata.category(c) != 'Cc').casefold() == 'linkobject'
+def find_placeholder_links():
+    """Before the language step splits marked content, as elem_chars() reads the text of the source."""
+    now = live_types()
+    for e, _ in all_elems():
+        if '/Alt' in e and now(S(e)) == 'Link' and is_placeholder(str(e.Alt)) and any(map(readable, elem_chars(e))):
+            PLACEHOLDER_LINKS[e.objgen] = (e, min(pages_of(e, eff_pg.get(e.objgen)) - {None}, default=None))
+def drop_link_placeholders():
+    """#227: the producer's "link object" on a link with printed text, which a reader would say instead of the text. It is taken away; a
+    link without text keeps it, as it has no other name, and no other alt text of a link is touched. Last, so that no step sees a change."""
+    n, pgs_ = 0, set()
+    for og, (e, p) in PLACEHOLDER_LINKS.items():
+        if og not in parent_of or '/Alt' not in e or not is_placeholder(str(e.Alt)): continue
+        del e['/Alt']; n += 1; pgs_.add(p)
+    if n: log['link_placeholders'] = {'count': n, 'pages': sorted(pgs_ - {None})}; ok('link: placeholder alt text taken away', n)
+
 # ================================================================== 3. headings
 STD_HEADINGS = {'H', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'P', 'Span', 'Caption', 'Note', 'Div'}
 # STANDARD_TYPES (lib/workorder_check.py): a RoleMap entry may not remap one of these, so a decision like
@@ -10481,6 +10498,8 @@ try: fix_outline()
 except Exception as e: log['failed'].append({'op': 'fix_outline', 'error': f'{type(e).__name__}: {e}'[:300]})
 try: fix_paths()
 except Exception as e: log['failed'].append({'op': 'fix_paths', 'error': f'{type(e).__name__}: {e}'[:300]})
+try: find_placeholder_links()              # #227: while the text can still be read by its marks
+except Exception as e: log['failed'].append({'op': 'find_placeholder_links', 'error': f'{type(e).__name__}: {e}'[:300]})
 try: fix_language_parts()                  # after every step that reads text by MCID from PL (the source): review 02, Notes
 except Exception as e: log['failed'].append({'op': 'fix_language_parts', 'error': f'{type(e).__name__}: {e}'[:300]})
 try: spoken_finish()                       # #180: narrowed items whose groups were not all written keep their whole spoken text
@@ -10502,6 +10521,8 @@ try: fix_backmatter()                     # #209: after every Span is written (r
 except Exception as e: log['failed'].append({'op': 'fix_backmatter', 'error': f'{type(e).__name__}: {e}'[:300]})
 try: fix_table_kids()                     # #227: after the last step that changes a tag's type
 except Exception as e: log['failed'].append({'op': 'fix_table_kids', 'error': f'{type(e).__name__}: {e}'[:300]})
+try: drop_link_placeholders()
+except Exception as e: log['failed'].append({'op': 'drop_link_placeholders', 'error': f'{type(e).__name__}: {e}'[:300]})
 if TREE_CHECK and BM_KEPT:                 # #220: what the check compared, for the tests and regression.py (stderr, check mode only)
     print('tree check: back-matter kept answers compared: ' + ', '.join(f'{k} {v}' for k, v in sorted(BM_KEPT.items())), file=sys.stderr, flush=True)
 try: fix_parenttree()

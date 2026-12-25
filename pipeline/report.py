@@ -2095,6 +2095,13 @@ if ld or la:
     if la:
         L += ['Link addresses that look broken (listed, not changed):', '']
         L += [f'- {pg(x["page"])}: `{x["uri"]}`: {x["why"]}' for x in by_page(la)] + ['']
+lp_ = log.get('link_placeholders')
+if lp_:
+    one = lp_['count'] == 1
+    n += 1; L += [f'### {n}. Links that say their printed text again ({lp_["count"]:,})', '',
+                  f'{"This link has" if one else "These links have"} printed text, but the file gave {"it" if one else "them"} the alt text "link object", which a screen reader '
+                  f'would have said instead. It was taken away, so the printed text is read'
+                  + (f': {page_ranges(lp_["pages"])}' if lp_['pages'] else '') + '. A link without printed text keeps it.', '']
 if et.get('removed') or et.get('kept'):
     n += 1; rm_ = et.get('removed') or []
     L += [f'### {n}. Empty tags ({len(rm_)} removed, {len(et.get("kept") or [])} kept)', '',

@@ -1,5 +1,5 @@
-"""#227 (304): a figure that a decision makes text no longer says what it said as a figure, and a figure with a new alt text no longer
-says the old one through its spoken text. Made-up books, as in test_table_kids.py; a tag named "drawn …" holds a drawing and no character."""
+"""#227 (304): a figure that a decision makes text no longer says what it said as a figure, a figure with a new alt text no longer
+says the old one through its spoken text, and a link with printed text no longer says "link object". Made-up books, as in test_table_kids.py; a tag named "drawn …" holds a drawing and no character."""
 import json, re
 
 import pikepdf
@@ -88,6 +88,27 @@ def test_a_spoken_text_the_run_wrote_stays_beside_a_new_alt_text(tmp_path):
     assert got['printed words'] == ('/Figure', 'New words', 'Printed words') and 'alt_speech' not in log
 
 
+# ------------------------------------------------------------------ links that say "link object"
+def link(name, alt, y=100, page=1, *kids): return E('Link', name, *kids, at=(page, y, 72), **({'Alt': alt} if alt is not None else {}))
+
+
+@pytest.mark.parametrize('name, alt, stays', [('printed 12', 'link object', False), ('printed 12', ' Link  OBJECT\0', False), ('drawn arrow', 'link object', True),
+                                              ('printed 12', 'Page 12', True), ('printed 12', 'link object 12', True), ('printed 12', None, True)])
+def test_only_the_placeholder_of_a_link_with_printed_text_goes(tmp_path, name, alt, stays):
+    got, log = after(tmp_path, [link(name, alt)], {})
+    assert got[name] == ('/Link', alt if stays else None, None)
+    assert log.get('link_placeholders') == (None if stays else {'count': 1, 'pages': [1]})
+
+
+def test_the_placeholder_goes_from_every_link_and_from_nothing_else(tmp_path):
+    """The text may stand in a tag inside the link, and a style of the publisher's own may be a link."""
+    tree = [link('one', 'link object'), link('two', 'link object', 140, 2), link('drawn arrow', 'link object', 180, 2, E('Span', 'inside', at=(2, 180, 200))),
+            E('Jump', 'three', at=(3, 100, 72), Alt='link object'), E('P', 'four', at=(3, 140, 72), Alt='link object')]
+    got, log = after(tmp_path, tree, {}, rolemap={'Jump': 'Link'})
+    assert [got[n][1] for n in ('one', 'two', 'drawn arrow', 'three', 'four')] == [None, None, None, None, 'link object']
+    assert log['link_placeholders'] == {'count': 4, 'pages': [1, 2, 3]} and log['applied']['link: placeholder alt text taken away'] == 4
+
+
 # ------------------------------------------------------------------ review.md
 def report(d, tree, wo):
     R = d / 'run'; R.mkdir(parents=True); src = str(d / 'b.pdf'); at = tk.make(src, tree)
@@ -105,5 +126,8 @@ def test_review_md_says_what_was_taken_away_and_only_then(tmp_path):
     assert 'Kept Their Existing Alt Text' not in md                                 # the three are no figures any more
     md = report(tmp_path / 'b', [tree[0], fig('one', spoken=None), fig('two', 140, S='P', alt=None, spoken=None)], lambda at: {**to(two='H2')(at), 'alt': [{'obj': at['one'], 'alt': 'New words'}]})
     assert 'taken away' not in md
-    md = report(tmp_path / 'c', [tree[0], fig('one', S='Figure')], lambda at: {'rolemap': {'Figure': 'P'}})
+    assert 'link object' not in md
+    md = report(tmp_path / 'd', [tree[0], link('12', 'link object'), link('13', 'link object', 140, 2), link('drawn arrow', 'link object', 180, 3)], lambda at: {})
+    assert ('Links That Say Their Printed Text Again (2)' in md and 'It was taken away, so the printed text is read: PDF 1–2. A link without printed text keeps it.' in md)
+    md = report(tmp_path / 'c', [tree[0], fig('one', S='Figure')],lambda at: {'rolemap': {'Figure': 'P'}})
     assert '1 tag that is text now was a figure with a text of its own' in md and '"Old words" (PDF 1).' in md
