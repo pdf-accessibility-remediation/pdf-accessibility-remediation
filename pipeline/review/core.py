@@ -25,7 +25,7 @@ import os, re, sys, copy, json, time, shutil, datetime, tempfile, subprocess, th
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, HERE)
-from lib import auditrows, headfilter, intakerows, workorder_check, readorder, gaptext, langtag, langreq, keptscans, pagemap, tagdiff, spokenwords, ocrfix, ocrwords, ruleheads, headlist, keeplines, morenumbers  # noqa: E402
+from lib import auditrows, headfilter, intakerows, workorder_check, readorder, gaptext, langtag, langreq, keptscans, pagemap, tagdiff, spokenwords, ocrfix, ocrwords, ruleheads, headlist, headgroups, keeplines, morenumbers  # noqa: E402
 
 from review import approvals  # noqa: E402  #227
 
@@ -46,7 +46,8 @@ ADD_KINDS = {'retype': 'Heading or tag change', 'alt': 'Alt text', 'actual_text'
              'scan_table': 'Table on a scan', 'text_page': 'Page treated as text',   # #227: these two have sections of their own (review/approvals.py)
              'rule_heading': 'Heading set by a rule',                                # and this one too (lib/ruleheads.py)
              'page_numbers': 'Additional page numbers',              # #227: on the card of the rule that hides them (lib/morenumbers.py)
-             'keep_line': 'Line that a hiding rule hides'}                           # #227: on the rule's card, or in a place of its own (lib/keeplines.py)
+             'keep_line': 'Line that a hiding rule hides',                           # #227: on the rule's card, or in a place of its own (lib/keeplines.py)
+             'heading_group': 'Lines made headings'}                                 # and this one (lib/headgroups.py)
 MAPPABLE = workorder_check.ALLOWED - {'Figure'} | {'H'}  # a style mapped to one of these can be given a new level
 
 def save(path, obj):
@@ -1427,6 +1428,30 @@ def current_words(cur):
     if code: return {'current_name': langtag.name(code) or code, 'current_written': str(cur).strip()}
     return {'current_name': None, 'current_written': str(cur).strip()}
 
+def group_lines(R):
+    """The lines the audit kept for "Lines That Look Like Headings" (lib/headgroups.py), or None: a run finished before they were kept."""
+    return load(os.path.join(R, '_audit', headgroups.FILE))
+
+def group_basis(ai, digest, rec=None, was=None):
+    """What lib/headgroups.py reads the lines' levels from: the AI's decisions with those of the session a review starts from (was, its order) in
+    their place, the finished result's log and the pages' labels. A line of a group chosen there shows the level it had before that choice."""
+    mine = headgroups.retypes(was)
+    wo = ai if not was else {**was, 'retype': [*(was.get('retype') or []), *(r for r in (ai or {}).get('retype') or [] if isinstance(r, dict) and r.get('obj') in mine)]}
+    return {'wo': wo, 'ap': (rec or {}).get('apply'), 'labels': _index(digest or {})[0]}
+
+def group_lines_file(R, pdf, want, folder, on_start=None):
+    """The audit's file of lines for a run that was finished before the audit kept it: audit.py writes only this file, into folder, and it then joins
+    _audit. want: the sha256 of the PDF the decisions were made on. Returns whether it is there; nothing else in the run changes."""
+    if not os.path.isfile(pdf or '') or want and sha256_file(pdf) != want: return False
+    cmd = [sys.executable, os.path.join(HERE, 'audit.py'), pdf, folder]
+    if shutil.which('nice'): cmd = ['nice', '-n', '10'] + cmd
+    p = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env={**os.environ, 'AUDIT_ONLY': 'lines', 'AUDIT_AGAIN': '1', 'VERAPDF': 'off'})
+    if on_start: on_start(p)
+    made = os.path.join(folder, headgroups.FILE)
+    if p.wait() != 0 or load(made) is None: return False
+    at = os.path.join(R, '_audit', headgroups.FILE); shutil.copyfile(made, at + '.part'); os.replace(at + '.part', at)
+    return True
+
 def prepare(R, pdf):
     """Write review_items.json, and render the pages of the first group so the page opens with them. Runs when run_api.sh
     stops for review. Every other page image is rendered by the server as the reviewer scrolls to it."""
@@ -1446,7 +1471,7 @@ def prepare(R, pdf):
     found = approvals.load(R)                         # #227: tables on scans and text pages a person may approve
     data = {'book': digest['source'].get('file'), 'run': os.path.basename(os.path.normpath(R)), 'pages': digest['source']['pages'],
             'pdf': os.path.abspath(pdf), 'groups': GROUPS, 'levels': LEVELS, 'add_kinds': ADD_KINDS, 'items': items,
-            'addable': {**addable(ai, digest, ro, scans), **approvals.addable(found)}, 'reading_order': ro,
+            'addable': {**addable(ai, digest, ro, scans), **approvals.addable(found), headgroups.KIND: headgroups.addable(group_lines(R), ai, labels=_index(digest)[0])}, 'reading_order': ro,
             'not_offered': {'tables': found['by_hand'], 'text_pages': found['kept']}}   # #227
     data['addable'][keeplines.KIND] = keeplines.addable(keeplines.offers([((ro or {}).get('dryrun') or {}).get('hidden_odd')], ai), _index(digest)[0], ai)      # #227: the lines that the hiding rules name in the trial run
     data['addable'][morenumbers.KIND] = morenumbers.addable(((ro or {}).get('dryrun') or {}).get('page_numbers'), ai, _index(digest)[0])      # #227: the page numbers a rule missed and the book confirms
@@ -1644,6 +1669,10 @@ def add_entries(wo, additions, adds, reviewer='', mark=False, forms=None):
             w_ = morenumbers.add(wo, t, {**v, 'by': press_name(v)} if isinstance(v, dict) else v, reviewer, tag)
             if w_: no(w_)
             continue
+        if k == headgroups.KIND:                          # #227: lines that look alike, made headings in one step
+            w_ = headgroups.add(wo, t, v, reviewer, tag, press_name(a), a.get('names'))
+            if w_: no(w_)
+            continue
         if k == 'retype':
             if any(it.get('obj') == target for it in wo.get('retype') or []): no('already decided: change it on its card'); continue
             wo.setdefault('retype', []).append({'obj': target, 'type': v, 'why': why, **tag})
@@ -1676,7 +1705,7 @@ def add_entries(wo, additions, adds, reviewer='', mark=False, forms=None):
             if len(have) >= readorder.MAX_MOVES: no(f'a work order holds at most {readorder.MAX_MOVES} section moves: change or reject one on its card first'); continue
             v = v if isinstance(v, dict) else {}
             wo['move_section'] = have + [{'pages': [_int(p) for p in (v.get('pages') or [])], 'before_page': _int(v.get('before_page')), 'why': why, **tag}]
-    approvals.settle(wo, additions, refused); ruleheads.settle(wo, refused)
+    approvals.settle(wo, additions, refused); ruleheads.settle(wo, refused); headgroups.settle(wo, refused)
     return refused
 
 def add_form(wo, a, search, reviewer, tag, taken):
@@ -2503,9 +2532,16 @@ def _level(style, wo, styles):
 
 def heads_of(R, wo, digest):
     """#227 (283): the current result's headings in reading order with wo's choices put in (lib/headlist.py). None in a first review, and for a result
-    from before that list was written: then the levels are judged from the digest and the order alone."""
+    from before that list was written: then the levels are judged from the digest and the order alone, unless a person made a group of lines headings.
+    The audit's file of those lines holds every heading of the PDF, so the list is made from it."""
     _labels, by_obj, styles, *_rest = _index(digest)
-    return headlist.after(load(os.path.join(R, headlist.FILE)), wo, by_obj, styles)
+    b = load(os.path.join(R, headlist.FILE)); need = {*headgroups.retypes(wo), *(b or {}).get('types', ())} - {None}
+    if headgroups.KEY in wo or need - by_obj.keys():
+        rows = (group_lines(R) or {}).get('lines') or []; rank = {x['obj']: i for i, x in enumerate(rows)}
+        by_obj = {**{x['obj']: x for x in rows if x['obj'] in need}, **by_obj}
+        if not b and rows: b = {'rows': [headlist.entry(x['page'], x['text'], x.get('style'), x['level'], x['obj']) for x in rows if x.get('level')], 'types': {}, 'roles': {}, 'offers': {}}
+        if b and need & rank.keys() - (b.get('place') or {}).keys(): b = {**b, 'place': rank}
+    return headlist.after(b, wo, by_obj, styles)
 
 def gaps(wo, digest, ai=None, heads=None):
     """What is still missing once the order is applied: [{id, what, add?}]. A warning, not a block: the reviewer can
@@ -2667,6 +2703,7 @@ def diff(ai, final, where=''):
             if not where and k == ruleheads.KEY: out += [{'where': k, 'change': 'added', 'person': ruleheads.short(x)} for x in final.get(k) or []]; continue
             if not where and k == keeplines.KEY: out += [{'where': k, 'change': 'added', 'person': keeplines.short(x)} for x in final.get(k) or [] if x not in (ai.get(k) or [])]; continue
             if not where and k == morenumbers.KEY: out += [{'where': k, 'change': 'added', 'person': morenumbers.short(x)} for x in final.get(k) or [] if x not in (ai.get(k) or [])]; continue
+            if not where and k == headgroups.KEY: out += [{'where': k, 'change': 'added', 'person': headgroups.short(x)} for x in final.get(k) or [] if x not in (ai.get(k) or [])]; continue
             if k not in final: out.append({'where': w, 'change': 'removed', 'ai': ai[k]})
             elif k not in ai: out.append({'where': w, 'change': 'added', 'person': final[k]})
             elif ai[k] != final[k]:
@@ -2707,6 +2744,7 @@ def check(R, wo):
         if ruleheads.KEY in w: ruleheads.check_orders(w, ((load(os.path.join(R, 'review_items.json')) or {}).get('addable') or {}).get(ruleheads.KIND), drop)
         if keeplines.KEY in w: keeplines.check_orders(w, ((load(os.path.join(R, 'review_items.json')) or {}).get('addable') or {}).get(keeplines.KIND), drop)
         if morenumbers.KEY in w: morenumbers.check_orders(w, ((load(os.path.join(R, 'review_items.json')) or {}).get('addable') or {}).get(morenumbers.KIND), drop)
+        if headgroups.KEY in w: headgroups.check_orders(w, group_lines(R), drop)
     return workorder_check.check(wo, digest, set(), {w['id'] for w in digest.get('ocr_words') or []},
                                  ft.get('reading_order'), ft.get('table_layout'), person=person)     # the order the page's findings use; each table's cells (#82)
 
@@ -2772,6 +2810,10 @@ FIX = {
     morenumbers.AGAIN: 'The list of additional page numbers has changed since it was approved. Compare it with the pages again, then decide.',
     morenumbers.UNKNOWN: 'These page numbers are no longer among those offered. Select "Clear", then decide again.',
     ruleheads.ELSEWHERE: 'Another card already decides the level of this heading. Remove that decision, or select "Undo this choice" here.',
+    headgroups.NOBODY: 'Enter your name as the reviewer at the top of the page: the record says who chose these lines.',
+    headgroups.UNKNOWN: 'A line of this group is no longer among those listed. Select "Undo this choice …" on this group.',
+    headgroups.ELSEWHERE: 'Another card already decides the level of one of these lines. Remove that decision, or clear the tick here.',
+    headgroups.TWICE: 'One line is ticked in two groups. Clear one of the two ticks.',
     'unknown obj': 'This points at something the audit did not find in the book. Reject it.',
     'not a single-run figure listed in the digest': 'Only a figure drawn as one image can be hidden as decoration. Reject this choice.',
     'bad regex': 'The text pattern is not valid, so the rule cannot be applied. Reject it.',
@@ -2866,7 +2908,7 @@ CONFLICT = {'also flattened', 'the same table twice', 'more than N section moves
             'it lands inside the pages of another section move', 'added twice', 'already decided: change it on its card',
             'the AI marked this figure as decoration: reject that decision first',
             'a work order holds at most N section moves: change or reject one on its card first',
-            'the same order marks this figure as decoration', ruleheads.ELSEWHERE}   # choices that clash, not one bad value
+            'the same order marks this figure as decoration', ruleheads.ELSEWHERE, headgroups.ELSEWHERE, headgroups.TWICE}   # choices that clash, not one bad value
 
 def _key(why): return re.sub(r'the word form ".*?", which', 'the word form "X", which', re.sub(r'(more than|at most) \d+', r'\1 N', str(why)))   # review 11 L4
 
@@ -2996,7 +3038,13 @@ def problems(R, ai_wo, items, decisions, additions, adds, reviewer='', set_in=No
     for r in refused:
         aid, why = r['id'], r['why']
         kind, _, target = aid[4:].partition(':')
-        if _key(why) in CONFLICT:
+        if why in (headgroups.ELSEWHERE, headgroups.TWICE):       # #227: a line of a group, and the card that decides it too
+            on_ = set(r.get('lines') or [])
+            rule_ = [t['id'] for t in (adds or {}).get(ruleheads.KIND) or [] if (t.get('offer') or {}).get('obj') in on_]
+            twin_ = [a_['_card'] for a_ in wo.get(headgroups.KEY) or [] if a_.get('_card') and on_ & {x['obj'] for x in a_['lines']}]
+            other = [x for o in sorted(on_) for x in (f'retype:{o}', f'add:retype:{o}')] + rule_ + twin_
+            out['conflicts'].append({'cards': list(dict.fromkeys([x for x in other if x in ids] + [aid])), 'why': why, 'fix': fix(why, N), 'origin': 'review'})
+        elif _key(why) in CONFLICT:
             at_ = next(((t.get('offer') or {}).get('obj') for t in (adds or {}).get(ruleheads.KIND) or [] if t['id'] == aid), None) if why == ruleheads.ELSEWHERE else None
             other = ([f'retype:{at_}', f'add:retype:{at_}'] if why == ruleheads.ELSEWHERE else [f'{kind}:{target}'] if why.startswith('already decided') else [f'artifacts.elements:{target}'] if 'decoration' in why
                      else [m.get('_card') for m in moves] if why.startswith('a work order') else [])

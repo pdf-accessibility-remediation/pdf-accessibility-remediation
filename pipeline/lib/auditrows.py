@@ -8,7 +8,7 @@ the names). Each finding is a likelihood from positions and words, never a decis
     photo_words(photographs)           the sentence about a scan that holds several photographs (report and figure card)
 """
 import re
-from lib import glyphtext, headfilter, plainwhy
+from lib import glyphtext, headfilter, headgroups, plainwhy
 from lib.workorder_check import pages_named
 
 LISTS, TABLES, HEADS, NOTES, COLUMNS, PHOTOS, TEXT_PAGES, SYMBOLS = (
@@ -52,6 +52,7 @@ def still_heading(h, wo, log):
     o, text = h.get('obj'), str(h.get('text') or '').strip()
     for it in wo.get('retype') or []:
         if it.get('obj') == o: return str(it.get('type') or '').startswith('H')
+    if o in headgroups.retypes(wo): return True
     if any(it.get('obj') == o for it in (wo.get('artifacts') or {}).get('elements') or []): return False
     to = (wo.get('rolemap') or {}).get(h.get('style'))
     if to and not str(to).startswith('H'): return False

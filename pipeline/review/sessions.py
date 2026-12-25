@@ -24,7 +24,7 @@ they were written for). A choice is carried into a new session only onto the ite
 """
 import os, re, sys, copy, json, uuid, fcntl, shutil, hashlib, datetime, subprocess, tempfile, threading, time
 from . import core, approvals
-from lib import digestfit, headlist, ruleheads, keeplines, tablereview, textpages, morenumbers
+from lib import digestfit, headgroups, headlist, ruleheads, keeplines, tablereview, textpages, morenumbers
 
 HERE = core.HERE                                           # pipeline/
 SINCE = '2026-10-27'                                       # per-decision choices are recorded from this date (branch review-loop)
@@ -242,7 +242,7 @@ def keep_audit(R, A, ai, inp=None, made_by='report'):
     """report.py's tidy: keep the digest, fulltext.json and the OCR word sheets in reviews/_audit (not the crops), and write
     the basis when there is none yet. inp: the pipeline input's path (run_api.sh passes it; else _intake/intake.pdf)."""
     p = P(R); os.makedirs(p['audit'], exist_ok=True)
-    for n in ('digest.json', 'fulltext.json', 'dryrun.json'):
+    for n in ('digest.json', 'fulltext.json', 'dryrun.json', headgroups.FILE):
         if os.path.exists(os.path.join(A, n)): shutil.copy2(os.path.join(A, n), os.path.join(p['audit'], n))
     if os.path.isdir(os.path.join(A, 'ocr_words')):
         shutil.rmtree(os.path.join(p['audit'], 'ocr_words'), ignore_errors=True)
@@ -797,9 +797,10 @@ def open_session(R, rec, src=None, pdf=None, discard_open=False, say=say_):
     data['addable'][keeplines.KIND] = keeplines.addable(keeplines.offers([trial, keeplines.renumber((rec.get('apply') or {}).get('hidden_odd'), rec.get('workorder'), ai)], order or ai), core._index(digest)[0], ai)
     data['addable'][morenumbers.KIND] = morenumbers.addable(((data.get('reading_order') or {}).get('dryrun') or {}).get('page_numbers'), ai, core._index(digest)[0])      # #227: always for the AI's own rules, which the cards show
     lp, lv = os.path.join(p['dir'], headlist.FILE), headlist.basis(rec.get('apply'), rec.get('workorder'), offered)      # #227 (283): the result's headings, for the check of their levels
-    if lv: save(lp, {**lv, 'place': headlist.places(inp, {*core._index(digest)[1], *(r['obj'] for r in lv['rows'] if r.get('obj'))})})
+    if lv: save(lp, {**lv, 'place': headlist.places(inp, {*core._index(digest)[1], *(r['obj'] for r in lv['rows'] if r.get('obj')), *headgroups.retypes(was), *(x['obj'] for x in (core.group_lines(p['dir']) or {}).get('lines') or [])})})
     elif os.path.exists(lp): os.remove(lp)
     data['heading_levels'] = bool(lv)
+    data['addable'][headgroups.KIND] = headgroups.addable(core.group_lines(p['dir']), was=was, **core.group_basis(ai, digest, rec, was))     # and the lines that look alike, with their levels as they are now
     data['session'] = {'key': f'{b["run_id"]}:{s["id"]}', 'id': s['id'], 'from': s['from'], 'name_default': f'Session {int(s["id"])}',
                        'from_name': (src_s or {}).get('name'), 'from_notes': (src_s or {}).get('notes'),   # shown read-only
                        'from_text': (from_label('ai', no_model(R)) if s['from'] == 'ai' else

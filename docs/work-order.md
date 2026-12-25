@@ -502,6 +502,21 @@ listed with its reason (`left`). When the tag's number has changed, a choice goe
 and, where the same words stand more than once, its place on the page. The log's `headings` lists every heading of the result in reading
 order (`page`, `text`, `level`, and for a rule's own `row` and `rule`). The AI can't give `rule_headings`: they are dropped from its answer.
 
+### Lines a person makes headings
+
+"Lines That Look Like Headings" on the review page (#227) lets a person make a whole group of lines headings in one step. The choice goes
+into the work order's `heading_groups`, one entry per group: `id`, `level` (H1 to H6), `lines` and `left`, the lines of the group that
+the person did not choose. Every line has `obj`, `page`, `text`, `y` (its height on the page), `of` (how often its words stand on that page), and the name and the day of the
+person who decided it (`by`, `on`).
+
+The executor changes the type of each line's tag after `retype` and before the headings added by rule, so those rules see the new
+headings. It changes nothing else: no text, no page and no order. A line whose tag is gone by then, whose words, height or
+number on the page are not those of the line that was chosen, or that stands in a table that a person approved, is left as it is and listed with its reason. The log and the record have `heading_groups` (`done`, with what each line was before when it was a
+heading, and `left`). review.md names the number of lines, the level, the first and the last line, and who decided.
+
+A level that the AI gave to such a line gives way to the person's. A level that a person gave on a card, or under "Headings Set by a Rule",
+does not: the page asks for one of the two to be taken back. The AI can't give `heading_groups`: they are dropped from its answer.
+
 ### Endnotes built from their printed lines
 
 An auto-tagger has no tag for a note. It gives a scanned book's endnotes as lists whose items cut across the printed notes, or as

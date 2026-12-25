@@ -133,3 +133,9 @@ def test_the_page_shows_what_the_check_says():
     page = open(os.path.join(PIPE, 'review', 'page.html'), encoding='utf-8').read()
     for w in ('hgStrip({ page: t.page', 'class="rh-note"', 'headNotes(); repeatLines()', '>None of these are headings<', 'Undo it, or it is listed as not applied in every new result.', 'const RH_MANY = 10'): assert w in page, w
     assert 'Added by Rule' not in page and 'earlier.approved.by' not in page      # the status of a choice names no person
+
+
+def test_one_button_for_a_group_covers_only_lines_in_sight_and_takes_back_only_its_own():
+    page = open(os.path.join(PIPE, 'review', 'page.html'), encoding='utf-8').read(); group = page[page.index('function rhGroup('):page.index('function renderRuleHeads(')]
+    assert '<details' not in group and group.index('g.ts.map(li)') < group.index('data-rhg="not"')            # every line of the group stands above the button
+    assert "value: 'P', by: state.reviewer.trim(), group: true }" in page and "a.value === 'P' && a.group === true" in page and 'g.ts.filter(t => not ? !added(t) : rhNot(t))' in page

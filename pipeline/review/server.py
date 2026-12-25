@@ -44,6 +44,10 @@ Routes (all call review/core.py; a later front end can replace this file and pag
                                  verdict is; the text it was made from is read here (Text.flow; #224: the finished PDF's
                                  or, in a first review, the draft's, box_text()), never sent by the page, which says only which text it showed (flow_id).
                                  Finish Review's apply writes it into the OCR text (#215)
+    GET  /heading-groups         "Lines That Look Like Headings" (lib/headgroups.py): {state: ready | preparing | failed | none, groups}. A run that
+                                 was finished before the audit kept its lines is read again in the background, once
+    GET  /heading-lines?page=n   the lines of PDF page n that a person may start a group from, each with the reason when it can't be one
+    POST /heading-find {obj}     "Find lines that look like this one": {card} (one of the groups, or a new one), or {none: why}. Nothing is written
     POST /close                  OCR-only mode (review_ocr.py --serve): Close Without a Verdict, the server stops
 
 Every request passes a gate: once the server is stopping (Ctrl+C, Stop, Finish done) a new one is refused, and serve()
@@ -62,7 +66,7 @@ frame and trick a click on Finish.
 import os, re, html, json, time, shutil, secrets, datetime, tempfile, threading, webbrowser, mimetypes, urllib.parse, collections
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from . import core, acrobat as AC, theme as TH
-from lib import ocrfix, runlock
+from lib import headgroups, ocrfix, runlock
 
 PAGE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'page.html')
 PALETTE = os.path.join(os.path.dirname(PAGE), 'palette.css')
@@ -354,10 +358,34 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
                 bx['busy'].add(key); threading.Thread(target=boxes_work, args=(src, key), daemon=True).start()
         return src, None, 'preparing'
 
+    # #227: "Lines That Look Like Headings". The lines come from the audit; a run finished before it kept them has them read in the background
+    hg = {'state': 'none', 'lines': None}; hg_lock = threading.Lock(); hg_basis = {}
+    def heading_ready(lines):
+        with hg_lock:
+            hg['lines'] = lines
+            if not adds.get(headgroups.KIND): adds[headgroups.KIND] = headgroups.addable(lines, was=hg_basis.get('was'), **hg_basis['of'])
+            headgroups.widen(adds, lines, saved.get('additions'), **hg_basis['of']); hg['state'] = 'ready'
+    def heading_work():
+        try: made = core.group_lines_file(R, data.get('pdf'), ((ai or {}).get('source') or {}).get('sha256'), os.path.join(draft_dir, 'lines'), on_start=heading_started)
+        except Exception: made = False
+        try: heading_ready(core.group_lines(R)) if made else hg.update(state='failed')
+        except Exception: hg['state'] = 'failed'
+    def heading_started(p):
+        with draft_lock:
+            draft_proc['lines'] = p
+            if draft.get('stopping'): p.terminate()
+    if not ocr_only:
+        from_ = (data.get('session') or {}).get('from'); rec_ = core.load(os.path.join(run_dir, 'record.json')) if run_dir != R else None
+        hg_basis['was'] = core.load(os.path.join(S.P(run_dir)['sessions'], f'{from_}.workorder.json')) if from_ not in ('ai', None) else None
+        hg_basis['of'] = core.group_basis(ai, digest, rec_, hg_basis['was']); lines_ = core.group_lines(R)
+        if lines_: heading_ready(lines_)
+        elif os.path.isfile(data.get('pdf') or ''): hg['state'] = 'preparing'      # started with the page (warm_up)
+
     def stop_draft():
         """Stop a draft being built and remove the draft folder: the server is stopping."""
-        with draft_lock: draft['stopping'] = True; p = draft_proc.get('p')
-        if p and p.poll() is None:
+        with draft_lock: draft['stopping'] = True; ps = [draft_proc.get('p'), draft_proc.get('lines')]
+        for p in ps:
+            if not p or p.poll() is not None: continue
             p.terminate()
             try: p.wait(5)
             except Exception: p.kill()
@@ -438,6 +466,7 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
         try: img_sizes(); first_texts(ocr_section())
         except Exception: pass
         finally: warmed.set()
+        if hg['state'] == 'preparing': threading.Thread(target=heading_work, daemon=True).start()
         try:                                          # #143: the boxes, ready before the first click; under WSL, copies a
             if not ocr_only: boxes()                  #   stopped server left on the Windows side are swept (review 03 M4)
             if AC.platform() == 'wsl': AC.sweep(AC.windows_temp())
@@ -720,6 +749,13 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
                     self.end_headers(); shutil.copyfileobj(fh, self.wfile, 1 << 20)
                 return
             if path == '/look': return self.send(200, {'theme': TH.read(os.environ.get('APP_THEME_FILE'))})   # #227: a page already open asks again
+            if path == '/heading-groups' and not ocr_only:  # #227
+                return self.send(200, {'state': hg['state'], 'groups': adds.get(headgroups.KIND) or [] if hg['state'] == 'ready' else []})
+            if path == '/heading-lines' and not ocr_only and hg['state'] == 'ready':
+                from urllib.parse import parse_qs
+                try: n = int((parse_qs(self.path.split('?', 1)[1] if '?' in self.path else '').get('page') or ['0'])[0])
+                except ValueError: n = 0
+                return self.send(200, {'page': n, 'lines': headgroups.on_page(adds, hg['lines'], n, **hg_basis['of'])})
             if path == '/draft' and draft_dir: return self.send(200, draft_state())
             if path == '/draft.pdf' and draft_dir:
                 with draft_lock: ready = draft['state'] == 'ready'
@@ -845,6 +881,10 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
                     k = lang_ctx['excl_index'].get(addform.key(v.get('form') or f)) or lang_ctx['excl_index'].get(addform.key(f))
                     if k: v['excluded'] = k
                 return self.send(200, v)
+            if self.path == '/heading-find' and not ocr_only:   # #227: "Find lines that look like this one"
+                if hg['state'] != 'ready' or not isinstance(body.get('obj'), str): return self.send(400, {'error': 'The lines are not ready yet. Try again in a moment.'})
+                with hg_lock: got = headgroups.find(adds, hg['lines'], body['obj'], **hg_basis['of'])
+                return self.send(200, {'none': got} if isinstance(got, str) else {'card': got})
             if self.path == '/acrobat' and not ocr_only and copies is not None:   # #143: a review copy, opened at a page
                 return self.send(*acrobat_open(body))
             if ocr_only or self.path not in ('/save', '/keep', '/finish', '/draft'): return self.send(404, {'error': 'not found'})
@@ -866,6 +906,8 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
                            **({'dictionary_rule': dr_draft} if dr_draft else {}), 'saved_at': saved_at})
                 return True
             was = core.still_earlier(data.get('session'), decisions)
+            if hg['state'] == 'ready':                      # #227: a group that a person started from one line, kept in the browser or in an earlier draft
+                with hg_lock: headgroups.widen(adds, hg['lines'], additions, **hg_basis['of'])
             def build():
                 wo = core.apply_decisions(ai, items, decisions, reviewer, was)
                 if dr_draft is not None or ((ai.get('language_parts') or {}).get('dictionary_rule') is not None):

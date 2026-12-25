@@ -279,6 +279,9 @@ section > h2 { font-size: 16px; margin: 18px 0 8px; padding-bottom: 4px; border-
 .rh-group { border: 1px solid var(--line); border-radius: 6px; padding: 10px 12px; margin: 0 0 10px; } .rh-group h4 { margin: 0 0 6px; font-size: 15px; }
 .rh-note:empty { display: none; } .rh-note { margin: 6px 0; }
 .rh-list { list-style: none; margin: 0; padding: 0; } .rh-list h4 { margin: 0 0 6px; font-size: 15px; } .rh-list li { border: 1px solid var(--line); border-left-width: 4px; border-radius: 6px; padding: 10px 12px; margin: 0 0 10px; } .rh-list li.yes { border-left-color: var(--ok); }
+/* #227: lines that look alike, made headings in one step: strips cut out of the page pictures, ten lines at a time */
+.hg-card { background: var(--panel); border: 1px solid var(--line); border-left-width: 4px; border-radius: 8px; padding: 10px 14px; margin: 0 0 14px; } .hg-card.yes { border-left-color: var(--ok); } .hg-card h3, .hg-card h4 { margin: 4px 0 8px; font-size: 15px; }
+.hg-pics { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 10px; } .hg-pics figure { margin: 0; } .hg-card input[type=text] { width: 5em; }
 .unplaced-list li { padding: 3px 0; border-top: 1px solid var(--border); }
 .dict-rule-sample li:first-child, .dict-ov-list li:first-child, .misread-list li:first-child, .unplaced-list li:first-child { border-top: 0; }
 .dict-badge { display: inline-block; margin-left: -2px; padding: 1px 6px; border: 1px solid var(--border); border-radius: 3px; font-size: .88em; color: var(--muted); }
@@ -483,8 +486,8 @@ try {
   const s = JSON.parse(localStorage.getItem(KEY) || 'null');
   if (s && s.decisions && (!state.saved_at || (s.saved_at && new Date(s.saved_at) >= new Date(state.saved_at)))) state = Object.assign({ additions: [] }, s);
 } catch (e) {}
-state.additions = (state.additions || []).filter(a => addById[aid(a)] || (a.kind === 'language_form' && DATA.word_forms_addable));   // item 13: a word form has no addable target
-const OWN_PLACE = new Set(['language_form', 'scan_table', 'text_page', 'rule_heading', 'keep_line', 'page_numbers']);      // #227: decided in sections of their own, or on another card
+state.additions = (state.additions || []).filter(a => addById[aid(a)] || (a.kind === 'language_form' && DATA.word_forms_addable) || a.kind === 'heading_group');   // item 13: a word form has no addable target; #227: hgLoad() looks after the groups
+const OWN_PLACE = new Set(['language_form', 'scan_table', 'text_page', 'rule_heading', 'keep_line', 'page_numbers', 'heading_group']);      // #227: decided in sections of their own, or on another card
 const cardAdds = () => state.additions.filter(a => !OWN_PLACE.has(a.kind));   // the "Added by You" cards (word forms are listed under "Languages")
 let view = 'priority', finished = false;
 let draftPoll = null, draftBasis = null, draftStale = false, draftLast = null;   // Build a Draft PDF (below)
@@ -2290,7 +2293,7 @@ function render() {
     (secs.length ? secs.map(s => '<section id="' + s.id + '"><h2>' + esc(tc(s.title)) + ' (' + (s.count ?? s.items.length) + ')</h2>' +
       s.items.map(s.adds ? addCard : s.hand ? handCard : s.earlier ? earlierList : card).join('') + '</section>').join('')
                  : '<p>Nothing to show here. ' + esc(EMPTY_WHY[view] || '') + '</p>');
-  placeOrder(); nav(); progress(); refreshH1(); renderOrder(); markAll(); renderSymbols(); renderToCheck(); renderScanTables(); renderTextPages(); renderRuleHeads(); renderHiddenLines();
+  placeOrder(); nav(); progress(); refreshH1(); renderOrder(); markAll(); renderSymbols(); renderToCheck(); renderScanTables(); renderTextPages(); renderRuleHeads(); renderHeadGroups(); renderHiddenLines();
 }
 // #227: what the audit marked about the whole book, with every page (DATA.to_check): nothing here is a decision
 function renderToCheck() {
@@ -2434,10 +2437,12 @@ document.getElementById('text-pages').addEventListener('click', e => {
   if (f) f.focus({ preventScroll: true });
 });
 function approvalsLine() {                              // for the Finish dialog
-  const b = SCANT.filter(added).length, p = TEXTP.filter(added).length;
+  const b = SCANT.filter(added).length, p = TEXTP.filter(added).length, g = HG.filter(added);
   return (SCANT.length ? ' ' + plural(b, 'table', 'tables') + ' on scanned pages will be built, and ' + (SCANT.length - b) + ' left as ' + (SCANT.length - b === 1 ? 'it is' : 'they are') + '.' : '') +
     (p ? ' ' + plural(p, 'scanned page', 'scanned pages') + ' will be treated as text.' : '') +
     (rhLeft() ? ' ' + plural(rhLeft(), 'heading', 'headings') + ' under "Headings Set by a Rule" ' + (rhLeft() === 1 ? 'has no choice and stays as it is' : 'have no choice and stay as they are') + '.' : '') +
+    (g.length ? ' ' + plural(g.reduce((s, t) => s + hgCount(t), 0), 'line', 'lines') + ' under "Lines That Look Like Headings" will be made headings.' : '') +
+    (HG.length > g.length ? ' ' + plural(HG.length - g.length, 'group', 'groups') + ' under "Lines That Look Like Headings" ' + (HG.length - g.length === 1 ? 'has no choice and stays as it is' : 'have no choice and stay as they are') + '.' : '') +
     (hlLeft() ? ' ' + plural(hlLeft(), 'line', 'lines') + ' under "Hidden Lines to Check" ' + (hlLeft() === 1 ? 'has no choice and stays as it is' : 'have no choice and stay as they are') + '.' : '');
 }
 // #227: the strip of the page around a line, as wide as the page, with the line marked: cut out here, so no picture is made for it
@@ -2464,12 +2469,12 @@ function rhStatus(t) {
   return (e.type === v && e.by && (!a.by || a.by === e.by) ? 'Choice from a previous session: ' : 'Choice: ') + (v === 'P' ? 'not a heading.' : 'a heading at level ' + v.slice(1) + '.');      // who chose is in the record and in the report
 }
 // #227 (283): what the check says about the levels around a heading, beside its choice and on the card of a heading (PROBS.heads, lib/headlist.py)
-let rhLast = null;                                      // [the card last decided here, what stood beside it]
+let headLast = null;                                    // [the card last decided here or under "Lines That Look Like Headings", what stood beside it, where it is said]
 const headSays = id => ((PROBS || {}).heads || {})[id] || [];
 const headHtml = id => headSays(id).map(x => '<span class="flag">' + withLinks(x.say, x.links, (c, words) => '<a href="#card-' + esc(c) + '" data-card="card-' + esc(c) + '">' + esc(words) + '</a>') + '</span>').join('<br>');
 function headNotes() {
-  document.querySelectorAll('#rule-heads .rh-note').forEach(p => { const h = headHtml(p.closest('li').dataset.aid); if (p.innerHTML !== h) p.innerHTML = h; });
-  if (rhLast) { const now = headSays(rhLast[0]).map(x => x.say).join(' '); if (now !== rhLast[1]) { rhLast[1] = now; document.getElementById('rhLive').textContent = now || 'No warning about the heading levels here any more.'; } }
+  document.querySelectorAll('#rule-heads .rh-note, #head-groups .rh-note').forEach(p => { const h = headHtml(p.closest('[data-aid]').dataset.aid); if (p.innerHTML !== h) p.innerHTML = h; });
+  if (headLast) { const now = headSays(headLast[0]).map(x => x.say).join(' '); if (now !== headLast[1]) { headLast[1] = now; const at = document.querySelector('[data-aid="' + CSS.escape(headLast[0]) + '"] .st-status'); document.getElementById(headLast[2]).textContent = (at ? at.textContent + ' ' : '') + (now || 'No warning about the heading levels here any more.'); } }
   refreshH1();
 }
 function rhHead(t) {                                    // the state is named by every button (aria-describedby), and said once by rhLive
@@ -2489,12 +2494,12 @@ if (RULEH.length > RH_MANY) {
   const by = new Map(); RULEH.filter(t => t.offer.now && look(t.offer.text)).forEach(t => { const o = t.offer, w = look(o.text), k = [o.step, o.now, w].join('|'); by.set(k, (by.get(k) || { now: o.now, what: w, ts: [] })); by.get(k).ts.push(t); });
   RHG.push(...[...by.values()].filter(g => g.ts.length >= RH_ALIKE));
 }
-const rhNot = t => (added(t) || {}).value === 'P';
+const rhNot = t => { const a = added(t) || {}; return a.value === 'P' && a.group === true; };      // set by the button of its group: a line decided on its own keeps its choice
 function rhGroup(g, i) {
-  const open = g.ts.filter(t => !added(t)).length, not = g.ts.filter(rhNot).length, li = t => '<li><a href="#card-' + esc(t.id) + '" data-card="card-' + esc(t.id) + '">“' + esc(t.offer.text) + '”</a>, ' + pdfPage(t.page, t.page_label) + (t.offer.pic ? hgStrip({ page: t.page, text: t.offer.text, ...t.offer.pic }) : '') + '</li>';
+  const open = g.ts.filter(t => !added(t)).length, not = g.ts.filter(rhNot).length, all = g.ts.filter(t => (added(t) || {}).value === 'P').length, li = t => '<li><a href="#card-' + esc(t.id) + '" data-card="card-' + esc(t.id) + '">“' + esc(t.offer.text) + '”</a>, ' + pdfPage(t.page, t.page_label) + (t.offer.pic ? hgStrip({ page: t.page, text: t.offer.text, ...t.offer.pic }) : '') + '</li>';
   return '<section class="rh-group" data-group="' + i + '" tabindex="-1" aria-labelledby="rhg-' + i + '"><h4 id="rhg-' + i + '">' + fmtN(g.ts.length) + ' ' + esc(g.what) + ', ' + (g.now === 'P' ? 'left as ordinary text' : rhName(g.now)) + '</h4>' +
-    '<ul>' + g.ts.slice(0, RH_MANY).map(li).join('') + '</ul>' + (g.ts.length > RH_MANY ? '<details' + (g.open ? ' open' : '') + '><summary>The Other ' + fmtN(g.ts.length - RH_MANY) + ' Lines</summary><ul>' + g.ts.slice(RH_MANY).map(li).join('') + '</ul></details>' : '') +
-    '<p class="st-status" id="rhgs-' + i + '">' + (not ? plural(not, 'line is', 'lines are') + ' chosen as not a heading. ' : '') + (open ? plural(open, 'line has', 'lines have') + ' no choice.' : 'Every line has a choice.') + '</p>' +
+    '<ul>' + g.ts.map(li).join('') + '</ul>' +
+    '<p class="st-status" id="rhgs-' + i + '">' + (all ? plural(all, 'line is', 'lines are') + ' chosen as not a heading' + (not && all > not ? ', ' + fmtN(all - not) + ' of them on ' + (all - not === 1 ? 'its' : 'their') + ' own' : '') + '. ' : '') + (open ? plural(open, 'line has', 'lines have') + ' no choice.' : 'Every line has a choice.') + '</p>' +
     (finished ? '' : '<div class="st-acts">' + (open ? '<button type="button" data-rhg="not" aria-describedby="rhg-' + i + ' rhgs-' + i + '">None of these are headings</button>' : '') +
       (not ? '<button type="button" data-rhg="undo" aria-describedby="rhg-' + i + ' rhgs-' + i + '">Undo “Not a heading” for ' + plural(not, 'line', 'lines') + '</button>' : '') + '</div>') + '</section>';
 }
@@ -2514,7 +2519,6 @@ function renderRuleHeads() {
   if (RHG.length) document.getElementById('rhGroups').innerHTML = RHG.map(rhGroup).join('');
   RULEH.forEach(t => { if (marks[t.id]) markCard(document.getElementById('card-' + t.id)); });
 }
-document.getElementById('rule-heads').addEventListener('toggle', e => { const g = e.target.closest('[data-group]'); if (g) RHG[+g.dataset.group].open = e.target.open; }, true);
 document.getElementById('rule-heads').addEventListener('change', e => {
   const s = e.target.closest('[data-rh=level]'); if (!s || finished) return; const t = addById[s.closest('li').dataset.aid], b = s.closest('li').querySelector('[data-rh=set]');
   rhPick[t.id] = s.value; b.disabled = !s.value;
@@ -2525,8 +2529,8 @@ document.getElementById('rule-heads').addEventListener('click', e => {
   if (gb && !finished) {
     const i = +gb.closest('[data-group]').dataset.group, g = RHG[i], not = gb.dataset.rhg === 'not';
     if (not && !state.reviewer.trim()) return needName();
-    const ts = g.ts.filter(t => not ? !added(t) : rhNot(t)); ts.forEach(t => { drop(t.id); delete rhPick[t.id]; if (not) state.additions.push({ kind: 'rule_heading', target: t.target, value: 'P', by: state.reviewer.trim() }); });
-    rhLast = null; persist(); renderRuleHeads(); nav(); progress();
+    const ts = g.ts.filter(t => not ? !added(t) : rhNot(t)); ts.forEach(t => { drop(t.id); delete rhPick[t.id]; if (not) state.additions.push({ kind: 'rule_heading', target: t.target, value: 'P', by: state.reviewer.trim(), group: true }); });
+    headLast = null; persist(); renderRuleHeads(); nav(); progress();
     const s = document.querySelector('#rhGroups [data-group="' + i + '"]'); (s.querySelector('[data-rhg=' + (not ? 'undo' : 'not') + ']') || s).focus({ preventScroll: true });
     document.getElementById('rhLive').textContent = (not ? 'Not a heading: ' : 'Undone for ') + plural(ts.length, 'line', 'lines') + '. ' + s.querySelector('.st-status').textContent; return;
   }
@@ -2534,7 +2538,7 @@ document.getElementById('rule-heads').addEventListener('click', e => {
   if (what !== 'undo' && !state.reviewer.trim()) return needName();      // the record says who chose
   drop(t.id); delete rhPick[t.id];
   if (what !== 'undo') state.additions.push({ kind: 'rule_heading', target: t.target, value: v, by: state.reviewer.trim() });      // the name goes with the press
-  rhLast = [t.id, headSays(t.id).map(x => x.say).join(' ')];
+  headLast = [t.id, headSays(t.id).map(x => x.say).join(' '), 'rhLive'];
   persist(); renderRuleHeads(); nav(); progress();
   const li = document.getElementById('card-' + t.id); (li.querySelector('[data-rh=' + what + ']') || li).focus({ preventScroll: true });
   document.getElementById('rhLive').textContent = '“' + t.offer.text + '”: ' + li.querySelector('.st-status').textContent;
@@ -2662,6 +2666,146 @@ document.addEventListener('change', e => {
   moreSet(t, x.checked ? 'hide' : 'leave'); const s = at.querySelector('.st-status'); s.textContent = moreStatus(t); s.classList.add('yes'); persist(); progress();
 });
 // end of the additional page numbers
+// #227: lines that look alike and like headings (GET /heading-groups, lib/headgroups.py): a person makes a whole group headings in one step, or
+// starts from one line of a page. Nothing changes without a choice. A tick changed after the choice changes the choice at once.
+const HG = ADDABLE.heading_group = ADDABLE.heading_group || [], hgDraft = {}, hgPage = {}, HG_ROWS = 10, HG_PICS = 6;
+let hgState = 'waiting', hgFrom = { page: '', lines: null, say: '' };
+const hgFree = (t, lv) => t.offer.lines.filter(r => !r.why && r.level !== lv);      // the lines that this level would change
+function hgNow(t) {                                     // the level and the ticks as they stand: the choice, or what is set before it
+  const a = added(t); if (a) return { level: a.value.level, on: new Set(a.value.on) };
+  return hgDraft[t.id] || (hgDraft[t.id] = { level: t.offer.level, on: new Set(t.offer.lines.filter(r => r.on).map(r => r.obj)) });
+}
+const hgCount = t => { const v = hgNow(t); return hgFree(t, v.level).filter(r => v.on.has(r.obj)).length; };
+const hgLevel = l => 'level ' + String(l).slice(1), hgThese = n => n === 1 ? 'this line' : 'these ' + fmtN(n) + ' lines';
+const hgMake = (n, lv) => n ? 'Make ' + hgThese(n) + (n === 1 ? ' a heading (' : ' headings (') + hgLevel(lv) + ')' : 'Make these lines headings (' + hgLevel(lv) + ')';
+const hgSays = s => { document.getElementById('hgLive').textContent = s; };      // one fixed place, never drawn anew, says what a press did
+const hgKind = { capitals: 'Lines in Capitals', numbered: 'Lines with a Number in Front', italics: 'Lines in Italics' };
+function hgTitle(t) {
+  const n = t.offer.lines.filter(r => !r.why), p = n.map(r => r.page), a = Math.min(...p), b = Math.max(...p);
+  return fmtN(n.length) + ' ' + (n.length === 1 ? 'Line' : hgKind[t.offer.kind] || 'Lines That Look Alike') + ', PDF ' + a + (b > a ? ' to ' + b : '');
+}
+function hgStatus(t) {
+  const a = added(t), e = t.earlier || {}, v = hgNow(t), rest = hgFree(t, v.level).filter(r => !v.on.has(r.obj)), n = hgCount(t);
+  if (!a) return 'Not decided yet. These lines stay as they are.';
+  const on = hgFree(t, v.level).filter(r => v.on.has(r.obj)).map(r => r.obj), old = Object.keys(e.lines || {}), same = e.level === v.level && old.length === on.length && on.every(o => old.includes(o));
+  return (same ? 'Choice from a previous session: ' : 'Choice: ') + plural(n, 'line', 'lines') + ' made ' + (n === 1 ? 'a heading' : 'headings') + ' (' + hgLevel(v.level) + ')' +
+    (rest.length ? ', ' + fmtN(rest.length) + ' left as ' + (rest.some(r => r.level) ? (rest.length === 1 ? 'it is' : 'they are') : 'text') : '') + '.';      // who chose is in the record and in review.md
+}
+function hgPictures(t) {                                // the first and the last place, and the unusual ones
+  const free = t.offer.lines.filter(r => !r.why), odd = free.filter(r => r.odd), usual = free.filter(r => !r.odd), ends = usual.length ? [usual[0], ...(usual.length > 1 ? [usual[usual.length - 1]] : [])] : [];
+  const pic = (r, say) => '<figure>' + hgStrip(r) + '<figcaption>' + say + ', ' + pdfPage(r.page, r.label) + (r.odd ? ': ' + esc(r.odd) : '') + '</figcaption></figure>';
+  return '<div class="hg-pics">' + ends.map((r, i) => pic(r, i ? 'Last line' : ends.length > 1 ? 'First line' : 'The line')).join('') + odd.slice(0, HG_PICS).map(r => pic(r, 'Unusual line')).join('') + '</div>' +
+    (odd.length > HG_PICS ? '<p>' + plural(odd.length - HG_PICS, 'additional unusual line stands', 'additional unusual lines stand') + ' at the top of the list below.</p>' : '');
+}
+function hgRow(t, r, i) {
+  const v = hgNow(t), id = 'hg-' + t.id.split(':').pop() + '-' + i, same = !r.why && r.level === v.level;
+  const note = [r.why, same ? 'Already a heading at this level.' : r.level ? 'Now a heading at ' + hgLevel(r.level) + '.' : '', r.odd ? 'Unusual: ' + r.odd + '.' : ''].filter(Boolean).map(esc).join(' ');
+  return '<li>' + (r.why || same ? '<div>“' + esc(r.text) + '”</div>' : '<label><input type="checkbox" data-hg="tick" data-obj="' + esc(r.obj) + '"' + (v.on.has(r.obj) ? ' checked' : '') + (finished ? ' disabled' : '') + (note ? ' aria-describedby="' + esc(id) + '"' : '') + '> “' + esc(r.text) + '”</label>') +
+    (note ? '<div class="ctx" id="' + esc(id) + '">' + note + '</div>' : '') + '<div>' + pdfPage(r.page, r.label) + ' · ' + wholePage(r.page, r.label) + '</div>' + hgStrip(r) + '</li>';
+}
+function hgPager(t, pos) {                              // ten lines at a time, as under "Languages"
+  const pages = Math.ceil(t.offer.lines.length / HG_ROWS);
+  return pages < 2 ? '' : '<div class="lang-pager" role="group" aria-label="Pages of the Lines' + (pos === 'b' ? ', Below the List' : '') + '">' + pageButtons(hgPage[t.id] || 1, pages, 'data-hg="page"') + '</div>';
+}
+function hgList(t) {
+  const p = hgPage[t.id] || 1, at = (p - 1) * HG_ROWS, all = t.offer.lines;
+  return hgPager(t, 't') + '<h4 class="hg-at" tabindex="-1">Lines ' + fmtN(at + 1) + ' to ' + fmtN(Math.min(at + HG_ROWS, all.length)) + ' of ' + fmtN(all.length) + '</h4><ul class="rh-list">' + all.slice(at, at + HG_ROWS).map((r, i) => hgRow(t, r, at + i)).join('') + '</ul>' + hgPager(t, 'b');
+}
+function hgActs(t) {                                    // the state is named by every button (aria-describedby)
+  const a = added(t), v = hgNow(t), n = hgCount(t), free = hgFree(t, v.level).length, said = ' aria-describedby="hgs-' + HG.indexOf(t) + '"';
+  return finished ? '' : '<label>Level <select data-hg="level"' + said + '>' + t.options.map(h => '<option value="' + h + '"' + (h === v.level ? ' selected' : '') + '>Level ' + h[1] + '</option>').join('') + '</select></label>' +
+    (a ? '<button type="button" data-hg="undo"' + said + '>Undo this choice for ' + hgThese(n) + '</button>' : '<button type="button" class="primary" data-hg="make"' + said + (n ? '' : ' disabled') + '>' + hgMake(n, v.level) + '</button>') +
+    '<button type="button" data-hg="all"' + said + (n === free ? ' disabled' : '') + '>Tick all lines</button>' + (a ? '' : '<button type="button" data-hg="none"' + said + (n ? '' : ' disabled') + '>Clear all ticks</button>') +
+    (a || n || !free ? '' : '<span>No line is ticked. ' + (t.offer.lines.filter(r => r.odd).length > 3 ? 'Many of these lines are unusual, so look at them in the list first.' : 'Tick at least one line in the list.') + '</span>');
+}
+function hgCard(t) {
+  const id = esc(t.id), a = added(t), one = t.offer.lines.filter(r => !r.why).length === 1;
+  return '<div class="hg-card' + (a ? ' yes' : '') + '" id="card-' + id + '" data-aid="' + id + '" tabindex="-1" role="group" aria-label="' + esc(hgTitle(t)) + '"><h3>' + esc(hgTitle(t)) + '</h3>' +
+    (one ? '<p>No other line looks like this one.</p>' : '') + hgPictures(t) + '<div class="hg-list">' + hgList(t) + '</div>' +      // the list stands open above the button: what one press decides is seen first
+    '<p class="st-status' + (a ? ' yes' : '') + '" id="hgs-' + HG.indexOf(t) + '">' + hgStatus(t) + '</p><p class="rh-note">' + headHtml(t.id) + '</p><div class="st-acts">' + hgActs(t) + '</div></div>';
+}
+function hgBar(t) {                                     // a tick or a level: the status, the button and the notes change, the pictures stay
+  const el = document.getElementById('card-' + t.id), a = added(t); el.classList.toggle('yes', !!a);
+  const s = el.querySelector('.st-status'); s.classList.toggle('yes', !!a); s.innerHTML = hgStatus(t); el.querySelector('.st-acts').innerHTML = hgActs(t);
+  hgSays(s.textContent);
+}
+function hgFind() {
+  const f = hgFrom, seen = f.lines || [];
+  return '<h3 id="hgFindTitle">Start from One Line</h3><p>If the headings of the book are not in a group here, open a page that has one of them. The lines that look like it are then shown as a group of their own.</p>' +
+    '<div class="st-acts"><label>PDF Page <input type="text" inputmode="numeric" data-hg="pageno" value="' + esc(f.page) + '" autocomplete="off"></label><button type="button" data-hg="show">Show the possible headings on this page</button><span id="hgSay">' + esc(f.say) + '</span></div>' +
+    (seen.length ? '<ul class="rh-list">' + seen.map(r => '<li><div>“' + esc(r.text) + '”' + (r.level ? ' <span class="ctx">Now a heading at ' + hgLevel(r.level) + '.</span>' : '') + '</div>' + hgStrip({ ...r, page: f.shown }) +
+      (r.why ? '<div class="ctx">' + esc(r.why) + '</div>' : r.card && addById[r.card] ? '<button type="button" data-hg="goto" data-card="' + esc(r.card) + '" aria-label="Show the group with “' + esc(r.text) + '”">Show the group with this line</button>'
+        : '<button type="button" data-hg="find" data-obj="' + esc(r.obj) + '" aria-label="Find lines that look like this one: “' + esc(r.text) + '”">Find lines that look like this one</button>') + '</li>').join('') + '</ul>' : '');
+}
+function renderHeadGroups() {
+  const part = document.getElementById('head-groups'); part.hidden = OCR_ONLY || hgState === 'none' || hgState === 'waiting' && !HG.length; if (part.hidden) return;
+  const ready = hgState === 'ready' || HG.length;
+  document.getElementById('hgBody').innerHTML = '<h2 id="hgTitle" tabindex="-1">Lines That Look Like Headings' + (ready ? ' (' + plural(HG.length, 'group', 'groups') + ')' : '') + '</h2>' + (hgState === 'failed' ? '<p>The lines of this book could not be read, so no group is shown. The rest of the review is not affected. Close the review page and open it again to repeat the attempt.</p>'
+    : !ready ? '<p>The lines of this book are being read. This takes a minute or more for a long book. The groups appear here when they are ready, and the rest of the review can be done in the meantime.</p>'
+    : '<p>The lines in each group look alike and are possible headings that the AI did not decide on. Compare the pictures with the book: are these lines headings, and does the level match the headings around them? One button makes all the ticked lines headings. ' +
+      'Clear the tick of a line that is ordinary text. Unusual lines come first in the list and are not ticked. Without a choice, nothing changes.</p>' + (HG.length ? HG.map(hgCard).join('') : '<p>No group of possible headings was found in this book.</p>') +
+      (finished || hgState !== 'ready' ? '' : '<div class="hg-card" id="hgFind">' + hgFind() + '</div>'));
+  HG.forEach(t => { if (marks[t.id]) markCard(document.getElementById('card-' + t.id)); });
+}
+function hgShow(id) { const el = document.getElementById('card-' + id); if (el) { el.scrollIntoView({ block: 'start' }); el.focus({ preventScroll: true }); } }
+function hgAdd(t) { if (!addById[t.id]) { HG.push(t); addById[t.id] = t; } }
+async function hgLoad() {                               // the groups, as soon as the server has read the lines
+  let v; try { v = await (await fetch('/heading-groups')).json(); } catch (e) { return; }
+  if (v.state === 'preparing') { if (hgState !== 'preparing') { hgState = 'preparing'; renderHeadGroups(); nav(); } return void setTimeout(hgLoad, 5000); }
+  hgState = v.state; (v.groups || []).forEach(hgAdd);
+  for (const a of state.additions.filter(a => a.kind === 'heading_group' && !addById[aid(a)])) {      // kept in this browser only: its group is found again, or the choice is taken out
+    let c = null; if (a.target.startsWith('like-')) try { c = (await post('/heading-find', { obj: a.target.slice(5).replace(/-/g, ' ') }))[1].card; } catch (e) {}
+    if (c) hgAdd(c);
+    if (!addById[aid(a)] && v.state === 'ready') { drop(aid(a)); persist(); msg('A choice under "Lines That Look Like Headings" no longer matches the lines of this book and was taken back.', true); }
+  }
+  const here = document.activeElement && document.activeElement.closest('#head-groups [data-aid]');
+  renderHeadGroups(); nav(); progress(); if (here) document.getElementById(here.id).focus({ preventScroll: true });
+}
+const hgPart = document.getElementById('head-groups'), hgOf = el => { const c = el.closest('[data-aid]'); return c && addById[c.dataset.aid]; };
+function hgSet(t, v) {                                  // the choice follows the ticks and the level; one that changes nothing any more is taken back
+  const was = added(t); hgDraft[t.id] = v; if (!was) return hgBar(t);
+  const old = new Set(was.value.on), me = state.reviewer.trim(), names = { ...was.names }, turned = was.value.level !== v.level;      // each line keeps the name of the person who decided it: one who changes a tick signs that line, one who changes the level signs them all
+  t.offer.lines.forEach(({ obj }) => { if (old.has(obj) !== v.on.has(obj)) { if (names[obj]) delete names[obj]; else names[obj] = me; } });
+  headLast = [t.id, headSays(t.id).map(x => x.say).join(' '), 'hgLive'];
+  drop(t.id); if (hgFree(t, v.level).some(r => v.on.has(r.obj))) state.additions.push({ kind: 'heading_group', target: t.target, value: { level: v.level, on: [...v.on] }, by: turned ? me : was.by || '', ...(!turned && Object.keys(names).length ? { names } : {}) });
+  persist(); nav(); progress(); hgBar(t);
+}
+hgPart.addEventListener('change', e => {
+  const what = e.target.dataset.hg, t = hgOf(e.target); if (!t || finished) return; const v = hgNow(t);
+  if (added(t) && !state.reviewer.trim()) { if (what === 'tick') e.target.checked = !e.target.checked; else e.target.value = v.level; return needName(); }      // a choice is changed under a name
+  if (what === 'tick') { e.target.checked ? v.on.add(e.target.dataset.obj) : v.on.delete(e.target.dataset.obj); hgSet(t, v); }
+  if (what === 'level') { v.level = e.target.value; hgSet(t, v); const l = e.target.closest('.hg-card'); l.querySelector('.hg-list').innerHTML = hgList(t); l.querySelector('[data-hg=level]').focus({ preventScroll: true }); }
+});
+async function hgShowLines() {
+  const f = hgFrom, n = /^\s*\d+\s*$/.test(f.page) ? Number(f.page) : 0; f.lines = null;
+  if (!n || n > DATA.pages) f.say = 'Enter a page from 1 to ' + DATA.pages + '.';
+  else try { const v = await (await fetch('/heading-lines?page=' + n)).json(); f.lines = v.lines || []; f.shown = n; f.say = f.lines.length ? plural(f.lines.length, 'possible heading', 'possible headings') + ' on ' + 'PDF ' + n + '.' : 'No line on PDF ' + n + ' looks like a heading.'; } catch (e) { f.say = 'The lines could not be read. Try again.'; }
+  document.getElementById('hgFind').innerHTML = hgFind(); hgSays(f.say); const b = hgPart.querySelector('#hgFind [data-hg=show]'); if (b) b.focus({ preventScroll: true });
+}
+hgPart.addEventListener('input', e => { if (e.target.dataset.hg === 'pageno') hgFrom.page = e.target.value; });
+hgPart.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.dataset.hg === 'pageno') { e.preventDefault(); hgShowLines(); } });
+hgPart.addEventListener('click', async e => {
+  const b = e.target.closest('button[data-hg]'); if (!b) return; const what = b.dataset.hg, t = hgOf(b);
+  if (what === 'page') { hgPage[t.id] = Number(b.dataset.page); const l = b.closest('.hg-list'); l.innerHTML = hgList(t); l.querySelector('.hg-at').focus(); return; }
+  if (what === 'goto') return hgShow(b.dataset.card);
+  if (finished) return;
+  if (what === 'show') return hgShowLines();
+  if (what === 'find') {
+    let r; try { [, r] = await post('/heading-find', { obj: b.dataset.obj }); } catch (x) { r = { error: 'The lines could not be read. Try again.' }; }
+    if (!r.card) { hgFrom.say = r.none || r.error || ''; document.getElementById('hgSay').textContent = hgFrom.say; hgSays(hgFrom.say); return; }
+    hgAdd(r.card); (hgFrom.lines || []).forEach(x => { if (r.card.offer.lines.some(y => y.obj === x.obj && !y.why)) x.card = r.card.id; }); renderHeadGroups(); nav(); return hgShow(r.card.id);
+  }
+  const v = hgNow(t), card = b.closest('.hg-card');
+  if ((what === 'make' || what !== 'undo' && added(t)) && !state.reviewer.trim()) return needName();      // the record says who chose
+  if (what === 'make' || what === 'undo') headLast = [t.id, headSays(t.id).map(x => x.say).join(' '), 'hgLive'];
+  if (what === 'make') { state.additions.push({ kind: 'heading_group', target: t.target, value: { level: v.level, on: [...v.on] }, by: state.reviewer.trim() }); persist(); nav(); progress(); hgBar(t); }
+  if (what === 'undo') { hgDraft[t.id] = v; drop(t.id); persist(); nav(); progress(); hgBar(t); }
+  if (what === 'all') { hgFree(t, v.level).forEach(r => v.on.add(r.obj)); hgSet(t, v); }
+  if (what === 'none') { v.on.clear(); hgSet(t, v); }
+  card.querySelector('.hg-list').innerHTML = hgList(t);
+  (card.querySelector({ make: '[data-hg=undo]', undo: '[data-hg=make]:not(:disabled)', all: '[data-hg=make], [data-hg=undo]', none: '[data-hg=all]' }[what]) || card).focus({ preventScroll: true });
+});
+if (!OCR_ONLY) hgLoad();
 // #227: symbols drawn as tiny pictures inside words (DATA.symbols), one row per drawing: a person enters its text once for every place.
 // Each place becomes an ordinary addition ("Added by You"), where one place can be changed or removed on its own. No text is suggested.
 const symPlaces = g => g.places.filter(p => addById['add:actual_text:' + p.obj]);
@@ -2716,7 +2860,7 @@ function refreshH1() {
   const makers = items.filter(it => (it.key === 'retype' || it.key === 'rolemap') && current(it) === 'H1').map(it => ['card-' + it.id, it.label])
     .concat(state.additions.filter(a => (a.kind === 'retype' || a.kind === 'rolemap') && a.value === 'H1').map(a => ['card-' + aid(a), addById[aid(a)].label]));
   document.querySelectorAll('.h1flag').forEach(el => {
-    if (DATA.heading_levels && (PROBS || {}).heads) {   // #227: the check knows every heading of the result, those a rule made too
+    if ((PROBS || {}).heads) {                          // #227: the check knows every heading, those that a rule made and those of a chosen group too
       const h = headHtml(el.closest('.card').id.slice(5)); el.hidden = !h; if (el.innerHTML !== h) el.innerHTML = h; return;
     }
     const me = el.closest('.card').id, others = makers.filter(m => m[0] !== me);
@@ -2744,7 +2888,8 @@ function nav() {
   if (!OCR_ONLY && (DATA.symbols || []).some(g => symPlaces(g).length)) h += '<h2>Symbols</h2><a href="#symbols"><span>Symbols Inside Words</span><span>' + fmtN(symLeft()) + '</span></a>';   // #227
   if (SCANT.length || TEXTP.length) h += '<h2>Scanned Pages</h2>' + (SCANT.length ? '<a href="#scan-tables"><span>Tables on Scanned Pages</span><span>' + SCANT.filter(added).length + ' of ' + SCANT.length + '</span></a>' : '') +
     (TEXTP.length ? '<a href="#text-pages"><span>Pages That Look Like Plain Text</span><span>' + TEXTP.filter(added).length + ' of ' + TEXTP.length + '</span></a>' : '');   // #227: approved of offered
-  if (RULEH.length && !OCR_ONLY) h += '<h2>Headings</h2><a href="#rule-heads"><span>Headings Set by a Rule</span><span>' + RULEH.filter(added).length + ' of ' + RULEH.length + '</span></a>';   // #227: decided of offered
+  if ((RULEH.length || HG.length) && !OCR_ONLY) h += '<h2>Headings</h2>' + (RULEH.length ? '<a href="#rule-heads"><span>Headings Set by a Rule</span><span>' + RULEH.filter(added).length + ' of ' + RULEH.length + '</span></a>' : '') +
+    (HG.length ? '<a href="#head-groups"><span>Lines That Look Like Headings</span><span>' + HG.filter(added).length + ' of ' + HG.length + '</span></a>' : '');   // #227: decided of offered
   if (HIDDENL.length && !OCR_ONLY) h += '<h2>Running Heads and Page Numbers</h2><a href="#hidden-lines"><span>Hidden Lines to Check</span><span>' + (HIDDENL.length - hlLeft()) + ' of ' + HIDDENL.length + '</span></a>';   // #227: decided of offered
   if ((DATA.to_check || []).length) h += '<h2>Marked for a Person</h2>' + DATA.to_check.map(r => '<a href="#check-' + esc(r.slug) + '"><span>' + esc(tc(r.title)) + '</span><span>' + fmtN(r.lines.length) + '</span></a>').join('');   // #227
   if (langSectionShown()) {                             // #220: on the section's own condition, so the two never disagree
@@ -4843,6 +4988,7 @@ else if (DATA.mode !== 'ocr') { allSaved(); saveNow(); }   // nothing new: one q
     <section id="scan-tables" aria-labelledby="stTitle" hidden></section>
     <section id="text-pages" aria-labelledby="tpTitle" hidden></section>
     <section id="rule-heads" aria-labelledby="rhTitle" hidden></section>
+    <section id="head-groups" aria-labelledby="hgTitle" hidden><p id="hgLive" class="sr-only" aria-live="polite"></p><div id="hgBody"></div></section>
     <section id="hidden-lines" aria-labelledby="hlTitle" hidden></section>
     <section id="to-check" aria-labelledby="toCheckTitle" hidden></section>
     <section id="symbols" aria-labelledby="symTitle" hidden></section>

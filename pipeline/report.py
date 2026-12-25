@@ -53,6 +53,7 @@ from lib import contents  # #227: why a contents page was not built, in words
 from lib import notelines  # #227: the same for the endnotes
 from lib import plainwhy  # #227: why saved readings were not used, in words
 from lib import topics  # 124b: a band rule's label as staff read it
+from lib import headgroups  # #227: who made lines that look alike headings, in words
 from lib import ruleheads  # #227: what a person decided for a rule's heading, in words
 from lib import hiddenlines  # #227: printed lines the auto-tagger hid like running heads
 from lib import morenumbers  # #227: the page numbers the AI's rule missed and the book confirms
@@ -407,7 +408,7 @@ record = {
               'han_only_pages': sorted({h['page'] for h in han_shown if isinstance(h.get('page'), int)}), 'empty_notes_removed': log.get('empty_notes_removed', []),
               'ocr_words': log.get('ocr_words'), **({'page_readings': log['page_readings']} if log.get('page_readings') else {}),
               **({'ocr_corrections': log['ocr_corrections']} if log.get('ocr_corrections') else {}),                    # #210: a person's
-              **{k: log[k] for k in ('tables_from_scans', 'text_pages', 'cjk_checked', 'rule_headings', 'hidden_odd', 'lines_kept', 'rules_kept', 'page_numbers') if log.get(k)},                   # #227: what a person approved, done or refused
+              **{k: log[k] for k in ('tables_from_scans', 'text_pages', 'cjk_checked', 'rule_headings', 'hidden_odd', 'lines_kept', 'rules_kept', 'page_numbers', 'heading_groups') if log.get(k)},                   # #227: what a person approved, done or refused
               **({'leftover_text': log['leftover_text']} if (log.get('leftover_text') or {}).get('tagged') or (log.get('leftover_text') or {}).get('left') else {}),   # #223
               **({'offpage': log['offpage']} if any((log.get('offpage') or {}).get(k) for k in ('artifacted', 'left', 'rejected', 'already')) else {}),
               **({'list_rule': log['list_rule']} if any((log.get('list_rule') or {}).get(k) for k in ('flattened', 'opened', 'kept', 'skipped')) else {}),
@@ -1419,6 +1420,19 @@ if _ch.get('made') or _ch.get('level') or ch_:
               '"Review Again" shows them in the same place, where a person sets the level.', '']
         L += [xl(lambda X: f'- {pg(x["page"])}: "{X(x["text"])}"', pages=[x['page']], **({} if i_ or _ch.get('made') else {'key': 'rule:contents_heads'})) for i_, x in enumerate(_ch['level'])] + ['']
     L += ch_
+_hg = log.get('heading_groups') or {}               # #227 (283): lines that a person made headings, many in one step
+if _hg.get('done') or _hg.get('left'):
+    k_ = sum(len(g['lines']) for g in _hg.get('done') or [])
+    n += 1; L += [f'### {n}. Lines made headings by a person ({k_:,})', '', 'These lines look alike, and the AI did not decide on them. A person made them headings in one step, under "Lines That Look Like Headings" on the review page. '
+                  'record.json lists every line.', '']
+    for g in _hg.get('done') or []:
+        a_, z_, m_ = g['lines'][0], g['lines'][-1], g.get('kept_as_text') or 0
+        L.append(xl(lambda X: f'- {len(g["lines"]):,} {"line" if a_ is z_ else "lines"} at level {g["level"][1:]}, ' + (f'"{X(a_["text"])}" on {pg(a_["page"])}' if a_ is z_ else f'from "{X(a_["text"])}" on {pg(a_["page"])} to "{X(z_["text"])}" on {pg(z_["page"])}') +
+                    f'. Decided by {headgroups.people(g, DT.day)}.' + (f' {m_:,} {"line of the group was" if m_ == 1 else "lines of the group were"} left as before.' if m_ else ''), pages=sorted({x['page'] for x in g['lines']})))
+    L.append('')
+    if _hg.get('left'):
+        L += ['Decided by a person, but not applied:', '']
+        L += [xl(lambda X: f'- {pg(x["page"])}: "{X(x["text"])}": {x["why"]}', pages=[x['page']]) for x in _hg['left']] + ['']
 no_ = {str(b.get('op')) for b in log.get('rejected') or []}; fl = [f for f in wo.get('flatten', []) if f'flatten {f["obj"]}' not in no_]    # a refused one is under "Decisions not applied"
 flat_ = {f['obj'] for f in fl}
 kept_tables = [t for o, t in tables_.items() if o not in flat_]

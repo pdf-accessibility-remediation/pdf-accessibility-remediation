@@ -793,8 +793,8 @@ are links. The check before "Finish Review" counts the same headings, because th
 order. A result made before that list existed has no such messages, and the page says that the levels are checked in the next result.
 
 In a book with more than ten of these headings, lines that look alike (all in capitals, or all starting with a number) are also shown
-together, each with its cutout. "None of these are headings" makes every line of the group without a choice ordinary text, and one press
-takes that back. Each line can still be decided on its own.
+together, all of them open above the buttons, each with its cutout. "None of these are headings" makes every line of the group without a
+choice ordinary text. One press takes that back, but only for the lines that this button changed. A choice made for one line on its own stays.
 
 ### Hidden lines to check
 
@@ -836,6 +836,38 @@ the card of the rule that missed them.
 
 The choice is stored with the name and the day, and `review.md` names both. Without a review the numbers are hidden with the rule, and
 `review.md` says that no person has approved them. A line that a person kept readable is never among these numbers.
+
+### Lines that look like headings
+
+Some books have hundreds of headings that are tagged as ordinary text. "Lines That Look Like Headings" (#227) shows them in groups of
+lines that look alike, so that one choice covers them all. The AI doesn't see the groups and decides nothing here.
+
+A group is offered when it has 10 lines or more in capitals, with a number in front or in italics, all within 2 points of the same size.
+At least 80% of them stand alone on their line, they are spread over 8 pages or more, and fewer than 30% have more numbers in them. Captions,
+running heads, map labels, lines in a table and lines of the contents pages are left out (`lib/headgroups.py`).
+
+- **The pictures** show the first and the last line of the group in the book, and the unusual ones: another size, the top of a page, a
+  first letter that text recognition may have damaged, a part or chapter label among other headings, a line already decided to be
+  ordinary text (often a label in a graph).
+- **The list** has every line with its page, ten at a time, each with a tick. Unusual lines come first and are not ticked. When more
+  than a few are unusual, no line is ticked (part labels, or lines already decided to be text, count for this only when they are a
+  tenth of the group or more). A line that is a heading already says so. A heading in the same paragraph as its text is
+  shown with that reason and can't be ticked. The list stands open above the button, so the lines are seen before they are chosen.
+- **"Level"** starts with the level that fits under the headings above the lines. The check for skipped levels and for a
+  second title of the book runs on the result. What it finds stands beside the button at once, in a first review too.
+- **"Make these 437 lines headings (level 3)"** makes the choice. The number and the level follow the ticks and the list. A tick changed
+  later changes the choice at once, and "Undo this choice for these 437 lines" takes all of it back.
+- **"Find lines that look like this one"** starts from one line. Enter a page, and each possible heading on it has this button. It finds
+  the lines that look alike in the whole book, also when they are too few or too close together to be offered.
+
+Nothing changes without a choice. A choice is recorded with the day and the name of the person who pressed the button, also when someone else
+finishes the review. Whoever changes a tick later is recorded for that line, and whoever changes the level for all of them. The page shows no
+names: they stand in the record and in `review.md`. Reviewing again keeps the choice with its names and days. Each line is recognized by its
+words, its height on the page and how often its words stand there. When one of these is different, the choice is listed and not carried out. After a PDF was edited by hand the choice is not
+carried over, because the edit may have changed the tags. The same groups are offered again.
+
+A run that finished before this part existed has its lines read when the page is opened. That takes a minute or more for a long book. The rest
+of the page can be used in the meantime, and the lines are kept for the next review.
 
 ### Marked for a person
 

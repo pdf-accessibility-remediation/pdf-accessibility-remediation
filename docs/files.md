@@ -38,7 +38,9 @@ Positions are measured in the visible page area (CropBox): running-head bands (t
 
 The whole texts the digest shortens (elements, first list items, first table rows), and the full reading order of the containers for the review page (with each container's child styles), go to `fulltext.json` beside it. So does each table's layout (`table_layout`: every cell's spans and whether it is empty, whether the table has a Caption, and the rows that can't leave the table), for the review page's test of a table's reading (#82).
 
-That file is for review.md, review.html and the review page only: never sent to the AI. It is kept in the run's `reviews/_audit/` with the digest (not the crops), for a later review.
+`heading_lines.json` holds every line that could be a heading, with its place and look, for "Lines That Look Like Headings" on the review page (#227). It is kept with the digest for a later review and never sent to the AI. `AUDIT_ONLY=lines` writes this file alone.
+
+The file `fulltext.json` is for review.md, review.html and the review page only: never sent to the AI. It is kept in the run's `reviews/_audit/` with the digest (not the crops), for a later review.
 
 Words and passages that may be in another language go to `lang_candidates.json` beside it (`lib/langcands.py`, #118). Each place is a page, a marked-content run and the first and last character within it, with its text, its classes and the page's words for context. Nothing in it is sent anywhere yet, and it is not in the digest. A word in the offline English list (`pipeline/data/english-words.txt`, SCOWL) is not a candidate on its own. The file is a working file, removed with the audit folder when the report is written.
 
@@ -301,6 +303,7 @@ It takes the result of a run from its saved reply, replaces one figure's image i
 | `lib/equations.py` | The pages with numbered equations and the pages that use a math font, for verify.py's report and the evaluation's "Formulas" item (#227). A report only: nothing is described or changed, and equations without a number at the right are missed |
 | `lib/digestcover.py` | What the digest shows of a kind that can't be shown whole: entries from the whole book, the total, and the pages left out; and the PDF's own bookmarks when they nest (#227) |
 | `lib/digestfit.py` | What a long book's request leaves out when it doesn't fit the cost or the model: one function gives the digest to send and what is left over (#227). See [What the audit tells the AI](digest.md#long-books-everything-is-shown-when-it-fits) |
+| `lib/headgroups.py` | "Lines That Look Like Headings" (#227): which lines look alike, which groups are offered, the odd lines in them, the level that fits, and a person's choice in the work order |
 | `lib/headfilter.py` | Which lines that look like headings the digest of a book with more than 200 of them shows: captions, running heads, page numbers and the like go last, and each line left out keeps its reason (#227) |
 | `lib/captions.py` | The whole caption beside a figure, and a caption that stands later (#227) |
 | `lib/scanpics.py` | How many separate photographs a page scan holds and where, and whether it looks like a page of plain text (#227) |

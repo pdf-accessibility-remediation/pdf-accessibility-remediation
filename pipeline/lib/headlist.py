@@ -12,6 +12,7 @@ skipped. An entry: {page, text, level, obj?, style?, row?, rule?}. `level` is 1 
 now. `obj` is the tag's number in the input file. `style` is a publisher's own tag name. `row` is the id of lib/ruleheads.py, `rule` the rule's level.
 """
 import re
+from lib import headgroups
 
 KEY, FILE = 'headings', 'heading_list.json'
 SAID, NAMED = 80, 4                  # characters of a heading's text that are kept, and how many places a sentence names
@@ -32,7 +33,8 @@ def entry(page, text, tag, now, obj=None, row=None, rule=None):
 def decided(wo):
     """{obj: (type, card)} of the tags whose type an order sets. A hidden one is no heading."""
     wo = _d(wo); out = {r['obj']: (HIDDEN, r.get('_card') or f'artifacts.elements:{r["obj"]}') for r in _l(_d(wo.get('artifacts')).get('elements')) if r.get('obj')}
-    return {**{r['obj']: (r.get('type'), r.get('_card') or f'retype:{r["obj"]}') for r in _l(wo.get('retype')) if r.get('obj')}, **out}
+    group = {r['obj']: (it.get('level'), it.get('_card') or f'add:{headgroups.KIND}:{it.get("id")}') for it in _l(wo.get(headgroups.KEY)) for r in _l(it.get('lines')) if r.get('obj')}
+    return {**group, **{r['obj']: (r.get('type'), r.get('_card') or f'retype:{r["obj"]}') for r in _l(wo.get('retype')) if r.get('obj')}, **out}
 
 
 def basis(ap, wo, offered=()):
@@ -103,16 +105,22 @@ def skipped(heads):
 
 
 def notes(heads):
-    out = {}
+    out, more, titled = {}, {}, set()
     def put(card, words, *named):
         x = {'say': words, 'links': [link(h) for h in named]}
         if card and x not in out.setdefault(card, []): out[card].append(x)
     for a, b, between in skipped(heads):
         w = f'A heading level is skipped here: {say(a)}, then {say(b)}.'
-        for h in (b, *([a] if a.get('touched') else []), *between): put(h.get('card'), w, *(x for x in (a, b) if x is not h))
+        at = {}                                          # a card that decides many lines gets one note for each place, and a few of them in words
+        for h in (b, *([a] if a.get('touched') else []), *between): at.setdefault(h.get('card'), h)
+        for card, h in at.items():
+            if len(out.get(card, ())) < NAMED: put(card, w, *(x for x in (a, b) if x is not h))
+            elif card: more[card] = more.get(card, 0) + 1
+    for card, n in more.items(): put(card, f'A heading level is also skipped at {n:,} additional place{"s" if n > 1 else ""}.')
     ones = second(heads)
     for h in ones if len(ones) > 1 else ():
-        others = [x for x in ones if x is not h]
+        if h.get('card') in titled: continue
+        others = [x for x in ones if x is not h]; titled.add(h.get('card'))
         put(h.get('card'), f'The book has {len(ones)} titles (level 1). The other{"s are" if len(others) > 1 else " is"}: ' + '; '.join(say(x) for x in others[:NAMED]) +
             (f'; and {len(others) - NAMED} more' if len(others) > NAMED else '') + '. A book should have one.', *others[:NAMED])
     for i, h in enumerate(heads):                        # "Not a heading" for a line with smaller headings below

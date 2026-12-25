@@ -9,6 +9,8 @@ Reads the original PDF and writes the compact view Claude decides from:
     OUT_DIR/table_offers.json   tables read from a scan's words, for a person to approve beside the page (lib/tablereview.py), with a picture
                                 of each in figures/; OUT_DIR/text_pages.json: page pictures that look like plain text (lib/textpages.py).
                                 Local only, never in the digest
+    OUT_DIR/heading_lines.json  every line that could be one of many headings in one look, for a person (lib/headgroups.py). Local only, never in
+                                the digest. AUDIT_ONLY=lines writes this file alone, for a run finished before it was kept
     OUT_DIR/verapdf.json        veraPDF (WCAG 2.2 machine profile) on the original: the "before" for review.md.
                                 digest.json carries only its pdfua_check view (failed rules and who fixes them).
     OUT_DIR/page_reads.json     scanned pages that are mostly Hawaiian (kind haw), or hold CJK text (kind cjk, #119), for
@@ -25,7 +27,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import vera
 from lib import plumb_fix, listrule, gaptext, support, plpages, readorder, scripts, ocrwords, tablegrid, pagereads, langcands, cjkocr, keptscans, langboxes, lowres, tagfix, tablecells, glyphtext  # plumb_fix first: it patches pdfplumber
 from lib import peak  # noqa: F401  #167: this step's peak memory, written at exit when run_api.sh asks (PEAK_FILE)
 from lib import pagefig  # #223 A2: the one test of whether a page with no tags is a drawing
-from lib import captions, colorder, digestcover, digestfit, edgelines, hanreading, headfilter, runheads, scanpics, scantables  # #227: whole captions, what a long list leaves out, page numbers, back matter; on scans: running heads, tables, photographs
+from lib import captions, colorder, digestcover, digestfit, edgelines, hanreading, headfilter, headgroups, runheads, scanpics, scantables  # #227: whole captions, what a long list leaves out, page numbers, back matter; on scans: running heads, tables, photographs
 from lib import tablereview, textpages  # #227: what a person may approve beside the page: a table read from a scan, a page picture that is only text
 import pikepdf, pdfplumber, pypdfium2 as pdfium
 from PIL import Image
@@ -39,7 +41,8 @@ pages = list(pdf.pages); pidx = {p.obj.objgen: i + 1 for i, p in enumerate(pages
 labels = {i + 1: str(p.label) for i, p in enumerate(pages)}
 st = pdf.Root.get('/StructTreeRoot')
 if st is None: sys.exit('untagged PDF: this pipeline repairs an existing tag tree; run a tagging step first')
-VERA = vera.start(SRC)                          # runs alongside the audit; collected at the end
+ONLY_LINES = os.environ.get('AUDIT_ONLY') == 'lines'
+VERA = None if ONLY_LINES else vera.start(SRC)                          # runs alongside the audit; collected at the end
 RM = {str(k).lstrip('/'): str(v).lstrip('/') for k, v in (st.get('/RoleMap') or {}).items()}
 PL = plpages.Pages(SRC)                         # what the audit needs from each page (lib/plpages.py)
 def page_chars(pg): return PL.pages[pg - 1].chars
@@ -391,17 +394,63 @@ for e in elems:
             candidates.append({'obj': ref(e['el']), 'style': e['style'], 'page': first_page(e), 'label': labels.get(first_page(e)),
                                'text': clip(t, 90), 'size': size, 'bold': bold}); candidate_els[candidates[-1]['obj']] = e
 all_candidates = sorted(candidates, key=lambda c: c['page'] or 0)
-def heading_lines():                            # each line with its place on the page and its neighbors, for lib/headfilter.py
-    on_page = {}
+on_page = {}
+def on_the_page(e, p, cs):                      # a line's place on the page and its neighbors, for lib/headfilter.py and lib/headgroups.py
+    if p not in on_page: on_page[p] = [x for x in PL.pages[p - 1].chars if x.get('mcid') is not None and x['text'].strip()]
+    own = {id(x) for x in cs}
+    return {**headfilter.place(cs, [x for x in on_page[p] if id(x) not in own], PL.pages[p - 1].vis),
+            **{k: None if n is None else (mapped(n['style']), text_of(n)[:80]) for k, n in zip(('prev', 'next'), siblings(e))}}
+def printed_on(e, p): return [x for x in chars_of(e) if x['text'].strip() and x['pg'] == p]
+def heading_lines():
     for c in all_candidates:
-        e = candidate_els[c['obj']]; p = c['page'] or 1; near = siblings(e); cs = [x for x in chars_of(e) if x['text'].strip() and x['pg'] == p]
-        if p not in on_page: on_page[p] = [x for x in PL.pages[p - 1].chars if x.get('mcid') is not None and x['text'].strip()]
-        own = {id(x) for x in cs}
-        yield {**c, 'text': text_of(e), **headfilter.place(cs, [x for x in on_page[p] if id(x) not in own], PL.pages[p - 1].vis),
-               **{k: None if n is None else (mapped(n['style']), text_of(n)[:80]) for k, n in zip(('prev', 'next'), near)}}
+        e = candidate_els[c['obj']]; p = c['page'] or 1
+        yield {**c, 'text': text_of(e), **on_the_page(e, p, printed_on(e, p))}
 # #227: every likely heading, and up to 200 lines in all while there are captions, running heads and the like to fill up with
 not_likely = headfilter.unlikely(list(heading_lines()), len(pages), BODY, contents_pages) if len(all_candidates) > 200 else {}
 candidates = headfilter.choose(all_candidates, not_likely, max(200, len(all_candidates) - len(not_likely)))
+# #227: the lines that could be one of many headings in one look, for a person. A file of its own: the AI never sees it
+_pics = {}
+def picture_areas(p):                           # a page's pictures, not the scan it is printed on nor a thin banner behind a title
+    if p not in _pics:
+        pl = PL.pages[p - 1]; boxes = [(i['x0'], i['top'], i['x1'], i['bottom']) for i in pl.images]
+        if sum(vis_part(p, *b) for b in boxes) > .6 * vis_area(p): boxes = []
+        for e in elems:
+            if first_page(e) != p or mapped(e['style']) != 'Figure': continue
+            for a in (lambda a: list(a) if isinstance(a, pikepdf.Array) else [a])(e['el'].get('/A')):
+                b = a.get('/BBox') if isinstance(a, pikepdf.Dictionary) else None
+                if b is not None and len(b) == 4:
+                    x0, y0, x1, y1 = map(float, b); boxes.append((min(x0, x1), pl.height - max(y0, y1), max(x0, x1), pl.height - min(y0, y1)))
+        _pics[p] = [b for b in boxes if vis_part(p, *b) < .6 * vis_area(p) and b[3] - b[1] > 60]
+    return _pics[p]
+def within(e, types):
+    e = None if e['par'] is None else info[e['par'].objgen]
+    while e is not None:
+        if mapped(e['style']) in types: return True
+        e = None if e['par'] is None else info[e['par'].objgen]
+    return False
+def is_italic(c): return bool(re.search(r'Ital|Obliq', c.get('fontname', ''), re.I))
+def lines_alike():
+    first = {ref(x['el']): x for x in candidate_els.values()}; level = {h['obj']: h['level'] for h in headings}
+    for e in elems:
+        o, m = ref(e['el']), mapped(e['style'])
+        if o not in level and m != 'P': continue
+        p = first_page(e) or 1; joined = False
+        if o in level or o in first: cs = printed_on(e, p)
+        elif len(raw_text(e).strip()) <= 90: cs = printed_on(e, p)
+        else: cs = headgroups.head_part([x for x in chars_of(e)[:400] if x['text'].strip() and x['pg'] == p], is_bold); joined = True
+        if not cs: continue
+        italic = round(sum(map(is_italic, cs)) / len(cs), 2); text = GT(cs) if joined else text_of(e)
+        if o not in level and o not in first and not headgroups.kind(text, italic): continue
+        x = {'obj': o, 'style': e['style'], 'page': p, 'text': text, 'size': collections.Counter(round(c['size'] * 2) / 2 for c in cs).most_common(1)[0][0],
+             'bold': round(sum(map(is_bold, cs)) / len(cs), 2), 'italic': italic, 'lines': len(headgroups.rows(cs)), **on_the_page(e, p, cs), **headgroups.spot(text, cs, PL.pages[p - 1]), 'possible': o in first, 'level': level.get(o)}
+        cx, cy = (x['box'][0] + x['box'][2]) / 2, (x['box'][1] + x['box'][3]) / 2
+        if joined: x['joined'] = True
+        if within(e, ('Table',)): x['table'] = True
+        if any(b[0] <= cx <= b[2] and b[1] <= cy <= b[3] for b in picture_areas(p)): x['picture'] = True
+        yield {**x, 'box': [round(v, 1) for v in x['box']]}
+json.dump({'source': hashlib.sha256(open(SRC, 'rb').read()).hexdigest(), 'pages': len(pages), 'body': BODY, 'contents': list(contents_pages), 'lines': list(lines_alike())},
+          open(os.path.join(OUT, headgroups.FILE), 'w', encoding='utf-8'), ensure_ascii=False)
+if ONLY_LINES: sys.exit(0)
 
 # ---- lists and tables, one by one, so false ones can be flattened
 def kids_mapped(e, t): return [k for k in e['kids'] if mapped(k['style']) == t]

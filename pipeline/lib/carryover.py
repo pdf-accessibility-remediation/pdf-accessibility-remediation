@@ -25,7 +25,7 @@ Nothing is sent anywhere and no file is written.
 """
 import os, json, re, copy, unicodedata
 from lib import plumb_fix  # noqa: F401  patches pdfplumber before it reads a page
-from lib import handedit, tagdiff, pagemap, keeplines, morenumbers
+from lib import handedit, headgroups, tagdiff, pagemap, keeplines, morenumbers
 
 OBJ_KEYS = ('retype', 'actual_text', 'alt', 'tables', 'flatten', 'keep_lists')    # lists of {'obj': …}
 STYLE_KEYS = ('rolemap', 'merges', 'lists', 'notes', 'captions', 'document', 'language', 'fix_figure_order',
@@ -285,6 +285,9 @@ def carry(parent_wo, base, child, pm=None):
         it = it if isinstance(it, dict) else {}; v = str(it.get('type') or '')
         skip('rule_headings', None, f'a person chose {"not a heading" if v == "P" else f"level {v[1:]} ({v})" if v else "its level"} for it in the earlier version of this PDF: check it in the edited PDF, and choose again if "Headings Set by a Rule" lists it',
              page=it.get('page'), label=f'heading “{it["text"]}”' if it.get('text') else 'a choice for a heading set by a rule', by=it.get('by'))
+    n = len(headgroups.retypes(parent_wo))
+    if n:                                              # the edited PDF's own lines are grouped anew
+        skip('heading_groups', None, 'a person chose them in the earlier version of this PDF: check these headings in the edited PDF, and choose again if "Lines That Look Like Headings" lists them', label=f'{n} {"line" if n == 1 else "lines"} made a heading')
     out = []                                         # #227 (287): what a person chose for a line that a hiding rule named goes with its page
     for it in parent_wo.get(keeplines.KEY) or []:
         n, how, why = (None, None, keeplines.faulty(it)) if keeplines.faulty(it) else pagemap.shift(pm, it['page'])

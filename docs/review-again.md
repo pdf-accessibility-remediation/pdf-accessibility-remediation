@@ -43,6 +43,8 @@ Headings that a rule of the pipeline added or changed after the AI's decisions a
 
 Lines that a hiding rule hides and that may be part of the text are shown under ["Hidden Lines to Check"](review-page.md#hidden-lines-to-check), when the last result named any.
 
+A choice under ["Lines That Look Like Headings"](review-page.md#lines-that-look-like-headings) opens as it was left. The page says that it comes from a previous session, and the record keeps the names of those who made it. One line or the whole group can be taken back.
+
 The page links the current result's `review.html`, served by the review server, because a browser cannot open a local file from the page. It keeps the gap reasons given last time.
 
 ### Finishing a review again

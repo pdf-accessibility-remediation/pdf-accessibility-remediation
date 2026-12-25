@@ -25,6 +25,7 @@ from lib import pagefig, inputrole, bands, topics, runheads  # #223: the one pag
 from lib import bandlines, structrows  # #227: a running head's whole line, and its words without the page number
 from lib import contents, contentsheads  # #227: a contents page read from its printed lines (fix_contents), and the headings it names
 from lib import headlist               # #227: every heading of the result in reading order, for the review page's check of the levels
+from lib import headgroups             # #227: lines that a person made headings, many in one step (op_heading_groups)
 from lib import ruleheads              # #227: what a person chose for the headings that a rule added or changed (fix_rule_headings)
 from lib import oddlines, keeplines    # #227: hidden lines that look like neither a running head nor a page number, and what a person chose for them
 from lib import pagenums, morenumbers  # #227: page numbers that the book confirms and the AI's rule missed
@@ -1472,7 +1473,7 @@ def op_artifacts(spec):
         gone = [(r, gaptext.rule_patterns(r['regex'])) for r in (ai.get('artifacts') or {}).get('text_rules') or [] if r.get('regex')] if wo.get('reviewed_by') else []
         said = gone + [(r, gaptext.rule_patterns(r.get('regex', '.*'))) for r in rules if not r.get('orphans')]
         text_types = HEADING_TYPES | {'Caption'}
-        made = {obj(it['obj']).objgen for o in (wo, ai) for it in o.get('retype') or [] if it['type'] in text_types}
+        made = {obj(it['obj']).objgen for o in (wo, ai) for it in o.get('retype') or [] if it['type'] in text_types} | group_lines()
         styles = {s for o in (wo, ai) for s, to in (o.get('rolemap') or {}).items() if to in text_types}
         left = collections.defaultdict(set)                          # page -> the runs a rule's exclusion leaves out
         for (_ri, p), ks in excluded_of.items(): left[p] |= ks
@@ -2963,6 +2964,23 @@ def op_retype(spec):
     back = settle_tables('retype'); kept_caption('retype', back)
     for _e, _why, t in back: log['applied'][f'retype → {t}'] -= 1       # set back to a caption, so not one that was written
     log['applied'] += collections.Counter()                             # no line with a 0
+def group_lines(): return {obj(o).objgen for o in headgroups.retypes(wo)}
+def _same_line(r):
+    o = obj(r['obj']); cs = [c for c in elem_chars(o) if c['text'].strip() and c['pg'] == r['page']]; t = elem_gaptext(o)
+    return bool(cs) and headgroups.alike({'text': t, **headgroups.spot(t, cs, PL.pages[r['page'] - 1])}, r)
+HG_OTHER = {r['obj'] for g in wo.get('heading_groups') or [] for r in g['lines'] if obj(r['obj']).objgen in parent_of and not _same_line(r)}      # read before any step changes the text
+def op_heading_groups(spec):
+    """#227 (283): lines that a person made headings, many in one step (lib/headgroups.py). Only the type of each tag changes. One that is no longer
+    there, that is part of a table by now, or whose words or place are not those the person saw is left as it is and listed."""
+    res = log['heading_groups'] = {'done': [], 'left': []}
+    for it in spec:
+        did, was = [], {}
+        for r in it['lines']:
+            said = {k: r[k] for k in ('obj', 'page', 'text', 'by', 'on') if r.get(k) is not None}; o = obj(r['obj'])
+            why = headgroups.IN_TABLE if o.objgen in IN_TABLE else headgroups.GONE if o.objgen not in parent_of else headgroups.OTHER if r['obj'] in HG_OTHER else None
+            if why: reject(f'heading_groups {r["obj"]}', why); res['left'].append({**said, 'why': why}); continue
+            w = mapped(S(o)); o.S = pikepdf.Name('/' + it['level']); did.append({**said, **({'was': w} if w in HEADING_TYPES else {})}); ok('heading: a line that a person made a heading')
+        if did: res['done'].append({'id': it['id'], 'level': it['level'], 'lines': did, 'kept_as_text': len(it.get('left') or [])})
 # 212b L3: an auto-tagger makes most headings H1, and the AI moves each to its level: one it missed stays a second title. When the
 # same page holds headings with the same tag, font and size that all took one level, the missed one takes it too. A heading the AI or
 # a person decided is never changed: one they named, one whose style they set, or one whose change a person turned down.
@@ -2973,7 +2991,7 @@ def op_missed_h1(_spec):
     if len(now) < 2 or not H1_WAS: return
     ai = ai_order()
     if not ai: return                            # reviewed, and what the person turned down isn't known
-    gave, said = ({obj(it['obj']).objgen for it in x.get('retype') or []} for x in (wo, ai)); said |= gave
+    gave, said = ({obj(it['obj']).objgen for it in x.get('retype') or []} for x in (wo, ai)); gave |= group_lines(); said |= gave
     styles = {*(wo.get('rolemap') or {}), *(ai.get('rolemap') or {})}
     def look(e):
         cs = [c for c in elem_chars(e) if c['text'].strip()]
@@ -9600,7 +9618,7 @@ def fix_contents_heads():
     if ROLE != 'intake' or not CT_HEADS or not CT_ITEMS: return
     ai = ai_order()
     if not ai: return                            # reviewed, and what the person turned down isn't known
-    said = {obj(it['obj']).objgen for o in (wo, ai) for it in o.get('retype') or []} | IN_TABLE
+    said = {obj(it['obj']).objgen for o in (wo, ai) for it in o.get('retype') or []} | group_lines() | IN_TABLE
     styles = {*(wo.get('rolemap') or {}), *(ai.get('rolemap') or {})}
     reindex(); lines, els, plain = [], [], {DOC.objgen}      # plain: the document, its sections, and Divs: a paragraph anywhere else is part of something
     for e, par in all_elems():
@@ -10108,7 +10126,7 @@ def _nl_write(res, units, r, p, shared=None):
 # ================================================================== run, in a fixed order
 STEPS = [('leftover_text', op_leftover_text), ('artifacts', op_artifacts), ('offpage', fix_offpage_text), ('document', op_document), ('adopt_orphans', op_adopt_orphans), ('rolemap', op_rolemap), ('merges', op_merges),
          ('ocr_corrections', op_ocr_corrections), ('actual_text', op_actual_text), ('page_readings', op_page_readings), ('ocr_words', op_ocr_words),
-         ('tables_from_scans', op_tables_from_scans), ('text_pages', op_text_pages), ('rolemap', op_rolemap_standard), ('retype', op_retype), ('missed_h1', op_missed_h1), ('list_rule', op_list_rule), ('flatten', op_flatten), ('tables', op_tables), ('alt', op_alt),
+         ('tables_from_scans', op_tables_from_scans), ('text_pages', op_text_pages), ('rolemap', op_rolemap_standard), ('retype', op_retype), ('heading_groups', op_heading_groups), ('missed_h1', op_missed_h1), ('list_rule', op_list_rule), ('flatten', op_flatten), ('tables', op_tables), ('alt', op_alt),
          ('move_to_document_start', op_move_to_document_start), ('captions', op_captions), ('lists', op_lists),
          ('toc', op_toc), ('notes', op_notes), ('drop_caps', op_drop_caps), ('language', op_language), ('hyphens', op_hyphens), ('split_words', op_split_words), ('links', op_links), ('spoken_words', op_spoken_words),
          ('move_section', op_move_section), ('fix_figure_order', op_fix_figure_order),
