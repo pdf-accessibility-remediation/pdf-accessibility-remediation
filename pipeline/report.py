@@ -840,7 +840,8 @@ checks = [
          f'{len(pr_read)} of {len(pr_listed)} {pagereads_.listed_noun(pr_listed)} {"was read and paid for, but its reading was" if len(pr_read) == 1 else "were read and paid for, but their readings were"} not applied: see the run log' if pr_read else
          pagereads_.unread_words(pr_listed, pgs))
         + (f' · read and paid for but not applied: {pgs(sorted(pr_read - {x["page"] for x in prd}))} (see the run log)' if prd and pr_read - {x['page'] for x in prd} else '')
-        + (f' · not read by the AI: {pgs(pr_unread)}; a person checks them against the scan' if (prd or pr_read) and pr_unread else ''))]
+        + (f' · not read by the AI: {pgs(pr_unread)}; a person checks them against the scan' if (prd or pr_read) and pr_unread else '')
+        + G0.confirmed_by(intake, {p for p in ({x['page'] for x in prd} | {x.get('page') for x in pr_listed}) if isinstance(p, int)}))]     # the tick a person gave on the review page
       if pr_listed or prd else []),
     *([('CJK page readings: a person who reads the language checked each page read by the AI', ok(False),       # #119
         (f'{len(cjk_applied)} of {len(pr_listed_cjk)} scanned CJK pages read by the AI, {sum(x.get("changed") or 0 for x in cjk_applied)} OCR words given the '

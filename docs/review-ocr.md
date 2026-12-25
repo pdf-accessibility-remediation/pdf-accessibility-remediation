@@ -210,7 +210,7 @@ OCR often misreads Hawaiian, so the AI reads those pages ([Hawaiian](ocr-words.m
 
 - Each page opens on selection, with its image, "The Text in the Finished PDF" and the words the AI changed. A page the check names but the AI did not read says "Not read by the AI".
 - **"I can read Hawaiian, and the text of these pages matches the scan"** is optional. It is recorded at once, with the reviewer's name, the date and the text it was given for. Clearing the box takes it back. Both are kept.
-- **What it changes:** the rows about these pages leave the "Deferred" list. "Ready to Ship?" stays as it is, and so does the check's row in review.md.
+- **What it changes:** the rows about these pages leave the "Deferred" list. "Ready to Ship?" stays as it is, and so does the result of the check in review.md, which adds "confirmed by" with the reviewer's name and the date.
 - **When it ends:** when a later Finish or a correction changes the text of one of these pages. The section then says who had checked the pages, and asks for the check again.
 - **During a first review** (before anything is applied) the section isn't there, because there is no finished text to compare yet. Open the review again after the book is finished.
 - An OCR approval that names Hawaiian in **I can read …** closes the same rows, when it covers all of these pages.

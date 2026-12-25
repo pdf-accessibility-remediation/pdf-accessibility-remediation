@@ -90,6 +90,16 @@ def hawaiian_checked(intake, pages):
     """The tick stands and was given for every one of these pages' text."""
     v = ((intake or {}).get('review') or {}).get(HAW_OK)
     return isinstance(v, dict) and bool(pages) and {str(p) for p in pages} <= set(v.get('pages') or {})
+def confirmed_by(intake, pages):
+    """What review.md adds to that check's row while the tick stands. The row stays CHECK: it says what the AI did, and who looked at it."""
+    v = ((intake or {}).get('review') or {}).get(HAW_OK)
+    return f' · confirmed by {v.get("reviewer")} on {D.day(v.get("date"))}' if hawaiian_checked(intake, pages) else ''
+def _confirm_row(record):
+    """The same for a finished run (record.json `sections`), when the tick is given, taken back or ended after the report was written."""
+    for x in record['sections']:
+        for it in x['items']:
+            if it.get('kind') != 'row' or not it['text'].startswith(f'| {HAW_ROW} |'): continue
+            t = re.sub(r'(?: · confirmed by [^|]*)? \|$', '', it['text']); it['text'] = f'{t}{confirmed_by(record.get("intake"), hawaiian_pages(record))} |'
 def drafts_attached(record):
     """{page: fingerprint} of the draft readings the PDF on disk holds as approved by a person (apply.py checked_draft), by the wording
     its record shows."""
@@ -1390,7 +1400,7 @@ def refresh(record, labels=None, han_pages=None, release=None):
     """For a run with record.json `sections`: recompute the glance from them and put the new "Overview" block in place
     (the lines after it, the evidence line and the blank, are kept). Returns review.md's text, drawn from the sections."""
     from lib import sections as S
-    secs = record['sections']
+    _confirm_row(record); secs = record['sections']
     record['glance'] = glance(record, None, labels, han_pages, sections=secs, release=release)
     new = next(x for x in S.to_sections(glance_md(record['glance'])) if x['key'] == 'overview')
     for k, x in enumerate(secs):

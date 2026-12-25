@@ -72,6 +72,15 @@ def test_a_book_without_such_pages_has_no_section_and_refuses(tmp_path):
     assert HW.section(str(R)) is None
     with pytest.raises(ValueError, match='no pages in Hawaiian'): HW.record(str(R), {'tick': True, 'reviewer': 'Kim', 'state': ''}, 'page', say=quiet)
 
+def haw_row(b): return next(l for l in open(os.path.join(b.R, 'review.md'), encoding='utf-8').read().split('\n') if l.startswith(f'| {G.HAW_ROW}'))
+
+def test_the_report_names_who_confirmed_the_pages(b):
+    """#227 (Patrick, 2026-12-24): the check stays CHECK, with "confirmed by" the person and the day while the tick stands."""
+    before = haw_row(b); assert '| **CHECK** |' in before and 'confirmed by' not in before
+    tick(b); assert '| **CHECK** |' in haw_row(b) and haw_row(b) == before[:-2] + f' · confirmed by Kim on {G.D.day(review(b)[G.HAW_OK]["date"])} |'
+    tick(b, who='Lee'); assert haw_row(b).count('confirmed by') == 1 and 'confirmed by Lee' in haw_row(b)
+    tick(b, False); assert haw_row(b) == before
+
 def test_a_finished_pdf_that_cannot_be_read_leaves_the_page_working(b, tmp_path):
     """246r H5: the section says so and offers no box; the review page still opens, and a tick is refused in words."""
     import threading, urllib.request
