@@ -60,7 +60,7 @@ def read_by(path):
     with pdfplumber.open(path) as p: return a, [w['text'] for w in p.pages[0].extract_words(use_text_flow=True)]
 
 def unharmed(v):
-    assert v['pixel_pages_differing'] == [] and v['text_pages_changed'] == [] and v['untagged_chars'] == 0 and v['index']['dangling'] == 0
+    assert v['pixel_pages_differing'] == [] and v['text_pages_changed'] == [] and v['untagged_chars'] == 0 and v['index']['dangling'] == 0 and not v.get('ocr_words_joined_or_split')
     assert not any(n for k, n in v['tree'].items() if k not in ('root_children', 'types', 'mcids_in_tree'))
 
 # ------------------------------------------------------------------ lib/opwords

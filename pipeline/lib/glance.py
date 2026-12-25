@@ -567,6 +567,7 @@ FAIL_LABEL = {
     'Untagged paths: none left': 'Untagged paths left',
     'Invisible OCR text: every glyph defined': 'Invisible OCR text has undefined glyphs',
     'OCR words: every printed spelling attached': 'Misread OCR words not all attached',
+    'OCR words: none joined or split by a rewrite': 'OCR words joined or split',
     'Page readings: a person who reads Hawaiian checked each page read by the AI': 'Hawaiian pages: a person who reads Hawaiian has not checked them yet',
     'CJK page readings: a person who reads the language checked each page read by the AI': 'Chinese, Japanese or Korean pages: a person who reads the language has not checked them yet',
     'OCR text corrected by a person': 'OCR text corrections not all attached',

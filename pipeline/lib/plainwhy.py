@@ -207,6 +207,7 @@ DO = (  # what a person does about each kind of row, by the start of its `src` (
     (('OCR text: the checks covered every page',), 'Look at these pages beside their scan before the OCR text is approved.'),
     (('Words separated in the text layer',), LISTEN),
     (('OCR text corrected by a person',), 'Look at each correction in the review page\'s "OCR Text" section. The row there says why it is not in the PDF.'),
+    (('OCR words: none joined',), 'Compare these words with the page image. Where they are wrong, type them with the right spaces in the review page\'s "OCR Text" section.'),
     (('OCR words: every printed',), 'Compare these words with the scan, and correct them in the review page\'s "OCR Text" section.'),
     (('OCR words sent for a reading',), 'Look at these words on the page. "Add a Decision" on the review page can give one its reading.'),
     (('Invisible OCR text: ', 'Fonts: every glyph defined', 'Private-use characters', 'Characters with no Unicode', 'vera:7.21'), LISTEN),

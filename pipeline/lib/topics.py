@@ -78,6 +78,7 @@ CHECK_ROWS = {
     'Published text unchanged': 'OCR and Text',
     'Invisible OCR text: every glyph defined': 'OCR and Text',
     'OCR words: every printed spelling attached': 'OCR and Text',
+    'OCR words: none joined or split by a rewrite': 'OCR and Text',
     'Page readings: a person who reads Hawaiian checked each page read by the AI': 'OCR and Text',
     'CJK page readings: a person who reads the language checked each page read by the AI': 'OCR and Text',
     'OCR text corrected by a person': 'OCR and Text',

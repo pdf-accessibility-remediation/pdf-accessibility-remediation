@@ -8,6 +8,7 @@ from lib import pagenums  # noqa: E402  70c B-report: number lines still read as
 from lib import structrows  # noqa: E402  124b: the pipeline's own checks of what the AI reports only sometimes
 from lib import equations  # noqa: E402  #227 (181c): the pages with numbered equations
 from lib import contents  # noqa: E402  #227 (193b): the contents pages built from their printed lines, read again
+from lib import wordgaps, ocrfix  # noqa: E402  #224: the words of a page whose OCR text was rewritten, before and after
 from lib import bands  # noqa: E402  137b: the one band area the rules, the number lines and the structure checks share
 from lib import peak  # noqa: F401  #167: this step's peak memory, written at exit when run_api.sh asks (PEAK_FILE)
 import pikepdf, pdfplumber, pypdfium2 as pdfium
@@ -137,6 +138,17 @@ def _skey(stm):
     if not isinstance(stm, pikepdf.Stream): return None
     return plumb_fix.DIRECT if stm.objgen == (0, 0) else stm.objgen[0]
 rewritten_ok = []
+# #224: the words each rewrite stands for, as the log gives them: a word form on every page, a page's reading and a person's correction on theirs
+_SAID = [[x['text'], x['reads']] for x in (_alog.get('ocr_words') or {}).get('by_form') or [] if x.get('text') and x.get('reads')]
+_SAID_AT = collections.defaultdict(list)
+for x in [*(_alog.get('page_readings') or []), *((_alog.get('ocr_corrections') or {}).get('pages') or [])]: _SAID_AT[x.get('page')] += x.get('changes') or []
+gaps_changed = []                                  # [{page, words: [[before, after], …]}]: words joined or split by a rewrite, which the text check can't see
+def _word_gaps(pno, ca, cb):
+    """In the PDF engine Chrome uses and by the gaps between pdfplumber's characters; artifacts count too, or a hidden running head would be a difference."""
+    flat = lambda cs: ocrfix.words(ocrfix.flow([{**c, 'mcid': 0, 'tag': None} for c in cs])); found = []
+    for x, y in ((flat(ca), flat(cb)), (wordgaps.pdfium_words(da[pno - 1]), wordgaps.pdfium_words(db[pno - 1]))):
+        found += [w for w in wordgaps.changed(x, y, REWRITES[pno], _SAID + _SAID_AT[pno]) if w not in found]
+    if found: gaps_changed.append({'page': pno, 'words': found})
 nouni, pua = collections.Counter(), collections.Counter(); pua_pages = collections.Counter()   # 3.6, read-aloud text only
 def _no_unicode(t): return t.startswith('(cid:') or t == '\ufffd' or (len(t) == 1 and ord(t) < 32 and t not in '\t\n\r')
 _CM = set()
@@ -175,6 +187,7 @@ with pdfplumber.open(A) as pa, pdfplumber.open(B) as pb:
         if ta != tb:
             if (i + 1) in REWRITES and _rewritten(i + 1, ca, cb): rewritten_ok.append(i + 1)
             else: tdiff.append(i + 1)
+            if (i + 1) in REWRITES: _word_gaps(i + 1, ca, cb)
         ub = [j for j, c in enumerate(cb) if c.get('mcid') is None and c.get('tag') != 'Artifact']
         untag += len(ub)
         art += sum(1 for c in cb if c.get('tag') == 'Artifact')
@@ -227,6 +240,7 @@ with pdfplumber.open(A) as pa, pdfplumber.open(B) as pb:
         _CM.update(content_mcids_page); PA.close(); PB.close()
 out['text_pages_changed'] = tdiff; out['untagged_chars'] = untag; out['artifact_chars'] = art
 if REWRITES: out['ocr_text_rewritten'] = {'pages': rewritten_ok, 'words': sum(len(v) for v in REWRITES.values())}   # the only text changes allowed
+if gaps_changed: out['ocr_words_joined_or_split'] = gaps_changed
 if ADDED: out['ocr_text_added'] = {'words': sum(len(w.split()) for v in ADDED.values() for _o, w in v),    # #215: and an addition outside
                                    'not_in_rewrites': sum(1 for p_, v in ADDED.items() for o, w in v           #   its word's logged pair: 0
                                                           if not any(o in x_ and w in n for x_, n in REWRITES.get(p_, [])))}

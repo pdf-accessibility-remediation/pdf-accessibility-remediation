@@ -839,6 +839,10 @@ checks = [
         + (f' · {len(ow_missing)} not found in the page text' if ow_missing else '')
         + (f' · {ow_run["not_sent"] + digest.get("ocr_words_not_sent", 0)} suspect forms not read by the AI' if ow_run.get('not_sent') or digest.get('ocr_words_not_sent') else ''))]
       if ow_forms or digest.get('ocr_words') else []),
+    *([('OCR words: none joined or split by a rewrite', ok(False),                                                # #224: verify's own count of the words
+        '; '.join(f'{pg(x["page"])}: ' + ', '.join(f'"{a}" is now read as "{b}"'.replace('|', '/').replace('](', '] (') for a, b in x['words'][:5])
+                  + (f' and {len(x["words"]) - 5} more' if len(x['words']) > 5 else '') for x in ver['ocr_words_joined_or_split']))]
+      if ver.get('ocr_words_joined_or_split') else []),
     *([('Page readings: a person who reads Hawaiian checked each page read by the AI', ok(False),
         (f'{len(prd)} of {len(pr_listed)} {"pages with Hawaiian text" if pr_pass and len(pr_listed) != 1 else pagereads_.listed_noun(pr_listed)} read by the AI, {sum(x.get("changed") or 0 for x in prd)} words given their printed spelling: '
          f'check {pgs([x["page"] for x in prd])} against the scan'
