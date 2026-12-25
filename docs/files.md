@@ -368,7 +368,7 @@ It takes the result of a run from its saved reply, replaces one figure's image i
 | `lib/langresult.py` | What the executor actually tagged, per word form, so the review page and `review.md` match the result |
 | `lib/latinlist.py` | Latin dictionary marks on the review page's Languages rows (#141); they decide nothing |
 | `lib/mcsplit.py` | Tags part of a marked-content run by splitting it into new runs (#118) |
-| `lib/keptscans.py` | Page scans intake kept as figures (#128), and the guard on their alt text; the pages whose scan is not hidden on the AI's decision alone, because their text may not be usable (`unreadable`, #227), and those of them that intake kept for that reason (`kept_for_text`) |
+| `lib/keptscans.py` | Page scans intake kept as figures (#128), and the guard on their alt text, with a person's decision on a text it refused or listed (#227); the pages whose scan is not hidden on the AI's decision alone, because their text may not be usable (`unreadable`, #227), and those of them that intake kept for that reason (`kept_for_text`) |
 | `lib/auditrows.py` | What the audit marked for a person, as check rows and `review.md` lines (#227) |
 | `lib/intakerows.py` | What intake found about the OCR text that only a person can settle, as check rows, `review.md` lines and the review page's list (#227) |
 | `lib/lowres.py` | Figures whose images are drawn at a low resolution (#97) |

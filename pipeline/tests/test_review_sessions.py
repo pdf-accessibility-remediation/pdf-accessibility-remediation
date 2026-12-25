@@ -194,6 +194,37 @@ def test_finish_session_keeps_a_group_approval_mark(tmp_path):
     assert s['decisions']['alt:20 0 R']['bulk'] == 'all_shown' and s['decisions']['alt:20 0 R']['set_in'] == '001'
     assert 'bulk' not in s['decisions']['retype:10 0 R'] and s['since_start'] == []
 
+def test_a_kept_alt_text_stays_kept_from_session_to_session(tmp_path):
+    """#227: "Keep This Text as My Choice" is part of the choice: kept in the session's record and its decision list with the name of who
+    kept it, preloaded by the next session, and a new choice once the mark is gone."""
+    R, rec, ai, dg = run_folder(tmp_path); S.check_basis(R, rec); p = S.P(R); items = core.build_items(ai, dg); S.save(p['items'], {'items': items})
+    k = 'alt:20 0 R'; text = next(it['ai'] for it in items if it['id'] == k)
+    kept = dict(ALL, **{k: {'status': 'changed', 'value': text, 'kept': True}})
+    start = {i: dict(v, ai=next(it['ai'] for it in items if it['id'] == i), set_in='001') for i, v in kept.items()}
+    assert S.preloaded(start)[k]['kept'] is True
+    row = next(r for r in S.decision_list(items, start, {'001': 'Pat'}) if r['id'] == k); assert (row['status'], row['kept_by']) == ('changed', 'Pat')
+    os.makedirs(p['sessions'], exist_ok=True)
+    for sid, now, by, n in (('002', kept, '001', 0), ('003', dict(kept, **{k: {'status': 'changed', 'value': text}}), '003', 1)):
+        S.save(p['items'], {'items': items}); S.save(p['draft'], {'reviewer': 'Kim', 'decisions': S.page_decisions(now), 'additions': []})
+        wo = core.apply_decisions(ai, items, now); S.save(os.path.join(p['dir'], 'workorder.json'), wo)
+        S.save(os.path.join(p['dir'], 'review.json'), {'reviewer': 'Kim', 'date': '2026-12-24', 'method': 'page', 'changes': core.diff(ai, wo)})
+        s = S.finish_session(R, {'id': sid, 'from': '001', 'status': 'open', 'start': start, 'start_additions': []}, rec)
+        assert s['decisions'][k]['set_in'] == by and s['decisions'][k].get('kept') is (True if not n else None) and len(s['since_start']) == n
+
+def test_a_reopened_review_names_who_made_the_choices_it_carries(tmp_path):
+    """#227: the page's session block names the earlier session's reviewer, read from the run's folder and not from the folder the page is
+    served from, so a text kept in session 1 isn't shown, or recorded, as kept by the person who opens session 2."""
+    R, rec, ai, dg = run_folder(tmp_path); S.check_basis(R, rec); p = S.P(R); items = core.build_items(ai, dg)
+    os.makedirs(p['sessions'], exist_ok=True); S.save(os.path.join(p['sessions'], '001.json'), {'id': '001', 'from': 'ai', 'status': 'finished', 'reviewer': 'Pat'})
+    S.save(p['items'], {'book': 'book.pdf', 'run': 'run', 'pages': 5, 'pdf': '', 'groups': core.GROUPS, 'levels': core.LEVELS, 'add_kinds': core.ADD_KINDS,
+                        'items': items, 'addable': core.addable(ai, dg),
+                        'session': {'key': 'abc:002', 'id': '002', 'reopened': True, 'set_in': {'alt:20 0 R': '001'}, 'start': {}}})
+    port = free_port()
+    threading.Thread(target=lambda: __import__('review.server', fromlist=['serve']).serve(p['dir'], '2026-12-24', port, open_browser=False, run_dir=R), daemon=True).start()
+    up(port)
+    with urllib.request.urlopen(f'http://127.0.0.1:{port}/', timeout=20) as r: html = r.read().decode('utf-8')
+    assert '"set_by": {"001": "Pat"}' in html
+
 def test_reading_order_cards_carry_and_reach_the_record(tmp_path):
     """A reading-order finding is a card like any other: its choice (seen, with a note) carries to the next session, is
     listed in record.json review.decisions, and its note goes to review.json's notes, as review/core.py finish writes them."""

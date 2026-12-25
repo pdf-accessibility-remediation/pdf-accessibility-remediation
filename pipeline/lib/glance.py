@@ -1009,7 +1009,7 @@ def glance(record, md, labels=None, han_pages=None, sections=None, release=None)
             if not pgs_: pgs_ = sorted({p for k_ in ('no_ToUnicode_pages', 'not_embedded_pages') for p in fo_.get(k_) or [] if isinstance(p, int)})
             return f'{FAIL_LABEL[name]}: {clean.replace("without ToUnicode", "without a character-to-text map")}', pgs_
         if name.startswith('Figures: no AI alt text on a page scan'):
-            if not pgs_: pgs_ = sorted({x['page'] for x in ap.get('alt_quotes_page_text') or [] if isinstance(x, dict) and isinstance(x.get('page'), int)})
+            if not pgs_: pgs_ = sorted({x['page'] for x in ap.get('alt_quotes_page_text') or [] if isinstance(x, dict) and isinstance(x.get('page'), int) and not x.get('decision')})   # #227: not one a person kept or approved
             return f'{FAIL_LABEL.get(name, name)}: {clean}', pgs_
         if name.startswith('Text layer agrees with OCR') and re.search(r'^only \d+ scanned sample pages? could be compared', clean):      # the pages tried, beside the one in front the sentence names
             tried_ = {x['page'] for x in ((record.get('intake') or {}).get('ocr_layer_test') or {}).get('pages') or [] if isinstance(x, dict) and isinstance(x.get('page'), int)}

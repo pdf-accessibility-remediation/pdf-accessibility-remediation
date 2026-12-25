@@ -178,7 +178,7 @@ def carry(parent_wo, base, child, pm=None):
             r = move(key, it.get('obj') if isinstance(it, dict) else None)
             if not r: continue
             if r[0] in used: skip(key, it['obj'], 'two earlier decisions match the same tag'); continue
-            used.add(r[0]); out.append({**it, 'obj': r[0]})
+            used.add(r[0]); out.append({**{k: v for k, v in it.items() if k != 'quote_decision'}, 'obj': r[0]})     # #227: decided for the other PDF's page
             items[f'{key}:{r[0]}'] = {'how': r[1], 'page_before': B.page(it['obj']), 'page': C.page(r[0])}
         if out: wo[key] = out
     a = copy.deepcopy(parent_wo.get('artifacts') or {})

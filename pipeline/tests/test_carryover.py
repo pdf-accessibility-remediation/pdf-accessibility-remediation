@@ -30,7 +30,8 @@ def test_a_text_element_is_found_again_after_its_object_numbers_changed(tmp_path
 def test_a_figure_is_found_by_its_image_and_a_changed_image_is_left_to_a_person(tmp_path):
     b, e = sides(tmp_path, edited_kw={'colors': (b'\x00\xff\x00', b'\xff\x00\x00')}, builder=figures_pdf)
     blue, red = b['figs'][0], b['figs'][1]
-    wo, c = carryover.carry({'alt': [{'obj': blue['obj'], 'alt': 'blue'}, {'obj': red['obj'], 'alt': 'red'}]}, b, e)
+    # #227: a text a person kept or approved for its quote was decided for the other PDF's page, so the mark stays behind
+    wo, c = carryover.carry({'alt': [{'obj': blue['obj'], 'alt': 'blue'}, {'obj': red['obj'], 'alt': 'red', 'quote_decision': {'how': 'kept', 'by': 'Kim'}}]}, b, e)
     new_red = next(f['obj'] for f in e['figs'] if f['shas'] == red['shas'])
     assert wo['alt'] == [{'obj': new_red, 'alt': 'red'}] and c['items'][f'alt:{new_red}']['how'] == 'image'
     assert [n['obj'] for n in c['not_carried']] == [blue['obj']] and 'image' in c['not_carried'][0]['why']

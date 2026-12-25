@@ -50,6 +50,8 @@ if str(wo.get('schema', '')).startswith('record/'): wo = wo['workorder']      # 
 want = wo.get('source', {}).get('sha256')
 if want and hashlib.sha256(open(SRC, 'rb').read()).hexdigest() != want:
     sys.exit('work order was written for a different file (sha256 mismatch)')
+# a draft built during a review is made from the reviewer's choices so far, which are signed only at "Finish Review" (#227)
+SIGNED = wo if wo.get('reviewed_by') or os.environ.get('APPLY_DRAFT') != '1' else {**wo, 'reviewed_by': 'draft'}
 
 pdf = support.open_or_stop(SRC, 'apply')        # locked (3), unreadable (1), PDF 2.0 / namespaced tags (3): nothing written
 pages = list(pdf.pages); pidx = {p.obj.objgen: i + 1 for i, p in enumerate(pages)}
@@ -1183,13 +1185,13 @@ def op_artifacts(spec):
     for item in spec.get('elements', []):
         o = obj(item['obj']); hit = by_obj.get(o.objgen)
         if hit is None: reject(f'artifact {item["obj"]}', 'not in the structure tree'); continue
-        if S(hit[0]) == 'Figure' and not glyphtext.is_person_decision(wo, item):   # #125 (H1): never artifact inline glyph images automatically
+        if S(hit[0]) == 'Figure' and not glyphtext.is_person_decision(SIGNED, item):   # #125 (H1): never artifact inline glyph images automatically
             pg_g = eff_pg.get(hit[0].objgen) or min((p for p, _sk, _m in hit[2] if p), default=None)
             if pg_g and glyph_in_text_figure(hit[0], pg_g):
                 reject(f'artifact {item["obj"]}', f'tiny glyph image inside running text on {PG(pg_g)} (Figure {item["obj"]}) refused as decoration; left for a person')
                 log.setdefault('artifact_refused_glyph_in_text', []).append({'obj': item['obj'], 'page': pg_g, 'label': item.get('label') or 'glyph'})
                 continue
-        if UNREADABLE and S(hit[0]) == 'Figure' and not glyphtext.is_person_decision(wo, item):   # #227 (231b): the page's text can't stand in for it
+        if UNREADABLE and S(hit[0]) == 'Figure' and not glyphtext.is_person_decision(SIGNED, item):   # #227 (231b): the page's text can't stand in for it
             pg_u = eff_pg.get(hit[0].objgen) or min((p for p, _sk, _m in hit[2] if p), default=None)
             if pg_u in UNREADABLE and page_scan_figure(hit[0], pg_u):
                 why = keptscans.UNREADABLE_WHY[UNREADABLE[pg_u]]
@@ -2595,7 +2597,7 @@ def op_actual_text(spec):
         page = eff_pg.get(o.objgen)
         if not cs:
             if S(o) == 'Figure' and page and glyph_in_text_figure(o, page):   # #125 (H1/M3): person-entered ActualText on a glyph-in-text Figure
-                if glyphtext.is_person_decision(wo, it):
+                if glyphtext.is_person_decision(SIGNED, it):
                     set_attr(it, '/ActualText', pikepdf.String(spoken)); ok('figure: ActualText (glyph in text)')
                     continue
                 reject(f'actual_text {it["obj"]}', 'ActualText on a tiny glyph image requires a person in review (sponsor rule 1)')
@@ -2685,15 +2687,20 @@ def op_alt(spec):
         if S(o) != 'Figure': reject(f'alt {it["obj"]}', 'not a Figure'); continue
         if o.objgen in STRAY_EMPTIED and not kids(o):            # #168: it pointed only at a blank page image the tagger left out
             reject(f'alt {it["obj"]}', 'the figure holds nothing: its only reference pointed at no drawn content (removed)'); continue
-        if KEPT_SCANS and not glyphtext.is_person_decision(wo, it):
+        if KEPT_SCANS and not glyphtext.is_person_decision(SIGNED, it):
             pg = eff_pg.get(o.objgen) or min((p for p, m in desc_mcids(o) if p), default=None)   # a person's addition or change stands
             if pg in KEPT_SCANS and page_scan_figure(o, pg):   # the kept page scan itself (review 08 H1: not another figure on the
-                kind, why = keptscans.alt_verdict(it['alt'], ''.join(c['text'] for c in PL.pages[pg - 1].chars))   # page): its alt
-                if kind == 'refused':                                                                      # must not copy the page's text (rule 1)
+                text = ''.join(c['text'] for c in PL.pages[pg - 1].chars)                          # page): its alt must not copy
+                kind, why = keptscans.alt_verdict(it['alt'], text)                                 # the page's text (rule 1)
+                who = keptscans.decision(it, text) if SIGNED.get('reviewed_by') else None
+                if who:                                            # #227: the AI's text, kept or approved by a person: a note, not one to check
+                    log.setdefault('alt_quotes_page_text', []).append({'obj': it['obj'], 'page': pg, 'why': why, 'alt': it['alt'], 'decision': who[0], 'by': who[1],
+                                                                       'share': keptscans.share_words(keptscans.copied_runs(it['alt'], text)[0])})
+                elif kind == 'refused':
                     reject(f'alt {it["obj"]}', f'alt text on the page scan of {PG(pg)} (Figure {it["obj"]}) refused: {why}; the figure is left without alt text for a person')
                     log.setdefault('alt_refused_copied_text', []).append({'obj': it['obj'], 'page': pg, 'why': why, 'alt': it['alt']})
                     continue
-                if kind == 'check':                                # 102c: a short quoted phrase is written, and listed for a person
+                elif kind == 'check':                              # 102c: a short quoted phrase is written, and listed for a person
                     log.setdefault('alt_quotes_page_text', []).append({'obj': it['obj'], 'page': pg, 'why': why, 'alt': it['alt']})
         set_attr(it, '/Alt', pikepdf.String(it['alt'])); ok('figure: alt text')
 def op_move_to_document_start(spec):

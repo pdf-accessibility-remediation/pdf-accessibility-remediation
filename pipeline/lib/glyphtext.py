@@ -72,6 +72,7 @@ def strip_ai_provenance(wo):
     def _clean(node):
         if isinstance(node, dict):
             node.pop('changed_by', None)
+            node.pop('quote_decision', None)           # #227: a person's decision on a quoting alt text (lib/keptscans.py)
             node.pop('reviewed_by', None)
             if 'why' in node and is_person_why(node.get('why')):
                 node.pop('why', None)

@@ -65,6 +65,26 @@ def test_set_in_an_earlier_session_lists_the_choices_still_as_preloaded(tmp_path
     r = views_js([{'c': {'decisions': back, 'marks': {}, 'start': start}, 'ids': IDS, 'adds': []}], tmp_path)[0]
     assert r['earlier'] == ['a', 'b', 'f']
 
+def test_a_kept_alt_text_is_the_same_choice_only_while_it_is_kept(tmp_path):
+    """#227: the mark "Keep This Text as My Choice" leaves is part of the choice; a choice without it stays as it was."""
+    start = {'a': {'status': 'changed', 'value': 'x', 'kept': True}, 'b': {'status': 'changed', 'value': 'x', 'kept': True}, 'c': {'status': 'changed', 'value': 'x'}}
+    now = {**start, 'b': {'status': 'changed', 'value': 'x'}}
+    r = views_js([{'c': {'decisions': now, 'marks': {}, 'start': start}, 'ids': ['a', 'b', 'c'], 'adds': []}], tmp_path)[0]
+    assert r['earlier'] == ['a', 'c'] and r['changed'] == ['a', 'b', 'c']
+
+def test_the_words_a_text_copies_are_marked_for_the_eye_and_for_a_screen_reader(tmp_path):
+    """#227: places are counted in characters, as Python counts them (a sign outside the basic plane is one); markup in the text stays text."""
+    if js_runner() is None: pytest.skip('no JavaScript engine (node or jsc) runs here')
+    a = PAGE.index('function markedText('); code = PAGE[a:PAGE.index('\n}\n', a) + 3]
+    esc = re.search(r'^const esc = .*$', PAGE, re.M).group(0)
+    t = '𠀋 a <b> quoted here, end'; s = [t.index('quoted'), t.index(',')]
+    out = subprocess.run(js_file_cmd(esc + '\n' + code + '\n(typeof print === "function" ? print : console.log)(JSON.stringify(markedText(' + json.dumps(t) + ', ' + json.dumps([s]) + ')));', tmp_path),
+                         capture_output=True, text=True, timeout=30)
+    assert out.returncode == 0, out.stderr
+    assert json.loads(out.stdout) == ('𠀋 a &lt;b&gt; <mark class="copied"><span class="sr-only">(printed on the page: </span>quoted here'
+                                      '<span class="sr-only"> end of printed words)</span></mark>, end')
+    assert re.search(r'mark\.copied \{[^}]*outline: 1px dashed', PAGE)                             # not by colour alone
+
 def test_the_show_group_has_every_view_with_its_count_in_the_label():
     """One labelled radio group; each filter view's count sits inside its label, so a screen reader reads it with the view;
     "Set in a Previous Session" is hidden until the page knows the review was opened again."""

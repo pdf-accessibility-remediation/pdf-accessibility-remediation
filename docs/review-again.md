@@ -33,6 +33,8 @@ python3 review_workorder.py ../runs/teika/rv1 --apply                 # apply a 
 
 The page says which session it is, where it started, how many choices were preloaded, and any that could not be carried. Each preloaded card says which session set its choice. The **Set in a Previous Session** view under **Show** lists the cards whose choice, value and note are still as they were preloaded, so you can check what carries over (#58). A card you change in this session leaves that view the next time you pick it. Finish records it as set in this session.
 
+An alt text that a reviewer kept with "Keep This Text as My Choice" (see [Checks as you go](review-page.md#checks-as-you-go)) keeps that reviewer's name while its choice stays as it was preloaded. A finished run whose report lists an alt text refused for copied words shows the same message and button on its card.
+
 The page links the current result's `review.html`, served by the review server, because a browser cannot open a local file from the page. It keeps the gap reasons given last time.
 
 ### Finishing a review again

@@ -276,7 +276,8 @@ def test_an_ai_alt_copying_a_kept_page_lands_on_its_card(tmp_path):
     for d in ({}, {'alt:20 0': {'status': 'approved'}}):                    # untouched or approved: the AI's text, checked
         p = core.problems(R, ai, items, d, [], adds, 'Kim')[0]
         assert [(x['card'], x['why'], x['origin']) for x in p['fields']] == [('alt:20 0', 'this alt text repeats the page\'s own printed text', 'ai')]
-        assert p['fields'][0]['fix'] == core.ALT_COPIES_FIX and p['fields'][0]['tail'] is False   # review 11 M2: no generic tail after it
+        assert p['fields'][0]['fix'].startswith('More than half of this alt text (92%) repeats') and p['fields'][0]['tail'] is False   # review 11 M2: no generic tail after it
+        assert 'keep' not in p['fields'][0]                                   # #227: more than 80% copied: no "Keep This Text as My Choice"
     p = core.problems(R, ai, items, {'alt:20 0': {'status': 'changed', 'value': 'The harvest festival was held each autumn in the village square, said the page.'}}, [], adds, 'Kim')[0]
     assert p['fields'] == []                                                  # a person's own wording: not checked (decision 2)
     p = core.problems(R, ai, items, {'alt:20 0': {'status': 'changed', 'value': ' Page: the harvest festival was held each autumn in the\nvillage square. '}}, [], adds, 'Kim')[0]
@@ -304,16 +305,69 @@ def test_each_alt_finding_gets_its_own_text(tmp_path):
     repeats the other's reason."""
     R, ai, items, adds = kept_run(tmp_path, 'Page: the harvest festival was held each autumn in the village square.')
     f = core.problems(R, ai, items, {}, [], adds, 'Kim')[0]['fields'][0]
-    assert f['fix'].startswith('This alt text repeats the page\'s own printed text.') and 'Chinese' not in f['fix']
+    assert f['fix'].startswith('More than half of this alt text (92%) repeats words printed on the page (marked above)') and 'Chinese' not in f['fix']
     R2, ai2, items2, adds2 = kept_run(tmp_path / 'c', 'A festival banner reading 秋祭村広場祭典 above the tables.')
     f2 = core.problems(R2, ai2, items2, {}, [], adds2, 'Kim')[0]['fields'][0]
     assert f2['why'] == 'this alt text holds Chinese, Japanese or Korean characters that the page\'s OCR text lacks'
     assert f2['fix'] == core.ALT_CJK_FIX and f2['fix'].startswith('This alt text holds Chinese, Japanese or Korean characters that the '
                                                                     'page\'s OCR text lacks.') and 'repeats' not in f2['fix'] and f2['tail'] is False
-    for t in (core.ALT_COPIES_FIX, core.ALT_CJK_FIX):               # the card's own advice, once: no "Finish Review" or "AI's choice" line
-        assert t.endswith('select "Reject" when the image is only printed text.') and 'Finish Review' not in t
+    for t in (f['fix'], core.ALT_CJK_FIX):                          # the card's own advice, once: no "Finish Review" or "AI's choice" line
+        assert t.lower().endswith('select "reject" when the image is only printed text.') and 'Finish Review' not in t
     src = open(os.path.join(os.path.dirname(core.__file__), 'page.html'), encoding='utf-8').read()
     assert "p.tail === false ? ''" in src and src.count('tailOf(p)') == 3 and src.count('NOT_YOURS[p.origin]') == 1   # only in tailOf
+
+# ------------------------------------------------------------------ #227: "Keep This Text as My Choice"
+PRINTED = 'he harvest festival was held each autumn in the village square.'       # as the page prints it, after its capital
+HALF = 'Drawing of dancers, captioned: t' + PRINTED                                # 53 of its 81 characters copied
+QUOTE = 'Photograph of families at long tables under paper lanterns, captioned: held each autumn in the village square.'
+
+def quoting(tmp_path, alt):
+    R, ai, items, adds = kept_run(tmp_path, alt)
+    core.alt_quote_notes(R, items, json.load(open(os.path.join(R, '_audit', 'digest.json'))))
+    return R, ai, items, adds, next(it for it in items if it['id'] == 'alt:20 0')
+
+def test_a_refused_alt_text_can_be_kept_by_a_named_person(tmp_path):
+    R, ai, items, adds, card = quoting(tmp_path, HALF)
+    f, = core.problems(R, ai, items, {}, [], adds, 'Kim')[0]['fields']; q = card['context']['quote']
+    assert f['keep'] is True and f['fix'].startswith('More than half of this alt text (') and 'repeats words printed on the page (marked above)' in f['fix']
+    assert f['fix'].index('To avoid this, select "Change" and take out the marked words') < f['fix'].index(f'select "{core.ALT_KEEP}"') < f['fix'].index('Select "Reject"')
+    (a, b), = q['spans']; assert HALF[a:b].strip().endswith(PRINTED)                 # the marked words are the copied ones
+    keep = {'alt:20 0': {'status': 'changed', 'value': HALF, 'kept': True}}
+    assert core.problems(R, ai, items, keep, [], adds, 'Kim')[0]['fields'] == []
+    wo = core.apply_decisions(ai, items, keep, 'Kim'); e = wo['alt'][0]
+    assert e['alt'] == HALF and 'changed_by' not in e and (e['quote_decision']['how'], e['quote_decision']['by']) == ('kept', 'Kim')
+    ch, = core.diff(ai, wo); assert (ch['change'], ch['person'], ch['ai']) == ('kept', "the AI's text, kept by Kim", {'alt': HALF})
+    # neither without a name, nor through "Approve", a group approval, or words of the reviewer's own beside a leftover mark
+    for d, who in ((keep, ''), (keep, '  '), ({'alt:20 0': {'status': 'approved'}}, 'Kim'), ({'alt:20 0': {'status': 'approved', 'bulk': 'all'}}, 'Kim'),
+                   ({'alt:20 0': {**keep['alt:20 0'], 'bulk': 'all'}}, 'Kim'), ({'alt:20 0': {'status': 'changed', 'value': HALF}}, 'Kim')):
+        x = core.apply_decisions(ai, items, d, who)['alt'][0]
+        assert 'quote_decision' not in x and 'changed_by' not in x, (d, who)
+        assert [p.get('keep') for p in core.problems(R, ai, items, d, [], adds, who)[0]['fields']] == [True], (d, who)
+    own = core.apply_decisions(ai, items, {'alt:20 0': {'status': 'changed', 'value': 'Dancers.', 'kept': True}}, 'Kim')['alt'][0]
+    assert own['changed_by'] == 'person' and 'quote_decision' not in own
+
+def test_a_text_that_is_nearly_all_copied_or_holds_foreign_characters_cannot_be_kept(tmp_path):
+    for i, (alt, says) in enumerate((('Page: t' + PRINTED, 'Too much of it is copied'), (HALF + ' 秋祭村広場祭典', 'characters that the page\'s OCR text lacks'))):
+        R, ai, items, adds, _ = quoting(tmp_path / str(i), alt)
+        f, = core.problems(R, ai, items, {}, [], adds, 'Kim')[0]['fields']; assert 'keep' not in f and says in f['fix'] and core.ALT_KEEP not in f['fix']
+        d = {'alt:20 0': {'status': 'changed', 'value': alt, 'kept': True}}                 # sent all the same: refused all the same
+        x = core.apply_decisions(ai, items, d, 'Kim')['alt'][0]; assert 'quote_decision' not in x and 'changed_by' not in x
+        assert len(core.problems(R, ai, items, d, [], adds, 'Kim')[0]['fields']) == 1
+
+def test_only_an_approval_on_its_own_card_settles_a_quoting_alt_text(tmp_path):
+    R, ai, items, adds, card = quoting(tmp_path, QUOTE)
+    assert card['context']['quote']['kind'] == 'check' and card['context']['notes'][0].startswith('This alt text quotes words')
+    core.alt_quote_notes(R, items, json.load(open(os.path.join(R, '_audit', 'digest.json')))); assert len(card['context']['notes']) == 1      # again: nothing added
+    wo = core.apply_decisions(ai, items, {'alt:20 0': {'status': 'approved'}}, 'Kim'); e = wo['alt'][0]['quote_decision']
+    assert (e['how'], e['by']) == ('approved', 'Kim') and core.diff(ai, wo) == []           # an approval is no change
+    for d in ({}, {'alt:20 0': {'status': 'approved', 'bulk': 'all'}}): assert 'quote_decision' not in core.apply_decisions(ai, items, d, 'Kim')['alt'][0]
+
+def test_a_choice_carried_on_keeps_the_name_of_who_made_it(tmp_path):
+    R, ai, items, adds, _ = quoting(tmp_path, HALF); d = {'status': 'changed', 'value': HALF, 'kept': True}
+    session = {'set_in': {'alt:20 0': '001'}, 'start': {'alt:20 0': d}, 'set_by': {'001': 'Pat'}}
+    was = core.still_earlier(session, {'alt:20 0': dict(d)}); assert was == {'alt:20 0': 'Pat'}
+    assert core.apply_decisions(ai, items, {'alt:20 0': d}, 'Kim', was)['alt'][0]['quote_decision']['by'] == 'Pat'
+    assert core.still_earlier(session, {'alt:20 0': dict(d, note='checked again')}) == {} == core.still_earlier(session, {'alt:20 0': {**d, 'kept': None}})
 
 def test_a_persons_change_to_an_ai_alt_is_marked(tmp_path):
     """Review 08, decision 2: apply_decisions marks a changed alt changed_by; an approved one, or one changed to the AI's own

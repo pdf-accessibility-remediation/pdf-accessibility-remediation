@@ -79,6 +79,7 @@ def load(name, base=R, default=None):
 run = load('run.json', default={}); wo = load('workorder.json', default={}); val = load('validation.json', default={'dropped': []})
 prev = json.load(open(FROM_RECORD, encoding='utf-8')) if FROM_RECORD else None   # a re-apply: the AI call's own record
 log = load(PDF + '.log.json', default={}); ver = load(PDF + '.verify.json', default={})
+AQ_OPEN = [x for x in log.get('alt_quotes_page_text') or [] if not x.get('decision')]       # #227: those no person kept or approved on their own card
 lang_log = log.get('language_parts') or {}; ver_lang = ver.get('language') or {}            # #118: the language step's tags
 lang_refused = sum((lang_log.get('refused') or {}).values())
 from lib import langtag as _langtag
@@ -941,9 +942,9 @@ checks = [
      + (f': {structrows.first_pages([p for p in hd["h1_pages"] if p], pg)}' if len(hd.get('h1_pages') or []) > 1 and any(hd['h1_pages']) else '')),
     ('Figures: none with empty or placeholder alt', ok(fg.get('generic_or_empty') == 0), f'{nc(fg.get("count"))} figures, {nc(fg.get("generic_or_empty"))} placeholder'),
     *([('Figures: no AI alt text on a page scan quotes the printed page', ok(False),     # 102c: only in a book that has one
-        f'{len(log["alt_quotes_page_text"])} alt text{"" if len(log["alt_quotes_page_text"]) == 1 else "s"} '
-        f'quote{"s" if len(log["alt_quotes_page_text"]) == 1 else ""} words the page prints '
-        '(listed under "AI Alt Text That Quotes the Page\'s Printed Text")')] if log.get('alt_quotes_page_text') else []),
+        f'{len(AQ_OPEN)} alt text{"" if len(AQ_OPEN) == 1 else "s"} '
+        f'quote{"s" if len(AQ_OPEN) == 1 else ""} words the page prints '
+        '(listed under "AI Alt Text That Quotes the Page\'s Printed Text")')] if AQ_OPEN else []),
     ('Every Note has a unique ID', ok(not nt or (nt.get('without_ID') == 0 and nt.get('duplicate_ID') == 0 and nt.get('not_in_IDTree') == 0)),
      f'{nt.get("count", 0)} notes · {nt.get("without_ID", 0)} without ID · {nt.get("duplicate_ID", 0)} duplicate · {nt.get("not_in_IDTree", 0)} not in the ID tree'
      + (f' · {len(log.get("empty_notes_removed") or [])} empty Note tags removed' if log.get('empty_notes_removed') else '')),
@@ -1240,7 +1241,7 @@ if rv:
     if rv.get('changes'):
         L += ['| Decision | Change | AI | Person |', '|---|---|---|---|']
         L += [f'| {c["where"]}' + (f' `{c["id"]}`' if c.get('id') else '') + f' | {c["change"]}{" (the PDF is the same)" if _same_pdf(c) else ""} | '
-              + (_v(c['ai']) if 'ai' in c else '—') + ' | ' + (_v(c['person']) if 'person' in c else '—') + ' |' for c in rv['changes']]
+              + (_v(c['ai']) if 'ai' in c else '—') + ' | ' + ((c['person'] if c['change'] == 'kept' else _v(c['person'])) if 'person' in c else '—') + ' |' for c in rv['changes']]
         if any(_same_pdf(c) for c in rv['changes']):
             L += ['', 'The change to `language` made no difference to the PDF: kana (hiragana and katakana) is used only in Japanese, so the pipeline '
                   'reads it as Japanese with or without this instruction.']
@@ -1785,10 +1786,18 @@ aqt = log.get('alt_quotes_page_text') or []
 if aqt:                                                # 102c: written, but it quotes words the page prints
     n += 1; L += [f'### {n}. AI alt text that quotes the page\'s printed text ({len(aqt)})', '',
                   'These whole-page scans were kept as figures because the image holds more than text (a plate, a map, a photo page). '
-                  'Their alt text was written: it describes the picture and quotes words that the page prints, such as a '
-                  'caption, a name or a title. A screen reader reads those words twice, once in the alt text and once in the page\'s '
-                  'text.A person checks that the alt text describes the picture and does not copy lines of the page.', '']
-    L += [xl(lambda X: f'- **Check**, {pg(x["page"])}, Figure {x["obj"]}: {x["why"]}; the alt text is "{X(x["alt"])}"') for x in by_page(aqt)] + ['']
+                  + ('Their alt text was written: it describes the picture and quotes words that the page prints, such as a '
+                     'caption, a name or a title. A screen reader reads those words twice, once in the alt text and once in the page\'s '
+                     'text. A person checks that the alt text describes the picture and does not copy lines of the page.' if AQ_OPEN else
+                     'Their alt text was written, and repeats words that the page prints. A screen reader reads those words twice, once in '
+                     'the alt text and once in the page\'s text.'), '']
+    L += [xl(lambda X: f'- **Check**, {pg(x["page"])}, Figure {x["obj"]}: {x["why"]}; the alt text is "{X(x["alt"])}"') for x in by_page(AQ_OPEN)] + ([''] if AQ_OPEN else [])
+    done_ = [x for x in aqt if x.get('decision')]
+    if done_:                                          # #227: a person kept or approved this very text: a note, nothing left to check
+        L += ['The reviewer decided on ' + ('this one' if len(done_) == 1 else 'these') + ', so nothing is left to check. The words are the AI\'s. '
+              '"Kept" means that the alt text copied too much of the page to be written by itself, and a person chose to keep it as it is.', '']
+        L += [xl(lambda X: f'- {pg(x["page"])}, Figure {x["obj"]}: ' + (f'the AI\'s text, kept by {x.get("by")}' if x['decision'] == 'kept' else f'approved by {x.get("by")}')
+                 + f'; {x.get("share")} of it repeats words printed on the page; the alt text is "{X(x["alt"])}"') for x in by_page(done_)] + ['']
 arg = log.get('artifact_refused_glyph_in_text') or []
 if arg:                                                # #125: tiny glyph images inside running text refused as AI decoration
     n += 1; L += [f'### {n}. Tiny glyph images inside running text refused as decoration ({len(arg)})', '',

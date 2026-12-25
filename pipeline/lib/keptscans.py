@@ -28,6 +28,7 @@ from lib import sideways
 ALT_SHARED_RUN = 20               # a copied run this long counts (and alone is listed to check)
 ALT_COPY_SHARE = 0.5              # refused when this share of the alt text, or more, is copied
 ALT_COPY_RUN = 80                 # refused when one copied run is this long or more (a long sentence)
+ALT_KEEP_SHARE = 0.8              # a person can keep a refused text as it is up to this share (#227)
 ALT_CJK_RUN = 6
 PAGE_SCAN_AREA = 0.8              # a Figure covering this share of the visible page or more is the page scan (audit.py marks it)
 
@@ -110,25 +111,97 @@ def _squash(t, fold=True):
     return t.casefold() if fold else t
 
 
-def copied_runs(alt, page_text, fold=True):
-    """(share, longest, copied, pieces) of alt copied from page_text, white space removed: share = the part of alt that lies
-    in runs of ALT_SHARED_RUN or more characters the page text also has (0 to 1); longest = (length, the run) of the longest
-    such run, one contiguous piece of the page text (two quotes side by side in the alt are two runs); copied = how many of
-    the alt's characters lie in such runs; pieces = how many separate stretches of the alt they make. (0.0, (0, ''), 0, 0)
-    when nothing is copied."""
-    a, p = _squash(alt, fold), _squash(page_text, fold)
-    n = ALT_SHARED_RUN
-    if len(a) < n or not p: return 0.0, (0, ''), 0, 0
+def _cover(a, p):
+    """(cover, longest) of a, both texts squashed: cover = for each character of a, whether it lies in a run of ALT_SHARED_RUN
+    or more characters that p also has; longest = (length, the run), one contiguous piece of p."""
+    n, cover, best, j = ALT_SHARED_RUN, [False] * len(a), (0, ''), 0
+    if len(a) < n or not p: return cover, best
     grams = {p[i:i + n] for i in range(len(p) - n + 1)}
-    cover, best, j = [False] * len(a), (0, ''), 0
     for i in range(len(a) - n + 1):
         if a[i:i + n] not in grams: continue
         j = max(j, i + n)                                  # a[i-1:j] in p puts a[i:j] there too: each run is grown once
         while j < len(a) and a[i:j + 1] in p: j += 1
         cover[i:j] = [True] * (j - i)
         if j - i > best[0]: best = (j - i, a[i:j])
+    return cover, best
+
+
+def copied_runs(alt, page_text, fold=True):
+    """(share, longest, copied, pieces) of alt copied from page_text, white space removed: share = the part of alt that lies
+    in runs of ALT_SHARED_RUN or more characters the page text also has (0 to 1); longest = (length, the run) of the longest
+    such run, one contiguous piece of the page text (two quotes side by side in the alt are two runs); copied = how many of
+    the alt's characters lie in such runs; pieces = how many separate stretches of the alt they make. (0.0, (0, ''), 0, 0)
+    when nothing is copied."""
+    cover, best = _cover(_squash(alt, fold), _squash(page_text, fold))
     copied = sum(cover); pieces = sum(1 for k, c in enumerate(cover) if c and (k == 0 or not cover[k - 1]))
-    return copied / len(a), best, copied, pieces
+    return (copied / len(cover) if copied else 0.0), best, copied, pieces
+
+
+def copied_spans(alt, page_text):
+    """[(start, end)] of the stretches of alt that copied_runs() counts, as places in alt itself (its spaces and letter case
+    as they are), for the review page's marks (#227). A mark never ends inside a word: a word counts as marked when more than
+    half of it is copied (CJK text has no spaces between its words and is marked as it is)."""
+    at = [k for k, c in enumerate(alt or '') if not c.isspace() for _ in c.casefold()]      # one letter can fold to two
+    raw = {at[i] for i, c in enumerate(_cover(_squash(alt), _squash(page_text))[0]) if c}; on = set(raw)
+    for m in re.finditer(r"[^\W_]+(?:['’ʻ-][^\W_]+)*", alt or ''):
+        w = set(range(*m.span())); n = len(w & raw)
+        if 0 < n < len(w) and not _CJK.search(m.group(0)): on = on | w if 2 * n > len(w) else on - w
+    out, last = [], None
+    for i, k in enumerate(sorted(set(at))):
+        if k not in (on or raw): continue
+        if out and i == last + 1: out[-1][1] = k + 1
+        else: out.append([k, k + 1])
+        last = i
+    return [tuple(x) for x in out]
+
+
+def _lacking_cjk(alt, page_text):
+    """The first run of ALT_CJK_RUN or more CJK characters of alt that the page's text lacks, or None."""
+    for m in re.finditer(_CJK.pattern + '{%d,}' % ALT_CJK_RUN, re.sub(r'\s+', '', alt or '')):
+        cjk = m.group(0)
+        if not any(cjk[i:i + ALT_CJK_RUN] in (page_text or '') for i in range(len(cjk) - ALT_CJK_RUN + 1)): return cjk
+    return None
+
+
+def quote(alt, page_text):
+    """What the review page and the report say about a kept page scan's alt text that repeats the page's words, or None when
+    it repeats none (#227): {kind: 'refused' or 'check', by: 'share' or 'run', share, run, copied, spans, keep}. keep: a person
+    may keep a refused text as it is ("Keep This Text as My Choice"); 'share' instead when more than ALT_KEEP_SHARE of it
+    is copied, 'characters' when it also holds CJK text the page's OCR text lacks."""
+    share, (run, _), copied, _ = copied_runs(alt, page_text)
+    if not run: return None
+    lacks = _lacking_cjk(alt, page_text)
+    kind = 'refused' if alt_verdict(alt, page_text)[0] == 'refused' else 'check'
+    return {'kind': kind, 'by': 'share' if share >= ALT_COPY_SHARE else 'run', 'share': share, 'run': run, 'copied': copied,
+            'spans': copied_spans(alt, page_text),
+            'keep': 'characters' if lacks else 'share' if share > ALT_KEEP_SHARE else kind == 'refused'}
+
+
+def share_words(share):
+    """The share copied as the page and the report name it: never 50% or 80% for a share on the other side of the limit."""
+    p = round(100 * share)
+    if share < ALT_COPY_SHARE: p = min(p, round(100 * ALT_COPY_SHARE) - 1)
+    if share > ALT_KEEP_SHARE: p = max(p, round(100 * ALT_KEEP_SHARE) + 1)
+    return f'{p}%'
+
+
+def decided(how, by, alt):
+    """The mark of a person's decision on an AI alt text that quotes the page (#227), for its entry in the reviewed work order
+    (`quote_decision`): how 'kept' ("Keep This Text as My Choice") or 'approved' (approved on its own card), by whom, and for
+    which text. The words stay the AI's, so the entry gets no `changed_by`."""
+    return {'how': how, 'by': by, 'sha256': hashlib.sha256(alt.encode('utf-8')).hexdigest()}
+
+
+def decision(entry, page_text):
+    """(how, by) of the person's decision an alt entry carries, or None: the mark names a person and is for exactly this text,
+    and a kept text is one that may be kept. An approval never lets a refused text through."""
+    m, alt = entry.get('quote_decision'), entry.get('alt')
+    if not isinstance(m, dict) or not isinstance(alt, str) or m.get('how') not in ('kept', 'approved'): return None
+    by = str(m.get('by') or '').strip()
+    if not by or m != decided(m['how'], m['by'], alt): return None
+    q = quote(alt, page_text)
+    if not q or (q['keep'] is not True if m['how'] == 'kept' else q['kind'] != 'check'): return None
+    return m['how'], by
 
 
 def alt_verdict(alt, page_text, fold=True):
@@ -143,11 +216,9 @@ def alt_verdict(alt, page_text, fold=True):
         return 'refused', f'it repeats {run} characters of the page\'s OCR text ("{piece[:60]}")'
     if run and share >= ALT_COPY_SHARE:
         return 'refused', f'it repeats the page\'s OCR text in {round(100 * share)}% of its length (longest run {run} characters: "{piece[:60]}")'
-    for m in re.finditer(_CJK.pattern + '{%d,}' % ALT_CJK_RUN, re.sub(r'\s+', '', alt or '')):
-        cjk = m.group(0)
-        if not any(cjk[i:i + ALT_CJK_RUN] in (page_text or '') for i in range(len(cjk) - ALT_CJK_RUN + 1)):
-            return 'refused', f'it holds {len(cjk)} Chinese, Japanese or Korean characters that the page\'s OCR text lacks ("{cjk[:30]}")'
-    if run:                                                # review 108r L4: the whole copy, so the largest stand out
+    cjk = _lacking_cjk(alt, page_text)
+    if cjk: return 'refused', f'it holds {len(cjk)} Chinese, Japanese or Korean characters that the page\'s OCR text lacks ("{cjk[:30]}")'
+    if run:                                             # review 108r L4: the whole copy, so the largest stand out
         return 'check', (f'it quotes {run} characters of the page\'s OCR text ("{piece[:60]}")'
                          + (f'; {copied} characters copied in all' + (f', in {pieces} places' if pieces > 1 else '') if copied > run else ''))
     return None, None

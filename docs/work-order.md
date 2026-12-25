@@ -939,6 +939,7 @@ Alt text for such a Figure must describe the picture: the executor refuses alt t
 
 - **Only the page scan itself is checked:** a Figure whose images cover 80% or more of the visible page, measured as the audit measures it (images only, rounded to 0.1%: the audit's test for the figure it marks), not another figure on the same page, and not a Figure whose text spreads over the page around a small image.
 - **A reviewer's own alt text** in a reviewed work order (`reviewed_by` set, with `changed_by` or an "added by … in review" reason; `decide.py` strips any such fields from AI replies) is not checked.
+- **The AI's text, kept or approved by a person** (#227): the review page adds `quote_decision` to the entry, with `how` (`kept` for "Keep This Text as My Choice", `approved` for a quoting text approved on its own card), `by` (the reviewer) and the sha256 of the text. The executor takes it only from a reviewed work order and only for that same text. A text with more than 80% copied, or with characters the page lacks, is refused all the same. The entry never gets `changed_by`, since the words are the AI's. `alt_quotes_page_text` in the log then carries `decision`, `by` and `share`, and review.md lists the text as a note instead of a **Check**. `decide.py` strips the field from AI replies, and it is not carried over to a PDF edited by hand.
 - **The review page runs the same check first** and shows it on the figure's card before "Finish Review".
 
 ### Page scans whose text may not be usable

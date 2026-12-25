@@ -189,7 +189,10 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
     if ocr_only and not digest: digest = core.load(os.path.join(S.P(run_dir)['audit'], 'digest.json'), {}) or {}   # the kept digest, if any
     core.pages_to_render(items, data.get('pages', 0))        # also for runs prepared before every card had page images
     if not ocr_only and 'addable' not in data: data['addable'] = core.addable(ai, digest); data['add_kinds'] = core.ADD_KINDS
-    if not ocr_only: core.unreadable_scans_again(data, ai, digest)     # #227 (234r F1): also for reviews prepared before these notes
+    if not ocr_only:
+        core.unreadable_scans_again(data, ai, digest)     # #227 (234r F1): also for reviews prepared before these notes
+        core.alt_quote_notes(R, items, digest)            # #227: and before a quoting alt text could be kept
+        if data.get('session'): data['session']['set_by'] = S.reviewers(run_dir, ((data['session'].get('set_in') or {}).values()))   # who made the choices carried on
     # review 25 A, E (Patrick's rule): the places a tag can't reach, exact from the current result (as box_source: run_dir
     # differs from R), else predicted; one walk of the tag tree, for the rows and the search (N2)
     untag = core.lang_untaggable(R, run_dir, data, ai, digest, items) if not ocr_only else {'result': False, 'exact': False, 'runs': {}, 'rows': {}, 'added': {}}
@@ -371,11 +374,12 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
             a = [x for x in saved.get('additions') or [] if isinstance(x, dict)] if isinstance(saved.get('additions'), list) else []
             rv = str(saved.get('reviewer') or '').strip()
             drs = core.dict_rule_record(saved.get('dictionary_rule'))
-            wo = core.apply_decisions(ai, items, d)
+            was = core.still_earlier(data.get('session'), d)
+            wo = core.apply_decisions(ai, items, d, rv, was)
             if drs is not None or ((ai.get('language_parts') or {}).get('dictionary_rule') is not None):
                 core.apply_dictionary_rule(wo, drs, reviewer=rv)
             core.add_entries(wo, a, adds, rv, forms=forms)   # as /keep's build()
-            probs, gaps = core.problems(R, ai, items, d, a, adds, rv, set_in, forms=forms, dict_state=drs)
+            probs, gaps = core.problems(R, ai, items, d, a, adds, rv, set_in, forms=forms, dict_state=drs, earlier=was)
             return {'problems': probs, 'gaps': gaps, 'move_previews': core.move_previews(data, d, a, wo)}
         except Exception: return None
 
@@ -851,13 +855,14 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
                            **({'held_back_draft': hba} if hba else {}), **({'bulk_undo': bu} if bu else {}),
                            **({'dictionary_rule': dr_draft} if dr_draft else {}), 'saved_at': saved_at})
                 return True
+            was = core.still_earlier(data.get('session'), decisions)
             def build():
-                wo = core.apply_decisions(ai, items, decisions)
+                wo = core.apply_decisions(ai, items, decisions, reviewer, was)
                 if dr_draft is not None or ((ai.get('language_parts') or {}).get('dictionary_rule') is not None):
                     core.apply_dictionary_rule(wo, dr_draft, reviewer=reviewer, date=date)
                 return wo, core.add_entries(wo, additions, adds, reviewer, forms=forms)
             def checked():                              # the check's verdict card by card, and the gaps left after it
-                return core.problems(R, ai, items, decisions, additions, adds, reviewer, set_in, forms=forms, dict_state=dr_draft)
+                return core.problems(R, ai, items, decisions, additions, adds, reviewer, set_in, forms=forms, dict_state=dr_draft, earlier=was)
             if self.path == '/keep':
                 with write_lock:
                     if finishing.is_set() or done.is_set(): return self.send(409, {'error': 'Finish has started: nothing more is kept.'})

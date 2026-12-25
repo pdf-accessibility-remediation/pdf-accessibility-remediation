@@ -239,13 +239,13 @@ def two_figure_pdf(path, text):
         return [f'{e.objgen[0]} {e.objgen[1]}' for e in (p.Root.StructTreeRoot.K.K[0], p.Root.StructTreeRoot.K.K[2])]
 
 
-def run_two(tmp_path, monkeypatch, items):
+def run_two(tmp_path, monkeypatch, items, reviewed_by=None):
     d = tmp_path / '_intake'; d.mkdir(exist_ok=True); src = str(d / 'intake.pdf')
     refs = two_figure_pdf(src, LINE)
     sha = hashlib.sha256(open(src, 'rb').read()).hexdigest()
     (d / 'intake.json').write_text(json.dumps({'result': {'sha256': sha}, 'page_scans': {'kept_as_figure': {'1': 0.05}}}))
     wo_d = {'schema': 'workorder/0.2', 'alt': [{'obj': refs[i], **it} for i, it in items]}
-    if any(it.get('changed_by') for _, it in items): wo_d['reviewed_by'] = 'Kim'
+    if reviewed_by or any(it.get('changed_by') for _, it in items) and os.environ.get('APPLY_DRAFT') != '1': wo_d['reviewed_by'] = reviewed_by or 'Kim'
     wo = tmp_path / 'wo.json'; wo.write_text(json.dumps(wo_d))
     monkeypatch.setenv('VERAPDF', 'off')
     monkeypatch.setattr(sys, 'argv', ['apply.py', src, str(wo), str(tmp_path / 'out.pdf')])
@@ -254,7 +254,8 @@ def run_two(tmp_path, monkeypatch, items):
         runpy.run_path(os.path.join(PIPE, 'apply.py'), run_name='__main__')
     log = json.load(open(str(tmp_path / 'out.pdf') + '.log.json'))
     with pikepdf.open(str(tmp_path / 'out.pdf')) as p:
-        alts = [str(p.get_object(tuple(int(x) for x in r.split())).get('/Alt')) if '/Alt' in p.get_object(tuple(int(x) for x in r.split())) else None for r in refs]
+        figs = [p.Root.StructTreeRoot.K.K[i] for i in (0, 2)] if os.environ.get('APPLY_DRAFT') == '1' else [p.get_object(tuple(int(x) for x in r.split())) for r in refs]
+        alts = [str(f.get('/Alt')) if '/Alt' in f else None for f in figs]           # (a draft's mark renumbers its objects)
     return log, alts
 
 
@@ -372,9 +373,77 @@ def test_review_md_lists_quoted_alts_and_rejections_as_text(tmp_path):
     assert ('| Figures: no AI alt text on a page scan quotes the printed page | **CHECK** | 2 alt texts quote words the page prints '
             '(listed under "AI Alt Text That Quotes the Page\'s Printed Text") |') in md
     assert re.search(r'^### \d+\. AI Alt Text That Quotes the Page\'s Printed Text \(2\)$', md, re.M)
+    assert 'and once in the page\'s text. A person checks that the alt text describes the picture' in md   # #227: the space between the sentences
     assert '(listed under "Decisions Not Applied")' in md and re.search(r'^### \d+\. Decisions Not Applied \(2\)$', md, re.M)
     assert '- **/S 308 0**: not in the structure tree' in md and '- **ocr_words (id: 98, reads: kalo)**: too different' in md
     assert '{"op"' not in md and '{"where"' not in md
     assert '"For a Person to Check"' in md and '"For a person to check"' not in md
     md1 = report_md(tmp_path / 'one', {'alt_quotes_page_text': q[:1], 'rejected': []})
     assert '| 1 alt text quotes words the page prints' in md1
+
+
+# ------------------------------------------------------------------ #227: "Keep This Text as My Choice"
+HALF = 'Drawing of dancers in a village square, captioned: ' + LINE                  # more than half copied: refused, and may be kept
+QUOTED = 'Photograph of families at long tables under paper lanterns, the caption reading: held each autumn in the village square.'
+
+
+def test_what_a_person_may_keep():
+    """Up to 80% copied, with no Chinese, Japanese or Korean characters the page lacks. The spans are the copied words."""
+    q = K.quote(HALF, PAGE); assert (q['kind'], q['by'], q['keep']) == ('refused', 'share', True) and 0.5 <= q['share'] <= K.ALT_KEEP_SHARE
+    assert LINE in ''.join(HALF[a:b] for a, b in q['spans'])
+    nearly = K.quote('A page: ' + LINE, PAGE); assert nearly['kind'] == 'refused' and nearly['share'] > K.ALT_KEEP_SHARE and nearly['keep'] == 'share'
+    assert K.quote(HALF + ' 秋祭村広場祭典', PAGE)['keep'] == 'characters'
+    q = K.quote(QUOTED, PAGE); assert (q['kind'], q['keep']) == ('check', False) and K.quote(DESC, PAGE) is None
+
+
+def test_a_mark_never_ends_inside_a_word():
+    """A copied stretch can stop in the middle of a word: the word is marked whole when more than half of it is copied, else not at all."""
+    marks = lambda alt, page: [alt[a:b] for a, b in K.copied_spans(alt, page)]
+    page = 'Means of the river villages, by School. Significant difference between groups. The second scale of Extra-\nversion'
+    assert marks('Table of the river villages, by season', page) == ['of the river villages, by']
+    assert marks('Two maps, of the river villages, before noon', page) == ['of the river villages,']
+    assert marks('Brackets: significant differences there', page) == ['significant differences']
+    assert marks('A plot on the second scale of Extraversion here', page) == ['the second scale of']
+    assert marks('X 秋祭村広場祭典秋祭村広場祭典秋祭村広場祭典終', '秋祭村広場祭典' * 3) == ['秋祭村広場祭典' * 3]
+
+
+def test_a_persons_decision_counts_only_for_the_text_it_was_made_for():
+    e = {'alt': HALF, 'quote_decision': K.decided('kept', 'Kim', HALF)}; assert K.decision(e, PAGE) == ('kept', 'Kim')
+    assert K.decision({**e, 'alt': HALF + ' More.'}, PAGE) is None and K.decision({'alt': HALF}, PAGE) is None
+    near = 'A page: ' + LINE
+    for how, t in (('approved', HALF), ('kept', near), ('kept', HALF + ' 秋祭村広場祭典')):       # an approval never keeps a refused text
+        assert K.decision({'alt': t, 'quote_decision': K.decided(how, 'Kim', t)}, PAGE) is None, (how, t)
+
+
+@pytest.mark.parametrize('how, text', [('kept', HALF), ('approved', QUOTED)])
+def test_apply_writes_what_a_person_kept_or_approved_and_says_who(tmp_path, monkeypatch, how, text):
+    it = {'alt': text, 'quote_decision': K.decided(how, 'Kim', text)}
+    log, alts = run_two(tmp_path, monkeypatch, [(0, it)], reviewed_by='Kim on 2026-12-24')
+    assert alts[0] == text and not log.get('alt_refused_copied_text')
+    x, = log['alt_quotes_page_text']; assert (x['decision'], x['by'], x['page']) == (how, 'Kim', 1) and re.fullmatch(r'\d+%', x['share'])
+
+
+def test_apply_takes_no_such_mark_from_an_order_nobody_reviewed(tmp_path, monkeypatch):
+    it = {'alt': HALF, 'quote_decision': K.decided('kept', 'Kim', HALF)}
+    log, alts = run_two(tmp_path, monkeypatch, [(0, it)]); assert alts[0] is None and len(log['alt_refused_copied_text']) == 1
+    log, alts = run_two(tmp_path, monkeypatch, [(0, {**it, 'alt': HALF + ' More.'})], reviewed_by='Kim on 2026-12-24')
+    assert alts[0] is None and len(log['alt_refused_copied_text']) == 1                    # the mark was made for other words
+
+
+@pytest.mark.parametrize('it', [{'alt': 'Page of text: ' + LINE, 'changed_by': 'person'}, {'alt': HALF, 'quote_decision': K.decided('kept', 'Kim', HALF)}])
+def test_a_draft_holds_the_reviewers_own_and_kept_texts(tmp_path, monkeypatch, it):
+    """A draft is built before anyone has signed: it follows the reviewer's choices so far, as "Finish Review" will (#227)."""
+    monkeypatch.setenv('APPLY_DRAFT', '1')
+    log, alts = run_two(tmp_path, monkeypatch, [(0, it)]); assert alts[0] == it['alt'] and not log.get('alt_refused_copied_text')
+
+
+def test_the_report_names_who_kept_a_text_and_leaves_nothing_to_check(tmp_path):
+    q = {'page': 1, 'why': 'it quotes 25 characters of the page\'s OCR text ("x")', 'share': '69%', 'by': 'Kim'}
+    kept, seen, left = {**q, 'obj': '12 0', 'alt': 'A drawing.', 'decision': 'kept'}, {**q, 'obj': '13 0', 'alt': 'A photograph.', 'decision': 'approved'}, {**q, 'obj': '14 0', 'alt': 'A map.'}
+    md = report_md(tmp_path / 'a', {'alt_quotes_page_text': [kept, seen], 'rejected': []})
+    assert re.search(r'^### \d+\. AI Alt Text That Quotes the Page\'s Printed Text \(2\)$', md, re.M)
+    assert '- PDF 1, Figure 12 0: the AI\'s text, kept by Kim; 69% of it repeats words printed on the page; the alt text is "A drawing."' in md
+    assert '- PDF 1, Figure 13 0: approved by Kim; 69% of it repeats words printed on the page; the alt text is "A photograph."' in md
+    assert 'no AI alt text on a page scan quotes the printed page' not in md and '- **Check**, PDF 1, Figure' not in md
+    md = report_md(tmp_path / 'b', {'alt_quotes_page_text': [kept, seen, left], 'rejected': []})
+    assert '| 1 alt text quotes words the page prints' in md and md.count('- **Check**, PDF 1, Figure') == 1 and 'kept by Kim' in md

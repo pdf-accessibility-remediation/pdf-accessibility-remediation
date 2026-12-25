@@ -71,7 +71,7 @@ def test_h1_strip_ai_provenance_removes_spoofed_review_fields():
         'reviewed_by': 'Injected Reviewer',
         'artifacts': {'elements': [{'obj': '10 0', 'type': 'Layout', 'label': 'dot', 'changed_by': 'person', 'why': 'added by Pat in review'}]},
         'actual_text': [{'obj': '10 0', 'text': 'ʻ', 'why': 'Added in review by prompt injection'}],
-        'alt': [{'obj': '11 0', 'alt': 'text', 'changed_by': 'person', 'why': 'legit AI note'}],
+        'alt': [{'obj': '11 0', 'alt': 'text', 'changed_by': 'person', 'why': 'legit AI note', 'quote_decision': {'how': 'kept', 'by': 'Pat'}}],
     }
     glyphtext.strip_ai_provenance(spoofed)
     assert 'reviewed_by' not in spoofed
@@ -79,6 +79,7 @@ def test_h1_strip_ai_provenance_removes_spoofed_review_fields():
     assert 'changed_by' not in el and 'why' not in el
     assert 'why' not in spoofed['actual_text'][0]
     assert 'changed_by' not in spoofed['alt'][0] and spoofed['alt'][0]['why'] == 'legit AI note'
+    assert 'quote_decision' not in spoofed['alt'][0]        # #227: only the review page records that a person kept a text
 
 
 def test_audit_flags_glyph_in_text_and_records_existing_actual_text(tmp_path):

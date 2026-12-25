@@ -346,7 +346,7 @@ def test_no_language_tags_no_count_of_them(): assert 'language_unplaced' not in 
 def test_pages_come_from_the_record():
     ve = {'fonts': {'no_ToUnicode_pages': [3, 4], 'not_embedded_pages': [8]}}
     r = record([('Fonts: embedded and mapped to Unicode', '1 not embedded · 2 without ToUnicode'), ('Figures: no AI alt text on a page scan quotes the printed page', '2 alt texts'),
-                ('Text layer agrees with OCR of the page (checklist 1.2)', 'only 1 scanned sample page could be compared (PDF 5)')], verify=ve, apply={'alt_quotes_page_text': [{'page': 11}, {'page': 12}]}, intake={'ocr_layer_test': {'pages': [{'page': 5}, {'page': 20}]}})
+                ('Text layer agrees with OCR of the page (checklist 1.2)', 'only 1 scanned sample page could be compared (PDF 5)')], verify=ve, apply={'alt_quotes_page_text': [{'page': 11}, {'page': 12}, {'page': 13, 'decision': 'kept', 'by': 'Kim'}]}, intake={'ocr_layer_test': {'pages': [{'page': 5}, {'page': 20}]}})
     g = glance(r); assert [x['pages'] for x in g['issues']] == [[3, 4, 8], [11, 12], [5, 20]], texts(g)
 
 def test_a_row_that_lists_only_its_first_figures_says_that_more_follow(tmp_path):
