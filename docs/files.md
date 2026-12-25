@@ -307,6 +307,7 @@ It takes the result of a run from its saved reply, replaces one figure's image i
 | `lib/morepasses.py` | The additional requests for what is left over: how it is split, what each request gets, what its answer may decide, and the tables left to a person (#227). See [Additional requests](digest.md#additional-requests) |
 | `lib/tablegroups.py` | Which tables of a book look alike: the examples for an additional request, and the check "Tables that look alike have the same headers" (#227) |
 | `lib/headgroups.py` | "Lines That Look Like Headings" (#227): which lines look alike, which groups are offered, the odd lines in them, the level that fits, and a person's choice in the work order |
+| `lib/flatgroups.py` | "Tables and Lists Made Ordinary Text" on the review page (#227): which of these decisions are alike, what looks like a real table or list, and the words of each in the order they are read, with their place on the page |
 | `lib/headfilter.py` | Which lines that look like headings the digest of a book with more than 200 of them shows: captions, running heads, page numbers and the like go last, and each line left out keeps its reason (#227) |
 | `lib/captions.py` | The whole caption beside a figure, and a caption that stands later (#227) |
 | `lib/scanpics.py` | How many separate photographs a page scan holds and where, and whether it looks like a page of plain text (#227) |

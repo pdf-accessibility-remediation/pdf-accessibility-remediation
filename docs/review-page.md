@@ -921,6 +921,34 @@ carried over, because the edit may have changed the tags. The same groups are of
 A run that finished before this part existed has its lines read when the page is opened. That takes a minute or more for a long book. The rest
 of the page can be used in the meantime, and the lines are kept for the next review.
 
+### Tables and lists made ordinary text
+
+A textbook can set its dialogues in hundreds of small tables. The AI then decides for each one that it isn't a real table, and its words
+become ordinary paragraphs. "Tables and Lists Made Ordinary Text" (#227) shows these decisions in groups, so that they can be checked ten at a
+time and approved together.
+
+A group is made from 10 decisions on: tables with the same number of columns, and all lists as one group. With fewer, the decisions
+have their own cards only (`lib/flatgroups.py`).
+
+- **Each row** has the page, the number of rows or entries, a picture of the place on the page, and the words beside it in the order in which
+  a screen reader will read them. The numbers in the picture are those of the words. The first 12 parts are listed, and the others stand under
+  "Additional Parts". In the picture, all are numbered.
+- **What may be a real table or list comes first**, with the reason, and isn't ticked: a first row that looks like column names, a column of
+  numbers or of very short entries, a list whose entries are numbered one after the other. In the books measured, this found 58 of the 70 tables
+  that the AI kept, and marked 3 of the 1,016 that it made ordinary text. A row without the mark can still be a real table.
+- **"Approve these 10 tables as ordinary text"** approves the ticked rows that were on the screen, from their first line to their last, and that
+  have no choice yet. It never covers a row that wasn't looked at: the line beside the button says how many of the ten were left out for that
+  reason. Rows looked at on other pages of the list count too, so several pages can be checked before the button is pressed once.
+- **"Keep as a table"** (or "Keep as a list") rejects the AI's decision for one row. "Clear this choice" opens a row again, and "Undo the approval
+  of these 10 tables" takes back the last press.
+- **"Go to its card"** opens the decision's own card. The card and the row always show the same choice, and either one can be used. The choices
+  saved are the same as those of the cards.
+
+A cleared tick is no choice. Such a row stays "Not Reviewed" until it is approved or kept. When words are read in the wrong order, neither
+choice corrects them: see [fixing the reading order by hand](review-reading-order.md#fixing-the-reading-order-by-hand). Ticks and the presses
+that can be undone stay in this browser until "Finish review". After the page is loaded again, a row has to be on the screen once more before
+the button covers it. When the words of a row can't be read, the row has no tick, and its own card decides it.
+
 ### Marked for a person
 
 "Marked for a Person", above "Symbols Inside Words", holds what the audit noticed about the whole PDF (#227), each with its

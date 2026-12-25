@@ -1,0 +1,189 @@
+"""#227 (319): "Tables and Lists Made Ordinary Text" (lib/flatgroups.py). The AI's choice for many tables of one kind is checked ten at a time and approved
+together. Each approval is the one the table's own card gives, and none covers a table that wasn't on the screen. Made-up books throughout.
+
+    python -m pytest tests/test_flatgroups.py -q
+"""
+import json, os, shutil, subprocess, threading, time
+
+import pikepdf
+import pytest
+
+from lib import flatgroups as F, plumb_fix, plpages  # noqa: F401
+from review import core, sessions as S
+from test_dates import js_file_cmd
+from test_hyphens import run
+from test_review_draft import call, free_port
+
+PIPE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+PAGE = open(os.path.join(PIPE, 'review', 'page.html'), encoding='utf-8').read()
+NAME = 'Test Reviewer'
+
+
+# ------------------------------------------------------------------ the groups
+def table(n, cols=2, rows=('1. | Where is the boat?', ' | It is in the bay.'), page=None, **more):
+    return {'obj': f'{n} 0', 'page': page or n, 'rows': len(rows), 'cols': cols, 'first_rows': list(rows)[:2], 'row_shapes': [{'text': r} for r in rows], **more}
+def entries(n, first=('A red boat', 'A blue boat'), items=2, **more): return {'obj': f'{n} 0', 'page': n, 'items': items, 'first_items': list(first), **more}
+def cards(*objs): return [{'id': f'flatten:{o["obj"]}', 'key': 'flatten', 'page': o['page'], 'ai': {'obj': o['obj'], 'why': 'x'}} for o in objs]
+def grouped(tables=(), lists=()): return F.groups(cards(*tables, *lists), {'tables': list(tables)[:3], 'tables_not_shown': list(tables)[3:], 'lists': list(lists)})
+
+
+def test_ten_alike_decisions_make_a_group_and_nine_do_not():
+    two, three, lists = [table(n) for n in range(1, 13)], [table(n, 3) for n in range(20, 29)], [entries(n) for n in range(40, 50)]
+    got = grouped(two + three, lists); assert [(g['kind'], g['cols'], len(g['rows'])) for g in got] == [('table', 2, 12), ('list', 0, 10)], 'nine tables with three columns keep their own cards only'
+    assert got[0]['rows'][0] == ['flatten:1 0', 2, None] and got[1]['rows'][-1] == ['flatten:49 0', 2, None]
+    assert grouped(two[:9], lists[:9]) == [] and F.groups([], {}) == []
+    assert F.groups([{**c, 'key': 'keep_lists'} for c in cards(*lists)], {'lists': lists}) == [], 'only what the AI made ordinary text'
+
+
+REAL = {'column names': (F.NAMES, table(1, 3, ('Boat | Length | Built', 'Red | 12 m | 1901'))), 'names under a title': (F.NAMES, table(1, 3, ('Boats of the bay |  | ', 'Boat | Length | Built', 'Red | 12 m | 1901'))),
+        'names with a year and an empty corner': (F.NAMES, table(1, 4, ('Boats |  | 1901 | 1902', 'Red |  | 3 | 4'))),
+        'a column of numbers': (F.NUMBERS, table(1, 2, ('one. | two.', 'a red boat | 12', 'a blue boat | 1,300', 'an old boat | 7%'))),
+        'a column of short entries': (F.SHORT, table(1, 2, ('one. | two.', 'a red boat | ab', 'a blue boat | cd', 'an old boat | e')))}
+
+@pytest.mark.parametrize('what', REAL)
+def test_what_looks_like_a_real_table(what): why, t = REAL[what]; assert F.like_table(t) == why
+
+
+TEXT = {'a dialogue': table(1), 'numbered sentences': table(1, 2, ('1. | The boat is red.', '2. | The boat is blue.', '3. | The boat is old.')), 'one row': table(1, 2, ('Boat | Length',)),
+        'a name and what is said': table(1, 2, ('Kim: | Where is the boat?', 'Lee: | In the bay.')), 'nothing known of it': {'obj': '1 0'}}
+
+@pytest.mark.parametrize('what', TEXT)
+def test_what_does_not(what): assert F.like_table(TEXT[what]) is None
+
+
+def test_a_numbered_list_looks_like_a_real_one():
+    assert [F.like_list(entries(1, f, 3)) for f in (('1. red', '2. blue'), ('a) red', 'b) blue'), ('(4) red', '(5) blue'))] == [F.COUNTED] * 3
+    for x in (entries(1, ('1. red', '2. blue'), 2), entries(1, ('1. red', '3. blue'), 3), entries(1, ('1. red', 'blue'), 3), entries(1, ('1. red', '2. blue'), 3, items_are='captions'), entries(1, (), 0)):
+        assert F.like_list(x) is None
+
+
+def test_what_may_be_a_real_table_stands_first_and_says_why():
+    tables = [table(n) for n in range(1, 13)]; tables[7] = table(8, 2, ('Boat | Length', 'Red | 12 m')); (g,) = grouped(tables)
+    assert g['rows'][0] == ['flatten:8 0', 2, F.NAMES] and [r[0] for r in g['rows'][1:]] == [f'flatten:{n} 0' for n in range(1, 13) if n != 8]
+
+
+# ------------------------------------------------------------------ a made-up book, from the audit to the result
+def book(path, pages=11, down=()):
+    """On every page a table of two columns that holds a dialogue. down: pages whose tags give the second column before the first."""
+    N, D, A = pikepdf.Name, pikepdf.Dictionary, pikepdf.Array; pdf = pikepdf.new(); nums = []
+    font = pdf.make_indirect(D(Type=N.Font, Subtype=N.Type1, BaseFont=N.Helvetica, Encoding=N.WinAnsiEncoding))
+    root = pdf.make_indirect(D(Type=N.StructTreeRoot)); top = pdf.make_indirect(D(Type=N.StructElem, S=N.Document, P=root, K=A([]))); root.K = A([top])
+    def tag(kind, up, **more): e = pdf.make_indirect(D(Type=N.StructElem, S=N('/' + kind), P=up, K=A([]), **more)); up.K.append(e); return e
+    for n in range(1, pages + 1):
+        page = pdf.add_blank_page(page_size=(432, 648)); page.obj.Resources = D(Font=D(F1=font)); page.obj.StructParents = n - 1; row, out = A([]), ''
+        def words(kind, up, text, x, y, size=10):
+            nonlocal out
+            e = tag(kind, up, Pg=page.obj); e.K.append(len(row)); out += f'/{kind} <</MCID {len(row)}>> BDC BT /F1 {size} Tf {x} {y} Td ({text}) Tj ET EMC\n'; row.append(e)
+        if n == 1: words('H1', top, 'Talking of Boats', 40, 600, 22)
+        words('P', top, f'Two people of the bay speak of the boats that they have seen, page {n}.', 40, 560); t = tag('Table', top)
+        for i, (who, what) in enumerate((('Kim:', f'Where is boat number {n}?'), ('Lee:', 'It is in the bay.'))):
+            tr = tag('TR', t); cells = [(who, 40), (what, 120)]
+            for text, x in cells[::-1] if n in down else cells: words('P', tag('TD', tr), text, x, 520 - 20 * i)
+        page.obj.Contents = pikepdf.Stream(pdf, out.encode('latin-1')); nums += [n - 1, pdf.make_indirect(row)]
+    root.ParentTree = pdf.make_indirect(D(Nums=A(nums))); pdf.Root.StructTreeRoot = root; pdf.Root.MarkInfo = D(Marked=True); pdf.Root.Lang = pikepdf.String('en')
+    with pdf.open_metadata() as m: m['dc:title'] = 'Talking of Boats'
+    pdf.save(path); return str(path)
+
+
+@pytest.fixture(scope='module')
+def audited(tmp_path_factory):
+    """(the book, the folder of its audit, the AI's order: every table ordinary text)."""
+    d = tmp_path_factory.mktemp('talk'); src = book(d / 'b.pdf', down=(3,)); run('audit.py', src, d / '_audit'); dg = core.load(str(d / '_audit' / 'digest.json'))
+    return src, d / '_audit', {'schema': 'workorder/0.2', 'source': {'sha256': S.sha_file(src)}, 'flatten': [{'obj': t['obj'], 'why': 'a dialogue'} for t in dg['tables']]}
+
+
+def reviewed(tmp_path, audited, decide):
+    """The review of the book in tmp_path: decide(the page's groups, a function that asks the server) gives the decisions. Returns (the folder, what the server said)."""
+    from review import server
+    src, ad, ai = audited; R = tmp_path / 'run'; R.mkdir(parents=True); shutil.copytree(ad, R / '_audit'); shutil.copy(src, R / 'b.pdf')
+    for f in ('workorder.ai.json', 'workorder.json'): (R / f).write_text(json.dumps(ai))
+    core.prepare(str(R), str(R / 'b.pdf')); groups = F.groups(core.load(str(R / 'review_items.json'))['items'], core.load(str(R / '_audit' / 'digest.json')))
+    port = free_port(); th = threading.Thread(target=lambda: server.serve(str(R), '2026-12-25', port, open_browser=False), daemon=True); th.start()
+    for _ in range(300):
+        try: html = call(port, '/')[1].decode(); break
+        except OSError: time.sleep(.1)
+    assert json.dumps(groups[0]['rows'][0][0]) in html[html.index('"flat_groups"'):][:300], 'the page has the groups'
+    code, said, _ = call(port, '/finish', {'reviewer': NAME, 'decisions': decide(groups, lambda path: json.loads(call(port, path)[1])), 'additions': [], 'accept_unreviewed': True, 'gaps_ack': {'title_kept': 'a test'}})
+    assert code == 200 and 'error' not in json.loads(said), said; th.join(20); return R
+
+
+def test_the_words_are_shown_in_the_order_they_are_read(audited, tmp_path, monkeypatch):
+    """As in the finished PDF, also where the tags give the second column first: that is what a person has to see."""
+    monkeypatch.setenv('REVIEW_DRYRUN', 'off'); monkeypatch.setenv('VERAPDF', 'off'); seen = {}
+    def decide(groups, ask):
+        (g,) = groups; assert (g['kind'], g['cols'], len(g['rows'])) == ('table', 2, 11); ids = [r[0] for r in g['rows']]
+        seen.update(ask('/read-parts?' + '&'.join('id=' + i.replace(' ', '%20') for i in ids[:4]))); assert list(seen) == ids[:4]
+        assert ask('/read-parts?id=document.title&id=nothing') == {} == ask('/read-parts'), 'only what stands in a group'
+        return {i: {'status': 'approved'} for i in ids}
+    R = reviewed(tmp_path, audited, decide); said = [[p['text'] for p in x['parts']] for x in seen.values()]
+    assert said[0] == ['Kim:', 'Where is boat number 1?', 'Lee:', 'It is in the bay.'] and said[2] == ['Where is boat number 3?', 'Kim:', 'It is in the bay.', 'Lee:']
+    one = list(seen.values())[0]; assert {p['page'] for p in one['parts']} == {1} and one['vis']['1'] == [0, 0, 432, 648]
+    a, b = (p['box'] for p in one['parts'][:2]); assert a[0] == 40 and b[0] == 120 and abs(a[1] - b[1]) < 1 and 115 < a[1] < 125, 'each box is where the words stand, from the top'
+    run('apply.py', audited[0], R / 'workorder.json', tmp_path / 'out.pdf')
+    with pikepdf.open(tmp_path / 'out.pdf') as pdf:
+        root = pdf.Root.StructTreeRoot; assert '/Table' not in [str(k.S) for k in root.K[0].K], 'every table is ordinary text now'
+        pages = plpages.Pages(str(tmp_path / 'out.pdf')).pages; whole = F.Tree(pdf, pages, {p.obj.objgen[0]: n for n, p in enumerate(pdf.pages, 1)}).parts(f'{root.K[0].objgen[0]} 0')
+    assert not core.load(str(tmp_path / 'out.pdf.log.json'))['rejected'] and ' '.join(said[0]) in whole[0]['text'] and ' '.join(said[2]) in whole[0]['text']
+
+
+# ------------------------------------------------------------------ the button and the single cards write the same
+JS = r'''
+const D = %s, saved = {}, localStorage = { getItem: k => k in saved ? saved[k] : null, setItem: (k, v) => { saved[k] = String(v); } }, OCR_ONLY = false, finished = false, KEY = 'review:x', DATA = { flat_groups: D.groups };
+const document = { getElementById: id => id === 'flat-groups' ? { addEventListener: (k, f) => { on[k] = f; } } : id === 'ftLive' ? live : null }, on = {}, live = {}, byId = {}, marks = {}; let writes = 0;
+D.groups.forEach(g => g.rows.forEach(r => { byId[r[0]] = { id: r[0], key: 'flatten', page: 1, ai: {} }; }));
+const nothing = () => {}, persist = () => { writes++; }, progress = nothing, figEach = () => false, figPress = nothing, markCard = nothing, moreDecided = nothing, keptLine = nothing, figShow = nothing, refreshH1 = nothing, renderOrder = nothing, nav = nothing;
+const esc = x => String(x), fmtN = n => String(n), plural = (n, a, b) => n + ' ' + (n === 1 ? a : b), pdfPage = n => 'PDF ' + n, state = { decisions: {}, additions: [], reviewer: 'Kim' };
+%s
+const g = D.groups[0], ids = g.rows.map(r => r[0]), out = {}, show = () => JSON.stringify(Object.keys(state.decisions).sort().filter(k => Object.keys(state.decisions[k]).length).map(k => [k, state.decisions[k]]));
+const row = id => ({ dataset: { ftId: id } }), press = (what, id) => { const box = { dataset: { ftGroup: 0 }, querySelector: () => null, focus: nothing };
+  const b = { dataset: { ft: what }, closest: s => s === '[data-ft-group]' ? box : s === '[data-ft-id]' ? (id ? row(id) : null) : b }; on.click({ target: b, preventDefault: nothing }); };
+const tick = (id, yes) => on.change({ target: { dataset: { ft: 'tick' }, checked: yes, closest: () => row(id) } });
+const art = id => ({ dataset: { id }, querySelector: s => s === '.clear' ? {} : null, querySelectorAll: () => [], removeAttribute: nothing }), card = (id, value) => onEdit({ target: { dataset: { act: 'status' }, value, closest: () => art(id) } });
+const fresh = () => { state.decisions = {}; ftSeen.clear(); ftKept.ticks = {}; ftKept.undo = {}; ftWrite(); };
+'''
+
+def js(tmp_path, groups, body):
+    """What the page's own code does with these groups: the choices of a card and those of a group, without a browser."""
+    cut = lambda a, b: PAGE[PAGE.index(a):PAGE.index(b, PAGE.index(a))]
+    code = '\n'.join((cut('function dec(id)', '\n'), cut('const pressed = ', '\n'), cut('function clearChoice(art)', '\nfunction readValue'), cut('function onEdit(e)', "\ncards.addEventListener"), cut('const FT = ', '// end of the tables and lists made ordinary text')))
+    cmd = js_file_cmd(JS % (json.dumps({'groups': groups}), code) + body + '\n(typeof print === "function" ? print : console.log)(JSON.stringify(out));\n', tmp_path)
+    if cmd is None: pytest.skip('no JavaScript engine (node or jsc) runs here')
+    r = subprocess.run(cmd, capture_output=True, text=True, timeout=30); assert r.returncode == 0, r.stderr; return json.loads(r.stdout)
+
+
+def some(n=12, odd=1): return [{'id': 'table-2', 'kind': 'table', 'cols': 2, 'rows': [[f'flatten:{i} 0', 2, F.NAMES if i <= odd else None] for i in range(1, n + 1)]}]
+
+
+def test_one_press_and_the_single_cards_write_the_same(audited, tmp_path, monkeypatch):
+    """The same decisions in the page, and from them the same order and the same record."""
+    monkeypatch.setenv('REVIEW_DRYRUN', 'off'); monkeypatch.setenv('VERAPDF', 'off'); got = {}
+    body = "ids.forEach(id => ftSeen.add(id)); press('keep', ids[3]); press('approve'); out.group = state.decisions;\n" \
+           "fresh(); ids.forEach((id, i) => card(id, i === 3 ? 'rejected' : 'approved')); out.cards = state.decisions;"
+    for way in ('group', 'cards'):
+        def decide(groups, ask):
+            (tmp_path / way).mkdir(exist_ok=True); both = js(tmp_path / way, groups, body); assert both['group'] == both['cards'] and len(both['group']) == 11; return both[way]
+        R = reviewed(tmp_path / way, audited, decide); rev = core.load(str(R / 'review.json')); got[way] = (core.load(str(R / 'workorder.json')), {k: v for k, v in rev.items() if k != 'recorded'})
+    assert len(got['group'][0]['flatten']) == 10, 'the one that was kept is a table again'
+    assert got['group'] == got['cards']
+
+
+def test_a_press_covers_only_ticked_rows_that_were_on_the_screen(tmp_path):
+    out = js(tmp_path, some(), "ids.slice(0, 5).forEach(id => ftSeen.add(id)); card(ids[1], 'rejected'); tick(ids[2], false); out.ready = ftReady(g); out.acts = ftActs(g); press('approve'); out.one = show();\n"
+                               "press('undo'); out.two = show(); press('approve'); card(ids[4], 'rejected'); press('undo'); out.three = show();")
+    assert out['ready'] == ['flatten:4 0', 'flatten:5 0'], 'not the one that may be a real table, the rejected one, the one whose tick was cleared, or the seven not seen'
+    assert 'Approve these 2 tables as ordinary text' in out['acts'] and '6 ticked tables in the list above have not been on the screen in full yet' not in out['acts'] and '5 ticked tables in the list above have not' in out['acts']
+    assert json.loads(out['one']) == [['flatten:2 0', {'status': 'rejected'}], ['flatten:4 0', {'status': 'approved'}], ['flatten:5 0', {'status': 'approved'}]]
+    assert json.loads(out['two']) == [['flatten:2 0', {'status': 'rejected'}]], '"Undo" takes back what the press wrote and nothing else'
+    assert json.loads(out['three']) == [['flatten:2 0', {'status': 'rejected'}], ['flatten:5 0', {'status': 'rejected'}]], 'a choice made on the card afterwards stays'
+
+
+def test_a_row_whose_words_cannot_be_shown_is_never_covered(tmp_path):
+    out = js(tmp_path, some(), "ids.forEach(id => ftSeen.add(id)); ftWords[ids[4]] = { parts: [], vis: {} }; out.ready = ftReady(g); out.odd = ftTicked(ids[0]); tick(ids[0], true); out.after = ftTicked(ids[0]); saved['review:x:ft'] = 'broken'; ftRead(); out.still = ftTicked(ids[0]);")
+    assert 'flatten:5 0' not in out['ready'] and len(out['ready']) == 10 and (out['odd'], out['after'], out['still']) == (False, True, True)
+
+
+def test_the_words_on_the_page():
+    part = PAGE[PAGE.index('const FT = '):PAGE.index('// end of the tables and lists made ordinary text')]
+    for w in ('Tables and Lists Made Ordinary Text', 'In Reading Order', 'Clear this choice', 'Keep as a '): assert w in part, w
+    assert 'flatten' not in part.lower() and ' we ' not in part and 'further' not in part and '.by_in + ' not in part, 'no code word and no name on the page'
+    assert 'id="ftLive" class="sr-only" aria-live="polite"' in PAGE and 'localStorage.removeItem(FT_KEY)' in PAGE

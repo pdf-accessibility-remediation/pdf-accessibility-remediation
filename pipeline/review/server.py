@@ -52,6 +52,8 @@ Routes (all call review/core.py; a later front end can replace this file and pag
     GET  /heading-groups         "Lines That Look Like Headings" (lib/headgroups.py): {state: ready | preparing | failed | none, groups}. A run that
                                  was finished before the audit kept its lines is read again in the background, once
     GET  /heading-lines?page=n   the lines of PDF page n that a person may start a group from, each with the reason when it can't be one
+    GET  /read-parts?id=…&id=…   "Tables Made Ordinary Text" (#227, lib/flatgroups.py): what is read of these tables and lists, in order, and where
+                                 it stands: {id: {parts, vis}}, only for those that stand in a group
     POST /heading-find {obj}     "Find lines that look like this one": {card} (one of the groups, or a new one), or {none: why}. Nothing is written
     POST /close                  OCR-only mode (review_ocr.py --serve): Close without a verdict, the server stops
 
@@ -71,7 +73,7 @@ frame and trick a click on Finish.
 import os, re, html, json, hashlib, time, shutil, secrets, datetime, tempfile, threading, webbrowser, mimetypes, urllib.parse, collections
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from . import core, acrobat as AC, theme as TH
-from lib import headgroups, morenumbers, ocrfix, runlock
+from lib import flatgroups, headgroups, morenumbers, ocrfix, runlock
 
 PAGE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'page.html')
 PALETTE = os.path.join(os.path.dirname(PAGE), 'palette.css')
@@ -222,6 +224,8 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
     class Forms:                                      # what add_entries checks an added word form against: asked only when there is one
         def find(self, form): return word_search().find(form)
     forms = None if ocr_only else Forms()
+    flat_groups = [] if ocr_only else flatgroups.groups(items, digest)      # #227 (319): the page shows each table's card as well
+    flat_ids = {r[0] for g in flat_groups for r in g['rows']}; in_group = {it['id']: it['ai']['obj'] for it in items if it['id'] in flat_ids}
     if not ocr_only: data['word_forms_addable'] = bool(data.get('pdf')) and os.path.isfile(data.get('pdf') or '')
     # one review in several windows (302): each save names the version of review_decisions.json it started from. A version is
     # this review's mark and the file's; `writes`: the version each write left and the window that made it, oldest first
@@ -672,6 +676,7 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
                 light = {**data, 'items': [it for it in data['items'] if it.get('kind') != core.LANG_KIND],   # #118: the language rows come
                          'symbols': None if ocr_only else core.symbols_info(R, run_dir),                             # #227
                          'to_check': None if ocr_only else core.to_check_info(R, run_dir, ai),                       # #227
+                         'flat_groups': flat_groups,                                                                 # #227
                          'ocr_check': None if oc else O.to_check(R),                                                 # #227: an OCR text that needs no approval
                          'languages': {**core.language_summary(data['items'], core.language_older(run_dir)),
                                        'added_untag': untag.get('added') or {},                                    # review 25 C9
@@ -768,6 +773,11 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
             if path == '/look': return self.send(200, {'theme': TH.read(os.environ.get('APP_THEME_FILE'))})   # #227: a page already open asks again
             if path == '/heading-groups' and not ocr_only:  # #227
                 return self.send(200, {'state': hg['state'], 'groups': adds.get(headgroups.KIND) or [] if hg['state'] == 'ready' else []})
+            if path == '/read-parts' and not ocr_only:      # #227 (319)
+                ids = [i for i in urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query).get('id') or [] if i in in_group]
+                try: got = word_search().read_parts([in_group[i] for i in ids]) if ids and data.get('word_forms_addable') else {}
+                except Exception: got = {}                  # no PDF to read here: the page shows the first rows that the AI was shown
+                return self.send(200, {i: got.get(in_group[i]) or {'parts': [], 'vis': {}} for i in ids})
             if path == '/heading-lines' and not ocr_only and hg['state'] == 'ready':
                 from urllib.parse import parse_qs
                 try: n = int((parse_qs(self.path.split('?', 1)[1] if '?' in self.path else '').get('page') or ['0'])[0])

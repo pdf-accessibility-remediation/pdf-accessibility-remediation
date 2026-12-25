@@ -111,6 +111,7 @@ class Search:
         self._texts, self._pdoc = None, None             # pdfium's text per page, read under pdfium_lock (which guards both)
         self._PL, self._pl_lock = None, threading.Lock()  # plpages.Lazy: each page read when first used
         self._pdf, self._struct, self._pk = None, None, threading.Lock()   # pikepdf and the tag tree: one user at a time
+        self._flat, self._flat_lock = None, threading.Lock()   # #227 (319): the PDF again, for read_parts, which needs no tag tree and so waits for none
         self._runs = {}                                  # round 30: page -> {run: its characters}, for row_italic
         lp = lp or {}
         from lib import langreq
@@ -160,6 +161,23 @@ class Search:
             from lib import langjoin
             self._pdf = pikepdf.open(self.pdf); self._struct = langjoin.Structure(self._pdf)
         return self._pdf, self._struct
+
+    def read_parts(self, objs):
+        """#227 (319): {object: {parts: [{page, text, box}] in the order they are read, vis: {page: its visible area}}} for tables and lists
+        (lib/flatgroups.Tree). One that can't be read has no parts."""
+        from lib import flatgroups
+        PL, out = self._pages(), {}
+        with self._flat_lock:
+            if self._closed: raise RuntimeError('closed')
+            if self._flat is None:
+                import pikepdf
+                pdf = pikepdf.open(self.pdf)
+                self._flat = flatgroups.Tree(pdf, PL.pages, {p.obj.objgen[0]: n for n, p in enumerate(pdf.pages, 1)})
+            for obj in objs:
+                try: parts = self._flat.parts(obj)
+                except Exception: parts = []
+                out[obj] = {'parts': parts, 'vis': {p: [round(v, 1) for v in PL.pages[p - 1].vis] for p in sorted({x['page'] for x in parts})}}
+        return out
 
     def _pause(self):
         if self._closed: raise RuntimeError('closed')
@@ -220,6 +238,8 @@ class Search:
             if self._pdoc is not None: self._pdoc.close(); self._pdoc = None   # under the lock, never by the garbage collector
         with self._pk:
             if self._pdf is not None: self._pdf.close(); self._pdf = None
+        with self._flat_lock:
+            if self._flat is not None: self._flat.pdf.close(); self._flat = None
         with self._pl_lock:                              # after _closed is set, _pages() opens no new handle
             if self._PL is not None: self._PL.close()
 
