@@ -90,7 +90,7 @@ def _index(digest):
         p, lab = (str(row).split('|') + ['', ''])[:2]
         if p.isdigit(): labels[int(p)] = lab
     by_obj = {}
-    for k in ('elements', 'heading_candidates', 'headings', 'figures', 'lists', 'tables'):
+    for k in ('elements', 'heading_candidates', 'headings', 'figures', 'lists', 'tables', 'not_shown_lines'):     # the last: named by an answer from an earlier digest
         for x in digest.get(k) or []: by_obj.setdefault(x['obj'], {**x, '_from': k})
     sheet_of = {}                                       # word id -> (sheet image, its cell on the sheet, when the audit recorded it)
     for sh in digest.get('ocr_word_sheets') or []:

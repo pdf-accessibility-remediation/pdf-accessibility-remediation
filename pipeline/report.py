@@ -253,7 +253,8 @@ if (ver.get('page_numbers') or {}).get('lines') and not any(str(d.get('what', ''
             'pages': _ps, 'page_numbers': True})
 
 figs = {f['obj']: f for f in digest.get('figures', [])}
-elems = {e['obj']: e for e in digest.get('elements', []) + digest.get('headings', []) + digest.get('heading_candidates', [])}
+elems = {e['obj']: e for e in [*digest.get('not_shown_lines', []), *(fulltext.get('headings_not_shown') or []), *digest.get('elements', []), *digest.get('headings', []),
+                               *digest.get('heading_candidates', [])]}      # #227: a saved answer may name a line not shown now
 lists_ = {x['obj']: x for x in [*(fulltext.get('lists_not_shown') or []), *digest.get('lists', [])]}   # #227: a saved answer may name a list not shown now
 tables_ = {x['obj']: x for x in digest.get('tables', [])}
 src = digest.get('source', run.get('source', {}))

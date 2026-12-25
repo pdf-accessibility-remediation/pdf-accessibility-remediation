@@ -17,8 +17,8 @@ None of these fields changes the PDF. They are evidence for the AI and for a per
 The digest shows at most 400 headings, 200 heading candidates, 200 lists and 100 tables. It used to show the first ones, so nothing in the second half of a long book reached the AI, and nothing said so. Now (`lib/digestcover.py`):
 
 - A list within its limit is shown whole, in the same order as before.
-- A longer list shows its first fifth, its last third (notes, bibliography, index) and groups of five neighbors spread over the pages between. Heading candidates keep the 100 largest as well.
-- `left_out` gives, for each shortened list, the total, the number shown, and the PDF pages whose items are not shown.
+- A longer list shows its first fifth, its last third (notes, bibliography, index) and groups of five neighbors spread over the pages between. Heading candidates are chosen in their own way (see below).
+- `left_out` gives, for each shortened list, the total, the number shown, and the PDF pages whose items are not shown. For heading candidates, `unlikely` counts those that are most likely not headings, by kind.
 - A one-item list that the executor's rule settles by itself (`flattened_by_rule`) is counted in `lists_format`, not shown. It doesn't use up the limit.
 - A list inside another list is not shown when the AI decides about the outer one, because flattening the outer list flattens it too. `lists_format` gives how many there are. It doesn't use up the limit, and `left_out` doesn't count it. A list inside a one-item list that the executor's rule settles or leaves alone is still shown, because it stays a list and is decided by itself.
 
@@ -31,6 +31,37 @@ A list also says what can be seen in its own words (`lib/listrule.py`), so a rea
 These are facts, not decisions: nothing is changed because of them.
 
 The object numbers of everything not shown are in `not_shown_objects`. That key stays on the machine: it lets `lib/workorder_check.py` accept an answer saved from an earlier digest. Their texts are in `fulltext.json` (`lists_not_shown`, `headings_not_shown`). `lists_inside_not_shown` there counts the lists inside a list that `left_out` leaves out, so review.md and the review page can name them too ("The AI was not shown the other 90, and 169 lists inside them").
+
+### Which 200 lines that look like headings are shown
+
+Most lines in a very long list are captions, running heads, page numbers or parts of sentences, and they took the places of real headings. With more than 200 lines, `lib/headfilter.py` first judges each line by the PDF's own text and layout. A list of 200 or fewer is not judged, and its digest stays the same.
+
+| Judged as most likely not a heading (`unlikely`) | When |
+|---|---|
+| `outside` | It stands outside the visible page. |
+| `caption` | It opens with "Figure", "Table", "Map" or a similar word and a number. |
+| `contents` | It stands on a contents page. The AI gets the whole text of those pages anyway. |
+| `page_number` | It is a number at the page's edge, or a number that counts along with the pages. |
+| `no_words` | Under half of it is made of whole words, on a page full of such lines, or beside other text, or as a measure ("12 cm"). |
+| `running_head` | The same words, whatever their numbers, stand at the same height near the top or bottom of three pages or more. |
+| `index` | It is an entry with page numbers near the end of the book. |
+| `sentence` | It is a sentence or a part of one. |
+
+**Kept, although they can look like one of these:**
+
+- "Chapter", "Lesson", "Unit", "Part", "Section" or "Book" with a number and nothing else. The number may be in digits, Roman numerals or words. Only a line outside the visible page is left out.
+- A line of 1.3 times the text size or more is not taken for a running head, unless a number in it counts along with the pages.
+- Large or bold years and ranges of years, large single letters (an index's A, B, C) and words with a space after each letter.
+- Letters of every script count as letters. Chinese, Japanese and Korean lines are judged only by place, caption and contents page.
+
+**Then the 200 are chosen:**
+
+1. When fewer than 200 lines are left, all of them are shown. The free places go to the other lines, the largest and boldest first.
+2. When more than 200 are left, the 100 largest are shown, and 100 of the others from the whole document. No line judged unlikely is shown then.
+
+**Nothing is lost without a word.** `not_shown_lines` gives the page, the text and, for a line judged unlikely, the reason of each line left out. Like `not_shown_objects`, it stays on the machine. review.md and the review page say how many of the lines not shown are most likely not headings, and on which pages the others are, so a person can check those first. The unlikely lines that fill free places are in `fulltext.json` (`heading_candidates_unlikely_shown`).
+
+The judgment only chooses what the AI sees. It never changes a tag. It reaches a PDF at its next AI request. An earlier answer still applies as it is, also when it names a line that is not shown now.
 
 ## Running heads on scanned books
 

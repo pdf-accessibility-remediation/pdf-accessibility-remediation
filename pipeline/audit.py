@@ -25,7 +25,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import vera
 from lib import plumb_fix, listrule, gaptext, support, plpages, readorder, scripts, ocrwords, tablegrid, pagereads, langcands, cjkocr, keptscans, langboxes, lowres, tagfix, tablecells, glyphtext  # plumb_fix first: it patches pdfplumber
 from lib import peak  # noqa: F401  #167: this step's peak memory, written at exit when run_api.sh asks (PEAK_FILE)
 from lib import pagefig  # #223 A2: the one test of whether a page with no tags is a drawing
-from lib import captions, colorder, digestcover, edgelines, hanreading, runheads, scanpics, scantables  # #227: whole captions, what a long list leaves out, page numbers, back matter; on scans: running heads, tables, photographs
+from lib import captions, colorder, digestcover, edgelines, hanreading, headfilter, runheads, scanpics, scantables  # #227: whole captions, what a long list leaves out, page numbers, back matter; on scans: running heads, tables, photographs
 from lib import tablereview, textpages  # #227: what a person may approve beside the page: a table read from a scan, a page picture that is only text
 import pikepdf, pdfplumber, pypdfium2 as pdfium
 from PIL import Image
@@ -375,7 +375,7 @@ def in_band(e):
     return band(p, top) != 'body'
 
 # ---- every heading, whatever its count; and short body lines that look like headings
-headings, candidates = [], []
+headings, candidates, candidate_els = [], [], {}
 for e in elems:
     m = mapped(e['style']); t = text_of(e).strip(); tr = raw_text(e).strip()     # tr: decisions by length, as before
     if re.fullmatch(r'H[1-6]?', m):
@@ -389,13 +389,19 @@ for e in elems:
         if size and (size >= BODY * 1.15 or (size >= BODY + 0.5 and len(tr) <= 40) or (bold >= 0.9 and len(tr) <= 70 and not tr.endswith('.'))):
             FULL['elements'][ref(e['el'])] = full(t)
             candidates.append({'obj': ref(e['el']), 'style': e['style'], 'page': first_page(e), 'label': labels.get(first_page(e)),
-                               'text': clip(t, 90), 'size': size, 'bold': bold})
+                               'text': clip(t, 90), 'size': size, 'bold': bold}); candidate_els[candidates[-1]['obj']] = e
 all_candidates = sorted(candidates, key=lambda c: c['page'] or 0)
-if len(candidates) > 200:                       # #227: the 100 largest, then 100 of the others from the whole document
-    largest = {c['obj'] for c in sorted(candidates, key=lambda c: (-c['size'], c['page'] or 0))[:100]}
-    largest |= {c['obj'] for c in digestcover.cover([c for c in all_candidates if c['obj'] not in largest], 100)}
-    candidates = [c for c in all_candidates if c['obj'] in largest]
-else: candidates = all_candidates
+def heading_lines():                            # each line with its place on the page and its neighbors, for lib/headfilter.py
+    on_page = {}
+    for c in all_candidates:
+        e = candidate_els[c['obj']]; p = c['page'] or 1; near = siblings(e); cs = [x for x in chars_of(e) if x['text'].strip() and x['pg'] == p]
+        if p not in on_page: on_page[p] = [x for x in PL.pages[p - 1].chars if x.get('mcid') is not None and x['text'].strip()]
+        own = {id(x) for x in cs}
+        yield {**c, 'text': text_of(e), **headfilter.place(cs, [x for x in on_page[p] if id(x) not in own], PL.pages[p - 1].vis),
+               **{k: None if n is None else (mapped(n['style']), text_of(n)[:80]) for k, n in zip(('prev', 'next'), near)}}
+# #227: with more than 200, likely headings before captions, running heads and the like; of those, the 100 largest and 100 from the whole document
+not_likely = headfilter.unlikely(list(heading_lines()), len(pages), BODY, contents_pages) if len(all_candidates) > 200 else {}
+candidates = headfilter.choose(all_candidates, not_likely, 200)
 
 # ---- lists and tables, one by one, so false ones can be flattened
 def kids_mapped(e, t): return [k for k in e['kids'] if mapped(k['style']) == t]
@@ -689,6 +695,8 @@ def unseen(items, sent):
 not_shown = {'settled_lists': [l['obj'] for l in settled], 'lists': unseen(open_lists, lists_sent) + [l['obj'] for l in nested], 'headings': unseen(headings, headings_sent),
              'heading_candidates': unseen(all_candidates, candidates)}      # so lib/workorder_check.py knows an older answer's objects
 not_shown = {k: v for k, v in not_shown.items() if v}
+unlikely_left = collections.Counter(not_likely[o] for o in not_shown.get('heading_candidates', ()) if o in not_likely)
+if unlikely_left: left_out['heading_candidates']['unlikely'] = dict(unlikely_left.most_common())
 hidden = {k: set(v) for k, v in not_shown.items()}
 FULL['lists_not_shown'] = [{k: l[k] for k in ('obj', 'page', 'label', 'items', 'first_items')} for l in lists if l['obj'] in hidden.get('lists', ())]
 sent_lists = {l['obj'] for l in lists_sent}
@@ -699,6 +707,7 @@ def outer_shown(e):                             # flattening any list around it 
 nested_unseen = sum(not outer_shown(by_ref[l['obj']]) for l in nested)      # 150r L2: for the report only; left_out's total stays the open lists'
 if nested_unseen: FULL['lists_inside_not_shown'] = nested_unseen
 FULL['headings_not_shown'] = [{k: h[k] for k in ('obj', 'page', 'label', 'level', 'text')} for h in headings if h['obj'] in hidden.get('headings', ())]
+if not_likely: FULL['heading_candidates_unlikely_shown'] = [{'obj': c['obj'], 'page': c['page'], 'why': not_likely[c['obj']]} for c in candidates if c['obj'] in not_likely]
 
 af = pdf.Root.get('/AcroForm')
 with pdf.open_metadata(set_pikepdf_as_editor=False, update_docinfo=False) as meta: xmp_title = meta.get('dc:title')
@@ -723,7 +732,9 @@ digest = {
     'body_font_size': BODY,
     **({'left_out_format': 'the digest shows at most 400 headings, 200 heading candidates, 200 lists and 100 tables. For each list that is longer: how '
                            'many there are, how many are shown (the first, the last, and groups spread over the pages between) and the PDF pages whose '
-                           'items are not shown. Decide only about what is shown; the report names these pages for a person by itself, so do not defer them',
+                           'items are not shown. Decide only about what is shown; the report names these pages for a person by itself, so do not defer them'
+                           + ('. Of the heading candidates, lines that look like captions, running heads, page numbers and the like were left out first; '
+                              'unlikely counts them by kind' if unlikely_left else ''),
         'left_out': left_out} if left_out else {}),
     **({'bookmarks_format': f'the PDF\'s own bookmarks as [level, title, PDF page], {len(bookmarks_sent)} of {bookmarks_all}. They show which chapters belong to which part '
                             'and which sections to which chapter. A publisher or a tool made them, so check them against the printed contents: where the two '
@@ -750,6 +761,8 @@ digest = {
        if any(l.get('items_are') or l.get('section') or l.get('holds_lists') for l in lists_sent) else {}),
     'lists': lists_sent,
     **({'not_shown_objects': not_shown} if any(not_shown.values()) else {}),    # local only, like low_resolution: never sent (decide.py)
+    **({'not_shown_lines': [{**c, **({'unlikely': not_likely[c['obj']]} if c['obj'] in not_likely else {})} for c in all_candidates if c['obj'] in hidden['heading_candidates']]}
+       if hidden.get('heading_candidates') else {}),                            # local only too: the page and text of a line an older answer names, and why it was left out
     **({'empty_notes_format': 'Note tags that hold no text and no content: a screen reader gets nothing from them. The printed notes, if any, are '
                               'tagged some other way, so the book\'s notes are not done because Note tags exist',
         'empty_notes': {'count': len(empty_notes), 'note_tags': len(notes_), 'styles': sorted({e['style'] for e in empty_notes}),

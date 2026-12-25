@@ -8,7 +8,7 @@ the names). Each finding is a likelihood from positions and words, never a decis
     photo_words(photographs)           the sentence about a scan that holds several photographs (report and figure card)
 """
 import re
-from lib import glyphtext
+from lib import glyphtext, headfilter
 from lib.workorder_check import pages_named
 
 LISTS, TABLES, HEADS, NOTES, COLUMNS, PHOTOS, TEXT_PAGES, SYMBOLS = (
@@ -61,6 +61,14 @@ def still_heading(h, wo, log):
         if hit and hit.group(0).strip() == text and (len(ps) < 2 or (h.get('page') or 0) in pages_named(ps)) and (h.get('page'), ' '.join(text.split())) not in kept: return False
     return True
 
+def _unlikely(why, rest, digest, pages):
+    """What the lines left out as most likely no headings look like, and where the others are, which a person checks first (lib/headfilter.py)."""
+    if not why: return ''
+    n = sum(why.values()); others = sorted({x['page'] for x in digest.get('not_shown_lines') or [] if not x.get('unlikely') and x.get('page')})
+    if n == rest: return f'. {"It is" if n == 1 else "They are"} most likely not {"a heading" if n == 1 else "headings"} ({headfilter.say(why)})'
+    return (f'. Of these, {n:,} {"is" if n == 1 else "are"} most likely not {"a heading" if n == 1 else "headings"} ({headfilter.say(why)})'
+            + (f'. Check the other {rest - n:,} first, on {pages(others)}' if others else ''))
+
 def findings(digest, wo, log, pages, full=None):
     """pages(list of page numbers) -> their words ("PDF 9 (printed 3), PDF 12")."""
     out = []
@@ -73,7 +81,7 @@ def findings(digest, wo, log, pages, full=None):
             ps = sorted({p for r in v.get('pages_not_shown') or [] for p in span(r)}); one, many = KINDS.get(k, (k, k))
             rest = v['total'] - v['shown']; inside = ((full or {}).get('lists_inside_not_shown') or 0) if k == 'lists' else 0        # 150r L2: lists inside those
             lines.append((f'{n_of(v["total"], one, many)}, {v["shown"]:,} shown to the AI. The AI was not shown the other {rest:,}'
-                          + (f', and {n_of(inside, one, many)} inside {"it" if rest == 1 else "them"}' if inside else '') + (f', on {pages(ps)}' if ps else ''), ps))
+                          + (f', and {n_of(inside, one, many)} inside {"it" if rest == 1 else "them"}' if inside else '') + (f', on {pages(ps)}' if ps else '') + _unlikely(v.get('unlikely'), rest, digest, pages), ps))
         add(LISTS, 'lists', '; '.join(t.split('. The AI')[0] for t, _ in lines), 'Not shown to the AI',
             'the book has more of these than one request shows, so nothing was decided about the rest. They keep the tags they had; check them on these pages.', lines)
     st = list(digest.get('scan_tables') or [])
