@@ -163,7 +163,7 @@ def test_a_choice_is_carried_into_every_later_result(tmp_path, monkeypatch):
     S.save(str(R / 'record.json'), rec)
     for n, who in enumerate(('Kim', 'Another Person'), 1):
         s = S.open_session(str(R), rec, None, say=lambda *a: None); data = core.load(p['items']); draft = core.load(p['draft']); at = {t['offer']['text']: t for t in data['addable'][K.KIND]}
-        assert set(at) == {'Chapter 10', '1946'}
+        every, at = at, {t: x for t, x in at.items() if x['offer'].get('why')}; assert set(at) == {'Chapter 10', '1946'} and len(every) == 12      # and every other hidden line, for the rule's list (296)
         if n == 1: assert not draft['additions']; adds = [{'kind': K.KIND, 'target': at[t]['target'], 'value': {'choice': c, 'by': who, 'on': DAY}} for t, c in (('1946', 'keep'), ('Chapter 10', 'hide'))]
         else: adds = draft['additions']; assert {a['target'] for a in adds} == {t['target'] for t in at.values()} and all(t['earlier']['by'] == 'Kim' for t in at.values())
         wo = core.apply_decisions(ai, data['items'], {}); assert core.add_entries(wo, adds, data['addable'], who) == []

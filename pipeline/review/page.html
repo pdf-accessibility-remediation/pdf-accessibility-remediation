@@ -278,7 +278,7 @@ section > h2 { font-size: 16px; margin: 18px 0 8px; padding-bottom: 4px; border-
 .hg-strip { position: relative; overflow: hidden; max-width: 560px; margin: 4px 0; border: 1px solid var(--line); background: #fff; } .hg-strip img { position: absolute; left: 0; width: 100%; max-width: none; } .hg-strip i { position: absolute; outline: 2px solid #1f5fae; background: rgba(31, 95, 174, .16); pointer-events: none; }
 .rh-group { border: 1px solid var(--line); border-radius: 6px; padding: 10px 12px; margin: 0 0 10px; } .rh-group h4 { margin: 0 0 6px; font-size: 15px; }
 .rh-note:empty { display: none; } .rh-note { margin: 6px 0; }
-.rh-list { list-style: none; margin: 0; padding: 0; } .rh-list h4 { margin: 0 0 6px; font-size: 15px; } .rh-list li { border: 1px solid var(--line); border-left-width: 4px; border-radius: 6px; padding: 10px 12px; margin: 0 0 10px; } .rh-list li.yes { border-left-color: var(--ok); }
+.rh-list { list-style: none; margin: 0; padding: 0; } .rh-list h4, .rh-list h5 { margin: 0 0 6px; font-size: 15px; } .hl-all .st-acts, .hl-all p { margin: 4px 0; } .rh-list li { border: 1px solid var(--line); border-left-width: 4px; border-radius: 6px; padding: 10px 12px; margin: 0 0 10px; } .rh-list li.yes { border-left-color: var(--ok); }
 /* #227: lines that look alike, made headings in one step: strips cut out of the page pictures, ten lines at a time */
 .hg-card { background: var(--panel); border: 1px solid var(--line); border-left-width: 4px; border-radius: 8px; padding: 10px 14px; margin: 0 0 14px; } .hg-card.yes { border-left-color: var(--ok); } .hg-card h3, .hg-card h4 { margin: 4px 0 8px; font-size: 15px; }
 .hg-pics { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 10px; } .hg-pics figure { margin: 0; } .hg-card input[type=text] { width: 5em; }
@@ -2268,7 +2268,7 @@ function card(it) {
   if (was) row('Previous review', 'preloaded from session ' + Number(was) + (SESSION.inferred && SESSION.inferred[it.id] ? ': ' + esc(SESSION.inferred[it.id]) + ' (inferred from that session\'s recorded changes and counts)' : ''));
   h += '<dl class="fields">' + rows.join('') + '</dl>';
   if (exact) h += '<details class="exact"><summary>The AI\'s Exact Entry</summary><pre>' + esc(JSON.stringify(it.ai, null, 1)) + '</pre></details>';
-  h += imagesHtml(it) + (more ? morePics(more) : '');
+  h += (it.loc[1] === 'text_rules' && it.key === 'artifacts' ? '<div data-hlall="' + esc(it.id) + '">' + hlAll(it) + '</div>' : '') + imagesHtml(it) + (more ? morePics(more) : '');
   if (it.key === 'retype' || it.key === 'rolemap') h += '<div class="h1flag" hidden></div>';
   const opts = SEEN_ONLY.has(it.key) && it.id !== 'reading_order:figures' ? [['seen', 'Seen']] : [['approved', 'Approve'], ...(it.edit ? [['changed', 'Change']] : []), ['rejected', 'Reject']];
   h += '<div class="controls" role="radiogroup" aria-label="Decision">' + opts.map(([v, l]) =>
@@ -2545,14 +2545,14 @@ document.getElementById('rule-heads').addEventListener('click', e => {
 });
 // #227: lines that a hiding rule names and that may be part of the text (DATA.addable.keep_line, lib/keeplines.py): on the card of their rule, and
 // all of them in one section beside their page. A choice is stored with the name and the day of the press. One without a choice stays as it is.
-const HIDDENL = ADDABLE.keep_line || [], hlLeft = () => HIDDENL.filter(t => !hlChoice(t) && !hlOff(t)).length;
+const HIDDENL = (ADDABLE.keep_line || []).filter(t => t.offer.why || !t.offer.card), hlLeft = () => HIDDENL.filter(t => !hlChoice(t) && !hlOff(t)).length;
 const hlRule = t => t.offer.rule && byId['artifacts.text_rules:' + (t.offer.rule - 1)];
 const hlOff = t => { const r = hlRule(t); return !!r && (state.decisions[r.id] || {}).status === 'rejected'; };      // its rule hides nothing
 const hlChoice = t => { const a = added(t), e = t.earlier; return a ? a.value : e && t.stands ? e : null; };      // stands: it came with an edited PDF
 const HL_WHY = { number: 'It is a number that doesn\'t belong to the page numbers around it.', words: 'Its words don\'t look like a running head of the pages around it.', heading: 'The PDF tags it as a heading.' };
 function hlSaid(t) {
   const o = t.offer, off = hlOff(t);
-  return (o.part ? 'Only this part of it is hidden: “' + esc(o.part) + '”. ' : '') + (o.kept ? 'It looks like the label of a chapter or part, so the pipeline kept it readable.' : HL_WHY[o.why] || 'The hiding rules no longer name this line, so the choice has no effect.') +
+  return (o.part ? 'Only this part of it is hidden: “' + esc(o.part) + '”. ' : '') + (o.kept ? 'It looks like the label of a chapter or part, so the pipeline kept it readable.' : HL_WHY[o.why] || 'The hiding rules don\'t hide this line now.') +
     (off ? ' You rejected the rule that hides it, so it stays readable.' : '');
 }
 function hlStatus(t) {
@@ -2561,8 +2561,8 @@ function hlStatus(t) {
     (c ? (added(t) ? '' : ' This was chosen in the review this edited PDF came from.')      // who chose is in the record and in the report
        : ' Not decided yet.' + (t.before !== 'keep' && as ? ' If you keep it, it is ' + as + '.' : ''));
 }
-function hlLine(t, onCard) {
-  const c = hlChoice(t), id = esc(t.id), o = t.offer, r = hlRule(t), h = onCard ? 'h4' : 'h3';
+function hlLine(t, onCard, level) {
+  const c = hlChoice(t), id = esc(t.id), o = t.offer, r = hlRule(t), h = level || (onCard ? 'h4' : 'h3');
   const b = (v, w) => '<button type="button" data-hlact="' + v + '" aria-label="' + w + ': “' + esc(o.text) + '”">' + w + '</button>';
   return '<li' + (onCard ? '' : ' id="card-' + id + '"') + ' data-aid="' + id + '"' + (c ? ' class="yes"' : '') + ' tabindex="-1"><' + h + '>“' + esc(o.text) + '”' + (onCard ? ' on ' + pdfPage(t.page, t.page_label) : '') + '</' + h + '>' +
     '<p>' + hlSaid(t) + (onCard ? ' ' + wholePage(t.page, t.page_label) : r ? ' ' + cardLink(r.id, 'Go to the card of its rule') : o.added ? ' The pipeline hid it, not a rule of the AI.' : '') + '</p>' +
@@ -2571,7 +2571,40 @@ function hlLine(t, onCard) {
       (c && c.choice === 'hide' ? '' : b('hide', c || t.before === 'keep' ? 'Hide this line again' : 'Leave this line hidden')) +
       (added(t) ? b('undo', 'Undo my choice') : '') + '</div>') + '</li>';
 }
+// every line that a rule hides (296: offer.card), in a fold on its card. None of them needs a choice, so none counts as undecided
+const HL_ALL = {}; (ADDABLE.keep_line || []).forEach(t => { if (t.offer.card) (HL_ALL[t.offer.card] = HL_ALL[t.offer.card] || []).push(t); });
+const HL_NUM = /^[^\p{L}\d]*(\d+|(?=[ivxlcdm])m{0,3}(cm|cd|d?c{0,3})(xc|xl|l?x{0,3})(ix|iv|v?i{0,3}))[^\p{L}\d]*$/iu, hlWords = s => s.split(/\s+/).filter(w => !HL_NUM.test(w)).join('').toLowerCase().replace(/[^\p{L}]/gu, '');
+for (const ts of Object.values(HL_ALL)) {              // the words that occur least often come first, and lines that are only a number last
+  const by = new Map(), w = new Map(ts.map(t => [t, hlWords(t.offer.text)])), often = t => w.get(t) ? by.get(w.get(t)) : Infinity;
+  w.forEach(x => by.set(x, (by.get(x) || 0) + 1)); const at = new Map(ts.map(t => [t, often(t)])); ts.rareFirst = ts.some(t => at.get(t) < 3) && ts.some(t => at.get(t) > 2); ts.sort((a, b) => at.get(a) === at.get(b) ? a.page - b.page || (a.offer.edge === 'bottom') - (b.offer.edge === 'bottom') : at.get(a) - at.get(b));
+}
+const hlRows = it => HL_ALL[+it.id.split(':')[1] + 1] || [];
+function hlTitle(it) {
+  const ts = hlRows(it), n = ts.filter(t => ((hlChoice(t) || {}).choice || t.before) === 'keep').length;
+  return 'All Lines This Rule Hides (' + fmtN(ts.length) + (n ? ', ' + fmtN(n) + ' kept readable' : '') + ')';
+}
+function hlAll(it) {
+  const ts = hlRows(it); if (!ts.length) return DATA.hidden_lines || OCR_ONLY ? '' : '<p class="ctx">The lines this rule hides could not be listed for this review. The report still names those that may be part of the text.</p>';
+  if ((state.decisions[it.id] || {}).status === 'rejected') return '<p class="ctx">You rejected this rule, so it hides no lines.</p>';
+  return longList('hl:' + it.id, hlTitle(it), 'A screen reader skips these lines. If one of them belongs to the text, select "Keep this line readable" beside it. The rule still hides the others.' +
+    (ts.rareFirst ? ' Lines whose words appear only once or twice come first.' : ''), ts, hlRow, 'rh-list hl-all');
+}
+function hlRow(t) {
+  if (t.offer.why) return hlLine(t, true, 'h5');       // named under "Lines to Check" too: the same choice
+  const c = hlChoice(t), o = t.offer, b = (v, w) => '<button type="button" data-hlact="' + v + '" aria-label="' + w + ': “' + esc(o.text) + '” on PDF ' + esc(t.page) + '">' + w + '</button>';
+  return '<li data-aid="' + esc(t.id) + '"' + (c ? ' class="yes"' : '') + ' tabindex="-1"><h5>' + pdfPage(t.page, t.page_label) + ': “' + esc(o.text) + '”</h5>' +
+    (o.part ? '<p>Only this part of it is hidden: “' + esc(o.part) + '”.</p>' : '') + (o.added ? '<p>The rule doesn\'t cover this page. The pipeline hid the line because it is the same running head.</p>' : '') +
+    (o.untagged ? '<p>This line is not fully tagged, so it can only be made readable by hand: if it belongs to the text, add a tag for it in the PDF.</p>' : '') + (c ? '<p class="st-status yes">' + hlStatus(t) + '</p>' : '') +
+    '<div class="st-acts">' + wholePage(t.page, t.page_label) + (finished || o.untagged ? '' : added(t) ? b('undo', 'Undo my choice') : c && c.choice === 'keep' ? b('hide', 'Hide this line again') : b('keep', 'Keep this line readable')) + '</div></li>';
+}
+function renderHlAll() {                               // after a choice, on a line or on its rule
+  document.querySelectorAll('[data-hlall]').forEach(x => {
+    const it = byId[x.dataset.hlall], d = x.querySelector('details'), off = (state.decisions[it.id] || {}).status === 'rejected'; if (!hlRows(it).length) return;
+    if (!d || off) { x.innerHTML = hlAll(it); return; } d.querySelector('summary').textContent = hlTitle(it); if (d.open) longDraw(d);
+  });
+}
 function renderHiddenLines() {
+  renderHlAll();
   const part = document.getElementById('hidden-lines'); part.hidden = OCR_ONLY || !HIDDENL.length; if (part.hidden) return;
   if (!part.dataset.drawn) {                            // the page images are drawn once
     part.dataset.drawn = '1'; const by = new Map(); HIDDENL.forEach(t => by.set(t.page, (by.get(t.page) || []).concat([t])));
@@ -2587,7 +2620,7 @@ function renderHiddenLines() {
 }
 document.addEventListener('click', e => {
   const b = e.target.closest('button[data-hlact]'); if (!b || finished) return;
-  const t = addById[b.closest('li').dataset.aid], what = b.dataset.hlact, where = b.closest('ul');
+  const t = addById[b.closest('li').dataset.aid], what = b.dataset.hlact, where = b.closest('ul').parentNode;
   if (what !== 'undo' && !state.reviewer.trim()) return needName();      // the record says who chose
   drop(t.id);
   if (what !== 'undo') state.additions.push({ kind: 'keep_line', target: t.target, value: { choice: what, by: state.reviewer.trim(), on: localDay() } });
@@ -2971,7 +3004,7 @@ function onEdit(e) {
   }
   if (act !== 'note') { delete d.kept; pressed(it, d); keptLine(art); if (act === 'value') showCuts(art); }   // #227: another choice, or words of the reviewer's own
   if (d.status) { art.dataset.status = d.status; art.querySelector('.clear').hidden = false; }
-  persist(); progress(); refreshH1(); if (act !== 'note') { orderChanged(it); if (HIDDENL.some(t => hlRule(t) === it)) renderHiddenLines(); }
+  persist(); progress(); refreshH1(); if (act !== 'note') { orderChanged(it); if (it.id.startsWith('artifacts.text_rules:')) renderHiddenLines(); }
 }
 cards.addEventListener('change', onEdit);
 cards.addEventListener('input', e => { if (e.target.tagName === 'TEXTAREA' || e.target.type === 'text') onEdit(e); });

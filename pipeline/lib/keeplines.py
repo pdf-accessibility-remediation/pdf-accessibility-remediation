@@ -1,11 +1,12 @@
 """keeplines.py (#227, 287): what a person chose for a line that a hiding rule names: keep it readable, or hide it again.
 
 apply.py lists the hidden lines that look like neither a running head nor a page number (log['hidden_odd'], lib/oddlines.py), and the labels of
-chapters and parts that it keeps readable by itself (`kept`). A choice is an entry of the work order's `keep_lines`:
+chapters and parts that it keeps readable by itself (`kept`). It also lists every line that a rule hides (log['hidden_lines'], 296), each with the rule's
+number (`card`): these need no choice, and any of them can be kept. A choice is an entry of the work order's `keep_lines`:
 {id, page, text, edge, at, choice, by, on}: the whole line, the edge of the page it is nearest to, how far it stands from it (pt), 'keep' or 'hide'.
 
     faulty(it), rank(it, words, edge, at), number_only(text)     apply.py: the entry can't be used; how well a line fits it; what is read as text
-    offers(odds, wo)         the lines as the review page shows them, each with the choice of the session it starts from (wo: that session's order)
+    offers(odds, wo, every)  the lines as the review page shows them, each with the choice of the session it starts from (wo: that session's order)
     addable(offers, …, ai)   offers() in the shape of core.addable(), under KIND. ai: the AI's order; a choice that came with an edited PDF stands there
     add(wo, t, v, reviewer)  one choice into the work order, v: {choice, by, on} as it was pressed. Returns why it is refused, or None
     renumber(odds, wo, ai)   the lines of a finished result, with the numbers of the AI's rules (the page's cards) for those of its own order
@@ -24,6 +25,7 @@ SPEC = ('id', 'page', 'text', 'edge', 'at')                       # what names a
 FIELDS = (*SPEC, 'choice', 'by', 'on')
 NOBODY = 'no name is given for who chose this line'
 UNKNOWN = 'not a line that this review offered'
+UNTAGGED = 'the line is not fully tagged, so it can only be made readable by hand'
 
 def _l(x): return [r for r in x if isinstance(r, dict)] if isinstance(x, list) else []
 def _bare(t): return re.sub(r'\s+', '', t)
@@ -48,13 +50,15 @@ def number_only(text): return bool(runheads.value(text.strip())) or not any(c.is
 
 def name_of(x): return f'p{x["page"]}-{x["edge"]}-{round(x["at"])}-{hashlib.sha256(_bare(x["text"]).encode()).hexdigest()[:8]}'
 
-def offers(odds, wo=None):
-    """odds: the hidden_odd lists that say what is named now, the best one first. A line no tag holds can't be kept by a choice, so it isn't offered."""
+def offers(odds, wo=None, every=None):
+    """odds: the hidden_odd lists that say what is named now, the best one first. every: hidden_lines, all that the rules hide. A line no tag holds
+    can't be kept by a choice: it stands in the second list only, and add() refuses it."""
     out = {}
-    for x in (x for xs in odds for x in _l(xs)):
-        if x.get('untagged') or faulty(x) or x.get('edge') not in ('top', 'bottom') or not _number(x.get('at')): continue
-        o = {**{k: x[k] for k in (*SPEC, 'part', 'why', 'rule', 'added', 'as', 'kept') if x.get(k) is not None}, 'id': name_of(x)}; out.setdefault(o['id'], o)
-    rows, free = list(out.values()), set(out)
+    for x in (x for xs in (*odds, every) for x in _l(xs)):
+        if x.get('untagged') and not x.get('card') or faulty(x) or x.get('edge') not in ('top', 'bottom') or not _number(x.get('at')): continue
+        o = {**{k: x[k] for k in (*SPEC, 'part', 'why', 'rule', 'added', 'as', 'kept', 'card', 'untagged') if x.get(k) is not None}, 'id': name_of(x)}
+        if out.setdefault(o['id'], o) is not o and o.get('card'): out[o['id']]['card'] = o['card']      # named, and on its rule's list too
+    rows, free = list(out.values()), {i for i, o in out.items() if not o.get('untagged')}
     for it in _l((wo or {}).get(KEY)):
         if faulty(it): continue
         hit = min(((r, o['id']) for o in rows if o['id'] in free and o['page'] == it['page'] and (r := rank(it, o['text'], o['edge'], o['at'])) is not None), default=None)
@@ -81,6 +85,7 @@ def addable(offered, labels=None, ai=None):
 def add(wo, t, v, reviewer='', tag=None):
     v = v if isinstance(v, dict) else {'choice': v}; choice = v.get('choice')
     if choice not in CHOICES: return 'not a choice for a line'
+    if t['offer'].get('untagged'): return UNTAGGED
     e = t.get('earlier') or {}; said = v if v.get('by') else e if e.get('choice') == choice and e.get('by') else {}
     who = {'by': str(said.get('by') or reviewer or '').strip(), 'on': said.get('on') if day(said.get('on')) else datetime.date.today().isoformat()}
     wo[KEY] = [it for it in wo.get(KEY) or [] if it.get('id') != t['target']]      # one that came with an edited PDF: this choice takes its place
@@ -89,7 +94,7 @@ def add(wo, t, v, reviewer='', tag=None):
 
 def check_orders(wo, adds, drop):
     if KEY not in wo: return
-    offered = {t['target']: t['offer'] for t in _l(adds)}; good, seen = [], set()
+    offered = {t['target']: t['offer'] for t in _l(adds) if not t['offer'].get('untagged')}; good, seen = [], set()
     for it in wo[KEY] if isinstance(wo[KEY], list) else []:
         o = offered.get(it.get('id')) if isinstance(it, dict) else None
         why = (UNKNOWN if o is None or any(it.get(k) != o.get(k) for k in SPEC) else 'the same one twice' if it['id'] in seen else faulty(it) or ('' if it.get('by') else NOBODY))

@@ -144,7 +144,7 @@ def named(odd, pg):
         bare = [x for x in lines if x.get('untagged')]
         out.append(f'{said(lines)}. {"It was" if one else "Each was"} hidden as a running head or page number, but {whys}. Compare {"the" if one else "each"} line with the page.'
                    + (' If it belongs to the text, select "Keep this line readable" beside it in "Review Again". If it doesn\'t, select "Leave this line hidden", and it is no longer listed.' if len(bare) < len(lines) else '')
-                   + (' A line that is not tagged can only be made readable by hand: if it belongs to the text, add a tag for it in the PDF.' if bare else ''))
+                   + (' A line that is not fully tagged can only be made readable by hand: if it belongs to the text, add a tag for it in the PDF.' if bare else ''))
     if labels:
         one = len(labels) == 1
         out.append(f'{"Kept readable" if lines else "A hiding rule names " + ("this line" if one else "these lines") + ", kept readable"} because {"it looks" if one else "they look"} like the label of a chapter or part: '

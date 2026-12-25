@@ -816,7 +816,26 @@ day. The next result carries the choices out, and a line with a choice is no lon
 what was chosen ("Kept readable", "Left hidden"), and `review.md` names who chose and when. Reviewing again keeps the choice with the
 earlier name and date, and a PDF edited by hand brings it back with its page.
 
-A hidden line that isn't named here can't be kept from this page. Reject its rule or change the rule's pages instead.
+A hidden line that isn't named here can be kept on the card of its rule (next section).
+
+### All lines a rule hides
+
+The comparison can miss a line: a title in a scan with exactly the running head's words, place and size looks like any other running
+head. So the card of each rule that hides text lists every line it hides, in "All Lines This Rule Hides (62)" (#227), which is closed at
+first. The heading also says how many of them are kept readable.
+
+- **Each line** has its page, its words, "Open the Whole Page" and "Keep this line readable". The rule still hides the others. "Undo my
+  choice" takes the choice back.
+- **The order:** lines whose words, without the page number, appear least often in the list come first, then by page. A wrong line is most
+  likely among them. Lines that are only a number come last. Ten lines are shown at a time.
+- **No line needs a choice here.** The list never holds up "Ready to Ship?", adds nothing to "Deferred", and isn't counted as undecided.
+- **A line named under "Lines to Check"** stands in the list too. It is one choice, and both places show it.
+- **A running head on a page the rule doesn't cover,** which the pipeline hid because it is the same head, stands on the card of that rule,
+  with a line that says so.
+- **A line that is not fully tagged** has no button. It can only be made readable by hand, with a tag in the PDF.
+- **When the rule is rejected,** the card says that it hides no lines. The choices made before come back with "Approve".
+
+The additional page numbers (next section) have a list of their own, and no line stands in both.
 
 ### Additional page numbers
 

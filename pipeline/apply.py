@@ -1441,6 +1441,7 @@ def op_artifacts(spec):
                 KEPT_AS_TEXT.add(n.objgen)
     asked = []                                        # those lines: (the log's row, the runs, hidden in the PDF already)
     hide_again = set()                                # the runs of the lines a person wants hidden after all: no label among them stays, and none is named
+    kept_by = []
     for it, L, was in chosen_lines(lines_of):
         ks = L['keys'] if L else []; row = {k: v for k, v in it.items() if k in keeplines.FIELDS}; log.setdefault('lines_kept', []).append(row)
         row['found'] = bool(ks)
@@ -1452,7 +1453,7 @@ def op_artifacts(spec):
                 'is marked as decoration by a decision of its own. Change that decision if the line belongs to the text' if ks else
                 'stands nowhere on this page. Check that the text of the page is read aloud')})
             continue
-        titles.update(dict.fromkeys(ks, KEPT))
+        titles.update(dict.fromkeys(ks, KEPT)); kept_by.append((it, L))
         if keeplines.number_only(it['text']): as_text(ks)
         row['as'] = 'heading' if heading_after(ks) else 'text'
     kept_forms = {k[1] for k, r in titles.items() if r < 0 and k[1] is not None}      # drawn by a form: that form isn't hidden as one
@@ -1692,20 +1693,35 @@ def op_artifacts(spec):
         hidden, others, labels = hidden_lines(targets, target_rule, form_rule, lines_of); out = []
         if ROLE == 'original':                        # the publisher's own tags; a scan's headings are the automatic tagger's guess
             for x in hidden: x['heading'] = any(mapped(S(n)) in HEADING_TYPES for n in tags_of(x['L']['keys']))
+        all_hidden.extend(hidden)
         for x, why in oddlines.strangers(hidden, others, labels):
-            ks = x['L']['keys']; all_ = line_words(x['L'])
+            ks = x['L']['keys']; row = {**line_row(x), 'why': why, **({'rule': x['rule']} if x['rule'] <= ROWS else {'added': True})}; all_ = row['text']
             if not hide_again.isdisjoint(ks): continue
-            row = {'page': x['page'], 'text': all_, 'why': why, 'edge': x['edge'], 'at': round(x['at'], 1), **({'rule': x['rule']} if x['rule'] <= ROWS else {'added': True})}
-            if re.sub(r'\s', '', all_) != re.sub(r'\s', '', x['text']): row['part'] = x['text']
-            if x['L']['untagged'] or any(not elems_at.get(k) for k in ks): row['untagged'] = True
-            elif all_ == x['text'] and oddlines.stays(x, hidden + others) and set_free(ks):
+            if not row.get('untagged') and all_ == x['text'] and oddlines.stays(x, hidden + others) and set_free(ks):
                 row['kept'] = True
                 for name in ('band_lines_closed', 'band_lines_released'):
                     if name in log: log[name][:] = [y for y in log[name] if (y['page'], y['text']) != (x['page'], excerpt(all_))]
                     if not log.get(name): log.pop(name, None)
-            row['as'] = 'heading' if not keeplines.number_only(all_) and heading_after(ks) else 'text'
             out.append(row)
         return out
+    all_hidden = []
+    def line_row(x):
+        """A line of the page as the review page shows it: `part`, when only that is hidden, and what the line is read as when a person keeps it."""
+        ks, all_ = x['L']['keys'], line_words(x['L'])
+        return {'page': x['page'], 'text': all_, 'edge': x['edge'], 'at': round(x['at'], 1), **({'part': x['text']} if re.sub(r'\s', '', all_) != re.sub(r'\s', '', x['text']) else {}),
+                **({'untagged': True} if x['L']['untagged'] or any(not elems_at.get(k) for k in ks) else {}), 'as': 'heading' if not keeplines.number_only(all_) and heading_after(ks) else 'text'}
+    def every_line():
+        """#227 (296): every line that a rule hides, for the list on its card (`card`: the rule's number), with those a person's choice keeps
+        readable. A running head hidden on a page no rule covers stands with the rule that hides the same one. The numbers of more_numbers() have a list of their own."""
+        rules = order.get('text_rules', [])[:ROWS]; pages_of = [list(pages_named(r['pages'])) for r in rules]
+        mine = lambda x: [k for k in x['L']['keys'] if k in target_rule or k in form_rule]
+        rows = [x for x in all_hidden if not (ks := mine(x)) or not number_runs.issuperset(ks)]; by = {x['letters']: x['rule'] for x in reversed(rows) if x['letters'] and x['rule'] <= ROWS}
+        for x in rows:
+            n = x['rule'] if x['rule'] <= ROWS else by.get(x['letters']) or min(((min(abs(p - x['page']) for p in ps), i) for i, (r, ps) in enumerate(zip(rules, pages_of), 1) if ps and r.get('band') == x['edge']), default=(0, None))[1]
+            if n: yield {**line_row(x), 'card': n, **({'added': True} if x['rule'] > ROWS else {})}
+        for it, L in kept_by:
+            n = next((i for i in range(1, ROWS + 1) if not hits_of.get((i - 1, it['page']), set()).isdisjoint(L['keys'])), None)
+            if n: edge, at = line_place(it['page'], L); yield {**line_row({'page': it['page'], 'L': L, 'text': line_words(L), 'edge': edge, 'at': at}), 'card': n}
     def set_free(ks):
         """These runs are not hidden after all, if that changes no other line: a tag that goes whole must hold nothing else."""
         if any(k not in targets or k not in target_rule for k in ks): return False
@@ -1724,6 +1740,7 @@ def op_artifacts(spec):
     odd = name_odd_lines()
     for row, ks, was in asked:                        # no rule names the line any more (rejected, or changed): the choice alone hides nothing
         if ks and not was and not all(k in targets or k in form_rule for k in ks): row['read'] = True
+    log['hidden_lines'] = sorted(every_line(), key=lambda x: (x['page'], x['edge'] == 'bottom', x['at']))
     settled = targets.keys() | {k for k, r in titles.items() if r < 0}
     drop = {id(x) for k, xs in shared.items() if k in settled for x in xs}     # refused by its tag, then hidden with its line, by whatever rule
     drop -= {id(x) for k, xs in shared.items() if k not in settled for x in xs}      # one record for two runs: kept while one of them is still read

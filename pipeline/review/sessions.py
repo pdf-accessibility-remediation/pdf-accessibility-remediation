@@ -808,8 +808,9 @@ def open_session(R, rec, src=None, pdf=None, discard_open=False, say=say_):
         if it['id'] in (s.get('approved_before') or {}): it['earlier'] = s['approved_before'][it['id']]
     order = load(os.path.join(p['sessions'], f'{s["from"]}.workorder.json')) if s['from'] not in ('ai', None) else None; was = order or (ruleheads.order_of(rec.get('apply')) if s['from'] not in ('ai', None) else None)       # #227: the headings that a rule added to the current result, read anew each time
     offered = ruleheads.offers(rec.get('apply'), was); data.setdefault('addable', {})[ruleheads.KIND] = ruleheads.addable(offered, core._index(digest)[0]); data['add_kinds'] = core.ADD_KINDS
-    ai = core.load(p['ai']) or {}; trial = ((data.get('reading_order') or {}).get('dryrun') or {}).get('hidden_odd')      # #227: the lines that hiding rules name, in the AI's own order and in the current result
-    data['addable'][keeplines.KIND] = keeplines.addable(keeplines.offers([trial, keeplines.renumber((rec.get('apply') or {}).get('hidden_odd'), rec.get('workorder'), ai)], order or ai), core._index(digest)[0], ai)
+    ai = core.load(p['ai']) or {}; trial = (data.get('reading_order') or {}).get('dryrun') or {}      # #227: the lines that hiding rules name, in the AI's own order and in the current result, and all that they hide in the AI's own
+    data['hidden_lines'] = isinstance(trial.get('hidden_lines'), list)
+    data['addable'][keeplines.KIND] = keeplines.addable(keeplines.offers([trial.get('hidden_odd'), keeplines.renumber((rec.get('apply') or {}).get('hidden_odd'), rec.get('workorder'), ai)], order or ai, trial.get('hidden_lines')), core._index(digest)[0], ai)
     data['addable'][morenumbers.KIND] = morenumbers.addable(((data.get('reading_order') or {}).get('dryrun') or {}).get('page_numbers'), ai, core._index(digest)[0])      # #227: always for the AI's own rules, which the cards show
     lp, lv = os.path.join(p['dir'], headlist.FILE), headlist.basis(rec.get('apply'), rec.get('workorder'), offered)      # #227 (283): the result's headings, for the check of their levels
     if lv: save(lp, {**lv, 'place': headlist.places(inp, {*core._index(digest)[1], *(r['obj'] for r in lv['rows'] if r.get('obj')), *headgroups.retypes(was), *(x['obj'] for x in (core.group_lines(p['dir']) or {}).get('lines') or [])})})

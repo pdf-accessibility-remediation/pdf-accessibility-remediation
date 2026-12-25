@@ -610,6 +610,7 @@ def trial_result(log, seconds, key):
             # #227: the OCR words the AI's page readings replace, for the review page's list before an approval (review/ocr.py replaced_list)
             'page_readings': [x for x in log.get('page_readings') or [] if isinstance(x, dict) and x.get('kind') == 'cjk'],
             'hidden_odd': log.get('hidden_odd') or [],          # #227: hidden lines that may be part of the text, for lib/keeplines.py
+            'hidden_lines': log.get('hidden_lines'),            # #227 (296): every line that a rule hides, None when the run didn't get that far
             'page_numbers': log.get('page_numbers') or {},      # #227: the page numbers a rule missed and the book confirms, for lib/morenumbers.py
             **({'key': key, 'made': datetime.datetime.now(datetime.timezone.utc).isoformat(timespec='seconds')} if key else {})}
 
@@ -1521,7 +1522,8 @@ def prepare(R, pdf):
             'pdf': os.path.abspath(pdf), 'groups': GROUPS, 'levels': LEVELS, 'add_kinds': ADD_KINDS, 'items': items,
             'addable': {**addable(ai, digest, ro, scans), **approvals.addable(found), headgroups.KIND: headgroups.addable(group_lines(R), ai, labels=_index(digest)[0])}, 'reading_order': ro,
             'not_offered': {'tables': found['by_hand'], 'text_pages': found['kept']}}   # #227
-    data['addable'][keeplines.KIND] = keeplines.addable(keeplines.offers([((ro or {}).get('dryrun') or {}).get('hidden_odd')], ai), _index(digest)[0], ai)      # #227: the lines that the hiding rules name in the trial run
+    trial = (ro or {}).get('dryrun') or {}; data['hidden_lines'] = isinstance(trial.get('hidden_lines'), list)      # #227: whether every line that a rule hides is known
+    data['addable'][keeplines.KIND] = keeplines.addable(keeplines.offers([trial.get('hidden_odd')], ai, trial.get('hidden_lines')), _index(digest)[0], ai)      # the lines that the hiding rules hide in the trial run, and those they name
     data['addable'][morenumbers.KIND] = morenumbers.addable(((ro or {}).get('dryrun') or {}).get('page_numbers'), ai, _index(digest)[0])      # #227: the page numbers a rule missed and the book confirms
     raw = hand_edit_raw(R); he = hand_edit(R, raw)
     if he:                                           # a PDF edited by hand: one-click alt text for what the edit touched
@@ -2862,6 +2864,7 @@ FIX = {
     ruleheads.NOBODY: 'Enter your name as the reviewer at the top of the page: the record says who chose this.',
     ruleheads.UNKNOWN: 'This heading is no longer among those listed. Select "Undo this choice".',
     keeplines.NOBODY: 'Enter your name as the reviewer at the top of the page: the record says who chose this.',
+    keeplines.UNTAGGED: 'This line is not fully tagged, so it can\'t be kept readable from this page. Select "Undo my choice".',
     keeplines.UNKNOWN: 'This line is no longer among those listed. Select "Undo my choice".',
     morenumbers.NOBODY: 'Enter your name as the reviewer at the top of the page: the record says who chose this.',
     morenumbers.AGAIN: 'The list of additional page numbers has changed since it was approved. Compare it with the pages again, then decide.',

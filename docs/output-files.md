@@ -256,7 +256,7 @@ Each line reads "- ✓ Name: Value (details)" when satisfied, else "- Name: Valu
   - a decision of the AI that was left out or not applied, and pages that are read out of their order or far after their place, each have a row (#227)
   - lines hidden by the AI's rules that may be part of the text are one row (#227): "Lines hidden by the AI's rules that may be part of the text: 3 lines on 3 pages". When every
     such line is the label of a chapter or part, which stays readable by itself, the row reads "Chapter and part labels kept readable" instead. `hidden_odd` in
-    the record holds the lines, `lines_kept` what a person chose. Lines that intake hid are a row of their own ("Lines hidden by the automatic tagging that may be part of the text")
+    the record holds the lines, `lines_kept` what a person chose. `hidden_lines` in the log of `apply.py` holds every line the rules hide, for the lists on the review page, and isn't copied to the record. Lines that intake hid are a row of their own ("Lines hidden by the automatic tagging that may be part of the text")
   - the Han-only item (text only in Han characters, which are used in Chinese and as kanji in Japanese and hanja in Korean, with no language tag) counts the runs still to decide on the review
     page's "Languages" section, or says the language step was not run. Its pages come from record.json's
     `apply.han_only_pages`: a dashboard rebuilt for a run made before that part of #176 shows the item with no pages.
@@ -377,7 +377,7 @@ Every run keeps `reviews/`, so the run can be reviewed again after code changes:
   - `language_contexts.json`: the words around each language form, for the Languages section (see [Language tags](languages.md))
   - never the figure crops
 
-**`dryrun.json`** records the figure moves a trial run of `apply.py` found at the review stop (a reviewed run), or that the run's own apply made (a run applied from the AI's own decisions with the figure step on, #93), and what it did with the AI's section move (`section_move`: made, with where, or refused, with why). `page_readings` (#227) holds what the AI's readings of Chinese, Japanese and Korean pages replaced, as in the apply log: the review page's preview of replaced OCR words comes from it ([OCR review](review-ocr.md)). It carries the fingerprint of what it depended on (`key`: the input PDF's sha256, the order's, the code's, the package versions and the settings), so a later review reuses it while that still matches.
+**`dryrun.json`** records the figure moves a trial run of `apply.py` found at the review stop (a reviewed run), or that the run's own apply made (a run applied from the AI's own decisions with the figure step on, #93), and what it did with the AI's section move (`section_move`: made, with where, or refused, with why). `page_readings` (#227) holds what the AI's readings of Chinese, Japanese and Korean pages replaced, as in the apply log: the review page's preview of replaced OCR words comes from it ([OCR review](review-ocr.md)). `hidden_odd`, `page_numbers` and `hidden_lines` (#227) are the lines and numbers that the cards of the hiding rules show. It carries the fingerprint of what it depended on (`key`: the input PDF's sha256, the order's, the code's, the package versions and the settings), so a later review reuses it while that still matches.
 
 Reviewed runs also keep:
 - `workorder.ai.json`
