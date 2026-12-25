@@ -120,7 +120,7 @@ def test_the_title_row_and_its_label(tmp_path):
         return next(i['text'] for i in g['issues'] if detail in i['text'])
     assert label('title not set · en').startswith('Document title or language not set') and label(f'"A" ({A.KEPT}x) · language not set').startswith('Document title or language not set')
 
-import test_synthetic as S  # noqa: E402
+import test_band_whole_lines as BW, test_synthetic as S  # noqa: E402
 
 @pytest.mark.parametrize('shown, n, said', [(200, 169, 'the other 246, and 169 lists inside them, on PDF 9'), (445, 1, 'the other 1, and 1 list inside it, on PDF 9')])
 def test_lists_inside_the_left_out_lists_are_told_apart(shown, n, said):
@@ -142,6 +142,14 @@ def test_a_saved_answer_that_flattens_a_list_not_shown_is_quoted_with_its_page(t
     assert r.returncode == 0, r.stderr; assert '2 lists inside other lists. The AI was shown the outer list, not these, on PDF 1' in (R / 'review.md').read_text()
     line, = [x for x in (R / 'review.md').read_text().splitlines() if x.startswith('- Flattened ')]
     assert line.startswith('- Flattened list on PDF 1') and 'First inner item.' in line and line.endswith('(a sentence)')
+
+def test_a_list_or_table_row_leaves_out_what_is_not_known(tmp_path):
+    """319: a reason that the AI didn't give, or a table without words, is no "()" and no empty quotes."""
+    table = lambda n, *rows: {'obj': f'{n} 0', 'page': n, 'rows': 2, 'cols': 2, 'header_cells': 0, 'first_rows': list(rows)}
+    order = {'flatten': [{'obj': '1 0'}, {'obj': '2 0', 'why': ''}, {'obj': '3 0', 'why': 'a sentence'}]}
+    md, _ = BW.report(tmp_path, [], {}, order=order, digest={'tables': [table(1, 'Ann | diver'), table(2), table(4, 'Name | Job'), table(5)], 'lists': [{'obj': '3 0', 'page': 3, 'first_items': ['First.']}]})
+    assert [x for x in md.splitlines() if x.startswith('- Flattened ')] == ['- Flattened table on PDF 1: "Ann | diver"', '- Flattened table on PDF 2', '- Flattened list on PDF 3: "First." (a sentence)']
+    assert [x for x in md.splitlines() if ' columns, ' in x] == ['- PDF 4: 2 rows × 2 columns, 0 header cells. "Name | Job"', '- PDF 5: 2 rows × 2 columns, 0 header cells.']
 
 # ---- the column names a table prints again (Pearl), and a table that prints none (Virtual)
 on2 = lambda *ts: [{'text': t, 'page': 2} for t in ts]

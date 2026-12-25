@@ -1487,7 +1487,7 @@ if fl or kept_tables:
         x = lists_.get(f['obj']) or tables_.get(f['obj']) or {}
         kind = 'list' if f['obj'] in lists_ else 'table'
         t_ = " / ".join((fulltext.get('lists' if kind == 'list' else 'tables') or {}).get(f['obj']) or x.get("first_items") or x.get("first_rows") or [])
-        L.append(xl(lambda X: f'- Flattened {kind} {on_pg(x.get("page"))}: "{X(t_)}" ({f.get("why", "")})'))
+        L.append(xl(lambda X: f'- Flattened {kind} {on_pg(x.get("page"))}' + (f': "{X(t_)}"' if t_ else '') + (f' ({f["why"]})' if f.get('why') else '')))
     for x in log.get('tables') or []:
         more = [f'{x[k]} {name}' for k, name in (('title_rows', 'title row(s) made the caption'), ('note_rows', 'note row(s) moved after the table'),
                                                  ('cells_to_TD', 'false header cell(s) set back to data'), ('cells_with_headers', 'data cell(s) tied to their headers by ID')) if x.get(k)]
@@ -1497,8 +1497,8 @@ if fl or kept_tables:
                  f'{x["cells_to_TH"]} cells changed to header cells' + (f'; {", ".join(more)}' if more else '') + '. Check they are the real headers.')
     if kept_tables:
         L += ['', f'Tables kept as tables ({len(kept_tables)}): check header cells and reading order.', '']
-        L += [xl(lambda X: f'- {pg(t.get("page"))}: {t["rows"]} rows × {t["cols"]} columns, {t["header_cells"]} header cells. '
-                 f'"{X(((fulltext.get("tables") or {}).get(t["obj"]) or t.get("first_rows") or [""])[0])}"') for t in by_page(kept_tables)]
+        first_ = lambda t: ((fulltext.get('tables') or {}).get(t['obj']) or t.get('first_rows') or [''])[0]
+        L += [xl(lambda X: f'- {pg(t.get("page"))}: {t["rows"]} rows × {t["cols"]} columns, {t["header_cells"]} header cells.' + (f' "{X(first_(t))}"' if first_(t) else '')) for t in by_page(kept_tables)]
     L.append('')
 for rows_, src_, pre_, lead_ in ((text_rows, intakerows, 'intake-text', intakerows.LEAD),
                                  (audit_rows, auditrows, 'audit', 'These are likely findings from where words and pictures stand on the page. Nothing was changed because of them.')):
