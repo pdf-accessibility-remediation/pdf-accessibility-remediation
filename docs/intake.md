@@ -375,6 +375,12 @@ Intake removes them right after the page-scan step (`lib/strays.py`), with the i
 
 A reference is kept, and listed as a CHECK ("Stray tag-tree references kept"), when it might be the only pointer to some text: when a run with that number, drawn on its page's form or within two pages, is named by no tag, or when a page or form near it can't be read. apply.py runs the same repair on every PDF, so intakes made before it, and a publisher's tree with the same fault, are repaired too.
 
+**Drawings kept once and shown on several pages (#227).** A PDF can keep a drawing, such as a map used at both ends of a book, only once. The auto-tagger tags the text in it on every page that shows it, so the same text has two tags or more, and a screen reader can read it twice or on the wrong page. After auto-tagging, intake gives every such page but the first its own copy, and the page's tags point to that copy (`lib/formcopies.py`).
+
+- Only a drawing with text that is tagged on more than one page is copied. A copy adds the size of the drawing itself (about 9 KB each in the one book it was found in). Fonts and images stay shared.
+- The changed pages are compared first, in appearance and text. If any differs, the drawing stays shared, and the text named by two tags is listed for a person as before.
+- It is a note in `intake.md` ("Shared drawing copied"), and only for new intakes: the text of an older one stays as it was tagged.
+
 ## 6. Checks
 
 A failed check stops the PDF, with the reason in intake's record:
@@ -539,6 +545,7 @@ On synthetic test files, OCRmyPDF redrew each page at 400 dpi: as a 1-bit black-
 - **Column pages, the table test:** a page whose tags stand in rows across the columns is taken for a printed table, unless it is alphabetical down its printed columns (a glossary or an index). `lib/scantables.py`'s likely tables count too, when one spans two or more columns.
 - On that test book's PDF 3, the running head of printed page 210 is the 14th element of its half.
 - **Placeholder alt removed:** `checks.placeholder_alt_removed` in `intake.json`.
+- **Shared drawings:** `checks.form_copies` in `intake.json`: `pages` (that got a copy), `forms`, `copies`, `bytes` (added), `left` (page and why), `used` (false when a page differed: `differs` names it).
 - **References to nothing:** `checks.strays` in `intake.json` (`lib/strays.py`): `removed` (page_kids, stm_kids, slots_cleared, elements), `kept` and `kept_listed` (page, MCID, tag, why), `pages`, `skipped` (kids it could not judge: no page, an unreadable stream, an `/MCR` with `/StmOwn`).
   - What a stream draws is read from its own content, named property lists resolved; a stream that can't be parsed judges nothing. A reference into a form is judged by the form's own content.
   - apply.py records the same in `log['strays']`. verify.py counts what is left (`tree.kids_not_drawn`, `tree.runs_named_twice`, and `tree.kids_not_judged` for references it could not check because a page or form could not be read) on the "Tag tree consistent" row, each only when above 0. For text named by two tags inside a form, the row gives every page that draws the form.

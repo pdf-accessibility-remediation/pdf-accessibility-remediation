@@ -55,7 +55,7 @@ import sys, os, re, json, time, shutil, hashlib, subprocess, tempfile, unicodeda
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from lib import support
 from lib import peak  # noqa: F401  #167: this step's peak memory, written at exit when run_api.sh asks (PEAK_FILE)
-from lib import tagfix, strays, ocrlang, cjkpages, reread, sideways, pagereads, colorder, hiddenlines, plpages
+from lib import tagfix, strays, ocrlang, cjkpages, reread, sideways, pagereads, colorder, hiddenlines, plpages, formcopies
 from lib.glance import differ_words, ocr_layer_flagged
 from lib import dates as D
 import pikepdf, pypdfium2 as pdfium, pypdfium2.raw as pdfium_raw
@@ -1617,6 +1617,22 @@ def page_scans_step(path, rec, layer_pages, ocr_done, keep, flag):
              f'{art["misfits"][0][1]}): it stays a figure', [m[0] for m in art['misfits']][:20], check=False)
     return art
 
+def form_copies(path, tmp, flag):
+    """lib/formcopies.py on the tagged file, in place. Used only when every changed page draws the same pixels and holds the
+    same text as before; otherwise the shared drawing stays, with its text tagged on each page ('used': False)."""
+    new = os.path.join(tmp, 'form_copies.pdf')
+    with pikepdf.open(path) as p:
+        r = formcopies.split(p)
+        if r['pages']: p.save(new)
+    if not r['pages']: return r
+    cmp = compare(path, new, only=set(r['pages'])); r['used'] = not (cmp['pixels'] or cmp['text'] or cmp.get('page_count'))
+    if not r['used']: r['differs'] = {'pixels': cmp['pixels'], 'text': cmp['text']}; return r
+    shutil.copyfile(new, path)
+    flag('Shared drawing copied', 'the PDF keeps a drawing with text once and shows it on several pages, and the auto-tagger tagged its text on '
+         'each of them. Each of these pages now has its own copy, so the text has one tag on each page. The pages look the same and hold '
+         'the same text', r['pages'], check=False)
+    return r
+
 # ------------------------------------------------------------------ column pages of scanned books (#227, checklist 6.2 and 6.4)
 def without_page_scans(src, dst, pages):
     """Write dst: a copy of src with the images that cover the visible page left out on these pages (the scan itself: the share
@@ -2865,6 +2881,8 @@ def main():
             flag('Stray tag-tree references kept', f'{sr["kept"]} references to text not drawn where they point were kept, because '
                  f'they may be the only pointer to text nearby (e.g. {sr["kept_listed"][0]["why"]}): a person checks what a screen '
                  'reader reads there', sorted({x['page'] for x in sr['kept_listed']})[:20])
+        # #227 (1.3.1): text in a drawing that several pages share, tagged on each of them: a copy for each page, compared before it is used
+        rec['checks']['form_copies'] = form_copies(tagged_out, tmp, flag)
         # #227 (6.2, 6.4): scanned pages in columns, read straight across them by the tagger, are put in column order: tree order
         #   only, compared before it is used. Spread pages have their own order (above)
         halves = set((rec.get('spreads') or {}).get('pages') or []); scanned_ = [p_ for p_ in scanned_ if p_ not in halves]
