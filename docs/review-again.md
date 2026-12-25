@@ -39,7 +39,7 @@ The page links the current result's `review.html`, served by the review server, 
 
 **Finish** records the session and applies it: apply, verify and report run in the terminal, each with its time. `--no-apply` stops after Finish.
 
-The current result moves to `reviews/versions/<session>/` (or `versions/ai/` for a result applied without review) only after all three succeed. If one fails, the current result is unchanged and the session stays *finished*: run `--apply` again.
+The current result moves to `reviews/versions/<session>/` (or `versions/ai/` for a result applied without review) only after all three succeed. If one fails, the current result is unchanged and the session stays *finished*: run `--apply` again. A finished session that a later applied one has replaced is not applied: `--apply` changes nothing, says so, and names the command that opens a review from it.
 
 Until the session is applied, "Ready to ship?" says **No** ("the latest review … is finished but not applied"), because the PDF on disk is older than the sign-off.
 

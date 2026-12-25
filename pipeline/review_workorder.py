@@ -89,11 +89,15 @@ def finished(R, a):
             if S.basis(R) is None or not os.path.exists(os.path.join(S.P(R)['audit'], 'digest.json')):
                 print('this run has no reviews/basis.json yet: pinning it first (free re-audit)'); print(S.pin(R, a.pdf))
             if a.apply:
-                fin = [x for x in S.sessions(R) if x.get('status') == 'finished']
+                done = [x for x in S.sessions(R) if x.get('status') == 'finished']
+                fin = S.newer(R, rec)['finished']               # #227: the app's rule: an older review never replaces a newer result
                 if not fin and saved:                           # 85a N2: the interrupted save was the work, and it is done
                     print(f'saved: {S.label(S.current_id(rec))} is the current result in {R}; nothing else waits to be applied'); return
+                if not fin and done:
+                    print(f'nothing to apply: a newer result is already in place ({S.label(S.current_id(rec))}). To use '
+                          f'{S.label(done[-1]["id"])} again, open a review from it: --reopen --from {done[-1]["id"]}'); return
                 if not fin: sys.exit('no finished session waiting to be applied (see --sessions)')
-                return apply_now(R, fin[-1], a)
+                return apply_now(R, fin, a)
             s = S.open_session(R, rec, a.src, a.pdf, a.discard_open)
             if s.get('not_carried'):
                 print(f'  {len(s["not_carried"])} earlier choices not carried (the decision is not the same): ' + ', '.join(x['id'] for x in s['not_carried'][:8]))
@@ -139,7 +143,7 @@ def main():
     ap.add_argument('--no-apply', action='store_true', help='with --reopen: stop after Finish (re-apply later with --apply)')
     ap.add_argument('--discard-open', action='store_true', help='with --reopen --from: mark an open session abandoned (it is kept); '
                     'on its own: only that, no new session')
-    ap.add_argument('--apply', action='store_true', help='re-apply the latest finished session')
+    ap.add_argument('--apply', action='store_true', help='apply the latest finished session, when no newer result is in place')
     ap.add_argument('--sessions', action='store_true', help='list the review sessions of a run')
     ap.add_argument('--pin', action='store_true', help='keep a finished run\'s digest after checking its fingerprint (free re-audit)')
     ap.add_argument('--replay-to', metavar='DIR', help='a run that can no longer be reviewed: prepare a new run of the book in DIR '

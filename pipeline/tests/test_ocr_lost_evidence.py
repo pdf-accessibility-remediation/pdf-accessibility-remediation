@@ -392,17 +392,17 @@ def test_an_open_session_on_damaged_history_is_neither_continued_nor_discarded(o
     r = subprocess.run([sys.executable, 'review_workorder.py', str(R), '--discard-open'], cwd=os.path.dirname(HERE), capture_output=True, text=True)
     assert r.returncode != 0 and "can't be read" in r.stderr and snap(R) == was
 
-def pending(R, stage):
-    """An interrupted promotion of a new result (session 3) at `stage`, as promote() leaves each stage."""
-    out = 'book_remediated.pdf'; W_ = os.path.join(R, 'reviews', 'work'); V = os.path.join(R, 'reviews', 'versions', '002'); os.makedirs(W_)
-    shutil.copy2(os.path.join(R, out), os.path.join(W_, out)); r2 = core.load(os.path.join(R, 'record.json')); r2['written'] = day(9); r2['review']['session'] = '003'
+def pending(R, stage, to='003', old='002'):
+    """An interrupted promotion of a new result (session `to`) at `stage`, as promote() leaves each stage."""
+    out = 'book_remediated.pdf'; W_ = os.path.join(R, 'reviews', 'work'); V = os.path.join(R, 'reviews', 'versions', old); os.makedirs(W_)
+    shutil.copy2(os.path.join(R, out), os.path.join(W_, out)); r2 = core.load(os.path.join(R, 'record.json')); r2['written'] = day(9); r2['review']['session'] = to
     core.save(os.path.join(W_, 'record.json'), r2)
     if stage in ('move new', 'remirror', 'banner'):
         os.makedirs(V); shutil.copy2(os.path.join(R, 'record.json'), os.path.join(V, 'record.json'))
         for n in (out, 'review.md', 'review.html'): shutil.move(os.path.join(R, n), os.path.join(V, n))
     if stage in ('remirror', 'banner'):
         for n in (out, 'record.json'): shutil.move(os.path.join(W_, n), os.path.join(R, n))
-    core.save(os.path.join(R, 'reviews', 'promoting.json'), {'to': '003', 'from': '002', 'out': out, 'stage': stage})
+    core.save(os.path.join(R, 'reviews', 'promoting.json'), {'to': to, 'from': old, 'out': out, 'stage': stage})
 
 def cli(R, *a): return subprocess.run([sys.executable, 'review_workorder.py', str(R), *a] + (['--no-browser'] if '--reopen' in a else []), cwd=os.path.dirname(HERE),
                                       capture_output=True, text=True, env={**os.environ, 'VERAPDF': 'off'})
