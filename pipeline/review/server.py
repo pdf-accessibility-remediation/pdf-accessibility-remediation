@@ -25,7 +25,7 @@ Routes (all call review/core.py; a later front end can replace this file and pag
                                  refused once Finish has started
     GET  /draft                  the draft's state: {state: idle | building | ready | failed, elapsed | seconds, basis (the
                                  saved_at it was built from), result: {problems (as /keep's, for this draft), moves, rejected,
-                                 failed, dropped}, error}
+                                 failed, dropped, corrections (of the OCR text, not attached: page, why, do)}, error}
     GET  /draft.pdf              the draft, once ready, as <book>_draft.pdf (a download). Always the one fixed file
     POST /finish  {…, accept_unreviewed, gaps_ack}            → review.json and the reviewed workorder.json; the server stops.
                                  Not finished yet: 200 with needs: "invalid" (and problems) while a card's choice would be
@@ -861,6 +861,7 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
                                              additions=additions, on_start=started,
                                              corrections=ij if O.corrections(core.load(ij) or {}) else None,
                                              checked=O.cjk_checked(run_dir, core.load(ij)) if core.load(os.path.join(run_dir, 'record.json')) else ())   # #227: as the re-apply does; a run's first apply attaches none
+                        res['corrections'] = [{'page': x['page'], **dict(zip(('why', 'do'), O.left_words(x['reason'])))} for x in res.get('corrections') or []]      # #224: in the cards' words
                         with draft_lock: draft.update(state='ready', seconds=res.pop('seconds'), result={**res, 'problems': probs},
                                                       lang_parts=wo.get('language_parts'), built_at=datetime.datetime.now().isoformat(timespec='seconds'))
                         boxes()                                  # #143: the draft's boxes, in the background

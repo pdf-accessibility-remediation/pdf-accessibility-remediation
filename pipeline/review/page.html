@@ -1100,11 +1100,12 @@ function renderOcr() {
   ocrBox.querySelectorAll('.ocr-replaced-link').forEach(a => a.addEventListener('click', e => { e.preventDefault(); toReplaced(); }));
   document.getElementById('ocrPagesFold').addEventListener('toggle', e => { ocrPagesOpen = e.target.open; });
   document.getElementById('ocrHow').addEventListener('toggle', e => { ocrHowOpen = e.target.open; });
-  ocrBox.querySelectorAll('#ocrMarks .ocr-jump, #ocrFixed .ocr-jump, #ocrEnded .ocr-jump, .to-check .ocr-jump').forEach(a => a.addEventListener('click', e => {   // #71: as the side list's
-    e.preventDefault();                                                                                // links: open the pages,
-    const f = document.getElementById('ocrPagesFold'); if (!f.open) { f.open = true; ocrPagesOpen = true; }   // then go to the
-    goTo(document.getElementById(a.getAttribute('href').slice(1))); history.replaceState(null, '', a.getAttribute('href'));   // page, focused
-  }));
+  ocrBox.querySelectorAll('#ocrMarks .ocr-jump, #ocrFixed .ocr-jump, #ocrEnded .ocr-jump, .to-check .ocr-jump').forEach(a => a.addEventListener('click', ocrJump));   // #71: as the side list's
+}
+function ocrJump(e) {                                   // links: open the pages, then go to the page, focused
+  const a = e.target.closest('.ocr-jump'), f = document.getElementById('ocrPagesFold'); e.preventDefault();
+  if (!f.open) { f.open = true; ocrPagesOpen = true; }
+  goTo(document.getElementById(a.getAttribute('href').slice(1))); history.replaceState(null, '', a.getAttribute('href'));
 }
 function toReplaced() {                                 // #227: the list of replaced words, its first page open (the notice's link here, and the run page's #ocr-replaced)
   const s = document.getElementById('ocr-replaced'); if (!s) return;
@@ -1318,6 +1319,9 @@ function draftShow(d) {
     '<li>' + (m.card ? probLink(m.card) : 'A section move') + ': not made as given; the report after Finish says why.' + why(m.refused) + '</li>'));
   h += list(rj.length, 'other step the executor could not make', 'other steps the executor could not make', rj.map(x =>
     '<li>' + esc(x.op) + ': not made; the report after Finish lists it.' + why(x.why) + '</li>'));
+  const cx = r.corrections || [];                       // #224: the corrections of the OCR text the draft doesn't have, worded as on their cards
+  h += list(cx.length, 'page whose correction of the OCR text could not be attached', 'pages whose corrections of the OCR text could not be attached', cx.map(c =>
+    '<li>' + (OCR && OCR.pages.some(p => p.page === c.page) ? '<a href="#ocr-page-' + c.page + '" class="ocr-jump">PDF ' + c.page + '</a>' : 'PDF ' + c.page) + ': ' + esc(c.why) + '. ' + c.do + '</li>'));
   draftLine.innerHTML = h;
 }
 function draftCheckStale() {
@@ -1347,6 +1351,7 @@ draftBtn.addEventListener('click', async () => {
 draftLine.addEventListener('click', e => {
   if (e.target.closest('#draftDismiss')) { draftHidden = (draftLast.basis || '') + '|' + draftLast.seconds; draftLine.hidden = true; draftBtn.focus(); return; }   // 6k
   const a = e.target.closest('a[data-card]'); if (a) { e.preventDefault(); goCard(a.dataset.card); }
+  if (e.target.closest('.ocr-jump')) ocrJump(e);        // #224: a correction the draft doesn't have
 });
 const firstDraft = d => {                                // a reload while a draft is being built, or after: show it
   if (!d || d.state === 'idle') return;

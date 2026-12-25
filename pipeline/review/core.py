@@ -612,7 +612,8 @@ def draft_pdf(R, pdf, ai_wo, wo, out, items=None, decisions=None, additions=None
     """The review page's Build a Draft PDF: wo (the draft's order, as /save builds it) through the same check Finish uses,
     then apply.py into out, marked as a draft (APPLY_DRAFT=1). Nothing in R is written. Returns {dropped (how many entries
     the check left out: the page lists them from problems(), worded as on the cards), moves ([{card, made | refused}], in
-    the executor's order), rejected (apply.py's other refusals), failed, seconds, bytes}. Raises ValueError, in the page's words, when it cannot be built; out is then removed.
+    the executor's order), rejected (apply.py's other refusals), failed, corrections ([{page, reason}]: the corrections of the
+    OCR text it could not attach, #224), seconds, bytes}. Raises ValueError, in the page's words, when it cannot be built; out is then removed.
     corrections: the run's _intake/intake.json, whose corrections of the OCR text (#210) the draft carries as Finish would.
     checked: the approved AI readings of draft pages (review/ocr.py cjk_checked), likewise (#227)."""
     t = time.time()
@@ -645,7 +646,8 @@ def draft_pdf(R, pdf, ai_wo, wo, out, items=None, decisions=None, additions=None
         if hit: specs.remove(hit)
         moves.append({'card': hit[0] if hit else None, **r})
     rejected = [x for x in log.get('rejected') or [] if isinstance(x, dict) and x.get('op') != 'move_section']
-    return {'dropped': len(dropped), 'moves': moves, 'rejected': rejected, 'failed': log.get('failed') or [],
+    left = [{'page': x.get('page'), 'reason': x.get('reason')} for x in (log.get('ocr_corrections') or {}).get('pages') or [] if not x.get('attached')]
+    return {'dropped': len(dropped), 'moves': moves, 'rejected': rejected, 'failed': log.get('failed') or [], 'corrections': left,
             'seconds': round(time.time() - t, 1), 'bytes': os.path.getsize(out)}
 
 def run_rules(e, wo):

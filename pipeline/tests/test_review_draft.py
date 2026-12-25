@@ -14,6 +14,8 @@ PIPE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, PIPE); sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from test_synthetic import figure_pdf, run  # noqa: E402
 from test_review_sessions import free_port  # noqa: E402
+from test_dates import js_file_cmd, js_runner  # noqa: E402
+from lib import ocrfix  # noqa: E402
 from review import core, server  # noqa: E402
 
 ALT = 'alt:16 0'                                       # the figure's alt card (figure_pdf's Figure is object 16)
@@ -119,6 +121,29 @@ def test_the_server_builds_serves_and_removes_the_draft(R):
     assert core.load(str(R / 'review_decisions.json'))['decisions'] == BODY['decisions']   # kept, as auto-save does
     assert call(port, '/finish', FINISH)[0] == 200
     t.join(10); assert not t.is_alive() and drafts() <= had                      # the server stopped, and the draft went with it
+
+def test_the_draft_names_a_correction_it_could_not_attach(R):
+    """#224: the draft was built without a word about a correction of the OCR text that isn't in it. The page is named, with
+    the reason and the advice its card has; a correction that is in the draft isn't listed (none here)."""
+    from review import ocr as O
+    os.makedirs(R / '_intake'); fix = {'page': 1, 'text': 'one two', 'base': 'one too', 'reviewer': 'Kim', 'date': '2026-12-24T10:00:00'}
+    core.save(str(R / '_intake' / 'intake.json'), {'status': 'done', 'review': {'ocr_corrections': [{**fix, 'text_sha256': ocrfix.sha(fix['text'])}]}})
+    port, t = start(R); d = built(port, BODY)
+    log = d['result']['corrections']
+    assert d['state'] == 'ready' and [x['page'] for x in log] == [1] and (log[0]['why'], log[0]['do']) == O.left_words('other_text')
+    assert call(port, '/finish', FINISH)[0] == 200; t.join(10)
+
+@pytest.mark.skipif(js_runner() is None, reason='no JavaScript engine (node or jsc) runs here')
+def test_the_drafts_line_says_which_page_and_what_to_do(tmp_path):
+    with open(os.path.join(os.path.dirname(core.__file__), 'page.html'), encoding='utf-8') as f: page = f.read()
+    a = page.index('function draftShow('); b = page.index('\nfunction draftCheckStale(', a)
+    stubs = ('const draftLine = {}, esc = s => String(s), tc = s => s, DRAFT_NOTE = "", OCR = {pages: [{page: 3}]}, probLink = s => s, tailOf = () => "", NOT_YOURS = {};\n'
+             'let draftLast, draftTick, draftHidden, draftStale, finished, draftBtn = {}; var clearInterval = () => {};\n')
+    call_ = '\ndraftShow({state: "ready", result: {corrections: [{page: 3, why: "no text", do: "Select <b>Remove Correction</b>."}, {page: 9, why: "w", do: "d"}]}});'
+    cmd = js_file_cmd(stubs + page[a:b] + call_ + '\n(typeof print === "function" ? print : console.log)(draftLine.innerHTML);', tmp_path)
+    h = subprocess.run(cmd, capture_output=True, text=True, timeout=60, check=True).stdout
+    assert '<b>2 pages whose corrections of the OCR text could not be attached</b>' in h
+    assert '<a href="#ocr-page-3" class="ocr-jump">PDF 3</a>: no text. Select <b>Remove Correction</b>.' in h and '<li>PDF 9: w. d</li>' in h
 
 def test_one_build_at_a_time_and_finish_does_not_wait_for_it(R, monkeypatch):
     go = threading.Event()

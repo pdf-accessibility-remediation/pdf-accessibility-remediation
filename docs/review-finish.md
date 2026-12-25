@@ -17,7 +17,7 @@ This page is for the end of a review: checking a draft of the PDF before finishi
 
 It takes about as long as the apply step: seconds for a short PDF, up to about 2 minutes for a long one. The page shows the time while it builds (ticking each second; the server's time is taken again every 2 seconds), and your changes are still saved as you make them. One draft is built at a time.
 
-**After it is built:** a **Download the Draft PDF** link (the file is named after the PDF, with `_draft.pdf`), and a list of anything left out. Choices the check left out (additions too) have the same message as under their cards, with a link to each. Section moves or other steps the executor could not make say so in plain words; **Details** shows the executor's own reason, and the report after Finish explains it. The notice's "×" ("Dismiss") hides it until the next draft is built.
+**After it is built:** a **Download the Draft PDF** link (the file is named after the PDF, with `_draft.pdf`), and a list of anything left out. Choices the check left out (additions too) have the same message as under their cards, with a link to each. A page whose correction of the OCR text could not be attached is listed with the reason, what can help, and a link to its card ([Correcting a page's text](review-ocr.md#correcting-a-pages-text)). Section moves or other steps the executor could not make say so in plain words; **Details** shows the executor's own reason, and the report after Finish explains it. The notice's "×" ("Dismiss") hides it until the next draft is built.
 
 **Out of date:** a change to a decision or an addition after the build marks the draft "out of date". Build it again to check the change.
 

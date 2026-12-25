@@ -244,6 +244,23 @@ def test_the_readme_gives_the_run_details_in_plain_words():
                     'AI cost: not recorded · Cost per page: not recorded', 'OCR and Auto-Tagging: not recorded',
                     'Total runtime: not recorded', 'Software: not recorded']
 
+def test_the_readme_says_which_corrections_the_pdf_does_not_have(mapp):
+    """#224: a ZIP made while a correction of the OCR text waits for the next Finish holds the PDF without it, and says so."""
+    from lib import ocrfix
+    port, R = mapp['port'], mapp['R']; p = os.path.join(R, '_intake', 'intake.json'); os.makedirs(os.path.dirname(p), exist_ok=True)
+    fix = lambda n: {'page': n, 'text': f'new {n}', 'base': 'old', 'text_sha256': ocrfix.sha(f'new {n}')}
+    def readme():
+        z = zipfile.ZipFile(io.BytesIO(get(port, f'/run/{RUN}/download?what=record&v=current')[1]))
+        return z.read(next(n for n in z.namelist() if n.endswith('READ-ME.txt'))).decode()
+    json.dump({}, open(p, 'w')); assert 'Not in this PDF' not in readme()
+    json.dump({'review': {'ocr_corrections': [fix(3), fix(7)]}}, open(p, 'w'))
+    assert 'Not in this PDF: corrections of the OCR text on PDF pages 3, 7, saved after it was made. Finish a review of this book to add them.' in readme().split('\n')
+    rec = json.load(open(os.path.join(R, 'record.json')))
+    rec['apply'] = {**(rec.get('apply') or {}), 'ocr_corrections': {'pages': [{'page': 3, 'attached': True, 'text_sha256': fix(3)['text_sha256']},
+                                                                             {'page': 7, 'attached': False, 'text_sha256': fix(7)['text_sha256']}]}}
+    json.dump(rec, open(os.path.join(R, 'record.json'), 'w'))
+    rd = readme(); assert 'Not in this PDF: corrections of the OCR text on PDF page 7 that could not be attached. The review page says why.' in rd.split('\n') and 'saved after' not in rd
+
 def test_the_readme_says_what_ocr_and_auto_tagging_did():
     """Patrick, 2026-11-01: "OCR and Auto-Tagging" (was "Before remediation") in plain words, from OCR's own lists."""
     def line(**i): return DL._ocr_tagging({'intake': {'status': 'done', **i}})

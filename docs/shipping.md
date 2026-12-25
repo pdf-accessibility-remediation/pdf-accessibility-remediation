@@ -52,6 +52,7 @@ The ZIP's review.html keeps only the links that work inside the ZIP. Its header'
 - the version, and its status. For a previous version it says "previous version", naming the current one.
 - each shipment of that file ("Shipment 1, shipped on November 1, 2026 by Kim"; "Withdrawn on … by …: …" for a withdrawn one)
 - the number of evaluation results recorded on it
+- for the current version, the corrections of the OCR text it doesn't have, if any (#224): those saved after it was made ("Not in this PDF: corrections of the OCR text on PDF pages 3, 7, saved after it was made. Finish a review of this book to add them.") and those that could not be attached ("Not in this PDF: corrections of the OCR text on PDF page 7 that could not be attached. The review page says why.")
 - the run details of that version's own record (below)
 - what each file is
 - "automated checks are evidence, not legal sign-off" and "the evaluation is a record of what a person found, not a legal certification"
