@@ -55,7 +55,7 @@ def row_text(v):
 def serve(R, a):
     """The OCR-only page: the run's input PDF for the page images and text, images in a temporary folder (not the run's)."""
     intake = editedocr.intake_of(R)
-    rec =core.load(os.path.join(R, 'record.json'))
+    rec = core.load(os.path.join(R, 'record.json'))
     if rec is None: sys.exit(f'{R} is not a finished run (no record.json): during a first review the review page has the OCR section')
     if not O.needed(intake):
         sys.exit('this book has no OCR text to review (intake added none, and its existing OCR layer was checked and not flagged)')

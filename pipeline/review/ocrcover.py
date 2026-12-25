@@ -734,7 +734,7 @@ def words_since(R, n, text):
     None when the page isn't one of those. text: the page's text as it stands, a saved correction included. words is None when the approved text isn't
     kept. A word whose reading the approval already named, and that was only written since, isn't one."""
     rec, intake = _load(os.path.join(R, 'record.json')), editedocr.intake_of(R) or {}
-    rv =((current(R, rec, intake) if rec else {'intake': intake}).get('intake') or {}).get('review') or {}
+    rv = ((current(R, rec, intake) if rec else {'intake': intake}).get('intake') or {}).get('review') or {}
     if n not in since_pages(rv): return None
     v = rv.get('ocr_text_approved') or approval_of(rv)
     if not isinstance(v, dict): return None

@@ -573,7 +573,7 @@ def opening(R, n, draft=None):
     started from, or None for one saved without; so does a page whose correction was removed while the PDF still holds it. Both texts of a
     correction follow the PDF where the person left a word alone (lib/ocrfix.moved): an AI reading rejected since is in neither."""
     intake, rec = editedocr.intake_of(R) or {}, core.load(os.path.join(R, 'record.json')) or {}
-    draft =None if rec else draft; pdf = draft['pdf'] if draft else ocrcover._result(R, rec)
+    draft = None if rec else draft; pdf = draft['pdf'] if draft else ocrcover._result(R, rec)
     cur = next((c for c in corrections(intake) if c['page'] == n), None); sha = (draft['held'] if draft else attached(rec)).get(n); mine = cur is not None; held = None
     if sha: held = next((c for c in (cur or {}, *reversed((intake.get('review') or {}).get(CORR_HISTORY) or [])) if c.get('page') == n and c.get('text_sha256') == sha), {})
     if not mine: cur = held
@@ -591,7 +591,7 @@ def starting(R, n): return opening(R, n)[0]
 def words_since(R, n, got, base):
     """#224: ocrcover.words_since of the page's text as it stands: what the finished PDF holds, with a correction saved or removed since as the next
     apply writes it. got: opening()'s answer; base: the page's OCR text (Text.flow)."""
-    intake, rec = editedocr.intake_of(R) or {}, core.load(os.path.join(R, 'record.json')) or {}; pdf =ocrcover._result(R, rec)
+    intake, rec = editedocr.intake_of(R) or {}, core.load(os.path.join(R, 'record.json')) or {}; pdf = ocrcover._result(R, rec)
     cur = next((c for c in corrections(intake) if c['page'] == n), None); now = pdf and finished_flow(pdf, n) or base; sha = attached(rec).get(n) if pdf else None
     if sha == (cur and cur.get('text_sha256')): text = now if pdf else got[0] or now
     elif got[0]: text = got[0] if cur is None else got[1]
