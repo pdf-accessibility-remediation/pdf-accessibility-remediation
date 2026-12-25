@@ -2979,8 +2979,8 @@ function hgNow(t) {                                     // the level and the tic
   return hgDraft[t.id];
 }
 // ticks and a level set before the button is pressed are no choice yet: they stay in this browser, so that leaving the page doesn't lose them
-const HG_KEY = KEY + ':hg'; let hgKept = {}; try { hgKept = JSON.parse(localStorage.getItem(HG_KEY)) || {}; } catch (e) {}
-function hgKeep(t, v) { hgKept[t.id] = { level: v.level, on: [...v.on] }; try { localStorage.setItem(HG_KEY, JSON.stringify(hgKept)); } catch (e) {} }
+const HG_KEY = KEY + ':hg'; let hgKept = {}; const hgRead = () => { try { hgKept = JSON.parse(localStorage.getItem(HG_KEY)) || {}; } catch (e) {} }; hgRead();
+function hgKeep(t, v) { hgRead(); hgKept[t.id] = { level: v.level, on: [...v.on] }; try { localStorage.setItem(HG_KEY, JSON.stringify(hgKept)); } catch (e) {} }      // read again first: another window may have set ticks in another group
 const hgCount = t => { const v = hgNow(t); return hgFree(t, v.level).filter(r => v.on.has(r.obj)).length; };
 const hgLevel = l => 'level ' + String(l).slice(1), hgThese = n => n === 1 ? 'this line' : 'these ' + fmtN(n) + ' lines';
 const hgMake = (n, lv) => n ? 'Make ' + hgThese(n) + (n === 1 ? ' a heading (' : ' headings (') + hgLevel(lv) + ')' : 'Make these lines headings (' + hgLevel(lv) + ')';

@@ -417,8 +417,9 @@ def test_ticks_and_a_level_set_before_the_button_is_pressed_survive_leaving_the_
          '{ obj: "1 0", on: true }, { obj: "2 0", on: true }, { obj: "3 0", on: false }, { obj: "4 0", why: "in the same paragraph as its text" }] };\n' \
          'const open = t => { const hgDraft = {}; ' + part + '; return { now: () => hgNow(t), keep: v => hgKeep(t, v), show: () => { const v = hgNow(t); return v.level + " " + [...v.on].join(); } }; };\n' \
          'const t = { id: "a", offer }, first = open(t), out = [first.show()], v = first.now(); v.on.delete("1 0"); v.on.add("4 0"); v.on.add("9 0"); v.level = "H2"; first.keep(v); out.push(open(t).show(), open({ id: "b", offer }).show());\n' \
+         'const u = { id: "b", offer }, one = open(t), two = open(u), w = two.now(); w.on.delete("2 0"); two.keep(w); const x = one.now(); x.level = "H4"; one.keep(x); out.push(open(t).show(), open(u).show());\n' \
          'saved["review:x:hg"] = "broken"; out.push(open(t).show()); (typeof print === "function" ? print : console.log)(out.join("|"));\n'
     cmd = js_file_cmd(js, tmp_path)
     if cmd is None: pytest.skip('no JavaScript engine (node or jsc) runs here')
-    assert subprocess.run(cmd, capture_output=True, text=True, timeout=30).stdout.strip() == 'H3 1 0,2 0|H2 2 0|H3 1 0,2 0|H3 1 0,2 0'
+    assert subprocess.run(cmd, capture_output=True, text=True, timeout=30).stdout.strip() == 'H3 1 0,2 0|H2 2 0|H3 1 0,2 0|H4 2 0|H3 1 0|H3 1 0,2 0', 'the fourth and the fifth: two windows (302), each with a group of its own'
     assert page.count('hgKeep(t, v)') == 3 and 'localStorage.removeItem(HG_KEY)' in page, 'kept at every change before the button and at an undo, and gone after "Finish Review"'
