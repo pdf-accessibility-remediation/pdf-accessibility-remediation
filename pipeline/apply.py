@@ -3031,19 +3031,161 @@ def op_toc(spec):
     on = {p for e in entries for p in pp(e)}             # the longest real contents measured: 9 pages, 85 entries, always with a range
     if len(on) > 25 or (len(pages) >= 20 and len(on) > max(10, len(pages) // 4)) or (not pr and len(entries) > 200):
         reject('toc', f'{len(entries)} entries on {len(on)} pages: more than a table of contents'); return
+    entries = toc_items(entries); chosen = {e.objgen for e in entries}
     done = set(); built = 0
     for first in entries:
         if first.objgen in done or first.objgen not in parent_of: continue
         par = parent_of[first.objgen]; ks = kids(par); i = next(j for j, k in enumerate(ks) if same(k, first))
+        in_list = mapped(S(par)) == 'L'
         run = []
         for k in ks[i:]:
-            if is_elem(k) and is_entry(k): run.append(k)
+            if is_elem(k) and (k.objgen in chosen or in_list and all_entries(k, chosen)): run.append(k)
             else: break
-        toc = new_elem('TOC', par, [], pg=eff_pg.get(first.objgen)); TOC_MADE.add(toc.objgen)
-        for k in run: k.S = pikepdf.Name('/TOCI'); tree_set(k, '/P', toc); done.add(k.objgen)
-        set_kids(toc, run); set_kids(par, ks[:i] + [toc] + ks[i + len(run):]); reindex(); built += 1
-        ok('contents: TOC entries', len(run))
+        items = [k for k in run if k.objgen in chosen]; done |= {k.objgen for k in items}
+        if in_list:                                      # a list can't hold contents entries, nor an entry a list item's body
+            why = toc_from_list(par, run, items)
+            if why: reject(f'toc {first.objgen[0]} {first.objgen[1]}', why, one_tag=True); continue
+        else:
+            toc = new_elem('TOC', par, [], pg=eff_pg.get(first.objgen)); TOC_MADE.add(toc.objgen)
+            for k in run: as_entry(k); tree_set(k, '/P', toc)
+            set_kids(toc, run); set_kids(par, ks[:i] + [toc] + ks[i + len(run):])
+        reindex(); built += 1
+        ok('contents: TOC entries', len(items))
+    drop_continued()
     ok('contents: TOC built', built); kept_caption('toc', settle_tables('toc'))
+
+# #227: the AI may name a list's items as the contents entries. A list may hold only items, lists and a caption, an item's body
+# stands only in an item, and an entry only in a contents list (veraPDF 7.2-17 to 7.2-20, 7.2-26 to 7.2-28), so the
+# contents list takes the list's place, whole or around the items that become entries, and each item's body is opened.
+TOC_LISTS = set()                             # of TOC_MADE, those that took a list's place
+TOC_ITEMS = set()                             # the list items that became entries: op_toc_finalize() leaves an inner contents list beside the Reference
+TOC_IDS = set()                               # the IDs of the lists that are none any more: no list can say it goes on from one
+def toc_items(entries):
+    """The entries, with a list item for its own label or body, and a list's items for the list. In the same order, each once.
+    The one paragraph of an item that is an entry itself is no entry inside it."""
+    out, seen, inside = [], set(), collections.Counter()
+    def item_of(e):
+        """The nearest list item around e that is an entry too (its objgen), or None."""
+        while e is not None and e.objgen in parent_of:
+            e = parent_of[e.objgen]
+            if e is not None and e.objgen in seen and mapped(S(e)) == 'LI': return e.objgen
+        return None
+    def add(e):
+        if e.objgen not in seen: seen.add(e.objgen); out.append(e)
+    for e in entries:
+        t, par = mapped(S(e)), parent_of.get(e.objgen)
+        if t in ('Lbl', 'LBody') and par is not None and mapped(S(par)) == 'LI': add(par)
+        elif t == 'L':
+            for k in kids(e):
+                if is_elem(k) and mapped(S(k)) == 'LI': add(k)
+        else: add(e)
+    held = {e.objgen: item_of(e) for e in out if mapped(S(e)) != 'LI'}; inside.update(v for v in held.values() if v)
+    return [e for e in out if inside[held.get(e.objgen)] != 1]
+def as_entry(e):
+    li = mapped(S(e)) == 'LI'; e.S = pikepdf.Name('/TOCI')
+    if li: list_attributes(e, lambda a: None); open_body(e); TOC_ITEMS.add(e.objgen)
+def all_entries(l, chosen):
+    """Whether l is a list whose every item is an entry, in the lists inside it too: it goes with the entries around it."""
+    if mapped(S(l)) != 'L': return False
+    ks = kids(l); cap = len(ks) > 0 and is_elem(ks[0]) and mapped(S(ks[0])) == 'Caption'
+    ks = ks[1:] if cap else ks
+    return bool(ks) and all(is_elem(k) and (k.objgen in chosen or all_entries(k, chosen)) for k in ks)
+def list_attributes(n, change):
+    """n's /A with each attribute object that a list owns replaced by change(it), or left out for None (with the revision
+    number after it). New objects: tags may share one."""
+    if '/A' not in n: return
+    many = isinstance(n.A, pikepdf.Array); out, kept, changed = [], True, False
+    for old in list(n.A) if many else [n.A]:
+        a = old
+        if isinstance(a, pikepdf.Dictionary) and str(a.get('/O', '')) == '/List':
+            a = change(a); kept = a is not None
+        elif isinstance(a, (pikepdf.Dictionary, pikepdf.Stream)): kept = True
+        if kept: out.append(a)
+        changed = changed or not kept or a is not old
+    if not changed: return
+    if not out: del n['/A']
+    else: n.A = pikepdf.Array(out) if many else out[0]
+def not_continued(a): return pikepdf.Dictionary({k: v for k, v in a.items() if k not in ('/ContinuedFrom', '/ContinuedList')})
+def no_list(l, tag):
+    """l is no list any more but a tag of that type. It stays the same object, so its ID, language, spoken text and whatever
+    points at it stay with it; what only a list can say goes (its numbering, the list it goes on from): the printed numbers stay."""
+    l.S = pikepdf.Name('/' + tag); list_attributes(l, lambda a: None)
+    if isinstance(l.get('/ID'), pikepdf.String): TOC_IDS.add(bytes(l.ID))
+def split_refusal(l, run):
+    """Why l, or a list it stands in, can't be split around run, or None (also when nothing needs a split)."""
+    lo, hi, cut = run[0], run[-1], [False, False]
+    while l is not None and mapped(S(l)) == 'L':
+        ks = kids(l); i, j = (next(x for x, k in enumerate(ks) if same(k, e)) for e in (lo, hi)); before, after = ks[:i], ks[j + 1:]
+        if len(before) == 1 and is_elem(before[0]) and mapped(S(before[0])) == 'Caption': before = []
+        cut = [cut[0] or bool(before), cut[1] or bool(after)]
+        if any(cut) and any(k in l for k in CT_SPOKEN): return 'only some of the items of a list with a spoken text of its own are contents entries'
+        why = stm_refusal(after) if all(cut) else None
+        if why: return why
+        lo = hi = l; l = parent_of.get(l.objgen)
+    return None
+def toc_from_list(l, run, items):
+    """run (some of the list l's kids, one after another) becomes a contents list: l itself when it holds nothing else,
+    otherwise one of its own between the two parts of l. Returns why not, before any tag changes. A caption at l's start goes
+    with the entries when they follow it."""
+    ks = kids(l); i = next(j for j, k in enumerate(ks) if same(k, run[0])); before, after = ks[:i], ks[i + len(run):]
+    if len(before) == 1 and is_elem(before[0]) and mapped(S(before[0])) == 'Caption': run, before = before + run, []
+    why = split_refusal(l, run) if items else None       # for the lists around l too, so that no list is left half done
+    if why: return why
+    parts = [p for p in (before, after) if p]; around = parent_of.get(l.objgen)
+    for k in items: as_entry(k)
+    if not parts:
+        no_list(l, 'TOC'); toc = l
+    else:
+        epg = eff_pg.get(l.objgen); lang = {'Lang': l.Lang} if '/Lang' in l else {}
+        toc = run[0] if len(run) == 1 and S(run[0]) == 'TOC' else new_elem('TOC', l, run, pg=epg, **lang)
+        if not same(toc, run[0]):
+            for k in run: tree_set(k, '/P', toc)
+        rest = [l]
+        if len(parts) == 2:                              # the items after the entries: a list of their own, numbered the same way
+            more = {k: l['/' + k] for k in ('A', 'C') if '/' + k in l}
+            l2 = new_elem('L', l, after, pg=epg, **lang, **more); list_attributes(l2, not_continued)
+            for k in after:
+                if is_elem(k): tree_set(k, '/P', l2)
+            point_at(l2, after, epg); rest.append(l2)
+        set_kids(l, parts[0])
+        for r in rest:                                   # a part with no item left is a plain group
+            if any(is_elem(k) and mapped(S(k)) in ('LI', 'L') for k in kids(r)): continue
+            no_list(r, 'Div')
+            for k in kids(r):
+                if is_elem(k) and mapped(S(k)) == 'Caption': k.S = pikepdf.Name('/P')
+        new = ([l] if before else []) + [toc] + (rest[-1:] if after else [])
+        up = kids(around); j = next(x for x, k in enumerate(up) if same(k, l))
+        for k in new: tree_set(k, '/P', around)
+        set_kids(around, up[:j] + new + up[j + 1:])
+    TOC_MADE.add(toc.objgen); TOC_LISTS.add(toc.objgen)
+    if items: ok('contents: a list became the contents list' if not parts else 'contents: a list was split around the contents list')
+    if mapped(S(around)) == 'L':                         # it stood in another list, which can't hold it either
+        reindex(); toc_from_list(around, [toc], [])
+def open_body(li):
+    """What stands in the item's body goes straight into the entry, its index entries with it. A body with something of its own
+    (an ID, a language, a spoken text), one that is pointed at, or one whose content can't be moved stays, as a plain tag."""
+    epg = pidx.get(li.Pg.objgen) if '/Pg' in li else None; out = []     # its own page only: with none, each content names its page
+    for b in kids(li):
+        if not (is_elem(b) and mapped(S(b)) == 'LBody'): out.append(b); continue
+        ks = kids(b); list_attributes(b, lambda a: None)
+        if any(k in b for k in (*CT_SPOKEN, '/Lang', '/ID')) or stm_refusal(ks) or pointed_at(b):
+            b.S = pikepdf.Name('/Div' if any(is_elem(k) and _bm_listtype(k) not in CT_INLINE for k in ks) else '/Span'); out.append(b); continue
+        ks = moved_kids(b, epg); point_at(li, ks, epg)
+        for k in ks:
+            if is_elem(k): tree_set(k, '/P', li)
+        out += ks
+    set_kids(li, out)
+TOC_REFS = {}                                 # what refers to a tag besides the ParentTree, read once, when first asked
+def pointed_at(el):
+    if not TOC_REFS: TOC_REFS['refs'] = {og for og, ws in _reference_map()[0].items() if any(not w.startswith('ParentTree') for w in ws)}
+    return el.objgen in TOC_REFS['refs']
+def drop_continued():
+    """A list that says it goes on from one that is no list any more says so no longer."""
+    if not TOC_IDS: return
+    def change(a):
+        f = a.get('/ContinuedFrom'); return not_continued(a) if isinstance(f, pikepdf.String) and bytes(f) in TOC_IDS else a
+    for el, _ in all_elems():
+        if mapped(S(el)) == 'L' and '/A' in el: list_attributes(el, change)
 
 # ------------------------------------------------------------------ Note tags: proof of emptiness, unique IDs
 def struct_refs():
@@ -4125,19 +4267,24 @@ def op_toc_finalize(_spec):
                 why = stm_refusal(kids(k))                # #166: left unwrapped when its form runs' index entry can't follow
                 if why: reject(f'contents entry {k.objgen}', f'not wrapped in a Reference: {why}'); stack.append(k); continue
                 pg = pidx[k.Pg.objgen] if '/Pg' in k else None
-                ref = pdf.make_indirect(pikepdf.Dictionary(Type=pikepdf.Name('/StructElem'), S=pikepdf.Name('/Reference'), P=k,
-                                                           K=pikepdf.Array([]), **({'Pg': k.Pg} if '/Pg' in k else {})))
-                moved = []
+                new, ref, moved = [], None, []            # new: the entry's Reference, and beside it the contents list of a list inside its item (#227)
                 for g in kids(k):
-                    if isinstance(g, int): moved.append(g); pt_set_mcid(pg, g, ref)
-                    elif is_pmcr(g): moved.append(g); pt_set_mcid(pidx[g.Pg.objgen] if '/Pg' in g else pg, int(g.MCID), ref)
+                    if k.objgen in TOC_ITEMS and is_elem(g) and S(g) == 'TOC': new.append(g); ref = None; continue
+                    if ref is None:
+                        ref = pdf.make_indirect(pikepdf.Dictionary(Type=pikepdf.Name('/StructElem'), S=pikepdf.Name('/Reference'), P=k,
+                                                                   K=pikepdf.Array([]), **({'Pg': k.Pg} if '/Pg' in k else {})))
+                        new.append(ref); moved.append((ref, []))
+                    moved[-1][1].append(g)
+                    if isinstance(g, int): pt_set_mcid(pg, g, ref)
+                    elif is_pmcr(g): pt_set_mcid(pidx[g.Pg.objgen] if '/Pg' in g else pg, int(g.MCID), ref)
                     elif is_mcr(g):
-                        moved.append(g)
                         if isinstance(g.get('/Stm'), pikepdf.Stream) and '/MCID' in g: form_slot_set(g, ref)
-                    else:
-                        if is_elem(g): tree_set(g, '/P', ref)
-                        moved.append(g)
-                tree_set(ref, '/K', pikepdf.Array(moved)); tree_set(k, '/K', pikepdf.Array([ref])); ok('contents: entry wrapped in Reference')
+                    elif is_objr(g):
+                        if '/StructParent' in g.Obj: pt_set_key(int(g.Obj.StructParent), ref)
+                    elif is_elem(g): tree_set(g, '/P', ref)
+                if not moved: stack.append(k); continue
+                for r, gs in moved: tree_set(r, '/K', pikepdf.Array(gs))
+                tree_set(k, '/K', pikepdf.Array(new)); ok('contents: entry wrapped in Reference')
             stack.append(k)
 def op_remove_empty_containers(_spec):
     for _ in range(3):
@@ -9062,8 +9209,8 @@ def fix_contents():
     for b in _ct_blocks(DOC, [], lang0, any(k in DOC for k in CT_SPOKEN)):
         e = b['e']; ps = pp(e) & (want | between)
         if not ps: continue
-        b.update(units=[], tags=[], why='spoken_text' if b['spoken'] else None, made=e.objgen in TOC_MADE)
-        if S(e) == 'TOC' and not b['made']: b['kind'], b['why'] = 'other', 'own_contents'      # the publisher's, or another tool's
+        b.update(units=[], tags=[], why='spoken_text' if b['spoken'] else None, made=e.objgen in TOC_MADE - TOC_LISTS)   # a contents list made of a list is read again like the list it was
+        if S(e) == 'TOC' and e.objgen not in TOC_MADE: b['kind'], b['why'] = 'other', 'own_contents'      # the publisher's, or another tool's
         elif b['kind'] == 'chain':
             us, tags, why = _ct_units(e); b['why'] = b['why'] or why
             if us is not None: b['units'], b['tags'] = us, tags; ps = {u['page'] for u in us} & (want | between)

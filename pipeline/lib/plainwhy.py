@@ -89,6 +89,7 @@ REFUSED = [(re.compile(p, re.S), t) for p, t in (
     (r'^the audit finds no section read out of place', 'no section was found out of place there'),
     (r'^unknown style', 'the document has no such style'),
     (r'^\S+ has no place inside a table', "a table can't hold a tag of that type, and the tag could not be moved out of it safely"),
+    (r'^only some of the items of a list with a spoken text', "only a part of the list is contents entries, and the list can't be divided because one spoken text covers all of it"),
 )]
 BAD_PAGES = re.compile(r'^(?:toc.*)?bad page range|^the first page is after the last')      # lib/workorder_check.py range_why, apply.py op_toc
 def bad_pages(r, item=None, n=None):

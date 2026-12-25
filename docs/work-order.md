@@ -1003,7 +1003,7 @@ The executor (`apply.py`):
 - **Text rules** (running heads, page numbers) match the run's text with spacing normalized (double spaces, leading and trailing spaces). A running head split into several runs is hidden as a whole when all its runs sit in the rule's band. A rule that matches nothing is reported, not silently dropped.
 - **Decoration drawn by a shared Form XObject** (for example a junk text grid repeated on many pages) is hidden inside the form when a text rule matches every run in it, and its tags leave the tree.
 - **Captions** on a page with several figures are tied to the figure right next to them: above or below, at most 40 pt, overlapping horizontally. Two equally close figures, or a caption inside a figure's area (a panel letter such as "a"), stay with the reviewer. Position-paired captions are listed in the review.
-- **Tags that leave a table** and **Tables** (below).
+- **Tags that leave a table**, **Contents entries that stand in a list** and **Tables** (below).
 
 ### Tags that leave a table
 
@@ -1013,6 +1013,19 @@ A table may hold only rows, row groups and one caption at its start or end. When
 - **What can't be placed stays a caption.** That is a tag between two rows whose place on the page doesn't tell the side either, a tag in a table with a spoken text of its own, and a row or row group given another type. The tag keeps the type it had, and the decision is listed for a reviewer with the reason.
 - **Every moved tag is listed** in review.md's "Tags moved out of a table", with its page, its text, its new type and where it is read now.
 - **Faults of the original are not moved.** A tag that was already wrong in the table is listed for a reviewer, one item per page.
+
+### Contents entries that stand in a list
+
+An auto-tagger often makes a contents page a list, and the AI then names the list's items (`LI`) as the contents entries. A list can't hold contents entries, so the contents list takes the list's place (#227):
+
+- **Every item is an entry:** the list itself becomes the contents list. Its ID, language, spoken text and whatever points at it stay with it. Its list numbering goes, and the printed numbers stay in the text.
+- **Only some items are entries:** the list is divided, and the contents list stands between its two parts, in the same reading order. The second part keeps the list's numbering style and language. The ID stays on the first part that remains.
+- **A caption** right before the entries goes with them.
+- **Lists inside lists:** a list of entries inside an entry becomes a contents list inside that entry.
+- **An item's label and body:** the label stays, and the body's text goes straight into the entry. A body with a language, an ID or a spoken text of its own stays as a plain tag (`Span` or `Div`).
+- **Refused:** dividing a list that has one spoken text for all of it. The list stays as it was, and the decision is listed for a reviewer.
+
+A contents page whose printed lines can be read is then [built again from them](#contents-pages-built-from-their-printed-lines), as before.
 
 ### Tables
 

@@ -56,6 +56,8 @@ The 28 rules are left out of the digest entirely, its totals included, so the AI
 
 **A table that a retype would break (7.2-3)** is kept right by the executor: a caption the AI makes a heading leaves its table (see [Tags that leave a table](work-order.md#tags-that-leave-a-table)). Only what the pipeline itself changed is moved. A tag that was already wrong in the original stays where it is, and is listed for a reviewer.
 
+**A list whose items become contents entries (7.2-17 to 7.2-20, 7.2-26 to 7.2-28)** is kept right the same way: the contents list takes the list's place, whole or between its parts (see [Contents entries that stand in a list](work-order.md#contents-entries-that-stand-in-a-list)).
+
 **A pass on 7.20-2 doesn't prove that no text is tagged twice.** The rule fails a form XObject that is drawn more than once and claims a place in the index (`/StructParents`), whatever it holds. Text inside a reused form that two tags name passes the rule when the form makes no such claim. `verify.py` finds that text itself and reports it on the "Tag tree consistent" row as "named by two tags", with every page that draws it.
 
 **A language name written as a tag** (`Hawaiian`, `Chinese`) is replaced by its code (`haw`, `zh`) and listed in review.md's "Language Tags" section. It is left as written, and listed for a reviewer, when its words look like another language: `Hungarian` on a Hawaiian name, `Japanese` on Latin script, `Hawaii` on mostly English words. A Polynesian language's name, such as `Tongan` or `Māori`, is never ruled out for Hawaiian-shaped words.
