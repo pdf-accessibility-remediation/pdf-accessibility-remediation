@@ -24,22 +24,31 @@ from test_ocr_word_pieces import read_by, unharmed  # noqa: E402
 FOX = '(The qnick brown fox) Tj'
 
 # ------------------------------------------------------------------ the page
-def zh_font(pdf, chars, vertical):
-    """A Type0 font as another program writes one: no font program, ToUnicode in ranges, every character a full em."""
+def zh_font(pdf, chars, vertical, empty=False):
+    """A Type0 font as another program writes one: no font program, ToUnicode in ranges, every character a full em. empty: with a font program
+    whose one glyph has no outline, as Adobe's hidden font: Chrome's engine reads nothing of it down the page."""
     tu = ('/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CMapType 2 def 1 begincodespacerange <0000> <FFFF> endcodespacerange\n'
           f'{len(chars)} beginbfrange\n' + ''.join(f'<{k:04X}> <{k:04X}> <{ord(c):04X}>\n' for k, c in enumerate(chars, 1)) + 'endbfrange endcmap end end')
     cid = pdf.make_indirect(D(Type=N.Font, Subtype=N.CIDFontType0, BaseFont=N('/STSong-Light'), CIDSystemInfo=D(Registry=pikepdf.String('Adobe'), Ordering=pikepdf.String('GB1'), Supplement=2), DW=1000))
+    if empty:
+        from fontTools.fontBuilder import FontBuilder
+        from fontTools.pens.ttGlyphPen import TTGlyphPen
+        import io
+        fb = FontBuilder(1000, isTTF=True); fb.setupGlyphOrder(['.notdef']); fb.setupCharacterMap({}); fb.setupGlyf({'.notdef': TTGlyphPen(None).glyph()}); fb.setupHorizontalMetrics({'.notdef': (1000, 0)})
+        fb.setupHorizontalHeader(ascent=1000, descent=-250); fb.setupNameTable({'familyName': 'Empty', 'styleName': 'Regular'}); fb.setupOS2(); fb.setupPost(); b = io.BytesIO(); fb.save(b)
+        cid.Subtype = N.CIDFontType2; cid.CIDToGIDMap = N.Identity
+        cid.FontDescriptor = pdf.make_indirect(D(Type=N.FontDescriptor, FontName=cid.BaseFont, Flags=4, FontBBox=A([0, -250, 1000, 1000]), ItalicAngle=0, Ascent=1000, Descent=-250, CapHeight=1000, StemV=80, FontFile2=pdf.make_stream(b.getvalue())))
     return pdf.make_indirect(D(Type=N.Font, Subtype=N.Type0, BaseFont=N('/STSong-Light'), Encoding=N('/Identity-V' if vertical else '/Identity-H'), DescendantFonts=A([cid]), ToUnicode=pdf.make_stream(tu.encode())))
 
-def page(path, body, fname='/F1', form=None, rotate=0, zh=None, vertical=False):
+def page(path, body, fname='/F1', form=None, rotate=0, zh=None, vertical=False, empty=False):
     """One page: a grey picture, then the OCR text body, "{n}" in it the start of marked run n and "~" its end. form: the text in a form
-    XObject, 'own' with its own font list, 'none' with the page's. zh: the characters of a Chinese font /ZH."""
+    XObject, 'own' with its own font list, 'none' with the page's. zh: the characters of a Chinese font /ZH (vertical, empty: zh_font)."""
     pdf = pikepdf.new(); mids = 0
     while f'{{{mids}}}' in body: body = body.replace(f'{{{mids}}}', f'/P <</MCID {mids}>> BDC '); mids += 1
     fonts = D({fname: pdf.make_indirect(D(Type=N.Font, Subtype=N.Type1, BaseFont=N.Helvetica, Encoding=N.WinAnsiEncoding))})
     if '\xad' in body:                                                                   # a soft hyphen, as the font's own ToUnicode names it
         fonts[fname].ToUnicode = pdf.make_stream(b'begincmap 1 begincodespacerange <00> <FF> endcodespacerange 2 beginbfrange <20> <7E> <0020> <AD> <AD> <00AD> endbfrange endcmap')
-    if zh: fonts[N('/ZH')] = zh_font(pdf, zh, vertical)
+    if zh: fonts[N('/ZH')] = zh_font(pdf, zh, vertical, empty)
     root = pdf.make_indirect(D(Type=N.StructTreeRoot)); doc = pdf.make_indirect(D(Type=N.StructElem, S=N.Document, P=root))
     scan = pdf.make_stream(b'\xd0' * 100); scan.Type = N.XObject; scan.Subtype = N.Image; scan.Width = scan.Height = 10; scan.BitsPerComponent = 8; scan.ColorSpace = N.DeviceGray
     text = body.replace('~', ' EMC ').encode('cp1252'); pic = b'/Artifact BMC q 612 0 0 792 0 0 cm /Im0 Do Q EMC '; res = D(Font=fonts, XObject=D(Im0=scan)); fx = None
@@ -234,14 +243,14 @@ def test_a_word_split_at_a_soft_hyphen_is_no_missed_word(tmp_path):
 # ------------------------------------------------------------------ Chinese, across and down the page
 ZH = '圖書舘館開放時間每日'
 hexes = lambda s: '<' + ''.join(f'{ZH.index(c) + 1:04X}' for c in s) + '>'
-@pytest.mark.parametrize('vertical', [False, True], ids=['across', 'down'])
-def test_chinese_in_another_programs_layer(tmp_path, vertical):
-    """One character is put right; the characters around it stay in the layer's own font, and the line in its order."""
-    src, out, r, log = fixed(tmp_path, [('舘', '館')], line(hexes('圖書舘開放時間') + ' Tj', font='/ZH'), zh=ZH, vertical=vertical)
+@pytest.mark.parametrize('vertical, empty', [(False, False), (True, False), (True, True)], ids=['across', 'down', 'down, no outlines'])
+def test_chinese_in_another_programs_layer(tmp_path, vertical, empty):
+    """One character is put right, and the line stays in its order. Across, the characters around it stay in the layer's own font."""
+    src, out, r, log = fixed(tmp_path, [('舘', '館')], line(hexes('圖書舘開放時間') + ' Tj', font='/ZH'), zh=ZH, vertical=vertical, empty=empty)
     assert (r['rewritten'], r['spans']) == (1, 0) and run_texts(out) == {0: '圖書館開放時間'}
     import pypdfium2
     d = pypdfium2.PdfDocument(out); got = ''.join(d[0].get_textpage().get_text_range().split()); d.close()
-    assert sorted(got) == sorted('圖書館開放時間') and (vertical or got == '圖書館開放時間')   # down the page Chrome's engine sets the changed one apart (docs/review-ocr.md)
+    assert got == '圖書館開放時間'                                                         # down the page the rest of its line is in the hidden font too: from a font with no outlines Chrome's engine read the corrected character alone
     with pikepdf.open(out) as p: assert {str(x.Encoding) for k, x in p.pages[0].Resources.Font.items() if k.startswith('/HC')} == {'/Identity-V' if vertical else '/Identity-H'}
 
 def places(path):

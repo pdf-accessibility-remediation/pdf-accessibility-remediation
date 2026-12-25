@@ -5548,13 +5548,21 @@ def _hidden_sideways(text, adv, st, tlm, at, whole):
     out += [_ins([round(v, 5) for v in turn], 'Tm'), _ins([pikepdf.String(c)], 'Tj'), _ins([pikepdf.Name(x['name']), fs], 'Tf'), _ins([x['tc']], 'Tc'), _ins([tz], 'Tz')]
     if x['tw']: out.append(_ins([x['tw']], 'Tw'))
     return out + [_ins([round(v, 5) for v in tlm], 'Tm'), _ins([pikepdf.Array([pikepdf.String(b''), round(-(at + adv) / fs * 1000, 4)])], 'TJ')], len(c) // 2
+def _hidden_kept(g, st):
+    """The instructions that draw the letters g of a line printed down the page as they are, each at its own place, in the hidden font: PDFium
+    (Chrome) reads no text down the page in most layers' own fonts, and a corrected word alone, without its line, says little."""
+    x = st[4]; fs = x['fs']; m = _hidden_map(True); nm = _hidden_name(x['res']['/Font'], m); arr = []
+    for y in g: arr += [pikepdf.String(_encode(m, y[1])), round(-(y[2] + fs) / fs * 1000, 4)]
+    return [_ins([pikepdf.Name(nm), fs], 'Tf'), _ins([0], 'Tc')] + ([_ins([0], 'Tw')] if x['tw'] else []) + [_ins([pikepdf.Array(arr)], 'TJ'), _ins([pikepdf.Name(x['name']), fs], 'Tf'), _ins([x['tc']], 'Tc')] + ([_ins([x['tw']], 'Tw')] if x['tw'] else [])
 def _hidden_ops(gl, vertical, st, segs, goes_on=False, tlm=None):
     """The instructions that draw segs (hidfont.segments): [(instruction, its source text or None, codes added, the stretch's number)]. Kept
     stretches stay in the layer's font, changed ones go into the hidden font. goes_on: the operator's last word goes on in the next operator."""
     out = []; fs = st[4]['fs']
     for j, (a, b, t) in enumerate(segs):
         g = gl[a:b]; was = ''.join(y[1] for y in g); adv, tail = hidfont.room(g)
-        if t is None:
+        if t is None and vertical and all(len(y[1]) == 1 for y in g):
+            out += [(x, was if str(x.operator) == 'TJ' else None, 0, j) for x in _hidden_kept(g, st)]
+        elif t is None:
             arr, buf = [], b''
             for y in g:
                 buf += y[0]
