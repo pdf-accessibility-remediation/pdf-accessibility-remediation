@@ -3,11 +3,11 @@ the validator keep their words; this module only reads them. A reason with no en
 is never lost."""
 import re, collections
 
-KEPT = 'Hiding the line would also hide other text of the book, so it was left. Mark only the running head as decoration in the PDF.'
-MISS = 'The rule found no such line there. Compare its wording with the printed page, and mark any running head still read aloud as decoration.'
+KEPT = 'Hiding the line would also hide other text of the book, so it was left. Mark only the running head or page number as decoration in the PDF.'
+MISS = 'The rule found no such line there. Compare its wording with the printed page, and mark any running head or page number still read aloud as decoration.'
 WHY = [(re.compile(p, re.S), t) for p, t in (
     (r'^nothing was hidden by this rule', MISS),
-    (r'^other text stands visible in its band', 'Other text stands at that place on the page, but not in the words the rule names. Compare the page, and mark any running head still read aloud as decoration.'),
+    (r'^other text stands visible in its band', 'Other text stands at that place on the page, but not in the words the rule names. Compare the page, and mark any running head or page number still read aloud as decoration.'),
     (r"^its spacing differs from the rule's pattern", "The line is spaced differently from the words the rule names. Mark it as decoration in the PDF."),
     (r'^the rule matched it, but it was not hidden', 'The rule names this line, but it was not hidden. Mark it as decoration in the PDF.'),
     (r'^a tag owns the run, and this rule', 'The line belongs to a tag, and the rule covers only text without one. Mark the line as decoration in the PDF.'),
@@ -58,9 +58,8 @@ REFUSED = [(re.compile(p, re.S), t) for p, t in (
     (r'^element is not a single marked-content run', 'the tag holds more than that one piece of text'),
     (r'^not in the structure tree', 'the tag is no longer in the document'),
     (r'^alt text on the page scan', "it repeats the page's own text"),
-    (r'^the spoken text adds or changes words', 'it adds or changes words'),
+    (r'^the spoken text adds or changes words', 'it adds or changes words or punctuation'),
     (r'^a font whose strings', "the page's font can't be edited safely"),
-    (r'^(?:bad page range|toc.*bad page range)', 'the AI listed single pages where a first and a last page are expected'),
     (r'^(?:next|previous) sibling is not one of', 'the text beside it is not the kind the change needs'),
     (r'^no element carries this tag', 'no tag of that name is in the document'),
     (r'^the table has too few rows', 'the table has too few rows for it'),
@@ -71,8 +70,21 @@ REFUSED = [(re.compile(p, re.S), t) for p, t in (
     (r'^the audit finds no section read out of place', 'no section was found out of place there'),
     (r'^unknown style', 'the document has no such style'),
 )]
-def refused(r, late=None):
+BAD_PAGES = re.compile(r'^(?:toc.*)?bad page range|^the first page is after the last')      # lib/workorder_check.py range_why, apply.py op_toc
+def bad_pages(r, item=None, n=None):
+    """What is wrong with the pages a refused decision names. item: the decision, when the record keeps it; n: the PDF's page count."""
+    if 'after the last' in r: return 'the first page it names comes after the last'
+    ps = next((item[k] for k in ('pages', 'page_range') if item.get(k) is not None), []) if isinstance(item, dict) else item
+    if item is None: return "the pages it names can't be used as given"
+    if not isinstance(ps, list) or not ps or not all(isinstance(p, int) and not isinstance(p, bool) for p in ps): return 'it does not name a first and a last page'
+    if min(ps) < 1 or (n and max(ps) > n): return 'it names a page that is not in the PDF'
+    if len(ps) == 1: return 'it names one page where a first and a last page are expected'
+    if len(set(ps)) < len(ps): return 'it names the same page twice'
+    if ps != sorted(ps): return 'its pages are not in rising order'
+    return 'the AI listed single pages where a first and a last page are expected'
+def refused(r, late=None, item=None, n=None):
     """One refusal in plain words. late: pages of a refused section move that the pipeline itself lists as read far after their place."""
+    if BAD_PAGES.match(str(r or '').strip()): return bad_pages(str(r), item, n)
     if late and str(r or '').startswith('the audit finds no section read out of place'): return "the pipeline's check for moves doesn't cover short sections like this one, although these pages are read far after their place"
     return next((t for p, t in REFUSED if p.match(str(r or '').strip())), str(r or 'no reason was recorded').strip().rstrip('.'))
 def refused_counts(items):
@@ -84,7 +96,7 @@ def refused_counts(items):
     return ' · '.join(f'{n:,} {k[n != 1]} ({w})' for (k, w), n in c.most_common())
 
 DROPPED = {  # the validator's `where`: (one, several, what a person does)
-    'artifacts.text_rules': ('A rule for hiding running heads was not used', '{n} rules for hiding running heads were not used', 'These running heads may still be read aloud. Mark them as decoration.'),
+    'artifacts.text_rules': ('A rule for hiding running heads or page numbers was not used', '{n} rules for hiding running heads or page numbers were not used', 'These lines may still be read aloud. Mark the running heads and page numbers among them as decoration in the PDF.'),
     'toc': ('The AI\'s decision on a contents page was not used', 'The AI\'s decisions on {n} contents pages were not used', 'Check that the contents page is tagged as a table of contents.'),
     'move_section': ('A section the AI wanted to move was left where it is', '{n} sections the AI wanted to move were left where they are', 'Check the reading order there.'),
     'ocr_words': ('The AI\'s reading of a misread word was not used', 'The AI\'s readings of {n} misread words were not used', 'Compare these words with the scan, and correct them in the OCR text.'),
@@ -157,4 +169,117 @@ def tidy(t):
     t = re.sub(r'\b(\d+) H1\b', r'\1 headings at level 1', t).replace('several H1s usually mean', 'several usually mean')
     t = re.sub(r'^(\d+ figures?) below (\d+) ppi', r'\1 below \2 pixels per inch (ppi)', t)
     t = re.sub(r'cjk ocr: needs a person', 'some pages hold Chinese, Japanese or Korean text', t, flags=re.I); t = re.sub(r'ocr text looks like junk', 'some of the text looks unreadable', t, flags=re.I)
-    return t
+    t = t.replace('; Low-resolution scans', '; low-resolution scans').replace("the saved reply's readings were not used", "the AI's saved readings were not used")
+    return old_list(t.replace(' (listed)', ''))
+
+OLD_LIST = 'the AI read these words in an earlier version of the OCR text'
+def old_list(t):
+    """lib/ocrwords.py's reasons for readings made for another word list, in plain words; its own words stay in the log."""
+    t = re.sub(r'the reply predates the OCR-word fingerprint, so its ids cannot be checked against the current word list', OLD_LIST, t)
+    return re.sub(r'the word list changed since(?: \((\d+) forms? then, (\d+) now\))?', lambda m: OLD_LIST + (f' ({m[1]} words then, {m[2]} now)' if m[1] else ''), t)
+
+BACK = 'then bring the PDF back with "Bring Back an Edited PDF" on this book\'s run page'
+def _tags(what): return f'{what} in the PDF\'s tags, {BACK}.'
+ORDER = 'Listen to these pages, or follow their tags in order, and compare them with the printed page. Correct the order in the PDF\'s tags where it is wrong.'
+SCAN = 'Compare the OCR text with the scan, then record a verdict in the review page\'s "OCR Text" section.'
+LISTEN = 'Listen to these pages, and note in the accessibility evaluation which words are read wrongly.'
+LEVELS = 'Change the level of a heading in "Review Again". "Add a Decision" there lists the headings that the AI did not decide on.'
+FONTS = 'Ask the publisher for a PDF with the missing fonts in it, or embed them with Adobe Acrobat. Where a font has no character map, listen to its pages.'
+TREE = 'Look at the places listed under "Details", and correct their tags in the PDF where it is required.'
+RUN = 'The check did not run. Process the book again to check it.'
+NO_OCR = 'Compare these pages with the scan, and note in the accessibility evaluation what is wrong or missing.'      # a book whose review page has no "OCR Text" section
+DO = (  # what a person does about each kind of row, by the start of its `src` (lib/glance.py); the first that fits. #227: every kind has one (tests/test_deferred_list.py)
+    # the safety checks and the approvals
+    (('All content tagged or marked as decoration', 'Untagged paths: none left', 'vera:7.1-3', 'vera:1.3.1'), _tags('Tag the content listed, or mark it as decoration,')),
+    (('vera:7.1-1', 'vera:7.1-2', 'vera:7.2-34'), _tags('Give this text one tag in its place, or mark it as decoration,')),
+    (('Every page looks the same as the original', 'Published text unchanged', 'Tag-tree index points only into the tree', 'Fonts: every embedded font program could be read'),
+     'Do not ship this result. Keep the record: "Download the Record (ZIP)" on this book\'s run page holds the evidence for a fix.'),
+    (('Work order reviewed by a person',), 'Review the AI\'s decisions on the review page, from this book\'s run page.'),
+    (('OCR text reviewed by a person', 'OCR text added where pages had none', 'Existing OCR layer agrees'), SCAN),
+    (('Text layer agrees with OCR',), 'Compare a few of these pages with what a screen reader reads there, and note wrong words in the accessibility evaluation.'),
+    (('Page readings: a person who reads Hawaiian',), 'Compare each page with the scan, then record it under "Pages in Hawaiian" on the review page.'),
+    (('CJK page readings: ',), 'Compare each page with the scan, then record a verdict in the review page\'s "OCR Text" section.'),
+    # the OCR text
+    (('CJK text not in the layer',), 'Choose the book\'s OCR language when it is processed again, so that the pipeline reads this text.'),
+    (('OCR text: the language chosen fits',), 'Choose an OCR language that covers these characters, and process the book again.'),
+    (('OCR text: every page read in the direction',), 'Each page requires a person to type or correct its text in the review page\'s "OCR Text" section, or to describe the page.'),
+    (('OCR text: no page in single letters', 'OCR text: marks on the sample pages', 'OCR text: Hawaiian marks', 'OCR text read again: '), 'Compare each page with its scan in the review page\'s "OCR Text" section, and correct the text there.'),
+    (('OCR text: the checks covered every page',), 'Look at these pages beside their scan before the OCR text is approved.'),
+    (('Words separated in the text layer',), LISTEN),
+    (('OCR text corrected by a person',), 'Look at each correction in the review page\'s "OCR Text" section. The row there says why it is not in the PDF.'),
+    (('OCR words: every printed',), 'Compare these words with the scan, and correct them in the review page\'s "OCR Text" section.'),
+    (('OCR words sent for a reading',), 'Look at these words on the page. "Add a Decision" on the review page can give one its reading.'),
+    (('Invisible OCR text: ', 'Fonts: every glyph defined', 'Private-use characters', 'Characters with no Unicode', 'vera:7.21'), LISTEN),
+    (('Fonts: embedded and mapped',), FONTS),
+    (('One printed page per PDF page',), 'Listen to these pages. The left page must be read before the right one: correct the order in the PDF\'s tags where it is not.'),
+    (('Auto-tagging kept every page',), 'Compare these pages with the original before the book ships.'),
+    # figures
+    (('Figures: no AI alt text on a page scan quotes',), 'Read each beside its picture. A caption or a name may belong in the description. Change the others in "Review Again".'),
+    (('Figures: one picture in each page scan',), 'Check that the description covers each photograph in the order they are printed, and add what is left out in "Review Again".'),
+    (('Figures: no page of plain text',), 'Tick the pages that hold only text under "Scanned Pages That Look Like Plain Text" in "Review Again".'),
+    (('Figure requests: ',), 'Write the alt text of these figures in "Review Again", or process the book again.'),
+    (('Page-level figure wrap',), 'Look at these pages. Each requires a figure tag with alt text when it holds a picture, and none when it holds only text.'),
+    (('Figures: none with empty', 'vera:7.3-1', 'Alt text: none like a file name'), 'Write alt text for each figure in "Review Again", or mark it as decoration there when it says nothing.'),
+    (('Figures: none below ',), f'Ask the publisher for sharper pictures, put them in the PDF, {BACK}.'),
+    (('Symbols inside words have text',), 'Give each its text under "Symbols Inside Words" on the review page.'),
+    (('vera:7.7-1',), 'Someone who knows the subject writes the alt text of each formula in the PDF\'s tags.'),
+    (('Text contrast: ',), 'The pipeline does not change a book\'s colors. Look at the text, and note in the accessibility evaluation what is hard to read.'),
+    # headings, tables, lists, notes, links
+    (('Headings: none that looks like a running head',), 'Compare each with the page. Change the ones that are not headings in "Review Again".'),
+    (('Headings: ', 'vera:7.4'), LEVELS),
+    (('Printed tables have table tags',), 'Look at each page. Where it holds a table, tag it as one in the PDF, with its header cells. The likely ones on scanned pages can also be approved under "Tables on Scanned Pages" in "Review Again".'),
+    (('Tables: ', 'vera:7.5'), 'Compare the header cells of these tables with the page, and correct them in "Review Again".'),
+    (('No empty tables', *(f'vera:7.2-{n}' for n in (*range(3, 17), 36, 37, 38, 39, 41, 42, 43))), _tags('Correct the rows and cells of these tables')),
+    (('vera:7.2-17', 'vera:7.2-18', 'vera:7.2-19', 'vera:7.2-20', 'vera:7.2-40'), _tags('Correct the items of these lists')),
+    (('vera:7.2-26', 'vera:7.2-27', 'vera:7.2-28'), _tags('Correct the entries of the table of contents')),
+    (('Long lists shown to the AI',), 'What the AI did not see keeps the tags it had. Look at these places on their pages.'),
+    (('Every caption grouped',), _tags('Put each caption with its figure')),
+    (('No paragraph holding only figures',), _tags('Take these figures out of their paragraph tag')),
+    (('Notes: ', 'Every Note has a unique ID'), _tags('Compare these notes with the printed page and correct them')),
+    (('Empty tags removed', 'No empty tags'), _tags('Remove the empty tags that nothing requires')),
+    (('No link whose only text is a URL', 'Link text: '), _tags('Give each link words that say where it leads')),
+    (('Every link tied', 'No link nested', 'vera:7.18.5', 'vera:2.4.9'), _tags('Tie each link to its own words, with a description,')),
+    (('vera:7.18.4', 'vera:4.1.2-'), 'Give each form field a name that says what to fill in, in Adobe Acrobat.'),
+    (('Tab order follows', 'vera:7.18.3'), 'Set the tab order of these pages to follow the tags ("Use Document Structure" in Adobe Acrobat).'),
+    (('vera:7.18',), 'Tag or describe each of these items (a comment, a form field or a clip) in Adobe Acrobat, or remove it.'),
+    (('Bookmarks present',), 'Add bookmarks for the chapters in Adobe Acrobat.'),
+    (('Text outside the visible page',), _tags('Mark this text as decoration')),
+    (('Tag tree consistent', 'All marked text reachable', 'One Document root', 'vera:6.2-1', 'vera:7.1-5', 'vera:7.1-6', 'vera:7.1-7', 'vera:7.1-11', 'vera:7.1-12'), TREE),
+    (('vera:7.20-2',), 'The check can\'t tell whether this text is read twice. Listen to these pages, and correct the PDF\'s tags where text is repeated or left out.'),
+    # title, language, order
+    (('Title ', 'vera:7.1-10'), 'Compare the title and the language with the title page, and change them under "Document" in "Review Again".'),
+    (('Language ', 'vera:7.2-'),'Look at the words listed, and set their language under "Languages" on the review page or in the PDF\'s tags.'),
+    (('Reading order: ', 'wcag:1.3.2'), ORDER),
+    # the pipeline's own rows
+    (('The pipeline applied every decision', 'Executor applied every decision'), 'Nothing was changed there. Look at each under "Decisions Not Applied", and make the change in "Review Again" or in the PDF where it is still required.'),
+    (('Model reply held one work order',), 'Review the AI\'s decisions with care: only one of its answers was used.'),
+    (('veraPDF', 'vera:'), TREE),
+    (('exec:han',), 'Choose the language of each on the review page\'s "Languages" section.'),
+    (('exec:Possible page numbers',), 'Compare them with the page, and mark the page numbers among them as decoration in the PDF.'),
+    (('exec:',), 'Look at the pages named, and correct the tags in the PDF where it is required.'),
+)
+SAYS = re.compile(r'(?:^|[.!?:)"] )(?:Add|Ask|Change|Check|Choose|Compare|Correct|Give|Group|Listen|Look|Mark|Move|Open|Put|Record|Remove|Review|Set|Tag|Tick|Write)\b|(?:requires?|compares|decides?) ')      # a note that says what to do already
+NO_ALT = "it repeats the page's own text"
+def _fits(k, s): return k.startswith(s) and not (s.startswith('vera:') and s[-1].isdigit() and k[len(s):len(s) + 1].isdigit())      # 7.2-3 is not 7.2-30
+def to_do(x, ocr=True):
+    """What a person does about one row: a fixed sentence for its kind (DO), or '' where the row's own note says it. The AI's rows are its own words.
+    ocr: the review page has an "OCR Text" section for this book."""
+    src, text, note = str(x.get('src') or ''), x['text'], x.get('note') or ''
+    if x['kind'] == 'ai' or src.startswith('ai:'): return ''
+    if src.startswith(('exec:', 'dropped:', 'lang:', 'wcag:')) and SAYS.search(note): return ''
+    k = src[6:] if src.startswith('check:') else src
+    if k.startswith('veraPDF') and re.search(r'not run|not compared|did not', text): return 'veraPDF has to be installed on this computer. Then process the book again.'
+    if re.search(r'\b(?:not checked|not run)\.?$', text): return RUN
+    if k == 'OCR text reviewed by a person':
+        if 'waiting for a language reader' in text: return 'A person who reads the language records the verdict in the review page\'s "OCR Text" section.'
+        if 'is not in this PDF' in text: return '"To-Do" says how to put it in.'
+    t = next((t for ks, t in DO if any(_fits(k, s) for s in ks)), '')
+    return NO_OCR if not ocr and '"OCR Text"' in t else t
+def advised(x, ocr=True):
+    """The row's note with what to do at its end, once."""
+    note, t = x.get('note') or '', to_do(x, ocr)
+    if NO_ALT in x['text'] and x['text'].startswith('Work-order decisions'):
+        note = f'{note} {"The figure has no alt text from this decision" if re.search(r"1 alt text .{0,3}" + re.escape(NO_ALT), x["text"]) else "The figures have no alt text from these decisions"}.'.strip()
+    for long, short in (('Compare each page with the scan, then', 'Compare each page with the scan.'), ('Compare these words with the scan, and', DROPPED['ocr_words'][2])):     # the row's own shorter sentence for the same work
+        if t.startswith(long) and note.endswith(short): note = note[:-len(short)].strip()
+    return ' '.join(p for p in (note, '' if t in note else t) if p) or None

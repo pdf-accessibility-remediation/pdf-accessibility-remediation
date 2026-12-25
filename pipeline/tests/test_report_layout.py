@@ -341,7 +341,7 @@ def test_deferred_topic_buttons_search_and_folds_markup(tmp_path):
         assert f'data-topic="{TP.SLUGS[t_]}"' in h and f'>{TP.display(t_)} (' in h
     assert '>Running Heads and Page Numbers (3)</button>' in h and '>Headings and Contents (1)</button>' in h and '>Links (0)</button>' in h
     assert '>Other (1)</button>' in h                                # shown because 1 legacy deferral landed there
-    assert '3 running heads or feet not found:<ul class="grouped">' in h
+    assert re.search(r'3 running heads or feet not found:<br><span class="note">[^<]+</span><ul class="grouped">', h)     # what to do, once above the list (#227)
     assert 'details class="folded"' not in h                         # round 20 item 5: no fold-out
     assert 'data-count="3"' in h and 'disabled' not in h.split('<select id="kind">')[1].split('</select>')[0]
     assert 'class="found' not in h.split('id="other-h"')[1].split('id="rec-h"')[0]   # P7: one live region (#shown) only

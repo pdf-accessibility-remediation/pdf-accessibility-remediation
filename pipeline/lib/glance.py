@@ -1217,7 +1217,7 @@ def glance(record, md, labels=None, han_pages=None, sections=None, release=None)
     if unplaced:
         n_ = len(unplaced); all_ = next((int(m.group(1).replace(',', '')) for r in rows if r['name'] in APPLIED_ROWS
                                          if (m := re.search(r'(\d[\d,]*) language tags? not placed', r['detail']))), n_)
-        issues.append({'rank': 3, 'kind': 'executor', 'text': f'{all_:,} language tag{"" if all_ == 1 else "s"} not placed' + (f' ({n_} listed)' if all_ > n_ else ''), 'n': n_,
+        issues.append({'rank': 3, 'kind': 'executor', 'text': f'{all_:,} language tag{"" if all_ == 1 else "s"} not placed' + (f' ({n_} of them {"is" if n_ == 1 else "are"} listed)' if all_ > n_ else ''), 'n': n_,
                        'pages': sorted({p for it in unplaced for p in it.get('pages') or [] if isinstance(p, int)}), 'where': where(sec('Language Tags')), 'count': n_, 'find': None,
                        'topic': 'Languages', 'item': unplaced[0].get('id'), 'src': 'lang:unplaced',
                        'note': 'The words were not found where the language belongs, or stand in one piece of text with others. Set the language of these words in the PDF.'})
@@ -1243,13 +1243,16 @@ def glance(record, md, labels=None, han_pages=None, sections=None, release=None)
         ds = [d for d in ds if not (w_ == 'toc' and plainwhy.item_pages(d) and set(plainwhy.item_pages(d)) <= built_)]     # the contents page was built since
         if not ds: continue
         one, many, act = plainwhy.dropped(w_); names_ = [str((d.get('item') or {}).get('label')) for d in ds if isinstance(d.get('item'), dict) and d['item'].get('label')]
-        rs = list(dict.fromkeys(plainwhy.refused(d.get('why'), set(plainwhy.item_pages(d)) & {x['page'] for x in late_} if w_ == 'move_section' else None) for d in ds))
+        rs = list(dict.fromkeys(plainwhy.refused(d.get('why'), set(plainwhy.item_pages(d)) & {x['page'] for x in late_} if w_ == 'move_section' else None, d.get('item') if d.get('item') is not None else d.get('pages'),
+                                                 (record.get('document') or {}).get('pages')) for d in ds))
         issues.append({'rank': 3, 'kind': 'executor', 'text': (one if len(ds) == 1 else many.format(n=len(ds))) + (': ' + '; '.join(f'"{x}"' for x in names_) if names_ else ''),
                        'pages': sorted({p for d in ds for p in plainwhy.item_pages(d)}), 'where': where(None), 'count': len(ds), 'find': None, 'topic': plainwhy.TOPIC.get(w_, topics.OTHER),
                        'src': f'dropped:{w_}', 'whys': [str(d.get('why') or '') for d in ds], 'note': ' '.join(x for x in (plainwhy.left_out(w_, ds), f'The reason: {"; ".join(rs)}.', act) if x)})
     for x in issues:
         if x['kind'] != 'ai': x['text'] = plainwhy.tidy(x['text'])
-    issues, joined = samerows.join(issues)
+    issues, joined = samerows.join(issues, lambda ps: pages_text(ps, labels))
+    for x in issues:
+        if (n_ := plainwhy.advised(x, ocr_review_needed(intake))): x['note'] = n_
     issues.sort(key=lambda x: (x['rank'], x.pop('lead', 9)))   # stable: the veraPDF finding first among rank 1 (H7), text named twice second
     for x in issues + answered:
         if x.get('page_range'):

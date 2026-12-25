@@ -263,7 +263,7 @@ def test_the_late_row_takes_in_the_refused_move_and_says_the_true_reason():     
     r['verify'] = {}; assert 'The reason: no section was found out of place there.' in row(glance(r), 'A section the AI wanted to move')['note']
 
 @pytest.mark.parametrize('where, item, why, says, topic', [
-    ('artifacts.text_rules[2]', {'label': 'Part One', 'pages': [3, 9]}, 'bad page range', ['A rule for hiding running heads was not used: "Part One"', 'the AI listed single pages where a first and a last page are expected', 'Mark them as decoration.'], 'Page Furniture'),
+    ('artifacts.text_rules[2]', {'label': 'Part One', 'pages': [3, 9, 5]}, 'bad page range', ['A rule for hiding running heads or page numbers was not used: "Part One"', 'its pages are not in rising order', 'Mark the running heads and page numbers among them as decoration in the PDF.'], 'Page Furniture'),
     ('toc[0]', [7], 'toc: bad page range', ["The AI's decision on a contents page was not used", 'Check that the contents page is tagged as a table of contents.'], 'Headings and Contents'),
     ('move_section[0]', {'pages': [4, 6], 'why': 'It belongs above.'}, 'the audit finds no section read out of place', ['A section the AI wanted to move was left where it is', 'The AI said: It belongs above.', 'Check the reading order there.'], 'Reading Order'),
     ('ocr_words[1]', {'id': 1, 'reads': 'house'}, 'too different from the OCR text to be a misreading', ["The AI's reading of a misread word was not used", 'The AI read: "house".', 'correct them in the OCR text'], 'OCR and Text'),
@@ -336,7 +336,7 @@ def test_what_apply_py_refused_is_counted_by_kind_with_its_pages(tmp_path):
 def test_the_language_tags_are_one_row(tmp_path):
     items = [(f'- "w{n}" on PDF {n}', f'lang:refused:{n}', [n]) for n in (2, 3)]
     r = record([(G.APPLIED_ROWS[0], '0 rejected · 0 failed · 5 language tags not placed')], [('Language Tags', items)]); g = glance(r); x = g['issues'][0]
-    assert len(g['issues']) == 1 and (x['text'], x['n'], x['pages']) == ('5 language tags not placed (2 listed)', 2, [2, 3]) and g['needs_person']['total'] == 2 == g['needs_person']['language_unplaced']
+    assert len(g['issues']) == 1 and (x['text'], x['n'], x['pages']) == ('5 language tags not placed (2 of them are listed)', 2, [2, 3]) and g['needs_person']['total'] == 2 == g['needs_person']['language_unplaced']
     assert '(0 deferred by the AI · 2 deferred by the pipeline, including 2 language tags not placed · 0 CHECK rows)' in '\n'.join(G.glance_md(g))
     _, h = page(tmp_path, r); assert 'Deferred <span class="cnt">(2)</span>' in h and '>Languages (2)</button>' in h
 
@@ -358,12 +358,13 @@ def test_a_row_that_lists_only_its_first_figures_says_that_more_follow(tmp_path)
 def test_verapdf_names_the_pages_of_its_first_places_and_says_so():
     va = {'totals': {'wcag_failed_rules': 1, 'wcag_failed_checks': 900}, 'rules': [{'id': '7.1-3', 'scope': 'wcag', 'failed': 900, 'pages': [2, 3], 'description': 'Content is neither tagged'}]}
     x = next(x for x in glance(record([('veraPDF WCAG 2.2 (machine): no WCAG failures', '1 rule')], verapdf={'before': va, 'after': va}))['issues'] if x['src'] == 'vera:7.1-3')
-    assert x['note'] == 'The pages named hold the first 20 of the 900 places. Others can stand on other pages.' and x['all_shown'] is False
+    assert x['note'].startswith('The pages named hold the first 20 of the 900 places. Others can stand on other pages. Tag the content listed') and x['all_shown'] is False
 
 # ------------------------------------------------------------------ names and small wording
 @pytest.mark.parametrize('raw, says', [
     ('Untagged content: 5 on PDF 3 · 0 objects · 2 paths', 'Untagged content: 5 on PDF 3 · 2 paths'), ('Pages: 1 captions left', 'Pages: 1 caption left'),
     ('Checks: 0 of 5 · 1 left', 'Checks: 0 of 5 · 1 left'), ('12 figures below 150 ppi', '12 figures below 150 pixels per inch (ppi)'), ('x: 3 H1', 'x: 3 headings at level 1'), ('x (page: not on this tag)', 'x (the page is not known)'),
+    ('OCR text added: 2 pages (machine OCR); Low-resolution scans', 'OCR text added: 2 pages (machine OCR); low-resolution scans'), ("Words: the saved reply's readings were not used: z", "Words: the AI's saved readings were not used: z"),
 ])
 def test_a_row_s_own_words_are_tidied(raw, says): assert W.tidy(raw) == says
 
@@ -389,8 +390,72 @@ def test_an_older_result_is_renewed_on_the_page_and_in_review_md_together(tmp_pa
     assert 'Deferred <span class="cnt">(3)</span>' in h                       # the page works its numbers out again
     rec = C.load(os.path.join(R, 'record.json')); md = G.refresh(rec); assert '**Needs a person:** 3 (' in md and rec['glance']['needs_person']['total'] == 3
 
-def test_the_command_that_records_the_evaluation_knows_this_version():
-    import manual_checks; assert G.SCHEMA in open(manual_checks.__file__, encoding='utf-8').read() or 'G.SCHEMA' in open(manual_checks.__file__, encoding='utf-8').read()
+def test_the_command_that_records_the_evaluation_reads_results_of_the_version_before(tmp_path, capsys):      # H4: run, not searched for its name
+    import manual_checks as MC
+    from test_evaluation import make_run
+    R = make_run(tmp_path, True); p = os.path.join(R, 'record.json'); rec = core.load(p)
+    for schema, older in (('glance/0.7', False), (G.SCHEMA, False), ('glance/0.4', True)):
+        rec['glance'] = {'schema': schema, 'ship': [], 'safety': [], 'issues': []}; core.save(p, rec); MC.show(R); assert ('stored glance is older' in capsys.readouterr().out) is older, schema
+
+# ------------------------------------------------------------------ what a person does about each row (H2)
+def row_names():
+    """Every "Automated Checks" row that can ask for a person: the ones report.py writes itself, and the lists it takes from lib/."""
+    from lib import contrast, intakerows
+    src = open(os.path.join(os.path.dirname(H.__file__), 'report.py'), encoding='utf-8').read()
+    own = [re.sub(r'\{\w+\}', '150', n).replace("\\'", "'") for n in re.findall(r"\(f?'((?:[^'\\\n]|\\.)+)',\s*(?:ok\(|'CHECK')", src)]
+    return sorted({*own, *(n for n, _ in G.SAFETY), *G.GATE_ROWS, *G.APPLIED_ROWS, *G.FAIL_LABEL, *auditrows.NAMES, *intakerows.NAMES, contrast.ROW, G.HAW_ROW} - G.POINTER_ROWS)
+
+def test_every_kind_of_row_says_what_to_do():
+    names = row_names(); assert len(names) > 75 and 'Reading order: no page jumps back up a column (1.3.2)' in names and 'Figures: none below 150 ppi' in names
+    rules = [f'vera:{k}' for k, v in core.load(os.path.join(os.path.dirname(H.__file__), 'verapdf', 'rules.json'))['rules'].items() if v['scope'] == 'wcag']; assert len(rules) > 60
+    assert [s for s in [*(f'check:{n}' for n in names), *rules, 'exec:a row no one has written yet'] if not W.to_do({'src': s, 'text': 'x', 'kind': 'check'})] == []
+
+def test_a_sentence_that_sends_a_person_to_a_part_of_the_app_names_one_that_is_there():
+    root = os.path.dirname(H.__file__); app = ''.join(open(os.path.join(root, f), encoding='utf-8').read() for f in ('review/page.html', 'webapp/panel.js', 'report.py', 'report_html.py', 'review/core.py'))
+    said = {n for _, t in W.DO for n in re.findall(r'"([^"]+)"', t)} - {'Use Document Structure'}                   # Adobe Acrobat's own
+    assert len(said) > 8 and [n for n in said if n not in app] == []
+
+def test_a_row_s_own_note_is_not_said_twice_and_the_ai_s_rows_keep_their_words():
+    assert W.to_do(it('exec:caption', 'x', note='The page has 2 figures. Group each caption with its figure.')) == '' == W.to_do(it('ai:0', 'The table has no headings'))
+    x = it('check:No empty tables', 'x', note='A first sentence.'); once = W.advised(x); assert once.startswith('A first sentence. Correct the rows and cells') and W.advised({**x, 'note': once}) == once
+
+def test_a_row_about_misread_words_says_once_to_compare_them():
+    n = W.advised(it('check:OCR words: every printed spelling attached', 'x', note=f'The AI read "a". {W.DROPPED["ocr_words"][2]}')); assert n.count('Compare these words') == 1 and n.startswith('The AI read "a". Compare') and '"OCR Text" section' in n
+
+def test_a_check_that_did_not_run_says_how_to_run_it():
+    assert W.to_do(it('check:No empty tables', 'No empty tables: not checked')) == W.RUN and 'veraPDF has to be installed' in W.to_do(it('check:veraPDF WCAG 2.2 (machine): no WCAG failures', 'veraPDF: not run'))
+
+def test_a_book_without_an_ocr_text_section_is_not_sent_to_it():
+    x = it('check:OCR words: every printed spelling attached', 'x'); assert '"OCR Text"' in W.to_do(x) and W.to_do(x, ocr=False) == W.NO_OCR
+
+def test_a_decision_left_out_says_which_one_before_its_reason():             # H1: on a row about more pages than its own
+    r = record(verify={'wcag': {'section_order': {'late': [{'page': p, 'after': 50} for p in (20, 21, 30)]}}}, validation_dropped=[{'where': 'move_section[0]', 'item': {'pages': [20, 21], 'why': 'It belongs above.'}, 'why': 'unknown'}])
+    note = row(glance(r), 'Text or figures read far after')['note']; assert 'A section the AI wanted to move was left where it is (PDF 20, PDF 21). ' in note and note.index('was left where it is') < note.index('The reason: unknown')
+    out, _ = J.join([it('exec:Structure to check: 2 contents pages', 'x', [8, 9], note='Look there.'), it('dropped:toc', "The AI's decision on a contents page was not used", [9], note='The reason: z.')], lambda ps: 'PDF 9')
+    assert out[0]['note'] == "Look there. The AI's decision on a contents page was not used (PDF 9). The reason: z."
+
+@pytest.mark.parametrize('item, says', [                                      # H3: a reason of its own for each cause
+    ({'pages': [3, 5, 9]}, 'the AI listed single pages where a first and a last page are expected'), ({'pages': [9, 3]}, 'its pages are not in rising order'), ({'pages': [3, 99]}, 'it names a page that is not in the PDF'),
+    ({'pages': [0, 3]}, 'it names a page that is not in the PDF'), ({'pages': [5]}, 'it names one page where a first and a last page are expected'), ({'pages': [5, 5, 6]}, 'it names the same page twice'),
+    ({'pages': '3-9'}, 'it does not name a first and a last page'), ({'pages': []}, 'it does not name a first and a last page'), ({}, 'it does not name a first and a last page'), (None, "the pages it names can't be used as given")])
+def test_each_cause_of_a_bad_page_range_is_named(item, says):
+    assert W.refused('bad page range', None, item, 60) == says
+    assert W.refused('the first page is after the last', None, item, 60) == 'the first page it names comes after the last'
+
+def test_the_page_range_error_of_the_review_page_says_what_a_rule_may_list():
+    assert 'may also list three or more pages in rising order' in core.FIX['bad page range']
+
+def test_a_spoken_text_refused_says_so_as_a_statement(): assert W.refused('the spoken text adds or changes words or punctuation') == 'it adds or changes words or punctuation'
+
+@pytest.mark.parametrize('n, says', [(1, 'The figure has no alt text from this decision.'), (2, 'The figures have no alt text from these decisions.')])
+def test_alt_text_refused_says_what_the_figure_has_now(n, says):              # H6
+    ap = {'rejected': [{'op': f'alt {k} 0 R', 'why': 'alt text on the page scan repeats the text', 'page': 4} for k in range(n)]}
+    assert says in row(glance(record([(G.APPLIED_ROWS[0], f'{n} rejected · 0 failed')], apply=ap)), 'Work-order decisions not applied')['note']
+
+def test_the_log_s_own_words_for_an_older_word_list_stay_in_the_log():       # H7
+    a, b = 'the word list changed since (12 forms then, 9 now)', 'the reply predates the OCR-word fingerprint, so its ids cannot be checked against the current word list'
+    assert W.old_list(a) == f'{W.OLD_LIST} (12 words then, 9 now)' and W.old_list(b) == W.OLD_LIST == W.old_list('the word list changed since') and not re.search('fingerprint|predates|ids', W.old_list(b))
+    x = glance(record([(G.OCRW_ROW, f'0 of 4 · {b}; 4 suspect forms not read by the AI')]))['issues'][0]; assert 'fingerprint' not in x['text'] + (x['note'] or '')
 
 # ------------------------------------------------------------------ the sources: one name, and the "i" that explains them
 @pytest.mark.parametrize('title', [G.LEFT_TITLE, *G.OLD_TITLES])

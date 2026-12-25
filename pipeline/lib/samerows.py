@@ -4,6 +4,8 @@ pages and link, so nothing it said is lost, and a pair with a test that fails ke
 review.md's Overview and the section numbers are all drawn from its list. review.md's sections keep every line."""
 import re
 
+from lib import plainwhy
+
 def _set(x): return set(x.get('pages') or [])
 def _n(x):
     m = re.search(r'(\d[\d,]*) (?:untagged object|read-aloud character|empty tag)', x['text']); return int(m.group(1).replace(',', '')) if m else None
@@ -18,17 +20,18 @@ def same_fonts(keep, drop):                              # the characters withou
     return 'not embedded' not in _detail(keep) and same_pages(keep, drop) and drop.get('all_shown', True)
 def title_only(keep, drop):
     return bool(re.match(r'^(?:the )?(?:document|pdf) title is only a file ?name\b', drop['text'], re.I)) and 'to confirm' in keep['text']     # any other sentence on the title names other work
-def predates(keep, drop): return bool(drop.get('whys')) and all(str(w).startswith('the reply predates') for w in drop['whys']) and 'the reply predates' in keep['text']
+def predates(keep, drop): return bool(drop.get('whys')) and all(str(w).startswith('the reply predates') for w in drop['whys']) and any(w in keep['text'] for w in ('the reply predates', plainwhy.OLD_LIST))
 def not_run(keep, drop): return 'not compared' in keep['text'] and 'not run' in drop['text']
 def same_place(keep, drop): return same_pages(keep, drop) and bool(re.search(r'\bread (?:\w+ )?(?:after|before)\b', drop['text']))     # any other sentence on the page names other work
 def says_moved(keep, drop): return same_pages(keep, drop) and bool(re.search(r'\b(?:was|were) moved\b', drop['text']))
 
 def _detail(d): return d['text'].split(': ', 1)[-1]
 def _note(d): return d.get('note') or ''
+def _dropped(d): return f"{d['text']}{d.get('only', '')}. {_note(d)}".strip()     # its headline first: the reason alone doesn't say which decision it is about
 def _move(d):                                            # the row on late pages already says where they are read and what to do
-    return f"{d['text']}. " + _note(d).replace(', although these pages are read far after their place', '').replace(' Check the reading order there.', '')
+    return f"{d['text']}{d.get('only', '')}. " + _note(d).replace(', although these pages are read far after their place', '').replace(' Check the reading order there.', '')
 def _ai(d): return f'The AI also names it: {d["text"]}' + ('' if d['text'].endswith(('.', '?', '!', '"')) else '.')
-ADDS = {'check:OCR text added': lambda d: f'OCR text was added to {_detail(d)}.', 'exec:': _note, 'dropped:move_section': _move, 'dropped:': _note, 'ai:': _ai}    # what the row that stays says for the other; the rest repeat it and only leave their link
+ADDS = {'check:OCR text added': lambda d: f'OCR text was added to {_detail(d)}.', 'exec:': _note, 'dropped:move_section': _move, 'dropped:': _dropped, 'ai:': _ai}    # what the row that stays says for the other; the rest repeat it and only leave their link
 
 READER = re.compile(r' ?A person who reads [^.]+? compares (?:each|the) page with the scan(?: before the book ships)?\.')    # the row that stays says it in its own headline
 
@@ -57,8 +60,9 @@ def several_text(n):
     """Why the counts by source add up to more than the total, or None."""
     return f'{n} finding{" has" if n == 1 else "s have"} more than one source and {"is" if n == 1 else "are"} counted under each' if n else None
 
-def join(issues):
-    """The issues with each pair's second finding taken into its first, and [(the one that stays, the one that went)]."""
+def join(issues, page_words=None):
+    """The issues with each pair's second finding taken into its first, and [(the one that stays, the one that went)]. page_words(pages) names the
+    pages of a decision not applied that is said on a row about more or other pages (`only`)."""
     gone, pairs = set(), []
     for a, b, same in PAIRS:
         keeps = [x for x in issues if id(x) not in gone and re.search(a, x['src'])]
@@ -66,8 +70,9 @@ def join(issues):
             keep = next((k for k in keeps if k is not d and id(k) not in gone and same(k, d)), None)
             if keep is None: continue
             gone.add(id(d)); pairs.append((keep, d))
+            only = f' ({page_words(d["pages"])})' if page_words and _set(d) and _set(d) != _set(keep) else ''
             keep['pages'] = sorted(_set(keep) | _set(d))
-            add = next((f(d) for k, f in ADDS.items() if d['src'].startswith(k)), '')
+            add = next((f({**d, 'only': only}) for k, f in ADDS.items() if d['src'].startswith(k)), '')
             if same is says_moved: add = f'The AI wrote: "{d["text"].rstrip(".")}." No section was moved.'     # its sentence, and what was done
             if 'a person who reads' in keep['text']: add = READER.sub('' if 'against the scan' in keep['text'] else ' Compare each page with the scan.', add).strip()    # who is said already; what to do, not always
             if add and add not in (keep.get('note') or ''): keep['note'] = ' '.join(x for x in (keep.get('note'), add) if x)

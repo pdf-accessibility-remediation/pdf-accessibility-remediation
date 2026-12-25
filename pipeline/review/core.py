@@ -2627,7 +2627,7 @@ FIX = {
     'not a single-run figure listed in the digest': 'Only a figure drawn as one image can be hidden as decoration. Reject this choice.',
     'bad regex': 'The text pattern is not valid, so the rule cannot be applied. Reject it.',
     'band must be top, bottom or any': 'The rule must say top, bottom or anywhere on the page. Reject it.',
-    'bad page range': 'The pages must be two page numbers from 1 to {pages}. Reject this choice.',
+    'bad page range': 'The pages must be two page numbers from 1 to {pages}, first and last. A rule for running heads may also list three or more pages in rising order. Reject this choice.',
     'needs regex or where: in_figure': 'The rule says neither what text it hides nor that the text is inside a figure. Reject it.',
     'unknown style': 'The book has no such style. Reject this choice.',
     'target not allowed': 'Choose one of the tags in the list.',

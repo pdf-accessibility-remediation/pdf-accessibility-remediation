@@ -49,6 +49,7 @@ from lib import pagereads as pagereads_
 from lib import structrows  # 124b: the structure checks' counted items
 from lib import contents  # #227: why a contents page was not built, in words
 from lib import notelines  # #227: the same for the endnotes
+from lib import plainwhy  # #227: why saved readings were not used, in words
 from lib import topics  # 124b: a band rule's label as staff read it
 from lib import keptscans  # #227: which page scans intake kept because the page's text is not usable
 
@@ -692,7 +693,7 @@ def spans_note(xs):
 ow_run = run.get('ocr_words') or {}
 # a reused reply written for another OCR-word list (decide.py: list changed, or no fingerprint): none of today's forms was read by it
 ow_stale = bool(run.get('response_from')) and ow_run.get('reply_check') not in (None, 'same list')
-ow_stale_why = ow_run.get('reply_check_why') or 'the word list it was written for could not be checked'
+ow_stale_why = plainwhy.old_list(ow_run.get('reply_check_why') or '') or 'the word list it was written for could not be checked'
 def intake_rows():
     tt = intake.get('text_test') or {}; o = intake.get('ocr') or {}; fl = intake.get('flags') or []
     sc, ol_v = tt.get('scope') or {}, (intake.get('ocr_layer_test') or {}).get('verdict')       # #227: which pages hold the book's text
@@ -895,7 +896,7 @@ checks = [
     ('Empty tags removed when proven empty', ok(not et.get('kept') and not et_lost),
      f'{len(et.get("removed") or [])} removed' + (f' ({len(et["tables_removed"])} whole empty tables)' if et.get('tables_removed') else '')
      + (f' · {len(et["kept"])} kept: something refers to them or they carry an attribute'
-        + (f' ({pgs([x["page"] for x in et["kept"] if isinstance(x.get("page"), int)])})' if any(isinstance(x.get('page'), int) for x in et['kept']) else ' (listed)') if et.get('kept') else '')
+        + (f' ({pgs([x["page"] for x in et["kept"] if isinstance(x.get("page"), int)])})' if any(isinstance(x.get('page'), int) for x in et['kept']) else ' (listed under "Empty Tags")') if et.get('kept') else '')
      + (f' · {len(et_lost)} empty heading(s) with no heading text on their page' if et_lost else '') if et else 'not run'),
     ('Tag-tree index points only into the tree', ok(idx is not None and idx['dangling'] == 0),
      (f'{idx["dangling"]} dangling entries' + (' (' + ', '.join(f'{d["index"]} ' + (f'key {d["key"]}' if 'key' in d else f'"{d.get("id")}"') for d in idx['dangling_examples']) + ')' if idx['dangling'] else '')
