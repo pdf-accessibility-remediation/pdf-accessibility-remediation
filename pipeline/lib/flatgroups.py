@@ -17,12 +17,13 @@ from lib import gaptext, tablegroups
 MIN = 10                         # alike decisions that make a group
 LONGEST = 60                     # characters: a longer cell of the first row is a sentence, not a column name
 NAMES, NUMBERS, SHORT = 'its first row looks like column names', 'one of its columns holds only numbers', 'one of its columns holds only short entries'
-COUNTED = 'its entries are numbered one after the other'
+SAME, COUNTED = 'the entries of its first column begin with the same word', 'its entries are numbered one after the other'
 
 SENTENCE = re.compile(r'[.?!…:;,]["”’\')]*$')
 WORD = re.compile(r'[^\W\d_]{2}')
 AMOUNT = re.compile(r'[$€£]?[-–(]?\d[\d.,/–-]*\s?%?\)?\*?')
 FIGURE = re.compile(r'[\d.\-–]{1,6}')
+START = re.compile(r'[-–• ]*([^\W\d_]{4,})')
 LABEL = re.compile(r'\W{0,2}(\d{1,3}|[a-zA-Z])[.)\]:]?\s')
 
 
@@ -51,8 +52,15 @@ def _column(t, of_kind):
     return False
 
 
+def _same_word(t):
+    """Four fifths of the first column's entries begin with the same word of four letters or more ("Lesson 1", "Lesson 2"), an "s" at its end aside."""
+    first = [c for c in (_cells(s.get('text'))[0] for s in t.get('row_shapes') or []) if c]
+    words = [m[1].lower().removesuffix('s') for m in map(START.match, first) if m]
+    return len(first) >= 2 and any(5 * words.count(w) >= 4 * len(first) for w in set(words))
+
+
 def like_table(t):
-    return NAMES if _names(t) else NUMBERS if _column(t, AMOUNT.fullmatch) else SHORT if _column(t, lambda x: len(x) <= 3) else None
+    return SAME if _same_word(t) else NAMES if _names(t) else NUMBERS if _column(t, AMOUNT.fullmatch) else SHORT if _column(t, lambda x: len(x) <= 3) else None
 
 
 def like_list(x):

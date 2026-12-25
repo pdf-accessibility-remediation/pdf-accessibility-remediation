@@ -38,14 +38,17 @@ def test_ten_alike_decisions_make_a_group_and_nine_do_not():
 REAL = {'column names': (F.NAMES, table(1, 3, ('Boat | Length | Built', 'Red | 12 m | 1901'))), 'names under a title': (F.NAMES, table(1, 3, ('Boats of the bay |  | ', 'Boat | Length | Built', 'Red | 12 m | 1901'))),
         'names with a year and an empty corner': (F.NAMES, table(1, 4, ('Boats |  | 1901 | 1902', 'Red |  | 3 | 4'))),
         'a column of numbers': (F.NUMBERS, table(1, 2, ('one. | two.', 'a red boat | 12', 'a blue boat | 1,300', 'an old boat | 7%'))),
-        'a column of short entries': (F.SHORT, table(1, 2, ('one. | two.', 'a red boat | ab', 'a blue boat | cd', 'an old boat | e')))}
+        'a column of short entries': (F.SHORT, table(1, 2, ('one. | two.', 'a red boat | ab', 'a blue boat | cd', 'an old boat | e'))),
+        'the overview of a book': (F.SAME, table(1, 3, ('Lessons 1-5 | Verbs, | the first kind', 'Lessons 6-9 | Verbs, | the second kind', ' | | and their endings', '- Lesson 10 | Nouns. | '))),
+        'an overview whose first row could be names': (F.SAME, table(1, 2, ('Chapter 1 | Boats', 'Chapter 2 | Sails')))}
 
 @pytest.mark.parametrize('what', REAL)
 def test_what_looks_like_a_real_table(what): why, t = REAL[what]; assert F.like_table(t) == why
 
 
 TEXT = {'a dialogue': table(1), 'numbered sentences': table(1, 2, ('1. | The boat is red.', '2. | The boat is blue.', '3. | The boat is old.')), 'one row': table(1, 2, ('Boat | Length',)),
-        'a name and what is said': table(1, 2, ('Kim: | Where is the boat?', 'Lee: | In the bay.')), 'nothing known of it': {'obj': '1 0'}}
+        'a name and what is said': table(1, 2, ('Kim: | Where is the boat?', 'Lee: | In the bay.')), 'two people in turn': table(1, 2, ('Maria: | Where is it?', 'Peter: | In the bay.', 'Maria: | Which bay?')),
+        'numbers and short words that come back': table(1, 2, ('Q. | Where is it?', 'Q. | Which one is it?')), 'one row that begins with a word': table(1, 2, ('Lesson 1 | Boats of the bay.',)), 'nothing known of it': {'obj': '1 0'}}
 
 @pytest.mark.parametrize('what', TEXT)
 def test_what_does_not(what): assert F.like_table(TEXT[what]) is None
@@ -129,7 +132,8 @@ def test_the_words_are_shown_in_the_order_they_are_read(audited, tmp_path, monke
 # ------------------------------------------------------------------ the button and the single cards write the same
 JS = r'''
 const D = %s, saved = {}, localStorage = { getItem: k => k in saved ? saved[k] : null, setItem: (k, v) => { saved[k] = String(v); } }, OCR_ONLY = false, finished = false, KEY = 'review:x', DATA = { flat_groups: D.groups };
-const document = { getElementById: id => id === 'flat-groups' ? { addEventListener: (k, f) => { on[k] = f; } } : id === 'ftLive' ? live : null }, on = {}, live = {}, byId = {}, marks = {}; let writes = 0;
+const asked = [], window = { addEventListener: (k, f) => { on[k] = f; } }, hgStrip = () => '', fetched = [], fetch = async url => { fetched.push(url); throw new Error('no connection'); };
+const document = { getElementById: id => { asked.push(id); return id === 'flat-groups' ? window : id === 'ftLive' ? live : null; } }, on = {}, live = {}, byId = {}, marks = {}; let writes = 0;
 D.groups.forEach(g => g.rows.forEach(r => { byId[r[0]] = { id: r[0], key: 'flatten', page: 1, ai: {} }; }));
 const nothing = () => {}, persist = () => { writes++; }, progress = nothing, figEach = () => false, figPress = nothing, markCard = nothing, moreDecided = nothing, keptLine = nothing, figShow = nothing, refreshH1 = nothing, renderOrder = nothing, nav = nothing;
 const esc = x => String(x), fmtN = n => String(n), plural = (n, a, b) => n + ' ' + (n === 1 ? a : b), pdfPage = n => 'PDF ' + n, state = { decisions: {}, additions: [], reviewer: 'Kim' };
@@ -182,7 +186,48 @@ def test_a_row_whose_words_cannot_be_shown_is_never_covered(tmp_path):
     assert 'flatten:5 0' not in out['ready'] and len(out['ready']) == 10 and (out['odd'], out['after'], out['still']) == (False, True, True)
 
 
+def test_a_row_counts_only_when_all_of_it_was_on_the_screen(tmp_path):
+    """v: a window 400 high whose upper 100 the header covers. Three looks at each piece, however the row is moved through it."""
+    out = js(tmp_path, some(), r'''const v = { left: 0, top: 0, right: 800, bottom: 400 }, clear = (x, y) => y > 100, at = (top, height = 600, left = 0) => ({ left, top, width: 800, height });
+const go = (tops, sees = clear, view = v, r = at) => { const e = {}; let ok = false; tops.forEach(t => { ok = ftPieces(e, r(t), view, sees); }); return ok; }, three = x => [x, x, x], all = [100, -100, -200].flatMap(three);
+out.read = go(all); out.quick = go([100, 100, -100, -100, -200, -200]); out.ends = go([100, -500].flatMap(three), clear, v, t => at(t, 900)); out.start = go([100].flatMap(three)); out.header = go([0, -200].flatMap(three));
+out.dialog = go(all, (x, y) => clear(x, y) && !(x > 500 && y > 300)); out.zoomed = go(all, clear, { left: 0, top: 0, right: 400, bottom: 400 }); out.sideways = go([...all, ...all], clear, v, t => at(t, 600, 10));
+const e = {}; three(110).forEach(t => ftPieces(e, at(t, 200), v, clear)); out.short = ftPieces(e, at(110, 200), v, clear); out.grown = ftPieces(e, at(110, 260), v, clear);''')
+    assert out == {'read': True, 'quick': False, 'ends': False, 'start': False, 'header': False, 'dialog': False, 'zoomed': False, 'sideways': False, 'short': True, 'grown': False}
+
+
+def test_every_part_is_listed_without_a_fold(tmp_path):
+    """A wrong order can stand in the last of forty parts: the row counts as looked at, so all of them have to be there."""
+    out = js(tmp_path, some(), "ftWords[ids[0]] = { parts: Array.from({ length: 40 }, (_, i) => ({ page: 1, text: 'part ' + (i + 1) + '.', box: [0, 0, 9, 9] })), vis: {} }; out.look = ftLook(ids[0]);")
+    assert all(f'<li value="{n}">part {n}.</li>' in out['look'] for n in range(1, 41)) and '<details' not in out['look']
+
+
+def test_what_could_not_be_loaded_is_said_and_can_be_loaded_again(tmp_path):
+    out = js(tmp_path, some(10, 0), "out.first = ftActs(g); ids.slice(0, 7).forEach(id => ftSeen.add(id)); ftFailed.add(ids[7]); ftWords[ids[7]] = { parts: [{}], vis: {} }; out.acts = ftActs(g); out.look = ftLook(ids[8]); ftFailed.add(ids[8]); out.failed = ftLook(ids[8]);\n"
+                                     "press('again'); out.fetched = fetched; ftSeen.add(ids[9]); out.after = ftActs(g);")
+    assert '10 ticked tables in the list above have not been on the screen' in out['first'] and '>Go to the first of them</button>' in out['first'] and 'could not be loaded' not in out['first']
+    assert 'The words or the picture of 1 table in the list above could not be loaded, so the button leaves it out.' in out['acts'] and '>Load again</button>' in out['acts'] and '2 ticked tables in the list above have not' in out['acts']
+    assert 'being read' in out['look'] and '"Load again"' in out['failed'] and out['fetched'] == ['/read-parts?id=flatten%3A8%200&id=flatten%3A9%200'], 'only those that are missing'
+    assert '2 ticked tables in the list above have not been on the screen' in out['after'] and 'could not be loaded' not in out['after'], 'while they load, nobody has seen them'
+
+
+def test_a_picture_that_loads_later_is_no_longer_said_to_be_missing(tmp_path):
+    """The row is drawn anew when the page of the list is turned, and its picture then loads without "Load again"."""
+    out = js(tmp_path, some(10, 0), r'''ftWords[ids[2]] = { parts: [{}], vis: {} }; const load = (id, ...wide) => on.load({ target: { closest: () => ({ dataset: { ftId: id }, querySelectorAll: () => wide.map(w => ({ complete: true, naturalWidth: w })) }) } });
+[ids[2], ids[3]].forEach(id => ftFailed.add(id)); load(ids[2], 432, 0); out.half = ftFailed.has(ids[2]); load(ids[2], 432, 432); load(ids[3], 432); out.failed = [...ftFailed]; out.acts = ftActs(g);''')
+    assert out['half'] and out['failed'] == ['flatten:4 0'], 'not while one of its two pictures is missing, and not without its words'
+    assert 'of 1 table in the list above could not be loaded' in out['acts'] and '9 ticked tables in the list above have not been on the screen' in out['acts']
+
+
+def test_a_tick_changed_in_another_window_shows_here(tmp_path):
+    """The ticks are the browser's: a press covers what they say now, so that is what the row has to show."""
+    out = js(tmp_path, some(), "ids.forEach(id => ftSeen.add(id)); out.before = ftReady(g).length; saved[FT_KEY] = JSON.stringify({ ticks: { [ids[0]]: true, [ids[4]]: false } });\n"
+                               "asked.length = 0; on.storage({ key: 'review:other:ft' }); out.other = asked.slice(); on.storage({ key: FT_KEY }); out.drawn = asked.filter(x => x.startsWith('ft-')); out.bar = asked.includes('ftg-0'); out.ready = ftReady(g);")
+    assert out['before'] == 11 and out['other'] == [] and out['drawn'] == ['ft-0-0', 'ft-0-4'] and out['bar'] and 'flatten:1 0' in out['ready'] and 'flatten:5 0' not in out['ready']
+
+
 def test_the_words_on_the_page():
+    assert 'main .hg-at { scroll-margin-top: calc(var(--top, 0px) + 8px); }' in PAGE, 'a list whose page was turned starts below the header'
     part = PAGE[PAGE.index('const FT = '):PAGE.index('// end of the tables and lists made ordinary text')]
     for w in ('Tables and Lists Made Ordinary Text', 'In Reading Order', 'Clear this choice', 'Keep as a '): assert w in part, w
     assert 'flatten' not in part.lower() and ' we ' not in part and 'further' not in part and '.by_in + ' not in part, 'no code word and no name on the page'

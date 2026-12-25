@@ -57,6 +57,7 @@ html:has(dialog:modal) { overflow: hidden; }
 /* a jump to a card or section lands below the sticky header. On the targets, not as html's scroll-padding: that padding
    also covered the header's own reviewer field, so the browser scrolled the list on every key typed there */
 main [id] { scroll-margin-top: calc(var(--top, 0px) + 8px); }
+main .hg-at { scroll-margin-top: calc(var(--top, 0px) + 8px); }     /* the heading of a list whose page was turned */
 html { background: var(--bg); }
 html { scrollbar-gutter: stable; }
 body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
@@ -286,7 +287,7 @@ section > h2 { font-size: 16px; margin: 18px 0 8px; padding-bottom: 4px; border-
 .hg-pics { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 10px; } .hg-pics figure { margin: 0; } .hg-card input[type=text] { width: 5em; }
 /* #227: tables and lists made ordinary text: the place on the page beside the words in reading order */
 .ft-top { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 14px; } .rh-list .ft-top h5 { margin: 0; } .ft-look { min-height: 120px; } .ft-two { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 14px; align-items: start; margin: 6px 0; }
-.ft-two ol { margin: 4px 0; padding-left: 30px; } .rh-list .ft-two li { border: 0; border-radius: 0; padding: 0; margin: 2px 0; overflow-wrap: anywhere; } .ft-two li::marker { color: var(--accent); font-weight: 700; } .ft-two summary { cursor: pointer; }
+.ft-two ol { margin: 4px 0; padding-left: 30px; } .rh-list .ft-two li { border: 0; border-radius: 0; padding: 0; margin: 2px 0; overflow-wrap: anywhere; } .ft-two li::marker { color: var(--accent); font-weight: 700; } .ft-two .many { columns: 150px 2; column-gap: 34px; } .ft-two .many li { break-inside: avoid; }
 .hg-strip i b { position: absolute; right: 100%; top: 0; padding: 0 3px; font: 600 10px/13px system-ui, sans-serif; color: #fff; background: #1f5fae; } .ft-two .hg-strip i { outline-width: 1px; }
 @media (max-width: 900px) { .ft-two { grid-template-columns: 1fr; } }
 .unplaced-list li { padding: 3px 0; border-top: 1px solid var(--border); }
@@ -3152,7 +3153,7 @@ hgPart.addEventListener('click', async e => {
 if (!OCR_ONLY) hgLoad();
 // #227 (319): tables and lists that the AI made ordinary text (DATA.flat_groups, lib/flatgroups.py), ten at a time with their place on the page and
 // their words in reading order (GET /read-parts). One button approves the ticked ones that were on the screen, exactly as their own cards would.
-const FT = OCR_ONLY ? [] : DATA.flat_groups || [], FT_ROWS = 10, FT_PARTS = 12, ftAt = {}, ftPage = {}, ftWords = {}, ftFailed = new Set(), ftSeen = new Set(), ftEdges = {};
+const FT = OCR_ONLY ? [] : DATA.flat_groups || [], FT_ROWS = 10, ftAt = {}, ftPage = {}, ftWords = {}, ftFailed = new Set(), ftSeen = new Set(), ftLooks = {}, ftIn = new Set();
 FT.forEach((g, n) => g.rows.forEach(([id, size, odd], i) => { ftAt[id] = { g, n, i, size, odd }; }));
 // ticks that were changed and the presses that can be undone are no choice: they stay in this browser only
 const FT_KEY = KEY + ':ft'; let ftKept = {};
@@ -3163,6 +3164,7 @@ const ftNone = id => !!ftWords[id] && !ftWords[id].parts.length;                
 const ftTicked = id => !ftStatus(id) && !ftNone(id) && (id in ftKept.ticks ? ftKept.ticks[id] : !ftAt[id].odd);
 const ftReady = g => g.rows.map(r => r[0]).filter(id => ftTicked(id) && ftSeen.has(id));    // what the button approves
 const ftShown = g => { const at = ((ftPage[g.id] || 1) - 1) * FT_ROWS; return g.rows.slice(at, at + FT_ROWS).map(r => r[0]); };
+const ftLeft = g => ftShown(g).filter(id => ftTicked(id) && !ftSeen.has(id));               // what it leaves out of those shown
 const ftUndo = g => { const all = ftKept.undo[g.id] || []; while (all.length && !all[all.length - 1].some(id => ftStatus(id) === 'approved')) all.pop(); return (all[all.length - 1] || []).filter(id => ftStatus(id) === 'approved'); };
 const ftCount = () => fmtN(FT.reduce((s, g) => s + g.rows.filter(r => ftStatus(r[0])).length, 0)) + ' of ' + fmtN(FT.reduce((s, g) => s + g.rows.length, 0));
 const ftTitle = g => fmtN(g.rows.length) + (g.kind === 'list' ? ' Lists' : ' Tables with ' + (g.cols === 1 ? '1 Column' : g.cols + ' Columns'));
@@ -3171,12 +3173,11 @@ function ftName(id) {
   return (list ? 'List ' : 'Table ') + fmtN(a.i + 1) + ': ' + (it.page == null ? '' : pdfPage(it.page, it.page_label) + ', ') + (list ? plural(a.size, 'entry', 'entries') : plural(a.size, 'row', 'rows'));
 }
 function ftLook(id) {                                   // the place on the page and the words, numbered alike
-  const w = ftWords[id]; if (!w) return '<p class="ctx">' + (ftFailed.has(id) ? 'The words could not be read. Show this page of the list again to repeat the attempt.' : 'The words are being read.') + '</p>';
+  const w = ftWords[id]; if (!w) return '<p class="ctx">' + (ftFailed.has(id) ? 'The words could not be loaded. "Load again" below the list repeats the attempt.' : 'The words are being read.') + '</p>';
   if (!w.parts.length) return '<p>The words can\'t be shown here. Compare the whole page, and decide on the card.</p>';
-  const say = (p, i) => '<li value="' + (i + 1) + '">' + esc(p.text) + '</li>', more = w.parts.length - FT_PARTS;
   const pics = [...new Set(w.parts.map(p => p.page))].map(n => hgStrip({ page: n, vis: w.vis[n], boxes: w.parts.map((p, i) => [p.box, i + 1, p.page]).filter(x => x[2] === n), alt: 'PDF ' + n + ', this ' + ftWord(ftAt[id].g, 1) + ' as printed' }));
-  return '<div class="ft-two"><div>' + pics.join('') + '</div><div><b>In Reading Order</b><ol>' + w.parts.slice(0, FT_PARTS).map(say).join('') + '</ol>' +
-    (more > 0 ? '<details><summary>' + fmtN(more) + ' Additional ' + (more === 1 ? 'Part' : 'Parts') + '</summary><ol>' + w.parts.slice(FT_PARTS).map((p, i) => say(p, i + FT_PARTS)).join('') + '</ol></details>' : '') + '</div></div>';
+  return '<div class="ft-two"><div>' + pics.join('') + '</div><div><b>In Reading Order</b><ol' + (w.parts.length > 12 ? ' class="many"' : '') + '>' +      // all of them: a fold could hide a wrong order
+    w.parts.map((p, i) => '<li value="' + (i + 1) + '">' + esc(p.text) + '</li>').join('') + '</ol></div></div>';
 }
 function ftRow(id) {
   const a = ftAt[id], st = ftStatus(id), it = byId[id], key = a.n + '-' + a.i, name = ftName(id), one = ftWord(a.g, 1);
@@ -3201,12 +3202,13 @@ function ftSaid(g) {
   return !all.length ? 'Not decided yet.' : fmtN(all.length) + ' of ' + fmtN(g.rows.length) + ' decided: ' + fmtN(yes) + ' approved as ordinary text' + (no ? ', ' + fmtN(no) + ' kept as ' + (no === 1 ? 'a ' : '') + ftWord(g, no) : '') + '.';
 }
 function ftActs(g) {                                    // the state is named by every button (aria-describedby)
-  const ready = ftReady(g), n = ready.length, here = ftShown(g), away = ready.filter(id => !here.includes(id)).length, back = ftUndo(g).length, wait = here.filter(id => ftTicked(id) && !ftSeen.has(id)).length, said = ' aria-describedby="fts-' + FT.indexOf(g) + '"';
+  const ready = ftReady(g), n = ready.length, here = ftShown(g), away = ready.filter(id => !here.includes(id)).length, back = ftUndo(g).length, left = ftLeft(g), bad = here.filter(id => ftFailed.has(id)).length, wait = left.filter(id => !ftFailed.has(id)).length, said = ' aria-describedby="fts-' + FT.indexOf(g) + '"';
   const these = k => k === 1 ? 'this ' + ftWord(g, 1) : 'these ' + fmtN(k) + ' ' + ftWord(g, k), rest = g.rows.length - (ftPage[g.id] || 1) * FT_ROWS;
   return finished ? '' : '<button type="button" class="primary" data-ft="approve"' + said + (n ? '' : ' disabled') + '>Approve ' + (n ? these(n) : 'the ticked ' + ftWord(g, 2)) + ' as ordinary text</button>' +
     (back ? '<button type="button" data-ft="undo"' + said + '>Undo the approval of ' + these(back) + '</button>' : '') + (rest > 0 ? '<button type="button" data-ft="next">Show the next ' + (rest >= FT_ROWS ? 'ten' : rest) + '</button>' : '') +
     (away ? '<span>' + (away === n ? (n === 1 ? 'It is' : 'They are') : fmtN(away) + ' of them ' + (away === 1 ? 'is' : 'are')) + ' on other pages of this list that were looked at.</span>' : '') +
-    (wait ? '<span>' + fmtN(wait) + ' ticked ' + ftWord(g, wait) + ' in the list above ' + (wait === 1 ? 'has' : 'have') + ' not been on the screen in full yet, so the button leaves ' + (wait === 1 ? 'it' : 'them') + ' out.</span>' : '');
+    (wait ? '<span>' + fmtN(wait) + ' ticked ' + ftWord(g, wait) + ' in the list above ' + (wait === 1 ? 'has' : 'have') + ' not been on the screen in full yet, so the button leaves ' + (wait === 1 ? 'it' : 'them') + ' out.</span><button type="button" data-ft="left">Go to ' + (wait === 1 ? 'it' : 'the first of them') + '</button>' : '') +
+    (bad ? '<span>The words or the picture of ' + fmtN(bad) + ' ' + ftWord(g, bad) + ' in the list above could not be loaded, so the button leaves ' + (bad === 1 ? 'it' : 'them') + ' out.</span><button type="button" data-ft="again">Load again</button>' : '');
 }
 function ftGroup(g, n) {
   return '<div class="hg-card" id="ftg-' + n + '" data-ft-group="' + n + '" tabindex="-1" role="group" aria-label="' + ftTitle(g) + '"><h3>' + ftTitle(g) + '</h3>' +
@@ -3222,22 +3224,37 @@ function ftBar(g) {                                     // the status and the bu
 }
 function ftDraw(id) {                                   // one row anew, if it is on the page
   const a = ftAt[id], el = document.getElementById('ft-' + a.n + '-' + a.i); if (!el) return;
-  const f = el.contains(document.activeElement) && (document.activeElement.dataset.ft || 'row'), open = !!el.querySelector('details[open]'); el.outerHTML = ftRow(id);
-  const now = document.getElementById(el.id), more = now.querySelector('details'); if (open && more) more.open = true;
+  const f = el.contains(document.activeElement) && (document.activeElement.dataset.ft || 'row'); el.outerHTML = ftRow(id); const now = document.getElementById(el.id);
   if (f) (now.querySelector('[data-ft=' + f + ']') || now.querySelector('.ft-end button') || now).focus({ preventScroll: true });
   ftWatch(now);
 }
-// a row counts as looked at when its first line and its last one have each been on the screen for a moment, with its words and its pictures there
-let ftEye = null, ftNear = null;
-function ftWatch(li) { if (ftEye && !finished && !ftSeen.has(li.dataset.ftId)) li.querySelectorAll('.ft-top, .ft-end').forEach(x => ftEye.observe(x)); }
-function ftEdge(el) {
-  clearTimeout(el.ftWait); if (!el.ftIn || !el.isConnected) return;
-  el.ftWait = setTimeout(() => {
-    const li = el.closest('[data-ft-id]'), id = li && li.dataset.ftId; if (!el.ftIn || !el.isConnected || !id || ftSeen.has(id)) return;
-    if (document.hidden || !ftWords[id] || ![...li.querySelectorAll('img')].every(x => x.complete && x.naturalWidth)) return ftEdge(el);
-    const e = ftEdges[id] = ftEdges[id] || {}; e[el.classList.contains('ft-top') ? 'top' : 'end'] = true;
-    if (e.top && e.end) { ftSeen.add(id); ftBar(ftAt[id].g); }
-  }, 300);
+// a row counts as looked at when every piece of it, about a line high and a quarter of its width, has been on the screen for a moment (three looks
+// running), with its words and its pictures there and nothing in front of it: the header, a dialog, the notes
+let ftEye = null, ftNear = null, ftNext = 0;
+function ftWatch(li) { if (ftEye && !finished && !ftSeen.has(li.dataset.ftId)) ftEye.observe(li); }
+const ftPictures = li => [...li.querySelectorAll('img')].every(x => x.complete && x.naturalWidth);
+function ftPieces(e, r, v, clear) {                     // e: what was seen of the row so far. r: where it is now. v: what the window shows. clear(x, y): the row is in front there
+  const n = Math.max(1, Math.ceil(r.height / 20)), h = r.height / n, w = r.width / 4, size = Math.round(r.width) + ' ' + Math.round(r.height);
+  if (e.size !== size) { e.size = size; e.looks = Array(4 * n).fill(0); }
+  e.looks = e.looks.map((k, i) => { const x = r.left + w * (i % 4), y = r.top + h * Math.floor(i / 4);
+    return k > 2 ? k : x >= v.left - 1 && y >= v.top - 1 && x + w <= v.right + 1 && y + h <= v.bottom + 1 && [.1, .9].every(q => clear(x + w / 2, y + h * q)) ? k + 1 : 0; });
+  return e.looks.every(k => k > 2);
+}
+function ftLookAt() {                                   // every 150 ms while a row that hasn't been looked at is in the window
+  if (ftNext || !ftIn.size) return;
+  ftNext = setTimeout(() => {
+    ftNext = 0; const z = window.visualViewport, v = z ? { left: z.offsetLeft, top: z.offsetTop, right: z.offsetLeft + z.width, bottom: z.offsetTop + z.height } : { left: 0, top: 0, right: innerWidth, bottom: innerHeight };
+    ftIn.forEach(li => {
+      const id = li.dataset.ftId; if (!li.isConnected || finished || ftSeen.has(id)) { ftIn.delete(li); ftEye.unobserve(li); return; }
+      if (document.hidden || !ftWords[id] || !ftPictures(li)) return;
+      if (ftPieces(ftLooks[id] = ftLooks[id] || {}, li.getBoundingClientRect(), v, (x, y) => li.contains(document.elementFromPoint(x, y)))) { ftSeen.add(id); ftBar(ftAt[id].g); }
+    });
+    ftLookAt();
+  }, 150);
+}
+function ftGoLeft(g) {                                  // to the first piece that hasn't been on the screen, a third down the window
+  const id = ftLeft(g).find(x => !ftFailed.has(x)); if (!id) return; const li = document.getElementById('ft-' + ftAt[id].n + '-' + ftAt[id].i), all = (ftLooks[id] || {}).looks || [0], r = li.getBoundingClientRect();
+  window.scrollBy(0, r.top + r.height * Math.max(0, all.findIndex(k => k < 3)) / all.length - Math.max(innerHeight / 3, header.getBoundingClientRect().bottom + 20)); li.focus({ preventScroll: true });
 }
 async function ftLoad(g, ids) {                         // the words of these rows
   const ask = ids.filter(id => !(id in ftWords)); if (!ask.length) return;
@@ -3263,8 +3280,7 @@ function renderFlat() {
     '<p>The AI found that these are not real tables or lists. A screen reader then reads their words as ordinary paragraphs. That is right where a table only sets text in columns, such as a dialogue. It is wrong for a real table, whose entries belong to a row and a column.</p>' +
     '<p>The numbers in each picture show the order in which the words are read. Clear the tick of any that is a real table or list, or that is read in the wrong order. One button approves all ticked ones of the group that were on the screen. Those that may be real tables or lists come first and are not ticked.</p>' + FT.map(ftGroup).join('');
   if (ftEye) { ftEye.disconnect(); ftNear.disconnect(); }
-  const under = getComputedStyle(header).position === 'sticky' ? Math.ceil(header.getBoundingClientRect().height) : 0;
-  ftEye = new IntersectionObserver(es => es.forEach(e => { e.target.ftIn = e.isIntersecting && (e.intersectionRatio >= .5 || e.intersectionRect.height >= innerHeight / 2); ftEdge(e.target); }), { rootMargin: -under + 'px 0px 0px 0px', threshold: [0, .25, .5, .75, 1] });
+  ftIn.clear(); ftEye = new IntersectionObserver(es => { es.forEach(e => e.isIntersecting ? ftIn.add(e.target) : ftIn.delete(e.target)); ftLookAt(); });
   ftNear = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { ftNear.unobserve(e.target); ftFill(FT[e.target.dataset.ftGroup]); } }), { rootMargin: '600px 0px' });
   part.querySelectorAll('[data-ft-id]').forEach(ftWatch); part.querySelectorAll('[data-ft-group]').forEach(x => ftNear.observe(x));
 }
@@ -3279,18 +3295,31 @@ function ftSet(id, st) {                                // what the card's own "
   ftCard(id); ftDraw(id);
 }
 function ftAlone(id) { ftRead(); Object.values(ftKept.undo).forEach(all => all.forEach(p => { const i = p.indexOf(id); if (i >= 0) p.splice(i, 1); })); ftWrite(); }      // decided on its own: the group's "Undo" leaves it as it is
+function ftOther() {                                    // another window of this browser changed a tick or pressed a button: what is shown here has to be what a press here covers
+  const ticked = () => FT.flatMap(ftShown).filter(ftTicked), was = ticked(); ftRead(); const now = ticked();
+  FT.flatMap(ftShown).forEach(id => { if (was.includes(id) !== now.includes(id)) ftDraw(id); }); FT.forEach(ftBar);
+}
+window.addEventListener('storage', e => { if (e.key === FT_KEY) ftOther(); });
 function ftFollow(id) { if (!ftAt[id]) return; ftAlone(id); ftDraw(id); ftBar(ftAt[id].g); }                                  // a choice made on the table's own card
 const ftPart = document.getElementById('flat-groups');
 ftPart.addEventListener('change', e => {
   if (e.target.dataset.ft !== 'tick' || finished) return; const id = e.target.closest('[data-ft-id]').dataset.ftId;
   ftRead(); ftKept.ticks[id] = e.target.checked; ftWrite(); ftBar(ftAt[id].g);
 });
+ftPart.addEventListener('error', e => {                 // a picture that couldn't be loaded
+  const li = e.target.closest('[data-ft-id]'); if (!li || ftSeen.has(li.dataset.ftId)) return; ftFailed.add(li.dataset.ftId); ftBar(ftAt[li.dataset.ftId].g);
+}, true);
+ftPart.addEventListener('load', e => {                  // and one that loads after all, when the row was drawn anew
+  const li = e.target.closest('[data-ft-id]'), id = li && li.dataset.ftId; if (id && ftWords[id] && ftPictures(li) && ftFailed.delete(id)) ftBar(ftAt[id].g);
+}, true);
 ftPart.addEventListener('click', e => {
   const b = e.target.closest('a[data-ft], button[data-ft]'); if (!b) return;
   const what = b.dataset.ft, box = b.closest('[data-ft-group]'), g = FT[box.dataset.ftGroup], row = b.closest('[data-ft-id]'), id = row && row.dataset.ftId;
   if (what === 'card') { e.preventDefault(); return goCard('card-' + id); }
   if (what === 'page') return ftTurn(g, Number(b.dataset.page));
   if (what === 'next') return ftTurn(g, (ftPage[g.id] || 1) + 1);
+  if (what === 'left') return ftGoLeft(g);
+  if (what === 'again') { const ids = ftShown(g).filter(x => ftFailed.has(x)); ids.forEach(x => { delete ftWords[x]; }); ftSays('The words and pictures are being loaded.'); return ftLoad(g, ids); }
   if (finished) return; ftRead();
   if (what === 'keep' || what === 'clear') { ftAlone(id); ftSet(id, what === 'keep' ? 'rejected' : null); }
   if (what === 'approve') { const ids = ftReady(g); ids.forEach(x => ftSet(x, 'approved')); (ftKept.undo[g.id] = ftKept.undo[g.id] || []).push(ids); ftWrite(); }
@@ -5650,7 +5679,7 @@ else if (DATA.mode !== 'ocr') { allSaved(); saveNow(); }   // nothing new: one q
     <section id="scan-tables" aria-labelledby="stTitle" hidden></section>
     <section id="text-pages" aria-labelledby="tpTitle" hidden></section>
     <section id="flat-groups" aria-labelledby="ftTitle" hidden><p id="ftLive" class="sr-only" aria-live="polite"></p><div id="ftBody"></div></section>
-    <section id="rule-heads"aria-labelledby="rhTitle" hidden></section>
+    <section id="rule-heads" aria-labelledby="rhTitle" hidden></section>
     <section id="head-groups" aria-labelledby="hgTitle" hidden><p id="hgLive" class="sr-only" aria-live="polite"></p><div id="hgBody"></div></section>
     <section id="hidden-lines" aria-labelledby="hlTitle" hidden></section>
     <section id="page-numbers" aria-labelledby="pnTitle" hidden></section>
