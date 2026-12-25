@@ -80,6 +80,17 @@ def test_a_number_in_a_heading_stays_unless_the_order_takes_the_heading_away(tmp
     log, _ = apply(tmp_path, src, [NUM], monkeypatch, name='p', retype=[{'obj': obj, 'type': 'P', 'why': 'a page number'}]); assert said(log)['added'] == [12, 13]
 
 
+def test_the_number_of_the_first_chapter_stays(tmp_path, monkeypatch):
+    """Chapter 1 opens page 1, and a page that opens a chapter often has no page number: its "1" counts like the hidden page numbers after it, but the numbers at its
+    height are those of the other chapters."""
+    opens = {1: 1, 9: 2, 20: 3, 27: 4}; pages, tree = [], []
+    for p in range(1, 31):
+        n = (0, str(opens[p]), 290, 700, {'_size': 20}) if p in opens else (0 if p in (5, 6, 12) else 'art', str(p), 290, 30, None)
+        pages.append([(9, 'Body text of the page.', 72, 600, None), n]); tree += [('P', p, [0])] * (n[0] == 0) + [('P', p, [9])]
+    log, out = apply(tmp_path, book(str(tmp_path / 'c.pdf'), pages, tree), [NUM], monkeypatch)
+    assert said(log)['added'] == [12] and all(spoken(out, p) == [0, 9] for p in opens)
+
+
 def test_the_ais_own_hiding_confirms_nothing(tmp_path, monkeypatch):
     """A catalogue that numbers one entry a page, a hymn book, or any book where nothing was hidden before: the rule hides what it names and no more. The others are
     only offered, as numbers that nothing confirms."""

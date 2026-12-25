@@ -140,7 +140,10 @@ NOT_IN = {'Table', 'TR', 'TD', 'TH', 'L', 'LI', 'LBody', 'Lbl', 'TOC', 'TOCI', '
 HEADING = re.compile(r'H[1-6]?$|Title$')                   # not refused here: on the PDF as it comes in, the tagger has made headings of many page numbers
 LAST_IN = {'Index', 'L', 'LI', 'LBody'}                    # the tagger puts a page's last line into the index or the list that it follows
 NUMBERED = {'art', 'article', 'articles', 'no', 'nr', 'num', 'number', 'psalm', 'hymn', 'song', 'poem', 'chapter', 'chap', 'ch', 'section', 'sec', 'lesson', 'unit', 'part',
-            'entry', 'plate', 'pl', 'fig', 'figure', 'table', 'item', 'day', 'letter', 'canto', 'verse', 'act', 'scene', 'book', 'vol', 'volume'}
+            'entry', 'plate', 'pl', 'fig', 'figure', 'table', 'item', 'day', 'letter', 'canto', 'verse', 'act', 'scene', 'book', 'vol', 'volume',
+            'case', 'document', 'doc', 'exercise', 'text', 'tale', 'story', 'stanza', 'haiku', 'sonnet', 'ode', 'question', 'problem', 'example', 'map', 'paragraph', 'para',
+            'mokuna', 'paukū', 'pauku', 'helu', 'mele', 'hīmeni', 'himeni', 'artikel', 'kapitel', 'nummer', 'lied', 'gedicht', 'abschnitt', 'numéro', 'numero', 'número',
+            'chapitre', 'chanson', 'poème', 'capítulo', 'capitulo', 'artículo', 'articulo', 'poema', 'canción', 'cancion', 'lección', 'leccion', 'kabanata'}
 WHY = {'edge': 'not the first or last line of its page', 'tag': 'in a list, a table or another structure', 'part': 'partly hidden or without a tag',
        'has': 'the page has its page number already', 'two': 'a second number stands on the page', 'high': 'higher than the number of pages',
        'place': 'on pages nearby, this place does not hold the page number', 'alone': 'does not follow the numbers of the pages around it',
@@ -243,8 +246,8 @@ def proof(pages, labels, last_page=None, ask=None):
                   of numbers reaches RUN pages whose page number is hidden or confirmed so; the hidden ones nearby don't count differently.
 
     And always: it is the first or last line of its page, in no list, table or other structure (NOT_IN), alone as a number on its page,
-    not higher than the page count and OVER, at a height where PLACE other numbers stand, and not at a place that holds something else on
-    NOT_HERE + 1 pages nearby. That last test comes before the third way, so numbers of that kind never confirm each other.
+    not higher than the page count and OVER, at a height where PLACE other numbers stand (hidden ones or, in the first two ways, others confirmed so:
+    the numbers of chapters don't count), and not at a place that holds something else on NOT_HERE + 1 pages nearby. That last test comes before the third way, so numbers of that kind never confirm each other.
 
     ask: a list that takes the numbers a person may decide on, in the shape of the confirmed ones: `way` 'front' (roman numbers that count from the start
     of the book, where the hidden arabic ones after them stand), 'hidden' or 'label' (confirmed, but too few stand at their height), or 'unsure'
@@ -286,7 +289,7 @@ def proof(pages, labels, last_page=None, ask=None):
     sure = [x for x in ok if x['way']]; by_page = {x['page'] for x in sure}; confirmed = []
     row = lambda x, way: {'page': x['page'], 'zone': x['zone'], 'text': x['line']['text'], 'far': round(x['far'], 1), 'way': way, 'near': near(counts[x['count']], x['page']), 'count': x['count'],
                           'heading': any(HEADING.match(t) for t in x['line']['tags']), **{k: x['line'][k] for k in ('top', 'bottom', 'x0', 'x1', 'size', 'runs')}}
-    few = lambda x: sum(same(x, y) for y in ok + hidden if y is not x) < PLACE
+    few = lambda x: sum(same(x, y) for y in (sure if x['way'] else ok) + hidden if y is not x) < PLACE
     def front(x):
         if x['value'][0] != 'roman' or not FRONT[0] <= x['count'][1] <= FRONT[1]: return False
         after = [y['page'] for y in hidden if y['value'][0] == 'arabic' and like(x, y)]; roman = [y for y in seen if y['value'][0] == 'roman' and y['line'] is not x['line'] and like(x, y)]
@@ -309,6 +312,7 @@ def proof(pages, labels, last_page=None, ask=None):
         if why: left[p, x['zone']] = why
         else: confirmed.append(row(x, way))
         if why and ask is not None and (x['way'] == 'hidden' or not x['pg']['table']):
-            may = x['way'] if x['way'] else None if few(x) else 'front' if front(x) else 'unsure' if why in ('proof', 'run') else None
+            chapter = why == 'few' and sum(same(x, y) for y in ok if y is not x) >= PLACE       # the numbers at its height count something else
+            may = None if chapter else x['way'] if x['way'] else None if few(x) else 'front' if front(x) else 'unsure' if why in ('proof', 'run') else None
             if may: ask.append(row(x, may))
     return sorted(confirmed, key=lambda x: (x['page'], x['zone'])), left

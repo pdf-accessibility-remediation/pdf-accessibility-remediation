@@ -92,6 +92,8 @@ BOOKS = [
     ('chapters of one page, "Chapter 5" hidden', every(lambda p: [gone(top(f'Chapter {p}', 40)), foot(p, 60)], range(1, 25)), ()),
     ('lessons, "Lesson 5 17" hidden', every(lambda p: [gone(top(f'Lesson {p // 2} {p}', 40)), foot(p // 2, 60)]), ()),
     ('page references that end an index page', every(lambda p: [gone(foot(p)), p > 40 and foot(3 * p, 52, tags=INDEX)]), ()),
+    ('chapter numbers over their titles, "1" on page 1', every(lambda p: [top(p // 12 + 1) if p % 12 == 1 else gone(foot(p))]), ()),
+    ('a Hawaiian book of one chapter a page, "Mokuna 5" hidden', every(lambda p: [top(p, 40) if p % 2 else gone(top(f'Mokuna {p}', 40))]), ()),
     ('a list item a page', every(lambda p: [p % 3 and gone(foot(p)), top(p - 4, tags=LIST)], range(5, 60)), ()),
     ('a list item in the place of the missing page number', every(lambda p: [gone(foot(p)) if p % 3 else foot(p - 4, tags=LIST)], range(5, 60)), ()),
     ('poems in roman figures before the text', every(lambda p: [top(rom(p - 1)) if 1 < p <= 12 else p > 12 and gone(foot(p - 12))]), ()),
@@ -132,6 +134,13 @@ def test_exactly_these_numbers_are_confirmed(name, pages, want, more):
     assert {x['page'] for x in got} == set(want)
     assert set(left.values()) <= set(N.WHY)
     assert not {(x['page'], x['zone']) for x in got} & set(left)
+
+
+def test_the_number_of_the_first_chapter_is_not_offered_either():
+    """It counts like the page numbers, but the numbers at its height are those of the other chapters. With fewer numbers there, a person decides."""
+    ask = []; opens = lambda last: every(lambda p: [top(p // 12 + 1) if p % 12 == 1 and p <= last else gone(foot(p))])
+    got, _ = N.proof(book(opens(60)), None, 60, ask=ask); assert not got and not ask
+    got, _ = N.proof(book(opens(13)), None, 60, ask=ask); assert not got and [(x['page'], x['way']) for x in ask] == [(1, 'hidden')]
 
 
 def test_a_catalogue_whose_entries_look_like_page_numbers():
