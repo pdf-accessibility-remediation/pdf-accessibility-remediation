@@ -25,7 +25,7 @@ import os, re, sys, copy, json, time, shutil, datetime, tempfile, subprocess, th
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, HERE)
-from lib import auditrows, intakerows, workorder_check, readorder, gaptext, langtag, langreq, keptscans, pagemap, tagdiff, spokenwords, ocrfix, ocrwords  # noqa: E402
+from lib import auditrows, intakerows, workorder_check, readorder, gaptext, langtag, langreq, keptscans, pagemap, tagdiff, spokenwords, ocrfix, ocrwords, ruleheads  # noqa: E402
 
 from review import approvals  # noqa: E402  #227
 
@@ -43,7 +43,8 @@ PAGE_PNG = re.compile(r'(\d+)\.png$')
 ADD_KINDS = {'retype': 'Heading or tag change', 'alt': 'Alt text', 'actual_text': 'Spoken text (glyph in text)',
              'decoration': 'Mark as decoration', 'page_figures': 'Alt text', 'tables': 'Table rows and headers',
              'rolemap': 'Style mapping', 'document': 'Document', 'ocr_words': 'OCR words', 'move_section': 'Section move',
-             'scan_table': 'Table on a scan', 'text_page': 'Page treated as text'}   # #227: the last two have sections of their own (review/approvals.py)
+             'scan_table': 'Table on a scan', 'text_page': 'Page treated as text',   # #227: these two have sections of their own (review/approvals.py)
+             'rule_heading': 'Heading added by a rule'}                              # and this one too (lib/ruleheads.py)
 MAPPABLE = workorder_check.ALLOWED - {'Figure'} | {'H'}  # a style mapped to one of these can be given a new level
 
 def save(path, obj):
@@ -1590,6 +1591,10 @@ def add_entries(wo, additions, adds, reviewer='', mark=False, forms=None):
             w_ = approvals.add(wo, t, v, reviewer, tag)
             if w_: no(w_)
             continue
+        if k == ruleheads.KIND:                           # #227: a heading the rules added or changed after the AI's decisions
+            w_ = ruleheads.add(wo, t, v, reviewer, tag)
+            if w_: no(w_)
+            continue
         if k == 'retype':
             if any(it.get('obj') == target for it in wo.get('retype') or []): no('already decided: change it on its card'); continue
             wo.setdefault('retype', []).append({'obj': target, 'type': v, 'why': why, **tag})
@@ -1622,7 +1627,7 @@ def add_entries(wo, additions, adds, reviewer='', mark=False, forms=None):
             if len(have) >= readorder.MAX_MOVES: no(f'a work order holds at most {readorder.MAX_MOVES} section moves: change or reject one on its card first'); continue
             v = v if isinstance(v, dict) else {}
             wo['move_section'] = have + [{'pages': [_int(p) for p in (v.get('pages') or [])], 'before_page': _int(v.get('before_page')), 'why': why, **tag}]
-    approvals.settle(wo, additions, refused)
+    approvals.settle(wo, additions, refused); ruleheads.settle(wo, refused)
     return refused
 
 def add_form(wo, a, search, reviewer, tag, taken):
@@ -2594,6 +2599,7 @@ def diff(ai, final, where=''):
             if not where and (k in workorder_check.META or k == 'language_parts'): continue
             w = f'{where}.{k}' if where else k
             if not where and k in approvals.KEYS: out += [{'where': k, 'change': 'added', 'person': approvals.short(k, x)} for x in final.get(k) or [] if x not in (ai.get(k) or [])]; continue   # #227: without the book's words
+            if not where and k == ruleheads.KEY: out += [{'where': k, 'change': 'added', 'person': ruleheads.short(x)} for x in final.get(k) or []]; continue
             if k not in final: out.append({'where': w, 'change': 'removed', 'ai': ai[k]})
             elif k not in ai: out.append({'where': w, 'change': 'added', 'person': final[k]})
             elif ai[k] != final[k]:
@@ -2629,9 +2635,11 @@ def check(R, wo):
     sees the page: they are off here. The AI's own unseen decisions were already dropped by decide.py."""
     digest = load(os.path.join(R, '_audit', 'digest.json'))
     ft = load(os.path.join(R, '_audit', 'fulltext.json')) or {}
+    def person(w, drop):                                  # #227: what only a person decides, against what this review offered
+        if w.keys() & approvals.KEYS.keys(): approvals.check_orders(w, approvals.load(R), drop)
+        if ruleheads.KEY in w: ruleheads.check_orders(w, ((load(os.path.join(R, 'review_items.json')) or {}).get('addable') or {}).get(ruleheads.KIND), drop)
     return workorder_check.check(wo, digest, set(), {w['id'] for w in digest.get('ocr_words') or []},
-                                 ft.get('reading_order'), ft.get('table_layout'),     # the order the page's findings use; each table's cells (#82)
-                                 person=lambda w, drop: approvals.check_orders(w, approvals.load(R), drop) if w.keys() & approvals.KEYS.keys() else None)   # #227
+                                 ft.get('reading_order'), ft.get('table_layout'), person=person)     # the order the page's findings use; each table's cells (#82)
 
 def card_of(items, entry):
     """The id of the card a dropped entry ({where, item, why}) came from, or None: the items under the same key (and field),
@@ -2681,6 +2689,9 @@ FIX = {
     approvals.NOBODY: 'Enter your name as the reviewer at the top of the page: the record says who approved this.',
     approvals.ALT_TOO: 'You added a description for this page. Remove it under "Added by You", or keep the page as a picture.',
     approvals.ALT_CARD: 'This page is treated as text, so it has no picture left to describe. Reject the other card, or keep the page as a picture.',
+    ruleheads.NOBODY: 'Enter your name as the reviewer at the top of the page: the record says who chose this.',
+    ruleheads.UNKNOWN: 'This heading is no longer among those listed. Select "Undo My Choice".',
+    ruleheads.ELSEWHERE: 'Another card already decides the level of this heading. Remove that decision, or select "Undo My Choice" here.',
     'unknown obj': 'This points at something the audit did not find in the book. Reject it.',
     'not a single-run figure listed in the digest': 'Only a figure drawn as one image can be hidden as decoration. Reject this choice.',
     'bad regex': 'The text pattern is not valid, so the rule cannot be applied. Reject it.',
@@ -2775,7 +2786,7 @@ CONFLICT = {'also flattened', 'the same table twice', 'more than N section moves
             'it lands inside the pages of another section move', 'added twice', 'already decided: change it on its card',
             'the AI marked this figure as decoration: reject that decision first',
             'a work order holds at most N section moves: change or reject one on its card first',
-            'the same order marks this figure as decoration'}   # choices that clash, not one bad value
+            'the same order marks this figure as decoration', ruleheads.ELSEWHERE}   # choices that clash, not one bad value
 
 def _key(why): return re.sub(r'the word form ".*?", which', 'the word form "X", which', re.sub(r'(more than|at most) \d+', r'\1 N', str(why)))   # review 11 L4
 
@@ -2898,7 +2909,8 @@ def problems(R, ai_wo, items, decisions, additions, adds, reviewer='', set_in=No
         aid, why = r['id'], r['why']
         kind, _, target = aid[4:].partition(':')
         if _key(why) in CONFLICT:
-            other = ([f'{kind}:{target}'] if why.startswith('already decided') else [f'artifacts.elements:{target}'] if 'decoration' in why
+            at_ = next(((t.get('offer') or {}).get('obj') for t in (adds or {}).get(ruleheads.KIND) or [] if t['id'] == aid), None) if why == ruleheads.ELSEWHERE else None
+            other = ([f'retype:{at_}', f'add:retype:{at_}'] if why == ruleheads.ELSEWHERE else [f'{kind}:{target}'] if why.startswith('already decided') else [f'artifacts.elements:{target}'] if 'decoration' in why
                      else [m.get('_card') for m in moves] if why.startswith('a work order') else [])
             out['conflicts'].append({'cards': list(dict.fromkeys([x for x in other if x in ids] + [aid])), 'why': why, 'fix': fix(why, N), 'origin': 'review'})
         else: out['fields'].append({'card': aid, 'why': why, 'fix': fix(why, N), 'origin': 'review'})

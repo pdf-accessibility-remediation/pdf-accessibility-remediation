@@ -118,6 +118,20 @@ def late(far, page):
     after = '' if not ps else f' They are read after {page(ps[0])}.' if len(ps) == 1 else f' The furthest are read after {page(max(ps))}.'
     return f"A screen reader reads these places long after the text around them.{after} Move each back to its printed place in the PDF's tags, or confirm that it reads well where it is."
 
+def rule_heads(step, added, left=0):
+    """(the row, its note) for the headings that a rule added or changed after the AI's decisions (lib/ruleheads.py), one row per rule and book.
+    added: how many have a level now. left: how many titles stayed ordinary text."""
+    where = 'In "Review Again", "Headings Added by Rule" shows each with its page: confirm or change its level there, or select "Not a Heading".'
+    if step == 'missed_h1':
+        one = added == 1
+        return f'Heading levels set by a rule, to check ({added})', \
+            f'{"This line was" if one else "Each of these lines was"} tagged as another title of the book. A rule gave {"it" if one else "each"} the level of the same kind of heading on its page. {where}'
+    n = added + left; what = f'{n}: {added} added, {left} left as ordinary text' if added and left else f'{n}, left as ordinary text' if left else str(n)
+    did = [f'The contents page names {"this title" if n == 1 else "these titles"}, and the AI did not make {"it a heading" if n == 1 else "them headings"}.',
+           ('A rule did.' if not left else f'A rule did for {added}.') if added else '',
+           ('Its' if n == 1 else 'The' if not added else 'The other') + f' level{"s" if left > 1 else ""} could not be told, so {"it is" if left == 1 else "they are"} still ordinary text.' if left else '']
+    return f'Headings from the contents page to check ({what})', ' '.join(x for x in (*did, where) if x)
+
 def whys(what, reasons, n_pages=0):
     """The grey note under one of the pipeline's rows: its reasons in plain words, each once."""
     if what == 'caption' and len(reasons) > 1: return 'Each of these pages has several figures, so which one the caption belongs to is not certain. Group each caption with its figure.'

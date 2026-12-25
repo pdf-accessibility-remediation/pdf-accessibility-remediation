@@ -24,7 +24,7 @@ they were written for). A choice is carried into a new session only onto the ite
 """
 import os, re, sys, copy, json, uuid, fcntl, shutil, hashlib, datetime, subprocess, tempfile, threading, time
 from . import core, approvals
-from lib import tablereview, textpages
+from lib import ruleheads, tablereview, textpages
 
 HERE = core.HERE                                           # pipeline/
 SINCE = '2026-10-27'                                       # per-decision choices are recorded from this date (branch review-loop)
@@ -755,6 +755,8 @@ def open_session(R, rec, src=None, pdf=None, discard_open=False, say=say_):
     data['run'] = os.path.relpath(R, os.path.dirname(HERE))
     for it in (x for k in approvals.KINDS for x in (data.get('addable') or {}).get(k) or []):
         if it['id'] in (s.get('approved_before') or {}): it['earlier'] = s['approved_before'][it['id']]
+    was = load(os.path.join(p['sessions'], f'{s["from"]}.workorder.json')) if s['from'] not in ('ai', None) else None       # #227: the headings that a rule added to the current result, read anew each time
+    data.setdefault('addable', {})[ruleheads.KIND] = ruleheads.addable(ruleheads.offers(rec.get('apply'), was), core._index(digest)[0]); data['add_kinds'] = core.ADD_KINDS
     data['session'] = {'key': f'{b["run_id"]}:{s["id"]}', 'id': s['id'], 'from': s['from'], 'name_default': f'Session {int(s["id"])}',
                        'from_name': (src_s or {}).get('name'), 'from_notes': (src_s or {}).get('notes'),   # shown read-only
                        'from_text': (from_label('ai', no_model(R)) if s['from'] == 'ai' else

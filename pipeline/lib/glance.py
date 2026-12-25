@@ -1259,6 +1259,12 @@ def glance(record, md, labels=None, han_pages=None, sections=None, release=None)
         add(2, 'check', f'Text or figures read far after their printed page ({len(late_)} place{"" if len(late_) == 1 else "s"}' + (f', {nf_} with figures' if nf_ else '') + ')', [x['page'] for x in late_],
             sec('WCAG checks veraPDF'), find='- 1.3.2 ', key='wcag:1.3.2-late', topic='Reading Order', src='wcag:1.3.2-late',
             note=plainwhy.late(far_, lambda p: pages_text([p], labels)))
+    ch_ = ap.get('contents_heads') or {}               # #227: headings that no AI decision and no check names. A decided one is no longer in these lists
+    for step_, made_, left_, title_ in (('missed_h1', ap.get('missed_h1') or [], [], 'Second top-level headings given a level'),
+                                        ('contents_heads', ch_.get('made') or [], ch_.get('level') or [], 'Headings added from the contents page')):
+        if not (made_ or left_): continue
+        t_, note_ = plainwhy.rule_heads(step_, len(made_), len(left_))
+        add(2, 'check', t_, [x.get('page') for x in (*made_, *left_)], sec(title_), key=f'rule:{step_}', topic='Headings and Contents', src=f'rule:{step_}', note=note_)
     drops = collections.defaultdict(list)
     for d in record.get('validation_dropped') or []:
         if isinstance(d, dict): drops[str(d.get('where') or '').split('[')[0]].append(d)

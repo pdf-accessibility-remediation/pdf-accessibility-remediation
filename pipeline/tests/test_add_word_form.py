@@ -138,7 +138,7 @@ def test_a_custom_tag_is_canonical_and_marked(tmp_path):
 def test_the_page_keeps_word_form_additions_and_lists_them_apart():
     page = open(os.path.join(PIPE, 'review', 'page.html'), encoding='utf-8').read()
     assert "addById[aid(a)] || (a.kind === 'language_form' && DATA.word_forms_addable)" in page   # never dropped at load (Review Again)
-    assert "const OWN_PLACE = new Set(['language_form', 'scan_table', 'text_page']);" in page and "const cardAdds = () => state.additions.filter(a => !OWN_PLACE.has(a.kind));" in page   # #227
+    assert "const OWN_PLACE = new Set(['language_form', 'scan_table', 'text_page', 'rule_heading']);" in page and "const cardAdds = () => state.additions.filter(a => !OWN_PLACE.has(a.kind));" in page   # #227
     for t in ('Add a Word Form', '>Find</button>', 'Add the Word Form', '>Remove</button>', 'Searching the PDF…',
               "document.getElementById('langAddH').focus();", '<legend>Places of "', "tc('Added by a person')",
               "This place can\\'t be tagged: the word is drawn in two pieces.", "This page can\\'t take language tags."):

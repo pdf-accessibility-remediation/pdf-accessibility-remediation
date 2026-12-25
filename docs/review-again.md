@@ -35,6 +35,8 @@ The page says which session it is, where it started, how many choices were prelo
 
 An alt text that a reviewer kept with "Keep This Text as My Choice" (see [Checks as you go](review-page.md#checks-as-you-go)) keeps that reviewer's name while its choice stays as it was preloaded. A finished run whose report lists an alt text refused for copied words shows the same message and button on its card.
 
+Headings that a rule of the pipeline added or changed after the AI's decisions are shown here for the first time, under ["Headings Added by Rule"](review-page.md#headings-added-by-rule). Results made before this part existed show theirs too.
+
 The page links the current result's `review.html`, served by the review server, because a browser cannot open a local file from the page. It keeps the gap reasons given last time.
 
 ### Finishing a review again

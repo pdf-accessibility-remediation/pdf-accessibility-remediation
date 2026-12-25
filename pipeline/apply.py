@@ -24,6 +24,7 @@ from lib import tablereview, textpages, scantables  # #227: what a person approv
 from lib import pagefig, inputrole, bands, topics, runheads  # #223: the one page-figure test; the input's role, band rule, and running-head labels
 from lib import bandlines, structrows  # #227: a running head's whole line, and its words without the page number
 from lib import contents, contentsheads  # #227: a contents page read from its printed lines (fix_contents), and the headings it names
+from lib import ruleheads              # #227: what a person chose for the headings that a rule added or changed (fix_rule_headings)
 from lib import notelines              # #227: endnotes read from their printed lines (fix_note_lines)
 from lib import dropcaps  # #227: a paragraph's large first letter in a tag of its own
 from lib.sections import excerpt
@@ -2659,7 +2660,10 @@ def op_missed_h1(_spec):
         lv = {mapped(S(o)) for o in like}
         if len(lv) != 1 or not re.fullmatch('H[2-6]', to := lv.pop()): continue
         e.S = pikepdf.Name('/' + to); ok('heading: second H1 given the level of the same kind of heading on its page')
-        log.setdefault('missed_h1', []).append({'obj': f'{e.objgen[0]} {e.objgen[1]}', 'page': pg, 'text': excerpt(elem_gaptext(e)), 'to': to, 'like': excerpt(elem_gaptext(like[0]))})
+        row = {'obj': f'{e.objgen[0]} {e.objgen[1]}', 'page': pg, 'text': excerpt(elem_gaptext(e)), 'to': to, 'like': excerpt(elem_gaptext(like[0]))}
+        log.setdefault('missed_h1', []).append(row); RULE_ROWS.append({'step': 'missed_h1', 'row': row, 'el': e, 'was': 'P'})
+RULE_ROWS = []                                   # each heading a rule added or changed, for fix_rule_headings(): its log row, its tag, and the type "Not a Heading" gives it
+INPUT_TAGS = {e.objgen for e, _ in all_elems()} if ROLE == 'intake' else set()      # tags with an object number that stays the same from result to result
 
 # ================================================================== 4. figures
 KEPT_SCANS = keptscans.from_intake(SRC)        # review 06 H2: page scans intake kept as figures (lib/keptscans.py)
@@ -4805,6 +4809,8 @@ def fix_outline():
         OUTLINE_OF[el.objgen] = (title[:200], pg, {'left': x + above} if pc.rotation in (90, 270) else {'top': y + above})      # a page on its side: its height is the PDF's x
         heads.append((lvl, *OUTLINE_OF[el.objgen]))
     if not heads:
+        if (log['bookmarks'] or {}).get('built'):                        # a person turned the last heading into a paragraph
+            with pdf.open_outline() as outline: outline.root.clear()
         log['bookmarks'] = {'built': False, 'why': 'no heading tags with text'}; return
     with pdf.open_outline() as outline:
         outline.root.clear(); stack = []                                 # (level, OutlineItem)
@@ -9045,12 +9051,35 @@ def fix_contents_heads():
                               and not any(is_elem(k) and _bm_type(k) not in CT_INLINE for k in kids(e))})
         els.append(e)
     r = contentsheads.plan(CT_ITEMS, lines, lambda p: _ct_top_line(p) if 1 <= p <= len(pages) else '', HEADS_AT)
-    told = lambda i: {'page': lines[i]['page'], 'text': excerpt(lines[i]['text'])}
+    def told(i): og = els[i].objgen; return {**({'obj': f'{og[0]} {og[1]}'} if og in INPUT_TAGS else {}), 'page': lines[i]['page'], 'text': excerpt(lines[i]['text'])}
     log['contents_heads'] = {**r, 'made': [{**told(i), 'to': f'H{n}'} for i, n in r['made']], 'level': [told(i) for i in r['level']]}
+    for i, row in zip([*(i for i, _ in r['made']), *r['level']], [*log['contents_heads']['made'], *log['contents_heads']['level']]):
+        RULE_ROWS.append({'step': 'contents_heads', 'row': row, 'el': els[i], 'was': S(els[i])})
     for i, n in r['made']: els[i].S = pikepdf.Name(f'/H{n}'); ok('heading: a title that the contents page names')
     if not r['made']: return
     reindex(); _bm_refresh_parents({els[i].objgen for i, _ in r['made']})
     fix_outline()
+def fix_rule_headings():
+    """#227 (259): what a person chose for a heading that the two steps above added or changed ("Not a Heading", "Change Level"; lib/ruleheads.py).
+    It comes after both, so that every other heading of theirs stays as it was. A decided one leaves their lists, which hold what is still to
+    check. A choice about a heading the rules didn't touch this time changes nothing, and the log says so."""
+    spec = wo.get('rule_headings') or []
+    if not spec: return
+    res = log['rule_headings'] = {'done': [], 'left': []}; hits = ruleheads.match([x['row'] | {'step': x['step']} for x in RULE_ROWS], spec); touched = set()
+    for n, it in enumerate(spec):
+        said = {k: it[k] for k in ('id', 'step', 'obj', 'page', 'text', 'at', 'by', 'on') if it.get(k) is not None}
+        def left(why): reject(f'rule_headings {it.get("text") or it.get("id")}', why); res['left'].append({**said, 'why': why})
+        if n not in hits: left('the rule did not add or change this heading this time, so there was nothing to decide'); continue
+        x = RULE_ROWS[hits[n]]; e, row = x['el'], x['row']; to = it.get('type')
+        if to != 'P' and not re.fullmatch('H[1-6]', str(to)): left('not a heading level'); continue
+        if mapped(S(e)) != (row.get('to') or 'P'): left('another step changed this tag afterwards'); continue
+        new = x['was'] if to == 'P' else to
+        if S(e) != new: e.S = pikepdf.Name('/' + new); touched.add(e.objgen)
+        ok('heading: a rule\'s heading decided by a person')
+        res['done'].append({**said, **{k: row[k] for k in ('obj', 'page', 'text', 'like') if k in row}, 'was': row.get('to'), 'to': to})
+        rows = log['missed_h1'] if x['step'] == 'missed_h1' else log['contents_heads']['made' if row.get('to') else 'level']
+        rows[:] = [r for r in rows if r is not row]
+    if touched: reindex(); _bm_refresh_parents(touched); fix_outline()
 def fix_backmatter():
     import time
     t0 = time.time()
@@ -9558,6 +9587,8 @@ try: fix_contents()                        # #227: before the back matter, so th
 except Exception as e: log['failed'].append({'op': 'fix_contents', 'error': f'{type(e).__name__}: {e}'[:300]})
 try: fix_contents_heads()                  # #227: right after the entries it reads, and before the steps that look for headings
 except Exception as e: log['failed'].append({'op': 'fix_contents_heads', 'error': f'{type(e).__name__}: {e}'[:300]})
+try: fix_rule_headings()                   # #227: a person's choices for the headings that the rules made
+except Exception as e: log['failed'].append({'op': 'rule_headings', 'error': f'{type(e).__name__}: {e}'[:300]})
 try: fix_note_lines()                      # #227: after the contents pages, which it leaves out, and before the bibliography and the index
 except Exception as e: log['failed'].append({'op': 'fix_note_lines', 'error': f'{type(e).__name__}: {e}'[:300]})
 try: fix_backmatter()                     # #209: after every Span is written (review 02 H1), before the tag-tree index is rebuilt

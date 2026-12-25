@@ -487,9 +487,16 @@ just built to find them (`lib/contentsheads.py`, `fix_contents_heads()`, #227). 
 
 Bookmarks the executor made from the headings are made again with the new ones. A file's own bookmarks stay as they are.
 
-review.md names every added heading, with its page and level, under "Headings Added from the Contents Page", for a person to check: the
-review page doesn't show them. The titles left as paragraphs because of their level are listed there too. (`contents_heads` in the log and
+review.md names every added heading, with its page and level, under "Headings Added from the Contents Page", for a person to check. The titles left as paragraphs because of their level are listed there too. (`contents_heads` in the log and
 the record: `made`, `level`, `already` for the entries that have a heading, and `offset`.) `APPLY_CONTENTS_HEADS=off` turns the step off.
+
+The step runs after the work order, so the first review doesn't show these headings. "Deferred" gives them one row per book, and
+"Review Again" shows each with its page, under ["Headings Added by Rule"](review-page.md#headings-added-by-rule). A person's choice there goes into the
+work order's `rule_headings` (`id`, `step`, `obj` when the tag comes from the file, `page`, `text`, `at`, `type` P or H1 to H6, `by`,
+`on`). The executor carries it out after this step and after the one for
+[second top-level headings](#second-top-level-headings), so the levels the rules give to other headings don't change. The heading then leaves
+`made` or `level` and stands in the log's `rule_headings` (`done`). A choice about a heading that the rule didn't add this time changes nothing and is
+listed with its reason (`left`). The AI can't give `rule_headings`: they are dropped from its answer.
 
 ### Endnotes built from their printed lines
 
@@ -1122,7 +1129,8 @@ all of these hold:
 - every such heading on the page got the same level
 - the AI's decisions don't name the heading. When a person changed or turned down the AI's level for it, it stays as the person left it
 
-Each one is listed in review.md under "Second top-level headings given a level by rule", for a person to look at. An H1 that is still
+Each one is listed in review.md under "Second top-level headings given a level by rule", in one row per book under "Deferred", and in
+"Review Again" under ["Headings Added by Rule"](review-page.md#headings-added-by-rule), where a person confirms or changes the level. An H1 that is still
 one too many stays, and the check "Headings: exactly one H1 (the title)" names the pages.
 
 ### Structure checks

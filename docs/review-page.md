@@ -767,6 +767,21 @@ Both kinds of approval are for exactly what was shown. If the PDF, the picture, 
 longer counts, and the page says so beside that table or page and asks for a new one. The name is the reviewer's at "Finish Review". Reviewing again keeps the earlier name and date on an
 approval that stays the same. `review.md` lists what was built or treated as text, by whom, and what was left.
 
+### Headings added by rule
+
+Two rules of the pipeline work on headings after the AI's decisions: one makes a title that the contents page names a heading, the other
+gives a second title (H1) the level of the same kind of heading on its page. "Headings Added by Rule" (#227) shows these headings in
+"Review Again", because they exist only once there is a result. Each stands beside the image of its page, with what the rule did. A
+title whose level the rule could not tell is shown too, as ordinary text.
+
+- **"Not a Heading"** makes the line ordinary text again.
+- **"Change Level"** gives it the level chosen in the list. It reads "Confirm Level" while the rule's own level is chosen, and "Set
+  Level" for a title that is still ordinary text.
+- **"Undo My Choice"** takes the choice back.
+
+The next result has the choice, and the heading is no longer listed under "Deferred". `review.md` names who decided it and when. Reviewing
+again keeps the choice, with the earlier name and date. A heading with no choice stays as the rule made it, and stays listed.
+
 ### Marked for a person
 
 "Marked for a Person", above "Symbols Inside Words", holds what the audit noticed about the whole PDF (#227), each with its

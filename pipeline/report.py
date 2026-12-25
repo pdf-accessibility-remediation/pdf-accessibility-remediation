@@ -53,6 +53,7 @@ from lib import contents  # #227: why a contents page was not built, in words
 from lib import notelines  # #227: the same for the endnotes
 from lib import plainwhy  # #227: why saved readings were not used, in words
 from lib import topics  # 124b: a band rule's label as staff read it
+from lib import ruleheads  # #227: what a person decided for a rule's heading, in words
 from lib import keptscans  # #227: which page scans intake kept because the page's text is not usable
 
 COUNT_WORDS = {'accepted_unreviewed': 'accepted without review'}   # the stored key stays; these are review.html's and the review page's words
@@ -400,7 +401,7 @@ record = {
               'han_only_pages': sorted({h['page'] for h in han_shown if isinstance(h.get('page'), int)}), 'empty_notes_removed': log.get('empty_notes_removed', []),
               'ocr_words': log.get('ocr_words'), **({'page_readings': log['page_readings']} if log.get('page_readings') else {}),
               **({'ocr_corrections': log['ocr_corrections']} if log.get('ocr_corrections') else {}),                    # #210: a person's
-              **{k: log[k] for k in ('tables_from_scans', 'text_pages', 'cjk_checked') if log.get(k)},                   # #227: what a person approved, done or refused
+              **{k: log[k] for k in ('tables_from_scans', 'text_pages', 'cjk_checked', 'rule_headings') if log.get(k)},                   # #227: what a person approved, done or refused
               **({'leftover_text': log['leftover_text']} if (log.get('leftover_text') or {}).get('tagged') or (log.get('leftover_text') or {}).get('left') else {}),   # #223
               **({'offpage': log['offpage']} if any((log.get('offpage') or {}).get(k) for k in ('artifacted', 'left', 'rejected', 'already')) else {}),
               **({'list_rule': log['list_rule']} if any((log.get('list_rule') or {}).get(k) for k in ('flattened', 'opened', 'kept', 'skipped')) else {}),
@@ -1370,22 +1371,39 @@ if rt:
         t_ = (fulltext.get('elements') or {}).get(r['obj']) or e.get('text')
         L.append(xl(lambda X: f'| {pg(e.get("page"))} | {X(t_) if t_ else "(no text)"} | {e.get("level") or e.get("style") or "(no style)"} | {r["type"]} |'))
     L.append('')
-mh = log.get('missed_h1') or []
-if mh:                                             # 212b L3
-    n += 1; L += [f'### {n}. Second top-level headings given a level by rule ({len(mh)})', '',
-                  'Each was still tagged as a title (H1). It now has the level that the AI gave to a heading of the same kind (tag, font and size) on the same page. '
-                  'Check the level.', '']
-    L += [xl(lambda X: f'- {pg(x["page"])}: "{X(x["text"])}" is now {x["to"]}, like "{X(x["like"])}"') for x in mh] + ['']
-_ch = log.get('contents_heads') or {}
-if _ch.get('made') or _ch.get('level'):            # #227: not in the work order, so the review page didn't show them
-    n += 1; L += [f'### {n}. Headings added from the contents page ({len(_ch["made"])})', '']
-    if _ch['made']:
+# #227: headings from a rule are not in the work order, so the first review didn't show them. "Review Again" does (lib/ruleheads.py),
+# and a heading that a person decided there leaves the open list
+_rh = log.get('rule_headings') or {}
+RH_WHERE = 'These are not decisions of the AI. "Review Again" shows them with their pages, under "Headings Added by Rule", where a person confirms or changes the level, or selects "Not a Heading".'
+def rh_decided(step):
+    done, left = ([x for x in _rh.get(k) or [] if x.get('step') == step] for k in ('done', 'left')); out = []
+    if done:
+        out += ['Decided by a person:', '']
+        out += [xl(lambda X: f'- {pg(x["page"])}: "{X(x["text"])}" {ruleheads.became(x)} ({x["by"]}, {x["on"]})', pages=[x['page']]) for x in done] + ['']
+    if left:
+        out += ['Decided by a person, but not applied:', '']
+        out += [xl(lambda X: f'- {pg(x["page"])}: "{X(x["text"])}": {x["why"]}', pages=[x['page']]) for x in left] + ['']
+    return out
+mh, mh_ = log.get('missed_h1') or [], rh_decided('missed_h1')
+if mh or mh_:                                      # 212b L3
+    n += 1; L += [f'### {n}. Second top-level headings given a level by rule ({len(mh)}{" to check" if mh_ else ""})', '']
+    if mh:
+        L += ['Each was still tagged as a title (H1). It now has the level that the AI gave to a heading of the same kind (tag, font and size) on the same page. '
+              f'Check the level. {RH_WHERE}', '']
+        L += [xl(lambda X: f'- {pg(x["page"])}: "{X(x["text"])}" is now {x["to"]}, like "{X(x["like"])}"', pages=[x['page']], **({} if i_ else {'key': 'rule:missed_h1'})) for i_, x in enumerate(mh)] + ['']
+    L += mh_
+_ch, ch_ = log.get('contents_heads') or {}, rh_decided('contents_heads')
+if _ch.get('made') or _ch.get('level') or ch_:
+    n += 1; L += [f'### {n}. Headings added from the contents page ({len(_ch.get("made") or [])}{" to check" if ch_ else ""})', '']
+    if _ch.get('made'):
         L += ['The contents page names each of these titles and its page. The line there was tagged as a paragraph, and was made a heading by the pipeline, '
-              'for a person to check. These are not decisions of the AI, and the review page did not show them. Check that each is a heading and that its level is right.', '']
-        L += [xl(lambda X: f'- {pg(x["page"])}: "{X(x["text"])}" is now {x["to"]}', pages=[x['page']]) for x in _ch['made']] + ['']
-    if _ch['level']:
-        L += ['These titles were found on their pages too, but were left as paragraphs, because their level could not be told. Check whether each requires a heading tag.', '']
-        L += [xl(lambda X: f'- {pg(x["page"])}: "{X(x["text"])}"', pages=[x['page']]) for x in _ch['level']] + ['']
+              f'for a person to check. Check that each is a heading and that its level is right. {RH_WHERE}', '']
+        L += [xl(lambda X: f'- {pg(x["page"])}: "{X(x["text"])}" is now {x["to"]}', pages=[x['page']], **({} if i_ else {'key': 'rule:contents_heads'})) for i_, x in enumerate(_ch['made'])] + ['']
+    if _ch.get('level'):
+        L += ['These titles were found on their pages too, but were left as paragraphs, because their level could not be told. Check whether each requires a heading tag. '
+              '"Review Again" shows them in the same place, where a person sets the level.', '']
+        L += [xl(lambda X: f'- {pg(x["page"])}: "{X(x["text"])}"', pages=[x['page']], **({} if i_ or _ch.get('made') else {'key': 'rule:contents_heads'})) for i_, x in enumerate(_ch['level'])] + ['']
+    L += ch_
 fl = wo.get('flatten', []); flat_ = {f['obj'] for f in fl}
 kept_tables = [t for o, t in tables_.items() if o not in flat_]
 if fl or kept_tables:

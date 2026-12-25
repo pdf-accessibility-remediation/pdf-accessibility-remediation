@@ -280,6 +280,8 @@ def carry(parent_wo, base, child, pm=None):
     for k, what in (('tables_from_scans', 'a table approved on a scanned page'), ('text_pages', 'a scanned page treated as text')):
         for it in parent_wo.get(k) or []:
             skip(k, None, 'a person approved it for the earlier version of this PDF only: check whether the edited PDF still has it, and approve it again if it is offered', page=it.get('page') if isinstance(it, dict) else None, label=what)
+    for it in parent_wo.get('rule_headings') or []:    # the rules look at the edited PDF anew
+        skip('rule_headings', None, 'a person chose it for a heading that a rule added in the earlier version of this PDF: check the heading in the edited PDF, and choose again if "Headings Added by Rule" lists it', page=it.get('page') if isinstance(it, dict) else None, label='a choice for a heading added by a rule')
     for k in unsure: items[f'key:{k}'] = {'how': 'page_place', 'page_before': None, 'page': None}     # their cards say why they are to check
     return wo, {'items': items, 'keys': sorted(set(keys)), 'unsure_keys': sorted(unsure), 'pages': pagemap.summary(pm), 'not_carried': not_carried}
 
