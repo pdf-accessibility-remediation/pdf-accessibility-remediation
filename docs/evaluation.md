@@ -74,7 +74,7 @@ Two checks read more than one result (#227):
 
 When the pipeline found something, the hint says so ("12 tables, all with header cells."). When it found none, the hint says that too: 'No tables were found in this book, so this check may be marked "Not Applicable."' The same goes for figures, links and lists, and 'No pages in this book have text from character recognition (OCR), …'.
 
-**The Formulas hint** is more careful, because most equations carry no formula tag. When there are pages with [numbered equations](work-order.md#the-pipelines-own-structure-checks), it says how many at least, and names the pages: "Requires a Person: The automated check found at least 104 pages with numbered equations. No formulas are tagged." When nothing was found, it reads 'No formulas were detected in this book, but some may have been missed. If the book has none, this check may be marked "Not Applicable."' The scorecard in the report shows the same count.
+**The Formulas hint** is more careful, because most equations carry no formula tag. When there are pages with [numbered equations](work-order.md#the-pipelines-own-structure-checks), it says how many at least, and names the pages: "Requires a Person: The automated check found at least 104 pages with numbered equations. No formulas are tagged." Pages that use a math font are named too: "It also found 12 other pages that use a math font. Such a font usually means formulas." When nothing was found, it reads 'No formulas were detected in this book, but some may have been missed. If the book has none, this check may be marked "Not Applicable."' The scorecard in the report shows the same count.
 
 The help lines keep the WCAG numbers, as PAC's report shows them.
 

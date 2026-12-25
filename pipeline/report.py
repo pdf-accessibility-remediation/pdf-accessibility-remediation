@@ -508,14 +508,14 @@ def pgr(a, b):
 def pgs(ns): return ', '.join([pg(n) for n in sorted({n for n in ns if n is not None}, key=int)] + ([NO_PAGE] if any(n is None for n in ns) else []))
 def nc(v): return 'not counted' if v is None else v      # a count the verify file left empty
 # 124b: the pipeline's own checks of problems the AI reports only sometimes (verify.py, lib/structrows.py): counted executor
-# items, at most nine a book (unreachable text; running heads no band rule names; lines that may be running heads; running heads a
-# rule without a band names, 140r L1; numbered equations, 181c; large first letters, from apply.py's log; what is left of the endnotes built from their
+# items, at most ten a book (unreachable text; running heads no band rule names; lines that may be running heads; running heads a
+# rule without a band names, 140r L1; numbered equations, 181c; math fonts; large first letters, from apply.py's log; what is left of the endnotes built from their
 # printed lines; notes marked *; "Structure to check"). A running head a
 # band rule names joins that rule's result (70c A-report) as "still read", never a second item
 SR_BY_RULE = {}
 SR_SAID = structrows.contents_said(ver.get('structure_rules'), wo.get('deferrals'))     # contents pages an AI deferral names too: its row says so
 SR_ITEMS = structrows.contents_said(ver.get('structure_rules'), wo.get('deferrals'), 'items')     # the same for contents items that hold several entries (#227)
-SR_MATH = structrows.equations_said(ver.get('structure_rules'), wo.get('deferrals'))     # and for pages with numbered equations an AI deferral about math names
+SR_MATH = structrows.math_said(ver.get('structure_rules'), wo.get('deferrals'))     # and for pages with numbered equations or a math font an AI deferral about math names
 if ver.get('structure_rules') and not any(str(d.get('what', '')).startswith(structrows.PREFIXES) for d in log.get('deferred') or []):
     _tr = (wo.get('artifacts') or {}).get('text_rules') or []       # 135c: an any-band rule's own "was not hidden" item counts its heads
     _any = frozenset(d['rule'] for d in log.get('deferred') or [] if isinstance(d.get('rule'), int) and 0 < d['rule'] <= len(_tr)
@@ -819,7 +819,7 @@ def untagged_detail(counts):
 from lib import auditrows, intakerows
 t_kept = auditrows.title_kept(wo, wo_ai, doc.get('title'))
 audit_rows = auditrows.findings(digest, wo, log, page_ranges, fulltext, ((intake or {}).get('hidden_lines') or {}).get('to_check'))        # #227: what the audit marked for a person
-text_rows = intakerows.findings(intake, page_ranges) if intake and intake.get('status') == 'done' else []   # #227: what intake found about the OCR text
+text_rows = intakerows.findings(intake, page_ranges, (ver.get('structure_rules') or {}).get('math_fonts') or ()) if intake and intake.get('status') == 'done' else []   # #227: what intake found about the OCR text
 checks = [
     ('Every page looks the same as the original', ok(ver.get('pixel_pages_differing') == []), f'{len(ver["pixel_pages_differing"])} pages differ' if ver.get('pixel_pages_differing') is not None else 'not checked'),
     ('Published text unchanged', ok(ver.get('text_pages_changed') == []), f'{len(ver["text_pages_changed"])} pages changed' if ver.get('text_pages_changed') is not None else 'not checked'),

@@ -314,6 +314,7 @@ EXEC_PATTERNS = (
     (re.compile(r'^Structure to check: contents (?:page|entries)[^;]*(?:; contents entries[^;]*)?$'), 'Headings and Contents'),  # #227: only contents pages; with other findings beside them, the next line
     (re.compile(r'^Structure to check: '), 'Tags and Structure'),
     (re.compile(r'^Numbered equations on at least '), 'OCR and Text'),   # #227 (181c)
+    (re.compile(r'^Pages that use a math font: '), 'OCR and Text'),   # #227
     (re.compile(r'^Paragraphs that open with a large first letter: '), 'OCR and Text'),   # #227
     (re.compile(r'^(?:Endnotes built from their printed lines: |Notes marked \* on )'), 'Tags and Structure'),   # #227
     (re.compile(r'^[Rr]unning (?:head|foot) ".*"(?: \(rule \d+\))? still read near the (?:top|bottom) of the page'), 'Page Furniture'),

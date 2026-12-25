@@ -178,6 +178,7 @@ _UIN, _UADD, _CMA = {}, {}, set()                  # #223: per page, the input's
 def _cpos(c): return (c['text'], round(float(c['x0']), 1), round(float(c['top']), 1))
 _NUMLINES = []                                     # 70c B-report: every page's lines that hold only a number, in the zones
 _EQS = []                                          # #227 (181c): (page, numbered equation) on every page (lib/equations.py)
+_MATHF = {}                                        # #227: {page: the MCIDs whose characters are printed with a math font}, decoration left out
 _SRPAGES = []                                      # 124b: every page's first and last lines and runs (lib/structrows.py)
 with pdfplumber.open(A) as pa, pdfplumber.open(B) as pb:
     for i in range(len(pa.pages)):
@@ -218,6 +219,9 @@ with pdfplumber.open(A) as pa, pdfplumber.open(B) as pb:
         _NUMLINES.extend(x for x in (pagenums.zone_line(l_[2], i + 1, vt, vb - vt, _edg) for l_ in _ln) if x)
         _SRPAGES.append(structrows.page_entry(_ln, i + 1, vt, vb - vt, _edg, vx0))   # 124b: the same lines, for the structure checks
         _EQS.extend((i + 1, x) for x in equations.numbered(_ln))      # #227 (181c)
+        _mf = {n_ for n_ in {c['fontname'] for c in cb} if equations.math_font(n_)}      # #227: fonts in reused drawings too, and only those the page prints with
+        _mf = {c.get('mcid') for c in cb if c['fontname'] in _mf and c.get('tag') != 'Artifact' and c['text'].strip()} if _mf else None
+        if _mf: _MATHF[i + 1] = _mf
         for c in cb:
             if c.get('tag') == 'Artifact': continue
             t = c['text']
@@ -1608,6 +1612,7 @@ def _described(og):
     return False
 _eqn = collections.Counter(p_ for p_, x in _EQS if not all(m_ is not None and _described(own_of((p_, m_))) for _, m_ in x['runs']))
 out['structure_rules']['equations'] = [{'page': p_, 'equations': n_} for p_, n_ in sorted(_eqn.items())]
+out['structure_rules']['math_fonts'] = [p_ for p_, ms_ in sorted(_MATHF.items()) if not all(m_ is not None and _described(own_of((p_, m_))) for m_ in ms_)]
 # #227: the contents pages apply.py built from their printed lines, read again from the finished file: each entry must stand in one
 # item and each item must hold one entry. lib/contents.py reads both times, so this proves the writing, not the reading; the check
 # of crowded items above is the independent one. A page apply.py left as it was joins the pages with no contents tags

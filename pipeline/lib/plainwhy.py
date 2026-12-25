@@ -321,6 +321,7 @@ DO = (  # what a person does about each kind of row, by the start of its `src` (
     (('Figures: none with empty', 'vera:7.3-1', 'Alt text: none like a file name'), 'Write alt text for each figure in "Review Again", or mark it as decoration there when it says nothing.'),
     (('Figures: none below ',), f'Ask the publisher for sharper pictures, put them in the PDF, {BACK}.'),
     (('Symbols inside words have text',), 'Give each its text under "Symbols Inside Words" on the review page.'),
+    (('exec:Pages that use a math font',), 'Look for formulas on these pages. Someone who knows the subject writes the alt text of each in the PDF\'s tags.'),
     (('vera:7.7-1',), 'Someone who knows the subject writes the alt text of each formula in the PDF\'s tags.'),
     (('Text contrast: ',), 'The pipeline does not change a book\'s colors. Look at the text, and note in the accessibility evaluation what is hard to read.'),
     (('Running heads: no other printed line',), 'Compare each with its page. A line that belongs to the text requires a tag.'),

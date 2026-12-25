@@ -88,6 +88,25 @@ def test_marks_on_pages_read_again_or_in_a_flagged_text_are_not_named():
     assert I.MARKS not in rows(marked(ocr={'pages_with_ocr_text': [12, 40]}))
     it = marked(); it['ocr_layer_test']['diacritics'] = {'marked_vowels_ocr': 90, 'marked_vowels_layer': 0, 'pages': [12]}; assert I.MARKS not in rows(it)
 
+def older(rows_):
+    """An intake from before `marks_on_pages`: each sample page's own counts, (page, marked vowels in the new reading, in the text)."""
+    it = scan(); it['ocr_layer_test']['pages'] = [{'page': p, 'marked_vowels_ocr': a, 'marked_vowels_layer': b} for p, a, b in rows_] + [{'page': 99, 'verdict': 'not scored'}]; return it
+
+def test_an_older_intake_gives_the_row_from_the_counts_it_saved():
+    """#227 (273, D38): the row was lost whenever an old intake was used again."""
+    it = older([(12, 5, 0), (40, 4, 0), (41, 30, 3), (42, 31, 3)]); f = rows(it)[I.MARKS]
+    assert [ps for _, ps in f['lines']] == [[12], [42]] and f['intro'].startswith('on 2 of the 4 sample pages compared') and set(I.page_notes(it)) == {12, 42}
+    assert [ps for _, ps in next(f for f in I.findings(it, pages, skip=[12]) if f['name'] == I.MARKS)['lines']] == [[42]] and set(I.page_notes(it, [12])) == {42}     # a math font: its signs are no marks
+    it['reread'] = {'read': [12, 42]}; assert I.MARKS not in rows(it)
+    it = older([(12, 50, 0)]); it['ocr_layer_test']['diacritics'] = {'pages': [12]}; assert I.MARKS not in rows(it)
+
+def test_an_intake_that_made_the_check_and_found_nothing_stays_without_the_row():
+    it = older([(12, 50, 0), (40, 4, 0)])
+    for r in it['ocr_layer_test']['pages'][:2]: r['marks_in_words'] = 1
+    assert I.MARKS not in rows(it) and I.page_notes(it) == {}
+    import intake
+    assert (I.MARKED_VOWELS, I.MARKS_LAYER_SHARE) == (intake.MARKED_VOWELS, intake.MARKS_LAYER_SHARE)
+
 @pytest.mark.parametrize('text, n', [('mè mê më tọ ô ê', 0), ('ieKpÍK iôK iôW ôKọþ', 0), ('Nō Tökyð', 1), ('ʻŌhiʻa kīhei pāhoa KŌKUA', 4), ('Tōkyō Shōgun Katō', 4), ('Tōkyō', 2), ('Tokyo Shogun', 0)])
 def test_only_marks_in_ordinary_words_count_toward_naming_a_page(text, n):
     import intake

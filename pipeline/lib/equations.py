@@ -3,6 +3,7 @@ listed and nothing is described, transcribed or changed. lib/textpages.py's form
 looks for "k = 3" anywhere on a scan's page and knows no equation number, so ordinary tables and sentences would be listed here.
 
     numbered(lines)   the equations on one page that carry a number at the right, from verify.py's printed lines
+    math_font(name)   whether a font's name is that of a math font: a page that prints with one usually holds formulas
 
 It finds only equations numbered at the right. One with no number or with its number at the left, one whose relation sign or number
 the text layer lost, and one whose number stands on another line are missed, so no result is no proof that a book has no equations."""
@@ -13,9 +14,21 @@ RELATION = re.compile('[=≥≤≠≈≡<>∈⊂⊆∼≅]')
 COUNT = re.compile(r'[(\[]{0}(?:[;,]{0})*[)\]]'.format('[A-Za-z]{1,3}[=<>≤≥][\\d.,]+'))      # "(N=120)", "[n=12;p<.05]": a table's own figures, whose signs make no equation
 GROUP = re.compile(r'[<>≤≥]\d[\d.,]*(?:[^\W\d_]{3,})?')      # "≥65years", "<20": a table row's own name, when a figure of the row follows it
 FIGURE = re.compile(r'[\d.,%]*\d[\d.,%]*')
+# the fonts that programs set math with, by name (#227): TeX's own (CMMI10, cmsy7, MSBM10, EUFM10, rsfs10, txsy, pxmi), MathTime's (MTMI), MathType's
+# (MT Extra, Euclid Symbol) and any with the word Math of its own (CambriaMath-Regular, MathematicalPi-One). Plain Symbol is no sign of math: books print
+# bullets and Greek letters with it. Neither is Eurostile, Euclid as a text face, or a TeX text font (CMR10, TeXGyreTermes)
+MATH_FONT = re.compile(r'(?i:cm(?:mi|sy|ex|bsy|mib)|ms[ab]m|eu(?:f[mb]|r[mb]|s[mb]|ex)(?=\d)|mt(?:mi|syb?|ex(?:tra)?)|rmtmi|rsfs|(?:new)?[tp]x(?:b?mi|b?sy|b?ex)[a-c]?'
+                       r'|lucidanewmath|euclid(?:symbol|extra|fraktur|mathone|mathtwo))\d*(?![a-z])')
+MATH_WORD = re.compile(r'Math(?:ematical?)?(?![a-z])|MATH(?![A-Z])')
 APART = 1.5                                             # times the type size: a gap that parts a line, and that stands before the number
 RIGHT, COLUMN = 25, 12                                  # pt: how near the number ends to the page's usual right edge, or to its column's
 LONG = 15                                               # characters: a piece of a line this long shows where its column ends
+
+
+def math_font(name):
+    """Whether a font's name ("ABCDEF+CMMI10") is that of a math font."""
+    name = re.sub(r'[-_ ]', '', str(name or '').split('+')[-1])
+    return bool(MATH_FONT.match(name) or MATH_WORD.search(name))
 
 
 def _pieces(chars):

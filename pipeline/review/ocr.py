@@ -324,10 +324,12 @@ def listed_pages(intake):
     kept = [p for p in ((intake.get('ocr_layer_test') or {}).get('cjk_kept') or {}).get('pages') or [] if isinstance(p, int)]   # review 09 M-A
     return sorted(set(added) | set(kept) | (set(tested) if ocr_layer_flagged(intake) else set()))
 
-def shown_pages(intake):
+def math_pages(rec): return ((((rec or {}).get('verify') or {}).get('structure_rules') or {}).get('math_fonts')) or ()     # #227: whose signs are no missing marks
+
+def shown_pages(intake, skip=()):
     """#227: the pages with a card in the section: the listed ones, and every page intake marked for a person. Whether a verdict needs "I read …"
     is still worked out from the listed ones alone."""
-    return sorted(set(listed_pages(intake)) | set(intakerows.page_notes(intake)))
+    return sorted(set(listed_pages(intake)) | set(intakerows.page_notes(intake, skip)))
 
 def to_check(R, intake=None):
     """#227: what intake marked about the OCR text (lib/intakerows.py), every page spelled out: [{title, intro, lines: [[text, [pages]]]}] or None."""
@@ -335,7 +337,7 @@ def to_check(R, intake=None):
     if not intake or intake.get('status') != 'done': return None
     labels = core._index(core.load(os.path.join(R, '_audit', 'digest.json')) or core.load(os.path.join(R, 'reviews', '_audit', 'digest.json')) or {})[0]
     return [{'title': f['title'], 'intro': f['intro'], 'lines': [[t, ps] for t, ps in f['lines']]}
-            for f in intakerows.findings(intake, lambda ps: intakerows.spell(ps, labels))] or None
+            for f in intakerows.findings(intake, lambda ps: intakerows.spell(ps, labels), math_pages(core.load(os.path.join(R, 'record.json'))))] or None
 
 def showable_pages(intake):
     """Every page Show Another Page can ask for: the listed ones, and with a flagged layer every page intake found an OCR
@@ -783,7 +785,7 @@ def section(R, digest=None, wo=None):
         for p in w.get('pages') or []:
             by_page.setdefault(p, []).append({'id': w['id'], 'text': w.get('text'), 'count': w.get('count'), 'reads': readings.get(w['id'])})
 
-    marked = intakerows.page_notes(intake)                     # #227
+    math = math_pages(rec); marked = intakerows.page_notes(intake, math)                     # #227
     # in plain words for library staff (no file names, codes or tool names); examples after "ex."
     def findings(p):
         f = []
@@ -811,7 +813,7 @@ def section(R, digest=None, wo=None):
         if p in spreads: f.append('two printed pages on this PDF page')
         return f + marked.get(p, [])
 
-    pages = shown_pages(intake)
+    pages = shown_pages(intake, math)
     lang, lang_why = text_lang(intake)
     av = (intake.get('review') or {}).get('ocr_text_approved')
     what = []

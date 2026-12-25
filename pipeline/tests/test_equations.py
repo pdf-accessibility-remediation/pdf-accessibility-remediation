@@ -1,4 +1,4 @@
-"""#227 (181c): pages with numbered equations (lib/equations.py), counted in one row a book, or with the AI's own deferral about math,
+"""#227 (181c): pages with numbered equations and pages that use a math font (lib/equations.py), counted in one row a book, or with the AI's own deferral about math,
 and stated beside the evaluation page's "Formulas" check (lib/evidence.py). Synthetic."""
 import os, sys, json, shutil, subprocess
 import pikepdf
@@ -89,11 +89,39 @@ def test_verify_leaves_out_an_equation_with_its_description(tmp_path):
     with open(b + '.verify.json', encoding='utf-8') as f: got = json.load(f)['structure_rules']['equations']
     assert got == [{'page': 1, 'equations': 1}, {'page': 2, 'equations': 1}]
 
+@pytest.mark.parametrize('name', ['ABCDEF+CMMI10', 'cmsy7', 'CMEX10', 'MSBM10', 'EUFM10', 'rsfs10', 'txsy', 'MTMI', 'MT-Extra', 'EuclidSymbol', 'Euclid Symbol',
+                                  'CambriaMath', 'STIXMath-Regular', 'STIXTwoMath', 'LMMathItalic10-Regular', 'XITSMath-Bold', 'MathematicalPi-One', 'NewCMMath-Book'])
+def test_the_name_of_a_math_font(name): assert E.math_font(name)
+
+@pytest.mark.parametrize('name', ['CMR10', 'CMBX12', 'Symbol', 'SymbolMT', 'Euclid', 'Euclid-Bold', 'Eurostile', 'TeXGyreTermes-Regular', 'MTexture', 'Mathilde', 'Aftermath',
+                                  'TimesNewRomanPSMT', 'Wingdings', 'GlyphLessFont', '', None])
+def test_the_name_of_another_font(name): assert not E.math_font(name)
+
+def test_verify_names_the_pages_that_use_a_math_font(tmp_path):
+    """Page 1: on the page; 2: in a reused drawing; 3: in decoration; 4: in a Formula a person described; 5: a math font listed and not used; 6: a described
+    Formula, and one sign outside it."""
+    sign = lambda mcid, tag=b'/P': tag + b' <</MCID %d>> BDC BT /M1 10 Tf 40 200 Td (x) Tj ET EMC ' % mcid
+    def tags(pdf, pages, res):
+        res.Font.M1 = pikepdf.Dictionary(Type=pikepdf.Name.Font, Subtype=pikepdf.Name.Type1, BaseFont=pikepdf.Name('/ABCDEF+CMMI10'), Encoding=pikepdf.Name.WinAnsiEncoding,
+                                         FontDescriptor=pikepdf.Dictionary(Type=pikepdf.Name.FontDescriptor, FontName=pikepdf.Name('/ABCDEF+CMMI10'), Flags=4))
+        res.XObject.Fm1.Resources.Font = res.Font
+        doc = pdf.Root.StructTreeRoot.K; nums = pdf.Root.StructTreeRoot.ParentTree.Nums
+        for i, m, s, alt in ((0, 1, '/P', None), (1, 1, '/P', None), (3, 1, '/Formula', 'x'), (5, 1, '/Formula', 'x'), (5, 2, '/P', None)):
+            el = pdf.make_indirect(pikepdf.Dictionary(Type=pikepdf.Name.StructElem, S=pikepdf.Name(s), P=doc, Pg=pages[i], K=m))
+            if alt: el.Alt = pikepdf.String(alt)
+            doc.K.append(el); nums[2 * i + 1].append(el)
+    a = build(str(tmp_path / 'a.pdf'), [sign(1), b'/P <</MCID 1>> BDC /Fm1 Do EMC', b'/Artifact BMC BT /M1 10 Tf 40 200 Td (x) Tj ET EMC', sign(1, b'/Formula'), b'', sign(1, b'/Formula') + sign(2)],
+              'inline', forms={'Fm1': b'BT /M1 10 Tf 40 200 Td (x) Tj ET'}, extra=tags)
+    b = str(tmp_path / 'b.pdf'); shutil.copyfile(a, b)
+    r = subprocess.run([sys.executable, os.path.join(PIPE, 'verify.py'), a, b], env=dict(os.environ, VERAPDF='off'), capture_output=True, text=True, cwd=PIPE)
+    assert r.returncode == 0, r.stderr[-2000:]
+    with open(b + '.verify.json', encoding='utf-8') as f: assert json.load(f)['structure_rules']['math_fonts'] == [1, 2, 6]
+
 # ---------------------------------------------------------------- one row, never counted twice
 F = {'equations': [{'page': p, 'equations': 2} for p in (4, 5, 9)]}
 AI = {'what': 'Equations have no description', 'why': 'A person has to write them.', 'topic': 'OCR and Text'}
 def row(found, deferrals=()):
-    out, _ = SR.rows(dict({'heads': []}, **found), [], [], cite, cite_range, math_said=SR.equations_said(found, deferrals))
+    out, _ = SR.rows(dict({'heads': []}, **found), [], [], cite, cite_range, math_said=SR.math_said(found, deferrals))
     return [(r['what'], r['pages']) for r in out]
 ALONE = [('Numbered equations on at least 3 pages: PDF 4, PDF 5, PDF 9', [4, 5, 9])]
 
@@ -126,6 +154,23 @@ def test_the_report(tmp_path):
     assert [(d['what'], d['pages']) for d in rec['apply']['deferred']] == [('Numbered equations on at least 1 page: PDF 2', [2])]
     assert 'Numbered equations on at least 1 page: PDF 2' in md and 'a description written by a person' in md
 
+# ---- the other pages that use a math font
+M = {'math_fonts': [2, 4, 7, 8]}; FONTS = [('Pages that use a math font: 4 (PDF 2, PDF 4, PDF 7, PDF 8)', [2, 4, 7, 8])]
+
+def test_the_row_on_math_fonts_leaves_out_the_pages_with_numbered_equations():
+    assert row(M) == FONTS and topics.for_exec(FONTS[0][0]) == 'OCR and Text' and FONTS[0][0].startswith(SR.PREFIXES)
+    assert row({**F, **M}) == ALONE + [('Pages that use a math font: 3 (PDF 2, PDF 7, PDF 8)', [2, 7, 8])]
+    assert row({**F, 'math_fonts': [4, 9]}) == ALONE and row({'math_fonts': []}) == []
+    why = SR.rows(dict(M, heads=[]), [], [], cite, cite_range)[0][0]['why']
+    assert 'a description written by a person' in why and 'a single sign' in why and 'Scanned pages have no fonts' in why
+
+def test_a_deferral_about_math_takes_the_pages_with_a_math_font():
+    both = {**F, **M}; d = [dict(AI, pages=[2, 4])]
+    assert row(both, d) == [('Numbered equations on at least 2 pages: PDF 5, PDF 9', [5, 9]), ('Pages that use a math font: 2 (PDF 7, PDF 8)', [7, 8])]
+    assert SR.page_notes(both, d) == {0: "The pipeline's check also found numbered equations on PDF 4. The pipeline's check found a math font on PDF 2."}
+    assert SR.page_notes(M, [dict(AI, pages=[7, 8])]) == {0: "The pipeline's check also found a math font on PDF 7–8."}
+    assert row(M, [dict(AI, what='Tables have no headers', why='Check them.', pages=[2, 4])]) == FONTS
+
 # ---------------------------------------------------------------- the evaluation page
 def rec(pages=0, tags=0):
     return {'workorder': {'deferrals': []},
@@ -139,6 +184,16 @@ def test_the_formulas_line_says_what_was_found():
     assert formulas(rec(1))['text'] == 'The automated check found at least 1 page with numbered equations. No formulas are tagged.'
     e = formulas(rec(2, 3))
     assert (e['label'], e['text'], e['pages']) == (V.PERSON, '3 formulas. The automated check also found at least 2 pages with numbered equations that have no description.', [1, 2])
+
+def test_the_formulas_line_names_the_pages_with_a_math_font():
+    def fonts(ps, *a): r = rec(*a); r['verify']['structure_rules']['math_fonts'] = ps; return formulas(r)
+    e = fonts([3, 5]); assert (e['label'], e['pages'], e['none']) == (V.PERSON, [3, 5], False)
+    assert e['text'] == 'The automated check found 2 pages that use a math font. Such a font usually means formulas. No formulas are tagged.'
+    e = fonts([1, 5], 2); assert e['pages'] == [1, 2, 5]
+    assert e['text'] == 'The automated check found at least 2 pages with numbered equations. It also found 1 other page that uses a math font. Such a font usually means formulas. No formulas are tagged.'
+    assert fonts([5], 0, 3)['text'] == '3 formulas. The automated check also found 1 page that uses a math font. Such a font usually means formulas.'
+    e = fonts([]); assert e['label'] == V.NONE_FOUND
+    assert e['text'] == 'No formulas are tagged, and no numbered equations and no math fonts were found. Other formulas can be missed, and scanned pages have no fonts to check.'
 
 def test_the_formulas_line_with_no_equations_found_and_on_an_older_record():
     e = formulas(rec())

@@ -780,6 +780,12 @@ under "Deferred by the Pipeline":
     printed on another line than its equation. "At least" in the row says so.
   - **Counted once:** when an AI deferral mentions equations, formulas or math and names the page, the page stays with that
     deferral, which then says "The pipeline's check also found numbered equations on …".
+  - **"Pages that use a math font: N"**, a second row a book, lists the other pages that print with a font made for math, by the
+    font's name: TeX's (CMMI, CMSY, MSBM), MathType's (MT Extra, Euclid Symbol) or one with "Math" in it (Cambria Math). Fonts in reused drawings count,
+    and decoration doesn't. A page can use one for a single sign or a bullet. Plain Symbol isn't counted, because books print bullets
+    and Greek letters with it. A page whose math characters all stand in Formula tags with alt text is left out. It
+    finds the pages of the four open math samples that have such fonts (361 of 387), and none of the scanned ones: a scan has no fonts.
+    Recorded as `verify.structure_rules.math_fonts`.
   - The accessibility evaluation's "Formulas" item gives the number of pages, and "Not Applicable" then requires a note
     ([the rules](evaluation.md#the-rules-for-each-item)).
 

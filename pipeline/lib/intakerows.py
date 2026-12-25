@@ -1,12 +1,13 @@
 """intakerows.py (#227): what intake found about the OCR text that only a person can settle, as checks rows and review.md lines (the same shape
 as lib/auditrows.py). report.py, lib/glance.py and the review page's OCR Text section (review/ocr.py) all read it, so one page is counted once.
 
-    findings(intake, pages)   [{name, slug, detail, title, intro, lines: [(text, [pages])]}], only for what was found
-    page_notes(intake)        {page: [sentence]} for the page's card in the OCR Text section
+    findings(intake, pages, skip)   [{name, slug, detail, title, intro, lines: [(text, [pages])]}], only for what was found
+    page_notes(intake, skip)  {page: [sentence]} for the page's card in the OCR Text section
     said(intake)              intake's own notes (`flags`) that these rows replace, so nothing is listed twice
 
 Every line is a suspicion from a comparison, never a verified error, and a page that isn't listed is not thereby correct. Text read again
-replaces the old text, so an old finding about such a page is left out. Runs made before a field existed have no such row.
+replaces the old text, so an old finding about such a page is left out. Runs made before a field existed have no such row, except the one on marks
+(ā, ō): `_marks` works it out from the counts an old intake saved. skip: the pages that use a math font (verify.py), whose signs are no such marks.
 """
 import re
 
@@ -18,6 +19,7 @@ MARKS = 'OCR text: marks on the sample pages are in the text'
 NAMES = (SIDEWAYS, PIECES, NOTES, MISSING, HAWAIIAN, COVER, FIT, MARKS)      # a new one goes last: a record keeps a row's place in this list
 SECTION = 'OCR Text to Check'
 LEAD = 'These are likely findings from comparing the text with the page images. No page was changed because of them, and a page that isn\'t listed may still hold errors.'
+MARKED_VOWELS, MARKS_LAYER_SHARE = 5, 0.10                 # as in intake.py: 5 or more marked vowels in the new reading, and under 10% as many in the text
 PACKS = {'chi_tra': 'Chinese (Traditional)', 'chi_sim': 'Chinese (Simplified)', 'jpn': 'Japanese', 'kor': 'Korean'}
 OLD, NEW = 'the PDF\'s own OCR text', 'the new OCR text'
 LITTLE = 'with little or no usable text for a screen reader to speak'
@@ -48,12 +50,18 @@ def _turned(intake):
                           'pieces': sorted(set(keep('unclear')) | set(keep('upright'))), 'unread': keep('not_looked_at'), 'little_unread': keep('little_text_not_looked_at')}))
     return out
 
-def _marks(intake):
+def _marks(intake, skip=()):
     """([page], how many sample pages were compared): sample pages whose print seems to have marks (ā, ō) that the PDF's own OCR text lacks (#227). Not the
-    pages read by OCR since, and nothing when intake flagged the whole text for it."""
+    pages read by OCR since, and nothing when intake flagged the whole text for it. An intake made before the field saved the counts of each page, but not
+    whether the marks stand in ordinary words (`marks_in_words`), so its pages come from the counts, less the pages in `skip`."""
     layer = _dict(intake.get('ocr_layer_test')); m = _dict(layer.get('marks_on_pages'))
     again = set(_ints(_dict(intake.get('reread')).get('read'))) | set(_ints(_dict(intake.get('ocr')).get('pages_with_ocr_text')))
-    return ([] if layer.get('diacritics') else [p for p in _ints(m.get('pages')) if p not in again]), m.get('compared')
+    ps, of = _ints(m.get('pages')), m.get('compared')
+    counted = [r for r in layer.get('pages') or [] if isinstance(r, dict) and r.get('marked_vowels_ocr') is not None]
+    if not m and not any('marks_in_words' in r for r in counted):
+        ps, of = [p for p in _ints(r.get('page') for r in counted if r['marked_vowels_ocr'] >= MARKED_VOWELS and (r.get('marked_vowels_layer') or 0) < MARKS_LAYER_SHARE * r['marked_vowels_ocr'])
+                  if p not in set(skip)], len(counted)
+    return ([] if layer.get('diacritics') else [p for p in ps if p not in again]), of
 
 def _saw(v):
     """What the check saw on a page whose new characters may be misread. `different` (newer records): the same few characters over and over, as long dashes are read."""
@@ -178,7 +186,7 @@ def _cover(intake):
             out.append((f'{n_of(n, "scanned page")} in all kept {"its" if n == 1 else "their"} earlier OCR text and {"was" if n == 1 else "were"} not read again. Missing characters there may not have been found', []))
     return out
 
-def findings(intake, pages):
+def findings(intake, pages, skip=()):
     """pages(list of page numbers) -> their words ("PDF 9 (printed 3), PDF 12")."""
     if not isinstance(intake, dict): return []
     out, turned = [], _turned(intake)
@@ -220,7 +228,7 @@ def findings(intake, pages):
     if haw: add(HAWAIIAN, 'hawaiian', f'{n_of(len(haw), "page")} ({pages(haw)})', 'Hawaiian Printed beside Its English',
                 'these pages seem to print Hawaiian and its English side by side on each line. The AI does not read such pages, so an ʻokina or a kahakō that the OCR missed stays missing. '
                 'A person who reads Hawaiian compares the Hawaiian words with the page.', [(pages([p]), [p]) for p in haw])
-    mk, of = _marks(intake)
+    mk, of = _marks(intake, skip)
     if mk: add(MARKS, 'marks', f'{n_of(len(mk), "page")} ({pages(mk)})', 'Marks That the OCR Text May Lack',
                f'on {len(mk):,} of the {of or len(mk):,} sample pages compared, the printed page seems to show marks such as ā or ō that its OCR text lacks. Only sample pages were compared, '
                'so other pages may lack them too. Compare the names and the words in other languages with the page.', [(pages([p]), [p]) for p in mk])
@@ -229,7 +237,7 @@ def findings(intake, pages):
                   [(s.format(pages=pages(ps)) if ps else s, ps) for s, ps in cover])
     return out
 
-def page_notes(intake):
+def page_notes(intake, skip=()):
     out = {}
     def say(ps, words):
         for p in ps: out.setdefault(p, []).append(words)
@@ -244,7 +252,7 @@ def page_notes(intake):
     for p, v in _dict(r.get('unclear')).items(): say([int(p)], f'{v.get("written") or 0} characters may be misread print: the check saw {_saw(v)} on the page')
     for p, words in language(intake).items(): say([p], words[0].lower() + words[1:])
     say(_ints(intake.get('hawaiian_beside_english')), 'Hawaiian beside its English: compare the ʻokina and kahakō with the page')
-    say(_marks(intake)[0], 'the page seems to show marks such as ā or ō that the text lacks: compare them')
+    say(_marks(intake, skip)[0], 'the page seems to show marks such as ā or ō that the text lacks: compare them')
     return out
 
 def said(intake):

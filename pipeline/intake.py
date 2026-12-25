@@ -2387,7 +2387,8 @@ def main():
                     if mo is not None:                   # marks count only where the letters agree (junk pages have stray marks)
                         row['marked_vowels_ocr'], row['marked_vowels_layer'] = mo, ml_; mv_ocr += mo; mv_layer += ml_
                         if lacks: mark_pages.append(i); row['cer_with_marks'] = round(c_marks, 3)
-                        if lacks and word_vowels(ocr) >= MARKED_IN_WORDS: word_pages.append(i)
+                        row['marks_in_words'] = word_vowels(ocr)      # kept for every page: a record without it is from before this check (lib/intakerows.py)
+                        if lacks and row['marks_in_words'] >= MARKED_IN_WORDS: word_pages.append(i)
                     ol['pages'].append(row)
             scored = [r for r in ol['pages'] if 'cer' in r]; ol['scored'] = len(scored); ol['seconds'] = round(time.time() - t1, 1)
             if any(r.get('layer_read_with') == 'pdfplumber' for r in scored): ol['note'] = 'PDFium reads little of this OCR layer; read with pdfplumber'

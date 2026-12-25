@@ -91,7 +91,8 @@ The tests in `pipeline/tests/` call one function at a time with hand-made inputs
   paragraphs, languages and spoken text, a `Div` a bookmark points at, a publisher's PDF and the switch; what verify.py finds in a
   note split or joined afterwards; the counted row. The row for notes marked with a star is in `test_structrows.py`, with
   what is a sure footnote and what is a table's note, and where a bibliography ends (its own subheadings, the next chapter).
-- `test_equations.py` (#227, pages with numbered equations): the number at the edge of the page or of a column; what is no equation,
+- `test_equations.py` (#227, pages with numbered equations or a math font): which font names count, and a math font on the page, in a reused
+  drawing, in decoration and in a described formula; the number at the edge of the page or of a column; what is no equation,
   with the table rows "Total (N = 120) 45.0 (46)" and "≥ 65 years 120 (12.3)"; the known misses and the known false alarm; an
   equation already described left out by verify.py; the row, and the AI's deferral about math counted once; the evaluation's
   "Formulas" item, whose "Not Applicable" requires a note then.

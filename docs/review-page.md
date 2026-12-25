@@ -172,6 +172,8 @@ book, under "Deferred by the Pipeline" and on the report page's "To-Do":
   read apart from their titles;
 - **"Numbered equations on at least N pages"**, under **"OCR and Text"**: each equation requires a description written by a person.
   Only equations with a number at the right are found, so a book without this row can still have equations;
+- **"Pages that use a math font"**, under **"OCR and Text"**: other pages that probably hold formulas, because they print with a font
+  made for math. A page that uses it for a single sign or a bullet requires nothing. Scanned pages have no fonts, so they are never listed here;
 - **"Paragraphs that open with a large first letter"**, under **"Tags and Structure"**: pages where the letter was moved to the front
   of its paragraph ([the rule](work-order.md#large-first-letters)). A screen reader can still say it apart from the rest of its
   word, so a person listens to them. A letter that couldn't be moved is named with the reason;

@@ -100,10 +100,15 @@ def equation_pages(rec):
     found = _l(_d(rec, 'verify', 'structure_rules', 'equations'))
     return None if found is None else _pages(found)
 
+def font_pages(rec):
+    """The other pages that use a math font (#227), or None when this version was made before that check."""
+    found = _l(_d(rec, 'verify', 'structure_rules', 'math_fonts'))
+    return None if found is None else sorted({p for p in found if isinstance(p, int)} - set(equation_pages(rec) or ()))
+
 def nothing_found(rec, kind):
     """True only when the record shows there is none. Anything it can't show is False."""
     return count(rec, kind) == 0 and not flattened(rec, kind) and (kind == 'ocr_pages' or mentioned(rec, kind) is False) \
-        and not (kind == 'formulas' and equation_pages(rec))
+        and not (kind == 'formulas' and (equation_pages(rec) or font_pages(rec)))
 
 # ------------------------------------------------------------------ one function per check: (label, text[, pages[, section]])
 def _vera(rec, g):
@@ -229,18 +234,24 @@ def _ocr(rec):
     if n is None: return NOT_CHECKED, 'Whether any page has text from character recognition (OCR) was not recorded.'
     return NONE_FOUND, 'No pages have text from character recognition (OCR).'
 
-def _equations(rec, ps):
-    """Formulas on a version with numbered equations: how many pages at least, and the pages. verify.py leaves out the equations
-    whose Formula tag has a description, so each page listed has one that needs a person."""
+def _equations(rec, ps, fonts):
+    """Formulas on a version with numbered equations or math fonts: how many pages at least, and the pages. verify.py leaves out the
+    equations whose Formula tag has a description, so each page listed has one that needs a person; so for the pages with a math font."""
     n = count(rec, 'formulas'); at = f'at least {many(len(ps), "page")} with numbered equations'
-    if n: text = f'{many(n, "formula")}. The automated check also found {at} that have no description.'
-    else: text = f'The automated check found {at}.' + ('' if n is None else ' No formulas are tagged.')
+    font = f'{many(len(fonts), "other page" if ps else "page")} that {_be(len(fonts), "uses", "use")} a math font'
+    if ps: text = f'{many(n, "formula")}. The automated check also found {at} that have no description.' if n else f'The automated check found {at}.'
+    else: text = f'{many(n, "formula")}. The automated check also found {font}.' if n else f'The automated check found {font}.'
+    if ps and fonts: text += f' It also found {font}.'
+    if fonts: text += ' Such a font usually means formulas.'
+    if n == 0: text += ' No formulas are tagged.'
+    ps = sorted({*ps, *fonts})
     return (PERSON, text, ps, DEFERRED) if mentioned(rec, 'formulas') else (PERSON, text, ps)
 
 def _kind(rec, kind):
     if kind == 'ocr_pages': return _ocr(rec)
     eqs = equation_pages(rec) if kind == 'formulas' else None
-    if eqs: return _equations(rec, eqs)
+    fonts = font_pages(rec) if kind == 'formulas' else None
+    if eqs or fonts: return _equations(rec, eqs or [], fonts or [])
     n = count(rec, kind); one = KINDS[kind][1]; w = _d(rec, 'verify', 'wcag')
     if n is None: return NOT_CHECKED, f'This version has no count of {one}s.'
     flat = flattened(rec, kind)
@@ -253,7 +264,8 @@ def _kind(rec, kind):
         if said is None: return NOT_CHECKED, f'No {one}s are tagged. Whether any were left for a person was not recorded.'
         if kind != 'formulas': return NONE_FOUND, f'No {one}s are tagged, and the report mentions none.'
         return NONE_FOUND, 'No formulas are tagged' + ('. No automated check looks for formulas that are not tagged.' if eqs is None else
-                                                       ', and no numbered equations were found. Equations without a number at the right are not looked for.')
+                                                       ', and no numbered equations were found. Equations without a number at the right are not looked for.' if fonts is None else
+                                                       ', and no numbered equations and no math fonts were found. Other formulas can be missed, and scanned pages have no fonts to check.')
     if kind == 'figures':
         empty, odd = _n(_d(rec, 'verify', 'figures', 'generic_or_empty')), _n(_d(w, 'alt_text', 'flagged'))
         bad = max(empty or 0, odd or 0)            # the same figure can be in both counts

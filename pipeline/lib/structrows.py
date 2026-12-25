@@ -456,7 +456,7 @@ def first_pages(ps, cite):
 PREFIXES = ("Pages with text a screen reader can't reach: ", 'Running heads still read aloud near the top or bottom of the page: ',
             'Structure to check: ', 'Running heads still read aloud although a hiding rule names them: ', 'Numbered equations on at least ',
             'Paragraphs that open with a large first letter: ', 'Endnotes built from their printed lines: ', 'Notes marked * on ',
-            'Possible running heads still read aloud: ')
+            'Possible running heads still read aloud: ', 'Pages that use a math font: ')
 
 
 ENTRY = re.compile(r'^(.*?[^\W\d_]{2}.*?)[\s./|]*?(?:(\d{1,4})|(?<=[\s.])([ivxl]{1,7}))$')      # words, dot leaders, then the page number
@@ -668,10 +668,30 @@ def figures_deferred(deferrals, glyph_pages=()):
 MATH = re.compile(r'\b(?:equations?|formula(?:s|e)?|math(?:s|ematics|ematical)?)\b', re.I)
 
 
+def _on_math(d): return MATH.search(f'{d.get("what") or ""} {d.get("why") or ""}')
+
+
 def equations_said(found, deferrals):
     """The same for the pages with numbered equations (lib/equations.py): the deferral mentions equations, formulas or math, in what
     it leaves or why, and names the page."""
-    return _said(found, deferrals, 'equations', lambda d: MATH.search(f'{d.get("what") or ""} {d.get("why") or ""}'))
+    return _said(found, deferrals, 'equations', _on_math)
+
+
+def math_font_said(found, deferrals):
+    """The same for the other pages that use a math font (math_fonts())."""
+    return _said({'math_fonts': math_fonts(found)}, deferrals, 'math_fonts', _on_math)
+
+
+def math_said(found, deferrals):
+    """Both together, for rows(): the pages an AI deferral about math names have its row already."""
+    a, b = equations_said(found, deferrals), math_font_said(found, deferrals)
+    return {i: sorted({*a.get(i, []), *b.get(i, [])}) for i in {*a, *b}}
+
+
+def math_fonts(found):
+    """[page] that use a math font (verify.py) and hold no numbered equation, which has a row of its own (#227)."""
+    found = found or {}; own = {x['page'] for x in found.get('equations') or []}
+    return [p for p in found.get('math_fonts') or [] if p not in own]
 
 
 COLUMNS = re.compile(r'\bcolumns?\b|\breading order\b|\bread (?:straight )?across\b', re.I)
@@ -716,7 +736,7 @@ def _pdfs(ps):
 def page_notes(found, deferrals, labels=None, log=None):
     """{number of an AI deferral (from 0): what the pipeline found on its pages}, for the deferrals that say pages have no tagged
     text, for those about contents pages that were built from their printed lines since, or where items appear to hold several entries,
-    for those about endnotes built the same way, for those about math on pages with numbered equations, and for those about the reading
+    for those about endnotes built the same way, for those about math on pages with numbered equations or a math font, and for those about the reading
     order of pages in columns that are read in column order (#227). The AI's words stay as written
     and the deferral still counts, unless the built pages answer all of it (answered()): a page that looks blank to a check can hold
     print too faint for it. labels: {page: its printed
@@ -743,6 +763,8 @@ def page_notes(found, deferrals, labels=None, log=None):
         said[i] = (said[i] + ' ' if i in said else '') + now
     for i, ps in equations_said(found, deferrals).items():
         said[i] = (said[i] + ' ' if i in said else '') + f"The pipeline's check also found numbered equations on {_pdfs(ps)}."
+    for i, ps in math_font_said(found, deferrals).items():
+        said[i] = (said[i] + ' ' if i in said else '') + f"The pipeline's check {'also ' if i not in said else ''}found a math font on {_pdfs(ps)}."
     for i, (ps, named) in columns_said(found, deferrals).items():
         on = 'this page' if len(named) == 1 else 'these pages' if ps == named else f'{len(ps)} of these pages'
         said[i] = (said[i] + ' ' if i in said else '') + (f"In the finished PDF, the pipeline's check found {on} printed in columns and read down one column, then the next"
@@ -818,7 +840,7 @@ def reference_pages(sections, backmatter):
 def rows(found, rules, band_rules, cite, cite_range, counted_any=frozenset(), said=None, items_said=None, math_said=None, drop_caps=None, apart_from=frozenset(), possible=()):
     """The counted items for report.py: one for unreachable text, one for running heads no band rule names, one for lines that may be
     running heads (possible: possible_heads()), one for pages with
-    numbered equations, one for large first letters (drop_caps: apply.py's own list of them), one for what is left of the endnotes
+    numbered equations, one for the other pages that use a math font, one for large first letters (drop_caps: apply.py's own list of them), one for what is left of the endnotes
     built from their printed lines, one for notes marked * (apart_from: contents, notes, index and bibliography pages, where a star
     is no such note), one "Structure to check" for contents, contents items that hold several entries, notes, back matter and
     chapter labels. Running heads a band rule names go to that rule's result:
@@ -826,7 +848,7 @@ def rows(found, rules, band_rules, cite, cite_range, counted_any=frozenset(), sa
     band that already have a counted "was not hidden" item; a running head one of them names is counted there, not again
     (135c). A line a band rule's result lists as standing outside the rule's pages ('outside', #227) is counted by apply.py's own
     item, or is probably the section's title, so it isn't counted here either; nor is a title a rule kept ('titles'). said and items_said: contents_said() for the two
-    contents checks, and math_said: equations_said(), whose pages are the AI's row, not counted twice. cite(page) and cite_range(a, b) write pages for staff."""
+    contents checks, and math_said: math_said(), whose pages are the AI's row, not counted twice. cite(page) and cite_range(a, b) write pages for staff."""
     out, by_rule = [], collections.defaultdict(list)
     ai_says, ai_items, ai_math = ({p for ps in (x or {}).values() for p in ps} for x in (said, items_said, math_said))
     contents = [p for p in found.get('contents') or [] if p not in ai_says]
@@ -870,6 +892,11 @@ def rows(found, rules, band_rules, cite, cite_range, counted_any=frozenset(), sa
         out.append({'what': PREFIXES[4] + f'{len(math)} page{"" if len(math) == 1 else "s"}: {first_pages(math, cite)}', 'pages': math, 'structure_rule': 'equations',
                     'why': 'math goes to a person: each equation requires a description written by a person. Equations without a number at the '
                            'right are not found by this check'})
+    fonts = [p for p in math_fonts(found) if p not in ai_math]
+    if fonts:
+        out.append({'what': PREFIXES[9] + f'{len(fonts)} ({first_pages(fonts, cite)})', 'pages': fonts, 'structure_rule': 'math_fonts',
+                    'why': 'a font made for math usually means formulas, and each formula requires a description written by a person. A page can also use one '
+                           'for a single sign or a bullet, which requires none. Scanned pages have no fonts, so this check does not cover them'})
     moved, apart = ((drop_caps or {}).get(k) or [] for k in ('moved', 'left'))
     if moved or apart:
         ps = sorted({x['page'] for x in moved + apart})
