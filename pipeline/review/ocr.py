@@ -545,6 +545,11 @@ def correction_mark(c):
     didn't show: a newer text, or the same words saved once more."""
     return ocrcover.state_sha([c.get(k) for k in ('page', 'text', 'reviewer', 'recorded', 'rev')])[:16]
 
+def correction_now(R, page):
+    """302: the page's saved correction as the editor starts from it, {text, mark}, or None."""
+    c = next((x for x in corrections(core.load(os.path.join(R, '_intake', 'intake.json'))) if x['page'] == page), None)
+    return {'text': c['text'], 'mark': correction_mark(c)} if c else None
+
 _FLOWS = {}                                              # {(finished PDF, its time and size, page): its text}: the page and its save ask for the same one
 def _chars(pdf, n):
     from lib import plumb_fix  # noqa: F401  (before pdfplumber reads a page)
@@ -625,8 +630,9 @@ def check_correction(fields, intake, base, date=None, start=None):
 def record_correction(R, fields, base, via, held=False, session=None, date=None, say=print, wait=None, start=None):
     """Check and record a correction of one page's OCR text, or take it back (fields['remove'], with fields['mark'], the
     correction_mark of the one the person saw: the page's current correction goes to the history, with who took it
-    back; refused when it is another one now). A saved text always counts, whatever the window showed: the latest wins and
-    the history keeps the other. The same locks as record(). Returns (the correction recorded
+    back; refused when it is another one now). A text is refused in the same way when `mark` is given and the page's correction
+    is one with other words by now ('' for none, #227): another window saved or removed one since the editor opened. Without `mark` the
+    latest wins and the history keeps the other. The same locks as record(). Returns (the correction recorded
     or taken back, record.json or None). Raises ValueError (the fields) or sessions.Refused (a lock)."""
     from . import hawaiian
     R = os.path.abspath(R)
@@ -645,6 +651,10 @@ def record_correction(R, fields, base, via, held=False, session=None, date=None,
             cur = check_correction(fields, intake, base, date, start)
             cur.update(via=via, **({'session': session} if session else {}), recorded=now, rev=secrets.token_hex(8))
             old = next((x for x in corrections(intake) if x['page'] == cur['page']), None)
+            same = old and all(old.get(k) == cur.get(k) for k in ('text', 'start'))      # the same words: nothing is lost, and a save whose answer never came can be pressed again
+            if not same and fields.get('mark') is not None and fields['mark'] != (correction_mark(old) if old else ''):
+                raise refusal(f'the correction of PDF {cur["page"]} changed since the editor opened: nothing was saved',
+                              f'The text of PDF {cur["page"]} changed since this page was loaded, so the correction was not saved. Copy your text, reload the page, then correct it again.')
             gone = {**old, 'replaced': now} if old else None
         page = (cur or gone)['page']; rv = intake.setdefault('review', {}); ocrcover.recover(R, rv)
         # #215: the approval was of the text before this correction. #227: one that ended already gets this page on its list too; an

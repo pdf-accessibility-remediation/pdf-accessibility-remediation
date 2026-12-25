@@ -1419,9 +1419,9 @@ async function ocrOpen(n) {
     const r = await fetch('/ocr/text/' + n + '.json'), b = await r.json();
     if (ocrEdits[n] !== mine) return;                  // closed meanwhile
     if (!r.ok) { delete ocrEdits[n]; ocrRedraw(n); nav(); return fixSay(n, esc(b.error || 'The text could not be read.'), true); }
-    ocrGot(n, b);
+    ocrGot(n, b); mine.fix = b.correction;             // 302: the saved correction as it is now, another window's too; its mark goes with the save
   } catch (err) { if (ocrEdits[n] !== mine) return; delete ocrEdits[n]; ocrRedraw(n); nav(); return fixSay(n, 'The text could not be loaded: is the review page still running?', true); }
-  const c = fixOf(n); mine.text = mine.start = !c ? OCR_FLOW[n] : OCR_FIXED[n] == null ? c.text : OCR_FIXED[n]; mine.from = OCR_FROM[n].id;
+  const c = mine.fix; mine.text = mine.start = !c ? OCR_FLOW[n] : OCR_FIXED[n] == null ? c.text : OCR_FIXED[n]; mine.from = OCR_FROM[n].id;
   ocrRedraw(n); nav();
   const pre = document.querySelector('#ocr-page-' + n + ' pre.ocrtext[data-page]'); if (pre) ocrShow(pre);
   const t = document.getElementById('ocrFix-' + n); if (t) t.focus();
@@ -1474,7 +1474,7 @@ ocrBox.addEventListener('click', e => {
     others ? ' The approval of PDF ' + n + ' has ended: record a new verdict for the corrected text.' : '';
   if (b.classList.contains('ocr-save')) {
     const ed = ocrEdits[n]; if (!ed || ed.text == null) return;
-    return ocrPost(n, { text: ed.text, flow_id: ed.from }, r =>      // flow_id, #224: the text the box started from: the server refuses the save if the finished PDF's changed since
+    return ocrPost(n, { text: ed.text, flow_id: ed.from, mark: ed.fix ? ed.fix.mark : '' }, r =>      // flow_id, #224: the text the box started from: the server refuses the save if the finished PDF's changed since
       'Saved: corrected by ' + esc(r.recorded.reviewer) + ' on ' + esc(fmtDay(r.recorded.date)) + '. Your words take the place of the PDF\'s on PDF ' + n +
       ' once they are written into the PDF, ' + whenAttached() + '.' + reset(r));
   }

@@ -46,7 +46,8 @@ Routes (all call review/core.py; a later front end can replace this file and pag
     POST /ocr-correction {page, text, reviewer, remove}  → review/ocr.py record_correction() (#210): a page's text as the
                                  reviewer typed it from the scan (or, remove: taken back), written at once, on its own, as a
                                  verdict is; the text it was made from is read here (Text.flow; #224: the finished PDF's
-                                 or, in a first review, the draft's, box_text()), never sent by the page, which says only which text it showed (flow_id).
+                                 or, in a first review, the draft's, box_text()), never sent by the page, which says only which text it showed (flow_id)
+                                 and which saved correction (mark, '' for none): refused when another window changed either since.
                                  Finish Review's apply writes it into the OCR text (#215)
     GET  /heading-groups         "Lines That Look Like Headings" (lib/headgroups.py): {state: ready | preparing | failed | none, groups}. A run that
                                  was finished before the audit kept its lines is read again in the background, once
@@ -737,8 +738,9 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
                 n = text_urls[path]
                 try:
                     done_ = O.finished_text(run_dir, n)          # #227: the page's text in the finished PDF, only when it isn't the text OCR left
+                    cor = O.correction_now(run_dir, n)           # 302: read first, so a correction saved during the next lines is refused later, never missed
                     got = start, fixed = box_text(n); flow = start or page_text.flow(n); since = O.words_since(run_dir, n, got, page_text.flow(n))      # flow: the editor's text, in drawing order (#210); #224: the finished PDF's or the draft's, when there is one; fixed: the correction's, as it stands there
-                    return self.send(200, {'page': n, 'text': page_text(n), 'flow': flow, 'flow_id': ocrfix.sha(flow), 'flow_finished': bool(start), **({} if fixed is None else {'fixed': fixed}), **({'since': since} if since else {}), **({'finished': done_} if done_ is not None else {})})
+                    return self.send(200, {'page': n, 'text': page_text(n), 'flow': flow, 'flow_id': ocrfix.sha(flow), 'flow_finished': bool(start), 'correction': cor, **({} if fixed is None else {'fixed': fixed}), **({'since': since} if since else {}), **({'finished': done_} if done_ is not None else {})})
                 except Exception as e: return self.send(500, {'error': f'the text of PDF {n} could not be read ({type(e).__name__})'})
             if path in whole_urls: return self.send(200, whole_page(whole_urls[path]), 'text/html; charset=utf-8')
             if path in page_urls or path in word_urls or path in large_urls:

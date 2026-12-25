@@ -249,3 +249,65 @@ def test_one_window_saves_as_before_and_is_told_nothing(tmp_path):
   fresh(); a = opened(); let b = opened(); await a.keep(); await b.keep(); const n = disk.writes; await a.keep(); await b.keep(); await a.keep();
   is('idle windows', disk.writes, n);
 """)
+
+# ---------------------------------------------------------------- a page's OCR text corrected in both windows
+def test_a_second_correction_from_an_older_text_is_refused_and_the_first_stays(tmp_path):
+    from review import ocr as O, server
+    from lib import ocrfix
+    from test_cjk_page_readings import cjk_layer
+    from test_ocr_corrections import BASE, FIXED, LINES
+    from test_ocr_verdict import call, intake, ocr_data, run_folder as ocr_run
+    R = ocr_run(tmp_path, it=intake(pages=1), pdf=False); cjk_layer(os.path.join(R, '_intake', 'intake.pdf'), lines=LINES)
+    port = free_port(); img = tmp_path / 'img'; img.mkdir()
+    t = threading.Thread(target=lambda: server.serve(str(img), '2026-12-25', port, open_browser=False, run_dir=R, lock_held=True, data=dict(ocr_data(R), pages=1)), daemon=True)
+    t.start(); up(port)
+    box = lambda: json.loads(call(port, '/ocr/text/1.json')[1]).get('correction')                    # what an editor opened now starts from
+    def save(text, *mark):
+        st, b = call(port, '/ocr-correction', {'page': 1, 'text': text, 'reviewer': 'Kim', 'flow_id': ocrfix.sha(BASE), **({'mark': mark[0]} if mark else {})}); return st, json.loads(b)
+    held = lambda: [c['text'] for c in O.corrections(core.load(os.path.join(R, '_intake', 'intake.json')))]
+    other = FIXED.replace('lazy', 'hazy')
+    def refused(got):
+        assert got[0] == 400 and got[1]['error'].startswith('The text of PDF 1 changed since this page was loaded') and 'Copy your text' in got[1]['error'], got
+    try:
+        assert box() is None                                                                        # both windows open the page here
+        assert save(FIXED, '')[0] == 200
+        refused(save(other, '')); assert held() == [FIXED]
+        assert save(FIXED, '')[0] == 200 and held() == [FIXED]                                      # the same words, or pressed again after a lost answer
+        first = box(); assert first['text'] == FIXED
+        assert save(other, first['mark'])[0] == 200 and held() == [other]                           # opened again: the person saw the first
+        refused(save(FIXED, first['mark'])); assert held() == [other]
+        assert call(port, '/ocr-correction', {'page': 1, 'remove': True, 'mark': box()['mark'], 'reviewer': 'Kim'})[0] == 200
+        refused(save(FIXED, first['mark'])); assert held() == [] and box() is None                  # taken back in the other window
+        assert save(FIXED)[0] == 200 and save(other)[0] == 200 and held() == [other]                # a page opened before this was added: the latest counts
+    finally: call(port, '/close', {}); t.join(5)
+
+@node
+def test_the_correction_box_starts_from_the_other_windows_text_and_keeps_what_was_typed(tmp_path):
+    src = next(x for x in PAGE.splitlines() if x.startswith('function ocrGot(')) + '\n' + PAGE[PAGE.index('async function ocrOpen(n)'):PAGE.index('// an editor with text not saved: Finish')]
+    code = r"""
+const OCR_SEEN = {}, OCR_TEXT = {}, OCR_FLOW = {}, OCR_FROM = {}, OCR_FIN = {}, OCR_FIXED = {}, OCR_SINCE = {}, ocrEdits = {}, on = {}, sent = [], said = [], failed = [], OCR_ONLY = true;
+let OCR = { corrections: [], pages: [{ page: 7 }] }, HAW, now, answer; const state = { reviewer: 'Kim' };
+const ocrBox = { querySelectorAll: () => [], addEventListener: (k, f) => { on[k] = f; } }, document = { querySelector: () => null, getElementById: () => null };
+const ocrRedraw = () => {}, nav = ocrRedraw, renderOcr = ocrRedraw, renderHaw = ocrRedraw, ocrStopDone = ocrRedraw, approvalOn = () => false, esc = s => s, fmtDay = s => s, fixSay = (n, t, err) => { said.push([t, !!err]); };
+const fixOf = n => OCR.corrections.find(c => c.page === n), confirm = () => true, needName = () => said.push('name');
+const fetch = async (u, o) => { if (o) sent.push(JSON.parse(o.body)); const [ok, b] = o ? answer : [true, now]; return { ok, json: async () => b }; };
+const is = (what, got, want) => { if (JSON.stringify(got) !== JSON.stringify(want)) failed.push(what + ': ' + JSON.stringify(got)); };
+const press = k => on.click({ target: { closest: () => ({ dataset: { page: '7' }, classList: { contains: c => c === k } }) } });
+""" + src + r"""
+(async () => {
+  now = { text: 'a b', flow: 'a b', flow_id: 'f', correction: null }; await ocrOpen(7);
+  is('no correction', [ocrEdits[7].text, ocrEdits[7].from], ['a b', 'f']);
+  ocrEdits[7].text = 'a mine'; answer = [false, { error: 'The text of PDF 7 changed' }]; await press('ocr-save');
+  is('sent', [sent[0].text, sent[0].mark], ['a mine', '']); is('refused', [ocrEdits[7].text, said[0]], ['a mine', ['The text of PDF 7 changed', true]]);
+  // opened again, not reloaded: this window's own list has no correction, the server's answer has the other window's
+  await press('ocr-cancel'); is('closed', ocrEdits[7], undefined);
+  now = { ...now, correction: { text: 'a theirs', mark: 'm1' } }; await ocrOpen(7); is('theirs', [fixOf(7), ocrEdits[7].text], [undefined, 'a theirs']);
+  ocrEdits[7].text = 'a both'; answer = [true, { ocr: OCR, recorded: { reviewer: 'Kim', date: 'd' } }]; await press('ocr-save');
+  is('saved', [sent[1].text, sent[1].mark, ocrEdits[7]], ['a both', 'm1', undefined]);
+  // the same correction as it stands in the finished PDF is what the box has; a correction taken back in the other window is not brought back
+  now = { ...now, fixed: 'a carried' }; await ocrOpen(7); is('carried', ocrEdits[7].text, 'a carried');
+  OCR = { ...OCR, corrections: [{ page: 7, text: 'a old', mark: 'm0' }] }; now = { text: 'a b', flow: 'a b', flow_id: 'f', correction: null }; await ocrOpen(7); is('taken back', ocrEdits[7].text, 'a b');
+  console.log(failed.length ? failed.join('\n') : 'as expected');
+})().catch(e => { console.log(String(e.stack)); process.exit(1); });"""
+    r = subprocess.run(js_file_cmd(code, tmp_path), capture_output=True, text=True, timeout=60)
+    assert r.stdout.strip() == 'as expected', r.stdout + r.stderr
