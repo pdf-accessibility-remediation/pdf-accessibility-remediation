@@ -710,6 +710,7 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
                     self.send_header('X-Frame-Options', 'DENY'); self.send_header('Content-Security-Policy', "frame-ancestors 'none'")
                     self.end_headers(); shutil.copyfileobj(fh, self.wfile, 1 << 20)
                 return
+            if path == '/look': return self.send(200, {'theme': TH.read(os.environ.get('APP_THEME_FILE'))})   # #227: a page already open asks again
             if path == '/draft' and draft_dir: return self.send(200, draft_state())
             if path == '/draft.pdf' and draft_dir:
                 with draft_lock: ready = draft['state'] == 'ready'

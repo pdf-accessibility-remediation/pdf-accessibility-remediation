@@ -21,7 +21,7 @@ Anyone using the app can change these settings. The app has no logins yet.
 
 The button at the right of the page's title switches the app between light and dark. It is only on the Settings page, and its choice counts on every page. It shows a sun in light mode and a moon in dark mode, and pointing at it says what a click does ("Switch to Dark Mode"). The page changes at once. A screen reader hears a switch named "Dark Mode", on or off.
 
-- **It counts for the whole app:** the home page, batches, runs, reports, the evaluation and the review page. Other pages of the app open in the same browser change too. A review page that is already open changes when it is next loaded.
+- **It counts for the whole app:** the home page, batches, runs, reports, the evaluation and the review page. Other pages of the app open in the same browser change too. A review page that is already open changes when you come back to it. Nothing typed there is lost.
 - **It is kept** after the app or the browser is closed. It is one choice for this copy of the app, not one for each person.
 - **Before the first use** the app follows the computer's own light or dark setting, and the button shows which one that is. **Reset to Defaults** doesn't change the light or dark choice.
 - Printed pages stay light, whatever is chosen here. A report opened as a file, outside the app, follows the computer.
@@ -82,6 +82,7 @@ Under **Default Settings**, **Reset to Defaults** puts every value back as the a
 - **Dark mode:** the button is drawn by `webapp/home.py` (`theme_btn`) and run by `webapp/settings.js`.
   - `POST /api/settings/theme` (`{theme}`: `light`, `dark`, or null for the computer's setting) writes `runs/.app/settings-theme.json`. It has its own file because a key the settings file doesn't know makes an older version of the app ignore the whole file, spending limits included. `POST /api/settings/reset` doesn't touch it.
   - `review/theme.py` reads the file each time a page is served and puts the choice on the page's `<html>` (`data-theme`), so the first frame already has the right colors, at any port. The review page's server is told where the file is by `APP_THEME_FILE`. A review page started by hand in a terminal follows the computer.
+  - An open review page is at its own port, so the copy in the browser's storage doesn't reach it. It asks its own server (`GET /look`) each time its window or tab gets the focus back.
   - `review/palette.css` has the dark colors twice, for the computer's setting and for `data-theme="dark"`; `evaluation.css` and `panel.css` do the same for their own. A test fails when the two differ.
   - `webapp/theme.js` is in the head of every page of the app. It keeps a copy of the choice in the browser's `localStorage` only to tell other open pages; the app's answer always wins when a page loads.
 - Tests: `tests/test_webapp_settings.py`, and `tests/test_webapp_theme.py` for dark mode.

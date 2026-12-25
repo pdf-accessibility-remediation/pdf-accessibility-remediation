@@ -2902,6 +2902,25 @@ async function finishNow(go) {
   } catch (e) { msg('This page can\'t reach its server: the review was closed, or the app stopped. Your choices are kept in this browser.', true); }
 }
 // the browser's Back to this page as it was left: nothing is under way any more
+// ---- look (#227): the choice made on the app's Settings page while this page was open. The app is at another address, so
+// its other pages' copy (webapp/theme.js) never reaches this one: it asks its own server each time a person comes back to it.
+let lookAsked = false;
+async function freshLook() {
+  if (lookAsked || document.visibilityState === 'hidden') return;
+  lookAsked = true;
+  try {
+    const r = await fetch('/look'), v = r.ok ? (await r.json()).theme : undefined;
+    if (v === 'light' || v === 'dark' || v === null) {
+      const root = document.documentElement, m = document.querySelector('meta[name="color-scheme"]');
+      if (v) root.setAttribute('data-theme', v); else root.removeAttribute('data-theme');
+      if (m) m.setAttribute('content', v || 'light dark');
+    }
+  } catch (e) {}                                       // the server is closed: the page stays as it is
+  lookAsked = false;
+}
+addEventListener('focus', freshLook);
+document.addEventListener('visibilitychange', freshLook);
+// ---- end of look
 addEventListener('pageshow', e => { if (e.persisted && finished && RETURN_TO) msg('This review is finished. Use "Back to the Run Page" to open the run.'); });
 renderOcr();
 renderHaw();

@@ -151,6 +151,43 @@ def test_the_review_server_reads_it_at_every_request(R, tmp_path, monkeypatch):
     p.write_text('{"theme": "light"}'); assert '<html data-theme="light"' in first()
     p.write_text('{"theme": "dark"}'); assert '<html data-theme="dark"' in first()
 
+def test_an_open_review_page_asks_for_the_present_look(R, tmp_path, monkeypatch):
+    p = tmp_path / 'settings-theme.json'; monkeypatch.setenv('APP_THEME_FILE', str(p))
+    port, t = start(R)
+    look = lambda: json.loads(call(port, '/look')[1])
+    assert look() == {'theme': None}
+    p.write_text('{"theme": "dark"}'); assert look() == {'theme': 'dark'}
+    monkeypatch.delenv('APP_THEME_FILE'); assert look() == {'theme': None}       # started by hand: the computer's setting
+
+def test_a_review_page_already_open_changes_when_a_person_comes_back(tmp_path):
+    page = read('review', 'page.html'); js = page[page.index('// ---- look'):page.index('// ---- end of look')]
+    code = '''
+const attrs = {}, meta = {}, on = {}; let answer = {theme: 'dark'}, ok = true, down = false, asked = 0;
+globalThis.document = {visibilityState: 'visible', addEventListener: (k, f) => { on[k] = f; }, querySelector: () => ({setAttribute: (k, v) => { meta[k] = v; }}),
+  documentElement: {setAttribute: (k, v) => { attrs[k] = v; }, removeAttribute: k => { delete attrs[k]; }}};
+globalThis.addEventListener = (k, f) => { on[k] = f; };
+globalThis.fetch = async p => { asked++; if (down) throw new Error('down'); return {ok, json: async () => answer}; };
+const out = [], note = () => out.push([attrs['data-theme'] || null, meta.content || null, asked]);
+''' + js + '''
+(async () => {
+  note();
+  on.focus(); await on.visibilitychange(); await new Promise(r => setTimeout(r, 5)); note();
+  document.visibilityState = 'hidden'; answer = {theme: 'light'}; await on.visibilitychange(); note();
+  document.visibilityState = 'visible'; await on.visibilitychange(); note();
+  answer = {theme: null}; await on.focus(); note();
+  answer = {theme: 'dark'}; await on.focus(); ok = false; answer = {error: 'x'}; await on.focus(); down = true; await on.focus(); note();
+  (typeof console !== "undefined" && typeof print === "undefined" ? console.log : print)(JSON.stringify(out));
+})();
+'''
+    cmd = js_file_cmd(code, tmp_path)
+    if cmd is None: pytest.skip('no JavaScript engine (node or jsc) runs here')
+    r = subprocess.run(cmd, capture_output=True, text=True, timeout=30)
+    assert r.returncode == 0 and r.stdout.strip(), r.stderr + r.stdout
+    assert json.loads(r.stdout.strip().splitlines()[-1]) == [
+        [None, None, 0], ['dark', 'dark', 1],                # back to the page: asked once, though the window and the tab both tell it
+        ['dark', 'dark', 1], ['light', 'light', 2],          # nothing while it is hidden
+        [None, 'light dark', 3], ['dark', 'dark', 6]]        # no choice: the computer's; an error or a closed server changes nothing
+
 # ------------------------------------------------------------------ the stylesheets
 def test_both_dark_blocks_have_the_same_values():
     """A page is dark by the computer's setting or by "Dark Mode": the same declarations for the same things, so the two can't
