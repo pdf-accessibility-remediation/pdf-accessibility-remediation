@@ -74,6 +74,29 @@ def test_a_page_of_dashes_read_as_a_few_characters_is_not_called_a_page_that_lac
     assert kind == 'unclear' and (v['seen'], v['different'], v['written']) == (12, 5, 16) and 'only 5 of them different' in v['why'] and R.repaired(seen, '一一') is None
     assert R.repaired({'cn': 12, 'cd': 6, 'n60': 35}, '一一')[0] == 'not_repaired'                                              # six different ones: a page that prints some
 
+def _tsv(*lines):
+    """Tesseract's TSV of these lines: (text, left, width, conf) for each word, 30 px high."""
+    out = 'level\tpage_num\tblock_num\tpar_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext\n'
+    return out + ''.join(f'5\t1\t1\t1\t{n}\t{k}\t{x}\t{n * 50}\t{w}\t30\t{c}\t{t}\n' for n, ws in enumerate(lines, 1) for k, (t, x, w, c) in enumerate(ws, 1))
+
+def test_a_single_kana_between_latin_letters_is_no_character_the_page_prints():
+    """Romanized Japanese: "Gakuj\u014dyo" comes back as "Gakuj", "\u306e", "yo". Nine such letters, six of them read as different ones, listed the page as not repaired."""
+    import intake
+    page = _tsv(*[[('Gakuj', 100, 90, 95), (k, 192, 16, 85), ('yo', 210, 30, 95)] for k in 'のヵなとをたのヵの']); seen = intake.cjk_probe_tsv(page)
+    assert (seen['cn'], seen['cd'], seen['n60']) == (9, 6, 9) and seen['apart'] == {'cn': 0, 'cd': 0, 'n60': 0}      # the stop's own counts stay
+    assert R.repaired(seen, '') is None and R.repaired({k: v for k, v in seen.items() if k != 'apart'}, '')[0] == 'not_repaired'
+    assert R.repaired(seen, '漢' * 12)[0] == 'unclear'                                                              # and written ones are then compared by a person
+
+def test_real_characters_beside_latin_letters_still_count():
+    import intake
+    one = [[('Kawa', 100, 80, 95), (h, 182, 30, 95), ('river', 214, 60, 95)] for h in '川山田水木火']                      # one Chinese character in an English line
+    two = [[('Kawa', 100, 80, 95), (h, 182, 60, 95), ('river', 244, 60, 95)] for h in ('かわ', 'やま', 'みず')]            # two kana together
+    far = [[('the', 100, 60, 95), (h, 190, 30, 95), ('particle', 250, 90, 95)] for h in 'はがをにのへ']                     # a kana printed apart, with its spaces
+    for rows in (one, two, far):
+        seen = intake.cjk_probe_tsv(_tsv(*rows)); assert 'apart' not in seen and seen['cn'] == 6 and R.repaired(seen, '')[0] == 'not_repaired'
+    mixed = intake.cjk_probe_tsv(_tsv(*one, [('Gakuj', 100, 90, 95), ('の', 192, 16, 85), ('yo', 210, 30, 95)]))
+    assert mixed['cn'] == 7 and mixed['apart'] == {'cn': 6, 'cd': 6, 'n60': 6} and R.repaired(mixed, '')[1]['seen'] == 6      # only the stray is left out
+
 
 def test_the_record_and_the_words_for_the_report():
     base = {'offer': 'pages', 'proposed': {'19': R.NEXT, '20': R.NAMED, '21': R.NEXT}, 'asked': [19, 20, 30], 'kept': [21]}

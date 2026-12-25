@@ -875,12 +875,15 @@ def cjk_probe_tsv(stdout):
       n60, d60, med60: all CJK characters at conf >= CJK_PROBE_WEAK_CONF (60) and their median confidence;
       cn, cd: clean CJK letters at conf >= CJK_PROBE_CONF (80) in pure-CJK tokens (no ASCII letters) with glyph height
               >= 14 px and per-character width/height in [0.35, 2.5];
-      ln2: clean CJK letters sitting on TSV lines with at least 2 clean CJK letters."""
+      ln2: clean CJK letters sitting on TSV lines with at least 2 clean CJK letters.
+    With 'apart': {'cn', 'cd', 'n60'}, the same counts without a single kana between Latin letters (reread.lone_kana), when the page
+    has one. Only the comparison after a new reading uses it: the triage and the CJK stop keep the full counts."""
     import csv, io
-    c60, confs60, clean = [], [], []
+    c60, confs60, clean = [], [], []; apart60, apart = [], []
     by_line = collections.defaultdict(list)
     lo_asp, hi_asp = CJK_PROBE_ASP
-    for w in csv.DictReader(io.StringIO(stdout or ''), delimiter='\t', quoting=csv.QUOTE_NONE):
+    rows = list(csv.DictReader(io.StringIO(stdout or ''), delimiter='\t', quoting=csv.QUOTE_NONE)); lone = reread.lone_kana(rows)
+    for i, w in enumerate(rows):
         txt = (w.get('text') or '').strip()
         if not txt: continue
         try: conf = float(w.get('conf') or -1)
@@ -889,6 +892,7 @@ def cjk_probe_tsv(stdout):
         cj60 = [ch for ch in txt if cjk_char(ch)]
         if cj60:
             c60.extend(cj60); confs60.extend([conf] * len(cj60))
+            if i not in lone: apart60.extend(cj60)
         if conf < CJK_PROBE_CONF: continue
         cj = [ch for ch in txt if cjk_letter(ch)]
         if not cj or any(ch.isascii() and ch.isalpha() for ch in txt): continue
@@ -898,10 +902,12 @@ def cjk_probe_tsv(stdout):
         except ValueError: continue
         if bh >= CJK_PROBE_MIN_H and lo_asp <= (bw / max(len(txt), 1)) / bh <= hi_asp:
             clean.extend(cj); by_line[(blk, par, ln)].extend(cj)
+            if i not in lone: apart.extend(cj)
     sc = scripts(''.join(clean))                 # review 08 §3 C: which CJK script the clean letters are in (cjk_script below)
     return {'n60': len(c60), 'd60': len(set(c60)), 'med60': round(statistics.median(confs60), 1) if confs60 else 0.0,
             'cn': len(clean), 'cd': len(set(clean)), 'ln2': sum(len(v) for v in by_line.values() if len(v) >= 2),
-            'kana': sc.get('kana', 0), 'hangul': sc.get('hangul', 0), 'han': sc.get('han', 0)}
+            'kana': sc.get('kana', 0), 'hangul': sc.get('hangul', 0), 'han': sc.get('han', 0),
+            **({'apart': {'cn': len(apart), 'cd': len(set(apart)), 'n60': len(apart60)}} if lone else {})}
 SCRIPT_SHARE, SCRIPT_MIN = 0.2, 10           # review 08 §3 C: kana (or Hangul) read as at least this share of a page's clean CJK
                                              #   letters, and at least this many, name the script; a few kana in Chinese text
                                              #   are Tesseract's misreadings (ロ for 口), never Japanese

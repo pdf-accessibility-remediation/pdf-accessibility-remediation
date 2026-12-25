@@ -11,6 +11,7 @@ never a verified error; a page that isn't listed is not thereby correct.
     parse(text, pages) / spell(pages)   "35-37, 41" <-> [35, 36, 37, 41]
     notes_of(old, new)             -> {'kept', 'lost', 'changed', 'not_compared'} of one page's note numbers
     notes(old, new)                -> ({page: ...}, totals)
+    lone_kana(rows)                -> the words of the check's reading that are one kana between Latin letters
     repaired(seen, text)           -> None, or ('not_repaired' | 'unclear', record)
 """
 import bisect, difflib, re
@@ -98,7 +99,29 @@ CHARS = re.compile(r'[\u3041-\u3096\u30a1-\u30fa\u3400-\u9fff\uac00-\ud7af\uf900
 # compared from 6 clear characters on, 6 of them different (on all 5 test pages with fewer different ones, long dashes and accents had been read as の or 一, and the
 # pages print no such character) · fewer than 60% of all the check read there written = not repaired (170 pages of 22 test books: 83 listed, against 46 when only the
 # clear characters counted; 15 of the 16 added pages looked at lacked characters, and the sixteenth is one of those 5) · 10 written where few were seen
+# One more page of romanized Japanese reached 6 different ones: its letters with a macron, such as ō, had been read as の, ヵ or な. So a single kana between
+# Latin letters isn't counted here (lone_kana).
 SEEN, SHARE, FALSE = 6, 0.6, 10
+KANA = re.compile(r'[\u3041-\u3096\u30a1-\u30fa]')
+LATIN = re.compile(r'[A-Za-z\u00c0-\u024f\u1e00-\u1eff]')
+TOUCH = 0.3                                 # of the letter height: a gap up to this is inside a word, or a tight one between two
+
+def lone_kana(rows):
+    """The numbers of the words (Tesseract's TSV rows, dicts) that are one kana between Latin letters: the words beside it on its line all hold a Latin letter,
+    and one of them touches it. A single Chinese character, two kana together and a kana standing apart are none of these: print can hold them."""
+    lines, out = {}, set()
+    for i, w in enumerate(rows):
+        if (w.get('text') or '').strip(): lines.setdefault(tuple(w.get(k) for k in ('block_num', 'par_num', 'line_num')), []).append((i, w))
+    num = lambda w, k: int(w.get(k) or 0)
+    for ws in lines.values():
+        for k, (i, w) in enumerate(ws):
+            if not KANA.fullmatch(w['text'].strip()): continue
+            pairs = [(ws[j][1], w) if j < k else (w, ws[j][1]) for j in (k - 1, k + 1) if 0 <= j < len(ws)]
+            if not pairs or not all(LATIN.search((b if a is w else a)['text']) for a, b in pairs): continue
+            try: near = any(num(b, 'left') - num(a, 'left') - num(a, 'width') <= TOUCH * max(num(a, 'height'), num(b, 'height')) for a, b in pairs)
+            except ValueError: continue
+            if near: out.add(i)
+    return out
 
 def scripts(text):
     """How many of a text's characters are Chinese characters (Japanese and Korean print use them too), kana and Hangul."""
@@ -111,6 +134,7 @@ def repaired(seen, text):
     small glossary print the clear ones are a fraction of the page. Counting only: as many characters as the check saw is no proof that they are the
     right ones, so a page that passes isn't reported as correct anywhere."""
     if not seen: return None
+    seen = {**seen, **(seen.get('apart') or {})}                          # without a single kana between Latin letters, when the page has one
     n, w = seen.get('cn') or 0, len(CHARS.findall(text or '')); d = seen.get('cd', n) or 0; m = max(n, seen.get('n60') or 0)
     if min(n, d) >= SEEN and w < SHARE * m:
         return 'not_repaired', {'seen': m, 'written': w, 'why': f'the check read about {m} characters on the page image, and the new text holds {w or "none"}'}
