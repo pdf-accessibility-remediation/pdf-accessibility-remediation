@@ -5097,6 +5097,7 @@ def fix_empty_tags():
             if not cs or any(unicodedata.bidirectional(x) in ('R', 'AL') for c in cs for x in c['text']): return '?'
             return cs[-1 if last else 0]['text'][-1 if last else 0:][:1] or '?'
         said = [t for t in (str(k[x]) for x in ('/ActualText', '/Alt', '/E') if x in k) if t]
+        if not said and '/ActualText' in k: return ''          # spoken text of nothing: what it holds is not heard, a space neither
         c = said[0][-1 if last else 0] if said else ''
         for x in [] if said else kids(k)[::-1 if last else 1]:
             c = edge(x, eff_pg.get(k.objgen), last)
@@ -5115,8 +5116,9 @@ def fix_empty_tags():
             n = up
         return ''
     def says_nothing(n):
-        """n's spoken text is white space only, and its paragraph's words stay apart without it."""
-        return not str(n.ActualText).strip() and any(not c or c.isspace() for c in (beside(n, True), beside(n, False)))
+        """n's spoken text is nothing at all, or white space only and its paragraph's words stay apart without it."""
+        t = str(n.ActualText)
+        return not t or not t.strip() and any(not c or c.isspace() for c in (beside(n, True), beside(n, False)))
     def blockers(n):
         cell = mapped(S(n)) in TABLE_PARTS
         why = [f'carries {k} "{str(n[k])}"' for k in ('/Alt', '/ActualText', '/E') if k in n and (k != '/ActualText' or cell or not says_nothing(n))]
@@ -5184,7 +5186,7 @@ def fix_empty_tags():
     res['kept'] = [v for og, v in kept_seen.items() if og not in removed_ids]
     # in the same pass: no ParentTree entry may point at a removed tag. The ones found stale are expected and recorded; any other
     # is an error. An ID-index entry is expected too: fix_index drops and records it
-    cleared = 0
+    cleared, idle = 0, []
     def gone(v, key, m):                                       # one entry: whether it names a removed tag, and its record
         nonlocal cleared
         if not (isinstance(v, pikepdf.Dictionary) and v.objgen in removed_ids): return False
@@ -5192,17 +5194,16 @@ def fix_empty_tags():
             res['index_entries'].append({'key': key, 'mcid': m, 'page': removed_ids[v.objgen], 'tag': S(v)})
         else: cleared += 1
         return True
-    def clear(node):
+    def find(node):
         if '/Nums' in node:
             a = node.Nums
             for j in range(1, len(a), 2):
                 v, key = a[j], int(a[j - 1])
-                if isinstance(v, pikepdf.Array):
-                    for i in range(len(v)):
-                        if gone(v[i], key, i): v[i] = None
-                elif gone(v, key, None): a[j] = None
-        for k in node.get('/Kids') or []: clear(k)
-    if removed_ids and '/ParentTree' in st: clear(st.ParentTree)
+                if isinstance(v, pikepdf.Array): idle.extend((v, i) for i in range(len(v)) if gone(v[i], key, i))
+                elif gone(v, key, None): idle.append((a, j))
+        for k in node.get('/Kids') or []: find(k)
+    if removed_ids and '/ParentTree' in st: find(st.ParentTree)
+    for a, j in idle: a[j] = None                              # only now: two keys may share one list, and each key's entry is counted
     if res['index_entries']: ok('structure: unused index entries of removed empty tags cleared', len(res['index_entries']))
     if cleared:
         log['failed'].append({'op': 'fix_empty_tags', 'error': f'{cleared} index entries pointed at tags proven unreferenced; cleared (this should not happen)'})

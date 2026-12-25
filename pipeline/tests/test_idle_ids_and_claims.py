@@ -144,6 +144,18 @@ def test_white_space_keeps_an_empty_tag_only_between_two_words(tmp_path, monkeyp
     with pikepdf.open(out) as p: assert sum(isinstance(o, D) and '/ActualText' in o and o.objgen in reached(p) for o in p.objects) == stay
 
 
+def test_a_space_that_is_not_heard_keeps_no_two_words_apart(tmp_path, monkeypatch):
+    """The space stands in a tag whose spoken text is empty: only the white-space tag keeps the words apart. An empty tag that says nothing at all goes."""
+    for n, (said, stay) in enumerate([(' ', 1), ('', 0)]):
+        b = Book([{'content': '\n'.join(f'BT /F1 11 Tf 72 {700 - 20 * i} Td /P <</MCID {i}>> BDC ({t}) Tj EMC ET' for i, t in enumerate(['one', ' ', 'two']))}])
+        p = b.el('P', 1, [0]); quiet, e = b.el('Span', 1, [1], ActualText=S('')), b.el('Span', 1, [], ActualText=S(said))
+        for x in (quiet, e): x.P = p; p.K.append(x); del b.doc.K[-1]
+        p.K.append(2)
+        for i, x in enumerate((p, quiet, p)): b.index(0, i, x)
+        log, _ = apply(tmp_path, b.save(str(tmp_path / f'{n}.pdf')), [], monkeypatch, f'out{n}')
+        assert not log['failed'] and len(log['empty_tags']['kept']) == stay and len(log['empty_tags']['removed']) == 1 - stay
+
+
 def test_only_white_space_counts_as_saying_nothing(tmp_path, monkeypatch):
     for n, more in enumerate([{'ActualText': S('.')}, {'ActualText': S(' '), 'Alt': S('x')}, {'ActualText': S('­')}]):
         b = Book([{'content': text_ops([0])}]); b.index(0, 0, b.el('P', 1, [0])); b.el('P', 1, [], **more)
@@ -216,6 +228,17 @@ def test_only_the_entry_in_use_is_named_as_the_reason(tmp_path, monkeypatch):
     b = Book([{'content': text_ops([0]) + '\n/P <</MCID 7>> BDC EMC'}]); b.index(0, 0, b.el('P', 1, [0])); b.el('P', 1, [])
     log, _ = apply(tmp_path, indexed(b, str(tmp_path / 'src.pdf'), 1, (50, None), (0, 7), (60, 3)), [], monkeypatch)
     assert [x['why'] for x in log['empty_tags']['kept']] == [['ParentTree key 0, MCID 7 on PDF 1']] and not log['empty_tags']['removed'] and not log['failed']
+
+
+def test_both_entries_of_a_shared_list_are_counted(tmp_path, monkeypatch):
+    """Two index keys that give one and the same list: each names the removed tag, so each is cleared and counted."""
+    b = Book([{'content': text_ops([0])}]); b.index(0, 0, b.el('P', 1, [0])); b.el('P', 1, [])
+    src = indexed(b, str(tmp_path / 'src.pdf'), 1, (60, 3))
+    with pikepdf.open(src, allow_overwriting_input=True) as p:
+        nums = p.Root.StructTreeRoot.ParentTree.Nums; nums.extend([70, nums[-1]]); p.save(src)
+    log, out = apply(tmp_path, src, [], monkeypatch)
+    assert not log['failed'] and [(x['key'], x['mcid']) for x in log['empty_tags']['index_entries']] == [(60, 3), (70, 3)]
+    assert entry(out, 60, 3) is None and entry(out, 70, 3) is None
 
 
 def test_review_md_says_what_keeps_an_empty_tag_and_counts_the_entries(tmp_path):
