@@ -246,6 +246,21 @@ def test_the_review_page_is_drawn_while_it_is_read_with_what_it_used_to_ask_for(
         call(port, '/finish', FINISH); t.join(10)
 
 
+def test_a_page_opened_in_another_browser_has_the_choices_saved_since_the_server_started(R):
+    """291: a second browser (or a private window) started with the choices as they were when the server started, and its
+    first auto-save wrote over the newer ones."""
+    port, t = start(R)
+    try:
+        first = json.loads(re.search(r'const DATA = (\{.*?\});\n', call(port, '/')[1].decode('utf-8'), re.S).group(1))
+        assert not first['saved'].get('decisions')
+        assert call(port, '/keep', dict(BODY, saved_at='2026-12-25T01:00:00Z'))[0] == 200
+        again = json.loads(re.search(r'const DATA = (\{.*?\});\n', call(port, '/')[1].decode('utf-8'), re.S).group(1))
+        assert again['saved']['decisions'] == BODY['decisions'] and again['saved']['reviewer'] == BODY['reviewer']
+        assert again['saved']['saved_at'] == '2026-12-25T01:00:00Z'
+    finally:
+        call(port, '/finish', FINISH); t.join(10)
+
+
 def test_a_note_holding_markup_never_ends_or_hides_the_pages_script(R):
     """review 16 M2: the page's data is written into its script with <, > and & as \\u escapes, so a saved Session Note
     holding "<!--" and then "<script" (or "</script>") can't make the browser read the rest of the page as script (the page

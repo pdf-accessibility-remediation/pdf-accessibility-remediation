@@ -364,6 +364,14 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
         if copies is not None: copies.remove()         # #143: the Windows-side copies folder (under WSL); the rest is in draft_dir
         if draft_dir: shutil.rmtree(draft_dir, ignore_errors=True)
 
+    def choices_on_disk():
+        """291: the choices as they are saved now, not as they were when the server started: another browser, or a private
+        window, that opens the page would otherwise start without them, and its first auto-save would write over them."""
+        nonlocal saved
+        if ocr_only: return
+        with write_lock: on = core.load(os.path.join(R, 'review_decisions.json'), {})
+        if isinstance(on, dict) and on: saved = on
+
     def first_check():
         """15 (page changes in one step): what /keep answers for the saved choices the page starts from (its problems, the gaps
         and each move's preview), so the line beside Finish and the cards' marks come with the page; None on the OCR-only
@@ -605,6 +613,7 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
             path = self.path.split('?', 1)[0]
             if path in ('/', '/index.html'):
                 warmed.wait(WARM_WAIT)
+                choices_on_disk()
                 oc = ocr_section()
                 core.hand_edit_ai(R, data)            # an AI check made while the page was closed (#100): its answers are the cards' defaults
                 added_more = (core.added_totals(saved, items, word_search, untag.get('added_more'))
