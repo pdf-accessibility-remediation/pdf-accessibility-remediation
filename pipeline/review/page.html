@@ -2395,7 +2395,7 @@ function rhSaid(t) {                                    // what the rule did, an
 function rhStatus(t) {
   const a = added(t), e = t.earlier || {}, o = t.offer, v = a && a.value;
   if (!a) return 'Not decided yet. ' + (o.now === 'P' ? 'It stays ordinary text.' : 'It stays as the rule made it.');
-  return (e.type === v && e.by && (!a.by || a.by === e.by) ? 'Choice from a previous session: ' : 'Choice: ') + (v === 'P' ? 'not a heading.' : 'a heading at level ' + v.slice(1) + '.');      // who chose is in the record and in review.md
+  return (e.type === v && e.by && (!a.by || a.by === e.by) ? 'Choice from a previous session: ' : 'Choice: ') + (v === 'P' ? 'not a heading.' : 'a heading at level ' + v.slice(1) + '.');      // who chose is in the record and in the report
 }
 // #227 (283): what the check says about the levels around a heading, beside its choice and on the card of a heading (PROBS.heads, lib/headlist.py)
 let rhLast = null;                                      // [the card last decided here, what stood beside it]
@@ -2487,7 +2487,7 @@ function hlSaid(t) {
 function hlStatus(t) {
   const c = hlChoice(t), as = t.offer.as === 'heading' ? 'read as a heading' : t.offer.as ? 'read as text' : '';
   return ((c ? c.choice : t.before) === 'keep' ? 'Kept readable' + (as ? ', ' + as : '') : (c ? 'Left hidden' : 'Hidden') + ': a screen reader skips it') + '.' +
-    (c ? (added(t) ? '' : ' This was chosen in the review this edited PDF came from.')      // who chose is in the record and in review.md
+    (c ? (added(t) ? '' : ' This was chosen in the review this edited PDF came from.')      // who chose is in the record and in the report
        : ' Not decided yet.' + (t.before !== 'keep' && as ? ' If you keep it, it is ' + as + '.' : ''));
 }
 function hlLine(t, onCard) {
