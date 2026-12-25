@@ -133,8 +133,29 @@ def test_a_page_that_passed_before_is_named():
 
 def test_tags_made_by_intake_are_not_the_original_s():
     r = lambda f, *s: {'document': {'pipeline_input': f and {'file': f}}, 'intake': {'steps': [{'step': x} for x in s]}}
-    assert [V.given(x) for x in ({}, r(None), r('_intake/intake.pdf', 'ocr'))] == ['in the original'] * 3
-    assert V.given(r('_intake/intake.pdf', 'ocr', 'autotag')) == "there before the AI's decisions" and V.given(r('_handedit/input.pdf')) == 'in the edited PDF'
+    assert [V.given(x) for x in (None, {}, r(None), {**r(None), 'verify': {'input': {'role': 'original'}}})] == ['in the original'] * 4
+    assert [V.given(r('_intake/intake.pdf', *s)) for s in (('ocr', 'autotag'), ('ocr',), ())] == ["there before the AI's decisions"] * 3      # a record without its steps too
+    # an edited PDF: only one that lost a description has a copy of its own as the input
+    assert [V.given(x) for x in (r('_handedit/input.pdf'), {**r(None), 'hand_edit': {'file': 'x.pdf'}}, {**r(None), 'verify': {'input': {'role': 'handedit'}}})] == ['in the edited PDF'] * 3
+
+def test_rules_that_fail_only_without_a_main_language():
+    """Eleven rules pass whatever the tags are once the PDF names its main language: their faults are never the pipeline's, and one setting ends them."""
+    from lib import plainwhy as W
+    assert V.NO_LANGUAGE == {f'{c}-{n}' for c, n, t in re.findall(r'clause="([\d.]+)" testNumber="(\d+)".*?<test>(.*?)</test>', PROFILE, re.S) if re.search(r'(?:^|\|\|)\s*gContainsCatalogLang == true', t)}
+    f = fault('7.2-34', 41); assert V.in_original(f, {}) == V.in_original(f, {'7.2-34': fault('7.2-34', 9)}) == 'the PDF names no main language'
+    name = 'veraPDF: no rule newly failing or failing more often'
+    def row(*ids): return next(x for x in rows(result(), result(*(fault(i, 41) for i in ids)), (name, f'0 fixed · {len(ids)} newly failing ({", ".join(ids)}) · 0 failing more often')) if 'newly failing' in x['text'])
+    do = lambda *ids: W.to_do(row(*ids))
+    assert do('7.2-34', '7.2-2') == f'The PDF names no main language, which these checks require. {W.LANGUAGE}'
+    assert do('7.2-34', '7.2-19').startswith('The pipeline made these faults, except those about the language') and do('7.2-19').startswith('The pipeline made these faults. ')
+    assert all(W.to_do({'kind': 'check', 'src': f'vera:{i}', 'text': ''}) == W.LANGUAGE for i in V.NO_LANGUAGE) and 'direct' not in W.to_do({'kind': 'check', 'src': 'vera:7.2-29', 'text': ''})
+
+def test_every_wcag_rule_that_runs_has_a_name():
+    names = {**G.WCAG_NAMES, **G.SHORT}; assert [i for i in OBJECT if i not in V.CANT_RUN and i not in names and vera.RULES.get(i, {}).get('scope') == 'wcag'] == []
+    assert not [n for n in names.values() if re.search(r'Artifact|ISO|\b\d+\.\d', n)]
+
+def test_faults_without_a_place_name_no_page():
+    x, = [x for x in rows(result(), result({**fault('7.2-19', 139, ()), 'shown': 0})) if x['src'] == 'vera:7.2-19']; assert x['note'].startswith('veraPDF listed none of these places, so no page is named here.') and not x['pages']
 
 def test_what_to_do_names_the_fault():
     from lib import plainwhy as W
@@ -234,10 +255,17 @@ def test_review_again_checks_the_original_again_once(tmp_path, monkeypatch):
     d = tmp_path / 'v'; d.mkdir(); tool = stand_in(d, ('7.2-3', 2)); b = book(tmp_path, monkeypatch, tool, result(sha=OLD))
     said = again(b, monkeypatch, tool); assert 'veraPDF on the original again' in said and calls(d) == 2
     v = b.rec['verapdf']; assert v['before']['profile_sha256'] == vera.profile_sha() and [r['id'] for r in v['before']['rules']] == ['7.2-3']
-    assert '0 newly failing' in vera_row(b.R) and f'{G.SHORT["7.2-3"]} (2 places, already in the original)' in issues(b.R)
+    assert '0 newly failing' in vera_row(b.R) and f'{G.SHORT["7.2-3"]} (2 places, already there before the AI\'s decisions)' in issues(b.R)      # a scan: its input holds intake's OCR text
     assert re.search(r'\*\*veraPDF \(WCAG 2\.2 machine checks\):\*\* .* · 0 newly failing · 11 rules not checked\n', text(b.R, 'review.md'))
     page = text(b.R, 'review.html'); assert '0 newly failing' in page and V.not_checked(v['after'], G.contrast.of(b.rec) is not None) in page
     was = calls(d); assert 'again' not in again(b, monkeypatch, tool) and calls(d) == was + 1            # the result only
+
+def test_the_total_says_that_some_faults_count_once(tmp_path, monkeypatch):
+    say = 'A fault of the whole PDF or of a font counts once.'
+    assert V.once_note(result(fault('7.2-19', 3)), {'not_run': 'x'}) == '' and V.once_note(result(), result(fault('7.1-10', 1))) == V.once_note(result(fault('7.21.4.1-1', 1)), None) == say
+    for rule, n in (('7.1-10', 1), ('7.2-3', 0)):
+        d = tmp_path / rule; d.mkdir(); tool = stand_in(d, (rule, 1)); b = book(d, monkeypatch, tool, result(sha=OLD)); again(b, monkeypatch, tool)
+        assert text(b.R, 'review.html').count(say) == n, rule
 
 def test_review_again_without_a_new_check_compares_nothing(tmp_path, monkeypatch):
     """The original can't be checked again: no fault is called new, and the report says why, in the same words everywhere."""

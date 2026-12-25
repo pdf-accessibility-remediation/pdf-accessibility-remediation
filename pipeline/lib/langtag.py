@@ -276,11 +276,19 @@ OTHER_PIDGINS = ('aboriginal', 'african', 'atlantic', 'australian', 'bahamian', 
                  'cantonese', 'cape verdean', 'caribbean', 'china', 'chinese', 'chinook', 'fiji', 'fijian', 'french', 'ghana', 'ghanaian', 'guinea', 'guinean',
                  'guyanese', 'haitian', 'jamaica', 'jamaican', 'liberian', 'louisiana', 'mauritian', 'melanesia', 'melanesian', 'micronesian', 'new guinean',
                  'nigeria', 'nigerian', 'pacific', 'papuan', 'portuguese-based', 'queensland', 'samoan', 'seychelles', 'solomon', 'solomons', 'south seas',
-                 'strait', 'trinidadian', 'vanuatu')
+                 'strait', 'trinidadian', 'vanuatu',
+                 # the Pacific and Asia, Africa and the Indian Ocean, the Caribbean and the Americas, as scholarly books name them
+                 'bonin', 'bougainville', 'guam', 'hong kong', 'kimberley', 'kiribati', 'macau', 'micronesia', 'nauru', 'new britain', 'new caledonia', 'new zealand', 'ngatik',
+                 'norfolk', 'northern territory', 'philippine', 'philippines', 'pitcairn', 'roper river', 'samoa', 'shanghai', 'south sea', 'straits', 'yokohama', 'zamboanga',
+                 'africa', 'cape verde', 'gambia', 'gold coast', 'liberia', 'mauritius', 'reunion', 'seselwa', 'seychellois', 'sierra leone', 'antigua', 'bahamas', 'barbados',
+                 'dominica', 'dutch', 'dutch-based', 'french-based', 'grenada', 'guadeloupe', 'guyana', 'haiti', 'lucia', 'martinique', 'spanish', 'spanish-based', 'suriname',
+                 'tobago', 'trinidad', 'virgin')
+# Pidgins and creoles with a name of their own: in "Kriol, a creole" the second word isn't Hawaiʻi's either
+_OWN_NAME = re.compile(r'(?<!\w)(?:beach-la-mar|chabacano|chavacano|chinook jargon|gullah|kamtok|kreyol|kriol|krio|kristang|papiament[ou]|pijin|pitkern|sranan|tayo|unserdeutsch)(?!\w)')
 _O = '|'.join(re.escape(x) for x in OTHER_PIDGINS)
 _PC = r'(?:pidgin|creole)(?:\s+english)?(?!\w)'
 _OTHER_CREOLE = re.compile(rf"(?<!\w)(?:(?:{_O})(?:['’]?s)?[\s-]+(?:(?:coast|islands?|islander|speakers?)(?:['’]s?)?\s+)?{_PC}|{_PC}\s+(?:of|in|(?:spoken|used)\s+in)\s+(?:the\s+)?"
-                           rf"(?:papua\s+new\s+|papua\s+|new\s+|west\s+)?(?:{_O})(?!\w)(?!\s+origin)|beche-de-mer(?!\w))")
+                           rf"(?:papua\s+new\s+|papua\s+|new\s+|(?:north|south|west)(?:ern)?\s+|torres\s+|st\.?\s+|saint\s+)?(?:{_O})(?!\w)(?!\s+origin)|beche-de-mer(?!\w))")
 _UNLISTED = re.compile(rf'(?<!\w)(?!hawaiian|woman|human)\w{{3,}}(?:an|ese)\s+{_PC}')
 _CREOLE = re.compile(r'(?<!\w)(?:pidgin|creole)(?!\w)')
 
@@ -290,7 +298,7 @@ def _says_hwc(e, others):
     unless another language is named with it ("Tok Pisin, a creole"). Another people's ("Melanesian pidgin", "Chinese pidgin English")
     is taken out: it names neither Hawaiʻi's nor Chinese."""
     e = _UNLISTED.sub(' ', _OTHER_CREOLE.sub(' ', _HWC_SAID.sub(HWC, e)))
-    return e if any(re.search(r'(?<!\w)' + re.escape(o) + r'(?!\w)', e) for o in others) else _CREOLE.sub(HWC, e)
+    return e if _OWN_NAME.search(e) or any(re.search(r'(?<!\w)' + re.escape(o) + r'(?!\w)', e) for o in others) else _CREOLE.sub(HWC, e)
 
 
 def code_conflicts(forms):

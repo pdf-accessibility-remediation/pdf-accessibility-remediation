@@ -614,7 +614,7 @@ EXECUTOR = [('links: /Contents set', 'links tied and described'), ('links: URL-o
 WCAG_NAMES = {'7.21.8-1': 'Text drawn with a glyph the font does not define (.notdef)'}
 SHORT = {'7.2-29': 'Text whose language is not a valid language code', '7.1-3': 'Content neither tagged nor marked as decoration', '7.3-1': 'Figures without alt text',
          '7.21.7-1': 'Characters a font cannot map to text', '7.1-5': 'Styles with no standard tag',
-         '7.2-34': 'Untagged or wrongly nested text', '7.18.5-1': 'Links not tagged as Link',
+         '7.2-34': 'Text with no language', '7.18.5-1': 'Links not tagged as Link',
          '7.5-1': 'Table header cells without a direction', '7.1-10': 'Title not shown in the window',
          '6.2-1': 'Not marked as tagged', '7.20-2': 'Graphics or text reused in several places that claim one place in the tag tree',
          # the 28 table, list, contents and heading rules that run since 2026-12-24 (lib/verarules.py ADDED)
@@ -628,7 +628,18 @@ SHORT = {'7.2-29': 'Text whose language is not a valid language code', '7.1-3': 
          '7.2-28': 'Contents captions not first in their table of contents', '7.2-36': 'Table header sections holding something other than rows',
          '7.2-37': 'Table body sections holding something other than rows', '7.2-38': 'Table footer sections holding something other than rows',
          '7.2-39': 'Tables with more than one caption', '7.2-40': 'List captions not first in their list', '7.4.4-1': 'Tags holding more than one unnumbered heading',
-         '7.4.4-2': 'Unnumbered headings in a book that also has numbered ones', '7.4.4-3': 'Numbered headings in a book that also has unnumbered ones'}
+         '7.4.4-2': 'Unnumbered headings in a book that also has numbered ones', '7.4.4-3': 'Numbered headings in a book that also has unnumbered ones',
+         # the others that veraPDF describes in its own terms only
+         '7.1-1': 'Decoration inside tagged content', '7.1-2': 'Tagged content inside decoration', '7.1-6': 'Styles that refer to each other in a circle',
+         '7.1-7': 'Standard tags given another meaning', '7.1-11': 'No tags in the PDF', '7.1-12': 'Tags not tied to the tag above them',
+         '7.2-2': 'Bookmarks with no language', '7.2-15': 'Table cells that overlap', '7.2-21': 'Spoken text with no language', '7.2-22': 'Alt text with no language',
+         '7.2-23': 'Expanded abbreviations with no language', '7.2-24': 'Link and comment descriptions with no language', '7.2-25': 'Form field names with no language',
+         '7.2-30': 'Spoken text with no language, inside a line', '7.2-31': 'Alt text with no language, inside a line', '7.2-32': 'Expanded abbreviations with no language, inside a line',
+         '7.2-33': 'Document information with no language', '7.2-41': 'Table columns of unequal length', '7.2-42': 'Table rows of unequal length', '7.2-43': 'Table rows of unequal length, with cells over several columns',
+         '7.5-2': 'Table cells whose header is not clear', '7.7-1': 'Formulas without alt text', '7.16-1': 'Protection that can keep screen readers out',
+         '7.18.1-1': 'Comments and similar items outside the tags', '7.18.1-2': 'Comments and similar items with no description', '7.18.1-3': 'Form fields with no name',
+         '7.18.3-1': 'Pages with links or comments whose tab order is not set', '7.18.4-1': 'Form fields not tagged as form fields', '7.18.4-2': 'Form tags holding more than their field',
+         '7.18.6.2-2': 'Sound or video with no description', '7.21.7-2': 'Characters mapped to an empty or invalid character'}
 
 def vera_name(rid, rule=None, inside=False):
     """A veraPDF rule in words, never its bare number. inside: within a sentence. The two rules on numbered and unnumbered headings are one fault."""
@@ -1200,11 +1211,13 @@ def glance(record, md, labels=None, han_pages=None, sections=None, release=None)
                 add(1, 'check', ftxt, fpgs, None, find=f'| {name} |', key=f'check:{name}', topic=topics.for_check(name))
             else: add(0, 'safety', ftxt, fpgs, None, find=f'| {name} |', key=f'check:{name}', topic=topics.for_check(name))
         elif name == 'veraPDF: no rule newly failing or failing more often':   # a safety issue only when the WCAG-only check fails
+            ids_ = set(re.findall(r'\d[\d.]*-\d+', det)); nolang_ = ids_ & verarules.NO_LANGUAGE and ('all' if ids_ <= verarules.NO_LANGUAGE else 'some')
             det = re.sub(r'\((\d[\d.]*-\d+(?:, \d[\d.]*-\d+)*)\)', lambda m: '(' + '; '.join(dict.fromkeys(vera_name(k, vrules.get(k), True) for k in m[1].split(', '))) + ')', det)      # the rules by name
             # a finding, not a safety check (2026-10-31): first among rank 1 when a WCAG rule regressed or veraPDF did not run
             # on both files; an ordinary check when only PDF/UA-only rules regressed
             if not vera_safe['ok']: add(1, 'check', f'veraPDF: {det}', [], sec('veraPDF'), topic=topics.for_check(name)); issues[-1]['lead'] = 1
             else: add(2, 'check', f'veraPDF: {det}', [], sec('veraPDF'), topic=topics.for_check(name))
+            if nolang_: issues[-1]['no_language'] = nolang_       # lib/plainwhy.py to_do: not the pipeline's faults
         elif name == 'OCR text reviewed by a person':
             ftxt, fpgs = ocr_finding(intake, bool(ocr_not_covered(intake, record)))      # #227: a past approval reads as none; one that only waits for an attachment is still an approval
             add(1, 'ship', ftxt, fpgs, sec('Intake'), find='- OCR text added', key='intake:ocr', topic=topics.for_check(name))
@@ -1242,7 +1255,7 @@ def glance(record, md, labels=None, han_pages=None, sections=None, release=None)
                 if x is None: add(2, 'check', f'veraPDF: {det}', [], sec('veraPDF'), topic=topics.for_check(name)); continue
                 tail = f' ({verarules.many(x)}{", " + verarules.in_original(x, brules, verarules.given(record)) if vsame else ""})'        # #224: the rule's number is in "Details" (its line in the veraPDF section)
                 add(2, 'check', (SHORT.get(x['id']) or WCAG_NAMES.get(x['id']) or x.get('description') or x['id']) + tail, x.get('pages') or [], sec('veraPDF'), find=f' {x["id"]}', key=f'vera:{x["id"]}', topic=topics.for_vera(x['id']), src=f'vera:{x["id"]}', failed=x['failed'], all_shown=x['failed'] <= (n_ := x.get('shown') or VERA_SHOWN),
-                    note=None if x['failed'] <= n_ else f'The pages named hold the first {n_} of the {x["failed"]:,} places. Others can stand on other pages.')
+                    note=None if x['failed'] <= n_ else 'veraPDF listed none of these places, so no page is named here.' if x.get('shown') == 0 else f'The pages named hold the first {n_} of the {x["failed"]:,} places. Others can stand on other pages.')
                 if x['id'] not in SHORT: issues[-1]['text_md'] = (x.get('description') or x['id'])[:70] + tail   # review.md's short form
         elif name.startswith('Reading order: no section'):
             fl = [x for x in (wc.get('section_order') or {}).get('flagged') or [] if x.get('new')]

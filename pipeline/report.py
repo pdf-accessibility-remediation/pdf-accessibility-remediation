@@ -2137,7 +2137,9 @@ if vw_afterefore or vw_after or v_ua or v_ua_fixed or (v_after and not v_ran(v_a
                      f'{" e.g. " + chr(34) + r["example"].replace('|', '/') + chr(34) if r.get("example") and rid in vw_after else ""} | {who_cell(rid, r)} | {before} | {vw_after[rid]["failed"] if rid in vw_after else (0 if v_ran(v_after) else "not run")} | {v_status(rid)} | '
                      + (pgs(r['pages']) if r['pages'] else NO_PAGE) + ' |', key=f'vera:{rid}', pages=r['pages']))
         L.append('')
-    if v_new: L += [f'**Newly failing: {", ".join(v_new)}.** The pipeline made these faults. Look at them first.', '']
+    made_, nolang_ = ([k for k in v_new if (k in verarules.NO_LANGUAGE) == w] for w in (False, True))
+    if made_: L += [f'**Newly failing: {", ".join(made_)}.** The pipeline made these faults. Look at them first.', '']
+    if nolang_: L += [f'**Newly failing: {", ".join(nolang_)}.** The PDF names no main language. Set it under "Document" in "Review Again".', '']
     nokey = sorted({rid for rid, r in {**vw_afterefore, **vw_after}.items() if r.get('who') == 'model' and not r.get('key')})
     if nokey: L += [f'The AI was told about these rules but had no way to fix them in its work order: {", ".join(nokey)}.', '']
     if v_ran(v_after) and v_after['totals']['unclassified']:

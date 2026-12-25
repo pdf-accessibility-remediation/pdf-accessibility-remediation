@@ -229,7 +229,7 @@ approved.
          Pidgin". An explanation that names another place's pidgin ("Melanesian Pidgin", "Torres Strait Creole") does not
          count as naming Hawaiʻi's: a book whose words the AI explains as Tok Pisin but tags `hwc` is questioned. The names
          are one list (`OTHER_PIDGINS` in `lib/langtag.py`); a name missing from it is still seen when it ends in "-an" or
-         "-ese".
+         "-ese". Names of their own such as "Pijin", "Kriol" and "Krio" don't count as Hawaiʻi's either.
        - A word with an ʻokina or a kahakō under this tag is not approved with its page: a person approves it by itself, since
          it may be Hawaiian. A word that only looks Hawaiian ("kine") is approved with the page like the others.
        - A title that names Pidgin suggests no language for a dictionary, as before, since other countries have

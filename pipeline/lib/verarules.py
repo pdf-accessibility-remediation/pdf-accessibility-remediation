@@ -15,6 +15,8 @@ TOTAL = 107
 ADDED = frozenset([f'7.2-{n}' for n in (*range(3, 15), 16, *range(17, 21), 26, 27, 28, *range(36, 41))] + ['7.4.4-1', '7.4.4-2', '7.4.4-3'])
 CANT_RUN = ('1.3.1-1', '1.3.1-2', '1.4.3-1', '1.4.4-1', '1.4.10-1', '2.4.9-1', '4.1.2-16', '4.1.2-17', '4.1.2-18', '4.1.2-19', '4.1.2-29')
 CONTRAST = '1.4.3-1'
+# these pass in every PDF that names its main language, whatever its tags: a fault means that the PDF names none (the profile's own tests)
+NO_LANGUAGE = frozenset(f'7.2-{n}' for n in (2, *range(21, 26), *range(30, 35)))
 
 def ran(v): return isinstance(v, dict) and 'not_run' not in v and v.get('rules') is not None
 
@@ -57,16 +59,21 @@ def many(rule):
     """A rule's failed checks in words: "22 places"; "1 check" where the rule looks at the whole PDF or at a font."""
     n = rule['failed']; return f'{n:,} {"check" if ONE_EACH.match(rule["id"]) else "place"}{"" if n == 1 else "s"}'
 
+def once_note(*results):
+    """Beside a total of places: said only when a fault of the whole PDF or of a font is in one of the totals."""
+    return 'A fault of the whole PDF or of a font counts once.' if any(ONE_EACH.match(r['id']) for v in results if ran(v) for r in v['rules'] if r.get('scope') == 'wcag') else ''
+
 def given(record):
     """Where the faults of the result before are, in words: a book that intake tagged has the pipeline's own tags there, not the original's."""
-    f = str((((record or {}).get('document') or {}).get('pipeline_input') or {}).get('file') or '')
-    if '_handedit' in f: return 'in the edited PDF'
-    steps = ((record or {}).get('intake') or {}).get('steps') or []
-    return 'there before the AI\'s decisions' if f and any(isinstance(s, dict) and s.get('step') == 'autotag' for s in steps) else 'in the original'
+    r = record or {}; f = str(((r.get('document') or {}).get('pipeline_input') or {}).get('file') or '')
+    if '_intake' in f: return 'there before the AI\'s decisions'
+    # most edited PDFs have no copy in _handedit/ of their own, so no pipeline_input: the record of the edit, or the input's role, says it
+    return 'in the edited PDF' if '_handedit' in f or r.get('hand_edit') or ((r.get('verify') or {}).get('input') or {}).get('role') == 'handedit' else 'in the original'
 
 def in_original(rule, before, where='in the original'):
     """How many of a rule's faults the pipeline found and how many it made, in words. before: the rules by id; where: given().
     Tags move, but pages don't: a page that fails now and passed before is named, when the pages of every fault of before are known."""
+    if rule['id'] in NO_LANGUAGE: return 'the PDF names no main language'      # no fault of the pipeline's: bookmarks or spoken text it adds only make the gap count
     x = before.get(rule['id']) or {}; b, a = x.get('failed') or 0, rule['failed']
     if not b: return 'made by the pipeline'
     ps = [p for p in dict.fromkeys(rule.get('pages') or []) if isinstance(p, int) and p not in x['pages']] if x.get('pages') and b <= (x.get('shown') or 0) else []

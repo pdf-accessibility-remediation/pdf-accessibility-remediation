@@ -3,6 +3,7 @@ the validator keep their words; this module only reads them. A reason with no en
 is never lost."""
 import re, collections
 from lib import ocrpages as OP
+from lib import verarules
 
 KEPT = 'Hiding the line would also hide other text of the book, so it was left. Mark only the running head or page number as decoration in the PDF.'
 MISS = 'The rule found no such line there. Compare its wording with the printed page, and mark any running head or page number still read aloud as decoration.'
@@ -292,12 +293,13 @@ LISTEN = 'Listen to these pages, and note in the accessibility evaluation which 
 LEVELS = 'Change the level of a heading in "Review Again". "Add a Decision" there lists the headings that the AI did not decide on.'
 FONTS = 'Ask the publisher for a PDF with the missing fonts in it, or embed them with Adobe Acrobat. Where a font has no character map, listen to its pages.'
 TREE = 'Look at the places listed under "Details", and correct their tags in the PDF where it is required.'
+LANGUAGE = 'Set the main language of the book under "Document" in "Review Again".'
 RUN = 'The check did not run. Process the book again to check it.'
 NO_OCR = 'Compare these pages with the scan, and note in the accessibility evaluation what is wrong or missing.'      # a book whose review page has no "OCR Text" section
 DO = (  # what a person does about each kind of row, by the start of its `src` (lib/glance.py); the first that fits. #227: every kind has one (tests/test_deferred_list.py)
     # the safety checks and the approvals
     (('All content tagged or marked as decoration', 'Untagged paths: none left', 'vera:7.1-3', 'vera:1.3.1'), _tags('Tag the content listed, or mark it as decoration,')),
-    (('vera:7.1-1', 'vera:7.1-2', 'vera:7.2-34'), _tags('Give this text one tag in its place, or mark it as decoration,')),
+    (('vera:7.1-1', 'vera:7.1-2'), _tags('Give this text one tag in its place, or mark it as decoration,')),
     (('Every page looks the same as the original', 'Published text unchanged', 'Tag-tree index points only into the tree', 'Fonts: every embedded font program could be read'),
      'Do not ship this result. Keep the record: "Download the Record (ZIP)" on this book\'s run page holds the evidence for a fix.'),
     (('Work order reviewed by a person',), 'Review the AI\'s decisions on the review page, from this book\'s run page.'),
@@ -362,6 +364,7 @@ DO = (  # what a person does about each kind of row, by the start of its `src` (
     (('vera:7.20-2',), 'The check can\'t tell whether this text is read twice. Listen to these pages, and correct the PDF\'s tags where text is repeated or left out.'),
     # title, language, order
     (('Title ', 'vera:7.1-10'), 'Compare the title and the language with the title page, and change them under "Document" in "Review Again".'),
+    (tuple(f'vera:{r}' for r in sorted(verarules.NO_LANGUAGE)), LANGUAGE),
     (('Language ', 'vera:7.2-'),'Look at the words listed, and set their language under "Languages" on the review page or in the PDF\'s tags.'),
     (('Reading order: ', 'wcag:1.3.2'), ORDER),
     # the pipeline's own rows
@@ -387,7 +390,9 @@ def to_do(x, ocr=True):
     if src.startswith(('exec:', 'dropped:', 'lang:', 'wcag:', 'check:Running heads: ')) and SAYS.search(note): return ''
     k = src[6:] if src.startswith('check:') else src
     if k.startswith('veraPDF') and 'different set of rules' in text: return 'Process the book again to compare it with the original.'
-    if k.startswith('veraPDF') and re.search(r'\b[1-9]\d* (?:newly failing|failing more often)', text): return f'The pipeline made these faults. {TREE}'
+    if k.startswith('veraPDF') and re.search(r'\b[1-9]\d* (?:newly failing|failing more often)', text):
+        if x.get('no_language') == 'all': return f'The PDF names no main language, which these checks require. {LANGUAGE}'
+        return f'The pipeline made these faults{", except those about the language: the PDF names no main language" if x.get("no_language") else ""}. {TREE}'
     if k.startswith('veraPDF') and re.search(r'not run|not compared|did not', text): return 'veraPDF has to be installed on this computer. Then process the book again.'
     if re.search(r'\b(?:not checked|not run)\.?$', text): return RUN
     if k == 'OCR text reviewed by a person':

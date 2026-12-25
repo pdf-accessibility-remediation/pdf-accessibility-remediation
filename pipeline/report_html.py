@@ -904,6 +904,7 @@ def review_html(R, rec=None, md=None, labels=None, banner=None, out=None):
     vera_sub = (((f'{vg["before_checks"]:,} → {vg["after_checks"]:,} places · ' if 'before_checks' in vg else f'{vg["after_checks"]:,} place{"" if vg["after_checks"] == 1 else "s"} · ') if vg.get('ran_after') else (E(vg.get('not_run') or '') + ' · '))
                 + (f'<span class="newly">{len(nf)} newly failing</span>' if nf else '0 newly failing' if nf is not None
                    else '<span class="newly">newly failing: not checked</span> (' + E(vg.get('not_compared') or 'veraPDF did not run on both files') + ')'))
+    if vg.get('ran_after') and (once := verarules.once_note((rec.get('verapdf') or {}).get('before'), v_after)): vera_sub += f'. {once}'
     if (left := verarules.not_checked(v_after, G.contrast.of(rec) is not None)):        # the line for a reader, the rule numbers folded
         vera_left = f'<p>{E(left)}</p><details><summary>Rules Not Checked</summary><p>{E(", ".join(verarules.not_run(v_after)))}</p></details>'
     else: vera_left = ''

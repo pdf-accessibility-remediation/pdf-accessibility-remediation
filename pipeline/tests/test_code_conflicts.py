@@ -80,14 +80,16 @@ def test_another_pidgin_or_creole_does_not_name_hawaiis():
 
 @pytest.mark.parametrize('says', ['Nigerian Pidgin', 'Solomon Islands Pidgin', 'Solomons pidgin', 'Vanuatu pidgin', 'Cameroon Pidgin English', 'Torres Strait Creole',
                                   'Torres Strait Islander creole', 'Papua New Guinea pidgin', 'Jamaican Creole', 'China Coast pidgin', 'Chinese-speaker pidgin', 'Canton pidgin English', 'Bêche-de-mer',
-                                  'Tahitian pidgin', 'the pidgin of Papua New Guinea', 'pidgin used in the Solomon Islands', 'the creole of Jamaica'])
+                                  'Tahitian pidgin', 'the pidgin of Papua New Guinea', 'pidgin used in the Solomon Islands', 'the creole of Jamaica',
+                                  'Norfolk Island creole', 'Sierra Leone creole', 'Virgin Islands Creole', 'New Caledonia pidgin', 'Haiti creole', 'Trinidad creole', 'Dutch creole',
+                                  'the creole of St. Lucia', 'pidgin spoken in West Africa', 'Pijin, a creole', 'Kriol, the creole', 'Krio (creole)', 'Papiamentu creole'])
 def test_the_pidgins_of_other_places_are_known_by_name(says):
     """290: by the ending of the name alone ("Nigerian"), a name such as "Vanuatu" or "Torres Strait" was taken for Hawaiʻi's."""
     assert langtag.HWC not in langtag._says_hwc(langtag._plain(f'{says} spelling of "there"'), []), says
 
 
 @pytest.mark.parametrize('says', ["Hawaiʻi's local pidgin", 'Hawaii pidgin', 'Hawaiian plantation pidgin', 'an pidgin form', 'more than pidgin', 'local pidgin', 'the woman, pidgin',
-                                  'a Pidgin word of Chinese origin', 'a pidgin of Hawaiian and English'])
+                                  'a Pidgin word of Chinese origin', 'a pidgin of Hawaiian and English', 'plantation pidgin', 'English-based creole', 'Honolulu pidgin'])
 def test_these_words_before_pidgin_name_no_other_place(says):
     assert langtag.HWC in langtag._says_hwc(langtag._plain(f'{says} for "there"'), []), says
 
