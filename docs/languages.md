@@ -218,6 +218,16 @@ approved.
        `bn-Latn`) and romanized Hebrew (`he-Latn`). A dictionary whose title names Bengali or Hebrew is offered the romanized
        form, as one of Japanese is, since only words in Latin letters go through that rule. A word after "Bislama", "Rotuman" or
        "Bengali" is no longer taken for the second half of a scientific name, so it is sent to the AI.
+     - Hawaiʻi Creole English (`hwc`, #227) is the language called Pidgin in Hawaiʻi; staff see "Hawaiʻi Creole English
+       (Pidgin)". It was refused until then, and its words were read with the voice of the text around them.
+       - **What a listener hears:** few screen readers have a voice for it. Without one, the words are read with a voice the
+         reader does have, usually the one in use, so they may sound as they did untagged.
+       - The AI gives the tag to some words spelled as Pidgin ("fadda", "bradda") and calls others English ("nevah", "dere").
+         Those stay untagged and are not listed. A person can tag them with
+         ["Add a Word Form"](review-page.md#languages).
+       - Words of Hawaiian shape under this tag are not questioned, and neither is an explanation that calls it "Hawaiian
+         Pidgin". A title that names Pidgin suggests no language for a dictionary, as before, since other countries have
+         languages of that name too.
      - A specific language is written as itself, never as its macrolanguage: Central Bikol is `bcl`, not `bik`. A
        collection code (`btk`, "Batak languages"; `nah`, "Nahuatl languages") is no language and stays refused. The
        review page and review.md then say "the AI named a language that is not in the pipeline's list, or a group of

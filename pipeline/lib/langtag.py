@@ -59,7 +59,7 @@ NAMES = {'en': 'English', 'fr': 'French', 'de': 'German', 'es': 'Spanish', 'pt':
          'ar-Latn': 'Arabic (Romanized)', 'ks-Latn': 'Kashmiri (Romanized)', 'kk-Latn': 'Kazakh (Romanized)',
          'el-Latn': 'Greek (Romanized)',                  # Patrick (6f): "pharmakon" answered el-Latn on cadaverous, refused before
          # #227 (deferral variance): languages the AI named in the paid runs' answers and the table lacked, checked in the same
-         # registry. Not added: nah, a collection code ("Nahuatl languages"), and hwc (Hawaiʻi Creole English, left out by #137).
+         # registry. Not added: nah, a collection code ("Nahuatl languages").
          'cr': 'Cree', 'is': 'Icelandic', 'sr': 'Serbian', 'ta': 'Tamil', 'te': 'Telugu', 'yi': 'Yiddish', 'aut': 'Austral',
          'bug': 'Buginese', 'ckt': 'Chukot', 'enm': 'Middle English', 'hak': 'Hakka Chinese', 'hmn': 'Hmong', 'kaw': 'Kawi',
          'kpg': 'Kapingamarangi', 'kue': 'Kuman', 'ljp': 'Lampung Api', 'mad': 'Madurese', 'meu': 'Motu', 'mgu': 'Mailu',
@@ -71,6 +71,9 @@ NAMES = {'en': 'English', 'fr': 'French', 'de': 'German', 'es': 'Spanish', 'pt':
          'kaw-Latn': 'Kawi (Romanized)', 'nan-Latn': 'Min Nan Chinese (Romanized)',
          # #227 (212b): named in the holdout books' answers. Not added: pup, a language no book there holds.
          'bi': 'Bislama', 'mpj': 'Martu Wangka', 'rtm': 'Rotuman', 'bn': 'Bengali', 'bn-Latn': 'Bengali (Romanized)', 'he-Latn': 'Hebrew (Romanized)',
+         # #227 (274): left out by #137. "Pidgin" is the name used in Hawaiʻi. The parentheses also keep the name out of from_name and
+         # of the search for a language in a book's title (langfilter.suggest_target_lang).
+         'hwc': 'Hawaiʻi Creole English (Pidgin)',
          'qaa': 'Placeholder (local use)'}
 
 # The table's languages whose Suppress-Script in the IANA registry is Latn (File-Date 2026-09-17): for them a "-Latn"
@@ -78,12 +81,13 @@ NAMES = {'en': 'English', 'fr': 'French', 'de': 'German', 'es': 'Spanish', 'pt':
 # languages written in another script keep it (ja-Latn, bo-Latn, ryu-Latn), as does a language with no Suppress-Script.
 SUPPRESS_LATN = {'ch', 'cs', 'da', 'de', 'en', 'es', 'fi', 'fj', 'fr', 'hu', 'id', 'is', 'it', 'la', 'mh', 'ms', 'nl', 'no',
                  'pl', 'pt', 'sm', 'sv', 'tl', 'to', 'tpi', 'tr', 'vi'}
+ONLY_LATN = {'hwc'}               # the registry names no script, and the language is written in no other: "hwc-Latn" is read as "hwc" (#227)
 
 def without_suppressed_script(tag):
-    """'ms-Latn' → 'ms' (the script the registry suppresses for that language); any other value unchanged."""
+    """'ms-Latn' → 'ms' (the script the registry suppresses for that language, or the only one it has); any other value unchanged."""
     if isinstance(tag, str):
         parts = tag.split('-')
-        if len(parts) == 2 and parts[1] == 'Latn' and parts[0] in SUPPRESS_LATN: return parts[0]
+        if len(parts) == 2 and parts[1] == 'Latn' and parts[0] in SUPPRESS_LATN | ONLY_LATN: return parts[0]
     return tag
 
 # ISO 639-2 three-letter codes whose language has a two-letter ISO 639-1 code: BCP 47 uses the shortest (jpn → ja). The
@@ -252,7 +256,7 @@ def name_misfit(code, text):
         if bad: return f'"{bad[0]}" is not spelled with Hawaiian letters'
         eng = [w for w in words if langcands.in_english(w) and not ocrwords.hawaiian_shape(w)]
         return 'most of its words are English' if len(eng) * 2 > len(words) else None     # "Oʻahu, a Giant Military Base" (review 10, L2)
-    if p in POLYNESIAN: return None                    # Māori, Tongan, Samoan …: Hawaiian-shaped words are theirs too (review 10, L1)
+    if p in POLYNESIAN or p == 'hwc': return None      # Māori, Tongan, Samoan …: Hawaiian-shaped words are theirs too (review 10, L1); so are Pidgin's (#227)
     haw = [w for w in words if ocrwords.hawaiian_shape(w) and not langcands.in_english(w)]
     return 'its words look Hawaiian' if len(haw) * 2 >= len(words) else None
 
@@ -263,6 +267,7 @@ def _plain(x):
 
 CONFLICT_MIN_FORMS = 2          # 114/114s: one word form is never enough to question a code (cov30r's 3 warnings were all one-form false alarms)
 SAME_LANGUAGE = ({'fil', 'tl'},)   # 114: Filipino is the standard form of Tagalog; an explanation naming either names the code's own
+ALSO_CALLED = {'hwc': {'pidgin', 'creole'}}   # #227 (274): "Hawaiian Pidgin" and "Hawaiian Creole" name this language, not Hawaiian
 
 
 def code_conflicts(forms):
@@ -286,7 +291,7 @@ def code_conflicts(forms):
         own = base(name(lang) or '')
         if not own or len(rows) < CONFLICT_MIN_FORMS: continue
         kin = next((g for g in SAME_LANGUAGE if lang.split('-')[0] in g), {lang.split('-')[0]})
-        owns = {own} | {base(name(c) or '') for c in kin} - {''}
+        owns = {own} | {base(name(c) or '') for c in kin} - {''} | ALSO_CALLED.get(lang.split('-')[0], set())
         says = lambda n, e: re.search(r'(?<!\w)' + re.escape(n) + r'(?!\w)', e)
         if any(says(o, e) for o in owns for _, e in rows): continue
         n, other = max(((sum(1 for _, e in rows if says(o, e)), o) for o in names

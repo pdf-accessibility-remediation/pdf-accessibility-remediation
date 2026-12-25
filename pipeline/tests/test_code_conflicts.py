@@ -55,6 +55,15 @@ def test_filipino_and_tagalog_are_one_language():
     assert (c['lang'], c['says']) == ('tl', 'ceb')
 
 
+def test_hawaiian_pidgin_and_hawaiian_creole_name_the_creole_not_hawaiian():
+    """#227 (274): the explanations of words tagged Hawaiʻi Creole English call it "Hawaiian Pidgin" as often as by its own name."""
+    for says in ('a Hawaiian Pidgin word for food', 'Hawaiian Creole for brother', 'Hawaiʻi Creole English word'):
+        assert not langtag.code_conflicts([form(f'word{i}', 'hwc', says) for i in range(4)]), says
+    c, = langtag.code_conflicts([form(f'word{i}', 'hwc', 'a Hawaiian word for a feast') for i in range(4)])      # plain Hawaiian still counts
+    assert (c['lang'], c['name'], c['says']) == ('hwc', 'Hawaiʻi Creole English (Pidgin)', 'haw')
+    assert not langtag.code_conflicts([form(f'word{i}', 'haw', 'a Hawaiian word') for i in range(4)])
+
+
 def test_forms_a_person_or_a_rule_decided_are_not_questioned():
     for more in ({'decided': 'tagged'}, {'decided': 'changed'}, {'rule': 'reading'}, {'current': 'aly'}, {'custom': True}, {'tag': False}):
         assert not langtag.code_conflicts([{**f, **more} for f in WRONG]), more

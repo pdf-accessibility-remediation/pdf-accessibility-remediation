@@ -48,13 +48,23 @@ def test_every_tag_the_language_prompt_names_is_allowed():
     assert not any(langtag.valid_part(t) for t in forbidden)
 
 def test_tags_once_refused_are_named():
-    """#137: romanized Cantonese and Ancient Greek, and Tok Pisin (Patrick, 2026-11-17); Hawaiʻi Creole English is not
-    in this branch."""
+    """#137: romanized Cantonese and Ancient Greek, and Tok Pisin (Patrick, 2026-11-17)."""
     for t, n in (('yue-Latn', 'Cantonese (Romanized)'), ('grc-Latn', 'Ancient Greek (Romanized)'), ('tpi', 'Tok Pisin'),
                  ('jv', 'Javanese'), ('aoi', 'Anindilyakwa')):            # #140's stricter join gives these words back
         assert langtag.valid_part(t) and langtag.name(t) == n
     assert langtag.shortest('jav') == 'jv' and not langtag.valid_part('jav')   # the shortest form only
-    assert not langtag.valid_part('hwc')
+
+def test_hawaii_creole_english_has_its_own_tag():
+    """#227 (274): refused until then, so its words were read with the English or the Hawaiian voice. The name staff see is none a
+    publisher's /Lang or a title is matched with: "Pidgin" alone names other languages too."""
+    from review import core
+    name = 'Hawaiʻi Creole English (Pidgin)'
+    assert langtag.valid_part('hwc') and langtag.name('hwc') == name and langtag.custom_why('hwc') == ('hwc', None)
+    assert langtag.without_suppressed_script('hwc-Latn') == 'hwc'
+    assert langtag.from_name(name) is None and langtag.from_name('Pidgin') is None and langtag.from_name('Hawaiʻi') == 'haw'
+    assert ['hwc', name] in core.languages() and {'code': 'hwc', 'name': name} in core.language_summary([])['names']      # "Change Language" and the dictionaries' list
+    # words of Hawaiian shape belong to it as they do to Hawaiian; another language is still questioned
+    assert langtag.name_misfit('hwc', 'make kala pau hana') is None and langtag.name_misfit('hu', 'make kala pau hana') == 'its words look Hawaiian'
 
 def test_the_languages_the_ladder_named_are_written():
     """#137, round 11: languages the AI named in the reference books' answers and the table lacked, each a language
@@ -78,11 +88,11 @@ def test_the_languages_later_runs_named_are_written():
     assert langtag.without_suppressed_script('is-Latn') == 'is' and langtag.without_suppressed_script('ta-Latn') == 'ta-Latn'
 
 def test_the_languages_the_holdout_books_named_are_written():
-    """212b: six the AI named and the table lacked. pup is Pulabu, not the atoll language it was given for; hwc, nah and btk stay out."""
+    """212b: six the AI named and the table lacked. pup is Pulabu, not the atoll language it was given for; nah and btk stay out."""
     for t, n in (('bi', 'Bislama'), ('mpj', 'Martu Wangka'), ('rtm', 'Rotuman'), ('bn', 'Bengali'), ('bn-Latn', 'Bengali (Romanized)'), ('he-Latn', 'Hebrew (Romanized)')):
         assert langtag.valid_part(t) and langtag.name(t) == n and langtag.without_suppressed_script(t) == t, t
     assert langtag.shortest('bis') == 'bi' and langtag.shortest('ben-Latn') == 'bn-Latn' and langtag.from_name('Rotuman') == 'rtm'
-    assert not any(langtag.valid_part(t) for t in ('bis', 'ben', 'pup', 'hwc', 'nah', 'btk'))
+    assert not any(langtag.valid_part(t) for t in ('bis', 'ben', 'pup', 'nah', 'btk'))
 
 def test_every_tag_in_the_table_is_one_registered_language():
     """Each tag is in the IANA registry in this spelling: no group of languages (nah, btk) and no tag out of use. A
@@ -110,6 +120,7 @@ def test_the_reply_parse_reads_ms_latn_as_ms_and_keeps_the_new_tags():
     from lib import langreq
     reply = json.dumps({'decisions': [{'id': '1', 'lang': 'ms-Latn', 'confidence': 'high', 'why': 'language'},
                                       {'id': '2', 'lang': 'bcl', 'confidence': 'high', 'why': 'language'},
-                                      {'id': '3', 'lang': 'btk', 'confidence': 'medium', 'why': 'language'}]})
-    d, dr = langreq.parse(reply, {'1', '2', '3'})
-    assert d['1']['lang'] == 'ms' and d['2']['lang'] == 'bcl' and '3' not in d and [e['code'] for e in dr if e['id'] == '3'] == ['tag']
+                                      {'id': '3', 'lang': 'btk', 'confidence': 'medium', 'why': 'language'},
+                                      {'id': '4', 'lang': 'hwc-Latn', 'confidence': 'medium', 'why': 'language'}]})
+    d, dr = langreq.parse(reply, {'1', '2', '3', '4'})
+    assert d['1']['lang'] == 'ms' and d['2']['lang'] == 'bcl' and d['4']['lang'] == 'hwc' and '3' not in d and [e['code'] for e in dr if e['id'] == '3'] == ['tag']

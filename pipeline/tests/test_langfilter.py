@@ -445,6 +445,15 @@ def test_the_six_new_names_in_the_word_filter_and_the_suggested_language():
         assert said(t) == code, t
 
 
+def test_a_book_about_pidgin_gets_the_language_hint_it_got_before():
+    """#227 (274): Hawaiʻi Creole English is in the table under a name with parentheses, which a title is not searched for. "Pidgin" in a
+    title may be another country's, and "Hawaiʻi" stays the hint for Hawaiian."""
+    said = lambda t: langfilter.suggest_target_lang({'document': {'title': t}})
+    for t, code in (('A Pidgin Word Book', None), ('Creole English Words', None), ('Pidgin Words of Hawaiʻi', 'haw'), ('Pidgin and Tok Pisin Words', 'tpi')):
+        assert said(t) == code, t
+    assert not {'Pidgin', 'Creole'} & langfilter.LANG_WORDS
+
+
 def test_c5_bigram_spares_romanized_words():
     """An OCR book's unusual-letter-pair rule never lists a word of pinyin or Hepburn shape as a misread."""
     assert langfilter._romanized('qiangzhi') and langfilter._romanized('ryoogoku') and langfilter._romanized('kekkai')
