@@ -25,13 +25,14 @@ Nothing is sent anywhere and no file is written.
 """
 import os, json, re, copy, unicodedata
 from lib import plumb_fix  # noqa: F401  patches pdfplumber before it reads a page
-from lib import handedit, tagdiff, pagemap
+from lib import handedit, tagdiff, pagemap, keeplines
 
 OBJ_KEYS = ('retype', 'actual_text', 'alt', 'tables', 'flatten', 'keep_lists')    # lists of {'obj': …}
 STYLE_KEYS = ('rolemap', 'merges', 'lists', 'notes', 'captions', 'document', 'language', 'fix_figure_order',
               'remove_empty_containers')
 WORDS = {'sections': 'contents, notes and index pages', 'links': 'contents-text fixes', 'page_figures': 'whole-page figures',
-         'move_section': 'section moves', 'adopt_orphans': 'orphan text', 'toc': 'contents entries', 'artifacts': 'running-head rules'}
+         'move_section': 'section moves', 'adopt_orphans': 'orphan text', 'toc': 'contents entries', 'artifacts': 'running-head rules',
+         'keep_lines': 'hidden lines a person decided on'}
 
 def _key(t): return re.sub(r'\s+', '', unicodedata.normalize('NFC', t or ''))
 def _load(p):
@@ -282,6 +283,12 @@ def carry(parent_wo, base, child, pm=None):
             skip(k, None, 'a person approved it for the earlier version of this PDF only: check whether the edited PDF still has it, and approve it again if it is offered', page=it.get('page') if isinstance(it, dict) else None, label=what)
     for it in parent_wo.get('rule_headings') or []:    # the rules look at the edited PDF anew
         skip('rule_headings', None, 'a person chose it for a heading that a rule added in the earlier version of this PDF: check the heading in the edited PDF, and choose again if "Headings Added by Rule" lists it', page=it.get('page') if isinstance(it, dict) else None, label='a choice for a heading added by a rule')
+    out = []                                         # #227 (287): what a person chose for a line that a hiding rule named goes with its page
+    for it in parent_wo.get(keeplines.KEY) or []:
+        n, how, why = (None, None, keeplines.faulty(it)) if keeplines.faulty(it) else pagemap.shift(pm, it['page'])
+        if n is None: skip(keeplines.KEY, None, why, page=it.get('page') if isinstance(it, dict) else None, label=f'a hidden line that a person {"kept readable" if it.get("choice", "keep") == "keep" else "hid again"}: "{it.get("text")}"' if isinstance(it, dict) else None); continue
+        out.append({**it, 'page': n, **({'id': keeplines.name_of({**it, 'page': n})} if it.get('edge') and isinstance(it.get('at'), (int, float)) else {})})
+    if out: wo[keeplines.KEY] = out; keys.append(keeplines.KEY)
     for k in unsure: items[f'key:{k}'] = {'how': 'page_place', 'page_before': None, 'page': None}     # their cards say why they are to check
     return wo, {'items': items, 'keys': sorted(set(keys)), 'unsure_keys': sorted(unsure), 'pages': pagemap.summary(pm), 'not_carried': not_carried}
 

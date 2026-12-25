@@ -25,7 +25,7 @@ import os, re, sys, copy, json, time, shutil, datetime, tempfile, subprocess, th
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, HERE)
-from lib import auditrows, intakerows, workorder_check, readorder, gaptext, langtag, langreq, keptscans, pagemap, tagdiff, spokenwords, ocrfix, ocrwords, ruleheads  # noqa: E402
+from lib import auditrows, intakerows, workorder_check, readorder, gaptext, langtag, langreq, keptscans, pagemap, tagdiff, spokenwords, ocrfix, ocrwords, ruleheads, keeplines  # noqa: E402
 
 from review import approvals  # noqa: E402  #227
 
@@ -44,7 +44,8 @@ ADD_KINDS = {'retype': 'Heading or tag change', 'alt': 'Alt text', 'actual_text'
              'decoration': 'Mark as decoration', 'page_figures': 'Alt text', 'tables': 'Table rows and headers',
              'rolemap': 'Style mapping', 'document': 'Document', 'ocr_words': 'OCR words', 'move_section': 'Section move',
              'scan_table': 'Table on a scan', 'text_page': 'Page treated as text',   # #227: these two have sections of their own (review/approvals.py)
-             'rule_heading': 'Heading added by a rule'}                              # and this one too (lib/ruleheads.py)
+             'rule_heading': 'Heading added by a rule',                              # and this one too (lib/ruleheads.py)
+             'keep_line': 'Line that a hiding rule hides'}                           # #227: on the rule's card, or in a place of its own (lib/keeplines.py)
 MAPPABLE = workorder_check.ALLOWED - {'Figure'} | {'H'}  # a style mapped to one of these can be given a new level
 
 def save(path, obj):
@@ -382,7 +383,7 @@ def build_items(wo, digest, order=None, ro=None):
         add('notes_for_reviewer', 'notes_for_reviewer', 'Deferred by the AI', ['notes_for_reviewer'], wo['notes_for_reviewer'],
             'Note to the reviewer from the AI', page=refs[0] if refs else None, page_refs=refs)
     listed = {'retype', 'rolemap', 'actual_text', 'merges', 'document', 'alt', 'page_figures', 'tables', 'flatten', 'keep_lists',
-              'artifacts', 'ocr_words', 'page_readings', 'deferrals', 'notes_for_reviewer', 'schema', *READING} | workorder_check.META
+              'artifacts', 'ocr_words', 'page_readings', 'deferrals', 'notes_for_reviewer', 'schema', keeplines.KEY, *READING} | workorder_check.META
     if langreq.has_forms(lp): listed.add('language_parts')
     if figures_card(ro): listed.add('fix_figure_order')            # the Figures Moved card is that decision
     for k, v in wo.items():
@@ -600,6 +601,7 @@ def trial_result(log, seconds, key):
     return {'figure_moves': log.get('figure_moves') or [], 'seconds': seconds, 'section_moves': sm, 'section_move': sm[0] if sm else None,
             # #227: the OCR words the AI's page readings replace, for the review page's list before an approval (review/ocr.py replaced_list)
             'page_readings': [x for x in log.get('page_readings') or [] if isinstance(x, dict) and x.get('kind') == 'cjk'],
+            'hidden_odd': log.get('hidden_odd') or [],          # #227: hidden lines that may be part of the text, for lib/keeplines.py
             **({'key': key, 'made': datetime.datetime.now(datetime.timezone.utc).isoformat(timespec='seconds')} if key else {})}
 
 def save_key(pdf, wo_path, out):
@@ -1439,6 +1441,7 @@ def prepare(R, pdf):
             'pdf': os.path.abspath(pdf), 'groups': GROUPS, 'levels': LEVELS, 'add_kinds': ADD_KINDS, 'items': items,
             'addable': {**addable(ai, digest, ro, scans), **approvals.addable(found)}, 'reading_order': ro,
             'not_offered': {'tables': found['by_hand'], 'text_pages': found['kept']}}   # #227
+    data['addable'][keeplines.KIND] = keeplines.addable(keeplines.offers([((ro or {}).get('dryrun') or {}).get('hidden_odd')], ai), _index(digest)[0], ai)      # #227: the lines that the hiding rules name in the trial run
     raw = hand_edit_raw(R); he = hand_edit(R, raw)
     if he:                                           # a PDF edited by hand: one-click alt text for what the edit touched
         he['targets'] = hand_edit_targets(he, data['addable'])
@@ -1623,6 +1626,10 @@ def add_entries(wo, additions, adds, reviewer='', mark=False, forms=None):
             continue
         if k == ruleheads.KIND:                           # #227: a heading the rules added or changed after the AI's decisions
             w_ = ruleheads.add(wo, t, v, reviewer, tag)
+            if w_: no(w_)
+            continue
+        if k == keeplines.KIND:                           # #227: a line that a hiding rule names, kept readable or hidden again
+            w_ = keeplines.add(wo, t, {**v, 'by': press_name(v)} if isinstance(v, dict) else v, reviewer, tag)
             if w_: no(w_)
             continue
         if k == 'retype':
@@ -2630,6 +2637,7 @@ def diff(ai, final, where=''):
             w = f'{where}.{k}' if where else k
             if not where and k in approvals.KEYS: out += [{'where': k, 'change': 'added', 'person': approvals.short(k, x)} for x in final.get(k) or [] if x not in (ai.get(k) or [])]; continue   # #227: without the book's words
             if not where and k == ruleheads.KEY: out += [{'where': k, 'change': 'added', 'person': ruleheads.short(x)} for x in final.get(k) or []]; continue
+            if not where and k == keeplines.KEY: out += [{'where': k, 'change': 'added', 'person': keeplines.short(x)} for x in final.get(k) or [] if x not in (ai.get(k) or [])]; continue
             if k not in final: out.append({'where': w, 'change': 'removed', 'ai': ai[k]})
             elif k not in ai: out.append({'where': w, 'change': 'added', 'person': final[k]})
             elif ai[k] != final[k]:
@@ -2668,6 +2676,7 @@ def check(R, wo):
     def person(w, drop):                                  # #227: what only a person decides, against what this review offered
         if w.keys() & approvals.KEYS.keys(): approvals.check_orders(w, approvals.load(R), drop)
         if ruleheads.KEY in w: ruleheads.check_orders(w, ((load(os.path.join(R, 'review_items.json')) or {}).get('addable') or {}).get(ruleheads.KIND), drop)
+        if keeplines.KEY in w: keeplines.check_orders(w, ((load(os.path.join(R, 'review_items.json')) or {}).get('addable') or {}).get(keeplines.KIND), drop)
     return workorder_check.check(wo, digest, set(), {w['id'] for w in digest.get('ocr_words') or []},
                                  ft.get('reading_order'), ft.get('table_layout'), person=person)     # the order the page's findings use; each table's cells (#82)
 
@@ -2726,6 +2735,8 @@ FIX = {
     approvals.ALT_CARD: 'This page is treated as text, so it has no picture left to describe. Reject the other card, or keep the page as a picture.',
     ruleheads.NOBODY: 'Enter your name as the reviewer at the top of the page: the record says who chose this.',
     ruleheads.UNKNOWN: 'This heading is no longer among those listed. Select "Undo My Choice".',
+    keeplines.NOBODY: 'Enter your name as the reviewer at the top of the page: the record says who chose this.',
+    keeplines.UNKNOWN: 'This line is no longer among those listed. Select "Undo my choice".',
     ruleheads.ELSEWHERE: 'Another card already decides the level of this heading. Remove that decision, or select "Undo My Choice" here.',
     'unknown obj': 'This points at something the audit did not find in the book. Reject it.',
     'not a single-run figure listed in the digest': 'Only a figure drawn as one image can be hidden as decoration. Reject this choice.',

@@ -41,6 +41,8 @@ A finished run whose report lists an alt text refused for copied words shows the
 
 Headings that a rule of the pipeline added or changed after the AI's decisions are shown here for the first time, under ["Headings Added by Rule"](review-page.md#headings-added-by-rule). Results made before this part existed show theirs too.
 
+Lines that a hiding rule hides and that may be part of the text are shown under ["Hidden Lines to Check"](review-page.md#hidden-lines-to-check), when the last result named any.
+
 The page links the current result's `review.html`, served by the review server, because a browser cannot open a local file from the page. It keeps the gap reasons given last time.
 
 ### Finishing a review again

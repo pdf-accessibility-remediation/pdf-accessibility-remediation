@@ -406,7 +406,7 @@ record = {
               'han_only_pages': sorted({h['page'] for h in han_shown if isinstance(h.get('page'), int)}), 'empty_notes_removed': log.get('empty_notes_removed', []),
               'ocr_words': log.get('ocr_words'), **({'page_readings': log['page_readings']} if log.get('page_readings') else {}),
               **({'ocr_corrections': log['ocr_corrections']} if log.get('ocr_corrections') else {}),                    # #210: a person's
-              **{k: log[k] for k in ('tables_from_scans', 'text_pages', 'cjk_checked', 'rule_headings') if log.get(k)},                   # #227: what a person approved, done or refused
+              **{k: log[k] for k in ('tables_from_scans', 'text_pages', 'cjk_checked', 'rule_headings', 'hidden_odd', 'lines_kept', 'rules_kept') if log.get(k)},                   # #227: what a person approved, done or refused
               **({'leftover_text': log['leftover_text']} if (log.get('leftover_text') or {}).get('tagged') or (log.get('leftover_text') or {}).get('left') else {}),   # #223
               **({'offpage': log['offpage']} if any((log.get('offpage') or {}).get(k) for k in ('artifacted', 'left', 'rejected', 'already')) else {}),
               **({'list_rule': log['list_rule']} if any((log.get('list_rule') or {}).get(k) for k in ('flattened', 'opened', 'kept', 'skipped')) else {}),
@@ -520,9 +520,11 @@ if ver.get('structure_rules') and not any(str(d.get('what', '')).startswith(stru
     _tr = (wo.get('artifacts') or {}).get('text_rules') or []       # 135c: an any-band rule's own "was not hidden" item counts its heads
     _any = frozenset(d['rule'] for d in log.get('deferred') or [] if isinstance(d.get('rule'), int) and 0 < d['rule'] <= len(_tr)
                      and (_tr[d['rule'] - 1].get('band') or 'any') == 'any')
-    _sr_rows, SR_BY_RULE = structrows.rows(ver['structure_rules'], _tr, log.get('band_rules'), pg, pgr, _any, SR_SAID, SR_ITEMS, SR_MATH, log.get('drop_caps'),
+    _kept = [{'band': x['edge'], 'titles': [x]} for x in (log.get('lines_kept') or []) + (log.get('hidden_odd') or []) if x.get('edge') and (x.get('kept') or x.get('found') and x.get('choice') == 'keep')]
+    _br = (log.get('band_rules') or []) + _kept                     # 287: a line kept readable isn't a running head that is still read
+    _sr_rows, SR_BY_RULE = structrows.rows(ver['structure_rules'], _tr, _br, pg, pgr, _any, SR_SAID, SR_ITEMS, SR_MATH, log.get('drop_caps'),
                                            structrows.reference_pages(wo.get('sections'), log.get('backmatter')),
-                                           structrows.possible_heads(ver['structure_rules'], digest.get('repeated_lines') if digest.get('repeated_lines_format') else None, log.get('band_rules')))
+                                           structrows.possible_heads(ver['structure_rules'], digest.get('repeated_lines') if digest.get('repeated_lines_format') else None, _br))
     if _sr_rows: log.setdefault('deferred', []).extend(_sr_rows); record['apply']['deferred'] = log['deferred']
     _guard = {(g.get('index'), g.get('page')) for g in log.get('text_rule_guard') or []}
     for _b in log.get('band_rules') or []:
@@ -1609,6 +1611,8 @@ if art.get('elements') or art.get('text_rules') or art.get('untagged'):
     for i_, r in enumerate(art.get('text_rules', []), 1):
         L.append(f'- Rule {i_}, "{r.get("label") or "(no label given)"}": ' + (f'text matching `{r["regex"]}`' if r.get('regex') else f'every {"orphan " if r.get("orphans") else ""}run in the {r.get("band") or "any"} band')
                  + f' on {pgr(*r["pages"]) if len(r["pages"]) == 2 else pgs(r["pages"])}' + (f' ({r["band"]} band)' if r.get('band') in ('top', 'bottom') else ''))
+        for x in log.get('rules_kept') or [] if r.get('band') not in ('top', 'bottom') else []:       # 249r: it did match
+            if x['rule'] == i_: L.append(f'  - Hid nothing: its only lines, on {page_ranges(x["pages"])}, were kept readable by a person.')
         if r.get('band') not in ('top', 'bottom'): continue
         b_ = br_.get(i_)
         if b_ is None: L.append('  - Asked; the result isn\'t recorded in this older run.'); continue
@@ -1662,11 +1666,26 @@ if art.get('elements') or art.get('text_rules') or art.get('untagged'):
                      f'({len(b_["still_read"])} line{"" if len(b_["still_read"]) == 1 else "s"}, counted under "{G0.LEFT_NAME}"): '
                      + '; '.join(f'{pg(x["page"])} "{x["text"]}"' + (f': {x["why"]}' if x.get('why') else '') for x in b_['still_read'][:12])
                      + ('; …' if len(b_['still_read']) > 12 else '') + '.')
-        if not (hid_ or alr_ or b_['left'] or b_.get('part') or ti_):
+        kp_ = b_.get('kept') or []                  # 287: named again below, each with its page
+        if kp_:
+            by_ = {x['by'] for x in kp_}; many_ = len(kp_) > 1
+            L.append('  - ' + ('' if hid_ or alr_ or b_.get('part') else f'Hid nothing: its only line{"s" if many_ else ""}, on {page_ranges(sorted({x["page"] for x in kp_}))}, ')
+                     + ('' if not (hid_ or alr_ or b_.get('part')) else f'{len(kp_)} line{"s" if many_ else ""} on {page_ranges(sorted({x["page"] for x in kp_}))} ')
+                     + ('were' if many_ else 'was') + ' kept readable ' + {('person',): 'by a person', ('label',): 'as the label of a chapter or part' if not many_ else 'as labels of chapters or parts'}.get(tuple(by_), 'by a person or as the label of a chapter or part') + ' (listed below).')
+        if not (hid_ or alr_ or b_['left'] or b_.get('part') or ti_ or kp_):
             L.append('  - Matched nothing in its band' + (f'; other text stands visible in its band on {page_ranges(b_["visible_in_band"])} (counted under "{G0.LEFT_NAME}").'
                                                            if b_['visible_in_band'] else '; no text stands visible there (not counted).'))
         elif b_['nothing'] and len(b_['nothing']) < len(pages_named(b_['pages'])):
             L.append(f'  - Matched nothing on {page_ranges(b_["nothing"])} (not counted).')
+    od_ = log.get('hidden_odd') or []; lk_ = [x for x in log.get('lines_kept') or [] if x.get('found')]     # 287: every line named, none cut off
+    as_ = lambda x: 'a heading' if x.get('as') == 'heading' else 'text'
+    for on_, say_ in ((False, f'Hidden lines that look like neither a running head nor a page number (counted under "{G0.LEFT_NAME}"). Compare each line with the page. If it belongs to the text, select "Keep this line readable" beside it in "Review Again". If it doesn\'t, select "Leave this line hidden", and it is no longer listed'),
+                      (True, 'Labels of chapters or parts that a hiding rule names. The pipeline kept them readable. If one is a running head, select "Hide this line again" beside it in "Review Again"')):
+        xs_ = [x for x in od_ if bool(x.get('kept')) == on_]
+        if xs_: L += [f'- {say_} ({len(xs_)}):'] + [xl(lambda X: f'  - {pg(x["page"])} "{X(x["text"])}"' + (f', hidden in part: "{X(x["part"])}"' if x.get('part') else '') + (' (not tagged)' if x.get('untagged') else ''), pages=[x['page']]) for x in xs_]
+    for on_, say_ in (('keep', 'Lines that a hiding rule names, kept readable by a person'), ('hide', 'Lines that a person chose to hide')):
+        xs_ = [x for x in lk_ if x['choice'] == on_]
+        if xs_: L += [f'- {say_} ({len(xs_)}):'] + [xl(lambda X: f'  - {pg(x["page"])} "{X(x["text"])}"' + (f', read as {as_(x)}' if on_ == 'keep' else '') + f' ({x["by"]}, {x["on"]})', pages=[x['page']]) for x in xs_]
     ha_ = [x for x in log.get('heads_added') or [] if not x.get('read')]        # #227: hidden after the review, so every line is named, none cut off
     if ha_: L.append(f'- Running heads on pages no rule covers: {len(ha_)} more line{" was" if len(ha_) == 1 else "s were"} hidden by the pipeline. '
                      'The work order doesn\'t ask for this, so the review page didn\'t show it. Each line requires a look on its page:')

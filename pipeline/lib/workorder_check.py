@@ -33,7 +33,7 @@ KNOWN = {'schema', 'sections', 'artifacts', 'document', 'rolemap', 'merges', 'ac
          'fix_figure_order', 'remove_empty_containers', 'deferrals', 'notes_for_reviewer', 'adopt_orphans', 'page_figures',
          'keep_lists', 'ocr_words', 'tables', 'page_readings', 'language_parts'}
 META = {'source', 'decided_by', 'reviewed_by'}       # written by the pipeline, not by the model: never checked or dropped
-PERSON = {'tables_from_scans', 'text_pages', 'rule_headings'}         # #227: only a person decides these, on the review page (review/approvals.py, lib/ruleheads.py). In the AI's order they are unknown keys
+PERSON = {'tables_from_scans', 'text_pages', 'rule_headings', 'keep_lines'}         # #227: only a person decides these, on the review page (review/approvals.py, lib/ruleheads.py, lib/keeplines.py). In the AI's order they are unknown keys
 
 JUNK = set("il1jtfrz;:'./|_~()¢£")           # what OCR turns unknown letters into: ñ → "ii", ṇ → "l;l" / "lJ" / "t:J."
 def skeleton(t): return ''.join(c for c in unicodedata.normalize('NFKD', t.lower()) if not unicodedata.combining(c))
@@ -87,6 +87,7 @@ def check(wo, digest, not_sent, words_sent, order=None, tables=None, check_topic
         return out
     if 'artifacts' in wo:
         a = wo['artifacts']
+        if 'keep_lines' in a: drop('artifacts.keep_lines', a.pop('keep_lines'), 'unknown key')      # #227: the AI keeps no hidden line; a person's stand at the top
         a['elements'] = keep('artifacts.elements', a.get('elements'), lambda it: None if it.get('obj') in single else
                              ('not a single-run figure listed in the digest' if it.get('obj') in objs else 'unknown obj'))
         def rule_ok(r):

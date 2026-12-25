@@ -25,6 +25,7 @@ from lib import pagefig, inputrole, bands, topics, runheads  # #223: the one pag
 from lib import bandlines, structrows  # #227: a running head's whole line, and its words without the page number
 from lib import contents, contentsheads  # #227: a contents page read from its printed lines (fix_contents), and the headings it names
 from lib import ruleheads              # #227: what a person chose for the headings that a rule added or changed (fix_rule_headings)
+from lib import oddlines, keeplines    # #227: hidden lines that look like neither a running head nor a page number, and what a person chose for them
 from lib import notelines              # #227: endnotes read from their printed lines (fix_note_lines)
 from lib import plainwhy  # #227: why a section was not moved, in words
 from lib import dropcaps  # #227: a paragraph's large first letter in a tag of its own
@@ -1019,7 +1020,7 @@ def band_outcomes(spec, targets, target_rule, why_left, form_mcids, in_band, gua
     owned: the runs a tag owns. #227: with it, a rule's lines on pages outside its range are listed too (off_range()).
     titles: the runs of the lines kept as the section's title, each with its rule: under 'titles' there, and nowhere else.
     lines_on: {page: band_lines_of(page)} for the pages read already."""
-    cache, out, titles = lines_on if lines_on is not None else {}, [], titles or {}
+    cache, out, titles = lines_on if lines_on is not None else {}, [], titles or {}      # titles: also the lines KEPT and LABEL_KEPT keep readable
     pats = [gaptext.rule_patterns(r.get('regex', '.*')) for r in spec.get('text_rules', [])]
     hid = collections.defaultdict(list)                 # rule -> the lines it hid, as lib/bandlines.py reads them
     left_by = collections.defaultdict(set)              # run -> the rules that matched it and could not hide it
@@ -1056,6 +1057,8 @@ def band_outcomes(spec, targets, target_rule, why_left, form_mcids, in_band, gua
                 refused_here = not whole and any((ri, k) in why_left for k in keys)    # it matched a run here and could not hide it
                 if keys and keys[0] in titles and not tk:          # the section's title: named once, by the rule it was found with
                     if titles[keys[0]] == ri: res.setdefault('titles', []).append({'page': pno, 'text': excerpt(f[2])})
+                    if titles[keys[0]] < 0:                        # #227: kept readable by a person, or as the label of a chapter or part
+                        if full or spaced or any(rx.fullmatch(x) for rx in pats[ri] for k in keys for x in forms_of([c for c in L['chars'] if (pno, c.get('mcs'), c.get('mcid')) == k])[0]): res.setdefault('kept', []).append({'page': pno, 'text': excerpt(f[2]), 'by': 'label' if titles[keys[0]] == LABEL_KEPT else 'person'})
                     seen = True; continue
                 if guarded & set(keys) and not mine: continue    # a body line the line guard kept: listed there, never counted
                 if not (full or spaced or mine or run_by_run or refused_here):     # run_by_run: the rule matched each run on its own
@@ -1087,7 +1090,7 @@ def band_outcomes(spec, targets, target_rule, why_left, form_mcids, in_band, gua
             why = '; '.join(f'{w} ({n} line{"" if n == 1 else "s"})' for w, n in whys.most_common())
             if band == 'top': log['deferred'].append({'what': f'running head "{lbl}" (rule {ri + 1}) left visible on {pages_text(ps)}', 'why': why, 'pages': ps, 'rule': ri + 1})
             else: log['deferred'].append({'what': f'running foot "{lbl}" (rule {ri + 1}) left visible on {pages_text(ps)}', 'why': why, 'pages': ps, 'rule': ri + 1})
-        elif not res['hidden'] and not res['already'] and not res['part'] and res['visible_in_band']:
+        elif not res['hidden'] and not res['already'] and not res['part'] and not res.get('kept') and res['visible_in_band']:
             ps = res['visible_in_band']; why = 'other text stands visible in its band on these pages; check the rule against the page (spacing, split runs)'
             if band == 'top': log['deferred'].append({'what': f'running head "{lbl}" (rule {ri + 1}) hid nothing on {pages_text(ps)}', 'why': why, 'pages': ps, 'rule': ri + 1})
             else: log['deferred'].append({'what': f'running foot "{lbl}" (rule {ri + 1}) hid nothing on {pages_text(ps)}', 'why': why, 'pages': ps, 'rule': ri + 1})
@@ -1152,6 +1155,44 @@ def off_range(rules, pats, out, hid, cache, targets, form_mcids, in_band, guarde
                                        'why': 'the same words stand at the same height as the running heads that were hidden, but the rule\'s pages don\'t include these. Check them on the page and '
                                               'mark them as decoration' + (f'; also check {named(unclear)}: {title}' if unclear else ''), 'pages': pages, 'off_range': True})
     else: log['deferred'].append({'what': f'Lines to check on pages a hiding rule leaves out: {named(unclear)}', 'why': title, 'pages': pages, 'off_range': True})
+KEPT, LABEL_KEPT = -1, -2                     # in op_artifacts' titles, in a rule's place: a line a person keeps readable, and a chapter's or part's label that stays so
+def line_place(pno, L):
+    """('top' or 'bottom', how far line L stands from that edge of the visible page)."""
+    vt, vb = PL.pages[pno - 1].vis[1], PL.pages[pno - 1].vis[3]
+    return ('top', L['top'] - vt) if L['top'] - vt < vb - L['top'] else ('bottom', vb - L['top'])
+def line_words(L): return norm_ws(GT(sorted(L['text_chars'], key=lambda c: c['x0'])))
+def chosen_lines(lines_of):
+    """#227 (249r section 4): the lines a person keeps readable or hides again (the work order's keep_lines): [(entry, the line or None,
+    whether the PDF hides it already)]. A faulty entry is refused by itself, so it never stops the hiding step."""
+    items, out = wo.get(keeplines.KEY) or [], []
+    if not isinstance(items, list): reject(keeplines.KEY, 'not a list of lines'); return out
+    for it in items:
+        if (bad := keeplines.faulty(it)): reject(keeplines.KEY, bad); continue
+        best = None
+        for was, Ls in enumerate(lines_of(it['page']) if 1 <= it['page'] <= len(PL.pages) else ()):
+            for L in Ls:
+                rank = keeplines.rank(it, line_words(L), *line_place(it['page'], L))
+                if rank is not None and (best is None or (was, rank) < best[0]): best = ((was, rank), L)
+        out.append((it, best and best[1], bool(best and best[0][0])))
+    return out
+def hidden_lines(targets, target_rule, form_rule, lines_of):
+    """#227: (the lines the hiding rules hide, those with a number near the top or bottom that stay as they are, {page: the label
+    the PDF gives it}) as lib/oddlines.py compares them. Each keeps its line of the page under 'L'; a line only part of which is
+    hidden is judged by that part."""
+    hidden, others = [], []
+    for pno in range(1, len(PL.pages) + 1):
+        for was, Ls in enumerate(lines_of(pno)):
+            for L in Ls:
+                edge, at = line_place(pno, L); at_ = {'edge': edge, 'L': L}
+                mine = {} if was else {k: r for k in L['keys'] if (r := target_rule.get(k, form_rule.get(k))) is not None}
+                if not mine:
+                    if at <= oddlines.EDGE and (x := bandlines.line(L['text_chars'], line_words(L), pno, at))['numbers']: others.append({**x, **at_})
+                    continue
+                whole = not L['untagged'] and all(k in targets or k in form_rule for k in L['keys'])
+                cs = [c for c in L['text_chars'] if whole or (pno, c.get('mcs'), c.get('mcid')) in mine]
+                if any(c['text'].strip() for c in cs): hidden.append({**bandlines.line(cs, norm_ws(GT(sorted(cs, key=lambda c: c['x0']))), pno, at), **at_, 'rule': min(mine.values()) + 1})
+    return hidden, others, {n: str(p.label) for n, p in enumerate(pdf.pages, 1)} if '/PageLabels' in pdf.Root else {}
+KEPT_AS_TEXT = set()                          # tags of a number a person kept readable: a paragraph, whatever the work order makes of them
 MORE_HEADS = os.environ.get('APPLY_MORE_HEADS', '') != 'off'
 HEAD_ADDED = 'running head on a page no rule covers'
 HEADS_AT = []                                 # how far from its page's top each hidden running head stands (fix_contents_heads)
@@ -1212,6 +1253,7 @@ def op_artifacts(spec):
         return bands.reach(band, top, vt, vb, edges_[pno])
     def in_band(band, top, pno): return reach_of(band, top, pno) is not None
     forms_done, form_mcids = {}, collections.defaultdict(set)      # form objgen -> gone elements; page -> runs drawn by an artifacted form
+    form_rule = {}                                    # such a run -> the index of the rule that hides it
     by_cache = {}
     def runs_by_cached(pno):
         if pno not in by_cache: by_cache[pno] = runs_by_key(pno)
@@ -1322,6 +1364,41 @@ def op_artifacts(spec):
             if len(sizes) > 1: usual_ |= sizes.keys() - big
         return {k: ri for ks, ri in found.items() if ks not in usual_ for k in ks}
     titles = section_titles()
+    def lines_of(pno): visible_lines(pno); return lines_on[pno]
+    def tags_of(ks):
+        """The tags that hold these runs, and every tag above them."""
+        out = {}
+        for n in (e[0] for k in ks for e in elems_at.get(k, ())):
+            while n is not None and is_elem(n) and n.objgen != st.objgen and n.objgen not in out: out[n.objgen] = n; n = (by_obj.get(n.objgen) or (None, None))[1]
+        return list(out.values())
+    def type_after(n):
+        """The tag's type once the work order's own decisions are made."""
+        if 'made' not in later: later['made'] = {str(it.get('obj')): it.get('type') for it in wo.get('retype') or [] if isinstance(it, dict)}
+        return later['made'].get(f'{n.objgen[0]} {n.objgen[1]}') or (wo.get('rolemap') or {}).get(S(n)) or mapped(S(n))
+    later = {}
+    def heading_after(ks): return any(type_after(n) in HEADING_TYPES for n in tags_of(ks))
+    def as_text(ks):
+        """A number a person kept is no heading, whatever the tagger or the work order makes of it: its own heading tag becomes a paragraph."""
+        for n in tags_of(ks):
+            if set(desc_runs(n, eff_pg.get(n.objgen))) <= set(ks):
+                if type_after(n) in HEADING_TYPES: n.S = pikepdf.Name('/P'); ok('kept line: a number, read as text')
+                KEPT_AS_TEXT.add(n.objgen)
+    hide_again = set()                                # the runs of the lines a person wants hidden after all: no label among them stays, and none is named
+    for it, L, was in chosen_lines(lines_of):
+        ks = L['keys'] if L else []; row = {k: v for k, v in it.items() if k in keeplines.FIELDS}; log.setdefault('lines_kept', []).append(row)
+        row['found'] = bool(ks)
+        if it.get('choice') == 'hide': hide_again.update(ks); continue
+        if was or not ks or any(k in targets for k in ks):
+            row['found'] = False
+            log['deferred'].append({'what': f'{PG(it["page"])}: line to keep readable not found', 'pages': [it['page']], 'why': f'"{excerpt(it["text"])}" ' + (
+                'is marked as decoration in this PDF already. Tag it by hand if it belongs to the text' if was else
+                'is marked as decoration by a decision of its own. Change that decision if the line belongs to the text' if ks else
+                'stands nowhere on this page. Check that the text of the page is read aloud')})
+            continue
+        titles.update(dict.fromkeys(ks, KEPT))
+        if keeplines.number_only(it['text']): as_text(ks)
+        row['as'] = 'heading' if heading_after(ks) else 'text'
+    kept_forms = {k[1] for k, r in titles.items() if r < 0 and k[1] is not None}      # drawn by a form: that form isn't hidden as one
     for k in titles: band_match[k[0]].discard(k)      # no rule hides it, or counts on it to hide the rest of a line
     def missing_heads():
         """#227 (224b H-1): the same running heads on pages no rule covers, as bandlines.more_heads() finds them among the top lines
@@ -1401,7 +1478,7 @@ def op_artifacts(spec):
     for ri, rule in enumerate(spec.get('text_rules', [])):
         if ri == ROWS: before = len(log['rejected'])      # what follows is no decision of the work order's
         rxs = gaptext.rule_patterns(rule.get('regex', '.*')); orphans = bool(rule.get('orphans'))      # as written, and with every space optional
-        band = rule.get('band', 'any'); label = rule.get('label', 'orphan rule' if orphans else 'text rule'); matched = 0
+        band = rule.get('band', 'any'); label = rule.get('label', 'orphan rule' if orphans else 'text rule'); matched = 0; let = []
         props = pikepdf.Dictionary(Type=pikepdf.Name('/' + rule.get('type', 'Pagination')))
         if rule.get('subtype'): props.Subtype = pikepdf.Name('/' + rule['subtype'])
         for pno in pages_named(rule['pages']):
@@ -1409,17 +1486,19 @@ def op_artifacts(spec):
             if band == 'any':                      # decoration drawn by a shared Form XObject (e.g. a junk text grid)
                 for form in page_forms(pno, forms_done):
                     if form.objgen in forms_done:
-                        form_mcids[pno] |= {(pno, skey(form), m_) for m_ in form_runs(form, pages[pno - 1])}; continue
+                        form_mcids[pno] |= (fk := {(pno, skey(form), m_) for m_ in form_runs(form, pages[pno - 1])}); form_rule.update(dict.fromkeys(fk, ri)); continue
+                    if skey(form) in kept_forms: continue
                     runs = {m: norm_ws(t) for m, t in form_runs(form, pages[pno - 1]).items()}
                     texts = [t for t in runs.values() if t]
                     if texts and all(any(r.fullmatch(t) for r in rxs) for t in texts):
-                        forms_done[form.objgen] = artifact_form(form, props, label); form_mcids[pno] |= {(pno, skey(form), m_) for m_ in runs}; matched += len(texts)
+                        forms_done[form.objgen] = artifact_form(form, props, label); form_mcids[pno] |= {(pno, skey(form), m_) for m_ in runs}; form_rule.update({(pno, skey(form), m_): ri for m_ in runs}); matched += len(texts)
             for m, cs in by.items():
                 raw = ''.join(c['text'] for c in cs); t = raw.strip(); top = min(c['top'] for c in cs)
                 cands = (t, norm_ws(raw), GT(cs))       # as found, spaces normalised, spaces from gaps
                 if top >= rule.get('top_max', 1e9) or not any(r.fullmatch(x) for r in rxs for x in cands): continue
                 if not in_band(band, top, pno): continue
-                if m in form_mcids[pno] or m in not_its or m in titles and band in ('top', 'bottom'): continue
+                if titles.get(m) == KEPT: let.append(m)
+                if m in form_mcids[pno] or m in not_its or m in titles and (band in ('top', 'bottom') or titles[m] == KEPT): continue
                 hit = [] if orphans else list(elems_at.get(m, ()))
                 if band in ('top', 'bottom'):        # the rest of the line must be matched too (the run's own tag counts)
                     own = {r for _, _, ms_ in hit[:1] for r in ms_ if r[0] == pno and r in by        # its own tag's other runs count,
@@ -1511,6 +1590,7 @@ def op_artifacts(spec):
                 log['deferred'].append({'what': f'running head "{rh_lbl}" could not be hidden on {rule_pages(rule["pages"])}',
                                         'why': 'matched text drawn inside a form that can\'t be changed (listed with each reason)',
                                         'pages': list(pages_named(rule['pages']))})
+        elif matched == 0 and let: log.setdefault('rules_kept', []).append({'rule': ri + 1, 'label': label, 'pages': sorted({m[0] for m in let})})      # 249r: it did match
         elif matched == 0:
             if not rh_lbl:
                 log['deferred'].append({'what': f'running heads were not hidden on {rule_pages(rule["pages"])}',
@@ -1524,10 +1604,40 @@ def op_artifacts(spec):
                 log['deferred'].append({'what': f'running head "{rh_lbl}" was not hidden on {rule_pages(rule["pages"])}',
                                         'why': 'nothing was hidden by this rule; check its pattern against the page (spacing, split runs)',
                                         'pages': list(pages_named(rule['pages'])), 'rule': ri + 1})
+    def name_odd_lines():
+        """#227: the hidden lines that look like neither a running head nor a page number (lib/oddlines.py), for a person to check. The
+        label of a chapter or part among them stays readable: it is taken out of the lines to hide, when it can be by itself."""
+        if not target_rule and not form_rule: return []
+        hidden, others, labels = hidden_lines(targets, target_rule, form_rule, lines_of); out = []
+        if ROLE == 'original':                        # the publisher's own tags; a scan's headings are the automatic tagger's guess
+            for x in hidden: x['heading'] = any(mapped(S(n)) in HEADING_TYPES for n in tags_of(x['L']['keys']))
+        for x, why in oddlines.strangers(hidden, others, labels):
+            ks = x['L']['keys']; all_ = line_words(x['L'])
+            if not hide_again.isdisjoint(ks): continue
+            row = {'page': x['page'], 'text': all_, 'why': why, 'edge': x['edge'], 'at': round(x['at'], 1), **({'rule': x['rule']} if x['rule'] <= ROWS else {'added': True})}
+            if re.sub(r'\s', '', all_) != re.sub(r'\s', '', x['text']): row['part'] = x['text']
+            if x['L']['untagged'] or any(not elems_at.get(k) for k in ks): row['untagged'] = True
+            elif all_ == x['text'] and oddlines.stays(x, hidden + others) and set_free(ks):
+                row['kept'] = True
+                for name in ('band_lines_closed', 'band_lines_released'):
+                    if name in log: log[name][:] = [y for y in log[name] if (y['page'], y['text']) != (x['page'], excerpt(all_))]
+                    if not log.get(name): log.pop(name, None)
+            row['as'] = 'heading' if not keeplines.number_only(all_) and heading_after(ks) else 'text'
+            out.append(row)
+        return out
+    def set_free(ks):
+        """These runs are not hidden after all, if that changes no other line: a tag that goes whole must hold nothing else."""
+        if any(k not in targets or k not in target_rule for k in ks): return False
+        tags = {targets[k][0].objgen for k in ks if targets[k][0] is not None}
+        if any(t[0] is not None and t[0].objgen in tags for k, t in targets.items() if k not in ks): return False
+        for k in ks: del targets[k], target_rule[k]; released.pop(k, None); titles[k] = LABEL_KEPT
+        return True
     extra = {id(x) for x in log['rejected'][before:]} if added else set()
     whole_lines(spec, by_obj, elems_at, targets, target_rule, why_left, in_band, band_match, guard, guarded, released)
-    drop = {id(x) for k, xs in shared.items() if k in targets for x in xs}     # refused by its tag, then hidden with its line, by whatever rule
-    drop -= {id(x) for k, xs in shared.items() if k not in targets for x in xs}      # one record for two runs: kept while one of them is still read
+    odd = name_odd_lines()
+    settled = targets.keys() | {k for k, r in titles.items() if r < 0}
+    drop = {id(x) for k, xs in shared.items() if k in settled for x in xs}     # refused by its tag, then hidden with its line, by whatever rule
+    drop -= {id(x) for k, xs in shared.items() if k not in settled for x in xs}      # one record for two runs: kept while one of them is still read
     drop |= extra
     log['rejected'][:] = [x for x in log['rejected'] if id(x) not in drop]     # or path (154r F1): not a decision that wasn't applied
     if added:                                         # listed on their own: they have no number among the work order's rules
@@ -1541,8 +1651,11 @@ def op_artifacts(spec):
     if added:
         told = {(x['page'], x['text']) for b in log.get('band_rules') or [] for k in ('outside', 'left') for x in b.get(k) or []}
         heads_ = [{'page': x['page'], 'text': excerpt(x['text']), 'why': why, **({} if all(k in targets for k in x['keys']) else {'read': True}), **({'heading': True} if n in heading_ else {})}
-                  for n, (x, why) in enumerate(added, ROWS + 1)]
+                  for n, (x, why) in enumerate(added, ROWS + 1) if titles.get(x['keys'][0], 0) >= 0]
         log['heads_added'] = sorted((x for x in heads_ if not x.get('read') or (x['page'], x['text']) not in told), key=lambda x: x['page'])
+    if odd:
+        log['hidden_odd'] = odd; odd_what, why = oddlines.named(odd, PG)
+        log['deferred'].append({'what': odd_what, 'why': why, 'pages': sorted({x['page'] for x in odd})})
     gone = set().union(*forms_done.values()) if forms_done else set()
     if gone:                                          # no ParentTree entry may point at an element that left the tree
         def clear(node):
@@ -2493,7 +2606,7 @@ def op_rolemap_standard(_spec):
     """Carry out RoleMap decisions on standard tags (e.g. H1 → H3) as retypes. All targets are collected first, so
     H1 → H2 and H2 → H3 in the same work order do not chain."""
     if not PENDING_STD: return
-    reindex(); todo = [(e, PENDING_STD[S(e)]) for e, _ in all_elems() if S(e) in PENDING_STD]
+    reindex(); todo = [(e, PENDING_STD[S(e)]) for e, _ in all_elems() if S(e) in PENDING_STD and e.objgen not in KEPT_AS_TEXT]
     cnt = collections.Counter()
     for e, v in todo: cnt[(S(e), v)] += 1; e.S = pikepdf.Name('/' + v)
     for k, v in PENDING_STD.items():
@@ -2745,6 +2858,7 @@ def op_retype(spec):
     for it in spec:
         if IN_TABLE and obj(it['obj']).objgen in IN_TABLE: reject(f'retype {it["obj"]}', 'its text is now in a table a person approved'); continue   # #227
         if it['type'] not in STD_HEADINGS | {'Figure'}: reject(f'retype {it["obj"]}', 'type not allowed'); continue
+        if KEPT_AS_TEXT and obj(it['obj']).objgen in KEPT_AS_TEXT: ok('retype: not needed, a number a person kept readable is read as text'); continue
         if set_attr(it, '/S', pikepdf.Name('/' + it['type'])): ok(f'retype → {it["type"]}')   # 137b: counted only when written
     back = settle_tables('retype'); kept_caption('retype', back)
     for _e, _why, t in back: log['applied'][f'retype → {t}'] -= 1       # set back to a caption, so not one that was written

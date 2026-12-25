@@ -1,0 +1,110 @@
+"""keeplines.py (#227, 287): what a person chose for a line that a hiding rule names: keep it readable, or hide it again.
+
+apply.py lists the hidden lines that look like neither a running head nor a page number (log['hidden_odd'], lib/oddlines.py), and the labels of
+chapters and parts that it keeps readable by itself (`kept`). A choice is an entry of the work order's `keep_lines`:
+{id, page, text, edge, at, choice, by, on}: the whole line, the edge of the page it is nearest to, how far it stands from it (pt), 'keep' or 'hide'.
+
+    faulty(it), rank(it, words, edge, at), number_only(text)     apply.py: the entry can't be used; how well a line fits it; what is read as text
+    offers(odds, wo)         the lines as the review page shows them, each with the choice of the session it starts from (wo: that session's order)
+    addable(offers, …, ai)   offers() in the shape of core.addable(), under KIND. ai: the AI's order; a choice that came with an edited PDF stands there
+    add(wo, t, v, reviewer)  one choice into the work order, v: {choice, by, on} as it was pressed. Returns why it is refused, or None
+    renumber(odds, wo, ai)   the lines of a finished result, with the numbers of the AI's rules (the page's cards) for those of its own order
+    check_orders(wo, adds)   the check's part: drops every entry that isn't exactly a current offer with a choice and a name
+    check_carried(wo, last)  decide.py --no-model: the entries that lib/carryover.py brought to an edited PDF of `last` pages
+
+The AI never writes one (lib/workorder_check.py). The name and the day are those of the press, stored with it: who finishes the review, or adds a note later, never changes them.
+"""
+import datetime, hashlib, re
+from lib import runheads
+from lib.oddlines import LEVEL
+
+KEY, KIND = 'keep_lines', 'keep_line'
+CHOICES = ('keep', 'hide')
+SPEC = ('id', 'page', 'text', 'edge', 'at')                       # what names a line: the same in the order, the log and the offer
+FIELDS = (*SPEC, 'choice', 'by', 'on')
+NOBODY = 'no name is given for who chose this line'
+UNKNOWN = 'not a line that this review offered'
+
+def _l(x): return [r for r in x if isinstance(r, dict)] if isinstance(x, list) else []
+def _bare(t): return re.sub(r'\s+', '', t)
+def _day(x):
+    try: return datetime.date.fromisoformat(x) <= datetime.date.today() + datetime.timedelta(1)      # the reader's day may be ahead of this computer's
+    except (TypeError, ValueError): return False
+def _number(x): return isinstance(x, (int, float)) and not isinstance(x, bool)
+
+def faulty(it):
+    if not isinstance(it, dict): return 'an entry that is not a line of a page'
+    if type(it.get('page')) is not int: return 'an entry without the page of its line'
+    if not isinstance(it.get('text'), str) or not it['text'].strip(): return 'an entry without the words of its line'
+    return '' if it.get('choice', 'keep') in CHOICES else 'an entry whose choice is neither "keep" nor "hide"'
+
+def rank(it, words, edge, at):
+    """How far a line of the page stands from the entry's place, or None when it is another line. An entry without a height takes the line nearest to the edge."""
+    if _bare(words) != _bare(it['text']) or it.get('edge') in ('top', 'bottom') and edge != it['edge']: return None
+    if not _number(it.get('at')): return at
+    d = abs(at - it['at']); return d if d <= LEVEL else None
+
+def number_only(text): return bool(runheads.value(text.strip())) or not any(c.isalpha() for c in text)
+
+def name_of(x): return f'p{x["page"]}-{x["edge"]}-{round(x["at"])}-{hashlib.sha256(_bare(x["text"]).encode()).hexdigest()[:8]}'
+
+def offers(odds, wo=None):
+    """odds: the hidden_odd lists that say what is named now, the best one first. A line no tag holds can't be kept by a choice, so it isn't offered."""
+    out = {}
+    for x in (x for xs in odds for x in _l(xs)):
+        if x.get('untagged') or faulty(x) or x.get('edge') not in ('top', 'bottom') or not _number(x.get('at')): continue
+        o = {**{k: x[k] for k in (*SPEC, 'part', 'why', 'rule', 'added', 'as', 'kept') if x.get(k) is not None}, 'id': name_of(x)}; out.setdefault(o['id'], o)
+    rows, free = list(out.values()), set(out)
+    for it in _l((wo or {}).get(KEY)):
+        if faulty(it): continue
+        hit = min(((r, o['id']) for o in rows if o['id'] in free and o['page'] == it['page'] and (r := rank(it, o['text'], o['edge'], o['at'])) is not None), default=None)
+        e = {k: it.get(k) for k in ('choice', 'by', 'on')}
+        if hit: free.discard(hit[1]); out[hit[1]].update({k: it[k] for k in SPEC if it.get(k) is not None}, earlier=e)      # its id stays: the choices of a session name it
+        else: rows.append({**{k: it[k] for k in SPEC if it.get(k) is not None}, 'earlier': e})      # not named now: still shown, so that it can be taken back
+    return sorted(rows, key=lambda x: (x['page'], x.get('edge') == 'bottom', x.get('at') or 0))
+
+def renumber(odds, wo, ai):
+    rules = lambda o: [(r.get('label'), r.get('regex'), r.get('band')) if isinstance(r, dict) else None for r in ((o or {}).get('artifacts') or {}).get('text_rules') or []]
+    mine, his = rules(wo), rules(ai); out = []
+    for x in _l(odds):
+        n = x.get('rule'); r = mine[n - 1] if type(n) is int and 0 < n <= len(mine) else None
+        out.append({**{k: v for k, v in x.items() if k != 'rule'}, **({'rule': his.index(r) + 1} if r and r in his else {})})
+    return out
+
+def addable(offered, labels=None, ai=None):
+    stands = {it.get('id') for it in _l((ai or {}).get(KEY))}
+    lab = lambda p: (labels or {}).get(str(p)) or (labels or {}).get(p)
+    return [{'id': f'add:{KIND}:{o["id"]}', 'kind': KIND, 'key': KIND, 'target': o['id'], 'label': f'Line on PDF {o["page"]}', 'page': o['page'], 'page_label': lab(o['page']),
+             'before': 'keep' if o.get('kept') else 'hide', 'default': None, 'edit': KIND, 'options': list(CHOICES), 'context': {}, 'images': [],
+             'offer': {k: v for k, v in o.items() if k != 'earlier'}, **({'earlier': o['earlier'], **({'stands': True} if o['id'] in stands else {})} if o.get('earlier') else {})} for o in offered if o.get('id')]
+
+def add(wo, t, v, reviewer='', tag=None):
+    v = v if isinstance(v, dict) else {'choice': v}; choice = v.get('choice')
+    if choice not in CHOICES: return 'not a choice for a line'
+    e = t.get('earlier') or {}; said = v if v.get('by') else e if e.get('choice') == choice and e.get('by') else {}
+    who = {'by': str(said.get('by') or reviewer or '').strip(), 'on': said.get('on') if _day(said.get('on')) else datetime.date.today().isoformat()}
+    wo[KEY] = [it for it in wo.get(KEY) or [] if it.get('id') != t['target']]      # one that came with an edited PDF: this choice takes its place
+    wo[KEY].append({**{k: t['offer'][k] for k in SPEC if k in t['offer']}, 'choice': choice, **who, **(tag or {})})
+    return None
+
+def check_orders(wo, adds, drop):
+    if KEY not in wo: return
+    offered = {t['target']: t['offer'] for t in _l(adds)}; good, seen = [], set()
+    for it in wo[KEY] if isinstance(wo[KEY], list) else []:
+        o = offered.get(it.get('id')) if isinstance(it, dict) else None
+        why = (UNKNOWN if o is None or any(it.get(k) != o.get(k) for k in SPEC) else 'the same one twice' if it['id'] in seen else faulty(it) or ('' if it.get('by') else NOBODY))
+        if why: drop(KEY, it, why); continue
+        seen.add(it['id']); good.append(it)
+    if good: wo[KEY] = good
+    else: del wo[KEY]
+
+def check_carried(wo, last, drop):
+    good = []
+    for it in wo.get(KEY) if isinstance(wo.get(KEY), list) else []:
+        why = faulty(it) or ('' if 1 <= it['page'] <= last else 'its page is not in this PDF') or ('' if it.get('by') and it.get('id') else NOBODY)
+        if why: drop(KEY, it, why)
+        else: good.append(it)
+    if good: wo[KEY] = good
+    else: wo.pop(KEY, None)
+
+def short(it): return {k: it.get(k) for k in ('page', 'choice')} if isinstance(it, dict) else it

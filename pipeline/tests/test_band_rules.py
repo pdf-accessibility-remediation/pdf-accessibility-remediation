@@ -59,12 +59,12 @@ def book(path, pages, tree, rolemap=None):
     return path
 
 
-def apply(tmp_path, src, rules, monkeypatch, name='out', elements=()):
+def apply(tmp_path, src, rules, monkeypatch, name='out', elements=(), role=None, **more):
     wo = tmp_path / f'{name}.wo.json'
-    wo.write_text(json.dumps({'schema': 'workorder/0.2', 'artifacts': {'text_rules': rules, **({'elements': list(elements)} if elements else {})}}))
+    wo.write_text(json.dumps({'schema': 'workorder/0.2', 'artifacts': {'text_rules': rules, **({'elements': list(elements)} if elements else {})}, **more}))
     out = tmp_path / f'{name}.pdf'
     monkeypatch.setenv('VERAPDF', 'off')
-    monkeypatch.setattr(sys, 'argv', ['apply.py', str(src), str(wo), str(out)])
+    monkeypatch.setattr(sys, 'argv', ['apply.py', str(src), str(wo), str(out), *([f'--role={role}'] if role else [])])
     monkeypatch.syspath_prepend(PIPE)
     with contextlib.redirect_stdout(io.StringIO()):
         runpy.run_path(os.path.join(PIPE, 'apply.py'), run_name='__main__')
@@ -193,7 +193,8 @@ def test_an_excluded_title_drawn_in_pieces_stays_readable(tmp_path, monkeypatch,
     rules = [dict(HEAD, regex=r'(?!PART ONE)[A-Z ]+(?: \d+)?', pages=[1, 3]), dict(HEAD, label='part', regex='PART ONE', pages=[3, 3])]
     log, out = apply(tmp_path, book(str(tmp_path / 'x.pdf'), ps, tree), rules, monkeypatch)
     b = log['band_rules'][0]
-    assert [artifacts(out, p) for p in (1, 2, 3)] == [0, 3, 2] and set(b['hidden']) == {'2', '3'} and b['nothing'] == [1] and not log['deferred']
+    assert [artifacts(out, p) for p in (1, 2, 3)] == [0, 3, 2] and set(b['hidden']) == {'2', '3'} and b['nothing'] == [1]
+    assert [d['pages'] for d in log['deferred']] == [[2, 3]] and len(log['hidden_odd']) == 2      # in a book of three pages both are named (lib/oddlines.py)
     assert not log['text_rule_guard'] and not log['rejected']
     hits = core.run_rules({'first': 1, 'runs': [t for t, _ in title]}, {'artifacts': {'text_rules': rules}})
     assert hits == [[]] * len(title)

@@ -78,7 +78,7 @@ def test_every_report_check_row_has_a_named_topic():
 
 def test_every_apply_deferred_append_has_a_named_topic():
     """Every log['deferred'].append({'what': ...}) call site in apply.py resolves in strict mode (plain and grouped)."""
-    from lib import scripts
+    from lib import oddlines, scripts
     src = _read(os.path.join(HERE, 'apply.py'))
     tree = ast.parse(src)
     sites = []
@@ -98,6 +98,8 @@ def test_every_apply_deferred_append_has_a_named_topic():
                     act, val = scripts.action(k_, '漢字abc' if k_ == 'mixed_with_latin' else '漢字', 'en')
                     assert act == 'defer'
                     sites.append((node.lineno, val))
+            elif isinstance(w, ast.Name) and w.id == 'odd_what':     # oddlines.named(): the lines, or only labels kept
+                sites += [(node.lineno, s + '3 lines on 3 pages') for s in (oddlines.LISTED, oddlines.KEPT)]
             else:
                 pytest.fail(f'apply.py:{node.lineno}: unhandled what expression {ast.unparse(w)}')
     assert len(sites) >= 20

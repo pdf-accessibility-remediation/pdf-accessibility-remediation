@@ -784,6 +784,26 @@ title whose level the rule could not tell is shown too, as ordinary text.
 The next result has the choice, and the heading is no longer listed under "Deferred". `review.md` names who decided it and when. Reviewing
 again keeps the choice, with the earlier name and date. A heading with no choice stays as the rule made it, and stays listed.
 
+### Hidden lines to check
+
+A rule that hides running heads or page numbers can also name a line of the text: a chapter's label above its title, a list's title, a
+label in a drawing. The pipeline compares every hidden line with the lines hidden on nearby pages and names the ones that look like
+neither a running head nor a page number (#227). "Hidden Lines to Check" shows each beside the image of its page, with the reason. The
+card of the rule lists its own lines too, under "Lines to Check".
+
+- **"Keep this line readable"** makes a hidden line readable. The rule still hides its other lines, so no rule has to be rejected
+  for the sake of one line. The page says whether the line will be read as text or as a heading.
+- **"Leave this line hidden"** confirms that a line is a running head or a page number.
+- **"Hide this line again"** hides a line that is kept readable. The labels of chapters and parts ("Chapter 10", "PART II") are kept
+  readable without a choice, and are shown here so that a wrong one can be hidden.
+- **"Undo my choice"** takes the choice back.
+
+Every other line stays hidden until a person decides. A name has to be entered in the "Reviewer" field first: the choice keeps it, with the
+day. The next result carries the choices out, and a line with a choice is no longer listed under "Deferred". `review.md` names who chose
+and when. Reviewing again keeps the choice with the earlier name and date, and a PDF edited by hand brings it back with its page.
+
+A hidden line that isn't named here can't be kept from this page. Reject its rule or change the rule's pages instead.
+
 ### Marked for a person
 
 "Marked for a Person", above "Symbols Inside Words", holds what the audit noticed about the whole PDF (#227), each with its

@@ -116,6 +116,8 @@ The tests in `pipeline/tests/` call one function at a time with hand-made inputs
   where it was), then `intake.py`'s step on made-up PDFs with the auto-tagger faked: the
   temporary copy without its page images, the tree order written, the failures that keep the first order, and what `intake.md`
   says. No OCRmyPDF or Java is needed.
+- `test_oddlines.py` (#227, hidden lines that may be text): `lib/oddlines.py` on made-up lines (page numbers, misread ones, a book's two numberings, repeated chapter heads, a map's label, chapter labels), and `apply.py` on a made-up PDF.
+- `test_keeplines.py` (#227, what a person chose for one): the entry's check, the same words twice on a page, a line that is only a number, a rule whose only line was kept, a PDF edited by hand, the AI's answer, the review page's choices with name and day, and the words of the report.
 - `test_hiddenlines.py` (#227, lines hidden by mistake): `lib/hiddenlines.py` and `intake.py`'s step on made-up tagged PDFs. A
   line put back in its caption's tag or as a paragraph of its own, in a form and on the page itself; running heads that stay
   hidden; each reason a line is listed; pages of labels and credits that share a height; decoration of the original; each failed check, which keeps the

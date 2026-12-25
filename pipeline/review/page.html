@@ -273,7 +273,7 @@ section > h2 { font-size: 16px; margin: 18px 0 8px; padding-bottom: 4px; border-
 .tp-grid > li.yes { border-color: var(--ok); } .tp-grid > li > a { display: inline-block; margin-top: 6px; } .tp-grid .imgs { margin: 0 0 6px; } .tp-sure { background: var(--flag); border-radius: 8px; padding: 10px 14px; margin: 8px 0; }
 #navList a span + span { white-space: nowrap; }
 @media (max-width: 900px) { .st-two { grid-template-columns: 1fr; } }
-.rh-list { list-style: none; margin: 0; padding: 0; } .rh-list li { border: 1px solid var(--line); border-left-width: 4px; border-radius: 6px; padding: 10px 12px; margin: 0 0 10px; } .rh-list li.yes { border-left-color: var(--ok); }
+.rh-page .imgs img { max-height: 440px; } .rh-list { list-style: none; margin: 0; padding: 0; } .rh-list li { border: 1px solid var(--line); border-left-width: 4px; border-radius: 6px; padding: 10px 12px; margin: 0 0 10px; } .rh-list li.yes { border-left-color: var(--ok); }
 .unplaced-list li { padding: 3px 0; border-top: 1px solid var(--border); }
 .dict-rule-sample li:first-child, .dict-ov-list li:first-child, .misread-list li:first-child, .unplaced-list li:first-child { border-top: 0; }
 .dict-badge { display: inline-block; margin-left: -2px; padding: 1px 6px; border: 1px solid var(--border); border-radius: 3px; font-size: .88em; color: var(--muted); }
@@ -478,7 +478,7 @@ try {
   if (s && s.decisions && (!state.saved_at || (s.saved_at && new Date(s.saved_at) >= new Date(state.saved_at)))) state = Object.assign({ additions: [] }, s);
 } catch (e) {}
 state.additions = (state.additions || []).filter(a => addById[aid(a)] || (a.kind === 'language_form' && DATA.word_forms_addable));   // item 13: a word form has no addable target
-const OWN_PLACE = new Set(['language_form', 'scan_table', 'text_page', 'rule_heading']);      // #227: decided in sections of their own
+const OWN_PLACE = new Set(['language_form', 'scan_table', 'text_page', 'rule_heading', 'keep_line']);      // #227: decided in sections of their own
 const cardAdds = () => state.additions.filter(a => !OWN_PLACE.has(a.kind));   // the "Added by You" cards (word forms are listed under "Languages")
 let view = 'priority', finished = false;
 let draftPoll = null, draftBasis = null, draftStale = false, draftLast = null;   // Build a Draft PDF (below)
@@ -2180,6 +2180,9 @@ function card(it) {
     if (r.band) row('Where on the page', esc({ top: 'top of the page (running-head area)', bottom: 'bottom of the page (footer area)', any: 'anywhere on the page' }[r.band] || r.band));
     if (r.type || r.subtype) row('Marked as', esc(artifactWord(r.type, r.subtype)));
     if (c.hides) row('Reading order', settlesWords(c.hides));
+    const hl = it.loc[1] === 'text_rules' ? HIDDENL.filter(t => hlRule(t) === it) : [];
+    if (hl.length) row('Lines to check', '<p>' + (hl.length === 1 ? 'This rule names a line' : 'This rule names ' + hl.length + ' lines') + ' that may be part of the text. Compare ' + (hl.length === 1 ? 'it' : 'each line') + ' with the page. If it belongs to the text, select "Keep this line readable" beside it.</p>' +
+      '<ul class="rh-list" data-hl="card" data-ids="' + esc(hl.map(t => t.id).join(' ')) + '">' + hl.map(t => hlLine(t, true)).join('') + '</ul>');
   } else { if (it.key !== 'flatten' && it.key !== 'keep_lists') row('AI\'s choice', esc(entryWords(it))); exact = true; }
   if (c.ties) row('Reading order', settlesWords(c.ties, true));
   if (c.why && it.key !== 'deferrals') row('AI\'s reason', esc(c.why));
@@ -2218,7 +2221,7 @@ function render() {
     (secs.length ? secs.map(s => '<section id="' + s.id + '"><h2>' + esc(tc(s.title)) + ' (' + (s.count ?? s.items.length) + ')</h2>' +
       s.items.map(s.adds ? addCard : s.hand ? handCard : s.earlier ? earlierList : card).join('') + '</section>').join('')
                  : '<p>Nothing to show here. ' + esc(EMPTY_WHY[view] || '') + '</p>');
-  placeOrder(); nav(); progress(); refreshH1(); renderOrder(); markAll(); renderSymbols(); renderToCheck(); renderScanTables(); renderTextPages(); renderRuleHeads();
+  placeOrder(); nav(); progress(); refreshH1(); renderOrder(); markAll(); renderSymbols(); renderToCheck(); renderScanTables(); renderTextPages(); renderRuleHeads(); renderHiddenLines();
 }
 // #227: what the audit marked about the whole book, with every page (DATA.to_check): nothing here is a decision
 function renderToCheck() {
@@ -2366,7 +2369,8 @@ function approvalsLine() {                              // for the Finish dialog
   const b = SCANT.filter(added).length, p = TEXTP.filter(added).length;
   return (SCANT.length ? ' ' + plural(b, 'table', 'tables') + ' on scanned pages will be built, and ' + (SCANT.length - b) + ' left as ' + (SCANT.length - b === 1 ? 'it is' : 'they are') + '.' : '') +
     (p ? ' ' + plural(p, 'scanned page', 'scanned pages') + ' will be treated as text.' : '') +
-    (rhLeft() ? ' ' + plural(rhLeft(), 'heading', 'headings') + ' under "Headings Added by Rule" ' + (rhLeft() === 1 ? 'has no choice and stays as it is' : 'have no choice and stay as they are') + '.' : '');
+    (rhLeft() ? ' ' + plural(rhLeft(), 'heading', 'headings') + ' under "Headings Added by Rule" ' + (rhLeft() === 1 ? 'has no choice and stays as it is' : 'have no choice and stay as they are') + '.' : '') +
+    (hlLeft() ? ' ' + plural(hlLeft(), 'line', 'lines') + ' under "Hidden Lines to Check" ' + (hlLeft() === 1 ? 'has no choice and stays as it is' : 'have no choice and stay as they are') + '.' : '');
 }
 // #227: headings that a rule added or changed after the AI's decisions (DATA.addable.rule_heading, "Review Again" only), beside their page.
 // A choice is written into the next result. One without a choice stays as the rule made it.
@@ -2405,7 +2409,7 @@ function renderRuleHeads() {
       '<p>The AI did not decide on these headings. A rule of the pipeline added them, or changed their level, after its decisions. Compare each with the page: is it a heading, and does its level match the headings around it? ' +
       'Select "Not a Heading" for a line that is ordinary text. To change a level, choose the right one and select "Change Level". To confirm a level that is right, select "Confirm Level". ' +
       'A heading with a choice is no longer listed for checking in the next result. The others stay as they are.</p>' +
-      [...by].map(([n, ts]) => '<div class="st-two rh-page"><div><h3>' + pdfPage(n, ts[0].page_label) + '</h3><div class="imgs"><img loading="lazy" src="' + png(n) + '"' + box(png(n).slice(1), 0) + ' alt="PDF ' + esc(n) + ', the printed page"></div>' +
+      [...by].map(([n, ts]) => '<div class="st-two rh-page"><div><h3>' + pdfPage(n, ts[0].page_label) + '</h3><div class="imgs"><img loading="lazy" src="' + png(n) + '"' + box(png(n).slice(1), 440) + ' alt="PDF ' + esc(n) + ', the printed page"></div>' +
         wholePage(n, ts[0].page_label) + '</div><ul class="rh-list" data-page="' + esc(n) + '"></ul></div>').join('');
   }
   part.querySelectorAll('.rh-list').forEach(u => { u.innerHTML = RULEH.filter(t => String(t.page) === u.dataset.page).map(rhHead).join(''); });
@@ -2423,6 +2427,57 @@ document.getElementById('rule-heads').addEventListener('click', e => {
   persist(); renderRuleHeads(); nav(); progress();
   const li = document.getElementById('card-' + t.id); (li.querySelector('[data-rh=' + what + ']') || li).focus({ preventScroll: true });
 });
+// #227: lines that a hiding rule names and that may be part of the text (DATA.addable.keep_line, lib/keeplines.py): on the card of their rule, and
+// all of them in one section beside their page. A choice is stored with the name and the day of the press. One without a choice stays as it is.
+const HIDDENL = ADDABLE.keep_line || [], hlLeft = () => HIDDENL.filter(t => !added(t) && !t.earlier).length;
+const hlRule = t => t.offer.rule && byId['artifacts.text_rules:' + (t.offer.rule - 1)];
+const hlChoice = t => { const a = added(t), e = t.earlier; return a ? a.value : e && t.stands ? e : null; };      // stands: it came with an edited PDF
+const HL_WHY = { number: 'It is a number that doesn\'t belong to the page numbers around it.', words: 'Its words don\'t look like a running head of the pages around it.', heading: 'The PDF tags it as a heading.' };
+function hlSaid(t) {
+  const o = t.offer, r = hlRule(t), off = r && (state.decisions[r.id] || {}).status === 'rejected';
+  return (o.part ? 'Only this part of it is hidden: “' + esc(o.part) + '”. ' : '') + (o.kept ? 'It looks like the label of a chapter or part, so the pipeline kept it readable.' : HL_WHY[o.why] || 'The hiding rules no longer name this line, so the choice has no effect.') +
+    (off ? ' You rejected the rule that hides it, so it stays readable.' : '');
+}
+function hlStatus(t) {
+  const c = hlChoice(t), as = t.offer.as === 'heading' ? 'read as a heading' : t.offer.as ? 'read as text' : '';
+  return ((c ? c.choice : t.before) === 'keep' ? 'Kept readable' + (as ? ', ' + as : '') : 'Hidden: a screen reader skips it') + '. ' +
+    (c ? 'Chosen by ' + esc(c.by) + (c.on ? ' on ' + esc(c.on) : '') + (added(t) ? '' : ', in the review this edited PDF came from') + '.'
+       : 'Not decided yet.' + (t.before !== 'keep' && as ? ' If you keep it, it is ' + as + '.' : ''));
+}
+function hlLine(t, onCard) {
+  const c = hlChoice(t), id = esc(t.id), o = t.offer, r = hlRule(t), h = onCard ? 'h4' : 'h3';
+  const b = (v, w) => '<button type="button" data-hlact="' + v + '" aria-label="' + w + ': “' + esc(o.text) + '”">' + w + '</button>';
+  return '<li' + (onCard ? '' : ' id="card-' + id + '"') + ' data-aid="' + id + '"' + (c ? ' class="yes"' : '') + ' tabindex="-1"><' + h + '>“' + esc(o.text) + '”' + (onCard ? ' on ' + pdfPage(t.page, t.page_label) : '') + '</' + h + '>' +
+    '<p>' + hlSaid(t) + (onCard ? ' ' + wholePage(t.page, t.page_label) : r ? ' ' + cardLink(r.id, 'Go to the card of its rule') : o.added ? ' The pipeline hid it, not a rule of the AI.' : '') + '</p>' +
+    '<p class="st-status' + (c ? ' yes' : '') + '" role="status">' + hlStatus(t) + '</p>' +
+    (finished ? '' : '<div class="st-acts">' + (c && c.choice === 'keep' ? '' : b('keep', 'Keep this line readable')) +
+      (c && c.choice === 'hide' ? '' : b('hide', c || t.before === 'keep' ? 'Hide this line again' : 'Leave this line hidden')) +
+      (added(t) ? b('undo', 'Undo my choice') : '') + '</div>') + '</li>';
+}
+function renderHiddenLines() {
+  const part = document.getElementById('hidden-lines'); part.hidden = OCR_ONLY || !HIDDENL.length; if (part.hidden) return;
+  if (!part.dataset.drawn) {                            // the page images are drawn once
+    part.dataset.drawn = '1'; const by = new Map(); HIDDENL.forEach(t => by.set(t.page, (by.get(t.page) || []).concat([t])));
+    part.innerHTML = '<h2 id="hlTitle" tabindex="-1">Hidden Lines to Check (' + fmtN(HIDDENL.length) + ')</h2>' +
+      '<p>The rules that hide running heads and page numbers also name these lines, and they may be part of the text. Compare each line with the page. If it belongs to the text, select "Keep this line readable" beside it. The rule still hides its other lines. ' +
+      'If it is a running head or a page number, select "Leave this line hidden". Labels of chapters and parts are kept readable already. If one of them is a running head, select "Hide this line again". ' +
+      'A line with a choice is no longer listed for checking in the next result. The others stay as they are.</p>' +
+      [...by].map(([n, ts]) => '<div class="st-two rh-page"><div><h3>' + pdfPage(n, ts[0].page_label) + '</h3><div class="imgs"><img loading="lazy" src="' + png(n) + '"' + box(png(n).slice(1), 440) + ' alt="PDF ' + esc(n) + ', the printed page"></div>' +
+        wholePage(n, ts[0].page_label) + '</div><ul class="rh-list" data-hl="all" data-ids="' + esc(ts.map(t => t.id).join(' ')) + '"></ul></div>').join('');
+  }
+  document.querySelectorAll('ul[data-hl]').forEach(u => { u.innerHTML = u.dataset.ids.split(' ').map(id => hlLine(addById[id], u.dataset.hl === 'card')).join(''); });
+  HIDDENL.forEach(t => { if (marks[t.id]) markCard(document.getElementById('card-' + t.id)); });
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('button[data-hlact]'); if (!b || finished) return;
+  const t = addById[b.closest('li').dataset.aid], what = b.dataset.hlact, where = b.closest('ul');
+  if (what !== 'undo' && !state.reviewer.trim()) return needName();      // the record says who chose
+  drop(t.id);
+  if (what !== 'undo') state.additions.push({ kind: 'keep_line', target: t.target, value: { choice: what, by: state.reviewer.trim(), on: localDay() } });
+  persist(); renderHiddenLines(); nav(); progress();
+  where.querySelector('li[data-aid="' + CSS.escape(t.id) + '"]').focus({ preventScroll: true });
+});
+// end of the hidden lines
 // #227: symbols drawn as tiny pictures inside words (DATA.symbols), one row per drawing: a person enters its text once for every place.
 // Each place becomes an ordinary addition ("Added by You"), where one place can be changed or removed on its own. No text is suggested.
 const symPlaces = g => g.places.filter(p => addById['add:actual_text:' + p.obj]);
@@ -2503,6 +2558,7 @@ function nav() {
   if (SCANT.length || TEXTP.length) h += '<h2>Scanned Pages</h2>' + (SCANT.length ? '<a href="#scan-tables"><span>Tables on Scanned Pages</span><span>' + SCANT.filter(added).length + ' of ' + SCANT.length + '</span></a>' : '') +
     (TEXTP.length ? '<a href="#text-pages"><span>Pages That Look Like Plain Text</span><span>' + TEXTP.filter(added).length + ' of ' + TEXTP.length + '</span></a>' : '');   // #227: approved of offered
   if (RULEH.length && !OCR_ONLY) h += '<h2>Headings</h2><a href="#rule-heads"><span>Headings Added by Rule</span><span>' + RULEH.filter(added).length + ' of ' + RULEH.length + '</span></a>';   // #227: decided of offered
+  if (HIDDENL.length && !OCR_ONLY) h += '<h2>Running Heads and Page Numbers</h2><a href="#hidden-lines"><span>Hidden Lines to Check</span><span>' + (HIDDENL.length - hlLeft()) + ' of ' + HIDDENL.length + '</span></a>';   // #227: decided of offered
   if ((DATA.to_check || []).length) h += '<h2>Marked for a Person</h2>' + DATA.to_check.map(r => '<a href="#check-' + esc(r.slug) + '"><span>' + esc(tc(r.title)) + '</span><span>' + fmtN(r.lines.length) + '</span></a>').join('');   // #227
   if (langSectionShown()) {                             // #220: on the section's own condition, so the two never disagree
     h += '<h2>Languages</h2><a href="#languages"><span>Word Forms</span><span id="navLangLeft">' + fmtN(langLeftNav()) + '</span></a>';   // review 08, L4; #162
@@ -2583,7 +2639,7 @@ function onEdit(e) {
   }
   if (act !== 'note') { delete d.kept; pressed(it, d); keptLine(art); if (act === 'value') showCuts(art); }   // #227: another choice, or words of the reviewer's own
   if (d.status) { art.dataset.status = d.status; art.querySelector('.clear').hidden = false; }
-  persist(); progress(); refreshH1(); if (act !== 'note') orderChanged(it);
+  persist(); progress(); refreshH1(); if (act !== 'note') { orderChanged(it); if (HIDDENL.some(t => hlRule(t) === it)) renderHiddenLines(); }
 }
 cards.addEventListener('change', onEdit);
 cards.addEventListener('input', e => { if (e.target.tagName === 'TEXTAREA' || e.target.type === 'text') onEdit(e); });
@@ -4591,6 +4647,7 @@ else if (DATA.mode !== 'ocr') { allSaved(); saveNow(); }   // nothing new: one q
     <section id="scan-tables" aria-labelledby="stTitle" hidden></section>
     <section id="text-pages" aria-labelledby="tpTitle" hidden></section>
     <section id="rule-heads" aria-labelledby="rhTitle" hidden></section>
+    <section id="hidden-lines" aria-labelledby="hlTitle" hidden></section>
     <section id="to-check" aria-labelledby="toCheckTitle" hidden></section>
     <section id="symbols" aria-labelledby="symTitle" hidden></section>
     <section id="languages" aria-labelledby="langTitle" hidden></section>

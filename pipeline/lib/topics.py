@@ -307,6 +307,8 @@ EXEC_PATTERNS = (
     (re.compile(r'^(?:Running heads still read aloud|Lines (?:to check|that may be running heads)) on pages (?:their|a) hiding rule leaves out: '), 'Page Furniture'),
     # 70c B-report: the grouped page-number item
     (re.compile(r'^Possible page numbers still read as text: '), 'Page Furniture'),
+    # #227 (287): hidden lines that look like neither a running head nor a page number (lib/oddlines.py), and a line a person kept that is gone
+    (re.compile(r'^(?:Hidden lines that may be part of the text|Chapter and part labels kept readable): |^.{1,40}: line to keep readable not found$'), 'Page Furniture'),
     # 124b: the pipeline's own structure checks (lib/structrows.py), and a band rule's lines outside its band
     (re.compile(r"^Pages with text a screen reader can't reach: "), 'Tags and Structure'),
     (re.compile(r'^(?:Running heads still read aloud near the top or bottom of the page|Possible running heads still read aloud|Text that may be a running head, still read aloud): '), 'Page Furniture'),
