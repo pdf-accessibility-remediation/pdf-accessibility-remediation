@@ -113,7 +113,7 @@ def findings(digest, wo, log, pages, full=None, hidden=None, run=None):
         heads = not within and len(left) == 1 and bool(one) and one.get('at_page_edge') == one['total'] - one['shown'] - (asked.get('heading_candidates') or 0)
         add(LISTS, 'lists', '; '.join(t.split('. The AI')[0] for t, _ in lines), 'Not shown to the AI',
             'the AI did not see all of these, so nothing was decided about the rest. They keep the tags they had; check them on these pages.' if not heads else
-            'these lines at the top or bottom of their page are its page number, carry it, or come back on the pages around it. They keep the tags they had.', lines)
+            'these lines at the top or bottom of their page are its page number, carry it, or come back on the pages around it. Each keeps its tag, unless a hiding rule hides the line.', lines)
         if heads: out[-1]['fine'] = True                  # nothing that may be a heading was left out: said, not counted
     st = list(digest.get('scan_tables') or [])
     for b in (log.get('tables_from_scans') or {}).get('built') or []:        # built by a person's approval: no longer missing

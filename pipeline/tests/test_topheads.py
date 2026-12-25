@@ -95,11 +95,40 @@ def test_the_person_is_offered_the_same_lines(tmp_path):
     assert audit(tmp_path, src, 'only', AUDIT_ONLY='lines')[headgroups.FILE] == got[headgroups.FILE]
 
 
+@pytest.mark.parametrize('foot', [True, False])
+def test_entries_numbered_one_to_a_page_are_shown_and_not_taken_for_numbered_pages(tmp_path, foot):
+    pages = [[(f'{i + 23}. {p}', 72, TOP, SIZE)] + body(i) + [(str(i + 101), 300, FOOT, 9)] * foot for i, p in enumerate(PLANTS)]
+    d = audit(tmp_path, made(tmp_path, pages))['digest.json']; assert shown(d) == [(i + 1, f'{i + 23}. {p}', 'top') for i, p in enumerate(PLANTS)]
+
+
+@pytest.mark.parametrize('head', [lambda i: f'Useful Plants {i + 101}', lambda i: f'{i + 101} Chapter {i // 4 + 1}', lambda i: f'Chapter {i // 4 + 1} {i + 101}'])
+def test_running_heads_stay_out_where_a_second_count_stands_alone(tmp_path, head):
+    d = audit(tmp_path, made(tmp_path, [[(head(i), 72, TOP, SIZE)] + body(i) + [(str(i + 3), 300, FOOT, 9)] for i in range(12)]))['digest.json']
+    assert shown(d) == [] and left(d) == [(i + 1, head(i), 'running_head') for i in range(12)]
+
+
+def test_page_numbers_that_ocr_misread_still_tell_the_pages_count(tmp_path):
+    """Only a count beside words can be an entry's. Here "2S" stands for 25, and two misread numbers happen to agree on another count."""
+    said = {4: '24', 5: '2S', 7: '27', 8: '58', 11: '61'}
+    d = audit(tmp_path, made(tmp_path, [body(i) + ([(said[i + 1], 300, FOOT, SIZE)] if i + 1 in said else []) for i in range(12)]))['digest.json']
+    assert {(4, '24', 'page_number'), (7, '27', 'page_number')} <= set(left(d))
+
+
+def test_an_entry_under_a_running_head_is_shown_too(tmp_path):
+    pages = [([('Useful Plants', 72, 760, SIZE), (f'{i + 23}. {p}', 72, 735, SIZE)] if i % 2 else [(f'{i + 23}. {p}', 72, TOP, SIZE)]) + body(i) for i, p in enumerate(PLANTS)]
+    d = audit(tmp_path, made(tmp_path, pages))['digest.json']; assert [x for x in shown(d) if x[1] != 'Useful Plants'] == [(i + 1, f'{i + 23}. {p}', 'top') for i, p in enumerate(PLANTS)]
+
+
+def test_a_label_of_one_word_is_marked_where_the_pages_have_their_own_numbers(tmp_path):
+    d = audit(tmp_path, made(tmp_path, [[(f'Exhibit {i + 23}', 72, TOP, SIZE)] + body(i) + [(str(i + 101), 300, FOOT, 9)] for i in range(12)]))['digest.json']
+    assert shown(d) == [(i + 1, f'Exhibit {i + 23}', 'top') for i in range(12)]
+
+
 # ---- the count, for a person
 def test_the_report_names_them_and_counts_them_only_when_a_heading_may_be_among_them(tmp_path):
     d = audit(tmp_path, made(tmp_path, [[(f'Useful Plants {i + 11}', 72, TOP, SIZE)] + body(i) for i in range(12)]))['digest.json']
     f, = auditrows.findings(d, {}, {}, lambda ps: ', '.join(f'PDF {p}' for p in ps)); (text, at), = f['lines']
-    assert f['fine'] and at == list(range(1, 13)) and 'most likely not headings (12 running heads)' in text and 'page number' in f['intro']
+    assert f['fine'] and at == list(range(1, 13)) and 'most likely not headings (12 running heads)' in text and 'page number' in f['intro'] and 'unless a hiding rule hides the line' in f['intro']
     more = json.loads(json.dumps(d)); more['left_out']['heading_candidates'].update(total=20); f, = auditrows.findings(more, {}, {}, str); assert 'fine' not in f
     sub = tmp_path / 'r'; sub.mkdir(); md, rec = report(sub, [], {}, digest={k: d[k] for k in ('left_out', 'not_shown_lines')})
     assert f'| {auditrows.LISTS} | OK |' in md and '12 running heads' in md and not any(auditrows.LISTS in json.dumps(i) for i in rec['glance']['issues'])
@@ -128,6 +157,16 @@ def test_a_line_made_a_heading_keeps_its_text_when_a_rule_matches_it(tmp_path, m
     log, out = apply(tmp_path, src, [rule([1, 4], '|'.join(PLANTS), band)], monkeypatch, retype=wo['retype'])
     assert not log['failed'] and read(out) == {i + 1: '' if i in (0, 1, 3) else p for i, p in enumerate(PLANTS)} and tagged(out, 3)[0] == 'H2'
     if band == 'top': assert log['band_rules'][0]['titles'] == [{'page': 3, 'text': PLANTS[2], 'made': True}] and [x['pages'] for x in log['deferred']] == [[1, 2, 4]]      # the three hidden lines, listed for a person as before
+
+
+@pytest.mark.parametrize('band', ['top', 'any'])
+def test_a_heading_whose_words_stand_in_a_tag_inside_it_keeps_them_too(tmp_path, monkeypatch, band):
+    """Publishers' books often tag a line P > Span or P > Link."""
+    runs = [[(0, p, 72, TOP, {'_size': SIZE})] + [(j, t, x, y, {}) for j, (t, x, y, _z) in enumerate(body(i), 1)] for i, p in enumerate(PLANTS)]
+    tree = [e for n in range(1, 13) for e in [('P', n, [('el', ('Span', n, [0]))])] + [('P', n, [j]) for j in range(1, 5)]]
+    src = pdf(str(tmp_path / 'inner.pdf'), runs, tree); at = objs(audit(tmp_path, src)['digest.json'])
+    log, out = apply(tmp_path, src, [rule([1, 4], '|'.join(PLANTS), band)], monkeypatch, retype=[{'obj': at[3, PLANTS[2]], 'type': 'H2'}])
+    assert not log['failed'] and [read(out)[n] for n in (1, 2, 3, 4)] == ['', '', PLANTS[2], ''] and tagged(out, 3)[0] == 'H2'
 
 
 def test_a_heading_of_the_tagger_stays_when_the_order_gives_it_another_level(tmp_path, monkeypatch):

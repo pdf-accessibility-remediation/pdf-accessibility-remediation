@@ -97,6 +97,7 @@ A heading can be the first line of its page, where running heads and page number
 | None of these signs | Shown like any other line |
 
 - **What can't be told apart:** words that stand at the top of one page only and are in fact a running head, such as the guide words of a dictionary. Each heading the AI makes of such a line has its card on the review page, where a person can reject it.
+- **An entry's own number isn't the page's.** "23. Abutilon", "24. Bidens", one to a page, count up like page numbers do. Such a line is shown with its `edge`. Numbers that stand alone on their lines tell which count is the pages'. A number beside words that come back on the pages around still marks a running head.
 - **What is left out is counted:** `at_page_edge` in `left_out` gives the number. The lines are in `not_shown_lines` with their reason, and `review.md` names their pages.
 - **These lines take no other line's place** in a list that is cut to its length.
 - **A hiding rule doesn't take the heading away.** When the AI makes such a line a heading and a rule of its own matches the line too, the line stays readable. Running heads and page numbers stay hidden, also when they share a tag with the heading and stand apart from it ([Text rules](work-order.md#text-rules)).

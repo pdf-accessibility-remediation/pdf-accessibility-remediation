@@ -1472,9 +1472,10 @@ def op_artifacts(spec):
         matched, out = collections.defaultdict(set), {}
         for (_ri, pno), ks in hits_of.items():
             if not spec['text_rules'][_ri].get('orphans'): matched[pno] |= ks
-        heads = [(ms, {r[0] for r in ms}) for n, _par, ms in elems if ms and type_after(n) in HEADING_TYPES
+        heads = [(ms, {r[0] for r in ms}) for n, _par, _own in elems if type_after(n) in HEADING_TYPES
                  and (mapped(S(n)) not in HEADING_TYPES or f'{n.objgen[0]} {n.objgen[1]}' in later['made'])      # the tagger's own heading: only when the order names it (another level)
-                 and len(kids(n)) == len(ms) and not any(r in targets or r in titles or r in hide_again for r in ms)]
+                 and (ms := desc_runs(n, eff_pg.get(n.objgen)))      # its words may stand in a tag inside it, such as a Span or a Link
+                 and not any(r in targets or r in titles or r in hide_again for r in ms)]
         on = {p for _ms, ps in heads for p in ps}
         for rule in spec.get('text_rules', []) if on else ():
             if rule.get('band', 'any') in ('top', 'bottom') or rule.get('orphans'): continue      # the first kind is in hits_of
