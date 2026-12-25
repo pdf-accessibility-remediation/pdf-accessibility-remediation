@@ -329,7 +329,7 @@ def marks_sentence(m):
             'Correct the text before approving it (the AI can be asked to read these pages whole; see the OCR documentation).')   # review 25 I: no setting or file name
 
 NO_PAGE = 'page: not on this tag'
-VERA_SHOWN = 20                         # the failed checks veraPDF lists for a rule, so the pages named are theirs only; a result says how many it lists (`shown`)
+VERA_SHOWN = 20                         # the failed checks veraPDF listed for a rule before 2026-12-24, so the pages named are theirs only; a result says how many it lists (`shown`)
 SAFETY = [('Every page looks the same as the original', 'pages look the same'),
           ('Published text unchanged', 'text unchanged'),
           ('All content tagged or marked as decoration', 'all content tagged or decoration'),

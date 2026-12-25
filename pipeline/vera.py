@@ -43,7 +43,8 @@ def time_limit():
     except ValueError: most = 0
     return most if most > 0 else 900
 TIMEOUT = time_limit()                                      # the largest sample takes under 10
-SHOWN = 20                                                  # failed checks veraPDF lists per rule (pages come from these)
+SHOWN = 20                                                  # the failed checks kept as tags and examples, and all the AI is told of
+LISTED = 500                                                # failed checks veraPDF lists per rule: pages come from these (#227). Not -1: over 10,000 in all, veraPDF drops some of every rule's
 SEVERITY = ('critical', 'major', 'minor', 'cosmetic')
 
 EXECUTOR = {'6.2-1', '7.1-10', '7.1-11', '7.9-1', '7.9-2', '7.18.1-2', '7.18.3-1', '7.18.5-1', '7.18.5-2', '7.21.8-1',
@@ -98,7 +99,7 @@ def start(pdf):
     if not path: return job
     job['out'], job['err'] = tempfile.TemporaryFile(), tempfile.TemporaryFile()
     try:
-        job['proc'] = subprocess.Popen([path, '-p', PROFILE, '--format', 'json', '--maxfailuresdisplayed', str(SHOWN), os.path.abspath(pdf)],
+        job['proc'] = subprocess.Popen([path, '-p', PROFILE, '--format', 'json', '--maxfailuresdisplayed', str(LISTED), os.path.abspath(pdf)],
                                        stdout=job['out'], stderr=job['err'])
     except OSError as e: job['why'] = f'not run: could not start {path} ({e})'
     return job
@@ -184,8 +185,9 @@ def summarize(rep, pdf, seconds):
                 o = _OBJ.findall(ctx)
                 if o: rule_objs.add(int(o[-1]))
         objs |= rule_objs
-        msgs = [c.get('errorMessage') for c in rs.get('checks') or [] if c.get('errorMessage')]
-        se_objs = {f'{m[0]} {m[1]}' for c in rs.get('checks') or [] for m in _SE.findall(c.get('context', ''))[-1:]}
+        first = (rs.get('checks') or [])[:SHOWN]
+        msgs = [c.get('errorMessage') for c in first if c.get('errorMessage')]
+        se_objs = {f'{m[0]} {m[1]}' for c in first for m in _SE.findall(c.get('context', ''))[-1:]}
         rules.append({'id': rid, 'spec': 'WCAG 2.2' if 'WCAG' in rs.get('specification', '') else 'ISO 14289-1',
                       'description': rs.get('description', ''), 'severity': next((t for t in SEVERITY if t in (rs.get('tags') or [])), None),
                       'failed': rs.get('failedChecks', 0), 'shown': len(rs.get('checks') or []),
@@ -193,7 +195,7 @@ def summarize(rep, pdf, seconds):
                       'why': cls.get('why') if cls else None, 'unclassified': cls is None, 'tags': rs.get('tags') or [],
                       'who': who(rid, rs.get('tags')), 'key': key_for(rid, rs.get('tags')) if who(rid, rs.get('tags')) == 'model' else None,
                       'objs': sorted(se_objs, key=lambda o: int(o.split()[0]))[:SHOWN],
-                      'examples': [_example(c) for c in (rs.get('checks') or [])[:5]],
+                      'examples': [_example(c) for c in first[:5]],
                       'pages': sorted(pages), '_objs': sorted(rule_objs), 'example': msgs[0][:240] if msgs else None})
     obj_page = _struct_pages(pdf, objs)
     for r in rules:

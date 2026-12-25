@@ -28,7 +28,7 @@ Every result lists the rules that didn't run (`rules_not_run`), and the reports 
 
 ## Who fixes each rule
 
-`vera.py` keeps one entry per failed rule, not one per failure (a scanned PDF can fail 70,000 checks): the rule, what it checks, how many checks failed, its pages, five examples with their object and PDF page, and who can fix it:
+`vera.py` keeps one entry per failed rule, not one per failure (a scanned PDF can fail 70,000 checks): the rule, what it checks, how many checks failed, the pages of the first 500 of them, five examples with their object and PDF page, and who can fix it:
 
 | Who fixes | Rules | How it is used |
 |---|---|---|
@@ -66,7 +66,7 @@ veraPDF runs once per step, in the background while the step's own checks run. T
 
 review.md gets two rows (no WCAG failures after; no rule newly failing or failing more often) and a "veraPDF" section with each failed rule's before and after counts, who fixes it, its status (newly failing, failing more often, still failing, fixed) and pages. `record.json` keeps both summaries under `verapdf`; `summary.md` shows each PDF's failing rules before → after.
 
-Each failing rule is one item under "Deferred", with the number of places where it fails, their pages, and how many of those places the pipeline found: "(7 places, already in the original)", "(9 places, 4 already in the original)" or "(22 places, made by the pipeline)". A rule that looks at the whole PDF or at a font says "checks" instead. For a book that intake tagged, the tags of before are the pipeline's own, so it reads "already there before the AI's decisions". The comparison is by number, and a page that fails now and passed before is named too: "(7 places, already in the original, but not on PDF 9)". The pages are those of each rule's first 20 faults. No page is named as new when a rule failed more often than that. A book with numbered and unnumbered headings fails two rules (7.4.4-2 and 7.4.4-3) for one fault. "Deferred" lists it once, with the pages of the unnumbered headings; the "veraPDF" section keeps both.
+Each failing rule is one item under "Deferred", with the number of places where it fails, their pages, and how many of those places the pipeline found: "(7 places, already in the original)", "(9 places, 4 already in the original)" or "(22 places, made by the pipeline)". A rule that looks at the whole PDF or at a font says "checks" instead. For a book that intake tagged, the tags of before are the pipeline's own, so it reads "already there before the AI's decisions". The comparison is by number, and a page that fails now and passed before is named too: "(7 places, already in the original, but not on PDF 9)". The pages are those of each rule's first 500 faults (20 in results made before 2026-12-24). No page is named as new when a rule failed more often than that. A book with numbered and unnumbered headings fails two rules (7.4.4-2 and 7.4.4-3) for one fault. "Deferred" lists it once, with the pages of the unnumbered headings; the "veraPDF" section keeps both.
 
 **Two results are compared only when they were made with the same rules.** Each result keeps the profile's hash (`profile_sha256`). When a saved "before" has another hash than today's profile, veraPDF runs again on the same input, and the new result is saved, so this happens once per book:
 

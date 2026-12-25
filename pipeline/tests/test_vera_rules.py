@@ -158,13 +158,20 @@ def test_a_newly_failing_rule_is_named_in_words():
     low = lambda s: s[0].lower() + s[1:]; assert f'3 newly failing ({low(G.SHORT["7.4.4-2"])}; {low(G.SHORT["7.2-19"])})' in x['text'] and '7.' not in x['text'].replace(name, '')
     assert G.vera_name('9.9-9', {'description': 'A new rule'}) == 'A new rule' and G.vera_name('9.9-9') == 'a rule with no name'
 
+def test_the_pages_of_the_faults_past_the_20th_are_kept(tmp_path, monkeypatch):
+    """25 faults, those past the 20th on another page: the page is in the result, and the AI is told what it was told before."""
+    src = P.build(tmp_path / 'b.pdf', [P.text('A line')] * 2, True); monkeypatch.setenv('VERAPDF', stand_in(tmp_path, ('7.2-19', 25), ('7.3-1', 25))); s = vera.run(src)
+    assert [(r['pages'], r['shown'], len(r['examples'])) for r in s['rules']] == [([1, 2], 25, 5)] * 2 and 'pages' not in vera.pdfua_check(s)['rules'][0]
+    x = next(x for x in rows(result(), s) if x['src'] == 'vera:7.2-19'); assert x['pages'] == [1, 2] and x['all_shown'] and 'The pages named hold the first' not in (x.get('note') or '')
+    assert V.in_original({**s['rules'][0], 'pages': [1, 2, 7]}, {s['rules'][0]['id']: s['rules'][0]}) == 'already in the original, but not on PDF 7'
+
 def test_the_request_is_the_same_with_and_without_a_fault_of_the_28():
     a, b = result(), result(fault('7.2-19', 7)); assert vera.pdfua_check(a) == vera.pdfua_check(b) and vera.pdfua_check(b)['compliant'] is True
     c, d = result(fault('7.3-1', 1)), result(fault('7.3-1', 1), fault('7.2-3', 2)); assert vera.pdfua_check(c) == vera.pdfua_check(d) and vera.pdfua_check(d)['failed_rules'] == 1
 
 # ------------------------------------------------------------------ a stand-in for veraPDF
 def stand_in(d, *faults, broken=False):
-    """A program that answers as veraPDF does: every file has these faults ({rule: count}), 20 to a page, all of them listed when asked for all;
+    """A program that answers as veraPDF does: every file has these faults ({rule: count}), 20 to a page, all of them listed when vera.py asks for more than 20;
     broken: it writes no report. Each check is a line of calls.txt."""
     ctx = lambda k: {'context': f'root/document[0]/pages[{k // 20}](4 0 obj PDPage)', 'errorMessage': 'made-up'}
     def report(all_):
@@ -175,7 +182,7 @@ def stand_in(d, *faults, broken=False):
                                                 'details': {'passedRules': 107 - len(rs), 'failedRules': len(rs), 'ruleSummaries': rs}}]}]}})
     for all_ in (True, False): (d / f'report{all_}.json').write_text('' if broken else report(all_))
     p = d / 'verapdf'; p.write_text(f'#!/bin/sh\nif [ "$1" = "--version" ]; then echo "veraPDF 1.30.3"; exit 0; fi\necho x >> "{d}/calls.txt"\n'
-                                    f'case "$*" in *"--maxfailuresdisplayed -1"*) cat "{d}/reportTrue.json";; *) cat "{d}/reportFalse.json";; esac\n'); p.chmod(0o755); return str(p)
+                                    f'case "$*" in *"--maxfailuresdisplayed {vera.LISTED}"*) cat "{d}/reportTrue.json";; *) cat "{d}/reportFalse.json";; esac\n'); p.chmod(0o755); return str(p)
 def calls(d): return len((d / 'calls.txt').read_text().split()) if (d / 'calls.txt').exists() else 0
 def text(*p):
     with open(os.path.join(*map(str, p)), encoding='utf-8') as f: return html.unescape(f.read())
