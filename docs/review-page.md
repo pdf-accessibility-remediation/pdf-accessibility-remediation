@@ -989,9 +989,9 @@ English (Pidgin)", or where that fold would stand, is closed at first and shows 
   (Pidgin) · hwc").
 - **"Approve forms the AI names as Pidgin (N)"** approves the undecided clear ones, on every page of the fold, with "Undo
   (N)" beside it. The less clear ones need a choice each. "Approve all on this page" does not appear in this fold.
-- **It is optional**, and its count says so: "Optional · 31 of 70 reviewed". Its rows are not in the section's count, in
-  "Finish review"'s count of what is left, or in "Ready to Ship?". A row nobody decided leaves no trace in the PDF or the
-  report.
+- **It is optional:** a book can be finished and shipped with rows here undecided. The count beside the button ("31 of 70
+  reviewed") covers this fold only. Its rows are not in the section's count, in "Finish review"'s count of what is left, or in
+  "Ready to Ship?". A row nobody decided leaves no trace in the PDF or the report.
 - The name of the person who approved a word form is kept with it. A later reviewer who adds a note does not replace it.
 
 ### Group approval

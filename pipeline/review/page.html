@@ -4297,7 +4297,7 @@ function langBar(g) {                                   // #159: the fold's bar 
     (LANG_BULK && (g.reading_ids || []).length ? '<button type="button" data-lang="readings"' + (rdg ? '' : ' disabled') + '>Approve forms with matching readings (' + fmtN(rdg) + ')</button>' + langUndoBtn(g, 'readings') : '') +
     (LANG_BULK && (g.rule_ids || []).length ? '<button type="button" data-lang="printed_reading"' + (rul ? '' : ' disabled') + '>Approve forms decided by their printed reading (' + fmtN(rul) + ')</button>' + langUndoBtn(g, 'printed_reading') : '') +
     (LANG_BULK && (g.pidgin_ids || []).length ? '<button type="button" data-lang="pidgin"' + (pid ? '' : ' disabled') + '>Approve forms the AI names as Pidgin (' + fmtN(pid) + ')</button>' + langUndoBtn(g, 'pidgin') : '') +
-    langInfo(g) + '<span class="lang-meta">' + (g.optional ? 'Optional · ' + fmtN(g.count - left) + ' of ' + fmtN(g.count) + ' reviewed' : left ? fmtN(left) + ' of ' + fmtN(g.count) + ' not reviewed' : 'All ' + fmtN(g.count) + ' reviewed') + '</span></div>';
+    langInfo(g) + '<span class="lang-meta">' + (g.optional ? fmtN(g.count - left) + ' of ' + fmtN(g.count) + ' reviewed' : left ? fmtN(left) + ' of ' + fmtN(g.count) + ' not reviewed' : 'All ' + fmtN(g.count) + ' reviewed') + '</span></div>';
 }
 // Round 32 (Patrick, item 2), round 34 (items 1, 2): each group approval has its own "Undo (N)" beside it once used.
 // state.bulk_undo[group][act] = the rows that button's last use approved (saved with the review session like any choice,
