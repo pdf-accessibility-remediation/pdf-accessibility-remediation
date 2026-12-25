@@ -1,4 +1,4 @@
-"""#224: "Correct the Text" and "Edit the Correction" carry the note "Available for use — still in testing" (Patrick's words, 2026-12-24;
+"""#224: "Correct the text" and "Edit the correction" carry the note "Available for use — still in testing" (Patrick's words, 2026-12-24;
 the older "(In testing, not a fully working feature yet)" went in #223 07), on the review page's "OCR Text" section and on the
 OCR-only page (review/page.html's fixNote draws it for both, the mode read from OCR_ONLY), after the button and in the open box.
 The note is plain text, not part of the button's name. The "i" after it opens "Details", with the pop-up "Languages" has; what a
@@ -27,7 +27,7 @@ def fix_block(tmp_path, ocr_only, corrected, is_open=False, verdict=False):
     return subprocess.run(cmd, capture_output=True, text=True, timeout=60, check=True).stdout
 
 @pytest.mark.parametrize('ocr_only', [False, True])
-@pytest.mark.parametrize('corrected, label', [(False, 'Correct the Text'), (True, 'Edit the Correction')])
+@pytest.mark.parametrize('corrected, label', [(False, 'Correct the text'), (True, 'Edit the correction')])
 def test_the_note_stands_after_the_button_and_is_not_its_name(tmp_path, ocr_only, corrected, label):
     h = fix_block(tmp_path, ocr_only, corrected)
     m = re.search(r'<button type="button" class="ocr-edit" data-page="7" aria-describedby="([^"]+)">([^<]+)</button><span class="ocr-note"><span class="ctx" id="ocr-note-7">([^<]+)</span>', h)
@@ -36,10 +36,10 @@ def test_the_note_stands_after_the_button_and_is_not_its_name(tmp_path, ocr_only
     assert h.count(I) == 1 and h.index('</button>', m.start()) < h.index(I)    # the "i" is a button of its own, with its own name
 
 @pytest.mark.parametrize('ocr_only, last', [
-    (False, 'If your correction adds words in another language, they are listed as soon as you select "Save Correction", in this same review: under "Languages", '
-            'in "Found in OCR Corrections". Choose their language there before you select "Finish Review".'),
+    (False, 'If your correction adds words in another language, they are listed as soon as you select "Save correction", in this same review: under "Languages", '
+            'in "Found in OCR Corrections". Choose their language there before you select "Finish review".'),
     (True, 'If your correction adds words in another language, they are listed when this book\'s review page is next opened: under "Languages", '
-           'in "Found in OCR Corrections". Choose their language there before you select "Finish Review".')])
+           'in "Found in OCR Corrections". Choose their language there before you select "Finish review".')])
 @pytest.mark.parametrize('is_open', [False, True])
 def test_details_holds_the_explanation(tmp_path, ocr_only, last, is_open):
     pop = POP.search(fix_block(tmp_path, ocr_only, False, is_open))

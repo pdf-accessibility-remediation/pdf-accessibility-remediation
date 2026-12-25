@@ -155,7 +155,7 @@ def test_on_exit_for_both_steps(tmp_path):
     assert aistatus.outcome(R, 'language')['words'] == 'The step was stopped before it finished.'
 
 def test_every_review_session_keeps_the_override(tmp_path, monkeypatch):
-    """review 29 §3: "Review Without the Missing Suggestions" is kept by every session, a "Review Again" included."""
+    """review 29 §3: "Review without the missing suggestions" is kept by every session, a "Review again" included."""
     from review import core
     monkeypatch.setattr(core, 'check', lambda R_, wo: [])                      # the work order's own checks: not this test's
     R = tmp_path; (R / '_audit').mkdir(); (R / '_audit' / 'digest.json').write_text('{}')
@@ -163,6 +163,6 @@ def test_every_review_session_keeps_the_override(tmp_path, monkeypatch):
     aistatus.set_override(str(R), 'Kim', '2026-11-18')
     wo = {'document': {'lang': 'en', 'title': 'T'}}
     core.finish(str(R), wo, dict(wo), 'Kim', '2026-11-18', 'hand-edit', gap_default='a test')
-    core.finish(str(R), wo, dict(wo), 'Lee', '2026-11-19', 'hand-edit', gap_default='a test')   # a second session (a "Review Again")
+    core.finish(str(R), wo, dict(wo), 'Lee', '2026-11-19', 'hand-edit', gap_default='a test')   # a second session (a "Review again")
     v = json.load(open(R / 'review.json'))
     assert v['reviewer'] == 'Lee' and v['ai_override']['by'] == 'Kim' and v['history'][0]['ai_override']['by'] == 'Kim'

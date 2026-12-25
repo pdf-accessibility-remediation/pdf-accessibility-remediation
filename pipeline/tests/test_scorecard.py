@@ -58,7 +58,7 @@ def test_every_note_is_optional_and_the_form_has_no_extra_buttons(tmp_path):
     R = make_run(tmp_path, True); page = MP.page(R, 'r'); js = src('webapp', 'manual.js')
     assert all('Notes<span class="vh"> for ' in r and '<span class="mc-opt">(optional)</span></label><textarea' in r for r in rows(page).values())
     for gone in ('Show What to Check', 'Next Unfinished', 'data-next', 'requires a note'): assert gone not in page + js, gone
-    bar = page[page.index('<header class="top'):page.index('<h1>')]; assert bar.index('title="Home Page"') < bar.index('title="Back to the Run Page"')
+    bar = page[page.index('<header class="top'):page.index('<h1>')]; assert bar.index('title="Home page"') < bar.index('title="Back to the run page"')
     assert 'Fix These Before Recording' in js and '<button type="button" class="pp-x" data-dismiss aria-label="Dismiss"' in js
     record(R, 'pac', PAC, contrast={'result': 'fail'})                                                 # recorded without a note, and the report says so
     assert '<p class="sc-no">No note was added.</p>' in _read(os.path.join(R, 'review.html'))
@@ -67,7 +67,7 @@ def test_a_completed_part_folds_its_form_and_a_draft_opens_it(tmp_path):
     R = make_run(tmp_path, True); assert 'mc-again' not in MP.page(R, 'r')
     record(R, 'pac', PAC); page = MP.page(R, 'r')
     assert '<details class="mc-again" id="pac-again"><summary>Record Again: PAC 2026</summary>' in page and 'id="sr-again"' not in page
-    assert page.count('View Full Results') == 1 and 'id="mc-h">Recorded Results</h2>' in page           # the results: in the scorecard only
+    assert page.count('View full results') == 1 and 'id="mc-h">Recorded Results</h2>' in page           # the results: in the scorecard only
     M.save_draft(R, 'pac', {'items': {'contrast': {'result': 'pass'}}}, '2099-01-01T10:00:00Z',
                  json.loads(_read(os.path.join(R, 'record.json')))['document']['output_sha256'], wait=1)
     assert 'id="pac-again" open>' in MP.page(R, 'r')
@@ -78,7 +78,7 @@ def test_notes_from_before_are_offered_without_a_result_or_a_name(tmp_path):
     page = MP.page(R, 'r'); rs = rows(page)
     assert 'grey &lt;/script&gt; on grey' in rs['contrast'] and 'data-use="contrast"' in rs['contrast'] and 'data-use' not in rs['colour']
     prev = re.search(r'<div class="mc-prev">.*?</div>', rs['contrast'], re.S).group(0)
-    assert 'Someone Else' not in prev and not re.search(CHOSEN, rs['contrast']) and '>Use This Note<' in prev
+    assert 'Someone Else' not in prev and not re.search(CHOSEN, rs['contrast']) and '>Use this note<' in prev
     assert data(page)['note_max'] == REL.NOTE_MAX == 1000 and 'note_max' in src('webapp', 'manual.js')
 
 def test_a_hand_edits_parent_notes_are_beside_their_check(tmp_path):
@@ -117,7 +117,7 @@ set('tables', 'fail'); see(); b.click(); see(); set('formulas', 'pass'); see(); 
 set('tables', 'na'); set('formulas', 'na'); see();'''
     r = js(tmp_path, code, 'out')
     assert {(x[4], x[5]) for x in r} == {(False, 'This book has nothing to check for "Tables Read with Their Headers", "Formulas."')}
-    two, one, undo = 'Mark 2 Checks as Not Applicable', 'Mark 1 Check as Not Applicable', 'Undo'
+    two, one, undo = 'Mark 2 checks as Not Applicable', 'Mark 1 check as Not Applicable', 'Undo'
     assert [x[:4] for x in r] == [[two, '', '', ''], [undo, 'na', 'na', ''], [two, '', '', ''],
                                   [one, 'fail', '', ''], [undo, 'fail', 'na', ''],                        # the unanswered one first
                                   [two, 'fail', 'pass', ''], [undo, 'na', 'na', ''], [two, 'fail', 'pass', ''],   # all answered otherwise: those; and their answers come back
@@ -169,7 +169,7 @@ def test_a_run_page_shows_the_results_in_one_place(tmp_path):
     r = {'parts': [{'key': 'pac', 'name': 'PAC 2026', 'words': 'Completed by Kim on November 1, 2026', 'full': ''}], 'ships': ['Shipment 1 by Lee']}
     code = 'const esc = s => String(s);\n' + part(pj, 'function resultsBlock(r, card) {', '\nlet mcMsg') + f'\nconst r = {json.dumps(r)};'
     with_card, without = js(tmp_path, code, '[resultsBlock(r, true), resultsBlock(r, false)]')
-    assert with_card == '' and 'Completed by Kim' in without and 'View Full Results' in without     # a report from before the scorecard: the box still has them
+    assert with_card == '' and 'Completed by Kim' in without and 'View full results' in without     # a report from before the scorecard: the box still has them
 
 def test_new_results_keep_the_cards_fold_as_it_was(tmp_path):
     """The heading's words change with the result, so the card's own fold is known by its id, any other by its words."""
@@ -178,7 +178,7 @@ def test_new_results_keep_the_cards_fold_as_it_was(tmp_path):
     assert js(tmp_path, code, "[s('mc-fold', 'Evaluation: Pending'), s('mc-fold', 'Evaluation: Completed'), s('', 'Other Notes'), b].map(nameOf)") == ['mc-fold', 'mc-fold', 'Other Notes', 'Links']
 
 def test_full_results_are_modal_and_notes_are_not():
-    """Patrick (2026-12-23): the page behind "View Full Results" does not scroll; beside a session's notes it does."""
+    """Patrick (2026-12-23): the page behind "View full results" does not scroll; beside a session's notes it does."""
     s = src('review', 'scorecard.js') + src('report_html.py'); p = src('webapp', 'panel.js')
     for t in (s, p): assert re.search(r'\.showModal\(\)', t) and re.search(r'\bd\.show\(\)', t)
 
@@ -187,7 +187,7 @@ def test_the_saved_report_keeps_its_scroll_bars_room():
     assert 'html { scrollbar-gutter: stable; }' in H.CSS
 
 def test_the_two_controls_of_the_card_look_like_what_they_are():
-    """"View Full Results" is an outlined button; "Show All Details" is plain text with a triangle that says open or closed."""
+    """"View full results" is an outlined button; "Show all details" is plain text with a triangle that says open or closed."""
     c = src('review', 'scorecard.css'); rule = lambda sel: re.search(re.escape(sel) + r' \{([^}]*)\}', c).group(1)
     assert 'border:1px solid var(--edge)' in rule('button.mcopen') and 'text-decoration:none' in rule('button.mcopen')
     assert 'color:var(--ink)' in rule('button.sc-all:not([hidden])') and 'rotate(45deg)' in rule(':is(button.sc-name,button.sc-all)[aria-expanded="true"]::before')

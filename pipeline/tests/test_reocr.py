@@ -1,5 +1,5 @@
 """#121 (re-OCR keeping the page images): the pages REOCR reads (triage only), the old layer on record, the OCR-text gate,
-and the app's choice in "Language of the Scanned Pages" with "Keep the Existing OCR Text" as the default. No Java, no
+and the app's choice in "Language of the Scanned Pages" with "Keep the existing OCR text" as the default. No Java, no
 OCRmyPDF, no Tesseract here: the redo itself is an intake_cases --full case."""
 import os, sys, json, gzip
 import pikepdf, pytest
@@ -54,7 +54,7 @@ def test_the_reocr_question(setup, monkeypatch):
     intake_json(R)
     q = LG.question(s, str(R))
     assert LG.asks(str(R)) == 'reocr' and q['kind'] == 'reocr' and q['suggested'] == LG.KEEP and q['pages'] == 120
-    assert q['choices'][0] == [LG.KEEP, 'Keep the Existing OCR Text'] and len(q['choices']) > 1
+    assert q['choices'][0] == [LG.KEEP, 'Keep the existing OCR text'] and len(q['choices']) > 1
     assert q['evidence'] == ['The page images show accents or other marks that the existing OCR text lacks.']
     intake_json(R, reocr_suggested={'why': ['cjk'], 'pages': [3]})
     assert 'Chinese, Japanese or Korean' in LG.question(s, str(R))['evidence'][0]
@@ -98,20 +98,20 @@ def stopped_json(R, **kw):
 
 def test_the_reocr_stop_question(setup, monkeypatch):
     """Review 04 H2: CJK under an OCR layer that lacks it stops the run; the question offers the CJK languages and, since
-    review 06 H1, "Keep the Existing OCR Text" with a person's name, and shows each page with its counts."""
+    review 06 H1, "Keep the existing OCR text" with a person's name, and shows each page with its counts."""
     monkeypatch.setattr(BK, 'installed_langs', lambda s: ['eng', 'mri', 'chi_tra', 'jpn'])
     s = settings(setup); R = setup / 'runs' / 'bk' / 'r1'
     stopped_json(R)
     q = LG.question(s, str(R))
     assert LG.asks(str(R)) == 'reocr' and q['kind'] == 'reocr' and q['stopped'] and q['suggested'] is None
-    assert q['choices'][0] == [LG.KEEP, 'Keep the Existing OCR Text'] and 'needs_name' not in q   # Item 13: no name required at CJK stop
+    assert q['choices'][0] == [LG.KEEP, 'Keep the existing OCR text'] and 'needs_name' not in q   # Item 13: no name required at CJK stop
     assert len(q['choices']) > 1 and all(any(x in c[0] for x in LG.CJK) for c in q['choices'][1:])
     assert q['found'] == [{'page': 3, 'characters': 14, 'different': 12, 'where': 'on a page that looks like a picture', 'script': None, 'image': False}]
     assert not any('never guessed' in t for t in q['evidence']) and len(q['evidence']) == 2   # review 08 C2: no stale line, no script recorded
     (R / '_intake' / 'cjk_page_3.png').write_bytes(b'\x89PNG')
     assert LG.question(s, str(R))['found'][0]['image']
     assert 'pictures of text' in q['evidence'][1]
-    assert LG.check(s, str(R), LG.KEEP) == 'Keep the Existing OCR Text'
+    assert LG.check(s, str(R), LG.KEEP) == 'Keep the existing OCR text'
     stopped_json(R, settings={'REOCR': True})                                  # stopped again after a re-OCR: not this question
     assert LG.question(s, str(R)) is None
     B = setup / 'runs' / 'batches' / 'b1' / 'bk'; stopped_json(B)             # review 08 C6: a batch's PDF is asked too (on its row)
@@ -160,7 +160,7 @@ def test_a_language_chosen_at_the_stop_shows_in_review_md_and_on_the_review_page
 
 def test_keep_at_the_cjk_stop(setup, monkeypatch):
     """Review 06 H1: Keep at the CJK stop records the pages, the name, the date and the counts, and gets the estimate again
-    with KEEP_CJK_PAGES; every later job of the run carries it (the next estimate, Try Again, Spend), so intake is reused."""
+    with KEEP_CJK_PAGES; every later job of the run carries it (the next estimate, Try again, Spend), so intake is reused."""
     from webapp import config, spend as SP
     monkeypatch.setattr(BK, 'installed_langs', lambda s: ['eng', 'chi_tra'])
     s = settings(setup)
@@ -188,7 +188,7 @@ def test_keep_at_the_cjk_stop(setup, monkeypatch):
     assert NR.again_estimate(s, 'bk/First', str(R))['env_set']['KEEP_CJK_PAGES'] == '3,9'
     assert 'KEEP_CJK_PAGES' in config.JOB_ENV
     assert config.child_env(s, {'KEEP_CJK_PAGES': '3,9'}).get('KEEP_CJK_PAGES') == '3,9'
-    import inspect                                                              # Spend and Try Again: the same carry lists
+    import inspect                                                              # Spend and Try again: the same carry lists
     assert "'KEEP_CJK_PAGES')" in inspect.getsource(SP.authorize) and "'KEEP_CJK_PAGES')" in inspect.getsource(NR.start_rerun)
 
 
@@ -278,7 +278,7 @@ def test_a_keep_keeps_ocr_text_approval_required(tmp_path):
 def test_both_answers_at_the_cjk_stop_on_the_batch_page(setup, monkeypatch):
     """Review 08 C6: a batch PDF stopped for CJK its OCR text lacks is asked on its row: a language (with a name) goes into
     ocr_langs.tsv with REOCR=1 and its estimate reads the pages again; Keep (with a name) puts its pages there and its estimate
-    carries KEEP_CJK_PAGES; "Use for All Waiting PDFs" leaves both to their rows; batch_api.sh reads the columns per PDF."""
+    carries KEEP_CJK_PAGES; "Use for all waiting PDFs" leaves both to their rows; batch_api.sh reads the columns per PDF."""
     from webapp import batches as BT
     import subprocess
     monkeypatch.setattr(BK, 'installed_langs', lambda s: ['eng', 'jpn', 'chi_tra'])
@@ -336,7 +336,7 @@ def test_the_stop_answer_needs_the_confirm_on_the_server(setup, monkeypatch):
 
 
 def test_no_cjk_language_installed_at_the_stop(setup, monkeypatch):
-    """Review 10 F7: with no Chinese, Japanese or Korean installed the stop offers only "Keep the Existing OCR Text" and
+    """Review 10 F7: with no Chinese, Japanese or Korean installed the stop offers only "Keep the existing OCR text" and
     says why; any other language is refused (English would leave OCR_LANG unset and record nothing)."""
     monkeypatch.setattr(BK, 'installed_langs', lambda s: ['eng', 'mri'])
     s = settings(setup)
@@ -344,7 +344,7 @@ def test_no_cjk_language_installed_at_the_stop(setup, monkeypatch):
     j = NR.start_estimate(s, [], BK.listing(s)[0]['key'], 'First'); jobs.update(s['jobs'], j['id'], status='failed', exit=3)
     R = setup / 'runs' / 'bk' / 'First'; stopped_json(R)
     q = LG.question(s, str(R))
-    assert q['choices'] == [[LG.KEEP, 'Keep the Existing OCR Text']] and q['evidence'][-1] == LG.NO_CJK
+    assert q['choices'] == [[LG.KEEP, 'Keep the existing OCR text']] and q['evidence'][-1] == LG.NO_CJK
     with pytest.raises(ValueError, match='Choose a language'): NR.answer_language(s, 'bk/First', str(R), 'eng', 'Kim', True)
     with pytest.raises(ValueError, match='none of these languages is installed'): LG.check_stop(q, 'eng', True)
     with pytest.raises(ValueError, match='none of these languages is installed'): LG.check_stop(q, 'mri+eng', True)
@@ -442,7 +442,7 @@ def test_ai_lang_sampled_pages_served_and_part_b_ui_polish(app):
         assert 'The new OCR text requires approval through "OCR Text Approval" before the PDF is ready to ship.' in js
         assert 'Choosing a language re-runs OCR on ' in js
         assert 'CJK pages are then read by the AI, with their cost shown before anything is spent, and the new text requires "OCR Text Approval".' in js
-        assert '"Keep the Existing OCR Text" leaves the current OCR text untouched (choose this for cases where the PDF\\\'s text layer is already satisfactory or the flagged pages are false alarms, such as a map or chart).' in js
+        assert '"Keep the existing OCR text" leaves the current OCR text untouched (choose this for cases where the PDF\\\'s text layer is already satisfactory or the flagged pages are false alarms, such as a map or chart).' in js
         assert 'A language:' not in js
         assert 'Either answer requires your name' not in js
     # Post-AI verdict line strips trailing period and joins with ", check before selecting"
@@ -466,7 +466,7 @@ def test_ai_lang_sampled_pages_served_and_part_b_ui_polish(app):
 
 
 def test_cjk_stop_immediate_four_previews_with_printed_labels_and_zoom_route(app, monkeypatch):
-    """Visual pass item 3: CJK stop returns up to 4 preview pages immediately (before Suggest Language with AI),
+    """Visual pass item 3: CJK stop returns up to 4 preview pages immediately (before Suggest language with AI),
     attaches printed page labels when they differ from PDF page numbers, and serves /preview-page-N.jpg."""
     from test_webapp import get
     port, t = app['port'], app['t']

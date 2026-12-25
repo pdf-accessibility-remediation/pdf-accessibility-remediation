@@ -1,4 +1,4 @@
-"""#227 (283): the result lists its headings in reading order (lib/headlist.py), and "Review Again" says beside a choice, and in its check, when it
+"""#227 (283): the result lists its headings in reading order (lib/headlist.py), and "Review again" says beside a choice, and in its check, when it
 leaves a skipped level, a second H1 or smaller headings behind. Made-up books, no book content."""
 import json, os
 

@@ -274,7 +274,7 @@ def first_basis(R, inp):
     return b
 
 def order_reviewed(R, b, ai):
-    """The basis with the AI order the first review was done on: "Ask the AI Again" changes it after the first stop wrote the basis (#227)."""
+    """The basis with the AI order the first review was done on: "Ask the AI again" changes it after the first stop wrote the basis (#227)."""
     b = {**b, 'workorder_ai_sha256': sha_obj(ai), 'decided_by': ai.get('decided_by')}; save(P(R)['basis'], b)
     return b
 
@@ -624,8 +624,8 @@ def ticked_before(items, start, order):
     return out
 
 KEPT = ('status', 'value', 'places', 'note', 'bulk', 'kept', 'stay', 'by', 'by_in')    # #227 (291): `places`, the ones a person ticked for a word form
-                                                       # (dropped, the next session tagged every place again); review 33 F3: a group approval's button (`bulk`, #124) is kept with its choice; #227: `kept`, "Keep This Text
-                                                       # as My Choice"; `stay`: the figures left where they are read; `by` and `by_in`: who made the choice on such a card, in which session (a note never changes them)
+                                                       # (dropped, the next session tagged every place again); review 33 F3: a group approval's button (`bulk`, #124) is kept with its choice; #227: `kept`, "Keep this text
+                                                       # as my choice"; `stay`: the figures left where they are read; `by` and `by_in`: who made the choice on such a card, in which session (a note never changes them)
 NAMED = lambda it: it.get('key') == 'alt' or it.get('id') == 'reading_order:figures'      # the cards whose choice names the person (page.html pressed)
 
 def signed(d, same, st, names, sid, reviewer):
@@ -720,7 +720,7 @@ SAVE_WAITING = ('Saving a new version of this book was interrupted, and it waits
 
 def may_reopen(R, rec, src=None, discard_open=False):
     """Whether a review can be opened from src now, read only, before anything is written or queued (64b section 4a, 75b section 4a): the one test
-    for open_session(), the app's "Review Again" (webapp/runs.py start_review, before a pin or a job) and review_workorder.py --reopen (before its
+    for open_session(), the app's "Review again" (webapp/runs.py start_review, before a pin or a job) and review_workorder.py --reopen (before its
     pin). Raises Refused (Damaged: a record can't be read; LOST: every record is gone while traces of sessions remain; the current result's own
     record missing or incomplete when no source is chosen; a chosen source that isn't a readable finished or applied session; past 999).
     Returns whether the run never had sessions (never_had_sessions())."""

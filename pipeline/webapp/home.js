@@ -1,5 +1,5 @@
 /* webapp/home.js: the home page's own script (#45, home interface): "Upload a PDF" (the drop zone: each chosen or dropped PDF
-   is sent to the app as it is; the files on the person's computer are only read), the "⋯" menus and Edit Name in place,
+   is sent to the app as it is; the files on the person's computer are only read), the "⋯" menus and Edit name in place,
    New Batch's selection, and the live "Running or Open" list (shown only while something runs or waits to start).
 
    Accessibility: every action is a real button or link ("Choose PDFs" is the keyboard path to the drop zone); a "⋯" is a
@@ -73,7 +73,7 @@ async function upload(files) {
     try { sessionStorage.setItem('hm-upload-notes', JSON.stringify(lines)); }
     catch (err) {                                                  // no storage here: say it now, and offer the list
       msg((ok.length === 1 ? '1 PDF was added. ' : ok.length + ' PDFs were added. ') + lines.join(' '), false, true);
-      $('hm-msg').insertAdjacentHTML('beforeend', ' <a class="pp-btn" href="' + esc(to) + '">Show the Added PDFs</a>'); return;
+      $('hm-msg').insertAdjacentHTML('beforeend', ' <a class="pp-btn" href="' + esc(to) + '">Show the added PDFs</a>'); return;
     }
   }
   location.assign(to);
@@ -137,7 +137,7 @@ form.addEventListener('submit', e => {                            // T4: New Bat
 }
 
 // ---------------------------------------------------------------- My Workspace in place (R15, Patrick's test 2026-11-07)
-// The switch, the filter, the search and "Show More" fetch the same page from the app and swap only My Workspace's
+// The switch, the filter, the search and "Show more" fetch the same page from the app and swap only My Workspace's
 // contents: no reload, no jump to the top. The address keeps them (history.replaceState), so refreshing keeps them too.
 // Focus stays on the control the person used (found again in the new contents); the new count is announced.
 const ws = document.querySelector('.hm-c-ws');

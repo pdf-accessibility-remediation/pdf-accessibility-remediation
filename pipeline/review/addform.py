@@ -1,4 +1,4 @@
-"""review/addform.py: "Add a Word Form" in the review page's "Languages" section (#176 round 08, item 13; report 06 §10
+"""review/addform.py: "Add a word form" in the review page's "Languages" section (#176 round 08, item 13; report 06 §10
 with review 07 §2). A person types a word or phrase as the PDF prints it; Search.find() lists every place it occurs in
 the PDF's text, any word at all, not only the finder's candidates, and says which places can take a language tag. The
 person ticks places and picks a language; the addition is checked again when it is applied (core.add_entries) against
@@ -19,7 +19,7 @@ How places are found:
 """
 import os, re, threading, unicodedata, collections
 
-SHOWN = 200                                            # places listed at once (review 07 §2.2); "Select All" takes every one
+SHOWN = 200                                            # places listed at once (review 07 §2.2); "Select all" takes every one
 CONTEXT = 10                                           # words of context on each side (round 22, Patrick: 10, was 6); the row's own line is apart
 CONTEXT_PIECES = 25                                    # round 26 (Patrick): at most this many pieces on each side, words or not
 

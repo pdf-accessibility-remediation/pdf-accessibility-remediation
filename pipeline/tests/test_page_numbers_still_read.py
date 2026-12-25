@@ -52,7 +52,7 @@ def test_the_numbers_of_a_rejected_rule_are_offered_and_hidden_without_it(tmp_pa
 
 
 def test_a_rejected_rule_hands_over_the_numbers_that_nothing_confirms_too(tmp_path, monkeypatch):
-    """Only the AI's rule hid them, and nothing in the book says that they are page numbers. They are a group with the caution at once, not after the next "Review Again"."""
+    """Only the AI's rule hid them, and nothing in the book says that they are page numbers. They are a group with the caution at once, not after the next "Review again"."""
     src = numbered(tmp_path, dict.fromkeys(range(1, 31), 'P')); r = dict(NUM, pages=[3, 30]); ai = {**BARE, 'artifacts': {'text_rules': [r]}}; log, _ = log_of(src, tmp_path, monkeypatch, [r])
     adds = offers(log, ai); back = next(t for t in adds[M.KIND] if t['offer'].get('rejected')); assert (back['target'], back['offer']['group'], [n['page'] for n in back['offer']['numbers']]) == ('r1u', 'unsure', [*range(3, 31)])
     wo, bad = added(adds, press(back, **{'except': [0]}), wo=copy.deepcopy(BARE)); assert bad == [] and checked(wo, adds) == [] and wo[M.KEY][0]['id'] == 'nr1u'
@@ -108,7 +108,7 @@ def test_the_report_says_who_hid_them_and_where_they_are_offered():
     assert 'Nothing else in the book confirms' in say(added=n(12, group='unsure', by='Kim', on=DAY))[0]
     a, b = say(added=n(12, group='sure', by='Kim', on=DAY, rejected=True) + n(13, group='unsure', by='Kim', on=DAY, rejected=True))
     assert "PDF 12. The AI's rule for them was rejected. They were found by" in a and "PDF 13. The AI's rule for them was rejected. Nothing else in the book confirms" in b and 'No rule' not in a + b
-    assert say(offered=n(20, group='sure')) ==['1 page number still read aloud: offered under "Page Numbers Still Read Aloud" in "Review Again", not hidden, on PDF 20.']
+    assert say(offered=n(20, group='sure')) ==['1 page number still read aloud: offered under "Page Numbers Still Read Aloud" in "Review again", not hidden, on PDF 20.']
 
 
 def test_the_page_asks_twice_when_nothing_confirms_the_numbers():

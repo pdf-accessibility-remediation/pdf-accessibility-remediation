@@ -226,7 +226,7 @@ def refresh(R, wait=runlock.COMMAND_WAIT, say=print):
     S.rebuild_batch(R, say)
     return rec
 
-# ------------------------------------------------------------------ Mark as Shipped and withdrawal (stage 4)
+# ------------------------------------------------------------------ Mark as shipped and withdrawal (stage 4)
 SHIPPED_BANNER = '<p class="replaced" role="note">Shipped copy (Shipment {n}, {day}). It is kept as it was shipped; the live dashboard is the run\'s own page.</p>'
 
 def _next_number(sd, entries):

@@ -1,4 +1,4 @@
-"""#220: the excluded word forms of an older run, one that saved only a sample of each list, as "Add a Word Form"'s note
+"""#220: the excluded word forms of an older run, one that saved only a sample of each list, as "Add a word form"'s note
 reads them (the review page's own list of them is gone, #220). The rows are
 found again with today's filter; they keep every row the rebuild finds and every saved sample, and the counts stay
 the run's (review/core.py excluded_forms_all, _rebuilt_for_run, excluded_index). Synthetic forms only."""
@@ -84,6 +84,6 @@ def test_an_older_run_lists_the_rebuild_and_its_missing_samples(tmp_path, monkey
     monkeypatch.setattr(langfilter, 'filter_forms', lambda *a, **k: {'excluded': {'forms': rebuilt}})
     allf = core.excluded_forms_all(str(R), str(R))
     assert forms_of(allf['fragments']) == ['qa1', 'qb2', 'example.org', 'qz9']
-    idx = core.excluded_index(allf)                              # "Add a Word Form"'s note: every row, the saved sample included
+    idx = core.excluded_index(allf)                              # "Add a word form"'s note: every row, the saved sample included
     assert idx == {'qa1': 'fragments', 'qb2': 'fragments', 'example.org': 'fragments', 'qz9': 'fragments'}
     assert core.excluded_index({'web': rows(['Example.ORG']), 'fragments': rows(['example.org'])}) == {'example.org': 'fragments'}   # review.md's order

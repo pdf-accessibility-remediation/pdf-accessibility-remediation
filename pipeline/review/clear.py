@@ -1,4 +1,4 @@
-"""review/clear.py: "Clear This PDF's Files" (#45, requirement 6; 03 §10, Patrick's decisions of 2026-11-05). Optional:
+"""review/clear.py: "Clear this PDF's files" (#45, requirement 6; 03 §10, Patrick's decisions of 2026-11-05). Optional:
 offered on the run page only once its gate is open, never prompted, counted or suggested anywhere else. A shipped book
 that is never cleared stays a full run.
 
@@ -11,7 +11,7 @@ What is deleted, by an allow-list of file types at named paths (never a whole fo
   - _intake/intake.pdf;
   - every reviews/versions/*/ PDF, the AI's own version (ai) and versions with evaluation results included: after shipping,
     the AI's decisions (workorder.ai.json) and the records are the evidence; the PDF is a by-product (Patrick, 2026-11-05;
-    "Clean Up Space" before shipping still keeps versions/ai: review/prune.py, K9);
+    "Clean up space" before shipping still keeps versions/ai: review/prune.py, K9);
   - figure crops and page images (.png, .jpg, .jpeg) under _audit/ and reviews/_audit/.
 What is kept: every .json, .md, .html and .csv file (records there are never images or PDFs: docs/files.md); all of release/shipped/NNN/; the original in samples/ or uploads/ (never touched).
 
@@ -24,8 +24,8 @@ under the locks, in review/prune.py's order: reviews/.lock (refuses, never waits
 release/cleared.json: {schema, state: planned | done, by, planned, cleared, shipment, sha256, files: [{path, bytes, sha256,
 what}], kept_changed: [...], freed_bytes, code}. It is written as `planned` before anything is deleted; a clear that
 stopped partway is finished by running it again: each planned file still there is hashed and deleted only when it
-matches the plan. After clearing the book is read only (review/sessions.py not_cleared): Review Again, Apply, an OCR
-verdict, the evaluation's Record, Ship and Clean Up Space are refused; withdrawing a shipment still works.
+matches the plan. After clearing the book is read only (review/sessions.py not_cleared): Review again, Apply, an OCR
+verdict, the evaluation's Record, Ship and Clean up space are refused; withdrawing a shipment still works.
 """
 import os, datetime
 from lib import release as REL, runlock

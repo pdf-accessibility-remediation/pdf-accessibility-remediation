@@ -140,7 +140,7 @@ def test_home_page_lists_books_and_runs(app):
     st, b, h = get(app['port'], '/')
     page = unver(b)
     assert st == 200 and 'Sample Title' in page and 'Source PDF: s.pdf' in page and 'data-dialog="/api/form?what=run&amp;book=' in page
-    assert 'aria-label="App"' not in page and '>Home Page<' not in page                # P1: no way home on the home page itself
+    assert 'aria-label="App"' not in page and '>Home page<' not in page                # P1: no way home on the home page itself
     assert '<script src="/app/home.js"></script>' in page.split('</head>')[0] and "script-src 'self'" in h['Content-Security-Policy']   # 15: in the head
     assert page.index('id="hm-books-h"') < page.index('id="hm-first"') < page.index('<script>Pdfrem.homeActive()</script>') < page.index('id="hm-runs-h"')   # drawn right there; #203: after Upload a PDF
     assert 'My Workspace' in page and '/run/book/r1/' in page and 'None' not in page
@@ -155,25 +155,25 @@ def test_every_app_page_has_the_way_home(app, path):
     assert page.count('<nav class="pp-appbar" aria-label="App">' + HM.home_btn()) == 1, path   # #223: the house
 
 def test_home_page_beside_review_mds_title_and_in_a_previous_results_bar(app):
-    """review.md in a page (current or previous result) has "Home Page" and right below it "Back to the Run Page" beside
-    its title, as the evaluation page, with its links under the title. On a previous result's dashboard "Home Page" is in
+    """review.md in a page (current or previous result) has "Home page" and right below it "Back to the run page" beside
+    its title, as the evaluation page, with its links under the title. On a previous result's dashboard "Home page" is in
     the page's own bar, after the bar's other buttons (Patrick, 2026-11-11), and nothing takes the app bar's place (review
     18 R1): the skip link is followed by the page's own header. A report whose text holds the bar's marker still gets the
     app bar: the marker counts only inside a tag."""
     port, R = app['port'], app['R']
     head = W.SKIP + '<header class="md-hd"><nav class="pp-appbar" aria-label="App">' + HM.home_btn() + HM.run_btn('/run/book/r1/') + '</nav><h1>'
     page = get(port, '/run/book/r1/review.md')[1].decode()
-    assert head in page and page.index('</h1>') < page.index('>The Plain File</a>') < page.index('</header>') and 'Dashboard</a>' not in page
+    assert head in page and page.index('</h1>') < page.index('>The plain file</a>') < page.index('</header>') and 'Dashboard</a>' not in page
     (R / 'reviews' / 'versions' / '001').mkdir(parents=True, exist_ok=True)
     (R / 'reviews' / 'versions' / '001' / 'review.md').write_text('# Review')
     page = get(port, '/run/book/r1/reviews/versions/001/review.md')[1].decode()
-    assert head in page and page.index('</h1>') < page.index("This Previous Result's Dashboard</a>") < page.index('>The Plain File</a>') < page.index('</header>')
+    assert head in page and page.index('</h1>') < page.index("This previous result's dashboard</a>") < page.index('>The plain file</a>') < page.index('</header>')
     (R / 'reviews' / 'versions' / '001' / 'review.html').write_text('<html><body>' + W.SKIP + '<header><h1>r1</h1></header><main>x</main></body></html>')
     page = get(port, '/run/book/r1/reviews/versions/001/review.html')[1].decode()
-    assert 'aria-label="App"' not in page and '>Home Page<' not in page and 'pp-appbar-gap' not in page   # panel.js draws it in the bar
+    assert 'aria-label="App"' not in page and '>Home page<' not in page and 'pp-appbar-gap' not in page   # panel.js draws it in the bar
     assert W.SKIP + '<header>' in page
     js = open(os.path.join(HERE, 'webapp', 'panel.js'), encoding='utf-8').read()
-    assert ('Back to the Current Result</a> <span id="pp-vact"></span> \' +\n    \'<a class="pp-btn hd-home" id="pp-vhome" href="/" title="Home Page">\' + HOUSE + \'<span class="vh">Home Page</span></a></p>\'') in js   # a space before each
+    assert ('Back to the current result</a> <span id="pp-vact"></span> \' +\n    \'<a class="pp-btn hd-home" id="pp-vhome" href="/" title="Home page">\' + HOUSE + \'<span class="vh">Home page</span></a></p>\'') in js   # a space before each
     css = open(os.path.join(HERE, 'webapp', 'panel.css'), encoding='utf-8').read()
     assert 'pp-appbar-gap' not in css and '@media (min-width: 601px) { #pp-vback { margin-left: 3px; } }' in css
     assert '@media (min-width: 601px) { #pp-vreview, #pp-vhome, .pp-vbusy { margin-left: 9px; } }' in css   # the busy sentence too (review 20 L1)
@@ -218,7 +218,7 @@ def test_a_run_waiting_for_a_new_estimate_says_so_on_home(setup):
     jobs.update(s['jobs'], j['id'], status='needs-spend')
     rows = [{'run': 'bk/r1', 'finished': False, 'status': 'Estimate Ready', 'words': 'Estimate Ready'}]
     HM.over(s, rows)
-    assert rows[0]['words'] == 'Waiting: open it and select "Get a New Estimate"'
+    assert rows[0]['words'] == 'Waiting: open it and select "Get a new estimate"'
 
 @pytest.mark.parametrize('row,g', [({'status': 'Estimate Ready'}, 'not-started'), ({'status': 'Running', 'active': True}, 'processing'),
                                    ({'status': 'Queued', 'active': True}, 'processing'), ({'status': 'Ready to Review'}, 'waiting-review'),
@@ -231,7 +231,7 @@ def test_a_run_waiting_for_a_new_estimate_says_so_on_home(setup):
                                    ({'status': 'Ready'}, 'done'), ({'status': 'Shipped'}, 'done'), ({'status': 'Failed'}, 'failed')])
 def test_status_groups(row, g):
     """D6 (Patrick, 2026-11-06): Done is Ready or Shipped only; an interrupted run is In Progress, not Failed. #203: a waiting
-    review, a run held for missing AI suggestions or an open Review Again session is Ready to Review; a language
+    review, a run held for missing AI suggestions or an open Review again session is Ready to Review; a language
     question and a reviewed, unapplied run stay In Progress."""
     assert HM.group_of(row) == g
 
@@ -263,7 +263,7 @@ def test_active_review_and_ocr_jobs_wait_for_review_until_past_finish(setup):
         (R / 'workorder.ai.json').write_text('{}')
         j = jobs.create(s['jobs'], kind, f'bk/{name}', ['true'], {}, counted=False, R=str(R))
         if st == 'running': jobs.update(s['jobs'], j['id'], status='running', started='2026-12-01T10:00:00')
-    # Finished run with a Review Again job past Finish -> Processing (M2)
+    # Finished run with a Review again job past Finish -> Processing (M2)
     Rp = setup / 'runs' / 'bk' / 'past'; (Rp / 'reviews' / 'sessions').mkdir(parents=True)
     (Rp / 'record.json').write_text(json.dumps({'document': {'file': 'bk.pdf'}}))
     (Rp / 'reviews' / 'sessions' / '002.json').write_text(json.dumps({'id': '002', 'status': 'finished', 'finished': '2026-12-01T10:05:00'}))
@@ -292,7 +292,7 @@ def test_active_review_and_ocr_jobs_wait_for_review_until_past_finish(setup):
 
 
 def test_an_open_review_again_session_waits_for_review(setup):
-    """#203: a finished run with a Review Again session left open (no job running) is Ready to Review; once the
+    """#203: a finished run with a Review again session left open (no job running) is Ready to Review; once the
     session is finished it is its release status again, read anew (the sessions folder is in the cache key)."""
     s = S(setup)
     R = setup / 'runs' / 'bk' / 'again'; (R / 'reviews' / 'sessions').mkdir(parents=True)
@@ -391,17 +391,17 @@ def test_run_details_of_a_run_with_no_ai_request(setup):
 
 def test_a_batch_pdfs_header_and_the_batch_page_header(app):
     """Q8, Q9, S4, and Patrick (09, replacing S3): a batch PDF's run page has the house on its title row, as a single run
-    does, and says "Assigned to the batch" with "Show/Hide the PDF List (N)" on the batch line under the facts (no "Open
-    the Batch Page", no house there); the batch page's top has "Home Page", then the list's button, beside
+    does, and says "Assigned to the batch" with "Show/Hide the PDF list (N)" on the batch line under the facts (no "Open
+    the batch page", no house there); the batch page's top has "Home page", then the list's button, beside
     "Batch: <name>" (Patrick, 2026-12-22)."""
     page = get(app['port'], '/run/batches/b1/x/')[1].decode()
     hd = page[page.index('<header class="top pp-head pp-hd pp-run-hd hdr-bl">'):page.index('</header>')]   # #223: the run page's header
     line = hd[hd.index('<div class="pp-hd-batch">'):]
     line = line[:line.index('</div>')]
     assert line.index('Assigned to the batch "b1"') < line.index('id="bn-toggle"') and HM.home_btn() not in line
-    assert 'Open the Batch Page' not in page and 'Part of the batch' not in page and page.count('aria-label="App"') == 1
+    assert 'Open the batch page' not in page and 'Part of the batch' not in page and page.count('aria-label="App"') == 1
     top = hd[hd.index('<div class="hd-row">'):hd.index('</h1></div>')]
-    assert top.index(HM.home_btn()) < top.index('<h1>') and 'PDF List' not in top and 'Hide the PDF List' in line
+    assert top.index(HM.home_btn()) < top.index('<h1>') and 'PDF list' not in top and 'Hide the PDF list' in line
     assert hd.index('<dl class="hd-facts">') < hd.index('<div class="pp-hd-batch">')     # the batch line under the facts
     assert page.index('Skip to the content') < page.index('id="pp-bnav"') < page.index('<header')     # the side list: never in the header
     bp = get(app['port'], '/batch/b1/')[1].decode()
@@ -417,27 +417,27 @@ def jpost(port, path, body):
 
 def test_the_pdf_section_and_its_menus(app):
     """Q1, Q3, Q4: the drop zone (several PDFs, "Choose PDFs" the keyboard path), "Upload a PDF", the narrow Select column,
-    "New Batch", and a "⋯" menu button per row (Edit Name, Move to Trash) in place of the row's own buttons."""
+    "New batch", and a "⋯" menu button per row (Edit name, Move to Trash) in place of the row's own buttons."""
     t = app['t']; (t / 'uploads').mkdir(exist_ok=True)
     for n in ('a', 'b'): (t / 'uploads' / f'{n}.pdf').write_bytes(pdf_bytes(1, f'Book {n.upper()}'))
     page = get(app['port'], '/')[1].decode()
     assert '<h2 id="hm-books-h">Upload a PDF</h2>' in page and 'id="hm-drop"' in page and '>Choose PDFs</button> <span>or drag PDFs here</span>' in page
     assert 'A copy goes into the app\'s folder; the file you choose is not changed.' in page and 'accept="application/pdf,.pdf" multiple hidden' in page
-    assert 'New Batch</button>' in page and 'Select two or more PDFs first.' in page and '<th scope="col" class="hm-sel">Select</th>' in page
-    assert 'Edit the Name' not in page and 'New Batch with' not in page and '>Move to Trash</button></td>' not in page
-    assert page.count('aria-haspopup="menu" aria-expanded="false"') >= 3 and 'aria-label="More Actions for Book A"' in page
+    assert 'New batch</button>' in page and 'Select two or more PDFs first.' in page and '<th scope="col" class="hm-sel">Select</th>' in page
+    assert 'Edit the Name' not in page and 'New batch with' not in page and '>Move to Trash</button></td>' not in page
+    assert page.count('aria-haspopup="menu" aria-expanded="false"') >= 3 and 'aria-label="More actions for Book A"' in page
     assert 'role="menuitem" tabindex="-1" data-edit="pdf"' in page and 'role="menuitem" tabindex="-1" data-trash="pdf"' in page
     assert 'data-edit="run" data-run="book/r1"' in page and 'data-trash="run" data-run="book/r1"' in page
     bp = get(app['port'], '/?view=batches')[1].decode()
     assert 'data-edit="batch" data-label="b1"' in bp and 'data-trash="batch" data-label="b1"' in bp
-    assert 'hm-danger' not in page + bp                    # "Move to Trash" in the text's colour, as "Edit Name"
+    assert 'hm-danger' not in page + bp                    # "Move to Trash" in the text's colour, as "Edit name"
     keys = {b['name']: b['key'] for b in BK.listing(S(t))}
     page = get(app['port'], '/?added=' + keys['Book B'])[1].decode()                 # just added: first, highlighted, its name box opens
     assert page.index('Book B') < page.index('Book A') and page.count('data-new="1"') == 1 and 'Added "Book B"</p>' in page
     assert get(app['port'], '/book?key=' + keys['Book A'])[2].get('Location') == '/'   # the name page went away
 
 def test_edit_name_for_runs_and_batches_changes_only_the_shown_name(app):
-    """Q4: My Workspace's Edit Name sets the plain name, never the folder; a batch's PDF is named by its batch."""
+    """Q4: My Workspace's Edit name sets the plain name, never the folder; a batch's PDF is named by its batch."""
     from webapp import names as NM
     t = app['t']; s = S(t)
     assert jpost(app['port'], '/api/rename/run', {'run': 'book/r1', 'name': '  Spring  check '}) == (200, {'name': 'Spring check'})
@@ -456,7 +456,7 @@ def test_an_upload_says_when_the_pdf_is_locked(app):
     assert st == 201 and d['book']['locked'] is True and d['book']['unreadable'] is False
 
 def test_a_protected_pdf_is_listed_with_its_reason_and_starts_nothing(app, setup):
-    """It opens, but is encrypted: no "New Run", no tick box, and neither New Run nor New Batch takes it."""
+    """It opens, but is encrypted: no "New run", no tick box, and neither New Run nor New Batch takes it."""
     from webapp import batches as BT, newrun as NR
     s = settings(app['t']); good = {'Content-Type': 'application/pdf', 'X-Pdfrem-Upload': '1', 'X-Pdfrem-Filename': 'shut.pdf'}
     st, d = raw(app['port'], good, pdf_bytes(1, 'Shut Book', password=''))
@@ -464,7 +464,7 @@ def test_a_protected_pdf_is_listed_with_its_reason_and_starts_nothing(app, setup
     st, o = raw(app['port'], dict(good, **{'X-Pdfrem-Filename': 'open.pdf'}), pdf_bytes(1, 'Open Book'))
     page = get(app['port'], '/')[1].decode(); row = next(r for r in page.split('<tr') if 'Shut Book' in r and '<td' in r)
     assert 'Protected: its settings restrict how it may be used. Add an unprotected copy.' in row
-    assert '>New Run<' not in row and 'type="checkbox"' not in row
+    assert '>New run<' not in row and 'type="checkbox"' not in row
     with pytest.raises(ValueError, match='This PDF is protected. It opens, but'): NR.start_estimate(s, [], d['book']['key'], 'try')
     with pytest.raises(ValueError, match='"Shut Book" is protected'): BT.start(s, [], [o['book']['key'], d['book']['key']], 'try')
 
@@ -485,7 +485,7 @@ def test_a_draft_from_a_review_is_listed_with_its_reason_and_starts_nothing(app,
     st, d = raw(app['port'], good, b.getvalue()); assert st == 201 and d['book']['draft'] is True and d['book']['protected'] is False
     st, o = raw(app['port'], dict(good, **{'X-Pdfrem-Filename': 'open.pdf'}), pdf_bytes(1, 'Open Book')); assert o['book']['draft'] is False
     page = get(app['port'], '/')[1].decode(); row = next(r for r in page.split('<tr') if 'Draft Book' in r and '<td' in r)
-    assert 'A draft from a review. Add the original PDF.' in row and '>New Run<' not in row and 'type="checkbox"' not in row
+    assert 'A draft from a review. Add the original PDF.' in row and '>New run<' not in row and 'type="checkbox"' not in row
     with pytest.raises(ValueError, match='This is a draft from a review. Add the original PDF.'): NR.start_estimate(s, [], d['book']['key'], 'try')
     with pytest.raises(ValueError, match='"Draft Book" is a draft from a review'): BT.start(s, [], [o['book']['key'], d['book']['key']], 'try')
 
@@ -555,7 +555,7 @@ def test_a_batch_totals_its_pages(setup):
 
 # ------------------------------------------------------------------ Patrick's test, 2026-11-07 (second): R1-R8
 def test_home_page_sits_beside_each_pages_name(app):
-    """R4: "Home Page" (and the PDF list's button) on the same line as the page's name: the run page, a batch PDF's run
+    """R4: "Home page" (and the PDF list's button) on the same line as the page's name: the run page, a batch PDF's run
     page, the batch page, New Batch and New Run; one app bar each."""
     t = app['t']; (t / 'uploads').mkdir(exist_ok=True)
     for n in ('a', 'b'): (t / 'uploads' / f'{n}.pdf').write_bytes(pdf_bytes(1, f'Book {n.upper()}'))
@@ -571,7 +571,7 @@ def test_home_page_sits_beside_each_pages_name(app):
 
 def test_the_review_page_has_the_apps_colours_word_for_word():
     """page.html is one self-contained file, so it keeps its own copy of palette.css's rules (the light colours and the dark
-    ones, by the computer's setting and by "Dark Mode", the scrollbars and the page held behind a pop-up): the same text, before any colour of its own; and no other palette is set
+    ones, by the computer's setting and by "Dark mode", the scrollbars and the page held behind a pop-up): the same text, before any colour of its own; and no other palette is set
     after them, except the page's few own names."""
     read = lambda *p: open(os.path.join(HERE, 'review', *p), encoding='utf-8').read()
     pal, page = read('palette.css'), read('page.html')
@@ -656,9 +656,9 @@ def test_the_icon_buttons_have_spoken_names(app):
     assert 'title="Settings"' in gear and HM.GEAR in gear and '<span class="vh">Settings</span>' in gear and 'aria-hidden="true"' in HM.GEAR
     page = get(app['port'], '/batch/b1/')[1].decode()
     t = page[page.index('id="bn-toggle"'):]; t = t[:t.index('</button>')]
-    assert HM.LIST in t and 'aria-hidden="true"' in HM.LIST and re.search(r'title="(\w+ the PDF List \(\d+\))" aria-label="\1">.*<span class="vh">\1</span>', t, re.S)
+    assert HM.LIST in t and 'aria-hidden="true"' in HM.LIST and re.search(r'title="(\w+ the PDF list \(\d+\))" aria-label="\1">.*<span class="vh">\1</span>', t, re.S)
     rp = open(os.path.join(HERE, 'review', 'page.html'), encoding='utf-8').read()
-    for i, words in (('hideHdr', 'Hide Header'), ('showHdr', 'Show Header')):
+    for i, words in (('hideHdr', 'Hide header'), ('showHdr', 'Show header')):
         b = rp[rp.index(f'id="{i}"'):]; b = b[:b.index('</button>')]
         assert f'title="{words}"' in b and 'aria-hidden="true"' in b and f'<span class="vh">{words}</span>' in b, i
 

@@ -1105,7 +1105,7 @@ if fig_where:                                     # the note to the first reques
                          f'({fp_.get("prompt_sha256") or "hash not recorded"}) for {len(fig_where)} figures')
 if more_results: wo['decided_by'] += f' with note {run["more_passes"].get("note") or "not recorded"} for {len(more_results)} additional request{"" if len(more_results) == 1 else "s"}'
 if args.response_file and own_file:
-    # this folder's own reply read again (a later step failed: run_api.sh's retry, the app's "Try Again"): the paid steps
+    # this folder's own reply read again (a later step failed: run_api.sh's retry, the app's "Try again"): the paid steps
     # after the work order wrote into the workorder.json this rebuild replaces. Their results are put back from their own
     # files, with no network and no flag: the page readings (#49; review 02 M8: they were lost before) and the language
     # step's parts (#118). A reply from anywhere else carries neither.

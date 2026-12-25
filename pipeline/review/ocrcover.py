@@ -455,7 +455,7 @@ def later(R, L, g, pages):
     else ([], False, None). L: the results up to the one looked at (last), g: _given. Read along the sessions that made the last result, from it back
     to the approved one (each session's `from`, or the record's list of sessions where its record is gone):
       damaged   a session's record from the approved result on can't be read: it may hold the change (every OCR page);
-      restart   a review went back past the approved result ("Review Again from" an earlier one: every OCR page);
+      restart   a review went back past the approved result ("Review again from" an earlier one: every OCR page);
       records   (every OCR page) a link that can't be trusted: a session's `from` that is missing, disagrees with the record's row, isn't a session
                 number, or points at itself or later; a session's record that names another PDF than its result's record does; a result on the way
                 whose session's record is gone (its row alone, or nothing), unless the approved readings are proved the same as the last result's;
@@ -499,10 +499,10 @@ def later(R, L, g, pages):
     gone_pdfs = {str(r.get('version')): r.get('sha256') for r in REL.removed(R) if isinstance(r, dict)}
     def bound(i):
         """Whether session i's record is the one of its result: True when the PDF it says it made is the one that result's record, or its removal by
-        "Clean Up Space", names; False when they name different ones, or it was made from another AI order; None when nothing is left to tell."""
+        "Clean up space", names; False when they name different ones, or it was made from another AI order; None when nothing is left to tell."""
         s = ses.get(i) or {}; x = next((y for y in L if y.sid == i), None); its = (s.get('version') or {}).get('pdf_sha256')
         if (s.get('basis') or {}).get('workorder_ai_sha256') not in (None, want): return False
-        if x is None: return True if s.get('status') == 'finished' else None                   # only taken up again ("Review Again from"), never applied
+        if x is None: return True if s.get('status') == 'finished' else None                   # only taken up again ("Review again from"), never applied
         names = {n for n in (((x.rec or {}).get('document') or {}).get('output_sha256'), gone_pdfs.get(i)) if n}
         if not its or not names: return None
         return names == {its}

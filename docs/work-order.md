@@ -313,7 +313,7 @@ and Bibliography structure by shape and tag Index / BibEntry); checklist 7.x str
   the column's left margin starts one, an indented line continues it (with two indent steps, as in an author-date list,
   both continue it; a list item's label is read with its body, so a number on the margin starts the item). Each
   paragraph is checked against that: it must
-  begin at the margin, hold no further line at the margin, and the next paragraph must begin at the margin too. Only such
+  begin at the margin, hold no additional line at the margin, and the next paragraph must begin at the margin too. Only such
   paragraphs get a `BibEntry`, so none ever holds part of an entry, or the end of one and the start of the next. When fewer
   than 90% line up (common on auto-tagged intakes, whose paragraphs follow the lines rather than the entries), the whole
   section is refused (`entries_not_aligned`, with the counts). Trailing paragraphs that don't hang, or that read as a
@@ -493,7 +493,7 @@ review.md names every added heading, with its page and level, under "Headings Ad
 the record: `made`, `level`, `already` for the entries that have a heading, and `offset`.) `APPLY_CONTENTS_HEADS=off` turns the step off.
 
 The step runs after the work order, so the first review doesn't show these headings. "Deferred" gives them one row per book, and
-"Review Again" shows each with its page, under ["Headings Set by a Rule"](review-page.md#headings-set-by-a-rule). A person's choice there goes into the
+"Review again" shows each with its page, under ["Headings Set by a Rule"](review-page.md#headings-set-by-a-rule). A person's choice there goes into the
 work order's `rule_headings` (`id`, `step`, `obj` when the tag comes from the file, `page`, `text`, `at`, `type` P or H1 to H6, `by`,
 `on`). The executor carries it out after this step and after the one for
 [second top-level headings](#second-top-level-headings), so the levels the rules give to other headings don't change. The heading then leaves
@@ -660,7 +660,7 @@ What this doesn't do:
   - **words** that don't come back at that place on a page nearby. A label such as "Chapter 11" counts as repeated only where its own number comes back;
   - **a heading** in a PDF that its publisher tagged, unless the same words are hidden as a heading on two other pages. In a PDF that intake tagged this sign isn't used, since the auto-tagger makes headings of many running heads.
 
-  A chapter's or part's label with its own number ("Chapter 10", "PART II") that stands alone on its line, and whose number doesn't come back there, stays readable by itself. Every other named line stays hidden until a person decides. Both kinds are one row each in review.md and on the "Deferred" list, and "Review Again" shows them under ["Hidden Lines to Check"](review-page.md#hidden-lines-to-check). In the log and the record, `hidden_odd` holds them: `page`, `text`, `edge`, `at` (the height on the page), `why` (`number`, `words` or `heading`), `rule`, `as` (how the line is read when it is kept: `text` or `heading`), `kept` for a label, and `part` when only a part of the line was hidden.
+  A chapter's or part's label with its own number ("Chapter 10", "PART II") that stands alone on its line, and whose number doesn't come back there, stays readable by itself. Every other named line stays hidden until a person decides. Both kinds are one row each in review.md and on the "Deferred" list, and "Review again" shows them under ["Hidden Lines to Check"](review-page.md#hidden-lines-to-check). In the log and the record, `hidden_odd` holds them: `page`, `text`, `edge`, `at` (the height on the page), `why` (`number`, `words` or `heading`), `rule`, `as` (how the line is read when it is kept: `text` or `heading`), `kept` for a label, and `part` when only a part of the line was hidden.
 - **`keep_lines`:** a person's choices about such lines, or about any other line a rule hides (each is on the rule's card, under ["All Lines This Rule Hides"](review-page.md#all-lines-a-rule-hides)), in the work order: `id`, `page`, `text` (the whole line), `edge`, `at`, `choice` (`keep` or `hide`), `by`, `on`. The line has to stand at that height with those words, so a second line with the same words on the page isn't touched. A kept line gets the tag it had, except that a line that is only a number becomes a paragraph, never a heading. A faulty entry is refused and logged and the others are carried out. `lines_kept` in the log and the record says what each entry did (`read`: a line chosen to be hidden that no rule names any more, so it is still read aloud), and `rules_kept` names a rule that hid nothing because its only lines were kept. The AI can't give `keep_lines`: they are dropped from its answer. A PDF edited by hand brings the entries back with their pages, and one whose page is gone is listed.
 - **Additional page numbers** (#227, 288): a page-number rule of the AI often leaves out some pages. `lib/pagenums.py` (`proof()`) then finds the page numbers that the book itself confirms, and `apply.py` hides them with the rule. The comparison reads the PDF as it comes in, before any rule has hidden a line, so the AI's own hiding never confirms a number. A number counts only when it stands alone on the first or last line of its page, in no list, table, note or other structure, and is the only number of its page there. The same place has to hold a page number on pages nearby. Then one of these has to confirm it:
   - **hidden numbers:** at least 3 page numbers that were already hidden in the PDF, within 12 pages, count the same (the printed number less the PDF page). A number beside a word such as "Art.", "Psalm" or "Chapter" confirms nothing;
@@ -988,8 +988,8 @@ Alt text for such a Figure must describe the picture: the executor refuses alt t
 
 - **Only the page scan itself is checked:** a Figure whose images cover 80% or more of the visible page, measured as the audit measures it (images only, rounded to 0.1%: the audit's test for the figure it marks), not another figure on the same page, and not a Figure whose text spreads over the page around a small image.
 - **A reviewer's own alt text** in a reviewed work order (`reviewed_by` set, with `changed_by` or an "added by … in review" reason; `decide.py` strips any such fields from AI replies) is always written. When it still copies half or more, or a run of 80 characters or more, it is noted in review.md, whatever its share (#227): "the AI's text, changed by" and the name, or "written by" when half or more of the AI's words are gone.
-- **The AI's text, kept or approved by a person** (#227): the review page adds `quote_decision` to the entry, with `how` (`kept` for "Keep This Text as My Choice", `approved` for a quoting text approved on its own card; `changed` or `written` for a person's text), `by` (who made the choice), `session` when it was made in an earlier one, and the sha256 of the text. The executor takes it only from a reviewed work order and only for that same text. A kept text with more than 80% copied, or with characters the page lacks, is refused all the same. A kept or approved entry never gets `changed_by`, since the words are the AI's. `alt_quotes_page_text` in the log then carries `decision`, `by`, `session` and `repeats` (what it copies, in words), and review.md lists the text as a note instead of a **Check**. `copied` is the number of copied characters: the texts with the most come first. When no text is left to check, the notes move to the end of review.md, without a section number. `decide.py` strips the field from AI replies, and it is not carried over to a PDF edited by hand.
-- **The review page runs the same check first** and shows it on the figure's card before "Finish Review".
+- **The AI's text, kept or approved by a person** (#227): the review page adds `quote_decision` to the entry, with `how` (`kept` for "Keep this text as my choice", `approved` for a quoting text approved on its own card; `changed` or `written` for a person's text), `by` (who made the choice), `session` when it was made in an earlier one, and the sha256 of the text. The executor takes it only from a reviewed work order and only for that same text. A kept text with more than 80% copied, or with characters the page lacks, is refused all the same. A kept or approved entry never gets `changed_by`, since the words are the AI's. `alt_quotes_page_text` in the log then carries `decision`, `by`, `session` and `repeats` (what it copies, in words), and review.md lists the text as a note instead of a **Check**. `copied` is the number of copied characters: the texts with the most come first. When no text is left to check, the notes move to the end of review.md, without a section number. `decide.py` strips the field from AI replies, and it is not carried over to a PDF edited by hand.
+- **The review page runs the same check first** and shows it on the figure's card before "Finish review".
 
 ### Page scans whose text may not be usable
 
@@ -1122,7 +1122,7 @@ The work order (`tables`, worked out in `lib/tablegrid.py`) reads a table's rows
 - a table that already has a caption, when the reading names title rows
 - header rows that leave no data rows, or header columns wider than a data row
 
-The review page runs the same test when a table's choice is made or changed, so the reviewer sees the problem on the card before Finish Review, not in the report afterwards. The AI's own readings that don't fit are dropped by the same test and listed as not accepted. The PDF is tested again when the work order is applied, which also catches what the page can't know: text in a form that can't move, or a PDF audited before the page kept each table's cells ([Review Again](review-again.md)).
+The review page runs the same test when a table's choice is made or changed, so the reviewer sees the problem on the card before Finish review, not in the report afterwards. The AI's own readings that don't fit are dropped by the same test and listed as not accepted. The PDF is tested again when the work order is applied, which also catches what the page can't know: text in a form that can't move, or a PDF audited before the page kept each table's cells ([Review again](review-again.md)).
 
 One rejected table never stops the others. Spans are counted when placing cells.
 
@@ -1231,7 +1231,7 @@ all of these hold:
 - the AI's decisions don't name the heading. When a person changed or turned down the AI's level for it, it stays as the person left it
 
 Each one is listed in review.md under "Second top-level headings given a level by rule", in one row per book under "Deferred", and in
-"Review Again" under ["Headings Set by a Rule"](review-page.md#headings-set-by-a-rule), where a person confirms or changes the level. An H1 that is still
+"Review again" under ["Headings Set by a Rule"](review-page.md#headings-set-by-a-rule), where a person confirms or changes the level. An H1 that is still
 one too many stays, and the check "Headings: exactly one H1 (the title)" names the pages.
 
 ### Structure checks

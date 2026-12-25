@@ -168,7 +168,7 @@ def latest(rel, section, sha):
 
 def live_shipments(rel): return [s for s in rel.get('shipped') or [] if not s.get('withdrawn')]
 def live_shipment(rel, sha):
-    """The latest shipment not withdrawn of the file with this hash, or None. Mark as Shipped is refused while one exists
+    """The latest shipment not withdrawn of the file with this hash, or None. Mark as shipped is refused while one exists
     (03 §3.3: the same file never ships twice; after a withdrawal it may ship again; review 22 M1)."""
     return next((s for s in reversed(live_shipments(rel)) if sha and sha_of(s) == sha), None) if sha else None
 
@@ -241,7 +241,7 @@ def status(rel, cur, base_ok, newer=None, session=None):
     version's own status (`session`: its session). "· N issues noted" follows any status whose version has Fails.
     `shipped_current`: the current file is the shipped one (always there once a version has shipped).
     `current` is always the current version's own status, {name, issues} (pre_status), before and after any shipment:
-    stage 4's Mark as Shipped is gated on current['name'] == 'Ready' (with the disk hash in the app), never on
+    stage 4's Mark as shipped is gated on current['name'] == 'Ready' (with the disk hash in the app), never on
     glance.ready, which is False after any shipment (review 16 J1)."""
     ships = live_shipments(rel)
     cname, cn = pre_status(rel, cur, base_ok)
@@ -274,7 +274,7 @@ def mirror(rel, cur):
         out[s + '_count'] = len(xs)
     return out, {'shipped': rel.get('shipped') or []}
 
-# ------------------------------------------------------------------ removed PDFs ("Clean Up Space", review/prune.py)
+# ------------------------------------------------------------------ removed PDFs ("Clean up space", review/prune.py)
 def cleared(R):
     """release/cleared.json when this PDF's working files were cleared or are being cleared (#45, review/clear.py), else
     None. Read in either state: `planned` already means read only (03 §10)."""
@@ -285,7 +285,7 @@ def cleared(R):
     return d if isinstance(d, dict) and d.get('state') in ('planned', 'done') else {'state': 'planned', 'unreadable': True}
 
 def removed(R):
-    """release/removed.json: the earlier versions whose PDF "Clean Up Space" took, [{version, sha256, bytes, by, removed}]."""
+    """release/removed.json: the earlier versions whose PDF "Clean up space" took, [{version, sha256, bytes, by, removed}]."""
     return _json(os.path.join(run_dir_of(R), 'release', 'removed.json'), []) or []
 
 # ------------------------------------------------------------------ download names (stage 3)

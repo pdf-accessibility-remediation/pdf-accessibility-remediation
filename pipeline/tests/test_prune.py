@@ -1,4 +1,4 @@
-"""test_prune.py: "Clean Up Space" (review/prune.py; 17 §F, review 18 K7–K9; by selection, Patrick 2026-11-01): what it
+"""test_prune.py: "Clean up space" (review/prune.py; 17 §F, review 18 K7–K9; by selection, Patrick 2026-11-01): what it
 offers and never offers, that only the chosen versions go, its refusals, its trail and the note on the version's page, the
 app's POST, the panel's dialog and the command line. Synthetic runs.
 
@@ -57,7 +57,7 @@ def test_an_evaluated_or_a_shipped_version_posted_is_refused(mapp):
     assert REL.removed(R) == []
 
 def test_the_lock_is_named_in_plain_words(tmp_path, monkeypatch):
-    """Review 29 R4: the review lock taken by Clean Up Space is named "clean up space", and the pages say it in plain words."""
+    """Review 29 R4: the review lock taken by Clean up space is named "clean up space", and the pages say it in plain words."""
     from webapp import jobs as Jb
     R = make_run(str(tmp_path / 'r'), record_sha=True); add_version(R, '001', 'one')
     seen = {}
@@ -111,7 +111,7 @@ def test_the_removal_note_is_drawn_from_the_record_on_every_build(tmp_path):
     for _ in range(2):
         H.review_html(V, None, None, None, banner='This result (session 1) was replaced by session 2.')
         h = open(os.path.join(V, 'review.html'), encoding='utf-8').read()
-        assert 'Its PDF was removed on November 1, 2026 ("Clean Up Space"), to free space.' in h.replace('&quot;', '"')
+        assert 'Its PDF was removed on November 1, 2026 ("Clean up space"), to free space.' in h.replace('&quot;', '"')
         assert 'was replaced by session 2' in h
 
 def test_the_apps_post_the_panel_and_session_history(mapp):
@@ -128,7 +128,7 @@ def test_the_apps_post_the_panel_and_session_history(mapp):
     assert [x['id'] for x in js(port, 'GET', f'/api/run/{RUN}')[1]['prune']['versions']] == ['001']
     pj = open(os.path.join(HERE, 'webapp', 'panel.js'), encoding='utf-8').read()
     blk = pj.split('function pruneBlock')[1][:4000]
-    assert '>Clean Up Space</button></div>\';' in pj and 'Remove Older PDFs' not in pj and 'pp-note' not in blk.split('function removeLabel')[0]   # the button alone
+    assert '>Clean up space</button></div>\';' in pj and 'Remove Older PDFs' not in pj and 'pp-note' not in blk.split('function removeLabel')[0]   # the button alone
     assert ("Deletes the PDF files of the previous versions you select to free up space. Their records and decisions stay in \"Session History\". "
             "The original AI-generated version is always kept.") in pj
     assert "This can\\'t be undone." in pj and 'type="checkbox"' in blk and 'value="yes" disabled>' in blk and 'yes.disabled = !vs.length' in blk

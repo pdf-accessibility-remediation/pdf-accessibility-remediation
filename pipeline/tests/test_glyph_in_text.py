@@ -209,7 +209,7 @@ def test_reviewer_can_reject_ai_decoration_on_glyph_and_readd_decoration_for_app
     items = core.build_items(ai_wo, dg)
     # Before rejecting the AI card: problems() warns with M1 fix text, and add_entries refuses 'decoration'
     probs, _gaps = core.problems(str(R), ai_wo, items, {}, [], adds, reviewer='Pat')
-    assert any(p['card'] == f'artifacts.elements:{g_ref}' and 'Reject this card, then add spoken text or mark it as decoration under "Add a Decision".' == p['fix']
+    assert any(p['card'] == f'artifacts.elements:{g_ref}' and 'Reject this card, then add spoken text or mark it as decoration under "Add a decision".' == p['fix']
                for p in probs['fields'])
     ref_before = core.add_entries(json.loads(json.dumps(ai_wo)), [{'kind': 'decoration', 'target': g_ref, 'value': 'inline ornament'}], adds, reviewer='Pat')
     assert ref_before and 'reject that decision first' in ref_before[0]['why']

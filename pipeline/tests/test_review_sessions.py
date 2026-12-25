@@ -195,7 +195,7 @@ def test_finish_session_keeps_a_group_approval_mark(tmp_path):
     assert 'bulk' not in s['decisions']['retype:10 0 R'] and s['since_start'] == []
 
 def test_a_kept_alt_text_stays_kept_from_session_to_session(tmp_path):
-    """#227: "Keep This Text as My Choice" is part of the choice: kept in the session's record and its decision list with the name of who
+    """#227: "Keep this text as my choice" is part of the choice: kept in the session's record and its decision list with the name of who
     kept it, preloaded by the next session, and a new choice once the mark is gone."""
     R, rec, ai, dg = run_folder(tmp_path); S.check_basis(R, rec); p = S.P(R); items = core.build_items(ai, dg); S.save(p['items'], {'items': items})
     k = 'alt:20 0 R'; text = next(it['ai'] for it in items if it['id'] == k)
@@ -544,7 +544,7 @@ def test_report_shows_names_and_notes_as_text(tmp_path):
     # the notes: a button that opens the pop-up box, right under the session's line; the text beside it, hidden, as typed
     note = ('<button type="button" class="nopen" data-session="1" data-title="Notes: Session 1 · &lt;script&gt;alert(1)&lt;/script&gt;">{}</button>'
             '<span class="ntext" hidden>[x](javascript:alert(1))\nline two</span>')
-    assert '</p><p class="snotes">' + note.format('Session Notes') + '</p>' in out and '<td class="notes">' + note.format('Notes') + '</td>' in out
+    assert '</p><p class="snotes">' + note.format('Session notes') + '</p>' in out and '<td class="notes">' + note.format('Notes') + '</td>' in out
     assert '<p class="sumline"><strong>Session 1:' in out and '<details class="fold"><summary>Session Notes' not in out
     assert 'Session 2</strong>' not in out and '<td><span class="nowrap">2</span></td>' in out    # no name: the number alone
 
@@ -591,7 +591,7 @@ def test_ctrl_c_during_an_auto_save_waits_for_it(tmp_path):
         if pr.poll() is None: pr.kill()
 
 def test_the_draft_keeps_the_acceptance_of_held_back_forms(tmp_path):
-    """review 31 L3: "Accept Without the Word Forms Not Sent" is kept in the draft with the count and hash of the forms
+    """review 31 L3: "Accept without the word forms not sent" is kept in the draft with the count and hash of the forms
     it was given for (a reload keeps it); a value of another shape is dropped. The page restores it only for the same forms."""
     R, rec, ai, dg = run_folder(tmp_path)
     S.check_basis(R, rec)
@@ -618,7 +618,7 @@ def test_the_draft_keeps_the_acceptance_of_held_back_forms(tmp_path):
     call('/finish', dict(base, saved_at='2026-10-31T12:00:04.000Z', gaps_ack={'figures_without_alt': 'later'})); t.join(5)
     page = open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'review', 'page.html'), encoding='utf-8').read()
     assert 'function heldDraftOk(h) { const x = state.held_back_draft; return !!(h && x && x.count === h.count && x.sha === h.sha); }' in page
-    assert 'let HELD_ACCEPT = heldDraftOk((DATA.languages || {}).held_back);' in page and "'Undo the Acceptance'" in page
+    assert 'let HELD_ACCEPT = heldDraftOk((DATA.languages || {}).held_back);' in page and "'Undo the acceptance'" in page
 
 def test_an_older_draft_never_overwrites_a_newer_one(tmp_path):
     """Review 14 L5: /keep and the Finish dialog's /save skip a draft whose saved_at is older than the one on disk (a

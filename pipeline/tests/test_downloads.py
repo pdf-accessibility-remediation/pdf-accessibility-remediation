@@ -174,13 +174,13 @@ def test_the_evaluation_page_offers_the_downloads_and_no_file_check(tmp_path):
     assert ('<option value="001" data-marked="The downloaded files are marked &quot;previous version.&quot; Results on this page are recorded for '
             'the current version only.">Session 1 (previous version)</option>') in page   # R1: the evaluation page only, the line tied to the select
     assert ('<p id="mc-dl-marked" class="pp-note">The downloaded files are marked &quot;not ready.&quot;</p><div class="pp-row">'
-            '<button type="submit" name="what" value="pdf">Download the Remediated PDF</button>'
-            '<button type="submit" name="what" value="record">Download the Record (ZIP)</button></div></form></section>') in page
+            '<button type="submit" name="what" value="pdf">Download the remediated PDF</button>'
+            '<button type="submit" name="what" value="record">Download the record (ZIP)</button></div></form></section>') in page
     text = re.sub(r'\s+', ' ', visible(page))
     assert 'Which Version Is This File?' not in text and 'Version to Download' not in text and 'fc-file' not in page
     data = json.loads(re.search(r'id="mc-data">(.*?)</script>', page, re.S).group(1))
     assert 'known' not in data
-    assert page.index('Back to the Run Page') < page.index('Overall Status')
+    assert page.index('Back to the run page') < page.index('Overall Status')
     s = MP.strip(R, core.load(os.path.join(R, 'record.json')))
     assert [v['id'] for v in s['downloads']['versions']] == ['current', '001'] and s['downloads']['versions'][0]['marked'] == 'The downloaded files are marked "not ready."'
     assert s['downloads']['versions'][1]['marked'] == 'The downloaded files are marked "previous version."'   # the strip records nothing: no R1 line
@@ -214,7 +214,7 @@ def test_the_download_not_available_page_has_a_working_skip_link():
     from webapp import server as W
     page = W.refused_page(DL.MISSING, '/run/r/')
     i, j = page.index(W.SKIP), page.index('<main id="main" tabindex="-1">')
-    assert 'href="#main"' in W.SKIP and i < j and '<h1>Download Not Available</h1>' in page and 'Back to the Run Page' in page
+    assert 'href="#main"' in W.SKIP and i < j and '<h1>Download Not Available</h1>' in page and 'Back to the run page' in page
     assert "can&#x27;t be downloaded" in page and '.pdf' not in page.split('<main')[1]
 
 

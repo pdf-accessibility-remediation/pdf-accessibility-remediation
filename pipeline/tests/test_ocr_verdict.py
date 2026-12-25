@@ -310,7 +310,7 @@ def test_ctrl_c_as_the_page_starts_closes_it_and_waits_for_a_verdict(tmp_path):
         if p.poll() is None: p.kill()
 
 def test_finish_ocr_review_records_closes_and_leaves_no_reviews_folder(tmp_path):
-    """review_ocr.py --serve on a finished run never pinned: Finish OCR Review (close: true) records the verdict, dated the
+    """review_ocr.py --serve on a finished run never pinned: Finish OCR review (close: true) records the verdict, dated the
     day it is recorded, the page closes, and no empty reviews/ stays (review 07 L3). --date with --serve is refused
     (review 10 L4): a page verdict always takes the day it is recorded."""
     import datetime

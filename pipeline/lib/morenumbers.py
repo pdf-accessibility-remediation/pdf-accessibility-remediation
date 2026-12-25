@@ -171,7 +171,7 @@ def report(said, pg, ranges):
     left = {}
     for x in _l(said.get('offered')): left.setdefault((x.get('by'), x.get('group') if not x.get('by') else None), []).append(x)
     for (who, group), xs in left.items():
-        out.append(f'{count(len(xs), False)} still read aloud: ' + (f'{who} chose to leave {"it" if len(xs) == 1 else "them"} readable' if who else f'offered under "{PLACE}" in "Review Again", not hidden' if group else 'offered, not hidden') + f', on {on(xs)}.')
+        out.append(f'{count(len(xs), False)} still read aloud: ' + (f'{who} chose to leave {"it" if len(xs) == 1 else "them"} readable' if who else f'offered under "{PLACE}" in "Review again", not hidden' if group else 'offered, not hidden') + f', on {on(xs)}.')
     whys = {}
     for x in _l(said.get('left')): whys.setdefault(x.get('why') or 'no reason was recorded', []).append(x)
     for why, xs in whys.items(): out.append(f'{count(len(xs), False)} not hidden: {why} ({each(xs)}).')

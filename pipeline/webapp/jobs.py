@@ -20,7 +20,7 @@ max_jobs (3: up to three single runs at once), except a batch's estimates, which
 of their own (10, R12 of Patrick's test 2026-11-07; split from batch_jobs by #87); a batch runs alone, with its own batch_jobs books at a time: it starts
 only when no counted job runs, and nothing counted starts while it runs (D1, Patrick 2026-11-06). Jobs start oldest
 first, so nothing is passed over: a queued batch holds every newer job behind it until the runs before it end. Not
-queued: "Review Again"'s apply, which runs inside its own review process after "Finish Review" (accepted, 08 D1).
+queued: "Review again"'s apply, which runs inside its own review process after "Finish review" (accepted, 08 D1).
 
 Each job runs under webapp/jobrun.py, started in a new session (its own process group), so Ctrl+C on the app does not
 reach it. Liveness is the process group: os.killpg(pgid, 0), and a process in that group whose command line is the
@@ -39,7 +39,7 @@ def can_change(j):
     good (the app stopped, the machine restarted) drop out of the home page's check (review 04 L-B)."""
     st = j.get('status')
     return st in ('queued', 'running', 'needs-spend') or (st == 'interrupted' and j.get('exit') is None and bool(j.get('pgid')))
-PAID_KINDS = ('spend', 'batch', 'ai-retry', 'ocr-lang')   # the only jobs that may send to the AI service (03 §2; #151: "Ask the AI Again"; #211: "Suggest Language with AI")
+PAID_KINDS = ('spend', 'batch', 'ai-retry', 'ocr-lang')   # the only jobs that may send to the AI service (03 §2; #151: "Ask the AI again"; #211: "Suggest language with AI")
 
 def related(a, b):
     """The same run, or one inside the other (a batch and its books): never two jobs of them at once."""
@@ -51,12 +51,12 @@ def _sends(x):
 def paid_rule(kind, paid, env, env_set, then, extra):
     """Refuses (ValueError) a job that could reach a paid call without its own Spend."""
     x = {'env': env, 'env_set': env_set}
-    if paid and kind not in PAID_KINDS: raise ValueError(f'a {kind} job cannot be paid: only "Start Remediation" makes a paid job')
+    if paid and kind not in PAID_KINDS: raise ValueError(f'a {kind} job cannot be paid: only "Start remediation" makes a paid job')
     if _sends(x) and not (kind in PAID_KINDS and paid and extra.get('fingerprint')):
         raise ValueError('a job that sends to the AI service needs its own start, with the estimate it was shown')
     t = then
     while t:
-        if t.get('paid') or _sends(t): raise ValueError('a paid job never follows another job: it needs its own "Start Remediation"')
+        if t.get('paid') or _sends(t): raise ValueError('a paid job never follows another job: it needs its own "Start remediation"')
         t = t.get('then')
 WRAPPER = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'jobrun.py')
 PIPELINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -394,13 +394,13 @@ def tick(J, s):
             _start(J, j); busy_runs.append(j['run']); started += 1
 
 def recover(J):
-    """At app start: a paid job still queued needs its Spend click again; a "Finish Review" claim left at 'starting'
+    """At app start: a paid job still queued needs its Spend click again; a "Finish review" claim left at 'starting'
     is given its apply if one was made, else unclaimed (runs.auto_apply starts it on its next pass)."""
     with locked(J):
         js = all_jobs(J)
         for j in js:
             if j['status'] == 'queued' and j.get('paid'):
-                j.update(status='needs-spend', note='the app was restarted before this paid job started: get a new estimate, then "Start Remediation" again'); save(J, j)
+                j.update(status='needs-spend', note='the app was restarted before this paid job started: get a new estimate, then "Start remediation" again'); save(J, j)
             if j['kind'] == 'review' and j.get('then_job') == 'starting':   # review 10 L1: the app stopped between the claim and the apply
                 ap = next((x for x in js if x['kind'] == 'apply' and x['run'] == j['run'] and x['created'] >= (j.get('ended') or j['created'])), None)
                 j['then_job'] = ap['id'] if ap else None                    # its apply, or unclaimed: the next pass starts it

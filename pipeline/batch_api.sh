@@ -25,7 +25,7 @@
 #   PAGE_READS=1     read each PDF's scanned, mostly Hawaiian pages whole with the AI (off in a batch unless set; counted in
 #                    BATCH_MAX_USD, and each PDF's own PAGE_READS_MAX_USD limit applies, default 25 from lib/costs.py)
 #   REVIEW=1         every book stops after the AI's decisions for a person's review (the app's batches, #45 D2): summary.md
-#                    lists it as waiting for review, and RETRY=1 never runs it again ("Finish Review" in the app applies it)
+#                    lists it as waiting for review, and RETRY=1 never runs it again ("Finish review" in the app applies it)
 #   SUMMARY_ONLY=1   no run, no cost: summary.md and summary.html written again from the batch's book folders (the app,
 #                    after a book is applied or moved to the Trash); <run-label> only
 #   ocr_langs.tsv    in the batch folder, <short name> <TAB> <OCR_LANG> [<TAB> <REOCR> <TAB> <KEEP_CJK_PAGES> [<TAB> <REOCR_PAGES>]] per line ("-" for
@@ -284,7 +284,7 @@ N=$(wc -l < "$B/books.tsv" | tr -d ' ')
 : > "$B/todo.tsv"                               # the books still to run (all of them, unless RETRY=1 finds finished ones)
 while IFS=$'\t' read -r name rest; do
   if [[ -f $B/$name/record.json ]]; then echo "  · $name: already finished, skipped"
-  elif [[ -f $B/$name/workorder.ai.json ]]; then echo "  · $name: waiting for review, skipped (\"Finish Review\" applies it)"   # REVIEW=1: never run again
+  elif [[ -f $B/$name/workorder.ai.json ]]; then echo "  · $name: waiting for review, skipped (\"Finish review\" applies it)"   # REVIEW=1: never run again
   else printf '%s\t%s\n' "$name" "$rest" >> "$B/todo.tsv"; fi
 done < "$B/books.tsv"
 TODO=$(wc -l < "$B/todo.tsv" | tr -d ' ')

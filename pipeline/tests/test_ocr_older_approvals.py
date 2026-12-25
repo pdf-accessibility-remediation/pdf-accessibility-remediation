@@ -161,10 +161,10 @@ def asks(b, *pages):
     ok, text = line(H.glance_of(b.R)); assert ok is False and 'finish a review' not in text and step(b)[0] == 'ocr:review' and all(f'PDF {p}' in text for p in pages); return text
 
 def test_an_unproven_choice_is_asked_for_again_before_finish(lost, capsys):
-    b = lost; assert O.cjk_checked(b.R, b.intake) == []; t = asks(b, 1, 3); assert 'choose "Use This Reading" or "Leave It Out"' in t and shown(b, capsys)[0] is False
+    b = lost; assert O.cjk_checked(b.R, b.intake) == []; t = asks(b, 1, 3); assert 'choose "Use this reading" or "Leave it out"' in t and shown(b, capsys)[0] is False
     was = review(b)
     with pytest.raises(ValueError, match='PDF 1 and 3') as e: b.verdict()
-    assert 'Use This Reading' in e.value.page and 'Leave It Out' in e.value.page and review(b) == was
+    assert 'Use this reading' in e.value.page and 'Leave it out' in e.value.page and review(b) == was
     with pytest.raises(ValueError, match='PDF 3'): b.verdict(drafts=[1])
     b.verdict(drafts=[1, b.pick(3, 'leave')]); assert step(b)[0] == 'ocr:finish' and 'PDF 3' not in step(b)[2]; b.again(); assert b.status()['ship'] is True and b.spoken(1) == said(D1) and 'Kaldrin' in b.spoken(3)
 
@@ -198,13 +198,13 @@ def test_a_result_that_already_dropped_the_choice_is_open_again(waiting, capsys)
 
 # ------------------------------------------------------------------ pages that leave nothing to choose
 def test_a_named_page_without_a_reading_is_closed_by_a_new_verdict(tmp_path):
-    b = Book(tmp_path, [NOISE, GOOD], {2: READ}); b.first(); v = b.verdict(); unproven(b, {**v, 'cjk_drafts': [1]}); t = asks(b, 1); assert 'Use This Reading' not in t and 'record a new verdict' in t
+    b = Book(tmp_path, [NOISE, GOOD], {2: READ}); b.first(); v = b.verdict(); unproven(b, {**v, 'cjk_drafts': [1]}); t = asks(b, 1); assert 'Use this reading' not in t and 'record a new verdict' in t
     b.again(); assert b.status()['ship'] is False; b.verdict(); assert b.status()['ship'] is True; b.again(); assert b.status()['ship'] is True
 
 def test_a_named_page_without_ocr_words_is_closed_by_leaving_the_reading_out(tmp_path):
-    b = Book(tmp_path, [[], GOOD], {1: D1, 2: READ}); b.first(); v = b.verdict(); unproven(b, {**v, 'cjk_drafts': [1]}); t = asks(b, 1); assert 'Use This Reading' not in t and '"Leave It Out"' in t
-    with pytest.raises(ValueError, match='Leave It Out|--leave-out') as e: b.verdict()
-    assert 'Use This Reading' not in e.value.page
+    b = Book(tmp_path, [[], GOOD], {1: D1, 2: READ}); b.first(); v = b.verdict(); unproven(b, {**v, 'cjk_drafts': [1]}); t = asks(b, 1); assert 'Use this reading' not in t and '"Leave it out"' in t
+    with pytest.raises(ValueError, match='Leave it out|--leave-out') as e: b.verdict()
+    assert 'Use this reading' not in e.value.page
     b.again(); asks(b, 1); b.verdict(drafts=[b.pick(1, 'leave')]); assert b.status()['ship'] is True; b.again(); assert b.status()['ship'] is True
 
 # ------------------------------------------------------------------ approvals that came with another run (F3)

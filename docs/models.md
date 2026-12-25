@@ -16,7 +16,7 @@ The AI that writes the work order is Claude Sonnet by default, reached through O
 | Page readings, scanned pages not in Chinese, Japanese or Korean | the work order's | `MODEL` |
 | Page readings, scanned Chinese, Japanese and Korean pages | Claude Sonnet 5.6 | `PAGE_READS_CJK_MODEL` |
 | Language step | Claude Sonnet 5.6 | `LANGUAGE_MODEL` |
-| "Suggest Language with AI" (the language of a scan) | Claude Sonnet 5.6 | `OCR_LANG_AI_MODEL` |
+| "Suggest language with AI" (the language of a scan) | Claude Sonnet 5.6 | `OCR_LANG_AI_MODEL` |
 | Check of a PDF edited by hand | the work order's | `MODEL` |
 
 ## Choosing the model
@@ -82,7 +82,7 @@ The second is the case for the default model: OpenRouter's list names no tempera
 
 The other AI steps don't use that line:
 
-- **Page readings and "Suggest Language with AI"** always send temperature `0`, whatever the model. They were tested that way.
+- **Page readings and "Suggest language with AI"** always send temperature `0`, whatever the model. They were tested that way.
 - **The check of a PDF edited by hand** never sends one.
 
 Every new run writes `run.temperature` in `record.json`: the number sent, or `"omitted: …"` with the reason. `FROM=` and `REPLY=` re-runs send nothing, so they keep the original run's value, and add none where the original had none. Records written before this setting existed are not changed (those runs were sent with temperature 0).

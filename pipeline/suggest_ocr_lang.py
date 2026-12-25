@@ -1,4 +1,4 @@
-"""suggest_ocr_lang.py: "Suggest Language with AI" (#211 (Intake: suggest OCR language with a small vision-AI check when local
+"""suggest_ocr_lang.py: "Suggest language with AI" (#211 (Intake: suggest OCR language with a small vision-AI check when local
 detection cannot tell Chinese from Japanese)). PAID, one small request, and only when you say yes.
 
     python suggest_ocr_lang.py RUN_DIR --pdf PDF --kind first|cjk|reocr --choices CODE,CODE,… [--dry-run] [--reply FILE]

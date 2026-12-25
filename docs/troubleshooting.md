@@ -57,12 +57,12 @@ the PDF from the terminal with every page recognized again (`FORCE_OCR=1 OCR_LAN
 **Protected PDFs.** A PDF can open without a password and still be encrypted, with settings that restrict how it
 may be used, such as copying, changing or printing (an owner password). Encrypted PDFs are not decrypted, so a new run of one stops before anything is sent, and
 the card asks for an unprotected copy from the publisher or the library. The home page lists such a PDF as protected, with
-no **New Run**. A run that was already made from one goes on: its review, "Review Again" and applying the decisions work
+no **New run**. A run that was already made from one goes on: its review, "Review again" and applying the decisions work
 as before. A free rerun (`FROM=`) of such a book under a new label is a new run, so it stops too: for a tagged
 PDF, `INTAKE=off AUDIT_AGAIN=1` lets it through. An untagged one requires an unprotected copy.
 
-**Draft PDFs.** A draft built with **Build a Draft PDF** on the review page is an unchecked result that already holds the
-AI's text. Added as a new PDF, it is listed as a draft from a review, with no **New Run**, and the row asks for the original
+**Draft PDFs.** A draft built with **Build a draft PDF** on the review page is an unchecked result that already holds the
+AI's text. Added as a new PDF, it is listed as a draft from a review, with no **New run**, and the row asks for the original
 PDF. A run of one stops before anything is sent.
 
 A run from the terminal with `INTAKE=off` skips intake, so `audit.py` is the first step to open the PDF. It stops the

@@ -4,7 +4,7 @@ decided (#123). Synthetic work orders and one synthetic book; no network.
     python -m pytest tests/test_review_group_approval.py -q
 
 #124's checks: rows are grouped only when the reading beside the characters and the AI name the same language, never on
-none, mixed or disagreeing evidence (nor low confidence, a publisher's tag or a mixed answer); "Approve All Shown"
+none, mixed or disagreeing evidence (nor low confidence, a publisher's tag or a mixed answer); "Approve all on this page"
 approves only the rows its rules allow; a group approval on a row that doesn't qualify decides nothing; each group
 approval is recorded with its evidence and language and listed in review.md; single decisions are unchanged.
 """
@@ -36,7 +36,7 @@ FORMS = [form('極楽', 'cjk', HAN, 'ja', 'high', reading=rd('ja', 'gokuraku')),
          form('禅宗', 'cjk', HAN, 'ja', 'medium', reading=rd('ja', 'zenshū')),                          # 6 medium, matches
          form('天台', 'cjk', HAN, 'ja', 'high', why='varies', reading=rd('ja', 'tendai')),              # 7 a mixed answer
          form('漢字', 'existing', ['existing'], 'ja', 'high', current='ja', reading=rd('ja', 'kanji'), person=True),   # 8 a publisher's tag
-         form('mappō', 'marks', ['marks'], 'ja-Latn', 'high'),                                          # 9 Approve All Shown's
+         form('mappō', 'marks', ['marks'], 'ja-Latn', 'high'),                                          # 9 Approve all on this page
          form('漢文', 'cjk', HAN, 'zh-Hant', 'high', reading=rd('zh', 'hanwen'))]                       # 10 zh-Hant matches zh
 
 def wo():
@@ -51,7 +51,7 @@ def test_rows_qualify_only_where_the_reading_and_the_tag_agree():
     q = {k for k, it in by.items() if it['context'].get('reading_bulk')}
     assert q == {'極楽', '禅宗', '漢文'}                               # never disagreeing, mixed, none, low, a mixed answer or a publisher's tag
     assert {k for k, it in by.items() if it['context'].get('rule_bulk')} == {'中文'}      # #132: the rule's row has its own button only
-    assert {k for k, it in by.items() if it['context'].get('bulk')} == {'mappō'}          # Approve All Shown: its rules, unchanged
+    assert {k for k, it in by.items() if it['context'].get('bulk')} == {'mappō'}          # Approve all on this page: its rules, unchanged
     assert by['中文']['context']['rule'] == 'reading' and by['極楽']['context'].get('rule') is None
 
 def test_the_summary_lists_every_qualifying_row_of_a_fold():
@@ -80,7 +80,7 @@ def test_each_group_approval_is_recorded_with_its_evidence_and_language():
     assert lr['bulk'] == 3 and lr['bulk_by'] == {'all_shown': 1, 'readings': 1, 'printed_reading': 1} and lr['local'] == 1 and lr['approved'] == 4
 
 def test_review_again_keeps_each_group_approval_mark():
-    """Review 33 F3: "Review Again" carries a group approval's button with its choice (session record, the next session's
+    """Review 33 F3: "Review again" carries a group approval's button with its choice (session record, the next session's
     draft, the record's count), and a person's own later change still drops it."""
     from review import sessions as S
     w = wo(); items, by = items_by(w)
@@ -89,7 +89,7 @@ def test_review_again_keeps_each_group_approval_mark():
     rec1 = {k: dict(d, ai=next(it['ai'] for it in items if it['id'] == k), set_in='001') for k, d in first.items()}   # session 001's record
     start, missed = S.carry(items, rec1)
     assert not missed and start[by['mappō']['id']]['bulk'] == 'all_shown'
-    draft = S.page_decisions(start)                                     # what "Review Again" opens with
+    draft = S.page_decisions(start)                                     # what "Review again" opens with
     assert draft == first
     lr = core.language_review(items, draft)
     assert lr['bulk'] == 2 and lr['bulk_by'] == {'all_shown': 1, 'readings': 1, 'printed_reading': 0} and lr['approved'] == 3
@@ -166,9 +166,9 @@ def test_group_approvals_and_reading_rule_tags_are_listed_in_review_md(tmp_path)
     assert sorted((p['form'], p['lang']) for p in langreq.expand(rec['workorder']['language_parts'])) == [('中文', 'zh'), ('地獄', 'zh'), ('地獄', 'zh'), ('極楽', 'ja')]
     md = open(R / 'review.md', encoding='utf-8').read()
     assert 'Decided by the reading printed beside the characters at every place, not by the AI: 1 word form in Han characters (Japanese 1)' in md
-    assert ('**Approved in a group approval (2 word forms):** Approve Forms with Matching Readings: 1 · '
-            'Approve Forms Decided by Their Printed Reading: 1') in md or ('**Approved in a group approval (2 word forms):** '
-            'Approve Forms Decided by Their Printed Reading: 1 · Approve Forms with Matching Readings: 1') in md
+    assert ('**Approved in a group approval (2 word forms):** Approve forms with matching readings: 1 · '
+            'Approve forms decided by their printed reading: 1') in md or ('**Approved in a group approval (2 word forms):** '
+            'Approve forms decided by their printed reading: 1 · Approve forms with matching readings: 1') in md
     assert '- "極楽": Japanese · Printed Reading · the reading printed beside it: と' in md
     assert '- "地獄": Chinese · Matching Readings · the reading printed beside it: Zhongwen' in md
     assert '- "極楽": Japanese (by the reading printed beside it) (group approval) · 1 place' in md
@@ -180,5 +180,5 @@ def test_group_approvals_and_reading_rule_tags_are_listed_in_review_md(tmp_path)
 def test_the_page_offers_the_printed_reading_button():
     """#132: the third button, behind the same switch, with its count of the fold's rule rows; its status line."""
     page = open(os.path.join(HERE, 'review', 'page.html'), encoding='utf-8').read()
-    assert ">Approve Forms Decided by Their Printed Reading (' + fmtN(rul) + ')</button>" in page
+    assert ">Approve forms decided by their printed reading (' + fmtN(rul) + ')</button>" in page
     assert "langSet(id, 'approved', undefined, 'printed_reading')" in page and "' (in a group approval: printed reading)'" in page

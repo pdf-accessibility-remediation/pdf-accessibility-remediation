@@ -106,8 +106,8 @@ def last_estimate_job(s, run):
 
 def check_estimate(s, R, fingerprint, test, limits):
     """The estimate on disk, after checks 2–4; raises Refused."""
-    est = costs.estimate(R, 'workorder', limits, credit_read=credit_read(s))   # U8: a fresh "Check Credit Again" read counts
-    if est is None: raise Refused('There is no estimate for this run yet: select "Get a New Estimate".')
+    est = costs.estimate(R, 'workorder', limits, credit_read=credit_read(s))   # U8: a fresh "Check credit again" read counts
+    if est is None: raise Refused('There is no estimate for this run yet: select "Get a new estimate".')
     if fingerprint != est['fingerprint']: raise Refused(CHANGED)
     model, prompt = current_model_and_prompt()
     if not est['claude'] or model != est['model'] or not prompt or prompt != est['prompt_sha256']: raise Refused(OUT_OF_DATE)   # fails closed (05 M5)
@@ -117,20 +117,20 @@ def check_estimate(s, R, fingerprint, test, limits):
     if b and not (test and b['code'] in ('offline', 'no_credit')): raise Refused(b['words'])
     return est
 
-# ------------------------------------------------------------------ "Check Credit Again" (U8, Patrick 2026-11-07)
+# ------------------------------------------------------------------ "Check credit again" (U8, Patrick 2026-11-07)
 CREDIT_FRESH = 600                                           # a credit read counts for 10 minutes
 CREDIT_WHY = {
-    None: 'The credit couldn\'t be checked when the estimate was made. Select "Check Credit Again".',
-    'no_key': 'The app has no OpenRouter key, so the credit can\'t be checked. Whoever looks after the app can add it, then select "Check Credit Again".',
+    None: 'The credit couldn\'t be checked when the estimate was made. Select "Check credit again".',
+    'no_key': 'The app has no OpenRouter key, so the credit can\'t be checked. Whoever looks after the app can add it, then select "Check credit again".',
     'refused': 'OpenRouter refused the app\'s key, so the credit can\'t be checked (the key may have been revoked or replaced). '
-               'Whoever looks after the app can check the key, then select "Check Credit Again".',
-    'unreachable': 'OpenRouter couldn\'t be reached. Check this computer\'s connection, then select "Check Credit Again".',
-    'error': 'OpenRouter didn\'t give the credit. Select "Check Credit Again" in a moment.'}
+               'Whoever looks after the app can check the key, then select "Check credit again".',
+    'unreachable': 'OpenRouter couldn\'t be reached. Check this computer\'s connection, then select "Check credit again".',
+    'error': 'OpenRouter didn\'t give the credit. Select "Check credit again" in a moment.'}
 
 def _credit_p(s): return os.path.join(s['jobs'], 'credit.json')
 
 def credit_now(s):
-    """The last credit read by "Check Credit Again": {usd, why, at}, or {} (none, or older than CREDIT_FRESH)."""
+    """The last credit read by "Check credit again": {usd, why, at}, or {} (none, or older than CREDIT_FRESH)."""
     try: d = json.load(open(_credit_p(s), encoding='utf-8'))
     except (OSError, ValueError): return {}
     try: age = time.time() - float(d.get('t') or 0)
@@ -143,7 +143,7 @@ def credit_read(s):
     return (costs.KeyLimit if d.get('key_limit') else float)(v) if isinstance(v, (int, float)) else None
 
 def check_credit(s):
-    """"Check Credit Again": read the credit now (no book content is sent, nothing is paid), keep it for CREDIT_FRESH."""
+    """"Check credit again": read the credit now (no book content is sent, nothing is paid), keep it for CREDIT_FRESH."""
     from . import credit as CR
     usd, why = CR.check()                                    # stored as it is, test mode too (21-L1): a failed read is no
                                                              #   credit (test mode lets that through), never $0.00
@@ -200,7 +200,7 @@ def authorize_handedit_check(s, run, R, fingerprint, asks=None):
     handedit_check.py --asks with the estimate's requests written to _handedit/ai_asks.json (test mode: handedit_ask.txt)."""
     test = bool(s.get('test_reply_dir')); ask = asks is not None
     est = costs.estimate(R, 'handedit_ask' if ask else 'handedit_check', costs.limits_of(s), credit_read=credit_read(s))
-    if est is None: raise Refused('There is no estimate for these requests yet: select "Get an Estimate".' if ask else 'There is no estimate for this check yet: select "Get an Estimate".')
+    if est is None: raise Refused('There is no estimate for these requests yet: select "Get an estimate".' if ask else 'There is no estimate for this check yet: select "Get an estimate".')
     if fingerprint != est['fingerprint'] or (ask and asks != est['asks']): raise Refused(CHANGED)
     model, _ = current_model_and_prompt()
     if not est['claude'] or model != est['model'] or not est.get('prompt_sha256') or est['prompt_sha256'] != current_check_prompt(): raise Refused(OUT_OF_DATE)   # fails closed
@@ -224,7 +224,7 @@ def authorize_handedit_check(s, run, R, fingerprint, asks=None):
     return {'argv': argv, 'env_set': env, 'extra': extra}
 
 def current_ocr_lang(R=None, kind=None):
-    """"Suggest Language with AI" (#211): (the model it uses now, its prompt's sha256[:16]), as suggest_ocr_lang.py reads them
+    """"Suggest language with AI" (#211): (the model it uses now, its prompt's sha256[:16]), as suggest_ocr_lang.py reads them
     (OCR_LANG_AI_MODEL, else lib/ocrlang.py DEFAULT_MODEL; the question's prompt: prompts/ocr_lang_cjk_v1.md for a question
     about Chinese, Japanese or Korean text, else prompts/ocr_lang_v1.md), or (model, None) without the prompt file."""
     from lib import ocrlang
@@ -233,14 +233,14 @@ def current_ocr_lang(R=None, kind=None):
     return model, (ocrlang.prompt_sha(open(p, encoding='utf-8').read()) if p else None)
 
 def authorize_ocr_lang(s, run, R, fingerprint, argv, kind, codes, sha):
-    """"Suggest Language with AI" (#211): the estimate shown is the one on disk now, made for this PDF (sha256), this question
+    """"Suggest language with AI" (#211): the estimate shown is the one on disk now, made for this PDF (sha256), this question
     and these languages, with today's model and instructions (an Anthropic model: the cost guard of the other steps), and it
     fits the check's own cap, the limits and the credit. The job runs suggest_ocr_lang.py with AUTO=1, the estimate's caps
     (OCR_LANG_MAX_USD, BOOK_MAX_USD) and --plan, so what is sent is exactly what the estimate covered. Test mode: --reply with
     <test_reply_dir>/ocr_lang.txt, no request."""
     test = bool(s.get('test_reply_dir'))
     est = costs.estimate(R, 'ocr_lang', costs.limits_of(s), credit_read=credit_read(s))
-    if est is None: raise Refused('There is no estimate for this check yet: select "Suggest Language with AI".')
+    if est is None: raise Refused('There is no estimate for this check yet: select "Suggest language with AI".')
     if fingerprint != est['fingerprint']: raise Refused(CHANGED)
     model, prompt = current_ocr_lang(R, kind)
     if (not est['claude'] or model != est['model'] or not prompt or est.get('prompt_sha256') != prompt or est.get('pdf_sha256') != sha
@@ -262,7 +262,7 @@ def authorize_ocr_lang(s, run, R, fingerprint, argv, kind, codes, sha):
     return {'argv': argv, 'env_set': env, 'extra': extra}
 
 def authorize(s, kind, run, R, fingerprint, asks=None):
-    """A single run's Spend (kind 'workorder'), "Ask the AI Again" for a run held at its review stop (kind 'retry', #151), or
+    """A single run's Spend (kind 'workorder'), "Ask the AI again" for a run held at its review stop (kind 'retry', #151), or
     the AI's check of a hand edit (kind 'handedit_check', #100). Returns {argv, env_set, extra} for jobs.create(kind='spend' or
     'ai-retry', paid=True)."""
     if kind == 'retry': return authorize_retry(s, run, R, fingerprint)
@@ -273,7 +273,7 @@ def authorize(s, kind, run, R, fingerprint, asks=None):
     L = costs.limits_of(s)
     est = check_estimate(s, R, fingerprint, test, L)
     ej = last_estimate_job(s, run)
-    if not ej: raise Refused('There is no estimate for this run yet: select "Get a New Estimate".')
+    if not ej: raise Refused('There is no estimate for this run yet: select "Get a new estimate".')
     argv = list(ej['argv'])
     src = argv[2] if len(argv) > 2 else None
     if not src or not os.path.isfile(src) or BK.hashes(s, [src]).get(src) != ej.get('book_sha'):
@@ -312,15 +312,15 @@ def authorize(s, kind, run, R, fingerprint, asks=None):
              **{k: ej.get(k) for k in ('book_sha', 'book_name', 'book_file', 'run_name')}}
     return {'argv': argv, 'env_set': env, 'extra': extra}
 
-# ------------------------------------------------------------------ "Ask the AI Again" (#151: a run held at its review stop)
+# ------------------------------------------------------------------ "Ask the AI again" (#151: a run held at its review stop)
 # run_api.sh's AI_RETRY=1 sends the next unfinished part (lib/aistatus.py retry_parts: the page readings first, else the
-# language step); its stop wrote that part's estimate (or the app's "Get a New Estimate" did). The click is checked
+# language step); its stop wrote that part's estimate (or the app's "Get a new estimate" did). The click is checked
 # against that estimate as it was shown (retry_fingerprint), the limits, the credit and, for a batch's PDF, what is left
 # of the batch's limit; the job is then bound to the "Max Estimated Cost" shown.
 RETRY_FILES = {'pages': 'page_reads_retry_estimate.json', 'language': 'language_retry_estimate.json'}
 TEST_MODE = 'This isn\'t available in test mode.'
-NO_RETRY_ESTIMATE = 'There is no estimate for asking the AI again yet. Select "Get a New Estimate".'
-RETRY_CHANGED = 'The estimate changed since it was shown. Select "Get a New Estimate" and look at the new cost.'
+NO_RETRY_ESTIMATE = 'There is no estimate for asking the AI again yet. Select "Get a new estimate".'
+RETRY_CHANGED = 'The estimate changed since it was shown. Select "Get a new estimate" and look at the new cost.'
 NOTHING_TO_RETRY = 'Nothing that the AI can be asked again is missing in this run.'
 
 def _load(p):
@@ -367,14 +367,14 @@ def retry_check(s, run, R, worst, per_call):
         if worst > left:
             raise Refused(f'Asking the AI again could cost up to ${costs.up(worst):.2f}, more than the ${max(0.0, int(left * 100) / 100):.2f} left '
                           f'within this batch\'s limit of ${L["per_batch_usd"]:.2f}.')
-    credit = credit_read(s)                                  # a fresh "Check Credit Again" read, else one now (free: nothing of the book is sent)
+    credit = credit_read(s)                                  # a fresh "Check credit again" read, else one now (free: nothing of the book is sent)
     if credit is None: credit = check_credit(s).get('usd')
     if credit is None: raise Refused(credit_words(s))
     if worst > credit: raise Refused(f'Asking the AI again could cost up to ${costs.up(worst):.2f}, more than the ${credit:.2f} of credit left.')
     return L
 
 def authorize_retry(s, run, R, fingerprint):
-    """"Ask the AI Again" (#151): AI_RETRY=1 AUTO=1 bash run_api.sh, in the run's folder (RUN_DIR) with the settings it
+    """"Ask the AI again" (#151): AI_RETRY=1 AUTO=1 bash run_api.sh, in the run's folder (RUN_DIR) with the settings it
     stopped with (review_stop.json), its part's limit bound to the estimate shown and BOOK_MAX_USD to the per-PDF limit."""
     if s.get('test_reply_dir') or s.get('test_batch_from'): raise Refused(TEST_MODE)
     why = retry_refusal(R)

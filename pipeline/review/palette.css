@@ -22,7 +22,7 @@
     --arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%239b9ba8' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 9l7 7 7-7'/%3E%3C/svg%3E");
   }
 }
-/* "Dark Mode" on the Settings page, once a person has used it (data-theme on <html>, review/theme.py): the same dark values
+/* "Dark mode" on the Settings page, once a person has used it (data-theme on <html>, review/theme.py): the same dark values
    whatever the computer's own setting is. On the screen only: a page printed in dark mode stays dark text on white paper */
 @media screen {
   :root[data-theme="dark"] {

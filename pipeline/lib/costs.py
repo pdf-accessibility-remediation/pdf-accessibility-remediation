@@ -10,7 +10,7 @@ page, the run page, the batch page) and, later, for run_api.sh and batch_api.sh.
     allowance(kind, forms, rows)                → a request's normal max tokens (decide.py; every kind has one line here)
     cost_words(a), after_line(R)                → "AI Cost: …" after a run, one wording for the pages and the terminal
     estimate(R, 'handedit_check')               → the AI's check of a hand edit (#100): handedit_check.py's estimate file, in the same shape
-    estimate(R, 'ocr_lang')                     → "Suggest Language with AI" (#211): suggest_ocr_lang.py's estimate file, in the same shape
+    estimate(R, 'ocr_lang')                     → "Suggest language with AI" (#211): suggest_ocr_lang.py's estimate file, in the same shape
 
 The estimate reads the run.json decide.py --dry-run wrote. Two shapes are read: main's (one request: worst_case_total_usd)
 and #63's (alt text past 100 images: estimate.passes, book_cap_usd, spent_before_usd, input_margin). `kind` names the paid
@@ -53,7 +53,7 @@ def allowance(kind, forms=0, rows=0):
     if kind == 'language':                                # name_languages.py (#118; raised in round 17, Patrick's decision)
         # 58 of 1,040 replies in round 15's experiment hit 300 + 100 x forms. Finished replies: a fixed overhead up to
         # 489 tokens on 1-2 forms, at most 140 a form from 7 forms; the whole-book v1 test, 84 a form at 150 forms. So:
-        # 800, plus 200 a form for the first 20 forms and 130 for each further one; every finished reply of the
+        # 800, plus 200 a form for the first 20 forms and 130 for each additional one; every finished reply of the
         # experiment sits under 56% of it. Output is billed as used: this only raises the worst-case estimate.
         return 800 + 200 * min(forms, 20) + 130 * max(0, forms - 20)
     raise ValueError(f'unknown kind: {kind}')
@@ -305,7 +305,7 @@ def check_paid(R):
     return hecheck.paid(R)
 
 def ocr_lang_paid(R):
-    """What "Suggest Language with AI" (#211) has cost this run folder (_intake/ai_lang_suggestion.json): every check, a charge
+    """What "Suggest language with AI" (#211) has cost this run folder (_intake/ai_lang_suggestion.json): every check, a charge
     not known at its worst case; report.py keeps it in the record (ocr_lang_ai)."""
     from lib import ocrlang
     return ocrlang.paid(R)
@@ -411,7 +411,7 @@ def credit_note(usd):
 
 def estimate(R, kind='workorder', limits=None, credit_read=None):
     """The estimate of the paid step `kind` in run folder R, or None when there is none yet. limits: limits_of(settings).
-    credit_read: a fresher credit read ("Check Credit Again", U8) used when the estimate's own couldn't be read; the same checks
+    credit_read: a fresher credit read ("Check credit again", U8) used when the estimate's own couldn't be read; the same checks
     apply to it, and the fingerprint never covers the credit."""
     if kind == 'handedit_check': return handedit_estimate(R, limits, credit_read)
     if kind == 'handedit_ask': return handedit_estimate(R, limits, credit_read, ask=True)
@@ -514,7 +514,7 @@ def handedit_estimate(R, limits=None, credit_read=None, ask=False):
             'bounds': {'MAX_USD': bound(worst, L['per_call_usd']), 'BOOK_MAX_USD': bound(worst + spent, L['per_book_usd'])}}
 
 def ocr_lang_estimate(R, limits=None, credit_read=None):
-    """"Suggest Language with AI" (#211) in cost-estimate/1's shape, from the estimate suggest_ocr_lang.py --dry-run wrote
+    """"Suggest language with AI" (#211) in cost-estimate/1's shape, from the estimate suggest_ocr_lang.py --dry-run wrote
     (_intake/ai_lang_estimate.json), or None when there is none. One request: its worst case is held to the check's own cap
     (OCR_LANG_MAX_USD, kept in the file as cap_usd), the per-request limit, the PDF's limit with what it spent so far, and the
     credit. Only an Anthropic model's cost is checked here (the work order's guard). The fingerprint covers what would be
@@ -563,7 +563,7 @@ def _lang_est(lr):
 
 def shown_from_env(env):
     """Round 20 (Patrick: cost figures must be accurate): the Expected Cost and Max Estimated Cost the run page showed and the
-    person agreed to with "Start Remediation" (the app passes them: SHOWN_EXPECTED_USD, SHOWN_CEILING_USD). decide.py
+    person agreed to with "Start remediation" (the app passes them: SHOWN_EXPECTED_USD, SHOWN_CEILING_USD). decide.py
     records them into run.json as `shown`, so the cost line after the run compares with those, never with figures worked
     out again while sending. None without them (the terminal, a batch, a replay)."""
     def num(k):
@@ -573,7 +573,7 @@ def shown_from_env(env):
     return {'ceiling_usd': c, 'expected_usd': e} if c is not None else None
 
 def _shown(run, k):
-    """Round 20: the figure the person saw and agreed to at "Start Remediation" (run.json `shown`, decide.py), when recorded."""
+    """Round 20: the figure the person saw and agreed to at "Start remediation" (run.json `shown`, decide.py), when recorded."""
     v = (run.get('shown') or {}).get(k) if isinstance(run.get('shown'), dict) else None
     return v if isinstance(v, (int, float)) else None
 

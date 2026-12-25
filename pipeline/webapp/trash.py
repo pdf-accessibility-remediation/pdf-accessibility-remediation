@@ -15,7 +15,7 @@ How a move works:
     reads the log to say an original PDF was moved.
 
 Refused, with a plain reason, while anything affected is processing, waiting to start or waiting for a new estimate, has a
-review page open, or is between "Finish Review" and its apply (review.json written, no result yet). Each run's record
+review page open, or is between "Finish review" and its apply (review.json written, no result yet). Each run's record
 lock is taken once, in path order, around its move (lib/runlock.py: not re-entrant; it is the last lock in the order).
 
 What stays where it is: the run's job files in runs/.app/jobs (home rows come from folders, so nothing is listed for a
@@ -50,12 +50,12 @@ SAVED_BACK = ('Nothing was run in this batch, so its PDFs go back to the upload 
 CONFIRM_OWN = 'Its original PDF goes with it too (it was kept in the run\'s folder).'   # R17
 CONFIRM_SHIPPED = 'This run was shipped. Its record of what was shipped and who approved it goes with it.'
 CONFIRM_USED = 'These runs keep their remediated PDF, report and downloads.'   # R7 (Patrick's test, 2026-11-07)
-STILL_WORKS = '"Review Again" still works: the run kept its own copy.'
-STILL_ELSEWHERE = '"Review Again" still works: the run uses another copy of the PDF.'
-ALREADY_LOST = '"Review Again" already doesn\'t work for this run: its own copy of the PDF is missing. Moving this PDF doesn\'t change that.'
-ALREADY_UNKNOWN = ('"Review Again" already doesn\'t work for this run: its record doesn\'t say which PDF it was made from. '
+STILL_WORKS = '"Review again" still works: the run kept its own copy.'
+STILL_ELSEWHERE = '"Review again" still works: the run uses another copy of the PDF.'
+ALREADY_LOST = '"Review again" already doesn\'t work for this run: its own copy of the PDF is missing. Moving this PDF doesn\'t change that.'
+ALREADY_UNKNOWN = ('"Review again" already doesn\'t work for this run: its record doesn\'t say which PDF it was made from. '
                    'Moving this PDF doesn\'t change that.')
-NEEDS_BACK = '"Review Again" will require this PDF: it can be recovered from Trash in My Workspace on the home page.'   # #96
+NEEDS_BACK = '"Review again" will require this PDF: it can be recovered from Trash in My Workspace on the home page.'   # #96
 APPLY_NEEDS = 'Applying its reviewed decisions will require this PDF: it can be recovered from Trash in My Workspace on the home page.'
 GO_ON_NEEDS = None   # R7: a run before its result gets no line (removed by Patrick, 2026-11-07)
 OTHER_DISK = 'The Trash is on another disk than the app\'s folders, so this can\'t be moved there. Whoever looks after the app can move it by hand.'
@@ -140,7 +140,7 @@ def count(s, view='runs'):
     return sum(1 for mid, es in groups.items() if mid not in back and KIND.get(es[0].get('what')) in kinds)
 
 def pdfs_in_trash(s):
-    """The sha256 of every original PDF in the Trash, not put back (#203: the home page's "New Run of This PDF"), from one
+    """The sha256 of every original PDF in the Trash, not put back (#203: the home page's "New run of this PDF"), from one
     read of the log."""
     log_ = _load(_log_path(s)) or []
     back = _put_back_ids(log_)
@@ -190,8 +190,8 @@ def why_busy(s, run, R, al=None, summary_ok=False):
         if j['status'] == 'running' and j['kind'] in jobs.PERSON: return 'A review page is open for it. Close the review first.'
         if j['status'] == 'running': return BEING_PROCESSED
         if j['status'] == 'queued': return 'It is waiting to start. Try again when it has run, or once it is stopped.'
-        if j['status'] == 'needs-spend':                 # #151: "Ask the AI Again" left waiting by a restart has no "Dismiss"
-            return 'It is waiting for a new estimate. Select ' + ('"Get a New Estimate"' if j['kind'] == 'ai-retry' else '"Dismiss"') + ' on its page first.'
+        if j['status'] == 'needs-spend':                 # #151: "Ask the AI again" left waiting by a restart has no "Dismiss"
+            return 'It is waiting for a new estimate. Select ' + ('"Get a new estimate"' if j['kind'] == 'ai-retry' else '"Dismiss"') + ' on its page first.'
     if R and os.path.isfile(os.path.join(R, 'review.json')) and not os.path.isfile(os.path.join(R, 'record.json')):
         return 'Its review was just finished and its decisions are about to be applied. Try again when the apply is done.'
     return None
@@ -290,7 +290,7 @@ def plan_batch(s, label, names=None):
     shipped = [books[n]['book'] for n in pick if _shipped(os.path.join(B, n))]
     whole = set(pick) == set(books)
     if BT.saved(s, label):                                  # S7: never run, so its PDFs go back to the upload list
-        if not whole: raise Refused('This batch hasn\'t started: take a PDF out with "Remove from Batch" on its page.')
+        if not whole: raise Refused('This batch hasn\'t started: take a PDF out with "Remove from batch" on its page.')
         return {'what': 'batch', 'label': label, 'name': NM.shown_run(s, f'batches/{label}'), 'whole': True, 'saved': True,
                 'pdfs': [{'name': n, 'pdf': books[n]['book'], 'file': books[n]['file']} for n in pick],
                 'words': [SAVED_BACK], 'shipped': [], 'refused': why_busy(s, f'batches/{label}', None)}
@@ -391,7 +391,7 @@ def runs_using(s, sha):
 def upload_still_needed(s, path, sha):
     """A run made before R17 that still needs this very upload, or None (Patrick, 2026-11-07: a new run takes its PDF into
     its own folder; when an older run still reads the upload, the new run gets a copy and the upload stays listed):
-    an unfinished run whose job command names it (an estimate, a waiting "Start Remediation", a first apply), an older
+    an unfinished run whose job command names it (an estimate, a waiting "Start remediation", a first apply), an older
     batch's book list naming it for a PDF not finished, or a finished or waiting run that would find no other copy."""
     from . import runs as RN, batches as BT
     rp = os.path.realpath(path)
@@ -427,7 +427,7 @@ def _other_copy(s, sha, path):
     return any(h == sha for h in BK.hashes(s, others).values())
 
 def effect(s, u, sha, path):
-    """What moving this PDF changes for one run, in a sentence (Patrick, 2026-11-07: never claim "Review Again" fails for
+    """What moving this PDF changes for one run, in a sentence (Patrick, 2026-11-07: never claim "Review again" fails for
     a run that kept its own copy): a finished run needs the original only when it has no intake copy and its review
     doesn't read another file (runs.input_of: a tagged PDF's review reads the original itself, review 12 M2);
     a run waiting for its first apply always needs one; a run before its result needs the very file it was started from."""
@@ -443,7 +443,7 @@ def effect(s, u, sha, path):
         # Its review reads this very file (review 12 M2: a tagged PDF's basis names the original itself), or finds the
         # original by sha256: it needs this PDF unless another file with the same content is in the app's folders.
         return STILL_WORKS.replace('the run kept its own copy', 'another copy of the PDF is in the app\'s folders') if _other_copy(s, sha, path) else NEEDS_BACK
-    if RN.waiting(R): return APPLY_NEEDS if not _other_copy(s, sha, path) else STILL_WORKS.replace('"Review Again" still works: the run kept its own copy',
+    if RN.waiting(R): return APPLY_NEEDS if not _other_copy(s, sha, path) else STILL_WORKS.replace('"Review again" still works: the run kept its own copy',
                                                                                                    'Applying its reviewed decisions still works: another copy of the PDF is in the app\'s folders')
     return GO_ON_NEEDS
 

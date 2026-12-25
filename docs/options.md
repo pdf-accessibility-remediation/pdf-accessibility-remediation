@@ -41,24 +41,24 @@ To apply a reviewed work order, rerun the same label without `REVIEW=1`.
 | `PAGE_READS=all` | Page readings for every scanned page with text, not only mostly Hawaiian ones |
 | `PAGE_READS_MAX_USD=30` | The limit on what the page readings together could cost, in dollars (default 25) |
 | `PAGE_READS_CJK_MODEL=google/gemini-4-carbon` | The model that reads scanned Chinese, Japanese and Korean pages (default `anthropic/claude-sonnet-5.6`, or the model that made the run's last finished CJK reading; finished readings are kept either way; see [CJK OCR](cjk-ocr.md)) |
-| `OCR_LANG_AI_MODEL=…` | The model of the app's "Suggest Language with AI" (default `anthropic/claude-sonnet-5.6`; Claude models only; see [The AI language check](intake.md#the-ai-language-check)) |
-| `OCR_LANG_MAX_USD=0.20` | The limit on what one "Suggest Language with AI" check could cost, in dollars (default 0.10). The app's Spend sets it to the estimate shown |
-| `OCR_LANG_SEARCH=off` | "Suggest Language with AI" skips its CJK page search (a Chinese, Japanese or Korean question with fewer than 4 flagged pages then sends the flagged pages topped up from evenly spaced scanned pages, as before) ([intake.md](intake.md#the-ai-language-check)) |
+| `OCR_LANG_AI_MODEL=…` | The model of the app's "Suggest language with AI" (default `anthropic/claude-sonnet-5.6`; Claude models only; see [The AI language check](intake.md#the-ai-language-check)) |
+| `OCR_LANG_MAX_USD=0.20` | The limit on what one "Suggest language with AI" check could cost, in dollars (default 0.10). The app's Spend sets it to the estimate shown |
+| `OCR_LANG_SEARCH=off` | "Suggest language with AI" skips its CJK page search (a Chinese, Japanese or Korean question with fewer than 4 flagged pages then sends the flagged pages topped up from evenly spaced scanned pages, as before) ([intake.md](intake.md#the-ai-language-check)) |
 | `LANG_TAGS=off` | No language step: words and passages in other languages are not sent to the AI (see [Language tags](#language-tags)) |
 | `LANGUAGE_MODEL=…` | The model the language step uses (default: `anthropic/claude-sonnet-5.6`, whatever the work order uses, or the model that answered the run's last finished language request; finished requests are kept either way). Google's Gemini 3.8 Flash, 4 Hydrogen, 4 Argon and 4 Neon were scored against Sonnet 5.5 on the language test set (#142): see [Scoring another model](languages.md#scoring-another-model) |
 | `LANGUAGE_MAX_USD=30` | The limit on what the language step could cost, in dollars (default 25) |
 | `LANG_HELD_SHOWN=12` | Set by the app's Spend and by `batch_api.sh`, not by hand: how many word forms the estimate shown held back. With `AUTO=1`, more held back after the work order holds the review instead of sending (see [Word forms not sent](languages.md#word-forms-not-sent)). Unset in a terminal run, which compares with its own first estimate |
 | `LANGUAGE_MAX_FORMS=2000` | An override: send at most this many word forms to the language step. Off by default: the dollar limits alone decide (see [Word forms not sent](languages.md#word-forms-not-sent)) |
 | `LANG_FINDER_RULES=-inrun,-cross` | Testing only, in a terminal (the app never sets it): the language finder runs without the named rules, or with only those listed. review.md says "Read with testing settings" (see [Language finder rules](#language-finder-rules)) |
-| `ACROBAT_RANGE_BOXES=4000` | The review page's "Show PDF a–b in Acrobat" copies hold up to this many boxes each (#176); a PDF with fewer boxes shows only "Show All Word Forms in Acrobat" |
-| `PLACES_PRELOAD=0` | The review server does not read the PDF's text for the places lists in the background when the page opens (#176; the read now starts whenever "Add a Word Form" is available, with or without language rows); the first "Places" fold or "Add a Word Form" search reads what it needs instead. For measuring only |
+| `ACROBAT_RANGE_BOXES=4000` | The review page's "Show PDF a–b in Acrobat" copies hold up to this many boxes each (#176); a PDF with fewer boxes shows only "Show all word forms in Acrobat" |
+| `PLACES_PRELOAD=0` | The review server does not read the PDF's text for the places lists in the background when the page opens (#176; the read now starts whenever "Add a word form" is available, with or without language rows); the first "Places" fold or "Add a word form" search reads what it needs instead. For measuring only |
 | `LANG_GROW=off` | The language step tags only the candidate words of a title, not its whole extent. By default (on, since #136) it tags a title's whole extent (romanized words around a candidate, inside quotes or italics, or before a Chinese-character gloss), so the voice switches once (see [Language tags](#language-tags)) |
 | `LANG_GROUP=on` | Adjacent single Han characters (used in Chinese, and as kanji in Japanese and hanja in Korean) become one word form for the language step and the review page (fewer rows). Off by default |
 | `LANG_READING_RULE=off` | Every word form in Han characters goes to the AI, even one with a reading printed beside every place (by default those are decided locally, #123; see [Language tags](#language-tags)) |
 | `DICT_SCOPE=…` | Controls the Dictionary Language Rule (#162) on bilingual dictionaries: `entries` (default: covers headwords and example phrases), `headwords` (only layout-detected headwords), or `off` (disable the rule and send all remaining word forms to the AI) |
 | `DICT_LANG=…` | Overrides the proposed BCP 47 target language for the Dictionary Language Rule (#162), e.g., `haw`, `mh`, `pau`, `ryu-Latn` |
 | `DICT_BRACKETS_AI=1` | When set (`1` / `on`), sends bracketed cognate notes inside dictionary entries to the AI instead of applying the Dictionary Language Rule to them (#162) |
-| `LANG_FILTER=off` | Disables `#162`'s local pre-AI filters (scientific names, OCR fragments, respellings, web addresses and file names, suspected OCR misreads, and the Dictionary Language Rule) for testing or comparison. With it on, the excluded word forms are listed in `review.md` and the run's records, not on the review page; "Add a Word Form" notes one it finds ("Not sent to the AI: …") |
+| `LANG_FILTER=off` | Disables `#162`'s local pre-AI filters (scientific names, OCR fragments, respellings, web addresses and file names, suspected OCR misreads, and the Dictionary Language Rule) for testing or comparison. With it on, the excluded word forms are listed in `review.md` and the run's records, not on the review page; "Add a word form" notes one it finds ("Not sent to the AI: …") |
 | `LANG_REPLY=…` | A saved language reply (a `language_run.json`) to apply instead of a request; `FROM=` sets it per PDF. A relative path is taken from the folder you run the command in |
 | `PAGES_REPLY=…` | Saved page readings (a `page_reads_run.json`, or the regression test's `pages_reply.json`) put into the work order instead of reading the pages, with no request and no cost (#74). Only where the audit lists pages to read. A relative path is taken from the folder you run the command in |
 | `AI_PARALLEL=2` | How many AI requests one PDF sends at once, for its figure requests and its page readings (default 16). `AI_PARALLEL=1` sends them one at a time, in order. In a batch it applies to each PDF (see [Batches](#batches)). The language step has its own setting, `LANGUAGE_PARALLEL`; when `AI_PARALLEL` is set and `LANGUAGE_PARALLEL` isn't (an empty value counts as not set), the language step follows `AI_PARALLEL` too, exactly as before #220 (no 96 total, no 16 floor) |
@@ -107,7 +107,7 @@ For any other model the estimate is approximate and is not a limit. The line pri
 
 ### The limit per PDF
 
-`BOOK_MAX_USD` counts every request for the PDF: the work order, its figure requests, what previous attempts in the same run folder spent, and the app's "Suggest Language with AI" check before OCR. The run stops before any request when the total is over the limit, and says the value to set.
+`BOOK_MAX_USD` counts every request for the PDF: the work order, its figure requests, what previous attempts in the same run folder spent, and the app's "Suggest language with AI" check before OCR. The run stops before any request when the total is over the limit, and says the value to set.
 
 The page readings and the language step are optional, and never stop the work order. Each counts toward `BOOK_MAX_USD`
 only when it fits together with the work order (the page readings first, then the language step). One that doesn't fit is
@@ -142,9 +142,9 @@ After a finished check, `handedit_check.py RUN --ask alt:<figure id> [--hint TEX
 
 At the review stop, the pipeline runs `apply.py` once as a trial. It works out which figures the executor moves, and whether it makes the AI's section move (and, when the AI named word forms, which places a language tag can't reach: [the language trial](languages.md)).
 
-The trial stops once it has what the review page shows (#220): right after the figure step, or, with the language trial, once the language step is done, before the back matter, the ParentTree, the fonts and the save. What it finds is exactly what a whole apply finds, but it takes less time: on a 422-page scanned book with the language trial, about 46 seconds instead of about 5 minutes. It writes no PDF. If the apply would fail after that point (a crash, a save error, running past the 30-minute limit, running out of memory), the trial doesn't see it: the review page shows the moves, and the failure shows when "Finish Review" runs the real apply. Every check, and the result "Finish Review" makes, are as before. (`apply.py ORIGINAL ORDER OUT --trial=moves|lang` is for the trial run only; `run_api.sh` and drafts never pass it.)
+The trial stops once it has what the review page shows (#220): right after the figure step, or, with the language trial, once the language step is done, before the back matter, the ParentTree, the fonts and the save. What it finds is exactly what a whole apply finds, but it takes less time: on a 422-page scanned book with the language trial, about 46 seconds instead of about 5 minutes. It writes no PDF. If the apply would fail after that point (a crash, a save error, running past the 30-minute limit, running out of memory), the trial doesn't see it: the review page shows the moves, and the failure shows when "Finish review" runs the real apply. Every check, and the result "Finish review" makes, are as before. (`apply.py ORIGINAL ORDER OUT --trial=moves|lang` is for the trial run only; `run_api.sh` and drafts never pass it.)
 
-`REVIEW_DRYRUN=off` skips it; the review page then says the figure moves were not worked out. A later review reuses the saved trial run while nothing it depends on has changed. A run applied from the AI's own decisions (no review stop) keeps its apply's result the same way, so its first Review Again reuses that (#93). `REVIEW_DRYRUN=fresh` makes it again regardless.
+`REVIEW_DRYRUN=off` skips it; the review page then says the figure moves were not worked out. A later review reuses the saved trial run while nothing it depends on has changed. A run applied from the AI's own decisions (no review stop) keeps its apply's result the same way, so its first Review again reuses that (#93). `REVIEW_DRYRUN=fresh` makes it again regardless.
 
 ### Page readings
 
@@ -157,12 +157,12 @@ No pages are read:
 - in command-line batches, unless you turn it on with `PAGE_READS=1 bash batch_api.sh …`. `BATCH_MAX_USD` then counts it.
 
 **A retry keeps the pages already read (#95).** When a later step fails and the same command runs again (or the app's
-"Try Again"), the run reuses its own reply, and the pages it already read come back from `page_reads_run.json` at no
+"Try again"), the run reuses its own reply, and the pages it already read come back from `page_reads_run.json` at no
 cost, with no AI request and no network. When every page was read, the step says so and asks nothing.
 
 Pages an
 interruption left unread are read then, under the step's own estimate, limit and credit, as on a first run. The app's
-"Try Again" runs with `PAGE_READS=off` (it shows no new estimate), so there they are not read: review.md lists them for a
+"Try again" runs with `PAGE_READS=off` (it shows no new estimate), so there they are not read: review.md lists them for a
 reviewer. Pages read and paid for whose readings were not applied are reported as such, never as "not read".
 
 `PAGE_READS=all` is for an English PDF with Hawaiian words on most pages. The audit lists the pages to read, so a run already audited without it needs a fresh audit. See [OCR words](ocr-words.md#pages-read-whole).
@@ -321,8 +321,8 @@ Money spent by previous attempts in the folder is shown the same way.
 | `WORKORDER_PROMPT=…/workorder_vN.md` | This run's work-order prompt instead of `decide.py`'s default, for every `decide.py` call (the estimate's dry runs, the request, a saved reply's reuse). It must be an existing `workorder_vN.md` file, or the run stops at once. For a paired prompt test (#227); a batch sets it per run from `prompts.tsv` ([Batch runs](batch-runs.md)) |
 | `FIGURE_RETRY_MAX_USD`, `FIGURE_RETRY_BOOK_MAX_USD` | The real limits for a figure request's doubled retry. The app passes them; in the terminal they default to `MAX_USD` and `BOOK_MAX_USD` |
 | `FIGURE_PROBE=20` | Test only, terminal only: also re-sends 20 figures the first request answered, to compare the two answers. Recorded in `record.json` (`run.passes`, `overlap`), never used, counted in the cost |
-| `APPLY_DRAFT=1` | Set by the review page's **Build a Draft PDF** for its own run of `apply.py`, not by hand: marks the output as a draft (a RemediationDraft document property). See [Checking a draft PDF while you review](review-finish.md#checking-a-draft-pdf-while-you-review) |
-| `APPLY_OCR_CORRECTIONS=/path` | Set by `run_api.sh`, Review Again and **Build a Draft PDF**, not by hand: the run's `_intake/intake.json`, whose corrections of a page's OCR text `apply.py` writes into the page's hidden OCR text. Empty: none. See [Correcting a page's text](review-ocr.md#correcting-a-pages-text) |
+| `APPLY_DRAFT=1` | Set by the review page's **Build a draft PDF** for its own run of `apply.py`, not by hand: marks the output as a draft (a RemediationDraft document property). See [Checking a draft PDF while you review](review-finish.md#checking-a-draft-pdf-while-you-review) |
+| `APPLY_OCR_CORRECTIONS=/path` | Set by `run_api.sh`, Review again and **Build a draft PDF**, not by hand: the run's `_intake/intake.json`, whose corrections of a page's OCR text `apply.py` writes into the page's hidden OCR text. Empty: none. See [Correcting a page's text](review-ocr.md#correcting-a-pages-text) |
 | `ALLOW_PDF20=1` | Lets a PDF 2.0 file (or one with namespaced tags) through instead of stopping it. Only for building PDF 2.0 support; never on real work (see [Not supported yet: PDF 2.0](troubleshooting.md#not-supported-yet-pdf-20)) |
 | `APPLY_BACKMATTER=off` | `apply.py` leaves bibliography entries and the index untagged (no `BibEntry` or `Index`, #209; see [Bibliography entries and the index](work-order.md#bibliography-entries-and-the-index)). For comparing results only |
 | `APPLY_MORE_HEADS=off` | `apply.py` doesn't hide running heads on pages no rule covers; it lists them instead (#227; see "Running heads on pages no rule covers" under [Work order](work-order.md)). For comparing results only |

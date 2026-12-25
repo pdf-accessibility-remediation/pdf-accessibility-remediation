@@ -1,4 +1,4 @@
-"""#227 (259): headings that a rule added or changed after the AI's decisions (lib/ruleheads.py). They are listed under "Deferred", "Review Again"
+"""#227 (259): headings that a rule added or changed after the AI's decisions (lib/ruleheads.py). They are listed under "Deferred", "Review again"
 shows them, and a person's choice is written into the next result and carried on from there. Made-up books: those of test_contents_headings.py
 (two chapter titles tagged as paragraphs) and test_missed_h1.py (a chapter heading left as a second title)."""
 import collections, copy, json, os, shutil
@@ -130,7 +130,7 @@ def test_one_row_for_each_step(tmp_path):
     got = [x for x in issues(ap) if x['src'].startswith('rule:')]
     assert [(x['text'], x['pages'], x['topic']) for x in got] == [('Heading levels set by a rule, to check (1)', [2], 'Headings and Contents'),
                                                                  ('Headings from the contents page to check (4: 3 added, 1 left as ordinary text)', [3, 5, 9], 'Headings and Contents')]
-    assert all('"Review Again"' in x['note'] and '"Headings Set by a Rule"' in x['note'] for x in got)
+    assert all('"Review again"' in x['note'] and '"Headings Set by a Rule"' in x['note'] for x in got)
     assert not [x for x in issues({'contents_heads': {'made': [], 'level': [], 'already': 4, 'offset': 0}, 'missed_h1': []}) if x['src'].startswith('rule:')]
 def issues(ap):
     rec = {'schema': 'record/0.1', 'document': {'file': 'b.pdf', 'pages': 20}, 'workorder': {}, 'apply': {'applied': {}, 'rejected': [], 'failed': [], 'deferred': [], **ap}, 'verify': {}, 'verapdf': {}}
@@ -152,7 +152,7 @@ def test_review_md_names_who_decided(tmp_path):
     assert f'- PDF 2: "Boats": {ruleheads.GONE}' in part and 'for a person to check' not in part and len(rec['apply']['rule_headings']['done']) == 2
 
 
-# ------------------------------------------------------------------ "Review Again", from result to result
+# ------------------------------------------------------------------ "Review again", from result to result
 def test_a_choice_is_carried_into_every_later_result(tmp_path, monkeypatch):
     """The first result is one from before this build (its log names no tag). Session 1 decides one heading of two. The result has it, session 2 opens
     with it, and the result of session 2, where nothing was changed, has it too, with the same name and day."""

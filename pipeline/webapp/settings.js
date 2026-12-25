@@ -4,8 +4,8 @@
    Each box is saved when it changes (leaving it, or Enter): POST /api/settings {key, value}. A refusal is shown under its
    field (aria-invalid, and the field's description names it) and read out; the box keeps what was typed, so it can be
    corrected. A saved value is read out too, and the "Changes Made Here" table is drawn again from the server's answer.
-   "Reset to Defaults" asks first, in a native <dialog> (Esc or Cancel change nothing and give focus back); "Check Credit Again"
-   is POST /api/credit, which answers with dollars and a reason only. "Dark Mode" is Pdfrem.theme(), called right after its switch. */
+   "Reset to defaults" asks first, in a native <dialog> (Esc or Cancel change nothing and give focus back); "Check credit again"
+   is POST /api/credit, which answers with dollars and a reason only. "Dark mode" is Pdfrem.theme(), called right after its switch. */
 (() => {
 'use strict';
 const $ = id => document.getElementById(id);
@@ -53,7 +53,7 @@ function fill(values) {                                   // the values as saved
   }
 }
 
-// "Reset to Defaults": its result beside the button. A success goes at the next change; a failure stays until a reset works
+// "Reset to defaults": its result beside the button. A success goes at the next change; a failure stays until a reset works
 function resetSays(text, failed) {
   const m = $('st-reset-msg'); if (m) { m.textContent = text; m.classList.toggle('pp-warn-t', !!failed); }
   live(text);                                             // the line itself is not a live region: read out once
@@ -116,11 +116,11 @@ function settings() {
   });
 }
 
-// "Dark Mode": called right after the switch, at the right of the page's title. A click changes the page at once, then saves
+// "Dark mode": called right after the switch, at the right of the page's title. A click changes the page at once, then saves
 // the look for every page (POST /api/settings/theme); a look that couldn't be saved is taken back, with the reason under the title
 function theme() {
   const b = $('st-theme'), look = P.look; let want = look.chosen(), saved = want, saving = false;
-  const draw = () => { const d = look.dark(); b.setAttribute('aria-checked', String(d)); b.title = d ? 'Switch to Light Mode' : 'Switch to Dark Mode'; };
+  const draw = () => { const d = look.dark(); b.setAttribute('aria-checked', String(d)); b.title = d ? 'Switch to light mode' : 'Switch to dark mode'; };
   const says = t => { const e = $('st-theme-err'); if (e) { e.textContent = t; e.hidden = !t; } if (t) live(t); };
   async function keep() {                                 // one request at a time, until the last click is the saved one
     if (saving) return;

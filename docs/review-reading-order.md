@@ -58,7 +58,7 @@ These get no card of their own. Each rule's card says which sections it removes 
 
 `apply.py` runs a step that moves figures back to their page (`fix_figure_order`), unless the work order turns it off for the PDF. The figures it would move are worked out at the review stop by a trial run of `apply.py` on a copy (see [The trial run](#the-trial-run)).
 
-One card, **Figures and Tables Moved**, has one row for each figure, table, caption or note that would move, ten to a page. A row shows the page, where the figure is read now ("after PDF 356, 154 pages late"), the words it would be read between, and the heading it is then read under. **Open the Whole Page** shows the page larger.
+One card, **Figures and Tables Moved**, has one row for each figure, table, caption or note that would move, ten to a page. A row shows the page, where the figure is read now ("after PDF 356, 154 pages late"), the words it would be read between, and the heading it is then read under. **Open the whole page** shows the page larger.
 
 Each row has a tick, set beforehand. The choices:
 - **Approve** moves the ticked figures. The others stay where they are read now.
@@ -72,7 +72,7 @@ The figures that stay are kept in the work order with the name of the person who
 
 When the AI turned the step off, no row is ticked beforehand, and ticking a row moves that figure. A run with no trial run lists `fix_figure_order` under Other decisions instead; rejecting it there turns the step off too. Runs prepared before the rows existed show the plain list, with one choice for all of them.
 
-Only the moves listed on the page are made. A decision you change on the page (for example, rejecting the AI's move of a section) can leave another figure late. That figure stays where it is, and review.md names it with the reason. To put it back later, use **Review Again**: approve the move on its card, or add a section move.
+Only the moves listed on the page are made. A decision you change on the page (for example, rejecting the AI's move of a section) can leave another figure late. That figure stays where it is, and review.md names it with the reason. To put it back later, use **Review again**: approve the move on its card, or add a section move.
 
 When the AI itself moves a small late section, the section goes to its own place, which can be another page than the AI named. The move's card then says so: "Moves: PDF 3–3 to its own place, after PDF 3. The AI suggested before PDF 8." To put it there or on another page, use **Change** and enter the page.
 
@@ -116,7 +116,7 @@ The preview leaves out the blocks the text rules remove: `apply.py` removes them
 
 #### Adding a section move
 
-While the work order holds fewer than 3 section moves, an out-of-place card that no move of the AI's covers has **Add a Section Move**. It opens **Add a Decision** with that section, a suggested page to read it before, and the same preview the AI's move card has. The suggestion is the first page of the next sibling that reads in page order, leaving out blocks the rules remove. For a section whose pages another one skips, it is the page the other one goes on at.
+While the work order holds fewer than 3 section moves, an out-of-place card that no move of the AI's covers has **Add a section move**. It opens **Add a Decision** with that section, a suggested page to read it before, and the same preview the AI's move card has. The suggestion is the first page of the next sibling that reads in page order, leaving out blocks the rules remove. For a section whose pages another one skips, it is the page the other one goes on at.
 
 It is offered only when that preview shows the executor can make the move. The executor moves a section within the section around it, before a page another section of it starts on. So a section at the top of the tree (a cover, for example), or one that belongs before everything else in its section, cannot be moved this way, and its card says so.
 
@@ -126,9 +126,9 @@ Change the numbers on the added card: its preview follows within a second (with 
 
 At the review stop, the pipeline runs `apply.py` once on a copy, with the AI's decisions as written and the figure step on even when the AI turned it off. It records the figures the step moves, and what became of each of the AI's section moves (the move cards' **Trial Run** row). It uses no AI, and takes as long as the apply step: about 2 minutes for a 250-page PDF. `REVIEW_DRYRUN=off` skips it.
 
-A later review of the same PDF (**Review Again**) reuses that trial run's result while nothing it depends on has changed, so the page opens without the wait and shows exactly the same. It depends on the PDF, the AI's decisions, the pipeline's code, the Python interpreter (by its resolved path since #176, so `python` and `python3` in the same environment count as one), the Python packages and Tesseract it runs with, and the settings `apply.py` reads. A key saved before still loads; a mismatch only costs a new trial run.
+A later review of the same PDF (**Review again**) reuses that trial run's result while nothing it depends on has changed, so the page opens without the wait and shows exactly the same. It depends on the PDF, the AI's decisions, the pipeline's code, the Python interpreter (by its resolved path since #176, so `python` and `python3` in the same environment count as one), the Python packages and Tesseract it runs with, and the settings `apply.py` reads. A key saved before still loads; a mismatch only costs a new trial run.
 
-A run applied from the AI's own decisions without a review stop keeps its apply's own figure and section moves the same way (#93): its apply is the same `apply.py` on the same PDF and decisions, so it found exactly what the trial run would. Its first **Review Again** opens without the trial run too. Not when the AI turned the figure step off for the PDF (the trial run has it on, the apply had it off), and not for a run applied after a review or re-applied (they applied other decisions).
+A run applied from the AI's own decisions without a review stop keeps its apply's own figure and section moves the same way (#93): its apply is the same `apply.py` on the same PDF and decisions, so it found exactly what the trial run would. Its first **Review again** opens without the trial run too. Not when the AI turned the figure step off for the PDF (the trial run has it on, the apply had it off), and not for a run applied after a review or re-applied (they applied other decisions).
 
 After any of these changes, for example after updating the pipeline, the trial run is made again; one that failed or was skipped is always made again. `REVIEW_DRYRUN=fresh` makes it again regardless.
 

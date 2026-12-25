@@ -1,5 +1,5 @@
 """scanbook.py: an invented scanned book taken through the pipeline's real steps, for tests (#227): audit, the review stop, a
-verdict on the OCR text, Finish Review, apply, verify, report, then "Review Again" and the re-apply. No model, no OCR, no
+verdict on the OCR text, Finish review, apply, verify, report, then "Review again" and the re-apply. No model, no OCR, no
 veraPDF, no book content. Not a test file itself.
 """
 import hashlib, io, json, os, re, subprocess, sys
@@ -80,11 +80,11 @@ class Book:
         items = core.load(os.path.join(w, 'review_items.json'))['items']; d = (core.load(os.path.join(w, 'review_decisions.json')) or {}).get('decisions') or {}; ai = core.load(os.path.join(w, 'workorder.ai.json'))
         return core.finish(w, ai, core.apply_decisions(ai, items, d), 'Kim', '2026-12-18', 'page', decisions=d, items=items, gap_default='invented')
     def first(b):
-        """Finish Review and the first apply, as run_api.sh does it."""
+        """Finish review and the first apply, as run_api.sh does it."""
         b.finish(b.R); wo = os.path.join(b.R, 'workorder.json'); fx = b.ij if O.corrections(b.intake) else ''
         b.run('apply.py', b.pdf, wo, b.pdf_out, APPLY_OCR_CORRECTIONS=fx); b.run('verify.py', b.pdf, b.pdf_out); b.run('report.py', b.R, os.path.join(b.R, '_audit'), f'--pdf={b.out}', f'--input={b.pdf}'); return b
     def again(b, d=None, before=None, src=None):
-        """Review Again, with choices d, Finish and re-apply; before(b): what happens while the review is open."""
+        """Review again, with choices d, Finish and re-apply; before(b): what happens while the review is open."""
         s = S.open_session(b.R, b.rec, src, None, src is not None, say=quiet)
         if d: b.choose(d)
         if before: before(b)

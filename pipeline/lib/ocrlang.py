@@ -1,4 +1,4 @@
-"""lib/ocrlang.py: "Suggest Language with AI" (#211 (Intake: suggest OCR language with a small vision-AI check when local
+"""lib/ocrlang.py: "Suggest language with AI" (#211 (Intake: suggest OCR language with a small vision-AI check when local
 detection cannot tell Chinese from Japanese)). The pure parts of suggest_ocr_lang.py, shared with the app: which scanned
 pages are sent, the prompt, the reply's reading, and the files the step leaves in the run's _intake/. No network here.
 

@@ -121,7 +121,7 @@ def test_the_role_of_a_runs_input_is_worked_out_from_sha256(tmp_path, rel, role)
     assert inputrole.of_run(str(R), orig) == 'original'
     other = book(str(tmp_path / 'other.pdf'), IM0)
     assert inputrole.of_run(str(R), other) is None                          # none of the run's files: no role
-    assert [inputrole.of_run(str(R / 'reviews'), x) for x in (made, orig, other)] == [role, 'original', None]      # "Review Again" works in the run's reviews folder
+    assert [inputrole.of_run(str(R / 'reviews'), x) for x in (made, orig, other)] == [role, 'original', None]      # "Review again" works in the run's reviews folder
 
 
 def handedit_run(tmp_path, with_input, with_record):

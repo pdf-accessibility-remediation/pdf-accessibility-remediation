@@ -68,7 +68,7 @@ def test_the_ready_rule_reads_the_language_review():
     assert G.language_line(rec) == (True, 'Approved (Kim on November 13, 2026)')
 
 def test_a_publishers_tag_a_person_removed_is_gone(tmp_path):
-    """sands's case: the PDF tags an English line fr-FR on its element and in its marks; a person chose "Remove the Tag"."""
+    """sands's case: the PDF tags an English line fr-FR on its element and in its marks; a person chose "Remove the tag"."""
     src = langpdf.build(str(tmp_path / 's.pdf'), [{'lang': 'fr-FR', 'span_lang': 'fr-FR', 'text': 'Copyright notice'}])
     lp = {'version': 2, 'forms': [{**form('Copyright notice', 'existing', ['existing'], None, None, current='fr-FR', tag=False, person=True), 'decided': 'remove'}],
           'parts': [[1, 0, 0, 15, 0]]}
@@ -80,7 +80,7 @@ def test_a_publishers_tag_a_person_removed_is_gone(tmp_path):
     assert v['pixel_pages_differing'] == [] and v['text_pages_changed'] == [] and v['language']['publisher_conflicts'] == 0
 
 def test_a_publishers_tag_a_person_kept_is_the_one_read(tmp_path):
-    """review 08, M5: the PDF tags a line fr-FR on its element but en-US in its marks; "Keep the Tag" drops the marks' value
+    """review 08, M5: the PDF tags a line fr-FR on its element but en-US in its marks; "Keep the tag" drops the marks' value
     so the kept tag is read, and verify no longer counts it as a conflict."""
     w0 = wo(); items = core.build_items(w0, DIGEST); cid = next(it['id'] for it in items if it['label'] == 'Copyright')
     assert core.apply_decisions(w0, items, {cid: {'status': 'approved'}})['language_parts']['forms'][4]['decided'] == 'kept'
@@ -138,7 +138,7 @@ def test_language_rows_stay_out_of_the_work_orders_counts(tmp_path):
     assert rv['language']['not_reviewed'] == 4
 
 def test_the_page_counts_language_forms_for_staff():
-    """review 08, L4: numbers with thousands separators, a sidebar entry, and the "Finish Review" dialog counting the word
+    """review 08, L4: numbers with thousands separators, a sidebar entry, and the "Finish review" dialog counting the word
     forms not decided (the page's own text; checked in a browser on a copy of cadaverous)."""
     page = open(os.path.join(HERE, 'review', 'page.html'), encoding='utf-8').read()
     assert "function fmtN(x) { return Number(x || 0).toLocaleString('en-US'); }" in page
@@ -187,17 +187,17 @@ def test_the_languages_introduction_is_patricks_paragraph():
     assert 'Show More' not in page and 'data-lang="more"' not in page                   # review 31: pages replace "Show More"
 
 def test_group_approval_is_on_with_its_two_buttons():
-    """#124: group approval is on again. "Approve All Shown" keeps its rules (the shown rows with `bulk`); "Approve
-    Forms with Matching Readings" approves every row of the fold the server lists (reading_ids), loaded or not;
+    """#124: group approval is on again. "Approve all on this page" keeps its rules (the shown rows with `bulk`); "Approve
+    forms with matching readings" approves every row of the fold the server lists (reading_ids), loaded or not;
     each decision records its button, and the status says so."""
     import re
     page = open(os.path.join(HERE, 'review', 'page.html'), encoding='utf-8').read()
     assert len(re.findall(r'const LANG_BULK = (true|false);', page)) == 1 and 'const LANG_BULK = true;' in page
     i = page.index('data-lang="bulk"'); assert page.rfind('LANG_BULK && g.bulk ?', 0, i) > i - 120     # each button only under the switch
     i = page.index('data-lang="readings"'); assert page.rfind("LANG_BULK && (g.reading_ids || []).length ?", 0, i) > i - 120
-    assert '>Approve All on This Page (' in page and '>Approve Forms with Matching Readings (' in page   # review 31: pages
+    assert '>Approve all on this page (' in page and '>Approve forms with matching readings (' in page   # review 31: pages
     assert "for (const id of ids) langSet(id, 'approved', undefined, 'all_shown');" in page and "langSet(id, 'approved', undefined, 'readings')" in page
-    assert "filter(r => r.bulk && !(state.decisions[r.id] || {}).status)" in page           # Approve All on This Page: its own rows only
+    assert "filter(r => r.bulk && !(state.decisions[r.id] || {}).status)" in page           # Approve all on this page: its own rows only
     assert "else if (act === 'clear' || act === 'keep' || act === 'drop') {" in page        # #159: one handler for a row's own choices
     assert "' (in a group approval: matching reading)'" in page and "' (in a group approval)'" in page   # a restored draft says how
 
@@ -342,7 +342,7 @@ def test_when_the_ai_tagged_nothing_a_person_confirms_each_form():
 
 
 def test_no_check_line_when_nothing_is_wrong():
-    """Patrick, 2026-11-14: the line beside "Finish Review" says nothing when there is no problem."""
+    """Patrick, 2026-11-14: the line beside "Finish review" says nothing when there is no problem."""
     page = open(os.path.join(HERE, 'review', 'page.html'), encoding='utf-8').read()
     assert "parts.length ? parts.join(' · ') : '';" in page and 'All choices can be applied' not in page
 
@@ -368,14 +368,14 @@ def test_rows_have_one_bottom_line():
     assert '.lang-info { grid-column: 2; grid-row: 1;' in page and '.lang-btns { grid-column: 1; grid-row: 2; display: flex; gap: 6px;' in page
     assert '.lang-acts { grid-column: 2; grid-row: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 6px;' in page
     i = page.index("'<div class=\"lang-btns\">"); j = page.index("'<div class=\"lang-acts\">' +"); k = page.index('<select data-lang="change"')
-    assert i < j < k                                              # the buttons, then the list (and "Clear Choice") in column 2
+    assert i < j < k                                              # the buttons, then the list (and "Clear choice") in column 2
     assert '.lang-list { display: block; } .lang-row { display: flex; flex-direction: column;' in page   # stacked at phone width
 
 def test_a_decided_row_has_clear_choice():
-    """Patrick, 2026-11-14: "Clear Choice" at the bottom right of a decided row only; clearing deletes the row's choice,
+    """Patrick, 2026-11-14: "Clear choice" at the bottom right of a decided row only; clearing deletes the row's choice,
     the same as never decided (the whole draft is saved, so it stays deleted)."""
     page = open(os.path.join(HERE, 'review', 'page.html'), encoding='utf-8').read()
-    assert '(d.status ? \'<button type="button" class="lang-clear" data-lang="clear"' in page and '>Clear Choice</button>' in page
+    assert '(d.status ? \'<button type="button" class="lang-clear" data-lang="clear"' in page and '>Clear choice</button>' in page
     assert "if (act === 'clear') { delete state.decisions[id]; delete VTICK[id]; }" in page and "const id = b.closest('.lang-row').dataset.id;" in page
 
 
@@ -415,21 +415,21 @@ def test_pages_come_in_blocks_of_ten_with_arrows_only_where_a_block_is(tmp_path)
         return [(m.group(2) or '') + ('*' if 'aria-current' in m.group(1) else '') for m in re.finditer(r'<button type="button"([^>]*)>([^<]*)</button>', h)]
     a, b, c, d, e = (x['pager'] for x in out)
     assert shown(a) == ['&lt;', '41', '42', '43', '44', '45*', '46', '47', '48', '...', 'Go']                    # 41–48: no ">"
-    assert 'data-page="31" aria-label="Previous Pages" title="Previous Pages">&lt;' in a
-    assert shown(b) == ['1*'] + [str(n) for n in range(2, 11)] + ['&gt;', '...', 'Go'] and 'data-page="11" aria-label="Next Pages"' in b
+    assert 'data-page="31" aria-label="Previous pages" title="Previous pages">&lt;' in a
+    assert shown(b) == ['1*'] + [str(n) for n in range(2, 11)] + ['&gt;', '...', 'Go'] and 'data-page="11" aria-label="Next pages"' in b
     assert shown(c) == [str(n) + ('*' if n == 3 else '') for n in range(1, 11)] + ['...', 'Go']               # ten pages: numbers alone
     assert shown(d) == ['&lt;', '11*', '...', 'Go']
     assert shown(e)[:2] == ['&lt;', '11'] and '12*' in shown(e) and '&gt;' in shown(e)
-    assert 'aria-label="Page 45" aria-current="page">45<' in a and 'aria-label="Go to Page" title="Go to Page">...<' in a
+    assert 'aria-label="Page 45" aria-current="page">45<' in a and 'aria-label="Go to page" title="Go to page">...<' in a
     assert '<label for="lang-gi-0t">Go to Page</label>' in a and 'aria-describedby="lang-ge-0t"' in a and 'aria-controls="lang-go-0t"' in a
     assert 'id="lang-gi-1t"' in b                                                                             # ids per fold
     # round 32 (Patrick, item 1): the help line moved into the "i"'s "Details" pop-up, one line per button the bar shows
-    assert '<p>&quot;Approve All on This Page&quot; approves only the word forms on this page the AI tagged with high confidence; the others need a choice each.</p>' in out[0]['note']   # round 34: Patrick's wording
-    assert 'Matching Readings' not in out[0]['note'] and out[0]['note'].count('<p>') == 2                     # Approve All, and Undo
-    assert ('<p>&quot;Approve Forms with Matching Readings&quot; approves every matching word form of this language across all pages, but only when the word '
+    assert '<p>&quot;Approve all on this page&quot; approves only the word forms on this page the AI tagged with high confidence; the others need a choice each.</p>' in out[0]['note']   # round 34: Patrick's wording
+    assert 'Matching Readings' not in out[0]['note'] and out[0]['note'].count('<p>') == 2                     # Approve all, and Undo
+    assert ('<p>&quot;Approve forms with matching readings&quot; approves every matching word form of this language across all pages, but only when the word '
             'consists entirely of Han characters (used in Chinese, and as kanji in Japanese and hanja in Korean) and the language identified by the AI matches '
             'the language indicated by its printed reading.</p>') in out[4]['note']
-    assert ('<p>&quot;Approve Forms Decided by Their Printed Reading&quot; approves every matching word form of this language, on every page, based on the '
+    assert ('<p>&quot;Approve forms decided by their printed reading&quot; approves every matching word form of this language, on every page, based on the '
             'reading printed beside each word form without the AI&#39;s judgment.</p>') in out[4]['note']
     assert out[4]['note'].count('<p>') == 4 and ('<p>&quot;Undo&quot; returns the rows that the button approved to &quot;Not reviewed&quot; and keeps any rows '
                                                 'changed by hand, before or after.</p>') in out[4]['note']
@@ -439,12 +439,12 @@ def test_pages_come_in_blocks_of_ten_with_arrows_only_where_a_block_is(tmp_path)
 
 def test_the_fold_counts_the_whole_language_and_approves_one_page(tmp_path):
     """review 31: the bar's "not reviewed" counts every word form of the language (the server's ids), not the page's;
-    "Approve All on This Page" counts the page's own rows."""
+    "Approve all on this page" counts the page's own rows."""
     ids = [f'language:marks|w{i}' for i in range(250)]
     rows = [{'id': i, 'bulk': True} for i in ids[100:200]]
     dec = {i: {'status': 'approved'} for i in ids[:30]}
     out = _pager_js([{'g': {'group': 'Pali', 'count': 250, 'bulk': 200, 'ids': ids}, 'p': 2, 'rows': rows, 'dec': dec}], tmp_path)
-    assert '>Approve All on This Page (100)</button>' in out[0]['bar'] and '220 of 250 not reviewed' in out[0]['bar']
+    assert '>Approve all on this page (100)</button>' in out[0]['bar'] and '220 of 250 not reviewed' in out[0]['bar']
 
 def test_the_summary_sends_every_id_and_the_page_size():
     """review 31: language_summary gives each fold all its row ids, in the order the pages show them, and LANG_PAGE."""
@@ -501,9 +501,9 @@ langUndoSet('Chinese', 'readings', null); out.left = Object.keys(state.bulk_undo
 langUndoSet('Chinese', 'bulk', ['w9']); out.replaced = langUndoIds('Chinese', 'bulk');
 state.bulk_undo = undefined; out.old = langUndoBtn(g, 'printed_reading');
 ''', tmp_path)
-    assert out['before']['bulk'] == '<button type="button" class="lang-undo" data-lang="undo" data-undo="bulk" aria-label="Undo Approve All on This Page, 2 word forms">Undo (2)</button>'
-    assert 'data-undo="readings" aria-label="Undo Approve Forms with Matching Readings, 2 word forms">Undo (2)<' in out['before']['readings']
-    assert 'data-undo="printed_reading" aria-label="Undo Approve Forms Decided by Their Printed Reading, 2 word forms">Undo (2)<' in out['before']['printed']
+    assert out['before']['bulk'] == '<button type="button" class="lang-undo" data-lang="undo" data-undo="bulk" aria-label="Undo Approve all on this page, 2 word forms">Undo (2)</button>'
+    assert 'data-undo="readings" aria-label="Undo Approve forms with matching readings, 2 word forms">Undo (2)<' in out['before']['readings']
+    assert 'data-undo="printed_reading" aria-label="Undo Approve forms decided by their printed reading, 2 word forms">Undo (2)<' in out['before']['printed']
     assert out['after']['bulk'] == ['w0', 'w1'] and out['after']['readings'] == ['r1', 'r2'] and out['after']['printed'] == ['p1', 'p2']   # after the reload
     bar = out['after']['bar']
     assert bar.index('data-lang="bulk"') < bar.index('data-undo="bulk"') < bar.index('data-lang="readings"') < bar.index('data-undo="readings"') \
@@ -541,7 +541,7 @@ def test_the_saved_undo_record_keeps_only_its_shape():
 
 def test_the_side_menu_shows_languages_whenever_the_section_is_shown(tmp_path):
     """#220: the side menu's "Languages" entry ("Word Forms" and its count) and the section are shown on one condition
-    (langSectionShown), so they can't disagree: a book with no word forms where "Add a Word Form" is offered shows the
+    (langSectionShown), so they can't disagree: a book with no word forms where "Add a word form" is offered shows the
     entry with "0"; an OCR-only page or a book with nothing to show has neither."""
     import subprocess
     from test_dates import js_runner, js_file_cmd
@@ -551,7 +551,7 @@ def test_the_side_menu_shows_languages_whenever_the_section_is_shown(tmp_path):
     nav = page[page.index('function nav() {'):page.index('\n}\n', page.index('function nav() {'))]
     a = nav.index('  if (langSectionShown()) {'); entry = nav[a:nav.index('\n  }\n', a) + 4]
     fn = page[page.index('function langSectionShown() {'):page.index('\nfunction renderLanguages()')]
-    cases = [{'word_forms_addable': True, 'languages': {'total': 0}},                    # no word forms, "Add a Word Form" offered
+    cases = [{'word_forms_addable': True, 'languages': {'total': 0}},                    # no word forms, "Add a word form" offered
              {'languages': {'total': 0}},                                                  # nothing to show
              {'languages': {'total': 3}},
              {'languages': {'held_back': {'count': 2}}},

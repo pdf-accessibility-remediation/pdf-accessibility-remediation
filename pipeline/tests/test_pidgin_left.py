@@ -88,7 +88,7 @@ def test_approve_leave_change_and_clear():
     b = f['bruddah']; assert (b['lang'], b['tag'], b['decided'], b['suggested']) == ('hwc', True, 'tagged', {'lang': 'hwc', 'from': 'explanation', 'by': 'Kim'}) and 'picked' not in b
     assert (f['wen']['tag'], f['wen']['decided'], f['wen']['lang']) == (False, 'untagged', None)
     assert (f['dea']['lang'], f['dea']['tag'], f['dea']['decided']) == ('haw', True, 'changed')
-    assert f['kine'] == dict(LESS[0])                                                                  # "Clear Choice": as the AI left it
+    assert f['kine'] == dict(LESS[0])                                                                  # "Clear choice": as the AI left it
     assert collections.Counter(p['form'] for p in langreq.expand(out['language_parts']) if p['form'] not in {x['form'] for x in FRENCH}) == {'bruddah': 3, 'dea': 1}
     n = [x['form'] for x in out['language_parts']['forms']]; assert not workorder_check.check_language_parts(out, 3) and [x['form'] for x in out['language_parts']['forms']] == n
 
@@ -159,7 +159,7 @@ def test_a_review_prepared_before_the_fold_existed_gets_it_once():
 
 @pytest.mark.parametrize('word', ['maison', 'bruddah'])
 def test_review_again_opens_with_the_ticked_places(tmp_path, word):
-    """The places a person ticked stay with the choice from session to session: without them, "Review Again" tagged every place again."""
+    """The places a person ticked stay with the choice from session to session: without them, "Review again" tagged every place again."""
     from test_review_sessions import run_folder
     R, rec, _, dg = run_folder(tmp_path); S.check_basis(R, rec); p = S.P(R); os.makedirs(p['sessions'], exist_ok=True)
     forms = [{**FRENCH[0], 'places': 3}, *FRENCH[1:], *CLEAR]; w, items, by = built(forms); it = by[word]
@@ -245,8 +245,8 @@ langSet(R[0].id, 'approved', R[0].suggest); state.decisions[R[0].id].places = ['
 out.places = langStatusHtml(R[0], state.decisions[R[0].id]); out.undo = langUndoLeft(g.group, 'pidgin'); out.sel = langRowHtml(R[0]);
 langSet(R[2].id, 'changed', 'haw'); out.changed = langStatusHtml(R[2], state.decisions[R[2].id]); out.dec = state.decisions;'''}, tmp_path)
     assert f'<summary>{FOLD}: 5 word forms (8 places)</summary>' in out['fold'] and 'optional: the book can be Ready without it.' in out['fold'] and '<details data-group' in out['fold'] and ' open' not in out['fold'].split('>')[0]
-    assert 'Approve forms the AI names as Pidgin (4)' in out['fold'] and 'Optional · 0 of 5 reviewed' in out['fold'] and 'Approve All on This Page' not in out['fold'] and 'not reviewed<' not in out['fold']
-    assert f'The AI left it untagged but describes it as Pidgin. Suggested tag: <b>{HWC}</b>' in out['row'] and '>Approve<' in out['row'] and '>Leave Untagged<' in out['row']
+    assert 'Approve forms the AI names as Pidgin (4)' in out['fold'] and 'Optional · 0 of 5 reviewed' in out['fold'] and 'Approve all on this page' not in out['fold'] and 'not reviewed<' not in out['fold']
+    assert f'The AI left it untagged but describes it as Pidgin. Suggested tag: <b>{HWC}</b>' in out['row'] and '>Approve<' in out['row'] and '>Leave untagged<' in out['row']
     assert 'The explanation does not clearly call the word a Pidgin spelling or form.' in out['less'] and 'does not clearly' not in out['row'] and out['none'] is None
     assert out['pressed'] == [ids[0], ids[2], ids[3]] and 'Undo (3)' in out['bar'] and 'Optional · 4 of 5 reviewed' in out['bar'] and 'Pidgin (0)' in out['bar']
     assert out['status'].startswith(f'Approved: {HWC}') and 'hwc' in out['status'] and "the AI's explanation" in out['status'].replace('&#39;', "'") and out['lang'] == 'hwc'

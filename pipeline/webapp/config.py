@@ -27,7 +27,7 @@ The app never runs with veraPDF off: VERAPDF=off is refused from any source.
 
 The Settings page (#87, webapp/prefs.py) changes the EDITABLE keys while the app runs. What it saves is a last layer,
 <jobs>/settings-chosen.json, read for those keys only and only within RANGES (the files' own values are checked as
-before, more loosely); s['shipped'] keeps what the files give, for "Reset to Defaults". The EDITABLE keys are not part of
+before, more loosely); s['shipped'] keeps what the files give, for "Reset to defaults". The EDITABLE keys are not part of
 the fingerprint, so a changed limit is still "the same app" for a second start.
 """
 import os, sys, json, math, hashlib
@@ -48,7 +48,7 @@ JOB_ENV = ('REVIEW', 'AUTO', 'ESTIMATE', 'OCR_LANG', 'RUN_DIR', 'INTAKE_REUSE', 
            'SUMMARY_ONLY', 'ASK_LANG',                                         # round 4: the batch summary rebuild (D3, D8), the language question (D4)
            'FIGURE_RETRY_MAX_USD', 'FIGURE_RETRY_BOOK_MAX_USD',                # #65: the person's real limits, for a figure request's doubled retry only
            'PAGE_READS', 'PAGE_READS_MAX_USD',                                 # #49: page readings, set by Spend from the estimate shown
-           'PAGE_READS_CJK_MODEL',                                             # #227: CJK pages' own model, set by "Ask the AI Again" the same way
+           'PAGE_READS_CJK_MODEL',                                             # #227: CJK pages' own model, set by "Ask the AI again" the same way
            'LANG_TAGS', 'LANGUAGE_MAX_USD', 'LANGUAGE_MODEL',                  # #118: the language step, the same way
            'DICT_SCOPE', 'DICT_LANG', 'DICT_BRACKETS_AI',                      # #162: dictionary language rule settings from Estimate card / Spend
            'LANG_HELD_SHOWN',                                                  # review 33 F1: word forms the estimate shown held back
@@ -56,8 +56,8 @@ JOB_ENV = ('REVIEW', 'AUTO', 'ESTIMATE', 'OCR_LANG', 'RUN_DIR', 'INTAKE_REUSE', 
            'REOCR',                                                            # #121: read the existing OCR text again (keeps the page images)
            'REOCR_PAGES',                                                      # #227: the same, only on the pages a person chose
            'KEEP_CJK_PAGES',                                                   # review 06 H1: pages kept at intake's CJK stop
-           'AI_RETRY',                                                         # #151: "Ask the AI Again" (spend.py authorize_retry only)
-           'OCR_LANG_MAX_USD')                                                 # #211: "Suggest Language with AI", the bound Spend shows
+           'AI_RETRY',                                                         # #151: "Ask the AI again" (spend.py authorize_retry only)
+           'OCR_LANG_MAX_USD')                                                 # #211: "Suggest language with AI", the bound Spend shows
 # MODEL only as an anthropic/ id (the one the estimate used: 03 §5); FROM only in test mode (test_batch_from, --config);
 # never FORCE_OCR (Q7: no "OCR Every Page Instead" in the app)
 
@@ -120,7 +120,7 @@ def load(config=None, base=HERE, environ=None):
     for k in FOLDERS:
         if not isinstance(s.get(k), str) or not s[k]: raise Bad(f'{k} must name a folder')
         s[k] = os.path.normpath(os.path.join(PIPELINE, os.path.expanduser(s[k])))
-    s['shipped'] = {k: get(s, k) for k in EDITABLE}         # what "Reset to Defaults" puts back: the files' values
+    s['shipped'] = {k: get(s, k) for k in EDITABLE}         # what "Reset to defaults" puts back: the files' values
     chosen(s)
     if not os.path.isdir(s['runs']): raise Bad(f'the runs folder does not exist: {s["runs"]}')
     if not os.path.isdir(s['samples']): raise Bad(f'the samples folder does not exist: {s["samples"]}')
@@ -170,7 +170,7 @@ EDITABLE = tuple(f'limits.{k}' for k in costs.DEFAULT_LIMITS) + ('max_jobs', 'ba
 RANGES = {'max_jobs': (1, 8), 'batch_estimate_jobs': (1, 16), 'batch_jobs': (1, 16), 'max_books_per_batch': (2, 200), 'upload_max_mb': (1, 4096)}
 NAME_MAX = 80
 CHOSEN = 'settings-chosen.json'                              # in the jobs folder: what the Settings page saved
-THEME = 'settings-theme.json'                                # beside it: "Dark Mode" on or off (none: as the computer is set)
+THEME = 'settings-theme.json'                                # beside it: "Dark mode" on or off (none: as the computer is set)
 
 def get(s, key):
     """A Settings page key's value in the settings `s` (a dollar limit as limits_of gives it, the default when unset)."""
@@ -246,12 +246,12 @@ def child_env(s, job_env=None, environ=None):
     env['LANG_TAGS'] = 'on' if 'ESTIMATE' in (job_env or {}) else 'off'      # #118: the language step, the same rule
     L = costs.limits_of(s)
     if 'ESTIMATE' in (job_env or {}):                        # #155: an estimate's dry runs judge the two optional steps by the app's limits,
-        #   so a raised limit counts at the next "Get a New Estimate" (a job's own value wins); review 31 M1: the per-PDF
+        #   so a raised limit counts at the next "Get a new estimate" (a job's own value wins); review 31 M1: the per-PDF
         #   limit too, since the language step fills to the room left in it (#159)
         env['LANGUAGE_MAX_USD'], env['PAGE_READS_MAX_USD'] = f'{L["language_usd"]:.2f}', f'{L["page_reads_usd"]:.2f}'
         env['BOOK_MAX_USD'] = f'{L["per_book_usd"]:.2f}'
     # review 31 L1: the app's limits under their own names, for the estimates run_api.sh makes at a review stop ("Ask the
-    # AI Again"'s amount). A paid job's LANGUAGE_MAX_USD, PAGE_READS_MAX_USD and BOOK_MAX_USD are bounds (the amount a
+    # AI again"'s amount). A paid job's LANGUAGE_MAX_USD, PAGE_READS_MAX_USD and BOOK_MAX_USD are bounds (the amount a
     # Spend showed), never the limits; these are never a job's to set (not in JOB_ENV) and nothing spends under them
     env['APP_LANGUAGE_MAX_USD'], env['APP_PAGE_READS_MAX_USD'] = f'{L["language_usd"]:.2f}', f'{L["page_reads_usd"]:.2f}'
     env['APP_BOOK_MAX_USD'] = f'{L["per_book_usd"]:.2f}'

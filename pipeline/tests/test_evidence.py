@@ -274,7 +274,7 @@ def test_results_that_do_not_count_are_named_and_not_counted(tmp_path):
     H.review_html(R); _, c = card(R)
     assert area(c, 'Whole Document')[1] == 'On a Previous Version' and area(c, 'Title and Language')[1:] == ['On a Previous Version', 'Could Not Be Read in Full']
     s = re.search(r'sc-sum">(.*?)</p>', c).group(1)
-    assert ' passed' not in s and s.endswith('so this assessment is incomplete.') and c.count('View Full Results') == 2 and 'sc-shown' not in c
+    assert ' passed' not in s and s.endswith('so this assessment is incomplete.') and c.count('View full results') == 2 and 'sc-shown' not in c
 
 def test_the_page_stays_one_file_with_one_script_the_app_allows(tmp_path):
     R = make_run(tmp_path, True); record(R, 'pac', PAC); h, c = card(R)

@@ -2,7 +2,7 @@
 any version, offered at any time, ready or not, each named by its state (lib/release.py download_names).
 
     versions(R, rec)          [{id, label, session, dir, pdf, sha, state, marked}] newest first: the current version, then
-                              each earlier result whose PDF still exists (one whose PDF "Clean Up Space" removed,
+                              each earlier result whose PDF still exists (one whose PDF "Clean up space" removed,
                               review/prune.py, is not listed)
     prepare(R, run, v, what)  the download, opened in one moment under the record lock: {name, ctype, members | fh}
     stream_zip(out, d)        the record ZIP, written to the response as it is built (never kept on disk)

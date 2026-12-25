@@ -4,7 +4,7 @@ Two steps of apply.py do this: `missed_h1` (a second title given the level of th
 (a paragraph that is a title the contents page names). They run after the work order, so the first review never showed them.
 
     rows(ap)                 every such heading of a finished result (record.json's `apply`), decided or not, in the rules' order
-    offers(ap, wo)           them as "Review Again" shows them: with the choice of the session it starts from (wo: that session's order)
+    offers(ap, wo)           them as "Review again" shows them: with the choice of the session it starts from (wo: that session's order)
     addable(offers)          offers() in the shape of core.addable(), under KIND
     add(wo, t, v, reviewer)  one choice into the work order. Returns why it is refused, or None
     settle(wo, refused)      after every addition: a tag whose type is also decided elsewhere keeps that decision

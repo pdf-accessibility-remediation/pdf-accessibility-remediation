@@ -100,7 +100,7 @@ td.nowrap, span.nowrap { white-space: nowrap; }
    column, and only a single word too long for it breaks (never cut short with "…") */
 .sname { display: block; white-space: nowrap; }
 .sname.long { white-space: normal; width: 26em; max-width: 26em; overflow-wrap: break-word; }
-p.sumline { margin-bottom: 0; } p.snotes { margin-top: 0; }   /* a session's Session Notes button, right under its line */
+p.sumline { margin-bottom: 0; } p.snotes { margin-top: 0; }   /* a session's "Session notes" button, right under its line */
 td.notes { vertical-align: middle; }
 button.nopen { font: inherit; color: var(--accent); background: none; border: 0; padding: 0 2px; min-height: 24px; text-decoration: underline; cursor: pointer; }
 /* a session's notes: a pop-up box (the script's notes box), not modal (a part's full results are, in the same box), moved by its title bar, resized from its corner */
@@ -579,7 +579,7 @@ def scorecard_sentence(parts):
 
 def scorecard(R, rec, g=None, labels=None, base='', hx=3):
     """The Read Scorecard: the evaluation by area, as lines of HTML; none while nothing is recorded or shipped. In order: a
-    sentence; per part who, when and with what, and "View Full Results", which opens them in the page's notes box (they sit
+    sentence; per part who, when and with what, and "View full results", which opens them in the page's notes box (they sit
     in the page after the button); the failed checks with their notes; the six areas (lib/release.py AREAS), what the
     automated checks found (lib/evidence.py) beside what a person recorded; the shipments; what none of it tells. Every
     state is named and counted in words, so "Not Checked" is never read as a pass. All details are in the page: the script
@@ -595,7 +595,7 @@ def scorecard(R, rec, g=None, labels=None, base='', hx=3):
         B.append(f'<div class="mcpart{" sc-shown" if x["shown"] else ""}"><p><strong>{E(x["name"])}:</strong> {E(x["words"])}</p>')
         if x['with']: B.append(f'<p class="sc-with">{E(" · ".join(x["with"]))}</p>')
         if x['full'] is not None:
-            B.append(f'<button type="button" class="nopen mcopen" data-session="mc-{x["sec"]}" data-html="1" data-title="{E(x["name"])}: Full Results" hidden>View Full Results<span class="vh"> {E(x["for"])}</span></button>'
+            B.append(f'<button type="button" class="nopen mcopen" data-session="mc-{x["sec"]}" data-html="1" data-title="{E(x["name"])}: Full Results" hidden>View full results<span class="vh"> {E(x["for"])}</span></button>'
                      f'<div class="mcfull">{x["full"]}</div>')
         B[-1] += '</div>'                                    # on the part's last line, as before (the page joins B with newlines)
     fails = [(x['name'], lab, note) for x in v['parts'] for lab, note in x['fails']]
@@ -616,7 +616,7 @@ def scorecard(R, rec, g=None, labels=None, base='', hx=3):
                     + ''.join(f'<td role="cell" data-h="{E(h)}">{c}</td>' for h, c in zip(cols, cells)) + '</tr>'
                     f'<tr role="row" class="sc-det" id="sc-{a}"><td role="cell" colspan="{len(cols) + 1}"><ul role="list">'
                     + ''.join(_check(k, ev[k], part[REL.section_of(k)], labels, base) for k in keys) + '</ul></td></tr>')
-    B.append(f'<h{hx} id="sc-h">Condition by Area</h{hx}><p class="sc-tools"><button type="button" class="ftb sc-all" hidden>Show All Details</button></p>'
+    B.append(f'<h{hx} id="sc-h">Condition by Area</h{hx}><p class="sc-tools"><button type="button" class="ftb sc-all" hidden>Show all details</button></p>'
              '<table class="sc" role="table" aria-labelledby="sc-h"><thead role="rowgroup"><tr role="row">'
              + ''.join(f'<th role="columnheader" scope="col">{E(h)}</th>' for h in ['Area'] + cols) + '</tr></thead><tbody role="rowgroup">' + ''.join(rows) + '</tbody></table>')
     for x in v['parts']:
@@ -639,12 +639,12 @@ def _check(k, e, p, labels, base):
     return (f'<li><p><strong>{E(REL.label(p["sec"], k))}</strong> <span class="sc-part">{E(p["name"])}</span></p>'
             f'<p>Automated Check: {_said(dict(AUTO_CLASS)[e["label"]], e["label"])}. {E(e["text"])}'
             + (f' Where: {E(G.pages_text(e["pages"], labels))}.' if e['pages'] else '')
-            + (f' <a href="{E(base)}#{E(e["section"])}">{"View Deferred" if e["section"] == V.DEFERRED else "View Details"}<span class="vh"> for {E(REL.label(p["sec"], k))}</span></a>' if e['section'] else '') + '</p>'
+            + (f' <a href="{E(base)}#{E(e["section"])}">{"View Deferred" if e["section"] == V.DEFERRED else "View details"}<span class="vh"> for {E(REL.label(p["sec"], k))}</span></a>' if e['section'] else '') + '</p>'
             + (f'<p>Title in the PDF: <span{lang}>{E(val["title"])}</span></p>' if val and val['title'] else '')
             + f'<p>Result: ' + (_said(dict(RESULT_CLASS)[res['result']], REL.RESULT_NAMES[res['result']]) if res else _said('none', NOT_COUNTED[p['state']])) + '</p>'
             + (f'<p class="pre">Note: {E(res["note"])}</p>' if res.get('note') else '') + '</li>')
 
-# review 13 L1: each "View Full Results" names its part for a screen reader's list of buttons (a visually hidden ending)
+# review 13 L1: each "View full results" names its part for a screen reader's list of buttons (a visually hidden ending)
 FOR_PART = {'pac': 'for PAC 2026', 'screen_reader': 'for the Screen-Reader Test'}
 def eval_view(R, rec):
     """The evaluation's results as data, once anything is recorded or shipped (else None): per part its name, its line in
@@ -731,7 +731,7 @@ def review_card(R, rec):
             sl = ' class="sumline"' if x.get('notes') else ''
             B.append(f'<p{sl}><strong>{session_name(x)}</strong> · {E(x.get("reviewer") or "reviewer not recorded")} · '
                      f'{E(x.get("date") or "date not recorded")} · ' + ' · '.join(parts) + '</p>')
-            if x.get('notes'): B.append(f'<p class="snotes">{notes_open(x, "Session Notes")}</p>')   # right under the line
+            if x.get('notes'): B.append(f'<p class="snotes">{notes_open(x, "Session notes")}</p>')   # right under the line
             B.append(SESSION_TABLE.format(cap='The current review session', rows=row(x)))
         if earlier:
             B.append(f'<details class="fold"><summary>Previous Sessions ({len(earlier)})</summary>'
@@ -860,7 +860,7 @@ def review_html(R, rec=None, md=None, labels=None, banner=None, out=None):
     # ---- ready to ship
     st = g.get('status') or {}
     met = [s for s in g['ship'] if s.get('ok') is True]; steps = TD.steps(g, ocrcover.current(R, rec), labels)
-    # the shipped file itself, a requirement no longer met: it was met at "Mark as Shipped", so it changed since then. The
+    # the shipped file itself, a requirement no longer met: it was met at "Mark as shipped", so it changed since then. The
     # status stays Shipped (it is about the shipped copy), amber, and the steps are never "before shipping"
     after_ship = bool(steps) and st.get('name') == REL.SHIPPED and bool(st.get('shipped_current')) and not st.get('warning')
     green = (st.get('name') or '') in ('Ready', 'Shipped') and not st.get('warning') and not after_ship   # Shipped has Ready's green status, never with a warning (N8)
@@ -887,11 +887,11 @@ def review_html(R, rec=None, md=None, labels=None, banner=None, out=None):
                 + (f'<ul role="list" class="metline">{"".join(req(s) for s in met)}</ul>' if met else '')))
     B.append('</section>')
     if banner: B.insert(1, f'<p class="replaced" role="note">{banner}</p>')
-    from lib import release as REL                     # an earlier version whose PDF "Clean Up Space" took: drawn from the
+    from lib import release as REL                     # an earlier version whose PDF "Clean up space" took: drawn from the
     if REL.run_dir_of(R) != os.path.abspath(R):        # record each time the page is built, so a rebuild keeps it (review 18 K8)
         gone = next((x for x in REL.removed(R) if x.get('version') == os.path.basename(os.path.abspath(R))), None)
         if gone: B.insert(2 if banner else 1, f'<p class="replaced" role="note">Its PDF was removed on {E(D.day(gone.get("removed")))} '
-                                                '("Clean Up Space"), to free space. Its records and decisions are kept.</p>')
+                                                '("Clean up space"), to free space. Its records and decisions are kept.</p>')
         rev_card = []
     else: rev_card = review_card(R, rec)
     np_, ad, vg = g['needs_person'], g['ai_decisions'], g['verapdf']

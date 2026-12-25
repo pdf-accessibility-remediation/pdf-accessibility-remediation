@@ -475,7 +475,7 @@ def test_a_new_answer_that_is_refused_leaves_the_older_one(tmp_path):
 
 def test_a_run_asked_again_can_be_reviewed_again(tmp_path):
     """The retry's answers change the AI's work order after the first stop wrote reviews/basis.json: once the run is finished, the basis names the
-    order that was reviewed (the run id stays), so "Review Again" opens it. A run finished before that was so opens too, since its record keeps
+    order that was reviewed (the run id stays), so "Review again" opens it. A run finished before that was so opens too, since its record keeps
     the same order. An order changed after the review is still refused."""
     from review import sessions
     src, R = half_done(tmp_path, 'instructions'); first = sessions.basis(str(R))
@@ -610,7 +610,7 @@ def test_a_retry_is_estimated_under_the_current_limit_and_can_be_asked_again(tmp
     cfg = tmp_path / 'fake.json'
     r2, R, calls2 = run(tmp_path, src, fail=(1, 2), AI_RETRY='1', AUTO='1', LANGUAGE_MAX_USD=bound)   # fails again
     assert r2.returncode == 0 and aistatus.status(str(R))['held'], r2.stdout[-3000:]
-    # prices rise by half, then "Get a New Estimate" (the stop's estimate again, with the job's bound still in its env)
+    # prices rise by half, then "Get a new estimate" (the stop's estimate again, with the job's bound still in its env)
     cfg.write_text(json.dumps({'log': str(tmp_path / 'calls.jsonl'), 'price_mult': 1.5}))
     env = dict(os.environ, FAKE_OR=str(cfg), PYTHONPATH=os.path.join(HERE, 'tests', 'fakeor'), OPENROUTER_API_KEY='test-not-a-key', LANGUAGE_MAX_USD=bound)
     p = subprocess.run(['bash', '-c', 'env -u LANGUAGE_MAX_USD python3 name_languages.py "$1" "$2" --pdf "$3" --dry-run --estimate-to "$2/language_retry_estimate.json"',
@@ -622,7 +622,7 @@ def test_a_retry_is_estimated_under_the_current_limit_and_can_be_asked_again(tmp
 
 def test_a_model_lookup_that_fails_is_recorded_and_held(tmp_path):
     """review 29 §3: the run-path dry run records `lookup` (a model the service doesn't list); the run holds with
-    "Ask the AI Again" offered."""
+    "Ask the AI again" offered."""
     src = book(tmp_path, n=16)
     r, R, calls = run(tmp_path, src, REVIEW='1', AUTO='1', PAGE_READS='off', LANGUAGE_MODEL='anthropic/not-a-model')
     assert r.returncode == 0, r.stdout[-3000:] + r.stderr[-2000:]
@@ -681,7 +681,7 @@ def english_book(tmp_path):
 def test_more_forms_after_the_estimate_hold_the_review_with_the_warning(tmp_path):
     """Review 33 F1: an English book whose work order names Japanese finds every Latin word again after the estimate, so
     more word forms would be held back than were shown. With nobody at the keyboard (AUTO=1, as every app job) nothing is
-    sent: the review holds with forms_changed, and "Ask the AI Again" shows the new estimate with its warning."""
+    sent: the review holds with forms_changed, and "Ask the AI again" shows the new estimate with its warning."""
     src = english_book(tmp_path)
     r, R, calls = run(tmp_path, src, fake={'doc_lang': 'ja'}, REVIEW='1', AUTO='1', PAGE_READS='off', LANGUAGE_MAX_USD='0.0001',
                       APP_LANGUAGE_MAX_USD='0.0001')                       # the app's Settings: the stop's retry estimate holds back too
@@ -742,13 +742,13 @@ def test_held_back_forms_reach_the_record_the_line_and_review_md_and_html(tmp_pa
     assert f'**Word forms not sent ({st["count"]}):** more than the limit for language suggestions; they are not tagged.' in md and f'"{EVIL}"' in md
     html = open(R / 'review.html', encoding='utf-8').read()
     assert EVIL not in html and 'kō&lt;ra&amp;' in html
-    # "Review Again": language_run.json is gone; the list comes from record.json, and an acceptance names these forms
+    # "Review again": language_run.json is gone; the list comes from record.json, and an acceptance names these forms
     assert not os.path.exists(R / 'language_run.json')
     hb2 = core.held_back_info(str(R))
     assert hb2['count'] == st['count'] and hb2['sha'] == st['sha'] and EVIL in hb2['forms']
 
 def test_an_acceptance_names_the_forms_and_review_again_keeps_it(tmp_path, monkeypatch):
-    """#159 Part 1, review 29 L2: "Accept Without the Word Forms Not Sent" is recorded with the reviewer's name, the count
+    """#159 Part 1, review 29 L2: "Accept without the word forms not sent" is recorded with the reviewer's name, the count
     and the forms' hash; a later session carries it while the same forms are held back, and a different set reopens it."""
     from review import core
     from lib import glance as G
@@ -763,7 +763,7 @@ def test_an_acceptance_names_the_forms_and_review_again_keeps_it(tmp_path, monke
     rec = {'workorder': {'language_parts': {'version': 2, 'forms': []}}, 'language_status': {'candidates': 5, 'state': 'decided', 'held_back': hb},
            'language_review': v['language']}
     assert G.language_line(rec) == (True, 'Approved (Kim on November 18, 2026 · 2 word forms not sent, accepted by Kim)')
-    (R / 'record.json').write_text(json.dumps(rec))                           # the next session ("Review Again") carries it
+    (R / 'record.json').write_text(json.dumps(rec))                           # the next session ("Review again") carries it
     v2 = core.finish(str(R), wo, dict(wo), 'Lee', '2026-11-19', 'page', held_back=core.held_back_info(str(R)), gap_default='t')
     assert v2['language']['held_back_accepted']['by'] == 'Kim'
     rec['language_status']['held_back'] = {**hb, 'sha': 'other'}               # another set of the same size: open again

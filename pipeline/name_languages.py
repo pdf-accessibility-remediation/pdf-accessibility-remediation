@@ -32,7 +32,7 @@ or a Korean romanization), all naming one language, are decided by a local rule 
 never counted in the estimate, the same way every time. Their
 decisions carry `rule: "reading"` and the reading as evidence; a person approves them on the review page like the AI's.
 Every Han-only form's reading (#124: bibliographies left out) is kept in its language_parts entry as `reading`, for the
-review page's "Approve Forms with Matching Readings". LANG_READING_RULE=off turns the rule off (every form to the AI).
+review page's "Approve forms with matching readings". LANG_READING_RULE=off turns the rule off (every form to the AI).
 
 Two options (review 08, M6): title growth, on by default since #136 (Patrick, 2026-11-20; LANG_GROW=off turns it off),
 finds the candidates with a title's whole extent (lib/langcands.book grow=True), and LANG_GROUP=on (--group, off by
@@ -225,7 +225,7 @@ def price_book(audit_dir, wo_path):
     return {'title': max([RESERVE_TITLE] + metas, key=langreq.tokens), 'language': RESERVE_LANG}
 
 def likely_book(audit_dir):
-    """Round 20 (Patrick: the estimate at "Get the Estimate" read $3.94 and the one at sending $3.83 for the same 21
+    """Round 20 (Patrick: the estimate at "Get the estimate" read $3.94 and the one at sending $3.83 for the same 21
     requests): before the work order exists, the expected figure prices each request's `book` field with the PDF's own
     title and language, the likeliest stand-in for the AI's, while the maximum keeps price_book's reserve (a ceiling must
     not read low). The two can still differ by the AI's title against the PDF's: its extra tokens in every request."""

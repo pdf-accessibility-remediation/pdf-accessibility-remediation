@@ -10,10 +10,10 @@ base); review/ocr.py's writer (saved, reloaded and shown with the reviewer and t
 history kept; record.json's copy for a finished run; each refusal in the page's words, nothing written); apply.py (each
 OCR word the person changed is rewritten with the person's words at the same width; verify.py finds no change to the page
 image and no text change beyond the logged rewrites, the fonts readable; another program's font, and a share much longer
-than its word, are written too (#224), text the page shows gets spoken text instead; a removed and an added word; a Review Again correction is not stale; a
+than its word, are written too (#224), text the page shows gets spoken text instead; a removed and an added word; a Review again correction is not stale; a
 stale correction is left out and deferred; the AI's page reading of a corrected page is not attached
 when the correction started from the OCR's text; test_ocr_correction_start.py has the others); review.md's row
-and section; Ready to Ship waiting for a correction the PDF does not carry; Review Again naming the intake to apply.py;
+and section; Ready to Ship waiting for a correction the PDF does not carry; Review again naming the intake to apply.py;
 the review page's routes (/ocr/text's flow, /ocr-correction). The language tags, headings, bookmarks, the verdict reset
 and the language step: test_ocr_correction_lang.py, _heading.py, _reset.py, _languages.py.
 """
@@ -429,7 +429,7 @@ def test_a_language_tag_on_the_word_before_takes_the_missed_word_with_it(tmp_pat
 
 def test_a_review_again_correction_is_not_stale_after_an_earlier_rewrite(tmp_path):
     """The editor and apply.py's stale check read the run's input (the OCR text as it was), never a result that already
-    carries a rewrite: a correction changed on Review Again, made against the same text, is attached again."""
+    carries a rewrite: a correction changed on Review again, made against the same text, is attached again."""
     src, out, log, _ = corrected(tmp_path)
     t = O.Text(src); assert t.flow(1) == BASE; t.close()                             # the editor reads the input
     t = O.Text(out); after = t.flow(1); t.close()
@@ -487,7 +487,7 @@ def test_review_md_counts_the_missed_words_in_gaps_and_names_pages_with_one_off_
     assert ', 1 word the OCR missed written in the gap it left, where it is printed' in row
     assert ', words the OCR missed with no gap for them written with the word before (a search highlights that word): PDF 1;' in row
 
-# ------------------------------------------------------------------ Review Again: the intake goes to apply.py
+# ------------------------------------------------------------------ Review again: the intake goes to apply.py
 def test_review_again_names_the_intake_to_apply_when_it_has_corrections(tmp_path, monkeypatch):
     R = str(tmp_path / 'run'); p = S.P(R); os.makedirs(p['sessions']); os.makedirs(os.path.join(R, '_intake'))
     core.save(os.path.join(R, 'record.json'), {'document': {'output': 'b_remediated.pdf'}})

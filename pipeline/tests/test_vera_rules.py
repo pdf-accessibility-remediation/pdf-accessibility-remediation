@@ -4,7 +4,7 @@ different sets of rules, which are never compared. Made-up PDFs only; no model, 
     python -m pytest tests/test_vera_rules.py -q
 
 What is tested: each of the 28 rules finds its fault and a clean file gets nothing extra; every object the profile names exists in the
-installed veraPDF; an older result on the original is made again once, by run_api.sh and by "Review Again"; what the report, the app,
+installed veraPDF; an older result on the original is made again once, by run_api.sh and by "Review again"; what the report, the app,
 the batch summary and the evaluation say when it can't be; what the AI is sent stays the same. The tests marked `installed` need
 veraPDF and skip without it; the rest use a stand-in that answers with a prepared report.
 """
@@ -242,7 +242,7 @@ def test_an_original_that_cant_be_checked_again_keeps_its_result(ran, tmp_path):
     bad = tmp_path / 'bad'; bad.mkdir(); r = subprocess.run([sys.executable, 'vera.py', '--renew', src, str(f)], cwd=HERE, env=env(VERAPDF=stand_in(bad, broken=True)), capture_output=True, text=True)
     assert r.returncode == 0 and 'the earlier result is kept' in r.stdout and f.read_text() == old       # never replaced by nothing
 
-# ------------------------------------------------------------------ "Review Again"
+# ------------------------------------------------------------------ "Review again"
 def book(tmp_path, monkeypatch, tool, before):
     """A reviewed book whose record holds this earlier result on the original, reviewed again with the stand-in."""
     b = Book(tmp_path, [[['one', 'line'], ['two', 'lines']]], {}); b.first(); rec = b.rec; rec['verapdf'] = {'before': before, 'after': before}

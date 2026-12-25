@@ -75,7 +75,7 @@ def plain(label):
     (run_api.sh writes it in the label) by its display name: "3/5 anthropic/claude-sonnet-5.5 via OpenRouter" →
     "sending to the AI (Claude Sonnet 5.5)" (V2, Patrick 2026-11-07)."""
     bare = re.sub(r'\s*\((?:no model|local, no model|no cost)\)', '', NUMBERED.sub('', label)).strip()
-    if bare.startswith(RETRY): return plain(bare[len(RETRY):])   # #151: "Ask the AI Again"'s stages ("retry: page readings via OpenRouter")
+    if bare.startswith(RETRY): return plain(bare[len(RETRY):])   # #151: "Ask the AI again"'s stages ("retry: page readings via OpenRouter")
     if SAVED_LANG.match(bare): return 'using the saved language tags (no AI request)'   # review 25, Low 1
     d = FIGURES_DONE.match(bare)                       # read on the whole label: its count is after the colon (review 02 M4)
     if d: return f'sending to the AI: figures, {d.group(1)} of {d.group(2)} done'

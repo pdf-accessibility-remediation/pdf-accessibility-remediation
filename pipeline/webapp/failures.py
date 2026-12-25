@@ -20,7 +20,7 @@ def _load(p):
 # ------------------------------------------------------------------ the context a row looks at
 STEP_OF = (('0/5 intake', 'intake'), ('1/5 ', 'audit'), ('2/5 cost estimate', 'estimate'), ('2/5 reuse saved reply', 'call'),
            ('2/5 the earlier', 'call'), ('2/5 the previous', 'call'), ('3/5 ', 'call'), ('review:', 'review'), ('4/5 apply', 'apply'), ('4/5 verify', 'apply'), ('5/5 report', 'apply'),
-           ('asking the AI again', 'retry'), ('retry: ', 'retry'), ('retry: review', 'review'))   # #151: "Ask the AI Again" (run_api.sh AI_RETRY=1)
+           ('asking the AI again', 'retry'), ('retry: ', 'retry'), ('retry: review', 'review'))   # #151: "Ask the AI again" (run_api.sh AI_RETRY=1)
 STEP_WORDS = {'start': 'starting the run', 'intake': 'reading and tagging the PDF (intake)', 'audit': 'auditing the PDF',
               'estimate': 'estimating the cost', 'call': 'the AI request', 'review': 'preparing the review page', 'apply': 'applying, checking or writing the report',
               'batch': 'the batch', 'app': 'the app', 'retry': 'asking the AI again'}
@@ -64,9 +64,9 @@ WHOEVER = 'Whoever looks after the app can check it: "Details" says what happene
 
 # ------------------------------------------------------------------ the table, in the order rows are tried (first match wins)
 # (code, step, matcher, (source file, pinned text) or None, headline, meaning, todo, next buttons, details' command or None)
-RETRY_TODO = 'Select "Get a New Estimate", then "Ask the AI Again", or select "Review Without the Missing Suggestions".'
+RETRY_TODO = 'Select "Get a new estimate", then "Ask the AI again", or select "Review without the missing suggestions".'
 ROWS = [
-    # --- #151: "Ask the AI Again" and its estimate, on a run held at its review stop (the card's own buttons, no `next`)
+    # --- #151: "Ask the AI again" and its estimate, on a run held at its review stop (the card's own buttons, no `next`)
     ('R2', 'retry', lambda c: c['job'].get('kind') == 'ai-retry' and c['status'] == 'interrupted', None,
      'Asking the AI again stopped before it finished.', 'The computer restarted or the job was stopped. The suggestions that finished are kept; '
      'it isn\'t known whether the request in progress was charged.', RETRY_TODO, [], None),
@@ -74,17 +74,17 @@ ROWS = [
      'Asking the AI again stopped with an error.', 'The suggestions that finished are kept. Whether anything was charged is in "Details".', RETRY_TODO, [], None),
     ('R3', 'retry', lambda c: c['job'].get('kind') == 'ai-retry-estimate', None,
      'The new estimate couldn\'t be made.', 'Nothing was sent to the AI service.',
-     'Select "Get a New Estimate" to try again. If it stops again, whoever looks after the app can check it.', [], None),
+     'Select "Get a new estimate" to try again. If it stops again, whoever looks after the app can check it.', [], None),
     # --- the run was interrupted (job status): what is left is read from disk
     ('I3', 'interrupted', lambda c: c['status'] == 'interrupted' and _rerun(c['R']), None,      # one source for "costs nothing" (05 M3)
      'The run stopped before it finished.', 'The computer restarted or the run was stopped. The AI\'s reply is saved, so going on costs nothing.',
-     'Select "Try Again": the saved reply is used again.', ['retry'], None),
+     'Select "Try again": the saved reply is used again.', ['retry'], None),
     ('I2', 'interrupted', lambda c: c['status'] == 'interrupted' and c['step'] == 'call', None,
      'The run stopped during the AI request.', 'The computer restarted or the run was stopped while the AI request was being made. It isn\'t known whether the request was charged.',
-     'Whoever looks after the app can check the AI service\'s activity page. To go on, get a new estimate, then select "Start Remediation" again.', ['estimate'], None),
+     'Whoever looks after the app can check the AI service\'s activity page. To go on, get a new estimate, then select "Start remediation" again.', ['estimate'], None),
     ('I1', 'interrupted', lambda c: c['status'] == 'interrupted', None,
      'The run stopped before it finished.', 'The computer restarted or the run was stopped before the AI request. Nothing was sent.',
-     'Select "Try Again": the steps already done are reused.', ['retry'], None),
+     'Select "Try again": the steps already done are reused.', ['retry'], None),
     # --- run_api.sh before the pipeline (log only)
     ('B7', 'start', has('MAX_USD must be a number of dollars'), ('run_api.sh', '$v must be a number of dollars'),
      'The app sent a cost limit the run couldn\'t read.', 'Nothing was sent to the AI service.', WHOEVER, [], None),
@@ -96,7 +96,7 @@ ROWS = [
     ('B3', 'start', has('already holds a finished run'), ('run_api.sh', 'already holds a finished run'),
      'This run has already finished.', 'Its result is on its run page.', 'Open the run from the home page.', [], None),
     ('B4', 'start', has('is waiting for a review. Finish it first'), ('run_api.sh', 'is waiting for a review. Finish it first'),
-     'The AI\'s decisions are waiting for a review.', 'Nothing has been applied yet.', 'Reload this page: it offers "Open the Review Page".', [], None),
+     'The AI\'s decisions are waiting for a review.', 'Nothing has been applied yet.', 'Reload this page: it offers "Open the review page".', [], None),
     ('B5', 'intake', has('is not the original this run\'s intake was made from'), ('run_api.sh', 'is not the original this run\'s intake was made from'),
      'This isn\'t the same file the run started with.', 'The book\'s file changed since the run started, so the AI\'s decisions may not fit it.',
      'Start a new run of the book from the home page.', [], None),
@@ -147,18 +147,18 @@ ROWS = [
      'A safety check stopped the run.', 'A step would have changed how the pages look or read, so nothing was kept and nothing was sent.', WHOEVER, [], None),
     ('C9m', 'intake', summ('the auto-tagger ran out of memory'), ('intake.py', 'the auto-tagger ran out of memory'),     # #129
      'This book is too long for the tagging tool\'s memory.', 'Tagging stopped because the tool ran out of memory on this book. Nothing was sent to the AI service.',
-     'Select "Try Again" when no other long book is being processed. If it stops again, whoever looks after the app can give the tagging tool more memory (the setting is in "Details").',
+     'Select "Try again" when no other long book is being processed. If it stops again, whoever looks after the app can give the tagging tool more memory (the setting is in "Details").',
      ['retry'], 'JAVA_TOOL_OPTIONS=-Xmx10g bash run_api.sh <the book> <name> <run name>'),
     ('C9', 'intake', summ('OCRmyPDF failed', 'auto-tagging failed', 'auto-tagging produced no tag tree'), ('intake.py', 'auto-tagging failed: '),
      'Text recognition or tagging failed.', 'A tool stopped while reading or tagging the PDF. Nothing was sent to the AI service.',
-     'Select "Try Again". If it stops again, whoever looks after the app can check it.', ['retry'], None),
+     'Select "Try again". If it stops again, whoever looks after the app can check it.', ['retry'], None),
     ('C10', 'intake', lambda c: c['step'] == 'intake' and c['intake'].get('status') not in ('stopped', 'failed', 'done', 'skipped'), None,
-     'The run stopped with an error while reading the PDF.', 'Nothing was sent to the AI service.', 'Select "Try Again". If it stops again, whoever looks after the app can check it.', ['retry'], None),
+     'The run stopped with an error while reading the PDF.', 'Nothing was sent to the AI service.', 'Select "Try again". If it stops again, whoever looks after the app can check it.', ['retry'], None),
     # --- the audit
     ('D2', 'audit', has('untagged PDF: this pipeline repairs an existing tag tree'), ('audit.py', 'untagged PDF: this pipeline repairs an existing tag tree'),
      'This PDF has no tags to repair.', 'The run was made without its intake step. Nothing was sent.', WHOEVER, [], None),
     ('D3', 'audit', lambda c: c['step'] == 'audit', None,
-     'The run stopped with an error while checking the PDF.', 'Nothing was sent to the AI service.', 'Select "Try Again". If it stops again, whoever looks after the app can check it.', ['retry'], None),
+     'The run stopped with an error while checking the PDF.', 'Nothing was sent to the AI service.', 'Select "Try again". If it stops again, whoever looks after the app can check it.', ['retry'], None),
     # --- the estimate (decide.py --dry-run)
     ('E1', 'estimate', lambda c: c['step'] == 'estimate' and ('prompt not found' in c['text'] or 'even when reduced' in c['text']), ('decide.py', 'even when reduced'),
      'The request to the AI couldn\'t be built.', 'Nothing was sent.', WHOEVER, [], None),
@@ -168,56 +168,56 @@ ROWS = [
      ('decide.py', 'refusing: the request needs about'), 'The AI model can\'t take this PDF.', 'The PDF is too large for the model, or the model is not available. Nothing was sent.', WHOEVER, [], None),
     ('B6', 'call', lambda c: c['job'].get('kind') in ('rerun', 'replay') and not ({'AUTO', 'ESTIMATE', 'REPLY'} & set(c['env'])) and c['started'] and c['started'][-1].startswith('2/5 cost estimate'),
      ('run_api.sh', 'stage "2/5 cost estimate (no model)"'), 'A new AI request is needed.', 'The saved reply could not be used, so the run stopped before sending anything.',
-     'Get a new estimate first, then select "Start Remediation".', ['estimate'], None),
+     'Get a new estimate first, then select "Start remediation".', ['estimate'], None),
     ('E9', 'estimate', lambda c: c['step'] == 'estimate', None,
-     'The cost estimate stopped with an error.', 'Nothing was sent to the AI service.', 'Select "Get a New Estimate". If it stops again, whoever looks after the app can check it.', ['estimate'], None),
+     'The cost estimate stopped with an error.', 'Nothing was sent to the AI service.', 'Select "Get a new estimate". If it stops again, whoever looks after the app can check it.', ['estimate'], None),
     # --- the paid call (decide.py; run.json error, finish_reason)
     ('F0', 'call', has('could not reach OpenRouter to look up the model'), ('decide.py', 'could not reach OpenRouter to look up the model'),
-     'The connection to the AI service failed before anything was sent.', 'Nothing was charged.', 'When this computer is online again, select "Get a New Estimate", then "Start Remediation".', ['estimate'], None),
+     'The connection to the AI service failed before anything was sent.', 'Nothing was charged.', 'When this computer is online again, select "Get a new estimate", then "Start remediation".', ['estimate'], None),
     ('F1', 'call', lambda c: re.search(r'refusing: (worst-case \$[\d.]+ is over the \$[\d.]+ cap|this (?:call|request) could cost up to \$[\d.]+, more than the limit of)', c['text']), ('decide.py', "refusing: this request could cost up to $"),
      'The cost went over the limit after the estimate, so nothing was sent.', 'Prices or the request changed since the estimate, and the run kept to the amount you agreed to.',
-     'Select "Get a New Estimate" to see the new cost.', ['estimate'], None),
+     'Select "Get a new estimate" to see the new cost.', ['estimate'], None),
     ('F1b', 'call', lambda c: re.search(r'refusing before any (?:call|request): (the worst case of this book|figure request \S+ worst case|this PDF.{0,20} could cost up to|(?:figure|additional) request \S+ could cost up to)', c['text']), ('decide.py', 'per PDF. To run it'),
      'The cost went over the limit for this PDF after the estimate, so nothing was sent.', 'Prices or the request changed since the estimate, and the run kept to the amount you agreed to.',
-     'Select "Get a New Estimate" to see the new cost.', ['estimate'], None),
+     'Select "Get a new estimate" to see the new cost.', ['estimate'], None),
     ('F2', 'call', lambda c: re.search(r'refusing: \$[\d.]+ credit available', c['text']), ('decide.py', 'credit available, this run could cost up to'),
      'There isn\'t enough credit, so nothing was sent.', 'The AI service\'s credit is lower than the most this run could cost.',
-     'Whoever looks after the app adds credit; then select "Get a New Estimate".', ['estimate'], None),
+     'Whoever looks after the app adds credit; then select "Get a new estimate".', ['estimate'], None),
     ('F3', 'call', has('no OPENROUTER_API_KEY'), ('decide.py', 'no OPENROUTER_API_KEY: put it in'),
      'The app has no key for the AI service.', 'Nothing was sent.', WHOEVER, [], None),
     ('F4', 'call', lambda c: 'accepts our "don\'t keep or train on the data" setting' in c['text'] or 'rejected the temperature setting' in c['text'],
      ('decide.py', 'rejected the temperature setting'), 'The AI service refused the request.', 'Nothing was charged.', WHOEVER, [], None),
     ('F5a', 'call', lambda c: str((c['run'].get('error') or {}).get('code')) == '429', ('decide.py', "if str(code) == '429':"),
      'The AI service is busy.', 'It asked the app to wait. Whether anything was charged is in "Details".',
-     'Wait a few minutes, then select "Get a New Estimate" and "Start Remediation" again.', ['estimate'], None),
+     'Wait a few minutes, then select "Get a new estimate" and "Start remediation" again.', ['estimate'], None),
     ('F5', 'call', lambda c: bool(c['run'].get('error')), ('decide.py', "run['error'] = {'code': code, 'message': (message or '')[:500]}"),
-     'The AI service refused or failed the request.', 'Whether anything was charged is in "Details".', 'Whoever looks after the app can check it ("Details"); then select "Get a New Estimate".', ['estimate'], None),
+     'The AI service refused or failed the request.', 'Whether anything was charged is in "Details".', 'Whoever looks after the app can check it ("Details"); then select "Get a new estimate".', ['estimate'], None),
     ('F7', 'call', lambda c: c['step'] == 'call' and re.search(r'URLError|TimeoutError|timed out|ConnectionResetError|RemoteDisconnected|IncompleteRead', c['text']), None,
      'The connection to the AI service was lost during the request.', 'It isn\'t known whether the request was charged.',
-     'Whoever looks after the app can check the AI service\'s activity page. Then select "Get a New Estimate" and "Start Remediation".', ['estimate'], None),
+     'Whoever looks after the app can check the AI service\'s activity page. Then select "Get a new estimate" and "Start remediation".', ['estimate'], None),
     ('F8m', 'call', lambda c: c['run'].get('finish_reason') == 'length' and (c['run'].get('model_limits') or {}).get('max_completion_tokens')
                               and ((c['run'].get('estimate') or {}).get('max_tokens') or 0) >= c['run']['model_limits']['max_completion_tokens'], ('decide.py', 'Another attempt would be cut off too'),
      'The AI\'s answer was cut off at the longest length this AI model can write.', 'Another attempt would be cut off too. Its cost is kept on record.', WHOEVER, [], None),
     ('F8', 'call', lambda c: c['run'].get('finish_reason') == 'length', ('decide.py', 'the reply was cut off at'),
      'The AI\'s answer was cut off.', 'It was too long to finish. Its cost is kept on record.',
-     'Select "Get a New Estimate": the next request allows a longer answer, and the estimate shows what it could cost. Then select "Start Remediation".', ['estimate'], None),
+     'Select "Get a new estimate": the next request allows a longer answer, and the estimate shows what it could cost. Then select "Start remediation".', ['estimate'], None),
     ('F9', 'call', lambda c: 'could not parse a JSON work order' in c['text'] or 'the last one, the model\'s final answer, could not be read' in c['text'],
      ('decide.py', 'could not parse a JSON work order from reply.txt'), 'The AI\'s answer couldn\'t be read.', 'Its cost is kept on record.',
-     'Select "Try Again": the saved answer is read again first, free; a new request needs a new estimate.', ['retry'], None),
+     'Select "Try again": the saved answer is read again first, free; a new request needs a new estimate.', ['retry'], None),
     ('F99', 'call', lambda c: c['step'] == 'call', None,
-     'The AI request stopped with an error.', 'Whether anything was charged is in "Details" if the service reported it.', WHOEVER + ' Then select "Try Again".', ['retry'], None),
+     'The AI request stopped with an error.', 'Whether anything was charged is in "Details" if the service reported it.', WHOEVER + ' Then select "Try again".', ['retry'], None),
     # --- the review stop
     ('G1', 'review', lambda c: c['step'] == 'review', None,
-     'The review page couldn\'t be prepared.', 'The AI\'s reply is saved, so going on costs nothing.', 'Select "Try Again".', ['retry'], None),
+     'The review page couldn\'t be prepared.', 'The AI\'s reply is saved, so going on costs nothing.', 'Select "Try again".', ['retry'], None),
     # --- apply, verify, report
     ('H1', 'apply', has('work order was written for a different file'), ('apply.py', 'work order was written for a different file'),
      'The AI\'s decisions were made for a different file.', 'Nothing was applied.', 'Start a new run of the book from the home page.', [], None),
     ('H2', 'apply', lambda c: c['step'] == 'apply', None,
      'The run stopped while applying the decisions, checking the result or writing the report.', 'The AI\'s reply is saved, so going on costs nothing.',
-     'Select "Try Again". If it stops again, whoever looks after the app can check it.', ['retry'], None),
+     'Select "Try again". If it stops again, whoever looks after the app can check it.', ['retry'], None),
     # --- the app
     ('J1', 'app', lambda c: c['exit'] == 127, ('webapp/jobrun.py', "log.write(f'could not start: {e}\\n'.encode())"),
-     'The app couldn\'t start this step.', 'Nothing was sent.', 'Select "Try Again". If it happens again, whoever looks after the app can check it.', ['retry'], None),
+     'The app couldn\'t start this step.', 'Nothing was sent.', 'Select "Try again". If it happens again, whoever looks after the app can check it.', ['retry'], None),
 ]
 
 def _details(s, c, row):
@@ -251,4 +251,4 @@ def explain(s, R, job):
             return {'code': row[0], 'step': row[1], 'headline': row[4].rstrip('.'), 'meaning': row[5], 'todo': row[6], 'next': list(row[7]),
                     'details': _details(s, c, row)}
     return {'code': 'X', 'step': c['step'], 'headline': 'The run stopped with an error', 'meaning': None,
-            'todo': 'Select "Try Again". If it stops again, whoever looks after the app can check it.', 'next': ['retry'], 'details': _details(s, c, None)}
+            'todo': 'Select "Try again". If it stops again, whoever looks after the app can check it.', 'next': ['retry'], 'details': _details(s, c, None)}

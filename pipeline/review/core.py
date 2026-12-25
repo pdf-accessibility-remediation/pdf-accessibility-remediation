@@ -139,7 +139,7 @@ def alt_quote_notes(R, items, digest):
             c['notes'] = [ALT_QUOTES_NOTE.format(n=q['copied'])] + [n for n in c.get('notes') or [] if not str(n).startswith(ALT_QUOTES_START)]
 
 def alt_quote_choice(it, d):
-    """#227: 'kept' for a choice made with "Keep This Text as My Choice" (the AI's own words, on a card that offers it), 'approved' for
+    """#227: 'kept' for a choice made with "Keep this text as my choice" (the AI's own words, on a card that offers it), 'approved' for
     the AI's quoting alt text approved on its own card, else None. A group approval, or no decision, is neither."""
     d = d or {}; q = (it.get('context') or {}).get('quote') if it.get('key') == 'alt' else None
     if not q or d.get('bulk'): return None
@@ -584,7 +584,7 @@ def dry_run(R, pdf):
         run_wo, trial_lp = langtrial.trial_workorder(ai, wo) if need_lang else (wo, None)
         # #220: apply.py stops once what this result reads is final: after the figure step, or, with the language trial,
         # once the language step's entry is final (before fix_backmatter). A failure past that point shows at "Finish
-        # Review" (docs/options.md). The choice stays here, in a function dryrun_key() hashes.
+        # review" (docs/options.md). The choice stays here, in a function dryrun_key() hashes.
         from lib import inputrole
         role = inputrole.of_run(R, pdf)               # #223: as the run's own apply has it; the key's pdf sha fixes it
         code, log = run_apply(pdf, run_wo, os.path.join(tmp, 'out.pdf'), trial='lang' if trial_lp is not None else 'moves', role=role)
@@ -632,12 +632,12 @@ KEEP_WORDS = 'figure moves and section moves'
 def keep_trial(R, A, pdf_name, inp, from_record=False):
     """#93 Part 2: a run that applied the AI's own order keeps its apply's figure and section moves as the trial run's
     result (A/dryrun.json, in dry_run()'s form, under the key run_api.sh worked out before the apply), so the first
-    "Review Again" reuses them through dry_run()'s check instead of running apply.py again. The apply and the trial run are
+    "Review again" reuses them through dry_run()'s check instead of running apply.py again. The apply and the trial run are
     the same apply.py on the same PDF and order, so they find the same moves. Nothing is kept, and the line says why, when
     any of these holds: A is not the run's own _audit (a re-apply's report runs with reviews/_audit: review 02 M3); a
     reviewed run or a re-apply (another order was applied); the AI turned the figure step off (the key leaves that out on
     purpose: the trial run has it on); no key from before the apply, or no apply log; anything the key covers changed
-    during the run; the order Review Again will rebuild from the record is not the one applied. Returns the job log's line
+    during the run; the order Review again will rebuild from the record is not the one applied. Returns the job log's line
     (never "refused: " or "done: ", which the app reads as a job's outcome)."""
     no = lambda why: f'{KEEP_WORDS} not kept for a later review: {why}'
     if os.path.abspath(A) != os.path.abspath(os.path.join(R, '_audit')): return no('not the run\'s own audit folder')
@@ -676,7 +676,7 @@ def sha256_file(path):
     return h.hexdigest()
 
 def draft_pdf(R, pdf, ai_wo, wo, out, items=None, decisions=None, additions=None, on_start=None, corrections=None, checked=(), figures=None):
-    """The review page's Build a Draft PDF: wo (the draft's order, as /save builds it) through the same check Finish uses,
+    """The review page's Build a draft PDF: wo (the draft's order, as /save builds it) through the same check Finish uses,
     then apply.py into out, marked as a draft (APPLY_DRAFT=1). Nothing in R is written. Returns {dropped (how many entries
     the check left out: the page lists them from problems(), worded as on the cards), moves ([{card, made | refused}], in
     the executor's order), rejected (apply.py's other refusals), failed, corrections ([{page, reason}]: the corrections of the
@@ -1173,7 +1173,7 @@ def carried_words(key, v):
     return key
 
 def hand_edit_targets(he, adds):
-    """The banner's "Add Alt Text" links for a PDF edited by hand: [{kind, target, page, suggest}] from addable()'s items
+    """The banner's "Add alt text" links for a PDF edited by hand: [{kind, target, page, suggest}] from addable()'s items
     (adds), so a figure the work order already decides is left to its card. A figure holding a new image (its page in
     he['figure_pages'], no alt left) gets no suggestion: its old alt described the old image. A figure that lost its tag
     (he['lost']) suggests the alt it had, since it is usually the same picture: as a whole-page figure when its page has no
@@ -1296,10 +1296,10 @@ LANG_PIDGIN = 'Described as Pidgin but Left Untagged'    # #227 (291): optional,
 LANG_CORRECTED = 'Found in OCR Corrections'           # #215: words only a person's correction of the OCR text holds (no AI answer)
 LANG_PAGE = 25                                     # rows the review page asks for at a time (Patrick, round 12: 25)
 
-# ---- #124: group approval. Three buttons per language fold: "Approve All Shown" (`bulk`: one language, high confidence,
+# ---- #124: group approval. Three buttons per language fold: "Approve all on this page" (`bulk`: one language, high confidence,
 #      not Han characters alone, not a publisher's tag, not tagged differently in different places), "Approve
-#      Forms with Matching Readings" (`reading_bulk`: rows the AI decided whose printed reading agrees) and, #132
-#      (reading-rule follow-up), "Approve Forms Decided by Their Printed Reading" (`rule_bulk`: rows the reading rule decided,
+#      forms with matching readings" (`reading_bulk`: rows the AI decided whose printed reading agrees) and, #132
+#      (reading-rule follow-up), "Approve forms decided by their printed reading" (`rule_bulk`: rows the reading rule decided,
 #      with no AI answer behind them). The page marks each decision it makes with its button (`bulk`: one of GROUP_BUTTONS;
 #      true in a draft saved before #124 is 'all_shown'); the server counts it only when the row qualifies for that button,
 #      so no group approval reaches a row the rules leave out, and any other value is refused (review 02, L4).
@@ -1310,7 +1310,7 @@ GROUP_BUTTONS = ('all_shown', 'readings', 'printed_reading')
 GROUP_KEYS = {'all_shown': 'bulk', 'readings': 'reading_bulk', 'printed_reading': 'rule_bulk', 'code_conflict': 'code_conflict', 'pidgin': 'pidgin_bulk'}   # each button's row flag
 
 def reading_match(f, rd):
-    """#124: a row written only in Chinese characters qualifies for "Approve Forms with Matching Readings" when its
+    """#124: a row written only in Chinese characters qualifies for "Approve forms with matching readings" when its
     tag (high or medium confidence, one language, never a publisher's tag) has the language the reading printed beside
     the characters names (lib/hanreading.py: computed from the text, never from the AI's evidence; bibliography entries
     are not evidence), and no reading names another language."""
@@ -1323,7 +1323,7 @@ def reading_match(f, rd):
 
 def rule_match(f):
     """#132 (reading-rule follow-up): a row the reading rule decided (`rule`: reading) with a tag, never a publisher's tag
-    or a mixed answer, qualifies for "Approve Forms Decided by Their Printed Reading": only the printed reading stands
+    or a mixed answer, qualifies for "Approve forms decided by their printed reading": only the printed reading stands
     behind it, and the button says so."""
     return bool(f.get('rule') == 'reading' and f.get('tag') and f.get('lang') and f.get('group') != 'existing' and not f.get('current')
                 and f.get('why') != 'varies')
@@ -1381,7 +1381,7 @@ def lang_written(it):
 def language_summary(items, older=()):
     """The Languages section's folds, for the page's first load (the rows themselves come by language_rows). `code`: the
     one value the fold's rows write, when they all write the same (review 12, C), else None. `reading_ids`: the fold's
-    rows that "Approve Forms with Matching Readings" may approve (#124), whether their rows are loaded or not. `ids`:
+    rows that "Approve forms with matching readings" may approve (#124), whether their rows are loaded or not. `ids`:
     every row of the fold, in the order the pages show them, so the fold's "not reviewed" count covers the whole language
     while one page of LANG_PAGE rows is loaded (review 31, Patrick's pages). `page`: LANG_PAGE. #227 (291): `optional` marks
     the fold of words described as Pidgin, which stands where Pidgin's own fold does and is in no count of what is left to
@@ -1646,7 +1646,7 @@ def apply_decisions(ai_wo, items, decisions, reviewer='', earlier=None):
                                                   # custom value in canonical form, so the check below never drops it untagged
                 if not langtag.valid_part(f['lang']) and langtag.registered(f['lang']): f['custom'] = True   # Patrick (6g): a person's own tag
                 else: f.pop('custom', None)
-            elif st in ('approved', 'changed'): f['decided'] = 'tagged' if f.get('tag') else 'kept' if f.get('current') else 'untagged'   # "Keep the Tag" (review 08, M5)
+            elif st in ('approved', 'changed'): f['decided'] = 'tagged' if f.get('tag') else 'kept' if f.get('current') else 'untagged'   # "Keep the tag" (review 08, M5)
             if (st in ('approved', 'changed') and (sug or f.get('why') != 'varies') and not f.get('current') and f.get('tag')
                     and isinstance(d.get('places'), list)):   # round 21 (Patrick): any row's "Places" fold, a place unticked
                 mine = {langreq.row_id(pg_, sg_) for pg_, sg_, fi_ in langreq.rows(wo['language_parts']) if fi_ == it['loc'][2]}
@@ -1733,7 +1733,7 @@ def add_entries(wo, additions, adds, reviewer='', mark=False, forms=None):
     """The person's own decisions added to wo (in place), each in the shape the AI writes. Returns what was refused:
     [{id, why}]. Only targets listed by addable() are taken, and never one that wo already decides. mark: each added
     entry carries _card (its add: id), for problems() to name the card a dropped entry came from. forms: the review
-    server's "Add a Word Form" search (review/addform.Search), which every language_form addition is checked against
+    server's "Add a word form" search (review/addform.Search), which every language_form addition is checked against
     (#176 round 08, item 13); without it such an addition is refused."""
     by_id = {it['id']: it for v in (adds or {}).values() for it in v}
     why = f'added by {reviewer.strip()} in review' if (reviewer or '').strip() else 'added in review'
@@ -1743,7 +1743,7 @@ def add_entries(wo, additions, adds, reviewer='', mark=False, forms=None):
         aid = f'add:{a.get("kind")}:{a.get("target")}'
         t, v = by_id.get(aid), a.get('value')
         def no(reason): refused.append({'id': aid, 'why': reason})
-        if a.get('kind') == 'language_form':               # "Add a Word Form": no addable target, the search is the list
+        if a.get('kind') == 'language_form':               # "Add a word form": no addable target, the search is the list
             if aid in seen: no('added twice'); continue
             seen.add(aid)
             w_ = add_form(wo, a, forms, press_name(a) or reviewer, {'_card': aid} if mark else {}, taken)
@@ -1810,7 +1810,7 @@ def add_entries(wo, additions, adds, reviewer='', mark=False, forms=None):
     return refused
 
 def add_form(wo, a, search, reviewer, tag, taken):
-    """One "Add a Word Form" addition into wo's language_parts (#176 round 08, item 13): a form of group "added", tagged
+    """One "Add a word form" addition into wo's language_parts (#176 round 08, item 13): a form of group "added", tagged
     with the person's language, its rows the places the search gives and the person chose. Returns why it is refused, or
     None. taken: (page, run) -> character ranges of the additions before it, which a later one may not overlap."""
     from review import addform
@@ -1941,7 +1941,7 @@ def rewritten_pages(ai_wo, digest):
 
 def lang_untaggable(R, run_dir, data, ai_wo, digest, items):
     """Review 25 A, E (Patrick's rule): the places of each language row that a tag can't reach, and the runs the search
-    greys. With a result (Review Again): the executor's own refusals and the places its fixed rule's runs hold, exact, for
+    greys. With a result (Review again): the executor's own refusals and the places its fixed rule's runs hold, exact, for
     the word forms it tagged (lib/langresult.py); for the others (a form the AI left untagged that a person may tag) the
     result's tag tree, walked once (spoken text, Figure, Formula). Before a result: predicted from the review's PDF (its own
     spoken text, Figure, Formula) and the pages rewritten from OCR; where a tag would change how the page looks, and where
@@ -2094,7 +2094,7 @@ def corrections_now(run_dir):
             for c in O.corrections(load(os.path.join(run_dir, '_intake', 'intake.json')) or {}) if c['text'].strip()}
 
 def word_form_search(R, run_dir, data, ai_wo, digest, items, untag=None):
-    """The review server's "Add a Word Form" search (review/addform.Search) for this review: the PDF the decisions are made
+    """The review server's "Add a word form" search (review/addform.Search) for this review: the PDF the decisions are made
     on, the AI's language_parts (forms already listed, rows not to overlap), the page labels, the word forms held back
     (the language step's list, and every candidate the audit found that the list lacks), the pages apply.py rewrites
     from OCR (page readings, and the pages of OCR words given a reading), the document's language, and where each row
@@ -2150,7 +2150,7 @@ def bulk_undo_record(x):
     return out or None
 
 def released_keys(items, decisions):
-    """The keys of the word forms a reviewer has decided to leave untagged ("Leave Untagged" on a form the AI tagged, or
+    """The keys of the word forms a reviewer has decided to leave untagged ("Leave untagged" on a form the AI tagged, or
     approving a form the AI left untagged), which no longer block an addition's place (review 11 L3). A form the PDF
     already tags, or one not decided yet, stays as it is."""
     out = []
@@ -2166,7 +2166,7 @@ VARIES_LINE = 'The AI was unsure: this word form is a name in some places and a 
 def varies_places(lp, it, search):
     """Round 18 (Patrick): a row the AI answered "varies" lists its own places for a person to choose: [{id, page, label,
     context}] in the form's order, each with the words around it when the search finds it (context ['before', 'form',
-    'after'] as "Add a Word Form" shows it), else '' (the page still names it). Round 21 (Patrick): every other row's
+    'after'] as "Add a word form" shows it), else '' (the page still names it). Round 21 (Patrick): every other row's
     "Places" fold lists them the same way (all ticked there), without the "varies" line."""
     fi = (it.get('loc') or [None, None, None])[2]
     forms = (lp or {}).get('forms') or []
@@ -2260,7 +2260,7 @@ def unreviewed(items, decisions, dict_state=None, ai_wo=None):
 # ------------------------------------------------------------------ #162 dictionary rule, excluded forms, OCR misreads
 def language_filter_info(R, run_dir=None):
     """Read excluded forms, suspected OCR misreads, and initial dictionary sample from reviews/_audit/language_filter.json
-    (fast small file kept for Review Again), language_run.json (first review), or record.json's language_status fallback."""
+    (fast small file kept for Review again), language_run.json (first review), or record.json's language_status fallback."""
     run_dir = run_dir or R
     lf = (load(os.path.join(R, '_audit', 'language_filter.json'))
           or load(os.path.join(R, 'reviews', '_audit', 'language_filter.json'))
@@ -2557,7 +2557,7 @@ def ocr_misreads_page(R, run_dir=None, start=0, n=LANG_PAGE, flt_info=None):
 
 
 def excluded_forms_all(R, run_dir=None, flt_info=None):
-    """Full per-category excluded word-form lists ({kind: [{form, pages}, ...]}), for "Add a Word Form"'s note (#162; #220:
+    """Full per-category excluded word-form lists ({kind: [{form, pages}, ...]}), for "Add a word form"'s note (#162; #220:
     excluded_index; the page no longer lists them).
     Reads excluded['forms'] when saved; on older runs that saved only 20-form samples, reconstructs the full lists once
     from _audit/lang_candidates.json when available, else falls back to excluded['samples']."""
@@ -2615,7 +2615,7 @@ def _rebuilt_for_run(rebuilt, excl):
 
 def excluded_index(forms_map):
     """#220: {word-form key: kind} for the forms the filter left out before the AI request (forms_map: excluded_forms_all,
-    an older run's rebuilt lists included), so "Add a Word Form" can say why a form it finds was not sent. The key is
+    an older run's rebuilt lists included), so "Add a word form" can say why a form it finds was not sent. The key is
     addform.key (case, spacing and apostrophes ignored); a form listed under two kinds keeps the first in EXCLUDED_KINDS."""
     from review import addform
     out = {}
@@ -2877,7 +2877,7 @@ def preview(R, wo):
 # section moves a work order may hold. A reason with no entry is shown as it is (test_review_core pins that none is missing).
 # review 11 M2 (Patrick's wording): one text per finding, each opening with what was found; shown without the generic
 # "This is the AI's choice" tail ('tail': False), which repeated its last sentence
-ALT_KEEP = 'Keep This Text as My Choice'                 # #227: the button under such a message (review/page.html)
+ALT_KEEP = 'Keep this text as my choice'                 # #227: the button under such a message (review/page.html)
 def alt_copies_fix(q):
     """#227: the message on the card of an alt text refused for its copied words (q: keptscans.quote): what was found, the way around
     it, then keeping it where that is offered."""
@@ -2941,7 +2941,7 @@ FIX = {
     'empty': 'Type the word as it is printed, or reject this choice to keep the OCR text.',
     'not one word': 'Type one word, with no spaces, of at most 80 characters.',
     'same as the OCR text': 'This is what the OCR already reads. Type the corrected word, or reject this choice.',
-    'adds a punctuation mark the OCR text does not have': 'This adds a punctuation mark that the OCR text does not have. Remove the mark. If the page image shows it, use "Correct the Text" on that page under "OCR Text".',   # #224
+    'adds a punctuation mark the OCR text does not have': 'This adds a punctuation mark that the OCR text does not have. Remove the mark. If the page image shows it, use "Correct the text" on that page under "OCR Text".',   # #224
     'too different from the OCR text to be a misreading of it':'This is too different from what the OCR read to be a misreading of it. Check the word in the image.',
     'not a list or table listed in the digest': 'The audit found no such list or table. Reject this choice.',
     'not a table listed in the digest': 'The audit found no such table. Reject this choice.',
@@ -2978,9 +2978,9 @@ FIX = {
     'the first page is after the last': 'The first page comes after the last. Put the lower page number first.',
     'it lands inside its own pages': 'The section would be read before itself. Choose a page outside its own pages, or reject the move.',
     'the same order marks this figure as decoration': 'This figure is also marked as decoration. Keep the alt text or the decoration choice, and reject the other.',
-    # "Add a Word Form" (#176 round 08, item 13): review/core.add_form and review/addform.chosen
+    # "Add a word form" (#176 round 08, item 13): review/core.add_form and review/addform.chosen
     'the PDF\'s text can\'t be searched here': 'This word form can\'t be checked here. Remove it, and add it again on the review page.',
-    'not a language tag the PDF can take': 'Choose a language from the list, or a valid tag under "Custom Tag".',
+    'not a language tag the PDF can take': 'Choose a language from the list, or a valid tag under "Custom tag".',
     'already listed': 'This word form is already listed. Remove this addition and decide the word form in its row.',
     'not in the PDF': 'This word form is no longer found in the PDF\'s text. Remove it.',
     'no places chosen': 'Select at least one place, or remove this word form.',
@@ -3105,7 +3105,7 @@ def problems(R, ai_wo, items, decisions, additions, adds, reviewer='', set_in=No
             p['parts'] = ([f for f, v in zip(('a', 'b'), ps) if not page_ok(v)] if ps else ['a', 'b']) + ([] if page_ok(d['item'].get('before_page')) else ['before_page'])
         out['fields'].append(p)
     kt = (load(os.path.join(R, '_audit', 'fulltext.json')) or {}).get('kept_page_text') or {}
-    if kt:                                             # review 09 M-B: apply.py's alt-text guard, shown on the card before "Finish Review"
+    if kt:                                             # review 09 M-B: apply.py's alt-text guard, shown on the card before "Finish review"
         kf = {f['obj']: f for f in digest.get('figures') or [] if f.get('kept_by_picture_test')}
         for a in wo.get('alt') or []:
             f, c = kf.get(a.get('obj')) if isinstance(a, dict) else None, a.get('_card') if isinstance(a, dict) else None
@@ -3131,13 +3131,13 @@ def problems(R, ai_wo, items, decisions, additions, adds, reviewer='', set_in=No
             c = el.get('_card') if isinstance(el, dict) else None
             if not f or not c or c not in ids or el.get('changed_by') or glyphtext.is_person_why(el.get('why')): continue
             out['fields'].append({'card': c, 'origin': origin(c), 'tail': False,
-                                  'fix': 'Reject this card, then add spoken text or mark it as decoration under "Add a Decision".',
+                                  'fix': 'Reject this card, then add spoken text or mark it as decoration under "Add a decision".',
                                   'why': 'this is a tiny glyph image inside running text; the executor refuses AI decoration of it'})
     us = {it['id'] for it in items if (it.get('context') or {}).get('unreadable')}
     for el in (wo.get('artifacts') or {}).get('elements') or [] if us else []:      # #227 (231b): the same for a page scan whose page has no usable text
         if not isinstance(el, dict) or el.get('_card') not in us or el.get('changed_by') or str(el.get('why') or '').startswith(('added by ', 'added in review')): continue
         out['fields'].append({'card': el['_card'], 'origin': origin(el['_card']), 'tail': False,
-                              'fix': 'Reject this card, then describe the figure or mark it as decoration under "Add a Decision".',
+                              'fix': 'Reject this card, then describe the figure or mark it as decoration under "Add a decision".',
                               'why': 'the text of this page may not be usable, so the picture of the page is not hidden on the AI\'s decision alone'})
     for c, aid in approvals.clashes(items, decisions, additions):
         out['conflicts'].append({'cards': [c, aid], 'why': approvals.ALT_CARD, 'fix': fix(approvals.ALT_CARD, N), 'origin': 'review'})
@@ -3164,7 +3164,7 @@ def problems(R, ai_wo, items, decisions, additions, adds, reviewer='', set_in=No
 
 def held_back_info(R, run_dir=None):
     """#159: the word forms the language step held back, for the review page: from language_run.json while the run waits for
-    its first review, else from record.json's language_status (a "Review Again": the tidy removed language_run.json;
+    its first review, else from record.json's language_status (a "Review again": the tidy removed language_run.json;
     review 29 L5). {count, sha, why, limit, by_kind: [[plain kind, n]], forms: [[plain kind, [forms]]], sentence, accepted}
     or None. `accepted` is the earlier session's acceptance when it names the same forms (count and hash, review 29 L2)."""
     from lib import aistatus as AS, langreq as LQ, glance as G
@@ -3250,7 +3250,7 @@ def language_review(items, decisions):
 def _status(it, d):
     st = (d or {}).get('status') or 'accepted_unreviewed'
     if it.get('kind') == LANG_KIND and not group_ok(it, d): return 'accepted_unreviewed'   # #124: a group approval the row doesn't qualify for
-    if st == 'changed' and it.get('key') == 'alt' and d.get('kept') is True: return 'changed'   # #227: "Keep This Text as My Choice"
+    if st == 'changed' and it.get('key') == 'alt' and d.get('kept') is True: return 'changed'   # #227: "Keep this text as my choice"
     if st == 'changed' and (d.get('value') == it['ai'] or not it['edit']): return 'approved'   # "changed" to the AI's own value
     return st
 
@@ -3279,7 +3279,7 @@ def finish(R, ai_wo, wo, reviewer, date, method, decisions=None, items=None, not
     appr = approvals.record(wo, approvals.load(R))     # #227: the tables and pages offered, approved and left alone
     lang = language_review(items, decisions) if items else None
     added_forms = sum(1 for a in additions or [] if isinstance(a, dict) and a.get('kind') == 'language_form')
-    if added_forms:                                    # "Add a Word Form" (#176 round 08, item 13): decided by the person who added it
+    if added_forms:                                    # "Add a word form" (#176 round 08, item 13): decided by the person who added it
         lang = {**(lang or {'forms': 0, 'approved': 0, 'changed': 0, 'rejected': 0, 'not_reviewed': 0}), 'added': added_forms}
     if held_back:                                      # #159: word forms not sent; accepted now by this reviewer, or earlier for the same forms
         acc = ({'by': reviewer.strip(), 'date': date, 'count': held_back['count'], 'sha': held_back.get('sha')} if accept_held_back
@@ -3301,7 +3301,7 @@ def finish(R, ai_wo, wo, reviewer, date, method, decisions=None, items=None, not
          **({'gaps': open_gaps} if open_gaps else {}),
          **({'notes': notes} if notes else {}),
          **({'note': note} if note else {})}
-    ov = load(os.path.join(R, 'ai_override.json'))   # #151 (review 23 L3): "Review Without the Missing Suggestions", kept in every session
+    ov = load(os.path.join(R, 'ai_override.json'))   # #151 (review 23 L3): "Review without the missing suggestions", kept in every session
     if isinstance(ov, dict) and ov.get('by'): v['ai_override'] = ov
     old = load(os.path.join(R, 'review.json'))
     if old: v['history'] = old.pop('history', []) + [old]

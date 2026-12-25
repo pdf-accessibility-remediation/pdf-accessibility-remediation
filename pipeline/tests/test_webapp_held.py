@@ -1,7 +1,7 @@
 """test_webapp_held.py: #151 (App: hold the review when AI requests did not finish) in the app. A run stopped for its
-review (REVIEW=1) whose AI steps did not finish is held: "Open the Review Page" is refused, the run page shows each
-missing part with "Ask the AI Again" (paid, through webapp/spend.py), "Get a New Estimate" (free) and "Review Without the
-Missing Suggestions" (a name, then lib/aistatus.py set_override); the home and batch pages say "AI Suggestions Missing".
+review (REVIEW=1) whose AI steps did not finish is held: "Open the review page" is refused, the run page shows each
+missing part with "Ask the AI again" (paid, through webapp/spend.py), "Get a new estimate" (free) and "Review without the
+missing suggestions" (a name, then lib/aistatus.py set_override); the home and batch pages say "AI Suggestions Missing".
 
     python -m pytest tests/test_webapp_held.py -q
 
@@ -56,7 +56,7 @@ def test_the_card_names_each_part_and_the_cost_shown(setup):
                            'detail': 'RuntimeError: boom'}]
     assert h['retry']['cost'] == 'This uses AI credit: Expected Cost: $0.45 · Max Estimated Cost: $0.83.' and h['retry']['note'] is None
     assert h['retry']['fingerprint'] == SP.retry_fingerprint(str(W), 'language') and h['estimate'] and h['test'] is None
-    assert h['without'] == '"Review Without the Missing Suggestions" lets the review start without them. Your name is recorded with this choice.'
+    assert h['without'] == '"Review without the missing suggestions" lets the review start without them. Your name is recorded with this choice.'
     W2, _ = held_run(setup, label='rv2', expected=None)
     assert runs.held_view(s, 'book/rv2', str(W2))['retry']['cost'] == 'This uses AI credit: Max Estimated Cost: $0.83.'
 
@@ -66,7 +66,7 @@ def test_pages_go_first_and_say_why_the_language_waits(setup):
     assert [p['heading'] for p in h['parts']] == ['Language Suggestions Not Finished', 'Page Readings Not Finished']
     assert h['parts'][1]['text'] == 'There was not enough AI credit (2 pages not read).'
     assert h['retry']['part'] == 'pages' and h['retry']['cost'] == 'This uses AI credit: Expected Cost: $0.45 · Max Estimated Cost: $0.32.'
-    assert h['retry']['note'] == ('"Ask the AI Again" requests the page readings first. The language suggestions are estimated again afterward, '
+    assert h['retry']['note'] == ('"Ask the AI again" requests the page readings first. The language suggestions are estimated again afterward, '
                                   'because the readings change some of the words.')
 
 def test_a_part_left_out_for_its_cost_offers_only_the_override(setup):
@@ -90,7 +90,7 @@ def test_the_first_review_is_refused_while_held_and_opens_after_the_override(set
     s = settings(setup); W, _ = held_run(setup)
     with pytest.raises(ValueError) as e: runs.start_first_review(s, 'book/rv', str(W), 8123)
     assert str(e.value) == ('The review can\'t start yet because some AI suggestions are missing. Language Suggestions Not Finished: The step '
-                            'stopped with an error (2 requests not finished). Select "Ask the AI Again" or "Review Without the Missing Suggestions".')
+                            'stopped with an error (2 requests not finished). Select "Ask the AI again" or "Review without the missing suggestions".')
     for by in ('', '   ', None):
         with pytest.raises(ValueError, match='Enter your name in "Your Name".'): runs.review_without(s, 'book/rv', str(W), by)
     assert not (W / 'ai_override.json').exists()
@@ -117,7 +117,7 @@ def test_the_route_on_the_app(app):
     st, b = post('/api/run/book/r1/ai-retry', {'fingerprint': 'x'})             # a finished run: nothing to ask again
     assert st == 409 and b['error'] == 'This run isn\'t waiting for its review, so there is nothing to ask the AI again.'
 
-# ------------------------------------------------------------------ "Ask the AI Again" and its Spend check
+# ------------------------------------------------------------------ "Ask the AI again" and its Spend check
 def test_ask_again_starts_a_bound_paid_job(setup, credit):
     s = settings(setup); W, src = held_run(setup)
     fp = runs.held_view(s, 'book/rv', str(W))['retry']['fingerprint']
@@ -151,12 +151,12 @@ def test_a_changed_estimate_is_refused(setup, credit):
     fp = SP.retry_fingerprint(str(W), 'language')
     (W / 'language_run.json').write_text('{"requests": []}')                       # the step's record changed since the card was shown
     with pytest.raises(SP.Refused) as e: SP.authorize(s, 'retry', 'book/rv', str(W), fp)
-    assert str(e.value) == 'The estimate changed since it was shown. Select "Get a New Estimate" and look at the new cost.'
+    assert str(e.value) == 'The estimate changed since it was shown. Select "Get a new estimate" and look at the new cost.'
 
 def test_test_mode_refuses_ask_again_and_keeps_the_override(setup, credit):
     s = settings(setup, test_reply_dir=str(setup / 'replies')); W, _ = held_run(setup)
     h = runs.held_view(s, 'book/rv', str(W))
-    assert h['retry'] is None and not h['estimate'] and h['test'] == '"Ask the AI Again" isn\'t available in test mode.'
+    assert h['retry'] is None and not h['estimate'] and h['test'] == '"Ask the AI again" isn\'t available in test mode.'
     with pytest.raises(SP.Refused, match='This isn\'t available in test mode.'): SP.authorize(s, 'retry', 'book/rv', str(W), SP.retry_fingerprint(str(W), 'language'))
     assert runs.review_without(s, 'book/rv', str(W), 'Kim')['by'] == 'Kim'
 
@@ -248,7 +248,7 @@ def test_a_held_pdf_in_a_batch_says_so_on_its_row(setup):
     assert row['words'] == 'AI Suggestions Missing' and BT.tone(row, str(W)) == 'person'
 
 def test_the_apps_retry_job_runs_run_api_sh(setup, credit, tmp_path):
-    """The job "Ask the AI Again" makes, run as the dispatcher would run it (its argv and its environment), against the fake
+    """The job "Ask the AI again" makes, run as the dispatcher would run it (its argv and its environment), against the fake
     OpenRouter: run_api.sh accepts the app's variables, sends only the failed request and the run is no longer held."""
     import test_ai_retry as TR
     src = TR.book(tmp_path)
@@ -268,7 +268,7 @@ def test_the_apps_retry_job_runs_run_api_sh(setup, credit, tmp_path):
 
 def test_the_batch_page_counts_held_pdfs_apart(setup):
     """review 29 M3: a batch's waiting PDFs with missing AI suggestions are counted apart, so the page doesn't tell them
-    to "Finish Review"."""
+    to "Finish review"."""
     from webapp import batches as BT
     s = settings(setup); B = setup / 'runs' / 'batches' / 'b1'
     held_run(setup, name='bk', label='bk', base=B)
@@ -300,7 +300,7 @@ def test_the_card_says_what_changed_since_the_run(setup, model, prompt, why):
     assert runs.all_again(str(W), 'language', {**est, 'to_send': 1}) == f'The request is sent again because {why}.'
 
 def test_the_retry_estimate_job_uses_the_current_limit(setup):
-    """review 29 M2: "Get a New Estimate" runs under the step's limit from Settings (or the code's default), never the
+    """review 29 M2: "Get a new estimate" runs under the step's limit from Settings (or the code's default), never the
     bound review_stop.json keeps."""
     s = settings(setup); W, _ = held_run(setup)
     st = json.load(open(W / 'review_stop.json')); st['env']['LANGUAGE_MAX_USD'] = '0.01'; (W / 'review_stop.json').write_text(json.dumps(st))
@@ -308,7 +308,7 @@ def test_the_retry_estimate_job_uses_the_current_limit(setup):
     assert j['env_set'].get('LANGUAGE_MAX_USD') != '0.01'
 
 def new_estimate(t, s, R):
-    """"Get a New Estimate" for the run in R, its command run against tests/fakeor: the estimate it writes."""
+    """"Get a new estimate" for the run in R, its command run against tests/fakeor: the estimate it writes."""
     e = runs.start_ai_retry_estimate(s, 'book/r1', str(R))
     fake = dict(PYTHONPATH=os.path.join(HERE, 'tests', 'fakeor'), FAKE_OR=str(t / 'fake.json'), HTTPS_PROXY='http://127.0.0.1:9', https_proxy='http://127.0.0.1:9')
     p = subprocess.run(e['argv'], cwd=HERE, env=dict(e['env'], **fake), capture_output=True, text=True, timeout=120)
@@ -316,12 +316,12 @@ def new_estimate(t, s, R):
     return json.load(open(R / 'language_retry_estimate.json'))
 
 def ask_again(s, R):
-    """The settings "Ask the AI Again" would send with, or Refused."""
+    """The settings "Ask the AI again" would send with, or Refused."""
     return SP.authorize(s, 'retry', 'book/r1', str(R), SP.retry_fingerprint(str(R), 'language'))['env_set']
 
 @pytest.mark.parametrize('names', ['the stop', 'the run', 'a request'])
 def test_a_new_estimate_after_a_model_that_is_not_claude_takes_the_default(setup, credit, names):
-    """237c F7: a terminal retry named another model; the app's new estimate stayed with it, and "Ask the AI Again" was refused.
+    """237c F7: a terminal retry named another model; the app's new estimate stayed with it, and "Ask the AI again" was refused.
     names: review_stop.json names it; or only the record does; or only its finished request (a later retry with Claude finished nothing)."""
     import test_ai_retry as T
     s = settings(setup); src = T.book(setup / 'samples'); R = setup / 'run'; other = 'openai/gpt-5'
@@ -377,7 +377,7 @@ def test_a_new_estimate_after_an_interrupted_terminal_retry_keeps_its_model(setu
     assert ask_again(s, R)['LANGUAGE_MODEL'] == T.NOW
 
 def test_a_dictionarys_new_estimate_is_what_the_retry_sends(setup, credit):
-    """237c F5: without the run's dictionary settings, "Get a New Estimate" asked about every word again, at too high an
+    """237c F5: without the run's dictionary settings, "Get a new estimate" asked about every word again, at too high an
     amount, and said that the words had changed. The run, the estimate job and the retry, against tests/fakeor."""
     import test_ai_retry as T
     s = settings(setup); src = T.book(setup / 'samples', 400); R = setup / 'runs' / 'book' / 'r1'
@@ -400,7 +400,7 @@ def test_a_new_estimate_carries_only_the_settings_its_step_reads(setup):
     assert not [k for k in {**env('language'), **env('pages', **D)} if k.startswith('DICT_')]      # a normal run's estimate is unchanged
 
 def test_estimate_jobs_get_the_per_pdf_limit_from_settings(setup):
-    """review 31 M1: an estimate job and "Get a New Estimate" for a retry carry the per-PDF limit from Settings, since the
+    """review 31 M1: an estimate job and "Get a new estimate" for a retry carry the per-PDF limit from Settings, since the
     language step fills to the room left in it; L1: every job carries the app's limits under their own names (APP_*), for
     run_api.sh's estimates at a review stop, and no job may set those."""
     from webapp import config
@@ -455,7 +455,7 @@ def test_the_batch_estimate_lists_the_pdfs_that_hold_forms_back(setup):
             "limit per PDF: A (2,400), B (5).") in both
 
 def test_the_retry_card_warns_when_the_retry_holds_forms_back(setup):
-    """review 31 M3: "Ask the AI Again" shows the retry estimate's held-back sentence and its advice line, before money is
+    """review 31 M3: "Ask the AI again" shows the retry estimate's held-back sentence and its advice line, before money is
     spent; none when the retry holds nothing back."""
     s = settings(setup); W, _ = held_run(setup)
     assert 'held_back_words' not in runs.held_view(s, 'book/rv', str(W))['retry']

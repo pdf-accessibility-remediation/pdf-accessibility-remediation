@@ -14,7 +14,7 @@ intake.json, and audit.py and apply.py (runs with INTAKE=off) print the same wor
 A protected PDF opens without a password, but it is encrypted and its settings restrict how it may be used (an owner
 password). Encrypted PDFs are rejected, not decrypted (the sponsors, 2026-10-26), and saving one with pikepdf would remove
 the protection, so a new run stops: at intake, or at the audit (INTAKE=off). A run made before this check goes on:
-apply.py never asks, and "Review Again" audits its original with AUDIT_AGAIN=1 (review/sessions.py).
+apply.py never asks, and "Review again" audits its original with AUDIT_AGAIN=1 (review/sessions.py).
 
 A draft PDF downloaded from the review page (marked by apply.py, APPLY_DRAFT=1) stops a new run in the same places (#227): it is an
 unverified result that already holds the AI's text, not a book to remediate.
@@ -74,7 +74,7 @@ def protected(pdf):
 
 
 def draft(pdf):
-    """DRAFT for a PDF built with "Build a Draft PDF" on the review page (apply.py marks it), or a copy of one; None otherwise (#227)."""
+    """DRAFT for a PDF built with "Build a draft PDF" on the review page (apply.py marks it), or a copy of one; None otherwise (#227)."""
     import pikepdf
     info = pdf.trailer.get('/Info')
     return DRAFT if isinstance(info, pikepdf.Dictionary) and '/RemediationDraft' in info else None   # a damaged /Info can be anything

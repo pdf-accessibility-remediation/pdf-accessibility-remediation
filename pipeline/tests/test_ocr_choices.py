@@ -4,7 +4,7 @@ steps; no model, no OCR, no book content. The verdicts are test actions on inven
 
     python -m pytest tests/test_ocr_choices.py -q
 
-What is tested: wording changed before, after, twice and back; Use This Reading and Leave It Out, missing, forged, stale and contradicting
+What is tested: wording changed before, after, twice and back; Use this reading and Leave it out, missing, forged, stale and contradicting
 choices; two pages that don't depend on each other; a correction on another page; approvals from before the wording was recorded; the trial
 run's list of replaced words and the notice; failed applies and saves; review_ocr.py; the review page's server.
 """
@@ -97,11 +97,11 @@ def test_a_correction_on_another_page_leaves_the_approved_readings(attached):
     b.again(); assert 'Kaldrim' in b.spoken(1) and b.spoken(3) == said(OTHER)
     b.verdict(drafts=[3]); assert b.status()['ship'] is True
 
-# ------------------------------------------------------------------ Use This Reading, Leave It Out
+# ------------------------------------------------------------------ Use this reading, Leave it out
 def test_an_attached_reading_needs_a_choice_and_the_pages_are_named(attached):
     b = attached; was = review(b)
     with pytest.raises(ValueError, match='PDF 1 and 3') as e: b.verdict()
-    assert e.value.page == 'Choose "Use This Reading" or "Leave It Out" for the AI reading of PDF 1 and 3.'
+    assert e.value.page == 'Choose "Use this reading" or "Leave it out" for the AI reading of PDF 1 and 3.'
     with pytest.raises(ValueError, match='^PDF 3:'): b.verdict(drafts=[1])
     assert review(b) == was                                                                       # nothing half recorded
 
@@ -226,7 +226,7 @@ COLUMNS = [['The', 'library', 'opens', '|', '圖書館', '開放'], ['Books', 'a
 CHAPTER = [['The', 'library', 'opens', '|', '圖書館', '開放'], ['Books', 'are', 'lent', '|', '第三章', '圖書館之將來']]; LIKE = 'The library opens\nBooks are lent\n圖書館開放\n第四章 圖書館之歷史'
 page_row = lambda rec: next(x for x in rec['glance']['issues'] if x['text'].startswith('Chinese, Japanese or Korean pages:'))
 def test_lines_across_columns_are_in_the_preview_the_result_and_what_a_verdict_covers(tmp_path):
-    """#227: no word is replaced on the page, and it is listed all the same, before "Finish Review" and after."""
+    """#227: no word is replaced on the page, and it is listed all the same, before "Finish review" and after."""
     b = Book(tmp_path, [COLUMNS, GOOD], {1: DOWN, 2: READ}); s = O.section(b.R); row, = s['cjk_removed']; assert s['cjk_removed_from'] == 'preview' and (row['page'], row['total'], row['words']) == (1, 0, [])
     assert [(p['ocr'], p['by'], p['n'], p['first']) for p in row['parts']] == [('圖書館 開放', '圖書館 開放', 3, False)] and [w['word'] for w in row['stayed']] == ['櫃檯']
     b.verdict(); assert review(b)['ocr_text_approved']['covers']['replaced'] == {'from': 'preview', 'pages': {'1': C.list_sha(row)}}

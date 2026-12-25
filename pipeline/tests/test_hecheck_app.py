@@ -302,4 +302,4 @@ def test_the_panel_offers_ask_the_ai_for_more_only_for_a_finished_check_and_neve
     assert "tc('Ask the AI for More')" in js and "c.done.outcome !== 'done'" in js                # only after a finished check
     assert 'data-act="ai-ask-estimate"' in js and 'data-act="ai-ask"' in js and "act === 'ai-ask'" in js
     assert 'askKey(l) === askKey(e.asks' in js and "maxlength=\"' + HINT_MAX" in js and 'HINT_MAX = 300' in js    # Spend shows only for the estimate's own requests
-    assert 'Alt Text and Long Description' in js and "'Nothing'" in js and "tc('Read Again')" in js
+    assert 'Alt Text and Long Description' in js and "'Nothing'" in js and "esc('Read again: PDF '" in js

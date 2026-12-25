@@ -3,7 +3,7 @@
    keeps a copy too), and "Record …" sends them to review/manual.py, the one writer. The rules are the server's
    (lib/release.py validate()): a refused Record comes back with each problem tied to its field, shown under it and in a
    summary that takes focus and can be dismissed. Every note is optional; a "Fail" opens its note, ready to write in. The
-   page itself counts how far it is. On a run made from a hand-edited PDF, Start from These Notes also copies from the results of the
+   page itself counts how far it is. On a run made from a hand-edited PDF, Start from these notes also copies from the results of the
    run it came from (#99). Notes are copied, never a result or "Checked By".
 
    Accessibility (WCAG 2.1 AA): real inputs, radio groups in fieldsets with legends, errors tied to their fields
@@ -61,7 +61,7 @@ if (!D) {
   API = '/api/run/' + D.run.split('/').map(encodeURIComponent).join('/');
   store.del('checks:by');                                       // names are never prefilled (Patrick, 2026-11-01): an old remembered one goes
   part = (document.querySelector('.mc-switch a[aria-current]') || { dataset: {} }).dataset.part || Object.keys(D.sections)[0];
-  if (window.PdfremCard && $('mc-card')) window.PdfremCard($('mc-card'));   // the scorecard's folding areas and "View Full Results"
+  if (window.PdfremCard && $('mc-card')) window.PdfremCard($('mc-card'));   // the scorecard's folding areas and "View full results"
 }
 showPart(partOfHash() || part);
 for (const [key, cfg] of Object.entries(D.sections)) {
@@ -107,7 +107,7 @@ for (const [key, cfg] of Object.entries(D.sections)) {
     const text = !!noteOf(tr).value.trim(), b = tr.querySelector('.mc-nt');
     const open = opened.has(tr) ? opened.get(tr) : text || chosen(tr) === 'fail';
     $(b.getAttribute('aria-controls')).hidden = !open; b.hidden = false; b.setAttribute('aria-expanded', String(open));
-    b.firstElementChild.textContent = open ? 'Hide the Note' : text ? 'Show the Note' : 'Add a Note';
+    b.firstElementChild.textContent = open ? 'Hide the note' : text ? 'Show the note' : 'Add a note';
   }
   const openNote = tr => { opened.set(tr, true); noteBox(tr); };
 
@@ -145,7 +145,7 @@ for (const [key, cfg] of Object.entries(D.sections)) {
     if (marked) { for (const k of [...marked.keys()]) if (chosen(row(k)) !== 'na') marked.delete(k); if (!marked.size) marked = null; }   // answered otherwise since
     if (!marked && !toMark().length) marked = new Map(can.map(k => [k, '']));   // all marked before this visit, or one by one
     bulkBox.querySelector('p').textContent = 'This book has nothing to check for "' + can.map(k => label[k]).join('", "') + '."';
-    bulkBox.querySelector('button').textContent = marked ? 'Undo' : 'Mark ' + many(toMark().length, 'Check') + ' as Not Applicable';
+    bulkBox.querySelector('button').textContent = marked ? 'Undo' : 'Mark ' + many(toMark().length, 'check') + ' as Not Applicable';
     bulkBox.hidden = false;
   }
   if (bulkBox) bulkBox.querySelector('button').addEventListener('click', () => {
@@ -158,12 +158,12 @@ for (const [key, cfg] of Object.entries(D.sections)) {
 
   form.addEventListener('click', e => {
     const tr = e.target.closest('tr[data-item]'); if (!tr) return;
-    if (e.target.closest('.mc-nt')) {                            // "Add a Note", "Show the Note", "Hide the Note"
+    if (e.target.closest('.mc-nt')) {                            // "Add a note", "Show the note", "Hide the note"
       const open = tr.querySelector('.mc-nt').getAttribute('aria-expanded') !== 'true';
       opened.set(tr, open); noteBox(tr); if (open) noteOf(tr).focus();
       return;
     }
-    const use = e.target.closest('button[data-use]');            // "Use This Note": after what is there, never over the limit
+    const use = e.target.closest('button[data-use]');            // "Use this note": after what is there, never over the limit
     if (!use) return;
     const n = noteOf(tr), text = use.closest('.mc-prev').querySelector('.mc-pt').textContent, now = n.value.trimEnd(), err = $(n.id + '-err');
     const next = now ? now + ' ' + text : text;
@@ -296,7 +296,7 @@ for (const [key, cfg] of Object.entries(D.sections)) {
 if (once) return;                                              // the page-wide parts: once
 once = true;
 
-// ---------------------------------------------------------------- Start from These Notes (never the results)
+// ---------------------------------------------------------------- Start from these notes (never the results)
 document.addEventListener('click', e => {
   const b = e.target.closest('button[data-start]'); if (!b) return;
   const [key, which] = b.dataset.start.split(':'), sec = secs.find(x => x.key === key); if (!sec) return;

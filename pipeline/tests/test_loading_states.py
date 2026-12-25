@@ -93,7 +93,7 @@ def test_a_message_that_something_went_well_goes_at_the_next_action_only():
         assert "document.addEventListener('click', nextAction, true)" in p and "document.addEventListener('change', nextAction, true)" in p
         assert "classList.contains('pp-okmsg')" in part(p, 'nextAction', "document.addEventListener('click', nextAction, true)"), f   # never an error
 
-# ------------------------------------------------------------------ after "Finish Review"
+# ------------------------------------------------------------------ after "Finish review"
 def test_decisions_the_check_did_not_accept_are_said_on_the_run_page(tmp_path):
     rv = {'dropped_on_check': [{'where': 'Table 3', 'why': 'no such row'}, 'x', {'where': 'Page 9'}]}
     assert runs.dropped(rv) == [{'where': 'Table 3', 'why': 'no such row'}, {'where': 'Page 9', 'why': ''}]
@@ -194,7 +194,7 @@ const sec = {p: 'pac', edited: true, saved_at: 't', collect: () => ({})};
 
 def test_reset_says_its_result_beside_the_button(app):
     page = get(app['port'], '/settings')[1].decode()
-    assert '<button type="button" id="st-reset">Reset to Defaults</button> <span id="st-reset-msg"></span>' in page
+    assert '<button type="button" id="st-reset">Reset to defaults</button> <span id="st-reset-msg"></span>' in page
     s = src('webapp', 'settings.js')
     assert 'resetSays(d.error || DOWN, true)' in s and 'clearTimeout(ok.timer);' in s and 'checked just now' not in s
 

@@ -185,7 +185,7 @@ def _asked(ds, record, labels=None):
         one = len(ps) == 1
         out.append(f'{"an approved AI reading is" if one else "approved AI readings are"} not in this PDF: {each_page(ps, labels)} ('
                    + (f'there is no reading to choose on {"this page" if one else "these pages"} now: record a new verdict)' if why is None else
-                      (f'{why}: choose "Leave It Out"' if why else f'choose "Use This Reading" or "Leave It Out"{"" if one else " for each"}') + ' with a new verdict)'))
+                      (f'{why}: choose "Leave it out"' if why else f'choose "Use this reading" or "Leave it out"{"" if one else " for each"}') + ' with a new verdict)'))
     return out
 def _pending(ds, labels=None):
     """The parts for readings a person approved whose attachment is all that remains, or couldn't be done: the approval itself is as it was given."""
@@ -195,7 +195,7 @@ def _pending(ds, labels=None):
         out.append(f'{"an approved AI reading is" if one else "approved AI readings are"} not in this PDF yet: {each_page(ds["waiting"], labels)} (finish a review of this book to attach {"it" if one else "them"})')
     for why in sorted(set(ds['stuck'].values())):
         ps = [p for p, w in ds['stuck'].items() if w == why]
-        out.append(f'{"an approved AI reading" if len(ps) == 1 else "approved AI readings"} that could not be attached: {each_page(ps, labels)} ({why}: choose "Leave It Out" with a new verdict)')
+        out.append(f'{"an approved AI reading" if len(ps) == 1 else "approved AI readings"} that could not be attached: {each_page(ps, labels)} ({why}: choose "Leave it out" with a new verdict)')
     return out
 def ocr_uncovered(intake, record, labels=None, on=lambda p: True):
     """#227: what this PDF holds that no approval covers, as clauses: an AI reading no one confirmed or one left out, text changed since the approval, and the OCR's
@@ -205,7 +205,7 @@ def ocr_uncovered(intake, record, labels=None, on=lambda p: True):
     ds = {**ds, **{k: [p for p in ds[k] if on(p)] for k in ('unconfirmed', 'leaving', 'asked')}}
     since = [p for p in rv.get(SINCE) or [] if p not in other and on(p)]
     un = rv.get(UNSURE) if isinstance(rv.get(UNSURE), dict) else None; maybe = [p for p in un.get('pages') or [] if p not in other and p not in since and on(p)] if un else []
-    return ([f'this PDF holds an AI reading that no one has confirmed: {pages_text(ds["unconfirmed"], labels)} (choose "Use This Reading" or "Leave It Out" with a new verdict)'] if ds['unconfirmed'] else []) \
+    return ([f'this PDF holds an AI reading that no one has confirmed: {pages_text(ds["unconfirmed"], labels)} (choose "Use this reading" or "Leave it out" with a new verdict)'] if ds['unconfirmed'] else []) \
         + ([f'an AI reading left out by a person is still in this PDF: {pages_text(ds["leaving"], labels)} (finish a review of this book to take it out, then approve the text)'] if ds['leaving'] else []) \
         + ([f'this PDF holds text that changed after this approval: {each_page(since, labels)} (compare {"this page" if len(since) == 1 else "these pages"} with the scan, then record a new verdict)'] if since else []) \
         + ([f'this PDF may hold text that changed after this approval: {each_page(maybe, labels) if maybe else "its OCR text"} ({UNSURE_WHY.get(un.get("why"), UNSURE_WHY["unknown"])}: '
@@ -978,7 +978,7 @@ HAN_FIND = 'in Han characters only'                    # round 34 (Patrick): "Ha
 HAN_EXPLAINED = 'only in Han characters (used in Chinese, and as kanji in Japanese and hanja in Korean)'   # its first mention
 def han_open(han, wo):
     """Review 19 M1: which Han-only runs a person can still decide, and whether the language step ran (its forms are in the
-    work order). Ran: the runs whose word form no person decided yet, or that no form holds ("Add a Word Form" reaches
+    work order). Ran: the runs whose word form no person decided yet, or that no form holds ("Add a word form" reaches
     them); a run whose form a person decided (left untagged, say) is left out. Not run: None, and the line says so."""
     lp = (wo or {}).get('language_parts') if isinstance((wo or {}).get('language_parts'), dict) else {}
     if not (langreq.has_forms(lp) and lp.get('forms')): return None

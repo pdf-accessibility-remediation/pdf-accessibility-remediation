@@ -27,7 +27,7 @@
     --arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%239b9ba8' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 9l7 7 7-7'/%3E%3C/svg%3E");
   }
 }
-/* "Dark Mode" on the Settings page, once a person has used it (data-theme on <html>, review/theme.py): the same dark values
+/* "Dark mode" on the Settings page, once a person has used it (data-theme on <html>, review/theme.py): the same dark values
    whatever the computer's own setting is. On the screen only: a page printed in dark mode stays dark text on white paper */
 @media screen {
   :root[data-theme="dark"] {
@@ -86,9 +86,9 @@ textarea { width: 100%; max-width: 100%; min-height: 3.2em; resize: vertical; } 
    the left edge of its own line */
 .who { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; }
 .sname label { margin-right: 4px; } .sname #notesBtn { margin-left: 18px; }   /* the name close to its box; the notes button apart */
-/* "Home Page" and "Back to the Run Page": links (they go to another page) that look like the header's buttons */
+/* "Home page" and "Back to the run page": links (they go to another page) that look like the header's buttons */
 a.btnlink { display: inline-block; font: inherit; padding: 5px 12px; border-radius: var(--r); border: 1px solid var(--edge); background: transparent; color: var(--ink); text-decoration: none; }
-/* #223 B3: "Home Page" as a house, and the run page as a page: square buttons; each name is spoken (.vh) and shown on hover (title) */
+/* #223 B3: "Home page" as a house, and the run page as a page: square buttons; each name is spoken (.vh) and shown on hover (title) */
 a.btnlink.hd-home { display: inline-flex !important; align-items: center !important; justify-content: center !important; box-sizing: border-box !important;
   width: 34px !important; min-width: 34px !important; height: 34px !important; padding: 0 !important; gap: 0 !important; line-height: 0 !important; vertical-align: middle; }
 a.btnlink.hd-home svg { display: block; flex: none; width: 20px; height: 20px; margin: 0 !important; }
@@ -96,12 +96,12 @@ a.btnlink.hd-home svg { display: block; flex: none; width: 20px; height: 20px; m
 .hd-home .vh, .hdr-toggle .vh { position: absolute !important; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 a.btnlink:hover, button:hover:not(:disabled) { background: var(--btn-hover); }   /* R1: no underline on hover */
 button.primary:hover:not(:disabled) { background: var(--primary-hover); border-color: var(--primary-hover); }
-/* #203: while the header is hidden, its two ways out stay at the window's top right, beside Show Header */
+/* #203: while the header is hidden, its two ways out stay at the window's top right, beside Show header */
 .hdr-mini { position: fixed; top: 8px; right: 16px; z-index: 6; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
 .hdr-mini[hidden] { display: none; } .mini-links { display: contents; }
 .hdr-mini a.btnlink { background: var(--panel); } .hdr-mini a.btnlink:hover { background: var(--btn-hover); }   /* over the page's text */
-/* Hide Header (an up arrow) at the header's bottom right, over room kept at the end of its last lines, so it never takes a line
-   of its own; while hidden, Show Header (a down arrow) at the window's top right, placed by .hdr-mini (#203): squares the house's size */
+/* Hide header (an up arrow) at the header's bottom right, over room kept at the end of its last lines, so it never takes a line
+   of its own; while hidden, Show header (a down arrow) at the window's top right, placed by .hdr-mini (#203): squares the house's size */
 .hd-line h1 { overflow-wrap: anywhere; }
 .top > .hdr-toggle { position: absolute; grid-column: auto; right: 16px; bottom: 10px; }
 .top :is(.actions, .save-alert, .draft-line, #msg, #twLine, #session, #back) { padding-right: 46px; }
@@ -120,7 +120,7 @@ dialog.npad textarea { flex: 1; resize: none; border: 0; border-radius: 0 0 7px 
 .npad-bar button:focus-visible, dialog.npad textarea:focus-visible, .ro-row:focus-visible { outline-offset: -3px; }   /* inside: their box cuts off a ring outside */
 .npad-restore { position: fixed; right: 16px; bottom: 16px; z-index: 30; }
 .npad-restore[hidden] { display: none; }
-/* "All changes saved" / "Saving…" / "Not saved": right of Finish Review, in a fixed width, so nothing moves when it changes */
+/* "All changes saved" / "Saving…" / "Not saved": right of Finish review, in a fixed width, so nothing moves when it changes */
 .save-state { align-self: center; font-size: 13px; color: var(--muted); white-space: nowrap; display: inline-block; width: 9.5em; }
 .save-state[hidden] { display: none; }
 /* the check's verdict beside it (announced, only when its words change), and a problem under the field it is about */
@@ -128,7 +128,7 @@ dialog.npad textarea { flex: 1; resize: none; border: 0; border-radius: 0 0 7px 
 .check-line[hidden], #checkBtn[hidden] { display: none; }
 .field-err { margin: 6px 0; padding: 4px 10px; border-left: 4px solid var(--reject); color: var(--reject); font-size: 14px; }
 .field-err[hidden] { display: none; } .field-err a { color: inherit; }
-/* #227: the words an alt text copies from the page, in "AI's Choice"; "Keep This Text as My Choice" and what the card says after it */
+/* #227: the words an alt text copies from the page, in "AI's Choice"; "Keep this text as my choice" and what the card says after it */
 mark.copied { background: var(--flag); color: inherit; outline: 1px dashed var(--warn); } mark.copied .sr-only { user-select: none; } .keep-act { margin: 6px 0; }
 .kept-line[hidden], .keep-act[hidden], .unseen-line[hidden], .cuts[hidden] { display: none; }
 /* above the box of such a text: each copied passage it still holds, with its button; below it, the line on a text that still copies as much */
@@ -210,7 +210,7 @@ section > h2 { font-size: 16px; margin: 18px 0 8px; padding-bottom: 4px; border-
 .lang-pdf:hover:not(:disabled) { background: none; }
 .lang-flag { color: var(--warn); }
 .lang-flag a { color: inherit; text-decoration: underline; }   /* round 12: "listed" links to the row, in the flag's own color */
-/* "Add a Word Form" (#176 round 08, item 13): its rows are not in a fold's grid, so they lay out on their own */
+/* "Add a word form" (#176 round 08, item 13): its rows are not in a fold's grid, so they lay out on their own */
 .lang-added-list .lang-row { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; }
 .lang-added-list .lang-left { contain: none; min-width: 12em; } .lang-added-list .lang-info { flex: 0 0 auto; }
 .lang-addblock { margin: .6em 0 var(--lang-fold-gap); }   /* round 38 (Patrick): to the first language fold as between folds (was 1em); the
@@ -220,7 +220,7 @@ section > h2 { font-size: 16px; margin: 18px 0 8px; padding-bottom: 4px; border-
 .lang-msg[hidden] { display: none; }   /* round 21 (Patrick): a hidden message takes no space (its margins put 16px above the summary line) */
 .lang-msg .msg-x { color: var(--muted); font-size: 15px; }   /* round 22 (Patrick): the "×" in the page's grey (6.0:1 on --bg light, 7.1 dark, where the message sits), a little smaller; its target stays 28 x 28 px */
 #langAddStatus:empty { display: none; } #langAddStatus { margin: 6px 0; } .lang-add-sum { margin: 4px 0; } #langAddResult fieldset { margin-top: 0; }   /* round 14: less space */
-.lang-added .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; } .lang-added .lang-acts2 { display: inline-flex; gap: 6px; white-space: nowrap; }   /* round 14: "Change Places" and "Remove" on one line */
+.lang-added .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; } .lang-added .lang-acts2 { display: inline-flex; gap: 6px; white-space: nowrap; }   /* round 14: "Change places" and "Remove" on one line */
 .lang-link { color: var(--accent); } .lang-add-sum:focus { outline: 2px solid var(--accent); outline-offset: 2px; }
 .lang-added-h { margin: 1em 0 0; padding-bottom: 4px; } .lang-dupe { grid-column: 1 / -1; flex: 1 0 100%; margin: 0 0 4px; } .lang-row-places { flex: 1 0 100%; } #langAddBox { margin-top: .6em; } .lang-add-pl { margin: 4px 0; }
 .acro-ranges { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; }
@@ -231,15 +231,15 @@ section > h2 { font-size: 16px; margin: 18px 0 8px; padding-bottom: 4px; border-
 .lang-pfold summary { cursor: pointer; width: max-content; max-width: 100%; }
 #languages details.lang-pfold > summary { padding: 4px 0 5px; }   /* round 30 (Patrick): 1px lower than round 28's */   /* round 28 (Patrick, item 1): the closed box's text centred as seen, its ink 14px from each line (was 4px 0: 15px above, 12px below; 1px taller, so the 28 rows split evenly) */   /* round 21: a row's "Places (N)" */
 .lang-pfold fieldset { margin: 4px 0 0; } .lang-pfold legend { font-weight: 600; }
-/* round 24 (Patrick, item 7): in every place list with "Select All" and "Clear All", the bar midway: 6px from the legend
+/* round 24 (Patrick, item 7): in every place list with "Select all" and "Clear all", the bar midway: 6px from the legend
    line (the fieldset's padding) and 6px from the first place (its margin, which takes in the place's 4px) */
 #languages fieldset > legend + .lang-bar, .lang-pscroll > .lang-bar { margin: 0 0 6px; }
-#languages fieldset:has(> legend + .lang-bar) { padding-top: 6px; }   /* an added form's "Change Places" (not a scrolling list) */
+#languages fieldset:has(> legend + .lang-bar) { padding-top: 6px; }   /* an added form's "Change places" (not a scrolling list) */
 /* round 28 (Patrick, item 4): a place list's box no longer scrolls itself (its scrollbar started under the legend, a gap
    below the box's top line); a list inside it does, reaching up to the top line's inner edge (the line runs through the
    legend's middle: half the legend's 1.45em line, less the 2px line's lower half), so its scrollbar runs flush from the
    top line to the bottom border. The legend stays on the line; the contents stay 6px under the legend (item 7). The box
-   keeps its height: 18em for the folds, 28em for "Add a Word Form" (round 26) */
+   keeps its height: 18em for the folds, 28em for "Add a word form" (round 26) */
 #languages fieldset.lang-plist { padding: 0 0 0 8px; max-height: none; overflow: visible; }   /* the left 8px keeps the legend where it was */
 .lang-pscroll { margin-top: calc(1px - 0.725em); padding: 0 8px 4px 0; overflow-y: auto; max-height: calc(18em - 0.725em - 3px); }
 /* round 30: a cover held at the list's top, reaching 6px under the legend, so places scrolled up vanish where the bar
@@ -333,7 +333,7 @@ select[data-lang=change], select[data-ladd=rowlang], #langAddLang, select[data-a
 .lang-pop p { margin: 6px 0; } .lang-popx { position: absolute; top: 6px; right: 6px; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 button:disabled { opacity: .65; cursor: not-allowed; }   /* review 31: a disabled button looks it; review 33 L1: .65 keeps its text at 5:1 or more in both themes */
-@media (max-width: 600px) {                                   /* stacked: form, text, buttons, then the list and "Clear Choice" */
+@media (max-width: 600px) {                                   /* stacked: form, text, buttons, then the list and "Clear choice" */
   .lang-list { display: block; } .lang-row { display: flex; flex-direction: column; align-items: stretch; }
   .lang-left { contain: none; } .lang-btns { flex-wrap: wrap; align-self: flex-start; } }
 .card[data-status=approved] { border-left-color: var(--ok); }
@@ -454,7 +454,7 @@ button.clear { padding: 1px 8px; font-size: 13px; color: var(--muted); }
 #ocrFixed a { white-space: nowrap; }
 @media (max-width: 800px) {
   main { flex-direction: column; padding: 16px; }
-  header.top { position: relative; }   /* scrolls away with the page; Hide Header is placed in it */
+  header.top { position: relative; }   /* scrolls away with the page; Hide header is placed in it */
   .actions { flex-wrap: wrap; }       /* no sideways scroll at 375 px (round 24); desktop keeps one line */
   .navbar { display: block; position: sticky; top: 0; z-index: 5; background: var(--bg); border-bottom: 1px solid var(--line); padding: 8px 16px; }
   /* the side list becomes a drawer over the page: the cards never move */
@@ -609,12 +609,12 @@ twTake();
 const OWN_PLACE = new Set(['language_form', 'scan_table', 'text_page', 'rule_heading', 'keep_line', 'page_numbers', 'heading_group']);      // #227: decided in sections of their own, or on another card
 const cardAdds = () => state.additions.filter(a => !OWN_PLACE.has(a.kind));   // the "Added by You" cards (word forms are listed under "Languages")
 let view = 'priority', finished = false;
-let draftPoll = null, draftBasis = null, draftStale = false, draftLast = null;   // Build a Draft PDF (below)
+let draftPoll = null, draftBasis = null, draftStale = false, draftLast = null;   // Build a draft PDF (below)
 const RETURN_TO = DATA.return_to || null;             // the app's run page (review_workorder.py --return-to), else the terminal
 if (RETURN_TO) homeLink();
-// "Home Page" above "Back to the Run Page" at the header's left (#45 P5; the order of the Accessibility Evaluation page):
+// "Home page" above "Back to the run page" at the header's left (#45 P5; the order of the Accessibility Evaluation page):
 // the app's home and run pages, on the run page's own origin (--return-to is checked to be http://127.0.0.1:<port>/… or
-// http://localhost:<port>/…). A copy of both sits beside "Show Header" while the header is hidden. That the review stays
+// http://localhost:<port>/…). A copy of both sits beside "Show header" while the header is hidden. That the review stays
 // open is said by the run page's icon: in its hover text, and as its description for a screen reader (#back, never shown).
 function homeLink() {
   let o; try { o = new URL(RETURN_TO).origin; } catch (e) { return; }
@@ -623,10 +623,10 @@ function homeLink() {
   const icon = (href, name, paths, id) => { const a = document.createElement('a'); a.href = href; a.className = 'btnlink hd-home'; if (id) a.id = id; a.title = name;
     a.innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false">' + paths + '</svg><span class="vh">' + name + '</span>';
     return a; };
-  const house = (href, id) => icon(href, 'Home Page',
+  const house = (href, id) => icon(href, 'Home page',
     '<path d="M3 11.2 12 4l9 7.2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>' +
     '<path d="M5.5 9.5V20h5v-5.5h3V20h5V9.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>', id);
-  const runPage = (href, id) => { const a = icon(href, 'Back to the Run Page',
+  const runPage = (href, id) => { const a = icon(href, 'Back to the run page',
     '<path d="M6 3.5h8l4 4V20.5H6z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>' +
     '<path d="M14 3.5v4h4" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>' +
     '<path d="M9 12.5h6M9 16h4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>', id); a.classList.add('hd-run');
@@ -638,7 +638,7 @@ function homeLink() {
 }
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-// Title Case for labels (headings, row labels, toggles, buttons); explanatory text stays in sentence case. The rule of
+// Title Case for labels (headings, row labels, toggles), never for buttons, links or ticks; explanatory text stays in sentence case. The rule of
 // lib/titles.py: a, an, the, and, or, of, to, in, on, for, by, from, with stay lowercase unless first, last, or first after a
 // colon or question mark; a word with a capital inside, a dot, slash, underscore or digit is left as written, and so is
 // everything in parentheses (a qualifier stays lowercase: "Sent to (optional)").
@@ -750,7 +750,7 @@ function tableRowList(c) {
 // through) would drop, each on the card it belongs to (review/core.py problems). A card's message sits under its value,
 // tied to the field (aria-invalid, aria-describedby) and not announced itself. It changes only when the card is not being
 // typed in (the focus is elsewhere, or no typing for 1 second); a problem that is fixed clears at once. The line beside
-// "Finish Review" (announced, only when its words change) counts what the cards show, with the gaps. A response to a
+// "Finish review" (announced, only when its words change) counts what the cards show, with the gaps. A response to a
 // save older than the draft (an edit made while it was on its way) is not used: the save after it brings the verdict.
 let PROBS = null, GAPS = [], marks = {}, lastInput = 0, settleTimer = null, lineText = '';
 const ERR_IDS = {}; let errN = 0;
@@ -809,7 +809,7 @@ function markCard(el) {
   let keep = el.querySelector(':scope > .keep-act');     // #227: under the message, on a card that offers it
   if (!keep && m && m.keep) {
     keep = document.createElement('div'); keep.className = 'keep-act'; box.after(keep);
-    keep.innerHTML = '<button type="button" data-act="keep-text" aria-describedby="' + eid + '">Keep This Text as My Choice</button>';
+    keep.innerHTML = '<button type="button" data-act="keep-text" aria-describedby="' + eid + '">Keep this text as my choice</button>';
   }
   if (keep) keep.hidden = !(m && m.keep);
   el.querySelectorAll('[aria-invalid]').forEach(f => f.removeAttribute('aria-invalid'));
@@ -845,7 +845,7 @@ document.addEventListener('input', e => {
   const f = e.target; if (f.inputMode !== 'numeric') return;
   const v = f.value.replace(/\D+/g, ''); if (v !== f.value) f.value = v;
 }, true);
-// "Show Details": everything the line counts, each with a link to its card (or the Add form, for a gap)
+// "Show details": everything the line counts, each with a link to its card (or the Add form, for a gap)
 document.getElementById('checkBtn').addEventListener('click', () => {
   const dlg = document.getElementById('checkDialog'), btn = document.getElementById('checkBtn');
   dlg.innerHTML = '<h2 id="chkTitle" tabindex="-1">What the Check Finds</h2>' + checkHtml({ problems: PROBS, gaps: GAPS }) +
@@ -868,7 +868,7 @@ if (SESSION && SESSION.reopened) {                    // a finished run reviewed
   const el = document.getElementById('session'); el.hidden = false;
   el.innerHTML = 'Reviewing again: <b>' + sn(SESSION.id) + '</b>, started from ' + esc(SESSION.from_text) +
     (SESSION.from !== 'ai' ? ' · ' + SESSION.carried + ' choices preloaded' + (nc.length ? ' · <b>' + nc.length + ' not carried</b> (the decision is not the same; shown as not reviewed): ' + nc.slice(0, 6).map(x => esc(x.id)).join(', ') + (nc.length > 6 ? ' …' : '') : '') : '') +
-    ocr + ' · "Finish Review" re-applies the reviewed order (no AI request).';
+    ocr + ' · "Finish review" re-applies the reviewed order (no AI request).';
 } else if (DATA.ocr && DATA.mode !== 'ocr') {            // a first review: the status line has the OCR verdict alone
   const el = document.getElementById('session'); el.hidden = false;
   el.innerHTML = 'OCR Text: <span id="hdrOcr"></span>';
@@ -899,8 +899,8 @@ const padNotes = document.getElementById('padNotes'); padNotes.value = sNotes.va
   state.session_notes = box.value; (box === sNotes ? padNotes : sNotes).value = box.value; persist();
 }));
 
-// the notepad: "Session Notes" in the header opens it beside the page (not modal), moved by its title bar, resized from its
-// corner; "–" shrinks it to a small "Session Notes" button at the bottom right, which brings it back; × or Escape closes
+// the notepad: "Session notes" in the header opens it beside the page (not modal), moved by its title bar, resized from its
+// corner; "–" shrinks it to a small "Session notes" button at the bottom right, which brings it back; × or Escape closes
 // it, and focus goes back to the header's button
 const pad = document.getElementById('notepad'), padBtn = document.getElementById('notesBtn'), padRestore = document.getElementById('npadRestore');
 let padPlaced = false;
@@ -1014,8 +1014,8 @@ const ocrLang = () => OCR.lang ? ' lang="' + esc(OCR.lang) + '"' : '';
 const ocrDirty = () => Object.keys(ocrEdits).map(Number).filter(n => ocrEdits[n].text !== ocrEdits[n].start);
 function fixState(c) {                                 // where a saved correction stands, in words
   if (c.attached) return 'In the current result: search and copied text use these words, and so do screen readers that read the PDF\'s text (tested in Chrome\'s reader, macOS Preview and Adobe Acrobat on macOS; NVDA, JAWS and Adobe Acrobat on Windows not yet tested).';
-  if (c.left_out) return 'Not attached: ' + esc(c.why || 'the correction didn\'t fit this page\'s OCR text') + '. ' + (c.do || 'Compare it with the page image, then select <b>Edit the Correction</b> to save it again, or <b>Remove Correction</b> to leave the page as it is.');   // do: the server's own words, one per reason (#224)
-  return OCR_ONLY ? 'Saved. It is attached the next time a review of this book is finished.' : 'Saved. <b>Finish Review</b> attaches it.';
+  if (c.left_out) return 'Not attached: ' + esc(c.why || 'the correction didn\'t fit this page\'s OCR text') + '. ' + (c.do || 'Compare it with the page image, then select <b>Edit the correction</b> to save it again, or <b>Remove correction</b> to leave the page as it is.');   // do: the server's own words, one per reason (#224)
+  return OCR_ONLY ? 'Saved. It is attached the next time a review of this book is finished.' : 'Saved. <b>Finish review</b> attaches it.';
 }
 // #224: what the box starts from, and so whose words are whose; known once the page's text is here (ocrOpen fills it in then)
 function fixFrom(p) {
@@ -1023,7 +1023,7 @@ function fixFrom(p) {
   if (c ? c.from_finished : from && from.finished) return ' The box starts with ' + (OCR.finished ? 'the text the finished PDF has now' : 'the text of your draft PDF') + ', including the words the AI read from the scan. Only the words you change are recorded as your correction.';
   if (!(c || from) || !aiRead(p)) return '';
   return (aiRead(p) === 'page' ? ' The AI also read this page: your correction takes the place of its reading here.' : ' The AI also read words on this page: your correction takes the place of its readings here.') +
-    (c || OCR.finished || OCR_ONLY ? '' : ' To keep the AI\'s other readings, select <b>Cancel</b>, then <b>Build a Draft PDF</b>, and correct this page once the draft is ready.');
+    (c || OCR.finished || OCR_ONLY ? '' : ' To keep the AI\'s other readings, select <b>Cancel</b>, then <b>Build a draft PDF</b>, and correct this page once the draft is ready.');
 }
 // what the AI read on a page: the whole page, single words (as the cards stand here), or nothing
 function aiRead(p) {
@@ -1035,8 +1035,8 @@ function fixRedo(p, c) {
   if (!c.redo || !aiRead(p)) return '';
   return ' ' + (c.redo === 'now' ? 'Remove this correction and make it again to keep the AI\'s other readings.'
     : OCR_ONLY ? 'To keep the AI\'s other readings, remove this correction, and make it again once a review of this book is finished.'
-    : c.redo === 'draft' ? 'To keep the AI\'s other readings, remove this correction, select <b>Build a Draft PDF</b>, and make it again once the draft is ready.'
-    : 'To keep the AI\'s other readings, remove this correction, select <b>Finish Review</b>, and make it again when the review is next opened.');
+    : c.redo === 'draft' ? 'To keep the AI\'s other readings, remove this correction, select <b>Build a draft PDF</b>, and make it again once the draft is ready.'
+    : 'To keep the AI\'s other readings, remove this correction, select <b>Finish review</b>, and make it again when the review is next opened.');
 }
 // #224: Patrick's note, not part of a button's name, and its "i": what a correction does and where it is tested (docs/review-ocr.md, "Tested so far")
 function fixNote(p) {
@@ -1044,8 +1044,8 @@ function fixNote(p) {
     'Your words take the place of the OCR\'s in the PDF\'s text, so search, copied text and screen readers that read that text use them. The page image stays as it is.',
     'Tested: Chrome\'s reader, macOS Preview and Adobe Acrobat on macOS. Not yet tested: NVDA, JAWS and Adobe Acrobat on Windows.',
     'A word the OCR missed is written where it is printed when the OCR left room for it, otherwise with the word before it.',
-    'If your correction adds words in another language, they are listed ' + (OCR_ONLY ? 'when this book\'s review page is next opened:' : 'as soon as you select "Save Correction", in this same review:')
-      + ' under "Languages", in "Found in OCR Corrections". Choose their language there before you select "Finish Review".']) + '</span>';
+    'If your correction adds words in another language, they are listed ' + (OCR_ONLY ? 'when this book\'s review page is next opened:' : 'as soon as you select "Save correction", in this same review:')
+      + ' under "Languages", in "Found in OCR Corrections". Choose their language there before you select "Finish review".']) + '</span>';
 }
 function fixBlock(p) {
   const c = fixOf(p.page), ed = ocrEdits[p.page];
@@ -1060,12 +1060,12 @@ function fixBlock(p) {
       '<div class="ctx" id="' + id + '-help">Type the words as the page image prints them, and keep the order they have in this box, even where the page shows another.' +
       (approvalOn(p.page) ? ' Saving a correction ends the approval of this page: it was of the text before the correction.' : '') +
       '<span id="' + id + '-from">' + fixFrom(p) + '</span></div>' + fixNote(p) +
-      '<div class="acts"><button type="button" class="primary ocr-save" data-page="' + p.page + '">Save Correction</button>' +
+      '<div class="acts"><button type="button" class="primary ocr-save" data-page="' + p.page + '">Save correction</button>' +
       '<button type="button" class="ocr-cancel" data-page="' + p.page + '">Cancel</button></div></div>';
   } else {
     h += '<div class="ocr-fix-acts"><button type="button" class="ocr-edit" data-page="' + p.page + '" aria-describedby="ocr-page-' + p.page + '-h">' +
-      (c ? 'Edit the Correction' : 'Correct the Text') + '</button>' + fixNote(p) +
-      (c ? '<button type="button" class="ocr-unfix" data-page="' + p.page + '" aria-describedby="ocr-page-' + p.page + '-h">Remove Correction</button>' : '') + '</div>';
+      (c ? 'Edit the correction' : 'Correct the text') + '</button>' + fixNote(p) +
+      (c ? '<button type="button" class="ocr-unfix" data-page="' + p.page + '" aria-describedby="ocr-page-' + p.page + '-h">Remove correction</button>' : '') + '</div>';
   }
   return h + '<div class="ocr-fix-msg" id="ocrFixMsg-' + p.page + '" role="status" tabindex="-1"></div>';
 }
@@ -1122,15 +1122,15 @@ function readsLabel() {
   const names = [...new Set(ps.flatMap(n => own[n] || []))]; return names.length ? names.join(' and ') : ps.some(n => own[n]) ? 'the language of these pages' : DRAFTS().some(inForm) ? all : null;
 }
 const draftKey = d => d.page + '-' + d.sha256.slice(0, 16), draftPick = {};      // draftPick: this person's choices on this page, kept when the section is drawn again; a recorded verdict clears them
-const atFinish = () => OCR_ONLY ? 'the next time a review of this book is finished' : 'at <b>Finish Review</b>';
+const atFinish = () => OCR_ONLY ? 'the next time a review of this book is finished' : 'at <b>Finish review</b>';
 function draftState(d) {
   const by = x => esc(x.reviewer) + ' on ' + esc(fmtDay(x.date));
   if (d.corrected) return 'This page has a correction, which takes the place of the AI\'s reading. There is nothing to choose here.';
   if (d.attached && d.left) return 'Left out by ' + by(d.left) + '. It is taken out of the PDF ' + atFinish() + '; the text is approved after that.';
   if (d.attached) return (d.approved ? 'Confirmed by ' + by(d.approved) + '. ' : 'No one has confirmed this wording. ') + 'Screen readers read it now, so <b>Approved</b> requires a choice here.';
   if (d.again && !d.left) return (d.newer ? 'This wording was changed in the review. ' : '') + 'An AI reading of this page was approved earlier, and that approval no longer stands: its wording can\'t be matched, or the PDF was made without it. ' +
-    (d.stuck ? 'This reading can\'t be attached, because ' + esc(d.stuck) + ', so <b>Approved</b> requires <b>Leave It Out</b> here.' : 'It is not in the PDF, so <b>Approved</b> requires a choice for this page.');
-  if (d.stuck) return (d.approved ? 'Approved by ' + by(d.approved) + ', but it can\'t be attached, because ' + esc(d.stuck) + '. Choose <b>Leave It Out</b>, then record <b>Approved</b>: until then this part of <b>Ready to Ship?</b> stays open.'
+    (d.stuck ? 'This reading can\'t be attached, because ' + esc(d.stuck) + ', so <b>Approved</b> requires <b>Leave it out</b> here.' : 'It is not in the PDF, so <b>Approved</b> requires a choice for this page.');
+  if (d.stuck) return (d.approved ? 'Approved by ' + by(d.approved) + ', but it can\'t be attached, because ' + esc(d.stuck) + '. Choose <b>Leave it out</b>, then record <b>Approved</b>: until then this part of <b>Ready to Ship?</b> stays open.'
     : 'This reading can\'t be attached, because ' + esc(d.stuck) + '. ' + (d.left ? 'Left out by ' + by(d.left) + '.' : 'No choice is required: it stays out of the PDF.')) + ' Screen readers don\'t read it.';
   return (d.newer ? 'This wording was changed in the review and is not in the PDF yet. ' : '') + (d.approved ? 'Approved by ' + by(d.approved) + ': it is attached ' + atFinish() + '.' : d.left ? 'Left out by ' + by(d.left) + '.' : 'No choice is required: without one it stays out of the PDF.');
 }
@@ -1140,13 +1140,13 @@ function draftCard(d) {
     '<div class="ocr-pair"><div class="imgs"><img loading="lazy" src="' + png(d.page) + '"' + box(png(d.page).slice(1), 0) + ' alt="PDF ' + d.page + ', the page as scanned"></div>' +
     '<div><div class="edit-label">The AI\'s Reading</div><pre class="ocrtext"' + (OCR.lang ? ' lang="' + esc(OCR.lang) + '"' : '') + '>' + esc(d.reading) + '</pre></div></div>' +
     '<p class="ctx" id="draft-' + k + '-state">' + draftState(d) + '</p>' +
-    (d.corrected ? '' : '<fieldset class="draft-choice"><legend>The AI\'s Reading of PDF ' + d.page + (d.newer ? ' (changed)' : '') + '</legend>' + (d.stuck ? '' : opt('use', 'Use This Reading')) + opt('leave', 'Leave It Out') + '</fieldset>') + '</article>';
+    (d.corrected ? '' : '<fieldset class="draft-choice"><legend>The AI\'s Reading of PDF ' + d.page + (d.newer ? ' (changed)' : '') + '</legend>' + (d.stuck ? '' : opt('use', 'Use this reading')) + opt('leave', 'Leave it out') + '</fieldset>') + '</article>';
 }
 function draftsBlock() {
   const ds = DRAFTS(); if (!ds.length) return '';
   return '<section class="cjk-drafts" id="cjkDrafts" aria-labelledby="cjkDraftsH"><h3 id="cjkDraftsH">' + esc(tc('AI Readings of Whole Pages (' + ds.length + ')')) + '</h3><div class="ctx">' +
     'On these pages the AI\'s reading matched too few of the OCR\'s lines to be attached on its own. Compare each reading with its page image, choose, then record <b>Approved</b>. ' +
-    '<b>Use This Reading</b> approves exactly the wording shown and requires <b>I can read …</b>: screen readers then read it in place of the OCR text. <b>Leave It Out</b> takes it out of the PDF or keeps it out. ' +
+    '<b>Use this reading</b> approves exactly the wording shown and requires <b>I can read …</b>: screen readers then read it in place of the OCR text. <b>Leave it out</b> takes it out of the PDF or keeps it out. ' +
     'Both take effect ' + atFinish() + '. <b>Not Approved</b> and <b>Sent to a Language Reader</b> leave all of these readings out.</div>' + ds.map(draftCard).join('') + '</section>';
 }
 // The parts of the section that a choice in this review changes: a reading changed on its card is another wording, and the list of replaced words no
@@ -1176,7 +1176,7 @@ const draftPicks = () => DRAFTS().filter(d => !d.corrected && inForm(d) && draft
 const draftsMissing = () => { const picked = new Set(draftPicks().map(d => d.page)), seen = new Set(), ds = DRAFTS().filter(d => !d.corrected && inForm(d));
   return ds.filter(d => d.attached ? !draftPick[draftKey(d)] : d.again && !picked.has(d.page) && !ds.some(x => x.attached && x.page === d.page) && !seen.has(d.page) && seen.add(d.page)); };
 // #227: the page alone at full size, in a tab of its own (GET /whole_page/<n>): reached and enlarged with the keyboard
-const wholePage = (n, lab) => '<a href="/whole_page/' + n + '" target="_blank" rel="noopener" aria-label="Open the Whole Page: ' + pdfPage(n, lab) + ' (opens in a new tab)">Open the Whole Page</a>';
+const wholePage = (n, lab) => '<a href="/whole_page/' + n + '" target="_blank" rel="noopener" aria-label="Open the whole page: ' + pdfPage(n, lab) + ' (opens in a new tab)">Open the whole page</a>';
 // #227: readings attached in part (OCR.cjk_unplaced): what could not be placed in the OCR text. For inspection only: no choice, and nothing is sent
 function unplacedBlock() {
   const us = (OCR && OCR.cjk_unplaced) || []; if (!us.length) return '';
@@ -1203,7 +1203,7 @@ function removedBlock() {
   const later = ' Once the readings are attached, the number of words replaced is shown beside an approval given before that.';
   if (!OCR.cjk_removed_from) return open('Preview of Replaced OCR Words') + 'The AI\'s readings of these pages will take the place of some OCR words, and the list of those words is not available yet: ' + pageNames(other) + later + '</div></section>';
   return open(pre ? 'Preview: OCR Words the AI\'s Readings Would Replace (' + fmtN(all) + ')' : 'OCR Words No Longer Read (' + fmtN(all) + ')') +
-    (pre ? '<b>Nothing is replaced yet.</b> A trial run on a copy shows which OCR words the AI\'s readings will take the place of at <b>Finish Review</b>. ' : 'On these pages the AI\'s reading stands in place of words that the OCR had read. ') +
+    (pre ? '<b>Nothing is replaced yet.</b> A trial run on a copy shows which OCR words the AI\'s readings will take the place of at <b>Finish review</b>. ' : 'On these pages the AI\'s reading stands in place of words that the OCR had read. ') +
     'Most of them are misreadings. A printed name, number or sign can be among them if the AI left it out, so compare the words listed under ' +
     '<b>May Be Printed</b> with the page first. If a printed word is missing, note the page for a language reader. There is nothing to approve here.' +
     (other.length ? ' <b>Not in this preview</b>, because the reading was changed or a correction takes its place: ' + pageNames(other) + later : '') + '</div>' +
@@ -1230,7 +1230,7 @@ function acrossBlock() {
   const parts = r => (r.parts || []).length, stayed = r => (r.stayed || []).length, first = r => (r.parts || []).filter(p => p.first).length;
   const count = r => [parts(r) ? plural(parts(r), 'part of a line', 'parts of lines') + (first(r) ? ', ' + fmtN(first(r)) + ' to compare first' : '') : '', stayed(r) ? plural(stayed(r), 'OCR word that stayed', 'OCR words that stayed') : ''].filter(Boolean).join(' · ');
   return '<section class="cjk-removed" id="ocr-across" aria-labelledby="cjkAcrossH"><h3 id="cjkAcrossH" tabindex="-1">' + esc(tc((pre ? 'Preview: ' : '') + 'Lines That Run Across Columns (' + fmtN(said.all) + ')')) + '</h3><div class="ctx">' +
-    (pre ? '<b>Nothing is changed yet.</b> A trial run on a copy shows what <b>Finish Review</b> will do on these lines. ' : '') +
+    (pre ? '<b>Nothing is changed yet.</b> A trial run on a copy shows what <b>Finish review</b> will do on these lines. ' : '') +
     'On a page with columns or a table, the OCR can read two separate texts as one line. For the lines listed here, each part is matched to its own line of the AI\'s reading. A word stays as the OCR read it where the AI\'s text for it could not be placed. Numbers, signs and Latin letters usually stay as the OCR read them, even where the AI\'s line differs. ' +
     'Compare each entry with the page. Three things can be wrong: the AI left a line out and a similar one is read in its place, the AI misread a character, or a word that stayed holds stray characters or is read twice. ' +
     'If the text is not what the page prints, note the page for a language reader. This list shows where to look, not which character is wrong, and an entry can be correct. There is nothing to approve here.' +
@@ -1259,7 +1259,7 @@ function verdictLine(cur) {
     '<p class="ocr-notice" id="ocrStale" role="alert" hidden></p>' +
     ((OCR.missing || []).length ? '<p class="ocr-notice" id="ocrMissing"><b>Not Completed:</b> ' + OCR.missing.map(esc).join(' ') + '</p>' : '') +
     (OCR.approval_note ? '<p class="ctx" id="ocrNote">' + esc(OCR.approval_note) + '</p>' : '') +
-    (OCR.replaced_notice ? '<p class="ocr-notice" id="ocrReplacedNote">' + esc(OCR.replaced_notice.said) + ' <a href="#ocr-replaced" class="ocr-replaced-link">See the Replaced Words</a>. A new verdict removes this notice.</p>' : '');
+    (OCR.replaced_notice ? '<p class="ocr-notice" id="ocrReplacedNote">' + esc(OCR.replaced_notice.said) + ' <a href="#ocr-replaced" class="ocr-replaced-link">See the replaced words</a>. A new verdict removes this notice.</p>' : '');
 }
 // #227: findings for a person, every page listed; a page that has a card in this section is also a link to it
 function checkList(rows, title) {
@@ -1273,10 +1273,10 @@ function checkList(rows, title) {
 }
 const upper = s => s.charAt(0).toUpperCase() + s.slice(1);
 let ocrHowOpen = false;                                // the fold on corrections and approval, as the person left it
-// #224: the words that look misread and that the AI gave no reading for: only "Add a Decision" lists them, so the section leads there
+// #224: the words that look misread and that the AI gave no reading for: only "Add a decision" lists them, so the section leads there
 function unreadLine() {
   const n = OCR_ONLY || finished ? 0 : addTargets('ocr_words').length;
-  return n ? '<p class="ctx">' + fmtN(n) + (n === 1 ? ' word that looks misread has' : ' words that look misread have') + ' no reading. <a href="#addPanel" data-add-kind="ocr_words">Show ' + (n === 1 ? 'It' : 'Them') + '</a></p>' : '';
+  return n ? '<p class="ctx">' + fmtN(n) + (n === 1 ? ' word that looks misread has' : ' words that look misread have') + ' no reading. <a href="#addPanel" data-add-kind="ocr_words">Show ' + (n === 1 ? 'it' : 'them') + '</a></p>' : '';
 }
 function renderOcr() {
   if (!OCR && (DATA.ocr_check || []).length) {           // #227: no approval is asked for this OCR text, but intake marked pages for a person
@@ -1291,7 +1291,7 @@ function renderOcr() {
   if (ocrPagesOpen === null) ocrPagesOpen = !cur;
   ocrBox.hidden = false;
   const fixes = OCR.corrections || [];
-  let h = '<h2 id="ocrTitle" tabindex="-1">OCR Text</h2><p class="ctx">Compare the text with the page image. Where they differ, select <b>Correct the Text</b>.<br>' +
+  let h = '<h2 id="ocrTitle" tabindex="-1">OCR Text</h2><p class="ctx">Compare the text with the page image. Where they differ, select <b>Correct the text</b>.<br>' +
     'Approval of every page that requires it is one of the conditions for <b>Ready to Ship?</b></p>' +
     '<details class="from-notes" id="ocrHow"' + (ocrHowOpen ? ' open' : '') + '><summary>How Corrections and Approval Work</summary><div class="ctx">' + OCR.what.map(esc).join(' ') +
     ' The text is shown as OCR read it. Where the finished PDF holds other text, that text is shown first: it is what an approval covers. ' +
@@ -1305,7 +1305,7 @@ function renderOcr() {
     checkList(OCR.check, 'Check Before Approving') +
     verdictLine(cur) +
     (fixes.length ? '<p class="ctx" id="ocrFixed"><b>Corrected Pages:</b> ' + fixes.map(c => '<a href="#ocr-page-' + c.page + '" class="ocr-jump">PDF ' + c.page + '</a> (' +
-      (c.attached ? 'in the current result' : c.left_out ? 'not attached: edit or remove it' : OCR_ONLY ? 'attached at the next review' : 'attached at <b>Finish Review</b>') + ')').join(', ') + '</p>' : '') +
+      (c.attached ? 'in the current result' : c.left_out ? 'not attached: edit or remove it' : OCR_ONLY ? 'attached at the next review' : 'attached at <b>Finish review</b>') + ')').join(', ') + '</p>' : '') +
     '<div id="ocrUnread">' + unreadLine() + '</div>' +
     (hist.length ? '<details class="from-notes prev-verdicts"><summary>Previous Verdicts (' + hist.length + ')</summary><ul>' +
       hist.slice().reverse().map(v => '<li>' + esc(verdictText(v)) + '</li>').join('') + '</ul></details>' : '') +
@@ -1314,7 +1314,7 @@ function renderOcr() {
     OCR.verdicts.map(v => '<label><input type="radio" name="ocrV" value="' + esc(v) + '"> <span>' + esc(VERDICT_LABEL[v] || v) + '</span></label>').join('') + '</fieldset>' +
     // the OCR section's helper lines name buttons, choices and sections in semi-bold, without quotes (CLAUDE.md's exception)
     '<div class="ctx" id="ocrHelp"><b>Approved</b> counts for the pages you name, or for every page when <b>Pages</b> is empty. This part of <b>Ready to Ship?</b> passes once every page that requires approval has it. <b>Not Approved</b> keeps it closed. <b>Sent to a Language Reader</b> keeps it closed and says it is waiting for a reader, who then records <b>Approved</b> or <b>Not Approved</b>.' +
-      (OCR_ONLY ? ' <b>Finish OCR Review</b> records the verdict and closes this page.' : ' <b>Record Verdict</b> records it at once, on its own; this page stays open.') + '</div>' +
+      (OCR_ONLY ? ' <b>Finish OCR review</b> records the verdict and closes this page.' : ' <b>Record verdict</b> records it at once, on its own; this page stays open.') + '</div>' +
     '<div class="field"><label for="ocrReason">Reason</label><input type="text" id="ocrReason" maxlength="' + OCR.limits.reason + '" aria-describedby="ocrReasonHelp"><div class="ctx" id="ocrReasonHelp">One line; needed for <b>Approved</b> and <b>Not Approved</b>.</div></div>' +
     '<div class="field" id="ocrToRow" hidden><label for="ocrTo">Sent to (optional)</label><input type="text" id="ocrTo" maxlength="' + OCR.limits.to + '" placeholder="A person or a team"></div>' +
     '<div class="field"><label for="ocrPagesIn">Pages (optional)</label><input type="text" id="ocrPagesIn" placeholder="ex. 381-386" aria-describedby="ocrPagesHelp"><div class="ctx" id="ocrPagesHelp">PDF page numbers and ranges the verdict is for. Left empty, it is for every page.</div>' +
@@ -1322,11 +1322,11 @@ function renderOcr() {
     (L.non_latin || DRAFTS().length ? '<div class="field" id="ocrReadsRow"><label><input type="checkbox" id="ocrReads"> I can read <span id="ocrReadsName">' + esc(readsLabel()) + '</span></label><div class="ctx">' +
       (L.non_latin ? 'These pages are in a non-Latin script: <b>Approved</b> needs this box.' : 'Approving an AI reading below needs this box.') + '</div></div>' : '') +
     '<div id="ocrLive">' + liveBlocks() + '</div>' +
-    '<button type="submit" class="primary">' + (OCR_ONLY ? 'Finish OCR Review' : 'Record Verdict') + '</button></form><div id="ocrMsg" role="status" tabindex="-1"></div>' +
+    '<button type="submit" class="primary">' + (OCR_ONLY ? 'Finish OCR review' : 'Record verdict') + '</button></form><div id="ocrMsg" role="status" tabindex="-1"></div>' +
     '<details id="ocrPagesFold"' + (ocrPagesOpen ? ' open' : '') + '><summary>' + esc(tc('Pages (' + OCR.pages.length + ')')) + '</summary>' +
     (OCR.lang ? '' : '<p class="ctx">The text isn\'t marked with a language for screen readers: ' + esc(OCR.lang_why) + '.</p>') +
     '<div id="ocrCards">' + ocrCardPages().map(ocrCard).join('') + '</div>' +
-    ((OCR.showable || []).length > OCR.pages.length ? '<div class="field"><label for="ocrMore">Show Another Page</label><input type="text" inputmode="numeric" id="ocrMore" size="6"> <button type="button" id="ocrMoreBtn">Show Page</button><div class="ctx">' +
+    ((OCR.showable || []).length > OCR.pages.length ? '<div class="field"><label for="ocrMore">Show Another Page</label><input type="text" inputmode="numeric" id="ocrMore" size="6"> <button type="button" id="ocrMoreBtn">Show page</button><div class="ctx">' +
       fmtN(OCR.showable.length) + ' pages can be shown here: every page that requires approval' + (OCR.flagged ? ' or has the book\'s existing OCR text' : '') + '.</div></div>' : '') + '</details>';
   ocrBox.innerHTML = h;
   ocrFill(ocrBox);
@@ -1456,7 +1456,7 @@ function langAfterCorrection(l) {
   renderLanguages(); progressLang();
   const f = langFoldEl(G); if (f && f.open) langLoad(G, 1);
 }
-const whenAttached = () => OCR_ONLY ? 'the next time a review of this book is finished' : 'when you select <b>Finish Review</b>';
+const whenAttached = () => OCR_ONLY ? 'the next time a review of this book is finished' : 'when you select <b>Finish review</b>';
 ocrBox.addEventListener('input', e => {
   const t = e.target.closest('.ocr-editor textarea'); if (t && ocrEdits[t.dataset.page]) ocrEdits[t.dataset.page].text = t.value;
 });
@@ -1487,12 +1487,12 @@ ocrBox.addEventListener('click', e => {
       (was ? ' The approval of this page ends.' : ''))) return;
   ocrPost(n, { remove: true, mark: (fixOf(n) || {}).mark }, r => 'Correction removed from PDF ' + n + '. This page has its text without your correction ' + whenAttached() + '.' + reset(r) + backNow(r));
 });
-// an editor with text not saved: Finish, Finish OCR Review and leaving the page ask first
+// an editor with text not saved: Finish, Finish OCR review and leaving the page ask first
 function ocrUnsavedStop() {
   const d = ocrDirty(); if (!d.length) return false;
   const f = document.getElementById('ocrPagesFold'); if (f && !f.open) { f.open = true; ocrPagesOpen = true; }
   goTo(document.getElementById('ocrFix-' + d[0]));
-  msg('The corrected text of ' + d.map(n => 'PDF ' + n).join(', ') + ' is not saved: select Save Correction or Cancel there first.', true, false, 'ocr');
+  msg('The corrected text of ' + d.map(n => 'PDF ' + n).join(', ') + ' is not saved: select Save correction or Cancel there first.', true, false, 'ocr');
   return true;
 }
 function ocrStopDone() { if (!ocrDirty().length) solved('ocr'); }   // cleared once none is left
@@ -1515,7 +1515,7 @@ ocrBox.addEventListener('submit', async e => {
   await settled();
   const miss = pick.value === 'approved' ? draftsMissing() : [];
   if (miss.length) {                                   // #227: named by page, then the first one's choices; the server asks the same
-    ocrSay('Choose ' + (miss.every(d => d.stuck) ? '' : '<b>Use This Reading</b> or ') + '<b>Leave It Out</b> for the AI reading of ' + miss.map(d => '<a href="#cjk-draft-' + draftKey(d) + '">PDF ' + d.page + '</a>').join(', ') + '.', true);
+    ocrSay('Choose ' + (miss.every(d => d.stuck) ? '' : '<b>Use this reading</b> or ') + '<b>Leave it out</b> for the AI reading of ' + miss.map(d => '<a href="#cjk-draft-' + draftKey(d) + '">PDF ' + d.page + '</a>').join(', ') + '.', true);
     return document.querySelector('#cjk-draft-' + draftKey(miss[0]) + ' input.draft-pick').focus();
   }
   const reads = document.getElementById('ocrReads');
@@ -1523,7 +1523,7 @@ ocrBox.addEventListener('submit', async e => {
                  pages: document.getElementById('ocrPagesIn').value, to: pick.value === 'sent to a language reader' ? document.getElementById('ocrTo').value : '',
                  every_page: everyPage(), reads: reads && reads.checked && readsLabel() ? [readsLabel()] : [],
                  seen: OCR.state, cjk_readings: pick.value === 'approved' ? draftPicks() : [] };
-  if (OCR_ONLY) body.close = true;                     // Finish OCR Review: recorded, then the page closes
+  if (OCR_ONLY) body.close = true;                     // Finish OCR review: recorded, then the page closes
   try {
     const r = await fetch('/ocr-verdict', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
     const b = await r.json();
@@ -1543,7 +1543,7 @@ ocrBox.addEventListener('submit', async e => {
   } catch (err) { ocrSay('Could not reach the review server: is it still running?', true); }
 });
 ocrBox.addEventListener('click', e => {
-  const w = e.target.closest('a[data-add-kind]');       // the words without a reading, in "Add a Decision"
+  const w = e.target.closest('a[data-add-kind]');       // the words without a reading, in "Add a decision"
   if (w) { e.preventDefault(); openAdd(w.dataset.addKind); const l = panel.querySelector('[data-add=target]'); if (l) l.focus({ preventScroll: true }); return; }
   const a = e.target.closest('a[data-view]');
   if (a) {                                             // an OCR word's card, in the All view
@@ -1565,14 +1565,14 @@ ocrBox.addEventListener('click', e => {
   }
   goTo(card);
 });
-// ---------------------------------------------------------------- Build a Draft PDF: the choices so far in a real PDF
+// ---------------------------------------------------------------- Build a draft PDF: the choices so far in a real PDF
 // POST /draft keeps the draft as auto-save does, then the server builds the PDF in the background (the same check as
 // Finish, then the executor); the page asks GET /draft every 2 s until it is ready. The PDF is for checking only and is
 // not kept: the server removes it when it stops. A change to a decision or an addition after the build marks it out of date.
 const draftBtn = document.getElementById('draftBtn'), draftLine = document.getElementById('draftLine');
 const choicesNow = () => JSON.stringify([state.decisions, state.additions]);
 const mmss = s => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
-const DRAFT_NOTE = 'For checking only: the accessibility checks a finished result gets are not run on it, and it has no review record. Changes made to it in Acrobat are not kept: "Finish Review" builds the real result from your choices.';
+const DRAFT_NOTE = 'For checking only: the accessibility checks a finished result gets are not run on it, and it has no review record. Changes made to it in Acrobat are not kept: "Finish review" builds the real result from your choices.';
 var draftTick = null, draftBase = null, draftHidden = null;   // 6j: the clock, ticked each second between the server's answers; 6k: a notice dismissed
 function draftClock() {
   const c = document.getElementById('draftClock');
@@ -1594,7 +1594,7 @@ function draftShow(d) {
   const r = d.result || {}, P = r.problems || {}, mv = (r.moves || []).filter(m => m.refused), rj = r.rejected || [];
   let h = (d.state === 'ready' ? '<button type="button" class="msg-x draft-x" id="draftDismiss" aria-label="Dismiss"><span aria-hidden="true">×</span></button>' : '') +
     (draftStale ? '<span class="stale">Out of date: you changed something after this draft was built.</span> ' : '') +
-    '<a href="draft.pdf?t=' + encodeURIComponent(d.basis || '') + '" download>Download the Draft PDF</a>. <span class="note">' + DRAFT_NOTE + '</span>';
+    '<a href="draft.pdf?t=' + encodeURIComponent(d.basis || '') + '" download>Download the draft PDF</a>. <span class="note">' + DRAFT_NOTE + '</span>';
   const list = (n, one, many, rows) => n ? '<div><b>' + n + ' ' + (n === 1 ? one : many) + '</b>:<ul>' + rows.join('') + '</ul></div>' : '';
   const why = t => ' <details><summary>' + tc('details') + '</summary>' + esc(t) + '</details>';   // the executor's own words, folded away
   // the check's verdict on this draft, worded as on the cards (core.problems: the same fix, the same links)
@@ -1665,7 +1665,7 @@ if (OCR_ONLY) {                                        // the OCR section alone:
   });
 }
 
-// a PDF edited by hand (DATA.hand_edit): its touched figures, each with an Add Alt Text button (not decisions: the alt text
+// a PDF edited by hand (DATA.hand_edit): its touched figures, each with an Add alt text button (not decisions: the alt text
 // is added through "Added by You"), and the review it came from, read-only (already in the file, never applied again)
 const added = t => state.additions.find(a => aid(a) === 'add:' + t.kind + ':' + t.target);
 function handSections() {
@@ -1748,7 +1748,7 @@ function todoHtml() {
   for (const g of Object.keys(byG)) li.push('<li>Check: ' + byG[g].length + ' under "' + esc(tc(g + '. ' + DATA.groups[g])) + '" (<a href="#grp-' + g + '" data-view="priority">go</a>)</li>');
   const other = items.filter(it => !it.priority && open(it));
   if (other.length) li.push('<li>Other decisions: ' + other.length + ' not reviewed (<a href="#card-' + esc(other[0].id) + '" data-view="left">go</a>)</li>');
-  return li.join('') + (alt || Object.keys(byG).length || other.length ? '' : '<li>Nothing left: select "Finish Review."</li>');
+  return li.join('') + (alt || Object.keys(byG).length || other.length ? '' : '<li>Nothing left: select "Finish review."</li>');
 }
 function handCard(t) {
   if (t.summary) return handSummary();
@@ -1764,18 +1764,18 @@ function handCard(t) {
   else if (t.ai_decoration) row('Suggested by the AI', 'This looks like decoration (' + esc(t.ai_decoration) + '). Add alt text only if it shows something a reader needs.');
   else if (t.ai_deferral) row('Left to You by the AI', esc(t.ai_deferral) + ' To ask the AI about this figure, close this page and select Ask the AI for More on the run page.');
   if (t.ai && t.ai_concern) row('Concern from the AI', esc(t.ai_concern));
-  row('Now', a ? 'Added: “' + esc(String(a.value).slice(0, 160)) + '” · <a href="#card-' + esc(aid(a)) + '" data-card="card-' + esc(aid(a)) + '">' + esc(tc('go to your addition')) + '</a>'
+  row('Now', a ? 'Added: “' + esc(String(a.value).slice(0, 160)) + '” · <a href="#card-' + esc(aid(a)) + '" data-card="card-' + esc(aid(a)) + '">' + esc('Go to your addition') + '</a>'
                : 'No alt text yet.');
   return '<article class="card hand"' + (a ? ' data-done="1"' : '') + ' id="hand-' + esc(t.kind + '-' + t.target) + '"><dl class="fields">' + rows.join('') + '</dl>' +
     (it ? imagesHtml(it) : '') +
-    (a ? '' : '<div class="controls"><button type="button" class="primary" data-add-kind="' + esc(t.kind) + '" data-add-target="' + esc(t.target) + '">' + esc(tc('Add alt text')) + '</button></div>') + '</article>';
+    (a ? '' : '<div class="controls"><button type="button" class="primary" data-add-kind="' + esc(t.kind) + '" data-add-target="' + esc(t.target) + '">' + esc('Add alt text') + '</button></div>') + '</article>';
 }
 function earlierList(er) {
   const by = {};
   for (const x of er.items) (by[x.kind] = by[x.kind] || []).push(x);
   const who = er.reviewed_by ? 'reviewed by ' + esc(er.reviewed_by) + (er.reviewed_on ? ' on ' + esc(fmtDay(er.reviewed_on)) : '') : 'not reviewed by a person';
   return '<div class="earlier"><p class="ctx">The decisions of the review this edited PDF came from (' + who + '). They are already in the file, ' +
-    'so nothing here is applied again. To change one, use "Add a Decision."' + (DATA.hand_edit.parent_pages_same ? '' : ' The pages may have shifted since.') + '</p>' +
+    'so nothing here is applied again. To change one, use "Add a decision."' + (DATA.hand_edit.parent_pages_same ? '' : ' The pages may have shifted since.') + '</p>' +
     Object.keys(by).map(k => '<details><summary>' + esc(tc(k)) + ' (' + by[k].length + ')</summary><table><thead><tr><th scope="col">' + tc('Page') + '</th><th scope="col">' + tc('Decision') +
       '</th><th scope="col">' + tc('Value') + '</th><th scope="col">' + tc('Status') + '</th><th scope="col">' + tc('Note') + '</th></tr></thead><tbody>' +
       by[k].map(x => '<tr><td>' + esc(x.page != null ? pg(x.page, x.page_label) : '—') + '</td><td>' + esc(x.label || '') + '</td><td>' + esc(x.value || '—') +
@@ -1816,7 +1816,7 @@ function viewCounts(c, ids, addIds) {                  // each filter view's num
   return n;
 }
 const EMPTY_WHY = { left: 'Every decision has a choice.', changed: 'No decision has a changed value.', rejected: 'No decision is rejected.',
-  approved: 'No decision is approved or marked as seen.', added: 'Nothing has been added. "Add a Decision" adds what the AI left out.',
+  approved: 'No decision is approved or marked as seen.', added: 'Nothing has been added. "Add a decision" adds what the AI left out.',
   fixing: 'The check finds nothing to fix on the cards.',
   earlier: 'No choice is still as a previous session left it: each has been changed or cleared in this session.' };
 // ---- end of views
@@ -2079,9 +2079,9 @@ function figPager(pages, pos) {                        // as langPager: numbered
   const first = Math.floor((figPage - 1) / 10) * 10 + 1, last = Math.min(first + 9, pages);
   const b = (n, t, name, cls) => '<button type="button"' + (cls ? ' class="lang-arrow"' : '') + ' data-figpage="' + n + '" aria-label="' + name + '"' + (cls ? ' title="' + name + '"' : n === figPage ? ' aria-current="page"' : '') + '>' + t + '</button>';
   let h = '<div class="lang-pager" role="group" aria-label="Pages of Figures and Tables' + (pos === 'b' ? ', Below the List' : '') + '">';
-  if (first > 1) h += b(first - 10, '&lt;', 'Previous Pages', true);
+  if (first > 1) h += b(first - 10, '&lt;', 'Previous pages', true);
   for (let n = first; n <= last; n++) h += b(n, n, 'Page ' + n);
-  return h + (last < pages ? b(last + 1, '&gt;', 'Next Pages', true) : '') + '</div>';
+  return h + (last < pages ? b(last + 1, '&gt;', 'Next pages', true) : '') + '</div>';
 }
 function figRows(it, d) {                              // the ten rows of this page
   const ms = it.context.moves, stay = new Set(figStay(it, d)), pages = Math.ceil(ms.length / FIG_STEP), at = (figPage - 1) * FIG_STEP;
@@ -2115,7 +2115,7 @@ function findingRows(it, row) {                        // a reading-order findin
     row('What you can do', (by ? 'The AI moves this section: check where it lands on ' + cardLink(by.id, 'the AI\'s section move') + ', and change it there if needed, or say in a note what should happen.'
       : added ? 'You added a section move for it: see its card under Added by You, which shows where it lands.'
       : n >= MAX_MOVES && addById[tid] ? 'A work order holds at most ' + MAX_MOVES + ' section moves, and this one has ' + n + ': reject or change one of them to move this section instead, or say in a note what should happen.'
-      : addById[tid] ? '<button type="button" data-addmove="' + esc(a.entry) + '">Add a Section Move</button> puts it back in its printed place, with a preview of where it lands; or say in a note what should happen.'
+      : addById[tid] ? '<button type="button" data-addmove="' + esc(a.entry) + '">Add a section move</button> puts it back in its printed place, with a preview of where it lands; or say in a note what should happen.'
       : 'A section move cannot put this one back: the pipeline moves a section only within the section around it, at a page another section starts on, and the preview finds no such place. Say in a note what should happen, for example “move it by hand in Acrobat” or “fine as it is.”') +
       ' Mark this seen; your note is recorded in the report. ' + HANDFIX);
   } else if (a.finding === 'jump') {
@@ -2286,7 +2286,7 @@ function renderOrder() {
     F.jumps.map(j => cardLink('reading_order:jump:' + j.page, 'PDF ' + j.page + ' (' + plural(j.jumps_up, 'time', 'times') + ')')).join(', ') +
     '. A screen reader may read the lines on ' + (F.jumps.length === 1 ? 'that page' : 'those pages') + ' out of order.');
   if (F.across.length) li.push(plural(F.across.length, 'page in columns is', 'pages in columns are') + ' read across the columns: PDF ' + F.across.map(esc).join(', ') + '. ' +
-    cardLink('reading_order:across', tc('Go to the pages read across the columns')) + '.');
+    cardLink('reading_order:across', 'Go to the pages read across the columns') + '.');
   const FIG = byId['reading_order:figures'];
   if (FIG) li.push(FIG.context.count_moves == null ? 'The figures and tables the pipeline moves back to their page were not worked out for this run. ' + cardLink(FIG.id, 'Go to the Figures and Tables Moved card') + '.'
     : (figEach(FIG) ? figKinds(FIG.context.moves) + (FIG.context.count_moves === 1 ? ' is' : ' are') : plural(FIG.context.count_moves, 'figure is', 'figures are')) + ' read pages away from ' + (FIG.context.count_moves === 1 ? 'its' : 'their') +
@@ -2308,7 +2308,7 @@ function renderOrder() {
         (d === 'rejected' ? 'rejected' : d === 'approved' ? 'approved' : d === 'changed' ? 'your changed pages' : 'not reviewed yet') + ').' };
     }).concat(state.additions.filter(x => x.kind === 'move_section' && addById[aid(x)]).map(x => ({ pv: addedPv(x, addById[aid(x)]), who: 'Your added move puts this section back.' })));
     const movedBy = id => marks.find(k => k.pv.moved === id), landsBy = id => marks.find(k => !k.rejected && k.pv.lands_before === id);
-    h += '<label><input type="checkbox" id="roAll"' + (roAll ? ' checked' : '') + '> ' + tc('Show every section in the book') + '</label>' +
+    h += '<label><input type="checkbox" id="roAll"' + (roAll ? ' checked' : '') + '> ' + 'Show every section in the book' + '</label>' +
       '<p class="ctx">When this is off, only the sections named in the findings above are listed. Select a row to show its first page.</p><ol>';
     es.forEach((e, i) => {
       const f = roFlag[i], lt = roLate[i], fr = f && settledBy(f), lr = lt && settledBy(lt);
@@ -2364,7 +2364,7 @@ function named(it) {
   const d = state.decisions[it.id] || {}, st = SESSION && SESSION.set_in && SESSION.set_in[it.id] && SESSION.start && SESSION.start[it.id];
   return !!(st && sameChoice(st, d, false) || d.by || state.reviewer.trim());
 }
-// whether the AI's text on this card is kept with "Keep This Text as My Choice"
+// whether the AI's text on this card is kept with "Keep this text as my choice"
 function isKept(it) {
   const d = state.decisions[it.id] || {}, q = it.context.quote;
   return it.key === 'alt' && !!q && q.keep === true && d.status === 'changed' && d.kept === true && d.value === it.ai && named(it);
@@ -2516,7 +2516,7 @@ function renderToCheck() {
       r.lines.map(l => '<li>' + esc(l[0]) + '</li>').join('') + '</ul></details>').join('');
 }
 // #227: tables read from where a scan's words stand (DATA.addable.scan_table), each beside its page. A table is built only when a person selects
-// "Build This Table" on that table; there is no button for several. Changing the headers takes an approval back. The server checks every choice again.
+// "Build this table" on that table; there is no button for several. Changing the headers takes an approval back. The server checks every choice again.
 const SCANT = ADDABLE.scan_table || [], TEXTP = ADDABLE.text_page || [], headDraft = {};
 const headNow = t => { const a = added(t), v = a ? a.value : t.default; return headDraft[t.id] || [v.header_rows, v.header_cols]; };
 const wasBy = (t, same) => t.earlier && same ? ' Approved in a previous session.' : '';
@@ -2538,7 +2538,7 @@ function renderScanTables() {
     box.dataset.drawn = '1';
     box.innerHTML = '<h2 id="stTitle" tabindex="-1">Tables on Scanned Pages (' + fmtN(SCANT.length) + ')</h2>' + (SCANT.length ?
       '<p>A screen reader reads these printed tables as ordinary text. Each one was read into rows and columns from where its words stand on the scan, and that reading can be wrong. Compare every row, ' +
-      'column name and value with the page. Select "Build This Table" only when every word stands in the right cell and the headers are right. Until then nothing changes: in any doubt, leave the table as it is.</p>' +
+      'column name and value with the page. Select "Build this table" only when every word stands in the right cell and the headers are right. Until then nothing changes: in any doubt, leave the table as it is.</p>' +
       '<p class="ctx">A word misread by the OCR is not corrected here. A value that is not the one printed in that place is a reason to leave the table. ' +
       'Cells marked "check" are doubtful. A cell without the mark can be wrong too: a misread digit often looks like any other number. ' +
       '<b>A lost minus sign is never marked.</b> Compare the sign of every number with the page.</p>' : '') +
@@ -2553,10 +2553,10 @@ function stDraw(t, d) {
   if (!body.firstChild) {
     body.innerHTML = (o.uncertain.length ? '<ul>' + o.uncertain.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul>' : '') + stChecks(o) +
       '<div class="st-two"><div><h3>The Printed Page</h3><div class="st-scroll"><div class="st-pic"><img src="/_audit/' + esc(o.crop) + '" alt="The printed table on PDF ' + esc(t.page) + '"><i hidden></i></div></div>' +
-      '<button type="button" data-st="wide" aria-pressed="false">Show the Page Larger</button> ' + wholePage(t.page, t.page_label) + '</div><div><h3 id="sth-' + esc(t.target) + '">What Was Read</h3><div class="st-scroll st-cells"></div><p class="st-why" role="status"></p>' +
+      '<button type="button" data-st="wide" aria-pressed="false">Show the page larger</button> ' + wholePage(t.page, t.page_label) + '</div><div><h3 id="sth-' + esc(t.target) + '">What Was Read</h3><div class="st-scroll st-cells"></div><p class="st-why" role="status"></p>' +
       '<p class="ctx">Select a cell to see its place on the page; the arrow keys move between cells. Header cells are bold. A dashed cell marked "check" is doubtful.</p></div></div>' +
       (finished ? '' : '<div class="st-acts"><label>Header Rows <input type="number" data-st="rows" min="0" max="' + hr + '"></label><label>Header Columns <input type="number" data-st="cols" min="0" max="' + (o.cols.length - 1) + '"></label>' +
-        '<button type="button" class="primary" data-st="build">Build This Table</button><button type="button" data-st="leave">Leave as It Is</button></div>') + '<p class="st-status" role="status"></p>';
+        '<button type="button" class="primary" data-st="build">Build this table</button><button type="button" data-st="leave">Leave as it is</button></div>') + '<p class="st-status" role="status"></p>';
     const h = headNow(t), r = body.querySelector('[data-st=rows]'); if (r) { r.value = h[0]; body.querySelector('[data-st=cols]').value = h[1]; }
   }
   const [rows, cols] = headNow(t);
@@ -2602,7 +2602,7 @@ stBox.addEventListener('input', e => {                  // other headers are ano
   const d = e.target.closest('details'); if (!e.target.dataset.st || !d) return; const t = addById[d.dataset.aid], n = k => Math.max(0, Number(d.querySelector('[data-st=' + k + ']').value) || 0);
   headDraft[t.id] = [n('rows'), n('cols')]; const a = added(t), gone = a && (a.value.header_rows !== n('rows') || a.value.header_cols !== n('cols'));
   if (gone) { drop(t.id); persist(); nav(); progress(); }
-  renderScanTables(); if (gone) d.querySelector('.st-status').textContent = 'The headers changed, so the approval was taken back. Select "Build This Table" to approve it again.';
+  renderScanTables(); if (gone) d.querySelector('.st-status').textContent = 'The headers changed, so the approval was taken back. Select "Build this table" to approve it again.';
 });
 stBox.addEventListener('keydown', e => {
   const c = e.target.closest('[data-r]'); const go = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] }[e.key]; if (!c || !go) return;
@@ -2620,11 +2620,11 @@ function renderTextPages() {
     'so it requires no description. Keep a page as a picture when it holds a drawing, a map, a formula, handwriting or anything else that matters. In any doubt, keep it.</p>' +
     '<ul class="tp-grid">' + TEXTP.map(t => { const a = added(t), p = pdfPage(t.page, t.page_label), e = t.earlier || {};
       return '<li id="card-' + esc(t.id) + '" data-aid="' + esc(t.id) + '"' + (a ? ' class="yes"' : '') + '><div class="imgs"><img loading="lazy" src="/_audit/' + esc(t.offer.crop) + '"' + box('_audit/' + t.offer.crop, 320) + ' alt="PDF ' + esc(t.page) + ', the page as scanned"></div>' +
-        (a ? '<b>' + p + '</b><div class="st-status yes">Treated as text.' + wasBy(t, e.sha === a.value.sha) + '</div>' + wholePage(t.page, t.page_label) + (finished ? '' : '<br><button type="button" data-tp="back" aria-label="Keep as a Picture: PDF ' + esc(t.page) + '">Keep as a Picture</button>')
+        (a ? '<b>' + p + '</b><div class="st-status yes">Treated as text.' + wasBy(t, e.sha === a.value.sha) + '</div>' + wholePage(t.page, t.page_label) + (finished ? '' : '<br><button type="button" data-tp="back" aria-label="Keep as a picture: PDF ' + esc(t.page) + '">Keep as a picture</button>')
            : finished ? '<b>' + p + '</b><div class="st-status">Kept as a picture</div>' + wholePage(t.page, t.page_label) : '<label><input type="checkbox" data-tp="pick"' + (tpPicked.has(t.id) ? ' checked' : '') + '> ' + p + '</label><br>' + wholePage(t.page, t.page_label) +
              (changedSince(t, 'this page') ? '<div class="st-status">' + changedSince(t, 'this page').trim() + '</div>' : '')) + '</li>'; }).join('') + '</ul>' +
-    (finished || !open.length ? '' : '<div class="st-acts"><button type="button" data-tp="none">Clear Selection</button>' +
-      '<button type="button" class="primary" data-tp="ask">Treat Selected Pages as Text</button><span role="status" id="tpCount"></span></div><div id="tpAsk"></div>') : '') + leftOut(no, 'Pages That Stay Pictures');
+    (finished || !open.length ? '' : '<div class="st-acts"><button type="button" data-tp="none">Clear selection</button>' +
+      '<button type="button" class="primary" data-tp="ask">Treat selected pages as text</button><span role="status" id="tpCount"></span></div><div id="tpAsk"></div>') : '') + leftOut(no, 'Pages That Stay Pictures');
   TEXTP.forEach(t => { if (marks[t.id]) markCard(document.getElementById('card-' + t.id)); }); tpBar();
 }
 function tpBar() {                                      // the count, the buttons and the question: a tick draws no picture again
@@ -2634,7 +2634,7 @@ function tpBar() {                                      // the count, the button
   document.querySelectorAll('#text-pages [data-tp=pick]').forEach(x => { x.checked = tpPicked.has(x.closest('li').dataset.aid); });
   document.getElementById('tpAsk').innerHTML = !tpAsking ? '' : '<div class="tp-sure" role="group" aria-labelledby="tpSure"><p id="tpSure" tabindex="-1"><b>Treat ' + plural(n, 'page', 'pages') + ' as text?</b> ' + names + '. When the review is finished, ' + (n === 1 ? 'this page is' : 'these pages are') +
       ' no longer tagged as ' + (n === 1 ? 'a picture' : 'pictures') + ', and a screen reader reads only ' + (n === 1 ? 'its' : 'their') + ' words. The page looks the same. Anything on it that is not text will not be read or described.</p><div class="st-acts">' +
-      '<button type="button" class="primary" data-tp="yes">Treat ' + plural(n, 'Page', 'Pages') + ' as Text</button><button type="button" data-tp="no">Cancel</button></div></div>';
+      '<button type="button" class="primary" data-tp="yes">Treat ' + plural(n, 'page', 'pages') + ' as text</button><button type="button" data-tp="no">Cancel</button></div></div>';
 }
 document.getElementById('text-pages').addEventListener('click', e => {
   const el = e.target.closest('[data-tp]'); if (!el || finished) return; const what = el.dataset.tp, li = el.closest('li'), id = li && li.dataset.aid;
@@ -2645,7 +2645,7 @@ document.getElementById('text-pages').addEventListener('click', e => {
   if (what === 'yes') { TEXTP.filter(t => tpPicked.has(t.id) && !added(t)).forEach(t => state.additions.push({ kind: 'text_page', target: t.target, value: { sha: t.sha }, by: state.reviewer.trim() })); tpPicked.clear(); tpAsking = false; }
   if (what === 'back') drop(id);
   if (what === 'yes' || what === 'back') { persist(); nav(); progress(); renderTextPages(); } else tpBar();
-  const f = what === 'ask' ? document.getElementById('tpSure') : what === 'no' ? document.querySelector('[data-tp=ask]') : what === 'yes' ? document.getElementById('tpTitle') : id ? document.getElementById('card-' + id).querySelector('input, button') : document.querySelector('#text-pages [data-tp=pick]') || document.getElementById('tpTitle');     // Clear Selection is disabled now: the first page to select
+  const f = what === 'ask' ? document.getElementById('tpSure') : what === 'no' ? document.querySelector('[data-tp=ask]') : what === 'yes' ? document.getElementById('tpTitle') : id ? document.getElementById('card-' + id).querySelector('input, button') : document.querySelector('#text-pages [data-tp=pick]') || document.getElementById('tpTitle');     // Clear selection is disabled now: the first page to select
   if (f) f.focus({ preventScroll: true });
 });
 function approvalsLine() {                              // for the Finish dialog
@@ -2664,7 +2664,7 @@ function hgStrip(r) {
   return '<div class="hg-strip" style="aspect-ratio:' + Math.round(w) + ' / ' + Math.round(H) + '"><img loading="lazy" src="' + png(r.page) + '" style="top:' + pc(-100 * top / H) + ';height:' + pc(100 * h / H) + '" alt="PDF ' + esc(r.page) + ', the line “' + esc(r.text) + '” as printed">' +
     '<i style="left:' + pc(100 * (r.box[0] - l) / w) + ';top:' + pc(100 * (r.box[1] - t - top) / H) + ';width:' + pc(100 * (r.box[2] - r.box[0]) / w) + ';height:' + pc(100 * (r.box[3] - r.box[1]) / H) + '"></i></div>';
 }
-// #227: headings that a rule added or changed after the AI's decisions (DATA.addable.rule_heading, "Review Again" only), beside their page.
+// #227: headings that a rule added or changed after the AI's decisions (DATA.addable.rule_heading, "Review again" only), beside their page.
 // A choice is written into the next result. One without a choice stays as the rule made it.
 const RULEH = ADDABLE.rule_heading || [], rhPick = {}, rhLeft = () => RULEH.filter(t => !added(t)).length;
 const rhName = v => v === 'P' ? 'not a heading' : 'level ' + v.slice(1) + ' (' + v + ')';
@@ -2694,7 +2694,7 @@ function rhHead(t) {                                    // the state is named by
   const lv = rhLevel(t), a = added(t), id = esc(t.id), what = esc(t.offer.text), n = RULEH.indexOf(t), said = ' aria-describedby="said-' + n + '"';      // a number: t.id can hold a space
   return '<li id="card-' + id + '" data-aid="' + id + '"' + (a ? ' class="yes"' : '') + ' tabindex="-1"><h4>“' + what + '”</h4><p>' + rhSaid(t) + '</p>' +
     '<p class="st-status' + (a ? ' yes' : '') + '" id="said-' + n + '">' + rhStatus(t) + '</p>' + (t.offer.pic ? hgStrip({ page: t.page, text: t.offer.text, ...t.offer.pic }) : '') + '<p class="rh-note">' + headHtml(t.id) + '</p>' +
-    (finished ? '' : '<div class="st-acts">' + (t.offer.now ? '<label>Level <select data-rh="level" aria-label="Level of “' + what + '”">' + (lv ? '' : '<option value="">Choose a Level</option>') +
+    (finished ? '' : '<div class="st-acts">' + (t.offer.now ? '<label>Level <select data-rh="level" aria-label="Level of “' + what + '”">' + (lv ? '' : '<option value="">Choose a level</option>') +
         ['H1', 'H2', 'H3', 'H4', 'H5', 'H6'].map(h => '<option value="' + h + '"' + (h === lv ? ' selected' : '') + '>Level ' + h[1] + ' (' + h + ')</option>').join('') + '</select></label>' +
         '<button type="button" data-rh="set"' + (lv ? '' : ' disabled') + ' aria-label="Use this level: “' + what + '”"' + said + '>Use this level</button>' +
         '<button type="button" data-rh="not" aria-label="Not a heading: “' + what + '”"' + said + '>Not a heading</button>' : '') +
@@ -3161,10 +3161,10 @@ function renderSymbols() {
       return '<li data-sym="' + i + '">' + (g.image ? '<img loading="lazy" src="_audit/' + esc(g.image) + '" alt="Drawing ' + n + '">' : '') +
         '<div><strong>Drawing ' + n + '</strong> · ' + plural(ps.length, 'place', 'places') + '<ul>' + ps.map(p => { const a = symAdd(p);
           return '<li>PDF ' + esc(p.page) + (p.label && String(p.label) !== String(p.page) ? ' (printed ' + esc(p.label) + ')' : '') + ': “' + esc(p.before || '') + '<mark>' + (a ? esc(a.value) : '▯') + '</mark>' + esc(p.after || '') + '”' +
-            (a ? ' <a href="#card-' + esc(aid(a)) + '" data-sym-card="' + esc(aid(a)) + '">Change This Place</a>' : '') + '</li>'; }).join('') + '</ul>' +
+            (a ? ' <a href="#card-' + esc(aid(a)) + '" data-sym-card="' + esc(aid(a)) + '">Change this place</a>' : '') + '</li>'; }).join('') + '</ul>' +
         (finished ? '' : '<div class="sym-acts">' + (left.length ? '<label>Text for ' + what + ': <input type="text" maxlength="20" data-sym-text aria-label="Drawing ' + n + ': text for ' + what + '"></label> ' +
-          '<button type="button" data-sym-use aria-label="Use This Text: Drawing ' + n + '">Use This Text</button>' : '') +
-          (left.length < ps.length ? ' <button type="button" data-sym-clear aria-label="Clear the Text of Drawing ' + n + '">Clear</button>' : '') + '</div>') + '</div></li>'; }).join('') + '</ul>';
+          '<button type="button" data-sym-use aria-label="Use this text: Drawing ' + n + '">Use this text</button>' : '') +
+          (left.length < ps.length ? ' <button type="button" data-sym-clear aria-label="Clear the text of drawing ' + n + '">Clear</button>' : '') + '</div>') + '</div></li>'; }).join('') + '</ul>';
 }
 function symClick(e) {
   const go = e.target.closest('a[data-sym-card]');
@@ -3355,7 +3355,7 @@ document.addEventListener('keydown', e => {
   document.getElementById('zoom').style.display = 'none';
   if (document.body.classList.contains('nav-open')) setNav(false);
 });
-// a view chosen by the reviewer (#58): kept in this browser, as Hide Header is; focus stays on the radio, and the number
+// a view chosen by the reviewer (#58): kept in this browser, as Hide header is; focus stays on the radio, and the number
 // of cards shown is said once (cleared first, so the same number after another view is said again)
 document.querySelectorAll('input[name=view]').forEach(r => r.addEventListener('change', () => {
   view = r.value; try { localStorage.setItem('review:view', view); } catch (e) {}
@@ -3369,7 +3369,7 @@ const narrow = () => window.matchMedia('(max-width: 800px)').matches;
 function setTop() {                                    // the sticky header's height, so jumps land below it
   document.documentElement.style.setProperty('--top', (getComputedStyle(header).position === 'sticky' ? header.getBoundingClientRect().height : 0) + 'px');   // round 38: unrounded, so the side list meets the header's line exactly
 }
-// Hide Header / Show Header: the choice is kept in this browser; each button says whether the header is shown (aria-expanded)
+// Hide header / Show header: the choice is kept in this browser; each button says whether the header is shown (aria-expanded)
 const hideHdr = document.getElementById('hideHdr'), showHdr = document.getElementById('showHdr');
 function setHeader(shown, focus) {
   header.hidden = !shown; showHdr.hidden = shown; document.getElementById('hdrMini').hidden = shown;
@@ -3546,8 +3546,8 @@ function askGaps(gaps) {
   const dlg = document.getElementById('gapDialog');
   dlg.innerHTML = '<h2 id="gapTitle" tabindex="-1">Still Missing</h2><div class="ctx" id="gapCtx">The review can finish with these open, but each needs a reason; it is recorded with the review and shown in the report next to the gap.</div>' +
     gaps.map(g => '<div class="gap"><div>' + esc(g.what) + '</div><textarea data-gap="' + esc(g.id) + '" placeholder="Why it is left open (for example: decorative, or someone else writes these)" aria-label="Reason">' + esc(((SESSION || {}).gaps_ack || {})[g.id] || '') + '</textarea>' +
-      (g.add ? '<button type="button" data-addinstead="' + esc(g.add.kind) + '"' + (g.add.target != null ? ' data-target="' + esc(g.add.target) + '"' : '') + '>Add Instead</button>' : '') + '</div>').join('') +
-    '<div class="err" id="gapErr" role="alert"></div><div class="buttons"><button type="button" data-g="back">Back</button><button type="button" class="primary" data-g="finish">Finish with These Reasons</button></div>';
+      (g.add ? '<button type="button" data-addinstead="' + esc(g.add.kind) + '"' + (g.add.target != null ? ' data-target="' + esc(g.add.target) + '"' : '') + '>Add instead</button>' : '') + '</div>').join('') +
+    '<div class="err" id="gapErr" role="alert"></div><div class="buttons"><button type="button" data-g="back">Back</button><button type="button" class="primary" data-g="finish">Finish with these reasons</button></div>';
   return new Promise(done => {
     const close = v => { dlg.close(); dlg.onclick = null; done(v); };
     dlg.onclick = e => {
@@ -3596,7 +3596,7 @@ function withLinks(words, links, card) {                // review 07 L1: each se
   return t;
 }
 function checkHtml(c) {
-  if (!c || !c.problems) return '<div class="fin-check err">The check could not run (the page can\'t reach its server). "Finish Review" runs it again.</div>';
+  if (!c || !c.problems) return '<div class="fin-check err">The check could not run (the page can\'t reach its server). "Finish review" runs it again.</div>';
   const link = (id, words) => id && (byId[id] || addById[id]) ? '<a href="#card-' + esc(id) + '" data-card="' + esc(id) + '">' + esc(words) + '</a>' : esc(words);
   const P = c.problems, fl = P.fields || [], cf = P.conflicts || [], up = P.unplaced || [], gp = c.gaps || [], bad = fl.length + cf.length;
   let h = '';
@@ -3609,7 +3609,7 @@ function checkHtml(c) {
     up.map(u => '<li>' + esc(u.fix) + '</li>').join('') + '</ul></div>';
   const gapHtml = g => withLinks(String(g.what || '').replace(/\.\s*$/, ''), g.links, link);     // 6l: each part linked to its card; the gap's own last period left to the line's
   if (gp.length) h += '<div class="fin-check"><b>' + gp.length + (gp.length === 1 ? ' gap is' : ' gaps are') + ' still open</b>: ' + gp.map(g => gapHtml(g) + addLink(g)).join(' · ') +
-    '. "Finish Review" asks for a reason for each.</div>';
+    '. "Finish review" asks for a reason for each.</div>';
   return h || '<div class="fin-check ok">The check accepts every choice.</div>';   // 10 (Patrick): green, as on approved cards
 }
 function pdfList(ps, more) {                           // "PDF 12, PDF 40 and 9 other pages": the first ten. more: there are pages this list doesn't name
@@ -3632,22 +3632,22 @@ async function askFinish() {
   const lg = OCR_ONLY ? 0 : Math.max(langLeft(), ((chk || {}).unreviewed || 0) - n - (drLeft ? 1 : 0));
   const ov = OCR && OCR.current ? (OCR.not_covered || '').replace(/\.$/, '') || verdictText(OCR.current) : 'Not Reviewed', wc = (chk && chk.ocr_words_changed) || { pages: [] };
   dlg.innerHTML = '<h2 id="finTitle" tabindex="-1">Finish Review</h2>' + checkHtml(chk) + '<div class="ctx" id="finCtx">' +
-    (n ? n + (one ? ' decision is' : ' decisions are') + ' not reviewed: "Finish Review" records ' + (one ? 'it' : 'them') + ' as the AI wrote ' + (one ? 'it' : 'them') +
+    (n ? n + (one ? ' decision is' : ' decisions are') + ' not reviewed: "Finish review" records ' + (one ? 'it' : 'them') + ' as the AI wrote ' + (one ? 'it' : 'them') +
          ', marked "accepted without review", and "Ready to Ship?" stays No.' : 'Every decision has a choice.') +
-    (drLeft ? ' The Dictionary Language Rule has not been confirmed: "Finish Review" leaves dictionary-rule word forms untagged, and "Language Tags" in "Ready to Ship?" stays Not Reviewed.' : '') +
+    (drLeft ? ' The Dictionary Language Rule has not been confirmed: "Finish review" leaves dictionary-rule word forms untagged, and "Language Tags" in "Ready to Ship?" stays Not Reviewed.' : '') +
     ((DATA.languages || {}).total && !OCR_ONLY ? (lg ? ' ' + formsLeft(lg) +
-         ': "Finish Review" applies ' + (lg === 1 ? 'it' : 'them') + ' as the AI decided (the PDF\'s own tags stay as they are), and "Language Tags" in "Ready to Ship?" stays Not Reviewed.'
+         ': "Finish review" applies ' + (lg === 1 ? 'it' : 'them') + ' as the AI decided (the PDF\'s own tags stay as they are), and "Language Tags" in "Ready to Ship?" stays Not Reviewed.'
          : ' Every word form under "Languages" is decided.') : '') +
-    (OCR_ONLY ? '' : approvalsLine()) + (SESSION && SESSION.reopened ? ' "Finish Review" re-applies the reviewed order (no AI request).' : '') + ' The name and notes go to "Session History."' +
-    (OCR ? ' "OCR Text": ' + esc(ov) + '. An OCR verdict is recorded on its own under "OCR Text", not with "Finish Review."' : '') +
+    (OCR_ONLY ? '' : approvalsLine()) + (SESSION && SESSION.reopened ? ' "Finish review" re-applies the reviewed order (no AI request).' : '') + ' The name and notes go to "Session History."' +
+    (OCR ? ' "OCR Text": ' + esc(ov) + '. An OCR verdict is recorded on its own under "OCR Text", not with "Finish review."' : '') +
     (wc.pages.length ? ' Your changes to OCR words change the text of ' + pdfList(wc.pages, wc.more) + '. "OCR Text" will require a new approval.' : '') +   // #224: only while it is approved
-    (OCR && (OCR.corrections || []).length ? ' "Finish Review" writes the corrected OCR text of ' + OCR.corrections.map(c => 'PDF ' + c.page).join(', ') + ' into the PDF\'s text; the page images stay as they are.' : '') +
+    (OCR && (OCR.corrections || []).length ? ' "Finish review" writes the corrected OCR text of ' + OCR.corrections.map(c => 'PDF ' + c.page).join(', ') + ' into the PDF\'s text; the page images stay as they are.' : '') +
     (OCR && !OCR.current && OCR.reset ? ' The OCR text needs a new verdict: it was ' + esc(OCR.reset) + '.' : '') + '</div>' +
     '<label for="finName">Session Name</label><input type="text" id="finName" maxlength="80">' +
     '<label for="finNotes">Session Notes (optional)</label><textarea id="finNotes" maxlength="4000"></textarea>' +
     '<div class="buttons"><button type="button" data-f="back">Back</button>' + (n ? '<button type="button" data-f="left">Show "Not Reviewed"</button>' : '') +
     (lg || drLeft ? '<button type="button" data-f="lang">Show "Languages"</button>' : '') +
-    '<button type="button" class="primary" data-f="finish"' + (bad ? ' disabled aria-describedby="finBad"' : '') + '>Finish Review</button></div>';
+    '<button type="button" class="primary" data-f="finish"' + (bad ? ' disabled aria-describedby="finBad"' : '') + '>Finish review</button></div>';
   document.getElementById('finName').value = sName.value; document.getElementById('finNotes').value = sNotes.value;
   return new Promise(done => {
     let answer = null, toCard = null, toAdd = null;
@@ -3670,7 +3670,7 @@ async function askFinish() {
       if (answer === 'left') showLeft(n + (one ? ' decision is' : ' decisions are') + ' not reviewed.');
       else if (answer === 'lang') showLangLeft([lg ? formsLeft(lg) + '.' : '', drLeft ? RULE_LEFT : ''].filter(Boolean).join(' '));
       else if (toCard) goCard('card-' + toCard);       // the card of a choice the check doesn't accept, in a view that shows it
-      else if (toAdd) openAdd(toAdd[0], toAdd[1]);      // the Add a Decision form, at the right kind
+      else if (toAdd) openAdd(toAdd[0], toAdd[1]);      // the Add a decision form, at the right kind
       else if (!answer) finBtn.focus();                // Back or Escape: where the person was
       done(answer && answer.unreviewed != null ? answer : null);
     };
@@ -3702,12 +3702,12 @@ async function finishNow(go) {
   finBtn.disabled = true; finishLine();
   try {
     const extra = go.unreviewed ? { accept_unreviewed: true } : {};
-    if (HELD_ACCEPT) extra.held_back_accepted = true;                  // #159: "Accept Without the Word Forms Not Sent"
+    if (HELD_ACCEPT) extra.held_back_accepted = true;                  // #159: "Accept without the word forms not sent"
     let [s, b] = await post('/finish', extra);
     // not finished yet, a normal step (200, needs): decisions not reviewed that the dialog did not count, then the open gaps
     if (s === 200 && b.needs === 'invalid') {          // a choice changed since the dialog's check: marked on its card
       gotCheck({ problems: b.problems }, state.saved_at);
-      return msg('Not finished: ' + esc(lineText) + '. Each is marked on its card; "Show Details" lists them.', true, true, 'invalid');
+      return msg('Not finished: ' + esc(lineText) + '. Each is marked on its card; "Show details" lists them.', true, true, 'invalid');
     }
     if (s === 200 && b.needs === 'unreviewed') return showUnreviewed(b);
     if (s === 200 && b.needs === 'gaps') {
@@ -3750,7 +3750,7 @@ addEventListener('focus', freshLook);
 document.addEventListener('visibilitychange', freshLook);
 // ---- end of look
 // the browser's Back to this page as it was left: nothing is under way any more
-addEventListener('pageshow', e => { if (e.persisted && finished && RETURN_TO) msg('This review is finished. Use "Back to the Run Page" to open the run.'); });
+addEventListener('pageshow', e => { if (e.persisted && finished && RETURN_TO) msg('This review is finished. Use "Back to the run page" to open the run.'); });
 renderOcr();
 renderHaw();
 if (location.hash === '#ocr-replaced') setTimeout(toReplaced, 0);      // #227: the run page's link; after the rest of the page is drawn
@@ -3758,13 +3758,13 @@ if (location.hash === '#ocr-replaced') setTimeout(toReplaced, 0);      // #227: 
 // ---------------------------------------------------------------- #118: the Languages section
 // One fold per language (and one for words the AI left untagged, one for the PDF's own tags). A fold's rows come from
 // /languages.json one page at a time (LANG_PAGE, 25 rows since round 12; review 31, Patrick's pages): numbered page buttons in blocks of
-// ten, "<" and ">" for the blocks, "..." for "Go to Page". A page is a fixed slice of the server's order, never re-sorted. A choice is stored like any card's (state.decisions[id]), so auto-save,
-// "Finish Review" and the count of what is left treat it the same way. Group approval (#124, on again after Patrick
-// turned it off on 2026-11-13; LANG_BULK turns both buttons off): "Approve All on This Page" approves the page's rows that
+// ten, "<" and ">" for the blocks, "..." for "Go to page". A page is a fixed slice of the server's order, never re-sorted. A choice is stored like any card's (state.decisions[id]), so auto-save,
+// "Finish review" and the count of what is left treat it the same way. Group approval (#124, on again after Patrick
+// turned it off on 2026-11-13; LANG_BULK turns both buttons off): "Approve all on this page" approves the page's rows that
 // qualify (one language, high confidence, never Chinese characters alone, an existing tag or a mixed answer);
-// "Approve Forms with Matching Readings" approves every row of the fold written only in Chinese characters whose
+// "Approve forms with matching readings" approves every row of the fold written only in Chinese characters whose
 // reading printed beside them names the row's language (the server's list, review/core.py reading_match), loaded or not;
-// "Approve Forms Decided by Their Printed Reading" (#132) approves the fold's rows the reading rule decided, with no AI
+// "Approve forms decided by their printed reading" (#132) approves the fold's rows the reading rule decided, with no AI
 // answer behind them (rule_match), loaded or not.
 // Each choice records its button (d.bulk: 'all_shown', 'readings', 'printed_reading' or 'pidgin'); the server counts it only
 // where the row qualifies.
@@ -3898,7 +3898,7 @@ function boldIn(text, form, it) {                        // a row's context line
   return i < 0 ? esc(t) : esc(t.slice(0, i)) + formPill(t.slice(i, i + f.length), it) + esc(t.slice(i + f.length));
 }
 // Round 18 (Patrick): a word form the AI answered "varies" (a name in some places, a word in others) is decided place by
-// place: its places listed with their context (as "Add a Word Form" lists them), none ticked, and the row's language
+// place: its places listed with their context (as "Add a word form" lists them), none ticked, and the row's language
 // choice applies to the ticked places only. Unticked places stay untagged. The ticks are kept in the decision (`places`,
 // the places' ids) once a language is chosen, and before that on the page (VTICK).
 const VARIES = {}, VTICK = {};
@@ -3931,7 +3931,7 @@ function langHasTicks(r) {                               // round 24: whether an
   if (Array.isArray(d.places)) return d.places.length > 0;
   return !langUnticked(r) || d.status === 'changed';
 }
-const LANG_TICK_FIRST = 'Select the places to tag first, or "Select All".';
+const LANG_TICK_FIRST = 'Select the places to tag first, or "Select all".';
 function langNeedsTicks(id) {                            // round 24: a language chosen with no place ticked records nothing
   const row = document.getElementById('lang-' + id), r = Object.values(langRows).flat().find(x => x.id === id);
   if (!row || !r || !langUnticked(r) || langHasTicks(r)) return false;
@@ -3946,7 +3946,7 @@ function langSyncPlaces(id, r) {                         // the decision's `plac
   r = r || Object.values(langRows).flat().find(x => x.id === id); if (!r) return;
   if (langVaries(r)) { if (d.status !== 'changed') delete d.places; else if (VTICK[id] || VARIES[id]) d.places = [...langVTicked(id)]; return; }
   const v = VARIES[id];
-  if (d.status === 'rejected' || r.current || !(r.ai || r.suggest || d.status === 'changed')) { delete d.places; return; }   // review 21 N2: "Leave Untagged" keeps no ticks
+  if (d.status === 'rejected' || r.current || !(r.ai || r.suggest || d.status === 'changed')) { delete d.places; return; }   // review 21 N2: "Leave untagged" keeps no ticks
   if (!VTICK[id] || !v || !v.places) return;            // never opened: the saved choice, if any, stands
   const all = v.places.filter(p => !p.untag).map(p => p.id), t = VTICK[id];   // round 40, review 25: every place that can be tagged
   if (all.every(x => t.has(x))) { delete d.places; return; }
@@ -3975,14 +3975,14 @@ function langVariesList(r) {
   if (!v) { langVariesLoad(r); return '<p class="lang-meta lang-loading">Loading the places…</p>'; }
   if (v.error) return '<p class="lang-meta">' + esc(v.error) + '</p>';
   const tick = langTicks(r), n = 'lvp-' + r.id.replace(/[^A-Za-z0-9_-]/g, '_'), exp = PEXP.has(r.id);
-  return '<div class="lang-bar"><button type="button" data-lang="vall">Select All</button> <button type="button" data-lang="vnone">Clear All</button> ' +
-    '<button type="button" data-pexpand aria-expanded="' + (exp ? 'true' : 'false') + '"' + (exp ? '' : ' hidden') + '>' + (exp ? 'Show Less' : 'Show All') + '</button></div>' +   // round 24, item 6; UI Fix 4
+  return '<div class="lang-bar"><button type="button" data-lang="vall">Select all</button> <button type="button" data-lang="vnone">Clear all</button> ' +
+    '<button type="button" data-pexpand aria-expanded="' + (exp ? 'true' : 'false') + '"' + (exp ? '' : ' hidden') + '>' + (exp ? 'Show less' : 'Show all') + '</button></div>' +   // round 24, item 6; UI Fix 4
     v.places.map((p, i) => p.untag   // round 40, review 25: no box to tick, in grey, with why
       ? '<div class="lang-add-pl lang-meta"><span>' + pdfPage(p.page, p.label) + (p.context ? ': ' + ctxHtml(p) : '') + '</span> <span class="lang-flag">' + untagWhy(p.untag) + '</span></div>'
       : '<div class="lang-add-pl"><input type="checkbox" id="' + esc(n + '-' + i) + '" data-lang="vplace" value="' + esc(p.id) + '"' + (tick.has(p.id) ? ' checked' : '') +
     '> <label for="' + esc(n + '-' + i) + '">' + pdfPage(p.page, p.label) + (p.context ? ': ' + ctxHtml(p) : '') + '</label></div>').join('');
 }
-function syncPlaceExpand(root) {                         // UI Fix 4: show "Show All" only when a .lang-pscroll list overflows
+function syncPlaceExpand(root) {                         // UI Fix 4: show "Show all" only when a .lang-pscroll list overflows
   if (!root) return;
   const boxes = root.matches && root.matches('.lang-pscroll') ? [root] : [...root.querySelectorAll('.lang-pscroll')];
   for (const box of boxes) {
@@ -3991,7 +3991,7 @@ function syncPlaceExpand(root) {                         // UI Fix 4: show "Show
     const show = exp || (box.clientHeight > 0 && box.scrollHeight > box.clientHeight + 2);
     btn.hidden = !show;
     btn.setAttribute('aria-expanded', exp ? 'true' : 'false');
-    btn.textContent = exp ? 'Show Less' : 'Show All';
+    btn.textContent = exp ? 'Show less' : 'Show all';
     const bar = btn.closest('.lang-bar[data-pbar-only]');
     if (bar) bar.hidden = !show;
   }
@@ -4018,7 +4018,7 @@ function langRowHtml(r) {
   const cur0 = langOwn(r, d) ? (LANGS.names.find(x => x.code === d.value) || { code: d.value, name: CUSTOM_NAMES[d.value] || d.value }) : null;
   const varies = langVaries(r);
   const opts = '<option value="">' + (varies ? 'Language for Selected Places' : 'Change Language') + '</option>' + (cur0 ? '<option value="' + esc(cur0.code) + '" selected>' + esc(cur0.name) + (cur0.name !== cur0.code ? ' · ' + esc(cur0.code) : '') + '</option>' : '') +   // the value written (review 12, C)
-    '<option value="__custom">Custom Tag</option>';
+    '<option value="__custom">Custom tag</option>';
   const pagesTxt = (r.pages || []).slice(0, 8).map(acroLink).join(', ') + ((r.pages || []).length > 8 ? ', …' : '');   // #143: each page opens Acrobat there
   const cur = r.current_name ? esc(r.current_name) + (r.current_written ? ' (written "' + esc(r.current_written) + '")' : '')   // review 08, L4: a name, never a code
             : '"' + esc(r.current_written || r.current) + '", which is not a known language';
@@ -4029,8 +4029,8 @@ function langRowHtml(r) {
              : r.suggest ? 'The AI left it untagged but describes it as Pidgin. Suggested tag: <b>' + esc(r.suggest_name) + '</b>' + (r.pidgin_why ? '. ' + esc(r.pidgin_why) : '')   // #227 (291)
              : langUntagged(r);
   const reading = langReading(r);
-  const keep = r.current ? 'Keep the Tag' : r.ai || r.suggest ? 'Approve' : 'Leave Untagged';
-  const drop = r.current ? 'Remove the Tag' : r.ai || r.suggest ? 'Leave Untagged' : null;
+  const keep = r.current ? 'Keep the tag' : r.ai || r.suggest ? 'Approve' : 'Leave untagged';
+  const drop = r.current ? 'Remove the tag' : r.ai || r.suggest ? 'Leave untagged' : null;
   return '<div class="lang-row" id="lang-' + esc(r.id) + '" data-id="' + esc(r.id) + '"' + (d.status ? ' data-status="' + esc(d.status) + '"' : '') + '>' +
     '<div class="lang-left"><div class="lang-form' + (r.italic_all === true ? ' it' : '') + '" lang="' + esc(r.ai || '') + '">' + italicHtml(r.form, r.italic_all) + '</div>' +   // the status outside the lang element
     '<div class="lang-meta lang-status" role="status">' + langStatusHtml(r, d) + '</div>' + langCantLine(r.untag) + '</div>' +   // round 43
@@ -4044,7 +4044,7 @@ function langRowHtml(r) {
     '<div class="lang-acts">' +
     '<select data-lang="change" data-lazy="1"' + (varies ? ' class="lang-vsel"' : '') + ' aria-label="' + (varies ? 'Language for the Selected Places of ' : 'Change Language for ') + esc(r.form) + '">' + opts + '</select>' +
     '<span class="lang-meta lang-tickmsg" role="status"></span>' +   // round 24: "Select the places to tag first, …"
-    (d.status ? '<button type="button" class="lang-clear" data-lang="clear" aria-label="Clear Choice for ' + esc(r.form) + '">Clear Choice</button>' : '') +   // back to "Not reviewed"
+    (d.status ? '<button type="button" class="lang-clear" data-lang="clear" aria-label="Clear choice for ' + esc(r.form) + '">Clear choice</button>' : '') +   // back to "Not reviewed"
     '<div class="lang-custom" hidden><label for="lc-' + esc(r.id) + '">Language Tag</label> <input type="text" id="lc-' + esc(r.id) + '" data-lang="customfield" size="14" autocomplete="off" aria-describedby="lce-' + esc(r.id) + '">' +
     ' <button type="button" data-lang="customuse">Confirm</button><div class="field-err" id="lce-' + esc(r.id) + '" hidden></div></div>' +
     '</div></div>';
@@ -4076,7 +4076,7 @@ function langFillSelect(sel) {                         // #159: the "Change Lang
   const id = sel.closest('.lang-row').dataset.id, v = langOwn(Object.values(langRows).flat().find(x => x.id === id), state.decisions[id] || {});
   const own = v && !LANGS.names.some(x => x.code === v) ? '<option value="' + esc(v) + '" selected>' + esc(CUSTOM_NAMES[v] ? CUSTOM_NAMES[v] + ' · ' + v : v) + '</option>' : '';
   sel.innerHTML = '<option value="">Change Language</option>' + LANGS.names.map(x => '<option value="' + esc(x.code) + '"' + (v === x.code ? ' selected' : '') + '>' + esc(x.name) + ' · ' + esc(x.code) + '</option>').join('') +
-    own + '<option value="__custom">Custom Tag</option>';   // 6g: a person's own tag, last
+    own + '<option value="__custom">Custom tag</option>';   // 6g: a person's own tag, last
   delete sel.dataset.lazy;
 }
 function langRefocus(group, act) {                       // focus stays where the person was (WCAG 2.4.3): the same button, else the
@@ -4107,19 +4107,19 @@ function langBar(g) {                                   // #159: the fold's bar 
   const rul = langRuleLeft(g).length;                      // #132: the rows the reading rule decided
   const left = (g.ids || []).filter(id => !(state.decisions[id] || {}).status).length;   // review 31: the whole language
   const pid = langPidginLeft(g).length;                    // #227 (291): the plain cases of the optional fold
-  return '<div class="lang-bar">' + (LANG_BULK && g.bulk ? '<button type="button" data-lang="bulk"' + (bulk ? '' : ' disabled') + '>Approve All on This Page (' + fmtN(bulk) + ')</button>' + langUndoBtn(g, 'bulk') : '') +
-    (LANG_BULK && (g.reading_ids || []).length ? '<button type="button" data-lang="readings"' + (rdg ? '' : ' disabled') + '>Approve Forms with Matching Readings (' + fmtN(rdg) + ')</button>' + langUndoBtn(g, 'readings') : '') +
-    (LANG_BULK && (g.rule_ids || []).length ? '<button type="button" data-lang="printed_reading"' + (rul ? '' : ' disabled') + '>Approve Forms Decided by Their Printed Reading (' + fmtN(rul) + ')</button>' + langUndoBtn(g, 'printed_reading') : '') +
+  return '<div class="lang-bar">' + (LANG_BULK && g.bulk ? '<button type="button" data-lang="bulk"' + (bulk ? '' : ' disabled') + '>Approve all on this page (' + fmtN(bulk) + ')</button>' + langUndoBtn(g, 'bulk') : '') +
+    (LANG_BULK && (g.reading_ids || []).length ? '<button type="button" data-lang="readings"' + (rdg ? '' : ' disabled') + '>Approve forms with matching readings (' + fmtN(rdg) + ')</button>' + langUndoBtn(g, 'readings') : '') +
+    (LANG_BULK && (g.rule_ids || []).length ? '<button type="button" data-lang="printed_reading"' + (rul ? '' : ' disabled') + '>Approve forms decided by their printed reading (' + fmtN(rul) + ')</button>' + langUndoBtn(g, 'printed_reading') : '') +
     (LANG_BULK && (g.pidgin_ids || []).length ? '<button type="button" data-lang="pidgin"' + (pid ? '' : ' disabled') + '>Approve forms the AI names as Pidgin (' + fmtN(pid) + ')</button>' + langUndoBtn(g, 'pidgin') : '') +
     langInfo(g) + '<span class="lang-meta">' + (g.optional ? 'Optional · ' + fmtN(g.count - left) + ' of ' + fmtN(g.count) + ' reviewed' : left ? fmtN(left) + ' of ' + fmtN(g.count) + ' not reviewed' : 'All ' + fmtN(g.count) + ' reviewed') + '</span></div>';
 }
 // Round 32 (Patrick, item 2), round 34 (items 1, 2): each group approval has its own "Undo (N)" beside it once used.
 // state.bulk_undo[group][act] = the rows that button's last use approved (saved with the review session like any choice,
-// so a reload, a reopened page or a restarted review page keeps it; "Finish Review" ends the session's draft, and it). An
+// so a reload, a reopened page or a restarted review page keeps it; "Finish review" ends the session's draft, and it). An
 // undo puts back to "Not reviewed" those that still hold that approval: a row changed by hand since keeps the person's
 // choice, and rows decided before the button was used were never in it. It lasts until that button is used again or its
 // Undo is used; the other buttons' Undos stay.
-const LANG_BULK_NAMES = { bulk: 'Approve All on This Page', readings: 'Approve Forms with Matching Readings', printed_reading: 'Approve Forms Decided by Their Printed Reading', pidgin: 'Approve forms the AI names as Pidgin' };
+const LANG_BULK_NAMES = { bulk: 'Approve all on this page', readings: 'Approve forms with matching readings', printed_reading: 'Approve forms decided by their printed reading', pidgin: 'Approve forms the AI names as Pidgin' };
 const LANG_BULK_KEYS = { bulk: 'all_shown', readings: 'readings', printed_reading: 'printed_reading', pidgin: 'pidgin' };   // d.bulk
 function langUndoIds(group, act) { const g = (state.bulk_undo || {})[group]; return g && Array.isArray(g[act]) ? g[act] : []; }
 function langUndoLeft(group, act) {
@@ -4146,27 +4146,27 @@ function infoPop(id, name, lines) {
 // (the help line under the bar before); the pop-up's behaviour (WCAG 1.4.13) is langPopOpen / langPopClose below
 function langInfo(g) {
   const lines = [];
-  if (LANG_BULK && g.bulk) lines.push('"Approve All on This Page" approves only the word forms on this page the AI tagged with high confidence; the others need a choice each.');   // round 34: Patrick's wording
-  if (LANG_BULK && (g.reading_ids || []).length) lines.push('"Approve Forms with Matching Readings" approves every matching word form of this language across all pages, but only when the word consists entirely of Han characters (used in Chinese, and as kanji in Japanese and hanja in Korean) and the language identified by the AI matches the language indicated by its printed reading.');
-  if (LANG_BULK && (g.rule_ids || []).length) lines.push('"Approve Forms Decided by Their Printed Reading" approves every matching word form of this language, on every page, based on the reading printed beside each word form without the AI\'s judgment.');
+  if (LANG_BULK && g.bulk) lines.push('"Approve all on this page" approves only the word forms on this page the AI tagged with high confidence; the others need a choice each.');   // round 34: Patrick's wording
+  if (LANG_BULK && (g.reading_ids || []).length) lines.push('"Approve forms with matching readings" approves every matching word form of this language across all pages, but only when the word consists entirely of Han characters (used in Chinese, and as kanji in Japanese and hanja in Korean) and the language identified by the AI matches the language indicated by its printed reading.');
+  if (LANG_BULK && (g.rule_ids || []).length) lines.push('"Approve forms decided by their printed reading" approves every matching word form of this language, on every page, based on the reading printed beside each word form without the AI\'s judgment.');
   if (LANG_BULK && (g.pidgin_ids || []).length) lines.push('"Approve forms the AI names as Pidgin" approves, on every page, only the word forms the AI\'s explanation calls a Pidgin spelling or form. The others need a choice each.');   // #227 (291)
   if (!lines.length) return '';
   lines.push('"Undo" returns the rows that the button approved to "Not reviewed" and keeps any rows changed by hand, before or after.');
   return infoPop('lang-pop-' + langIdx(g), 'About these buttons', lines);
 }
 // review 31, Patrick's pages: numbered buttons in fixed blocks of ten, "<" and ">" to the previous or next block (its first
-// page), "..." for a "Go to Page" field; above and below the rows (pos 't', 'b'), so every id carries the fold and the place
+// page), "..." for a "Go to page" field; above and below the rows (pos 't', 'b'), so every id carries the fold and the place
 function pageButtons(p, pages, attr) {
   const first = Math.floor((p - 1) / 10) * 10 + 1, last = Math.min(first + 9, pages); let h = '';
-  if (first > 1) h += '<button type="button" class="lang-arrow" ' + attr + ' data-page="' + (first - 10) + '" aria-label="Previous Pages" title="Previous Pages">&lt;</button>';
+  if (first > 1) h += '<button type="button" class="lang-arrow" ' + attr + ' data-page="' + (first - 10) + '" aria-label="Previous pages" title="Previous pages">&lt;</button>';
   for (let n = first; n <= last; n++)
     h += '<button type="button" ' + attr + ' data-page="' + n + '" aria-label="Page ' + n + '"' + (n === p ? ' aria-current="page"' : '') + '>' + n + '</button>';
-  return h + (last < pages ? '<button type="button" class="lang-arrow" ' + attr + ' data-page="' + (last + 1) + '" aria-label="Next Pages" title="Next Pages">&gt;</button>' : '');
+  return h + (last < pages ? '<button type="button" class="lang-arrow" ' + attr + ' data-page="' + (last + 1) + '" aria-label="Next pages" title="Next pages">&gt;</button>' : '');
 }
 function langPager(g, pos) {
   const pages = langPages(g), p = langPage[g.group] || 1, i = langIdx(g), k = i + pos;
   let h = '<div class="lang-pager" role="group" aria-label="Pages of ' + esc(g.group) + (pos === 'b' ? ', Below the Word Forms' : '') + '">' + pageButtons(p, pages, 'data-lang="page"');
-  h += '<button type="button" data-lang="goto" aria-expanded="false" aria-controls="lang-go-' + k + '" aria-label="Go to Page" title="Go to Page">...</button>' +
+  h += '<button type="button" data-lang="goto" aria-expanded="false" aria-controls="lang-go-' + k + '" aria-label="Go to page" title="Go to page">...</button>' +
     '<div class="lang-go" id="lang-go-' + k + '" hidden><label for="lang-gi-' + k + '">Go to Page</label>' +
     '<input type="text" inputmode="numeric" id="lang-gi-' + k + '" data-lang="gofield" size="5" autocomplete="off" aria-describedby="lang-ge-' + k + '">' +
     '<button type="button" data-lang="go">Go</button>' +
@@ -4209,7 +4209,7 @@ function langConflicts() {
       '<p class="lang-meta" role="status">' + (left ? fmtN(left) + ' of ' + fmtN(n) + ' not reviewed' : 'All ' + fmtN(n) + ' reviewed') + '</p>' +
       (finished ? '' : '<div class="lang-bar"><button type="button" data-conflict-act="change"' + (left ? '' : ' disabled') + '>Change to ' + esc(c.says_name) + ' (' + fmtN(left) + ')</button>' +
         '<button type="button" data-conflict-act="keep"' + (left ? '' : ' disabled') + '>Keep ' + esc(c.name) + ' (' + fmtN(left) + ')</button>' +
-        (set ? '<button type="button" class="lang-undo" data-conflict-act="undo" aria-label="Undo the Group Decision, ' + fmtN(set) + ' word forms">Undo (' + fmtN(set) + ')</button>' : '') + '</div>') + '</div>';
+        (set ? '<button type="button" class="lang-undo" data-conflict-act="undo" aria-label="Undo the group decision, ' + fmtN(set) + ' word forms">Undo (' + fmtN(set) + ')</button>' : '') + '</div>') + '</div>';
   }).join('');
 }
 langBox.addEventListener('click', e => {
@@ -4231,14 +4231,14 @@ function heldDraftOk(h) { const x = state.held_back_draft; return !!(h && x && x
 let HELD_ACCEPT = heldDraftOk((DATA.languages || {}).held_back);
 function langHeld(h) {
   if (!h) return '';
-  const acc = HELD_ACCEPT ? 'Accepted: the PDF can be Ready without these word forms. Your name is recorded with this choice at "Finish Review".'
+  const acc = HELD_ACCEPT ? 'Accepted: the PDF can be Ready without these word forms. Your name is recorded with this choice at "Finish review".'
     : h.accepted ? 'Accepted by ' + esc(h.accepted.by) + ': the PDF can be Ready without these word forms.' : '';
   return '<div class="pp-note" id="langHeld"><p>' + esc(h.sentence) + '</p>' +
     '<details id="langHeldList"><summary>Word Forms Not Sent (' + fmtN(h.count) + ')</summary>' +
     h.by_kind.map(k => '<p>' + esc(k[0]) + ': ' + fmtN(k[1]) + '</p>').join('') +
     (h.forms.length ? '<p>' + (h.count > h.forms.length ? 'The first ' + fmtN(h.forms.length) + ': ' : '') + h.forms.map(esc).join(' · ') + '</p>' : '') + '</details>' +
     (acc ? '<p>' + acc + '</p>' : '') +
-    (h.accepted && !HELD_ACCEPT ? '' : '<button type="button" id="langHeldAccept">' + (HELD_ACCEPT ? 'Undo the Acceptance' : 'Accept Without the Word Forms Not Sent') + '</button>') + '</div>';   // review 31 L3: a name with its context
+    (h.accepted && !HELD_ACCEPT ? '' : '<button type="button" id="langHeldAccept">' + (HELD_ACCEPT ? 'Undo the acceptance' : 'Accept without the word forms not sent') + '</button>') + '</div>';   // review 31 L3: a name with its context
 }
 // #161 addition 3: words the finder could not place: read-only, never a condition of Ready (Patrick, 2026-11-19)
 function langUnplaced(u) {
@@ -4261,14 +4261,14 @@ function langNoReading(r) {
   return '<div class="pp-note" id="langNoReading"><details id="langNoReadingFold"' + (DICT_OPEN.noReading ? ' open' : '') + '>' +
     '<summary>OCR Words with No Reading: ' + plural(r.count, 'word form', 'word forms') + ' (for review)</summary>' +
     '<p>' + esc(r.said) + ' These word forms keep the OCR spelling and were not checked for a language tag. Compare each with the page. If one is in another ' +
-    'language, select "Tag This Word Form".</p><ul class="misread-list">' + r.forms.map(f =>
+    'language, select "Tag this word form".</p><ul class="misread-list">' + r.forms.map(f =>
       '<li><span><strong>' + esc(f.form) + '</strong> · ' + plural(f.places || 0, 'place', 'places') + ', ' + pages(f.pages) +
       (f.refused ? ' · a reading was given but not used: ' + esc(f.refused) : '') +
       (f.context ? ' <span class="lang-ctx">— ' + esc(f.context) + '</span>' : '') + '</span>' +
-      (finished ? '' : '<button type="button" data-misread-tag="' + esc(f.form) + '" aria-label="Tag This Word Form: ' + esc(f.form) + '">Tag This Word Form</button>') + '</li>').join('') +
+      (finished ? '' : '<button type="button" data-misread-tag="' + esc(f.form) + '" aria-label="Tag this word form: ' + esc(f.form) + '">Tag this word form</button>') + '</li>').join('') +
     '</ul></details></div>';
 }
-// "Add a Word Form" (#176 round 08, item 13; report 06 §10, review 07 §2): a person types a word or phrase as the PDF prints
+// "Add a word form" (#176 round 08, item 13; report 06 §10, review 07 §2): a person types a word or phrase as the PDF prints
 // it; the server lists every place it occurs (any word in the text, not only the AI's), the person selects places and a
 // language, and the word form is added (state.additions, kind language_form), tagged like the others when the review is
 // applied. No AI request is made. A place that can't take a tag says why in place of its box.
@@ -4295,7 +4295,7 @@ async function langGoTo(go) {                           // round 12: the link in
   await langGo(g.group, Math.floor(go.index / LANG_PAGE) + 1);
   const row = document.getElementById('lang-' + go.id); if (row) { row.scrollIntoView({ block: 'center' }); const f = langRowFirst(row); if (f) f.focus(); }
 }
-function langRowFirst(row) {                            // a row's decision ("Approve", "Keep the Tag"), else its first control
+function langRowFirst(row) {                            // a row's decision ("Approve", "Keep the tag"), else its first control
   return row.querySelector('.lang-btns button:not([disabled])') ||
     [...row.querySelectorAll('button, select, input')].find(x => !x.closest('.lang-dupe') && !x.disabled && !x.closest('[hidden]'));
 }
@@ -4321,22 +4321,22 @@ function langAddBlock() {
       '<div class="lang-meta lang-status">' + langAddedStatusHtml(a) + '</div>' +
       langCantLine((LANGS.added_untag || {})[a.target]) + '</div>' +   // round 43: an earlier addition
       '<div class="controls lang-info">' + (finished ? '' : '<select data-ladd="rowlang" aria-label="Change Language for ' + esc(a.target) + '">' + langOpts((a.value || {}).lang, 'Change Language') +
-      '<option value="__custom">Custom Tag</option></select>' +                    // round 14: last, as in the AI rows' list
-      '<span class="lang-acts2"><button type="button" data-ladd="rowplaces" aria-expanded="false">Change Places</button>' +
+      '<option value="__custom">Custom tag</option></select>' +                    // round 14: last, as in the AI rows' list
+      '<span class="lang-acts2"><button type="button" data-ladd="rowplaces" aria-expanded="false">Change places</button>' +
       '<button type="button" data-ladd="remove" aria-label="Remove ' + esc(a.target) + '">Remove</button></span>' +
       '<div class="lang-custom" hidden><label for="lrt-' + esc(id) + '">Language Tag</label> <input type="text" id="lrt-' + esc(id) + '" data-ladd="rowtag" size="14" autocomplete="off" aria-describedby="lrte-' + esc(id) + '">' +
       ' <button type="button" data-ladd="rowtaguse">Confirm</button><div class="field-err" id="lrte-' + esc(id) + '" hidden></div></div>') + '</div>' +
       langUntagNote({ untag: (LANGS.added_untag || {})[a.target], part: more.part }, true) +   // review 25 C9, 29 N1
       '<div class="lang-row-places" hidden></div></div>';
   }).join('');
-  return '<div class="lang-addblock">' + (finished ? '' : '<button type="button" id="langAddOpen" aria-expanded="false" aria-controls="langAddBox">Add a Word Form</button>') +
+  return '<div class="lang-addblock">' + (finished ? '' : '<button type="button" id="langAddOpen" aria-expanded="false" aria-controls="langAddBox">Add a word form</button>') +
     '<div id="langAddBox" class="pp-note" hidden><label for="langAddField">Word form or phrase, as printed in the PDF</label> ' +
     '<input type="text" id="langAddField" size="32" maxlength="200" autocomplete="off" aria-describedby="langAddErr"> ' +
     '<button type="button" id="langAddFind">Find</button><div class="lang-msg" id="langAddErr" hidden></div>' +
     '<p class="lang-meta" id="langAddStatus" role="status"></p><div id="langAddResult"></div></div>' +
     (rows ? langAddedFold(rows) : '') + '</div>';
 }
-function langAddedStatusHtml(a, nOv, totOv) {            // status line of an "Added by a Person" row (also live inside "Change Places")
+function langAddedStatusHtml(a, nOv, totOv) {            // status line of an "Added by a Person" row (also live inside "Change places")
   const v = a.value || {}, more = (LANGS.added_more || {})[a.target] || {};
   const n = nOv !== undefined ? Math.max(Number(nOv) - (more.joined || 0), 0) : Math.max((v.count || 0) - (more.joined || 0), 0);   // review 29 N1: a broken word once
   const rawTot = totOv !== undefined ? totOv : (v.total || more.total);
@@ -4346,7 +4346,7 @@ function langAddedStatusHtml(a, nOv, totOv) {            // status line of an "A
     : '';
   return esc(langNameOf(v.lang)) + langCode(v.lang) + plTxt;
 }
-function langRowPlacesStatus(row, a, box) {              // live "<N> of <total> places" while editing "Change Places"
+function langRowPlacesStatus(row, a, box) {              // live "<N> of <total> places" while editing "Change places"
   const st = row && row.querySelector('.lang-status'); if (!st) return;
   const r = (box && box._res) || {};
   const ticked = [...box.querySelectorAll('input[data-pid]')].filter(x => x.checked).length;
@@ -4357,20 +4357,20 @@ function langOpts(cur, prompt) {                         // the language list of
   return '<option value="">' + esc(prompt) + '</option>' + LANGS.names.map(x => '<option value="' + esc(x.code) + '"' + (cur === x.code ? ' selected' : '') + '>' + esc(x.name) + ' · ' + esc(x.code) + '</option>').join('') +
     (cur && !LANGS.names.some(x => x.code === cur) ? '<option value="' + esc(cur) + '" selected>' + esc(langNameOf(cur)) + ' · ' + esc(cur) + '</option>' : '');
 }
-function langRowPlacesHtml(a, r) {                       // "Change Places" on an added row: its places, ticked as saved
+function langRowPlacesHtml(a, r) {                       // "Change places" on an added row: its places, ticked as saved
   const v = a.value || {}, has = new Set(v.places || []);
   const pl = r.places.map((p, i) => {
     const txt = pdfPage(p.page, p.label) + ': ' + ctxHtml(p), id = 'lrp-' + i;
     if (!p.ok) return '<div class="lang-add-pl lang-meta"><span>' + txt + '</span> <span class="lang-flag">' + placeWhy(p) + '</span></div>';
     return '<div class="lang-add-pl"><input type="checkbox" id="' + id + '" data-pid="' + esc(p.id) + '"' + (v.all || has.has(p.id) ? ' checked' : '') + '> <label for="' + id + '">' + txt + '</label></div>';
   }).join('');
-  return '<fieldset class="lang-plist"><legend>Places of "' + esc(a.target) + '"</legend><div class="lang-pscroll"><div class="lang-bar"><button type="button" data-ladd="rall">Select All</button> <button type="button" data-ladd="rnone">Clear All</button> <button type="button" data-pexpand aria-expanded="false" hidden>Show All</button></div>' + pl +
-    (r.more ? '<p class="lang-meta">And ' + fmtN(r.more) + ' more place' + (r.more === 1 ? '' : 's') + ', not listed: "Select All" selects them too.</p>' : '') + '</div></fieldset>' +
+  return '<fieldset class="lang-plist"><legend>Places of "' + esc(a.target) + '"</legend><div class="lang-pscroll"><div class="lang-bar"><button type="button" data-ladd="rall">Select all</button> <button type="button" data-ladd="rnone">Clear all</button> <button type="button" data-pexpand aria-expanded="false" hidden>Show all</button></div>' + pl +
+    (r.more ? '<p class="lang-meta">And ' + fmtN(r.more) + ' more place' + (r.more === 1 ? '' : 's') + ', not listed: "Select all" selects them too.</p>' : '') + '</div></fieldset>' +
     '<p><button type="button" data-ladd="rsave">Save</button></p><div class="field-err" hidden></div>';
 }
 function langAddRestore() {                              // a redraw keeps the panel as it was
   if (!LADD || !document.getElementById('langAddBox')) return;
-  document.getElementById('langAddBox').hidden = false; const ob = document.getElementById('langAddOpen'); ob.setAttribute('aria-expanded', 'true'); ob.textContent = 'Hide'; ob.setAttribute('aria-label', 'Hide Add a Word Form');
+  document.getElementById('langAddBox').hidden = false; const ob = document.getElementById('langAddOpen'); ob.setAttribute('aria-expanded', 'true'); ob.textContent = 'Hide'; ob.setAttribute('aria-label', 'Hide Add a word form');
   document.getElementById('langAddField').value = LADD.typed || '';
   if (LADD.res && LADD.res.state === 'found') { const out = document.getElementById('langAddResult'); out.innerHTML = langAddResultHtml(LADD.res); syncPlaceExpand(out); }
 }
@@ -4396,9 +4396,9 @@ function langAddResultHtml(r) {
     const on = LADD.picked ? LADD.picked.has(p.id) : tickAll;
     return '<div class="lang-add-pl"><input type="checkbox" id="ladd-' + i + '" data-pid="' + esc(p.id) + '"' + (on ? ' checked' : '') + '> <label for="ladd-' + i + '">' + txt + '</label></div>';
   }).join('');
-  const opts = '<option value="">Choose a Language</option>' + LANGS.names.map(x => '<option value="' + esc(x.code) + '"' + (LADD.lang === x.code ? ' selected' : '') + '>' + esc(x.name) + ' · ' + esc(x.code) + '</option>').join('') +
+  const opts = '<option value="">Choose a language</option>' + LANGS.names.map(x => '<option value="' + esc(x.code) + '"' + (LADD.lang === x.code ? ' selected' : '') + '>' + esc(x.name) + ' · ' + esc(x.code) + '</option>').join('') +
     (LADD.lang && !LANGS.names.some(x => x.code === LADD.lang) ? '<option value="' + esc(LADD.lang) + '" selected>' + esc(langNameOf(LADD.lang)) + ' · ' + esc(LADD.lang) + '</option>' : '') +
-    '<option value="__custom">Custom Tag</option>';
+    '<option value="__custom">Custom tag</option>';
   const none = !r.ok;                                     // round 12: no place can be tagged: no selection, no language, no "Add"
   // round 12 (Patrick, 11): no results heading (the fieldset's legend names the places); focus goes to this summary line
   return '<p id="langAddH" class="lang-add-sum" tabindex="-1">' + fmtN(r.total) + ' place' + (r.total === 1 ? '' : 's') + ' in the PDF' + (r.ok < r.total ? ', ' + fmtN(r.ok) + ' of them can be tagged' : '') + '.' +
@@ -4407,16 +4407,16 @@ function langAddResultHtml(r) {
       : ' The AI left this word form untagged' + (LADD_AI[r.ai_left.why] ? ' ' + LADD_AI[r.ai_left.why] : '') + ': select the places to tag.') : '') +
     (r.english && !none ? (r.form.includes(' ') ? ' Its words are all English words' : ' This is also an English word') + ', so no place is selected: select the places where it is in another language.' : '') + '</p>' +
     (r.excluded ? '<p class="lang-meta" id="langAddExcl">Not sent to the AI' + (EXCL_LABELS[r.excluded] ? ': ' + esc(EXCL_LABELS[r.excluded]) : '') + '</p>' : '') +   // #220
-    '<fieldset class="lang-plist"><legend>Places of "' + esc(r.form) + '"</legend><div class="lang-pscroll">' + (none ? '<div class="lang-bar" data-pbar-only hidden><button type="button" data-pexpand aria-expanded="false" hidden>Show All</button></div>' : '<div class="lang-bar"><button type="button" data-ladd="all">Select All</button> <button type="button" data-ladd="none">Clear All</button> <button type="button" data-pexpand aria-expanded="false" hidden>Show All</button></div>') + pl +
-    (r.more ? '<p class="lang-meta">And ' + fmtN(r.more) + ' more place' + (r.more === 1 ? '' : 's') + ', not listed' + (none ? '.' : ': "Select All" selects them too.') + '</p>' : '') + '</div></fieldset>' +
+    '<fieldset class="lang-plist"><legend>Places of "' + esc(r.form) + '"</legend><div class="lang-pscroll">' + (none ? '<div class="lang-bar" data-pbar-only hidden><button type="button" data-pexpand aria-expanded="false" hidden>Show all</button></div>' : '<div class="lang-bar"><button type="button" data-ladd="all">Select all</button> <button type="button" data-ladd="none">Clear all</button> <button type="button" data-pexpand aria-expanded="false" hidden>Show all</button></div>') + pl +
+    (r.more ? '<p class="lang-meta">And ' + fmtN(r.more) + ' more place' + (r.more === 1 ? '' : 's') + ', not listed' + (none ? '.' : ': "Select all" selects them too.') + '</p>' : '') + '</div></fieldset>' +
     (none ? '' :
     '<p><label for="langAddLang">Language</label> <select id="langAddLang" aria-describedby="langAddSaveErr">' + opts + '</select></p>' +
     '<div class="lang-custom" id="langAddCustom" hidden><label for="langAddTag">Language Tag</label> <input type="text" id="langAddTag" size="14" autocomplete="off" aria-describedby="langAddTagErr">' +
     ' <button type="button" data-ladd="customuse">Confirm</button><div class="field-err" id="langAddTagErr" hidden></div></div>' +
-    '<p><button type="button" data-ladd="save">Add the Word Form</button></p><div class="field-err" id="langAddSaveErr" hidden></div>');
+    '<p><button type="button" data-ladd="save">Add the word form</button></p><div class="field-err" id="langAddSaveErr" hidden></div>');
 }
 const LADD_AI = { name: 'as a name', english: 'as part of English', indeterminate: 'as not a word of a known language', unsure: 'as not sure', varies: 'as varying' };
-async function langRowPlaces(b, act) {                 // "Change Places" on an added row
+async function langRowPlaces(b, act) {                 // "Change places" on an added row
   const row = b.closest('[data-aid]'), id = row.dataset.aid, a = state.additions.find(x => aid(x) === id); if (!a) return;
   const box = row.querySelector('.lang-row-places'), btn = row.querySelector('button[data-ladd=rowplaces]');
   if (act === 'rowplaces') {
@@ -4474,7 +4474,7 @@ function langAddPicked() {
   return new Set([...document.querySelectorAll('#langAddResult input[data-pid]')].filter(x => x.checked).map(x => x.dataset.pid));
 }
 const langSigned = (a, v) => { a.value = Object.assign({}, v, { added_on: localDay() }); a.by = state.reviewer.trim(); };      // who changes an added word form signs it
-async function langRowTag(row) {                         // round 14: an added row's "Custom Tag", checked by the server as elsewhere
+async function langRowTag(row) {                         // round 14: an added row's "Custom tag", checked by the server as elsewhere
   const f = row.querySelector('input[data-ladd=rowtag]'), err = document.getElementById(f.getAttribute('aria-describedby'));
   const a = state.additions.find(x => aid(x) === row.dataset.aid); if (!a) return;
   let s, b;
@@ -4494,7 +4494,7 @@ async function langAddCustomUse() {
   const out = document.getElementById('langAddResult'); out.innerHTML = langAddResultHtml(LADD.res); syncPlaceExpand(out);
   document.getElementById('langAddLang').focus();
 }
-// what an addition records of its places (review 09 L2): every place, past the ones listed, only while "Select All" stands
+// what an addition records of its places (review 09 L2): every place, past the ones listed, only while "Select all" stands
 // and the list was cut; a box changed after it (the change handlers clear the flag) records the ids ticked
 function localDay() {                                    // review 11 L2: the reviewer's own date, not UTC's
   const d = new Date(), z = n => String(n).padStart(2, '0');
@@ -4522,8 +4522,8 @@ function langAddSave() {
 langBox.addEventListener('click', e => {
   if (e.target.id === 'langAddOpen') {                   // round 12: "Hide" while the panel is open
     const box = document.getElementById('langAddBox'), open = box.hidden; box.hidden = !open; e.target.setAttribute('aria-expanded', String(open));
-    e.target.textContent = open ? 'Hide' : 'Add a Word Form';
-    if (open) e.target.setAttribute('aria-label', 'Hide Add a Word Form'); else e.target.removeAttribute('aria-label');   // review 13 L2
+    e.target.textContent = open ? 'Hide' : 'Add a word form';
+    if (open) e.target.setAttribute('aria-label', 'Hide Add a word form'); else e.target.removeAttribute('aria-label');   // review 13 L2
     if (open) document.getElementById('langAddField').focus();
     return;
   }
@@ -4556,7 +4556,7 @@ langBox.addEventListener('change', e => {
     const a = row && state.additions.find(x => aid(x) === row.dataset.aid);
     delete box.dataset.all; if (a) langRowPlacesStatus(row, a, box); return;
   }
-  if (e.target.matches('select[data-ladd=rowlang]') && !finished && e.target.value === '__custom') {   // round 14: "Custom Tag"
+  if (e.target.matches('select[data-ladd=rowlang]') && !finished && e.target.value === '__custom') {   // round 14: "Custom tag"
     const row = e.target.closest('[data-aid]'), a = state.additions.find(x => aid(x) === row.dataset.aid);
     e.target.value = (a && a.value && a.value.lang) || ''; const box = row.querySelector('.lang-custom'); box.hidden = false; box.querySelector('input').focus(); return;
   }
@@ -4579,7 +4579,7 @@ langBox.addEventListener('keydown', e => {
   if (e.target.id === 'langAddField') { e.preventDefault(); if (!finished) langAddFind(); }
   else if (e.target.id === 'langAddTag') { e.preventDefault(); if (!finished) langAddCustomUse(); }
 });
-// #143: Open in Acrobat. Each page in a row's places, and "Show All Word Forms in Acrobat", ask the server for a review copy
+// #143: Open in Acrobat. Each page in a row's places, and "Show all word forms in Acrobat", ask the server for a review copy
 // with a box around each language tag (amber and thick for the word form opened, thin and blue for the rest; dashed before
 // the tags exist), opened at that page in Acrobat or Acrobat Reader, or, with neither on this computer, a link to it in the
 // browser. The book's PDF is never changed. GET /boxes says where the boxes come from and which places a tag misses.
@@ -4606,14 +4606,14 @@ function acroHelp() {
   if (b.state === 'preparing') return ACRO_COPY;   // round 16: "Preparing the boxes…" is in the status line above, once
   if (b.state === 'failed' || b.state === 'none') return 'The boxes could not be prepared, so Acrobat cannot be opened from here. The pages are listed in each row.';
   if (b.source === 'draft') return 'The boxes show the language tags in the draft PDF built at ' + esc(fmtClock(b.built_at)) + ':' + kinds + ' ' + ACRO_COPY;
-  if (b.source === 'result') return 'The boxes show the language tags in the current result:' + kinds + ' Select "Build a Draft PDF" to see the tags your changes make. ' + ACRO_COPY;
-  return 'Language tags are added to the PDF when the review is finished. Until then, the boxes are dashed and show where each word form was found. Select "Build a Draft PDF" to see the tags as they would be added. ' + ACRO_COPY;   // 6c
+  if (b.source === 'result') return 'The boxes show the language tags in the current result:' + kinds + ' Select "Build a draft PDF" to see the tags your changes make. ' + ACRO_COPY;
+  return 'Language tags are added to the PDF when the review is finished. Until then, the boxes are dashed and show where each word form was found. Select "Build a draft PDF" to see the tags as they would be added. ' + ACRO_COPY;   // 6c
 }
 function acroBlock() {
   if (!(LANGS.groups || []).length) return '';
   const busy = acroBusy() ? ' aria-disabled="true"' : '';
-  return '<div class="lang-acro"><div class="acro-main"><button type="button" id="langAcroAll" data-lang="acrobat-all"' + busy + '>Show All Word Forms in Acrobat</button>' +
-    '<button type="button" id="langAcroQuick" data-lang="acrobat-quick"' + busy + '>Show All Word Forms in Acrobat (Quick View)</button></div>' +   // round 16 (Patrick)
+  return '<div class="lang-acro"><div class="acro-main"><button type="button" id="langAcroAll" data-lang="acrobat-all"' + busy + '>Show all word forms in Acrobat</button>' +
+    '<button type="button" id="langAcroQuick" data-lang="acrobat-quick"' + busy + '>Show all word forms in Acrobat (Quick View)</button></div>' +   // round 16 (Patrick)
     '<p class="lang-meta acro-line">Quick View draws boxes on the pages rather than adding comments, so word forms and languages aren\'t visible on hover.</p>' +
     '<div id="langAcroRanges">' + acroRanges() + '</div>' +
     '<p class="lang-meta" id="langAcroStatus" role="status" aria-live="polite"></p><p class="lang-meta" id="langBoxHelp">' + acroHelp() + '</p></div>';   // 6b: the status right under the button
@@ -4745,7 +4745,7 @@ async function acroOpen(page, form, all, range, quick) {
     if (b && b.preparing) { say('Preparing the boxes…'); await new Promise(r => setTimeout(r, 1500)); continue; }   // the server's 409 while it works
     if (s !== 200) return say(esc(b.error || 'The review copy could not be made.'));
     if (b.opened === 'acrobat') return say('');            // round 18 (Patrick): no line once Acrobat has opened the copy
-    return say('Acrobat was not found on this computer. <a href="' + esc(b.url) + '" target="_blank" rel="noopener">Open the Review Copy in the Browser</a>');
+    return say('Acrobat was not found on this computer. <a href="' + esc(b.url) + '" target="_blank" rel="noopener">Open the review copy in the browser</a>');
   }
   say('The boxes are taking a long time to prepare. Try again in a minute.');
 }
@@ -4754,13 +4754,13 @@ let DICT_SAMPLE = null, DICT_SEED = 0, DICT_SAMPLE_LOADING = false, DICT_SEARCH 
 let MISREAD_PAGE = 1, MISREAD_ROWS = null, MISREAD_LOADING = false;
 const DICT_OPEN = { sample: false, override: false, misreads: false, noReading: false };
 const DICT_SCOPE_LABEL = { entries: 'All Entries and Examples', headwords: 'Headwords Only' };
-const EXCL_LABELS = { scientific: 'Scientific names', fragments: 'OCR fragments and stray symbols', respellings: 'Pronunciation respellings', web: 'Web addresses and file names' };   // #220: "Add a Word Form"'s note on a form left out before the AI request
+const EXCL_LABELS = { scientific: 'Scientific names', fragments: 'OCR fragments and stray symbols', respellings: 'Pronunciation respellings', web: 'Web addresses and file names' };   // #220: "Add a word form"'s note on a form left out before the AI request
 
 function dictRuleInfoPop(scopeTxt) {
   const lines = [
     '"Dictionary Language Rule" (' + scopeTxt + ') applies the chosen target language to all detected dictionary entries in the PDF without sending them one by one to the AI.',
-    '"Confirm Dictionary Rule" approves tagging all dictionary-rule word forms in the chosen target language, except any overridden word forms. "Undo Confirmation" returns the rule to not confirmed.',
-    '"Decline Rule" leaves all dictionary-rule word forms untagged. "Undo Decline" clears the decline.',
+    '"Confirm dictionary rule" approves tagging all dictionary-rule word forms in the chosen target language, except any overridden word forms. "Undo confirmation" returns the rule to not confirmed.',
+    '"Decline rule" leaves all dictionary-rule word forms untagged. "Undo decline" clears the decline.',
     '"Search and Override a Word Form" searches across every dictionary-rule word form in the PDF (not just the sample) so a single word form can be given a different language or left untagged.'
   ];
   return infoPop('dict-rule-pop', 'About the Dictionary Language Rule', lines);
@@ -4798,18 +4798,18 @@ function langDictRuleBlock() {
   } else if (dr.declined) {
     status = '<p><strong>Rule declined:</strong> dictionary-rule word forms will be left untagged.</p>' +
       '<p class="lang-meta">Declining leaves dictionary-rule word forms untagged. To classify them word by word with the AI, ' +
-      'start a new run with "Send All Word Forms to the AI" chosen in the Estimate card. To tag individual words here, use "Add a Word Form".</p>';
+      'start a new run with "Send all word forms to the AI" chosen in the Estimate card. To tag individual words here, use "Add a word form".</p>';
   } else {
     status = '<p><strong>Not yet confirmed:</strong> ' + fmtN(formsN) + ' word form' + (formsN === 1 ? '' : 's') +
       ' (' + fmtN(placesN) + ' place' + (placesN === 1 ? '' : 's') + ') proposed as ' + langDisp +
-      '. Inspect the sample below, adjust the target language or add overrides if needed, then select "Confirm Dictionary Rule" to apply it.</p>';
+      '. Inspect the sample below, adjust the target language or add overrides if needed, then select "Confirm dictionary rule" to apply it.</p>';
   }
   const controls = finished ? '' : '<div class="dict-rule-bar">' +
     '<label for="dictRuleLang">Target Language</label> ' +
-    '<select id="dictRuleLang">' + langOpts(dr.lang || '', 'Choose a Language') + '<option value="__custom">Custom Tag</option></select>' +
+    '<select id="dictRuleLang">' + langOpts(dr.lang || '', 'Choose a language') + '<option value="__custom">Custom tag</option></select>' +
     '<button type="button" class="' + (dr.confirmed ? '' : 'primary') + '" data-dict="confirm">' +
-      (dr.confirmed ? 'Undo Confirmation' : 'Confirm Dictionary Rule') + '</button>' +
-    '<button type="button" data-dict="decline">' + (dr.declined ? 'Undo Decline' : 'Decline Rule') + '</button>' +
+      (dr.confirmed ? 'Undo confirmation' : 'Confirm dictionary rule') + '</button>' +
+    '<button type="button" data-dict="decline">' + (dr.declined ? 'Undo decline' : 'Decline rule') + '</button>' +
     '</div>' +
     (!dr.lang ? '<p class="lang-meta">No target language was preselected. Choose one above before confirming the rule.</p>' : '') +
     '<div id="dictRuleCustom" class="lang-custom" hidden><label for="dictRuleCustomTag">Language Tag</label> ' +
@@ -4824,7 +4824,7 @@ function langDictRuleBlock() {
     : '<p class="lang-meta">No sample word forms available.</p>';
   const sampleFold = '<details id="dictSampleFold"' + (DICT_OPEN.sample ? ' open' : '') + '><summary>Sample Word Forms (' + fmtN(sample.length) + ' word form' + (sample.length === 1 ? '' : 's') + ')</summary>' +
     sampleList +
-    (formsN > sample.length ? '<p><button type="button" data-dict="more-sample"' + (DICT_SAMPLE_LOADING ? ' disabled' : '') + '>' + (DICT_SAMPLE_LOADING ? 'Loading…' : 'Show Another Sample') + '</button></p>' : '') +
+    (formsN > sample.length ? '<p><button type="button" data-dict="more-sample"' + (DICT_SAMPLE_LOADING ? ' disabled' : '') + '>' + (DICT_SAMPLE_LOADING ? 'Loading…' : 'Show another sample') + '</button></p>' : '') +
     '</details>';
 
   const searchRows = (DICT_SEARCH && DICT_SEARCH.rows && DICT_SEARCH.rows.length) ? '<ul class="dict-ov-list">' + DICT_SEARCH.rows.map(r => {
@@ -4837,8 +4837,8 @@ function langDictRuleBlock() {
     return '<li><span><strong>' + esc(r.form) + '</strong> (' + fmtN(r.places || 0) + ' place' + ((r.places || 0) === 1 ? '' : 's') +
       (pg0 ? ', PDF ' + esc(pg0) : '') + ') · <span class="lang-meta">' + stText + '</span></span>' +
       (finished ? '' : '<span><select data-dict-ov="' + esc(rk) + '" aria-label="Override Language for ' + esc(r.form) + '">' +
-        '<option value="">Follow Dictionary Rule</option>' +
-        '<option value="__untag"' + (curVal === '__untag' ? ' selected' : '') + '>Leave Untagged</option>' +
+        '<option value="">Follow dictionary rule</option>' +
+        '<option value="__untag"' + (curVal === '__untag' ? ' selected' : '') + '>Leave untagged</option>' +
         LANGS.names.map(x => '<option value="' + esc(x.code) + '"' + (curVal === x.code ? ' selected' : '') + '>' + esc(x.name) + ' · ' + esc(x.code) + '</option>').join('') +
         (curVal && curVal !== '__untag' && !LANGS.names.some(x => x.code === curVal) ? '<option value="' + esc(curVal) + '" selected>' + esc(langNameOf(curVal)) + ' · ' + esc(curVal) + '</option>' : '') +
         '</select></span>') + '</li>';
@@ -4849,7 +4849,7 @@ function langDictRuleBlock() {
       const o = ovs[k] || {};
       const desc = o.action === 'untag' ? 'Leave untagged' : esc(langNameOf(o.lang));
       return '<li><span><strong>' + esc(dictKeyLabel(k)) + '</strong>: ' + desc + '</span>' +
-        (finished ? '' : '<button type="button" data-dict="rm-ov" data-form="' + esc(k) + '">Remove Override</button>') + '</li>';
+        (finished ? '' : '<button type="button" data-dict="rm-ov" data-form="' + esc(k) + '">Remove override</button>') + '</li>';
     }).join('') + '</ul>' : '';
 
   const ovFold = '<details id="dictOverrideFold"' + (DICT_OPEN.override ? ' open' : '') + '><summary>Search and Override a Word Form' +
@@ -4880,12 +4880,12 @@ function langMisreadsBlock(mr) {
       ' · ' + fmtN(r.places || 0) + ' place' + ((r.places || 0) === 1 ? '' : 's') +
       (pg0 ? ', PDF ' + esc(pg0) : '') +
       (r.context ? ' <span class="lang-ctx">— ' + esc(r.context) + '</span>' : '') + '</span>' +
-      (finished ? '' : '<button type="button" data-misread-tag="' + esc(r.form) + '">Tag This Word Form</button>') + '</li>';
+      (finished ? '' : '<button type="button" data-misread-tag="' + esc(r.form) + '">Tag this word form</button>') + '</li>';
   }).join('') + '</ul>' : '';
   return '<div class="pp-note" id="langMisreads"><details id="langMisreadsFold"' + (DICT_OPEN.misreads ? ' open' : '') + '>' +
     '<summary>Suspected OCR Misreads: ' + fmtN(total) + ' word form' + (total === 1 ? '' : 's') + ' (for review)</summary>' +
     '<p>These have unusual letter patterns or mid-word capitals that look like English OCR misreading accents or macrons, and were not sent to the AI. This list is informational and does not block "Ready to Ship?". ' +
-    'If a word is a genuine non-English word, select "Tag This Word Form" to search and tag it.</p>' +
+    'If a word is a genuine non-English word, select "Tag this word form" to search and tag it.</p>' +
     pager + list + (pages > 1 ? pager : '') + '</details></div>';
 }
 
@@ -4939,7 +4939,7 @@ async function langGo(group, page) {                     // a page change: focus
   const live = document.getElementById('langLive');
   if (live) live.textContent = 'Word forms ' + fmtN((page - 1) * LANG_PAGE + 1) + ' to ' + fmtN(Math.min(page * LANG_PAGE, g.count)) + ' of ' + fmtN(g.count) + ' in ' + g.group + ' are shown.';
 }
-function langGoField(field) {                            // "Go" or Enter in "Go to Page": a page from 1 to the last, else a message under the field
+function langGoField(field) {                            // "Go" or Enter in "Go to page": a page from 1 to the last, else a message under the field
   const fold = field.closest('details'), g = LANGS.groups.find(x => x.group === fold.dataset.group); if (!g) return;
   const pages = langPages(g), v = field.value.trim(), n = /^[0-9]+$/.test(v) ? Number(v) : NaN;
   const err = document.getElementById(field.getAttribute('aria-describedby'));
@@ -4959,7 +4959,7 @@ function langSet(id, st, value, bulk) {                  // bulk: the group-appr
 function langReadingLeft(g) { return (g.reading_ids || []).filter(id => !(state.decisions[id] || {}).status); }
 function langPidginLeft(g) { return (g.pidgin_ids || []).filter(id => !(state.decisions[id] || {}).status); }
 function langRuleLeft(g) { return (g.rule_ids || []).filter(id => !(state.decisions[id] || {}).status); }
-langBox.addEventListener('click', e => {                 // #159: the acceptance, recorded with the name at "Finish Review"
+langBox.addEventListener('click', e => {                 // #159: the acceptance, recorded with the name at "Finish review"
   if (e.target.id !== 'langHeldAccept') return;
   HELD_ACCEPT = !HELD_ACCEPT;
   const h = LANGS.held_back;
@@ -4982,7 +4982,7 @@ langBox.addEventListener('toggle', e => {
   if (!langRows[d.dataset.group]) langLoad(d.dataset.group);
   else syncPlaceExpand(d);
 }, true);
-langBox.addEventListener('click', e => {                  // UI Fix 4: "Show All" / "Show Less" on scrollable .lang-pscroll lists
+langBox.addEventListener('click', e => {                  // UI Fix 4: "Show all" / "Show less" on scrollable .lang-pscroll lists
   const b = e.target.closest('button[data-pexpand]'); if (!b) return;
   const box = b.closest('.lang-pscroll'); if (!box) return;
   const exp = box.dataset.expanded !== '1';
@@ -4998,7 +4998,7 @@ langBox.addEventListener('click', e => {
   const fold = b.closest('details'), group = fold && fold.dataset.group, act = b.dataset.lang;
   if (act === 'page') { langGo(group, Number(b.dataset.page)); return; }                    // pages are for reading too, after Finish
   if (infoClick(e, b)) return;                                     // round 32
-  if (act === 'goto') {                                            // "...": opens or closes its "Go to Page" field
+  if (act === 'goto') {                                            // "...": opens or closes its "Go to page" field
     const box = document.getElementById(b.getAttribute('aria-controls')), open = box.hidden;
     box.hidden = !open; b.setAttribute('aria-expanded', String(open));
     if (open) box.querySelector('input').focus();
@@ -5111,7 +5111,7 @@ function langUndo(group, act) {                           // round 32 (Patrick, 
 langBox.addEventListener('keydown', e => {               // Enter in "Language Tag" works like "Confirm"
   if (e.key === 'Enter' && e.target.matches('input[data-lang="customfield"]')) { e.preventDefault(); if (!finished) langCustom(e.target.closest('.lang-row')); }
 });
-langBox.addEventListener('keydown', e => {               // Enter in "Go to Page" works like "Go"
+langBox.addEventListener('keydown', e => {               // Enter in "Go to page" works like "Go"
   if (e.key !== 'Enter' || !e.target.matches('input[data-lang="gofield"]')) return;
   e.preventDefault(); langGoField(e.target);
 });
@@ -5128,7 +5128,7 @@ langBox.addEventListener('change', e => {                 // round 18: a varying
   if (cb.checked) t.add(cb.value); else t.delete(cb.value);
   langTicked(row, r);
 });
-function langTicked(row, r) {                            // after a tick, or "Select All" / "Clear All" (round 24): as one by one
+function langTicked(row, r) {                            // after a tick, or "Select all" / "Clear all" (round 24): as one by one
   const id = r.id, d = state.decisions[id];
   if (d && (d.status === 'changed' || (d.status === 'approved' && langPFold(r)))) {
     const before = JSON.stringify(d.places);
@@ -5140,7 +5140,7 @@ function langTicked(row, r) {                            // after a tick, or "Se
   const st = row.querySelector('.lang-status');
   if (st) st.innerHTML = langStatusHtml(r, state.decisions[id]);   // the status only: focus stays where it is
 }
-langBox.addEventListener('click', e => {                 // round 24 (Patrick, item 6): "Select All" / "Clear All" in a fold's list
+langBox.addEventListener('click', e => {                 // round 24 (Patrick, item 6): "Select all" / "Clear all" in a fold's list
   const b = e.target.closest('button[data-lang="vall"], button[data-lang="vnone"]'); if (!b || finished) return;
   e.stopImmediatePropagation();
   const row = b.closest('.lang-row'), r = row && Object.values(langRows).flat().find(x => x.id === row.dataset.id); if (!r) return;
@@ -5205,7 +5205,7 @@ langBox.addEventListener('click', async e => {
     const box = document.getElementById('langAddBox'), ob = document.getElementById('langAddOpen');
     if (box && box.hidden) {
       box.hidden = false;
-      if (ob) { ob.setAttribute('aria-expanded', 'true'); ob.textContent = 'Hide'; ob.setAttribute('aria-label', 'Hide Add a Word Form'); }
+      if (ob) { ob.setAttribute('aria-expanded', 'true'); ob.textContent = 'Hide'; ob.setAttribute('aria-label', 'Hide Add a word form'); }
     }
     const f = document.getElementById('langAddField');
     if (f) { f.value = form; f.scrollIntoView({ block: 'center' }); langAddFind(); }
@@ -5314,7 +5314,7 @@ if (!OCR_ONLY) try {
 } catch (e) {}
 // ---- two windows (302): what a join does to the page
 let twTyped = 0, twNews = false;
-const twCame = new Set();                              // what came in from another window, until "Finish Review" has said so
+const twCame = new Set();                              // what came in from another window, until "Finish review" has said so
 document.addEventListener('input', () => { twTyped = Date.now(); }, true);
 function twStore() {                                   // this window's copy in the browser: what the run doesn't have yet, for the next opening
   const cs = twChanges(twKnown, state, twOpen), mine = new Set(cs.filter(c => c.was !== null).map(c => c.key));
@@ -5337,9 +5337,9 @@ function twCameIn(was) {                               // the pieces that are no
   for (const k of nu) if (!k.startsWith('undo:')) twCame.add(k);
   return other;
 }
-function twStop() {                                    // "Finish Review" stops for them once, and names the first five
+function twStop() {                                    // "Finish review" stops for them once, and names the first five
   const ks = [...twCame], n = ks.length - 5; twCame.clear(); twNews = false; twSay();      // this message takes the place of the line
-  return 'Not finished: choices made in another window were added here. Check them, then select "Finish Review" again.' +
+  return 'Not finished: choices made in another window were added here. Check them, then select "Finish review" again.' +
     (ks.length ? ' Changed there: ' + ks.slice(0, 5).map(twName).join(' · ') + (n > 0 ? ' · ' + plural(n, 'additional one', 'additional ones') : '') : '');
 }
 function twFolds() {                                   // the folds that are open now → a function that opens them again after the page was drawn
@@ -5425,7 +5425,7 @@ document.getElementById('two-windows').addEventListener('click', e => {
   if (use) { did.forEach(o => twPut(state, o.key, twCopy(o.now))); persist(); twDraw(did.map(o => o.key)); } else { twStore(); twSay(); }
   goTo(document.getElementById(twOpen.length ? 'twTitle' : 'title'));
 });
-const TW_ASK = 'Not finished: two windows hold different choices. Decide each one under "Choices That Differ Between Two Windows", then select "Finish Review" again.';
+const TW_ASK = 'Not finished: two windows hold different choices. Decide each one under "Choices That Differ Between Two Windows", then select "Finish review" again.';
 render(); twSay();
 // 15: the check of the saved choices (what /keep answers for them) comes with the page, so the line beside Finish and each
 // card's marks are drawn now; the quiet save below then finds the same
@@ -5436,12 +5436,12 @@ else if (DATA.mode !== 'ocr') { allSaved(); saveNow(); }   // nothing new: one q
 </script>
 </head>
 <body>
-<div class="hdr-mini" id="hdrMini" hidden><span id="miniLinks" class="mini-links"></span><button type="button" id="showHdr" class="hdr-toggle" aria-expanded="false" aria-controls="top" title="Show Header" hidden><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 9l7 7 7-7"/></svg><span class="vh">Show Header</span></button></div>
+<div class="hdr-mini" id="hdrMini" hidden><span id="miniLinks" class="mini-links"></span><button type="button" id="showHdr" class="hdr-toggle" aria-expanded="false" aria-controls="top" title="Show header" hidden><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 9l7 7 7-7"/></svg><span class="vh">Show header</span></button></div>
 <header class="top" id="top">
   <div class="hd-line"><h1 id="title" tabindex="-1">Work Order Review</h1></div>
   <div class="row">
     <span class="who"><label>Reviewer <input type="text" id="reviewer" placeholder="Your Name" size="18"></label>
-    <span class="sname"><label for="sessionName">Session Name</label><input type="text" id="sessionName" maxlength="80" size="18"><button type="button" id="notesBtn" aria-expanded="false" aria-controls="notepad">Session Notes</button></span></span>
+    <span class="sname"><label for="sessionName">Session Name</label><input type="text" id="sessionName" maxlength="80" size="18"><button type="button" id="notesBtn" aria-expanded="false" aria-controls="notepad">Session notes</button></span></span>
     <span class="prog"><span class="bar"><i id="bar"></i></span> <span id="progress"></span></span>
     <span class="show" role="radiogroup" aria-label="Show">Show:
       <label><input type="radio" name="view" value="priority" checked> Check First</label>
@@ -5455,10 +5455,10 @@ else if (DATA.mode !== 'ocr') { allSaved(); saveNow(); }   // nothing new: one q
       <label id="viewEarlier" hidden><input type="radio" name="view" value="earlier"> Set in a Previous Session <span data-count="earlier"></span></label>
       <span id="viewLive" class="sr-only" role="status"></span>
     </span>
-    <span class="actions"><button id="addBtn" type="button">Add a Decision</button>
-    <button id="draftBtn" type="button">Build a Draft PDF</button>
-    <button id="finish" class="primary">Finish Review</button><button id="closeOcr" type="button" hidden>Close Without a Verdict</button>
-    <span id="saveState" class="save-state"></span><span id="checkLine" class="check-line" role="status"></span><button type="button" id="checkBtn" hidden>Show Details</button></span>
+    <span class="actions"><button id="addBtn" type="button">Add a decision</button>
+    <button id="draftBtn" type="button">Build a draft PDF</button>
+    <button id="finish" class="primary">Finish review</button><button id="closeOcr" type="button" hidden>Close without a verdict</button>
+    <span id="saveState" class="save-state"></span><span id="checkLine" class="check-line" role="status"></span><button type="button" id="checkBtn" hidden>Show details</button></span>
   </div>
   <div id="saveAlert" role="alert" class="save-alert"></div>
   <div id="draftLine" class="draft-line" aria-live="polite" hidden></div>
@@ -5466,7 +5466,7 @@ else if (DATA.mode !== 'ocr') { allSaved(); saveNow(); }   // nothing new: one q
   <div id="twLine" role="status"></div>
   <div id="session" hidden></div>
   <p id="back" hidden>This review stays open when you go back to the run page; continue it from there.</p>
-  <button type="button" id="hideHdr" class="hdr-toggle" aria-expanded="true" aria-controls="top" title="Hide Header"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 15l7-7 7 7"/></svg><span class="vh">Hide Header</span></button>
+  <button type="button" id="hideHdr" class="hdr-toggle" aria-expanded="true" aria-controls="top" title="Hide header"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 15l7-7 7 7"/></svg><span class="vh">Hide header</span></button>
 </header>
 <!-- the session's notes as a notepad beside the page: the same note as the Session Notes box (typing in either updates both) -->
 <dialog id="notepad" class="npad" aria-labelledby="npadTitle">
@@ -5475,7 +5475,7 @@ else if (DATA.mode !== 'ocr') { allSaved(); saveNow(); }   // nothing new: one q
     <button type="button" id="npadX" aria-label="Close Session Notes"><span aria-hidden="true">×</span></button></div>
   <textarea id="padNotes" maxlength="4000" aria-labelledby="npadTitle"></textarea>
 </dialog>
-<button type="button" id="npadRestore" class="npad-restore" hidden>Session Notes</button>
+<button type="button" id="npadRestore" class="npad-restore" hidden>Session notes</button>
 <div class="navbar"><button id="navToggle" type="button" aria-expanded="false" aria-controls="nav">
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="9" y1="4" x2="9" y2="20"/></svg>Sections</button></div>
 <div id="navBackdrop" hidden></div>

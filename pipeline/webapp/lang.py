@@ -1,5 +1,5 @@
 """webapp/lang.py: "Language of the Scanned Pages" (#45 D4, part 1 of #37, intake: suggest the OCR language; Patrick,
-2026-11-06). New Run and New Batch no longer ask for an OCR language: "Get the Estimate" runs run_api.sh with ASK_LANG=1,
+2026-11-06). New Run and New Batch no longer ask for an OCR language: "Get the estimate" runs run_api.sh with ASK_LANG=1,
 which stops (exit 4) before any OCR when pages need it, leaving intake.py --languages's _intake/languages.json. The run
 page (or the PDF's row on the batch page) then asks, with intake's suggestion preselected and its evidence in plain words:
 
@@ -21,7 +21,7 @@ from . import books as BK
 _PREVIEW_LOCK = threading.Lock()                     # pypdfium2 is not thread-safe across parallel preview requests
 
 CJK = ('chi_tra', 'chi_sim', 'jpn', 'kor')
-KEEP = 'keep'                                        # #121: "Keep the Existing OCR Text", the default answer to a re-OCR question
+KEEP = 'keep'                                        # #121: "Keep the existing OCR text", the default answer to a re-OCR question
 ANY = '*'                                            # review 08 C5: needs_name for every answer (the CJK stop)
 KEEP_FILE = 'reocr_choice.json'                      # _intake/<this>: the person kept the existing OCR text (the question goes)
 CJK_KEEP_FILE = 'cjk_keep.json'                      # review 06 H1: _intake/<this>: pages kept at intake's CJK stop, by whom, when
@@ -103,7 +103,7 @@ def question(s, R, js=None, nm=None):
             prev = preview_entries(s, R, 'reocr', ij=ij, found=fd, js=js)
             cj = [c for c in choices if any(x in c[0] for x in CJK)]
             q = {'kind': 'reocr', 'stopped': True, 'pages': n,
-                 'choices': [[KEEP, 'Keep the Existing OCR Text']] + cj,   # review 06 H1; review 10 F7: CJK languages only
+                 'choices': [[KEEP, 'Keep the existing OCR text']] + cj,   # review 06 H1; review 10 F7: CJK languages only
                  'suggested': None, 'found': fd, 'evidence': stop_evidence(ij, fd) + ([] if cj else [NO_CJK])}
             if only_weak(fd): q['weak'] = True             # #227: the pages "may show" such text
             o = reread_offer(ij)
@@ -118,7 +118,7 @@ def question(s, R, js=None, nm=None):
             rs = ij['reocr_suggested']; n = ((ij.get('triage') or {}).get('counts') or {}).get('ocr-layer')
             ev = (['The page images show accents or other marks that the existing OCR text lacks.'] if 'diacritics' in rs.get('why', []) else []) \
                 + (['The page images show Chinese, Japanese or Korean text that the existing OCR text lacks.'] if 'cjk' in rs.get('why', []) else [])
-            return {'kind': 'reocr', 'pages': n, 'choices': [[KEEP, 'Keep the Existing OCR Text']] + choices_(), 'suggested': KEEP, 'evidence': ev}
+            return {'kind': 'reocr', 'pages': n, 'choices': [[KEEP, 'Keep the existing OCR text']] + choices_(), 'suggested': KEEP, 'evidence': ev}
         choices = choices_()
         cj = [c for c in choices if any(x in c[0] for x in CJK)]
         pages = f.get('pages') or []
@@ -262,7 +262,7 @@ def answer(s, R, q, lang, name, body=None, by='', env_set=None):
     if own: raise ValueError(f'{on(own)} {"isn" if len(own) == 1 else "aren"}\'t scanned, so OCR can\'t read {"it" if len(own) == 1 else "them"} again. Remove {"it" if len(own) == 1 else "them"} from the list.')
     if both: raise ValueError(f'{on(both)} {"keeps its" if len(both) == 1 else "keep their"} existing OCR text, as chosen earlier in this run. Remove {"it" if len(both) == 1 else "them"} from the list. '
                               f'To read {"it" if len(both) == 1 else "them"} again, start a new run of this PDF.')
-    if not set(pages) & layer: raise ValueError('These pages have no OCR text yet and are read anyway. Add a page whose text is to be replaced, or choose "Keep the Existing OCR Text".')
+    if not set(pages) & layer: raise ValueError('These pages have no OCR text yet and are read anyway. Add a page whose text is to be replaced, or choose "Keep the existing OCR text".')
     out = [p for p in found if p not in pages]                  # named by the check, and taken out of the list: kept, and said so in the dialog
     keep = keep_cjk(R, by, pages=out) if out else kept
     record_stop_answer(R, lang, name, by, scope='pages', pages=pages, kept=out)
@@ -272,7 +272,7 @@ def answer(s, R, q, lang, name, body=None, by='', env_set=None):
 def reocr_pending(R, ij):
     """#121: intake suggested reading the existing OCR text again, and nobody has answered: a run started from the home page
     (not a batch's PDF: the batch page doesn't ask this yet), its intake done without REOCR, nothing decided by the AI yet,
-    and "Keep the Existing OCR Text" not chosen."""
+    and "Keep the existing OCR text" not chosen."""
     if not ij.get('reocr_suggested') or ij.get('status') != 'done' or (ij.get('settings') or {}).get('REOCR'): return False
     if '/batches/' in os.path.abspath(R).replace(os.sep, '/') + '/': return False
     if any(os.path.isfile(os.path.join(R, f)) for f in ('record.json', 'workorder.ai.json')): return False
@@ -280,7 +280,7 @@ def reocr_pending(R, ij):
 
 def reocr_stopped(R, ij):
     """Review 04 H2 (interim, until #119): intake stopped because the page images show CJK text the existing OCR layer lacks
-    ("OCR layer: CJK missing"), not read again yet: on a run's page, or a batch PDF's row on the batch page (review 08 C6). The answer is a CJK language, read again with REOCR=1, or "Keep the Existing OCR Text"
+    ("OCR layer: CJK missing"), not read again yet: on a run's page, or a batch PDF's row on the batch page (review 08 C6). The answer is a CJK language, read again with REOCR=1, or "Keep the existing OCR text"
     with a person's name (review 06 H1: keep_cjk, then the estimate again with KEEP_CJK_PAGES)."""
     if ij.get('status') != 'stopped' or (ij.get('settings') or {}).get('REOCR'): return False
     return any(f.get('what') == 'OCR layer: CJK missing' for f in ij.get('flags') or [])   # review 08 C6: a batch's PDF too, on its row
@@ -528,7 +528,7 @@ def ai_sampled_pages(R, pages, labs=None):
     return out
 
 def keep_cjk(R, by='', pages=None):
-    """Review 06 H1: "Keep the Existing OCR Text" at intake's CJK stop: the stopped pages (with any kept before) are recorded
+    """Review 06 H1: "Keep the existing OCR text" at intake's CJK stop: the stopped pages (with any kept before) are recorded
     with the date and the check's counts (and optional name) in _intake/cjk_keep.json; the estimate runs again with
     KEEP_CJK_PAGES naming them, so the CJK check skips those pages. pages (#227): only these of the stopped pages, when others are read again. Returns the pages."""
     import datetime
@@ -543,7 +543,7 @@ def keep_cjk(R, by='', pages=None):
     return pages
 
 def keep_layer(R):
-    """#121: "Keep the Existing OCR Text": recorded beside intake's record, so the question is not asked again."""
+    """#121: "Keep the existing OCR text": recorded beside intake's record, so the question is not asked again."""
     import datetime
     p = os.path.join(R, '_intake', KEEP_FILE); tmp = p + '.tmp'
     json.dump({'choice': KEEP, 'written': datetime.datetime.now().isoformat(timespec='seconds')}, open(tmp, 'w', encoding='utf-8')); os.replace(tmp, p)
@@ -557,7 +557,7 @@ def check(s, R, lang):
     return names[lang]
 
 NOT_CONFIRMED = 'Confirm your choice in the dialog to continue.'
-NO_SCOPE = 'Choose which pages are read again: "Only These Pages" or "The Whole PDF".'
+NO_SCOPE = 'Choose which pages are read again: "Only these pages" or "The whole PDF".'
 NO_CJK = ('These pages can be read again only in Chinese, Japanese or Korean, and none of these languages is installed on this '
           'computer. Install one to continue, or keep the existing OCR text.')
 
@@ -569,7 +569,7 @@ def check_stop(q, lang, confirmed):
     if confirmed is not True: raise ValueError(NOT_CONFIRMED)
     if lang != KEEP and not any(x in lang for x in CJK): raise ValueError(NO_CJK)
 
-# ------------------------------------------------------------------ "Suggest Language with AI" (#211)
+# ------------------------------------------------------------------ "Suggest language with AI" (#211)
 # #211 (Intake: suggest OCR language with a small vision-AI check when local detection cannot tell Chinese from Japanese):
 # on a single run's page (never a batch's row), whenever "Language of the Scanned Pages" shows with nothing preselected,
 # one small paid AI request can look at up to 4 scanned pages (suggest_ocr_lang.py). A free estimate first, its ceiling
@@ -579,9 +579,9 @@ AI_TEST_REPLY = 'ocr_lang.txt'                       # test mode (--config test_
 NEVER_GUESSED = re.compile(r'^Chinese and Japanese are never guessed: choose the one the PDF is in\.$')
 HAN_NOT_CHOSEN = re.compile(r'^Han characters?(?: \(used in Chinese, and as kanji in Japanese and hanja in Korean\))? with no Japanese kana can be Chinese or Japanese, so the language isn\'t chosen for you\.$')
 HAN_POINT = ('Han characters with no Japanese kana can be Chinese or Japanese, so local detection didn\'t choose a language. '
-             'Choose the language below, or select "Suggest Language with AI" to check sample pages.')
+             'Choose the language below, or select "Suggest language with AI" to check sample pages.')
 NEVER_POINT = ('Chinese and Japanese are never guessed from the characters alone: choose the one the PDF is in, '
-               'or select "Suggest Language with AI" to check sample pages.')
+               'or select "Suggest language with AI" to check sample pages.')
 
 def has_key(s):
     """Whether an AI key is set for the app (the environment or the nearest .env; never read out). s['ai_key_set'] decides
@@ -602,7 +602,7 @@ def source(s, R, js=None):
     return src, sha
 
 def ai_choices(q, R=None):
-    """The languages the AI may answer with: the question's own, without "Keep the Existing OCR Text", and for a question about
+    """The languages the AI may answer with: the question's own, without "Keep the existing OCR text", and for a question about
     Chinese, Japanese or Korean text only the CJK packs (lib/ocrlang.py scope; R the run folder). The person's list is unchanged."""
     cs = [c for c in (q or {}).get('choices') or [] if c[0] != KEEP]
     if R is None or not q: return cs
@@ -662,7 +662,7 @@ def ai_view(s, R, q, js=None):
                                 f'The AI check couldn\'t pick one language from {pw}: {why}. Choose the main language below.'}
         return q
     if not has_key(s):
-        q['ai'] = {'state': 'no_key', 'words': '"Suggest Language with AI" isn\'t available: no AI key is set for the app.'}
+        q['ai'] = {'state': 'no_key', 'words': '"Suggest language with AI" isn\'t available: no AI key is set for the app.'}
         return q
     q['evidence'] = [HAN_POINT if HAN_NOT_CHOSEN.match(t) else NEVER_POINT if NEVER_GUESSED.match(t) else t for t in q.get('evidence') or []]
     for i, t in enumerate(q['evidence']):              # round 34: the first mention says what Han characters are
@@ -683,7 +683,7 @@ def ai_view(s, R, q, js=None):
     return q
 
 def start_ai(s, run, R, step, body=None):
-    """"Suggest Language with AI": step 'estimate' (suggest_ocr_lang.py --dry-run, free) or 'spend' (the one paid job, only
+    """"Suggest language with AI": step 'estimate' (suggest_ocr_lang.py --dry-run, free) or 'spend' (the one paid job, only
     through webapp/spend.py with the estimate shown). Refused, in plain words, when the run isn't waiting on a question the
     AI may answer."""
     import sys

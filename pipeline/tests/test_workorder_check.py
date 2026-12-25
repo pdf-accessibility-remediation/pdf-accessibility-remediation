@@ -78,7 +78,7 @@ MARKS = [('viida', 'vada.', True), ('coop', 'co-op', True), ('dont', 'don\'t', T
          ("Koke'e", 'Kōkeʻe', False), ("Lana'i,", 'Lānaʻi,', False), ('Lanai,', 'Lānaʻi,', False), ("Hawaii's", 'Hawaiʻi’s', False), ('Koke;e', 'Kōkeʻe', False)]
 @pytest.mark.parametrize('ocr, reads, refused', MARKS)
 def test_a_reading_that_adds_punctuation(ocr, reads, refused):
-    """As the AI's reply (decide.py) and, from "Finish Review", as a person's choice on the card (review/core.py): the same check."""
+    """As the AI's reply (decide.py) and, from "Finish review", as a person's choice on the card (review/core.py): the same check."""
     from lib import ocrwords
     assert ocrwords.added_marks(ocr, reads) is refused
     d = dict(digest(), ocr_words=[{'id': 1, 'text': ocr, 'count': 1}])
@@ -92,7 +92,7 @@ def test_finish_review_refuses_added_punctuation_and_the_card_says_what_to_do(tm
     wo = {'ocr_words': [{'id': 1, 'text': 'Maiiana', 'reads': 'Mañana.', 'count': 3}, {'id': 2, 'text': 'Kaimuki', 'reads': 'Kaimukī', 'count': 1}]}
     assert whys(core.check(str(tmp_path), wo)) == [ADDED] and readings(wo) == {2: 'Kaimukī'}
     assert core.FIX[ADDED] == ('This adds a punctuation mark that the OCR text does not have. Remove the mark. If the page image shows it, '
-                               'use "Correct the Text" on that page under "OCR Text".')
+                               'use "Correct the text" on that page under "OCR Text".')
 
 # the other drops
 def test_unknown_key_dropped_pipeline_keys_kept():

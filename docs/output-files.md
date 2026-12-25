@@ -100,8 +100,8 @@ The page has five parts, in this order (#223 (Report page: make the page cleaner
    says where to go ("on this book's run page"); in the app it names the button it shows, and keeps the file's words
    when that button isn't there.
 3. **"Accessibility Evaluation"**, once a result is recorded: a scorecard with a summary line per part, the failed checks
-   and their notes, "Condition by Area" (what the automated checks found beside what a person recorded), and "View Full
-   Results" in a pop-up (in place, in print). It starts folded (open in print): its heading carries the result
+   and their notes, "Condition by Area" (what the automated checks found beside what a person recorded), and "View full
+   results" in a pop-up (in place, in print). It starts folded (open in print): its heading carries the result
    ("Accessibility Evaluation: 2 Issues Noted") and opens it. The app's run page shows it too
    (see [In the report](evaluation.md#in-the-report)).
 4. **"Deferred (N)"**: every other finding, in full, with its category, its source (below the category) and its pages.
@@ -243,7 +243,7 @@ review.md keeps them all as the record.
 Each line reads "- ✓ Name: Value (details)" when satisfied, else "- Name: Value (details)". A PDF is ready only when:
 
 1. **Work Order Approval:** the work order was approved on the review page (`REVIEW=1`; see [Sign-off](review-finish.md#sign-off-when-a-pdf-is-ready-to-ship)).
-2. **OCR Text Approval:** the OCR text was approved, when intake added OCR text, found the PDF's existing OCR layer doubtful, unusable or missing diacritics, or could not check it because no sample page could be scored. An unknown layer is not "not needed" (decided 2026-10-25). A PDF with no OCR text added and no flagged OCR layer shows "Not Applicable"; that includes a publisher's own OCR layer that the test checked and did not flag. An approval that names pages is for those pages only: the line reads "Not Completed", with the pages that still require approval, until every page that requires it is approved (#227, [The verdict](review-ocr.md#the-verdict)). Pages refused, or sent to a language reader, are named apart from the pages without a verdict. The run page works out this line, and its step under "To-Do", each time it opens, so an earlier run shows what is open now. After an approval the line stays unmet, with the pages, while something a person chose is not in the PDF: a correction, or an AI reading of a whole page that waits for the next "Finish Review" or could not be attached (#227). It then still reads "Approved". It reads "Not Reviewed (approved by … on …, but …)" when the PDF holds text the approval doesn't cover: text changed after an approval from an earlier version, a reading no one confirmed, or a page whose approved reading has to be chosen again. review.md's row says the same ("not reviewed: approved by …, but …").
+2. **OCR Text Approval:** the OCR text was approved, when intake added OCR text, found the PDF's existing OCR layer doubtful, unusable or missing diacritics, or could not check it because no sample page could be scored. An unknown layer is not "not needed" (decided 2026-10-25). A PDF with no OCR text added and no flagged OCR layer shows "Not Applicable"; that includes a publisher's own OCR layer that the test checked and did not flag. An approval that names pages is for those pages only: the line reads "Not Completed", with the pages that still require approval, until every page that requires it is approved (#227, [The verdict](review-ocr.md#the-verdict)). Pages refused, or sent to a language reader, are named apart from the pages without a verdict. The run page works out this line, and its step under "To-Do", each time it opens, so an earlier run shows what is open now. After an approval the line stays unmet, with the pages, while something a person chose is not in the PDF: a correction, or an AI reading of a whole page that waits for the next "Finish review" or could not be attached (#227). It then still reads "Approved". It reads "Not Reviewed (approved by … on …, but …)" when the PDF holds text the approval doesn't cover: text changed after an approval from an earlier version, a reading no one confirmed, or a page whose approved reading has to be chosen again. review.md's row says the same ("not reviewed: approved by …, but …").
 3. **Safety Checks:** the five safety checks are OK.
 4. **Accessibility Evaluation:** both parts (PAC 2026 and the screen-reader test) are recorded for this version of the PDF (from 2026-11). A Fail never blocks: it is an issue noted. It reads "Not Completed" when neither part is recorded, and names the part that is missing when one is: "Not Completed (Screen-Reader Test not recorded)".
 
@@ -393,7 +393,7 @@ The top level always holds the current result. See [Reviewing again](review-agai
 
 - `checks.json`: the accessibility evaluation's results
 - `drafts.json`: the evaluation page's unfinished answers, never counted and never mirrored into record.json
-- `removed.json`: the previous versions whose PDF "Clean Up Space" took (version, sha256, size, who, when)
+- `removed.json`: the previous versions whose PDF "Clean up space" took (version, sha256, size, who, when)
 - `shipped.json` and `shipped/NNN/`: each shipment. That is the PDF copy, review.md and review.html as shipped, the evaluation results, a read-me, and record.json for the archive only (never served or zipped).
 
 See [Accessibility evaluation and release](release.md).

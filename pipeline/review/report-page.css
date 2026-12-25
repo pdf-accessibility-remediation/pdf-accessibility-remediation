@@ -2,7 +2,7 @@
    report_html.py after its own CSS. From the design's option-c (base), option-c-revised, -highlight and -side styles.
    Its colours are palette.css's: every section is the same neutral card, and a colour only says a state, a link or a main button. */
 
-html { scrollbar-gutter: stable; }   /* the page never moves sideways when "View Full Results" hides its scroll bar */
+html { scrollbar-gutter: stable; }   /* the page never moves sideways when "View full results" hides its scroll bar */
 /* Shared by Options A, C and D. Palette and system font are the report's own. */
 header.top {padding:16px max(16px, (100% - 1120px)/2);background:var(--bg)}
 header.top h1 {font-size:21px;letter-spacing:-.02em}
@@ -300,7 +300,7 @@ body:has(#pdfrem-panel) .filebit {display:none}
 #main .toprow #pdfrem-checks .pp-dl .pp-row {margin:0;gap:8px}
 #main .toprow #pdfrem-checks .pp>.pp-row:has(#pp-mc-open) {padding-top:4px;margin-bottom:6px}   /* padding: a margin here merges with the one above and moves nothing */
 /* 11 (Patrick): the results taken in from the section of a report made before the scorecard, one line each; with no grey line under the downloads
-   (a shipped version), the buttons keep the gap they have under that line; "Mark as Shipped" or its line under them */
+   (a shipped version), the buttons keep the gap they have under that line; "Mark as shipped" or its line under them */
 #main .toprow #pdfrem-checks .pp-mc-res {margin:0 0 6px}
 #main .toprow #pdfrem-checks .pp-mc-res p {margin:0 0 4px}
 #main .toprow #pdfrem-checks .pp-mc-res ul {margin:0 0 4px;padding-left:20px}

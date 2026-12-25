@@ -1,5 +1,5 @@
 """test_own_pdf.py: each new run carries its own original PDF (R17, #45 home interface, Patrick 2026-11-07). A new run
-moves its PDF from the upload list into <run>/source/ (or copies it: "New Run of This PDF", or when a run made before R17
+moves its PDF from the upload list into <run>/source/ (or copies it: "New run of this PDF", or when a run made before R17
 still reads that very upload); every later step uses that copy; Move to Trash takes it along; runs made before R17 keep
 finding their original by sha256. Synthetic PDFs only, no model, no paid call.
 
@@ -38,11 +38,11 @@ def test_a_new_run_takes_its_pdf_and_every_step_uses_it(setup):
     jobs.update(s['jobs'], j['id'], status='failed', exit=1)                                                       # the estimate fails early:
     row = {r['run']: r for r in HM.index(s)['runs']}['bk/First']
     assert row['status'] == 'Failed' and own.is_file()                                                              #   the run keeps its PDF
-    again = NR.again_estimate(s, 'bk/First', str(R))                                                                #   and Try Again uses it
+    again = NR.again_estimate(s, 'bk/First', str(R))                                                                #   and Try again uses it
     assert again['argv'][2] == str(own)
 
 def test_the_paid_rule_holds_after_the_move(setup):
-    """The estimate is made from the run's own copy, so "Start Remediation" binds that same file (sha256 checked)."""
+    """The estimate is made from the run's own copy, so "Start remediation" binds that same file (sha256 checked)."""
     s = S(setup); b = upload(setup, s)
     j = NR.start_estimate(s, [], b['key'], 'First')
     R = run_folder(setup, name='bk', label='First')
@@ -112,7 +112,7 @@ def test_replay_allows_the_new_runs_own_pdf():
     import inspect
     assert "[f for f in os.listdir(D) if f != 'source']" in inspect.getsource(SS.replay_to)
 
-# ------------------------------------------------------------------ batches (R17) and "Save Batch for Later" (S7)
+# ------------------------------------------------------------------ batches (R17) and "Save batch for later" (S7)
 from webapp import batches as BT  # noqa: E402
 
 def three(t, s):
@@ -127,7 +127,7 @@ def test_a_batch_moves_each_pdf_into_its_book_folder(setup):
     lines = [l for l in open(BT.list_path(s, 'Spring'), encoding='utf-8') if not l.startswith('#')]
     assert sorted(l.split(' ', 1)[1].strip() for l in lines) == sorted(str(B / n / 'source' / f'{n}.pdf') for n in 'abc')
     assert sorted(j['argv'][2] for j in js) == sorted(str(B / n / 'source' / f'{n}.pdf') for n in 'abc')
-    page = NR.form_part(s, '', run='batches/Spring/a')                                                              # New Run of This PDF
+    page = NR.form_part(s, '', run='batches/Spring/a')                                                              # New run of this PDF
     assert 'Source PDF: a.pdf' in page
 
 def test_a_batch_that_cannot_move_one_pdf_moves_none(setup, monkeypatch):
@@ -143,8 +143,8 @@ def test_a_batch_that_cannot_move_one_pdf_moves_none(setup, monkeypatch):
     assert not (setup / 'runs' / 'batches' / 'Spring').exists() and not os.path.exists(BT.list_path(s, 'Spring')) and not jobs.all_jobs(s['jobs'])
 
 def test_save_reopen_remove_then_estimate(setup):
-    """S7: "Save Batch for Later" keeps the batch with its PDFs (moved in, out of the upload list) and no estimate; it is a
-    Not Started batch in My Workspace; its page is the form again; "Remove from Batch" puts a PDF back; "Get the Estimates"
+    """S7: "Save batch for later" keeps the batch with its PDFs (moved in, out of the upload list) and no estimate; it is a
+    Not Started batch in My Workspace; its page is the form again; "Remove from batch" puts a PDF back; "Get the estimates"
     starts it, with the name as the form has it then."""
     s = S(setup); keys = three(setup, s)
     assert BT.start(s, [], keys, 'Later', estimate=False) == []
@@ -152,7 +152,7 @@ def test_save_reopen_remove_then_estimate(setup):
     b = {x['label']: x for x in HM.index(s)['batches']}['Later']
     assert b['group'] == 'not-started' and b['state'] == 'Not Started'
     page = BT.form_part(s, [], saved='Later')
-    assert 'value="Later"' in page and page.count('Remove from Batch</button>') == 3 and 'data-api="/api/batch/Later/start"' in page
+    assert 'value="Later"' in page and page.count('Remove from batch</button>') == 3 and 'data-api="/api/batch/Later/start"' in page
     back = BT.remove_saved(s, 'Later', 'c')
     assert back == str(setup / 'uploads' / 'c.pdf') and [x['file'] for x in BK.listing(s)] == ['c.pdf'] and (setup / 'uploads' / 'c.json').is_file()
     assert not (setup / 'runs' / 'batches' / 'Later' / 'c').exists() and [x['name'] for x in BT.books_of(s, 'Later')] == ['a', 'b']
@@ -171,7 +171,7 @@ def test_a_saved_batch_moved_to_the_trash_gives_its_pdfs_back(setup):
     assert not [f for d, _, fs in os.walk(setup / 'Trash') for f in fs if f.endswith('.pdf')]                       # no PDF in the Trash
 
 def test_the_saved_batch_routes(app):
-    """S7 through the app: save, the batch's page is the form, remove, then "Get the Estimates" refuses one PDF alone."""
+    """S7 through the app: save, the batch's page is the form, remove, then "Get the estimates" refuses one PDF alone."""
     from test_webapp import get
     from test_webapp_home import jpost
     t = app['t']; (t / 'uploads').mkdir(exist_ok=True)
@@ -180,7 +180,7 @@ def test_the_saved_batch_routes(app):
     assert jpost(app['port'], '/api/batch/new-later', {'books': keys, 'label': 'Later'}) == (202, {'location': '/?view=batches'})
     assert get(app['port'], '/batch/Later/')[2].get('Location') == '/?view=batches&open=Later'           # T4: its pop-up on the home page
     page = json.loads(get(app['port'], '/api/form?what=batch&saved=Later')[1])['html']
-    assert '<h2 id="dlg-h">New Batch</h2>' in page and page.count('>Remove from Batch</button>') == 3 and 'Save Batch for Later' in page and 'data-cancel>Cancel' in page
+    assert '<h2 id="dlg-h">New Batch</h2>' in page and page.count('>Remove from batch</button>') == 3 and 'Save batch for later' in page and 'data-cancel>Cancel' in page
     assert jpost(app['port'], '/api/batch/Later/remove', {'book': 'c'}) == (200, {'removed': True})
     assert jpost(app['port'], '/api/batch/Later/remove', {'book': 'b'})[0] == 200
     st, d = jpost(app['port'], '/api/batch/Later/start', {'label': 'Later'})
@@ -192,8 +192,8 @@ OCR_OK = [{'id': 'ocrmypdf', 'ok': True}, {'id': 'tesseract', 'ok': True}, {'id'
 
 @pytest.mark.parametrize('tools', [NO_OCR, OCR_OK], ids=['ocr-missing', 'ocr-installed'])
 def test_saving_a_batch_never_needs_ocr_and_get_the_estimates_checks_it(setup, tools):
-    """PR #88's CI (Patrick, 2026-11-08): "Save Batch for Later" runs nothing, so it saves untagged PDFs whatever is
-    installed; "Get the Estimates" (start_saved) is where a missing OCR refuses them, and the batch stays saved. The
+    """PR #88's CI (Patrick, 2026-11-08): "Save batch for later" runs nothing, so it saves untagged PDFs whatever is
+    installed; "Get the estimates" (start_saved) is where a missing OCR refuses them, and the batch stays saved. The
     machine's own tools never decide: both cases are given here."""
     s = S(setup); keys = three(setup, s)                                    # synthetic PDFs with no tag tree: untagged
     assert all(BK.read_meta(b['path']).get('tagged') is False for b in BK.listing(s))
@@ -201,7 +201,7 @@ def test_saving_a_batch_never_needs_ocr_and_get_the_estimates_checks_it(setup, t
     assert BT.saved(s, 'Later') and BK.listing(s) == []
     if tools is NO_OCR:
         with pytest.raises(ValueError, match=r"Text recognition \(OCR\) isn't set up on this computer"): BT.start_saved(s, tools, 'Later', 'Later')
-        assert BT.saved(s, 'Later') and not jobs.all_jobs(s['jobs'])           # nothing started, still "Save Batch for Later"
+        assert BT.saved(s, 'Later') and not jobs.all_jobs(s['jobs'])           # nothing started, still "Save batch for later"
     else:
         assert len(BT.start_saved(s, tools, 'Later', 'Later')) == 3 and not BT.saved(s, 'Later')
 
@@ -267,8 +267,8 @@ def test_a_batch_whose_record_cant_be_written_undoes_the_moves(setup, monkeypatc
 
 # ------------------------------------------------------------------ T2 (the batch dashboard's "⋯") and T4 (the pop-ups)
 def test_a_batch_pdfs_menu_edit_name_and_new_run(app):
-    """T2: each dashboard row has a "⋯" menu (Edit Name, New Run of This PDF). Edit Name sets the PDF's display name by
-    sha256 (shown wherever that file is named), never a folder, file or run name; New Run of This PDF opens New Run's pop-up."""
+    """T2: each dashboard row has a "⋯" menu (Edit name, New run of this PDF). Edit name sets the PDF's display name by
+    sha256 (shown wherever that file is named), never a folder, file or run name; New run of this PDF opens New Run's pop-up."""
     from test_webapp import get
     from test_webapp_home import jpost
     t = app['t']; s = settings(t); (t / 'uploads').mkdir(exist_ok=True)
@@ -281,9 +281,9 @@ def test_a_batch_pdfs_menu_edit_name_and_new_run(app):
     assert jpost(app['port'], '/api/rename/batch-pdf', {'label': 'Spring', 'book': 'zz', 'name': 'x'})[0] == 409
     assert jpost(app['port'], '/api/rename/batch-pdf', {'label': '../x', 'book': 'a', 'name': 'x'})[0] == 409
     js = open(os.path.join(HERE, 'webapp', 'batch.js'), encoding='utf-8').read()
-    assert 'data-edit="batchpdf"' in js and '>New Run of This PDF</button>' in js and 'aria-haspopup="menu"' in js and "'More Actions for ' + esc(r.book)" in js
-    assert 'New Run of This PDF</a>' not in js                                                                   # the old button is gone
-    f = json.loads(get(app['port'], '/api/form?what=run&run=' + 'batches/Spring/a')[1])['html']                 # New Run of This PDF
+    assert 'data-edit="batchpdf"' in js and '>New run of this PDF</button>' in js and 'aria-haspopup="menu"' in js and "'More actions for ' + esc(r.book)" in js
+    assert 'New run of this PDF</a>' not in js                                                                   # the old button is gone
+    f = json.loads(get(app['port'], '/api/form?what=run&run=' + 'batches/Spring/a')[1])['html']                 # New run of this PDF
     assert '<h2 id="dlg-h">New Run</h2>' in f and 'name="run" value="batches/Spring/a"' in f and 'Annals, vol. 1' in f
 
 def test_the_pop_ups(app):
@@ -294,7 +294,7 @@ def test_the_pop_ups(app):
     for n in ('a', 'b'): (t / 'uploads' / f'{n}.pdf').write_bytes(pdf_bytes(1, f'Book {n}'))
     keys = [b['key'] for b in BK.listing(s)]
     r = json.loads(get(app['port'], '/api/form?what=run&book=' + keys[0])[1])['html']
-    assert '<h2 id="dlg-h">New Run</h2>' in r and 'aria-describedby="nr-name-e"' in r and '>Get the Estimate</button><button type="button" data-cancel>Cancel</button>' in r
+    assert '<h2 id="dlg-h">New Run</h2>' in r and 'aria-describedby="nr-name-e"' in r and '>Get the estimate</button><button type="button" data-cancel>Cancel</button>' in r
     b = json.loads(get(app['port'], '/api/form?what=batch&book=' + keys[0] + '&book=' + keys[1])[1])['html']
     assert '<h2 id="dlg-h">New Batch</h2>' in b and 'data-api="/api/batch/new-later"' in b and 'data-cancel>Cancel' in b
     assert get(app['port'], '/api/form?what=nope')[0] == 404

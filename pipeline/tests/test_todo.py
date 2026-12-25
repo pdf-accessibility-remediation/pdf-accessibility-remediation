@@ -32,7 +32,7 @@ def test_the_value_and_its_reason_without_the_outer_parentheses():
 @pytest.mark.parametrize('ship, record, key, words', [
     ({'wo': 'Not Approved (Session 2 is finished but not applied)'}, {'review': {'pending': {'status': 'finished', 'session': 2}}},
      'wo:apply', 'select "Apply Session 2"'),
-    ({'wo': 'Not Approved (applied without a review)'}, {}, 'wo:review', 'then select "Finish Review"'),
+    ({'wo': 'Not Approved (applied without a review)'}, {}, 'wo:review', 'then select "Finish review"'),
     ({'ocr': 'Not Reviewed (OCR text on PDF 3)'}, {}, 'ocr:review', 'Compare the OCR text with the scan'),
     ({'ocr': 'Waiting for a Language Reader (sent by Kim on 2 December 2026)'}, {}, 'ocr:reader', 'A person who reads the language'),
     ({'lang': 'Not Reviewed (4 word forms to decide on the review page)'}, {}, 'lang:review', '"Languages" section'),
@@ -79,7 +79,7 @@ def test_not_met_names_what_is_left_and_the_button(by_kind, chars, what, it):
     st, text = one(safety_g(r), r)
     assert st['key'] == 'safety:untagged' and st['value'] == 'Not Met'
     assert text == (f'Tag the listed {what}, or mark {it} as decoration, in Acrobat, then bring it back with '
-                    '"Bring Back an Edited PDF" on this book\'s run page.')
+                    '"Bring back an edited PDF" on this book\'s run page.')
 
 def test_not_checked_an_old_run_and_a_run_with_fewer_checks():
     r = untagged_rec({'text': 3}, 40, role=None); del r['verify']['input']

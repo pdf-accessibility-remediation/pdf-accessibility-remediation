@@ -34,8 +34,8 @@ review.history. FROM= reruns carry the verdict with the intake they reuse; a fre
 
 --serve opens the OCR-only review page: the same OCR Text section as the work-order review page (each page's image, its
 text and intake's findings, and the verdict form), with no work-order session. For runs that cannot be reviewed again
-(their pin was refused) and for recording a verdict without opening a session. Finish OCR Review records the verdict
-and closes the page; Close Without a Verdict closes it with none. It holds reviews/.lock while open (and removes a
+(their pin was refused) and for recording a verdict without opening a session. Finish OCR review records the verdict
+and closes the page; Close without a verdict closes it with none. It holds reviews/.lock while open (and removes a
 reviews/ folder it had to make for that).
 """
 import sys, os, json, argparse, datetime, tempfile, shutil

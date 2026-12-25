@@ -1,4 +1,4 @@
-"""review/theme.py: the app's light or dark look, as a person chose it with "Dark Mode" on the Settings page.
+"""review/theme.py: the app's light or dark look, as a person chose it with "Dark mode" on the Settings page.
 
     read(path)           'light', 'dark', or None: no choice, so every page follows the computer's own setting
     dress(page, theme)   an HTML page with the choice on its <html> (data-theme), which review/palette.css draws from

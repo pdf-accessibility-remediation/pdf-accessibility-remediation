@@ -188,7 +188,7 @@ def _lacking_cjk(alt, page_text):
 def quote(alt, page_text):
     """What the review page and the report say about a kept page scan's alt text that repeats the page's words, or None when
     it repeats none (#227): {kind: 'refused' or 'check', by: 'share' or 'run', share, run, copied, spans, keep}. keep: a person
-    may keep a refused text as it is ("Keep This Text as My Choice"); 'share' instead when more than ALT_KEEP_SHARE of it
+    may keep a refused text as it is ("Keep this text as my choice"); 'share' instead when more than ALT_KEEP_SHARE of it
     is copied, 'characters' when it also holds CJK text the page's OCR text lacks."""
     share, (run, _), copied, _ = copied_runs(alt, page_text)
     if not run: return None
@@ -215,8 +215,8 @@ def repeats(share, run):
 
 def still_copies(alt, page_text):
     """(share, run) of a text a person wrote or changed that still copies as much as a refused one, or None (#227). Patrick, 2026-12-24:
-    such a text is written, whatever its share, and noted in the report and on its card. ALT_KEEP_SHARE is the limit of "Keep This
-    Text as My Choice" only. This is the one place for that decision: to refuse such a text, apply.py and review/core.py ask here."""
+    such a text is written, whatever its share, and noted in the report and on its card. ALT_KEEP_SHARE is the limit of "Keep this
+    text as my choice" only. This is the one place for that decision: to refuse such a text, apply.py and review/core.py ask here."""
     share, (run, _), _, _ = copied_runs(alt, page_text)
     return (share, run) if run >= ALT_COPY_RUN or run and share >= ALT_COPY_SHARE else None
 
@@ -230,7 +230,7 @@ def whose(ai, text):
 
 def decided(how, by, alt, session=None):
     """The mark of a person's decision on the alt text of a kept page scan (#227), for its entry in the reviewed work order
-    (`quote_decision`): how 'kept' ("Keep This Text as My Choice"), 'approved' (approved on its own card), 'changed' or 'written' (whose()),
+    (`quote_decision`): how 'kept' ("Keep this text as my choice"), 'approved' (approved on its own card), 'changed' or 'written' (whose()),
     by whom, for which text, and the earlier session it was made in, if any. A kept or approved text stays the AI's words, so its entry gets
     no `changed_by`."""
     return {'how': how, 'by': by, 'sha256': hashlib.sha256(alt.encode('utf-8')).hexdigest(), **({'session': str(session)} if session else {})}

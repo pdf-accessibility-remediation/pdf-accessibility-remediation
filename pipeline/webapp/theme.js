@@ -1,7 +1,7 @@
 /* webapp/theme.js: the light or dark look, on every page the app serves (server.py adds it at the end of the head). The page
    arrives with the saved choice already on its <html> (data-theme, review/theme.py), so nothing here is needed for the first
    frame. This script keeps a copy of the choice in the browser, so that the app's other open tabs change with it, and gives
-   the Settings page's "Dark Mode" switch (settings.js) what it needs, as Pdfrem.look. No choice: the page follows the
+   the Settings page's "Dark mode" switch (settings.js) what it needs, as Pdfrem.look. No choice: the page follows the
    computer. The copy is a convenience only: with the browser's storage blocked, everything else still works. */
 (() => {
 'use strict';

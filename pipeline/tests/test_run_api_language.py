@@ -178,7 +178,7 @@ def test_review_md_says_a_form_was_tagged_at_the_places_the_reviewer_chose(tmp_p
     wo['language_parts']['forms'][fi]['group_approval'] = {'button': 'all_shown', 'lang': 'ja-Latn', 'evidence': 'high confidence'}
     (R / 'workorder.json').write_text(json.dumps(wo, ensure_ascii=False), encoding='utf-8')
     md = report()
-    assert ' · Approve All Shown · high confidence · tagged at 1 of its 2 places, chosen by the reviewer · ' in md
+    assert ' · Approve all on this page · high confidence · tagged at 1 of its 2 places, chosen by the reviewer · ' in md
 
 def _run_api_live(tmp_path, **extra):
     """Run run_api.sh's LIVE branch (no REPLY=) using a symlinked pipeline dir with a stand-in decide.py, no network."""

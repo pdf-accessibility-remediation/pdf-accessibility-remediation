@@ -19,18 +19,18 @@ Anyone using the app can change these settings. The app has no logins yet.
 
 ## Dark mode
 
-The button at the right of the page's title switches the app between light and dark. It is only on the Settings page, and its choice counts on every page. It shows a sun in light mode and a moon in dark mode, and pointing at it says what a click does ("Switch to Dark Mode"). The page changes at once. A screen reader hears a switch named "Dark Mode", on or off.
+The button at the right of the page's title switches the app between light and dark. It is only on the Settings page, and its choice counts on every page. It shows a sun in light mode and a moon in dark mode, and pointing at it says what a click does ("Switch to dark mode"). The page changes at once. A screen reader hears a switch named "Dark mode", on or off.
 
 - **It counts for the whole app:** the home page, batches, runs, reports, the evaluation and the review page. Other pages of the app open in the same browser change too. A review page that is already open changes when you come back to it. Nothing typed there is lost.
 - **It is kept** after the app or the browser is closed. It is one choice for this copy of the app, not one for each person.
-- **Before the first use** the app follows the computer's own light or dark setting, and the button shows which one that is. **Reset to Defaults** doesn't change the light or dark choice.
+- **Before the first use** the app follows the computer's own light or dark setting, and the button shows which one that is. **Reset to defaults** doesn't change the light or dark choice.
 - Printed pages stay light, whatever is chosen here. A report opened as a file, outside the app, follows the computer.
 
 If the choice can't be saved, the page goes back to how it was and says "The light or dark choice was not saved." with the reason, under the title.
 
 ## Spending limits
 
-The app compares every estimate with these limits, in US dollars. "Start Remediation" is offered only when the estimate fits.
+The app compares every estimate with these limits, in US dollars. "Start remediation" is offered only when the estimate fits.
 
 | Setting | Default | Allowed |
 |---|---|---|
@@ -56,17 +56,17 @@ The page shows this computer's cores and memory. When an allowed number is highe
 
 ## Batch size, upload size and reviewer name
 
-- **Most PDFs in a Batch** (default 50, from 2 to 200): a batch with more PDFs is refused when it is made. A batch saved for later is checked again at "Get the Estimates".
+- **Most PDFs in a Batch** (default 50, from 2 to 200): a batch with more PDFs is refused when it is made. A batch saved for later is checked again at "Get the estimates".
 - **Largest PDF to Upload (MB)** (default 1024, from 1 to 4096): a larger PDF is refused, whether it is uploaded on the home page or brought back as an edited PDF.
 - **Default Reviewer Name** (empty by default, at most 80 characters): the name the review page's Reviewer box starts with. A name the reviewer has already typed for that review wins. The reviewer can change it on the review page.
 
 ## AI credit
 
-The page shows the credit left on the app's OpenRouter key, from the last check. When OpenRouter doesn't give the account's balance, the figure is the key's limit alone, and the page says so ("Up to …"). **Check Credit Again** reads it now and shows the time of the check. Checking is free and sends nothing from any PDF. The key itself is never shown and can't be changed here.
+The page shows the credit left on the app's OpenRouter key, from the last check. When OpenRouter doesn't give the account's balance, the figure is the key's limit alone, and the page says so ("Up to …"). **Check credit again** reads it now and shows the time of the check. Checking is free and sends nothing from any PDF. The key itself is never shown and can't be changed here.
 
-## Reset to Defaults and the record of changes
+## Reset to defaults and the record of changes
 
-Under **Default Settings**, **Reset to Defaults** puts every value back as the app was set up, after you confirm ("Reset Every Setting to Its Default?"). The result is shown beside the button: how many settings changed, that every setting already had its default value, or why it failed. The light or dark choice stays as it is. "Changes Made Here" scrolls sideways in its own box on a narrow window. "Changes Made Here", at the bottom of the page, lists the latest 20 changes: the date, the setting, and its old and new values. A reset is listed too, one line for each setting it changed. Switching dark mode is not listed.
+Under **Default Settings**, **Reset to defaults** puts every value back as the app was set up, after you confirm ("Reset Every Setting to Its Default?"). The result is shown beside the button: how many settings changed, that every setting already had its default value, or why it failed. The light or dark choice stays as it is. "Changes Made Here" scrolls sideways in its own box on a narrow window. "Changes Made Here", at the bottom of the page, lists the latest 20 changes: the date, the setting, and its old and new values. A reset is listed too, one line for each setting it changed. Switching dark mode is not listed.
 
 ## For developers
 

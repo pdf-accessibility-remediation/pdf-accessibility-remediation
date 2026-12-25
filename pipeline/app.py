@@ -3,7 +3,7 @@
     python3 app.py [<run folder>] [--port N] [--config FILE] [--no-browser]
 
 Opens the run's page (its review.html, with buttons that run the same commands as review_workorder.py; for a run that
-REVIEW=1 stopped before its first review, "Open the Review Page" and then "Apply", run_api.sh's second call). Settings:
+REVIEW=1 stopped before its first review, "Open the review page" and then "Apply", run_api.sh's second call). Settings:
 webapp/settings.json < webapp/settings.local.json (this machine; git-ignored) < --config FILE < an exported VERAPDF
 (docs/app.md). The app checks its setup first and does not start without the Python libraries, veraPDF or Java.
 
@@ -31,7 +31,7 @@ def dispatcher(s, stop):
     HM.warm(s)                                                    # U3: the home list ready before the first click
     while not stop.wait(1.0):
         try:
-            jobs.tick(s['jobs'], s); runs.auto_apply(s)          # "Finish Review" applies at once (D3)
+            jobs.tick(s['jobs'], s); runs.auto_apply(s)          # "Finish review" applies at once (D3)
             now = {j['id'] for j in jobs.all_jobs(s['jobs']) if j['status'] not in jobs.ACTIVE}
             if ended is not None and now - ended: HM.warm(s)     # U3: a job ended: refresh the home list in the background
             ended = now

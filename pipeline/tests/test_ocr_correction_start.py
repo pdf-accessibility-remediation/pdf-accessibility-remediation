@@ -142,7 +142,7 @@ def test_the_ocrs_own_word_put_back_wins_over_a_word_reading_too(tmp_path, kind)
 
 @KINDS
 def test_an_ai_reading_rejected_later_goes_and_the_persons_word_stays(tmp_path, kind):
-    """Review Again: the same correction, and the AI's reading taken out of the work order. Its words are the OCR's again."""
+    """Review again: the same correction, and the AI's reading taken out of the work order. Its words are the OCR's again."""
     got, out, log = go(tmp_path, kind, READ.replace('nui', 'iki'), wo={})
     for t in heard(out): assert t == ' '.join(BASE.replace('nui', 'iki').split())
 
@@ -261,10 +261,10 @@ def test_an_older_correction_with_no_starting_text_keeps_its_meaning_when_edited
 def test_the_same_text_as_the_box_had_is_refused_in_its_own_words(tmp_path):
     out, log = readings_only(tmp_path, 'ocrmypdf'); R = finished_run(tmp_path, 'ocrmypdf', out, log); start = O.starting(R, 1)
     with pytest.raises(ValueError) as e: save(R, READ)
-    assert e.value.page.startswith('This is the text the box started with.') and 'Remove Correction' not in e.value.page
+    assert e.value.page.startswith('This is the text the box started with.') and 'Remove correction' not in e.value.page
     save(R, BASE); assert squeeze(held(R)['text']) == squeeze(BASE)                          # the OCR's own words put back: a correction
     with pytest.raises(ValueError) as e: save(R, start)
-    assert e.value.page.startswith('This is the page\'s text without a correction.') and 'select Remove Correction.' in e.value.page
+    assert e.value.page.startswith('This is the page\'s text without a correction.') and 'select Remove correction.' in e.value.page
 
 def test_a_correction_from_another_starting_text_waits_for_the_next_finish(tmp_path):
     """The same words typed over another text: other words are the person's, so the PDF is out of date."""
@@ -306,7 +306,7 @@ def test_a_saved_correction_follows_the_ai_words_and_keeps_the_persons(text, now
     assert ocrfix.moved(START, text, now, held) == want
 
 def finish(R, tmp_path, name):
-    """What Finish Review does with the saved correction and other choices about the AI's readings."""
+    """What Finish review does with the saved correction and other choices about the AI's readings."""
     got = READ.replace('nā', 'na') if name == 'rejected' else READ; c = held(R)
     src, out, log, v = corrected(tmp_path, text=c['text'] if c else BASE, attach=bool(c), name=name, wo={'page_readings': [{'page': 1, 'text': got}]}, **({'start': c['start']} if c else {})); unharmed(v)
     shutil.copy(out, os.path.join(R, 'b_remediated.pdf')); core.save(os.path.join(R, 'record.json'), {'document': {'output': 'b_remediated.pdf'}, 'apply': {k: log[k] for k in ('page_readings', 'ocr_corrections') if log.get(k)}}); return out
@@ -362,7 +362,7 @@ def test_the_draft_of_a_finished_book_is_not_what_the_box_starts_from(tmp_path):
     os.remove(os.path.join(R, 'record.json')); assert squeeze(O.opening(R, 1, d)[0]) == squeeze(BASE) and O.opening(R, 1, {**d, 'whole': [1]}) == (None, None)
 
 # ------------------------------------------------------------------ what the page says about the AI's readings
-CANCEL = 'To keep the AI\'s other readings, select <b>Cancel</b>, then <b>Build a Draft PDF</b>, and correct this page once the draft is ready.'
+CANCEL = 'To keep the AI\'s other readings, select <b>Cancel</b>, then <b>Build a draft PDF</b>, and correct this page once the draft is ready.'
 def said(tmp_path, code, ocr_only=False, finished=False, fix=None, started=False, page='{page: 7}', ai="'x'"):
     with open(os.path.join(os.path.dirname(O.__file__), 'page.html'), encoding='utf-8') as f: t = f.read()
     a = t.index('function fixFrom(p) {'); b = t.index('// #224: Patrick\'s note', a)
@@ -383,7 +383,7 @@ def test_the_box_says_what_it_starts_from(tmp_path):
 def test_an_older_corrections_card_says_how_to_have_the_ais_readings_back(tmp_path):
     says = lambda redo, **k: said(tmp_path, 'fixRedo(P, fixOf(7))', fix={'redo': redo} if redo else {}, **{'page': WORDS, **k})
     assert says('now') == 'Remove this correction and make it again to keep the AI\'s other readings.'
-    assert 'select <b>Build a Draft PDF</b>, and make it again once the draft is ready.' in says('draft') and 'select <b>Finish Review</b>, and make it again when the review is next opened.' in says('finish')
+    assert 'select <b>Build a draft PDF</b>, and make it again once the draft is ready.' in says('draft') and 'select <b>Finish review</b>, and make it again when the review is next opened.' in says('finish')
     assert says('finish', ocr_only=True).endswith('make it again once a review of this book is finished.')
     assert says(None) == says('now', page='{page: 7}') == says('now', ai='null') == ''     # started from the AI's text, or the AI read nothing here
 

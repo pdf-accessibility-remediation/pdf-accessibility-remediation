@@ -227,22 +227,22 @@ def test_the_app_stopped_banner_goes_above_the_top_row():
     assert "banner('pp-offline', null); live('The app is running again.');" in js     # the removal and its announcement stay
 def test_home_page_is_a_house_with_its_spoken_name():
     b = HM.home_btn()
-    assert b.startswith('<a class="pp-btn hd-home" href="/" title="Home Page">') and '<span class="vh">Home Page</span></a>' in b
+    assert b.startswith('<a class="pp-btn hd-home" href="/" title="Home page">') and '<span class="vh">Home page</span></a>' in b
     assert 'aria-hidden="true" focusable="false"' in b and HM.home_btn() in HM.appbar()
     js, rp = read(WEB, 'panel.js'), read(HERE, '..', 'review', 'page.html')
-    assert 'id="pp-vhome" href="/" title="Home Page">\' + HOUSE + \'<span class="vh">Home Page</span>' in js
+    assert 'id="pp-vhome" href="/" title="Home page">\' + HOUSE + \'<span class="vh">Home page</span>' in js
     assert "house(o + '/', 'home')" in rp and "house(o + '/'), runPage(back)" in rp
     for p in (os.path.join(WEB, 'manualpage.py'), os.path.join(WEB, 'server.py')):
-        assert '>Home Page</a>' not in read(p)                     # every "Home Page" drawn by home_btn()
+        assert '>Home page</a>' not in read(p)                     # every "Home page" drawn by home_btn()
 
 def test_back_to_the_run_page_is_a_page_button_with_its_spoken_name():
     """The evaluation page and review.md's page draw it beside the house; "Download Not Available" keeps the words (Patrick)."""
     b = HM.run_btn('/run/a&b/r1/')
-    assert b.startswith('<a class="pp-btn hd-home hd-run" href="/run/a&amp;b/r1/" title="Back to the Run Page">')
-    assert '<span class="vh">Back to the Run Page</span></a>' in b and 'aria-hidden="true" focusable="false"' in b
-    assert '>Back to the Run Page</a>' not in read(WEB, 'manualpage.py')
-    assert '>Back to the Run Page</a>' not in W.md_page('t', 'a/r1', None, '/run/a/r1/')
-    assert '<a class="pp-btn" href="/run/a/r1/">Back to the Run Page</a>' in W.refused_page('Not yet.', '/run/a/r1/')
+    assert b.startswith('<a class="pp-btn hd-home hd-run" href="/run/a&amp;b/r1/" title="Back to the run page">')
+    assert '<span class="vh">Back to the run page</span></a>' in b and 'aria-hidden="true" focusable="false"' in b
+    assert '>Back to the run page</a>' not in read(WEB, 'manualpage.py')
+    assert '>Back to the run page</a>' not in W.md_page('t', 'a/r1', None, '/run/a/r1/')
+    assert '<a class="pp-btn" href="/run/a/r1/">Back to the run page</a>' in W.refused_page('Not yet.', '/run/a/r1/')
 
 # ---------------------------------------------------------------- the Report Page's colours and look
 def test_the_status_word_is_green_amber_red_or_gray(tmp_path, monkeypatch):
@@ -304,13 +304,13 @@ def test_the_evaluation_warning_can_be_dismissed_for_the_visit():
     assert "warnGone = p.querySelector('.warn-text').textContent; p.hidden = true;" in js and "($('pp-mc-open') || $('pp-mc-h')).focus();" in js
 
 def test_the_app_names_only_the_buttons_it_shows():
-    """B5 (review 02 M6): pp-apply's step reads only "Apply Session N" ("Try Again" keeps the file's sentence); the record
+    """B5 (review 02 M6): pp-apply's step reads only "Apply Session N" ("Try again" keeps the file's sentence); the record
     button is named under "Available Downloads"; with no button shown the standalone sentence stays."""
     js = read(WEB, 'panel.js')
     assert 'apply: /^Apply Session \\d+$/' in js
     assert "/^Tag the listed (.+?), or mark (it|them) as decoration/" in js and "', or mark ' + m[2] + ' as decoration," in js   # review 06 R3
-    assert 'select "Download the Record (ZIP)" under "Available Downloads"' in js
-    assert "? 'select \"Bring Back an Edited PDF\" under \"Run Actions\".' : 'bring the edited PDF back to this run.');" in js
+    assert 'select "Download the record (ZIP)" under "Available Downloads"' in js
+    assert "? 'select \"Bring back an edited PDF\" under \"Run Actions\".' : 'bring the edited PDF back to this run.');" in js
     assert "appSentence(p.dataset.step, p.dataset.orig, all) || p.dataset.orig" in js
     assert "document.addEventListener('DOMContentLoaded', () => { appSteps(); if (st && !WAITING) renderStrip(st); });" in js
     for k in TD.STANDALONE:                                          # every key the page writes has a case or a same-words note

@@ -35,7 +35,7 @@ def held(b, *parts):
 def test_a_chosen_reading_holds_the_approval_open_until_the_pdf_has_it(waiting):
     b = waiting; v = b.verdict(drafts=[1]); assert v['verdict'] == 'approved' and 'Kaldrin' in b.spoken(1)
     text = held(b, 'an approved AI reading is not in this PDF yet: PDF 1 (finish a review of this book to attach it)'); assert 'PDF 3' not in text and text.startswith('Approved (Kim')
-    key, _, words_ = step(b); assert key == 'ocr:finish' and 'for PDF 1,' in words_ and '"Finish Review"' in words_ and 'PDF 3' not in words_
+    key, _, words_ = step(b); assert key == 'ocr:finish' and 'for PDF 1,' in words_ and '"Finish review"' in words_ and 'PDF 3' not in words_
     b.again(); assert b.spoken(1) == said(D1) and 'Kaldrin' in b.spoken(3); s = b.status()
     assert s['ship'] is True and '| OK | approved by Kim' in s['row'] and step(b) is None and O.section(b.R)['missing'] == []
     assert b.rec['apply']['cjk_checked'] == [f'1:{code(D1)}']
@@ -85,7 +85,7 @@ def test_a_result_stored_by_older_code_does_not_stay_approved(waiting):
     s.update(ok=True, text='Approved (Kim on December 19, 2026); an approved AI reading is not in this PDF yet: PDF 1 (finish a review of this book to attach it)')
     now = next(x for x in G.with_release(r['glance'], r)['ship'] if x['what'] == G.SHIP_OCR); assert now['ok'] is False and now['text'].count('not in this PDF yet: PDF 1') == 1
     rv = r['intake']['review']; rv[G.READ_OK] = {}; now = next(x for x in G.with_release(r['glance'], r)['ship'] if x['what'] == G.SHIP_OCR)
-    assert now['ok'] is False and 'not in this PDF: PDF 1 (choose "Use This Reading" or "Leave It Out" with a new verdict)' in now['text']      # an older version dropped the choice, and the approval still names it
+    assert now['ok'] is False and 'not in this PDF: PDF 1 (choose "Use this reading" or "Leave it out" with a new verdict)' in now['text']      # an older version dropped the choice, and the approval still names it
     v = rv['ocr_text_approved']; v.pop('cjk_drafts'); v['covers'].pop('drafts'); assert next(x for x in G.with_release(r['glance'], r)['ship'] if x['what'] == G.SHIP_OCR)['ok'] is True         # nothing chosen
 
 # ------------------------------------------------------------------ a page on which OCR found no words
@@ -103,13 +103,13 @@ def older_choice(b, page, text):
 def test_a_reading_with_no_words_to_carry_it_is_refused_with_its_reason(bare):
     b = bare; c = {d['page']: d['stuck'] for d in b.cards}; assert c == {1: None, 3: G.NO_OCR_WORDS}; was = review(b)
     with pytest.raises(ValueError, match="can't be attached, because OCR found no words") as e: b.verdict(drafts=[1, 3])
-    assert e.value.page == 'The AI reading of PDF 3 can\'t be attached, because OCR found no words on the page to attach it to. Choose "Leave It Out".' and review(b) == was
+    assert e.value.page == 'The AI reading of PDF 3 can\'t be attached, because OCR found no words on the page to attach it to. Choose "Leave it out".' and review(b) == was
     b.verdict(); assert b.status()['ship'] is True                                                     # a reading no one chose never blocks
     b.verdict(drafts=[b.pick(3, 'leave')]); assert b.status()['ship'] is True
 
 def test_an_older_choice_for_such_a_page_is_not_offered_another_try(bare):
-    b = bare; older_choice(b, 3, OTHER); b.verdict(drafts=[1]); t = held(b, 'that could not be attached: PDF 3 (OCR found no words on the page to attach it to: choose "Leave It Out" with a new verdict)', 'not in this PDF yet: PDF 1 ')
-    assert 'wording' not in t; key, _, text = step(b); assert key == 'ocr:leave' and 'PDF 3 can\'t be attached, because OCR found no words' in text and 'Finish Review' not in text
+    b = bare; older_choice(b, 3, OTHER); b.verdict(drafts=[1]); t = held(b, 'that could not be attached: PDF 3 (OCR found no words on the page to attach it to: choose "Leave it out" with a new verdict)', 'not in this PDF yet: PDF 1 ')
+    assert 'wording' not in t; key, _, text = step(b); assert key == 'ocr:leave' and 'PDF 3 can\'t be attached, because OCR found no words' in text and 'Finish review' not in text
     for _ in range(2):                                                                             # another apply changes nothing, and says so
         b.again(); assert b.spoken(1) == said(D1) and b.spoken(3) == ''; t = held(b, 'could not be attached: PDF 3'); assert 'not in this PDF yet' not in t
         d = [x for x in b.rec['apply']['deferred'] if x['what'].startswith('Approved AI readings that could not be attached')]
@@ -226,8 +226,8 @@ def test_the_page_offers_no_use_where_it_cant_work_and_says_why(tmp_path):
     d = {'page': 3, 'sha256': 'a' * 64, 'reading': 'x', 'attached': False, 'newer': False, 'corrected': False, 'approved': None, 'left': None, 'stuck': G.NO_OCR_WORDS}; kim = {'reviewer': 'A <Tester>', 'date': 'DAY'}
     free, old, plain, waits = js('let OCR = {};\n' + STUB + PART, [f'draftCard({json.dumps(x)})' for x in (d, {**d, 'approved': kim}, {**d, 'stuck': None}, {**d, 'stuck': None, 'approved': kim})], tmp_path)
     assert 'value="use"' not in free + old and 'value="leave"' in free and 'OCR found no words on the page' in free and 'No choice is required' in free
-    assert 'Approved by A &lt;Tester&gt;' in old and 'Choose <b>Leave It Out</b>' in old and '<b>Ready to Ship?</b> stays open' in old and 'it is attached' not in old
-    assert 'value="use"' in plain and 'it is attached at <b>Finish Review</b>' in waits
+    assert 'Approved by A &lt;Tester&gt;' in old and 'Choose <b>Leave it out</b>' in old and '<b>Ready to Ship?</b> stays open' in old and 'it is attached' not in old
+    assert 'value="use"' in plain and 'it is attached at <b>Finish review</b>' in waits
 
 def test_the_page_takes_a_new_list_only_with_its_own_mark(tmp_path):
     part = PART; start = 'let OCR = {recorded: "r1", state: "s1", cjk_drafts: [], cjk_removed: ["old"]};\n'; new = '{recorded: "r1", state: "s2", cjk_drafts: [], cjk_removed: ["new"]}'; other = new.replace('r1', 'r2')
@@ -239,11 +239,11 @@ def test_the_page_takes_a_new_list_only_with_its_own_mark(tmp_path):
     assert 'await settled();' in PAGE and PAGE.index('await settled();') < PAGE.index('seen: OCR.state') and 'ocrLive(b.ocr_live, was)' in PAGE
 
 @pytest.mark.parametrize('key, fill, session, shown, want', [
-    ('ocr:finish', {'pages': 'PDF 1, PDF 3'}, None, {'pp-review': 'Review Again from Session 1', 'pp-ocr': 'Review OCR Text'}, 'To attach what was approved for PDF 1, PDF 3, select "Review Again from Session 1" under "Run Actions", then "Finish Review" on the review page.'),
+    ('ocr:finish', {'pages': 'PDF 1, PDF 3'}, None, {'pp-review': 'Review again from Session 1', 'pp-ocr': 'Review OCR text'}, 'To attach what was approved for PDF 1, PDF 3, select "Review again from Session 1" under "Run Actions", then "Finish review" on the review page.'),
     ('ocr:finish', {'pages': 'PDF 1'}, None, {}, None),
     ('ocr:apply', {'pages': 'PDF 1'}, 2, {'pp-apply': 'Apply Session 2'}, 'To attach what was approved for PDF 1, select "Apply Session 2" under "Run Actions".'),
-    ('ocr:leave', {'pages': 'PDF 3', 'why': G.NO_OCR_WORDS, 'it': 'it'}, None, {'pp-ocr': 'Review OCR Text'},
-     'The approved AI reading of PDF 3 can\'t be attached, because OCR found no words on the page to attach it to. Select "Review OCR Text" under "Run Actions". In its "OCR Text" section, choose "Leave It Out" for it, then record "Approved".')])
+    ('ocr:leave', {'pages': 'PDF 3', 'why': G.NO_OCR_WORDS, 'it': 'it'}, None, {'pp-ocr': 'Review OCR text'},
+     'The approved AI reading of PDF 3 can\'t be attached, because OCR found no words on the page to attach it to. Select "Review OCR text" under "Run Actions". In its "OCR Text" section, choose "Leave it out" for it, then record "Approved".')])
 def test_the_app_names_the_button_it_shows(tmp_path, key, fill, session, shown, want):
     """The app's sentence is made from the report's own: a change of one without the other shows here."""
     panel = open(os.path.join(PIPE, 'webapp', 'panel.js'), encoding='utf-8').read(); part = panel[panel.index('const STEP_LABELS = {'):panel.index('// the panel is drawn while the page is still read')]

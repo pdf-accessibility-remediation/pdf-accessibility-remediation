@@ -1,5 +1,5 @@
 """test_page_retry.py: page readings on a retry (#95). A run that read its Hawaiian pages and then failed at a later step is
-run again (the same command, or the app's "Try Again"): the pages already read come back at no cost, the pages an
+run again (the same command, or the app's "Try again"): the pages already read come back at no cost, the pages an
 interruption left unread are read under the step's own limits (or, with PAGE_READS=off, listed for a person), and
 review.md says what happened. A saved reply from another folder still reads no pages.
 
@@ -109,7 +109,7 @@ def test_a_retry_after_an_interruption_reads_only_the_missing_pages(tmp_path):
     assert x['page_reads']['cost_usd'] == 0.08 and x['cost_total_usd'] == 0.38
 
 def test_try_again_in_the_app_lists_the_unread_pages_for_a_person(tmp_path):
-    """The app's "Try Again" is a free rerun job: PAGE_READS=off, no new estimate, so nothing new is read. The page read
+    """The app's "Try again" is a free rerun job: PAGE_READS=off, no new estimate, so nothing new is read. The page read
     before is applied; the one never read is listed for a person."""
     run = Run(tmp_path)
     run(FAKE_KILL_ON_PAGE='2', AI_PARALLEL='1')
@@ -124,7 +124,7 @@ def test_try_again_in_the_app_lists_the_unread_pages_for_a_person(tmp_path):
 def test_the_merged_path_puts_back_pages_its_work_order_lost(tmp_path):
     """A book whose figure requests all finished retries on the merged path, which keeps workorder.json as it was. If the
     run stopped before read_pages.py wrote its readings there, they come back from page_reads_run.json, even in the
-    app's "Try Again" (PAGE_READS=off), with no request."""
+    app's "Try again" (PAGE_READS=off), with no request."""
     run = Run(tmp_path)
     run(FAKE_FAIL_APPLY='1')
     rj = json.load(open(run.R / 'run.json')); rj['figure_passes'] = {'state': 'merged'}; json.dump(rj, open(run.R / 'run.json', 'w'))

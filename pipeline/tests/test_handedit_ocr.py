@@ -1,4 +1,4 @@
-"""test_handedit_ocr.py: what an edited copy ("Bring Back an Edited PDF", handedit.py import) takes over about the OCR text from the run it came from
+"""test_handedit_ocr.py: what an edited copy ("Bring back an edited PDF", handedit.py import) takes over about the OCR text from the run it came from
 (#224). Invented scanned books (tests/scanbook.py) through the real steps; no model, no OCR, no book content. The verdicts are test actions on
 invented text, never an approval of a book.
 

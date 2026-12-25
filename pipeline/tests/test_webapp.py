@@ -180,8 +180,8 @@ def test_a_job_marked_interrupted_by_mistake_runs_again(setup):
     assert jobs.load(s['jobs'], j['id'])['status'] == 'interrupted'
 
 def test_stop_the_other_review(setup):
-    """Handoff 13, item 3: a review page the app did not start (a terminal's), holding the run's lock: "Stop the Other
-    Review" sends it Ctrl+C; refused for an apply, past Finish, and with no other review."""
+    """Handoff 13, item 3: a review page the app did not start (a terminal's), holding the run's lock: "Stop the other
+    review" sends it Ctrl+C; refused for an apply, past Finish, and with no other review."""
     from webapp import runs
     s = settings(setup)
     R = setup / 'runs' / 'd' / 'r'; (R / 'reviews').mkdir(parents=True)
@@ -194,7 +194,7 @@ def test_stop_the_other_review(setup):
         with pytest.raises(ValueError, match='This run is being applied'): runs.stop_other(s, 'd/r', str(R))
         lock.write_text(json.dumps({'pid': other.pid, 'since': since, 'what': 'reopen'}))
         (R / 'reviews' / 'review.json').write_text('{}')                                       # past Finish
-        with pytest.raises(ValueError, match='past "Finish Review"'): runs.stop_other(s, 'd/r', str(R))
+        with pytest.raises(ValueError, match='past "Finish review"'): runs.stop_other(s, 'd/r', str(R))
         (R / 'reviews' / 'review.json').unlink()
         assert runs.stop_other(s, 'd/r', str(R)) == {'pid': other.pid, 'what': 'reopen'}
         assert other.wait(10) != 0                                                             # Ctrl+C ended it
@@ -344,7 +344,7 @@ def test_an_address_with_nothing_behind_it_says_so_in_words(app):
     page = {'Accept': 'text/html,application/xhtml+xml'}
     for path in ('/run/book/gone/', '/batch/gone/', '/nowhere'):
         st, b, h = get(app['port'], path, headers=page)
-        assert st == 404 and h['Content-Type'].startswith('text/html') and b'<h1>Page Not Found</h1>' in b and b'href="/">Back to the Home Page</a>' in b, path
+        assert st == 404 and h['Content-Type'].startswith('text/html') and b'<h1>Page Not Found</h1>' in b and b'href="/">Back to the home page</a>' in b, path
         assert get(app['port'], path)[2]['Content-Type'].startswith('application/json')
     assert get(app['port'], '/api/nothing', headers=page)[2]['Content-Type'].startswith('application/json')
     assert get(app['port'], '/run/book/r1/ocr')[2].get('Location') == '/run/book/r1/'           # the review of the OCR text starts there
@@ -398,7 +398,7 @@ def test_the_app_refuses_to_start_without_verapdf(setup):
     assert r.returncode != 0 and 'veraPDF missing' in r.stderr
 
 def test_review_and_ocr_jobs_reuse_identical_active_job(setup):
-    """UI Fix 1 + review 02 L1: clicking "Open the Review Page" / "Review Again" / "Review OCR Text" while an identical
+    """UI Fix 1 + review 02 L1: clicking "Open the review page" / "Review again" / "Review OCR text" while an identical
     job is already waiting or running reuses that job (even while reviews/.lock is held) instead of flashing "already
     waiting"; mismatched options, past-Finish reviews, and non-review jobs still refuse."""
     from webapp import runs
@@ -433,7 +433,7 @@ def test_review_and_ocr_jobs_reuse_identical_active_job(setup):
     jp1 = runs.start_review(s, 'p/r1', str(R_pin), 8760)
     assert jp1['kind'] == 'pin' and runs.start_review(s, 'p/r1', str(R_pin), 8760)['id'] == jp1['id']
     with pytest.raises(ValueError, match='One job at a time per run'): runs.start_review(s, 'p/r1', str(R_pin), 8760, src='ai')
-    # 3. Review OCR Text reuses active ocr job
+    # 3. Review OCR text reuses active ocr job
     R_ocr = setup / 'runs' / 'o' / 'r1'; (R_ocr / '_intake').mkdir(parents=True)
     (R_ocr / '_intake' / 'intake.pdf').write_bytes(b'%PDF-1.4\n')
     (R_ocr / '_intake' / 'intake.json').write_text(json.dumps({'status': 'done', 'ocr': {'pages_with_ocr_text': [1]}}))

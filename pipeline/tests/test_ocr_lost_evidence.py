@@ -5,12 +5,12 @@ no book content. The verdicts are test actions on invented text, never an approv
     python -m pytest tests/test_ocr_lost_evidence.py -q
 
 What is tested: the approved result's kept folder and session removed by hand, its row kept (55a2), in every place that shows the requirement, at
-"Mark as Shipped" under the lock and while it waits for the lock, and at the next Finish, which ends the approval and keeps it in the history; an
+"Mark as shipped" under the lock and while it waits for the lock, and at the next Finish, which ends the approval and keeps it in the history; an
 approval that an earlier version settled without a comparison (`covers` with its note); a later session that only approves the AI's reading or adds
 a note (stays), one that leaves a reading out (open), a review started again from before the approved result, a reading changed and changed back, an
 approval given in the same second as a result, before the first result, between a Finish and its apply; session records of older formats and one
 that names another PDF; corrections after the approval; a session record cut off: the approved one, the current one, an earlier one, a newer one,
-in every place, the cache of a running process both ways, the home list, Review Again, Apply, Discard, the next number and writing over it.
+in every place, the cache of a running process both ways, the home list, Review again, Apply, Discard, the next number and writing over it.
 """
 import json, os, shutil, sys, threading, time
 import pytest
@@ -120,7 +120,7 @@ def test_the_reason_an_approval_with_the_note_ends(older_run, capsys, restored):
     b.again(); rv = review(b); assert rv['ocr_text_reset']['why'] == 'changed' and rv['ocr_text_reset']['pages'] == [1] and 'differs from the approved text' in b.status()['text']
 
 def test_the_race_for_the_lock_ships_nothing_unapproved(older_run, capsys):
-    """Mark as Shipped waits for the lock while a lost-state book with changed text is put in place: refused, nothing written."""
+    """Mark as shipped waits for the lock while a lost-state book with changed text is put in place: refused, nothing written."""
     b = evaluated(older_run('word-same')); x = evaluated(older_run('word')); gone(x, 1); assert MP.ship_gate(b.R, b.rec)['ok'] is True; got = []
     with runlock.record_lock(b.R, 5):
         t = threading.Thread(target=lambda: got.append(ship(b, wait=30))); t.start(); time.sleep(1); assert t.is_alive()
@@ -138,7 +138,7 @@ def test_a_changed_page_reading_whose_approved_result_is_gone_is_open(later_run,
     b, given = later_run('reading'); gone(b, given); ok, text = shown(b, capsys); assert not ok and 'text that changed after this approval: PDF 2' in text
 
 def test_a_later_result_cleaned_up_by_clean_up_space_still_counts(later_run, capsys):
-    """'vida' approved on result 1, 'vīda' in result 2, 'vida' again in 3. "Clean Up Space" takes result 2's PDF and keeps its record: what it was made
+    """'vida' approved on result 1, 'vīda' in result 2, 'vida' again in 3. "Clean up space" takes result 2's PDF and keeps its record: what it was made
     to hold still shows the change in between."""
     from review import prune
     b, given = later_run('back'); d = folders(b)[1]; vs = core.load(os.path.join(d, 'record.json'))['document']['output_sha256']
@@ -276,8 +276,8 @@ def test_links_that_can_be_trusted_stay_as_they_were(older_run, results, tmp_pat
 def test_a_result_whose_session_is_gone_keeps_the_approval_open(older_run, capsys, name, given, sid):
     """The approved result can't be compared, and the result after it lost its session's record (its row is kept): what it attached can't be shown to be
     what was approved. Open as a possible change; word-same too, since nothing proves its readings.
-    middle keeps its session 1: Review Again from the current result is refused (no older session is taken for it), from session 1 it works, and that
-    Finish ends the approval into the history under a new number. word and word-same then have no session record left: every Review Again is refused,
+    middle keeps its session 1: Review again from the current result is refused (no older session is taken for it), from session 1 it works, and that
+    Finish ends the approval into the history under a new number. word and word-same then have no session record left: every Review again is refused,
     from session 1 and from the AI's order too, and nothing is written (round 16: no review is made up in place of the lost ones)."""
     b = older_run(name, given=given); gone(b, given); os.remove(ses(b, sid)); ok, text = shown(b, capsys)
     assert not ok and MAYBE in text and RECORDS in text and 'OCR Text Approval' in ship(evaluated(b))
@@ -323,7 +323,7 @@ def test_a_run_reviewed_before_sessions_were_kept_is_adopted(older_run, setup):
 
 @pytest.mark.parametrize('keep', ['rows', 'orders', 'versions', 'pending'])
 def test_any_trace_of_sessions_means_lost_records_not_a_legacy_run(older_run, setup, keep):
-    """Every session record gone, one kind of evidence of them left: never the legacy view, every Review Again refused with nothing written."""
+    """Every session record gone, one kind of evidence of them left: never the legacy view, every Review again refused with nothing written."""
     b = older_run('word-same'); p = os.path.join(b.R, 'reviews'); r = b.rec
     for n in os.listdir(os.path.join(p, 'sessions')):
         if keep != 'orders' or not n.endswith('.workorder.json'): os.remove(os.path.join(p, 'sessions', n))
@@ -337,7 +337,7 @@ def test_any_trace_of_sessions_means_lost_records_not_a_legacy_run(older_run, se
         with pytest.raises(S.Refused, match='earlier review sessions are missing'): S.open_session(b.R, b.rec, src, None, src is not None, say=quiet)
     assert files() == was
 
-# ------------------------------------------------------------------ the same refusal at every door: the app's Review Again, its route, the terminal (75b 4a, round 17)
+# ------------------------------------------------------------------ the same refusal at every door: the app's Review again, its route, the terminal (75b 4a, round 17)
 def snap(*ds):
     return {os.path.relpath(os.path.join(d, n), str(t)): sha(os.path.join(d, n)) for t in ds for d, _, ns in os.walk(t) for n in ns}
 
@@ -361,7 +361,7 @@ def test_review_again_is_refused_before_any_job_or_pin(older_run, setup, how, sa
 
 @pytest.mark.parametrize('how', ['lost', 'damaged'])
 def test_the_review_route_refuses_and_changes_nothing(older_run, app, how):
-    """POST /api/run/<run>/review on the running app: 409 with the words, no job, no file changed; the run page offers no Review Again."""
+    """POST /api/run/<run>/review on the running app: 409 with the words, no job, no file changed; the run page offers no Review again."""
     port, t = app['port'], app['t']; b = broken(older_run('word-same'), how, False); R = t / 'runs' / 'lostbook' / 'r1'; shutil.copytree(b.R, R)
     J = t / 'runs' / '.app'; was = snap(R, J)
     st, body, _ = get(port, '/api/run/lostbook/r1/review', method='POST', headers={'Content-Type': 'application/json', 'Origin': f'http://127.0.0.1:{port}'}, body='{}')
@@ -379,10 +379,10 @@ def test_the_terminal_refuses_before_its_pin(older_run, src):
 
 # ------------------------------------------------------------------ an open session on damaged history, and a save interrupted on lost history (81a L1, L2)
 def test_an_open_session_on_damaged_history_is_neither_continued_nor_discarded(older_run, setup):
-    """The run page offers no "Continue Review", "Discard" or "Apply" while a record can't be read, and says why; the job card after an interrupted review
+    """The run page offers no "Continue review", "Discard" or "Apply" while a record can't be read, and says why; the job card after an interrupted review
     offers no "Continue"; both requests are refused with nothing written."""
     b = older_run('word-same'); S.open_session(b.R, b.rec, None, say=quiet); cut(ses(b, '001')); st = page(b, setup); R = setup / 'runs' / 'book' / 'r1'
-    assert st['open'] and '"Continue Review", "Review Again", "Discard" and "Apply" aren\'t offered' in st['damaged']['text']
+    assert st['open'] and '"Continue review", "Review again", "Discard" and "Apply" aren\'t offered' in st['damaged']['text']
     js = open(os.path.join(os.path.dirname(HERE), 'webapp', 'panel.js'), encoding='utf-8').read()
     assert "const held = !!(s.damaged || s.sessions_lost);" in js and "if (s.open && !held) h += '<button type=\"button\" class=\"pp-primary\" id=\"pp-review\"" in js
     assert "if (s.open && !held) h += '<button type=\"button\" id=\"pp-discard\"" in js and "if (s.unapplied && !s.open && !held)" in js
@@ -409,9 +409,9 @@ def cli(R, *a): return subprocess.run([sys.executable, 'review_workorder.py', st
 
 @pytest.mark.parametrize('stage', ['save old', 'move new', 'remirror', 'banner'])
 def test_a_save_interrupted_on_lost_history_waits_and_writes_nothing(older_run, setup, stage):
-    """Every record lost, a promotion pending: the terminal's --reopen and --apply and the app's Review Again and Apply refuse before it is completed or
+    """Every record lost, a promotion pending: the terminal's --reopen and --apply and the app's Review again and Apply refuse before it is completed or
     anything is pinned, keeping the marker, the work and versions folders and the record as they are. The run page says the save waits; the job card
-    offers no "Try Again"; nothing can be shipped."""
+    offers no "Try again"; nothing can be shipped."""
     b = older_run('word'); kept = os.path.join(os.path.dirname(b.R), 'kept'); os.makedirs(kept)
     for n in os.listdir(os.path.join(b.R, 'reviews', 'sessions')):
         if not n.endswith('.workorder.json'): os.rename(os.path.join(b.R, 'reviews', 'sessions', n), os.path.join(kept, n))
@@ -620,6 +620,6 @@ def test_the_run_page_names_a_damaged_session(older_run, setup):
     assert [r['id'] for r in st['sessions']] == ['002'] and st['unapplied'] is None and not (st['clear'] or {}).get('ok')
 
 def test_an_earlier_damaged_session_leaves_a_proven_approval(older_run, capsys):
-    """Session 1's record cut off, its result kept: the comparison with that result stands, and the book ships. Review Again is refused in plain words."""
+    """Session 1's record cut off, its result kept: the comparison with that result stands, and the book ships. Review again is refused in plain words."""
     b = older_run('word-same'); cut(ses(b, '001')); assert shown(b, capsys) == (True, 'Approved (Kim on December 10, 2026)') and ship(evaluated(b)) == 1
     with pytest.raises(S.Damaged, match="Session 1 of this book can't be read"): S.open_session(b.R, b.rec, None, say=quiet)

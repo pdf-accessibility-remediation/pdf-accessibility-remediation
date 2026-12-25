@@ -112,7 +112,7 @@ def digest_of(refs, small):
 
 
 def test_the_review_page_warns_and_lets_a_person_confirm(tmp_path, monkeypatch):
-    """233r G1: the card says why, "Finish Review" is held with what to do, and "Add a Decision" offers the hide that the executor then accepts."""
+    """233r G1: the card says why, "Finish review" is held with what to do, and "Add a decision" offers the hide that the executor then accepts."""
     p, refs, small = scans_pdf(tmp_path / '_intake'); R = str(tmp_path / 'run'); os.makedirs(os.path.join(R, '_audit'))
     dg, ai = digest_of(refs, small), hide(*refs, small); core.save(os.path.join(R, '_audit', 'digest.json'), dg); core.save(os.path.join(R, 'workorder.ai.json'), ai)
     scans = core.unreadable_scans(p, dg); assert scans == {refs[0]: 'sideways', refs[1]: 'upside_down', refs[2]: 'pieces'}
@@ -124,7 +124,7 @@ def test_the_review_page_warns_and_lets_a_person_confirm(tmp_path, monkeypatch):
     assert offered[refs[0]]['default'] == 'page scan' and offered[refs[0]]['context']['decoration'] == cid(refs[0]) and offered[refs[0]]['context']['unreadable'] == 'sideways'
     probs, _ = core.problems(R, ai, items, {}, [], adds, reviewer='Pat')
     mine = {x['card']: x for x in probs['fields'] if 'not hidden on the AI' in x['why']}; assert set(mine) == {cid(r) for r in refs[:3]}
-    assert mine[cid(refs[0])]['fix'] == 'Reject this card, then describe the figure or mark it as decoration under "Add a Decision".'
+    assert mine[cid(refs[0])]['fix'] == 'Reject this card, then describe the figure or mark it as decoration under "Add a decision".'
     probs, _ = core.problems(R, ai, items, {cid(r): {'status': 'approved'} for r in refs[:3]}, [], adds, reviewer='Pat'); assert len([x for x in probs['fields'] if 'not hidden on the AI' in x['why']]) == 3
     decisions, add = {cid(r): {'status': 'rejected'} for r in refs[:3]}, [{'kind': 'decoration', 'target': refs[0], 'value': 'page scan'}]
     assert 'reject that decision first' in core.add_entries(copy.deepcopy(ai), add, adds, reviewer='Pat')[0]['why']
@@ -142,7 +142,7 @@ def older(data):
 
 
 def test_a_review_prepared_before_the_notes_gets_them_when_it_opens(tmp_path, monkeypatch):
-    """234r F1: the page of an older review_items.json shows the notes and offers the hide, "Finish Review" is held, and the saved answers stay."""
+    """234r F1: the page of an older review_items.json shows the notes and offers the hide, "Finish review" is held, and the saved answers stay."""
     p, refs, small = scans_pdf(tmp_path / '_intake'); R = str(tmp_path / 'run'); os.makedirs(os.path.join(R, '_audit')); at = lambda n: os.path.join(R, n)
     dg, ai = digest_of(refs, small), {**hide(*refs[:2], small), 'alt': [{'obj': refs[2], 'alt': 'A table of catches by year.'}]}; core.save(at('_audit/digest.json'), dg); core.save(at('workorder.ai.json'), ai)
     monkeypatch.setattr(core, 'render_pages', lambda *a, **k: None); monkeypatch.setattr(core, 'dry_run', lambda *a, **k: {}); new = json.loads(json.dumps(core.prepare(R, p)))

@@ -422,4 +422,4 @@ def test_ticks_and_a_level_set_before_the_button_is_pressed_survive_leaving_the_
     cmd = js_file_cmd(js, tmp_path)
     if cmd is None: pytest.skip('no JavaScript engine (node or jsc) runs here')
     assert subprocess.run(cmd, capture_output=True, text=True, timeout=30).stdout.strip() == 'H3 1 0,2 0|H2 2 0|H3 1 0,2 0|H4 2 0|H3 1 0|H3 1 0,2 0', 'the fourth and the fifth: two windows (302), each with a group of its own'
-    assert page.count('hgKeep(t, v)') == 3 and 'localStorage.removeItem(HG_KEY)' in page, 'kept at every change before the button and at an undo, and gone after "Finish Review"'
+    assert page.count('hgKeep(t, v)') == 3 and 'localStorage.removeItem(HG_KEY)' in page, 'kept at every change before the button and at an undo, and gone after "Finish review"'

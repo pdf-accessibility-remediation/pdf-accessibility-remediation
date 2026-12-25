@@ -292,7 +292,7 @@ def test_the_rows_note_the_title_the_status_and_the_fixed_totals(tmp_path):
                     'Part of a run of kana tagged Japanese by a fixed rule.</div>')
     assert o[4] == '3'                                                      # the grey place ticked in an older choice is not counted
     assert o[5] == '22 places | 3 places'                                   # round 43: the rows listed, less the grey places (17 + 2 + 3); the untagged fold lists its places
-    assert o[6] == '22 places'                                              # unticked places, "Leave Untagged", a person's tag: the heading stays
+    assert o[6] == '22 places'                                              # unticked places, "Leave untagged", a person's tag: the heading stays
     assert o[7] == '22 places'                                              # a changed language: the heading stays
     assert o[8] == ('<div class="lang-meta lang-flag lang-cant">2 places can\'t be tagged</div> | '
                     '<div class="lang-meta lang-flag lang-cant">1 place can\'t be tagged</div> | |')   # a fixed rule's run place: tagged there, not counted

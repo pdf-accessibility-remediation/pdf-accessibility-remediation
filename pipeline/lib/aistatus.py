@@ -144,7 +144,7 @@ def _listed(A):
 
 def status(R, A=None):
     """{held, steps: {step: {state, why, words, count, retry}}, figures, override, marker}. state: 'unfinished' (failed,
-    stopped or partly answered: "Ask the AI Again" can send it), 'left_out' (cap, book: the override only) or 'ok'."""
+    stopped or partly answered: "Ask the AI again" can send it), 'left_out' (cap, book: the override only) or 'ok'."""
     A = A or os.path.join(R, '_audit')
     marker = outcomes(R) is not None
     steps = {}
@@ -248,7 +248,7 @@ def on_exit(R, step, e):
     return words
 
 def set_override(R, by, date=None):
-    """A person's choice to review without what is missing ("Review Without the Missing Suggestions", or
+    """A person's choice to review without what is missing ("Review without the missing suggestions", or
     review_workorder.py --override NAME): ai_override.json, with what was missing in plain words. It stays through the
     apply (report.py's tidy keeps it) and is copied into every finished review session (review/core.py finish)."""
     by = (by or '').strip()
@@ -259,7 +259,7 @@ def set_override(R, by, date=None):
     return d
 
 def retry_parts(s):
-    """What one "Ask the AI Again" sends (review 25 §2.4, two parts): the page readings first when they are unfinished,
+    """What one "Ask the AI again" sends (review 25 §2.4, two parts): the page readings first when they are unfinished,
     else the language step; None when neither can be sent again."""
     st = s['steps']
     if (st.get('pages') or {}).get('retry'): return 'pages'

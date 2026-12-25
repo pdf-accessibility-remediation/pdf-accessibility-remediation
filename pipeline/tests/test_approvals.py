@@ -259,8 +259,8 @@ def test_a_very_large_page_is_drawn_smaller(tmp_path):
 
 def test_pages_are_selected_one_by_one_and_each_opens_whole():
     page = open(os.path.join(PIPE, 'review', 'page.html'), encoding='utf-8').read(); part = page[page.index('function renderTextPages()'):page.index('function approvalsLine()')]
-    assert 'data-tp="all"' not in page and "'all'" not in part and 'Select All' not in part and part.count('tpPicked.add(') == 1 and part.count('wholePage(t.page') == 3      # waiting, approved and finished
-    assert 'href="/whole_page/' in page and 'aria-label="Open the Whole Page: ' in page and page.count('data-tp="none"') == 1 and 'Clear Selection' in part and "'Keep as a Picture" in page.replace('"', "'")
+    assert 'data-tp="all"' not in page and "'all'" not in part and 'Select all' not in part and part.count('tpPicked.add(') == 1 and part.count('wholePage(t.page') == 3      # waiting, approved and finished
+    assert 'href="/whole_page/' in page and 'aria-label="Open the whole page: ' in page and page.count('data-tp="none"') == 1 and 'Clear selection' in part and "'Keep as a picture" in page.replace('"', "'")
 
 def test_parts_of_a_reading_that_were_not_attached_are_only_shown():
     page = open(os.path.join(PIPE, 'review', 'page.html'), encoding='utf-8').read(); part = page[page.index('function unplacedBlock()'):page.index('// #227: findings for a person, every page listed')]

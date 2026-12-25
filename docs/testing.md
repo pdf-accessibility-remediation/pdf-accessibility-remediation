@@ -33,12 +33,12 @@ The tests in `pipeline/tests/` call one function at a time with hand-made inputs
 - `test_workorder_check.py`: one test for each reason the work-order checks drop an item:
   - unknown keys and objects; tag types that are not allowed; bad regexes and page ranges; table header counts and, with the audit's table layout, a table reading that doesn't fit its cells; alt text for an image that was not sent; language tags
   - section moves, one or a list. Dropped, each alone: one where the audit finds nothing out of place in its pages or where it lands (kept when it lands before the flagged one of a swapped pair), a fourth, an overlapping one, and one landing inside another. The full reading order is used when given.
-  - the [OCR word](ocr-words.md) readings, including the one-third limit, the quarter cost of OCR junk characters, and added punctuation, from the AI and from "Finish Review"
+  - the [OCR word](ocr-words.md) readings, including the one-third limit, the quarter cost of OCR junk characters, and added punctuation, from the AI and from "Finish review"
 - `test_trim_english.py` (#227, an English "the" or "and" at the edge of a word form): cut only in the listed languages, across
   runs, joined with an equal word form, and the saved answer still found under the longer one, on made-up words.
 - `test_pidgin_left.py` (#227, words the AI describes as Pidgin but leaves untagged): which words are offered and which are
-  clear, the optional fold on the review page (order, counts, buttons, "Undo", its own JavaScript), what "Finish Review"
-  writes for each choice, the approvals the server refuses, nothing changed without an approval, "Review Again" with the same
+  clear, the optional fold on the review page (order, counts, buttons, "Undo", its own JavaScript), what "Finish review"
+  writes for each choice, the approvals the server refuses, nothing changed without an approval, "Review again" with the same
   places, and a small made-up book from the review to its tags and report.
 - `test_split_words.py` (#177, words split inside a line):
   - a word drawn across text objects, several marked spaces in one
@@ -136,7 +136,7 @@ The tests in `pipeline/tests/` call one function at a time with hand-made inputs
   line put back in its caption's tag or as a paragraph of its own, in a form and on the page itself; running heads that stay
   hidden; each reason a line is listed; pages of labels and credits that share a height; decoration of the original; each failed check, which keeps the
   earlier file; and what the report's row names. No OCRmyPDF or Java is needed.
-- `test_ocr_lang_suggest.py` (#211, "Suggest Language with AI"): the pages chosen for each question, the 150 DPI images, the
+- `test_ocr_lang_suggest.py` (#211, "Suggest language with AI"): the pages chosen for each question, the 150 DPI images, the
   reply read as one offered code or none, the dry run, the request (`data_collection: deny`, one request, four images), a
   changed plan refused, the estimate's blocks and fingerprint, the cost counted toward the PDF, and the run page before and
   after an answer (the offer, no key, a suggestion preselected, none with its reason, a stale answer never shown, Spend's
@@ -161,16 +161,16 @@ The tests in `pipeline/tests/` call one function at a time with hand-made inputs
   - the same inputs a second time reuse the saved result, and give the same review items
   - a changed work order, PDF, code file or setting `apply.py` reads makes it again, while the AI turning the figure step off alone does not
   - a failed trial run, an older result without a key, a cut-short one and `REVIEW_DRYRUN=fresh` are never reused
-  - the copy kept in `reviews/_audit` is reused by Review Again
+  - the copy kept in `reviews/_audit` is reused by Review again
   - every variable `apply.py` or `lib/` reads is part of the key
-  - for a run applied from the AI's own decisions (#93): its apply's moves are kept with the key `run_api.sh` worked out before the apply, and the first Review Again reuses them and shows the same cards as a fresh trial run.
+  - for a run applied from the AI's own decisions (#93): its apply's moves are kept with the key `run_api.sh` worked out before the apply, and the first Review again reuses them and shows the same cards as a fresh trial run.
     - Nothing is kept when the AI turned the figure step off, after a review or a re-apply, when anything in the key changed during the run, with no key or no apply log, when the record's order differs, or into any folder but the run's own `_audit/`.
     - One builder makes the result (its source and `trial_order`'s are in the key), and a whole `run_api.sh` run on a saved reply keeps it, after which a re-apply leaves it byte for byte as it was.
 - `test_apply_trial.py` (#220): `apply.py --trial=moves|lang` gives what the review page reads (the figure moves, the section moves made and refused, `trial_lang.json` with a refused place and a fixed-rule span, and with no language entry at all) exactly as a whole apply does, writes no PDF, and in check mode still runs the later steps (a stale index there still stops the run); production stops at the trial point; an unknown argument stops `apply.py`; only `dry_run()` asks for a trial, never `run_api.sh` or the draft.
 - `test_apply_reproducible.py` (#220): `apply.py` writes the same bytes for the same input, with no `SOURCE_DATE_EPOCH`: the blank TrueType font of the OCR-font step has fixed `head` dates whatever the clock, and two applies of a synthetic PDF a second apart give the same sha256 (the PDF's `/ID` is made from its content).
 - `test_handedit_trial.py`: the kept trial run on PDFs edited by hand (#93 with #62), through the whole loop at no cost (`run_api.sh` with `DECIDE=none`, `handedit.py import`, veraPDF off):
-  - an edited copy applied with no review stop (`--to pipeline`'s shape) keeps its apply under its own input (`_handedit/input.pdf`); the first Review Again reuses it and shows what a fresh trial run shows; the kept result is never reused for the edited file as saved or for the parent's result
-  - a hand edit brought back for review (`--to review`) keeps nothing and says why ("the order applied was reviewed"), and its first Review Again shows what a fresh trial run shows
+  - an edited copy applied with no review stop (`--to pipeline`'s shape) keeps its apply under its own input (`_handedit/input.pdf`); the first Review again reuses it and shows what a fresh trial run shows; the kept result is never reused for the edited file as saved or for the parent's result
+  - a hand edit brought back for review (`--to review`) keeps nothing and says why ("the order applied was reviewed"), and its first Review again shows what a fresh trial run shows
 - `test_trash.py`: Move to Trash (#45) and Recover (#96), on a Trash folder of the test's own (`trash_dir`; the app's
   route test sets it before the app starts, since the app reads its settings once):
   - each kind of move (a run, a whole batch, chosen PDFs of a batch with one that had no folder, a batch saved with
@@ -239,7 +239,7 @@ The tests in `pipeline/tests/` call one function at a time with hand-made inputs
 - `test_support.py`: the files the pipeline must refuse (#69), on one-page PDFs the test makes:
   - The support rule on its own: a PDF 2.0 file is refused, including a 1.7 header whose catalog says 2.0. So is a 1.7 file whose tag tree declares namespaces. A plain 1.7 file is accepted, and `ALLOW_PDF20=1` lets both refused files through.
   - The real scripts: `intake.py` stops a PDF locked with a password (exit 3, `stopped`), a damaged one (exit 1, `failed`) and a PDF 2.0 one (exit 3, with its flag). `audit.py` and `apply.py`, run with no intake before them, stop the same files with the same words and write nothing.
-  - A protected PDF (it opens, but is encrypted) stops at intake and at the audit of a new run. The audit of "Review Again" and `apply.py` take it, so runs made before the check keep working.
+  - A protected PDF (it opens, but is encrypted) stops at intake and at the audit of a new run. The audit of "Review again" and `apply.py` take it, so runs made before the check keep working.
   - A draft PDF from a review stops in the same places, and the scan lists it.
   - `run_api.sh` stops a locked PDF before the cost estimate, with and without intake.
   - The damaged file is the first 20 bytes of a PDF. A file cut in half is not enough, because qpdf rebuilds it and it opens.
@@ -252,8 +252,8 @@ The tests in `pipeline/tests/` call one function at a time with hand-made inputs
   - which readings replace an OCR word at its place (marks, a misreading; not a garbled or split word), and each place getting its own reading (na and nā)
   - the work-order check's refusals
   - `apply.py` on a tiny tagged page, with its words on the page or in a form XObject drawn once (OCRmyPDF 17's layer), never in a shared one
-- `test_ocr_approval_text.py`: an approval of the OCR text holds for the text it was given for (#227), on an invented scanned book (`scanbook.py`) taken through the review stop, a verdict, "Finish Review", apply, report and "Review Again": what keeps an approval, what ends it, approvals from before the text was recorded, an interrupted re-apply, and that the PDF is the same either way
-- `test_ocr_choices.py`: an AI reading of a whole page reaches the PDF only in the exact wording approved (#227), on the same invented book: wording changed before, after, twice and back, "Use This Reading" and "Leave It Out", missing, forged and stale choices, approvals from before the wording was recorded, the preview of replaced OCR words and its notice, failed applies and saves, `review_ocr.py` and the review page's server
+- `test_ocr_approval_text.py`: an approval of the OCR text holds for the text it was given for (#227), on an invented scanned book (`scanbook.py`) taken through the review stop, a verdict, "Finish review", apply, report and "Review again": what keeps an approval, what ends it, approvals from before the text was recorded, an interrupted re-apply, and that the PDF is the same either way
+- `test_ocr_choices.py`: an AI reading of a whole page reaches the PDF only in the exact wording approved (#227), on the same invented book: wording changed before, after, twice and back, "Use this reading" and "Leave it out", missing, forged and stale choices, approvals from before the wording was recorded, the preview of replaced OCR words and its notice, failed applies and saves, `review_ocr.py` and the review page's server
 - `test_ocr_missing.py`: "OCR Text Approval" waits for every chosen AI reading until the PDF holds it (#227), on the same invented books: waiting, taken back, carried to a new run, after a failed apply, on a page where OCR found no words, replaced by a correction, and in a result stored by older code; the "To-Do" step in the report and in the app; a verdict from a page that shows older choices or another list of replaced words, with two windows on one review
 - `test_ocr_partial_approval.py`: an approval of the OCR text that names pages is for those pages only (#227), on invented books: which pages require approval, approvals that add up, "Not Approved" and "Sent to a Language Reader" between them, "Approve every page. I compared PDF 6-8.", a correction that ends the approval of its own page only, "I can read …" for the named pages, a one-page book, and an approval recorded before this rule
 - `test_ocr_partial_pages.py`: more on an approval of some pages (#227), on the same invented books: which pages require approval, every place that shows the approval compared in three states (one refused, one with a language reader, one changed since), and an approval that comes back when its page holds the approved text again
@@ -265,13 +265,13 @@ The tests in `pipeline/tests/` call one function at a time with hand-made inputs
   - `lib/ocrfix.py`: the editor's text in drawing order (two columns kept apart, artifacts and untagged characters left out, vertical text), every corrected word given to one OCR word in order (500 random pairs), a stale starting text
   - `review/ocr.py`'s writer: saved, reloaded and shown with the reviewer and the date; replaced and removed with the history kept; record.json's copy for a finished run; each refusal in the page's words, with nothing written
   - `apply.py` and `verify.py`: the changed words are rewritten in the OCR text (#215), as spoken text only on text the page shows; no pixel change, and `verify.py` allows exactly the logged rewrites; next to the same run without the correction, the content differs only by those spans and the tag tree and the log's other steps are the same; a stale correction is left out and deferred; the AI's page reading of a corrected page is not attached
-  - review.md's row and section (a `|` typed in a word can't end the table cell), Ready to Ship waiting for a correction the PDF doesn't carry or that could not be attached, Review Again naming the intake to `apply.py`, and the page's routes (`/ocr/text`'s drawing-order text, `/ocr-correction`)
+  - review.md's row and section (a `|` typed in a word can't end the table cell), Ready to Ship waiting for a correction the PDF doesn't carry or that could not be attached, Review again naming the intake to `apply.py`, and the page's routes (`/ocr/text`'s drawing-order text, `/ocr-correction`)
 - `test_ocr_word_pieces.py`: words an OCR layer draws in several pieces (#224): a reviewer's correction and the AI's reading of a word reach every piece, a correction of spacing alone, note numbers and possessives kept, words run together (split, or left whole and listed), places on hidden text, and each place that can't be corrected counted in `review.md`, on the word's card and in "What Needs a Person".
 - `test_ocr_hidden_font.py`: corrections on OCR text made by another program (#224), written in a blank font (`lib/hidfont.py`): each kind of layer (words in pieces, kerned text, several lines in one operator, text across and down the page, two columns read as one line, soft hyphens, a Chinese line in pieces that gets a letter more or less, letters set wide apart, a Latin word down the page, a font with no outlines down the page), the letters' widths, shorter and longer words, missed words, and that the words around them read as before in pdfplumber and Chrome's engine, with `verify.py` finding no other change.
 - `test_ocr_correction_start.py`: the correction box starts from the finished PDF's text (#224): the AI's other readings stay, only the reviewer's words are the reviewer's, words set back to the OCR's, a finished PDF that changed while the box was open, and first reviews, older corrections and approved whole-page readings, which start from the OCR text.
 - `test_ocr_reading_gone.py`: an AI reading rejected after a correction was saved (#224): the OCR's word is back in the PDF and in the box, also beside a word the reviewer typed and in a line without spaces, and a reading that still stands is kept.
 - `test_ocr_correction_pdf.py`: the test PDF for screen readers on Windows, `docs/ocr-correction-test.pdf` (#224): it gives each word in the manual's table ([Testing on Windows](review-ocr.md#testing-on-windows)) in pdfplumber, in Chrome's engine and, on a Mac, in Preview's, and `tools/ocr_correction_test.py` makes it again with the same words.
-- `test_ocr_testing_note.py`: the note beside "Correct the Text" and "Edit the Correction", and the help text's list of what is tested (#224).
+- `test_ocr_testing_note.py`: the note beside "Correct the text" and "Edit the correction", and the help text's list of what is tested (#224).
 - `test_ocr_staff_words.py`: what staff read about the OCR text (#224): the line that leads to the words without a reading, the pages the Finish dialog names, an approval that came back, the order of the OCR word cards, who read each word in `review.md`, and differences said in characters.
 - `test_page_costs.py`: what page readings cost: paid money counted at every stage and once, the per-PDF limit on a later attempt, a page reused at no cost, the "page" history and "Not Available Yet" until it exists (against a fake OpenRouter).
 - `test_synthetic.py`: small PDFs built by the test, for rules no tagged sample reaches. These run the real scripts with `VERAPDF=off`.

@@ -510,7 +510,7 @@ def test_what_to_do_fits_the_case():
     assert 'The right page must be read before the left one' in W.to_do(it(s, 'x, right half first (vertical CJK), on 2 of them')) and 'The left page must be read before the right one' in W.to_do(it(s, 'x, left half first, on 2 of them'))
     assert 'only when nothing on the page belongs to it' in W.to_do(it(f'check:{EMPTY}', 'x')) and 'may be right' in W.to_do(it('check:Headings: none empty, very long or repeated in a row (2.4.6)', 'x'))
     n = W.advised(it('exec:Structure to check: x', 'Structure to check: contents page not tagged as contents (PDF 8); bibliography pages with no entry tags (PDF 9)', note=W.why('Structure to check', 'the same result on the same PDF every time; each')))
-    assert 'as a table of contents' in n and 'bibliography entry' in n and 'tag each note' not in n and n.count('Bring Back an Edited PDF') == 1
+    assert 'as a table of contents' in n and 'bibliography entry' in n and 'tag each note' not in n and n.count('Bring back an edited PDF') == 1
 
 def test_a_check_that_did_not_run_says_how_to_run_it():
     assert W.to_do(it('check:No empty tables', 'No empty tables: not checked')) == W.RUN and 'veraPDF has to be installed' in W.to_do(it('check:veraPDF WCAG 2.2 (machine): no WCAG failures', 'veraPDF: not run'))
@@ -554,12 +554,12 @@ def test_a_section_move_refused_says_why_in_words_in_new_and_older_logs(n, host,
         x = row(glance(record([(G.APPLIED_ROWS[0], '1 rejected · 0 failed')], apply={'rejected': [{'op': 'move_section', 'why': w}]})), 'Work-order decisions not applied')
         assert x['text'].endswith(f': 1 section move ({says})') and 'candidate' not in x['text'] + (x['note'] or '')
 
-BACK = 'Then bring the PDF back with "Bring Back an Edited PDF" on this book\'s run page.'
+BACK = 'Then bring the PDF back with "Bring back an edited PDF" on this book\'s run page.'
 def left(what, why=None, **k): return row(glance(record(secs=[(G.LEFT_TITLE, [f'- {what}: {why or "z"}'])], apply={'deferred': [{'what': what, 'pages': [4], **({'why': why} if why else {}), **k}]})), what[:12])
 @pytest.mark.parametrize('why', ['the rule matched it, but it was not hidden', 'its tag holds other text too', 'nothing was hidden by this rule on these pages', 'the same result on the same PDF every time'])
 def test_a_note_that_sends_a_person_to_the_pdf_says_how_it_comes_back(why):  # 269r F10
     n = left('Running foot "x" left visible on PDF 4', why)['note']; assert n.endswith('PDF. ' + BACK) or n.endswith('as decoration. ' + BACK), n
-    assert n.count('Bring Back an Edited PDF') == 1
+    assert n.count('Bring back an edited PDF') == 1
 def test_how_the_pdf_comes_back_stands_before_what_the_ai_said():
     x = lambda n: W.advised({'src': 'wcag:1.3.2-late', 'text': 'Text read late', 'kind': 'check', 'note': n})
     assert x('Move each back in the PDF\'s tags. The AI also names it: a figure stands apart.') == f'Move each back in the PDF\'s tags. {BACK} The AI also names it: a figure stands apart.'

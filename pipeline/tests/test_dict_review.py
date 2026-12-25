@@ -1,6 +1,6 @@
 """Integration tests for #162: fail-closed dictionary_rule schema (H3, M4), langtrial skip (H5),
 report.py Han-reading gate & no per-form dictionary bullets (H2, L1), glance.py 0-AI-form gate (H3),
-review/core.py + sessions.py Review Again round-trip (H3, M4), Decline Rule copy (H4), and spend/costs (M1, L1)."""
+review/core.py + sessions.py Review again round-trip (H3, M4), Decline rule copy (H4), and spend/costs (M1, L1)."""
 import copy
 import json
 import os
@@ -166,7 +166,7 @@ def test_langtrial_skips_non_overridden_dictionary_forms():
     assert all(f['tag'] is False for f in tw['language_parts']['forms'] if f.get('rule') == 'dictionary')
 
 
-# ------------------------------------------------------------------ M4: workorder_check + Review Again (--reopen)
+# ------------------------------------------------------------------ M4: workorder_check + Review again (--reopen)
 
 def test_workorder_check_validates_dictionary_rule_and_override():
     """M4: workorder_check rejects bad dictionary_rule fields and clamps tag:True on unconfirmed dictionary forms."""
@@ -234,7 +234,7 @@ def test_review_again_reopen_preserves_dictionary_rule(tmp_path):
 def test_report_dictionary_summary_omits_bullets_and_does_not_mislabel_han_reading(tmp_path):
     """H2 + L1 + M4: report.py does not count rule=='dictionary' as Han printed-reading decisions,
     omits non-overridden dictionary forms from Tagged bullets, uses sentence-case bold lead-ins,
-    and persists language_filter.json for Review Again."""
+    and persists language_filter.json for Review again."""
     R = tmp_path / 'run'
     A = R / '_audit'
     A.mkdir(parents=True)
@@ -393,11 +393,11 @@ def test_ui_wording_h4_and_l1():
         panel = f.read()
     with open(os.path.join(HERE, 'webapp', 'runs.py'), encoding='utf-8') as f:
         runs_py = f.read()
-    assert 'Send All Word Forms to the AI' in page
-    assert 'Add a Word Form' in page
+    assert 'Send all word forms to the AI' in page
+    assert 'Add a word form' in page
     idx = page.index('Declining leaves dictionary-rule word forms untagged')
-    assert 'Ask the AI Again' not in page[idx:idx + 350]
-    assert '(not sent to the AI)' not in page and 'id="langAddExcl">Not sent to the AI' in page   # #220: the excluded fold's summary is gone; "Add a Word Form"'s note
+    assert 'Ask the AI again' not in page[idx:idx + 350]
+    assert '(not sent to the AI)' not in page and 'id="langAddExcl">Not sent to the AI' in page   # #220: the excluded fold's summary is gone; "Add a word form"'s note
     assert '(for review)' in page
     # M1: deleting an inherited override must not re-merge base.overrides
     assert '(dr && dr.overrides) ? dr.overrides : (base.overrides || {})' in page
@@ -408,7 +408,7 @@ def test_ui_wording_h4_and_l1():
     assert '((LANGS.ocr_misreads || {}).page)' not in page
     assert 'No target language was preselected. Choose one above before confirming the rule.' in page
     # H3 + L1 + Patrick wording tweaks in panel.js
-    assert 'Send Bracketed Notes to the AI' in panel
+    assert 'Send bracketed notes to the AI' in panel
     assert '([...])' not in panel
     assert 'Preview Sample (' in panel
     assert 'e.language_misreads.count' in panel
@@ -615,7 +615,7 @@ def test_part_a_ui_markup_and_filter_notes_guard():
     assert '.dict-rule-sample li, .misread-list li {' in page and 'flex-direction: column; align-items: flex-start;' in page
     assert 'data-excl-kind=' not in page and 'data-excl-page=' not in page and 'EXCL_LOADING' not in page   # #220: no "Excluded Word Forms" fold
     assert 'DICT_SAMPLE_LOADING' in page and 'MISREAD_LOADING' in page
-    # Visual pass item 1: pagination & Show Another Sample keep window.scrollY and never scrollIntoView
+    # Visual pass item 1: pagination & Show another sample keep window.scrollY and never scrollIntoView
     ex_blk = page[page.index("const mp = e.target.closest('button[data-misread-page]')"):page.index("const mt = e.target.closest('button[data-misread-tag]')")]
     assert 'window.scrollY' in ex_blk and 'window.scrollTo(0, y)' in ex_blk and 'scrollIntoView' not in ex_blk   # #220: the misreads' pages (the excluded fold is gone)
     ms_blk = page[page.index("if (act === 'more-sample')"):page.index("if (act === 'search')")]

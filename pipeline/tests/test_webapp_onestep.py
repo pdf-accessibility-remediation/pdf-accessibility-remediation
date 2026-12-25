@@ -156,7 +156,7 @@ def test_every_call_the_pages_make_is_defined_and_allowed():
     assert sha('Pdfrem.panel();alert(1)') not in W.csp('<script>Pdfrem.panel();alert(1)</script><script>x</script>')
 
 def test_the_previous_result_and_a_saved_batchs_address_come_with_what_they_draw(app):
-    """A previous result's bar draws "Review Again from This Session" from the page's own first answer (no request after
+    """A previous result's bar draws "Review again from this session" from the page's own first answer (no request after
     the page shows), and a saved batch's address opens home with its pop-up's contents in the page (no "Loading…")."""
     port = app['port']
     (app['R'] / 'reviews' / 'versions' / '001' / 'review.html').write_text(DOC)

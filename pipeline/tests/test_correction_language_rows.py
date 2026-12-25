@@ -1,8 +1,8 @@
 """test_correction_language_rows.py: #215 part 2. Words only a person's correction of the OCR text holds become rows of
 the review page's "Languages" section, under "Found in OCR Corrections", when the correction is saved: no AI answer and no
-language-step request; a person decides them, and "Finish Review" tags what was decided. A form already in the work
-order is not listed again (it keeps its decision); editing or removing the correction finds the rows again. "Add a Word
-Form" finds words only a correction holds. A synthetic OCRmyPDF-shaped page (tests/test_cjk_page_readings.cjk_layer);
+language-step request; a person decides them, and "Finish review" tags what was decided. A form already in the work
+order is not listed again (it keeps its decision); editing or removing the correction finds the rows again. "Add a word
+form" finds words only a correction holds. A synthetic OCRmyPDF-shaped page (tests/test_cjk_page_readings.cjk_layer);
 no book content, nothing sent.
 
     python -m pytest tests/test_correction_language_rows.py -q

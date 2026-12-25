@@ -1,4 +1,4 @@
-"""test_clear.py: "Clear This PDF's Files" (#45, review/clear.py; 03 §10) on synthetic shipped runs only: the gate, each
+"""test_clear.py: "Clear this PDF's files" (#45, review/clear.py; 03 §10) on synthetic shipped runs only: the gate, each
 condition alone; exactly the listed files deleted (PDFs and images at named places, versions/ai's PDF included), every
 record kept; release/cleared.json planned → done; a clear that stopped partway finished by re-hashing; every change
 refused afterwards in the pipeline layer; the shipped copy still downloads (02 B2); the download record. No book, no model.
@@ -122,7 +122,7 @@ def test_the_download_record_counts_only_a_live_shipment(tmp_path):
     assert DL.note_download(d) is None and len(json.load(open(R / 'release' / 'downloads.json'))) == 1   # not a shipment: not counted
 
 def test_clean_up_space_before_shipping_still_keeps_the_ai_version(tmp_path):
-    """K9 holds for "Clean Up Space"; only clearing a shipped book deletes versions/ai's PDF (Patrick, 2026-11-05)."""
+    """K9 holds for "Clean up space"; only clearing a shipped book deletes versions/ai's PDF (Patrick, 2026-11-05)."""
     R = shipped_run(tmp_path, shipped=False)
     assert 'ai' not in [x['id'] for x in prune.plan(str(R))]
 

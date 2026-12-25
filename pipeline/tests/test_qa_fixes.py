@@ -1,4 +1,4 @@
-"""test_qa_fixes.py: six faults a hands-on test of the app found: "Finish Review" refusing for word forms it never named,
+"""test_qa_fixes.py: six faults a hands-on test of the app found: "Finish review" refusing for word forms it never named,
 the pages of "OCR Text Review" drawn squashed, the home page's "Processing" after a job ended, a batch's side list still
 "Ready" after a PDF shipped, a rejected `language` decision reported as if it changed the PDF, and "to complete before
 shipping" on a PDF that has shipped. The pages' own JavaScript runs in node or jsc. No book, no model, no paid call.
@@ -46,7 +46,7 @@ def test_a_refused_finish_goes_to_what_is_left(tmp_path, ids, said, went, listed
 
 def test_the_finish_dialog_counts_the_word_forms_left():
     """The count the server compares (core.unreviewed) holds the word forms and the Dictionary Language Rule too; the dialog
-    offers a way to them, and "Finish Review" is refused in "Languages" when only they are left."""
+    offers a way to them, and "Finish review" is refused in "Languages" when only they are left."""
     page = src('review', 'page.html'); ask = part(page, 'async function askFinish()', 'async function finishNow(')
     assert 'answer = { unreviewed: n + lg + (drLeft ? 1 : 0) };' in ask and 'Math.max(langLeft(), ' in ask
     assert re.search(r"\(lg \|\| drLeft \? '<button type=\"button\" data-f=\"lang\">Show \"Languages\"</button>'", ask)

@@ -77,7 +77,7 @@ the measurements behind it showed.
    with "I can read …" ([OCR review](review-ocr.md)). review.md lists, per page, the lines matched, the OCR words changed and
    examples, and the "CJK page readings" row stays CHECK.
 7. **Draft pages are on the OCR approval too**, under "AI Readings of Whole Pages": each draft's reading beside
-   its page image, with "Use This Reading" and "Leave It Out" ([OCR review](review-ocr.md)).
+   its page image, with "Use this reading" and "Leave it out" ([OCR review](review-ocr.md)).
    - A reading is approved by its exact wording (#227), only with "approved" and "I can read …"; on the command line
      `review_ocr.py --cjk-drafts PAGE:CODE`, with the code from `--list-readings`.
    - The next re-apply (Finish on the review page, `review/sessions.py reapply`, which passes page and sha256 to apply.py as
@@ -86,12 +86,12 @@ the measurements behind it showed.
      line's other words a single space.
    - Wording changed after its approval is not attached. The page stays a draft, and review.md lists it under "Changed AI
      readings waiting for approval".
-   - A verdict recorded after Finish is attached by the next Review Again and Finish. Until the PDF holds a chosen reading,
+   - A verdict recorded after Finish is attached by the next Review again and Finish. Until the PDF holds a chosen reading,
      "OCR Text Approval" stays open and names the page ([OCR review](review-ocr.md)).
    - A page whose approved wording can't be proved, or whose reading changed or is gone in a later apply, is asked about
-     again: "Use This Reading" or "Leave It Out" with a new verdict (`--cjk-drafts` or `--leave-out` on the command line).
+     again: "Use this reading" or "Leave it out" with a new verdict (`--cjk-drafts` or `--leave-out` on the command line).
    - On a page where OCR found no words there is nothing to attach a reading to. It can't be chosen, and a choice recorded
-     earlier is listed in review.md under "Approved AI readings that could not be attached", with "Leave It Out" as the step.
+     earlier is listed in review.md under "Approved AI readings that could not be attached", with "Leave it out" as the step.
 8. **Parts of a reading that were not placed are counted and listed** (#227, `cjkocr.unplaced`). A page can pass step 5 and
    still lose part of its reading: a line the OCR has no line for, characters a word kept out (step 3: "首都3" read "首部"), or
    the second half of a line the AI broke in two, where the OCR misread it. Lines of plain English can also match by chance, so that nothing of the

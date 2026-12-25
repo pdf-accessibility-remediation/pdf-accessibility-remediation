@@ -1,6 +1,6 @@
-"""test_webapp_theme.py: the light or dark look (review/theme.py, webapp/theme.js) and "Dark Mode" on the Settings
+"""test_webapp_theme.py: the light or dark look (review/theme.py, webapp/theme.js) and "Dark mode" on the Settings
 page (webapp/prefs.py, settings.js): the switch at the end of the title's row and on no other page; the choice saved, read back by a new start
-of the app at another port, and already in every page as it is sent; no choice follows the computer; "Reset to Defaults"
+of the app at another port, and already in every page as it is sent; no choice follows the computer; "Reset to defaults"
 leaves it alone; the review page's own server; both dark blocks of every stylesheet the same. No book, no model, no paid
 call.
 
@@ -71,9 +71,9 @@ def test_the_switch_is_on_the_settings_page_and_nowhere_else(app):
     bar = page[page.index('<header'):page.index('</header>')]
     b = bar[bar.index('</h1>') + 5:]                                                # after the house and the title
     assert bar.index('href="/"') < bar.index('<h1>Settings</h1>')
-    assert b.startswith('<button type="button" class="pp-btn hd-home st-theme" id="st-theme" role="switch" aria-checked="false" title="Switch to Dark Mode">')
+    assert b.startswith('<button type="button" class="pp-btn hd-home st-theme" id="st-theme" role="switch" aria-checked="false" title="Switch to dark mode">')
     assert b.count('<svg') == 2 and b.count('aria-hidden="true"') == 2 and b.count('<button') == 1
-    assert '<span class="vh">Dark Mode</span></button>' + HM.call('theme') in b         # its name never changes; its state is set before the first frame
+    assert '<span class="vh">Dark mode</span></button>' + HM.call('theme') in b         # its name never changes; its state is set before the first frame
     assert 'id="st-theme-err" hidden' in page and page.count('id="st-theme"') == 1
     assert page.index('src="/app/settings.js"') < page.index('</head>') and W._sha('Pdfrem.theme()') in h['Content-Security-Policy']
     assert {'/', '/?view=batches'} <= set(PAGES)
@@ -83,8 +83,8 @@ def test_the_switch_is_on_the_settings_page_and_nowhere_else(app):
 
 def test_the_switch_shows_the_saved_choice(setup):
     s = settings(setup)
-    PF.set_theme(s, 'dark'); assert 'role="switch" aria-checked="true" title="Switch to Light Mode"' in PF.page(s)
-    PF.set_theme(s, 'light'); assert 'role="switch" aria-checked="false" title="Switch to Dark Mode"' in PF.page(s)
+    PF.set_theme(s, 'dark'); assert 'role="switch" aria-checked="true" title="Switch to light mode"' in PF.page(s)
+    PF.set_theme(s, 'light'); assert 'role="switch" aria-checked="false" title="Switch to dark mode"' in PF.page(s)
 
 def test_every_icon_is_a_whole_picture():
     """The browser says nothing about a broken icon: it just isn't there."""
@@ -129,7 +129,7 @@ def test_reset_to_defaults_leaves_the_look_alone(app):
         assert f'aria-checked="{"true" if v == "dark" else "false"}"' in page
     main = page[page.index('<main'):]
     assert 'ark mode' not in main.lower() and 'Every change to a box is recorded' in main
-    js = read('webapp', 'settings.js'); reset_js = js[js.index("reset.addEventListener('click'"):js.index('// "Dark Mode"')]
+    js = read('webapp', 'settings.js'); reset_js = js[js.index("reset.addEventListener('click'"):js.index('// "Dark mode"')]
     assert 'theme' not in reset_js.lower() and 'look' not in reset_js
 
 # ------------------------------------------------------------------ the review page's own server
@@ -190,7 +190,7 @@ const out = [], note = () => out.push([attrs['data-theme'] || null, meta.content
 
 # ------------------------------------------------------------------ the stylesheets
 def test_both_dark_blocks_have_the_same_values():
-    """A page is dark by the computer's setting or by "Dark Mode": the same declarations for the same things, so the two can't
+    """A page is dark by the computer's setting or by "Dark mode": the same declarations for the same things, so the two can't
     drift apart; and no stylesheet has a dark rule the light choice wouldn't turn off."""
     norm = lambda t: re.sub(r'\s+', ' ', re.sub(r'/\*.*?\*/', '', t, flags=re.S)).strip()
     def inside(css, start):                                                      # the text of each @media block opened by `start`
@@ -246,8 +246,8 @@ def run_js(tmp_path, steps, start=None, system=False, store=None, blocked=False,
 CLICK = 'b.on.click(); note(); await later(); note();'
 def test_a_click_changes_the_page_at_once_and_saves(tmp_path):
     a, b, c, d, e = run_js(tmp_path, CLICK + CLICK)
-    assert a == {'theme': None, 'on': 'false', 'title': 'Switch to Dark Mode', 'meta': 'light dark', 'kept': None, 'posts': 0, 'err': ''}
-    assert b['theme'] == b['meta'] == 'dark' and b['on'] == 'true' and b['title'] == 'Switch to Light Mode' and b['kept'] is None      # before any answer
+    assert a == {'theme': None, 'on': 'false', 'title': 'Switch to dark mode', 'meta': 'light dark', 'kept': None, 'posts': 0, 'err': ''}
+    assert b['theme'] == b['meta'] == 'dark' and b['on'] == 'true' and b['title'] == 'Switch to light mode' and b['kept'] is None      # before any answer
     assert c['kept'] == 'dark' and c['posts'] == 1
     assert d['theme'] == 'light' and d['on'] == 'false' and e['kept'] == 'light' and e['posts'] == 2
 

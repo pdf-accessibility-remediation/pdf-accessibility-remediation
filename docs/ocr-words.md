@@ -58,7 +58,7 @@ A born-digital Hawaiian text layer keeps both marks: one test book had 10,097 ʻ
 Either no different reading was given (the OCR may be right, or the print may be unreadable: the AI leaves out both), or a reading was
 given but not used, because it differs too much from the OCR text. `review.md` counts the two apart.
 `review.md` says how many forms have none and names the ten most frequent, with their places and first pages (#224). On the
-review page, "Show Them" in the OCR Text section opens **Add a Decision** on all of them, the most frequent first, each with
+review page, "Show them" in the OCR Text section opens **Add a Decision** on all of them, the most frequent first, each with
 how often it stands in the book, so a person can add the readings that matter most. If the language step then leaves it out as OCR damage, it is listed for a person: see [OCR words with no reading](languages.md#dictionaries-catalogs-and-floras-162).
 
 ## Pages read whole
@@ -117,7 +117,7 @@ The page image is unchanged, so `verify.py`'s pixel check holds, and its text ch
 
 - One mark may stand for another: an apostrophe or a dash of another kind, or a printed mark where the OCR has junk (`;`, `¢`).
 - An ʻokina is a letter: `ʻ` (U+02BB) anywhere, and `‘` (U+2018) before a vowel. `'` and `’` always count as marks. Romanization's `ʼ ʾ ʿ` and combining marks are letters too. An OCR apostrophe that an ʻokina took the place of makes no room for another mark: `Koke'e` read as `Kōkeʻe.` is dropped.
-- A mark the page prints and the OCR missed is added with "Correct the Text" on that page (see [Correcting a page's text](review-ocr.md#correcting-a-pages-text)), where a person types what the page shows. This check doesn't apply there.
+- A mark the page prints and the OCR missed is added with "Correct the text" on that page (see [Correcting a page's text](review-ocr.md#correcting-a-pages-text)), where a person types what the page shows. This check doesn't apply there.
 - **Limits:** one mark can still replace another (`a;b` read as `a.b`), and `‘` before a vowel can also be an opening quotation mark. The word's card shows both spellings to the reviewer.
 
 On an earlier test book (a scanned book on Buddhism), this kept all 593 readings and let through 12 of 570 deliberately mismatched pairs. So the review's table is still checked by the reviewer.

@@ -245,5 +245,5 @@ def test_the_batch_page_keeps_a_language_chosen_but_not_sent():
     assert """if (db && !db.querySelector('.hm-rename, .hm-more[aria-expanded="true"]'))""" in js   # the menu and the name box are in the dashboard now
     assert "bb.querySelectorAll('select[data-book][data-chosen]').forEach(x => { chosen[x.dataset.book] = x.value; });" in js
     assert "e.target.dataset.chosen = '1'" in js and "id = 'bt-lang-' + b.name" in js
-    assert 'Use for All Waiting PDFs' in js and "{ all: true, lang: v }" in js
+    assert 'Use for all waiting PDFs' in js and "{ all: true, lang: v }" in js
     assert 'Its estimate has started (free).' not in js and 'New estimates have started (free).' not in js   # R11

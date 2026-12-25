@@ -177,7 +177,7 @@ def cached_pages(s, sha, nm=None):
 def listing(s, nm=None):
     """Every PDF added through "Upload a PDF" (the uploads folder), in folder order; a content listed twice is shown once.
     samples/ is never listed (Patrick, 2026-11-06, P3): runs.find_original still looks there by sha256, read only, so
-    "Review Again" and the first apply of a run made from samples/ keep working. nm: the request's names snapshot."""
+    "Review again" and the first apply of a run made from samples/ keep working. nm: the request's names snapshot."""
     from . import names as NM
     nm = nm or NM.snapshot(s)
     out, seen = [], set()
@@ -302,7 +302,7 @@ def move_into(s, b, R):
     return dst
 
 def copy_into(s, src, sha, R):
-    """A copy of a run's PDF for a new run ("New Run of This PDF", R17: the one time a second copy is made): written to a
+    """A copy of a run's PDF for a new run ("New run of this PDF", R17: the one time a second copy is made): written to a
     temporary name, checked by sha256, then renamed into <R>/source/. Raises Refused in plain words."""
     d = os.path.join(R, 'source'); dst = os.path.join(d, os.path.basename(src))
     try: size = os.path.getsize(src)
@@ -320,7 +320,7 @@ def copy_into(s, src, sha, R):
     return dst
 
 def take_back(s, p):
-    """A PDF that was never run back into the upload list (a saved batch's "Remove from Batch", or its Move to Trash): its
+    """A PDF that was never run back into the upload list (a saved batch's "Remove from batch", or its Move to Trash): its
     own name, numbered when the name is taken ("name-2.pdf", as an upload is), never replacing a file. Returns the path."""
     U = s['uploads']; name = os.path.basename(p); stem = name[:-4]; n = 1
     with _uploads_lock(U):

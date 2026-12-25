@@ -12,7 +12,7 @@ Safety: every operation is guarded. An operation that fails, or whose target doe
 look the way the work order assumes, is skipped and logged under "rejected" — it never
 stops the run and never half-applies.
 
-APPLY_DRAFT=1 (set by the review page's Build a Draft PDF, review/core.py draft_pdf): the output also gets a
+APPLY_DRAFT=1 (set by the review page's Build a draft PDF, review/core.py draft_pdf): the output also gets a
 /RemediationDraft entry in its document information, which says it is not final. Screen readers never read it (the
 title, the XMP and the tags are the same as without it); Acrobat shows it under Properties > Custom.
 """
@@ -56,7 +56,7 @@ if str(wo.get('schema', '')).startswith('record/'): wo = wo['workorder']      # 
 want = wo.get('source', {}).get('sha256')
 if want and hashlib.sha256(open(SRC, 'rb').read()).hexdigest() != want:
     sys.exit('work order was written for a different file (sha256 mismatch)')
-# a draft built during a review is made from the reviewer's choices so far, which are signed only at "Finish Review" (#227)
+# a draft built during a review is made from the reviewer's choices so far, which are signed only at "Finish review" (#227)
 SIGNED = wo if wo.get('reviewed_by') or os.environ.get('APPLY_DRAFT') != '1' else {**wo, 'reviewed_by': 'draft'}
 
 pdf = support.open_or_stop(SRC, 'apply')        # locked (3), unreadable (1), PDF 2.0 / namespaced tags (3): nothing written
@@ -3863,7 +3863,7 @@ def index_set(pno, mc, el, f):
 def remove_existing(lp):
     """The PDF's own language tags a person decided on the review page (language_parts version 2: forms with `current`).
     Removed ('remove'): the element that carries that value over the run loses its /Lang, and the run's marks lose theirs
-    (in the late pass). Kept ('kept', "Keep the Tag", review 08 M5): when an element over the run carries the value, the
+    (in the late pass). Kept ('kept', "Keep the tag", review 08 M5): when an element over the run carries the value, the
     run's marks lose their own /Lang (an en-US in the marks would be read instead of the kept tag, 02 H1); a value carried
     by the marks alone stays as it is. A tag a person changed is tagged anew like any other part (expand)."""
     if not langreq.has_forms(lp): return
@@ -7165,7 +7165,7 @@ def op_page_readings(spec):
         if bare:                                         # #227 (38c): the approved wording itself, with no OCR word on the page to carry it
             log['deferred'].append({'what': f'Approved AI readings that could not be attached ({len(bare)} page{"" if len(bare) == 1 else "s"})',
                                     'why': 'OCR found no words on this page, so there is nothing to attach the approved reading to, and another try gives the same '
-                                           'result: choose "Leave It Out" in the review page\'s "OCR Text" section. A screen reader doesn\'t read this page\'s '
+                                           'result: choose "Leave it out" in the review page\'s "OCR Text" section. A screen reader doesn\'t read this page\'s '
                                            'text until a person adds it to the PDF', 'pages': bare})
     if CJK_CHECKED: log['cjk_checked'] = sorted((f'{p}:{s}' for p, ss in CJK_CHECKED.items() for s in ss), key=lambda x: (int(x.split(':')[0]), x))   # #227: the approved wordings this apply was given
 # ================================================================== always: an invisible OCR text layer whose font defines no glyphs

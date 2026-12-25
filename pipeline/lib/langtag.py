@@ -140,7 +140,7 @@ def _registry():
         with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'langtag_registry.json'), encoding='utf-8') as f: _REG.update(json.load(f))
     return _REG
 
-# "Custom Tag"'s refusal (Patrick, round 08): the review server's 400 reply and the page's own fallback say the same
+# "Custom tag"'s refusal (Patrick, round 08): the review server's 400 reply and the page's own fallback say the same
 CUSTOM_REFUSED = ('This is not a valid language tag. A tag is a language code, sometimes followed by a script or region, '
                   'such as ja-Latn or haw.')
 NO_VOICE_SCRIPTS = {'zyyy', 'zxxx', 'zzzz'}       # common, unwritten, unknown: no script to read (review 07, M3)
@@ -154,7 +154,7 @@ CUSTOM_DEPRECATED = 'This tag is no longer in use.'
 CUSTOM_MESSAGES = {'invalid': CUSTOM_REFUSED, 'collection': CUSTOM_COLLECTION, 'deprecated': CUSTOM_DEPRECATED}
 
 def custom(value):
-    """A person's own language tag ("Custom Tag" on the review page, Patrick 6g): the canonical tag, or None (see
+    """A person's own language tag ("Custom tag" on the review page, Patrick 6g): the canonical tag, or None (see
     custom_why for why)."""
     return custom_why(value)[0]
 

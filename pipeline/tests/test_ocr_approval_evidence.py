@@ -142,7 +142,7 @@ def test_an_attachment_that_waits_leaves_the_approval(waiting):
     assert '| **CHECK** | approved by Kim' in b.status()['row'] and any(x['text'] == 'OCR text approved, but a chosen AI reading is not in this PDF' for x in g['issues'])
 
 def test_the_review_page_shows_an_open_approval_wherever_it_names_the_verdict():
-    """The current verdict, the header, the list of sections and the "Finish Review" dialog."""
+    """The current verdict, the header, the list of sections and the "Finish review" dialog."""
     with open(os.path.join(PIPE, 'review', 'page.html'), encoding='utf-8') as h: page = h.read()
     assert page.count('OCR.not_covered') >= 4
     from test_dates import js_runner

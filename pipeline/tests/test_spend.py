@@ -1,5 +1,5 @@
 """test_spend.py: the cost estimate interface (lib/costs.py), the one spend gate (webapp/spend.py), the paid-path rule and
-the needs-spend way out (webapp/jobs.py), New Run's names and "Try Again" (webapp/newrun.py). #45, 03 §1–§7. No model:
+the needs-spend way out (webapp/jobs.py), New Run's names and "Try again" (webapp/newrun.py). #45, 03 §1–§7. No model:
 every run.json here is synthetic, and no job here may send.
 
     python -m pytest tests/test_spend.py -q
@@ -74,7 +74,7 @@ def test_the_run_pages_cost_wording():
     """The wording Patrick decided (handoff/cost-estimates/03's brief): every state the run page can show, in its source."""
     js = open(os.path.join(HERE, 'webapp', 'panel.js'), encoding='utf-8').read()
     for w in ("' for ' + esc(e.requests) + ' AI requests'", "' · Credit: '", "' · Credit: Not Checked'",
-              '"Start Remediation" sends the PDF to the AI service. "Expected Cost" is based on the PDF\\\'s content and may vary. "Max Estimated Cost" is the estimated cost ceiling; it must fit within your spending limits and available credit. The actual cost is usually much lower.'):
+              '"Start remediation" sends the PDF to the AI service. "Expected Cost" is based on the PDF\\\'s content and may vary. "Max Estimated Cost" is the estimated cost ceiling; it must fit within your spending limits and available credit. The actual cost is usually much lower.'):
         assert w in js, w
     assert 'Counted Toward This PDF' not in js
 
@@ -379,7 +379,7 @@ def test_spend_never_takes_another_pdf_for_the_one_moved(setup, monkeypatch):
     assert str(e.value) == SP.MOVED and not [j for j in jobs.all_jobs(s['jobs']) if j['kind'] == 'spend']
 
 def test_a_new_estimate_uses_the_pdf_uploaded_again(setup):
-    """"Get a New Estimate" after the move: refused in the same words until the PDF is back, then made from the copy."""
+    """"Get a new estimate" after the move: refused in the same words until the PDF is back, then made from the copy."""
     s, R, est = spend_setup(setup)
     data, sha = moved_to_trash(s, setup)
     with pytest.raises(ValueError) as e: NR.again_estimate(s, 'bk/l1', str(R))
@@ -414,7 +414,7 @@ def test_run_api_wires_each_cap_once():
     assert "# MAX_USD=3 bash run_api.sh …   the limit on what one AI request could cost, in dollars (default 2, lib/costs.py; Claude models only)" in sh
     assert 'the \\$${BOOK_MAX_USD:-$L_BOOK} limit per PDF' in sh and 'MAX_TOKENS=' not in sh.split('set -euo pipefail')[0]
 
-# ------------------------------------------------------------------ New Run's names and Try Again
+# ------------------------------------------------------------------ New Run's names and Try again
 def test_short_name_is_unique_per_sha(setup):
     s = settings(setup); book = {'path': '/x/My Book!.pdf', 'key': 'a' * 64}
     assert NR.short_name(s, book) == 'My_Book'
@@ -440,7 +440,7 @@ def test_run_name_rules():
     for ok in ('a', 'run-2026-11-05-1430', 'A_1'): assert NR.RUN_NAME.fullmatch(ok)
     for bad in ('-a', '_a', 'a b', 'a/b', '', 'x' * 65, '..'): assert not NR.RUN_NAME.fullmatch(bad)
 
-# ------------------------------------------------------------------ New Run from the Saved Reply (free)
+# ------------------------------------------------------------------ New run from the saved reply (free)
 def test_replay_is_a_free_two_step_job(setup):
     s = settings(setup); J = s['jobs']
     src = setup / 'samples' / 'bk.pdf'; src.write_bytes(b'%PDF-1.4 book')
@@ -458,7 +458,7 @@ def test_replay_is_a_free_two_step_job(setup):
     with pytest.raises(ValueError, match='cleared'): NR.start_replay(s, 'bk/old', str(R), 'again2')
 
 def test_a_run_made_outside_the_app_offers_no_buttons(setup):
-    """A terminal's estimate-only folder (a run.json, no job of the app): no Spend, Get a New Estimate, Try Again or Dismiss,
+    """A terminal's estimate-only folder (a run.json, no job of the app): no Spend, Get a new estimate, Try again or Dismiss,
     which could only refuse; a batch's book points to its batch page, and a single-run Spend of it is refused."""
     s = settings(setup)
     R = run_folder(setup, name='bk', label='term')
@@ -474,7 +474,7 @@ def test_a_run_made_outside_the_app_offers_no_buttons(setup):
     assert RN.pending_state(s, 'batches/b1/bk', str(B))['batch_name'] == 'Spring backlist'
     with pytest.raises(SP.Refused, match='no estimate'): SP.authorize(s, 'workorder', 'batches/b1/bk', str(B), st['estimate']['fingerprint'])
     js = open(os.path.join(HERE, 'webapp', 'panel.js'), encoding='utf-8').read()
-    assert "s.phase === 'outside'" in js and 'Open the Batch Page' in js
+    assert "s.phase === 'outside'" in js and 'Open the batch page' in js
 
 def test_the_prompt_check_fails_closed(setup):
     """05 M5: when decide.py's prompt can't be read, Spend is refused (it was skipped)."""
@@ -519,13 +519,13 @@ def test_auto_without_a_fingerprint_is_still_refused(setup):
     assert jobs.create(J, 'spend', 'a/r', ['true'], env, env_set={'AUTO': '1'}, paid=True, fingerprint='f')['paid']
 
 def test_start_remediation_is_described_by_its_worst_case_line():
-    """Patrick, 2026-11-06: "Spend" became "Start Remediation" (visible words only: the kind, routes and ids stay 'spend'),
+    """Patrick, 2026-11-06: "Spend" became "Start remediation" (visible words only: the kind, routes and ids stay 'spend'),
     and the button is described by the worst-case line. No visible "Spend" is left in the pages' strings."""
     import re
     pj = open(os.path.join(HERE, 'webapp', 'panel.js'), encoding='utf-8').read()
     bj = open(os.path.join(HERE, 'webapp', 'batch.js'), encoding='utf-8').read()
-    assert "aria-describedby=\"' + costIds(e) + '\">Start Remediation</button>" in pj and "return ['pp-cost', " in pj and '<p id="pp-cost">' in pj
-    assert "aria-describedby=\"' + costIds + '\">Start Remediation</button>" in bj and "const costIds = ['bt-cost', " in bj   # and every warning above the button: test_left_out.py
+    assert "aria-describedby=\"' + costIds(e) + '\">Start remediation</button>" in pj and "return ['pp-cost', " in pj and '<p id="pp-cost">' in pj
+    assert "aria-describedby=\"' + costIds + '\">Start remediation</button>" in bj and "const costIds = ['bt-cost', " in bj   # and every warning above the button: test_left_out.py
     assert "facts_id='bt-cost'" in open(os.path.join(HERE, 'webapp', 'batches.py'), encoding='utf-8').read()    # the batch's facts, under its name
     for f in ('panel.js', 'batch.js', 'home.js', 'failures.py', 'newrun.py', 'batches.py', 'runs.py', 'home.py', 'jobs.py', 'spend.py'):
         src = open(os.path.join(HERE, 'webapp', f), encoding='utf-8').read()
@@ -554,7 +554,7 @@ def test_a_stopped_pdfs_review_opens_while_its_batch_runs_and_its_apply_waits(se
     jobs.tick(J, s)
     assert jobs.load(J, rv['id'])['status'] in ('running', 'done') and jobs.load(J, b['id'])['status'] == 'running'   # opened beside the batch
     assert wait(lambda: (jobs.tick(J, s), jobs.load(J, rv['id'])['status'] == 'done')[1], 30)
-    ap = fake(setup, s, 'batches/b1/bk', 0.1, 'ap', kind='apply', R=str(R))                    # what "Finish Review" starts
+    ap = fake(setup, s, 'batches/b1/bk', 0.1, 'ap', kind='apply', R=str(R))                    # what "Finish review" starts
     jobs.tick(J, s)
     assert jobs.load(J, b['id'])['status'] == 'running' and jobs.load(J, ap['id'])['status'] == 'queued'
     assert RN.job_view(s, jobs.load(J, ap['id']))['waiting_for'] == 'the batch "b1"'

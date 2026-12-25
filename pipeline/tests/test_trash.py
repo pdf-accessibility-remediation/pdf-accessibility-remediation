@@ -1,7 +1,7 @@
 """test_trash.py: "Move to Trash" (#45 D8, webapp/trash.py): a run, a batch whole or in part, a PDF added through "Add a
 PDF". Everything goes to a Trash folder of the test's own (trash_dir), by rename, logged; a refused move moves nothing;
 a partial batch move rewrites the batch's book list and keeps the spend shown; a run whose original PDF was moved says
-so and refuses "Review Again" in plain words. No book, no model.
+so and refuses "Review again" in plain words. No book, no model.
 
     python -m pytest tests/test_trash.py -q
 """
@@ -106,9 +106,9 @@ def test_a_pdf_used_by_runs_goes_and_the_run_says_so(setup):
     assert not (setup / 'uploads' / 'bk.pdf').exists() and (setup / 'Trash' / 'bk.pdf').exists() and BK.by_key(s, key) is None
     assert TR.moved_pdf(s, key)['runs'] == ['r1']
     st = RN.state(s, 'bk/r1', str(R))
-    assert st['pdf_moved']['text'] == ('The original PDF was moved to the Trash. "Review Again" requires it: to continue, '
+    assert st['pdf_moved']['text'] == ('The original PDF was moved to the Trash. "Review again" requires it: to continue, '
                                        'recover it from Trash in My Workspace on the home page, or upload the same PDF again with "Choose PDFs".')   # #96
-    assert st['pdf_moved']['needed'] is True                                    # #203: the panel hides "Review Again", which is refused
+    assert st['pdf_moved']['needed'] is True                                    # #203: the panel hides "Review again", which is refused
     with pytest.raises(ValueError, match='recover it from Trash in My Workspace'): RN.start_review(s, 'bk/r1', str(R), 8123)
     shutil.copyfile(setup / 'Trash' / 'bk.pdf', setup / 'uploads' / 'bk-again.pdf')   # uploaded again, under another name
     assert 'pdf_moved' not in RN.state(s, 'bk/r1', str(R))                    # found again by its content
@@ -182,7 +182,7 @@ def test_a_partial_move_refused_under_the_locks_moves_nothing(setup, monkeypatch
 
 def test_a_partial_move_that_errors_halfway_forgets_what_it_moved(setup, monkeypatch):
     """Review 10 H1: an error after the first PDF moved: that PDF is out of the batch (book list, record,
-    trashed.json, the log), so "Get New Estimates for the Unfinished PDFs" never queues it."""
+    trashed.json, the log), so "Get new estimates for the unfinished PDFs" never queues it."""
     s = S(setup); B = batch(setup, s)
     real, n = TR._rename, []
     def failing(s_, src, base):
@@ -634,7 +634,7 @@ def test_the_trash_shows_more_from_the_trash(setup, monkeypatch):
              'at': '2026-12-01T10:00:00', 'why': None} for i in range(30)]
     monkeypatch.setattr(TR, 'listing', lambda s, nm=None, q='', view=None: fake)
     page = HM.page(s, group='trash')
-    assert '30 items in the Trash · the newest 25 are shown' in page and 'href="/?group=trash&amp;n=50#hm-more" id="hm-more">Show More from the Trash</a>' in page
+    assert '30 items in the Trash · the newest 25 are shown' in page and 'href="/?group=trash&amp;n=50#hm-more" id="hm-more">Show more from the Trash</a>' in page
     assert 'data-putback="m29"' in HM.page(s, group='trash', n=50)
 
 
@@ -714,7 +714,7 @@ def test_the_ticked_pdfs_through_the_app(trash_app):
     for bad in (None, 'x', []): assert post(port, '/api/trash/move', {'what': 'pdfs', 'keys': bad}) == (409, {'error': 'Select one or more PDFs first.'})
 
 def test_new_run_of_this_pdf_is_offered_only_when_its_pdf_can_be_found(setup):
-    """#203: the home page's "⋯" menu offers "New Run of This PDF" for a run with its own copy (<run>/source/), or a run
+    """#203: the home page's "⋯" menu offers "New run of this PDF" for a run with its own copy (<run>/source/), or a run
     made before that whose original is not in the Trash; not when the original was moved to the Trash (until it is recovered), nor
     for a run whose record names no sha256. The pop-up still finds the original itself."""
     from webapp import home as HM

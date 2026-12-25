@@ -171,14 +171,14 @@ def test_an_interrupted_job_says_what_is_left_from_disk(tmp_path):
     def ses(**kw): (R / 'reviews' / 'sessions' / '002.json').write_text(json.dumps({'id': '002', **kw}))
     assert runs.after_interrupt(str(R), j)['state'] == 'none'
     ses(status='finished', finished='2026-10-29T09:59:00')
-    assert runs.after_interrupt(str(R), j) == {'state': 'apply', 'text': 'Session 2 is finished and not applied: "Try Again" applies it.'}
+    assert runs.after_interrupt(str(R), j) == {'state': 'apply', 'text': 'Session 2 is finished and not applied: "Try again" applies it.'}
     ses(status='applied', applied='2026-10-29T10:03:00')                                    # the orphan finished alone
     assert runs.after_interrupt(str(R), j) == {'state': 'done', 'text': 'done (the app lost track of the job): session 2 is the current result'}
     ses(status='applied', applied='2026-10-29T09:00:00')                                    # applied before this job: not its doing
     assert runs.after_interrupt(str(R), j)['state'] == 'none'
     (R / 'reviews' / 'promoting.json').write_text('{}')
     t = runs.after_interrupt(str(R), j)
-    assert t['state'] == 'apply' and '"Try Again" finishes it; it may apply the session again' in t['text'] and 'completes the promotion' not in t['text']
+    assert t['state'] == 'apply' and '"Try again" finishes it; it may apply the session again' in t['text'] and 'completes the promotion' not in t['text']
     (R / 'reviews' / 'promoting.json').unlink(); ses(status='open')
     assert runs.after_interrupt(str(R), {'kind': 'review', 'started': START})['state'] == 'continue'
 
@@ -281,7 +281,7 @@ def waiting_run(t, name='rv'):
 
 def test_a_run_stopped_for_its_first_review_has_its_page(app):
     """Patrick, 2026-11-01: run_api.sh's REVIEW=1 stop leads with the app. The run page of a run with no record yet offers
-    "Open the Review Page," then "Apply"; nothing else of a finished run is served for it."""
+    "Open the review page," then "Apply"; nothing else of a finished run is served for it."""
     port, t = app['port'], app['t']
     W, src = waiting_run(t)
     st, b, _ = get(port, '/run/book/rv/'); page = b.decode()
@@ -293,7 +293,7 @@ def test_a_run_stopped_for_its_first_review_has_its_page(app):
     for path in ('/run/book/rv/checks', '/run/book/rv/download?what=pdf', '/api/run/book/rv/checks', '/run/book/rv/review.md'):
         assert get(port, path)[0] == 404
     st, b = post(port, '/api/run/book/rv/apply')
-    assert st == 409 and b['error'] == 'Finish the review first: "Open the Review Page", then "Finish Review".'
+    assert st == 409 and b['error'] == 'Finish the review first: "Open the review page", then "Finish review".'
     for act in ('ship', 'discard', 'ocr', 'remove-older-pdfs'): assert post(port, f'/api/run/book/rv/{act}')[0] == 404
     assert post(port, '/api/run/book/rv/stop') == (409, {'error': 'no review page is open for this run'})
 
@@ -303,7 +303,7 @@ def test_the_first_review_and_the_first_apply_are_the_terminal_commands(setup):
     assert j['kind'] == 'review' and j['first'] and j['auto_apply'] and j['counted'] is False and j['argv'][1:] == [
         'review_workorder.py', str(W), '--serve', '--no-browser', '--return-to', 'http://127.0.0.1:8123/run/book/rv/?after=finish']
     v = runs.job_view(s, jobs.update(s['jobs'], j['id'], status='done', ended='2026-11-01T16:20:00'))
-    assert v['title'] == 'Review the AI\'s decisions → closed without "Finish Review" (4:20 PM)'
+    assert v['title'] == 'Review the AI\'s decisions → closed without "Finish review" (4:20 PM)'
     (W / 'review.json').write_text(json.dumps({'reviewer': 'Kim', 'date': '2026-11-01'}))
     assert runs.job_view(s, jobs.load(s['jobs'], j['id']))['result'] == 'review finished (Kim, 4:20 PM), applied next'
     with pytest.raises(ValueError, match='The review is finished'): runs.start_first_review(s, 'book/rv', str(W), 8123)
@@ -321,7 +321,7 @@ def test_the_review_stop_leads_with_the_app():
     sh = src('run_api.sh')
     assert 'echo "Open the run page to review and apply: python3 $(pwd)/app.py \\"$R\\""' in sh and 'echo "Or in the terminal:"' in sh
     assert "'review_stop.json'" in src('report.py')                             # removed with the other working files
-    assert 'from the app, "Finish Review" applies it by itself (the run page: python3 ' in src('review_workorder.py')
+    assert 'from the app, "Finish review" applies it by itself (the run page: python3 ' in src('review_workorder.py')
 
 def test_stop_only_before_finish(app):
     port, t, R = app['port'], app['t'], app['R']
@@ -579,7 +579,7 @@ def test_steps_in_plain_words():
         w = logs.plain(s['label'] if isinstance(s, dict) else s)
         assert not re.search(r'\d/\d|OpenRouter', w), w
     assert "!st.waiting.reviewed ? (working ? 'In progress' : st.held ? 'AI suggestions missing' : 'Ready to review') :" in src('webapp/panel.js')   # #151; "Ready to Review" only once the job has ended
-    assert "(j.first ? 'Stop Reviewing (your choices are saved)' : 'Stop Reviewing (the session stays open)')" in src('webapp/panel.js')   # no session before Finish
+    assert "(j.first ? 'Stop reviewing (your choices are saved)' : 'Stop reviewing (the session stays open)')" in src('webapp/panel.js')   # no session before Finish
 
 def test_job_titles_say_what_happened(tmp_path):
     R = str(tmp_path); ses(R, '003', 'applied', reviewer='sss')
@@ -591,7 +591,7 @@ def test_job_titles_say_what_happened(tmp_path):
     assert runs.title(R, dict(j, status='failed'), {}) == 'Review again from Session 2 → failed (6:19 PM)'
     assert runs.title(R, j, {'outcome': 'session 4 stays open'}) == 'Review again from Session 2 → Session 4 left open (6:19 PM)'
     assert runs.title(R, {'kind': 'ocr', 'what': 'Review OCR text', 'status': 'done', 'ended': '2026-10-29T10:24:00'}, {}) == \
-        'Review OCR Text → closed (10:24 AM); no verdict recorded'
+        'Review OCR text → closed (10:24 AM); no verdict recorded'
     assert runs.title(R, dict(j, kind='pin', what='Pin the run'), {}) == 'Pin the run → pinned (6:19 PM)'
     lost = {'interrupted': {'state': 'done', 'text': 'done (the app lost track of the job): session 3 is the current result'}}
     assert runs.title(R, dict(j, kind='apply', what='Apply session 3', status='interrupted'), lost) == 'Apply Session 3 → Session 3 applied (sss, 6:19 PM)'
@@ -624,14 +624,14 @@ def test_every_report_has_a_way_back(app):
     assert st == 200 and '<div id="pdfrem-version" data-run="book/r1" data-session="001" data-appbar="bar">' in page and '/app/panel.js' in page
     assert page.index('</header>') < page.index('pdfrem-version') and 'pdfrem-panel' not in page
     js = src('webapp/panel.js')
-    assert "You\\'re viewing" in js and 'Back to the Current Result' in js and 'Review Again from This Session' in js
+    assert "You\\'re viewing" in js and 'Back to the current result' in js and 'Review again from this session' in js
     st, b, hd = get(port, '/run/book/r1/review.md')
     assert st == 200 and hd['Content-Type'].startswith('text/html') and HM.run_btn('/run/book/r1/') in b.decode()
     assert '<pre class="pp-md"># Review</pre>' in b.decode() and 'href="review.md?raw=1"' in b.decode()
     st, b, hd = get(port, '/run/book/r1/review.md?raw=1')
     assert hd['Content-Type'].startswith('text/plain') and b == b'# Review'
     st, b, hd = get(port, '/run/book/r1/reviews/versions/001/review.md')
-    assert 'A Previous Result (Session 1)' in b.decode() and '<a href="review.html">This Previous Result' in b.decode()
+    assert 'A Previous Result (Session 1)' in b.decode() and '<a href="review.html">This previous result' in b.decode()
     assert get(port, '/run/book/r1/review.html')[2].get('Location') == '/run/book/r1/'
 
 def test_review_again_names_where_it_starts(setup):
@@ -684,7 +684,7 @@ def test_panel_and_review_page_details():
     assert "'Waiting for you: the review page is open'" in js and 'Ready to ship?</b>' not in js            # the report's card says it
     assert '[tabindex="-1"]:not(.hit):focus, [tabindex="-1"]:not(.hit):focus-visible { outline: none; }' in css   # any app page, not .hit
     assert '.pp summary { cursor: pointer; font-size: 15px; color: var(--ink); }' in css
-    assert 'placeholder="Your Name"' in page and '<h1 id="title" tabindex="-1">Work Order Review</h1>' in page and 'Back to the Run Page' in page
+    assert 'placeholder="Your Name"' in page and '<h1 id="title" tabindex="-1">Work Order Review</h1>' in page and 'Back to the run page' in page
     assert "(j.steps || []).filter(s => s.state === 'done' || j.status !== 'running')" in js                # the step running now is in the status line only
     assert ": done' + (s.time ? ', ' + esc(s.time) : '') : ': did not finish'" in js
     assert 'html { scroll-padding-top' not in page and 'main [id] { scroll-margin-top: calc(var(--top, 0px) + 8px); }' in page
@@ -702,7 +702,7 @@ def test_the_report_review_section(tmp_path):
     assert '<td class="nowrap">none</td>' in out and '<td class="nowrap">Session 1</td>' in out                # From and Carried never wrap
     assert '<details class="fold"><summary>Previous Sessions (1)</summary>' in out and '<td class="nowrap">October 28, 2026</td>' in out
     assert out.index('Previous Sessions (1)') < out.index('<td><span class="nowrap">1</span></td>')         # session 1 only inside the fold
-    assert '<th scope="col">Notes</th>' in out and out.count('<td class="notes">none</td>') == 2 and 'Session Notes' not in out   # no names, no notes
+    assert '<th scope="col">Notes</th>' in out and out.count('<td class="notes">none</td>') == 2 and 'Session notes' not in out   # no names, no notes
     assert 'From a terminal' not in out and 'review_workorder.py' not in out and 'Earlier sessions' not in out
     assert '<h2 id="rev-h">Review of the AI\'s Decisions</h2>' in out and '<summary>Approved: 1</summary>' in out
     assert '<th scope="col">Changed in the Session</th>' in out and '<th scope="col">Status, Set In</th>' in out
@@ -771,10 +771,10 @@ def test_the_discard_route(app):
     j = fake(t, s, 'book/r1', 30); jobs.update(s['jobs'], j['id'], kind='review', counted=False)          # its review page is open
     assert wait(lambda: (jobs.load(s['jobs'], j['id']) or {}).get('child_pid'), 20)
     st, b = post(port, '/api/run/book/r1/discard')
-    assert st == 409 and b['error'] == 'The review page is open: select "Stop Reviewing" first, then "Discard Session 2."'
+    assert st == 409 and b['error'] == 'The review page is open: select "Stop reviewing" first, then "Discard Session 2."'
     (R / 'reviews' / 'review.json').write_text('{}')                                                       # past Finish
     st, b = post(port, '/api/run/book/r1/discard')
-    assert st == 409 and b['error'] == 'This review is past "Finish Review" and is being applied: it can\'t be discarded now.'
+    assert st == 409 and b['error'] == 'This review is past "Finish review" and is being applied: it can\'t be discarded now.'
     os.killpg(jobs.load(s['jobs'], j['id'])['pgid'], signal.SIGKILL); (R / 'reviews' / 'review.json').unlink()
     assert wait(lambda: jobs.load(s['jobs'], j['id'])['status'] != 'running', 20)
     st, b = post(port, '/api/run/book/r1/discard')
@@ -784,8 +784,8 @@ def test_the_discard_route(app):
 def test_fourth_pass_details():
     import report_html as H
     js, css = src('webapp/panel.js'), src('webapp/panel.css')
-    assert 'Its choices are kept in "Session History" as abandoned; the current result (' in js and "esc(tc('Discard ' + s.open.label))" in js
-    assert "'The review page is closed. ' + open + ' stays open. Select \"Continue Review\" to pick up where you left off.'" in js
+    assert 'Its choices are kept in "Session History" as abandoned; the current result (' in js and "esc('Discard ' + cap(s.open.label))" in js
+    assert "'The review page is closed. ' + open + ' stays open. Select \"Continue review\" to pick up where you left off.'" in js
     assert "if (!miss.length) return '';" in js and 'previous result' in js and 'earlier result' not in js
     assert 'body:has(#pdfrem-version) .replaced { display: none; }' in css and '#pp-vreview { margin-left: 12px; }' in css
     assert 'body:has(#pdfrem-panel) .edits, body:has(#pdfrem-panel) .linked { display: none; }' in css   # #146
@@ -946,12 +946,12 @@ def test_a_version_folder_outside_versions_is_refused(app):
     assert get(app['port'], '/run/book/r1/reviews/versions/out/review.html')[0] == 404
 
 def test_ocr_page_and_notes_box_wording():
-    """Patrick's pass on sojourners (handoff 07–08): Finish OCR Review on the OCR-only page goes straight back to the run page
-    (after=ocr, the report already updated); Close Without a Verdict on both; a session's recorded notes open in a pop-up box
+    """Patrick's pass on sojourners (handoff 07–08): Finish OCR review on the OCR-only page goes straight back to the run page
+    (after=ocr, the report already updated); Close without a verdict on both; a session's recorded notes open in a pop-up box
     (not a fold) that closes with × or Escape and gives focus back; no side-list entry for This Session."""
     js, page = src('webapp/panel.js'), src('review/page.html')
-    assert "'Finish OCR Review' : 'Record Verdict'" in page and "location.assign(RETURN_TO.split('?')[0] + '?after=ocr')" in page
-    assert "q.get('after') === 'ocr' ? 'ocr'" in js and 'Close Without a Verdict' in js and 'Close Without a Verdict' in page
+    assert "'Finish OCR review' : 'Record verdict'" in page and "location.assign(RETURN_TO.split('?')[0] + '?after=ocr')" in page
+    assert "q.get('after') === 'ocr' ? 'ocr'" in js and 'Close without a verdict' in js and 'Close without a verdict' in page
     assert 'Close the OCR Review' not in js + page and 'Name and Notes' not in page and 'placeholder="Where you stopped' not in page
     assert 'Session Notes (optional)' in page and 'resize: vertical' in page and 'Sent to (optional)' in page and 'Current Verdict:' in page
     assert 'Ready to ship? ' not in page and "' OCR text approved: '" in page
@@ -1013,7 +1013,7 @@ def test_review_10_plain_messages_from_python():
 
 def test_review_10_boxes_and_report_wording():
     """Patrick's pass on review 10: one notes box per session (several open, the front one by z-index, Escape closes the box
-    with focus); the notepad (the same note as the Session Notes box, minimize and restore); Hide/Show Header with
+    with focus); the notepad (the same note as the Session Notes box, minimize and restore); Hide/Show header with
     aria-expanded, kept in the browser; the report's work-order line "no (N decisions not reviewed)"."""
     import report_html as H
     js, page, rh = src('webapp/panel.js'), src('review/page.html'), src('report_html.py')
@@ -1060,10 +1060,10 @@ def test_handoff_13_small_changes():
     assert '<b>Approved</b> counts for the pages you name, or for every page when <b>Pages</b> is empty.' in page and 'This part of <b>Ready to Ship?</b> passes once every page' in page and 'needed for <b>Approved</b> and <b>Not Approved</b>' in page
     assert '<b>Approved</b> needs this box' in page and 'white-space: nowrap; font-weight: 600; }' not in page
     assert 'id="hdrOcrLink"' not in page and "if original: data['book'] = original" in src('review/server.py')
-    assert 'select "Stop Reviewing" first, then "' in rn and 'd.opener' not in rh and 'openers = new WeakMap()' in rh
+    assert 'select "Stop reviewing" first, then "' in rn and 'd.opener' not in rh and 'openers = new WeakMap()' in rh
 
 def test_last_polish():
-    """Patrick's last pass: the save status right of Finish Review in a fixed width; session names on one line up to 40
+    """Patrick's last pass: the save status right of Finish review in a fixed width; session names on one line up to 40
     characters, longer ones wrapping at spaces in a 26em column (never cut with "…"); a check mark for a met "Ready to
     Ship?" condition, hidden from screen readers; "Type" for the decision tables' column."""
     import report_html as H
@@ -1122,7 +1122,7 @@ def test_review_14_and_the_last_pass():
     assert '64 KiB' in src('../docs/review-page.md')
     assert '.ship li .mark { position: absolute; left: -20px; top: 0; width: 20px; height: 1.5em; display: flex; align-items: center; justify-content: center; color: var(--ink); }' in H.CSS
     assert 'padding: 9px 14px 11px' in H.CSS
-    assert 'OCR review page' not in js and 'Open the OCR Text Review Page' in js and 'OCR review page' not in page
+    assert 'OCR review page' not in js and 'Open the OCR text review page' in js and 'OCR review page' not in page
 
 def test_the_ready_to_ship_card_and_select():
     """The pre-PR pass: the card's marks in one centred column (a bullet, or a check when satisfied), its four
@@ -1137,7 +1137,7 @@ def test_the_ready_to_ship_card_and_select():
     assert '<ul class="steps" role="list">' in rh
     for f in ('webapp/panel.js', 'webapp/runs.py', 'report_html.py', 'review/page.html'):
         assert 'press "' not in src(f) and 'and press ' not in src(f), f
-    assert 'stays open. Select "Continue Review" to pick up where you left off.' in src('webapp/panel.js')
+    assert 'stays open. Select "Continue review" to pick up where you left off.' in src('webapp/panel.js')
 
 def test_the_review_page_names_no_report_file():
     """For library staff the page says "the report", never the file name (review 10); the reading-order cards included."""
@@ -1164,8 +1164,8 @@ def test_the_panel_is_replaced_only_when_its_html_changed():
 
 def test_fields_are_checked_as_they_are_saved():
     """#48: a card's problem sits under its value, tied to the field (aria-invalid, aria-describedby, never in a space-
-    holding card id) and not announced itself; it waits while the card is typed in; the line beside Finish Review is the
-    one announced (only when its words change); Finish Review is disabled while a choice needs fixing; table headers and
+    holding card id) and not announced itself; it waits while the card is typed in; the line beside Finish review is the
+    one announced (only when its words change); Finish review is disabled while a choice needs fixing; table headers and
     the language are choices; the page boxes take digits only."""
     page = src('review/page.html')
     assert "f.setAttribute('aria-invalid', 'true');" in page and "const errId = id => ERR_IDS[id] || (ERR_IDS[id] = 'err-' + (++errN));" in page
@@ -1200,7 +1200,7 @@ def test_finish_review_applies_at_once(setup, monkeypatch):
     jobs.update(s['jobs'], ap[0]['id'], status='failed', exit=1)
     w = runs.waiting_state(s, 'book/rv', str(W))['waiting']['auto']                # review 10 M1: never "applying" after it failed
     assert w['state'] == 'failed' and w['why']
-    tr = runs.start_first_apply(s, 'book/rv', str(W))                            # review 12 L3: "Try Again" is followed
+    tr = runs.start_first_apply(s, 'book/rv', str(W))                            # review 12 L3: "Try again" is followed
     assert runs.waiting_state(s, 'book/rv', str(W))['waiting']['auto'] == {'state': 'starting'}
     jobs.update(s['jobs'], tr['id'], status='running')
     assert runs.waiting_state(s, 'book/rv', str(W))['waiting']['auto'] == {'state': 'starting'}
@@ -1253,10 +1253,10 @@ def test_the_app_is_built_on_the_review_servers_longer_queue(setup):
 
 def test_session_historys_result_button_reads_open_and_says_what_it_opens():
     """Patrick, 2026-11-11: the "Result" column's button reads "Open"; its name for a screen reader keeps what it opens,
-    "Open the Previous Result (Session N)", starting with the visible word (WCAG 2.5.3)."""
+    "Open the previous result (Session N)", starting with the visible word (WCAG 2.5.3)."""
     js = src('webapp/panel.js')
-    assert ('\'" aria-label="\' + esc(\'Open the Previous Result (\' + cap(r.label) + \')\') + \'">Open</a>\'') in js
-    assert '>Open the Previous Result</a>' not in js
+    assert ('\'" aria-label="\' + esc(\'Open the previous result (\' + cap(r.label) + \')\') + \'">Open</a>\'') in js
+    assert '>Open the previous result</a>' not in js
 
 def test_a_previous_results_bar_is_as_far_from_ready_to_ship_as_that_is_from_the_cards():
     """Patrick, 2026-11-11: on a previous result, the space from its bar to "Ready to Ship?" equals the space from "Ready to
@@ -1282,7 +1282,7 @@ def test_job_card_headings_read_processing():
     assert h('batch', 'Run the batch (test: saved replies)') == 'Processing: Batch (test: saved replies)'
     assert h('pin', 'Get the run ready (a free check), then review again') == 'Processing: Getting the Run Ready to Review Again'   # #203: no "pin"
     assert h('review', "Review the AI's decisions") == "Review the AI's decisions"      # a person's own action keeps its words
-    assert h('ocr', 'Review OCR Text') == 'Review OCR Text' and h('discard', 'Discard session 2') == 'Discard Session 2'
+    assert h('ocr', 'Review OCR text') == 'Review OCR text' and h('discard', 'Discard session 2') == 'Discard Session 2'
     assert runs.action({'kind': 'spend', 'what': 'Start remediation: the AI request'}) == 'Start remediation: the AI request'   # "Last Job:" unchanged
 
 def test_the_run_page_leaves_the_edit_links_to_the_panel(app):
@@ -1307,7 +1307,7 @@ def test_the_run_page_leaves_the_edit_links_to_the_panel(app):
 # ------------------------------------------------------------------ #203: the app reviewed as a whole
 def test_the_run_page_groups_its_buttons_and_hides_what_the_server_refuses():
     """Run Actions is grouped by task (Review, Edited Copies, Space Used); a cleared book (done or partway) shows no review
-    buttons, since every one is refused (S.CLEARED); Review Again and Start Over are hidden when the original PDF in the
+    buttons, since every one is refused (S.CLEARED); Review again and Start over are hidden when the original PDF in the
     Trash is needed or the run can no longer be reviewed (the replay offer); messages show under the panel's heading."""
     js = src('webapp/panel.js')
     assert "const acts = s.cleared ? '' : actions(s)" in js
@@ -1315,32 +1315,32 @@ def test_the_run_page_groups_its_buttons_and_hides_what_the_server_refuses():
     assert "const noReview = !!(s.replay || (s.pdf_moved && s.pdf_moved.needed) || s.sessions_lost || s.damaged);" in js   # #227: records lost or unreadable
     assert "else if (!noReview) h += '<button type=\"button\" id=\"pp-review\"" in js and "if ((s.latest || s.open) && !noReview)" in js
     assert js.index('<div id="pp-msg"') < js.index('<div id="pp-body">')
-    assert "esc(tc('Apply ' + cap(sn(s.unapplied.id))))" in js and "re-audit" not in js
+    assert "esc('Apply ' + cap(sn(s.unapplied.id)))" in js and "re-audit" not in js
 
 
 def test_each_state_has_one_main_button():
-    """One pp-primary per state: a failure card's first way on; Review Without the Missing Suggestions when the AI can't be
-    asked again; a hand edit's AI buttons are plain beside Open the Review Page; in the evaluation box, Complete Evaluation
-    always (11, Patrick: Mark as Shipped is a plain button under the downloads)."""
+    """One pp-primary per state: a failure card's first way on; Review without the missing suggestions when the AI can't be
+    asked again; a hand edit's AI buttons are plain beside Open the review page; in the evaluation box, Complete evaluation
+    always (11, Patrick: Mark as shipped is a plain button under the downloads)."""
     js = src('webapp/panel.js')
     assert "(i === 0 && n !== 'dismiss' ? ' class=\"pp-primary\"' : '')" in js
     assert "(r ? '' : ' class=\"pp-primary\"') + ' id=\"pp-without\"" in js
     assert 'class="pp-primary" id="pp-ai-spend"' not in js and 'class="pp-primary" id="pp-ask-spend"' not in js
     assert "(m.ship && m.ship.ok ? '' : ' pp-primary')" not in js and 'class="pp-btn pp-primary" id="pp-mc-open"' in js
-    assert 'class="pp-primary" id="pp-ship"' not in js and '<button type="button" id="pp-ship" data-ship="1">Mark as Shipped</button>' in js
-    assert "if (s.open && !held) h += '<button type=\"button\" class=\"pp-primary\" id=\"pp-review\"" in js   # only Continue Review stands out
+    assert 'class="pp-primary" id="pp-ship"' not in js and '<button type="button" id="pp-ship" data-ship="1">Mark as shipped</button>' in js
+    assert "if (s.open && !held) h += '<button type=\"button\" class=\"pp-primary\" id=\"pp-review\"" in js   # only Continue review stands out
     assert "function askNote(c, l)" in js and 'id="pp-ask-note">\' + esc(askNote(c, l))' in js
 
 
 def test_the_batch_page_hides_move_to_trash_while_it_runs():
     js = src('webapp/batch.js')
     assert "const BUSY = new Set(['estimating', 'running']);" in js and "(BUSY.has(s.phase) ?" in js
-    assert 'Get New Estimates for the Unfinished PDFs' in js and 'Run the Unfinished PDFs Again' not in js
+    assert 'Get new estimates for the unfinished PDFs' in js and 'Run the Unfinished PDFs Again' not in js
     assert "missing: 'Stopped: An Estimate Is Missing'" in js
 
 
 def test_the_run_page_dialogs_fields_are_as_wide_as_the_dialog():
-    """#203: What You Changed (Bring Back) had no width; every text field of the run page's dialog fills it, label above."""
+    """#203: What You Changed (Bring back) had no width; every text field of the run page's dialog fills it, label above."""
     css, js = src('webapp/panel.css'), src('webapp/panel.js')
     assert '#pp-dlg input[type=text], #pp-dlg textarea { font: inherit; width: 100%; box-sizing: border-box; }' in css
     for f in ('pp-bring-by', 'pp-bring-note', 'pp-prune-by', 'pp-clear-by', 'pp-clear-ok', 'pp-ship-by', 'pp-ship-note'):
@@ -1371,7 +1371,7 @@ def test_the_link_to_the_replaced_words_opens_the_list():
     if run is None: pytest.skip('no JavaScript engine (node or jsc) runs here')
     js = src('webapp/panel.js'); assert "location.assign(lr.url + wantPart)" in js and "wantPart = b.dataset.part || ''" in js and 'id="ocr-replaced"' in src('review/page.html')
     part = js[js.index("const REPLACED = "):js.index("let quiet = true") if js.index("let quiet = true") > js.index("const REPLACED = ") else js.index('\n', js.index('const replacedLink = '))]
-    acts = js[js.index('function actions(s) {'):js.index('// #203: Bring Back sits')]; card = js[js.index('function jobCard(j) {'):js.index('function details(j) {')]
+    acts = js[js.index('function actions(s) {'):js.index('// #203: Bring back sits')]; card = js[js.index('function jobCard(j) {'):js.index('function details(j) {')]
     code = ("var say = typeof console !== 'undefined' && console.log ? console.log.bind(console) : print; const esc = x => String(x).replace(/\"/g, '&quot;'), tc = x => x, cap = x => x, sn = x => x, person = j => true, spins = j => false, jobWords = j => '', details = j => ''; let st = {};\n"
             + part + '\n' + js[js.index('const running = '):js.index('\n', js.index('const running = '))] + '\n' + acts + card + '''
       const out = [], late = {n: 12, pages: [3, 5]}, of = r => ({jobs: [], ocr: {needed: true, verdict: 'approved', replaced: r}});
@@ -1379,10 +1379,10 @@ def test_the_link_to_the_replaced_words_opens_the_list():
       for (const [missing, changed] of [[true, false], [false, true], [false, false]]) { st = of(null); st.ocr.missing = missing; st.ocr.changed = changed; out.push(actions(st)); }
       say(JSON.stringify(out));''')
     r = subprocess.run(run + [code], capture_output=True, text=True, timeout=30); assert r.returncode == 0, r.stderr
-    out = json.loads(r.stdout.strip().splitlines()[-1]); words = 'See the Replaced OCR Words'
+    out = json.loads(r.stdout.strip().splitlines()[-1]); words = 'See the replaced OCR words'
     part_ = '. A chosen AI reading is not in this PDF: see "To-Do".'; assert part_ in out[-3] and not any(part_ in x for x in out[:-3] + out[-2:])      # beside the verdict, which alone would read as done
     part_ = '. This PDF holds text that the approval does not cover: see "To-Do".'; assert part_ in out[-2] and not any(part_ in x for x in out[:-2] + out[-1:])
     assert 'OCR Text: not reviewed.' in out[-2] and all('OCR Text: approved' in out[i] for i in (0, 3, 6, -3, -1))      # a past approval isn't shown as one in force
     assert out[0].count(words) == 1 and 'id="pp-ocr-replaced" data-act="ocr" data-part="#ocr-replaced"' in out[0] and '12' not in out[0]
     assert all(x.count('href="http://localhost:8766/#ocr-replaced"') == 1 == x.count(words) and 'href="http://localhost:8766/">' in x for x in out[1:3])
-    assert not any('eplaced' in x for x in out[3:]) and all('Review OCR Text' in out[i] for i in (0, 3, 6))
+    assert not any('eplaced' in x for x in out[3:]) and all('Review OCR text' in out[i] for i in (0, 3, 6))

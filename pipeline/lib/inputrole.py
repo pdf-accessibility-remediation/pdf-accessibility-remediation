@@ -68,7 +68,7 @@ def handedit_shas(R):
 def of_run(R, pdf):
     """The role of pdf as run R's input, worked out from sha256: the run's intake result, its hand-edited input (with or
     without input.pdf), or its original. None when it is none of them (or can't be read): the leftover-text step then
-    doesn't run. R may be the run's reviews folder, where "Review Again" works."""
+    doesn't run. R may be the run's reviews folder, where "Review again" works."""
     if os.path.basename(os.path.normpath(R)) == 'reviews': R = os.path.dirname(os.path.normpath(R))
     try: s = sha256_file(pdf)
     except OSError: return None

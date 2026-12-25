@@ -238,7 +238,7 @@ def test_finish_and_the_draft_pdf_hold_the_choices_of_both_windows(tmp_path):
   is('Finish shows them first', [r[1].needs || r[1].moved, disk.finished, a.news()], [true, false, true]);
   r = await a.post('/finish'); is('then finishes', [r[1].finished, Object.keys(disk.saved.decisions).sort()], [true, ['one', 'three', 'two']]);
   b.decide('late', { status: 'approved' }); await b.keep(); is('the other window is told', /finished in another window/.test(b.alerted()), true);
-  // a window closed before its last save: "Finish Review" in another one takes that choice from the browser's copy
+  // a window closed before its last save: "Finish review" in another one takes that choice from the browser's copy
   fresh(); a = opened(); b = opened(); a.decide('one', { status: 'approved' });
   is('taken', [b.take(), b.state().decisions.one], [true, { status: 'approved' }]);
 """)
@@ -246,7 +246,7 @@ def test_finish_and_the_draft_pdf_hold_the_choices_of_both_windows(tmp_path):
 @node
 def test_the_finish_button_stops_once_for_choices_that_came_from_another_window(tmp_path):
     windows(tmp_path, r"""
-  const stop = 'Not finished: choices made in another window were added here. Check them, then select "Finish Review" again. Changed there: ';
+  const stop = 'Not finished: choices made in another window were added here. Check them, then select "Finish review" again. Changed there: ';
   // they come in with the button's own save, or came with an earlier one
   fresh(); let a = opened(), b = opened(); a.decide('one', { status: 'approved' }); await a.keep();
   is('it stops and names it', await b.pressFinish(), [null, stop + 'decision:one']);

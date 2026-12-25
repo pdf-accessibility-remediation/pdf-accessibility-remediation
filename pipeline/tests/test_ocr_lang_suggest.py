@@ -1,4 +1,4 @@
-"""test_ocr_lang_suggest.py: "Suggest Language with AI" (#211 (Intake: suggest OCR language with a small vision-AI check when
+"""test_ocr_lang_suggest.py: "Suggest language with AI" (#211 (Intake: suggest OCR language with a small vision-AI check when
 local detection cannot tell Chinese from Japanese)): the pages sent, the reply's reading, the estimate and the Spend gate, the
 money counted, and the run page's words before and after an answer. No network, no OCRmyPDF or Tesseract: every request
 here is a fake, every reply is saved text.
@@ -204,7 +204,7 @@ def test_the_offer_points_to_the_button_and_needs_a_key(setup, monkeypatch):
     s, R, pdf = waiting_first(setup, monkeypatch)
     q = LG.ai_view(s, str(R), LG.question(s, str(R)))
     assert q['ai'] == {'state': 'offer', 'estimate': None, 'sampled': [], 'failed': False} and q['suggested'] is None
-    assert any('select "Suggest Language with AI" to check sample pages' in t for t in q['evidence'])
+    assert any('select "Suggest language with AI" to check sample pages' in t for t in q['evidence'])
     assert not any("isn't chosen for you" in t for t in q['evidence'])
     assert any('(used in Chinese, and as kanji in Japanese and hanja in Korean)' in t for t in q['evidence'])
     s['ai_key_set'] = False
@@ -219,7 +219,7 @@ def test_an_answer_is_preselected_with_its_reason(setup, monkeypatch):
     q = LG.ai_view(s, str(R), LG.question(s, str(R)))
     assert q['suggested'] == 'jpn+eng' and q['ai']['state'] == 'suggested'
     assert q['ai']['words'] == 'Suggested by AI from pages 3, 6 and 8: Kanji terms with Hepburn romanization such as waka.'
-    assert not any("isn't chosen" in t or 'Suggest Language with AI' in t for t in q['evidence'])
+    assert not any("isn't chosen" in t or 'Suggest language with AI' in t for t in q['evidence'])
     with pytest.raises(ValueError, match='already checked'): LG.start_ai(s, 'bk/r1', str(R), 'estimate')
 
 def test_a_null_answer_leaves_the_list_unselected_and_says_why(setup, monkeypatch):
@@ -387,7 +387,7 @@ def test_the_cjk_stop_offers_only_its_languages(setup, monkeypatch):
     (R / '_intake' / 'intake.json').write_text(json.dumps({'status': 'stopped', 'original': {'sha256': sha(pdf)},
                                                            'flags': [{'what': 'OCR language needed', 'pages': [4, 6]}], 'plan': {'ocr_pages': list(range(1, 11))}}))
     q = LG.ai_view(s, str(R), LG.question(s, str(R)))
-    assert q['kind'] == 'cjk' and q['ai']['state'] == 'offer' and any('Suggest Language with AI' in t for t in q['evidence'])
+    assert q['kind'] == 'cjk' and q['ai']['state'] == 'offer' and any('Suggest language with AI' in t for t in q['evidence'])
     j = LG.start_ai(s, 'bk/r1', str(R), 'estimate')
     assert j['argv'][j['argv'].index('--choices') + 1] == 'chi_tra+eng,chi_sim+eng,jpn+eng,kor+eng' and j['argv'][j['argv'].index('--kind') + 1] == 'cjk'
 

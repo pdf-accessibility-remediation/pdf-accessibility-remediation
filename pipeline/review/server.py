@@ -6,7 +6,7 @@ Routes (all call review/core.py; a later front end can replace this file and pag
                                  (nothing else in the run folder is served: the files are listed when the server starts, and a
                                  request path is only looked up in that list, never joined onto a folder). A page image is
                                  rendered the first time it is asked for.
-    GET  /whole_page/<n>         PDF page n alone, at 200 dpi and full size (/review_pages/large_<nnn>.png), for "Open the Whole Page"
+    GET  /whole_page/<n>         PDF page n alone, at 200 dpi and full size (/review_pages/large_<nnn>.png), for "Open the whole page"
     GET  /word/<id>.png          one OCR word cut from its word sheet (the image the AI read)
     GET  /result/review.html …   files the caller lists (files=): a reopened review links the run's current result
     POST /save    {reviewer, decisions, additions, session_name, session_notes, saved_at}  → saved to review_decisions.json;
@@ -41,19 +41,19 @@ Routes (all call review/core.py; a later front end can replace this file and pag
                                  drawing order, which a correction starts from (#210), and with `since`, the words changed since an
                                  approval that no longer covers the page (#224)
     POST /ocr-verdict {verdict, reviewer, reason, pages, reads, to, close}  → review/ocr.py record(): written at once, on its
-                                 own (not with Finish), dated the day it is recorded. close (OCR-only mode, Finish OCR Review):
+                                 own (not with Finish), dated the day it is recorded. close (OCR-only mode, Finish OCR review):
                                  the server stops once it is written
     POST /ocr-correction {page, text, reviewer, remove}  → review/ocr.py record_correction() (#210): a page's text as the
                                  reviewer typed it from the scan (or, remove: taken back), written at once, on its own, as a
                                  verdict is; the text it was made from is read here (Text.flow; #224: the finished PDF's
                                  or, in a first review, the draft's, box_text()), never sent by the page, which says only which text it showed (flow_id)
                                  and which saved correction (mark, '' for none): refused when another window changed either since.
-                                 Finish Review's apply writes it into the OCR text (#215)
+                                 Finish review's apply writes it into the OCR text (#215)
     GET  /heading-groups         "Lines That Look Like Headings" (lib/headgroups.py): {state: ready | preparing | failed | none, groups}. A run that
                                  was finished before the audit kept its lines is read again in the background, once
     GET  /heading-lines?page=n   the lines of PDF page n that a person may start a group from, each with the reason when it can't be one
     POST /heading-find {obj}     "Find lines that look like this one": {card} (one of the groups, or a new one), or {none: why}. Nothing is written
-    POST /close                  OCR-only mode (review_ocr.py --serve): Close Without a Verdict, the server stops
+    POST /close                  OCR-only mode (review_ocr.py --serve): Close without a verdict, the server stops
 
 Every request passes a gate: once the server is stopping (Ctrl+C, Stop, Finish done) a new one is refused, and serve()
 returns only after every request already inside has ended (a request that stalls gives up after 30 s, the handler's
@@ -197,7 +197,7 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
     digest = core.load(os.path.join(R, '_audit', 'digest.json'), {}) or {}
     if ocr_only and not digest: digest = core.load(os.path.join(S.P(run_dir)['audit'], 'digest.json'), {}) or {}   # the kept digest, if any
     if not ocr_only and core.add_suggested(data, ai, digest, core.pidgin_contexts(R, data.get('pdf'), ai.get('language_parts'))):   # #227 (291)
-        core.save(os.path.join(R, 'review_items.json'), data)      # finishing and "Review Again" read the cards from the file
+        core.save(os.path.join(R, 'review_items.json'), data)      # finishing and "Review again" read the cards from the file
     core.pages_to_render(items, data.get('pages', 0))        # also for runs prepared before every card had page images
     if not ocr_only and 'addable' not in data: data['addable'] = core.addable(ai, digest); data['add_kinds'] = core.ADD_KINDS
     if not ocr_only:
@@ -211,7 +211,7 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
     if not ocr_only: core.mark_spoken(items, R, run_dir)           # #180 L5: where each spoken text went, from the result
     adds = data['addable']
     fg = Foreground()                                 # round 22 (item 10): page images, Acrobat boxes and searches under way
-    form_search, form_lock = {}, threading.Lock()      # "Add a Word Form" (#176 round 08, item 13): the PDF opens at the first search
+    form_search, form_lock = {}, threading.Lock()      # "Add a word form" (#176 round 08, item 13): the PDF opens at the first search
     def word_search():
         with form_lock:
             if 's' not in form_search:
@@ -277,7 +277,7 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
     render_lock = threading.Lock()                    # pdfium is not thread-safe: one page image at a time
     write_lock = threading.Lock()                     # every write of this server, one at a time (auto-save, the Finish check and Finish can race)
     gate = threading.Condition(); inside = {'n': 0, 'closed': False}   # POSTs under way; closed: the server is stopping
-    draft = {'state': 'idle'}; draft_lock = threading.Lock(); draft_proc = {}   # Build a Draft PDF: its state, and apply.py while it runs
+    draft = {'state': 'idle'}; draft_lock = threading.Lock(); draft_proc = {}   # Build a draft PDF: its state, and apply.py while it runs
     draft_dir = None
     if not ocr_only:
         sweep_drafts()
@@ -320,7 +320,7 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
         return got
     def box_source():
         """Where the boxes come from now (01 §2.2): the draft when it was built from the choices on disk, else the current
-        result (Review Again), else the review's input PDF (dashed, at the recorded places)."""
+        result (Review again), else the review's input PDF (dashed, at the recorded places)."""
         if ocr_only: return None
         d = draft_now()
         if d:
@@ -330,7 +330,7 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
         if rec and out and os.path.isfile(os.path.join(run_dir, out)):
             return {'kind': 'result', 'pdf': os.path.join(run_dir, out), 'places': lang_places((rec.get('workorder') or {}).get('language_parts'))}
         # round 12 (Patrick): before a draft, the dashed boxes follow the review's choices as they stand (saved): the AI's
-        # forms with "Change Language" and "Leave Untagged" applied, and the added word forms; keyed by the saved choices
+        # forms with "Change Language" and "Leave untagged" applied, and the added word forms; keyed by the saved choices
         sv = core.load(os.path.join(R, 'review_decisions.json'), {}) or {}
         basis = sv.get('saved_at') or ''
         with bx_lock: hit = bx.get('input_places') if bx.get('input_basis') == basis else None
@@ -487,7 +487,7 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
             if not ocr_only: boxes()                  #   stopped server left on the Windows side are swept (review 03 M4)
             if AC.platform() == 'wsl': AC.sweep(AC.windows_temp())
         except Exception: pass
-        if PRELOAD and not ocr_only and data.get('word_forms_addable'):   # review 25 J: also with no language rows ("Add a Word Form" is there)
+        if PRELOAD and not ocr_only and data.get('word_forms_addable'):   # review 25 J: also with no language rows ("Add a word form" is there)
             try: preload['seconds'] = word_search().preload()   # round 22 (Patrick, item 10): the places' text read before the
             except Exception: pass                    #   first "Places" fold, a page at a time, after the foreground work
 
@@ -549,7 +549,7 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
     large_urls = {f'/review_pages/large_{n:03d}.png': n for n in page_urls.values()}; whole_urls = {f'/whole_page/{n}': n for n in page_urls.values()}
 
     def page_image(n, large=False):
-        """Path of PDF page n's image, rendered now if this is the first time it is asked for. None if it can't be made. large: 200 dpi, for "Open the Whole Page"."""
+        """Path of PDF page n's image, rendered now if this is the first time it is asked for. None if it can't be made. large: 200 dpi, for "Open the whole page"."""
         path = os.path.join(R, 'review_pages', f'{"large" if large else "page"}_{n:03d}.png')
         if os.path.exists(path): return path
         if not (1 <= n <= data.get('pages', 0)) or not os.path.isfile(data.get('pdf') or ''): return None
@@ -560,7 +560,7 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
         return path
 
     def whole_page(n):
-        """The page opened by "Open the Whole Page" (#227): one picture at its full size, so the arrow keys scroll it and the browser's zoom enlarges it. No script."""
+        """The page opened by "Open the whole page" (#227): one picture at its full size, so the arrow keys scroll it and the browser's zoom enlarges it. No script."""
         lab = core._index(digest)[0].get(n); name = html.escape(f'PDF {n}' + (f' (printed {lab})' if lab and str(lab) != str(n) else ''))
         return ('<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>' + name + ', the Whole Page</title><style>:root{color-scheme:light dark}:root[data-theme="light"]{color-scheme:light}@media screen{:root[data-theme="dark"]{color-scheme:dark}}'
                 'body{margin:16px;font:16px/1.5 system-ui,sans-serif}h1{font-size:1.25rem;margin:0 0 4px}p{margin:0 0 12px}img{display:block;background:#fff;border:1px solid #777}</style></head><body><main><h1>' + name +
@@ -776,7 +776,7 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
             if path == '/draft' and draft_dir: return self.send(200, draft_state())
             if path == '/draft.pdf' and draft_dir:
                 with draft_lock: ready = draft['state'] == 'ready'
-                if not ready or not os.path.isfile(draft_pdf): return self.send(404, {'error': 'There is no draft PDF yet: select Build a Draft PDF.'})
+                if not ready or not os.path.isfile(draft_pdf): return self.send(404, {'error': 'There is no draft PDF yet: select Build a draft PDF.'})
                 with open(draft_pdf, 'rb') as f:              # streamed: a long book's draft can be hundreds of MB
                     self.send_response(200); self.send_header('Content-Type', 'application/pdf')
                     self.send_header('Content-Length', str(os.fstat(f.fileno()).st_size))
@@ -811,7 +811,7 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
             additions = [a for a in body.get('additions') or [] if isinstance(a, dict)] if isinstance(body.get('additions'), list) else []
             reviewer = str(body.get('reviewer') or '').strip()
             saved_at = str(body.get('saved_at') or '') or datetime.datetime.now(datetime.timezone.utc).isoformat(timespec='seconds')
-            hba = body.get('held_back_draft')               # review 31 L3: the draft keeps "Accept Without the Word Forms Not Sent", named
+            hba = body.get('held_back_draft')               # review 31 L3: the draft keeps "Accept without the word forms not sent", named
             hba = ({'count': hba['count'], 'sha': hba['sha'][:64]} if isinstance(hba, dict) and isinstance(hba.get('count'), int)   #   by the forms it was given for
                    and not isinstance(hba.get('count'), bool) and isinstance(hba.get('sha'), str) else None)
             bu = core.bulk_undo_record(body.get('bulk_undo'))   # round 34: each group approval's Undo, kept with the draft
@@ -831,7 +831,7 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
                                                'Another review of this book is open, so the verdict was not recorded. Close it, then try again.'})
                     except ValueError as e:                # the page's own wording (review_ocr.py keeps the terminal's)
                         return self.send(400, {'error': getattr(e, 'page', None) or str(e)[:1].upper() + str(e)[1:]})
-                    closing = ocr_only and body.get('close') is True and 'left_out' not in v   # Finish OCR Review: recorded, then the page closes; stays open when no verdict was recorded
+                    closing = ocr_only and body.get('close') is True and 'left_out' not in v   # Finish OCR review: recorded, then the page closes; stays open when no verdict was recorded
                     self.send(200, {'recorded': v, 'ocr': ocr_section(), 'closed': closing})
                     if closing: done.set()
                 return
@@ -877,12 +877,12 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
                 if not ocr_only: return self.send(404, {'error': 'not found'})
                 with write_lock: done.set()
                 return self.send(200, {'closed': True})
-            if self.path == '/lang-tag' and not ocr_only:   # Patrick (6g): "Custom Tag": a well-formed tag of registered subtags, canonical
+            if self.path == '/lang-tag' and not ocr_only:   # Patrick (6g): "Custom tag": a well-formed tag of registered subtags, canonical
                 from lib import langtag
                 t, why = langtag.custom_why(body.get('tag')) if isinstance(body.get('tag'), str) and len(body['tag']) <= 64 else (None, 'invalid')
                 if not t: return self.send(400, {'error': langtag.CUSTOM_MESSAGES[why], 'code': why})   # Patrick, rounds 08 and 10
                 return self.send(200, {'tag': t, 'name': langtag.name(t)})
-            if self.path == '/lang-find' and not ocr_only:   # "Add a Word Form": every place a typed word or phrase occurs (item 13)
+            if self.path == '/lang-find' and not ocr_only:   # "Add a word form": every place a typed word or phrase occurs (item 13)
                 f = body.get('form')
                 if not isinstance(f, str) or len(f) > 200: return self.send(400, {'error': 'Type the word or phrase as the PDF prints it, in 200 characters or fewer.'})
                 if not data.get('word_forms_addable'): return self.send(400, {'error': 'The PDF\'s text can\'t be searched for this review.'})
@@ -954,7 +954,7 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
                 probs, gaps = checked()                          # each card's problems and the gaps still open, for the line beside Finish
                 return self.send(200, {'kept': wrote, **({} if wrote else {'older': True}), 'problems': probs, 'gaps': gaps, **now,   # older: a newer draft is on disk
                                        'move_previews': core.move_previews(data, decisions, additions, wo)})   # each move card's preview
-            if self.path == '/draft':                       # Build a Draft PDF: kept as /keep does, then built in the background
+            if self.path == '/draft':                       # Build a draft PDF: kept as /keep does, then built in the background
                 with write_lock:
                     if finishing.is_set() or done.is_set(): return self.send(409, {'error': 'Finish has started: no draft can be built now.'})
                     with draft_lock:
@@ -1042,7 +1042,7 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
     if srv is None: raise SystemExit(f'no free port between {port} and {port + 19}: pass --port')
     url = f'http://localhost:{srv.server_address[1]}/'
     print(f'review page: {url}\n  open it in a browser (from WSL, a Windows browser works too). ' +
-          ('Finish OCR Review records the verdict and closes it; Ctrl+C or Close Without a Verdict closes it with none.' if ocr_only else
+          ('Finish OCR review records the verdict and closes it; Ctrl+C or Close without a verdict closes it with none.' if ocr_only else
            'Ctrl+C stops without finishing; your choices are saved to review_decisions.json as you make them, and kept in the browser.'), flush=True)
     if open_browser:
         try: webbrowser.open(url)

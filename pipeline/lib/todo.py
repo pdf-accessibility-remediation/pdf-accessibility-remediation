@@ -12,20 +12,20 @@ from lib import glance as G
 
 STANDALONE = {
     'wo:apply': 'To apply it, open this book\'s run page in the app and select "Apply Session {n}".',
-    'wo:review': 'Review the AI\'s decisions from this book\'s run page, then select "Finish Review".',
+    'wo:review': 'Review the AI\'s decisions from this book\'s run page, then select "Finish review".',
     'ocr:review': 'Compare the OCR text with the scan, then record a verdict in the review page\'s "OCR Text" section.',
     'ocr:reader': 'A person who reads the language records the verdict in the review page\'s "OCR Text" section.',
     # #227 (38c): the text is approved, or its choices are made, and the PDF still has to hold them
-    'ocr:finish': 'To attach what was approved for {pages}, open the review from this book\'s run page, then select "Finish Review".',
+    'ocr:finish': 'To attach what was approved for {pages}, open the review from this book\'s run page, then select "Finish review".',
     'ocr:apply': 'To attach what was approved for {pages}, open this book\'s run page in the app and select "Apply Session {n}".',
     'ocr:leave': ('The approved AI reading of {pages} can\'t be attached, because {why}. In the review page\'s "OCR Text" section, choose '
-                  '"Leave It Out" for {it}, then record "Approved".'),
+                  '"Leave it out" for {it}, then record "Approved".'),
     'lang:review': 'Decide the word forms in the review page\'s "Languages" section.',
     'lang:notdone': 'This requires a new run with the language step turned on. Its word forms are then decided on the review page.',
     'eval:do': ('On the final version, record PAC 2026 and the screen-reader test on this book\'s evaluation page. Their results '
                 'count only for the exact file that was checked.'),
     # #223 A4 and review 02 M6 (Patrick's decided wording): the input's own untagged content, and the pipeline's damage
-    'safety:untagged': ('Tag the listed {what}, or mark {it} as decoration, in Acrobat, then bring it back with "Bring Back an Edited PDF" '
+    'safety:untagged': ('Tag the listed {what}, or mark {it} as decoration, in Acrobat, then bring it back with "Bring back an edited PDF" '
                         'on this book\'s run page.'),
     'safety:damage': 'Do not ship this result. {changed} Keep the record (ZIP): it holds the evidence for a fix.',
     'safety:notchecked': 'Run the book again to check it.',   # review 06 R5: the reason is the grey line's, the action the step's

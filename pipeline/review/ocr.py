@@ -239,7 +239,7 @@ def live(R, intake=None, rec=None, wo=None):
             'recorded': recorded_token(intake, rec), 'state': state_token(intake, rec, gone, cards)}
 
 USE, LEAVE = 'use', 'leave'
-CHOICES = {USE: 'Use This Reading', LEAVE: 'Leave It Out'}
+CHOICES = {USE: 'Use this reading', LEAVE: 'Leave it out'}
 OLD_PAGE = 'This page is out of date. Reload it, then choose for each AI reading again.'
 def check_choices(fields, verdict, reads, cards, pages=None):
     """#227: what a person chose for each AI reading, [{page, sha256, choice}], checked against the run's own readings (draft_cards): each by the exact
@@ -522,7 +522,7 @@ def row_now(R, rec, text=None, say=print):
 # Beside a page's image, the reviewer types the page's text as the scan prints it. One correction per page, the latest
 # wins, kept in intake.json (review.ocr_corrections, in page order; a replaced or removed one goes to
 # review.ocr_corrections_history) with who, when and the text it was made from (`base`: lib/ocrfix.flow), and in
-# record.json's copy of the intake. The next apply (Finish Review; apply.py's APPLY_OCR_CORRECTIONS names this intake.json)
+# record.json's copy of the intake. The next apply (Finish review; apply.py's APPLY_OCR_CORRECTIONS names this intake.json)
 # writes the corrected words into the OCR text, whichever program made it, or gives them as /ActualText spans where that text can't be
 # followed (#215, #224). Before a run finishes the editor starts from the OCR text as intake left it (the run's input); after that, from the
 # finished PDF's text, the AI's readings in it, kept with the correction as `start` (opening(), #224): only what the person changed there
@@ -615,7 +615,7 @@ def check_correction(fields, intake, base, date=None, start=None):
         raise refusal(f'PDF {page}: not a page of the OCR Text section', 'That page has no OCR text to correct here. Reload the page.')
     who = one_line('the reviewer\'s name', fields.get('reviewer'), WHO_MAX, required=True)
     text = '\n'.join(l.rstrip() for l in core.clean_text(fields.get('text')).split('\n')).strip()
-    if not text: raise refusal('the corrected text is empty', 'The corrected text is empty. To take a correction back, select Remove Correction.')
+    if not text: raise refusal('the corrected text is empty', 'The corrected text is empty. To take a correction back, select Remove correction.')
     if len(text) > TEXT_MAX: raise refusal(f'the corrected text is {len(text)} characters long; at most {TEXT_MAX}',
                                            f'The corrected text is too long: {len(text):,} characters, at most {TEXT_MAX:,}.')
     if not str(base or '').strip(): raise refusal(f'PDF {page} has no tagged OCR text to correct', f'PDF {page} has no OCR text a correction can be attached to.')
@@ -623,7 +623,7 @@ def check_correction(fields, intake, base, date=None, start=None):
         had = any(c['page'] == page for c in corrections(intake))
         raise refusal(f'the corrected text is the same as the {"text the correction started from" if start else "OCR text"}',
                       ('This is the page\'s text without a correction.' if start and had else 'This is the text the box started with.' if start else 'This is the text as OCR read it.')
-                      + ' Change the words that differ from the page image, then save.' + (' To take the correction back, select Remove Correction.' if had else ''))
+                      + ' Change the words that differ from the page image, then save.' + (' To take the correction back, select Remove correction.' if had else ''))
     date = date or datetime.date.today().isoformat()
     return {'page': page, 'text': text, 'text_sha256': ocrfix.sha(text), 'base': base, **({'start': start} if start else {}), 'reviewer': who, 'date': date}
 
@@ -644,7 +644,7 @@ def record_correction(R, fields, base, via, held=False, session=None, date=None,
             if old is None: raise refusal(f'PDF {page} has no correction to remove', f'PDF {page} has no correction to remove. Reload the page.')
             if fields.get('mark') != correction_mark(old):
                 raise refusal(f'the correction of PDF {page} changed since it was shown: nothing was removed',
-                              f'The correction of PDF {page} changed since this page was loaded. Nothing was removed. Reload the page to see it, then select Remove Correction again if it still has to go.')
+                              f'The correction of PDF {page} changed since this page was loaded. Nothing was removed. Reload the page to see it, then select Remove correction again if it still has to go.')
             who = one_line('the reviewer\'s name', fields.get('reviewer'), WHO_MAX, required=True)
             cur, gone = None, {**old, 'removed': now, 'removed_by': who, **({'removed_in': session} if session else {})}
         else:
@@ -686,11 +686,11 @@ LEFT_WHY = {'no_text': 'this page has no OCR text a correction can be attached t
             'not_certain': 'it changes a word that cannot be matched to the OCR text with certainty',
             'not_followed': 'this page\'s OCR text is stored in a way that does not allow single words to be changed safely'}
 # and what can help, each its own (#224; apply.py CORR_DO): saving it again changes nothing on a page that is refused every time
-LEFT_DO = {'no_text': 'Correcting it again does not help. Select <b>Remove Correction</b>.',
-           'not_ocr_text': 'Select <b>Edit the Correction</b>, put that text back as it was and save the rest again, or select <b>Remove Correction</b> to leave the page as it is.',
-           'not_certain': 'Select <b>Edit the Correction</b>, put that word back as it was and save the rest again, or select <b>Remove Correction</b> to leave the page as it is.',
-           'not_followed': 'Correcting it again does not help. Select <b>Remove Correction</b>, and list the page as one to repair outside this app.'}
-LEFT_DO_ANY = 'Compare it with the page image, then select <b>Edit the Correction</b> to save it again, or <b>Remove Correction</b> to leave the page as it is.'
+LEFT_DO = {'no_text': 'Correcting it again does not help. Select <b>Remove correction</b>.',
+           'not_ocr_text': 'Select <b>Edit the correction</b>, put that text back as it was and save the rest again, or select <b>Remove correction</b> to leave the page as it is.',
+           'not_certain': 'Select <b>Edit the correction</b>, put that word back as it was and save the rest again, or select <b>Remove correction</b> to leave the page as it is.',
+           'not_followed': 'Correcting it again does not help. Select <b>Remove correction</b>, and list the page as one to repair outside this app.'}
+LEFT_DO_ANY = 'Compare it with the page image, then select <b>Edit the correction</b> to save it again, or <b>Remove correction</b> to leave the page as it is.'
 def left_why(rec, page):
     """(why, what to do) for a correction the last apply left out."""
     x = next((x for x in (((rec or {}).get('apply') or {}).get('ocr_corrections') or {}).get('pages') or [] if isinstance(x, dict) and x.get('page') == page), {})
@@ -745,7 +745,7 @@ def layer_words(ol):
                                                                           f' them on {_day(ck.get("at"))}' if ck.get('at') else (' it' if one else ' them'))
         s += (f' On PDF {and_list([str(p) for p in ps])}, a check read Chinese, Japanese or Korean characters on the page '
               f'{"image" if one else "images"} that the book\'s existing OCR text lacks. {who} as {"it is" if one else "they are"}, before '
-              f'this review ("Keep the Existing OCR Text"). Compare {"this page" if one else "these pages"} with {"its image" if one else "their images"}: '
+              f'this review ("Keep the existing OCR text"). Compare {"this page" if one else "these pages"} with {"its image" if one else "their images"}: '
               f'if {"it holds" if one else "they hold"} such text, it is not in the OCR text, and the page reaches the AI as a picture.')
     return s
 

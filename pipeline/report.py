@@ -130,7 +130,7 @@ if he and not he.get('ai_check'):                      # the AI's check of the h
     if _ck: he = dict(he, ai_check=_ck)
 from lib import hecheck as _hc
 cost_check = _hc.total((he or {}).get('ai_check'))     # a re-apply repeats it from the earlier record, once
-# "Suggest Language with AI" (#211): the AI's check of the scanned pages' language, paid in this folder before intake's OCR;
+# "Suggest language with AI" (#211): the AI's check of the scanned pages' language, paid in this folder before intake's OCR;
 # kept in the record with its cost (a re-apply repeats it from the earlier record, once). Only this folder's own _intake/
 # counts: a reused intake from elsewhere brings no money of its own.
 from lib import ocrlang as _ol
@@ -256,7 +256,7 @@ if (ver.get('page_numbers') or {}).get('lines') and not any(str(d.get('what', ''
             'what': f'Possible page numbers still read as text: {len(PN_LINES)} line{"" if len(PN_LINES) == 1 else "s"} on {len(_ps)} page{"" if len(_ps) == 1 else "s"}',
             'why': '; '.join(f'{len(v)} {_pagenums.WORDS[g]}' for g, v in _by.items() if v)
                    + '. Each is listed with its page under "Possible Page Numbers Still Read as Text"; not every one is a page number'
-                   + (f'. {_n} of them can be hidden under "{morenumbers.PLACE}" in "Review Again"' if (_n := sum((x['page'], x['text'], x['zone']) in _asked for x in PN_LINES)) else ''),
+                   + (f'. {_n} of them can be hidden under "{morenumbers.PLACE}" in "Review again"' if (_n := sum((x['page'], x['text'], x['zone']) in _asked for x in PN_LINES)) else ''),
             'pages': _ps, 'page_numbers': True})
 
 figs = {f['obj']: f for f in digest.get('figures', [])}
@@ -1282,7 +1282,7 @@ if rv:
         L += [f'This result comes from review session {int(sid)}, started from {start}'
               + (f': {me["carried"]} choices carried from it, {me.get("since_start", 0)} changed in this session' if me.get('carried') else '')
               + (f'; {me["not_carried"]} previous choices did not carry (their decision is not the same)' if me.get('not_carried') else '')
-              + '. Every session and every previous result is kept with the run; "Review Again" on the run page reviews it again.', '']
+              + '. Every session and every previous result is kept with the run; "Review again" on the run page reviews it again.', '']
     if rv.get('changes'):
         L += ['| Decision | Change | AI | Person |', '|---|---|---|---|']
         L += [f'| {c["where"]}' + (f' `{c["id"]}`' if c.get('id') else '') + f' | {c["change"]}{" (the PDF is the same)" if _same_pdf(c) else ""} | '
@@ -1432,10 +1432,10 @@ if tk := (log.get('table_kids') or {}).get('moved'):      # #227: a caption that
     n += 1; L += [f'### {n}. Tags moved out of a table ({len(tk)})', '', 'Each was directly inside a table, and is no longer its caption. '
                   'It is now read just before the table or just after it, as it stands on the page.', '', '| Page | Text | Type | Read |', '|---|---|---|---|']
     L += [xl(lambda X: f'| {pg(x["page"])} | {X(x["text"]) if x.get("text") else "(no text)"} | {x["type"]} | {x["side"]} the table |') for x in by_page(tk, key=lambda x: x['page'])] + ['']
-# #227: headings from a rule are not in the work order, so the first review didn't show them. "Review Again" does (lib/ruleheads.py),
+# #227: headings from a rule are not in the work order, so the first review didn't show them. "Review again" does (lib/ruleheads.py),
 # and a heading that a person decided there leaves the open list
 _rh = log.get('rule_headings') or {}
-RH_WHERE = 'These are not decisions of the AI. "Review Again" shows them with their pages, under "Headings Set by a Rule", where a person confirms or changes the level, or selects "Not a heading".'
+RH_WHERE = 'These are not decisions of the AI. "Review again" shows them with their pages, under "Headings Set by a Rule", where a person confirms or changes the level, or selects "Not a heading".'
 def rh_decided(step):
     done, left = ([x for x in _rh.get(k) or [] if x.get('step') == step] for k in ('done', 'left')); out = []
     if done:
@@ -1462,7 +1462,7 @@ if _ch.get('made') or _ch.get('level') or ch_:
         L += [xl(lambda X: f'- {pg(x["page"])}: "{X(x["text"])}" is now {x["to"]}', pages=[x['page']], **({} if i_ else {'key': 'rule:contents_heads'})) for i_, x in enumerate(_ch['made'])] + ['']
     if _ch.get('level'):
         L += ['These titles were found on their pages too, but were left as paragraphs, because their level could not be told. Check whether each requires a heading tag. '
-              '"Review Again" shows them in the same place, where a person sets the level.', '']
+              '"Review again" shows them in the same place, where a person sets the level.', '']
         L += [xl(lambda X: f'- {pg(x["page"])}: "{X(x["text"])}"', pages=[x['page']], **({} if i_ or _ch.get('made') else {'key': 'rule:contents_heads'})) for i_, x in enumerate(_ch['level'])] + ['']
     L += ch_
 _hg = log.get('heading_groups') or {}               # #227 (283): lines that a person made headings, many in one step
@@ -1743,8 +1743,8 @@ if art.get('elements') or art.get('text_rules') or art.get('untagged'):
             L.append(f'  - Matched nothing on {page_ranges(b_["nothing"])} (not counted).')
     od_ = log.get('hidden_odd') or []; lk_ = [x for x in log.get('lines_kept') or [] if x.get('found')]     # 287: every line named, none cut off
     as_ = lambda x: 'a heading' if x.get('as') == 'heading' else 'text'
-    for on_, say_ in ((False, f'Hidden lines that look like neither a running head nor a page number (counted under "{G0.LEFT_NAME}"). Compare each line with the page. If it belongs to the text, select "Keep this line readable" beside it in "Review Again". If it doesn\'t, select "Leave this line hidden", and it is no longer listed'),
-                      (True, 'Labels of chapters or parts that a hiding rule names. The pipeline kept them readable. If one is a running head, select "Hide this line again" beside it in "Review Again"')):
+    for on_, say_ in ((False, f'Hidden lines that look like neither a running head nor a page number (counted under "{G0.LEFT_NAME}"). Compare each line with the page. If it belongs to the text, select "Keep this line readable" beside it in "Review again". If it doesn\'t, select "Leave this line hidden", and it is no longer listed'),
+                      (True, 'Labels of chapters or parts that a hiding rule names. The pipeline kept them readable. If one is a running head, select "Hide this line again" beside it in "Review again"')):
         xs_ = [x for x in od_ if bool(x.get('kept')) == on_]
         if xs_: L += [f'- {say_} ({len(xs_)}):'] + [xl(lambda X: f'  - {pg(x["page"])} "{X(x["text"])}"' + (f', hidden in part: "{X(x["part"])}"' if x.get('part') else '') + (' (not tagged)' if x.get('untagged') else ''), pages=[x['page']]) for x in xs_]
     for on_, say_ in (('keep', 'Lines that a hiding rule names, kept readable by a person'), ('hide', 'Lines that a person chose to hide')):
@@ -2211,7 +2211,7 @@ if vw_afterefore or vw_after or v_ua or v_ua_fixed or (v_after and not v_ran(v_a
         L.append('')
     made_, nolang_ = ([k for k in v_new if (k in verarules.NO_LANGUAGE) == w] for w in (False, True))
     if made_: L += [f'**Newly failing: {", ".join(made_)}.** The pipeline made these faults. Look at them first.', '']
-    if nolang_: L += [f'**Newly failing: {", ".join(nolang_)}.** The PDF names no main language. Set it under "Document" in "Review Again".', '']
+    if nolang_: L += [f'**Newly failing: {", ".join(nolang_)}.** The PDF names no main language. Set it under "Document" in "Review again".', '']
     nokey = sorted({rid for rid, r in {**vw_afterefore, **vw_after}.items() if r.get('who') == 'model' and not r.get('key')})
     if nokey: L += [f'The AI was told about these rules but had no way to fix them in its work order: {", ".join(nokey)}.', '']
     if v_ran(v_after) and v_after['totals']['unclassified']:
@@ -2376,7 +2376,7 @@ if langreq_.has_forms(lp_) or lang_log or haw_el_ or (isinstance(ai_override, di
     from lib import langfilter as _langfilter
     if _nr:                                                            # #227: every form with its pages, none left out
         L += [f'**OCR words with no reading ({_nr["count"]:,} word form{"" if _nr["count"] == 1 else "s"}):** {_langfilter.no_reading_said(_nr)} '
-              'These word forms keep the OCR spelling and were not checked for a language tag. Compare each with the page; "Add a Word Form" on the review page tags one that is in another language.', '']
+              'These word forms keep the OCR spelling and were not checked for a language tag. Compare each with the page; "Add a word form" on the review page tags one that is in another language.', '']
         L += [line(f'- "{excerpt(x["form"])}" · {", ".join(pg(p) for p in x.get("pages") or [])}'
                    + (f' · {x["places"]} places' if x.get('places', 1) > 1 else '')
                    + (f' · a reading was given but not used: {x["refused"]}' if x.get('refused') else ''), key=f'lang:no-reading:{x["form"]}', pages=x.get('pages') or []) for x in _nr['forms']]
@@ -2384,7 +2384,7 @@ if langreq_.has_forms(lp_) or lang_log or haw_el_ or (isinstance(ai_override, di
     if _mis and _mis.get('count'):                                        # #162 (L1): suspected OCR misreads (listed for a person)
         L += [line(f'**Suspected OCR misreads ({_mis["count"]:,} word form{"" if _mis["count"] == 1 else "s"}, not sent to the AI):** '
                    'words with unusual letter patterns or mid-word capitals that look like English OCR misreading accents or macrons. '
-                   'They are not tagged and were not sent to the AI; inspect the list on the review page or use "Add a Word Form" if a valid word appears here.', entry=False)]
+                   'They are not tagged and were not sent to the AI; inspect the list on the review page or use "Add a word form" if a valid word appears here.', entry=False)]
         _mf = _mis.get('forms') or []
         if _mf:
             L += [line(('The first 50: ' if _mis['count'] > len(_mf) else '')
@@ -2521,9 +2521,9 @@ if langreq_.has_forms(lp_) or lang_log or haw_el_ or (isinstance(ai_override, di
     if grp_:
         by_btn = collections.Counter(f['group_approval'].get('button') for _, f in grp_)
         L += [f'**Approved in a group approval ({len(grp_)} word forms):** '
-              + ' · '.join(f'{ {"all_shown": "Approve All Shown", "readings": "Approve Forms with Matching Readings", "printed_reading": "Approve Forms Decided by Their Printed Reading"}.get(b, b)}: {c}' for b, c in by_btn.most_common()), '']
+              + ' · '.join(f'{ {"all_shown": "Approve all on this page", "readings": "Approve forms with matching readings", "printed_reading": "Approve forms decided by their printed reading"}.get(b, b)}: {c}' for b, c in by_btn.most_common()), '']
         L += [line(f'- "{excerpt(f.get("form"))}": {LT.name(f["group_approval"].get("lang") or f["lang"]) or f["lang"]}'
-                   f' · {({"all_shown": "Approve All Shown", "readings": "Matching Readings", "printed_reading": "Printed Reading"}).get(f["group_approval"].get("button"), "group approval")}'
+                   f' · {({"all_shown": "Approve all on this page", "readings": "Matching Readings", "printed_reading": "Printed Reading"}).get(f["group_approval"].get("button"), "group approval")}'
                    f' · {excerpt(f["group_approval"].get("evidence") or "")}'
                    + (f' · tagged at {len(f["picked"])} of its {f.get("places") or 0} places, chosen by the reviewer' if isinstance(f.get('picked'), list) else '')   # round 21
                    + f' · {", ".join(pg(p) for p in sorted(pages_of_.get(i) or [])[:4])}',
@@ -2622,8 +2622,8 @@ if he and (he.get('parent') or {}).get('run') and not FROM_RECORD:   # a hand-ed
         report_html.refresh_page(he['parent']['run'])
     except Exception as e: print(f'note: the parent run\'s review.html not rebuilt ({type(e).__name__}: {e})')
 
-# ------------------------------------------------------------------ the apply's moves, kept for the first Review Again (#93)
-# A run that applied the AI's own order has, in its apply log, what Review Again's trial run would find: kept as
+# ------------------------------------------------------------------ the apply's moves, kept for the first Review again (#93)
+# A run that applied the AI's own order has, in its apply log, what Review again's trial run would find: kept as
 # _audit/dryrun.json (review/core.py keep_trial says why when it isn't), which the tidy below copies into reviews/_audit.
 try:
     from review import core as RC
@@ -2634,7 +2634,7 @@ except Exception as e: print(f'figure moves and section moves not kept for a lat
 if lr_run and lr_run.get('contexts'):               # the words around each language form (#118): for a later review, beside the digest
     os.makedirs(os.path.join(R, 'reviews', '_audit'), exist_ok=True)
     json.dump(lr_run['contexts'], open(os.path.join(R, 'reviews', '_audit', 'language_contexts.json'), 'w', encoding='utf-8'), ensure_ascii=False)
-if lr_run and any(lr_run.get(k) for k in ('excluded', 'ocr_misreads', 'dictionary_rule')):   # #162 (M4): kept for Review Again (--reopen)
+if lr_run and any(lr_run.get(k) for k in ('excluded', 'ocr_misreads', 'dictionary_rule')):   # #162 (M4): kept for Review again (--reopen)
     os.makedirs(os.path.join(R, 'reviews', '_audit'), exist_ok=True)
     _lf = {k: lr_run[k] for k in ('excluded', 'ocr_misreads') if lr_run.get(k)}
     if isinstance(lr_run.get('dictionary_rule'), dict) and lr_run['dictionary_rule'].get('sample'):

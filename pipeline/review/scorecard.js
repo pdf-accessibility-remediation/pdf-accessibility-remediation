@@ -65,7 +65,7 @@
       var all = t.parentNode.querySelector('.sc-all'), list = [];
       function sync() {
         var on = list.every(function (b) { return b.getAttribute('aria-expanded') === 'true'; });
-        all.textContent = on ? 'Hide All Details' : 'Show All Details'; all.setAttribute('aria-expanded', on);
+        all.textContent = on ? 'Hide all details' : 'Show all details'; all.setAttribute('aria-expanded', on);
       }
       function show(b, on) { b.setAttribute('aria-expanded', on); document.getElementById(b.getAttribute('aria-controls')).classList.toggle('shut', !on); }
       Array.prototype.forEach.call(t.querySelectorAll('.sc-name'), function (s) {
@@ -73,7 +73,7 @@
         b.setAttribute('aria-controls', s.getAttribute('data-det')); s.parentNode.replaceChild(b, s); list.push(b); show(b, false);
         b.addEventListener('click', function () { show(b, b.getAttribute('aria-expanded') !== 'true'); sync(); });
       });
-      all.addEventListener('click', function () { var on = all.textContent === 'Show All Details'; list.forEach(function (b) { show(b, on); }); sync(); });
+      all.addEventListener('click', function () { var on = all.getAttribute('aria-expanded') !== 'true'; list.forEach(function (b) { show(b, on); }); sync(); });
       all.hidden = false; sync();
     });
   };

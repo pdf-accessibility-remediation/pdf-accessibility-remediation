@@ -284,7 +284,7 @@ def test_an_ai_alt_copying_a_kept_page_lands_on_its_card(tmp_path):
         p = core.problems(R, ai, items, d, [], adds, 'Kim')[0]
         assert [(x['card'], x['why'], x['origin']) for x in p['fields']] == [('alt:20 0', 'this alt text repeats the page\'s own printed text', 'ai')]
         assert p['fields'][0]['fix'].startswith('More than half of this alt text (92%) repeats') and p['fields'][0]['tail'] is False   # review 11 M2: no generic tail after it
-        assert 'keep' not in p['fields'][0]                                   # #227: more than 80% copied: no "Keep This Text as My Choice"
+        assert 'keep' not in p['fields'][0]                                   # #227: more than 80% copied: no "Keep this text as my choice"
     p = core.problems(R, ai, items, {'alt:20 0': {'status': 'changed', 'value': 'The harvest festival was held each autumn in the village square, said the page.'}}, [], adds, 'Kim')[0]
     assert p['fields'] == []                                                  # a person's own wording: not checked (decision 2)
     p = core.problems(R, ai, items, {'alt:20 0': {'status': 'changed', 'value': ' Page: the harvest festival was held each autumn in the\nvillage square. '}}, [], adds, 'Kim')[0]
@@ -293,7 +293,7 @@ def test_an_ai_alt_copying_a_kept_page_lands_on_its_card(tmp_path):
     assert core.problems(R2, ai2, items2, {}, [], adds2, 'Kim')[0]['fields'] == []   # a description: nothing to fix
 
 def test_an_ai_alt_quoting_the_page_is_a_note_not_a_fix(tmp_path):
-    """102c (Patrick, 2026-12-20): a description that quotes words of the kept page does not stop "Finish Review"; its card
+    """102c (Patrick, 2026-12-20): a description that quotes words of the kept page does not stop "Finish review"; its card
     says to check it, and how many characters it quotes (#227). A description with no quote gets no note."""
     a = 'Photograph of families at long tables under paper lanterns, captioned: held each autumn in the village square.'
     R, ai, items, adds = kept_run(tmp_path, a)
@@ -302,7 +302,7 @@ def test_an_ai_alt_quoting_the_page_is_a_note_not_a_fix(tmp_path):
     card = next(it for it in items if it['id'] == 'alt:20 0')
     n = len(re.sub(r'\s', '', 'held each autumn in the village square.'))
     assert card['context']['notes'][-1] == core.ALT_QUOTES_NOTE.format(n=n) and f': {n} characters, spaces not counted' in card['context']['notes'][-1]
-    assert 'Finish Review' not in core.ALT_QUOTES_NOTE
+    assert 'Finish review' not in core.ALT_QUOTES_NOTE
     R2, ai2, items2, adds2 = kept_run(tmp_path / 'd', 'A crowded square with long tables of food.')
     core.alt_quote_notes(R2, items2, json.load(open(os.path.join(R2, '_audit', 'digest.json'))))
     assert not any('quotes words printed on the page' in x for x in next(it for it in items2 if it['id'] == 'alt:20 0')['context'].get('notes') or [])
@@ -318,12 +318,12 @@ def test_each_alt_finding_gets_its_own_text(tmp_path):
     assert f2['why'] == 'this alt text holds Chinese, Japanese or Korean characters that the page\'s OCR text lacks'
     assert f2['fix'] == core.ALT_CJK_FIX and f2['fix'].startswith('This alt text holds Chinese, Japanese or Korean characters that the '
                                                                     'page\'s OCR text lacks.') and 'repeats' not in f2['fix'] and f2['tail'] is False
-    for t in (f['fix'], core.ALT_CJK_FIX):                          # the card's own advice, once: no "Finish Review" or "AI's choice" line
-        assert t.lower().endswith('select "reject" when the image is only printed text.') and 'Finish Review' not in t
+    for t in (f['fix'], core.ALT_CJK_FIX):                          # the card's own advice, once: no "Finish review" or "AI's choice" line
+        assert t.lower().endswith('select "reject" when the image is only printed text.') and 'Finish review' not in t
     src = open(os.path.join(os.path.dirname(core.__file__), 'page.html'), encoding='utf-8').read()
     assert "p.tail === false ? ''" in src and src.count('tailOf(p)') == 3 and src.count('NOT_YOURS[p.origin]') == 1   # only in tailOf
 
-# ------------------------------------------------------------------ #227: "Keep This Text as My Choice"
+# ------------------------------------------------------------------ #227: "Keep this text as my choice"
 PRINTED = 'he harvest festival was held each autumn in the village square.'       # as the page prints it, after its capital
 HALF = 'Drawing of dancers, captioned: t' + PRINTED                                # 53 of its 81 characters copied
 QUOTE = 'Photograph of families at long tables under paper lanterns, captioned: held each autumn in the village square.'
@@ -423,7 +423,7 @@ def test_a_persons_change_to_an_ai_alt_is_marked(tmp_path):
 
 def test_a_publishers_tag_carried_in_the_marks_is_never_reported_left_out(tmp_path):
     """review 17 §4: lib/langreq.to_rows writes `carried` on a publisher's-tag form (where its /Lang sits: marks, element
-    or mixed). The check knows the key, so it drops nothing for it, and the review page's "Finish Review" dialog lists no
+    or mixed). The check knows the key, so it drops nothing for it, and the review page's "Finish review" dialog lists no
     "left out" entry for it (problems' unplaced: unknown keys had no card to land on)."""
     forms = [{'key': 'existing|Merci|fr', 'form': 'Merci', 'group': 'existing', 'class': ['existing'], 'lang': None,
               'confidence': None, 'why': None, 'current': 'fr', 'carried': 'marks', 'tag': False, 'places': 1},

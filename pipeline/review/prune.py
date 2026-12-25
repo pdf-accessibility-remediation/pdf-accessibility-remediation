@@ -1,4 +1,4 @@
-"""review/prune.py: "Clean Up Space" (issue #38, stage 3; Patrick's decisions on storage, 2026-10-31 and 2026-11-01).
+"""review/prune.py: "Clean up space" (issue #38, stage 3; Patrick's decisions on storage, 2026-10-31 and 2026-11-01).
 Deletes the PDF files of the previous versions a person selects, to free up space. Their records and decisions stay; the
 AI's own version is always kept.
 
@@ -24,7 +24,7 @@ from lib import release as REL, runlock
 from . import sessions as S
 from .ocr import put_json
 
-LIST_CHANGED = 'The previous versions changed since they were shown, so nothing was removed. Open "Clean Up Space" again and choose again.'
+LIST_CHANGED = 'The previous versions changed since they were shown, so nothing was removed. Open "Clean up space" again and choose again.'
 NONE_CHOSEN = 'Select at least one PDF to remove.'
 REVIEW_OPEN = 'A review of this book is open or being applied. Try again once it is closed.'
 BEING_MADE = 'A new version of this book is being made. Try again once it is done.'

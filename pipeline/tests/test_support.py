@@ -130,7 +130,7 @@ def test_audit_stops_a_protected_pdf(tmp_path):
     audit_stops(tmp_path, pdf_file(tmp_path / 'a.pdf', password=''), 3, 'audit: stopped: ' + support.PROTECTED)
 
 def test_review_again_audits_a_protected_original(tmp_path, monkeypatch):
-    """A run made before the check: its original is audited again for "Review Again", with the same digest as without the mark
+    """A run made before the check: its original is audited again for "Review again", with the same digest as without the mark
     on an unprotected PDF of the same content."""
     from review import sessions as S
     monkeypatch.setenv('VERAPDF', 'off'); monkeypatch.delenv('AUDIT_AGAIN', raising=False)

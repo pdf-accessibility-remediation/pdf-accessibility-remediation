@@ -477,7 +477,7 @@ def test_a_replay_reads_a_refused_tag_again_against_todays_table(tmp_path, monke
 
 
 def test_the_expected_figure_before_the_work_order_prices_the_pdfs_own_title(tmp_path, monkeypatch):
-    """Round 20 (Patrick: "Get the Estimate" showed $3.94 for the language step, sending $3.83, same 21 requests): before
+    """Round 20 (Patrick: "Get the estimate" showed $3.94 for the language step, sending $3.83, same 21 requests): before
     the work order, the expected figure prices each request's book field with the PDF's own title and language, so it
     matches the figure at sending when the AI's title is the PDF's; the maximum keeps the reserve."""
     from lib import costhistory

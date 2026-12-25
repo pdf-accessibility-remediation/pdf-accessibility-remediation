@@ -19,7 +19,7 @@ This page lists what each script, module and data file in the repository does. I
 | `decide.py` | The AI request: estimates cost, checks credit, sends the digest and crops, parses and validates the reply (see [decide.py](#decidepy)) |
 | `read_pages.py` | Scanned PDFs: pages that are mostly Hawaiian, and pages with Chinese, Japanese or Korean text (#119, with their own prompt and model, `PAGE_READS_CJK_MODEL`). Sends each such page image to the AI to transcribe as printed. Paid (see [read_pages.py](#read_pagespy)) |
 | `name_languages.py` | The language step (#118): the AI names the language of the words and passages the audit found, saved as the work order's `language_parts`. Paid, with its own model (`LANGUAGE_MODEL`) and limit (`LANGUAGE_MAX_USD`). See [Language tags](languages.md) |
-| `suggest_ocr_lang.py` | The app's "Suggest Language with AI" (#211): up to 4 scanned pages to the AI, which names the OCR language or none. Paid unless `--dry-run` or `--reply` (see [The AI language check](intake.md#the-ai-language-check)) |
+| `suggest_ocr_lang.py` | The app's "Suggest language with AI" (#211): up to 4 scanned pages to the AI, which names the OCR language or none. Paid unless `--dry-run` or `--reply` (see [The AI language check](intake.md#the-ai-language-check)) |
 | `apply.py` | The executor. Original + work order → `<original>_remediated.pdf`. pikepdf only; checks each target first and rejects what doesn't fit. Keeps its tag-tree index between steps and walks the tree again only after a write through `tree_set()`; `APPLY_TREE_CHECK=1` (tests and `tools/regression.py` only) checks that kept index against a new walk ([Testing](testing.md#applypys-kept-tag-tree-index-and-its-check-mode)) |
 | `verify.py` | Checks the result against the original, adds the WCAG checks veraPDF does not make, and runs veraPDF and the text contrast check on the result |
 | `report.py` | Writes `review.md`, `record.json` and `review.html`, then removes the working files (see [report.py](#reportpy)) |
@@ -77,16 +77,16 @@ It is on by default in `run_api.sh` and in the app's runs and batches, where the
 | `review/editedocr.py` | What an edited copy takes over about the OCR text from the run it came from (#224, see [OCR text approvals](hand-edits.md#ocr-text-approvals)) |
 | `review/ocr.py` | The OCR text verdict: the one writer for the review page and `review_ocr.py` (see [review/ocr.py](#reviewocrpy)) |
 | `review/manual.py` | The one writer of the accessibility evaluation's results (see [review/manual.py](#reviewmanualpy)) |
-| `review/clear.py` | "Clear This PDF's Files" for a shipped PDF: the gate, the PDFs and images it deletes, `release/cleared.json` ([Accessibility evaluation and release](shipping.md#clearing-a-shipped-pdf)) |
-| `review/prune.py` | "Clean Up Space": which previous versions' PDFs can go (never the current version, the AI's own, an evaluated or a shipped one), and their removal under `reviews/.lock` and the record lock, recorded in `release/removed.json`. `review_workorder.py --remove-older-pdfs` is its command line |
+| `review/clear.py` | "Clear this PDF's files" for a shipped PDF: the gate, the PDFs and images it deletes, `release/cleared.json` ([Accessibility evaluation and release](shipping.md#clearing-a-shipped-pdf)) |
+| `review/prune.py` | "Clean up space": which previous versions' PDFs can go (never the current version, the AI's own, an evaluated or a shipped one), and their removal under `reviews/.lock` and the record lock, recorded in `release/removed.json`. `review_workorder.py --remove-older-pdfs` is its command line |
 | `webapp/` | The app's core parts (see [webapp/](#webapp)) |
-| `webapp/home.py`, `webapp/home.js` | The home page ([Finding your way](home-workspace.md#the-home-page)): the PDFs, runs in progress, My Workspace (cached in `runs/.app/home-index.json`), the "Upload a PDF" drop zone, the "⋯" menus and Edit Name in place, and the app bar on every page but the home page |
+| `webapp/home.py`, `webapp/home.js` | The home page ([Finding your way](home-workspace.md#the-home-page)): the PDFs, runs in progress, My Workspace (cached in `runs/.app/home-index.json`), the "Upload a PDF" drop zone, the "⋯" menus and Edit name in place, and the app bar on every page but the home page |
 | `webapp/ahead.py` | The home list's rows worked out by several processes at the app's start, after an update of the pipeline ([Finding your way](home-workspace.md#where-the-app-keeps-names-and-the-home-list)) |
-| `webapp/shared.js` | What the home and batch pages share: the "⋯" menus, Edit Name in place, and the New Run and New Batch pop-ups (contents from `GET /api/form`) |
+| `webapp/shared.js` | What the home and batch pages share: the "⋯" menus, Edit name in place, and the New Run and New Batch pop-ups (contents from `GET /api/form`) |
 | `webapp/books.py` | The PDF list (the uploads only; samples/ is searched by sha256 for originals, never listed), display names (`runs/.app/books-cache.json`), Upload a PDF (into `uploads/`, never replacing a file), the OCR language choices |
 | `webapp/names.py` | The names people see, the app's only: PDF names (`runs/.app/book-names.json`), plain run and batch names (`runs/.app/run-names.json`), the automatic cleanup of a PDF's Title, and the folder label a plain name becomes |
 | `webapp/newrun.py`, `webapp/spend.py` | A single run from the home page (see [webapp/newrun.py and spend.py](#webappnewrunpy-and-spendpy)) |
-| `webapp/batches.py`, `webapp/batch.js` | Batches from the home page: the list of PDFs (`runs/.app/batches/<label>.books.txt`) and record, per-PDF estimates, totals, the batch's "Start Remediation" (batch_api.sh), the batch page and the side column |
+| `webapp/batches.py`, `webapp/batch.js` | Batches from the home page: the list of PDFs (`runs/.app/batches/<label>.books.txt`) and record, per-PDF estimates, totals, the batch's "Start remediation" (batch_api.sh), the batch page and the side column |
 | `webapp/lang.py` | "Language of the Scanned Pages" (#45): the question from `_intake/languages.json` (or intake's CJK stop), its evidence in plain words, and the answer's environment |
 | `webapp/trash.py`, `webapp/trash.js` | "Move to Trash" (#45): a run, a batch whole or in part, an added PDF or several; the plans the confirmations show, the refusals, the moves, `runs/.app/trash-log.json`. "Recover" (#96): the home page's Trash view, its reasons, and recovering a move, all or nothing ([The app](app-setup.md#move-to-trash)) |
 | `webapp/manualpage.py`, `webapp/manual.js`, `webapp/evaluation.css` | The app's Accessibility Evaluation page (see [webapp/manualpage.py](#webappmanualpagepy)) |
@@ -113,7 +113,7 @@ It goes through `review/ocr.py`, the same code as the review page's OCR Text sec
 
 For a finished run, it is refused while a review page of the run is open or an apply runs. `--serve` opens the OCR-only review page.
 
-A page's OCR text is corrected on that page (or on the review page), not from the terminal: **Correct the Text** beside the page image. The corrections are kept in `_intake/intake.json` (`review.ocr_corrections`) and written into the OCR text by the next Review Again (#215, #224; spoken text only where the letters can't be followed to what draws them). See [Correcting a page's text](review-ocr.md#correcting-a-pages-text).
+A page's OCR text is corrected on that page (or on the review page), not from the terminal: **Correct the text** beside the page image. The corrections are kept in `_intake/intake.json` (`review.ocr_corrections`) and written into the OCR text by the next Review again (#215, #224; spoken text only where the letters can't be followed to what draws them). See [Correcting a page's text](review-ocr.md#correcting-a-pages-text).
 
 ### handedit.py
 
@@ -183,9 +183,9 @@ It records PAC 2026 or screen-reader test results under the record lock. It refu
 
 ### webapp/newrun.py and spend.py
 
-`newrun.py` has New Run's form, the free estimate job, Try Again decided from disk, New Run from the Saved Reply, and the "Language of the Scanned Pages" answer.
+`newrun.py` has New Run's form, the free estimate job, Try again decided from disk, New run from the saved reply, and the "Language of the Scanned Pages" answer.
 
-`spend.py` is the one gate every "Start Remediation" goes through: the fingerprint, the model and prompt, the limits, and MAX_USD. Every app run sets REVIEW=1.
+`spend.py` is the one gate every "Start remediation" goes through: the fingerprint, the model and prompt, the limits, and MAX_USD. Every app run sets REVIEW=1.
 
 ### webapp/manualpage.py
 
@@ -335,12 +335,12 @@ It takes the result of a run from its saved reply, replaces one figure's image i
 | `lib/pagereads.py` | Which scanned pages are mostly Hawaiian or hold a passage of it (`audit.py`), and how a page's reading is paired with the OCR words, place by place (`apply.py`). See [OCR words](ocr-words.md#pages-read-whole) |
 | `lib/langtag.py` | Checks and tidies a BCP 47 language tag. Used by `apply.py` (`/Lang` spelling) and `decide.py` (the work order's `document.lang`) |
 | `lib/langtrial.py` | Pre-review language trial pass (#187): builds the all-forms trial work order for `review/core.py::dry_run()` (which runs `apply.py --trial=lang`, stopping once the language result is final, #220), persists compact `trial_lang.json`, and provides standalone kana/Hangul fixed-rule prediction when `REVIEW_DRYRUN=off` |
-| `lib/ocrlang.py` | "Suggest Language with AI" (#211): which pages are sent (with the CJK page search for a Chinese, Japanese or Korean question with fewer than 4 flagged pages, saved in `_intake/ai_lang_cjk_search.json`), the prompt, the reply's reading (one offered code or none), and the files it keeps in `_intake/`; `cjk_probe_todo` is the order intake's CJK stop reads its pages in |
+| `lib/ocrlang.py` | "Suggest language with AI" (#211): which pages are sent (with the CJK page search for a Chinese, Japanese or Korean question with fewer than 4 flagged pages, saved in `_intake/ai_lang_cjk_search.json`), the prompt, the reply's reading (one offered code or none), and the files it keeps in `_intake/`; `cjk_probe_todo` is the order intake's CJK stop reads its pages in |
 | `lib/glyphtext.py` | Detects tiny glyph images inside running text (#125) and provides H1 human-review provenance helpers (`strip_ai_provenance`, `is_person_decision`) |
-| `lib/langtag_registry.json` | The IANA Language Subtag Registry's language, script, region and variant subtags (File-Date 2026-11-18, downloaded from iana.org and converted by `tools/langtag_registry.py`: each variant with its Prefix, each deprecated region with its Preferred-Value, each language's Scope): what `langtag.custom` checks a reviewer's "Custom Tag" against |
+| `lib/langtag_registry.json` | The IANA Language Subtag Registry's language, script, region and variant subtags (File-Date 2026-11-18, downloaded from iana.org and converted by `tools/langtag_registry.py`: each variant with its Prefix, each deprecated region with its Preferred-Value, each language's Scope): what `langtag.custom` checks a reviewer's "Custom tag" against |
 | `tools/langtag_registry.py` | Converts the IANA registry's text file into `lib/langtag_registry.json`; `--changes-since DATE` lists the subtags added or deprecated after a date |
 | `review/approvals.py` | The two decisions only a person can make beside the page (#227): building a table from a scan's words, and treating a page picture as text. Loads the offers, records who approved what, and refuses an approval once anything shown has changed |
-| `review/addform.py` | "Add a Word Form" on the review page (#176): the search for a typed word or phrase in the PDF's text, the places that can take a tag, and the check of an addition's places |
+| `review/addform.py` | "Add a word form" on the review page (#176): the search for a typed word or phrase in the PDF's text, the places that can take a tag, and the check of an addition's places |
 | `lib/sections.py` | `review.md`'s content as data (see [lib/sections.py](#libsectionspy)) |
 | `lib/origin.py` | The AI request behind a run's work order, for the cost per page (see [lib/origin.py](#liboriginpy)) |
 | `lib/release.py` | The accessibility evaluation's rules, with no writing (see [lib/release.py](#libreleasepy)) |
@@ -413,7 +413,7 @@ A reused reply (FROM=, REPLY=, a review's re-apply) carries the original call's 
 
 ### lib/costs.py
 
-The default dollar limits, each kind's output room, a step's Max Estimated Cost, limits and credit, the fingerprint, and the bounds a "Start Remediation" passes on (MAX_USD, BOOK_MAX_USD, BATCH_MAX_USD). Also the actual cost after a run and its one wording, and a batch's totals and what it has spent.
+The default dollar limits, each kind's output room, a step's Max Estimated Cost, limits and credit, the fingerprint, and the bounds a "Start remediation" passes on (MAX_USD, BOOK_MAX_USD, BATCH_MAX_USD). Also the actual cost after a run and its one wording, and a batch's totals and what it has spent.
 
 ### lib/costhistory.py
 
@@ -441,7 +441,7 @@ record.json's `apply.hyphens` holds the counts, the reasons words were left, and
 | `prompts/page_reading_cjk_v1.md` | The CJK page readings' prompt (`read_pages.py`, #119) |
 | `prompts/language_v4.md` | The language step's prompt (`name_languages.py`, `lib/langreq.py`) |
 | `prompts/handedit_check_v3.md` | The AI check of a hand edit (`lib/hecheck.py`) |
-| `prompts/ocr_lang_v1.md` | The prompt of "Suggest Language with AI" (`suggest_ocr_lang.py`) for a question about another script, or none told: pick one of the OCR languages listed, or none. Its file and hash are recorded in `_intake/ai_lang_suggestion.json` and `record.json` under `ocr_lang_ai` |
+| `prompts/ocr_lang_v1.md` | The prompt of "Suggest language with AI" (`suggest_ocr_lang.py`) for a question about another script, or none told: pick one of the OCR languages listed, or none. Its file and hash are recorded in `_intake/ai_lang_suggestion.json` and `record.json` under `ocr_lang_ai` |
 | `prompts/ocr_lang_cjk_v1.md` | The same check's prompt for a question about Chinese, Japanese or Korean text (`lib/ocrlang.py` `scope`): pick one of the CJK packs listed, or none (none when the pages hold no East Asian characters). Recorded the same way |
 | `verapdf/` | `WCAG-2-2-Machine.xml` (the pinned profile), `rules.json` (each rule's WCAG success criteria, or why it is PDF/UA-only), `install.sh` |
 
@@ -520,7 +520,7 @@ Expected cost: about $0.002–0.003 per figure, plus about $0.05 per request. Th
 ### Records, replays and settings
 
 - **Records:** `run.usage` and `cost_total_usd` are the sum of every request. `run.passes` lists each request with its figures, usage, time and outcome; `run.figure_passes` sums them up, and while requests are being sent `run.figure_passes.in_flight` lists each one (`pass`, `worst_usd`, and after a cut-off or an unreadable reply `paid_usd` and `cut_off`), moved to `stopped_in_flight` by an interruption; `raw_reply_passes` holds each figure request's answer and the figures it was written for (see [Output files](output-files.md)). review.md lists the requests under the run line, with a check row "Figure requests: every figure seen by the AI".
-- **Replays** (`FROM=`, `REPLY=`, "Review Again") use the recorded split, never a new one, and make no call. A saved reply made with figure requests needs its answers file (`reply.txt.passes.json`) beside it; without it, the replay stops. Older single replies replay exactly as before.
+- **Replays** (`FROM=`, `REPLY=`, "Review again") use the recorded split, never a new one, and make no call. A saved reply made with figure requests needs its answers file (`reply.txt.passes.json`) beside it; without it, the replay stops. Older single replies replay exactly as before.
 - **A run that stops partway:** each answer is saved as it arrives. The next start logs the costs and asks everything again. The answers that had arrived stay in the run folder as `stopped-1.txt` (with its `.passes.json` and `.meta.json`): `REPLY=<run folder>/stopped-1.txt` with a new run name uses them at no cost, and what has no answer is listed for a reviewer.
 - **An answer that can't be used** (not in the expected form) counts as failed for its own items, which are listed for a reviewer. The other answers are used.
 - **`FIGURE_PASSES=off`** sends one request as before: figures past 100 go to a reviewer, listed in the review under the AI's deferrals.
@@ -545,6 +545,6 @@ Clearing a shipped PDF removes the PDFs and images there, and keeps every `.json
 
 **`uploads/`** (repository root, git-ignored) holds the PDFs added with **Upload a PDF** and not used yet, each with a `<name>.json` note.
 
-**A run started from the app** keeps its own original in `source/` (`<file name>.pdf` and its note). It is never written to, and kept by report.py's clean-up and by "Clear This PDF's Files".
+**A run started from the app** keeps its own original in `source/` (`<file name>.pdf` and its note). It is never written to, and kept by report.py's clean-up and by "Clear this PDF's files".
 
 A run's `_intake/languages.json` is intake's `--languages` result. At the CJK stop, `_intake/reocr_stop_answer.json` holds a language chosen in the app (with the name, the date, the pages chosen and the PDF's sha256) and `_intake/cjk_keep.json` a Keep; intake.json's `reocr_choice` records the answer it ran with. A batch folder may hold `ocr_langs.tsv` (each PDF's OCR language and the pages to read again or keep) and `trashed.json` (its PDFs moved to the Trash, with their cost; a PDF put back leaves it, #96).

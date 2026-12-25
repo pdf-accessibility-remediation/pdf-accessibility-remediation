@@ -150,7 +150,7 @@ def test_a_hand_edited_pdf_comes_back_for_review_and_is_recorded(tmp_path):
     items = json.load(open(os.path.join(C, 'review_items.json'), encoding='utf-8'))
     assert items['hand_edit']['alt_removed'] == 1 and items['hand_edit']['figure_pages'] == [1]
     assert items['hand_edit']['text_differs'] == [1] and items['hand_edit']['text_same'] == 0 and items['hand_edit']['lost'] == []
-    (t,) = items['hand_edit']['targets']                                  # the Edited by Hand card's "Add Alt Text"
+    (t,) = items['hand_edit']['targets']                                  # the Edited by Hand card's "Add alt text"
     assert t['kind'] == 'alt' and t['page'] == 1 and t['suggest'] is None and t['why'] == 'new_image' and t['old_alt'] == 'A red square'
     assert items['hand_edit']['earlier'] == {'reviewed_by': None, 'reviewed_on': None, 'items': []}   # the parent's order was empty
     assert next(it for it in items['addable']['alt'] if it['target'] == t['target'])['default'] == ''   # a new image: no suggestion

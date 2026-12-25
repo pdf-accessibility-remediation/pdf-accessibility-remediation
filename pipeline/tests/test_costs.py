@@ -572,7 +572,7 @@ def test_the_extra_alt_text_requests_are_named_apart(tmp_path):     # round 24: 
 # ------------------------------------------------------------------ #155: the limits don't change the estimate (proposal 25 §3.5, review 26 §3)
 # Each step's own figures don't depend on the limits; the limit enters only cap_usd (and book_cap_usd), the refusal mark,
 # and, through fit_optional, which optional steps the PDF's total counts. The step files record cap_usd, so the estimate's
-# fingerprint changes with a limit: "Start Remediation" then asks for a new estimate, as wanted. Since #159 (the language
+# fingerprint changes with a limit: "Start remediation" then asks for a new estimate, as wanted. Since #159 (the language
 # step's dollar fill) the language step's own figures stay the same only while its limit doesn't bind, as here.
 OLD = {'per_call_usd': 2.0, 'language_usd': 6.0, 'page_reads_usd': 3.0, 'per_book_usd': 8.0, 'per_batch_usd': 10.0}   # the defaults before #155
 

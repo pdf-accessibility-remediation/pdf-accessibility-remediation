@@ -1,4 +1,4 @@
-"""test_credit.py: "Check Credit Again" and the credit's reasons (U8, #45, Patrick 2026-11-07). No network: webapp/credit.py's
+"""test_credit.py: "Check credit again" and the credit's reasons (U8, #45, Patrick 2026-11-07). No network: webapp/credit.py's
 HTTP calls are replaced; no key is read or printed.
 
     python -m pytest tests/test_credit.py -q
@@ -65,8 +65,8 @@ def test_no_key(monkeypatch):
     assert CR.check() == (None, 'no_key')
 
 def test_check_credit_again_lets_a_batch_start(setup, monkeypatch):
-    """A batch whose estimates couldn't read the credit: the page says why and offers "Check Credit Again"; a read that
-    works (and fits) brings "Start Remediation" back, through the same checks; the fingerprint doesn't change."""
+    """A batch whose estimates couldn't read the credit: the page says why and offers "Check credit again"; a read that
+    works (and fits) brings "Start remediation" back, through the same checks; the fingerprint doesn't change."""
     s = settings(setup)
     for n in ('a', 'b'): (setup / 'uploads' / f'{n}.pdf').write_bytes(b'%PDF-1.4 ' + n.encode())
     js = BT.start(s, [], [b['key'] for b in BK.listing(s)], 'B2')
@@ -89,9 +89,9 @@ def test_check_credit_again_lets_a_batch_start(setup, monkeypatch):
 
 def test_the_advice_fits_the_reason():
     js = open(os.path.join(HERE, 'webapp', 'batch.js'), encoding='utf-8').read()
-    assert "s.spend.code === 'no_credit'" in js and 'Check Credit Again' in js and 'raise the limit or add credit' not in js
+    assert "s.spend.code === 'no_credit'" in js and 'Check credit again' in js and 'raise the limit or add credit' not in js
     pj = open(os.path.join(HERE, 'webapp', 'panel.js'), encoding='utf-8').read()
-    assert "s.spend.code === 'no_credit'" in pj and 'id="pp-credit" data-act="credit">Check Credit Again' in pj and "batch: 'Batch'" in pj
+    assert "s.spend.code === 'no_credit'" in pj and 'id="pp-credit" data-act="credit">Check credit again' in pj and "batch: 'Batch'" in pj
 
 # ------------------------------------------------------------------ U4: designed stops, and codes only under "Details"
 def test_designed_stops_are_never_failed(setup):
@@ -115,7 +115,7 @@ def test_designed_stops_are_never_failed(setup):
 
 def test_test_mode_keeps_a_failed_read_as_no_credit(setup, monkeypatch):
     """21-L1: in test mode a refused read is stored as it is (no credit, with its reason), never $0.00, so a run whose
-    estimate has no credit stays no_credit and "Start Remediation" is allowed (test mode lets no_credit through)."""
+    estimate has no credit stays no_credit and "Start remediation" is allowed (test mode lets no_credit through)."""
     from webapp import runs as RN
     s = settings(setup, test_reply_dir=str(setup / 'replies'))
     R = run_folder(setup, name='bk', label='l1', credit=None)

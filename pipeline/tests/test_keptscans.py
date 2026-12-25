@@ -382,7 +382,7 @@ def test_review_md_lists_quoted_alts_and_rejections_as_text(tmp_path):
     assert '| 1 alt text quotes words the page prints' in md1
 
 
-# ------------------------------------------------------------------ #227: "Keep This Text as My Choice"
+# ------------------------------------------------------------------ #227: "Keep this text as my choice"
 HALF = 'Drawing of dancers in a village square, captioned: ' + LINE                  # more than half copied: refused, and may be kept
 QUOTED = 'Photograph of families at long tables under paper lanterns, the caption reading: held each autumn in the village square.'
 
@@ -454,7 +454,7 @@ def test_apply_takes_no_such_mark_from_an_order_nobody_reviewed(tmp_path, monkey
 
 @pytest.mark.parametrize('it', [{'alt': 'Page of text: ' + LINE, 'changed_by': 'person'}, {'alt': HALF, 'quote_decision': K.decided('kept', 'Kim', HALF)}])
 def test_a_draft_holds_the_reviewers_own_and_kept_texts(tmp_path, monkeypatch, it):
-    """A draft is built before anyone has signed: it follows the reviewer's choices so far, as "Finish Review" will (#227)."""
+    """A draft is built before anyone has signed: it follows the reviewer's choices so far, as "Finish review" will (#227)."""
     monkeypatch.setenv('APPLY_DRAFT', '1')
     log, alts = run_two(tmp_path, monkeypatch, [(0, it)]); assert alts[0] == it['alt'] and not log.get('alt_refused_copied_text')
 

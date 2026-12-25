@@ -20,11 +20,11 @@ It is a staff check against a checklist, not yet a task test with real screen-re
 
 **The evaluation is a report, not a gate on its results** (decided 2026-10-31). Both parts must be recorded for the version before it is Ready. A Fail never blocks: it is counted as an issue noted in the status ("Ready · 2 issues noted"). It is kept in the report and, once shipped, in the shipped folder, for a reviewer to fix later. The evaluation is a record of what a person found, not a legal certification.
 
-Both parts are recorded on the app's **Accessibility Evaluation** page (below), or from the terminal with `manual_checks.py`. Any version can be downloaded at any time, ready or not (see [Downloads](shipping.md#downloads)). A Ready version is marked as shipped from the run page (see [Mark as Shipped](shipping.md#mark-as-shipped)), which keeps a copy of it with its report.
+Both parts are recorded on the app's **Accessibility Evaluation** page (below), or from the terminal with `manual_checks.py`. Any version can be downloaded at any time, ready or not (see [Downloads](shipping.md#downloads)). A Ready version is marked as shipped from the run page (see [Mark as shipped](shipping.md#mark-as-shipped)), which keeps a copy of it with its report.
 
 ## The Accessibility Evaluation page (in the app)
 
-**Opening it.** The run page has a box beside **Run Actions**, at the top of the page (#223 (Report page: make the page cleaner and easier to read)), headed **Accessibility Evaluation (PAC 2026 & Screen-Reader Test)**. It has a **Complete Evaluation** button, "Mark as Shipped" when it is offered, and "Available Downloads". **Complete Evaluation** is the run page's main button until the PDF can ship; then **Mark as Shipped** is (#203). The results themselves are in the scorecard further down the page (see [In the report](#in-the-report)), so the box does not sum them up. The "Ready to Ship?" card and the report's "To-Do" say each requirement, so the box does not repeat "This version is not ready to ship".
+**Opening it.** The run page has a box beside **Run Actions**, at the top of the page (#223 (Report page: make the page cleaner and easier to read)), headed **Accessibility Evaluation (PAC 2026 & Screen-Reader Test)**. It has a **Complete evaluation** button, "Mark as shipped" when it is offered, and "Available Downloads". **Complete evaluation** is the run page's main button until the PDF can ship; then **Mark as shipped** is (#203). The results themselves are in the scorecard further down the page (see [In the report](#in-the-report)), so the box does not sum them up. The "Ready to Ship?" card and the report's "To-Do" say each requirement, so the box does not repeat "This version is not ready to ship".
 
 The box also says, in plain words (a warning there can be dismissed for the visit with its **×**):
 - the status as it is now, when the report's card was written before a change (a session opened after shipping, or a session finished but not applied)
@@ -36,11 +36,11 @@ When the run has no "Ready to Ship?" card, the box goes at the end of the panel.
 
 ### The page
 
-The page (`/run/<run>/checks`) has the same heading as the box, "Accessibility Evaluation (PAC 2026 & Screen-Reader Test)". Two buttons with a picture each are at its left, one above the other: "Home Page", then "Back to the Run Page" right below it. Their names are spoken and shown on hover. Under the heading are the facts: "PDF Title" (the remediated PDF's own title, else the original's name without ".pdf"), "Source PDF", "Pages" and "Version" ("Session 6").
+The page (`/run/<run>/checks`) has the same heading as the box, "Accessibility Evaluation (PAC 2026 & Screen-Reader Test)". Two buttons with a picture each are at its left, one above the other: "Home page", then "Back to the run page" right below it. Their names are spoken and shown on hover. Under the heading are the facts: "PDF Title" (the remediated PDF's own title, else the original's name without ".pdf"), "Source PDF", "Pages" and "Version" ("Session 6").
 
 The first card is **Overall Status**, with the status beside its heading. It holds:
 - the unsatisfied requirements, when the status is Not Ready: "Unsatisfied Requirements: Work Order Approval, OCR Text Approval"
-- a help line: 'Every check requires a result; notes are optional. A "Fail" does not hold the book back; it is kept in the report for future reference and further review.'
+- a help line: 'Every check requires a result; notes are optional. A "Fail" does not hold the book back; it is kept in the report for future reference and additional review.'
 - **Available Downloads**
 
 Once anything is recorded, a second card follows, **Recorded Results**: the same scorecard as in the report (see [In the report](#in-the-report)).
@@ -64,9 +64,9 @@ Two checks read more than one result (#227):
 
 **By keyboard:** Tab goes from one check to the next, and the arrow keys change the choice. There are no letter shortcuts, because they would clash with a screen reader's own. A screen reader says what the automated checks found with the check's name.
 
-**Notes** are always optional, and closed until they are wanted: **Add a Note** opens one. A note also opens by itself when it already holds text or when **Fail** is chosen, and it may be left empty. **Hide the Note** and **Show the Note** close and open it again; the text is kept.
+**Notes** are always optional, and closed until they are wanted: **Add a note** opens one. A note also opens by itself when it already holds text or when **Fail** is chosen, and it may be left empty. **Hide the note** and **Show the note** close and open it again; the text is kept.
 
-**Notes from before** are beside their check: what was noted on a previous version, or in the run a hand edit came from. **Use This Note** copies that text into **Notes**, after anything already typed. It never copies the result or the name, and it never cuts a note: when the text would pass 1,000 characters, nothing is added and the page says so.
+**Notes from before** are beside their check: what was noted on a previous version, or in the run a hand edit came from. **Use this note** copies that text into **Notes**, after anything already typed. It never copies the result or the name, and it never cuts a note: when the text would pass 1,000 characters, nothing is added and the page says so.
 
 **What the book does not have:** when no figures, tables, links, lists or OCR text were found for some checks, a line names them ('This book has nothing to check for "Links Say Where They Go", "Lists."') and one button marks them "Not Applicable". The line and the button stay as long as the form is open. The button marks the checks that have no result yet; when all of them have one, it marks those answered otherwise. Once there is nothing left to mark, it is **Undo**, which puts back the result each check had before. The line leaves out a check that failed before on the same version, and one whose findings the report still lists for a person. A check on tables or lists is also left out when some in the original were turned into paragraphs, or when a refused or failed change mentions them. **Links** can be part of the button when no links are tagged and the only mention of them is that the entries of the contents page are not linked; any other mention of links leaves it out (#227). **Formulas** is never part of the button, even when none were found: most equations carry no formula tag and some are missed, so a person marks that check on its own (#227). Nothing marks the rest as "Pass": a person does that, one check at a time.
 
@@ -82,15 +82,15 @@ The help lines keep the WCAG numbers, as PAC's report shows them.
 
 **A draft never keeps "Checked By"**, on the server or in the browser: it carries no name to the next person. A draft saved before 2026-11-01 has its name dropped when it loads.
 
-**A draft started on a previous version** is not used as answers. **Start from These Notes** copies its versions, pages and notes, never its results or "Checked By", as it does for previous results.
+**A draft started on a previous version** is not used as answers. **Start from these notes** copies its versions, pages and notes, never its results or "Checked By", as it does for previous results.
 
 ### Recording
 
-**Record the PAC 2026 Results / Record the Screen-Reader Test Results** sends the answers to the same code `manual_checks.py` uses. Problems come back from that code, each shown under its field and in a summary, "Fix These Before Recording", that takes focus; nothing is recorded while one remains. A problem leaves the summary and its field as soon as it is fixed, and the summary goes with the last one. The summary's **×** closes it.
+**Record the PAC 2026 results / Record the screen-reader test results** sends the answers to the same code `manual_checks.py` uses. Problems come back from that code, each shown under its field and in a summary, "Fix These Before Recording", that takes focus; nothing is recorded while one remains. A problem leaves the summary and its field as soon as it is fixed, and the summary goes with the last one. The summary's **×** closes it.
 
-Recording clears the section's draft, so the answers never come back as a draft. The page stays, with a message (a green left border) saying what changed and what is still needed. With a Fail, it adds "1 issue noted: it is kept in the report for future reference and further review." There is no **Review Again** here: it stays on the run page.
+Recording clears the section's draft, so the answers never come back as a draft. The page stays, with a message (a green left border) saying what changed and what is still needed. With a Fail, it adds "1 issue noted: it is kept in the report for future reference and additional review." There is no **Review again** here: it stays on the run page.
 
-- **A completed part** shows who completed it and when; its results are in the scorecard, under **View Full Results**. Its form is in a fold, **Record Again**, which opens by itself when an unfinished draft is waiting, also one that only the browser has, and on **Start from These Notes**.
+- **A completed part** shows who completed it and when; its results are in the scorecard, under **View full results**. Its form is in a fold, **Record Again**, which opens by itself when an unfinished draft is waiting, also one that only the browser has, and on **Start from these notes**.
 - **The results tables** never scroll sideways: Notes wrap, and the Item column keeps its words together.
 - **Previous results** are under **Previous Results (N)**, folded and read-only.
 - **Refused** while a new version is being made, the PDF has changed, the PDF on disk is not the one the last review produced, or another change is being saved (a page waits at most 5 s). The message says why, before anything is filled in, and drafts are still saved.
@@ -101,7 +101,7 @@ Recording clears the section's draft, so the answers never come back as a draft.
 An edit is often made to fix something the evaluation found. So on a run made from a PDF edited by hand (see [Editing the PDF by hand](hand-edits.md)), the page also shows the results recorded in the run the edit came from (#99):
 - **A line at the top names that run's Fails,** with their notes, so they are checked first: "The run this edit came from noted 2 issues: PAC 2026: Contrast (grey on grey); … Check these first." The Fails come from that run's latest results on the PDF that was edited. Once the edited run has its own results for a part, that part's Fails drop out of the line, and the line goes when both parts have them.
 - **Under Previous Results,** each part that has results there gets a group headed "From the Run This Edit Came From (teika/rv1)", the name the run page and the report show for that run. Each result says which version of that run it was made on, with its session, and it is read-only.
-- **Start from These Notes** works on them as on any previous result: it copies versions, pages and notes, never the results or "Checked By".
+- **Start from these notes** works on them as on any previous result: it copies versions, pages and notes, never the results or "Checked By".
 
 **They never count for the edited run.** They were made on another file, so "Accessibility Evaluation" stays Not Completed until both parts are recorded on the edited PDF itself.
 
@@ -224,9 +224,9 @@ The section is redrawn on every refresh once anything is recorded, and nothing e
 
 **review.html** shows an "Accessibility Evaluation" section once anything is recorded (nothing before). It starts folded: its heading says the result ("Accessibility Evaluation: 1 Issue Noted") and opens it. It is a scorecard, in this order:
 - a sentence that says which parts are completed, and how many of their checks passed, have an issue noted or do not apply
-- one line per part: "PAC 2026: Completed by Kim on October 31, 2026", the versions it was checked with, and the **View Full Results** button, which opens the full results in a pop-up. The page behind waits and does not scroll; Escape and × close the pop-up, and focus returns to the button
+- one line per part: "PAC 2026: Completed by Kim on October 31, 2026", the versions it was checked with, and the **View full results** button, which opens the full results in a pop-up. The page behind waits and does not scroll; Escape and × close the pop-up, and focus returns to the button
 - **Issues Noted (N):** the failed checks with their notes, or "No note was added."
-- **Condition by Area:** the 17 checks in six areas, with what the automated checks found beside what a person recorded in each part. An area's name opens its checks, each with the automated check's sentence, the result and the note; **Show All Details** opens them all, and **Hide All Details** closes them
+- **Condition by Area:** the 17 checks in six areas, with what the automated checks found beside what a person recorded in each part. An area's name opens its checks, each with the automated check's sentence, the result and the note; **Show all details** opens them all, and **Hide all details** closes them
 - the other notes and the shipments
 - **What This Does Not Tell You:** for example, that "Not Checked" does not mean that a check passed
 
@@ -298,7 +298,7 @@ release/shipped.json    [{n, shipped, by, pdf: {sha256, …}, where, note, withd
 - **A run made from an edited PDF reads its parent's `release/checks.json`** (from `hand_edit.parent.run`, `lib/editlinks.py`) in `webapp/manualpage.py` `parent_results`, for the page only. They never join the run's own records (`release.load`), so no status, glance, mirror, `review.md` section or Ship reads them. A version is "the version that was edited" (`hand_edit.base_sha256`), "that run's last version" (`parent.output_sha256`, an edit of the original) or "a previous version of that run", each with its session. `_parent_ok` checks the file's shape first and rejects it whole when any part is not as the readers expect.
 - **The `release/` folder stays through every re-apply:** a promotion moves only the result files. A copied run folder carries it too, so a test copy of a checked (or, later, shipped) PDF says so, and holds what the original holds.
 
-**A shipment** adds to `release/shipped.json` `{n, shipped (local time, to the second), by, note, pdf: {sha256, file, session}, folder, issues, checks}`. It is written under the record lock; the PDF is hashed while copied. If the folder can't be completed, `shipped.json` is restored. The gate is `webapp/manualpage.py` `ship_gate`, checked again under the lock. **Clean Up Space** goes through `review/prune.py`, hashes each PDF again under the locks, and records each removal (version, sha256, size, who, when) in `release/removed.json`.
+**A shipment** adds to `release/shipped.json` `{n, shipped (local time, to the second), by, note, pdf: {sha256, file, session}, folder, issues, checks}`. It is written under the record lock; the PDF is hashed while copied. If the folder can't be completed, `shipped.json` is restored. The gate is `webapp/manualpage.py` `ship_gate`, checked again under the lock. **Clean up space** goes through `review/prune.py`, hashes each PDF again under the locks, and records each removal (version, sha256, size, who, when) in `release/removed.json`.
 
 ### The record lock
 

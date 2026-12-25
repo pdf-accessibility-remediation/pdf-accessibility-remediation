@@ -1,6 +1,6 @@
 """test_ocr_approval_text.py: an approval of the OCR text holds for the text it was given for (#227, review/ocrcover.py). Every
-case takes an invented scanned book (tests/scanbook.py) through the real steps: the review stop, a verdict, Finish Review, apply,
-report, "Review Again". No model, no OCR, no book content; the verdicts are test actions on invented text.
+case takes an invented scanned book (tests/scanbook.py) through the real steps: the review stop, a verdict, Finish review, apply,
+report, "Review again". No model, no OCR, no book content; the verdicts are test actions on invented text.
 
     python -m pytest tests/test_ocr_approval_text.py -q
 

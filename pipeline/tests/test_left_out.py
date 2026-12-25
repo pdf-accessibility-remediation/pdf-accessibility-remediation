@@ -154,7 +154,7 @@ def test_an_old_estimate_with_no_page_left_to_read_says_nothing(setup):
 
 # ------------------------------------------------------------------ the way back: a new estimate under the raised limit
 def test_a_new_estimate_under_the_raised_limit_includes_the_readings(setup, tmp_path, monkeypatch):
-    """The advice followed to the end: the refusal, the limit raised in Settings, "Get a New Estimate" (its job's own
+    """The advice followed to the end: the refusal, the limit raised in Settings, "Get a new estimate" (its job's own
     environment), and the readings counted."""
     s, R, _ = spend_setup(setup); A = audit_with_pages(tmp_path)
     def go(limit):
@@ -182,7 +182,7 @@ def js(code, tmp_path):
     return r.stdout
 
 def run_page(e, tmp_path, spend={'ok': True}):
-    """panel.js's own functions on one estimate: the "Start Remediation" part of the run page."""
+    """panel.js's own functions on one estimate: the "Start remediation" part of the run page."""
     src = open(os.path.join(HERE, 'webapp', 'panel.js'), encoding='utf-8').read()
     cost = src[src.index('const NONE_WHY'):src.index('const NEXT = ')]
     a = src.index("  h += '<p id=\"pp-cost\">'"); tail = src[a:src.index('\n}\n', a)]
@@ -207,17 +207,17 @@ def test_the_run_page_shows_the_line_and_the_button_reads_it(setup, tmp_path):
     assert '<p class="pp-warn-t" id="pp-left-out">The AI reading of scanned pages is left out of this run' in h
     d = described(h, 'pp-spend')
     assert 'Max Estimated Cost: $2.00' in d and 'more than its limit of $25.00' in d and '7 of 40 word forms' in d and 'Made-up note' in d
-    assert h.count('data-act="estimate">Get a New Estimate</button>') == 1
+    assert h.count('data-act="estimate">Get a new estimate</button>') == 1
 
 def test_the_run_page_with_nothing_left_out(setup, tmp_path):
     h = run_page(est(folder(setup)), tmp_path)
-    assert 'aria-describedby="pp-cost">Start Remediation</button>' in h and 'pp-left-out' not in h and 'Get a New Estimate' not in h
+    assert 'aria-describedby="pp-cost">Start remediation</button>' in h and 'pp-left-out' not in h and 'Get a new estimate' not in h
 
 def test_a_line_for_the_pdfs_limit_brings_no_new_estimate_button(setup, tmp_path):
     """That step fits again as soon as the limit is raised, with no new estimate."""
     R = folder(setup); page_reads_estimate(R, worst=49.0, cap_usd=60)
     h = run_page(est(R), tmp_path)
-    assert 'raise the limit per PDF on the Settings page' in described(h, 'pp-spend') and 'Get a New Estimate' not in h
+    assert 'raise the limit per PDF on the Settings page' in described(h, 'pp-spend') and 'Get a new estimate' not in h
 
 def test_the_batch_page_names_each_pdf_and_the_button_reads_it(two, tmp_path):
     from test_spend import settings
@@ -236,10 +236,10 @@ def test_the_batch_page_names_each_pdf_and_the_button_reads_it(two, tmp_path):
     st['spend'] = {'ok': True, 'why': None, 'code': None}
     h = body(tmp_path, st); d = described('<p id="bt-cost">the cost under the batch\'s name</p>' + h, 'bt-spend')
     assert f'<b>{title}:</b> The AI reading of scanned pages is left out of this run' in d and f'{title} (2,400)' in d and 'Made-up note' in d and 'the cost under' in d
-    assert h.count('data-act="again">Get New Estimates</button>') == 1
+    assert h.count('data-act="again">Get new estimates</button>') == 1
     for code in ('limit', 'no_credit'):                                       # the way back stays when the batch can't be sent
         st['spend'] = {'ok': False, 'why': 'Not now.', 'code': code, 'advice': 'Raise it.'}
-        assert 'data-act="again">Get New Estimates</button>' in body(tmp_path, st), code
+        assert 'data-act="again">Get new estimates</button>' in body(tmp_path, st), code
 
 # ------------------------------------------------------------------ the terminal
 def test_decide_says_it_before_the_question(book, tmp_path, monkeypatch):

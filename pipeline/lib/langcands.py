@@ -311,7 +311,7 @@ def page_places(pno, chars, page_chars=None, italic=None, doc_lang=None, spoken=
     a capital ("d’Extrême-" / "Asie") is joined, its hyphen kept, only when its spelling is one of them (book()'s second
     pass); without it no such word is joined (each half stays a word, as before #220). info['caps'] collects the
     spellings of such breaks on the page.
-    only: "Add a Word Form" (#176 round 08, item 13): a phrase's words (as a person typed them); the page's places are then
+    only: "Add a word form" (#176 round 08, item 13): a phrase's words (as a person typed them); the page's places are then
     every occurrence of that phrase, word for word, case ignored and marks kept, a word broken by a line-end hyphen read
     joined (with or without its hyphen), whatever the word list says (see match_phrase)."""
     italic = italic or italic_font
@@ -773,7 +773,7 @@ def page_places(pno, chars, page_chars=None, italic=None, doc_lang=None, spoken=
     return out, [w['all'] for w in words]
 
 def phrase_words(text):
-    """A typed phrase as the words "Add a Word Form" matches: split at spaces, NFC, each word's leading and trailing
+    """A typed phrase as the words "Add a word form" matches: split at spaces, NFC, each word's leading and trailing
     punctuation dropped as the finder drops it from a word's core (quotes, brackets, commas, periods)."""
     out = []
     for t in unicodedata.normalize('NFC', str(text or '')).split():
@@ -916,7 +916,7 @@ def book(PL, pages=None, doc_lang=None, spoken=None, grow=False, pdf=None, rules
     pages' words that don't end in a hyphen (whole_spellings: URLs and bibliography entries count); pass 2 reads again
     only the pages with a removed spelling the book prints whole. With pages=…, the whole spellings come from those pages
     only. Places from a joined reading carry `source` (join, inrun, cross) and, when they span runs, `segments`.
-    only (#176 round 08 item 13, "Add a Word Form"): phrase_words of a typed phrase; the places are its occurrences
+    only (#176 round 08 item 13, "Add a word form"): phrase_words of a typed phrase; the places are its occurrences
     (page_places' only), the second pass is skipped, and `unplaced` lists the occurrences the joined reading can't map
     to the PDF's runs (reason "pieces": a word drawn in two pieces)."""
     from lib import langjoin, gaptext, latinlist

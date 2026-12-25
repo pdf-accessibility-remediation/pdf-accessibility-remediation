@@ -138,7 +138,7 @@ def main():
                     'when no name was saved (the app\'s Settings page, #87)')
     ap.add_argument('--reviewer', help='without --serve: record a review of a hand-edited workorder.json')
     ap.add_argument('--override', metavar='NAME', help='a run held because AI suggestions are missing (#151): review it without them, '
-                    'recorded under this name ("Review Without the Missing Suggestions")')
+                    'recorded under this name ("Review without the missing suggestions")')
     ap.add_argument('--note'); ap.add_argument('--date', default=datetime.date.today().isoformat())
     ap.add_argument('--reopen', action='store_true', help='a finished run: review it again, with the earlier choices preloaded')
     ap.add_argument('--from', dest='src', help='with --reopen: the session to start from (001, 002, …), or ai for the AI\'s decisions')
@@ -150,7 +150,7 @@ def main():
     ap.add_argument('--pin', action='store_true', help='keep a finished run\'s digest after checking its fingerprint (free re-audit)')
     ap.add_argument('--replay-to', metavar='DIR', help='a run that can no longer be reviewed: prepare a new run of the book in DIR '
                     'from its intake and saved reply (no AI request), and print the command')
-    ap.add_argument('--remove-older-pdfs', nargs='*', metavar='SESSION', help='"Clean Up Space" for a finished run: alone, list the '
+    ap.add_argument('--remove-older-pdfs', nargs='*', metavar='SESSION', help='"Clean up space" for a finished run: alone, list the '
                     'previous versions whose PDF may be removed (never the current, the AI\'s own, an evaluated or a shipped one); with '
                     'session numbers (e.g. 3 5) and --yes --by NAME, delete those PDFs only (review/prune.py)')
     ap.add_argument('--yes', action='store_true', help='with --remove-older-pdfs SESSION…: delete, not only list')
@@ -166,7 +166,7 @@ def main():
         except ValueError as e: sys.exit(f'--return-to: {e}')
     R = os.path.abspath(a.run_dir)
     ai_path = os.path.join(R, 'workorder.ai.json')
-    if a.remove_older_pdfs is not None:                  # "Clean Up Space": a list, or the chosen sessions (deleted with --yes)
+    if a.remove_older_pdfs is not None:                  # "Clean up space": a list, or the chosen sessions (deleted with --yes)
         if not os.path.exists(os.path.join(R, 'record.json')): sys.exit(f'{R} is not a finished run (no record.json)')
         from review import prune
         items = prune.plan(R)
@@ -191,7 +191,7 @@ def main():
     if a.reopen or a.apply or a.sessions or a.pin or a.replay_to: sys.exit(f'{R} is not a finished run (no record.json)')
     if not os.path.exists(ai_path): sys.exit(f'{R} is not waiting for a review: run run_api.sh with REVIEW=1 first (no workorder.ai.json)')
     ai = core.load(ai_path)
-    rerun = (f'from the app, "Finish Review" applies it by itself (the run page: python3 {os.path.join(os.path.dirname(os.path.abspath(__file__)), "app.py")} "{R}")\n'
+    rerun = (f'from the app, "Finish review" applies it by itself (the run page: python3 {os.path.join(os.path.dirname(os.path.abspath(__file__)), "app.py")} "{R}")\n'
              f'  or in the terminal: bash run_api.sh <original.pdf> <name> {os.path.basename(R)}   (the same command as before, without REVIEW=1)')
 
     if a.prepare:

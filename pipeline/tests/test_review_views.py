@@ -66,7 +66,7 @@ def test_set_in_an_earlier_session_lists_the_choices_still_as_preloaded(tmp_path
     assert r['earlier'] == ['a', 'b', 'f']
 
 def test_a_kept_alt_text_is_the_same_choice_only_while_it_is_kept(tmp_path):
-    """#227: the mark "Keep This Text as My Choice" leaves is part of the choice; a choice without it stays as it was."""
+    """#227: the mark "Keep this text as my choice" leaves is part of the choice; a choice without it stays as it was."""
     start = {'a': {'status': 'changed', 'value': 'x', 'kept': True}, 'b': {'status': 'changed', 'value': 'x', 'kept': True}, 'c': {'status': 'changed', 'value': 'x'}}
     now = {**start, 'b': {'status': 'changed', 'value': 'x'}}
     r = views_js([{'c': {'decisions': now, 'marks': {}, 'start': start}, 'ids': ['a', 'b', 'c'], 'adds': []}], tmp_path)[0]
@@ -190,7 +190,7 @@ def test_the_labels_are_title_case():
     for lab in labs: assert titles.title_case(lab) == lab, lab
 
 def test_the_view_is_kept_in_this_browser_and_said_once():
-    """Kept as Hide Header is (try/catch: a browser that blocks storage still works); restored only when it is a view this
+    """Kept as Hide header is (try/catch: a browser that blocks storage still works); restored only when it is a view this
     page has; the count is said from the radio's change only, never from a redraw."""
     assert "try { localStorage.setItem('review:view', view); } catch (e) {}" in PAGE
     assert "const v = localStorage.getItem('review:view');\n  if (VIEWS.includes(v) && (v !== 'earlier' || REOPENED)) setView(v);" in PAGE

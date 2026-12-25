@@ -25,8 +25,8 @@ def js(code, calls, folder):
 def test_the_ocr_section_leads_to_the_words_without_a_reading(tmp_path):
     code = '\n'.join(line(s) for s in ('function fmtN(', 'const plural = ')) + '\nlet OCR_ONLY = false, finished = false, left = 1204; const addTargets = k => k === "ocr_words" ? Array(left) : [];\n' + func('unreadLine')
     many, one, none, done, ocr = js(code, ['unreadLine()', '(left = 1, unreadLine())', '(left = 0, unreadLine())', '(left = 3, finished = true, unreadLine())', '(finished = false, OCR_ONLY = true, unreadLine())'], tmp_path)
-    assert '1,204 words that look misread have no reading.' in many and 'data-add-kind="ocr_words">Show Them</a>' in many
-    assert '1 word that looks misread has no reading.' in one and '>Show It</a>' in one
+    assert '1,204 words that look misread have no reading.' in many and 'data-add-kind="ocr_words">Show them</a>' in many
+    assert '1 word that looks misread has no reading.' in one and '>Show it</a>' in one
     assert none == done == ocr == ''                                 # nothing to add to: no line
     assert "document.getElementById('ocrUnread'); if (un) un.innerHTML = unreadLine();" in PAGE      # and it counts down as readings are added
 

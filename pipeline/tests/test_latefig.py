@@ -410,7 +410,7 @@ def test_a_rejected_move_is_not_made_by_the_figure_step(tmp_path):
     row, = log['figures_left']; assert (row['page'], row['after_page'], row['why'], row['by']) == (3, 9, 'its move was rejected', 'Kim')
 
 def test_an_approved_move_to_a_wrong_page_goes_to_its_own_place(tmp_path):
-    """The card says so: the trial run names the place (own_place). Also the one press in "Review Again" after a rejection."""
+    """The card says so: the trial run names the place (own_place). Also the one press in "Review again" after a rejection."""
     got, log, figures, items = reviewed(tmp_path, [story(), TABLE], to(8), {'move_section': {'status': 'approved'}})
     made = next(i for i in items if i['id'] == 'move_section')['context']['trial']['made']
     assert got[2:4] == ['3:Third', '3:Cell'] and (made['own_place'], made['after_page'], made['before_page']) == (True, 3, 4) and not log.get('figures_left') and 'placed' not in figures

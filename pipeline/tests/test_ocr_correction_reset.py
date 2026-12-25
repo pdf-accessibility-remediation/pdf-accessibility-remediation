@@ -221,5 +221,5 @@ def test_a_correction_left_out_says_its_real_reason():
     assert 'is not the text the correction was made from' in why('other_text') and 'hidden from screen readers' in why('not_ocr_text') and 'does not allow single words to be changed' in why('not_followed')
     assert O.left_why(rec('something new'), 1) == O.left_why({}, 1) == O.left_why(None, 1) and why('something new') == 'the correction did not fit this page\'s OCR text'
     # what to do (#224): saving it again is advised only where that can help
-    assert all('Correcting it again does not help' in do(r) and 'Remove Correction' in do(r) and 'Edit the Correction' not in do(r) for r in ('no_text', 'not_followed'))
+    assert all('Correcting it again does not help' in do(r) and 'Remove correction' in do(r) and 'Edit the correction' not in do(r) for r in ('no_text', 'not_followed'))
     assert 'put that text back as it was' in do('not_ocr_text') and 'Compare it with the page image' in do('other_text') == O.LEFT_DO_ANY

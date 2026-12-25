@@ -92,7 +92,7 @@ def test_review_html_folds_review_md_section_only_while_nothing_is_recorded(tmp_
     h = open(os.path.join(R, 'review.html'), encoding='utf-8').read()
     assert 'id="mc-h">Accessibility Evaluation: Not Completed</h2>' in h and 'id="accessibility-evaluation"' not in h and 'final-check-with-pac-2026' not in h   # H8; #223: its value in the heading
     assert '<strong>PAC 2026:</strong> Completed by Kim on ' in h and '<strong>Screen-Reader Test:</strong> Not completed for this version' in h
-    assert 'class="nopen mcopen" data-session="mc-pac" data-html="1" data-title="PAC 2026: Full Results" hidden>View Full Results<span class="vh"> for PAC 2026</span></button><div class="mcfull">' in h   # review 13 L1
+    assert 'class="nopen mcopen" data-session="mc-pac" data-html="1" data-title="PAC 2026: Full Results" hidden>View full results<span class="vh"> for PAC 2026</span></button><div class="mcfull">' in h   # review 13 L1
     assert '@media print { .js .mcfull { display: block; }' in h and "if (b.hasAttribute('data-html')) { nb.innerHTML" in h
     assert "if (b.hasAttribute('data-html')) { var h = d.querySelector('h2'); h.tabIndex = -1; h.focus(); }" in h   # focus: the heading
     assert '<textarea' not in h.split('id="mc-h"')[1].split('</section>')[0] and '<div class="mcfull"><p>Checked By: Kim</p><div class="tw"><table>' in h   # a read-only table
@@ -102,7 +102,7 @@ def _read(path):
 
 def test_the_app_box_sums_up_the_evaluation_section(tmp_path):
     """11 (Patrick), then the scorecard: the results are in the scorecard, which stays on the run page. Only an older stored
-    report's section (no scorecard) is dropped: the evaluation box then has one line per part with "View Full Results"
+    report's section (no scorecard) is dropped: the evaluation box then has one line per part with "View full results"
     (Fails' notes in it) and the shipments. review.html keeps it either way."""
     from webapp import manualpage as MP, server as W
     R = make_run(tmp_path, True)
@@ -133,8 +133,8 @@ def test_the_app_box_sums_up_the_evaluation_section(tmp_path):
     assert out == old[:old.find(W.RESULTS)] + old[old.find('</section>', old.find(W.RESULTS)) + len('</section>'):] and W.without_results(out) == (out, False)
     assert '<div id="pdfrem-checks" data-run="r"></div>' in W.with_strip(old, 'r')
     js =_read(os.path.join(os.path.dirname(MP.__file__), 'panel.js'))
-    assert "h += dlForm(m.downloads, inPanel ? 'h4' : 'h3') + shipBlock(m.ship) + '</section>';" in js   # "Mark as Shipped" under the downloads
-    assert '<a class="pp-btn pp-primary" id="pp-mc-open" href="checks">Complete Evaluation</a>' in js and "(m.ship && m.ship.ok ? '' : ' pp-primary')" not in js   # always the blue one
+    assert "h += dlForm(m.downloads, inPanel ? 'h4' : 'h3') + shipBlock(m.ship) + '</section>';" in js   # "Mark as shipped" under the downloads
+    assert '<a class="pp-btn pp-primary" id="pp-mc-open" href="checks">Complete evaluation</a>' in js and "(m.ship && m.ship.ok ? '' : ' pp-primary')" not in js   # always the blue one
     assert "boxMsg('Marked as shipped: Shipment ' + r.shipped.n + '.', true, true);" in js and "msg('Marked as shipped" not in js
 
 def status_now(tmp_path, m, page, ready_state='complete'):
@@ -170,7 +170,7 @@ def test_status_now_compares_with_the_card_on_the_page(tmp_path):
     assert built and status_now(tmp_path, m, built) == ''
     line = status_now(tmp_path, m, stored)                                          # 2. the stored page, served as the fallback
     assert line.startswith('<p><b>Status now:</b> Not Ready · 1 issue noted ') and 'written before this' in line
-    shipped = dict(m, status='Shipped')                                             # 3. after "Mark as Shipped", no reload
+    shipped = dict(m, status='Shipped')                                             # 3. after "Mark as shipped", no reload
     assert status_now(tmp_path, shipped, built).startswith('<p><b>Status now:</b> Shipped ')
     assert status_now(tmp_path, m, None).startswith('<p><b>Status now:</b>')        # no card after load: the record's stored status
     assert status_now(tmp_path, m, None, ready_state='loading') == ''              # inline strip() before card is parsed: wait for DOMContentLoaded

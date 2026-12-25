@@ -6,7 +6,7 @@ batch's Spend runs batch_api.sh, which estimates again (intake and audits reused
     state(s, label)                          {label, phase, books: [{name, book, file, status, href}], totals, spend, …}
     spend(s, label, body)                    the batch job (webapp/spend.py authorize_batch): paid; one place of max_jobs,
                                              JOBS (batch_jobs) of its books in progress at once
-    again(s, label)                          "Get New Estimates for the Unfinished PDFs": new estimates for the books without a result;
+    again(s, label)                          "Get new estimates for the unfinished PDFs": new estimates for the books without a result;
                                              the next Spend adds RETRY=1
 
     runs/.app/batches/<label>.books.txt      one book per line: <short name> <absolute path> (batch_api.sh's book list)
@@ -57,7 +57,7 @@ def exists(s, label):
 def start(s, setup, keys, plain, estimate=True):
     """New Batch. `plain`: the Batch Name in the person's own words (optional); the folder label is derived from it
     (webapp/names.py label_for), and the plain name is kept by the app only. Each PDF moves into its own book folder
-    (<label>/<name>/source/, R17), all or none. estimate=False: "Save Batch for Later" (S7): no estimates yet."""
+    (<label>/<name>/source/, R17), all or none. estimate=False: "Save batch for later" (S7): no estimates yet."""
     from . import names as NM
     plain = NM.clean_name(plain)
     if not plain: raise ValueError('Enter a name for the batch.')                    # P10: required
@@ -72,7 +72,7 @@ def start(s, setup, keys, plain, estimate=True):
         if BK.cant_start(b): raise ValueError(f'"{b["name"]}" {BK.cant_start(b)[2]}')
         if re.search(r'[#|\t\r\n]', b['path']) or b['path'] != b['path'].strip(): raise ValueError(f'"{b["name"]}" has a file name a batch can\'t use: add it again from the home page.')
         b['tagged'] = BK.read_meta(b['path']).get('tagged')
-        if estimate: NR.check_untagged(s, setup, b)       # "Save Batch for Later" runs nothing: "Get the Estimates" checks (start_saved)
+        if estimate: NR.check_untagged(s, setup, b)       # "Save batch for later" runs nothing: "Get the estimates" checks (start_saved)
         base, n = NR.clean_stem(b['path']), 1
         while (base if n == 1 else f'{base}-{n}') in taken: n += 1
         name = base if n == 1 else f'{base}-{n}'; taken.add(name)
@@ -123,7 +123,7 @@ def start(s, setup, keys, plain, estimate=True):
 
 # ------------------------------------------------------------------ a batch saved for later (S7, Patrick 2026-11-07)
 def saved(s, label, nm=None):
-    """A batch saved with "Save Batch for Later" whose estimates haven't started: its page is the New Batch form again.
+    """A batch saved with "Save batch for later" whose estimates haven't started: its page is the New Batch form again.
     nm: the request's names snapshot (its job list)."""
     m = _load(meta_path(s, label)) or {}
     return bool(m.get('saved')) and not any(j['run'].startswith(f'batches/{label}/') and j['kind'] == 'batch-estimate'
@@ -133,14 +133,14 @@ def _write_meta(s, label, meta):
     tmp = meta_path(s, label) + '.tmp'; json.dump(meta, open(tmp, 'w', encoding='utf-8'), indent=1, ensure_ascii=False); os.replace(tmp, meta_path(s, label))
 
 def start_saved(s, setup, label, plain):
-    """"Get the Estimates" on a saved batch: its name (as the form has it now), then one estimate per PDF."""
+    """"Get the estimates" on a saved batch: its name (as the form has it now), then one estimate per PDF."""
     from . import names as NM
     if not saved(s, label): raise ValueError('This batch has started already: its page shows where it is.')
     plain = NM.clean_name(plain)
     if not plain: raise ValueError('Enter a name for the batch.')
     meta = _load(meta_path(s, label)) or {}
     bs = meta.get('books') or []
-    if len(bs) < 2: raise ValueError('A batch needs two or more PDFs. Add PDFs with a new batch, or start a New Run for this one.')
+    if len(bs) < 2: raise ValueError('A batch needs two or more PDFs. Add PDFs with a new batch, or start a new run for this one.')
     for b in bs:
         p = __import__('webapp.runs', fromlist=['x']).own_pdf(os.path.join(folder(s, label), b['name']))
         b2 = dict(b, path=p, tagged=BK.read_meta(p).get('tagged') if p else None)
@@ -150,7 +150,7 @@ def start_saved(s, setup, label, plain):
     return [estimate_job(s, label, b) for b in bs]
 
 def save_name(s, label, plain):
-    """"Save Batch for Later" on a saved batch: its name only."""
+    """"Save batch for later" on a saved batch: its name only."""
     from . import names as NM
     if not saved(s, label): raise ValueError('This batch has started already: its page shows where it is.')
     if not NM.set_run_name(s, label, plain, kind='batches'): raise ValueError('Enter a name for the batch.')
@@ -167,7 +167,7 @@ def _back_to_uploads(s, p):
     return BK.take_back(s, p)
 
 def remove_saved(s, label, name):
-    """"Remove from Batch" while a saved batch hasn't started: the PDF goes back to the upload list (never run: nothing to
+    """"Remove from batch" while a saved batch hasn't started: the PDF goes back to the upload list (never run: nothing to
     keep), out of the batch's record and book list, and its empty folder goes."""
     from . import runs as RN
     if not saved(s, label): raise ValueError('This batch has started: a PDF can\'t be taken out of it now.')
@@ -234,7 +234,7 @@ def _book_status(s, label, b, R, jl, batch_job, rd=None, nm=None):
         row['words'] = jobs.queued_words(jobs.places(jl).get(mine[-1]['id'])) if mine[-1]['status'] == 'queued' else \
                        'Applying the Reviewed Decisions' if k == 'apply' or k == 'review' and row.get('active') else \
                        'Ready to Review' if k == 'review' else 'Writing the Batch Summary' if k == 'summary' else \
-                       'Running' if k == 'ai-retry' else 'Estimating'                  # #151: "Ask the AI Again" (its estimate: Estimating)
+                       'Running' if k == 'ai-retry' else 'Estimating'                  # #151: "Ask the AI again" (its estimate: Estimating)
     elif batch_job and batch_job['status'] == 'running' and not row['finished']:
         lp = os.path.join(folder(s, label), f'{b["name"]}.log')
         try: st = logs.now_step('apply', logs.steps(open(lp, encoding='utf-8', errors='replace').read()))
@@ -263,7 +263,7 @@ def dashboard(s, label, out, al):
     from . import trash as TR
     B = folder(s, label)
     rows = []
-    trashed = TR.pdfs_in_trash(s)                           # #203: "New Run of This PDF" only when its PDF can be found
+    trashed = TR.pdfs_in_trash(s)                           # #203: "New run of this PDF" only when its PDF can be found
     for b in out:
         R = os.path.join(B, b['name'])
         r = None
@@ -364,7 +364,7 @@ def state(s, label, nm=None, with_dashboard=True):
             if total['blocked']: why, code = total['blocked'][0][1]['words'], total['blocked'][0][1]['code']
             elif not total['fits']['batch']: why, code = costs.batch_over_words(total), 'limit'
             elif total['fits']['credit'] is False: why, code = f'This batch could cost up to ${costs.up(total["ceiling_usd"]):.2f}, more than the ${total["credit_usd"]:.2f} of credit left.', 'credit'
-            elif total['credit_usd'] is None: why, code = SP_.credit_words(s), 'no_credit'   # U8: why, and "Check Credit Again"
+            elif total['credit_usd'] is None: why, code = SP_.credit_words(s), 'no_credit'   # U8: why, and "Check credit again"
         spend = {'ok': not why, 'why': why, 'code': code, **({'advice': costs.batch_advice(total['fit_n'])} if code == 'limit' else {})}
     meta = _load(meta_path(s, label)) or {}
     dash = dashboard(s, label, out, al=jl) if with_dashboard else None
@@ -404,7 +404,7 @@ def _spend(s, label, body):
                        what='Run the batch' + (' (test: saved replies)' if extra['test'] else ''), **extra)
 
 def again(s, label):
-    """"Get New Estimates for the Unfinished PDFs": a new free estimate for every book without a result."""
+    """"Get new estimates for the unfinished PDFs": a new free estimate for every book without a result."""
     meta = _load(meta_path(s, label))
     if not meta: raise ValueError('This batch wasn\'t made from the home page, so its settings aren\'t known here.')
     todo = [b for b in meta['books'] if not os.path.isfile(os.path.join(folder(s, label), b['name'], 'record.json'))]
@@ -412,8 +412,8 @@ def again(s, label):
     return [estimate_job(s, label, b) for b in todo]
 
 def forget_books(s, label, names, moved):
-    """PDFs moved to the Trash from a batch (#45 D8, webapp/trash.py): out of the app's book list (so a later "Get New Estimates for the
-    Unfinished PDFs" or RETRY never sends them: a paid call for a PDF in the Trash), the batch's record, its
+    """PDFs moved to the Trash from a batch (#45 D8, webapp/trash.py): out of the app's book list (so a later "Get new estimates for the
+    unfinished PDFs" or RETRY never sends them: a paid call for a PDF in the Trash), the batch's record, its
     ocr_langs.tsv; into the batch folder's trashed.json with their AI cost (summary.md's line and "Total Cost:"); then
     summary.md and summary.html written again from the PDFs left (batch_api.sh SUMMARY_ONLY=1, a job of its own). Any
     estimate of the batch is stale from now on: its fingerprint covers the PDFs it was made for."""
@@ -568,7 +568,7 @@ def answer_language(s, label, name, lang, by='', confirmed=False, body=None):
     """A PDF's "Language of the Scanned Pages" answered on the batch page (D4): kept in the batch's record and, when it is
     not English, in the batch folder's ocr_langs.tsv (batch_api.sh gives that PDF its own OCR_LANG); then its estimate again.
     At intake's CJK stop (review 08 C6) either answer requires dialog confirmation (by is optional): a language is read again
-    (REOCR=1 for that PDF, or REOCR_PAGES with the pages in the request's body, #227), "Keep the Existing OCR Text" keeps the stop's pages (KEEP_CJK_PAGES for that PDF); both recorded in its folder."""
+    (REOCR=1 for that PDF, or REOCR_PAGES with the pages in the request's body, #227), "Keep the existing OCR text" keeps the stop's pages (KEEP_CJK_PAGES for that PDF); both recorded in its folder."""
     from . import lang as LG
     with meta_lock(s, label):                            # review 10 F8: the whole answer under the batch's lock
         meta = _load(meta_path(s, label))
@@ -595,7 +595,7 @@ def answer_language(s, label, name, lang, by='', confirmed=False, body=None):
         return estimate_job(s, label, b)
 
 def answer_all(s, label, lang):
-    """"Use for All Waiting PDFs" (R10, Patrick's test 2026-11-07): the language the person chose, for every PDF of the
+    """"Use for all waiting PDFs" (R10, Patrick's test 2026-11-07): the language the person chose, for every PDF of the
     batch still waiting for one. A PDF whose question doesn't offer it (intake's CJK stop offers only Chinese, Japanese
     and Korean) keeps its question. Nothing is preselected for it: the person chose this language. Returns
     {'jobs': [...], 'left': [book names]}; raises ValueError when no PDF is waiting."""
@@ -617,7 +617,7 @@ def answer_all(s, label, lang):
 def form_part(s, keys, saved=None):
     """New Batch's pop-up (T4, Patrick 2026-11-07): its heading, the PDFs and the form, for webapp/shared.js to put in a
     dialog on the home page; saved: a batch saved for later (S7), until its estimates start: the name editable, each PDF
-    with "Remove from Batch", "Get the Estimates" and "Save Batch for Later"."""
+    with "Remove from batch", "Get the estimates" and "Save batch for later"."""
     import html
     from . import names as NM
     E = html.escape
@@ -626,10 +626,10 @@ def form_part(s, keys, saved=None):
         bs = (_load(meta_path(s, saved)) or {}).get('books') or []
         name = NM.batch_name(s, saved) or saved
         items = ''.join(f'<li class="nb-item"><span class="nb-pdf">{HM.book_cell(NM.book_name(s, b.get("key"), b.get("file") or "") if b.get("key") else b.get("book"), BK.shown_file(b.get("file") or ""))}</span>'
-                        f'<button type="button" data-remove="{E(b["name"])}" data-label="{E(saved)}" aria-label="Remove from Batch: {E(b.get("book") or b["name"])}">Remove from Batch</button></li>'
+                        f'<button type="button" data-remove="{E(b["name"])}" data-label="{E(saved)}" aria-label="Remove from batch: {E(b.get("book") or b["name"])}">Remove from batch</button></li>'
                         for b in bs)
         api, later, first = f'/api/batch/{urllib.parse.quote(saved, safe="")}/start', f'/api/batch/{urllib.parse.quote(saved, safe="")}/save', \
-            '<p class="mc-help">This batch is saved: nothing has started. "Remove from Batch" puts a PDF back in the upload list.</p>'
+            '<p class="mc-help">This batch is saved: nothing has started. "Remove from batch" puts a PDF back in the upload list.</p>'
     else:
         keys = [k for k in dict.fromkeys(keys) if isinstance(k, str)]
         bs = [b for b in (BK.by_key(s, k) for k in keys) if b]
@@ -642,10 +642,10 @@ def form_part(s, keys, saved=None):
         '<div class="mc-field"><label for="nb-name">Batch Name</label>'
         f'<input type="text" id="nb-name" name="label" maxlength="120" required value="{E(name)}" data-field="name" aria-describedby="nb-name-e">'
         '<p class="pp-warn-t pp-field-e" id="nb-name-e" hidden></p></div>'
-        '<p class="mc-help">"Get the Estimates" prepares every PDF and calculates the expected cost of the AI requests. It is free: nothing is sent to the AI '
-        'until you select "Start Remediation" on the batch page. "Save Batch for Later" keeps the batch and its PDFs, with nothing started.</p>'
+        '<p class="mc-help">"Get the estimates" prepares every PDF and calculates the expected cost of the AI requests. It is free: nothing is sent to the AI '
+        'until you select "Start remediation" on the batch page. "Save batch for later" keeps the batch and its PDFs, with nothing started.</p>'
         '<div class="pp-msg dlg-msg" tabindex="-1" hidden></div>'
-        f'<div class="pp-row"><button type="submit" class="pp-primary">Get the Estimates</button><button type="submit" data-api="{E(later)}">Save Batch for Later</button>'
+        f'<div class="pp-row"><button type="submit" class="pp-primary">Get the estimates</button><button type="submit" data-api="{E(later)}">Save batch for later</button>'
         '<button type="button" data-cancel>Cancel</button></div></form>')
 
 def tone(row, R, rd=None):
@@ -690,9 +690,9 @@ def body_class(page, closed):
     return page[:i] + new + page[j:]
 
 def toggle(n, open_=True):
-    """The side list's button, beside "Home Page" in the app bar (P5; in the header from Patrick's test, 2026-11-07): three
+    """The side list's button, beside "Home page" in the app bar (P5; in the header from Patrick's test, 2026-11-07): three
     lines, the house's size; its words, with the number of PDFs, are spoken and shown on hover (batch.js keeps them)."""
-    words = f'{"Hide" if open_ else "Show"} the PDF List ({n})'
+    words = f'{"Hide" if open_ else "Show"} the PDF list ({n})'
     return (f'<button type="button" class="pp-btn hd-home bn-toggle" id="bn-toggle" aria-expanded="{"true" if open_ else "false"}" aria-controls="bn-list" '
             f'title="{words}" aria-label="{words}">{HM.LIST}<span class="vh">{words}</span></button>')
 
@@ -719,7 +719,7 @@ def nav(s, label, current=None, st=None, closed=None, nm=None):
             f'<div id="bn-list"><p class="bn-h"><a href="/batch/{E(urllib.parse.quote(label, safe=""))}/"' + (' aria-current="page"' if current is None else '') +
             f'>Batch: {E(nm.shown_run("batches/" + label))}</a> <span class="pp-note">({n} PDF{"" if n == 1 else "s"})</span></p><ul>{items}</ul></div></nav>')
 
-TRASHED_SHOWN = 3                                        # names given after "Move Selected to Trash"; the rest counted
+TRASHED_SHOWN = 3                                        # names given after "Move selected to Trash"; the rest counted
 def trashed_line(names, more=None, said='Moved to the Trash'):
     """The batch page's and the home page's line after a move to the Trash (review 09 L1): the moved items' display
     names from the address (?trashed=, one per item: trash.js sends the first three) and how many more were moved
@@ -740,7 +740,7 @@ def trashed_line(names, more=None, said='Moved to the Trash'):
     return f'{said}: {words}.'
 
 def page(s, label, closed=None, trashed=None, trashed_more=None, undo=None, restored=None, restored_more=None):
-    """The batch page. trashed / restored: the line after "Move Selected to Trash" (with "Undo" while undo, the move's id,
+    """The batch page. trashed / restored: the line after "Move selected to Trash" (with "Undo" while undo, the move's id,
     can still be put back: #96) or after that Undo."""
     import html
     from . import names as NM, trash as TR
@@ -764,7 +764,7 @@ def page(s, label, closed=None, trashed=None, trashed_more=None, undo=None, rest
             '<script src="/app/trash.js" defer></script></body></html>', closed)   # trash.js draws nothing until it is used
 
 def with_nav(page, s, label, current, closed=None, nm=None):
-    """A book's run page inside a batch: the side list's button beside "Home Page" in the app bar (inside the run page's
+    """A book's run page inside a batch: the side list's button beside "Home page" in the app bar (inside the run page's
     header: Patrick's test 2026-11-07, Q6), and the side column right after the skip link, laid out by the server (D7),
     with batch.js in the head and its call right after the column (15: the column is set before the first frame).
     nm: the page's names snapshot (the run page's header read through it too, #93)."""

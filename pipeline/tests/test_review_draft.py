@@ -1,4 +1,4 @@
-"""test_review_draft.py: the review page's Build a Draft PDF (issue #57), on test_synthetic.py's three-page figure PDF.
+"""test_review_draft.py: the review page's Build a draft PDF (issue #57), on test_synthetic.py's three-page figure PDF.
 
     python -m pytest tests/test_review_draft.py -q
 
@@ -151,11 +151,11 @@ def test_the_drafts_line_says_which_page_and_what_to_do(tmp_path):
     a = page.index('function draftShow('); b = page.index('\nfunction draftCheckStale(', a)
     stubs = ('const draftLine = {}, esc = s => String(s), tc = s => s, DRAFT_NOTE = "", OCR = {pages: [{page: 3}]}, probLink = s => s, tailOf = () => "", NOT_YOURS = {};\n'
              'let draftLast, draftTick, draftHidden, draftStale, finished, draftBtn = {}; var clearInterval = () => {};\n')
-    call_ = '\ndraftShow({state: "ready", result: {corrections: [{page: 3, why: "no text", do: "Select <b>Remove Correction</b>."}, {page: 9, why: "w", do: "d"}]}});'
+    call_ = '\ndraftShow({state: "ready", result: {corrections: [{page: 3, why: "no text", do: "Select <b>Remove correction</b>."}, {page: 9, why: "w", do: "d"}]}});'
     cmd = js_file_cmd(stubs + page[a:b] + call_ + '\n(typeof print === "function" ? print : console.log)(draftLine.innerHTML);', tmp_path)
     h = subprocess.run(cmd, capture_output=True, text=True, timeout=60, check=True).stdout
     assert '<b>2 pages whose corrections of the OCR text could not be attached</b>' in h
-    assert '<a href="#ocr-page-3" class="ocr-jump">PDF 3</a>: no text. Select <b>Remove Correction</b>.' in h and '<li>PDF 9: w. d</li>' in h
+    assert '<a href="#ocr-page-3" class="ocr-jump">PDF 3</a>: no text. Select <b>Remove correction</b>.' in h and '<li>PDF 9: w. d</li>' in h
 
 def test_one_build_at_a_time_and_finish_does_not_wait_for_it(R, monkeypatch):
     go = threading.Event()

@@ -111,7 +111,7 @@ def test_side_column_markup(two):
     assert n.count('aria-current="page"') == 1 and 'href="/run/batches/bb/Book_One/" aria-current="page"' in n and 'Source PDF: Book One.pdf' in n
     assert 'Estimate Ready' in n
     js = open(os.path.join(HERE, 'webapp', 'batch.js'), encoding='utf-8').read()
-    assert "matchMedia('(max-width: 48em)')" in js and "setAttribute('aria-expanded'" in js and 'Show the PDF List (' in js
+    assert "matchMedia('(max-width: 48em)')" in js and "setAttribute('aria-expanded'" in js and 'Show the PDF list (' in js
 
 def test_again_estimates_only_the_unfinished(two):
     s = settings(two, test_batch_from='v8-p7a')
@@ -123,9 +123,9 @@ def test_again_estimates_only_the_unfinished(two):
 def test_the_review_page_links_home():
     p = open(os.path.join(HERE, 'review', 'page.html'), encoding='utf-8').read()
     assert "house(o + '/', 'home')" in p and "new URL(RETURN_TO).origin" in p and p.count('homeLink(') == 3     # the review page and the OCR-only page; a house (#223)
-    assert "a.title = name;" in p and """'</svg><span class="vh">' + name + '</span>';""" in p and "icon(href, 'Home Page'," in p and "icon(href, 'Back to the Run Page'," in p
-    # "Home Page" and right below it "Back to the Run Page" at the title's left, as on the evaluation page; a copy of both
-    # beside "Show Header" while the header is hidden; "Hide Header" at the header's bottom right, out of its rows
+    assert "a.title = name;" in p and """'</svg><span class="vh">' + name + '</span>';""" in p and "icon(href, 'Home page'," in p and "icon(href, 'Back to the run page'," in p
+    # "Home page" and right below it "Back to the run page" at the title's left, as on the evaluation page; a copy of both
+    # beside "Show header" while the header is hidden; "Hide header" at the header's bottom right, out of its rows
     assert "stack.append(house(o + '/', 'home'), runPage(back, 'backTop'));" in p and "getElementById('title').parentNode.insertAdjacentElement('beforebegin', stack)" in p
     line = p[p.index('<div class="hd-line">'):]; line = line[:line.index('</div>')]
     assert '<h1 id="title"' in line and 'id="hideHdr"' not in line and p.count('id="hideHdr"') == 1
@@ -253,7 +253,7 @@ def test_the_batch_pages_cost_wording():
     """The wording Patrick decided, in batch.js's source: the note under the button."""
     js = open(os.path.join(HERE, 'webapp', 'batch.js'), encoding='utf-8').read()
     for w in ("esc(s.spend.advice)",
-              '"Start Remediation" sends every PDF to the AI service. "Expected Cost" is based on the PDFs\\\' content and may vary. "Max Estimated Cost" is the estimated cost ceiling; it must fit within your spending limits and available credit. The actual cost is usually much lower.'):
+              '"Start remediation" sends every PDF to the AI service. "Expected Cost" is based on the PDFs\\\' content and may vary. "Max Estimated Cost" is the estimated cost ceiling; it must fit within your spending limits and available credit. The actual cost is usually much lower.'):
         assert w in js, w
     assert 'usually $' not in js and '(usually' not in js                        # no batch range on a page
 
@@ -484,7 +484,7 @@ def test_the_dashboard_lists_each_edited_copy_with_its_state(setup, finished_two
     assert rows['high']['edited'] == []
 
 def test_the_dashboard_offers_a_new_run_only_when_its_pdf_can_be_found(setup, finished_two):
-    """#203: a row's "New Run of This PDF" (batch.js reads new_run): its own copy, or a sha256 whose PDF is not in the
+    """#203: a row's "New run of this PDF" (batch.js reads new_run): its own copy, or a sha256 whose PDF is not in the
     Trash; a row with neither is not offered it (the home page's own check, home.can_new_run)."""
     s = settings(setup); low = setup / 'runs' / 'batches' / 'fb' / 'low'
     (low / 'source').mkdir(); (low / 'source' / 'low.pdf').write_bytes(b'%PDF-1.7')
