@@ -72,6 +72,21 @@ def test_a_book_without_such_pages_has_no_section_and_refuses(tmp_path):
     assert HW.section(str(R)) is None
     with pytest.raises(ValueError, match='no pages in Hawaiian'): HW.record(str(R), {'tick': True, 'reviewer': 'Kim', 'state': ''}, 'page', say=quiet)
 
+def test_a_finished_pdf_that_cannot_be_read_leaves_the_page_working(b, tmp_path):
+    """246r H5: the section says so and offers no box; the review page still opens, and a tick is refused in words."""
+    import threading, urllib.request
+    from test_ocr_corrections import call, free_port, ocr_data, up
+    state = HW.section(b.R)['state']; keep = open(b.pdf_out, 'rb').read(); open(b.pdf_out, 'wb').write(b'%PDF-1.7\nnot a PDF')
+    port = free_port(); img = tmp_path / 'img'; img.mkdir()
+    try:
+        s = HW.section(b.R); assert s['unreadable'] == HW.UNREADABLE and s['pages'] == [] and s['tick'] is None
+        t = threading.Thread(target=lambda: server.serve(str(img), '2026-12-24', port, open_browser=False, run_dir=b.R, lock_held=False, data=dict(ocr_data(b.R), pages=3)), daemon=True); t.start(); up(port)
+        try:
+            with urllib.request.urlopen(f'http://127.0.0.1:{port}/') as r: page = r.read().decode(); assert r.status == 200 and HW.UNREADABLE in page
+            st, x = call(port, '/hawaiian', {'tick': True, 'reviewer': 'Kim', 'state': state}); assert st == 400 and json.loads(x)['error'] == HW.UNREADABLE and G.HAW_OK not in review(b)
+        finally: call(port, '/close', {}); t.join(5)
+    finally: open(b.pdf_out, 'wb').write(keep)
+
 def test_the_review_page_records_it_at_once(b, tmp_path):
     import threading
     from test_ocr_corrections import call, free_port, ocr_data, up

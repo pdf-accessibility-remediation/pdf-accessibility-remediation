@@ -1128,6 +1128,7 @@ function hawPage(p) {
 }
 function renderHaw(say, err) {
   const el = document.getElementById('hawaiian'); el.hidden = !HAW; if (!HAW) return;
+  if (HAW.unreadable) { el.innerHTML = '<h2 id="hawTitle" tabindex="-1">Pages in Hawaiian</h2><p class="ctx">' + esc(HAW.unreadable) + '</p>'; return; }
   const open = new Set([...el.querySelectorAll('details[open]')].map(d => d.dataset.page)), t = HAW.tick, e = HAW.ended;
   el.innerHTML = '<h2 id="hawTitle" tabindex="-1">Pages in Hawaiian</h2><p class="ctx">OCR often misreads Hawaiian, so the AI read these pages, except where noted. Compare the text of each page with the scan. This check is optional and does not change "Ready to Ship?"</p>' +
     (e ? '<p class="ctx"><b>To check again:</b> ' + esc(e.reviewer) + ' checked these pages on ' + esc(fmtDay(e.date)) + ', and ' + (HAW_ENDED[e.why] || 'that check ended') + ' since.</p>' : '') +

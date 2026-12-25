@@ -17,12 +17,16 @@ def pages(rec): return G.hawaiian_pages(rec or {})
 def _texts(pdf, ps):
     with ocrtext.Reader(pdf) as r: return {p: r.page(p) for p in ps if 1 <= p <= len(r)}
 def _sha(x): return ocrcover.text_sha(x['all'])
+UNREADABLE = 'The finished PDF could not be read, so these pages cannot be checked here. Ask the person who looks after this app to check the file.'
 
 def section(R, texts=None):
-    """The review page's section for run folder R; None when no page asks for it, or nothing is finished yet: the tick is for a finished PDF's text."""
+    """The review page's section for run folder R; None when no page asks for it, or nothing is finished yet: the tick is for a finished PDF's text.
+    With `unreadable`, a sentence, the finished PDF could not be opened: the section says so and offers no box."""
     rec = core.load(os.path.join(R, 'record.json')); ps = pages(rec); pdf = ocrcover._result(R, rec) if ps else None
     if not pdf: return None
-    texts = _texts(pdf, ps) if texts is None else texts
+    try: texts = _texts(pdf, ps) if texts is None else texts
+    except Exception as e:                                                     # #227: the rest of the review page still opens
+        print(f'note: the pages in Hawaiian could not be read ({type(e).__name__}: {e})'); return {'unreadable': UNREADABLE, 'state': None, 'tick': None, 'ended': None, 'pages': []}
     read = {r['page']: r for r in (rec.get('apply') or {}).get('page_readings') or [] if _haw(r)}
     labels = core._index(core.load(os.path.join(R, '_audit', 'digest.json')) or core.load(os.path.join(R, 'reviews', '_audit', 'digest.json')) or {})[0]
     rv = ((core.load(os.path.join(R, '_intake', 'intake.json')) or {}).get('review')) or {}; v = rv.get(G.HAW_OK)
@@ -46,7 +50,9 @@ def record(R, fields, via, held=False, session=None, date=None, say=print, wait=
     def go(intake, rec):
         ps = pages(rec); pdf = ocrcover._result(R, rec) if ps else None
         if not pdf: raise ValueError('this book has no pages in Hawaiian to check')
-        who = O.one_line('the reviewer\'s name', fields.get('reviewer'), O.WHO_MAX, required=True); texts = _texts(pdf, ps)
+        who = O.one_line('the reviewer\'s name', fields.get('reviewer'), O.WHO_MAX, required=True)
+        try: texts = _texts(pdf, ps)
+        except Exception as e: raise O.refusal(f'the finished PDF could not be read ({type(e).__name__})', UNREADABLE)
         if fields.get('state') != state(texts):
             raise O.refusal('the text of these pages changed since it was shown', 'The text of these pages changed since this page was loaded. Reload the page, then tick the box again.')
         rv = intake.setdefault('review', {})
