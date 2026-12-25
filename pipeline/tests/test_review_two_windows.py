@@ -138,7 +138,10 @@ function opened() {                                    // one window: the page's
     if (path === '/finish') { disk.finished = true; return [200, { finished: true }]; }
     return [path === '/draft' ? 202 : 200, { base: disk.v, problems: {}, gaps: [] }];
   }
-  return { state: () => state, open: () => twOpen, news: () => twNews, alerted: () => alerted, drawn: () => drawn, post, persist, take: twTake,
+  const plural = (n, one, many) => n + ' ' + (n === 1 ? one : many), twName = k => k, TW_ASK = 'Not finished: two windows differ';
+  let said = ''; const msg = t => { said = t; };
+  @FINISH@ return 'the dialog'; }                      // the button's way up to its dialog
+  return { pressFinish: async () => { said = ''; return [await askFinish(), said]; }, state: () => state, open: () => twOpen, news: () => twNews, alerted: () => alerted, drawn: () => drawn, post, persist, take: twTake,
     decide: (id, d) => { state.decisions[id] = d; persist(); },
     keep: async () => { do await saveNow(); while (dirty); clearTimeout(saveTimer); } };
 }
@@ -150,7 +153,8 @@ def windows(tmp_path, code):
            .replace('@STATE@', part('let state = { reviewer: srv.reviewer', 'const OWN_PLACE'))
            .replace('@SAVES@', part('function persist()', '// #227: a verdict goes after').replace('function saveAlert', 'let saveAlert = function'))
            .replace('@POST@', part('const TW_PATHS', 'async function postOnce'))
-           .replace('@ADD@', part('let twTyped = 0', 'function twDraw(keys)')))
+           .replace('@ADD@', part('let twTyped = 0', 'function twDraw(keys)'))
+           .replace('@FINISH@', part('async function askFinish()', 'const bad = chk')))
     cmd = js_file_cmd(src + '(async () => {' + code + "\nconsole.log(failed.length ? failed.join('\\n') : 'as expected'); process.exit(0); })().catch(e => { console.log(String(e.stack)); process.exit(1); });", tmp_path)
     r = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
     assert r.stdout.strip() == 'as expected', r.stdout + r.stderr
@@ -234,6 +238,45 @@ def test_finish_and_the_draft_pdf_hold_the_choices_of_both_windows(tmp_path):
   fresh(); a = opened(); b = opened(); a.decide('one', { status: 'approved' });
   is('taken', [b.take(), b.state().decisions.one], [true, { status: 'approved' }]);
 """)
+
+@node
+def test_the_finish_button_stops_once_for_choices_that_came_from_another_window(tmp_path):
+    windows(tmp_path, r"""
+  const stop = 'Not finished: choices made in another window were added here. Check them, then select "Finish Review" again. Changed there: ';
+  // they come in with the button's own save, or came with an earlier one
+  fresh(); let a = opened(), b = opened(); a.decide('one', { status: 'approved' }); await a.keep();
+  is('it stops and names it', await b.pressFinish(), [null, stop + 'decision:one']);
+  is('once', await b.pressFinish(), ['the dialog', '']);
+  for (const k of ['c', 'd', 'e', 'f', 'g', 'h', 'i']) a.state().decisions[k] = { status: 'approved' };
+  a.persist(); await a.keep(); b.decide('two', { status: 'approved' }); await b.keep();
+  is('after an earlier save', await b.pressFinish(), [null, stop + 'decision:c · decision:d · decision:e · decision:f · decision:g · 2 additional ones']);
+  is('once again', (await b.pressFinish())[0], 'the dialog');
+  // a window closed before its last save left it in the browser
+  fresh(); a = opened(); b = opened(); a.decide('one', { status: 'approved' });
+  is('from the browser', [await b.pressFinish(), await b.pressFinish()], [[null, stop + 'decision:one'], ['the dialog', '']]);
+  // a difference: decided first, then no second stop for it
+  fresh(); a = opened(); b = opened(); a.decide('one', { status: 'approved' }); await a.keep(); b.decide('one', { status: 'rejected' });
+  is('two windows differ', await b.pressFinish(), [null, 'Not finished: two windows differ']);
+  b.decide('one', { status: 'changed', value: 'P' }); is('decided', (await b.pressFinish())[0], 'the dialog');
+  // one window is never stopped
+  fresh(); a = opened(); a.decide('one', { status: 'approved' }); is('one window', await a.pressFinish(), ['the dialog', '']);
+""")
+
+@node
+def test_open_folds_are_open_again_after_the_other_windows_choices_were_drawn(tmp_path):
+    """The page is drawn again with every fold closed. A list inside a fold is drawn when it opens, and a fold inside that list is found after it."""
+    code = part('function twFolds()', 'function twDraw(keys)') + r"""
+const fold = (name, long, inner) => ({ name, open: false, dataset: long ? { long } : {}, inner, parentElement: { closest: () => card } });
+let card; const langBox = { contains: d => d.name === 'language' };
+const drawn = () => { const list = fold('list', 'hl:1', [fold('in the list')]), all = [fold('details'), list, fold('last'), fold('language')], seen = d => [d, ...(d.shown || []).flatMap(seen)];
+  card = { id: 'card', all, querySelectorAll: () => all.flatMap(seen) }; return card; };
+const longDraw = d => { d.shown = d.inner; };
+const document = { getElementById: id => id === 'card' ? card : null, querySelectorAll: () => card.querySelectorAll().filter(d => d.open) };
+const open = () => document.querySelectorAll().map(d => d.name).join();
+drawn(); card.all.slice(1).forEach(d => { d.open = true; }); longDraw(card.all[1]); card.all[1].shown[0].open = true; const before = open();
+const again = twFolds(); drawn(); const closed = open(); again(); console.log([before, closed, open()].join(' | '));"""
+    r = subprocess.run(js_file_cmd(code, tmp_path), capture_output=True, text=True, timeout=60)
+    assert r.stdout.strip() == 'list,in the list,last,language |  | list,in the list,last', r.stdout + r.stderr
 
 @node
 def test_one_window_saves_as_before_and_is_told_nothing(tmp_path):

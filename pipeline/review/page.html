@@ -2837,7 +2837,9 @@ function longDraw(d) {
   const pager = pos => pages < 2 ? '' : '<div class="lang-pager" role="group" aria-label="Pages of This List' + (pos ? ', Below the Rows' : '') + '">' + pageButtons(l.page, pages, 'data-longpage') + '</div>';
   body.innerHTML = pager('') + (pages < 2 ? '' : '<h4 class="long-h" tabindex="-1">Page ' + fmtN(l.page) + ' of ' + fmtN(pages) + '</h4>') + '<ul class="' + l.cls + '">' + l.rows.slice((l.page - 1) * LONG_ROWS, l.page * LONG_ROWS).map(l.draw).join('') + '</ul>' + pager('b');
 }
-document.addEventListener('toggle', e => { if (e.target.matches && e.target.matches('details[data-long]')) longDraw(e.target); }, true);
+document.addEventListener('toggle', e => {               // a list that twFolds has already drawn keeps its rows, and the focus in them
+  const d = e.target; if (d.matches && d.matches('details[data-long]') && !(d.open && d.querySelector('.long-body').firstChild)) longDraw(d);
+}, true);
 document.addEventListener('click', e => {
   const b = e.target.closest('button[data-longpage]'); if (!b) return; const d = b.closest('details[data-long]');
   LONG[d.dataset.long].page = +b.dataset.page; longDraw(d); const h = d.querySelector('.long-h'); h.focus({ preventScroll: true }); h.scrollIntoView({ block: 'nearest' });
@@ -3475,6 +3477,7 @@ function gapsSaid() {                                  // after each save: the l
 }
 document.getElementById('msg').addEventListener('click', e => {
   if (e.target.closest('button[data-act=dismiss]')) { msg(''); document.getElementById('title').focus(); return; }   // focus to the page's heading
+  const ln = e.target.closest('a[data-card]'); if (ln) { e.preventDefault(); goCard(ln.dataset.card); return; }   // 302: a choice from another window
   const a = e.target.closest('a[data-add-kind]'); if (!a) return;
   e.preventDefault(); openAdd(a.dataset.addKind, a.dataset.addTarget);
 });
@@ -3584,10 +3587,11 @@ function pdfList(ps, more) {                           // "PDF 12, PDF 40 and 9 
 async function askFinish() {
   const dlg = document.getElementById('finishDialog');
   clearTimeout(saveTimer);                             // the check saves the draft too (/save keeps it, under the write lock)
-  if (twTake()) { twNews = true; twDraw(Object.keys(state.decisions).map(k => 'decision:' + k)); }   // 302: a window closed before its last change was saved
+  const was = twTexts(state); if (twTake()) twDraw(twCameIn(was));   // 302: a window closed before its last change was saved
   let chk = null;
   try { const at = state.saved_at, [s, b] = await post('/save'); if (s === 200) { chk = b; gotCheck(b, at); refreshMoves(b.move_previews); if (!saving) { dirty = false; saveAlert(''); allSaved(); } } } catch (e) {}
   if (twOpen.length) { twSay(); msg(TW_ASK, true, true); return null; }
+  if (twCame.size) { msg(twStop(), true, true); return null; }         // added with this save or an earlier one: seen before they are recorded
   const bad = chk && chk.problems ? (chk.problems.fields || []).length + (chk.problems.conflicts || []).length : 0;
   const n = items.filter(it => !(state.decisions[it.id] || {}).status).length, one = n === 1;
   const drLeft = dictRuleUnconfirmed();
@@ -3680,7 +3684,7 @@ async function finishNow(go) {
       extra.gaps_ack = ack; finishLine();
       [s, b] = await post('/finish', extra);
     }
-    if (s === 200 && b.needs === 'joined') return msg(twOpen.length ? TW_ASK : 'Not finished: choices made in another window were added here. Check them, then select "Finish Review" again.', true, true);
+    if (s === 200 && b.needs === 'joined') return msg(twOpen.length ? TW_ASK : twStop(), true, true);
     if (s !== 200 || !b.finished) return msg(esc(b.error || 'Finish failed'), true);
     finished = true; panel.hidden = true; dirty = false; saveAlert(''); allSaved();
     document.querySelectorAll('#finish, #addBtn, #draftBtn, #sessionName, #sessionNotes, #padNotes').forEach(x => x.disabled = true);
@@ -5277,6 +5281,7 @@ if (!OCR_ONLY) try {
 } catch (e) {}
 // ---- two windows (302): what a join does to the page
 let twTyped = 0, twNews = false;
+const twCame = new Set();                              // what came in from another window, until "Finish Review" has said so
 document.addEventListener('input', () => { twTyped = Date.now(); }, true);
 function twStore() {                                   // this window's copy in the browser: what the run doesn't have yet, for the next opening
   const cs = twChanges(twKnown, state, twOpen), mine = new Set(cs.filter(c => c.was !== null).map(c => c.key));
@@ -5289,19 +5294,35 @@ async function twAdd(b) {                              // another window saved s
   const was = twTexts(state), r = twJoin(twState(b.saved), twChanges(twKnown, state, twOpen));
   twBase = b.base; twKnown = twTexts(b.saved); state = r.state; twOpen = r.open; twTidy();
   if (r.used) state.saved_at = new Date().toISOString();
-  const is = twTexts(state), other = [...new Set([...was.keys(), ...is.keys()])].filter(k => was.get(k) !== is.get(k));
-  if (other.some(k => !twOpen.some(o => o.key === k))) twNews = true;
+  const other = twCameIn(was);
   twStore(); twDraw(other);
   return other.length > 0;
 }
-function twDraw(keys) {                                // the page again from the state; the focus, the caret and the scroll stay
+function twCameIn(was) {                               // the pieces that are not as they were here (was: their texts); a difference is listed on its own
+  const is = twTexts(state), other = [...new Set([...was.keys(), ...is.keys()])].filter(k => was.get(k) !== is.get(k));
+  const nu = other.filter(k => !twOpen.some(o => o.key === k)); if (nu.length) twNews = true;
+  for (const k of nu) if (!k.startsWith('undo:')) twCame.add(k);
+  return other;
+}
+function twStop() {                                    // "Finish Review" stops for them once, and names the first five
+  const ks = [...twCame], n = ks.length - 5; twCame.clear(); twNews = false; twSay();      // this message takes the place of the line
+  return 'Not finished: choices made in another window were added here. Check them, then select "Finish Review" again.' +
+    (ks.length ? ' Changed there: ' + ks.slice(0, 5).map(twName).join(' · ') + (n > 0 ? ' · ' + plural(n, 'additional one', 'additional ones') : '') : '');
+}
+function twFolds() {                                   // the folds that are open now → a function that opens them again after the page was drawn
+  const at = [...document.querySelectorAll('details[open]')].filter(d => !langBox.contains(d)).map(d => { const p = d.parentElement.closest('[id]'); return [p.id, [...p.querySelectorAll('details')].indexOf(d)]; });
+  return () => at.forEach(([id, i]) => {               // outer folds first: a long list is drawn at once, so that the folds in it are there again
+    const p = document.getElementById(id), d = p && p.querySelectorAll('details')[i]; if (d && !d.open) { d.open = true; if (d.dataset.long) longDraw(d); }
+  });
+}
+function twDraw(keys) {                                // the page again from the state; the open folds, the focus, the caret and the scroll stay
   const a = document.activeElement, box = a && a !== document.body && a.closest('[id]'), tag = box && box !== a ? a.tagName : '';
   const at = tag ? [...box.querySelectorAll(tag)].indexOf(a) : 0, y = box && box.getBoundingClientRect().top, sel = a && /^(textarea|input)$/i.test(a.tagName) ? [a.selectionStart, a.selectionEnd] : null;
   for (const k of keys) if (k.startsWith('decision:')) delete VTICK[k.slice(9)];
   if (!state.reviewer && TW_DEFAULTS.reviewer) state.reviewer = TW_DEFAULTS.reviewer;
   nameChoices(); rv.value = state.reviewer; sName.value = state.session_name || NAME_DEFAULT; sNotes.value = padNotes.value = state.session_notes || '';
   HELD_ACCEPT = heldDraftOk((DATA.languages || {}).held_back);
-  render(); renderLanguages(); progressLang(); draftCheckStale(); twSay();
+  const folds = twFolds(); render(); renderLanguages(); progressLang(); draftCheckStale(); twSay(); folds();
   if (state.additions.some(a => a.kind === 'heading_group' && !addById[aid(a)])) hgLoad().then(twSay);      // a group that the other window started from one line
   const now = box && (document.contains(box) ? box : document.getElementById(box.id)); if (!now) return;
   scrollBy(0, now.getBoundingClientRect().top - y);
