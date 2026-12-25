@@ -266,6 +266,9 @@ lists_ = {x['obj']: x for x in [*(digest.get('lists_not_shown') or fulltext.get(
 tables_ = {x['obj']: x for x in tablegroups.all_tables(digest)}
 src = digest.get('source', run.get('source', {}))
 intake = load('intake.json', base=INTAKE_DIR or os.path.join(R, '_intake'))   # intake.py: OCR and auto-tagging of an untagged original
+if intake and he:                                      # #224: an edited copy made before it took its OCR approval over
+    from review import editedocr
+    intake = editedocr.take_over(os.path.dirname(os.path.abspath(FROM_RECORD)) if FROM_RECORD else os.path.dirname(INTAKE_DIR) if INTAKE_DIR else R, intake, prev)
 if intake and isinstance(intake.get('hidden_lines'), dict):     # #227: a row on the "Deferred" list; a record made before intake kept it is completed from intake's PDF
     try: intake['hidden_lines']['to_check'] = hiddenlines.recorded(intake['hidden_lines'], os.path.join(INTAKE_DIR or os.path.join(R, '_intake'), 'intake.pdf'))
     except Exception as e_: print(f'WARNING: the hidden lines of the earlier intake could not be read again ({type(e_).__name__}); intake\'s own note lists them')
@@ -715,6 +718,19 @@ ow_run = run.get('ocr_words') or {}
 # a reused reply written for another OCR-word list (decide.py: list changed, or no fingerprint): none of today's forms was read by it
 ow_stale = bool(run.get('response_from')) and ow_run.get('reply_check') not in (None, 'same list')
 ow_stale_why = plainwhy.old_list(ow_run.get('reply_check_why') or '') or 'the word list it was written for could not be checked'
+def ocr_approval_rows():
+    """A person's approval of the OCR text: what intake added, or an existing layer that its test flagged; an edited copy's row too (#224)."""
+    n = len((intake.get('ocr') or {}).get('pages_with_ocr_text') or [])
+    if not n and not G0.ocr_layer_flagged(intake): return []
+    if isinstance((intake.get('review') or {}).get('ocr_text_approved'), dict):      # recorded on the review page or with review_ocr.py
+        good, text = G0.ocr_row(intake, record); return [(G0.OCR_ROW, ok(good), text)]
+    if G0.reset_row(intake): return [(G0.OCR_ROW, ok(False), G0.reset_row(intake))]   # #215: corrected after the approval
+    if n: return [('OCR text reviewed by a person', ok(False), f'machine OCR on {n} page{"s" if n != 1 else ""}: not reviewed '
+                   '(checklist rule 2; record a verdict on the review page\'s OCR Text section)')]
+    mm = G0.marks_missing(intake)                      # #71: how much of the marks the layer lacks, and where
+    return [('OCR text reviewed by a person', ok(False), f'the existing OCR layer is {G0.ocr_layer_finding(intake)}: not '
+             'reviewed (checklist rule 2; record a verdict on the review page\'s OCR Text section)'
+             + (f'. {G0.marks_sentence(mm)}' if mm else ''))]
 def intake_rows():
     tt = intake.get('text_test') or {}; o = intake.get('ocr') or {}; fl = intake.get('flags') or []
     sc, ol_v = tt.get('scope') or {}, (intake.get('ocr_layer_test') or {}).get('verdict')       # #227: which pages hold the book's text
@@ -787,25 +803,7 @@ def intake_rows():
                      (f'{n} page{"s" if n != 1 else ""} ({o.get("mode")} mode, Tesseract {intake["tools"].get("tesseract")}, '
                       f'{(intake.get("language") or {}).get("ocr_lang")})' if n else 'no image-only page held text')
                      + ('; ' + '; '.join(issues) + ' (see "Intake: OCR and Auto-tagging")' if issues else '')))
-        if n:
-            v = (intake.get('review') or {}).get('ocr_text_approved')
-            if isinstance(v, dict):                    # recorded on the review page or with review_ocr.py
-                good, text = G0.ocr_row(intake, record)
-                rows.append((G0.OCR_ROW, ok(good), text))
-            elif G0.reset_row(intake): rows.append((G0.OCR_ROW, ok(False), G0.reset_row(intake)))   # #215: corrected after the approval
-            else: rows.append(('OCR text reviewed by a person', ok(False), f'machine OCR on {n} page{"s" if n != 1 else ""}: not reviewed '
-                               '(checklist rule 2; record a verdict on the review page\'s OCR Text section)'))
-    if not (o and o.get('pages_with_ocr_text')) and G0.ocr_layer_flagged(intake):   # the existing OCR layer needs the approval
-        v = (intake.get('review') or {}).get('ocr_text_approved')
-        if isinstance(v, dict):
-            good, text = G0.ocr_row(intake, record)
-            rows.append((G0.OCR_ROW, ok(good), text))
-        elif G0.reset_row(intake): rows.append((G0.OCR_ROW, ok(False), G0.reset_row(intake)))
-        else:
-            mm = G0.marks_missing(intake)              # #71: how much of the marks the layer lacks, and where
-            rows.append(('OCR text reviewed by a person', ok(False), f'the existing OCR layer is {G0.ocr_layer_finding(intake)}: not '
-                         'reviewed (checklist rule 2; record a verdict on the review page\'s OCR Text section)'
-                         + (f'. {G0.marks_sentence(mm)}' if mm else '')))
+    rows += ocr_approval_rows()
     cov = (intake.get('checks') or {}).get('coverage') or {}
     rows.append(('Auto-tagging kept every page as it was', 'OK', f'appearance and text unchanged on all {intake["original"].get("pages")} pages'
                  + (' (OCR\'d pages: text added)' if o else '')))
@@ -1018,7 +1016,7 @@ checks = [
     ('Fonts: embedded and mapped to Unicode', ok(not fo.get('not_embedded') and not fo.get('no_ToUnicode')),
      f'{len(fo.get("not_embedded") or [])} not embedded · {len(fo.get("no_ToUnicode") or [])} without a character-to-text map'
      + (f' ({len(fo["no_ToUnicode_not_needed"])} more have none and need none: standard encoding, non-symbolic)' if fo.get('no_ToUnicode_not_needed') else '')),
-    *(intake_rows() if intake and intake.get('status') == 'done' else []),
+    *(intake_rows() if intake and intake.get('status') == 'done' else ocr_approval_rows() if intake else []),
     *([('Text outside the visible page area marked as decoration', ok(not ofp.get('left') and not ofp.get('rejected') and not ver.get('offpage_chars_read_aloud')),
         f'{sum(a["chars"] for a in ofp.get("artifacted") or [])} characters on {len(ofp.get("artifacted") or [])} pages marked as decoration'
         + (f' · {len(ofp["left"])} left as they are' if ofp.get('left') else '') + (f' · {len(ofp["rejected"])} pages not changed' if ofp.get('rejected') else '')

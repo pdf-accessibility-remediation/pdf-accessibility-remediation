@@ -50,6 +50,7 @@ def required(intake):
     if whole:
         kinds = (it.get('triage') or {}).get('pages') or {}; tested = num(p.get('page') for p in ol.get('pages') or [] if isinstance(p, dict)); layer = num(ol.get('layer_pages')) or num(kinds.get('ocr-layer'))
         own |= layer | tested | (num(kinds.get('text')) if tested - layer else set())
+    own |= num((it.get('taken_over') or {}).get('pages'))                    # #224: an edited copy (review/editedocr.py)
     if whole and not own: own = set(range(1, ((it.get('original') or {}).get('pages') or 0) + 1))      # no list of its pages: all of them, never none
     out |= own
     return out | num(intakerows.page_notes(it)) | num(c.get('page') for c in (it.get('review') or {}).get('ocr_corrections') or [] if isinstance(c, dict)) if out else out

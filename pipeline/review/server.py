@@ -517,7 +517,7 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
     ocr_wo = wo if ocr_only else ai
     def ocr_section(): return O.section(run_dir, digest, ocr_wo)
     has_cjk = not ocr_only and any(isinstance(x, dict) and x.get('kind') == 'cjk' for x in (ai or {}).get('page_readings') or [])      # #227: fixed while the page is open
-    intake = core.load(os.path.join(run_dir, '_intake', 'intake.json')) or {}
+    intake = O.editedocr.intake_of(run_dir) or {}
     original = (intake.get('original') or {}).get('file')
     if original: data['book'] = original                # the book's own file name, not intake.pdf (the copy the decisions were made on)
     page_text = O.Text(data.get('pdf')) if O.needed(intake) and os.path.isfile(data.get('pdf') or '') else None

@@ -68,7 +68,7 @@ all of them from then on.
 Nothing here writes a PDF.
 """
 import datetime, hashlib, json, os, re, sys, unicodedata
-from . import core
+from . import core, editedocr
 from lib import cjkocr, ocrfix, ocrpages as OP, ocrtext
 from lib.glance import READ_OK, READ_LEFT, READ_HISTORY, SINCE, UNSURE, ended_approval, readings_gone
 
@@ -126,12 +126,19 @@ def current_order(R, rec):
         return wo or rec.get('workorder') or {}, digest
     return core.load(os.path.join(R, 'workorder.json')) or ai or {}, digest
 
+def source_of(R):
+    """The PDF the run works on: what intake wrote, else a hand-edited copy as it was brought back (handedit.py import: intake has nothing to do there)."""
+    p = os.path.join(R, '_intake', 'intake.pdf')
+    if os.path.isfile(p): return p
+    H = os.path.join(R, '_handedit'); name = ((_load(os.path.join(H, 'hand_edit.json')) or {}).get('edited') or {}).get('file')
+    return next((q for n in ('input.pdf', os.path.basename(str(name or ''))) if n for q in [os.path.join(H, n)] if os.path.isfile(q)), p)
+
 def covers(R, intake, rec, shown=None):
     """What an approval given now is given for. shown: the list of replaced words the person had on the page (review/ocr.py replaced_list), proved by the
     mark the page sent; None without one (a verdict from a terminal), and then no list is said to have been shown."""
     from . import ocr as O
     wo, digest = current_order(R, rec)
-    out = {'input': file_sha(os.path.join(R, '_intake', 'intake.pdf')) or (wo.get('source') or {}).get('sha256'), 'code': code_sha(), **inputs(wo, intake, digest)}
+    out = {'input': file_sha(source_of(R)) or (wo.get('source') or {}).get('sha256'), 'code': code_sha(), **inputs(wo, intake, digest)}
     pdf = _result(R, rec)
     if pdf: out['result'] = file_sha(pdf)
     ok = {p: [x['sha256'] for x in xs] for p, xs in ((intake.get('review') or {}).get(READ_OK) or {}).items() if xs}
@@ -183,7 +190,7 @@ def _same(R, rec, c, now, pages):
     if all((c.get(k) or {}) == (now.get(k) or {}) for k in parts) and c.get('code') == now.get('code'): return pages
     has = {**inputs((rec or {}).get('workorder'), None, digest), 'corrections': {str(p): s[:16] for p, s in O.attached(rec).items() if s}}
     try:
-        with ocrtext.Reader(os.path.join(R, '_intake', 'intake.pdf')) as src:
+        with ocrtext.Reader(source_of(R)) as src:
             return {p for p in pages if p <= len(src) for m in [_on(now, src, p)] if m == _on(c, src, p) and (c.get('code') == now.get('code') or m == _on(has, src, p))}
     except Exception as e: print(f'note: the pages approved earlier could not be compared ({type(e).__name__}: {e})', file=sys.stderr); return set()
 
@@ -271,7 +278,7 @@ def base_of(R, v):
     c, L = v.get(COVERS), results(R)
     if c:
         if not c.get('result'):
-            p = os.path.join(R, '_intake', 'intake.pdf'); return (p if file_sha(p) == c.get('input') else None), None, c
+            p = source_of(R); return (p if file_sha(p) == c.get('input') else None), None, c
         for x in reversed(L):
             p = next((f for f in x.files() if file_sha(f) == c['result']), None)
             if p: return p, x, c
@@ -562,7 +569,9 @@ def current(R, rec, intake=None):
     nothing and never raises: when the run can't be read, the approval is open, saying so (UNSURE 'error'), and a reading it names is asked about."""
     from . import ocr as O
     from lib import release as REL
-    out = rec if intake is None or not isinstance(rec, dict) else dict(rec, intake=intake); it = (out or {}).get('intake') if isinstance(out, dict) else None; rv = it.get('review') if isinstance(it, dict) else None
+    out = rec if intake is None or not isinstance(rec, dict) else dict(rec, intake=intake); it = (out or {}).get('intake') if isinstance(out, dict) else None
+    if (more := editedocr.take_over(R, it, rec)) is not it: out = dict(out, intake=more); it = more      # #224: an edited copy brought back before it took its OCR approval over
+    rv = it.get('review') if isinstance(it, dict) else None
     if not isinstance(rv, dict): return out
     v = rv.get('ocr_text_approved'); said = v if isinstance(v, dict) else approval_of(rv)
     if not OP.standing(said): return out
@@ -724,8 +733,8 @@ def words_since(R, n, text):
     """#224: what a page's card says of an approval that no longer covers it: {reviewer, date, words: [[before, now]], more: how many aren't listed}, or
     None when the page isn't one of those. text: the page's text as it stands, a saved correction included. words is None when the approved text isn't
     kept. A word whose reading the approval already named, and that was only written since, isn't one."""
-    rec, intake = _load(os.path.join(R, 'record.json')), _load(os.path.join(R, '_intake', 'intake.json')) or {}
-    rv = ((current(R, rec, intake) if rec else {'intake': intake}).get('intake') or {}).get('review') or {}
+    rec, intake = _load(os.path.join(R, 'record.json')), editedocr.intake_of(R) or {}
+    rv =((current(R, rec, intake) if rec else {'intake': intake}).get('intake') or {}).get('review') or {}
     if n not in since_pages(rv): return None
     v = rv.get('ocr_text_approved') or approval_of(rv)
     if not isinstance(v, dict): return None
@@ -825,7 +834,7 @@ def settle(intake, wo, new_pdf, R, digest=None, session=None, now=None, log=None
     if not isinstance(v, dict) and isinstance(rv.get(O.RESET), dict): over = approval_of(rv)
     v = over or v; stands = OP.standing(v); ends = [] if over else open_ends(v)
     if not stands and not ends: return None
-    pages = _its_pages(intake, v); code = code_sha(); source = os.path.join(R, '_intake', 'intake.pdf'); readers = []
+    pages = _its_pages(intake, v); code = code_sha(); source = source_of(R); readers = []
     def read(p): readers.append(ocrtext.Reader(p)); return readers[-1]
     x = {**inputs(wo, intake, digest), 'texts': {str(i['page']): i.get('text') for i in wo.get('page_readings') or [] if isinstance(i, dict) and isinstance(i.get('page'), int)}}
     held = None if log is None else {r['page'] for r in log.get('page_readings') or [] if isinstance(r, dict) and r.get('checked_draft')}
@@ -915,8 +924,9 @@ def put(R, intake, again=None, say=print):
     from . import ocr as O
     path = os.path.join(R, '_intake', 'intake.json'); mine = core.load(path); seen = (intake or {}).pop(SEEN, None)
     if mine is None or seen is None: return False
+    first = editedocr.KEY not in mine; mine = editedocr.take_over(R, mine) if editedocr.KEY in intake else mine
     rv, got = mine.get('review') or {}, (intake or {}).get('review') or {}
-    if rv == got: return False
+    if rv == got and not (first and editedocr.KEY in mine): return False
     newer = state_sha(rv) != seen
     if newer:                                                    # it stands, and is looked at against this same PDF
         if again: again(mine); mine.pop(SEEN, None)

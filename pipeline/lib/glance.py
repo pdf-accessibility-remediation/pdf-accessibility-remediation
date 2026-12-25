@@ -319,6 +319,7 @@ def ocr_reset_words(r, labels=None):
 ENDED_WHY = {'changed': ('holds text that differs from the approved text', 'hold text that differs from the approved text'),
              'unknown': ('holds text that could not be compared with the approved text', 'hold text that could not be compared with the approved text'),
              'unreadable': ('could not be read to compare it with the approved text', 'could not be read to compare them with the approved text'),
+             'edit': ('holds text or pictures that the edit changed', 'hold text or pictures that the edit changed'),      # #224: an edited copy (review/editedocr.py)
              'gone': ('is without the AI reading that was approved for it', 'are without the AI readings that were approved for them')}
 def ocr_note_words(v):
     """#227: an approval from before its text was recorded, with no kept PDF to compare it with: said beside it, and nothing else changes."""
@@ -364,6 +365,7 @@ def ocr_layer_finding(intake, labels=None):
     """A few words on what the OCR-layer test found, for the ready-to-ship line. Every reason ocr_layer_flagged() flags a
     layer for has its words (#223: a layer flagged only for Chinese, Japanese or Korean on its page images left the
     sentence unfinished), and a flag with none of them still reads as a whole sentence."""
+    if ((intake or {}).get('taken_over') or {}).get('gone'): return 'from an earlier result that is no longer there, so its approval can\'t be checked'      # #224: an edited copy
     ol = (intake or {}).get('ocr_layer_test') or {}
     cjk = sorted(p for p in (ol.get('cjk_on_images') or {}).get('pages') or [] if isinstance(p, int))
     kept = sorted(p for p in (ol.get('cjk_kept') or {}).get('pages') or [] if isinstance(p, int))
@@ -909,8 +911,8 @@ def ocr_line_now(s, record, labels=None):
     no one approved, or kept a good approval open for a reading it didn't know was approved, or not have said that an approval can't be compared. Worked
     out again only for those, and kept as stored when it says the same, with its printed page numbers. record: as review/ocrcover.py current() gives it."""
     it = record.get('intake') or {}; rv = it.get('review') or {}
-    if not (isinstance(rv.get('ocr_text_approved'), dict) or rv.get('ocr_text_reset')) or not ocr_review_needed(it): return s['ok'], s['text']
-    if not ocr_open(it, record) and not ocr_note_words(rv.get('ocr_text_approved')) and len(OP.parts(OP.verdict_of(it))) < 2 and not any(x in s['text'] for x in ('AI reading', 'after this approval', 'could not be compared', 'still require')): return s['ok'], s['text']
+    if not (isinstance(rv.get('ocr_text_approved'), dict) or rv.get('ocr_text_reset') or 'taken_over' in it) or not ocr_review_needed(it): return s['ok'], s['text']
+    if 'taken_over' not in it and not ocr_open(it, record) and not ocr_note_words(rv.get('ocr_text_approved')) and len(OP.parts(OP.verdict_of(it))) < 2 and not any(x in s['text'] for x in ('AI reading', 'after this approval', 'could not be compared', 'still require')): return s['ok'], s['text']
     ok, text = ocr_line(it, record, labels); bare = lambda t: re.sub(r' \(printed [^)]*\)', '', t)
     return (s['ok'], s['text']) if ok == s['ok'] and bare(text) == bare(s['text']) else (ok, text)
 
@@ -918,7 +920,7 @@ def finding_now(g, record, labels=None):
     """#227: the parts of a stored glance that hold the "To-Do" line about the OCR text, as ocr_finding() gives it now: a run of an earlier version can have stored
     an approval of some pages as one of every page, with no such line. {} when it stands as stored, and for a verdict that names no page."""
     it = record.get('intake') or {}; src = f'check:{OCR_ROW}'
-    if not isinstance(g.get('issues'), list) or not OP.left(it) or not ocr_review_needed(it): return {}
+    if not isinstance(g.get('issues'), list) or not (OP.waiting(it) if 'taken_over' in it else OP.left(it)) or not ocr_review_needed(it): return {}
     text, pages = ocr_finding(it, bool(ocr_not_covered(it, record))); old = next((x for x in g['issues'] if x.get('src') == src or x.get('kind') == 'ship' and str(x.get('text')).startswith('OCR text')), None)
     if old and old['text'] == text and old.get('pages') == pages: return {}
     line = {it_['key']: it_['id'] for s in record.get('sections') or [] for it_ in s['items'] if it_.get('key') in ('intake:ocr', src) and it_.get('id')}; at = line.get('intake:ocr') or line.get(src)

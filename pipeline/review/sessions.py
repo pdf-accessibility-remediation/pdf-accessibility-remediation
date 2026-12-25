@@ -644,7 +644,8 @@ def preloaded(start):
 
 def ocr_info(R, rec):
     """The OCR verdict for the page's banner: the current one (one per run, the latest wins) and each session's snapshot."""
-    intake = load(os.path.join(R, '_intake', 'intake.json')) or rec.get('intake') or {}
+    from . import editedocr
+    intake = editedocr.intake_of(R, rec) or rec.get('intake') or {}
     from lib.glance import ocr_layer_flagged
     needed = bool((intake.get('ocr') or {}).get('pages_with_ocr_text')) or ocr_layer_flagged(intake)
     cur = (intake.get('review') or {}).get('ocr_text_approved')

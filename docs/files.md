@@ -74,6 +74,7 @@ It is on by default in `run_api.sh` and in the app's runs and batches, where the
 | `review/` | The review step's code: `core.py` (items, priority groups, decisions, diff, record; no web code), `server.py` (standard-library web server on 127.0.0.1), `page.html` (the page; no external libraries), `palette.css`, `report-page.css`, `scorecard.css` and `scorecard.js` (see [review/](#review)) |
 | `review/sessions.py` | The review loop's records, with no server and no HTML (see [review/sessions.py](#reviewsessionspy)) |
 | `review/ocrcover.py` | Which text an approval of the OCR text was given for, and whether the finished PDF still holds it (#227, see [The text an approval covers](review-ocr.md#the-text-an-approval-covers)) |
+| `review/editedocr.py` | What an edited copy takes over about the OCR text from the run it came from (#224, see [OCR text approvals](hand-edits.md#ocr-text-approvals)) |
 | `review/ocr.py` | The OCR text verdict: the one writer for the review page and `review_ocr.py` (see [review/ocr.py](#reviewocrpy)) |
 | `review/manual.py` | The one writer of the accessibility evaluation's results (see [review/manual.py](#reviewmanualpy)) |
 | `review/clear.py` | "Clear This PDF's Files" for a shipped PDF: the gate, the PDFs and images it deletes, `release/cleared.json` ([Accessibility evaluation and release](shipping.md#clearing-a-shipped-pdf)) |

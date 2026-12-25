@@ -24,7 +24,7 @@ page is open or an apply runs); a flock on _intake/.verdict.lock in every mode (
 interleave); and for a finished run the record lock (lib/runlock.py), from the read of record.json to the last write.
 """
 import os, re, sys, json, fcntl, datetime, contextlib, secrets, threading, collections
-from . import core, ocrcover
+from . import core, editedocr, ocrcover
 from lib.glance import ocr_review_needed as needed, ocr_layer_flagged, ocr_layer_finding, ocr_verdict_row, OCR_ROW, SENT  # noqa: F401
 from lib import cjkocr, glance as G, intakerows, ocrfix, ocrpages as OP
 
@@ -201,7 +201,7 @@ def replaced_list(R, intake, rec, wo=None):
     try: dr, ai = core.load(os.path.join(R, '_audit', 'dryrun.json')), core.load(os.path.join(R, 'workorder.ai.json'))
     except ValueError: return none
     if not isinstance(dr, dict) or not ai or not isinstance(dr.get('page_readings'), list) or not dr.get('key'): return none
-    pdf = (core.load(os.path.join(R, 'review_items.json')) or {}).get('pdf') or os.path.join(R, '_intake', 'intake.pdf')
+    pdf = (core.load(os.path.join(R, 'review_items.json')) or {}).get('pdf') or ocrcover.source_of(R)
     try:
         if core.dryrun_key(pdf, core.trial_order(ai)) != dr['key']: return none
     except OSError: return none
@@ -233,7 +233,7 @@ def live(R, intake=None, rec=None, wo=None):
     """#227: the parts of the section that an open review's choices change, all read at one moment, with the mark a verdict sends back (`state`) and
     the part of it that only a recording changes (`recorded`). The page takes them after each of its own saves, so that the list it shows and its
     mark always belong together. Another tab's page never gets them: its `recorded` or its list is an older one, and its verdict is refused."""
-    intake = intake or core.load(os.path.join(R, '_intake', 'intake.json')) or {}; rec = rec or core.load(os.path.join(R, 'record.json'))
+    intake = intake or editedocr.intake_of(R) or {}; rec = rec or core.load(os.path.join(R, 'record.json'))
     wo = wo if wo is not None else ocrcover.current_order(R, rec)[0]; gone = replaced_list(R, intake, rec, wo); cards = draft_cards(R, intake, rec, wo) if rec else []
     return {'cjk_removed': gone['rows'], 'cjk_across': cjkocr.across_counts(gone['rows']), 'cjk_removed_from': gone['from'], 'cjk_removed_other': gone['other'], 'cjk_drafts': cards,
             'recorded': recorded_token(intake, rec), 'state': state_token(intake, rec, gone, cards)}
@@ -402,7 +402,7 @@ def _locked(R, held, wait, what, fn, always=False):
     lock = S.Lock(R, what) if finished and not held else None
     try:
         with verdict_lock(R):
-            intake = json.load(open(ij, encoding='utf-8'))
+            intake = editedocr.take_over(R, json.load(open(ij, encoding='utf-8')))
             if not always and not needed(intake):
                 raise ValueError('this book has no OCR text to review (intake added none, and its existing OCR layer was checked and not flagged)')
             with (runlock.record_lock(R, runlock.COMMAND_WAIT if wait is None else wait) if finished else contextlib.nullcontext()):
@@ -450,7 +450,7 @@ def record(R, fields, via, held=False, session=None, date=None, say=print, wait=
 
 def mirror(intake, r):
     """The review's state in record.json's copy of the intake (r), as intake.json has it now."""
-    rv = r.setdefault('review', {})
+    editedocr.share(intake, r); rv = r.setdefault('review', {})
     for k in ('ocr_text_approved', 'history', RESET, CORRECTIONS, CORR_HISTORY, G.READ_OK, G.READ_LEFT, G.READ_HISTORY, G.HAW_OK, G.HAW_HISTORY):
         if k in intake['review']: rv[k] = json.loads(json.dumps(intake['review'][k]))
         else: rv.pop(k, None)
@@ -572,8 +572,8 @@ def opening(R, n, draft=None):
     intake left it (Text.flow), with today's meaning that the whole page is the person's. So before there is either PDF, and on a page that has an approved whole-page AI reading (it stays apart: a correction takes its place). A page with a correction keeps the text that one
     started from, or None for one saved without; so does a page whose correction was removed while the PDF still holds it. Both texts of a
     correction follow the PDF where the person left a word alone (lib/ocrfix.moved): an AI reading rejected since is in neither."""
-    intake, rec = (core.load(os.path.join(R, *p)) or {} for p in (('_intake', 'intake.json'), ('record.json',)))
-    draft = None if rec else draft; pdf = draft['pdf'] if draft else ocrcover._result(R, rec)
+    intake, rec = editedocr.intake_of(R) or {}, core.load(os.path.join(R, 'record.json')) or {}
+    draft =None if rec else draft; pdf = draft['pdf'] if draft else ocrcover._result(R, rec)
     cur = next((c for c in corrections(intake) if c['page'] == n), None); sha = (draft['held'] if draft else attached(rec)).get(n); mine = cur is not None; held = None
     if sha: held = next((c for c in (cur or {}, *reversed((intake.get('review') or {}).get(CORR_HISTORY) or [])) if c.get('page') == n and c.get('text_sha256') == sha), {})
     if not mine: cur = held
@@ -591,7 +591,7 @@ def starting(R, n): return opening(R, n)[0]
 def words_since(R, n, got, base):
     """#224: ocrcover.words_since of the page's text as it stands: what the finished PDF holds, with a correction saved or removed since as the next
     apply writes it. got: opening()'s answer; base: the page's OCR text (Text.flow)."""
-    intake, rec = (core.load(os.path.join(R, *p)) or {} for p in (('_intake', 'intake.json'), ('record.json',))); pdf = ocrcover._result(R, rec)
+    intake, rec = editedocr.intake_of(R) or {}, core.load(os.path.join(R, 'record.json')) or {}; pdf =ocrcover._result(R, rec)
     cur = next((c for c in corrections(intake) if c['page'] == n), None); now = pdf and finished_flow(pdf, n) or base; sha = attached(rec).get(n) if pdf else None
     if sha == (cur and cur.get('text_sha256')): text = now if pdf else got[0] or now
     elif got[0]: text = got[0] if cur is None else got[1]
@@ -792,7 +792,7 @@ def approval_ended(intake):
 def finished_text(R, n):
     """#227: page n's text in the finished PDF as a reader gets it (lib/ocrtext: spoken text included), or None when nothing is finished or it
     is the text intake left. The section's own text is the run's input, so without this a person approves text they can't see."""
-    pdf = ocrcover._result(R, core.load(os.path.join(R, 'record.json'))); src = os.path.join(R, '_intake', 'intake.pdf')
+    pdf = ocrcover._result(R, core.load(os.path.join(R, 'record.json'))); src = ocrcover.source_of(R)
     if not pdf or not os.path.isfile(src): return None
     from lib import ocrtext
     with ocrtext.Reader(pdf) as a, ocrtext.Reader(src) as b:
@@ -803,7 +803,7 @@ def section(R, digest=None, wo=None):
     """The OCR Text section's data for run folder R, or None when the book needs no OCR approval. digest and wo (the
     work order, for its OCR-word readings) are optional: without them the section lists no OCR words."""
     from . import sessions as S
-    intake = core.load(os.path.join(R, '_intake', 'intake.json'))
+    intake = editedocr.intake_of(R)
     if not intake or not needed(intake): return None
     rec = core.load(os.path.join(R, 'record.json'))
     o = intake.get('ocr') or {}; ol = intake.get('ocr_layer_test') or {}; cj = intake.get('cjk_probe') or {}

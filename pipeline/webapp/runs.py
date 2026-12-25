@@ -1185,9 +1185,9 @@ def ocr_state(R, rec=None):
     changed (#227): the PDF holds text that the approval in force doesn't cover, so the panel says Not Reviewed, as every other place does; `verdict` stays
     the one on record. left (#227): "PDF 6-10 still require approval", only there when a verdict names some of the pages or a later change ended an approval;
     name: what OCR Text Approval reads then. pages (#227): the pages the verdict on record names, only there when it names some."""
-    intake = load(os.path.join(R, '_intake', 'intake.json'))
+    from lib import glance, ocrpages as OP; from review import editedocr, ocr as O, ocrcover
+    intake = editedocr.intake_of(R, rec)
     if not intake: return None
-    from lib import glance, ocrpages as OP; from review import ocr as O, ocrcover
     v = (intake.get('review') or {}).get('ocr_text_approved'); late = glance.ocr_replaced_notice(intake)
     now = ocrcover.current(R, rec, intake)['intake'] if rec else None; past = bool(rec and glance.ocr_not_covered(now, rec)); miss = bool(rec and not past and glance.readings_missing(now, rec))
     it = now or intake; need = OP.left(it); v_now = OP.verdict_of(it)
@@ -1205,7 +1205,8 @@ def start_ocr(s, run, R, port, app_pid=None):
     rec = load(os.path.join(R, 'record.json')) or {}
     argv = [sys.executable, 'review_ocr.py', R, '--serve', '--no-browser', '--return-to',
             f'http://127.0.0.1:{port}/run/' + '/'.join(urllib.parse.quote(x, safe='') for x in run.split('/')) + '/']
-    if not os.path.isfile(os.path.join(R, '_intake', 'intake.pdf')):
+    from review import ocrcover
+    if not os.path.isfile(ocrcover.source_of(R)):
         doc = rec.get('document') or {}
         pdf = find_original(s, doc.get('sha256'), doc.get('file'))
         if not pdf: raise ValueError(f'The book\'s original PDF ({doc.get("file") or "its file"}) wasn\'t found in the folder of original PDFs, '

@@ -40,7 +40,7 @@ reviews/ folder it had to make for that).
 """
 import sys, os, json, argparse, datetime, tempfile, shutil
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from review import core, ocr as O, sessions as S, server  # noqa: E402
+from review import core, editedocr, ocr as O, ocrcover, sessions as S, server  # noqa: E402
 from lib import ocrpages as OP  # noqa: E402
 from lib.glance import ocr_verdict_row, ocr_open, OCR_ROW  # noqa: E402
 
@@ -54,12 +54,12 @@ def row_text(v):
 
 def serve(R, a):
     """The OCR-only page: the run's input PDF for the page images and text, images in a temporary folder (not the run's)."""
-    intake = core.load(os.path.join(R, '_intake', 'intake.json'))
-    rec = core.load(os.path.join(R, 'record.json'))
+    intake = editedocr.intake_of(R)
+    rec =core.load(os.path.join(R, 'record.json'))
     if rec is None: sys.exit(f'{R} is not a finished run (no record.json): during a first review the review page has the OCR section')
     if not O.needed(intake):
         sys.exit('this book has no OCR text to review (intake added none, and its existing OCR layer was checked and not flagged)')
-    pdf = os.path.join(R, '_intake', 'intake.pdf')
+    pdf = ocrcover.source_of(R)
     if not os.path.isfile(pdf):
         if not a.pdf: sys.exit('this run has no _intake/intake.pdf: give --pdf <the original PDF> (its sha256 is checked)')
         pdf = os.path.abspath(a.pdf)
@@ -90,7 +90,7 @@ def serve(R, a):
 
 def list_readings(R):
     """Every AI reading of a whole page that a person can choose about, with the code of its wording (#227)."""
-    intake = core.load(os.path.join(R, '_intake', 'intake.json')) or {}; rec = core.load(os.path.join(R, 'record.json'))
+    intake = editedocr.intake_of(R) or {}; rec = core.load(os.path.join(R, 'record.json'))
     cards = O.draft_cards(R, intake, rec) if rec else []
     if not cards: return print('no AI reading of a whole page waits for a choice in this run')
     for d in cards:

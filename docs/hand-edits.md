@@ -193,6 +193,17 @@ The edited PDF already holds every decision of the run it came from: alt text, h
 
 Don't use `--reopen` on the earlier run for this: it rebuilds that run's PDF from the original and its work order, so the hand edit isn't in that result.
 
+### OCR text approvals
+
+When the PDF requires approval of its OCR text, an edited copy of the result requires it too (#224):
+
+- **The pages that require approval** are the earlier run's, with their new page numbers when pages were added or removed. An added page requires approval as well.
+- **An approval stays for each page whose text the edit left alone,** with its name and day. "Not Approved" and "Sent to a Language Reader" stay in the same way.
+- **A page whose text the edit changed requires a new approval,** and the review page says so. So does a page that can't be compared with the earlier one.
+- **An AI reading or a correction** counts as approved only when its page was approved in the earlier run and the edited PDF holds that text. A correction saved after the last Review Again isn't in the PDF that was edited, so its page is open.
+
+An edited copy of an edited copy follows the same rules, and so does a copy that was brought back before they were added. When such an older copy's earlier run is no longer there, its approval can't be checked. The copy says so, and one approval of its pages on the review page closes the requirement. A copy made from **The Original PDF** isn't affected: intake looks at its OCR text itself.
+
 ## Seeing the link in review.html and summary.html
 
 Once an edited PDF is brought back, two runs of the same PDF exist. The offline dashboards say which is which, so the wrong one isn't evaluated or shipped by mistake. The app's run page lists the same copies under Edited Copies, in its Run Actions panel. There the dashboard's own notes are hidden, so each copy is listed once; the file keeps them.
@@ -304,6 +315,8 @@ On the app's run page, `webapp/panel.css` hides the notes (`.edits`, `.linked`) 
 In the app, `summary.html` is served at `/batch/<label>/summary.html`, so a copy's `../../<name>/<label>/review.html` lands on `/<name>/<label>/review.html`, which the app redirects to that run's page.
 
 **The app's batch page** gives each dashboard row an `edited` list (`webapp/batches.py` `dashboard`), taken from `runs.hand_edits` with the jobs the request already read, so its states and links match the run page. It is read on every check of the batch, outside the cache of the result columns: that cache is keyed on the PDF's own records, and neither `hand_edits.json` nor the copy's folder is among them (#145). `batch.js` escapes every value it prints.
+
+**The OCR text approval** is worked out by `review/editedocr.py` when intake runs for the copy, and kept in the copy's `_intake/intake.json`: `taken_over` (`run`, `pages` that require approval, `gone` when the earlier run is no longer there), the earlier run's `ocr`, `ocr_layer_test`, `cjk_probe` and `language` with the copy's page numbers, and the verdicts under `review`. A page's text counts as unchanged when every character a reader gets from it, spoken text included, is the same in both results. A copy without `taken_over` is worked out each time it is read, and the blocks are stored with its next verdict or re-apply.
 
 **`hand_edit.json`** holds:
 - `by`, `when`, `note`, `to`, `base` (`output` or `original`) and `base_sha256`

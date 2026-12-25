@@ -1829,6 +1829,7 @@ def write_md(rec, path):
                                           ('OpenDataLoader', tv.get('opendataloader_pdf'))) if v) or None] if x)]
     if st == 'skipped':
         L += ['', 'The PDF already has a tag tree: intake leaves it alone and the pipeline works on the original.']
+        if ocrpages.required(rec): L += ['', '**OCR text reviewed by a person:** ' + (intake_words(rec) or 'not reviewed (on the review page, or with review_ocr.py)')]      # #224: an edited copy
         open(path, 'w', encoding='utf-8').write('\n'.join(L) + '\n'); return
     L += [''] + glance_lines(rec, labels)
     rows = []
@@ -2071,7 +2072,8 @@ def main():
                                'narrow_gap': NARROW_GAP, 'narrow_book_rate': NARROW_BOOK_RATE, 'scan_min_cover': SCAN_MIN_COVER,
                                'tile_dpi': TILE_DPI, 'tile_px': TILE_PX, 'tile_max': TILE_MAX}}
     J = os.path.join(OUTD, 'intake.json'); PDF_OUT = os.path.join(OUTD, 'intake.pdf')
-    src_sha = sha256(SRC)
+    from review import editedocr                        # #224: an edited copy takes over which OCR text requires approval, and what is approved
+    src_sha = sha256(SRC); run_dir = os.path.dirname(os.path.abspath(OUTD))
     prior_cjk, prior_kept, prior_re = {}, [], {}        # review 06 H1: the stop's counts for pages a person keeps (KEEP_CJK_PAGES), and
     try:                                                #   the pages offered for reading again (#227); another PDF's record counts for nothing
         pj_ = json.load(open(J)); ol_ = pj_.get('ocr_layer_test') or {}
@@ -2094,6 +2096,8 @@ def main():
                 (os.path.exists(PDF_OUT) and sha256(PDF_OUT) == old['result'].get('sha256'))):
             if old.get('status') == 'done':             # derived only: the glance and intake.md follow the current code
                 old['glance'] = intake_glance(old); json.dump(old, open(J, 'w', encoding='utf-8'), indent=1, ensure_ascii=False)
+            elif (more := editedocr.take_over(run_dir, old)) is not old:      # one made before it did
+                old = more; old['glance'] = intake_glance(old); json.dump(old, open(J, 'w', encoding='utf-8'), indent=1, ensure_ascii=False)
             write_md(old, os.path.join(OUTD, 'intake.md'))
             print(f'intake: reusing the earlier intake ({old["status"]}: {old.get("summary")})'); return 0
     rec = {'schema': SCHEMA, 'written': now(), 'original': {'file': os.path.basename(SRC), 'sha256': src_sha},
@@ -2107,7 +2111,7 @@ def main():
         rec['cited_labels'] = {str(p): page_labels[p] for p in sorted(cited) if p in page_labels}    # printed labels for intake.md
         for p, lab in ((rec.get('spreads') or {}).get('printed') or {}).items():   # a spread: both printed numbers
             if int(p) in cited and page_labels.get(int(p), str(p)) == str(p): rec['cited_labels'][str(p)] = lab
-        if rec.get('status') != 'skipped': rec['glance'] = intake_glance(rec)   # intake.md's "Overview" numbers
+        if rec.get('status') != 'skipped' or 'taken_over' in rec: rec['glance'] = intake_glance(rec)   # intake.md's "Overview" numbers
         json.dump(rec, open(J, 'w', encoding='utf-8'), indent=1, ensure_ascii=False)
         write_md(rec, os.path.join(OUTD, 'intake.md'))
     def flag(what, why, pages=None, check=True):
@@ -2151,7 +2155,8 @@ def main():
     ts, tinfo = tag_status(pdf, figures=True)
     rec['tag_tree'] = {'status': ts, **{k: v for k, v in tinfo.items() if k != 'figures'}}
     if ts == 'tagged':
-        pdf.close(); rec['summary'] = 'none (already tagged)'; rec['status'] = 'skipped'; save()
+        pdf.close(); rec['summary'] = 'none (already tagged)'; rec['status'] = 'skipped'
+        rec.update(editedocr.take_over(run_dir, rec, {})); save()
         print('intake: already tagged, nothing to do'); return 0
     if ts == 'placeholder':                              # 10.5: a tree with no text structure is no tag tree; it is set aside
         figs = tinfo.get('figures') or []
