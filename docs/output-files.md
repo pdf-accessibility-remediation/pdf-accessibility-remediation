@@ -111,8 +111,20 @@ The page has five parts, in this order (#223 (Report page: make the page cleaner
    the whole list of pages when a row names only the first and the last; "and N more" says that more places follow in the details.
    Two findings that say the same thing about the same pages are one row (#227, `lib/samerows.py`). It has a link to each
    ("Details" and, when both would read the same, "More Details").
+   The source of a finding is one of five. An "i" beside "Show" explains the ones the PDF has (on hover, a click, a tap or
+   from the keyboard; it needs JavaScript, so this list says the same):
+   - **Automated Check:** an automated test identified an issue that requires human attention. A test that could not be done is listed here too.
+   - **Deferred by the pipeline:** a repair or decision was left unresolved because it could not be safely carried out without
+     human judgment. This includes words or running heads that were not found on their page.
+   - **Deferred by the AI:** the AI could not confidently make a decision and provides its reason for deferring.
+   - **Ship Condition:** a requirement under "Ready to Ship?" remains incomplete, such as the OCR text review.
+   - **Safety:** the remediated PDF contains unintended changes from the source PDF, such as text or a picture that has
+     moved, changed or disappeared on a page, or words lost or altered by mistake in the text read by screen readers.
+
+   While the requirement they belong to is open, findings of the last two stand under "To-Do", so this list seldom shows them.
    A row can have two sources, for example "Automated Check" and "Deferred by the AI"; it then counts under each of them,
-   so the counts by source can add up to more than the total, and the last line says how many rows do.
+   so the counts by source can add up to more than the total, and the last line says how many rows do. A PDF whose findings
+   have one source shows its name ("Source: Automated Check") in place of the "Show" list.
    Repeating pipeline findings (such as running heads that were not hidden, unmatched orphan rules, unclear header cells, or flagged language tags) group
    into one row that lists up to 5 items directly (with "and N more" linked to the section when there are more); the
    section heading, the "All (N)" button, the category counts, the by-source line and the screen-reader announcement all

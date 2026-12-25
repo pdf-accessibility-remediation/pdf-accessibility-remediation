@@ -392,7 +392,7 @@ def test_an_older_result_is_renewed_on_the_page_and_in_review_md_together(tmp_pa
 def test_the_command_that_records_the_evaluation_knows_this_version():
     import manual_checks; assert G.SCHEMA in open(manual_checks.__file__, encoding='utf-8').read() or 'G.SCHEMA' in open(manual_checks.__file__, encoding='utf-8').read()
 
-# ------------------------------------------------------------------ the sources: one name
+# ------------------------------------------------------------------ the sources: one name, and the "i" that explains them
 @pytest.mark.parametrize('title', [G.LEFT_TITLE, *G.OLD_TITLES])
 def test_the_pipeline_s_list_is_read_and_counted_once_under_each_of_its_names(tmp_path, title):
     old = {G.LEFT_TITLE: G.LEFT_ROW, **dict(zip(G.OLD_TITLES, G.OLD_ROWS))}[title]
@@ -403,10 +403,29 @@ def test_the_pipeline_s_list_is_read_and_counted_once_under_each_of_its_names(tm
     assert '1 deferred by the pipeline' in G.refresh(core.load(os.path.join(R, 'record.json')))                      # review.md, when it is written again
     H.summary_html(str(tmp_path)); s = (tmp_path / 'summary.html').read_text(encoding='utf-8'); assert '1 deferred by the pipeline' in s and not [t for t in G.OLD_TITLES if t.lower() in s.lower()]
 
-def test_the_sources_stand_in_one_order(tmp_path):                           # the "Show" list goes by KIND
-    assert list(H.KIND.values()) == ['Automated Check', G.LEFT_TITLE, 'Deferred by the AI', 'Ship Condition', 'Safety']
+def about(h):
+    """The "i"'s box as [heading, sentence, …], or [] when the page has none."""
+    m = re.search(r'<div class="srcpop" id="srcpop" popover="manual">(.*?)</div>', h, re.S); return [plain(x) for x in re.findall(r'<(?:h3|p)>(.*?)</(?:h3|p)>', m.group(1), re.S)] if m else []
+
+def test_the_i_explains_the_sources_this_book_has(tmp_path):
+    _, h = page(tmp_path, titled()); got = about(h)
+    assert got[0] == 'Where These Findings Come From' and [x.split(' :')[0].split(':')[0] for x in got[1:]] == ['Automated Check', 'Deferred by the AI']
+    ctrl = h[h.index('All sources ('):]; assert ctrl.index('</select>') < ctrl.index('aria-label="About the sources"') < ctrl.index('type="search"')         # after the "Show" list, before "Search"
+
+def test_a_book_with_one_source_names_it_with_the_i_after_it(tmp_path):
+    _, h = page(tmp_path, record([('No empty tables', '1 empty table on PDF 4'), ('No empty tags', '2 empty tags on PDF 5')])); got = about(h)
+    assert 'Source: Automated Check<button type="button" class="src-i"' in h and 'All sources (' not in h and len(got) == 2
+
+def test_every_source_has_a_name_and_a_sentence_in_one_order(tmp_path):      # the "Show" list and the "i" go by KIND
+    assert list(H.KIND) == list(H.ABOUT) and list(H.KIND.values()) == ['Automated Check', G.LEFT_TITLE, 'Deferred by the AI', 'Ship Condition', 'Safety'] and all(t.endswith('.') for t in H.ABOUT.values())
     _, h = page(tmp_path, titled(apply={'deferred': [{'what': 'caption', 'page': 3, 'why': '2 figures on page'}]}))
-    assert re.findall(r'<option value="\w+" data-label="([^"]+)"', h) == ['Automated Check', G.LEFT_TITLE, 'Deferred by the AI']
+    assert re.findall(r'<option value="\w+" data-label="([^"]+)"', h) == ['Automated Check', G.LEFT_TITLE, 'Deferred by the AI'] == [x.split(' :')[0].split(':')[0] for x in about(h)[1:]]
+
+def test_the_docs_page_gives_the_same_sentences():                           # a reader without JavaScript has only these
+    d = ' '.join(open(os.path.join(os.path.dirname(H.__file__), '..', 'docs', 'output-files.md'), encoding='utf-8').read().split())
+    assert [k for k, t in H.ABOUT.items() if f'**{H.KIND[k]}:** {t if t.startswith("AI ") else t[0].lower() + t[1:]}' not in d] == []
+    assert H.ABOUT['safety'] == ('The remediated PDF contains unintended changes from the source PDF, such as text or a picture that has moved, changed or disappeared on a page, '
+                                 'or words lost or altered by mistake in the text read by screen readers.')
 
 # ------------------------------------------------------------------ page labels, read once
 def test_page_labels_are_pikepdf_s_own():

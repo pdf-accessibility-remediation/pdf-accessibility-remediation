@@ -471,7 +471,12 @@ def wcag_only(lines):
 def _plain(t): return re.sub(r'[*`]', '', t)
 
 SEARCH_MIN = 20                       # a section with this many items or more gets a search box
-KIND = {'check': 'Automated Check', 'executor': G.LEFT_TITLE, 'ai': 'Deferred by the AI', 'ship': 'Ship Condition', 'safety': 'Safety'}      # in the order of the "Show" list
+KIND = {'check': 'Automated Check', 'executor': G.LEFT_TITLE, 'ai': 'Deferred by the AI', 'ship': 'Ship Condition', 'safety': 'Safety'}      # in the order of the "Show" list and of the "i" beside it
+ABOUT = {'check': 'An automated test identified an issue that requires human attention.',      # #227: what the "i" says of each source (Patrick's words, 2026-12-24)
+         'executor': 'A repair or decision was left unresolved because it could not be safely carried out without human judgment.',
+         'ai': 'The AI could not confidently make a decision and provides its reason for deferring.',
+         'ship': 'A requirement under "Ready to Ship?" remains incomplete, such as the OCR text review.',
+         'safety': 'The remediated PDF contains unintended changes from the source PDF, such as text or a picture that has moved, changed or disappeared on a page, or words lost or altered by mistake in the text read by screen readers.'}
 
 STATUS_WORDS = {'approved': 'Approved', 'changed': 'Changed', 'rejected': 'Rejected', 'seen': 'Seen (deferrals and notes)',
                 'accepted_unreviewed': 'Accepted without review'}
@@ -951,10 +956,14 @@ def review_html(R, rec=None, md=None, labels=None, banner=None, out=None):
         other_n = sum(r['count'] for r in frows if r['topic'] == TP.OTHER)
         # P7: visual order and Tab order match; source + search first (as in My Workspace), then the topic row
         ctrl = []
+        about = ('<button type="button" class="src-i" id="srcinfo" aria-label="About the sources" aria-expanded="false" aria-controls="srcpop"><span aria-hidden="true">i</span></button>'
+                 '<div class="srcpop" id="srcpop" popover="manual"><button type="button" class="srcpop-x" aria-label="Close"><span aria-hidden="true">×</span></button>'
+                 '<h3>Where These Findings Come From</h3>' + ''.join(f'<p><strong>{E(KIND[k])}:</strong> {E(ABOUT[k])}</p>' for k in kinds) + '</div>')
+        if len(kinds) == 1: ctrl.append(f'<span class="fctrl one">Source: {E(KIND[kinds[0]])}{about}</span>')
         if len(kinds) > 1:
             ctrl.append(f'<span class="fctrl"><label for="kind">Show</label> <select id="kind"><option value="" data-label="All sources">All sources ({n_rest})</option>'
                         + ''.join(f'<option value="{k}" data-label="{E(KIND[k])}">{E(KIND[k])} ({n_([x for x in rest if k in samerows.sources(x)])})</option>' for k in kinds)
-                        + '</select></span>')
+                        + f'</select>{about}</span>')
         ctrl.append('<span class="fctrl"><label for="defq">Search<span class="vh"> Deferred</span></label> <input type="search" id="defq"></span>')
         B.append('<div class="filter" hidden id="filterbox">' + ' '.join(ctrl) + ' <span id="shown" class="vh" aria-live="polite"></span></div>')   # Patrick's item 3 (07) + P7: one live region
         tbtns = [f'<button type="button" aria-pressed="true" data-topic="" data-label="All">All ({n_rest})</button>']
@@ -1207,6 +1216,34 @@ def review_html(R, rec=None, md=None, labels=None, banner=None, out=None):
     }
     if (sel) sel.addEventListener('change', function () { applyFilter(true, false); });
     if (q) q.addEventListener('input', function () { applyFilter(true, true); });
+    // the "i" about the sources: its box opens and closes like the ones on the review page (WCAG 1.4.13). While the pointer rests on either it stays; a
+    // click, a tap or the keyboard keeps it until it is closed; "×" and Escape give the focus back. A popover, since the section cuts off what leaves it
+    var ib = document.getElementById('srcinfo'), pop = document.getElementById('srcpop'), kept = false, ptimer = null;
+    if (ib && pop && pop.showPopover) {
+      var isOpen = function () { return ib.getAttribute('aria-expanded') === 'true'; };
+      var openPop = function () {
+        clearTimeout(ptimer); if (isOpen()) return;
+        pop.showPopover(); ib.setAttribute('aria-expanded', 'true');
+        var r = ib.getBoundingClientRect(), vw = document.documentElement.clientWidth, w = pop.offsetWidth, h = pop.offsetHeight;
+        var up = r.bottom + 6 + h > window.innerHeight && r.top - 6 - h > 0, from = document.getElementById('filterbox').getBoundingClientRect().left;      // never left of the bar, unless the window is too narrow
+        pop.style.left = (Math.max(16, Math.min(Math.max(from, r.right - w), vw - 16 - w)) + window.pageXOffset) + 'px';
+        pop.style.top = ((up ? r.top - 6 - h : r.bottom + 6) + window.pageYOffset) + 'px';
+      };
+      var closePop = function (back) { clearTimeout(ptimer); if (!isOpen()) return; kept = false; pop.hidePopover(); ib.setAttribute('aria-expanded', 'false'); if (back) ib.focus(); };
+      ib.addEventListener('click', function () { if (isOpen() && kept) closePop(true); else { openPop(); kept = true; } });
+      pop.querySelector('.srcpop-x').addEventListener('click', function () { closePop(true); });
+      [ib, pop].forEach(function (el) {
+        el.addEventListener('mouseenter', openPop);
+        el.addEventListener('mouseleave', function () { if (!kept) { clearTimeout(ptimer); ptimer = setTimeout(function () { closePop(false); }, 150); } });
+      });
+      document.addEventListener('keydown', function (e) {
+        if (e.key !== 'Escape' || !isOpen()) return;
+        var a = document.activeElement, mine = kept || a === ib || pop.contains(a);
+        if (mine) { e.preventDefault(); e.stopPropagation(); }
+        closePop(mine);
+      }, true);
+      window.addEventListener('resize', function () { closePop(pop.contains(document.activeElement)); });
+    }
   }
   // the page strip: one Tab stop. Hover and the arrow keys preview a page; a click or Enter pins it (its details stay, and
   // while pinned, a preview shows on its own line below); clicking the pinned cell, clicking outside the strip, or Escape unpins
