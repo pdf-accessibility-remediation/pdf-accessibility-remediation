@@ -148,6 +148,13 @@ def test_after_a_review_only_what_a_person_approved_is_hidden(tmp_path, monkeypa
     assert said(log) == {'added': [12], 'offered': [13, 20], 'by_rule': [5, 6]} and log['page_numbers']['offered'][0]['by'] == 'Kim'
 
 
+def test_a_draft_hides_only_what_a_person_approved_so_far(tmp_path, monkeypatch):
+    src = numbered(tmp_path); rows = [M.spec(x) for x in shown(tmp_path, monkeypatch, src)]
+    monkeypatch.setenv('APPLY_DRAFT', '1')          # built during a review: the order isn't signed yet
+    log, out = apply(tmp_path, src, [NUM], monkeypatch); assert said(log) == {'offered': [*OPEN], 'by_rule': [5, 6]} and not artifacts(out, 12)
+    log, _ = apply(tmp_path, src, [NUM], monkeypatch, page_numbers=[entry(rows)]); assert said(log) == {'added': [*OPEN], 'by_rule': [5, 6]}
+
+
 def test_an_approved_number_that_is_not_there_is_listed(tmp_path, monkeypatch):
     src = numbered(tmp_path); rows = [M.spec(x) for x in shown(tmp_path, monkeypatch, src)]; rows[0]['text'] = '555'; rows[1]['at'] += 20
     log, _ = apply(tmp_path, src, [NUM], monkeypatch, reviewed_by='Lee', page_numbers=[entry(rows)])

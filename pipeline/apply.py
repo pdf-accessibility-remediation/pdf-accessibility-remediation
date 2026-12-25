@@ -1675,7 +1675,7 @@ def op_artifacts(spec):
         Without such a rule, and for the numbers of PROVEN's `ask`, only a person hides them (part 2): each is a row of a `group`, `sure` (the book
         confirms it) or `unsure`, offered until they choose."""
         rules = [(i, r, gaptext.rule_patterns(r.get('regex', '.*')), list(pages_named(r['pages']))) for i, r in enumerate(order.get('text_rules', [])) if pagenums.page_number_rule(r)]
-        out, want = [], morenumbers.asked(wo)
+        out, want = [], morenumbers.asked(SIGNED)
         for it in (wo.get(morenumbers.KEY) or []) if want is not None else ():
             if (bad := morenumbers.faulty(it)): reject(morenumbers.KEY, bad)
         for c, group in [(c, None if rules else 'sure') for c in PROVEN.get('numbers') or ()] + [(c, 'unsure' if c['way'] == 'unsure' else 'sure') for c in PROVEN.get('ask') or ()]:
