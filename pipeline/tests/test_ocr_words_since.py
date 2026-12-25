@@ -95,6 +95,12 @@ def test_a_hidden_line_of_words_is_listed(tmp_path):
     b = numbered(tmp_path); b.verdict(); typed(b, 1, 'qnick', 'quick'); b.first(); hide(b, 0, 1, 2)
     assert since(b, 1)['words'] == [['Old title', ''], ['qnick', 'quick']]
 
+@pytest.mark.parametrize('line, listed', [('Mill', True), ('Civil', True), ('did', True), ('xiv', False), ('[12]', False), ('1911', False)])
+def test_a_hidden_word_written_with_roman_numerals_letters_is_listed(tmp_path, line, listed):
+    from scanbook import Book
+    b = Book(tmp_path, [[[line], ['The', 'qnick', 'viida']], [['A', 'quiet', 'harbor']]], {}); b.verdict(); typed(b, 1, 'qnick', 'quick'); b.first(); hide(b, 0)
+    assert since(b, 1)['words'] == [[line, '']] * listed + [['qnick', 'quick']]
+
 def test_a_hidden_page_number_is_not_listed_after_the_approval_of_a_correction(tmp_path):
     """The correction was approved before the first apply: its text, not a PDF's, is what the approval was given for."""
     b = numbered(tmp_path); typed(b, 1, 'qnick', 'quick'); b.verdict(); b.first(); hide(b, 0); base = O.finished_flow(b.pdf_out, 1)

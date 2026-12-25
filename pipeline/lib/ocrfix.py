@@ -67,12 +67,12 @@ def finished(chars):
         else: out.append({**c, 'text': sp[1]}); now = sp
     return flow(out)
 
-PAGE_NO = re.compile(r'\W*(?:[ivxlcdm]{1,7}|\d{1,4})\W*', re.I)
 def place(c): return c['text'], round(c['x0'], 1), round(c['top'], 1)
 def hidden_numbers(chars):
     """A page's hidden page numbers, as lists of their characters: the artifacts that are a number alone on its line."""
+    from .runheads import value                          # 'xiv' is a number, 'Mill' and 'did' aren't
     ws = flow_words([{**c, 'tag': None, 'mcid': 0} for c in chars if c.get('tag') == 'Artifact']); mid = lambda w: (w[0]['top'] + w[0]['bottom']) / 2
-    return [w for w in ws if PAGE_NO.fullmatch(''.join(c['text'] for c in w)) and not any(v is not w and v[0]['top'] < mid(w) < v[0]['bottom'] for v in ws)]
+    return [w for w in ws if value(''.join(c['text'] for c in w)) and not any(v is not w and v[0]['top'] < mid(w) < v[0]['bottom'] for v in ws)]
 
 def flow_words(chars):
     """flow()'s words, by the same rules, as lists of their characters: what apply.py follows to the operators that draw them."""
