@@ -50,6 +50,7 @@ CASES = [
     ('C1p', dict(log='▶ 1/5 audit (no model)\naudit: stopped: the PDF is protected: it opens, but its settings restrict how it may be used\n', exit=3)),
     ('C1d', dict(log=INTAKE, exit=3, intake={'status': 'stopped', 'summary': 'the PDF is a draft from a review, not an original; a person must add the original PDF'})),
     ('C1d', dict(log='▶ 1/5 audit (no model)\naudit: stopped: the PDF is a draft from a review, not an original; a person must add the original PDF\n', exit=3)),
+    ('C1t', dict(log=AUDIT + 'audit: stopped: the tags point to a page that is no longer in the PDF; a person must remove the tags of that page\n', exit=3, intake={'status': 'skipped'})),
     ('C2', dict(log=INTAKE, exit=3, intake={'status': 'stopped', 'summary': 'PDF 2.0','flags': [{'what': 'Not supported yet: PDF 2.0', 'why': 'x'}]})),
     ('C2', dict(log=AUDIT + 'audit: stopped: namespaced tags\n', exit=3, intake={'status': 'done'})),
     ('C3', dict(log=INTAKE, exit=3, intake={'status': 'stopped', 'summary': 'no page has text or a page image: nothing to tag'})),

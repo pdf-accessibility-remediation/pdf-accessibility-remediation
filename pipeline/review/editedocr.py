@@ -6,14 +6,16 @@ The edited PDF is tagged, so intake has nothing to do in the new run and says no
                     earlier run is no longer there, and which pages have OCR text can't be known
     ocr, ocr_layer_test, cjk_probe, language       what the earlier run's intake found, with the copy's page numbers
     review          its verdicts, page by page: one stays for each page whose text the edit left alone. A page whose text changed is open and says
-                    so (ENDED 'edit'); one that was open there, or that the edit added, is open here
+                    so (ENDED 'edit'), and so is one whose picture looks different or that has other spoken text on its tags; one that was open
+                    there, or that the edit added, is open here
 
     take_over(R, intake)      intake with these blocks; intake itself for every other run, and for one that has them already
     intake_of(R)              the run's own _intake/intake.json, read that way
 
 intake.py stores them when the copy is made. A copy from before that has none: they are worked out when it is read, and stored with its next verdict or
-apply. Nothing is read from a PDF unless a verdict is carried, and no PDF is written."""
-import copy, json, os, sys
+apply. A PDF is read only when a verdict is carried, when pages were added to a book without OCR text, or when the earlier run is gone; none is written."""
+import collections, copy, hashlib, json, os, sys
+import pikepdf
 from . import core
 from lib import editlinks, ocrpages as OP, ocrtext, release as REL
 
@@ -35,7 +37,7 @@ def take_over(R, intake, rec=None):
     """R: the run folder, or a previous result's; rec: its record ({}: there is none yet). Never raises: what can't be worked out leaves the requirement open, saying so."""
     if not isinstance(intake, dict) or KEY in intake: return intake
     rec = _load(os.path.join(R, 'record.json')) if rec is None else rec; run = REL.run_dir_of(R); he = editlinks.hand_edit(run, rec); par = editlinks.parent(run, rec) if he else None
-    if not par or he.get('base') == 'original': return intake             # an edited original is an ordinary book: intake looks at it itself
+    if not par or he.get('base') == 'original' and intake.get('status') != 'skipped': return intake      # an edited original is an ordinary book: intake looks at it itself, unless it was tagged by hand
     out = copy.deepcopy(intake)
     try: found = _found(R, run, par['run'], he, out, rec)
     except Exception as e: print(f'note: what the earlier run says about the OCR text could not be read ({type(e).__name__}: {e})', file=sys.stderr); found = None
@@ -49,11 +51,36 @@ def share(intake, other):
         if k in intake: other[k] = copy.deepcopy(intake[k])
 
 def _gone(run, P, own):
-    """The earlier run isn't there: whether the text is OCR text is only known from the copy's own pages. Every page is asked for, or none."""
+    """The earlier run isn't there: whether the text is OCR text is only known from the copy's own pages. Every page of a scanned book is asked for; of
+    another book the pages with an OCR layer, or none."""
     from lib import langfilter
-    digest = next((d for d in (_load(os.path.join(run, *p, '_audit', 'digest.json')) for p in ((), ('reviews',))) if d), None)
-    if digest and not langfilter.is_ocr_book(digest=digest): return {KEY: {'run': P, 'pages': []}}
-    return {KEY: {'run': P, 'pages': [], 'gone': True}, 'ocr_layer_test': {**(own.get('ocr_layer_test') or {}), 'verdict': 'not enough pages scored'}}
+    from . import ocrcover as C
+    digest, some = next((d for d in (_load(os.path.join(run, *p, '_audit', 'digest.json')) for p in ((), ('reviews',))) if d), None), []
+    try:
+        if digest and not langfilter.is_ocr_book(digest=digest):
+            some = sorted(_scanned(C.source_of(run))) if (digest.get('text_quality') or {}).get('pages_with_full_page_image') != 0 else []
+            if not some: return {KEY: {'run': P, 'pages': []}}
+    except Exception as e: print(f'note: whether the edited PDF has OCR text could not be read ({type(e).__name__}: {e})', file=sys.stderr)
+    return {KEY: {'run': P, 'pages': some, 'gone': True}, 'ocr_layer_test': _unknown(own, some)}
+
+def _unknown(own, pages):
+    """The layer test's block for OCR text nothing is known about."""
+    return {**(own.get('ocr_layer_test') or {}), 'verdict': 'not enough pages scored', **({'layer_pages': pages} if pages else {})}
+
+def _file(p): s = os.stat(p); return p, s.st_size, s.st_mtime_ns
+def _kept(key, work):
+    if key not in _SEEN:
+        got = work()
+        if len(_SEEN) > 200: _SEEN.clear()
+        _SEEN[key] = got
+    return _SEEN[key]
+
+def _scanned(path, only=None):
+    """The pages (of `only`) whose text is an OCR layer: hidden text over a picture of the page, as intake.py sorts pages."""
+    def work():
+        import intake
+        with pikepdf.open(path) as pdf: return {n for n, pg in enumerate(pdf.pages, 1) if (only is None or n in only) and _images(pg) and intake.page_inventory(pg)['kind'] == 'ocr-layer'}
+    return _kept((_file(path), tuple(sorted(only or ()))), work)
 
 def _found(R, run, P, he, own, rec):
     """The blocks from the earlier run P; None when it has no result left to ask."""
@@ -65,7 +92,9 @@ def _found(R, run, P, he, own, rec):
     need, pm = OP.required(it), he.get('page_map') or {}; added = _ints(pm.get('added')); n = pm.get('before') or (it.get('original') or {}).get('pages') or max(need, default=0)
     to = dict(zip((p for p in range(1, n + 1) if p not in _ints(pm.get('removed'))), (p for p in range(1, (pm.get('after') or n) + 1) if p not in added)))      # pages in order: a moved one is removed and added
     on = lambda ps: sorted(to[p] for p in _ints(ps) if p in to)
-    if not on(need): return {KEY: {'run': P, 'pages': []}}                 # no OCR text there, or the edit removed all of its pages
+    if not on(need):                                                        # no OCR text there, or the edit removed all of its pages: only a scanned page it added
+        some = sorted(_scanned(C.source_of(run), added)) if added else []
+        return {KEY: {'run': P, 'pages': some}, **({'ocr_layer_test': _unknown(own, some)} if some else {})}
     out = {KEY: {'run': P, 'pages': sorted({*on(need), *added})}}
     ocr = on((it.get('ocr') or {}).get('pages_with_ocr_text'))
     if ocr: out['ocr'] = {**(own.get('ocr') or {}), 'pages_with_ocr_text': sorted({*ocr, *_ints((own.get('ocr') or {}).get('pages_with_ocr_text'))})}
@@ -113,7 +142,7 @@ def _review(R, run, P, he, it, prec, rec, to, need):
         if ps: parts.append((x, yes, ps))
     if not parts: return {}
     source, out, was = C.source_of(run), C._result(R, rec), C._result(P, prec); said = _ints(x.get('page') for x in he.get('text_pages') or [] if isinstance(x, dict)) | _ints((he.get('page_map') or {}).get('place'))
-    differ = _differ(was, out or source, to); changed = (set(to.values()) if differ is None else differ | said) & need
+    differ = _differ(was, out or source, to, source if os.path.isfile(source) else out, he.get('images_new') != 0 or he.get('images_removed') != 0); changed = (set(to.values()) if differ is None else differ | said) & need
     parts = [(x, yes, q) for x, yes, ps in parts for q in [ps if yes else ps - changed] if q]      # a "not approved" says nothing about a changed page; an approval there ends, below
     if not parts: return {}
     def part(x, ps):
@@ -131,14 +160,60 @@ def _review(R, run, P, he, it, prec, rec, to, need):
         for e in (new['ocr_text_approved'] or {}).get('ended') or []: e.pop(C.COVERS, None)
     return new
 
-def _differ(a, b, to):
-    """The copy's pages whose text is not the earlier PDF's (a: the earlier one, b: the copy's); None when the two can't be compared."""
-    try: key = tuple((p, s.st_size, s.st_mtime_ns) for p in (a, b) for s in [os.stat(p)]) + (tuple(to.items()),)
+def _differ(a, b, to, edited, pictures):
+    """The copy's pages whose text is not the earlier PDF's (a: the earlier one, b: the copy's), whose picture looks different in the edited PDF or that
+    have other spoken text on their tags there; None when they can't be compared. pictures: the edit changed some (hand_edit.json's counts)."""
+    try: key = (*map(_file, (a, b, edited)), pictures, tuple(to.items()))
     except (OSError, TypeError): return None
-    if key not in _SEEN:
+    def work():
         try:
             with ocrtext.Reader(a) as old, ocrtext.Reader(b) as new: got = {q for p, q in to.items() if p > len(old) or q > len(new) or old.page(p)['all'] != new.page(q)['all']}
-        except Exception as e: print(f'note: the edited PDF\'s text could not be compared with the earlier one ({type(e).__name__}: {e})', file=sys.stderr); got = None
-        if len(_SEEN) > 200: _SEEN.clear()
-        _SEEN[key] = got
-    return _SEEN[key]
+            with pikepdf.open(a) as old, pikepdf.open(edited) as new:
+                x, y = _spoken(old), _spoken(new); got |= {q for p, q in to.items() if x.get(p) != y.get(q)}
+                look = [(p, q) for p, q in to.items() if q not in got and p <= len(old.pages) and q <= len(new.pages) and _images(old.pages[p - 1]) != _images(new.pages[q - 1])] if pictures else []
+            return got | _other_look(a, edited, look)
+        except Exception as e: print(f'note: the edited PDF\'s text could not be compared with the earlier one ({type(e).__name__}: {e})', file=sys.stderr); return None
+    return _kept(key, work)
+
+def _spoken(pdf):
+    """{page: its tags' spoken text}: ActualText set on a tag (Acrobat's "Actual Text"), which is read instead of the page's text."""
+    st = pdf.Root.get('/StructTreeRoot'); at = {p.obj.objgen: n for n, p in enumerate(pdf.pages, 1)}; out, seen, todo = collections.defaultdict(collections.Counter), set(), [(st, None, None)]
+    while todo:                                                                 # text: the spoken text above, until a page is known
+        n, pg, text = todo.pop()
+        if isinstance(n, pikepdf.Array): todo += [(k, pg, text) for k in n]; continue
+        if not isinstance(n, pikepdf.Dictionary) or n.is_indirect and n.objgen in seen: continue
+        if n.is_indirect: seen.add(n.objgen)
+        if isinstance(n.get('/Pg'), pikepdf.Dictionary): pg = at.get(n.Pg.objgen, pg)
+        if '/ActualText' in n: text = ocrtext.norm(str(n.ActualText))
+        if text is not None and pg: out[pg][text] += 1; text = None
+        if '/K' in n: todo.append((n.K, pg, text))
+    return out
+
+def _images(page):
+    """The pictures the page draws, by their own bytes."""
+    out, seen = [], set()
+    def walk(res, depth):
+        for x in (res.get('/XObject') or {}).values() if res is not None else ():
+            if not isinstance(x, pikepdf.Stream) or x.objgen in seen: continue
+            seen.add(x.objgen)
+            if str(x.get('/Subtype')) == '/Image': out.append(hashlib.sha256(x.read_raw_bytes()).hexdigest())
+            elif depth < 4: walk(x.get('/Resources'), depth + 1)
+    res, up = page.obj.get('/Resources'), page.obj.get('/Parent')
+    while res is None and up is not None: res, up = up.get('/Resources'), up.get('/Parent')      # inherited
+    walk(res, 0); return sorted(out)
+
+TILE, OTHER = 8, 18                                                             # a square of the page as drawn below, and how much its mean grey may move: a scan saved again as a JPEG moves it about 5, at half the size up to 18, a word of three letters 21 or more
+def _other_look(a, b, pairs):
+    """The pages of b in pairs [(page of a, page of b)] that look different. A picture that was only saved again (an editing program compresses them) looks the same."""
+    if not pairs: return set()
+    import numpy as np, pypdfium2 as pdfium
+    def tiles(doc, n):
+        page = doc[n - 1]; w, h = page.get_size(); bm = page.render(scale=800 / max(w, h, 1), grayscale=True); x = bm.to_numpy().reshape(bm.height, bm.width, -1)[..., 0].astype(np.float32); bm.close(); page.close()
+        x = x[:x.shape[0] // TILE * TILE, :x.shape[1] // TILE * TILE]; return x.reshape(x.shape[0] // TILE, TILE, -1, TILE).mean(axis=(1, 3))
+    out = set(); old, new = pdfium.PdfDocument(a), pdfium.PdfDocument(b)
+    try:
+        for p, q in pairs:
+            x, y = tiles(old, p), tiles(new, q)
+            if x.shape != y.shape or np.abs(x - y).max(initial=0) > OTHER: out.add(q)
+    finally: old.close(); new.close()
+    return out

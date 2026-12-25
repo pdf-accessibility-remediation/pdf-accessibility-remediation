@@ -30,6 +30,7 @@ REASON = ('not supported yet. The checks and fixes are for PDF 1.x tagging (PDF/
 LOCKED = 'the PDF needs a password to open; a person must supply an unlocked copy'
 PROTECTED = 'the PDF is protected: it opens, but its settings restrict how it may be used; a person must supply an unprotected copy'
 DRAFT = 'the PDF is a draft from a review, not an original; a person must add the original PDF'
+LOST_PAGE = 'the tags point to a page that is no longer in the PDF; a person must remove the tags of that page'      # found by audit.py on the way
 
 
 def cannot_open(e):
@@ -53,6 +54,11 @@ def unsupported(pdf):
     st = pdf.Root.get('/StructTreeRoot')
     if st is not None and '/Namespaces' in st: return f'namespaced tags (PDF 2.0 tagging in a PDF {v} file): {REASON}'
     return None
+
+
+def stop(step, why):
+    """For audit.py: print why and exit 3 (flagged for a person)."""
+    print(f'{step}: stopped: {why}', file=sys.stderr); sys.exit(3)
 
 
 def stop_if_unsupported(pdf, step):

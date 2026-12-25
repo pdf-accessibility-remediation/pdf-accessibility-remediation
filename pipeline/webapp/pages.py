@@ -6,8 +6,9 @@ review.md with the current code, instead of the review.html stored in the run, s
 Nothing is written into the run folder: the built page is kept in the app's own folder (J, runs/.app/pages/), one file
 per run folder, and built again only when its key changes. The key: the sha256 of record.json, review.md and the stored
 review.html (every change that rebuilds the run's own page today, a recorded evaluation for one, rewrites that file),
-the names, sizes and times of the files under release/ and reviews/sessions/, and the report code's version (report_html.py,
-lib/, review/'s .py, .css and .js files, read once when the app starts).
+the names, sizes and times of the files under release/ and reviews/sessions/, the report code's version (report_html.py,
+lib/, review/'s .py, .css and .js files, read once when the app starts), and for an edited copy the earlier run's record.json
+and intake.json (review/editedocr.py works an older copy's OCR text approval out from them).
 
 Lock: the run's record lock (lib/runlock.py), as for today's rebuilds, when <run>/.record.lock already exists. Taking it
 when it doesn't would create that file in the run, so then the files are read without it; either way, the record's and
@@ -16,7 +17,8 @@ served; the next request builds it). Busy: the stored page, with a note in the a
 draw (a record without `sections`, or with an older `sections_version`, or any error while building) keeps its stored
 review.html, with a note in the app's log, never an error on the page."""
 import os, json, hashlib, threading, tempfile
-from lib import runlock
+from lib import editlinks, runlock
+from lib import release as REL
 
 _HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))     # pipeline/
 _VERSION = None
@@ -49,11 +51,15 @@ def _listing(R, sub):
             out.append(f'{os.path.relpath(os.path.join(d, f), R)}:{st.st_size}:{st.st_mtime_ns}')
     return sorted(out)
 
+def _earlier(R):
+    P = (editlinks.parent(REL.run_dir_of(R)) or {}).get('run')
+    return [_sha(os.path.join(P, *f)) or '-' for f in (('record.json',), ('_intake', 'intake.json'))] if P else []
+
 def key(R):
     """The page's key, or None when record.json or review.md can't be read."""
     rec, md = _sha(os.path.join(R, 'record.json')), _sha(os.path.join(R, 'review.md'))
     if not rec or not md: return None
-    parts = [rec, md, _sha(os.path.join(R, 'review.html')) or '-', code_version()] + _listing(R, 'release') + _listing(R, os.path.join('reviews', 'sessions'))
+    parts = [rec, md, _sha(os.path.join(R, 'review.html')) or '-', code_version()] + _listing(R, 'release') + _listing(R, os.path.join('reviews', 'sessions')) + _earlier(R)
     return hashlib.sha256('\n'.join(parts).encode()).hexdigest()
 
 def cache_paths(R, J):
@@ -106,12 +112,13 @@ def page(R, J, log=lambda m: None):
 
 def overview(R, text, log=lambda m: None):
     """review.md's text as the app shows it: an older run's "Overview" counted as its report page counts today (#227), so the
-    two agree. The file is not changed; a run whose stored numbers are current, or that the current code can't draw, is shown as it is."""
+    two agree, and so is an edited copy's from before it took the OCR text approval over (#224). The file is not changed; a run whose stored numbers are current, or that the current code can't draw, is shown as it is."""
     import report_html as H
     from lib import glance as G, sections as SEC
+    from review import ocrcover as C
     try:
         with open(os.path.join(R, 'record.json'), encoding='utf-8') as f: rec = json.load(f)
-        if (rec.get('glance') or {}).get('schema') == G.SCHEMA or rec.get('sections_version') != SEC.VERSION: return text
+        if (rec.get('glance') or {}).get('schema') == G.SCHEMA and C.current(R, rec) is rec or rec.get('sections_version') != SEC.VERSION: return text
         return G.replace_block(text, G.glance_md(H.glance_of(R, rec)))
     except Exception as e:
         log(f'{R}: review.md shown as stored ({type(e).__name__}: {e})'); return text

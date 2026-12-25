@@ -79,6 +79,10 @@ for pno, p in enumerate(PL.pages, 1):
 def GT(cs): return gaptext.gap_text(cs, page_chars)
 def mc_text(pg, sk, m): return GT(mc_chars.get((pg, sk, m), []))  # what a reader hears (spaces from gaps)
 
+def page_at(n):
+    """The page a tag points to; a stop with the reason when that page is no longer in the PDF (removed in an editing program that left its tags)."""
+    return pidx.get(n.Pg.objgen) or support.stop('audit', support.LOST_PAGE)
+
 # ---- walk the tree once
 elems = []                 # dicts in reading order
 info = {}                  # objgen -> dict
@@ -86,12 +90,12 @@ stack = [(k, None, None, 0) for k in reversed(kids(st))]
 while stack:
     n, par, pg, depth = stack.pop()
     if not is_elem(n): continue
-    pg = pidx[n.Pg.objgen] if '/Pg' in n else pg
+    pg = page_at(n) if '/Pg' in n else pg
     ms = []
     for k in kids(n):
         if isinstance(k, int): ms.append((pg, None, k))      # each run (page, stream, MCID): the stream None for the page's
         elif isinstance(k, pikepdf.Dictionary) and str(k.get('/Type')) == '/MCR':      #   content, the form's object number (#166)
-            ms.append((pidx[k.Pg.objgen] if '/Pg' in k else pg, k.Stm.objgen[0] if isinstance(k.get('/Stm'), pikepdf.Stream) else None, int(k.MCID)))
+            ms.append((page_at(k) if '/Pg' in k else pg, k.Stm.objgen[0] if isinstance(k.get('/Stm'), pikepdf.Stream) else None, int(k.MCID)))
     e = {'el': n, 'par': par, 'style': S(n), 'page': pg, 'mcids': ms, 'depth': depth, 'kids': []}
     elems.append(e); info[n.objgen] = e
     if par is not None: info[par.objgen]['kids'].append(e)

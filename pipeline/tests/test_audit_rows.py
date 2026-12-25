@@ -172,9 +172,10 @@ def test_a_table_with_no_column_names_is_all_data(tmp_path):
 # ---- the text-layer rows (Builder B's text_test.scope)
 def intake_rows(intake):
     import ast
-    src = open(os.path.join(HERE, 'report.py'), encoding='utf-8').read(); fn = next(n for n in ast.parse(src).body if isinstance(n, ast.FunctionDef) and n.name == 'intake_rows')
+    src = open(os.path.join(HERE, 'report.py'), encoding='utf-8').read(); fns = [n for n in ast.parse(src).body if isinstance(n, ast.FunctionDef) and n.name in ('ocr_approval_rows', 'intake_rows')]
     ns = {'intake': intake, 'ok': lambda b: 'OK' if b else '**CHECK**', 'pgs': pages, 'G0': glance}
-    exec(ast.get_source_segment(src, fn), ns); return {r[0].split(' (')[0]: r[1:] for r in ns['intake_rows']()}
+    for fn in fns: exec(ast.get_source_segment(src, fn), ns)
+    return {r[0].split(' (')[0]: r[1:] for r in ns['intake_rows']()}
 def book(scope, verdict='usable', n=10, scored=0):
     return {'original': {'pages': 300}, 'text_test': {'verdict': 'not enough pages scored', 'scored': scored, 'pages': [], 'scope': scope}, 'ocr_layer_test': {'verdict': verdict, 'scored': n, 'median_cer': 0.01, 'pages': []}}
 LAYER, OCR = 'Text layer agrees with OCR of the page', 'Existing OCR layer agrees with a fresh OCR reading'

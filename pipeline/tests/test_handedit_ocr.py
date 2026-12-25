@@ -7,11 +7,14 @@ invented text, never an approval of a book.
 What is tested: the requirement is there with nothing approved, with some pages approved and with all; an approval stays for the pages the edit left
 alone and ends for one whose text it changed, also after the next apply; "Not Approved" and "Sent to a Language Reader" stay; pages removed or added;
 a layer the test doubted; a copy of a copy; a book without OCR text; a correction saved after the earlier run's last apply, and an AI reading; a copy
-made before this rule, with its earlier run and without it."""
-import json, os, shutil, sys
+made before this rule, with its earlier run and without it; a page whose picture was replaced or only saved again, or whose tags got other spoken text;
+a scan the edit adds; an original tagged by hand; an earlier run that can't be read; tags of a page that was removed."""
+import io, json, os, random, shutil, subprocess, sys
 import pikepdf, pytest
+from PIL import Image, ImageDraw
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE); sys.path.insert(0, os.path.dirname(HERE))
-from scanbook import Book, G, O, core  # noqa: E402
+import scanbook  # noqa: E402
+from scanbook import Book, G, O, core, layer  # noqa: E402
 from test_handedit import parent_run, sh, swap_image  # noqa: E402
 from test_ocr_choices import D1, GOOD, NOISE, OTHER, READ, copy, correct  # noqa: E402
 from test_ocr_partial_approval import WORDS, ship, verdict  # noqa: E402
@@ -124,6 +127,13 @@ def test_an_older_copy_is_worked_out_from_its_earlier_run(book, tmp_path):
     assert OP.required(now) == {1, 2, 3, 4, 5} and OP.waiting(now) == [2, 4, 5] and runs.ocr_state(c.R, c.rec)['needed'] and O.section(c.R)['stands'] == [1, 3] and open(c.ij).read() == before
     c.verdict(who='Lee', pages='2, 4'); ok, text = ship(c); assert ok is False and OP.waiting(c.intake) == [5] == OP.waiting(c.rec['intake']); c.again(); assert OP.waiting(c.intake) == [5] and ship(c)[0] is False
 
+def test_the_app_shows_an_older_copys_approval_in_its_reports(book, tmp_path):
+    from webapp import pages as PG
+    book.verdict(); c = older(bring(book, edit(book.pdf_out, tmp_path / 'e.pdf'))); J = str(tmp_path / 'app'); md = '## Overview\n\n- ✓ OCR Text Approval: Not Applicable\n\nAutomated checks are evidence, not legal sign-off.\n'
+    assert 'OCR Text Approval: Approved' in PG.overview(c.R, md) and 'Not Applicable' not in PG.overview(c.R, md) and PG.overview(book.R, md) == md      # an ordinary run's is shown as stored
+    was = PG.page(c.R, J); assert was and 'not approved by Lee' not in was; book.verdict('not approved', who='Lee', pages='3')
+    now = PG.page(c.R, J); assert 'PDF 3, by Lee' in now or 'not approved by Lee' in now                      # drawn again: the earlier run's verdicts changed
+
 def test_an_older_copy_applied_again_stores_it(book, tmp_path):
     book.verdict(); c = older(bring(book, edit(book.pdf_out, tmp_path / 'e.pdf', change=[2]))); c.again(); assert ship(c)[0] is False and OP.waiting(c.intake) == [2] == OP.waiting(c.rec['intake'])
 
@@ -131,3 +141,73 @@ def test_an_older_copy_whose_earlier_run_is_gone_cant_be_checked(book, tmp_path)
     book.verdict(); c = older(bring(book, edit(book.pdf_out, tmp_path / 'e.pdf'))); shutil.rmtree(book.R); now = C.current(c.R, c.rec, c.intake)['intake']
     assert OP.waiting(now) == [1, 2, 3, 4, 5] and 'no longer there' in G.ocr_layer_finding(now); c.again(); ok, text = ship(c); assert ok is False and "can't be checked" in json.dumps(c.rec['sections'], ensure_ascii=False)
     c.verdict(); assert ship(c)[0] is True
+
+# ------------------------------------------------------------------ pictures, spoken text on tags, scans the edit adds
+def scanned(path, lines):
+    """scanbook's book with a picture of its own under the text of each page."""
+    layer(path, lines)
+    with pikepdf.open(path, allow_overwriting_input=True) as pdf:
+        for n, p in enumerate(pdf.pages): p.Resources.XObject.Scan = picture(pdf, n); p.Contents = pikepdf.Stream(pdf, b'/Artifact BMC q 1600 0 0 792 0 0 cm /Scan Do Q EMC\nq /OCR Do Q\n')
+        pdf.save(path, deterministic_id=True)
+    return path
+def picture(pdf, seed):
+    im = Image.new('L', (1600, 792), 255); d = ImageDraw.Draw(im); r = random.Random(seed)
+    for _ in range(60): x, y = r.randrange(1500), r.randrange(760); d.rectangle((x, y, x + 60, y + 14), fill=0)
+    return pdf.make_indirect(pikepdf.Stream(pdf, im.tobytes(), Type=pikepdf.Name.XObject, Subtype=pikepdf.Name.Image, Width=1600, Height=792, ColorSpace=pikepdf.Name.DeviceGray, BitsPerComponent=8))
+def scans(monkeypatch, root, ocr=(1, 2, 3)):
+    """A finished book of three scanned pages; ocr: the pages intake added OCR text to."""
+    monkeypatch.setattr(scanbook, 'layer', scanned); b = Book(root, [[*WORDS, [w, 'came', 'later']] for w in ('One', 'Second', 'Third')], {}, lang='eng'); it = b.intake
+    if ocr: it['ocr']['pages_with_ocr_text'] = list(ocr)
+    else: it.pop('ocr')
+    core.save(b.ij, it); return b.first()
+def with_page(b, dst, tmp_path, instead=None):
+    """The finished PDF with another scan at its end, or in the place of a page."""
+    with pikepdf.open(b.pdf_out) as pdf, pikepdf.open(scanned(str(tmp_path / 'other.pdf'), [[['Quite', 'different', 'words'], ['nothing', 'like', 'before']]])) as o:
+        del o.Root.StructTreeRoot; at = len(pdf.pages)
+        if instead: gone = pdf.pages[instead - 1].objgen; doc = pdf.Root.StructTreeRoot.K[0]; doc.K = pikepdf.Array([e for e in doc.K if e.Pg.objgen != gone]); at = instead - 1; del pdf.pages[at]
+        pdf.pages.insert(at, o.pages[0]); pdf.save(dst)
+    return str(dst)
+
+def test_a_page_whose_picture_was_replaced_is_open_and_a_saved_again_one_is_not(monkeypatch, tmp_path):
+    b = scans(monkeypatch, tmp_path / 'o'); b.verdict()
+    with pikepdf.open(b.pdf_out) as pdf:
+        for p in pdf.pages:                                                     # as an editing program compresses them
+            x = p.Resources.XObject.Scan; f = io.BytesIO(); pikepdf.PdfImage(x).as_pil_image().resize((800, 396)).save(f, 'JPEG', quality=50); x.write(f.getvalue(), filter=pikepdf.Name.DCTDecode); x.Width, x.Height = 800, 396
+        pdf.save(tmp_path / 'small.pdf'); pdf.pages[1].Resources.XObject.Scan = picture(pdf, 9); pdf.save(tmp_path / 'other.pdf')
+    c = bring(b, str(tmp_path / 'small.pdf'), 'small'); assert ship(c)[0] is True and OP.waiting(c.intake) == []
+    c = bring(b, str(tmp_path / 'other.pdf'), 'other'); ok, text = ship(c); assert ok is False and 'PDF 2 now holds text or pictures that the edit changed' in text and OP.waiting(c.intake) == [2]
+    c.again(); assert ship(c)[0] is False and OP.waiting(c.intake) == [2]
+
+def test_a_page_whose_tags_got_other_spoken_text_is_open(book, tmp_path):
+    book.verdict()
+    with pikepdf.open(book.pdf_out) as pdf: pdf.Root.StructTreeRoot.K[0].K[2].ActualText = pikepdf.String('typed by hand'); pdf.save(tmp_path / 'e.pdf')
+    c = bring(book, str(tmp_path / 'e.pdf')); assert ship(c)[0] is False and OP.waiting(c.intake) == [3]
+
+def test_a_scan_in_the_place_of_the_only_ocr_page_is_asked_for(monkeypatch, tmp_path):
+    b = scans(monkeypatch, tmp_path / 'o', ocr=[2]); b.verdict(); c = bring(b, with_page(b, tmp_path / 'e.pdf', tmp_path, instead=2)); assert ship(c)[0] is False and OP.waiting(c.intake) == [2] and runs.ocr_state(c.R, c.rec)['needed']
+    c.verdict(); assert ship(c)[0] is True
+
+def test_a_scan_added_to_a_book_without_ocr_text_is_asked_for_and_a_plain_page_is_not(monkeypatch, tmp_path):
+    b = scans(monkeypatch, tmp_path / 'o', ocr=()); c = bring(b, with_page(b, tmp_path / 'e.pdf', tmp_path)); assert ship(c)[0] is False and OP.required(c.intake) == {4}
+    c = bring(b, edit(b.pdf_out, tmp_path / 'f.pdf', blank=True), 'plain'); assert ship(c)[1].startswith('Not Applicable') and OP.required(c.intake) == set()
+
+def test_an_original_tagged_by_hand_keeps_the_requirement(book, tmp_path):
+    p = os.path.join(book.R, 'record.json'); d = core.load(p); d['document']['sha256'] = scanbook.sha(book.pdf); core.save(p, d); book.verdict()
+    r = sh([sys.executable, 'handedit.py', 'import', book.R, edit(book.pdf, tmp_path / 'e.pdf', change=[2]), '--by', 'Pat', '--note', 'n', '--label', 'x', '--no-run', '--base', 'original', '--base-pdf', book.pdf]); assert r.returncode == 0, r.stdout + r.stderr
+    c = of(os.path.join(os.path.dirname(book.R), 'x')); r = sh(['bash', 'run_api.sh', c.pdf, 'book', 'x'], RUN_DIR=c.R, OUT=Book.out, DECIDE='none'); assert r.returncode == 0, r.stdout + r.stderr
+    assert ship(c)[0] is False and OP.waiting(c.intake) == [2]
+
+# ------------------------------------------------------------------ what can't be read
+def test_an_earlier_run_with_a_damaged_record_cant_be_checked(book, tmp_path):
+    book.verdict(); c = older(bring(book, edit(book.pdf_out, tmp_path / 'e.pdf'))); open(os.path.join(book.R, 'record.json'), 'w').write('{"docum')
+    now = C.current(c.R, c.rec, c.intake)['intake']; assert OP.waiting(now) == [1, 2, 3, 4, 5] and now['taken_over']['gone']
+
+def test_the_scanned_pages_of_a_book_that_is_mostly_text_are_asked_for_without_its_earlier_run(monkeypatch, tmp_path):
+    b = scans(monkeypatch, tmp_path / 'o', ocr=[2]); c = older(bring(b, edit(b.pdf_out, tmp_path / 'e.pdf'))); shutil.rmtree(b.R)
+    monkeypatch.setattr('lib.langfilter.is_ocr_book', lambda **k: False); monkeypatch.setattr('intake.page_inventory', lambda p: {'kind': 'ocr-layer' if p.index == 1 else 'text'})      # what the digest and intake say of such a book
+    now = C.current(c.R, c.rec, c.intake)['intake']; assert OP.waiting(now) == [2] and now['taken_over']['gone']
+
+def test_tags_of_a_removed_page_stop_the_run_with_the_reason(book, tmp_path):
+    with pikepdf.open(book.pdf_out) as pdf: del pdf.pages[1]; pdf.save(tmp_path / 'e.pdf')
+    r = subprocess.run([sys.executable, 'audit.py', str(tmp_path / 'e.pdf'), str(tmp_path / 'a')], cwd=scanbook.PIPE, env={**os.environ, 'VERAPDF': 'off'}, capture_output=True, text=True)
+    assert r.returncode == 3 and 'audit: stopped: the tags point to a page that is no longer in the PDF' in r.stderr and 'Traceback' not in r.stderr

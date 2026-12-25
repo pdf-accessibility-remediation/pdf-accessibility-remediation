@@ -197,12 +197,12 @@ Don't use `--reopen` on the earlier run for this: it rebuilds that run's PDF fro
 
 When the PDF requires approval of its OCR text, an edited copy of the result requires it too (#224):
 
-- **The pages that require approval** are the earlier run's, with their new page numbers when pages were added or removed. An added page requires approval as well.
-- **An approval stays for each page whose text the edit left alone,** with its name and day. "Not Approved" and "Sent to a Language Reader" stay in the same way.
-- **A page whose text the edit changed requires a new approval,** and the review page says so. So does a page that can't be compared with the earlier one.
+- **The pages that require approval** are the earlier run's, with their new page numbers when pages were added or removed. An added page requires approval as well. When the earlier run has no OCR text, or none of its OCR pages is left, an added page requires it only when it is a scan with an OCR layer.
+- **An approval stays for each page whose text and picture the edit left alone,** with its name and day. "Not Approved" and "Sent to a Language Reader" stay in the same way.
+- **A page whose text the edit changed requires a new approval,** and the review page says so. So does a page whose picture was replaced, one whose tags got other spoken text (Acrobat's "Actual Text"), and one that can't be compared with the earlier one. A picture that the editing program only saved again, smaller or compressed, keeps its approval. One replaced letter in a picture can be too small a change to be noticed: after editing a page's picture yourself, compare that page again.
 - **An AI reading or a correction** counts as approved only when its page was approved in the earlier run and the edited PDF holds that text. A correction saved after the last Review Again isn't in the PDF that was edited, so its page is open.
 
-An edited copy of an edited copy follows the same rules, and so does a copy that was brought back before they were added. When such an older copy's earlier run is no longer there, its approval can't be checked. The copy says so, and one approval of its pages on the review page closes the requirement. A copy made from **The Original PDF** isn't affected: intake looks at its OCR text itself.
+An edited copy of an edited copy follows the same rules, and so does a copy that was brought back before they were added. When such an older copy's earlier run is no longer there, its approval can't be checked. The copy says so, and one approval of its pages on the review page closes the requirement. A copy made from **The Original PDF** isn't affected when it has no tags: intake looks at its OCR text itself. One that was tagged by hand follows the rules above.
 
 ## Seeing the link in review.html and summary.html
 
