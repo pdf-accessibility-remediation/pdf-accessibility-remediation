@@ -4,6 +4,7 @@
     pieces(word, at)       -> [(letter, operator number, offset), …] of one word, or None when a letter has no place
     runs(pieces)           -> [(operator number, start, end), …]: the word's piece in each operator
     share_out(parts, new)  -> the new spelling cut into one slice per piece, or None when it has too few letters
+    share_line(parts, new) -> as share_out for a Chinese or Japanese line, where a slice may be longer or empty; None when a Latin word it changes stands in several pieces
 
 Many OCR layers draw one word with several operators, often each in its own marked content ("nibbii", "na"). Read operator by
 operator, such a word is never found. Here the words come from the page's characters, as the audit and the review page have them,
@@ -11,6 +12,7 @@ and each letter is followed to its operator. A piece can only be changed where i
 the word's pieces. Nothing here changes a PDF.
 """
 import collections, difflib
+from lib import scripts
 
 def places(chars, ops):
     """chars: a page's characters (lib/plumb_fix: text, mcid, mcs) in the order they are drawn. ops: its text operators as [(stream
@@ -59,3 +61,17 @@ def share_out(parts, new):
         cuts.append(min(max(at, (cuts[-1] if cuts else 0) + 1), len(new) - (len(parts) - j)))
     b = [0, *cuts, len(new)]
     return [new[x:y] for x, y in zip(b, b[1:])]
+
+def share_line(parts, new):
+    """A Chinese or Japanese line has no spaces, so a page's words have it as one word, often drawn letter by letter. Every letter stays in its
+    piece, an added one goes to the letter before it. Where letters are taken out, those after them move up, so the empty pieces are the last
+    ones: a hole inside the line would read as a space."""
+    own = [k for k, p in enumerate(parts) for _ in p]; out = [''] * len(parts)
+    for tag, i1, i2, j1, j2 in difflib.SequenceMatcher(None, ''.join(parts), new, autojunk=False).get_opcodes():
+        for x in range(j1, j2):
+            out[own[i1 + x - j1 if tag == 'equal' else i1 + (x - j1) * (i2 - i1) // (j2 - j1) if i2 > i1 else max(i1 - 1, 0)]] += new[x]
+    if '' in out:
+        k = out.index(''); rest = ''.join(out[k:])
+        for j in range(k, len(parts)): n = len(parts[j]) if j < len(parts) - 1 else len(rest); out[j], rest = rest[:n], rest[n:]
+    latin = lambda c: c.isalnum() and not scripts.CJK.match(c); full = [j for j, q in enumerate(out) if q]
+    return None if any((parts[j], parts[k]) != (out[j], out[k]) and latin(out[j][-1]) and latin(out[k][0]) for j, k in zip(full, full[1:])) else out

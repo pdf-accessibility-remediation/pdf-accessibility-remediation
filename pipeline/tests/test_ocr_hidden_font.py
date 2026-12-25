@@ -9,7 +9,7 @@ real readers' engines (Chrome's, PDFium; and pdfplumber). No model, nothing sent
 What is tested: the corrected word is one word in both readers, whatever the operators, the scaling, the spacing and the direction are; no
 other word moves or joins its neighbour; a font name the page already uses is never written over, also when a finished PDF is the new
 source; words drawn in pieces; words the OCR missed; soft hyphens; text that can't be followed, which gets spoken text with the reason
-logged; Chinese across and down the page; language tags inside a corrected run; two columns the OCR read as one line; the same bytes twice.
+logged; Chinese across and down the page, also drawn in pieces; language tags inside a corrected run; two columns the OCR read as one line; the same bytes twice.
 """
 import collections, hashlib, json, os, shutil, sys
 import pikepdf, pytest
@@ -231,6 +231,28 @@ def test_chinese_in_another_programs_layer(tmp_path, vertical):
     d = pypdfium2.PdfDocument(out); got = ''.join(d[0].get_textpage().get_text_range().split()); d.close()
     assert sorted(got) == sorted('圖書館開放時間') and (vertical or got == '圖書館開放時間')   # down the page Chrome's engine sets the changed one apart (docs/review-ocr.md)
     with pikepdf.open(out) as p: assert {str(x.Encoding) for k, x in p.pages[0].Resources.Font.items() if k.startswith('/HC')} == {'/Identity-V' if vertical else '/Identity-H'}
+
+def places(path):
+    """[(character, x, y)]: where Chrome's engine draws each character, without the spaces it reads between them."""
+    import ctypes, pypdfium2, pypdfium2.raw as R
+    d = pypdfium2.PdfDocument(path); tp = d[0].get_textpage(); out = []
+    for k in range(tp.count_chars()):
+        x, y = ctypes.c_double(), ctypes.c_double(); R.FPDFText_GetCharOrigin(tp.raw, k, x, y); out.append((tp.get_text_range(k, 1), x.value, y.value))
+    tp.close(); d.close(); return out
+
+LINE = '時每圖書開放日間'
+@pytest.mark.parametrize('vertical', [False, True], ids=['across', 'down'])
+@pytest.mark.parametrize('cuts, old, new', [
+    ([1] * 8, '圖', ''), ([1] * 8, '圖', '圖館'), ([2, 2, 4], '圖書', ''), ([2, 6], '圖書', ''), ([3, 3, 2], '開', '開館'),
+], ids=['letter by letter, one out', 'letter by letter, one in', 'an operator out', 'the first of an operator out', 'three operators, one in'])
+def test_a_line_drawn_in_pieces_keeps_its_letters_in_place(tmp_path, cuts, old, new, vertical):
+    """A Chinese line is one word to a reader. With a letter more or less it went into its first piece as a whole, all letters in the room of one."""
+    at = [sum(cuts[:k]) for k in range(len(cuts))]; body = ' '.join(hexes(LINE[a:a + n]) + ' Tj' for a, n in zip(at, cuts))
+    src, out, r, log = fixed(tmp_path, [(old, new)], line(body, font='/ZH'), zh=ZH, vertical=vertical); want = LINE.replace(old, new)
+    assert r['spans'] == 0 and run_texts(out)[0].replace(' ', '') == want and all(''.join(x) == want for x in read_by(out))
+    got = places(out); start = 72 if not vertical else 700 - 12 * 0.88; pos = [(p[1] - start) / 12 if not vertical else (start - p[2]) / 12 for p in got if p[0] in LINE]
+    assert not vertical or len({round(p[1]) for p in got}) <= 2                                                 # the line stays in its column
+    for c, k in zip([c for c in want if c in LINE], pos): assert abs(k - LINE.index(c)) <= max(0, len(old) - len(new)) + 0.6, (c, k, got)
 
 def test_two_columns_read_as_one_line_in_another_programs_layer(tmp_path):
     """#227's column cutting, where the readings go into the hidden font: the second column's words take their own lines."""

@@ -20,6 +20,7 @@ from pikepdf import Array, Dictionary, Name, String
 CELL = 500                                              # the blank glyph's width across (1/1000 em); down the page it is a full em
 TIGHT = 0.3                                             # tight setting takes the pen back by less than this much of a letter; a kern that takes it back further is a move
 CJK = r'　-鿿豈-﫿＀-￯'         # a CJK character is a word of its own
+CJK_ONE = re.compile(f'[{CJK}]')
 TOKEN = re.compile(rf'\s+|\xad|[{CJK}]|[^\s\xad{CJK}]+')
 
 def widths(f):
@@ -130,6 +131,7 @@ def _changed(gl, new):
     for k, o in enumerate(ops):                          # taken out between two letters (CJK): the letter before takes its room, no hole in the line
         if o[0] and o[3] == o[4] and 0 < o[1] and o[2] < len(a) and not a[o[1] - 1].isspace() and not a[o[2]].isspace() and k and not ops[k - 1][0]:
             ops[k - 1][2] -= 1; ops[k - 1][4] -= 1; o[1] -= 1; o[3] -= 1
+        elif o[0] and o[3] == o[4] and not k and len(ops) > 1 and CJK_ONE.match(a[o[2]]): p = ops[1]; p[1] += 1; p[3] += 1; o[2] += 1; o[4] += 1      # at the operator's start: the letter after
     at = [0]
     for t in a: at.append(at[-1] + len(t))
     pos = [0]

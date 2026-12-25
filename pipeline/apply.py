@@ -5550,7 +5550,7 @@ def _hidden_ops(gl, vertical, st, segs, goes_on=False):
                 if y[3]: arr += ([pikepdf.String(buf)] if buf else []) + [round(y[3], 4)]; buf = b''
             if buf: arr.append(pikepdf.String(buf))
             out.append((_ins([pikepdf.Array(arr)], 'TJ') if any(y[3] for y in g) else _ins([pikepdf.String(buf)], 'Tj'), was, 0, j))
-        elif not t: out.append((_ins([pikepdf.Array([round(-adv / fs * 1000, 4)])], 'TJ'), was, -sum(1 for y in g if y[0]), j))      # taken out: only its room
+        elif not t: out.append((_ins([pikepdf.Array([pikepdf.String(b'')] * vertical + [round(-adv / fs * 1000, 4)])], 'TJ'), was, -sum(1 for y in g if y[0]), j))      # taken out: only its room
         else:
             after = next((x for x in (u if u is not None else ''.join(y[1] for y in gl[c:d]) for c, d, u in segs[j + 1:]) if x), None)
             on = goes_on if after is None else not after[0].isspace() and tail <= fs / 6
@@ -6095,9 +6095,10 @@ def op_ocr_corrections(_spec=None):
             CORR_RUNS.update((it['page'], m) for m in ((st.get(cand[k][:2]) or (None,) * 4)[3] for k, *_ in rs) if m is not None)
             if new == was: continue                                          # only words added after it, in the gap
             if isinstance(u, tuple):
-                parts = (opwords.share_out([cand[k][2][a:b] for k, a, b in rs], new) if new else None) or [new] + [''] * (len(rs) - 1)
-                # #224: letters shared over pieces of very different size read with a space inside: the whole word in its first piece
-                if any(not 1 / 1.5 <= len(s_) / (b - a) <= 1.5 for (k, a, b), s_ in zip(rs, parts)): parts = [new] + [''] * (len(rs) - 1)
+                was_ = [cand[k][2][a:b] for k, a, b in rs]; parts = (opwords.share_out(was_, new) if new else None) or [new] + [''] * (len(rs) - 1)
+                # #224: letters shared over pieces of very different size read with a space inside: the whole word in its first piece, a Chinese or Japanese line letter by letter
+                if any(not 1 / 1.5 <= len(s_) / (b - a) <= 1.5 for (k, a, b), s_ in zip(rs, parts)):
+                    parts = (opwords.share_line(was_, new) if new and scripts.CJK.search(new) else None) or [new] + [''] * (len(rs) - 1)
                 for (k, a, b), s_ in zip(rs, parts): subs[k].append((a, b, s_)); fine[k].append((a, b, s_))
             else:
                 subs[u].append((len(t) - len(t.lstrip()), end, new + (' ' if t[-1:].isspace() else '')) if new else (0, end, ' '))      # " Period": its own space before the word stays (161r)
