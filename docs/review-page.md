@@ -487,7 +487,8 @@ It opens with one paragraph, the same on every PDF:
     "Custom Tag", as the AI rows' does), and "Change Places" and "Remove" on one line, until "Finish Review".
     - It is saved with the other choices, carried by "Review Again", checked again when it is
       applied (every place against a new search, so nothing the search didn't give is tagged), and counted as decided.
-    - The executor tags it and verify checks it like any word form; review.md lists it as "added by a person". No AI
+    - The executor tags it and verify checks it like any word form; review.md lists it as "added by a person", with the name
+      that stood in "Reviewer" when it was added or last changed. No AI
       request is made.
 - **A form with no AI answer at all** (#137) says "No AI answer", never that the AI left it untagged, with the reason
   the run recorded: "its reply could not be matched to this word", "the AI named a language that is not in the
@@ -766,8 +767,9 @@ words. Keep a page as a picture when it holds a drawing, a map, a formula or han
 A description of such a page that the person approved or wrote themself has to be removed first; the AI's goes with the picture.
 
 Both kinds of approval are for exactly what was shown. If the PDF, the picture, the reading or a warning changes, the approval no
-longer counts, and the page says so beside that table or page and asks for a new one. The name is the reviewer's at "Finish Review". Reviewing again keeps the earlier name and date on an
-approval that stays the same. `review.md` lists what was built or treated as text, by whom, and what was left.
+longer counts, and the page says so beside that table or page and asks for a new one. Reviewing again keeps the earlier name and date on an
+approval that stays the same. `review.md` lists what was built or treated as text, by whom, and what was left. The name is the one in
+"Reviewer" when the button is pressed, also when another person finishes the review.
 
 ### Headings set by a rule
 

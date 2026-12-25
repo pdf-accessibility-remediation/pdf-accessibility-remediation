@@ -12,7 +12,7 @@ treating a page picture as the text it shows (lib/textpages.py). The audit offer
     said(rec, log, …)        record()'s answer as review.md's lines, with what apply.py then did
 
 An approval is for one offer and one hash. A changed PDF, picture, word, row, column or caution gives another hash, and the approval is refused.
-Who approved comes from the server (the reviewer who finishes, or the earlier session's order), never from what the page sends.
+Who approved is the person named under "Reviewer" at the press, stored with it (core.press_name()), else the earlier session's order, else who finishes.
 Nothing here approves anything, and there is no approval of several tables at once.
 """
 import datetime, hashlib, os
@@ -62,14 +62,15 @@ def addable(found, earlier=None):
     for o in found['text_pages'].values(): one('text_page', o, o['obj'], f'PDF {o["page"]}', None, textpages)
     return out
 
-def add(wo, t, value, reviewer='', tag=None):
+def add(wo, t, value, reviewer='', tag=None, by=''):
+    """by: the name stored with the press. The same approval of an earlier session keeps its name and date, unless someone else gives it anew."""
     v = value if isinstance(value, dict) else {}; o, e = t['offer'], t.get('earlier') or {}
     if v.get('sha') != t['sha']: return AGAIN
     hr, hc = v.get('header_rows'), v.get('header_cols'); table = t['kind'] == 'scan_table'
     why = tablereview.check(o, hr, hc).rstrip('.') if table else ''
     if why: return why
-    same = e.get('sha') == t['sha'] and (not table or (e.get('header_rows'), e.get('header_cols')) == (hr, hc))
-    seal = {'sha': t['sha'], 'offer': o, 'approved': dict(e['approved']) if same else {'by': str(reviewer or '').strip(), 'on': datetime.date.today().isoformat()}, **(tag or {})}
+    same = e.get('sha') == t['sha'] and (not table or (e.get('header_rows'), e.get('header_cols')) == (hr, hc)) and (not by or by == e['approved'].get('by'))
+    seal = {'sha': t['sha'], 'offer': o, 'approved': dict(e['approved']) if same else {'by': by or str(reviewer or '').strip(), 'on': datetime.date.today().isoformat()}, **(tag or {})}
     if table: wo.setdefault('tables_from_scans', []).append({'id': o['id'], 'page': o['page'], 'header_rows': hr, 'header_cols': hc, **seal})
     else: wo.setdefault('text_pages', []).append({'obj': o['obj'], 'page': o['page'], **seal})
     return None

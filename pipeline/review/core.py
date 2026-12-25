@@ -16,7 +16,7 @@ The formats a front end needs (also in docs/review-page.md):
   item:      {id, key, kind, label, page, page_label, pages, before, ai, edit, options, context, priority, images}
   addable:   {kind: [{id, kind, target, label, page, page_label, before, default, edit, options, context, images}]}
   decisions: {id: {status: approved | changed | rejected | seen, value?, note?}}
-  additions: [{kind, target, value, note?}]
+  additions: [{kind, target, value, note?, by?}]
   reading order: {entries: [lib/readorder.py entries], flagged: [{i, first, last, prev, next, hidden_by?, hidden_by_rules?}],
                  late: [{i, first, last, after, hidden_by?, hidden_by_rules?}],
                  flat, detail, page_jumps, read_across}
@@ -1620,7 +1620,7 @@ def add_entries(wo, additions, adds, reviewer='', mark=False, forms=None):
         if a.get('kind') == 'language_form':               # "Add a Word Form": no addable target, the search is the list
             if aid in seen: no('added twice'); continue
             seen.add(aid)
-            w_ = add_form(wo, a, forms, reviewer, {'_card': aid} if mark else {}, taken)
+            w_ = add_form(wo, a, forms, press_name(a) or reviewer, {'_card': aid} if mark else {}, taken)
             if w_: no(w_)
             continue
         if t is None: no('not something the review can add (a decision the AI made is changed on its card)'); continue
@@ -1628,8 +1628,8 @@ def add_entries(wo, additions, adds, reviewer='', mark=False, forms=None):
         seen.add(aid)
         k, target = t['kind'], t['target']
         tag = {'_card': aid} if mark else {}
-        if k in approvals.KINDS:                          # #227: for what was shown, under the server's own name for the reviewer
-            w_ = approvals.add(wo, t, v, reviewer, tag)
+        if k in approvals.KINDS:                          # #227: for what was shown, under the name stored with the press
+            w_ = approvals.add(wo, t, v, reviewer, tag, press_name(a))
             if w_: no(w_)
             continue
         if k == ruleheads.KIND:                           # #227: a heading the rules added or changed after the AI's decisions

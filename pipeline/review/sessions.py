@@ -722,6 +722,12 @@ def may_reopen(R, rec, src=None, discard_open=False):
     if not (src is None and not discard_open and any(s.get('status') == 'open' for s in good)): next_id(R)   # a new session: its number exists
     return legacy
 
+def forms_signed(additions, reviewer):
+    """An added word form with no name stored at its press keeps the name its own session's order gave it: the reviewer who finished (#227)."""
+    for a in additions:
+        if isinstance(a, dict) and a.get('kind') == 'language_form' and reviewer and not core.press_name(a): a['by'] = reviewer
+
+
 def open_session(R, rec, src=None, pdf=None, discard_open=False, say=say_):
     """Open a review of a finished run: a new session preloaded from src ('ai', an earlier session id, or None: the latest
     finished or applied one), or the open one carried on. Writes reviews/review_items.json (with the page's session
@@ -756,6 +762,7 @@ def open_session(R, rec, src=None, pdf=None, discard_open=False, say=say_):
             sv = session(R, src)
             start, missed = carry(items, sv.get('decisions'))
             additions = copy.deepcopy(sv.get('additions') or [])
+            forms_signed(additions, sv.get('reviewer'))
             gaps_ack = {g['id']: g['reason'] for g in (sv.get('review') or {}).get('gaps') or [] if g.get('reason')}
             s['approved_before'] = approvals.before(load(os.path.join(p['sessions'], f'{src}.workorder.json')))   # #227: an approval carried over keeps its own approver and date
             dict_rule_draft = copy.deepcopy(sv.get('dictionary_rule')) if isinstance(sv.get('dictionary_rule'), dict) else None

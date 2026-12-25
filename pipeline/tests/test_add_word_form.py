@@ -107,6 +107,23 @@ def test_an_addition_becomes_a_tagged_form_with_its_rows(tmp_path):
     assert f[2]['places'] == 2 and wo['language_parts']['parts'][1:] == [[1, 2, 14, 26, 1], [1, 1, 12, 14, 2], [1, 1, 24, 26, 2]]
     assert f[0]['tag'] and wo['language_parts']['parts'][0] == [1, 2, 32, 36, 0]                # the listed row untouched
 
+def test_the_name_of_an_added_form_is_that_of_the_press(tmp_path):
+    s = search(pdf(tmp_path)); a = addition('kyū', all_=True)
+    def who(a, by): wo = {'language_parts': lp_with_genji()}; assert core.add_entries(wo, [a], {}, by, forms=s) == []; return wo['language_parts']['forms'][1]['added']['by']
+    assert who({**a, 'by': 'Kim'}, 'Lee') == 'Kim' and who({**a, 'by': ''}, 'Lee') == who(a, 'Lee') == 'Lee'
+
+def test_the_next_session_keeps_the_name_of_an_added_form(tmp_path):
+    import inspect
+    from review import sessions as S
+    s = search(pdf(tmp_path)); a = addition('kyū', all_=True)
+    for press, name in (({'by': 'Kim'}, 'Kim'), ({'by': ''}, 'Lee'), ({}, 'Lee')):              # Lee finished the session it comes from, Noe finishes this one
+        adds = [{**a, **press}]; S.forms_signed(adds, 'Lee'); wo = {'language_parts': lp_with_genji()}
+        assert core.add_entries(wo, adds, {}, 'Noe', forms=s) == [] and wo['language_parts']['forms'][1]['added']['by'] == name
+    assert "forms_signed(additions, sv.get('reviewer'))" in inspect.getsource(S.open_session)
+
+def test_who_changes_an_added_form_signs_it():
+    page = page_src(); assert page.count('langSigned(a, ') == 3 and 'a.by = state.reviewer.trim();' in page.split('const langSigned = ')[1].split('\n')[0]
+
 def test_refusals_each_have_a_fix(tmp_path):
     s = search(pdf(tmp_path))
     wo = {'language_parts': lp_with_genji()}

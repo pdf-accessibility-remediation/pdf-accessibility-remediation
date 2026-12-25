@@ -2379,7 +2379,7 @@ stBox.addEventListener('click', e => {
     const [rows, cols] = ['rows', 'cols'].map(k => { const v = d.querySelector('[data-st=' + k + ']').value.trim(); return /^\d+$/.test(v) ? Number(v) : NaN; });
     if (!(rows <= Math.min(5, o.rows.length - 1) && cols < o.cols.length)) return msg('Header Rows can be 0 to ' + Math.min(5, o.rows.length - 1) + ', and Header Columns 0 to ' + (o.cols.length - 1) + '.', true);
     if (!(rows + cols)) return msg('A table requires at least one header row or header column.', true);
-    drop(t.id); state.additions.push({ kind: 'scan_table', target: t.target, value: { sha: t.sha, header_rows: rows, header_cols: cols } }); delete headDraft[t.id];
+    drop(t.id); state.additions.push({ kind: 'scan_table', target: t.target, value: { sha: t.sha, header_rows: rows, header_cols: cols }, by: state.reviewer.trim() }); delete headDraft[t.id];
   } else { drop(t.id); delete headDraft[t.id]; const h = headNow(t); d.querySelector('[data-st=rows]').value = h[0]; d.querySelector('[data-st=cols]').value = h[1]; }
   persist(); renderScanTables(); nav(); progress();
 });
@@ -2427,7 +2427,7 @@ document.getElementById('text-pages').addEventListener('click', e => {
   if (what === 'none') tpPicked.clear();
   if (what === 'ask') { if (!state.reviewer.trim()) return needName(); tpAsking = true; }
   if (what === 'no') tpAsking = false;
-  if (what === 'yes') { TEXTP.filter(t => tpPicked.has(t.id) && !added(t)).forEach(t => state.additions.push({ kind: 'text_page', target: t.target, value: { sha: t.sha } })); tpPicked.clear(); tpAsking = false; }
+  if (what === 'yes') { TEXTP.filter(t => tpPicked.has(t.id) && !added(t)).forEach(t => state.additions.push({ kind: 'text_page', target: t.target, value: { sha: t.sha }, by: state.reviewer.trim() })); tpPicked.clear(); tpAsking = false; }
   if (what === 'back') drop(id);
   if (what === 'yes' || what === 'back') { persist(); nav(); progress(); renderTextPages(); } else tpBar();
   const f = what === 'ask' ? document.getElementById('tpSure') : what === 'no' ? document.querySelector('[data-tp=ask]') : what === 'yes' ? document.getElementById('tpTitle') : id ? document.getElementById('card-' + id).querySelector('input, button') : document.querySelector('#text-pages [data-tp=pick]') || document.getElementById('tpTitle');     // Clear Selection is disabled now: the first page to select
@@ -3911,7 +3911,7 @@ async function langRowPlaces(b, act) {                 // "Change Places" on an 
   const all = !!(box.dataset.all && r.more);
   if (!picked.length && !all) { const e = box.querySelector('.field-err'); e.textContent = 'Select at least one place.'; e.hidden = false; return; }
   const v = Object.assign({}, a.value); delete v.places; delete v.all;
-  a.value = Object.assign(v, langAddValue(picked, !!box.dataset.all, r));
+  langSigned(a, Object.assign(v, langAddValue(picked, !!box.dataset.all, r)));
   persist(); renderLanguages();
   const nb = document.getElementById('card-' + id)?.querySelector('button[data-ladd=rowplaces]'); if (nb) nb.focus();
 }
@@ -3946,6 +3946,7 @@ const normKey = t => String(t || '').normalize('NFC').toLowerCase().replace(/[\s
 function langAddPicked() {
   return new Set([...document.querySelectorAll('#langAddResult input[data-pid]')].filter(x => x.checked).map(x => x.dataset.pid));
 }
+const langSigned = (a, v) => { a.value = Object.assign({}, v, { added_on: localDay() }); a.by = state.reviewer.trim(); };      // who changes an added word form signs it
 async function langRowTag(row) {                         // round 14: an added row's "Custom Tag", checked by the server as elsewhere
   const f = row.querySelector('input[data-ladd=rowtag]'), err = document.getElementById(f.getAttribute('aria-describedby'));
   const a = state.additions.find(x => aid(x) === row.dataset.aid); if (!a) return;
@@ -3953,7 +3954,7 @@ async function langRowTag(row) {                         // round 14: an added r
   try { [s, b] = await post('/lang-tag', { tag: f.value }); } catch (e) { s = 0; b = { error: 'This page can\'t reach its server.' }; }
   if (s !== 200) { f.setAttribute('aria-invalid', 'true'); err.textContent = b.error || CUSTOM_MSGS[b.code] || CUSTOM_REFUSED; err.hidden = false; f.focus(); return; }
   if (b.name) CUSTOM_NAMES[b.tag] = b.name;
-  a.value = Object.assign({}, a.value, { lang: b.tag }); persist(); renderLanguages();
+  langSigned(a, Object.assign({}, a.value, { lang: b.tag })); persist(); renderLanguages();
   const sel = document.getElementById('card-' + aid(a))?.querySelector('select[data-ladd=rowlang]'); if (sel) sel.focus();
 }
 async function langAddCustomUse() {
@@ -3984,7 +3985,7 @@ function langAddSave() {
   if (!picked.size && !all) { say('Select at least one place.'); const c = document.querySelector('#langAddResult input[data-pid]'); if (c) c.focus(); return; }
   if (!lang) { sel.setAttribute('aria-invalid', 'true'); say('Choose the language of these places.'); sel.focus(); return; }
   const pv = langAddValue(picked, LADD.all, r), count = pv.count;
-  state.additions.push({ kind: 'language_form', target: r.form, value: Object.assign({ lang, added_on: localDay() }, pv) });
+  state.additions.push({ kind: 'language_form', target: r.form, value: Object.assign({ lang, added_on: localDay() }, pv), by: state.reviewer.trim() });
   ADDED_OPEN = true;                                     // round 30: the new row in view
   LADD = null; persist(); renderLanguages(); progress();
   const st = document.getElementById('langAddStatus');
@@ -4034,7 +4035,7 @@ langBox.addEventListener('change', e => {
   }
   if (e.target.matches('select[data-ladd=rowlang]') && !finished && e.target.value) {   // an added form's language, changed in its row
     const id = e.target.closest('[data-aid]').dataset.aid, a = state.additions.find(x => aid(x) === id); if (!a) return;
-    a.value = Object.assign({}, a.value, { lang: e.target.value }); persist(); renderLanguages();
+    langSigned(a, Object.assign({}, a.value, { lang: e.target.value })); persist(); renderLanguages();
     const sel = document.getElementById('card-' + id)?.querySelector('select[data-ladd=rowlang]'); if (sel) sel.focus();
     const st = document.getElementById('langAddStatus'); if (st) st.textContent = 'The language of "' + a.target + '" is now ' + langNameOf(a.value.lang) + '.';
     return;

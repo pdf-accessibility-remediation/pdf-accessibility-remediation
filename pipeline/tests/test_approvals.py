@@ -191,6 +191,19 @@ def test_the_offers_and_their_pictures_are_kept_for_another_review(table, tmp_pa
     R, path = table; sessions.keep_audit(str(R), str(R / '_audit'), core.load(str(R / 'workorder.ai.json')), path); kept = approvals.load(str(R / 'reviews')); assert list(kept['tables']) == ['t-1-1'] and not kept['stale']
     assert kept['tables'] == approvals.load(str(R))['tables']
 
+def test_the_name_of_an_approval_is_that_of_the_press(table):
+    R, _ = table; press = {**choice(target(R, 'scan_table'), header_rows=1, header_cols=1), 'by': 'Kim'}
+    wo, refused = order(R, [press], 'Lee'); assert not refused and wo['tables_from_scans'][0]['approved']['by'] == 'Kim'
+    adds = approvals.addable(approvals.load(str(R)), approvals.before(wo)); who = lambda a: (new := {}, core.add_entries(new, [a], adds, 'Noe')) and new['tables_from_scans'][0]['approved']['by']
+    assert who(press) == who({**press, 'by': ''}) == 'Kim' and who({**press, 'by': 'Noe'}) == 'Noe'
+
+def test_the_name_of_a_page_treated_as_text_is_that_of_the_press(page):
+    R, _, _ = page; press = {**choice(target(R, 'text_page')), 'by': 'Kim'}; wo, refused = order(R, [press], 'Lee'); assert not refused and wo['text_pages'][0]['approved']['by'] == 'Kim'
+    adds = approvals.addable(approvals.load(str(R)), approvals.before(wo)); new = {}; assert core.add_entries(new, [press], adds, 'Noe') == [] and new['text_pages'][0]['approved']['by'] == 'Kim'
+
+def test_the_page_stores_the_name_with_each_approval():
+    page = open(os.path.join(PIPE, 'review', 'page.html'), encoding='utf-8').read(); assert [page.split(f"kind: '{k}', target: ")[1].split('\n')[0].count('by: state.reviewer.trim()') for k in ('scan_table', 'text_page', 'language_form')] == [1, 1, 1]
+
 def test_an_earlier_approval_keeps_its_own_name_unless_the_choice_changes(table):
     R, _ = table; wo, _ = order(R, [choice(target(R, 'scan_table'), header_rows=1, header_cols=1)], 'Noe First'); wo['tables_from_scans'][0]['approved']['on'] = '2026-12-01'; was = approvals.before(wo); assert list(was) == [T]
     adds = approvals.addable(approvals.load(str(R)), was); (t,) = adds['scan_table']
