@@ -5359,6 +5359,10 @@ function twWords(key, v, w) {                          // what was chosen, in wo
   if (kind !== 'decision') return v ? q(String(v)) : 'Empty';
   if (!v || !v.status) return 'Not reviewed';
   const row = id.startsWith('language:') && Object.values(langRows).flat().find(r => r.id === id); if (row) return langStatusHtml(row, v);
+  if (byId[id] && figEach(byId[id])) {                 // the moved figures: which ones stay only in this window
+    const it = byId[id], other = new Set(w && w.status ? figStay(it, w) : []), here = it.context.moves.filter(m => figStay(it, v).includes(m.obj) && !other.has(m.obj));
+    return figSay(it, v) + (here.length ? '. ' + (here.length === 1 ? 'Stays' : 'Stay') + ' only here: ' + here.slice(0, 5).map(figName).join(', ') + (here.length > 5 ? ' and ' + plural(here.length - 5, 'additional one', 'additional ones') : '') : '');
+  }
   const lang = id.startsWith('language:'), n = Array.isArray(v.places) ? ', at ' + plural(v.places.length, 'place', 'places') : '';
   return ({ approved: 'Approved', rejected: lang ? 'Not tagged' : 'Rejected', seen: 'Seen', changed: (lang ? 'Tagged: ' + esc(langNameOf(v.value)) : 'Changed to: ' + q(twPlain(v.value))) }[v.status] || '') + n;
 }

@@ -279,6 +279,20 @@ const again = twFolds(); drawn(); const closed = open(); again(); console.log([b
     assert r.stdout.strip() == 'list,in the list,last,language |  | list,in the list,last', r.stdout + r.stderr
 
 @node
+def test_the_list_names_the_figures_that_stay_in_only_one_window(tmp_path):
+    code = part("const FIGS = 'reading_order:figures'", 'function figPager') + part('function twWords(', 'function twSay()') + r"""
+const esc = String, plural = (n, one, many) => n + ' ' + (n === 1 ? one : many), pdfPage = n => 'PDF ' + n, langRows = {};
+const byId = { [FIGS]: { id: FIGS, context: { moves: [5, 6, 7].map(n => ({ obj: n + ' 0 R', page: n, was_after_page: 9, table: n === 7 })) } } };
+const now = stay => ({ status: 'approved', stay }), say = (v, w) => console.log(twWords('decision:' + FIGS, v, w));
+say(now(['5 0 R']), now(['7 0 R'])); say(now(['7 0 R']), now(['5 0 R']));
+say(now([]), now(['7 0 R'])); say({ status: 'rejected', stay: ['5 0 R', '6 0 R', '7 0 R'] }, now(['7 0 R'])); say(null, now([]));"""
+    r = subprocess.run(js_file_cmd(code, tmp_path), capture_output=True, text=True, timeout=60)
+    assert r.stdout.splitlines() == ['Approved: 2 move, 1 stays where it is. Stays only here: Figure on PDF 5',
+                                     'Approved: 2 move, 1 stays where it is. Stays only here: Table on PDF 7',
+                                     'Approved: all 3 move', 'Rejected: all 3 stay where they are. Stay only here: Figure on PDF 5, Figure on PDF 6',
+                                     'Not reviewed'], r.stdout + r.stderr
+
+@node
 def test_one_window_saves_as_before_and_is_told_nothing(tmp_path):
     windows(tmp_path, r"""
   fresh(); let a = opened(); await a.keep(); const first = disk.writes;
