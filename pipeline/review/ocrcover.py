@@ -577,18 +577,18 @@ def since_pages(rv):
     return sorted(set(r.get('pages') or ([r['page']] if r.get('page') else []))) if isinstance(r, dict) and not v else sorted(rv.get(SINCE) or [])
 
 def _approved_flow(R, n, rv, v):
-    """The text of page n an approval was given for, or None when it isn't kept: the PDF's, unless a correction or a reading of the whole page
-    that was approved then hadn't been written into it yet."""
+    """(the text of page n an approval was given for, or None when it isn't kept; the PDF it is from): the PDF's, unless a correction or a reading
+    of the whole page that was approved then hadn't been written into it yet (no PDF then)."""
     from . import ocr as O
     path, base, c = (None, None, None) if v.get(NOTE) else base_of(R, v); c, k = c or {}, str(n)
     fix = (c.get('corrections') or {}).get(k)
     if fix and str(((base and base.fixes) or {}).get(n) or '')[:16] != fix:
-        return next((x['text'] for x in O.corrections({'review': rv}) + (rv.get(O.CORR_HISTORY) or [])[::-1] if x.get('page') == n and ocrfix.sha(x.get('text'))[:16] == fix), None)
+        return next((x['text'] for x in O.corrections({'review': rv}) + (rv.get(O.CORR_HISTORY) or [])[::-1] if x.get('page') == n and ocrfix.sha(x.get('text'))[:16] == fix), None), None
     want = [] if fix else (c.get('drafts') or {}).get(k) or ([(c.get('readings') or {}).get(k)] if n not in (c.get('unattached') or []) else [])
     of = lambda wo: [x.get('text') for x in (wo or {}).get('page_readings') or [] if isinstance(x, dict) and x.get('page') == n and {cjkocr.reading_sha(x.get('text')), text_sha(x.get('text'))} & set(want if isinstance(want, list) else [want])]
     if any(want) and not (base and of(base.order)):
-        return next((t for wo in ((_load(os.path.join(R, 'record.json')) or {}).get('workorder'), _load(os.path.join(R, 'workorder.ai.json'))) for t in of(wo)), None)
-    return O.finished_flow(path, n) if path else None
+        return next((t for wo in ((_load(os.path.join(R, 'record.json')) or {}).get('workorder'), _load(os.path.join(R, 'workorder.ai.json'))) for t in of(wo)), None), None
+    return (O.finished_flow(path, n), path) if path else (None, None)
 
 def words_since(R, n, text):
     """#224: what a page's card says of an approval that no longer covers it: {reviewer, date, words: [[before, now]], more: how many aren't listed}, or
@@ -600,11 +600,15 @@ def words_since(R, n, text):
     v = rv.get('ocr_text_approved') or approval_of(rv)
     if not isinstance(v, dict): return None
     out = {'reviewer': v.get('reviewer'), 'date': v.get('date'), 'words': None, 'more': 0}
-    try: was = _approved_flow(R, n, rv, v)
+    from . import ocr as O
+    try:
+        was, path = _approved_flow(R, n, rv, v); now = _result(R, rec); found = [] if was is None else ocrfix.changed(was, text)
+        # a page number hidden since isn't a word taken out; where `text` still has it, as an earlier correction's does, the full comparison is the shorter one
+        if found and now: found = min(found, ocrfix.changed(O.without_numbers(n, now, path, was), text), key=lambda ws: sum(len(a) + len(b) for a, b in ws))
     except Exception as e: print(f'note: the approved OCR text of PDF {n} could not be read ({type(e).__name__}: {e})', file=sys.stderr); return out
     if was is None: return out
     named = (v.get(COVERS) or {}).get('words') or {}; bare = lambda w: w.strip('.,;:!?()[]"“”‘’\'')
-    ws = [[a, b] for a, b in ocrfix.changed(was, text) if not any(f in named and named[f] == text_sha(t) for f, t in ((a, b), (bare(a), bare(b))))]
+    ws = [[a, b] for a, b in found if not any(f in named and named[f] == text_sha(t) for f, t in ((a, b), (bare(a), bare(b))))]
     return {**out, 'words': ws[:SINCE_MAX], 'more': max(0, len(ws) - SINCE_MAX)}
 
 def changed_words(intake, wo, digest):

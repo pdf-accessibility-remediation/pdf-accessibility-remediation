@@ -70,6 +70,37 @@ def test_an_approval_that_could_not_be_compared_is_no_evidence_of_the_words(tmp_
     b = book(tmp_path); b.verdict(); b.first(); it = b.intake; it['review']['ocr_text_approved'][C.NOTE] = '2026-12-02'; core.save(b.ij, it)
     typed(b, 1, 'qnick', 'quick'); assert since(b, 1)['words'] is None
 
+def numbered(tmp_path):
+    from scanbook import Book
+    return Book(tmp_path, [[['12'], ['Old', 'title'], ['The', 'qnick', 'viida'], ['ran', '12', 'home']], [['A', 'quiet', 'harbor']]], {})
+def hide(b, *mcids):
+    """Mark these words of PDF 1 as artifacts in the finished PDF: the invented book's text is in a form, which a text rule doesn't reach."""
+    import pikepdf
+    with pikepdf.open(b.pdf_out, allow_overwriting_input=True) as pdf:
+        fx = pdf.pages[0].Resources.XObject.OCR; out = []
+        for x in pikepdf.parse_content_stream(fx):
+            if str(x.operator) == 'BDC' and x.operands[1].get('/MCID') in mcids: x = pikepdf.ContentStreamInstruction([pikepdf.Name.Artifact], pikepdf.Operator('BMC'))
+            out.append(x)
+        fx.write(pikepdf.unparse_content_stream(out)); pdf.save(b.pdf_out)
+
+def test_a_page_number_the_apply_hides_is_not_listed_as_taken_out(tmp_path):
+    """Approved before the first apply, which hides the number at the top of the page. The same number in the text, taken out by a person, is listed."""
+    b = numbered(tmp_path); b.verdict(); typed(b, 1, 'qnick', 'quick'); b.first(); assert since(b, 1)['words'] == [['qnick', 'quick']]
+    hide(b, 0); assert O.finished_flow(b.pdf_out, 1).startswith('Old') and since(b, 1)['words'] == [['qnick', 'quick']]
+    base = O.finished_flow(b.pdf_out, 1); O.record_correction(b.R, {'page': 1, 'text': base.replace('ran 12', 'ran'), 'reviewer': 'Kim'}, base, via='page')
+    assert since(b, 1)['words'] == [['qnick', 'quick'], ['12', '']]
+    remove(b.R); assert since(b, 1)['words'] == []                                                       # the OCR text as approved, its page number included
+
+def test_a_hidden_line_of_words_is_listed(tmp_path):
+    b = numbered(tmp_path); b.verdict(); typed(b, 1, 'qnick', 'quick'); b.first(); hide(b, 0, 1, 2)
+    assert since(b, 1)['words'] == [['Old title', ''], ['qnick', 'quick']]
+
+def test_a_hidden_page_number_is_not_listed_after_the_approval_of_a_correction(tmp_path):
+    """The correction was approved before the first apply: its text, not a PDF's, is what the approval was given for."""
+    b = numbered(tmp_path); typed(b, 1, 'qnick', 'quick'); b.verdict(); b.first(); hide(b, 0); base = O.finished_flow(b.pdf_out, 1)
+    O.record_correction(b.R, {'page': 1, 'text': base.replace('viida', 'veda'), 'reviewer': 'Kim'}, base, via='page')
+    assert since(b, 1)['words'] == [['viida', 'veda']]
+
 def test_a_long_list_is_counted_not_cut_silently(tmp_path, monkeypatch):
     monkeypatch.setattr(C, 'SINCE_MAX', 1); b = book(tmp_path); b.verdict(); b.first(); typed(b, 1, 'qnick viida', 'quick veda')
     s = since(b, 1); assert (s['words'], s['more']) == ([['qnick', 'quick']], 1)

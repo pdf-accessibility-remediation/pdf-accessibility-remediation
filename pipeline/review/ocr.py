@@ -525,14 +525,25 @@ def correction_mark(c):
     return ocrcover.state_sha([c.get(k) for k in ('page', 'text', 'reviewer', 'recorded', 'rev')])[:16]
 
 _FLOWS = {}                                              # {(finished PDF, its time and size, page): its text}: the page and its save ask for the same one
+def _chars(pdf, n):
+    from lib import plumb_fix  # noqa: F401  (before pdfplumber reads a page)
+    import pdfplumber
+    with pdfplumber.open(pdf) as doc: return doc.pages[n - 1].chars if 1 <= n <= len(doc.pages) else []
 def finished_flow(pdf, n):
     """Page n's text in a finished PDF, in drawing order, spoken text included (lib/ocrfix.finished); '' for a page it hasn't."""
     st = os.stat(pdf); k = (pdf, st.st_mtime_ns, st.st_size, n)
-    if k not in _FLOWS:
-        from lib import plumb_fix  # noqa: F401  (before pdfplumber reads a page)
-        import pdfplumber
-        with pdfplumber.open(pdf) as doc: _FLOWS[k] = ocrfix.finished(doc.pages[n - 1].chars) if 1 <= n <= len(doc.pages) else ''
+    if k not in _FLOWS: _FLOWS[k] = ocrfix.finished(_chars(pdf, n))
     return _FLOWS[k]
+def without_numbers(n, later, pdf=None, text=None):
+    """Page n's text in an earlier PDF of the book (or an earlier text of the page) without the page numbers that `later` hides, so that a comparison
+    of the two doesn't take them for words that were taken out."""
+    hid = ocrfix.hidden_numbers(_chars(later, n))
+    if pdf: at = {ocrfix.place(c) for w in hid for c in w}; return ocrfix.finished([c for c in _chars(pdf, n) if ocrfix.place(c) not in at])
+    lines = text.split('\n')
+    for w in hid:
+        w = ''.join(c['text'] for c in w); i = next((i for i, x in enumerate(lines) if x.strip() == w), None)
+        if i is not None: del lines[i]
+    return '\n'.join(lines)
 
 def opening(R, n, draft=None):
     """#224: (the finished PDF's text a correction of page n starts from, the correction's own text), either None. draft: in a first review, the
