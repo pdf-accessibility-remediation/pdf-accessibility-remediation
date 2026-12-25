@@ -74,7 +74,8 @@ def read(r, W, ruled, page_h):
     full = sorted(a for a in (ruled or []) if min(a[2], x1) - max(a[1], x0) > .8 * tw and a[1] < C[0][1]); part = [a for a in (ruled or []) if a not in full and a[2] - a[1] > .05 * tw]
     end = next((a[0] for a in full if a[0] > Y[-1]), None); top = next((a[0] for a in reversed(full) if a[0] < Y[0]), None)
     if end is not None and end - Y[-1] > 6 * H: end = None
-    if end is None: notes.append('No printed line closes the table. Check that its last row is the last one on the page.')
+    if end is None: notes.append('No printed line closes this table, and tables like this one are wrong more often. Compare three places with the page: '
+                                 'the column names hold nothing from the title or the first row, the last row belongs to the table, and the table doesn\'t go on over the next page.')
     cut = next((i for i in range(1, min(HEAD_MAX, len(Y) - 1)) if any(Y[i - 1] < a[0] < Y[i] for a in full)), 0)      # a full printed line among its first lines, with another one under it: what stands over the first is the title
     if cut and not any(Y[0] - 2 * pitch < a[0] < Y[0] for a in full) and any(Y[cut] < a[0] < Y[min(cut + HEAD_MAX, len(Y) - 1)] for a in full):
         if any(len(_pieces([w for c in row for w in c], H)) != 1 for row in lines[:cut]): raise _Not('it can\'t be told whether the words over its first printed line name columns')
