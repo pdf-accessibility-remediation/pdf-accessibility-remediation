@@ -873,11 +873,15 @@ without a choice.
 
 - **What a group shows:** how many numbers, on which pages, what confirms them, what stands at the other end of these pages, and the edges
   of three pages. "Show All 62 Pages" opens the full list. "Leave readable" beside a page takes that number out of the group.
+  A page taken out before the group is decided is saved with the draft. When it was taken out in another window, it stays out in both.
 - **"Hide these 62 page numbers"** hides the group when the review is finished. **"Leave them readable"** records that they stay. "Undo my
   choice" takes either back.
 - **A group that nothing confirms** has a colored edge and says so. Its numbers may belong to hymns, entries or plates, which a listener
   needs. The page asks a second time and names the pages before it hides them.
-- **The numbers of a rule** appear here only while that rule is rejected. Approving the rule again removes the group and its choice.
+- **The numbers of a rule** appear here only while that rule is rejected. When the book confirms only some of them, the
+  others stand in a second group with the caution above. Approving the rule again removes the groups and their choices.
+- **A line kept with "Keep this line readable"** is not hidden with its group, whichever choice was made first. "Hide it with the others"
+  takes that choice back.
 
 A number in a heading, a table or a list isn't offered. Compare the list in `review.md` under
 "Possible Page Numbers Still Read as Text", which names every line that is only a number.

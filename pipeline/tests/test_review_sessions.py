@@ -611,8 +611,10 @@ def test_the_draft_keeps_the_acceptance_of_held_back_forms(tmp_path):
     assert S.load(p['draft'])['held_back_draft'] == {'count': 2400, 'sha': 'abcd1234'}
     call('/keep', dict(base, held_back_draft={'count': True, 'sha': 'x'}, saved_at='2026-10-31T12:00:02.000Z'))
     assert 'held_back_draft' not in S.load(p['draft'])
-    call('/keep', dict(base, held_back_draft=None, saved_at='2026-10-31T12:00:03.000Z'))
-    assert 'held_back_draft' not in S.load(p['draft'])
+    out = {'r2': {'sha': 'abcd1234', 'except': [4]}}                                 # #227: page numbers taken out of a group that has no choice yet
+    call('/keep', dict(base, held_back_draft=None, pn_out=out, saved_at='2026-10-31T12:00:03.000Z'))
+    assert 'held_back_draft' not in S.load(p['draft']) and S.load(p['draft'])['pn_out'] == out
+    call('/keep', dict(base, pn_out={}, saved_at='2026-10-31T12:00:03.500Z')); assert 'pn_out' not in S.load(p['draft'])
     call('/finish', dict(base, saved_at='2026-10-31T12:00:04.000Z', gaps_ack={'figures_without_alt': 'later'})); t.join(5)
     page = open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'review', 'page.html'), encoding='utf-8').read()
     assert 'function heldDraftOk(h) { const x = state.held_back_draft; return !!(h && x && x.count === h.count && x.sha === h.sha); }' in page

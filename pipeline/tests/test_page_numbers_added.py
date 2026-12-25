@@ -47,7 +47,7 @@ def test_the_numbers_the_rule_missed_are_hidden_with_it(tmp_path, monkeypatch):
     log, out = apply(tmp_path, numbered(tmp_path), [NUM], monkeypatch); rows = log['page_numbers']['added']
     assert said(log) == {'added': [*OPEN], 'by_rule': [5, 6]} and all(artifacts(out, p) == 1 and spoken(out, p) == [9] for p in range(1, 31)) and not log['failed']
     assert [(x['text'], x['edge'], x['way'], x['rule'], x.get('fits')) for x in rows] == [(str(p + 40), 'bottom', 'hidden', 1, True) for p in OPEN]
-    assert log['page_numbers']['rules'] == {'1': {'already': 25, 'labels': False}}
+    assert log['page_numbers']['rules'] == dict.fromkeys(('1', 'r1'), {'already': 25, 'labels': False})      # r1: the same numbers, should the rule be rejected
     b, = log['band_rules']; assert b['hidden'] == {'5': 1, '6': 1} and not log.get('hidden_odd')      # the rule's own count stays its own
     with pikepdf.open(out) as pdf: assert [str(k.S) for k in pdf.Root.StructTreeRoot.K[0].K] == ['/P'] * 30      # no empty tag is left
 
@@ -107,14 +107,15 @@ def test_numbers_after_a_word_confirm_nothing(tmp_path, monkeypatch):
 
 
 def test_no_rule_for_page_numbers_hides_no_number(tmp_path, monkeypatch):
-    """They are only offered (test_page_numbers_still_read.py)."""
-    for rule in (dict(NUM, label='chapter number'), dict(NUM, label='running head', regex=r'Chapter One \d+')):
-        log, _ = apply(tmp_path, numbered(tmp_path), [rule], monkeypatch); assert list(said(log)) == ['offered'] and all(x['group'] == 'sure' for x in log['page_numbers']['offered'])
+    """They are only offered (test_page_numbers_still_read.py). A rule for something else that hides some of them is named with these, for the day it is rejected."""
+    for rule, own in ((dict(NUM, label='chapter number'), [5, 6]), (dict(NUM, label='running head', regex=r'Chapter One \d+'), [])):
+        log, _ = apply(tmp_path, numbered(tmp_path), [rule], monkeypatch); rows = log['page_numbers']; assert said(log) == {**({'by_rule': own} if own else {}), 'offered': [p for p in (5, 6, *OPEN) if p not in own]}
+        assert all(x['group'] == 'sure' for x in rows['offered']) and all((x['group'], x['rule']) == ('sure', 1) for x in rows.get('by_rule', []))
 
 
 def test_page_labels_confirm_and_are_named(tmp_path, monkeypatch):
     kinds = {p: 'art' if p <= 5 else 'P' for p in range(1, 31)}; log, _ = apply(tmp_path, numbered(tmp_path, kinds, labels=True), [dict(NUM, pages=[6, 7])], monkeypatch)
-    assert said(log) == {'added': [*range(8, 31)], 'by_rule': [6, 7]} and log['page_numbers']['rules'] == {'1': {'already': 5, 'labels': True}}
+    assert said(log) == {'added': [*range(8, 31)], 'by_rule': [6, 7]} and log['page_numbers']['rules'] == dict.fromkeys(('1', 'r1'), {'already': 5, 'labels': True})
 
 
 def test_what_stands_at_the_other_edge_is_said(tmp_path, monkeypatch):

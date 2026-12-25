@@ -51,6 +51,30 @@ def test_the_numbers_of_a_rejected_rule_are_offered_and_hidden_without_it(tmp_pa
     wo, bad = added(adds, press(back), wo=copy.deepcopy(ai)); assert bad == [] and checked(wo, adds) == [] and M.KEY not in wo      # the rule wasn't rejected after all: the group is gone
 
 
+def test_a_rejected_rule_hands_over_the_numbers_that_nothing_confirms_too(tmp_path, monkeypatch):
+    """Only the AI's rule hid them, and nothing in the book says that they are page numbers. They are a group with the caution at once, not after the next "Review Again"."""
+    src = numbered(tmp_path, dict.fromkeys(range(1, 31), 'P')); r = dict(NUM, pages=[3, 30]); ai = {**BARE, 'artifacts': {'text_rules': [r]}}; log, _ = log_of(src, tmp_path, monkeypatch, [r])
+    adds = offers(log, ai); back = next(t for t in adds[M.KIND] if t['offer'].get('rejected')); assert (back['target'], back['offer']['group'], [n['page'] for n in back['offer']['numbers']]) == ('r1u', 'unsure', [*range(3, 31)])
+    wo, bad = added(adds, press(back, **{'except': [0]}), wo=copy.deepcopy(BARE)); assert bad == [] and checked(wo, adds) == [] and wo[M.KEY][0]['id'] == 'nr1u'
+    log, out = log_of(src, tmp_path, monkeypatch, name='after', reviewed_by='Lee', page_numbers=wo[M.KEY]); assert said(log) == {'added': [*range(4, 31)], 'offered': [1, 2, 3]}
+    assert log['applied'][f'artifact: "{M.UNPROVEN}"'] == 27 and f'artifact: "{M.LABEL}"' not in log['applied'] and all(x['rejected'] for x in log['page_numbers']['added'])
+    log, out = log_of(src, tmp_path, monkeypatch, name='none', reviewed_by='Lee'); assert said(log) == {'offered': [*range(1, 31)]} and not any(artifacts(out, p) for p in range(1, 31))      # rejected, and nothing pressed
+    wo, _ = added(adds, press(back), wo=copy.deepcopy(ai)); checked(wo, adds); assert M.KEY not in wo      # the rule wasn't rejected after all
+
+
+def test_a_group_of_a_rejected_rule_says_what_confirms_it(tmp_path, monkeypatch):
+    """The rule missed no number, so it has no card of its own numbers. Its group still names what was hidden before."""
+    src = numbered(tmp_path, {5: 'P', 6: 'P'}); log, _ = log_of(src, tmp_path, monkeypatch, [NUM]); t, = offers(log, {**BARE, 'artifacts': {'text_rules': [dict(NUM)]}})[M.KIND]
+    assert (t['target'], t['offer']['already'], t['offer']['labels']) == ('r1', 28, False)
+
+
+def test_a_line_kept_readable_is_not_hidden_with_its_group(tmp_path, monkeypatch):
+    src = numbered(tmp_path); log, _ = log_of(src, tmp_path, monkeypatch, [NUM]); back = offers(log, {**BARE, 'artifacts': {'text_rules': [dict(NUM)]}})[M.KIND][1]
+    n, *_ = ns = [M.spec(x) for x in back['offer']['numbers']]; group = {'id': 'nr1', 'rule': 0, 'choice': 'hide', 'numbers': ns, 'by': 'Kim', 'on': DAY}
+    log, out = log_of(src, tmp_path, monkeypatch, name='after', reviewed_by='Lee', page_numbers=[group], keep_lines=[{'id': 'k', 'page': n['page'], 'text': n['text'], 'choice': 'keep', 'by': 'Kim', 'on': DAY}])
+    assert not artifacts(out, n['page']) and said(log)['added'] == FIVE[1:] and [x['why'] for x in log['page_numbers']['left']] == [M.KEPT]      # the report names the real reason
+
+
 def test_a_number_that_cannot_be_hidden_is_not_offered(tmp_path, monkeypatch):
     log, _ = log_of(numbered(tmp_path, {5: 'P', 6: 'H2', 12: 'P', 13: 'P', 20: 'P'}), tmp_path, monkeypatch); assert said(log) == {'offered': [5, *OPEN]}
 
@@ -82,10 +106,37 @@ def test_the_report_says_who_hid_them_and_where_they_are_offered():
     say = lambda **kw: M.report(kw, lambda p: f'PDF {p}', lambda ps: 'PDF ' + ', '.join(map(str, ps))); n = lambda *ps, **more: [row(p, **more) for p in ps]
     assert say(added=n(12, 13, group='sure', by='Kim', on=DAY))[0].startswith(f'2 page numbers hidden, approved by Kim on {DAY}: PDF 12, 13. No rule of the AI named them. ')
     assert 'Nothing else in the book confirms' in say(added=n(12, group='unsure', by='Kim', on=DAY))[0]
-    assert say(offered=n(20, group='sure')) == ['1 page number still read aloud: offered under "Page Numbers Still Read Aloud" in "Review Again", not hidden, on PDF 20.']
+    a, b = say(added=n(12, group='sure', by='Kim', on=DAY, rejected=True) + n(13, group='unsure', by='Kim', on=DAY, rejected=True))
+    assert "PDF 12. The AI's rule for them was rejected. They were found by" in a and "PDF 13. The AI's rule for them was rejected. Nothing else in the book confirms" in b and 'No rule' not in a + b
+    assert say(offered=n(20, group='sure')) ==['1 page number still read aloud: offered under "Page Numbers Still Read Aloud" in "Review Again", not hidden, on PDF 20.']
 
 
 def test_the_page_asks_twice_when_nothing_confirms_the_numbers():
     page = open(os.path.join(PIPE, 'review', 'page.html'), encoding='utf-8').read(); part = page[page.index('const PNG = '):page.index('// end of the page numbers still read aloud')]
     for w in ('Page Numbers Still Read Aloud', 'Nothing in this book confirms that ', "'They are page numbers: hide them'", "'Hide these '", "what === 'hide' && t.offer.group === 'unsure') pnAsk = t.id", 'Not decided: ', 'Hiding does not change how the page looks.'): assert w in part, w
     assert 'Chosen by' not in part and 'further' not in part and '<section id="page-numbers"' in page
+
+
+def test_the_page_keeps_what_was_taken_out_and_gives_each_line_one_choice(tmp_path):
+    """The group of a rejected rule: a page taken out of it before "Hide these ..." is still out after a reload, and a line kept with "Keep this line readable" is out too, also
+    when it is kept after its group was hidden. The two lists give the line's height at different sides of it (38 and 28 pt here)."""
+    from test_hidden_lines_list import ran                                          # here, since that file imports this one
+    page = open(os.path.join(PIPE, 'review', 'page.html'), encoding='utf-8').read(); part = page[page.index('const PNG = '):page.index('const pnList = ')]
+    group = {'id': 'add:page_numbers:r1', 'target': 'r1', 'sha': 'abc', 'offer': {'group': 'sure', 'rejected': 1, 'numbers': [{'page': p, 'text': str(p), 'edge': 'bottom', 'at': 28} for p in range(1, 5)]}}
+    lines = [{'id': f'l{p}{at}', 'page': p, 'offer': {'text': str(p), 'edge': e, 'at': at}} for p in range(1, 5) for e, at in (('bottom', 38), ('top', 28))]
+    start = '''const ADDABLE = %s, state = {decisions: {'artifacts.text_rules:0': {status: 'rejected'}}, additions: [], pn_out: %%s}, made = {}, kept = new Set(%%s);
+        const added = t => made[t.id], moreValue = t => (made[t.id] || {value: {}}).value.choice || null, hlChoice = l => kept.has(l.id) ? {choice: 'keep'} : null;
+        const moreSet = (t, choice, out) => { made[t.id] = {value: {choice, except: out}}; };''' % json.dumps({'page_numbers': [group], 'keep_line': lines})
+    tail = '''const g = PNG[0], said = [pnGoneList(g)]; pnOut(g).add(3); pnHold(); said.push(state.pn_out); moreSet(g, 'hide', pnGoneList(g)); pnHold(); said.push(state.pn_out);
+        kept.add('l138'); pnSync(); said.push(made[g.id].value,ADDABLE.keep_line.filter(pnHides).map(l => l.id)); (typeof print === 'undefined' ? console.log : print)(JSON.stringify(said));'''
+    go = lambda out, kept=(), tail=tail: json.loads(ran(tmp_path, start % (json.dumps(out), json.dumps(list(kept))) + part + tail)[0])
+    # another window hid the group, all but its first page, while the third was taken out here: this window then holds both, so its next click hides neither
+    draw = page[page.index("  for (const k of keys) if (k.startsWith('decision:'))"):page.index('  if (!state.reviewer && TW_DEFAULTS')]
+    assert go({}, (), '''const g = PNG[0], VTICK = {}, said = [pnGoneList(g)], keys = ['added:' + g.id, 'pnout:r1']; pnOut(g).add(2); pnHold(); made[g.id] = {value: {choice: 'hide', except: [0]}};
+        %s said.push(made[g.id].value); (typeof print === 'undefined' ? console.log : print)(JSON.stringify(said));''' % draw) == [[], {'choice': 'hide', 'except': [0, 2]}]
+    assert go({'r1': {'sha': 'abc', 'except': [1]}}, ['l338']) == [[1, 2], {'r1': {'sha': 'abc', 'except': [1, 3]}}, {}, {'choice': 'leave', 'except': []}, []]      # none is left to hide
+    assert go({'r1': {'sha': 'old', 'except': [1]}}) == [[], {'r1': {'sha': 'abc', 'except': [3]}}, {}, {'choice': 'hide', 'except': [0, 3]}, ['l238', 'l338']]      # the list has changed since: nothing is taken over
+
+
+def test_what_was_taken_out_is_kept_with_the_draft_in_its_shape_only():
+    assert M.draft({'r1': {'sha': 'abc', 'except': [2, '3', True], 'more': 1}, 'sure': {'sha': 5, 'except': []}, 'x': 7}) == {'r1': {'sha': 'abc', 'except': [2]}} and M.draft(None) == M.draft([1]) == {}

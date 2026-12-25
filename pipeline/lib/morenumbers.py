@@ -14,7 +14,8 @@ at}: which edge of its page it stands at, and how far from it (pt). `left`: thos
     carry(entries, shift)    an edited PDF: the entries with the pages their numbers have there, and what could not come along (lib/carryover.py)
     report(said, …)          log['page_numbers'] as the lines of review.md
     addable(said, ai, …)     the review page: one offer for each rule that has such numbers, and one for each group, from the trial run's
-                             log['page_numbers'] (core.addable()'s shape). `r1`: the numbers of rule 1, offered as a group once that rule is rejected
+                             log['page_numbers'] (core.addable()'s shape). `r1`: the numbers of rule 1, offered as a group once that rule is rejected; `r1u`: those
+                             among them that nothing in the book confirms
     add(wo, t, v, reviewer)  one choice into the work order, v: {choice, sha, except, by, on} as it was pressed (except: the places in the list of those
                              taken out). Returns why it is refused, or None
     check_orders(wo, adds)   the check's part: an entry that isn't an offer as it was shown is dropped, and one whose rule is gone goes with the rule
@@ -28,6 +29,7 @@ CHOICES = ('hide', 'leave')
 SPEC = ('page', 'text', 'edge', 'at')
 SAME = 1.5                                       # pt: the same height on the page
 LABEL = 'page number confirmed by the book'
+UNPROVEN = 'page number approved by a person'
 PLACE = 'Page Numbers Still Read Aloud'          # part 2's section on the review page
 NOBODY = 'no name is given for who chose these page numbers'
 AGAIN = 'these page numbers have changed since they were approved'
@@ -35,11 +37,21 @@ UNKNOWN = 'not the page numbers that this review offered'
 GROUPS = ('sure', 'unsure')                      # part 2: confirmed by the book, or by nothing in it
 WAYS = ('unsure', 'front', 'place', 'label', 'hidden')      # how a number is confirmed (pagenums.proof), the weakest proof first
 CHANGED = 'the page no longer matches what was approved'
+KEPT = 'a person keeps this line readable'
 
 def _l(x): return [r for r in x if isinstance(r, dict)] if isinstance(x, list) else []
 def _bare(t): return re.sub(r'\s+', '', str(t))
 def _number(x): return isinstance(x, (int, float)) and not isinstance(x, bool)
 def spec(x): return {k: x[k] for k in SPEC}
+
+def back(x): return f'r{x.get("rule")}' + ('u' if x.get('group') == 'unsure' else '')      # the group a rule's number belongs to once that rule is rejected
+
+def of_rejected(it): return bool(re.fullmatch(r'nr\d+u?', str(it.get('id'))))      # an entry (add) for such a group
+
+def draft(x):
+    """The pages taken out of a group before a choice is made ({target: {sha, except}}), as review_decisions.json keeps them with the draft."""
+    return {str(k)[:20]: {'sha': v['sha'][:16], 'except': [i for i in v['except'] if type(i) is int]} for k, v in x.items()
+            if isinstance(v, dict) and isinstance(v.get('sha'), str) and isinstance(v.get('except'), list)} if isinstance(x, dict) else {}
 
 def faulty(it):
     if not isinstance(it, dict): return 'an entry that is not a list of page numbers'
@@ -88,15 +100,15 @@ def addable(said, ai, labels=None):
     for how in ('added', 'by_rule', 'offered'):
         for x in _l((said or {}).get(how)):
             if not whole(x): continue
-            if x.get('group') in GROUPS: by.setdefault(x['group'], []).append(x); continue
+            if x.get('group') in GROUPS and (how != 'by_rule' or not x.get('rule')): by.setdefault(x['group'], []).append(x); continue
             if how != 'by_rule': by.setdefault(x.get('rule'), []).append(x)
-            if how != 'offered': by.setdefault(f'r{x.get("rule")}', []).append(x)
+            if how != 'offered': by.setdefault(back(x), []).append(x)
     for to in sorted(by, key=str):
-        back = re.fullmatch(r'r(\d+)', str(to)); xs, group = by[to], to if to in GROUPS else 'sure' if back else None; n = 0 if to in GROUPS else int(back[1]) if back else to
+        of = re.fullmatch(r'r(\d+)(u?)', str(to)); xs, group = by[to], to if to in GROUPS else ('unsure' if of[2] else 'sure') if of else None; n = 0 if to in GROUPS else int(of[1]) if of else to
         if to not in GROUPS and (type(n) is not int or not 0 < n <= len(rules) or not isinstance(rules[n - 1], dict)): continue
         xs.sort(key=lambda x: (x['page'], x['edge'] == 'bottom')); usual = {e: statistics.median([x['at'] for x in xs if x['edge'] == e] or [0]) for e in ('top', 'bottom')}
         weak = sorted(range(len(xs)), key=lambda i: (WAYS.index(xs[i]['way']) if xs[i].get('way') in WAYS else 0, xs[i].get('near') or 0, -abs(xs[i]['at'] - usual[xs[i]['edge']])))
-        was = [it for it in came if _shares(it, xs) and (not group) == bool(it.get('rule'))]; came = [it for it in came if it not in was]; list_ = sha(xs); told = ((said.get('rules') or {}).get(str(to).lstrip('r'))) or {}
+        was = [it for it in came if _shares(it, xs) and (not group) == bool(it.get('rule'))]; came = [it for it in came if it not in was]; list_ = sha(xs); told = (said.get('rules') or {}).get(str(to)) or (said.get('rules') or {}).get(str(n)) or {}
         out.append({'id': f'add:{KIND}:{to}', 'kind': KIND, 'key': KIND, 'target': str(to), 'label': count(len(xs), not group), 'page': xs[0]['page'], 'page_label': (labels or {}).get(xs[0]['page']),
                     'before': 'leave', 'default': None, 'edit': KIND, 'options': list(CHOICES), 'context': {}, 'images': [], 'sha': list_,
                     'offer': {'rule': 0 if group else n, **({'group': group} if group else {}), **({'rule_is': _rule_is(rules[n - 1])} if n else {}), **({'rejected': n} if group and n else {}),
@@ -150,10 +162,11 @@ def report(said, pg, ranges):
     out, by = [], {}
     on = lambda xs: ranges(sorted({x['page'] for x in xs}))
     each = lambda xs: '; '.join(f'{pg(x["page"])} "{x["text"]}"' for x in xs)
-    for x in _l(said.get('added')): by.setdefault((x.get('by'), x.get('on'), x.get('group')), []).append(x)
-    for (who, day, group), xs in by.items():
+    for x in _l(said.get('added')): by.setdefault((x.get('by'), x.get('on'), x.get('group'), bool(x.get('rejected'))), []).append(x)
+    for (who, day, group, rejected), xs in by.items():
         out.append(f'{count(len(xs), not group)} hidden, ' + (f'approved by {who} on {day}' if who else 'not yet approved by a person') + f': {on(xs)}.'
-                   + (' Nothing else in the book confirms that they are page numbers.' if group == 'unsure' else (' No rule of the AI named them.' if group else ' The AI\'s rule missed them.') +
+                   + (' The AI\'s rule for them was rejected.' if rejected else '')
+                   + (' Nothing else in the book confirms that they are page numbers.' if group == 'unsure' else ('' if rejected else ' No rule of the AI named them.' if group else ' The AI\'s rule missed them.') +
                       ' They were found by a comparison with the page numbers that were already hidden and with the page labels stored in the PDF.'))
     left = {}
     for x in _l(said.get('offered')): left.setdefault((x.get('by'), x.get('group') if not x.get('by') else None), []).append(x)

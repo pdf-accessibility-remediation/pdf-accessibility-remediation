@@ -1027,7 +1027,7 @@ def whole_lines(spec, by_obj, elems_at, targets, target_rule, why_left, in_band,
             rule = x['number']['rule']; props = pikepdf.Dictionary(Type=pikepdf.Name('/' + rule.get('type', 'Pagination')))
             if rule.get('subtype'): props.Subtype = pikepdf.Name('/' + rule['subtype'])
             for k, n in x['owners'].items():
-                e, par = emptied.get(k, (None, None)); targets[k] = (e, par, props, morenumbers.LABEL)
+                e, par = emptied.get(k, (None, None)); targets[k] = (e, par, props, morenumbers.UNPROVEN if x['number'].get('group') == 'unsure' else morenumbers.LABEL)
                 if e is None: released[k] = n
             x['number']['runs'] = set(x['owners']); continue
         by_rule = {}
@@ -1675,12 +1675,12 @@ def op_artifacts(spec):
         Without such a rule, and for the numbers of PROVEN's `ask`, only a person hides them (part 2): each is a row of a `group`, `sure` (the book
         confirms it) or `unsure`, offered until they choose."""
         rules = [(i, r, gaptext.rule_patterns(r.get('regex', '.*')), list(pages_named(r['pages']))) for i, r in enumerate(order.get('text_rules', [])) if pagenums.page_number_rule(r)]
-        out, want = [], morenumbers.asked(SIGNED)
+        out, kept, want = [], [], morenumbers.asked(SIGNED)
         for it in (wo.get(morenumbers.KEY) or []) if want is not None else ():
             if (bad := morenumbers.faulty(it)): reject(morenumbers.KEY, bad)
         for c, group in [(c, None if rules else 'sure') for c in PROVEN.get('numbers') or ()] + [(c, 'unsure' if c['way'] == 'unsure' else 'sure') for c in PROVEN.get('ask') or ()]:
             pno, ks = c['page'], {(c['page'], *r) for r in c['runs']}; L = next((x for x in visible_lines(pno) if set(x['keys']) == ks), None)
-            if any(titles.get(k) == KEPT for k in ks): continue                   # a person keeps it readable
+            if any(titles.get(k) == KEPT for k in ks): kept.append({'page': pno, 'text': c['text'], 'edge': c['zone'], 'at': c['far']}); continue      # a person keeps it readable
             _, i, r, takes = (None, -1, {}, False) if group else min(((not (t := any(rx.fullmatch(c['text']) for rx in rxs)), r['band'] != c['zone'], min(abs(p - pno) for p in ps), i), i, r, t) for i, r, rxs, ps in rules if ps)
             x = {'pno': pno, 'L': L, 'c': c, 'rule': r, 'row': {'page': pno, 'text': c['text'], 'edge': c['zone'], 'at': c['far'], 'x': round((c['x0'] + c['x1']) / 2 - PL.pages[pno - 1].vis[0], 1), 'way': c['way'], 'near': c['near'], 'rule': i + 1, **({'group': group} if group else {})}, 'group': group}
             if takes and r['band'] == c['zone'] and L and in_band(r['band'], L['top'], pno): x['row']['fits'] = True      # the rule with more pages would hide it
@@ -1688,12 +1688,12 @@ def op_artifacts(spec):
             if want is None and group: x['offered'] = True
             if want is not None:
                 hit = next(((n, e, how) for how in morenumbers.CHOICES for n, e in want[how] if morenumbers.same(n, x['row']) and not (group and e.get('rule'))), None)      # approved with a rule that is gone: they went with it
-                if hit: x['row'].update(by=hit[1]['by'], on=hit[1].get('on'))
+                if hit: x['row'].update(by=hit[1]['by'], on=hit[1].get('on'), **({'rejected': True} if morenumbers.of_rejected(hit[1]) else {}))
                 if not hit or hit[2] == 'leave': x['offered'] = True
             x['why'] = ('its line was not found' if L is None else 'it is set like the title of a section' if not titles.keys().isdisjoint(ks) else 'it is in a heading' if heading_after(ks) else None)
             out.append(x)
         for n, e in (want or {}).get('hide', ()):
-            if (rules or not e.get('rule')) and not any(morenumbers.same(n, x['row']) for x in out): out.append({'why': morenumbers.CHANGED, 'row': {**morenumbers.spec(n), 'by': e['by'], 'on': e.get('on')}})
+            if (rules or not e.get('rule')) and not any(morenumbers.same(n, x['row']) for x in out): out.append({'why': morenumbers.KEPT if any(morenumbers.same(n, x) for x in kept) else morenumbers.CHANGED, 'row': {**morenumbers.spec(n), 'by': e['by'], 'on': e.get('on')}})
         return out
     def name_odd_lines():
         """#227: the hidden lines that look like neither a running head nor a page number (lib/oddlines.py), for a person to check. The
@@ -1744,7 +1744,9 @@ def op_artifacts(spec):
     numbers = more_numbers()
     whole_lines(spec, by_obj, elems_at, targets, target_rule, why_left, in_band, band_match, guard, guarded, released, [x for x in numbers if not x['why'] and (x.get('group') or not x.get('offered'))])
     number_runs = set().union(*(x['runs'] for x in numbers if x.get('runs')))
-    numbers = [x for x in numbers if not (x.get('group') and x.get('offered') and (x['why'] or x.get('by_rule')))]      # nothing to offer: it can't be hidden, or a rule hides it
+    for x in numbers:                                 # named with the rule that hides it, for a person who rejects that rule
+        if x.get('by_rule') and (n := min(target_rule.get(k, ROWS) for k in x['L']['keys']) + 1) <= ROWS: x['row']['rule'] = n
+    numbers = [x for x in numbers if not (x.get('group') and x.get('offered') and (x['why'] or x.get('by_rule') and not x['row']['rule']))]      # nothing to offer: it can't be hidden
     for x in numbers:
         if x.get('L') and not x.get('runs') and set(targets).issuperset(x['L']['keys']): x.update(by_rule=True, why=None)      # hidden by the rule, whatever was chosen
     odd = name_odd_lines()
@@ -1770,9 +1772,11 @@ def op_artifacts(spec):
         told = [x for x in numbers if x.get('c') and (x.get('runs') or x.get('by_rule') or x.get('offered'))]; far = pagenums.across(PROVEN['pages'], [x['c'] for x in told])
         for x in said['added'] + said['by_rule'] + said['offered']:
             if (x['page'], x['edge']) in far: x['across'] = excerpt(far[x['page'], x['edge']])
-        rules_ = {}
+        rules_, backs = {}, {morenumbers.back(x['row']) for x in told if x.get('by_rule')}
         for x in told:
-            if x.get('group') or x.get('runs'): rules_.setdefault(x.get('group') or str(x['row']['rule']), []).append(x['c'])
+            if x.get('runs') or not x.get('by_rule'):
+                if x.get('group') or x.get('runs'): rules_.setdefault(x.get('group') or str(x['row']['rule']), []).append(x['c'])
+            if (x.get('runs') or x.get('by_rule')) and x['row']['rule'] and (to := morenumbers.back(x['row'])) in backs: rules_.setdefault(to, []).append(x['c'])      # should its rule be rejected
         rules_ = {n: dict(zip(('already', 'labels'), pagenums.confirmed_by(PROVEN['pages'], PROVEN['labels'], cs))) for n, cs in rules_.items()}
         log['page_numbers'] = {**{k: v for k, v in said.items() if v}, **({'rules': rules_} if rules_ else {}), **({'tagger': True} if rules_ and ROLE == 'intake' else {})}      # tagger: what was hidden before is the automatic tagging's
     if added:

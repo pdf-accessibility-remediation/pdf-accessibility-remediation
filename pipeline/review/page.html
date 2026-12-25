@@ -508,6 +508,7 @@ function twParts(st) {                                 // every piece of the rev
   if (st.reviewer !== TW_DEFAULTS.reviewer) put('reviewer', st.reviewer);            // the name and "Session 1" the page starts with are nobody's change
   if (st.session_name !== TW_DEFAULTS.session_name) put('session_name', st.session_name);
   put('session_notes', st.session_notes); put('held', st.held_back_draft);
+  for (const [t, o] of Object.entries(st.pn_out || {})) put('pnout:' + t, o);
   for (const [g, acts] of Object.entries(st.bulk_undo || {})) for (const [act, ids] of Object.entries(acts || {})) if ((ids || []).length) put('undo:' + JSON.stringify([g, act]), ids);
   const { overrides, ...rule } = st.dictionary_rule || {}, first = TW_DEFAULTS.rule;
   if (st.dictionary_rule && ['lang', 'confirmed', 'declined'].some(k => (rule[k] || '') !== (first[k] || ''))) m.set('rule', rule);
@@ -531,6 +532,7 @@ function twPut(st, key, v) {                           // one piece into a state
     if (twText(nu)) st.decisions[id] = nu; else delete st.decisions[id];
   } else if (kind === 'added') { const at = st.additions.findIndex(a => aid(a) === id); st.additions.splice(at < 0 ? st.additions.length : at, at < 0 ? 0 : 1, ...(v ? [v] : [])); }
   else if (kind === 'held') { if (v) st.held_back_draft = v; else delete st.held_back_draft; }
+  else if (kind === 'pnout') { const all = st.pn_out || (st.pn_out = {}); if (v) all[id] = v; else delete all[id]; }
   else if (kind === 'undo') {
     const [g, act] = JSON.parse(id), all = st.bulk_undo || (st.bulk_undo = {}); (all[g] || (all[g] = {}))[act] = v;
     if (!v) { delete all[g][act]; if (!Object.keys(all[g]).length) delete all[g]; }
@@ -544,7 +546,7 @@ const twCopy = v => JSON.parse(JSON.stringify(v));
 function twState(sv) {                                 // the saved file's content as the page's state
   return twCopy({ reviewer: sv.reviewer || '', decisions: sv.decisions || {}, additions: sv.additions || [], session_name: sv.session_name || '',
     session_notes: sv.session_notes || '', saved_at: sv.saved_at || '', ...(sv.held_back_draft ? { held_back_draft: sv.held_back_draft } : {}),
-    ...(sv.bulk_undo ? { bulk_undo: sv.bulk_undo } : {}), ...(sv.dictionary_rule ? { dictionary_rule: sv.dictionary_rule } : {}) });
+    ...(sv.bulk_undo ? { bulk_undo: sv.bulk_undo } : {}), ...(sv.pn_out ? { pn_out: sv.pn_out } : {}), ...(sv.dictionary_rule ? { dictionary_rule: sv.dictionary_rule } : {}) });
 }
 function twChanges(known, st, open) {                  // what this window holds and the saved version doesn't: its changes, then the open differences
   const have = twTexts(st), keys = [], out = [];
@@ -564,7 +566,9 @@ function twJoin(saved, changes) {                      // the saved state with t
     if (cur === now) continue;
     if (c.was === cur) { twPut(st, c.key, twCopy(c.now)); used = true; }
     else if (c.key.startsWith('undo:')) { twPut(st, c.key, [...new Set([...(has.get(c.key) || []), ...(c.now || [])])]); used = true; }   // both lists: a row that no longer holds that approval is left out when Undo is used
-    else if (!open.some(o => o.key === c.key && twText(o.now) === now)) open.push({ key: c.key, now: c.now });
+    else if (c.key.startsWith('pnout:')) {             // the pages taken out in either window stay out: no choice yet, so nothing to decide between
+      const a = has.get(c.key), b = c.now; if (a && b && a.sha === b.sha) { twPut(st, c.key, { ...a, except: [...new Set([...a.except, ...b.except])].sort((x, y) => x - y) }); used = true; }
+    } else if (!open.some(o => o.key === c.key && twText(o.now) === now)) open.push({ key: c.key, now: c.now });
   }
   return { state: st, open, used };
 }
@@ -574,6 +578,7 @@ let state = { reviewer: srv.reviewer || '', decisions: srv.decisions || {}, addi
               session_name: srv.session_name || '', session_notes: srv.session_notes || '', saved_at: srv.saved_at || '',
               ...(srv.held_back_draft ? { held_back_draft: srv.held_back_draft } : {}),   // review 31 L3
               ...(srv.bulk_undo ? { bulk_undo: srv.bulk_undo } : {}),                    // round 34: each group approval's Undo
+              ...(srv.pn_out ? { pn_out: srv.pn_out } : {}),                             // #227: page numbers taken out of a group that has no choice yet
               ...(srv.dictionary_rule ? { dictionary_rule: srv.dictionary_rule } : {}) };   // #162: dictionary language rule draft
 try {
   const s = JSON.parse(localStorage.getItem(KEY) || 'null');
@@ -2751,10 +2756,11 @@ const HL_WHY = { number: 'It is a number that doesn\'t belong to the page number
 function hlSaid(t) {
   const o = t.offer, off = hlOff(t);
   return (o.part ? 'Only this part of it is hidden: “' + esc(o.part) + '”. ' : '') + (o.kept ? 'It looks like the label of a chapter or part, so the pipeline kept it readable.' : HL_WHY[o.why] || 'The hiding rules don\'t hide this line now.') +
-    (off ? ' You rejected the rule that hides it, so it stays readable.' : '');
+    (!off ? '' : pnHides(t) ? ' You rejected the rule that hides it, and it is hidden with its group under "Page Numbers Still Read Aloud".' : ' You rejected the rule that hides it, so it stays readable.');
 }
 function hlStatus(t) {
   const c = hlChoice(t), as = t.offer.as === 'heading' ? 'read as a heading' : t.offer.as ? 'read as text' : '';
+  if (hlOff(t) && pnHides(t)) return 'Hidden: a screen reader skips it.';
   return (hlOff(t) || (c ? c.choice : t.before) === 'keep' ? 'Kept readable' + (as ? ', ' + as : '') : (c ? 'Left hidden' : 'Hidden') + ': a screen reader skips it') + '.' +
     (c ? (added(t) ? '' : ' This was chosen in the review this edited PDF came from.')      // who chose is in the record and in the report
        : ' Not decided yet.' + (t.before !== 'keep' && as ? ' If you keep it, it is ' + as + '.' : ''));
@@ -2822,7 +2828,7 @@ document.addEventListener('click', e => {
   if (what !== 'undo' && !state.reviewer.trim()) return needName();      // the record says who chose
   drop(t.id);
   if (what !== 'undo') state.additions.push({ kind: 'keep_line', target: t.target, value: { choice: what, by: state.reviewer.trim(), on: localDay() } });
-  persist(); renderHiddenLines(); nav(); progress();
+  pnSync(); persist(); renderPageNumbers(); renderHiddenLines(); nav(); progress();
   where.querySelector('li[data-aid="' + CSS.escape(t.id) + '"]').focus({ preventScroll: true });
 });
 // end of the hidden lines
@@ -2861,7 +2867,7 @@ function moreRows(t, row) {
 function moreProof(t) {
   const o = t.offer, extra = o.group ? '' : 'additional ', of = w => o.numbers.filter(n => n.way === w).length, near = of('place'), front = of('front');
   return [o.already ? fmtN(o.already) + (o.already === 1 ? ' page number' : ' page numbers') + ' that ' + (o.tagger ? 'the automatic tagging has hidden' : (o.already === 1 ? 'was' : 'were') + ' already hidden in the original PDF') +
-      '. The ' + extra + 'numbers count on from them, at the same place on the page.' : '', o.labels ? 'The page labels stored in the PDF show the same numbers.' : '',
+      '. The ' + extra + 'numbers count on from them, at the same place on the page.' : '', o.labels ? 'The page labels stored in the PDF show the same numbers.' : of('label') ? 'The page labels stored in the PDF show ' + fmtN(of('label')) + ' of them.' : '',
       near ? (near === 1 ? '1 of them is' : fmtN(near) + ' of them are') + ' confirmed only by the page numbers around ' + (near === 1 ? 'it.' : 'them.') : '',
     front ? (front === 1 ? '1 of them is a roman number. It counts' : fmtN(front) + ' of them are roman numbers. They count') + ' the pages from the start of the book.' : ''].filter(Boolean).join(' ');
 }
@@ -2907,14 +2913,26 @@ document.addEventListener('change', e => {
 });
 // end of the additional page numbers
 // #227: page numbers that no rule of the AI hides, in groups: only a person hides them. The numbers of a rule that was rejected are such a group too.
-// `except`: the places in the group's list that a person took out, one by one
+// `except`: the places in the group's list that a person took out, one by one. Until the group has a choice they are kept with the draft (state.pn_out)
 const PNG = (ADDABLE.page_numbers || []).filter(t => t.offer && t.offer.group), pnExcept = {}, pnOpen = new Set(); let pnAsk = null;
 const pnRejected = n => (state.decisions['artifacts.text_rules:' + (n - 1)] || {}).status === 'rejected';
 const pnShown = () => PNG.filter(t => !t.offer.rejected || pnRejected(t.offer.rejected)), pnLeft = () => pnShown().filter(t => !moreValue(t)).length;
-const pnOut = t => pnExcept[t.id] || (pnExcept[t.id] = new Set((added(t) ? added(t).value.except : (t.earlier || {}).same && t.earlier.except) || []));
+const pnTaken = t => { const k = (state.pn_out || {})[t.target]; return k && k.sha === t.sha ? k.except.filter(i => i < t.offer.numbers.length) : null; };
+const pnOut = t => pnExcept[t.id] || (pnExcept[t.id] = new Set(added(t) ? [...(added(t).value.except || []), ...(pnTaken(t) || [])] : pnTaken(t) || (t.earlier || {}).same && t.earlier.except || []));      // both: two windows, one hid the group while a page was taken out in the other
+function pnHold() { const all = {}; PNG.forEach(t => { const out = pnOut(t); if (out.size && !added(t)) all[t.target] = { sha: t.sha, except: [...out].sort((a, b) => a - b) }; }); state.pn_out = all; }
+// a number of a rejected rule can be a line of that rule with "Keep this line readable" (pnLine: its place in the list, that line): it has one choice, so it is out of the group too.
+// The two lists measure from the page's edge to different sides of the line, so the nearest line with these characters is meant
+const pnBare = s => s.replace(/\s+/g, ''), pnFar = (l, n) => Math.abs(l.offer.at - n.at), pnLine = new Map(PNG.filter(t => t.offer.rejected).map(t => [t.id, new Map(t.offer.numbers.map((n, i) => [i, (ADDABLE.keep_line || [])
+  .filter(l => l.page === n.page && l.offer.edge === n.edge && pnBare(l.offer.text) === pnBare(n.text) && pnFar(l, n) <= 30).sort((a, b) => pnFar(a, n) - pnFar(b, n))[0]]).filter(x => x[1]))]));
+const pnKept = t => [...(pnLine.get(t.id) || [])].filter(([, l]) => (hlChoice(l) || {}).choice === 'keep').map(([i]) => i), pnGone = t => new Set([...pnOut(t), ...pnKept(t)]);
+const pnGoneList = t => [...pnGone(t)].sort((a, b) => a - b);
+const pnHides = l => pnShown().some(t => moreValue(t) === 'hide' && [...(pnLine.get(t.id) || [])].some(([i, x]) => x === l && !pnGone(t).has(i)));      // the rule is rejected, and the group hides this line
+function pnSync() {                                     // a line was kept, or let go again, after its group was hidden
+  PNG.forEach(t => { const a = added(t), out = pnGoneList(t); if (a && a.value.choice === 'hide' && JSON.stringify(a.value.except || []) !== JSON.stringify(out)) moreSet(t, out.length === t.offer.numbers.length ? 'leave' : 'hide', out.length === t.offer.numbers.length ? [] : out); });
+}
 const pnList = ns => 'PDF ' + ns.map(n => n.page).join(', ');
 function pnFoot(t) {
-  const v = moreValue(t), ns = t.offer.numbers, out = pnOut(t), n = ns.length - out.size, one = n === 1, b = (w, s, c) => '<button type="button" data-pn="' + w + '"' + (c ? ' class="' + c + '"' : '') + '>' + s + '</button>';
+  const v = moreValue(t), ns = t.offer.numbers, out = pnGone(t), n = ns.length - out.size, one = n === 1, b = (w, s, c) => '<button type="button" data-pn="' + w + '"' + (c ? ' class="' + c + '"' : '') + '>' + s + '</button>';
   const hide = !n ? '' : b('hide', one ? 'Hide this page number' : 'Hide these ' + fmtN(n) + ' page numbers', 'primary'), stay = out.size && v !== 'leave' ? ' ' + pnList(ns.filter((_x, i) => out.has(i))) + (out.size === 1 ? ' stays' : ' stay') + ' readable.' : '';
   if (pnAsk === t.id) return '<div class="tp-sure" tabindex="-1" data-pnsure><p><b>Hide ' + plural(n, 'number', 'numbers') + '?</b> ' + pnList(ns.filter((_x, i) => !out.has(i))) + '. A screen reader no longer reads ' + (one ? 'it' : 'them') +
     '. If ' + (one ? 'it is the number of a hymn or entry' : 'they are the numbers of hymns or entries') + ', a listener can no longer tell which one is being read.</p><div class="st-acts">' + b('yes', one ? 'It is a page number: hide it' : 'They are page numbers: hide them', 'primary') + b('no', 'Cancel') + '</div></div>';
@@ -2924,7 +2942,7 @@ function pnFoot(t) {
     (finished ? '' : '<div class="st-acts">' + (v === 'hide' ? '' : hide) + (v === 'leave' ? '' : b('leave', v ? 'Keep ' + all + ' readable' : 'Leave ' + all + ' readable')) + (added(t) ? b('undo', 'Undo my choice') : '') + '</div>');
 }
 function pnStrip(t) {
-  return n => { const i = t.offer.numbers.indexOf(n), out = pnOut(t).has(i) || moreValue(t) === 'leave';
+  return n => { const i = t.offer.numbers.indexOf(n), out = pnGone(t).has(i) || moreValue(t) === 'leave';
     return moreStrip(n, finished || moreValue(t) === 'leave' ? '' : '<div class="st-acts">' + (out ? '<span class="st-status">Stays readable</span>' : '') + '<button type="button" data-pnone="' + i + '" aria-label="' + (out ? 'Hide it with the others' : 'Leave readable') + ': PDF ' + n.page + '">' + (out ? 'Hide it with the others' : 'Leave readable') + '</button></div>'); };
 }
 function pnGroup(t) {
@@ -2947,21 +2965,24 @@ function renderPageNumbers() {
   ts.forEach(t => { const x = document.getElementById('card-' + t.id); x.classList.toggle('yes', !!moreValue(t)); if (marks[t.id]) markCard(x); });
 }
 function pnRule(it) {                                   // a rule that hides its numbers again leaves none to decide on
-  const t = PNG.find(t => t.offer.rejected && 'artifacts.text_rules:' + (t.offer.rejected - 1) === it.id); if (!t) return;
-  if (!pnRejected(t.offer.rejected)) { drop(t.id); delete pnExcept[t.id]; if (pnAsk === t.id) pnAsk = null; }
-  renderPageNumbers(); nav();
+  const ts = PNG.filter(t => t.offer.rejected && 'artifacts.text_rules:' + (t.offer.rejected - 1) === it.id); if (!ts.length) return;
+  if (!pnRejected(ts[0].offer.rejected)) ts.forEach(t => { pnOut(t); drop(t.id); if (pnAsk === t.id) pnAsk = null; });      // the pages taken out stay so, should it be rejected again
+  pnHold(); renderPageNumbers(); nav();
 }
 document.getElementById('page-numbers').addEventListener('click', e => {
   const b = e.target.closest('button[data-pn], button[data-pnone]'); if (!b || finished) return;
-  const x = b.closest('article'), t = addById[x.dataset.aid], out = pnOut(t), what = b.dataset.pn, one = b.dataset.pnone, all = () => out.size === t.offer.numbers.length;
+  const x = b.closest('article'), t = addById[x.dataset.aid], out = pnOut(t), what = b.dataset.pn, one = b.dataset.pnone, hide = () => { const gone = pnGoneList(t), all = gone.length === t.offer.numbers.length; moreSet(t, all ? 'leave' : 'hide', all ? [] : gone); };
   if ((what === 'hide' || what === 'yes' || what === 'leave' || one != null && moreValue(t) === 'hide') && !state.reviewer.trim()) return needName();      // the record says who chose
-  if (one != null) { out.has(+one) ? out.delete(+one) : out.add(+one); if (moreValue(t) === 'hide') moreSet(t, all() ? 'leave' : 'hide', all() ? [] : [...out].sort((a, b) => a - b)); }
+  if (one != null) {
+    if (pnKept(t).includes(+one)) { drop(pnLine.get(t.id).get(+one).id); out.delete(+one); renderHiddenLines(); } else out.has(+one) ? out.delete(+one) : out.add(+one);
+    if (moreValue(t) === 'hide') hide();
+  }
   else if (what === 'hide' && t.offer.group === 'unsure') pnAsk = t.id;
   else {
     pnAsk = null;
-    if (what === 'hide' || what === 'yes') moreSet(t, 'hide', [...out].sort((a, b) => a - b)); else if (what === 'leave') { out.clear(); moreSet(t, 'leave'); } else if (what === 'undo') { drop(t.id); delete pnExcept[t.id]; }
+    if (what === 'hide' || what === 'yes') hide(); else if (what === 'leave') { out.clear(); moreSet(t, 'leave'); } else if (what === 'undo') { drop(t.id); delete pnExcept[t.id]; delete (state.pn_out || {})[t.target]; }
   }
-  persist(); renderPageNumbers(); nav(); progress();
+  pnHold(); persist(); renderPageNumbers(); renderHiddenLines(); nav(); progress();
   (one != null && x.querySelector('[data-pnone="' + one + '"]') || x.querySelector('[data-pnsure]') || (what === 'no' ? x.querySelector('[data-pn=hide]') : x)).focus({ preventScroll: true });
 });
 // end of the page numbers still read aloud
@@ -3504,7 +3525,7 @@ async function postOnce(path, extra) {
   const r = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(Object.assign({ reviewer: state.reviewer, decisions: state.decisions, additions: state.additions,
       session_name: state.session_name, session_notes: state.session_notes, saved_at: state.saved_at,
-      held_back_draft: state.held_back_draft || null, bulk_undo: state.bulk_undo || null,
+      held_back_draft: state.held_back_draft || null, bulk_undo: state.bulk_undo || null, pn_out: state.pn_out || null,
       dictionary_rule: state.dictionary_rule || null }, extra || {})) });
   return [r.status, await r.json()];
 }
@@ -5300,7 +5321,7 @@ async function twAdd(b) {                              // another window saved s
 }
 function twCameIn(was) {                               // the pieces that are not as they were here (was: their texts); a difference is listed on its own
   const is = twTexts(state), other = [...new Set([...was.keys(), ...is.keys()])].filter(k => was.get(k) !== is.get(k));
-  const nu = other.filter(k => !twOpen.some(o => o.key === k)); if (nu.length) twNews = true;
+  const nu = other.filter(k => !k.startsWith('pnout:') && !twOpen.some(o => o.key === k)); if (nu.length) twNews = true;
   for (const k of nu) if (!k.startsWith('undo:')) twCame.add(k);
   return other;
 }
@@ -5318,7 +5339,8 @@ function twFolds() {                                   // the folds that are ope
 function twDraw(keys) {                                // the page again from the state; the open folds, the focus, the caret and the scroll stay
   const a = document.activeElement, box = a && a !== document.body && a.closest('[id]'), tag = box && box !== a ? a.tagName : '';
   const at = tag ? [...box.querySelectorAll(tag)].indexOf(a) : 0, y = box && box.getBoundingClientRect().top, sel = a && /^(textarea|input)$/i.test(a.tagName) ? [a.selectionStart, a.selectionEnd] : null;
-  for (const k of keys) if (k.startsWith('decision:')) delete VTICK[k.slice(9)];
+  for (const k of keys) if (k.startsWith('decision:')) delete VTICK[k.slice(9)]; else if (k.startsWith('added:')) delete pnExcept[k.slice(6)]; else if (k.startsWith('pnout:')) delete pnExcept['add:page_numbers:' + k.slice(6)];
+  pnSync();                                          // #227: a page taken out here stays readable in the group that the other window hid
   if (!state.reviewer && TW_DEFAULTS.reviewer) state.reviewer = TW_DEFAULTS.reviewer;
   nameChoices(); rv.value = state.reviewer; sName.value = state.session_name || NAME_DEFAULT; sNotes.value = padNotes.value = state.session_notes || '';
   HELD_ACCEPT = heldDraftOk((DATA.languages || {}).held_back);
@@ -5342,7 +5364,7 @@ function twName(key) {                                 // the piece's name on th
 const TW_OWN = {                                       // a choice under a section of its own; w: the other window's
   rule_heading: v => v === 'P' ? 'Not a heading' : 'A heading at level ' + esc(String(v).slice(1)),
   keep_line: v => v.choice === 'keep' ? 'Kept readable' : 'Left hidden',
-  page_numbers: v => v.choice === 'hide' ? 'Hidden' : 'Left readable',
+  page_numbers: (v, _w, id) => v.choice !== 'hide' ? 'Left readable' : 'Hidden' + ((v.except || []).length && addById[id] ? ', but ' + pnList(addById[id].offer.numbers.filter((_n, i) => v.except.includes(i))) + (v.except.length === 1 ? ' stays readable' : ' stay readable') : ''),
   text_page: () => 'Approved',
   scan_table: v => 'Approved, header rows: ' + esc(twPlain(v.header_rows) || '0') + ', header columns: ' + esc(twPlain(v.header_cols) || '0'),
   heading_group: (v, w, id) => {

@@ -139,7 +139,7 @@ def test_the_page_counts_a_line_whose_choice_was_taken_back_as_open():
     if not shutil.which('node'): pytest.skip('needs Node.js')
     page = open(os.path.join(PIPE, 'review', 'page.html'), encoding='utf-8').read(); part = page[page.index('const HIDDENL = '):page.index('function hlLine(')]
     t = lambda n, **o: {'id': f'l{n}', 'offer': {'text': 'x', 'rule': n}, 'before': 'hide', **o}; e = {'earlier': {'choice': 'keep', 'by': 'Kim', 'on': DAY}}
-    js = 'const ADDABLE = {keep_line: %s}, byId = {"artifacts.text_rules:3": {id: "r4"}}, state = {decisions: {r4: {status: "rejected"}}}, esc = x => x, added = t => t.id === "l1" ? {value: e1} : null, e1 = %s;' % (json.dumps([t(1, **e), t(2, **e), t(3, **e, stands=True), t(4), t(5)]), json.dumps(e['earlier']))
+    js = 'const ADDABLE = {keep_line: %s}, byId = {"artifacts.text_rules:3": {id: "r4"}}, state = {decisions: {r4: {status: "rejected"}}}, esc = x => x, pnHides = () => false, added = t => t.id === "l1" ? {value: e1} : null, e1 = %s;' %(json.dumps([t(1, **e), t(2, **e), t(3, **e, stands=True), t(4), t(5)]), json.dumps(e['earlier']))
     out = subprocess.run(['node', '-e', js + part + 'console.log(JSON.stringify([hlLeft(), HIDDENL.map(hlStatus)]))'], capture_output=True, text=True, check=True).stdout; left, said = json.loads(out)
     assert left == 2 and [x.split('.')[0].split(':')[0] for x in said] == ['Kept readable', 'Hidden', 'Kept readable', 'Kept readable', 'Hidden'] and 'Not decided yet' in said[1]
 

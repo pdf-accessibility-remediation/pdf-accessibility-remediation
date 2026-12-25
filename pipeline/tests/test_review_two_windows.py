@@ -185,6 +185,10 @@ def test_what_two_windows_changed_is_joined_piece_by_piece(tmp_path):
   fresh(); a = opened(); b = opened();
   a.decide('one', { status: 'approved', by: 'Kim', places: ['p1', 'p2'] }); await a.keep(); b.decide('one', { status: 'approved', by: 'Lee', bulk: 'x', places: ['p2', 'p1'] }); await b.keep();
   is('the same', [b.open(), b.news(), disk.saved.decisions.one.by], [[], false, 'Kim']);
+  // page numbers taken out of a group before it has a choice (#227): out in either window is out in both, and no choice to report
+  fresh(); a = opened(); b = opened(); const out = (sha, ...except) => ({ sha, except });
+  a.state().pn_out = { r1: out('s', 2), sure: out('t', 4) }; a.persist(); await a.keep(); b.state().pn_out = { r1: out('s', 5, 1), unsure: out('u', 0) }; b.persist(); await b.keep();
+  is('taken out in both', disk.saved.pn_out, { r1: out('s', 1, 2, 5), sure: out('t', 4), unsure: out('u', 0) }); is('no choice yet', [b.open(), b.news()], [[], false]);
 """)
 
 @node
