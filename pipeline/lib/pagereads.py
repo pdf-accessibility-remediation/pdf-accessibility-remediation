@@ -253,7 +253,7 @@ def unread_words(listed, pgs):
     says = ([f'{len(whole)} scanned page{" looks" if len(whole) == 1 else "s look"} mostly Hawaiian ({pgs(whole)})'] if whole else []) \
         + ([f'{len(part)} scanned page{" holds" if len(part) == 1 else "s hold"} a passage in Hawaiian ({pgs(part)})'] if part else [])
     return (' and '.join(says) + f'; {"its" if one else "their"} OCR has no ʻokina or kahakō, and {"it was" if one else "they were"} not read by the AI '
-            '(turned off, declined, or refused over the limit or the credit: see the run log)')
+            '(turned off, declined, refused over the limit or the credit, or the step ended with an error: see the run log)')
 
 def locate(ocr_words, passage):
     """(first, last + 1) of the passage among a page's word cores, or None: not there, not on word edges, or there twice and the words

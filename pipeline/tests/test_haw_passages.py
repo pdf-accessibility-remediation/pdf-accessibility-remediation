@@ -101,7 +101,8 @@ def test_a_page_of_hawaiian_is_chosen_whole_as_before():
 ], ids=['a passage', 'a whole page', 'whole pages', 'both'])
 def test_the_report_names_a_page_with_a_passage_apart_from_a_hawaiian_page(listed, noun, says):
     assert G.listed_noun(listed) == noun
-    assert G.unread_words(listed, lambda ns: 'PDF ' + ', '.join(map(str, ns))).startswith(says)
+    words = G.unread_words(listed, lambda ns: 'PDF ' + ', '.join(map(str, ns)))
+    assert words.startswith(says) and 'or the step ended with an error' in words
 
 def choice(lines, a, b):
     t = [w for x in lines for w in x.split()]; first = sum(len(x.split()) for x in lines[:a]); return t, G.passage_record(t, first, first + sum(len(x.split()) for x in lines[a:b + 1]) - 1)

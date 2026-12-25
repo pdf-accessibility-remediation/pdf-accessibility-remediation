@@ -871,7 +871,7 @@ checks = [
         (f'{len(cjk_applied)} of {len(pr_listed_cjk)} scanned CJK pages read by the AI, {sum(x.get("changed") or 0 for x in cjk_applied)} OCR words given the '
          f'printed text: check {pgs([x["page"] for x in cjk_applied])} against the scan' if cjk_applied else
          f'{len(pr_listed_cjk)} scanned page{" holds" if len(pr_listed_cjk) == 1 else "s hold"} Chinese, Japanese or Korean text ({pgs([x["page"] for x in pr_listed_cjk if isinstance(x, dict) and isinstance(x.get("page"), int)])}); ' + ('none was attached' if prd_cjk else
-         ('it was' if len(pr_listed_cjk) == 1 else 'they were') + ' not read by the AI (turned off, declined, or refused over the limit or the credit: see the run log)'))
+         ('it was' if len(pr_listed_cjk) == 1 else 'they were') + ' not read by the AI (turned off, declined, refused over the limit or the credit, or the step ended with an error: see the run log)'))
         + (f' · CJK OCR: needs a person: {pgs(cjk_drafts)} (the reading did not match the OCR\'s lines, so it was not attached: '
            f'a draft for a person who reads the language)' if cjk_drafts else '')
         + (' · part of the AI\'s reading could not be placed in the OCR text, so a screen reader doesn\'t read it: '
@@ -1126,7 +1126,7 @@ L = [f'# Remediation Review: {src.get("file") or "file name not recorded"}', '',
         'that was stopped before it finished' + ((lambda k: f' ({k} more {"was" if k == 1 else "were"} in flight: any charge is not known)')(sum(1 for a in a_stop if a.get('cost_usd') is None))
                                                  if any(a.get('cost_usd') is None for a in a_stop) else '') if a_stop else '')
      + (f' · up to ${cost_unknown:.3f} more for {n_unknown} AI request(s) of the language step or the page readings whose charge is not known '
-        '(in flight when the step was interrupted, or no reply in time)' if cost_unknown else '')
+        '(in flight when the step was interrupted, no reply in time, or a reply that broke off or could not be read)' if cost_unknown else '')
      + (f' (total ${cost_this + cost_earlier:.3f})' if attempts else '')
      + (f' · the AI\'s check of the scanned pages\' language (before OCR): ${cost_ocr_lang:.3f}'
         + (' (in the AI cost above)' if not run.get('response_from') and not run.get('no_model') and ai.get('cost_usd') is not None else '') if cost_ocr_lang else ''), '',

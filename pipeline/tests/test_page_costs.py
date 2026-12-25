@@ -6,7 +6,7 @@ expected cost): paid money counted at every stage and once, the per-PDF limit on
 
 Synthetic files only. read_pages.py runs in this process against a fake OpenRouter (urlopen replaced, the key a dummy).
 """
-import base64, io, json, os, runpy, sys, urllib.request
+import base64, http.client, io, json, os, runpy, sys, urllib.request
 import pytest
 from PIL import Image
 
@@ -167,6 +167,20 @@ def test_a_failed_page_is_retried_once_after_a_pause(tmp_path, monkeypatch):
     runpy.run_path(os.path.join(HERE, 'read_pages.py'), run_name='__main__')
     e = load(R / 'page_reads_run.json')['pages'][0]
     assert waits == [60] and len(calls) == 2 and e['finish'] == 'stop' and e['calls'][0]['why'] == 'rate limited; sent once more after 60 s'
+
+@pytest.mark.parametrize('times', [1, 2])
+def test_a_page_whose_answer_breaks_off_is_asked_for_once_more_and_the_others_go_on(tmp_path, monkeypatch, times):
+    """#227: an answer that ended halfway ended the whole step, and the pages already paid for were not used."""
+    A, R = audit_with_pages(tmp_path), tmp_path / 'r'; R.mkdir(); w(R / 'workorder.json', {}); left = [1] * times
+    monkeypatch.setattr('time.sleep', lambda s: None)
+    def finish(p):
+        if p == 1 and left: left.pop(); raise http.client.IncompleteRead(b'{"choices": [')
+        return 'stop'
+    calls = read(A, R, monkeypatch, finish=finish); e, other = load(R / 'page_reads_run.json')['pages']
+    assert LAST['exit'] is None and len(calls) == 3 and other['finish'] == 'stop'
+    assert e['worst_usd'] == pytest.approx(times * e['calls'][0]['worst_usd'], abs=0.001) and e['cost_usd'] == (0.01 if times == 1 else 0)
+    assert 'the reply broke off or could not be read (IncompleteRead)' in e['calls'][0]['why']
+    assert [x['page'] for x in load(R / 'workorder.json')['page_readings']] == ([1, 2] if times == 1 else [2])
 
 def test_an_interruption_keeps_the_pages_in_flight_at_their_worst_case(tmp_path, monkeypatch):
     """review 02 H3, with the page readings: Ctrl+C while a page is out. Nothing more is sent, the page is kept in

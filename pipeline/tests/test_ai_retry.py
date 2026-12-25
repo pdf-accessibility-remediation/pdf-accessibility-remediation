@@ -68,6 +68,16 @@ def test_a_failed_request_holds_and_the_retry_sends_only_it(tmp_path):
     assert all(t[k] == v for k, v in first.items()) and 'retry: language tags via OpenRouter' in t
     assert json.load(open(R / 'review_stop.json'))['src'] == src
 
+def test_an_answer_that_breaks_off_is_asked_for_once_more_and_the_other_requests_go_on(tmp_path):
+    """#227: an answer that ended halfway (http.client.IncompleteRead) ended the whole language step. The first request's answer breaks
+    off twice, the second's never: the first one's word forms are left to a person, and what may have been charged counts at its worst case."""
+    r, R, calls = run(tmp_path, book(tmp_path), fake={'break_language': [1, 2]}, REVIEW='1', AUTO='1', PAGE_READS='off')
+    assert r.returncode == 0, r.stdout[-3000:] + r.stderr[-2000:]
+    assert len([c for c in calls if c['kind'] == 'language']) == 3 and aistatus.outcome(str(R), 'language')['why'] == 'done'
+    broke, whole = lang_rec(R)['requests']
+    assert broke['worst_usd'] > 0 and not broke.get('cost_usd') and whole['cost_usd'] == 0.004
+    assert 'the reply broke off or could not be read (IncompleteRead)' in json.dumps(broke) and aistatus.status(str(R))['steps']['language']['count'] == 1
+
 OLD, NOW = 'anthropic/claude-sonnet-5.5', 'anthropic/claude-sonnet-5.6'       # the two models the stand-in for OpenRouter lists
 
 def begun_with(tmp_path, src, first, fail=(1, 2), **change):
