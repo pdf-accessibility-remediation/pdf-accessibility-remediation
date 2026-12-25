@@ -314,21 +314,26 @@ def word_changes(ocr_words, item):
 
 # ---- #227: an old OCR layer often writes one word with several text operators (Acrobat sets a word's last letter on its own: "Lanter", "n").
 #      Read operator by operator, such a page has no whole words, and a reading finds next to nothing to pair with.
-def op_words(texts, words):
+def op_words(texts, words, whole=None):
     """texts: the page's text operators' strings, in order; words: its words as the audit has them (ocrwords.words, as strings). ->
     [(core, [(operator, start, end), …])], each word's letters between its outer punctuation and where they stand, or None when the two
-    don't hold the same characters in the same order (then apply.py follows them letter by letter, _left_words)."""
+    don't hold the same characters in the same order (then apply.py follows them letter by letter, _left_words). whole: a list that gets every
+    word the same way with its punctuation, a mark that stands alone too: where the page's words begin and end (#224)."""
     at = [(k, i) for k, t in enumerate(texts) for i, c in enumerate(t) if not c.isspace()]; words = list(words)
     if ''.join(texts[k][i] for k, i in at) != ''.join(c for w in words for c in w if not c.isspace()): return None
     out, n = [], 0
     for w in words:
-        w = ''.join(c for c in w if not c.isspace()); m = re.match(r'^\W*(.*?)\W*$', w, re.S); a, b = m.span(1); pieces = []
-        for k, i in at[n + a:n + b]:
-            if pieces and pieces[-1][0] == k and pieces[-1][2] == i: pieces[-1][2] = i + 1
-            else: pieces.append([k, i, i + 1])
-        if b > a: out.append((w[a:b], [tuple(p) for p in pieces]))
+        w = ''.join(c for c in w if not c.isspace()); m = re.match(r'^\W*(.*?)\W*$', w, re.S); a, b = m.span(1)
+        if b > a: out.append((w[a:b], _runs(at[n + a:n + b])))
+        if whole is not None and w: whole.append((w, _runs(at[n:n + len(w)])))
         n += len(w)
     return out
+def _runs(at):
+    out = []
+    for k, i in at:
+        if out and out[-1][0] == k and out[-1][2] == i: out[-1][2] = i + 1
+        else: out.append([k, i, i + 1])
+    return [tuple(p) for p in out]
 def split_reading(parts, reading):
     """A word's reading shared out over the operators that write it: parts are their texts. Each gets as many letters as it had, and an
     ʻokina stays on the side where the OCR had its quote mark. None when the reading has more or fewer letters than the OCR word."""

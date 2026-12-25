@@ -18,6 +18,7 @@ import pikepdf
 from pikepdf import Array, Dictionary, Name, String
 
 CELL = 500                                              # the blank glyph's width across (1/1000 em); down the page it is a full em
+TIGHT = 0.3                                             # tight setting takes the pen back by less than this much of a letter; a kern that takes it back further is a move
 CJK = r'　-鿿豈-﫿＀-￯'         # a CJK character is a word of its own
 TOKEN = re.compile(rf'\s+|\xad|[{CJK}]|[^\s\xad{CJK}]+')
 
@@ -72,9 +73,10 @@ def glyphs(ins, dec, wd, st):
 
 def room(gl):
     """(how far the codes move the pen, how much of that is spacing after the last of them). The spacing is what parts the last letter from
-    what comes next, so a corrected word is scaled into the rest only (#224: else it runs into the next word)."""
+    what comes next, so a corrected word is scaled into the rest only (#224: else it runs into the next word). Below zero where the letters
+    are set tight: the last one then reaches past the pen, and so does the corrected word (else a reader sees a gap before the next piece)."""
     adv = sum(g[2] for g in gl); tail = gl[-1][2] - gl[-1][4] if gl else 0
-    return adv, tail if tail * adv > 0 and abs(tail) < abs(adv) else 0
+    return adv, tail if abs(tail) < (abs(adv) if tail * adv > 0 else TIGHT * abs(gl[-1][4]) if gl else 0) else 0
 
 def segments(gl, new, edits=None, edges=()):
     """[(first code, last code + 1, new text or None where it stays as it is)]: whole words change, the codes around them stay.

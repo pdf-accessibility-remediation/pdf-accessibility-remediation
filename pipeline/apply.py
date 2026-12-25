@@ -5455,7 +5455,7 @@ def _hidden_ops(gl, vertical, st, segs, goes_on=False):
             after = next((x for x in (u if u is not None else ''.join(y[1] for y in gl[c:d]) for c, d, u in segs[j + 1:]) if x), None)
             on = goes_on if after is None else not after[0].isspace() and tail <= fs / 6
             if vertical: tail = 0
-            ops, n = _hidden_text(t, adv, 0 if on else tail, vertical, st, whole=on or bool(scripts.CJK.match(t.rstrip()[-1:] or ' ')))
+            ops, n = _hidden_text(t, adv, min(tail, 0) if on else tail, vertical, st, whole=on or bool(scripts.CJK.match(t.rstrip()[-1:] or ' ')))
             for x in ops: out.append((x, was if str(x.operator) == 'Tj' else None, n - sum(1 for y in g if y[0]) if str(x.operator) == 'Tj' else 0, j))
     return out
 def _forget_content(pno, c, ckey):
@@ -5888,7 +5888,7 @@ def _persons(pno, wcs, words, loose, done, ops, conts, st):
                  | {k for k in loose if _run_of(ops[k], conts, st) in runs_})
 def _left_words(pno, cand, conts, st, sp):
     """#224: a page's words, for the AI's reading of it, on a page a person corrected in part or whose text isn't its operators' in order: ([(the word without its outer punctuation, [(operator,
-    start, end), …], whether it is the person's)], loose). A word the reading can't change has no operators; it stays in its place among the others."""
+    start, end), …], whether it is the person's)], loose, _drawn's words with their punctuation). A word the reading can't change has no operators; it stays in its place among the others."""
     chars_ = lambda pg: PL.pages[pg - 1].chars; ops = cand + list(sp); wcs = list(ocrwords.words(chars_(pno), chars_))
     words, loose, done = _page_words(pno, wcs, cand, conts, st, sp); is_, held = _persons(pno, wcs, words, loose, done, ops, conts, st); out = []
     def put(w, f, where, key_):
@@ -5898,7 +5898,7 @@ def _left_words(pno, cand, conts, st, sp):
         if p: put(w, f, lambda a, b: opwords.runs(p[a:b]), (str(ops[p[0][1]][0]), ops[p[0][1]][1], p[0][2]) if loose else n)
     for k in loose:                                      # a run that can't be followed letter by letter: its operators' own words, in their place
         for m in re.finditer(r'\S+', ops[k][2]): put(m.group(0), k in held, lambda a, b: [(k, m.start() + a, m.start() + b)], (str(ops[k][0]), ops[k][1], m.start()))
-    return [x for _k, x in sorted(out, key=lambda x: x[0])], loose
+    return [x for _k, x in sorted(out, key=lambda x: x[0])], loose, _drawn(words)
 def _ocr_corrections():
     p = os.environ.get('APPLY_OCR_CORRECTIONS')
     if not p: return []
@@ -6039,7 +6039,7 @@ def op_page_readings(spec):
     items = [it for it in items if it['page'] not in not_attached]
     res, read_as = [], {}
     for it in items:
-        page = pages[it['page'] - 1]; mine = it['page'] in OCR_MINE; persons, loose = set(), ()
+        page = pages[it['page'] - 1]; mine = it['page'] in OCR_MINE; persons, loose, whole = set(), (), []
         if it.get('kind') == 'cjk':
             r = cjk_page_reading(it, page)
             if r is None: not_attached.add(it['page'])
@@ -6050,9 +6050,9 @@ def op_page_readings(spec):
         # several operators write is one word (#227); where the two don't hold the same characters, letter by letter (#224), as on
         # a page a person corrected: the reading then reaches the same words with a correction and without
         chars_ = lambda pg: PL.pages[pg - 1].chars
-        words = None if mine else pagereads.op_words([t for _, _, t in cand], (''.join(c['text'] for c in w) for w in pagereads.ocrwords.words(chars_(it['page']), chars_)))
+        words = None if mine else pagereads.op_words([t for _, _, t in cand], (''.join(c['text'] for c in w) for w in pagereads.ocrwords.words(chars_(it['page']), chars_)), whole)
         if words is None:                                # #224: the words a person corrected or set back are theirs; the reading has the others
-            words, loose = _left_words(it['page'], cand, conts, st, sp); persons = {n for n, w in enumerate(words) if w[2]}; words = [w[:2] for w in words]
+            words, loose, whole = _left_words(it['page'], cand, conts, st, sp); persons = {n for n, w in enumerate(words) if w[2]}; words = [w[:2] for w in words]
         changes, n, slip = pagereads.word_changes([w[0] for w in words], it)          # #227: on a page read for a passage, that passage's words only
         by_cand = collections.defaultdict(list)
         for wi, reading in list(changes.items()):
@@ -6066,10 +6066,9 @@ def op_page_readings(spec):
                 by_cand[ci].append((a, b, part))
         drawn = [(w, [(None, ci, a) for ci, a, _b in ps]) for w, ps in words if ps]
         wrap = _respelled(cand, conts, st, by_cand, drawn, loose)      # container key -> {instruction index: ActualText}
-        # its words here are without their punctuation: where they begin and end is left to the spaces
-        fit = _fit(cand, by_cand, [(w, ps) for w, ps in words if ps])
-        for x in fit.values(): x['edges'] = set()
-        n_rw, n_sp = _write_fixes(page, conts, wrap, st, olds={(ck, i): t for ck, i, t in cand}, fit=fit)
+        # its words here are without their punctuation; where a word begins and ends in the text is the whole word's (#224: a layer that parts
+        # its words by moving the pen has no space there, and they ran together)
+        n_rw, n_sp = _write_fixes(page, conts, wrap, st, olds={(ck, i): t for ck, i, t in cand}, fit=_fit(cand, by_cand, whole))
         examples = [[words[wi][0], r] for wi, r in sorted(changes.items())]
         res.append({'page': it['page'], **n, 'operators': n_rw + n_sp, 'rewritten': n_rw, 'spans': n_sp, **({'spans_why': dict(_SPAN_WHY)} if n_sp else {}), 'changes': examples, **({'okina_slip': slip} if slip else {})})
         read_as[it['page']] = {words[wi][0]: r for wi, r in changes.items()}
