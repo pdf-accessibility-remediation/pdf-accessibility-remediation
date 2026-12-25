@@ -1176,7 +1176,7 @@ def earlier_review(he_raw):
 
 LANG_KIND = 'Languages'
 LANG_UNTAGGED, LANG_EXISTING = 'Left Untagged by the AI', 'Existing Language Tags'
-LANG_CORRECTED = 'Found in Corrections'               # #215: words only a person's correction of the OCR text holds (no AI answer)
+LANG_CORRECTED = 'Found in OCR Corrections'           # #215: words only a person's correction of the OCR text holds (no AI answer)
 LANG_PAGE = 25                                     # rows the review page asks for at a time (Patrick, round 12: 25)
 
 # ---- #124: group approval. Three buttons per language fold: "Approve All Shown" (`bulk`: one language, high confidence,
@@ -1844,7 +1844,7 @@ def mark_untaggable(items, ut):
         c['ptag'] = max((c.get('places') or 0) - len(lst) - len(jn), 0)
 
 def mark_correction_untaggable(items, ai_wo, ut):
-    """#215: mark newly added "Found in Corrections" rows against ut['runs'] (no extra tag-tree walk), updating
+    """#215: mark newly added "Found in OCR Corrections" rows against ut['runs'] (no extra tag-tree walk), updating
     ut['rows'] for their form keys and calling mark_untaggable."""
     runs = (ut or {}).get('runs') or {}
     rows_map = ut.setdefault('rows', {}) if isinstance(ut, dict) else {}

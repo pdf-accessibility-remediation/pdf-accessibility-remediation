@@ -140,7 +140,7 @@ approved.
      - A passage (a run most of whose words are candidates) writes a word joined across a line end once in its form
        ("kalémània", never "kalémània kalémània"; #220). Passages written before that fix kept the second half twice:
        the finder keeps that older form beside the new one (`form_was`, on such passages only), so a `FROM=` rerun, or
-       a person's "Found in Corrections" decision kept when the same run goes on, still finds its saved answer.
+       a person's "Found in OCR Corrections" decision kept when the same run goes on, still finds its saved answer.
      - Otherwise the hyphen is inside a line ("homes-abroad", "non- Western", whose second part some PDFs draw after
        the next line's first word): the word that follows in the text keeps no tag of the first part's, as before.
    - **Known misses of the hyphen check:** a non-English word broken at a line end whose two halves are both English
@@ -713,7 +713,7 @@ sent. There is no limit on the number of word forms unless `LANGUAGE_MAX_FORMS` 
   - `--reuse` goes on with the same run, so a person's decisions stay. A saved reply starts another run: it holds the AI's
     decisions only, and the forms a person had decided are listed there as not decided.
   - On the review page, the forms only a correction holds are found as soon as the correction is saved, with no
-    request: they are listed under "Found in Corrections" ("No AI suggestion") for a person to decide, and "Add a Word
+    request: they are listed under "Found in OCR Corrections" ("No AI suggestion") for a person to decide, and "Add a Word
     Form" finds them too ([OCR text review](review-ocr.md#correcting-a-pages-text)).
 - **More word forms after the estimate hold the review.** The estimate is made before the work order, from the words the
   audit found under the PDF's own language setting. After the work order the step finds its words again, and the set can

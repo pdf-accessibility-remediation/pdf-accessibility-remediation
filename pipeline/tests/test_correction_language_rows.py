@@ -1,5 +1,5 @@
 """test_correction_language_rows.py: #215 part 2. Words only a person's correction of the OCR text holds become rows of
-the review page's "Languages" section, under "Found in Corrections", when the correction is saved: no AI answer and no
+the review page's "Languages" section, under "Found in OCR Corrections", when the correction is saved: no AI answer and no
 language-step request; a person decides them, and "Finish Review" tags what was decided. A form already in the work
 order is not listed again (it keeps its decision); editing or removing the correction finds the rows again. "Add a Word
 Form" finds words only a correction holds. A synthetic OCRmyPDF-shaped page (tests/test_cjk_page_readings.cjk_layer);
@@ -159,14 +159,15 @@ def test_the_page_shows_the_rows_and_counts_only_rows_listed_now():
     stays saved but is not counted (the header's "Languages: n of m decided", the sidebar, the Finish dialog);
     progressLang() strips the Languages suffix when LANGS.total drops to 0 (review 03 L3)."""
     src = open(os.path.join(PIPE, 'review', 'page.html'), encoding='utf-8').read()
-    assert "'Found in the correction of ' + (r.corrected_pages || []).map(p => 'PDF ' + esc(p)).join(', ') + '. No AI suggestion'" in src
+    assert src.count(f"'{core.LANG_CORRECTED}'") == 1 and f'in "{core.LANG_CORRECTED}"' in src      # the fold's name as the server sends it (#224)
+    assert "'Found in the corrected OCR text of ' + (r.corrected_pages || []).map(p => 'PDF ' + esc(p)).join(', ') + '. No AI suggestion'" in src
     assert "if (b.languages && !OCR_ONLY) langAfterCorrection(b.languages);" in src
     assert "return Math.max(0, ((DATA.languages || {}).total || 0) - langDecided());" in src and "const n = langDecided();" in src
     assert "else if (el) el.textContent = el.textContent.replace(/ · [Ll]anguages: .*$/, '');" in src
     assert "tested in Chrome\\'s reader, macOS Preview and Adobe Acrobat on macOS; NVDA, JAWS and Adobe Acrobat on Windows not yet tested" in src
 
 def test_untaggable_found_in_corrections_row_is_marked_after_save_and_at_startup(tmp_path, monkeypatch):
-    """#215 review 03 M3: a "Found in Corrections" place on a run untag['runs'] knows can't be tagged (here inside a
+    """#215 review 03 M3: a "Found in OCR Corrections" place on a run untag['runs'] knows can't be tagged (here inside a
     Formula tag) is marked untaggable before Finish, both after POST /ocr-correction and when the server opens with the
     correction already saved."""
     import pikepdf, urllib.parse

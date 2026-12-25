@@ -90,7 +90,7 @@ def old_key(f):
 
 def saved_key(f, saved):
     """The key under which saved (decisions or reasons by form key) holds f: its own, else its old key, else None. A
-    replay (FROM=, a person's "Found in Corrections" decisions) made before the passage fix still finds its decision."""
+    replay (FROM=, a person's "Found in OCR Corrections" decisions) made before the passage fix still finds its decision."""
     k = form_key(f)
     if k in saved: return k
     k = old_key(f)
@@ -148,7 +148,7 @@ def corrections_of(R):
             and not isinstance(x.get('page'), bool) and isinstance(x.get('text'), str) and x['text'].strip()}
 
 def reviewed_decisions(wo):
-    """#215: a person's decisions on "Found in Corrections" forms from a reviewed workorder.json, by form key.
+    """#215: a person's decisions on "Found in OCR Corrections" forms from a reviewed workorder.json, by form key.
     Carries them into a later language-step run so forms already decided on the review page are not asked or paid again."""
     out = {}
     for f in ((wo or {}).get('language_parts') or {}).get('forms') or []:
@@ -680,7 +680,7 @@ def main():
     pin, pout = float(m['pricing']['prompt']), float(m['pricing']['completion']); supported = m.get('supported_parameters')
     carry = {}                                         # #215: after a person's correction of the OCR text, the forms this
     if can_reuse and corrections_of(R):                # folder's own run decided keep their decisions, never asked or paid again;
-        by_key_ = {**(done.get('decisions') or {}), **reviewed_decisions(wo)}   # also a person's "Found in Corrections" decisions
+        by_key_ = {**(done.get('decisions') or {}), **reviewed_decisions(wo)}   # also a person's "Found in OCR Corrections" decisions
         carry = {f['id']: by_key_[k] for f in sent if (k := saved_key(f, by_key_)) is not None}
         sent = [f for f in sent if f['id'] not in carry]
     # #159 (Language step: words over the 5,000-form limit are never tagged or shown): the dollar fill. Forms are sent in

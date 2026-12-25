@@ -843,7 +843,7 @@ function fixNote(p) {
     'Tested: Chrome\'s reader, macOS Preview and Adobe Acrobat on macOS. Not yet tested: NVDA, JAWS and Adobe Acrobat on Windows.',
     'A word the OCR missed is written where it is printed when the OCR left room for it, otherwise with the word before it.',
     'If your correction adds words in another language, they are listed ' + (OCR_ONLY ? 'when this book\'s review page is next opened:' : 'as soon as you select "Save Correction", in this same review:')
-      + ' under "Languages", in "Found in Corrections". Choose their language there before you select "Finish Review".']) + '</span>';
+      + ' under "Languages", in "Found in OCR Corrections". Choose their language there before you select "Finish Review".']) + '</span>';
 }
 function fixBlock(p) {
   const c = fixOf(p.page), ed = ocrEdits[p.page];
@@ -1208,10 +1208,10 @@ async function ocrPost(n, body, done) {
     fixSay(n, 'Could not reach the review server: is it still running? Your text is still in the box.', true);
   }
 }
-// #215 part 2: a saved, edited or removed correction finds its words again on the server ("Found in Corrections"): the
+// #215 part 2: a saved, edited or removed correction finds its words again on the server ("Found in OCR Corrections"): the
 // section's folds come back with the answer, and that fold's rows are read again (at once when it is open)
 function langAfterCorrection(l) {
-  const G = 'Found in Corrections';
+  const G = 'Found in OCR Corrections';
   Object.assign(LANGS, l); delete langRows[G]; delete langPage[G];
   renderLanguages(); progressLang();
   const f = langFoldEl(G); if (f && f.open) langLoad(G, 1);
@@ -3035,7 +3035,7 @@ function langRowHtml(r) {
   const pagesTxt = (r.pages || []).slice(0, 8).map(acroLink).join(', ') + ((r.pages || []).length > 8 ? ', …' : '');   // #143: each page opens Acrobat there
   const cur = r.current_name ? esc(r.current_name) + (r.current_written ? ' (written "' + esc(r.current_written) + '")' : '')   // review 08, L4: a name, never a code
             : '"' + esc(r.current_written || r.current) + '", which is not a known language';
-  const what = r.found_in ? 'Found in the correction of ' + (r.corrected_pages || []).map(p => 'PDF ' + esc(p)).join(', ') + '. No AI suggestion'   // #215
+  const what = r.found_in ? 'Found in the corrected OCR text of ' + (r.corrected_pages || []).map(p => 'PDF ' + esc(p)).join(', ') + '. No AI suggestion'   // #215
              : r.current ? 'The PDF tags it as ' + cur + (r.ai ? '; the AI suggests ' + esc(r.lang_name || r.ai) : '')
              : r.ai && r.rule ? 'The reading printed beside it tags it as <b>' + esc(r.lang_name || r.ai) + '</b> (a fixed rule, not the AI: every place has the reading)'   // #123
              : r.ai ? 'The AI tags it as <b>' + esc(r.lang_name || r.ai) + '</b>' + (r.confidence ? ' (' + esc(r.confidence) + ' confidence)' : '')

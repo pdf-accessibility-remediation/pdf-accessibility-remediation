@@ -221,7 +221,7 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
             except Exception: cache[key] = None
         return cache[key]
     def correction_rows():
-        """#215 part 2: the "Found in Corrections" rows (words only a person's correction of the OCR text holds), found
+        """#215 part 2: the "Found in OCR Corrections" rows (words only a person's correction of the OCR text holds), found
         again from the run's corrections: when the page opens and after each correction is saved, edited or removed. They
         join the AI's work order in memory only (Finish applies them with the person's decisions); a decision kept for a
         row found again keeps its place (the row's id is its form key). The search and its row places start afresh."""

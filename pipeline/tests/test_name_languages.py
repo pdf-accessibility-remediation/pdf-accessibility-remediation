@@ -496,7 +496,7 @@ def test_the_expected_figure_before_the_work_order_prices_the_pdfs_own_title(tmp
 
 def test_a_replay_finds_a_passages_decision_by_its_key_from_before_the_joined_word_fix(tmp_path, monkeypatch):
     """#220 (Decision 2): a passage that holds a word joined across a line end writes it once now ("kalémània", was
-    "kalémània kalémània"). A saved decision, and a person's "Found in Corrections" decision (#215), keyed by the old form
+    "kalémània kalémània"). A saved decision, and a person's "Found in OCR Corrections" decision (#215), keyed by the old form
     still apply on a replay; the form is counted as found, not as vanished."""
     from langpdf import show
     runs = [{'text': 'This short paragraph is written in English.'},

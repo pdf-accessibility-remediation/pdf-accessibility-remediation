@@ -153,7 +153,7 @@ def test_the_answers_kept_after_a_correction_survive_an_interruption(tmp_path, m
     assert sent == ['wahine kāne'] and forms(R) == {'mappo', 'wahine kāne'} and before.items() <= lr['decisions'].items() and len(lr['stopped_in_flight']) == 1
 
 def test_later_language_run_carries_found_in_corrections_decisions_from_reviewed_workorder(tmp_path, monkeypatch):
-    """#215 review 03 L1: forms decided by a person under "Found in Corrections" (tagged or left untagged) in
+    """#215 review 03 L1: forms decided by a person under "Found in OCR Corrections" (tagged or left untagged) in
     workorder.json are carried by form key into a later language step of the same run (live and --reuse), so they are never
     asked or paid again; undecided or newly corrected forms still go to the AI. Another run made from the saved reply gets
     the AI's decisions only (#227): a person's decision isn't an AI answer and is never moved to another run."""

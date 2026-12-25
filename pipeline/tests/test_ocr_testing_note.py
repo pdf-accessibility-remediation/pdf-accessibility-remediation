@@ -36,9 +36,9 @@ def test_the_note_stands_after_the_button_and_is_not_its_name(tmp_path, ocr_only
 
 @pytest.mark.parametrize('ocr_only, last', [
     (False, 'If your correction adds words in another language, they are listed as soon as you select "Save Correction", in this same review: under "Languages", '
-            'in "Found in Corrections". Choose their language there before you select "Finish Review".'),
+            'in "Found in OCR Corrections". Choose their language there before you select "Finish Review".'),
     (True, 'If your correction adds words in another language, they are listed when this book\'s review page is next opened: under "Languages", '
-           'in "Found in Corrections". Choose their language there before you select "Finish Review".')])
+           'in "Found in OCR Corrections". Choose their language there before you select "Finish Review".')])
 @pytest.mark.parametrize('is_open', [False, True])
 def test_details_holds_the_explanation(tmp_path, ocr_only, last, is_open):
     pop = POP.search(fix_block(tmp_path, ocr_only, False, is_open))
