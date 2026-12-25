@@ -467,14 +467,14 @@ def test_round08_custom_tag_refusal_text_in_the_page_fallback():
 
 
 def test_round08_gap_links_never_nest(tmp_path):
-    """Review 07 L1: gapHtml searches past the last link it inserted, so a link text given twice links its second
+    """Review 07 L1: gapHtml (withLinks) searches past the last link it inserted, so a link text given twice links its second
     appearance, never text inside the first link's markup."""
     import test_dates
     page = open(os.path.join(PIPE, 'review', 'page.html'), encoding='utf-8').read()
-    a = page.index('  const gapHtml = g => {'); b = page.index('\n  };', a) + 4
-    code = ('const esc = s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");\n'
-            'const link = (c, t) => \'<a href="#\' + esc(c) + \'">\' + esc(t) + "</a>";\n' + page[a:b] + '\n'
-            'const g = {what: \'H2 "Part" then H4 "Deep"; H4 "Deep" then H6 "End".\', links: [{text: \'H2 "Part"\', card: "b"}, '
+    a = page.index('function withLinks('); b = page.index('\nfunction checkHtml(', a); g = page.index('  const gapHtml = g => ')
+    code = ('const byId = {}, addById = {}, esc =s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");\n'
+            'const link = (c, t) => \'<a href="#\' + esc(c) + \'">\' + esc(t) + "</a>";\n' + page[a:b] + '\n' + page[g:page.index('\n', g)] + '\n'
+            'const g = {what:\'H2 "Part" then H4 "Deep"; H4 "Deep" then H6 "End".\', links: [{text: \'H2 "Part"\', card: "b"}, '
             '{text: \'H4 "Deep"\', card: "c"}, {text: \'H4 "Deep"\', card: "c"}, {text: \'H6 "End"\', card: "e"}]};\n'
             '(typeof print === "function" ? print : console.log)(gapHtml(g));')
     cmd = test_dates.js_file_cmd(code, tmp_path)
