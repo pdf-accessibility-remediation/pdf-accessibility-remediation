@@ -19,6 +19,10 @@ Routes (all call review/core.py; a later front end can replace this file and pag
                                  so each field is marked as it is saved.
                                  /save and /keep also return each section move as reviewed (the AI's, changed or not, and added ones): its preview, in the
                                  order the executor makes them and with the reviewed text rules (move_previews: {card id: preview})
+                                 /save, /keep, /draft and /finish name the saved version the page started from (base) and the window
+                                 (win): when another window has saved since, nothing is written, and the answer is that version
+                                 ({moved: true, saved, base}), which the page joins its own changes onto and sends again. Each write is
+                                 answered with its version (base). A page that names none is handled by saved_at alone
     POST /draft   the same body as /keep → kept as /keep does, then a draft PDF built from it in the background (202):
                                  the same check as Finish, then apply.py, into this server's own temporary folder (removed
                                  when the server stops; nothing in the run folder or reviews/ is written). One at a time;
@@ -63,7 +67,7 @@ so another web page open in the browser cannot submit a review (a plain form or 
 response forbids framing (X-Frame-Options: DENY, CSP frame-ancestors 'none'), so another page cannot show this one in a
 frame and trick a click on Finish.
 """
-import os, re, html, json, time, shutil, secrets, datetime, tempfile, threading, webbrowser, mimetypes, urllib.parse, collections
+import os, re, html, json, hashlib, time, shutil, secrets, datetime, tempfile, threading, webbrowser, mimetypes, urllib.parse, collections
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from . import core, acrobat as AC, theme as TH
 from lib import headgroups, ocrfix, runlock
@@ -218,7 +222,24 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
         def find(self, form): return word_search().find(form)
     forms = None if ocr_only else Forms()
     if not ocr_only: data['word_forms_addable'] = bool(data.get('pdf')) and os.path.isfile(data.get('pdf') or '')
-    saved = core.load(os.path.join(R, 'review_decisions.json'), {}) or {}
+    # one review in several windows (302): each save names the version of review_decisions.json it started from. A version is
+    # this review's mark and the file's; `writes`: the version each write left and the window that made it, oldest first
+    # (under write_lock), so a window's own request that comes late is told from another window's save
+    this_review = hashlib.sha256(f'{os.path.realpath(R)}|{(data.get("session") or {}).get("id")}'.encode()).hexdigest()[:12]
+    writes = []
+    def saved_now():
+        """The saved choices and their version, both from the same bytes."""
+        p = os.path.join(R, 'review_decisions.json')
+        raw = open(p, 'rb').read() if os.path.exists(p) else b''
+        return (json.loads(raw) if raw else None) or {}, this_review + '.' + hashlib.sha256(raw).hexdigest()[:16]
+    def moved(base, win):
+        """Whether another window has saved since the version a request started from. The caller holds write_lock."""
+        if not base: return False
+        now = saved_now()[1]
+        if base == now: return False
+        at = max((i for i, (v, _) in enumerate(writes) if v == base), default=None)
+        after = [w for _, w in writes[at + 1:]] if at is not None else []
+        return not after or writes[-1][0] != now or any(w != win for w in after)
     done = threading.Event(); finishing = threading.Event(); result = {}
     lang_ctx = {}                                     # the language rows' sentences, read once when a fold first opens (#118)
     def italic_of(key):
@@ -366,7 +387,7 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
         with hg_lock:
             hg['lines'] = lines
             if not adds.get(headgroups.KIND): adds[headgroups.KIND] = headgroups.addable(lines, was=hg_basis.get('was'), **hg_basis['of'])
-            headgroups.widen(adds, lines, saved.get('additions'), **hg_basis['of']); hg['state'] = 'ready'
+            headgroups.widen(adds, lines, saved_now()[0].get('additions'), **hg_basis['of']); hg['state'] = 'ready'
     def heading_work():
         try: made = core.group_lines_file(R, data.get('pdf'), ((ai or {}).get('source') or {}).get('sha256'), os.path.join(draft_dir, 'lines'), on_start=heading_started)
         except Exception: made = False
@@ -394,15 +415,7 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
         if copies is not None: copies.remove()         # #143: the Windows-side copies folder (under WSL); the rest is in draft_dir
         if draft_dir: shutil.rmtree(draft_dir, ignore_errors=True)
 
-    def choices_on_disk():
-        """291: the choices as they are saved now, not as they were when the server started: another browser, or a private
-        window, that opens the page would otherwise start without them, and its first auto-save would write over them."""
-        nonlocal saved
-        if ocr_only: return
-        with write_lock: on = core.load(os.path.join(R, 'review_decisions.json'), {})
-        if isinstance(on, dict) and on: saved = on
-
-    def first_check():
+    def first_check(saved):
         """15 (page changes in one step): what /keep answers for the saved choices the page starts from (its problems, the gaps
         and each move's preview), so the line beside Finish and the cards' marks come with the page; None on the OCR-only
         page, or when it can't be worked out (the page's first save then brings it, as before)."""
@@ -644,8 +657,8 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
             path = self.path.split('?', 1)[0]
             if path in ('/', '/index.html'):
                 warmed.wait(WARM_WAIT)
-                choices_on_disk()
                 oc = ocr_section()
+                saved, base = ({}, None) if ocr_only else saved_now()   # 302: as they are now, not as when the server started
                 core.hand_edit_ai(R, data)            # an AI check made while the page was closed (#100): its answers are the cards' defaults
                 added_more = (core.added_totals(saved, items, word_search, untag.get('added_more'))
                               if not ocr_only and data.get('word_forms_addable')
@@ -668,8 +681,8 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
                                        'dictionary_rule': None if ocr_only else core.dictionary_rule_info(ai, R, run_dir, saved=saved),   # #162
                                        'excluded': None if ocr_only else {'total': int(((flt_info.get('excluded') or {}).get('total')) or 0)},   # #162; #220: its count only (the list is in review.md and the record)
                                        'ocr_misreads': None if ocr_only else core.ocr_misreads_page(R, run_dir, 0, flt_info=flt_info)}}   # #162
-                boot = json.dumps({**light, 'saved': saved, 'date': date, 'return_to': return_to, 'ocr': oc, 'hawaiian': HW.section(run_dir), 'reviewer_default': reviewer_default or '',
-                                   'check': first_check(), 'draft': None if ocr_only else draft_state(), 'ocr_text': first_texts(oc),
+                boot = json.dumps({**light, 'saved': saved, 'base': base, 'date': date, 'return_to': return_to, 'ocr': oc, 'hawaiian': HW.section(run_dir), 'reviewer_default': reviewer_default or '',
+                                   'check': first_check(saved), 'draft': None if ocr_only else draft_state(), 'ocr_text': first_texts(oc),
                                    'img_sizes': img_sizes()},
                                   ensure_ascii=False).replace('<', '\\u003c').replace('>', '\\u003e').replace('&', '\\u0026')
                 # review 16 M2: <, > and & as \u escapes (as home.first_answer), not only "</": "<!--" and a later "<script" in
@@ -892,11 +905,19 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
             if ocr_only or self.path not in ('/save', '/keep', '/finish', '/draft'): return self.send(404, {'error': 'not found'})
             try: name, notes = core.session_fields(body, sid)
             except ValueError as e: return self.send(400, {'error': str(e)})
+            base, win = (str(body[k])[:64] if isinstance(body.get(k), str) else '' for k in ('base', 'win'))
+            if base and base.split('.')[0] != this_review:
+                return self.send(400, {'error': 'This page belongs to another review. Open the review again from the run page.'})
+            def joined(**more):                          # another window saved since: nothing is written; the page joins the two
+                sv, v = saved_now()
+                return self.send(200, {'moved': True, 'saved': sv, 'base': v, **more})
             def keep(last_word=False):                   # the caller holds write_lock
                 """The draft to review_decisions.json. An auto-save or check whose draft is older than the one on disk
                 (saved_at, the browser's clock) is skipped, so a request handled late never puts an older draft back;
-                Finish's own keep() is the session's last word and always writes. Returns whether it wrote."""
-                if not last_word:
+                Finish's own keep() is the session's last word and always writes, and so is a draft made from the version on
+                disk, whatever the clocks say. Returns whether it wrote."""
+                before = saved_now()[1]
+                if not last_word and base != before:
                     on = (core.load(os.path.join(R, 'review_decisions.json'), {}) or {}).get('saved_at')
                     try:
                         if on and when(saved_at) < when(on): return False
@@ -906,7 +927,10 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
                            **({'session_name': name} if name else {}), **({'session_notes': notes} if notes else {}),
                            **({'held_back_draft': hba} if hba else {}), **({'bulk_undo': bu} if bu else {}),
                            **({'dictionary_rule': dr_draft} if dr_draft else {}), 'saved_at': saved_at})
+                if not writes or writes[-1][0] != before: writes.append((before, None))   # where the first write started, or a file changed elsewhere
+                writes.append((saved_now()[1], win))
                 return True
+            def version(wrote=True): return {'base': writes[-1][0]} if wrote and base else {}   # under write_lock, after keep()
             was = core.still_earlier(data.get('session'), decisions)
             if hg['state'] == 'ready':                      # #227: a group that a person started from one line, kept in the browser or in an earlier draft
                 with hg_lock: headgroups.widen(adds, hg['lines'], additions, **hg_basis['of'])
@@ -920,8 +944,9 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
             if self.path == '/keep':
                 with write_lock:
                     if finishing.is_set() or done.is_set(): return self.send(409, {'error': 'Finish has started: nothing more is kept.'})
+                    if moved(base, win): return joined()
                     wrote = keep()
-                    now = {'ocr_live': O.live(run_dir)} if wrote and has_cjk else {}      # #227: the readings and the replaced words as this save left them, with their mark; a draft older than the one on disk gets none
+                    now = {**version(wrote), **({'ocr_live': O.live(run_dir)} if wrote and has_cjk else {})}      # #227: the readings and the replaced words as this save left them, with their mark; a draft older than the one on disk gets none
                 wo = build()[0]
                 probs, gaps = checked()                          # each card's problems and the gaps still open, for the line beside Finish
                 return self.send(200, {'kept': wrote, **({} if wrote else {'older': True}), 'problems': probs, 'gaps': gaps, **now,   # older: a newer draft is on disk
@@ -931,12 +956,13 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
                     if finishing.is_set() or done.is_set(): return self.send(409, {'error': 'Finish has started: no draft can be built now.'})
                     with draft_lock:
                         if draft['state'] == 'building': return self.send(409, {'error': 'A draft is being built already.'})
-                    keep()                                   # before the state changes: a keep that fails leaves no build "under way"
+                    if moved(base, win): return joined()
+                    ver = version(keep())                    # before the state changes: a keep that fails leaves no build "under way"
                     with draft_lock: draft.clear(); draft.update(state='building', started=time.time(), basis=saved_at)
                 try: wo = build()[0]; probs = checked()[0]   # what is left out, worded as on the cards (core.problems)
                 except Exception as e:
                     with draft_lock: draft.update(state='failed', error=f'The draft could not be started ({type(e).__name__}).')
-                    return self.send(500, draft_state())
+                    return self.send(500, {**draft_state(), **ver})
                 def started(p):                              # a stop that came before apply.py started stops it too
                     with draft_lock:
                         if draft.get('stopping'): p.terminate()
@@ -959,14 +985,15 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
                             draft_proc.pop('p', None)
                             if draft.get('stopping'): draft.update(state='failed', error='The review page closed.')
                 threading.Thread(target=run, daemon=True).start()
-                return self.send(202, draft_state())
+                return self.send(202, {**draft_state(), **ver})
             if self.path == '/save':                        # the Finish dialog's check (it saves the draft too; auto-save uses /keep)
                 with write_lock:
                     if finishing.is_set() or done.is_set(): return self.send(409, {'error': 'Finish has started: nothing more is saved.'})
-                    keep()
+                    if moved(base, win): return joined()
+                    ver = version(keep())
                 wo = build()[0]
                 probs, gaps = checked()
-                return self.send(200, {'saved': True, 'changes': len(core.diff(ai, wo)), 'problems': probs,
+                return self.send(200, {'saved': True, **ver, 'changes': len(core.diff(ai, wo)), 'problems': probs,
                                        'gaps': gaps, 'unreviewed': len(core.unreviewed(items, decisions, dict_state=dr_draft, ai_wo=ai)),
                                        'move_previews': core.move_previews(data, decisions, additions, wo),
                                        'ocr_words_changed': O.ocrcover.changed_words(core.load(os.path.join(run_dir, '_intake', 'intake.json')), wo, digest)})   # #224
@@ -974,21 +1001,23 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
                 if not reviewer: return self.send(400, {'error': 'Enter your name as the reviewer first.'})
                 with write_lock:
                     if finishing.is_set() or done.is_set(): return self.send(409, {'error': 'This review was already finished in another window. Open the run page to see the result.'})
-                    keep()
+                    if moved(base, win): return joined(finished=False, needs='joined')
+                    ver = version(keep()); base = ver.get('base', base)
                 probs, open_gaps = checked()
                 if probs['fields'] or probs['conflicts']:      # anything that would be dropped and that a card can fix: not yet
-                    return self.send(200, {'finished': False, 'needs': 'invalid', 'error': 'Some choices cannot be applied yet.', 'problems': probs})
+                    return self.send(200, {'finished': False, 'needs': 'invalid', 'error': 'Some choices cannot be applied yet.', 'problems': probs, **ver})
                 left = core.unreviewed(items, decisions, dict_state=dr_draft, ai_wo=ai)
                 if left and not body.get('accept_unreviewed'):
-                    return self.send(200, {'finished': False, 'needs': 'unreviewed', 'error': f'{len(left)} items are not reviewed yet.', 'unreviewed': left})
+                    return self.send(200, {'finished': False, 'needs': 'unreviewed', 'error': f'{len(left)} items are not reviewed yet.', 'unreviewed': left, **ver})
                 wo, refused = build()
                 if refused: return self.send(400, {'error': 'Some of your additions cannot be applied: '
                                                    + '; '.join(f'{r["id"]}: {r["why"]}' for r in refused), 'refused': refused})
                 ack = body.get('gaps_ack') if isinstance(body.get('gaps_ack'), dict) else {}
                 gaps = [g for g in open_gaps if not str(ack.get(g['id']) or '').strip()]
-                if gaps: return self.send(200, {'finished': False, 'needs': 'gaps', 'error': f'{len(gaps)} gaps are open.', 'gaps': gaps})
+                if gaps: return self.send(200, {'finished': False, 'needs': 'gaps', 'error': f'{len(gaps)} gaps are open.', 'gaps': gaps, **ver})
                 with write_lock:                             # an auto-save or a check after this point is refused
                     if finishing.is_set() or done.is_set(): return self.send(409, {'error': 'This review was already finished in another window. Open the run page to see the result.'})
+                    if moved(base, win): return joined(finished=False, needs='joined')   # another window saved during the checks above
                     finishing.set(); ok = False              # Ctrl+C now waits until the review is recorded (or refused)
                     try:
                         keep(last_word=True)                 # the last word of the page, with the Finish dialog's name and notes

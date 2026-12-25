@@ -241,6 +241,14 @@ The header says **All changes saved** or **Saving…**, right of **Finish Review
 
 **No edit is lost.** One save runs at a time; an edit made while a save is under way is carried by the next save, which sends the whole draft. A draft older than the one already on disk is never written over it. Stop or Ctrl+C while a save is being written waits for it: it is written whole.
 
+**One review open in two windows.** Each save names the saved version it started from. When another window has saved since, its choices are added to this window, with the line "Choices made in another window were added here.", and this window's own changes are kept with them. A choice, a note, an added decision, the reviewer's name, the session's name and notes, "Accept Without the Word Forms Not Sent", the Dictionary Language Rule and each word form's exception to it are compared one by one:
+
+- changed in one window only: that change counts;
+- changed the same way in both: nothing is said, whoever made the choice and through whichever button;
+- changed differently in both: the saved choice stays, and both are listed at the top of the page, under "Choices That Differ Between Two Windows", with "Keep the saved choice" and "Use the choice that is not saved". Making a choice on the item's own card settles it too. The list outlasts closing the window, in the same browser.
+
+What the "Undo" of a group approval covers is joined from both windows. "Build a Draft PDF" is built from the choices of both. "Finish Review" stops once when it adds choices from another window, so that they are seen first, and it waits while two windows differ. A window that doesn't change anything shows the other's choices with its next save, or when it is loaded again.
+
 **Leaving the page.** While a change hasn't reached the run yet, closing the tab or leaving the page first shows the browser's leave-page prompt. If you leave anyway, the last edits are sent as the page goes. A browser sends at most 64 KiB that way, so a very large draft (a big PDF fully decided, with long notes) may not be sent then. The browser's own copy still has it, and the review picks it up when opened again in the same browser at the same address.
 
 ## Languages
@@ -1149,4 +1157,5 @@ The logic is in `pipeline/review/core.py`, apart from the web layer (`server.py`
 - **Gaps** (`core.gaps` on the checked order, or `core.preview` for the check and the gaps together): `[{id: h1 | figures_without_alt | page_figures_without_alt | no_title | title_kept | weak_alt | heading_skips | header_cols_refused, what, links?, add?: {kind, target?}}]`. The check's answer also has `heads`, `{card: [{say, links}]}`: what the levels around a heading set by a rule become with the choices so far (`lib/headlist.py`). `core.finish` takes the reasons as `gaps_ack: {id: reason}`.
 - `review_decisions.json` also holds `saved_at` (the browser's time of the last change, used to pick the newer copy), and `session_name` and `session_notes` when set (`core.session_fields` cleans them and checks the limits).
 - `POST /keep` takes the same body as `/save` and only writes `review_decisions.json`; the page sends it when the name or notes lose focus. The server writes one request at a time, and refuses `/keep` and `/save` once Finish has started.
+- `/keep`, `/save`, `/draft` and `/finish` also take `base` (the version of `review_decisions.json` the page started from) and `win` (a mark of the window), and answer with the new `base`. When another window has saved since `base`, nothing is written and the answer is `{moved: true, saved, base}` (`/finish`: also `needs: "joined"`); the page joins the two and sends the result. A request without `base`, from a page opened before this was added, goes by `saved_at` alone.
 - The server answers only to itself: the `Host` must be `localhost` or `127.0.0.1` on its port, and a POST must be `application/json` from the page's own origin. Another web page open in the browser cannot submit a review, and cannot show the review page inside a frame of its own: every response says `X-Frame-Options: DENY` and `frame-ancestors 'none'`.

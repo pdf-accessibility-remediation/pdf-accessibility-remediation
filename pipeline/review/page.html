@@ -104,7 +104,7 @@ button.primary:hover:not(:disabled) { background: var(--primary-hover); border-c
    of its own; while hidden, Show Header (a down arrow) at the window's top right, placed by .hdr-mini (#203): squares the house's size */
 .hd-line h1 { overflow-wrap: anywhere; }
 .top > .hdr-toggle { position: absolute; grid-column: auto; right: 16px; bottom: 10px; }
-.top :is(.actions, .save-alert, .draft-line, #msg, #session, #back) { padding-right: 46px; }
+.top :is(.actions, .save-alert, .draft-line, #msg, #twLine, #session, #back) { padding-right: 46px; }
 .hdr-toggle { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 34px; height: 34px; padding: 0; line-height: 0; }
 .hdr-toggle svg { display: block; flex: none; } .hdr-mini .hdr-toggle { width: 28px; height: 28px; }
 header.top[hidden], #showHdr[hidden] { display: none; }
@@ -138,12 +138,13 @@ mark.copied { background: var(--flag); color: inherit; outline: 1px dashed var(-
 .save-alert:empty { display: none; } .save-alert { margin-top: 6px; font-size: 14px; color: var(--reject); font-weight: 600; }
 .fin-check { border-left: 4px solid var(--change); background: var(--bg); padding: 6px 10px; margin: 8px 0; font-size: 14px; }
 .fin-check ul { margin: 4px 0 0; padding-left: 20px; } .fin-check.err { border-left-color: var(--reject); } .fin-check.ok { border-left-color: var(--ok); }
-#msg { margin-top: 6px; font-size: 14px; }
+#msg, #twLine:not(:empty) { margin-top: 6px; font-size: 14px; }
+#two-windows ul { margin: 8px 0; padding: 0; list-style: none; } #two-windows li { margin: 8px 0; padding: 8px 12px; border: 1px solid var(--line); border-left: 4px solid var(--warn); } #two-windows li div { margin: 4px 0; white-space: pre-wrap; }
 .draft-line { margin-top: 6px; font-size: 14px; } .draft-line[hidden] { display: none; }
 .draft-line .note { color: var(--muted); } .draft-line ul { margin: 4px 0 0 1.2em; padding: 0; } .draft-line a { color: var(--accent); }
 .draft-line .stale { color: var(--reject); font-weight: 600; }
 .draft-line details { display: inline-block; margin-left: 4px; } .draft-line summary { cursor: pointer; color: var(--accent); }
-#msg:has(.msg-x) { display: flex; align-items: flex-start; gap: 8px; } #msg .msg-t { flex: 1; padding-top: 4px; }
+#msg:has(.msg-x), #twLine:has(.msg-x) { display: flex; align-items: flex-start; gap: 8px; } #msg .msg-t, #twLine .msg-t { flex: 1; padding-top: 4px; }
 #msg.err { color: var(--reject); }
 .rv-spin { display: inline-block; width: .9em; height: .9em; margin-right: 6px; vertical-align: calc(-.1em - 2px); border: 2px solid var(--line);   /* the run page's spinner */
            border-top-color: var(--accent); border-radius: 50%; animation: rv-spin 1s linear infinite; }
@@ -176,7 +177,7 @@ dialog::backdrop { background: rgb(0 0 0 / .6); }
 dialog h2 { font-size: 16px; margin: 0 0 6px; }
 dialog .gap { border-top: 1px solid var(--rule); padding: 8px 0; } dialog .gap textarea { margin-top: 2px; }
 dialog .buttons { display: flex; flex-wrap: wrap; gap: 10px; justify-content: flex-end; margin-top: 8px; }
-#msg a { color: var(--accent); }
+#msg a, #twLine a { color: var(--accent); }
 #gapErr { color: var(--reject); }
 section > h2 { font-size: 16px; margin: 18px 0 8px; padding-bottom: 4px; border-bottom: 1px solid var(--rule); }
 .card { background: var(--panel); border: 1px solid var(--line); border-left: 5px solid var(--line); border-radius: 8px; padding: 10px 14px; margin: 0 0 10px; }
@@ -481,8 +482,94 @@ const RO_GROUP = Number(Object.keys(DATA.groups).find(g => DATA.groups[g] === 'R
 const ADDABLE = DATA.addable || {}, ADD_KINDS = DATA.add_kinds || {};
 const addById = Object.fromEntries(Object.values(ADDABLE).flat().map(t => [t.id, t]));
 const aid = a => 'add:' + a.kind + ':' + a.target;
-// the server's saved choices, or this browser's when they are newer (both stamped with the browser's clock)
 const srv = DATA.saved || {};
+const TW_DEFAULTS = { reviewer: DATA.reviewer_default || '', session_name: (SESSION && SESSION.name_default) || 'Session 1',
+                      rule: (({ lang, scope, confirmed, declined }) => ({ lang: lang || '', scope: scope || 'entries', confirmed: !!confirmed, declined: !!declined }))((DATA.languages || {}).dictionary_rule || {}) };
+// ---- two windows (302): one review open in more than one window
+// Each save names the saved version it started from (twBase). When another window has saved since, the server writes nothing
+// and answers with that version, and this window joins its own changes onto it, piece by piece: a choice, a note, an added
+// decision, the name, the notes, a group approval's Undo, the dictionary rule and each of its word forms are pieces. A piece
+// changed in one window only counts; changed the same way in both, there is nothing to do; changed differently, the saved one
+// stays and the other is listed for the person (twOpen). Who pressed, when, and through which button is not a difference.
+// `known`: each piece's text as the last saved version has it. A change is {key, was, now}: was, that text (null: an open
+// difference, which never fits by itself); now, the piece as this window has it (null: taken away).
+const TW_WHO = new Set(['by', 'by_in', 'bulk', 'group', 'on', 'added_on', 'names']), twSkip = (k, v) => TW_WHO.has(k) && !(k === 'on' && Array.isArray(v));   // `on` is a day, but a heading group's `on` is its ticked lines
+function twText(v) {                                   // a value as one text, the same for the same choice; '' for nothing
+  if (v == null || v === '') return '';
+  if (Array.isArray(v)) return '[' + v.map(twText).join() + ']';
+  if (typeof v !== 'object') return typeof v === 'string' ? v.trim() && JSON.stringify(v.trim()) : JSON.stringify(v);   // the server trims the name and the notes
+  const ks = Object.keys(v).filter(k => !twSkip(k, v[k]) && twText(v[k]) !== '').sort();
+  return ks.length ? '{' + ks.map(k => k + ':' + twText((k === 'places' || k === 'on') && Array.isArray(v[k]) ? [...v[k]].sort() : v[k])).join() + '}' : '';
+}
+function twParts(st) {                                 // every piece of the review's state: key → value
+  const m = new Map(), put = (k, v) => { if (twText(v) !== '') m.set(k, v); };
+  for (const [id, d] of Object.entries(st.decisions || {})) { const { note, ...rest } = d || {}; put('decision:' + id, rest); put('note:' + id, note); }
+  for (const a of st.additions || []) put('added:' + aid(a), a);
+  if (st.reviewer !== TW_DEFAULTS.reviewer) put('reviewer', st.reviewer);            // the name and "Session 1" the page starts with are nobody's change
+  if (st.session_name !== TW_DEFAULTS.session_name) put('session_name', st.session_name);
+  put('session_notes', st.session_notes); put('held', st.held_back_draft);
+  for (const [g, acts] of Object.entries(st.bulk_undo || {})) for (const [act, ids] of Object.entries(acts || {})) if ((ids || []).length) put('undo:' + JSON.stringify([g, act]), ids);
+  const { overrides, ...rule } = st.dictionary_rule || {}, first = TW_DEFAULTS.rule;
+  if (st.dictionary_rule && ['lang', 'confirmed', 'declined'].some(k => (rule[k] || '') !== (first[k] || ''))) m.set('rule', rule);
+  for (const [f, o] of Object.entries(overrides || {})) put('override:' + f, o);
+  return m;
+}
+const twSeen = new Map();                              // a decision's two texts, while it stays as it was: a book can hold 20,000 word forms
+function twTexts(st) {                                 // the same pieces: key → text
+  const m = twParts({ ...st, decisions: {} }); for (const [k, v] of m) m.set(k, twText(v));
+  for (const id in st.decisions) {
+    const d = st.decisions[id], raw = JSON.stringify(d); let t = twSeen.get(id);
+    if (!t || t[0] !== raw) { const { note, ...rest } = d || {}; twSeen.set(id, t = [raw, twText(rest), twText(note), 'decision:' + id, 'note:' + id]); }
+    if (t[1]) m.set(t[3], t[1]); if (t[2]) m.set(t[4], t[2]);
+  }
+  return m;
+}
+function twPut(st, key, v) {                           // one piece into a state (null: taken away)
+  const i = key.indexOf(':'), kind = i < 0 ? key : key.slice(0, i), id = key.slice(i + 1);
+  if (kind === 'decision' || kind === 'note') {
+    const d = st.decisions[id] || {}, nu = kind === 'note' ? { ...d, note: v || '' } : { ...(v || {}), ...('note' in d ? { note: d.note } : {}) };
+    if (twText(nu)) st.decisions[id] = nu; else delete st.decisions[id];
+  } else if (kind === 'added') { const at = st.additions.findIndex(a => aid(a) === id); st.additions.splice(at < 0 ? st.additions.length : at, at < 0 ? 0 : 1, ...(v ? [v] : [])); }
+  else if (kind === 'held') { if (v) st.held_back_draft = v; else delete st.held_back_draft; }
+  else if (kind === 'undo') {
+    const [g, act] = JSON.parse(id), all = st.bulk_undo || (st.bulk_undo = {}); (all[g] || (all[g] = {}))[act] = v;
+    if (!v) { delete all[g][act]; if (!Object.keys(all[g]).length) delete all[g]; }
+  } else if (kind === 'rule' || kind === 'override') {
+    const r = st.dictionary_rule || { ...TW_DEFAULTS.rule }, all = { ...(r.overrides || {}) };
+    if (kind === 'override') { if (v) all[id] = v; else delete all[id]; }
+    st.dictionary_rule = { ...(kind === 'rule' ? v || TW_DEFAULTS.rule : r), overrides: all };
+  } else st[kind] = v || '';                           // the name, the session's name and its notes
+}
+const twCopy = v => JSON.parse(JSON.stringify(v));
+function twState(sv) {                                 // the saved file's content as the page's state
+  return twCopy({ reviewer: sv.reviewer || '', decisions: sv.decisions || {}, additions: sv.additions || [], session_name: sv.session_name || '',
+    session_notes: sv.session_notes || '', saved_at: sv.saved_at || '', ...(sv.held_back_draft ? { held_back_draft: sv.held_back_draft } : {}),
+    ...(sv.bulk_undo ? { bulk_undo: sv.bulk_undo } : {}), ...(sv.dictionary_rule ? { dictionary_rule: sv.dictionary_rule } : {}) });
+}
+function twChanges(known, st, open) {                  // what this window holds and the saved version doesn't: its changes, then the open differences
+  const have = twTexts(st), keys = [], out = [];
+  for (const [k, t] of have) if (known.get(k) !== t) keys.push(k);
+  for (const k of known.keys()) if (!have.has(k)) keys.push(k);
+  if (keys.length) {
+    const of = k => (st.decisions || {})[k.slice(k.indexOf(':') + 1)], some = {}; for (const k of keys) if (of(k)) some[k.slice(k.indexOf(':') + 1)] = of(k);
+    const v = twParts({ ...st, decisions: some });     // the values, of these only
+    for (const k of keys) out.push({ key: k, was: known.get(k) || '', now: v.has(k) ? twCopy(v.get(k)) : null });
+  }
+  return out.concat(open.map(o => ({ key: o.key, was: null, now: o.now })));
+}
+function twJoin(saved, changes) {                      // the saved state with the changes on it → {state, open, used}
+  const st = twCopy(saved), has = twParts(st), open = []; let used = false;
+  for (const c of changes) {
+    const cur = has.has(c.key) ? twText(has.get(c.key)) : '', now = twText(c.now);
+    if (cur === now) continue;
+    if (c.was === cur) { twPut(st, c.key, twCopy(c.now)); used = true; }
+    else if (c.key.startsWith('undo:')) { twPut(st, c.key, [...new Set([...(has.get(c.key) || []), ...(c.now || [])])]); used = true; }   // both lists: a row that no longer holds that approval is left out when Undo is used
+    else if (!open.some(o => o.key === c.key && twText(o.now) === now)) open.push({ key: c.key, now: c.now });
+  }
+  return { state: st, open, used };
+}
+// ---- end of two windows (the pieces)
+// the server's saved choices, or this browser's when they are newer (both stamped with the browser's clock)
 let state = { reviewer: srv.reviewer || '', decisions: srv.decisions || {}, additions: srv.additions || [],
               session_name: srv.session_name || '', session_notes: srv.session_notes || '', saved_at: srv.saved_at || '',
               ...(srv.held_back_draft ? { held_back_draft: srv.held_back_draft } : {}),   // review 31 L3
@@ -492,7 +579,28 @@ try {
   const s = JSON.parse(localStorage.getItem(KEY) || 'null');
   if (s && s.decisions && (!state.saved_at || (s.saved_at && new Date(s.saved_at) >= new Date(state.saved_at)))) state = Object.assign({ additions: [] }, s);
 } catch (e) {}
-state.additions = (state.additions || []).filter(a => addById[aid(a)] || (a.kind === 'language_form' && DATA.word_forms_addable) || a.kind === 'heading_group');   // item 13: a word form has no addable target; #227: hgLoad() looks after the groups
+const twTidy = () => { state.additions = (state.additions || []).filter(a => addById[aid(a)] || (a.kind === 'language_form' && DATA.word_forms_addable) || a.kind === 'heading_group'); };   // item 13: a word form has no addable target; #227: hgLoad() looks after the groups
+twTidy();
+// 302: the version the page started from; this window; its copy in the browser, beside the other windows' (the copy above, one
+// for all windows, is from an earlier version of this page)
+let twBase = DATA.base || '', twKnown = twTexts(srv), twOpen = [];
+const TW_WIN = Date.now().toString(36) + Math.random().toString(36).slice(2, 10), TW_KEY = KEY + '#' + TW_WIN;
+function twTake() {                                    // copies that other windows left, oldest first, joined onto this window's choices
+  if (!twBase) return false;
+  let changed = false;
+  try {
+    const got = Object.keys(localStorage).filter(k => k.startsWith(KEY + '#') && k !== TW_KEY).map(k => [k, localStorage.getItem(k)]);
+    const cs = got.map(([, t]) => JSON.parse(t)).filter(c => c && Array.isArray(c.changes)).sort((a, b) => String(a.saved_at).localeCompare(String(b.saved_at)));
+    for (const c of cs) { const r = twJoin(state, c.changes); state = r.state; twOpen = twOpen.concat(r.open.filter(o => !twOpen.some(x => x.key === o.key && twText(x.now) === twText(o.now)))); changed = changed || r.used; }
+    if (changed) { twTidy(); state.saved_at = new Date().toISOString(); }
+    const left = twChanges(twKnown, state, twOpen);
+    if (left.length) localStorage.setItem(TW_KEY, JSON.stringify({ saved_at: state.saved_at, changes: left }));
+    localStorage.removeItem(KEY);
+    for (const [k, t] of got) if (localStorage.getItem(k) === t) localStorage.removeItem(k);
+  } catch (e) {}
+  return changed;
+}
+twTake();
 const OWN_PLACE = new Set(['language_form', 'scan_table', 'text_page', 'rule_heading', 'keep_line', 'page_numbers', 'heading_group']);      // #227: decided in sections of their own, or on another card
 const cardAdds = () => state.additions.filter(a => !OWN_PLACE.has(a.kind));   // the "Added by You" cards (word forms are listed under "Languages")
 let view = 'priority', finished = false;
@@ -563,7 +671,7 @@ function tc(s) {
 }
 const pg = (p, lab) => p == null ? '' : 'PDF p. ' + p + (lab && String(lab) !== String(p) ? ' (printed ' + lab + ')' : '');
 const show = v => v == null || v === '' ? '—' : (typeof v === 'object' ? JSON.stringify(v) : String(v));
-function persist() { state.saved_at = new Date().toISOString(); try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} saveSoon(); draftCheckStale(); }
+function persist() { state.saved_at = new Date().toISOString(); if (twBase) twStore(); else try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} saveSoon(); draftCheckStale(); }
 
 // ---------------------------------------------------------------- saving: automatic (there is no Save button)
 // Every change goes to the run about half a second after it is made, and at once when the focus leaves its card (POST
@@ -591,6 +699,7 @@ async function saveNow() {
     }
     else if (s === 409) ok = true;                     // Finish has started: it records the draft itself
     else saveAlert('Your last changes could not be saved to the run: ' + (b.error || 'the server refused them') + ' Change it and they are saved again.');
+    if (b.elsewhere) { ok = false; saveAlert('The review was finished in another window, so the last changes made in this window are not part of it. To make them, open the review again from the run page.'); }   // 302
   } catch (e) {
     saveAlert('Your last changes could not be saved to the run: the review page has closed, or the app stopped. They are kept in this browser; open the review again from the run page to carry on.');
   } finally {
@@ -612,7 +721,7 @@ addEventListener('beforeunload', e => { if (unsaved()) { e.preventDefault(); e.r
 addEventListener('beforeunload', e => { if (!finished && OCR && ocrDirty().length) { e.preventDefault(); e.returnValue = ''; } });   // #210: a correction typed, not saved
 addEventListener('pagehide', () => {
   if (!unsaved()) return;
-  const body = JSON.stringify(Object.assign({}, state));
+  const body = JSON.stringify(Object.assign({}, state, twBase ? { base: twBase, win: TW_WIN } : {}));
   if (body.length > 60000) return;                     // over the keepalive limit: the browser's copy has it
   try { fetch('/keep', { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json' }, body }); } catch (e) {}
 });
@@ -3372,7 +3481,23 @@ document.getElementById('msg').addEventListener('click', e => {
 const dropText = d => d.length ? ' · <b>' + d.length + ' not accepted by the check, so not applied at all</b> (the AI\'s value is not used either; change or approve it to keep a value): ' + d.map(x => esc(x.where) + ' (' + esc(x.why) + ')').join('; ') : ' · nothing dropped by the check';
 const addLink = g => g.add ? ' <a href="#" data-add-kind="' + esc(g.add.kind) + '"' + (g.add.target != null ? ' data-add-target="' + esc(g.add.target) + '"' : '') + '>Add</a>' : '';
 const gapText = g => (g || []).length ? ' · <b>' + g.length + ' gap' + (g.length === 1 ? '' : 's') + '</b>: ' + g.map(x => esc(x.what) + addLink(x)).join(' · ') : ' · no gaps';
-async function post(path, extra) {
+const TW_PATHS = new Set(['/keep', '/save', '/draft', '/finish']);
+let twSent = 0, twHeard = 0;
+async function post(path, extra) {                     // 302: a save that another window's came before is joined with it, then sent again
+  if (!twBase || !TW_PATHS.has(path)) return postOnce(path, extra);
+  for (let again = false; ; again = true) {
+    const n = ++twSent, at = state.saved_at, sent = twTexts(state), [s, b] = await postOnce(path, { ...extra, base: twBase, win: TW_WIN });
+    if (s !== 200 || !b.moved) {
+      if (b.base && n > twHeard) { twHeard = n; twBase = b.base; twKnown = sent; twStore(); }   // not from an answer overtaken by a later one
+      if (again) gotCheck(b, at);
+      return [s, s === 409 && path === '/keep' && !finishing ? { ...b, elsewhere: true } : b];
+    }
+    const other = await twAdd(b);
+    if (path === '/keep') { dirty = true; return [s, {}]; }                          // the save after it (saveNow) sends the two together
+    if (path === '/finish' && (other || twOpen.length)) return [s, b];               // the person sees the other window's choices first
+  }
+}
+async function postOnce(path, extra) {
   const r = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(Object.assign({ reviewer: state.reviewer, decisions: state.decisions, additions: state.additions,
       session_name: state.session_name, session_notes: state.session_notes, saved_at: state.saved_at,
@@ -3459,8 +3584,10 @@ function pdfList(ps, more) {                           // "PDF 12, PDF 40 and 9 
 async function askFinish() {
   const dlg = document.getElementById('finishDialog');
   clearTimeout(saveTimer);                             // the check saves the draft too (/save keeps it, under the write lock)
+  if (twTake()) { twNews = true; twDraw(Object.keys(state.decisions).map(k => 'decision:' + k)); }   // 302: a window closed before its last change was saved
   let chk = null;
   try { const at = state.saved_at, [s, b] = await post('/save'); if (s === 200) { chk = b; gotCheck(b, at); refreshMoves(b.move_previews); if (!saving) { dirty = false; saveAlert(''); allSaved(); } } } catch (e) {}
+  if (twOpen.length) { twSay(); msg(TW_ASK, true, true); return null; }
   const bad = chk && chk.problems ? (chk.problems.fields || []).length + (chk.problems.conflicts || []).length : 0;
   const n = items.filter(it => !(state.decisions[it.id] || {}).status).length, one = n === 1;
   const drLeft = dictRuleUnconfirmed();
@@ -3553,6 +3680,7 @@ async function finishNow(go) {
       extra.gaps_ack = ack; finishLine();
       [s, b] = await post('/finish', extra);
     }
+    if (s === 200 && b.needs === 'joined') return msg(twOpen.length ? TW_ASK : 'Not finished: choices made in another window were added here. Check them, then select "Finish Review" again.', true, true);
     if (s !== 200 || !b.finished) return msg(esc(b.error || 'Finish failed'), true);
     finished = true; panel.hidden = true; dirty = false; saveAlert(''); allSaved();
     document.querySelectorAll('#finish, #addBtn, #draftBtn, #sessionName, #sessionNotes, #padNotes').forEach(x => x.disabled = true);
@@ -3560,7 +3688,7 @@ async function finishNow(go) {
     clearTimeout(draftPoll); draftLine.hidden = true;  // the server stops now, and the draft with it
     if (!RETURN_TO) msg('Review finished · ' + b.changes + ' changes recorded' + dropText(b.dropped) + (b.gaps.length ? ' · ' + b.gaps.length + ' gaps left open, with your reasons' : '') +
         (SESSION && SESSION.reopened ? '. The terminal is re-applying it now (no AI request); the current result is replaced when that finishes.' : '. Go back to the terminal to continue the run.'), b.dropped.length > 0);
-    try { localStorage.removeItem(KEY); } catch (e) {}
+    try { localStorage.removeItem(KEY); localStorage.removeItem(TW_KEY); } catch (e) {}
     render();
     if (RETURN_TO) location.assign(RETURN_TO);         // the person's own Finish opens the run page, with what was dropped and the re-apply's progress
   } catch (e) { msg('This page can\'t reach its server: the review was finished in another window or closed, or the app stopped. Open the run page to see which. Your choices are kept in this browser.', true); }
@@ -5147,7 +5275,99 @@ if (!OCR_ONLY) try {
   const v = localStorage.getItem('review:view');
   if (VIEWS.includes(v) && (v !== 'earlier' || REOPENED)) setView(v);
 } catch (e) {}
-render();
+// ---- two windows (302): what a join does to the page
+let twTyped = 0, twNews = false;
+document.addEventListener('input', () => { twTyped = Date.now(); }, true);
+function twStore() {                                   // this window's copy in the browser: what the run doesn't have yet, for the next opening
+  const cs = twChanges(twKnown, state, twOpen), mine = new Set(cs.filter(c => c.was !== null).map(c => c.key));
+  if (twOpen.some(o => mine.has(o.key))) { twOpen = twOpen.filter(o => !mine.has(o.key)); twSay(); }   // decided on its card since: that choice counts
+  const left = cs.filter(c => c.was !== null || !mine.has(c.key));
+  try { if (left.length) localStorage.setItem(TW_KEY, JSON.stringify({ saved_at: state.saved_at, changes: left })); else localStorage.removeItem(TW_KEY); } catch (e) {}
+}
+async function twAdd(b) {                              // another window saved since: its choices come here, and this window's changes go onto them
+  while (Date.now() - twTyped < 1000) await new Promise(go => setTimeout(go, 250));   // never under the person's typing
+  const was = twTexts(state), r = twJoin(twState(b.saved), twChanges(twKnown, state, twOpen));
+  twBase = b.base; twKnown = twTexts(b.saved); state = r.state; twOpen = r.open; twTidy();
+  if (r.used) state.saved_at = new Date().toISOString();
+  const is = twTexts(state), other = [...new Set([...was.keys(), ...is.keys()])].filter(k => was.get(k) !== is.get(k));
+  if (other.some(k => !twOpen.some(o => o.key === k))) twNews = true;
+  twStore(); twDraw(other);
+  return other.length > 0;
+}
+function twDraw(keys) {                                // the page again from the state; the focus, the caret and the scroll stay
+  const a = document.activeElement, box = a && a !== document.body && a.closest('[id]'), tag = box && box !== a ? a.tagName : '';
+  const at = tag ? [...box.querySelectorAll(tag)].indexOf(a) : 0, y = box && box.getBoundingClientRect().top, sel = a && /^(textarea|input)$/i.test(a.tagName) ? [a.selectionStart, a.selectionEnd] : null;
+  for (const k of keys) if (k.startsWith('decision:')) delete VTICK[k.slice(9)];
+  if (!state.reviewer && TW_DEFAULTS.reviewer) state.reviewer = TW_DEFAULTS.reviewer;
+  nameChoices(); rv.value = state.reviewer; sName.value = state.session_name || NAME_DEFAULT; sNotes.value = padNotes.value = state.session_notes || '';
+  HELD_ACCEPT = heldDraftOk((DATA.languages || {}).held_back);
+  render(); renderLanguages(); progressLang(); draftCheckStale(); twSay();
+  if (state.additions.some(a => a.kind === 'heading_group' && !addById[aid(a)])) hgLoad().then(twSay);      // a group that the other window started from one line
+  const now = box && (document.contains(box) ? box : document.getElementById(box.id)); if (!now) return;
+  scrollBy(0, now.getBoundingClientRect().top - y);
+  const f = tag ? now.querySelectorAll(tag)[at] : now;
+  if (f && f !== document.activeElement) { f.focus({ preventScroll: true }); if (sel && sel[0] != null) try { f.setSelectionRange(...sel); } catch (e) {} }
+}
+const twPlain = v => v == null || v === '' ? '' : Array.isArray(v) ? v.map(twPlain).join(', ') : typeof v !== 'object' ? String(v)
+  : Object.entries(v).filter(([k, x]) => !twSkip(k, x) && k !== 'sha' && twPlain(x)).map(([k, x]) => upper(k.replace(/_/g, ' ')) + ': ' + twPlain(x)).join(' · ');
+function twName(key) {                                 // the piece's name on the page
+  const i = key.indexOf(':'), kind = i < 0 ? key : key.slice(0, i), id = key.slice(i + 1);
+  if (kind === 'override') return 'Dictionary Language Rule: “' + esc(dictKeyLabel(id)) + '”';
+  if (i < 0) return { reviewer: 'Reviewer', session_name: 'Session Name', session_notes: 'Session Notes', held: 'Word Forms Not Sent to the AI', rule: 'Dictionary Language Rule' }[key] || '';
+  const t = kind === 'added' && addById[id];
+  if (t) return '<a href="#card-' + esc(id) + '" data-card="card-' + esc(id) + '">' + esc(t.kind === 'heading_group' ? hgTitle(t) : OWN_PLACE.has(t.kind) ? upper(String(t.label)) : (ADD_KINDS[t.kind] || t.kind) + ': ' + t.label) + '</a>';
+  return (kind === 'note' ? 'Note on ' : '') + (id.startsWith('language:') ? 'Word form: “' + esc(dictKeyLabel(id.slice(9))) + '”' : probLink(id));
+}
+const TW_OWN = {                                       // a choice under a section of its own; w: the other window's
+  rule_heading: v => v === 'P' ? 'Not a heading' : 'A heading at level ' + esc(String(v).slice(1)),
+  keep_line: v => v.choice === 'keep' ? 'Kept readable' : 'Left hidden',
+  page_numbers: v => v.choice === 'hide' ? 'Hidden' : 'Left readable',
+  text_page: () => 'Approved',
+  scan_table: v => 'Approved, header rows: ' + esc(twPlain(v.header_rows) || '0') + ', header columns: ' + esc(twPlain(v.header_cols) || '0'),
+  heading_group: (v, w, id) => {
+    const other = new Set((w && w.on) || []), t = addById[id], here = w && t ? t.offer.lines.filter(r => v.on.includes(r.obj) && !other.has(r.obj)) : [];
+    return 'Headings at ' + hgLevel(v.level) + ', ' + plural(v.on.length, 'line', 'lines') + (here.length ? '. Ticked only here: ' + here.slice(0, 5).map(r => '“' + esc(r.text) + '”').join(', ') + (here.length > 5 ? ' and ' + plural(here.length - 5, 'additional line', 'additional lines') : '') : '');
+  } };
+function twWords(key, v, w) {                          // what was chosen, in words; w: what the other window has
+  const kind = key.split(':')[0], id = key.slice(kind.length + 1), q = t => '“' + esc(t.length > 400 ? t.slice(0, 400) + ' …' : t) + '”';
+  if (kind === 'held') return v ? 'Accepted' : 'Not accepted';
+  if (kind === 'rule') { const r = v || TW_DEFAULTS.rule; return (r.confirmed ? 'Confirmed' : r.declined ? 'Declined' : 'Not reviewed') + (r.lang ? ': ' + esc(langNameOf(r.lang)) : ''); }
+  if (kind === 'override') return !v ? 'Follows the rule' : v.action === 'untag' ? 'Left untagged' : 'Tagged: ' + esc(langNameOf(v.lang));
+  const own = kind === 'added' && TW_OWN[(v || w || {}).kind]; if (own) return v ? own(v.value, (w || {}).value, id) : 'Not decided';
+  if (kind === 'added') return !v ? 'Not added' : 'Added' + (v.kind === 'language_form' ? ': ' + esc(langNameOf((v.value || {}).lang)) : twPlain(v.value) ? ': ' + q(twPlain(v.value)) : '') + (v.note ? ' · Note: ' + q(v.note) : '');
+  if (kind !== 'decision') return v ? q(String(v)) : 'Empty';
+  if (!v || !v.status) return 'Not reviewed';
+  const row = id.startsWith('language:') && Object.values(langRows).flat().find(r => r.id === id); if (row) return langStatusHtml(row, v);
+  const lang = id.startsWith('language:'), n = Array.isArray(v.places) ? ', at ' + plural(v.places.length, 'place', 'places') : '';
+  return ({ approved: 'Approved', rejected: lang ? 'Not tagged' : 'Rejected', seen: 'Seen', changed: (lang ? 'Tagged: ' + esc(langNameOf(v.value)) : 'Changed to: ' + q(twPlain(v.value))) }[v.status] || '') + n;
+}
+function twSay() {                                     // the line in the header, and the differences at the top of the page
+  const line = document.getElementById('twLine'), box = document.getElementById('two-windows'), n = twOpen.length, has = n ? twParts(state) : null;
+  const t = [twNews ? 'Choices made in another window were added here.' : '', n ? plural(n, 'choice differs', 'choices differ') + ' between two windows. <a href="#two-windows">Show ' + (n === 1 ? 'it' : 'them') + '</a>' : ''].filter(Boolean).join(' ');
+  if (line.dataset.t !== t) { line.dataset.t = t; line.innerHTML = t && '<span class="msg-t">' + t + '</span>' + (n ? '' : '<button type="button" class="msg-x" aria-label="Dismiss message"><span aria-hidden="true">×</span></button>'); }
+  box.hidden = !n; if (!n) { box.innerHTML = ''; return; }
+  box.innerHTML = '<h2 id="twTitle" tabindex="-1">Choices That Differ Between Two Windows (' + n + ')</h2><p class="ctx">The same item was decided differently in two windows. The saved choice stays until a choice is selected here.</p>' +
+    (n > 1 ? '<p><button type="button" data-tw="keep">Keep every saved choice</button> <button type="button" data-tw="use">Use every choice that is not saved</button></p>' : '') +
+    '<ul>' + twOpen.slice(0, 100).map((o, i) => {
+      const a = twWords(o.key, has.get(o.key), o.now); let b = twWords(o.key, o.now, has.get(o.key)); if (a === b) b += ' (with other details)';
+      return '<li><b id="twN' + i + '">' + twName(o.key) + '</b><div>Saved: ' + a + '</div><div>Not saved: ' + b + '</div><button type="button" data-tw="keep" data-i="' + i + '" aria-describedby="twN' + i + '">Keep the saved choice</button> ' +
+        '<button type="button" data-tw="use" data-i="' + i + '" aria-describedby="twN' + i + '">Use the choice that is not saved</button></li>'; }).join('') + '</ul>' +
+    (n > 100 ? '<p class="ctx">' + (n - 100) + ' additional differences are listed as these are decided.</p>' : '');
+}
+document.getElementById('twLine').addEventListener('click', e => {
+  if (e.target.closest('.msg-x')) { twNews = false; twSay(); document.getElementById('title').focus(); }
+  if (e.target.closest('a')) { e.preventDefault(); goTo(document.getElementById('twTitle')); }
+});
+document.getElementById('two-windows').addEventListener('click', e => {
+  const a = e.target.closest('a[data-card]'); if (a) { e.preventDefault(); goCard(a.dataset.card); return; }
+  const b = e.target.closest('button[data-tw]'); if (!b || finished) return;
+  const one = b.dataset.i != null, did = one ? [twOpen[+b.dataset.i]] : twOpen, use = b.dataset.tw === 'use';
+  twOpen = twOpen.filter(o => !did.includes(o));
+  if (use) { did.forEach(o => twPut(state, o.key, twCopy(o.now))); persist(); twDraw(did.map(o => o.key)); } else { twStore(); twSay(); }
+  goTo(document.getElementById(twOpen.length ? 'twTitle' : 'title'));
+});
+const TW_ASK = 'Not finished: two windows hold different choices. Decide each one under "Choices That Differ Between Two Windows", then select "Finish Review" again.';
+render(); twSay();
 // 15: the check of the saved choices (what /keep answers for them) comes with the page, so the line beside Finish and each
 // card's marks are drawn now; the quiet save below then finds the same
 if (DATA.check && !(state.saved_at && state.saved_at !== (srv.saved_at || ''))) { gotCheck(DATA.check, state.saved_at); refreshMoves(DATA.check.move_previews); }
@@ -5184,6 +5404,7 @@ else if (DATA.mode !== 'ocr') { allSaved(); saveNow(); }   // nothing new: one q
   <div id="saveAlert" role="alert" class="save-alert"></div>
   <div id="draftLine" class="draft-line" aria-live="polite" hidden></div>
   <div id="msg" role="status"></div>
+  <div id="twLine" role="status"></div>
   <div id="session" hidden></div>
   <p id="back" hidden>This review stays open when you go back to the run page; continue it from there.</p>
   <button type="button" id="hideHdr" class="hdr-toggle" aria-expanded="true" aria-controls="top" title="Hide Header"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 15l7-7 7 7"/></svg><span class="vh">Hide Header</span></button>
@@ -5206,6 +5427,7 @@ else if (DATA.mode !== 'ocr') { allSaved(); saveNow(); }   // nothing new: one q
       <textarea id="sessionNotes" maxlength="4000"></textarea>
       <div id="fromNotes"></div>
     </section>
+    <section id="two-windows" aria-labelledby="twTitle" hidden></section>
     <section id="ocr-text" aria-labelledby="ocrTitle" hidden></section>
     <section id="hawaiian" aria-labelledby="hawTitle" hidden></section>
     <div id="addPanel" hidden></div><div id="roPark" hidden><div id="readingOrder"></div></div><div id="cards"></div>
