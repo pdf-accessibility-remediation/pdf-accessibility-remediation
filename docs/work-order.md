@@ -1014,7 +1014,7 @@ Each figure is listed by what the finished PDF holds, not by what the AI propose
   all of them. A tag that is no longer a figure, or that has spoken text (ActualText), is not listed.
 - **"Figures That Kept Their Existing Alt Text":** only figures that have one.
 
-A publisher's tool often writes the same words as alt text and as spoken text (ActualText), and a screen reader says the spoken text first. So when a figure gets a new alt text, an old spoken text that was the same as the old alt text is taken away (#227). A line under the table counts these figures and names their pages. Any other spoken text stays.
+A publisher's tool often writes the same words as alt text and as spoken text (ActualText), and a screen reader says the spoken text first. So when a figure gets a new alt text, an old spoken text that was the same as the old alt text is taken away (#227). A line under the table counts these figures and names their pages. Any other spoken text stays, and so does one of one or two characters: that is usually a drawn first letter, and the word would lose it.
 
 ### Tiny glyph images inside running text
 
@@ -1030,7 +1030,7 @@ The executor (`apply.py`):
 
 ### Links that say "link object"
 
-Some publishing programs give every link the alt text "link object". A screen reader then says those two words instead of the printed text, such as each page number in an index (#227). On every PDF, this alt text is taken away from a link that has readable printed text. A link without printed text keeps it, so that it has a name, and any other alt text of a link stays as it is. `review.md` gives the number and the pages, only when it happened.
+Some publishing programs give every link the alt text "link object". A screen reader then says those two words instead of the printed text, such as each page number in an index (#227). On every PDF, this alt text is taken away from a link that has readable printed text: at least one letter, digit or note mark such as "*". A link without such text keeps it, so that it has a name. That covers a picture, spaces, invisible characters, a lone dot or dash, text that is hidden as a page number, and text with a blank spoken text over it. Any other alt text of a link stays as it is. `review.md` gives the number and the pages, only when it happened.
 
 ### Captions and figure order
 
@@ -1061,7 +1061,8 @@ The rule for the place (`lib/latefig.py`, #227):
 Some files tag printed text as a figure with a description such as "Illustrations". When a decision gives such a tag a text type (one tag, or all tags of a style), a screen reader would still say the description and never the printed words (#227). So the description goes with the type:
 
 - **The alt text is taken away.** A spoken text (ActualText) is taken away too, unless it is what is printed there: only spacing, letter case and line-end hyphens may differ. A spoken text that this run wrote stays.
-- **Where no character can be read,** such as an initial that is drawn, the spoken text stays, since nothing else gives the letter. If the tag has only an alt text, that stays.
+- **Where the page can't replace the words, both stay as they are:** no character is printed there, such as an initial that is drawn; at least half of the characters can't be read; or the words are what is printed plus a drawn first letter ("Hello", with the "H" as a picture).
+- **A figure that a later step makes text,** such as a caption, is treated the same way.
 - **review.md says what was taken away,** with the pages, under "Elements Retyped by the AI" (after "Headings" when the whole style was changed). If such a tag also held a picture, its old description can be read there.
 
 ### Tags that leave a table

@@ -1369,7 +1369,8 @@ def figures_made_text(xs):
     return (f'{len(xs)} {"tag that is text now was a figure" if one else "tags that are text now were figures"} with a text of {"its" if one else "their"} own, '
             'which a screen reader would have said instead of the printed words. It was taken away: '
             + '; '.join((' and '.join(f'"{t}"' for t in ts) or 'an empty text') + f' ({pgs(ps)})' for ts, ps in said.items()) + '.')
-kept = [f for f in kept if (f.get('alt') or '').strip() and f['obj'] not in {x['obj'] for x in fsp}]
+no_figure = {x['obj'] for x in fsp} | {it['obj'] for it in wo.get('retype') or [] if it.get('type') != 'Figure' and f'retype {it["obj"]}' not in refused}
+kept = [f for f in kept if (f.get('alt') or '').strip() and f['obj'] not in no_figure]
 fig_done = {it['obj'] for k_ in ('retype', 'actual_text') for it in wo.get(k_) or []      # no figure any more, or it has spoken text
             if it.get('type') != 'Figure' and f'{k_} {it["obj"]}' not in refused}
 bare = [f for f in bare if f['obj'] not in fig_done]

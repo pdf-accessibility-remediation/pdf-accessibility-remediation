@@ -2718,37 +2718,50 @@ def fix_table_kids():
 FIGURES = {}                                   # {a tag that is a figure in the input: the tag}
 def figures_as_they_were():
     now = live_types(); FIGURES.update({e.objgen: e for e, _ in all_elems() if now(S(e)) == 'Figure'})
-def readable(c):                               # not a space, and a character that a reader can say
+def readable(c):                               # not a space or an invisible character, and one that a reader can say
     t = c['text'].strip()
-    return bool(t) and not t.startswith('(cid:') and ord(t[0]) != 0xFFFD and unicodedata.category(t[0]) not in ('Co', 'Cn', 'Cc')
+    return bool(t) and not t.startswith('(cid:') and ord(t[0]) != 0xFFFD and unicodedata.category(t[0]) not in ('Co', 'Cn', 'Cc', 'Cf', 'Mn', 'Me')
+def drawn_start(text, cs):                     # what is printed, after a first letter that is only drawn ("H" as a picture, then "ello")
+    t = text.strip(); return any(t[:n].strip() and spoken_matches_print(t[n:], cs) for n in (1, 2))
 def drop_figure_speech(wait=()):
     """#227: a figure that a decision made text. A reader would say its old alt or spoken text and never the printed words, so the alt
-    text goes, and so does a spoken text that isn't what is printed there (sponsor rule 1). Where no character can be read (a drawn
-    initial), its spoken text stays, or the alt text when that is all it has. wait: the tags that a later decision names."""
+    text goes, and so does a spoken text that isn't what is printed there (sponsor rule 1). A tag keeps both where most of its characters
+    can't be read, or none is there (a drawn initial), and where they add only a drawn first letter to the print: the page can't replace
+    them. wait: the tags that a later decision names."""
     now = live_types()
     for og, e in list(FIGURES.items()):
         if og in wait or og not in parent_of or now(S(e)) in ('Figure', 'Formula'): continue
-        del FIGURES[og]; gone = {}; cs = elem_chars(e); read = any(map(readable, cs)); spoken = str(e.get('/ActualText', ''))
-        if '/ActualText' in e and read and og not in SPOKEN_OF and not spoken_matches_print(spoken, cs): gone['spoken'] = spoken; del e['/ActualText']
-        if '/Alt' in e and (read or spoken.strip()): gone['alt'] = str(e.Alt); del e['/Alt']
+        del FIGURES[og]; gone = {}; cs = [c for c in elem_chars(e) if c['text'].strip()]; spoken = str(e.get('/ActualText', ''))
+        if 2 * sum(map(readable, cs)) <= len(cs) or og not in SPOKEN_OF and drawn_start(spoken if spoken.strip() else str(e.get('/Alt', '')), cs): continue
+        if '/ActualText' in e and og not in SPOKEN_OF and not spoken_matches_print(spoken, cs): gone['spoken'] = spoken; del e['/ActualText']
+        if '/Alt' in e: gone['alt'] = str(e.Alt); del e['/Alt']
         if gone:
             log.setdefault('figure_speech', []).append({'obj': f'{og[0]} {og[1]}', 'page': min(pages_of(e, eff_pg.get(og)) - {None}, default=None), 'type': now(S(e)), **gone})
             ok('figure made text: its old alt or spoken text taken away')
+def drop_late_figure_speech():
+    """Figures that a step after the retypes made text (a caption, a list item, a note). One made a Div only holds a picture and its caption."""
+    now = live_types(); drop_figure_speech({og for og, e in FIGURES.items() if now(S(e)) == 'Div'})
 
-PLACEHOLDER_LINKS = {}                         # {a link with printed text whose alt text is only "link object": (the tag, its page)}
+PLACEHOLDER_LINKS = {}                       # {a link with printed text whose alt text is only "link object": (the tag, its page)}
 def is_placeholder(alt): return ''.join(c for c in alt if not c.isspace() and unicodedata.category(c) != 'Cc').casefold() == 'linkobject'
+def said_without_alt(e, depth=0):
+    """What a reader says for a tag without its alt text: the spoken text of the tag or of a tag inside it goes before the print."""
+    if '/ActualText' in e or depth > 30: return str(e.get('/ActualText', ''))
+    pg = eff_pg.get(e.objgen); runs = [k if is_elem(k) else run_of(k, pg) for k in kids(e)]
+    return ' '.join(said_without_alt(k, depth + 1) if is_elem(k) else ''.join(c['text'] for c in RI.chars_at(*k) if readable(c)) for k in runs if is_elem(k) or k and k[0])
+def names_a_link(text): return not is_placeholder(text) and any(c.isalnum() or c in '*†‡§¶#' for c in text)      # many readers pass over a lone "." or "-"
 def find_placeholder_links():
-    """Before the language step splits marked content, as elem_chars() reads the text of the source."""
+    """Before the language step splits marked content, as the text is read from the source."""
     now = live_types()
     for e, _ in all_elems():
-        if '/Alt' in e and now(S(e)) == 'Link' and is_placeholder(str(e.Alt)) and any(map(readable, elem_chars(e))):
+        if '/Alt' in e and now(S(e)) == 'Link' and is_placeholder(str(e.Alt)) and names_a_link(said_without_alt(e)):
             PLACEHOLDER_LINKS[e.objgen] = (e, min(pages_of(e, eff_pg.get(e.objgen)) - {None}, default=None))
 def drop_link_placeholders():
     """#227: the producer's "link object" on a link with printed text, which a reader would say instead of the text. It is taken away; a
     link without text keeps it, as it has no other name, and no other alt text of a link is touched. Last, so that no step sees a change."""
     n, pgs_ = 0, set()
     for og, (e, p) in PLACEHOLDER_LINKS.items():
-        if og not in parent_of or '/Alt' not in e or not is_placeholder(str(e.Alt)): continue
+        if og not in parent_of or '/Alt' not in e or not is_placeholder(str(e.Alt)) or not desc_runs(e, eff_pg.get(og)): continue      # its text may be hidden by now
         del e['/Alt']; n += 1; pgs_.add(p)
     if n: log['link_placeholders'] = {'count': n, 'pages': sorted(pgs_ - {None})}; ok('link: placeholder alt text taken away', n)
 
@@ -3128,7 +3141,7 @@ def op_alt(spec):
                     log.setdefault('alt_quotes_page_text', []).append({'obj': it['obj'], 'page': pg, 'why': why, 'alt': it['alt'], 'copied': copied})
         alt, spoken = (norm_ws(str(o.get(k, ''))) for k in ('/Alt', '/ActualText'))
         wrote = set_attr(it, '/Alt', pikepdf.String(it['alt'])); ok('figure: alt text')
-        if wrote and spoken and spoken == alt != norm_ws(it['alt']) and o.objgen not in SPOKEN_OF:      # #227: a reader would say the old alt text, which stood in the spoken text too
+        if wrote and len(spoken) > 2 and spoken == alt != norm_ws(it['alt']) and o.objgen not in SPOKEN_OF:      # #227: a reader would say the old alt text, which stood in the spoken text too (one or two characters: a drawn initial or a tiny glyph image, a letter of a word)
             del o['/ActualText']; ok('figure: old alt text taken out of its spoken text')
             log.setdefault('alt_speech', []).append({'obj': it['obj'], 'page': eff_pg.get(o.objgen) or min((p for p, m in desc_mcids(o) if p), default=None), 'spoken': spoken})
 def op_move_to_document_start(spec):
@@ -10498,6 +10511,8 @@ try: fix_outline()
 except Exception as e: log['failed'].append({'op': 'fix_outline', 'error': f'{type(e).__name__}: {e}'[:300]})
 try: fix_paths()
 except Exception as e: log['failed'].append({'op': 'fix_paths', 'error': f'{type(e).__name__}: {e}'[:300]})
+try: drop_late_figure_speech()             # #227: before the language step splits marked content too
+except Exception as e: log['failed'].append({'op': 'drop_late_figure_speech', 'error': f'{type(e).__name__}: {e}'[:300]})
 try: find_placeholder_links()              # #227: while the text can still be read by its marks
 except Exception as e: log['failed'].append({'op': 'find_placeholder_links', 'error': f'{type(e).__name__}: {e}'[:300]})
 try: fix_language_parts()                  # after every step that reads text by MCID from PL (the source): review 02, Notes

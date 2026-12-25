@@ -82,9 +82,10 @@ The tests in `pipeline/tests/` call one function at a time with hand-made inputs
   rows), several from one table, a table inside a cell or over several pages; what stays a caption and why; the language, spoken
   text and index entry that go with it; faults the file came with, which are listed and never moved; review.md and the row.
 - `test_old_spoken_text.py` (#227, what a figure said before a decision): a figure made text with a wrong, a right and no spoken text,
-  one tag at a time or a whole style; a drawn initial; a spoken text the run itself wrote; a new alt text over an equal and over a
-  different spoken text; the alt text "link object" on links with printed text, without it, and beside a real alt text; the lines in
-  review.md, only when it happened.
+  one tag at a time or a whole style, and by a later step; a drawn initial, alone or before printed letters; characters that can't be
+  read; a spoken text the run itself wrote; a new alt text over an equal and over a different spoken text; the alt text "link object"
+  on links with printed text, without it, with invisible, hidden or blank text, and beside a real alt text; the lines in review.md,
+  only when it happened.
 - `test_contents_in_lists.py` (#227, contents entries that stand in a list): the whole list, a part of it, lists inside lists,
   captions; the ID, numbering, language, spoken text and references afterwards; links; the list that is refused; the pages named in review.md. Each result is
   checked against the rules on what a list and a contents list may hold.
