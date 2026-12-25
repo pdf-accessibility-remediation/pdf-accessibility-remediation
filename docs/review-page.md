@@ -884,14 +884,17 @@ At least 80% of them stand alone on their line, they are spread over 8 pages or 
 running heads, map labels, lines in a table and lines of the contents pages are left out (`lib/headgroups.py`).
 
 - **The pictures** show the first and the last line of the group in the book, and the unusual ones: another size, the top of a page, a
-  first letter that text recognition may have damaged, a part or chapter label among other headings, a line already decided to be
-  ordinary text (often a label in a graph).
+  first letter that text recognition may have damaged, a part or chapter label among other headings, a number written in another way than
+  most of the others ("A." among "I.", "II."), a line already decided to be ordinary text (often a label in a graph).
 - **The list** has every line with its page, ten at a time, each with a tick. Unusual lines come first and are not ticked. When more
   than a few are unusual, no line is ticked (part labels, or lines already decided to be text, count for this only when they are a
   tenth of the group or more). A line that is a heading already says so. A heading in the same paragraph as its text is
   shown with that reason and can't be ticked. The list stands open above the button, so the lines are seen before they are chosen.
-- **"Level"** starts with the level that fits under the headings above the lines. The check for skipped levels and for a
+- **"Level"** starts with the level that leaves the fewest skipped levels around the lines, among those they have or that fit under the
+  headings above them. Headings of the same look keep theirs, and a group of chapter labels starts at level 2. The check for skipped levels and for a
   second title of the book runs on the result. What it finds stands beside the button at once, in a first review too.
+- Ticks and a level set before the button is pressed stay in this browser until "Finish Review", also when the page is left. They count
+  for nothing until the button is pressed.
 - **"Make these 437 lines headings (level 3)"** makes the choice. The number and the level follow the ticks and the list. A tick changed
   later changes the choice at once, and "Undo this choice for these 437 lines" takes all of it back.
 - **"Find lines that look like this one"** starts from one line. Enter a page, and each possible heading on it has this button. It finds

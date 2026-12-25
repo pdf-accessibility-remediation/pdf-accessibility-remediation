@@ -3,7 +3,7 @@ only a person's choice makes them headings. Made-up books throughout.
 
     python -m pytest tests/test_headgroups.py -q
 """
-import copy, json, os, shutil, threading, time
+import copy, json, os, shutil, subprocess, threading, time
 
 import pikepdf
 import pytest
@@ -115,6 +115,34 @@ def test_the_level_follows_the_headings_above():
     assert got({'retype': [{'obj': lines[6]['obj'], 'type': 'P'}]}) == [(lines[6]['text'], G.TEXT, False)], 'a heading of the file that the AI made text'
 
 
+def test_a_chapters_title_does_not_go_under_the_last_heading_of_the_chapter_before():
+    """309: the level under the heading above is not the right one when that heading ends the chapter before."""
+    head = lambda lv, p, top=300: line('Along the Shore', p, top, size=11, style=lv, level=lv); lines = boats()
+    for i in (0, 5, 10): lines[i]['level'] = 'H2'                  # three titles of 16, which is under a fifth
+    lines += [line(t, 31 + 2 * i) for i, t in enumerate(('WIDE LUGGER', 'LEAN PILOT'))]
+    under = [head('H3', p) for p in range(3, 34, 2)] + [head('H4', p, 400) for p in range(9, 23, 2)]      # each chapter ends with a level 3 or 4
+    t = G.addable(data(line('The Boats of the Bay', 1, level='H1', size=22), *lines, *under))[0]; assert (len(t['offer']['lines']), t['offer']['level']) == (16, 'H2')
+    beside = boats(); near = [head('H2', 2)] + [head('H3', x['page'] + 1) for x in beside[2:]]              # the other headings of this kind are level 3 already
+    assert G.addable(data(*beside, *near))[0]['offer']['level'] == 'H3'
+
+
+def test_one_line_near_the_books_title_does_not_move_the_whole_group_up():
+    lines = [{**x, 'page': x['page'] + 30 * k, 'obj': f'{x["obj"]}{k}'} for k in range(2) for x in boats()]; h = lambda lv, p: line('The Harbor', p, 100, size=20, style=lv, level=lv)
+    assert G.addable(data(h('H1', 1), h('H2', 4), *lines))[0]['offer']['level'] == 'H3', 'one of 28 stands under the title'
+
+
+def test_chapter_labels_go_under_the_books_title():
+    lines = boats(); [x.update(text='CHAPTER ' + n) for x, n in zip(lines, 'ONE TWO THREE FOUR FIVE SIX SEVEN EIGHT NINE TEN ELEVEN TWELVE THIRTEEN FOURTEEN'.split())]; ends = [line('Along the Shore', x['page'], 400, size=11, style='H3', level='H3') for x in lines]
+    assert G.addable(data(line('The Harbor', 2, level='H2'), *lines, *ends))[0]['offer']['level'] == 'H2'
+
+
+def test_a_group_with_more_than_one_way_of_numbering_has_no_tick():
+    lines = [{**x, 'text': f'{n} {x["text"].title()}'} for x, n in zip(boats(), ['I.', 'II.', 'III.', 'IV.', 'V.', 'VI.', 'A.', 'B.', 'E.', '(1)', '(2)', '(3)', '(4)', '7'])]; got = G.marked(lines)
+    assert [o for _, o, _ in got] == [G.NUMBERING] * 8 + [None] * 6 and not any(on for _, _, on in got)
+    lines = [{**x, 'text': f'{i + 1} {x["text"].title()}'} for i, x in enumerate(boats())]; lines[4]['text'] = 'A. Old Barge'; got = G.marked(lines)
+    assert [(o, on) for _, o, on in got] == [(G.NUMBERING, False)] + [(None, True)] * 13, 'one line: the others keep their ticks'
+
+
 def test_headings_in_the_same_paragraph_as_their_text_are_shown_and_cannot_be_ticked():
     x = line('THE HARBOR BELL', 40, joined=True); (t,) = G.addable(data(*boats(), x)); last = t['offer']['lines'][-1]
     assert (last['text'], last['on'], last['why']) == ('THE HARBOR BELL', False, G.JOINED) and len(t['offer']['lines']) == 15
@@ -202,8 +230,9 @@ def test_the_older_reasons_for_an_open_heading_are_settled_by_a_choice():
 
 
 # ------------------------------------------------------------------ a made-up book, from the audit to the result
-def book(path, names=BOATS, table=False):
-    """Fourteen pages: a title, two chapters, and on every page a boat's name in capitals over its text. table: the first two names stand in one."""
+def book(path, names=BOATS, table=False, inside=('Table', 'TR', 'TD')):
+    """Fourteen pages: a title, two chapters, and on every page a boat's name in capitals over its text. table: the first two names stand in one, or
+    in the tags of inside."""
     N, D, A = pikepdf.Name, pikepdf.Dictionary, pikepdf.Array; pdf = pikepdf.new(); nums = []
     font = pdf.make_indirect(D(Type=N.Font, Subtype=N.Type1, BaseFont=N.Helvetica, Encoding=N.WinAnsiEncoding))
     root = pdf.make_indirect(D(Type=N.StructTreeRoot)); top_ = pdf.make_indirect(D(Type=N.StructElem, S=N.Document, P=root, K=A([]))); root.K = A([top_])
@@ -215,7 +244,7 @@ def book(path, names=BOATS, table=False):
         for i, (s, t, z, top) in enumerate(rows):
             e = pdf.make_indirect(D(Type=N.StructElem, S=N('/' + s), P=top_, Pg=page.obj, K=A([i]))); row.append(e); at = top_
             if table and t == name and n < 3:
-                for k in ('Table', 'TR', 'TD'): x = pdf.make_indirect(D(Type=N.StructElem, S=N('/' + k), P=at, K=A([]))); at.K.append(x); at = x
+                for k in inside: x = pdf.make_indirect(D(Type=N.StructElem, S=N('/' + k), P=at, K=A([]))); at.K.append(x); at = x
                 e.P = at
             at.K.append(e); out += f'/{s} <</MCID {i}>> BDC BT /F1 {z} Tf 40 {648 - top - z} Td ({t}) Tj ET EMC\n'
         page.obj.Contents = pikepdf.Stream(pdf, out.encode('latin-1')); nums += [n - 1, pdf.make_indirect(row)]
@@ -243,6 +272,12 @@ def test_the_audit_writes_the_lines_to_a_file_of_their_own(audited, tmp_path):
 def test_a_table_that_holds_a_line_keeps_it_out(tmp_path):
     src = book(tmp_path / 'b.pdf', table=True); run('audit.py', src, tmp_path / 'a', env={'AUDIT_ONLY': 'lines'}); got = core.load(str(tmp_path / 'a' / G.FILE))
     assert [x['text'] for x in got['lines'] if x.get('table')] == BOATS[:2] and [r['text'] for r in G.addable(got)[0]['offer']['lines']] == BOATS[2:]
+
+
+def test_a_picture_that_holds_a_line_keeps_it_out(tmp_path):
+    """309: a picture's tag that names no place on the page. A screen reader reads its alt text and no heading in it."""
+    src = book(tmp_path / 'b.pdf', table=True, inside=('Figure',)); run('audit.py', src, tmp_path / 'a', env={'AUDIT_ONLY': 'lines'}); got = core.load(str(tmp_path / 'a' / G.FILE))
+    assert [x['text'] for x in got['lines'] if x.get('picture')] == BOATS[:2] and [r['text'] for r in G.addable(got)[0]['offer']['lines']] == BOATS[2:]
 
 
 def made(tmp_path, src, wo):
@@ -372,3 +407,18 @@ def test_the_words_on_the_page():
     assert 'id="hgLive" class="sr-only" aria-live="polite"' in page and 'role="status"' not in part
     assert part.count("data-hg=\"") >= 8 and all(f'data-hg="{b}"\' + said' in part for b in ('make', 'undo', 'all', 'none'))
     assert "'heading_group'" in page[page.index('const OWN_PLACE'):][:200]
+
+
+def test_ticks_and_a_level_set_before_the_button_is_pressed_survive_leaving_the_page(tmp_path):
+    """309: a person clears ticks for a while and leaves. The page opens with them as they were, and lines the group no longer has are left out."""
+    from test_dates import js_file_cmd
+    page = open(os.path.join(PIPE, 'review', 'page.html'), encoding='utf-8').read(); part = page[page.index('function hgNow(t)'):page.index('const hgCount = t')]
+    js = 'const saved = {}, localStorage = { getItem: k => k in saved ? saved[k] : null, setItem: (k, v) => { saved[k] = String(v); } }, added = () => null, KEY = "review:x", offer = { level: "H3", lines: [' \
+         '{ obj: "1 0", on: true }, { obj: "2 0", on: true }, { obj: "3 0", on: false }, { obj: "4 0", why: "in the same paragraph as its text" }] };\n' \
+         'const open = t => { const hgDraft = {}; ' + part + '; return { now: () => hgNow(t), keep: v => hgKeep(t, v), show: () => { const v = hgNow(t); return v.level + " " + [...v.on].join(); } }; };\n' \
+         'const t = { id: "a", offer }, first = open(t), out = [first.show()], v = first.now(); v.on.delete("1 0"); v.on.add("4 0"); v.on.add("9 0"); v.level = "H2"; first.keep(v); out.push(open(t).show(), open({ id: "b", offer }).show());\n' \
+         'saved["review:x:hg"] = "broken"; out.push(open(t).show()); (typeof print === "function" ? print : console.log)(out.join("|"));\n'
+    cmd = js_file_cmd(js, tmp_path)
+    if cmd is None: pytest.skip('no JavaScript engine (node or jsc) runs here')
+    assert subprocess.run(cmd, capture_output=True, text=True, timeout=30).stdout.strip() == 'H3 1 0,2 0|H2 2 0|H3 1 0,2 0|H3 1 0,2 0'
+    assert page.count('hgKeep(t, v)') == 3 and 'localStorage.removeItem(HG_KEY)' in page, 'kept at every change before the button and at an undo, and gone after "Finish Review"'

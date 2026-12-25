@@ -156,6 +156,16 @@ def test_a_kept_number_is_read_as_text_and_a_kept_title_as_its_heading(tmp_path,
     assert tags(out, 6)[0] == 'P' and artifacts(out, 6) == 0 and not log['failed']
 
 
+def test_a_kept_line_that_a_person_made_a_heading_is_called_one(tmp_path, monkeypatch):
+    """309: "Lines That Look Like Headings" makes a kept line a heading, so review.md doesn't say that it is read as text."""
+    src = made(tmp_path, numbers(p6='A Title'), kinds={}); rule = dict(NUM, regex=r'\d+|A Title', band='bottom', pages=EVERY)
+    with pikepdf.open(src) as p: el = next(e for e in p.objects if isinstance(e, pikepdf.Dictionary) and e.get('/S') == '/P' and e.Pg.objgen == p.pages[5].objgen and list(e.K) == [0])
+    group = {'id': 'g', 'level': 'H3', 'lines': [{'obj': f'{el.objgen[0]} {el.objgen[1]}', 'page': 6, 'text': 'A Title', 'by': 'Kim', 'on': '2026-12-24'}]}
+    for more, tag, said in (({}, 'P', 'text'), ({'heading_groups': [group]}, 'H3', 'heading')):
+        log, out = apply(tmp_path, src, [rule], monkeypatch, said, keep_lines=[{'page': 6, 'text': 'A Title'}], **more)
+        assert tags(out, 6)[0] == tag and [x['as'] for x in log['lines_kept']] == [said]
+
+
 def test_a_long_line_is_stored_whole(tmp_path, monkeypatch):
     long = 'The old town and the river people who lived there before the first war came to the valley and took all of it away again'
     tops = [f'The Old Town {20 + p}' if p != 6 else [(long, 40, 0, None)] for p in range(1, 13)]; src = made(tmp_path, tops, 750); rule = dict(TOWN, regex=r'(?i:the old town.*)')

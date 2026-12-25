@@ -1436,7 +1436,7 @@ def op_artifacts(spec):
         return list(out.values())
     def type_after(n):
         """The tag's type once the work order's own decisions are made."""
-        if 'made' not in later: later['made'] = {str(it.get('obj')): it.get('type') for it in wo.get('retype') or [] if isinstance(it, dict)}
+        if 'made' not in later: later['made'] = {str(it.get('obj')): it.get('type') for it in wo.get('retype') or [] if isinstance(it, dict)} | {o: lv for o, (lv, _) in headgroups.retypes(wo).items()}
         return later['made'].get(f'{n.objgen[0]} {n.objgen[1]}') or (wo.get('rolemap') or {}).get(S(n)) or mapped(S(n))
     later = {}
     def heading_after(ks): return any(type_after(n) in HEADING_TYPES for n in tags_of(ks))

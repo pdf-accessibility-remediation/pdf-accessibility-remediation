@@ -9,7 +9,7 @@ The audit writes every line that could belong to such a group to a file of its o
     offers(data, level_of)            the groups to offer: ten or more lines in one look that stand alone, over eight pages or more
     like(data, obj, level_of)         the lines that look like this one, without those three conditions; or the words why there are none
     marked(lines)                     each line with what is odd about it, odd ones first, and whether it is ticked beforehand
-    suggested(data, lines, level_of)  the level that fits under the headings above them
+    suggested(data, lines, level_of)  the level that fits the headings around them
     addable, on_page, find, widen     the groups as the review page shows them, and those a person starts from one line of a page
     add, settle, check_orders, short  a choice in the work order, as in lib/ruleheads.py
     retypes(wo)                       {obj: (level, group)}: the changes a choice makes, for apply.py and the review page's checks
@@ -27,10 +27,12 @@ ALONE, NUMBERS = .8, .3          # the share that stands alone on its line, and 
 SAME_LOOK = 2                    # points between the smallest and the largest text of one look: text recognition gives slightly different sizes
 ODD_SIZE, ODD_FEW = 1.25, 3      # points from the group's usual size; and how many odd lines may stand in a group that is ticked beforehand
 ITALIC = .5                       # the share of italic letters: a plant's Latin name is followed by its variety in upright letters
+FEW_VOTES = .05                  # the share of a group's lines that must have or vote for a level before it is suggested
 EDGE = 80                        # points from the page's edge, where running heads and page numbers stand
 LEVELS = ('H1', 'H2', 'H3', 'H4', 'H5', 'H6')
 
 NUMBERED = re.compile(r'\W*(?:\d{1,2}(?:\.\d{1,2})*[.)]?|(?:[A-Z]|[ivx]{1,4}|[IVX]{1,4})[.)])\s+\S')
+STYLES = {'roman': r'[IVX]+[.)]', 'capital': r'[A-Z][.)]', 'small': r'[a-z]{1,4}[.)]', 'parentheses': r'\(\d+\)', 'number': r'\d'}      # how a line is numbered
 PAGE_AT_END = re.compile(r'(?:\.\s?){3,}\s*\d+\W*$|\s{3,}\d+$|[^\W\d_],\s*\d{1,3}$')
 START = re.compile(r'[\s"“”‘’\'(\[¿¡ʻʼ*•·–—-]*')
 
@@ -43,6 +45,7 @@ GONE = 'its tag is no longer there: the text was hidden, joined to another tag o
 IN_TABLE_NOW = 'This line stands in a table, where no heading can stand.'
 IN_PICTURE = 'This line stands in a picture, so it is part of what the picture shows.'
 TEXT, LABEL = 'already decided to be ordinary text', 'a part or chapter label, which usually has a higher level'
+NUMBERING = 'numbered in another way than most of the others'
 OTHER = 'its words or its place on the page are not those of the line that was chosen'
 JOINED = 'This heading is in the same paragraph as its text, so it can\'t be made a heading here.'
 
@@ -209,6 +212,9 @@ def with_text(data, group):
     return sorted((x for x in _l(data.get('lines')) if x.get('joined') and _look(x) == _look(a) and min(sizes) <= x['size'] <= max(sizes)), key=_order)
 
 
+def _numbering(t): return next((k for k, r in STYLES.items() if re.match(r, t.strip())), None)
+
+
 def _odd(x, usual, gap, other, digits):
     t = x['text'].strip()
     if x['obj'] in other: return 'larger than most of the others' if x['size'] > usual else 'smaller than most of the others'
@@ -227,23 +233,29 @@ def marked(lines, text=()):
     few = max(ODD_FEW, .05 * len(lines)); usual = statistics.median(x['size'] for x in lines); below = [x['below'] for x in lines if x['below'] is not None]
     digits = sum(START.sub('', x['text'].strip())[:1].isdigit() for x in lines) < .1 * len(lines)
     other = {x['obj'] for x in lines if abs(x['size'] - usual) > ODD_SIZE}; other = other if len(other) <= few else set()      # many of them: this book's sizes simply vary
+    way = {x['obj']: k for x in lines if kind(x['text'], 0) == 'numbered' and (k := _numbering(x['text']))} if len(lines) >= MIN else {}
+    most = collections.Counter(way.values()).most_common(1)[0][0] if 2 * len(way) > len(lines) else None      # "I.", "A." and "(1)" mostly stand for three levels
     part = {x['obj'] for x in lines if headfilter.PART.match(x['text'].strip())}; part = part if 2 * len(part) < len(lines) else set()
     known = [TEXT if x['obj'] in text else LABEL if x['obj'] in part else None for x in lines]; many = {k for k in (TEXT, LABEL) if known.count(k) >= .1 * len(lines)}
-    odd = [k or _odd(x, usual, statistics.median(below) if below else 0, other, digits) for x, k in zip(lines, known)]
+    odd = [k or _odd(x, usual, statistics.median(below) if below else 0, other, digits) or (NUMBERING if most and way.get(x['obj'], most) != most else None) for x, k in zip(lines, known)]
     sure = sum(bool(o) and (not k or k in many) for o, k in zip(odd, known)) <= few
     return sorted(((x, o, sure and not o) for x, o in zip(lines, odd)), key=lambda z: z[1] is None)
 
 
 def suggested(data, lines, level_of=lambda x: x.get('level')):
-    """The level that most of the lines take under the heading above them. Lines that are headings already show the book's own choice."""
+    """The level that fits the headings around the lines. Lines that are headings already show the book's own choice. Otherwise each line votes for the
+    level under the heading above it, and of the levels that enough lines have or vote for, the one with the fewest skipped levels is taken: the
+    heading above a chapter's title is often the last one of the chapter before, and the title doesn't belong under it."""
     mine = {x['obj'] for x in lines}; have = collections.Counter(l for x in lines if (l := level_of(x)))
     if have.total() >= .2 * len(lines): return have.most_common(1)[0][0]
-    n, votes = 0, collections.Counter()
-    for x in _l(data.get('lines')):                        # in the document's order
-        if x['obj'] in mine: votes[min(n + 1, 6)] += 1
-        elif l := level_of(x): n = int(l[1:] or 1)
-    return f'H{max(votes.most_common(1)[0][0], 2)}' if votes else 'H2'
-
+    if 2 * sum(bool(headfilter.PART.match(x['text'].strip())) for x in lines) > len(lines): return 'H2'      # chapter labels: under the book's title
+    n, votes, seq = 0, collections.Counter({int(l[1]): k for l, k in have.items()}), []      # seq: the headings in the document's order, None for a line of the group
+    for x in _l(data.get('lines')):
+        if x['obj'] in mine: votes[min(max(n + 1, 2), 6)] += 1; seq.append(None)
+        elif l := level_of(x): n = int(l[1:] or 1); seq.append(n)
+    if not votes: return 'H2'
+    def skips(level): s = [v or level for v in seq]; return sum(b > a + 1 for a, b in zip(s, s[1:]))
+    return f"H{min((v for v in votes if votes[v] >= FEW_VOTES * len(lines)), key=lambda v: (skips(v), -votes[v], v))}"
 
 def levels(data, wo=None, ap=None):
     """{obj: level} of the lines as they are before a person's choice here: the file's own tags, then the order's decisions, then the rules' (ap: a

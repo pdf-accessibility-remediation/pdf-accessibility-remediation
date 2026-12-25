@@ -2774,8 +2774,15 @@ let hgState = 'waiting', hgFrom = { page: '', lines: null, say: '' };
 const hgFree = (t, lv) => t.offer.lines.filter(r => !r.why && r.level !== lv);      // the lines that this level would change
 function hgNow(t) {                                     // the level and the ticks as they stand: the choice, or what is set before it
   const a = added(t); if (a) return { level: a.value.level, on: new Set(a.value.on) };
-  return hgDraft[t.id] || (hgDraft[t.id] = { level: t.offer.level, on: new Set(t.offer.lines.filter(r => r.on).map(r => r.obj)) });
+  if (!hgDraft[t.id]) {
+    const k = hgKept[t.id], ok = k && /^H[1-6]$/.test(k.level) && Array.isArray(k.on), was = new Set(ok ? k.on : []);
+    hgDraft[t.id] = { level: ok ? k.level : t.offer.level, on: new Set(t.offer.lines.filter(r => ok ? !r.why && was.has(r.obj) : r.on).map(r => r.obj)) };
+  }
+  return hgDraft[t.id];
 }
+// ticks and a level set before the button is pressed are no choice yet: they stay in this browser, so that leaving the page doesn't lose them
+const HG_KEY = KEY + ':hg'; let hgKept = {}; try { hgKept = JSON.parse(localStorage.getItem(HG_KEY)) || {}; } catch (e) {}
+function hgKeep(t, v) { hgKept[t.id] = { level: v.level, on: [...v.on] }; try { localStorage.setItem(HG_KEY, JSON.stringify(hgKept)); } catch (e) {} }
 const hgCount = t => { const v = hgNow(t); return hgFree(t, v.level).filter(r => v.on.has(r.obj)).length; };
 const hgLevel = l => 'level ' + String(l).slice(1), hgThese = n => n === 1 ? 'this line' : 'these ' + fmtN(n) + ' lines';
 const hgMake = (n, lv) => n ? 'Make ' + hgThese(n) + (n === 1 ? ' a heading (' : ' headings (') + hgLevel(lv) + ')' : 'Make these lines headings (' + hgLevel(lv) + ')';
@@ -2790,7 +2797,7 @@ function hgStatus(t) {
   if (!a) return 'Not decided yet. These lines stay as they are.';
   const on = hgFree(t, v.level).filter(r => v.on.has(r.obj)).map(r => r.obj), old = Object.keys(e.lines || {}), same = e.level === v.level && old.length === on.length && on.every(o => old.includes(o));
   return (same ? 'Choice from a previous session: ' : 'Choice: ') + plural(n, 'line', 'lines') + ' made ' + (n === 1 ? 'a heading' : 'headings') + ' (' + hgLevel(v.level) + ')' +
-    (rest.length ? ', ' + fmtN(rest.length) + ' left as ' + (rest.some(r => r.level) ? (rest.length === 1 ? 'it is' : 'they are') : 'text') : '') + '.';      // who chose is in the record and in review.md
+    (rest.length ? ', ' + fmtN(rest.length) + ' left as ' + (rest.some(r => r.level) ? (rest.length === 1 ? 'it is' : 'they are') : 'text') : '') + '.';      // who chose is in the record and in the report
 }
 function hgPictures(t) {                                // the first and the last place, and the unusual ones
   const free = t.offer.lines.filter(r => !r.why), odd = free.filter(r => r.odd), usual = free.filter(r => !r.odd), ends = usual.length ? [usual[0], ...(usual.length > 1 ? [usual[usual.length - 1]] : [])] : [];
@@ -2864,7 +2871,7 @@ async function hgLoad() {                               // the groups, as soon a
 }
 const hgPart = document.getElementById('head-groups'), hgOf = el => { const c = el.closest('[data-aid]'); return c && addById[c.dataset.aid]; };
 function hgSet(t, v) {                                  // the choice follows the ticks and the level; one that changes nothing any more is taken back
-  const was = added(t); hgDraft[t.id] = v; if (!was) return hgBar(t);
+  const was = added(t); hgDraft[t.id] = v; if (!was) { hgKeep(t, v); return hgBar(t); }
   const old = new Set(was.value.on), me = state.reviewer.trim(), names = { ...was.names }, turned = was.value.level !== v.level;      // each line keeps the name of the person who decided it: one who changes a tick signs that line, one who changes the level signs them all
   t.offer.lines.forEach(({ obj }) => { if (old.has(obj) !== v.on.has(obj)) { if (names[obj]) delete names[obj]; else names[obj] = me; } });
   headLast = [t.id, headSays(t.id).map(x => x.say).join(' '), 'hgLive'];
@@ -2900,7 +2907,7 @@ hgPart.addEventListener('click', async e => {
   if ((what === 'make' || what !== 'undo' && added(t)) && !state.reviewer.trim()) return needName();      // the record says who chose
   if (what === 'make' || what === 'undo') headLast = [t.id, headSays(t.id).map(x => x.say).join(' '), 'hgLive'];
   if (what === 'make') { state.additions.push({ kind: 'heading_group', target: t.target, value: { level: v.level, on: [...v.on] }, by: state.reviewer.trim() }); persist(); nav(); progress(); hgBar(t); }
-  if (what === 'undo') { hgDraft[t.id] = v; drop(t.id); persist(); nav(); progress(); hgBar(t); }
+  if (what === 'undo') { hgDraft[t.id] = v; hgKeep(t, v); drop(t.id); persist(); nav(); progress(); hgBar(t); }
   if (what === 'all') { hgFree(t, v.level).forEach(r => v.on.add(r.obj)); hgSet(t, v); }
   if (what === 'none') { v.on.clear(); hgSet(t, v); }
   card.querySelector('.hg-list').innerHTML = hgList(t);
@@ -3458,6 +3465,7 @@ async function finishNow(go) {
     if (s !== 200 || !b.finished) return msg(esc(b.error || 'Finish failed'), true);
     finished = true; panel.hidden = true; dirty = false; saveAlert(''); allSaved();
     document.querySelectorAll('#finish, #addBtn, #draftBtn, #sessionName, #sessionNotes, #padNotes').forEach(x => x.disabled = true);
+    try { localStorage.removeItem(HG_KEY); } catch (e) {}
     clearTimeout(draftPoll); draftLine.hidden = true;  // the server stops now, and the draft with it
     if (!RETURN_TO) msg('Review finished · ' + b.changes + ' changes recorded' + dropText(b.dropped) + (b.gaps.length ? ' · ' + b.gaps.length + ' gaps left open, with your reasons' : '') +
         (SESSION && SESSION.reopened ? '. The terminal is re-applying it now (no AI request); the current result is replaced when that finishes.' : '. Go back to the terminal to continue the run.'), b.dropped.length > 0);

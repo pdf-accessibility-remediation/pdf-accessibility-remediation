@@ -446,7 +446,7 @@ def lines_alike():
         cx, cy = (x['box'][0] + x['box'][2]) / 2, (x['box'][1] + x['box'][3]) / 2
         if joined: x['joined'] = True
         if within(e, ('Table',)): x['table'] = True
-        if any(b[0] <= cx <= b[2] and b[1] <= cy <= b[3] for b in picture_areas(p)): x['picture'] = True
+        if within(e, ('Figure',)) or any(b[0] <= cx <= b[2] and b[1] <= cy <= b[3] for b in picture_areas(p)): x['picture'] = True
         yield {**x, 'box': [round(v, 1) for v in x['box']]}
 json.dump({'source': hashlib.sha256(open(SRC, 'rb').read()).hexdigest(), 'pages': len(pages), 'body': BODY, 'contents': list(contents_pages), 'lines': list(lines_alike())},
           open(os.path.join(OUT, headgroups.FILE), 'w', encoding='utf-8'), ensure_ascii=False)
