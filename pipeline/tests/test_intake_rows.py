@@ -259,11 +259,11 @@ def test_a_hidden_line_is_one_row_in_every_view_and_changes_no_requirement(finis
     t, R = finished; note = [{'what': w, 'why': y, 'pages': p, 'check': c} for w, y, p, c in hiddenlines.flags(HIDDEN)]
     it = {**small(), 'hidden_lines': HIDDEN}; it['flags'] = [*it['flags'], *note]; assert 'Drawn by the pilot' in str(note)
     _, before, _ = report(finished, small()); md, rec, page = report(finished, it)          # a record from before intake kept `to_check`
-    new = [i for i in rec['glance']['issues'] if i['text'].startswith('Printed lines a screen reader skips')]; assert len(new) == 1
+    new = [i for i in rec['glance']['issues'] if i['text'].startswith('Lines hidden by the automatic tagging that may be part of the text')]; assert len(new) == 1
     assert new[0]['pages'] == [1] and new[0]['topic'] == 'Page Furniture' and new[0]['item'] and new[0]['where']['title'] == auditrows.SECTION
-    assert new[0]['note'].startswith('It stands outside the top and bottom edges') and new[0]['note'].endswith('If it belongs to the text, it requires a tag.')
+    assert new[0]['note'].startswith('It doesn\'t look like a running head or a page number, so it may be part of the text') and new[0]['note'].endswith('If it belongs to the text, it requires a tag.')
     assert f'| {auditrows.HIDDEN} | **CHECK** | 1 page |' in md and md.count('- "Drawn by the pilot": PDF 1') == 1 and hiddenlines.TO_CHECK not in md
-    assert len(rec['glance']['issues']) == len(before['glance']['issues']) + 1 and 'Printed lines a screen reader skips' in page
+    assert len(rec['glance']['issues']) == len(before['glance']['issues']) + 1 and auditrows.HIDDEN_ROW in page
     for k in ('ship', 'safety', 'ready'): assert rec['glance'][k] == before['glance'][k], k
     H.summary_html(str(t)); n = rec['glance']['needs_person']['check_rows']; assert n == before['glance']['needs_person']['check_rows'] + 1 and f'{n} automated check' in (t / 'summary.html').read_text(encoding='utf-8')
 

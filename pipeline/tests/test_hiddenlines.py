@@ -129,6 +129,26 @@ def test_running_heads_stay_hidden_and_are_not_listed(tmp_path):
     assert {k: rec[k] for k in ('restored', 'left', 'crowded')} == {'restored': [], 'left': [], 'crowded': {}} and hiddenlines.flags(rec) == [] and heard(path) == heard(was)
 
 
+def test_a_line_near_the_edge_that_looks_like_no_running_head_is_listed(tmp_path):
+    """The last line of a table or a caption, directly under the text; a line that stands apart is a foot."""
+    pages = [[T('Island Seasons', 40 + n % 3, tag=None), *BODY] for n in range(6)]
+    for n in (2, 3): pages[n].append(T('Boats that came back late', 579))
+    pages[2].append(T('Total of all boats', 590, tag=None)); pages[4].append(T('Printed on the island', 590, tag=None)); pages[3] += [T(w, 200 + 50 * k, x=90 + 60 * k, tag=None) for k, w in enumerate(('North Harbor', 'Long Beach', 'Stone Hill'))] + [T('Total of all nets', 590, tag=None)]
+    rec, path, was = step(tmp_path, pages)
+    assert rec['left'] == [{'page': 3, 'text': 'Total of all boats', 'why': 'edge'}] and rec['crowded'] == {'4': 3} and not rec['restored'] and heard(path) == heard(was)
+    assert rec['to_check'] == {'lines': [{'page': 3, 'text': 'Total of all boats'}], 'many': {'4': 4}} and hiddenlines.WHY['edge'] in hiddenlines.flags(rec)[0][1]
+
+
+def test_a_title_repeated_below_the_running_head_is_listed(tmp_path):
+    """The title of a figure or a table on six pages in a row, a clear space below the running head; a running head of two lines stays one."""
+    rec, *_ = step(tmp_path, [[T('Island Seasons', 40, tag=None), T('Boats by harbor, continued', 85, tag=None), *BODY] for _ in range(6)])
+    assert rec['to_check']['lines'] == [{'page': n, 'text': 'Boats by harbor, continued'} for n in range(1, 7)] and not rec['restored']
+    rec, *_ = step(tmp_path, [[T('Island Seasons', 30, tag=None), *([T('Boats that came late', 62, tag=None)] if n == 2 else []), *([T('The Harbor', 60, size=22, tag=None)] if n == 4 else []), *BODY] for n in range(6)])
+    assert rec['to_check']['lines'] == [{'page': 3, 'text': 'Boats that came late'}, {'page': 5, 'text': 'The Harbor'}]       # inside the margin
+    rec, *_ = step(tmp_path, [[T('Island Seasons', 66, tag=None), T('Boats and Harbors', 77, tag=None), *BODY] for _ in range(6)])
+    assert rec['to_check'] == {'lines': [], 'many': {}} and not rec['restored']
+
+
 @pytest.mark.parametrize('n', [5, 8])
 def test_maps_whose_labels_share_heights_are_listed_not_taken_for_running_heads(tmp_path, n):
     a, b = ('North', 'Long', 'Stone', 'East', 'Broken', 'West', 'Shallow', 'High'), ('Harbor', 'Beach', 'Point', 'Garden', 'Reef', 'Cape', 'River', 'Tower')
@@ -345,7 +365,7 @@ def test_intakes_own_note_leaves_out_what_the_row_names(tmp_path):
 def test_the_words_of_the_row():
     say = lambda lines=(), many=None: plainwhy.hidden_lines({'lines': [{'page': p, 'text': t} for p, t in lines], 'many': many or {}})
     assert say() == ''
-    assert say([(12, 'Part One')]) == ('It stands outside the top and bottom edges of the page, where running heads belong, so it may be part of the text: "Part One" on PDF 12. '
+    assert say([(12, 'Part One')]) == ('It doesn\'t look like a running head or a page number, so it may be part of the text: "Part One" on PDF 12. '
                                        'Compare it with its page. If it belongs to the text, it requires a tag.')
     two = say([(12, 'Part One'), (14, 'part  one'), (20, 'Drawn by the pilot')])                      # equal lines joined
     assert '"Part One" on PDF 12 and 14; "Drawn by the pilot" on PDF 20.' in two and two.endswith('Compare each with its page. A line that belongs to the text requires a tag.')

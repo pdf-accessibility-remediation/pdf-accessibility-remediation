@@ -14,7 +14,8 @@ are hidden on HEADS pages or more, with a page number at one end or words hidden
 smaller don't count: a part's title is repeated in the running heads of its pages. Up to ALONE such lines on a page
 are given back; more of them are a map or a diagram, whose labels only a person can judge, so the page is listed. A line that may still be
 a running head is listed too, never given back, unless a hidden page number stands beside it: then it is one. A single letter (a stray mark
-that OCR read as one) stays in intake.json only.
+that OCR read as one) stays in intake.json only. A line that was passed over because of its height, but looks like no running head, is listed
+too (_no_heads).
 
 A line that directly follows a paragraph (one line below it, at the same left edge) goes into that paragraph's tag, at its place there; any
 other becomes a paragraph of its own after what stands above it, or, on a page where nothing else is read, between the pages around it. Each
@@ -33,6 +34,7 @@ ALONE = 2                   # hidden lines on a page that may be given back; mor
 WORDS = 3                   # the same words hidden on this many pages may be a running head
 LARGER = 1.5                # a line this many times as large as the same words on another page is no running head like them
 LETTERS = 3                 # letters a line needs to be told from a stray mark
+SECOND = 2.2                # times its height: a line this far below a running head is not the head's second line
 APART = 3                   # em: a wider space parts two columns, so a line hidden beside other text is found too
 STEP, EDGE = 1.6, 4         # a line directly follows another: at most so many times the type size lower, its left edge within EDGE pt
 INK = 48                    # gray levels between the darkest and the lightest point of a line that can be seen
@@ -45,6 +47,7 @@ WHY = {'number': 'a number at one end may be a page number',
        'height': 'running heads stand at this height on other pages',
        'short': 'too short to tell from a stray mark',
        'turned': 'the text is not printed upright',
+       'edge': 'it stands near the edge of the page, but it does not look like a running head or a page number',
        'unseen': 'nothing can be seen on the page there',
        'shared': 'the text is part of a drawing used in more than one place',
        'no entry': 'the page has no entry in the tag-tree index',
@@ -143,24 +146,56 @@ def find(path, own=None):
     """See the top. lines: each with why ('' to be given back, else a key of WHY); crowded: {page: its number of lines}; own: the pages with
     lines that the PDF itself marks as decoration, which stay so."""
     every, pages = hidden(path); by, said = collections.defaultdict(list), _said(every)
-    heads, near = _heads(every, said, pages)
+    heads, near = _heads(every, said, pages); edge = collections.defaultdict(list)
     for i, x in enumerate(every):
         x['near'] = i in near
         if x['at'] >= bands.TOP and x['foot'] >= bands.BOTTOM and i not in heads: by[x['page']].append(x)
+    for x in _no_heads(path, every, heads, near, said, pages): edge[x['page']].append(x)
     out = {'lines': [], 'crowded': {}, 'held': {}, 'own': []}
-    if own and by:
+    if own and (by or edge):
         with pdfplumber.open(own) as pl:
-            for n in sorted(by):
+            for n in sorted({*by, *edge}):
                 was = [c for c in _seen(pl.pages[n - 1])[0] if c.get('tag') == 'Artifact']; pl.pages[n - 1].close()
-                keep = [x for x in by[n] if not any(abs(c['top'] - x['top']) < 1 and x['x0'] - 1 <= c['x0'] <= x['x1'] for c in was)]
-                if len(keep) < len(by[n]): out['own'].append(n)
-                by[n] = keep
+                for of in (by, edge):
+                    keep = [x for x in of.get(n, []) if not any(abs(c['top'] - x['top']) < 1 and x['x0'] - 1 <= c['x0'] <= x['x1'] for c in was)]
+                    if len(keep) < len(of.get(n, [])) and n not in out['own']: out['own'].append(n)
+                    if n in of: of[n] = keep
     for n, xs in sorted(by.items()):
         if len(xs) > ALONE: out['crowded'][n] = len(xs); out['held'][n] = xs; continue
         for x in sorted(xs, key=lambda x: x['top']):
             x['why'] = _doubt(x, said, pages)
             if x['why'] != 'height' or not _numbered_head(x, every, pages): out['lines'].append(x)
-    _look(path, [x for x in out['lines'] if not x['why']])
+    for n, xs in sorted(edge.items()):                              # listed only: they change nothing for the other lines of the page
+        for x in xs: x['why'] = 'edge'
+        if n in out['held']: out['held'][n] = out['held'][n] + xs
+        else: out['lines'] += xs
+    out['lines'].sort(key=lambda x: (x['page'], x['top']))
+    _look(path, [x for x in out['lines'] if x['why'] in ('', 'edge')])
+    return out
+
+
+def _no_heads(path, every, heads, near, said, pages):
+    """The lines passed over as running heads or feet that look like none. One in the margins, at no height of theirs and with no words of theirs, that
+    follows the text of the page directly (the last line of a table or a caption), has a running head more than a line nearer the edge, or is LARGER
+    than the running heads (the title of a chapter). And one taken for a running head although another stands so much nearer the edge of its page (the
+    title of a figure or a table, repeated on its pages)."""
+    on, out, ask = collections.defaultdict(list), [], collections.defaultdict(list); tall = lambda x: x['bottom'] - x['top']
+    for i in heads | near: on[every[i]['page']].append(every[i])
+    below = lambda x, k: any(y[k] + SECOND * max(tall(x), tall(y)) < x[k] for y in on[x['page']])
+    sizes = sorted(every[i]['size'] for i in heads if every[i]['size']); usual = sizes[len(sizes) // 2] if sizes else 0
+    for i, x in enumerate(every):
+        if len(x['letters']) < LETTERS: continue
+        k = 'at' if x['at'] < x['foot'] else 'foot'
+        if i in heads:
+            if _like_head(x, said, pages) == 'words' and below(x, k): out.append(x)
+        elif (x['at'] < bands.TOP or x['foot'] < bands.BOTTOM) and i not in near and not _like_head(x, said, pages):
+            if below(x, k) or usual and (x['size'] or 0) >= LARGER * usual: out.append(x)
+            else: ask[x['page']].append((x, k))
+    if ask:
+        with pdfplumber.open(path) as pl:
+            for n, xs in ask.items():
+                cs = _seen(pl.pages[n - 1])[0]; pl.pages[n - 1].close()
+                out += [x for x, k in xs if any(-1 < (c['top'] - x['bottom'] if k == 'at' else x['top'] - c['bottom']) < tall(x) for c in cs)]
     return out
 
 
@@ -478,7 +513,7 @@ def flags(rec):
         for w, t in WHY.items():
             xs = [x for x in left if x['why'] == w]
             if xs: why.append(f'{by(xs)} ({t}). A person checks whether it belongs to the text' if len(xs) == 1 else f'{by(xs)} ({t}). A person checks whether they belong to the text')
-        out.append((TO_CHECK, 'the auto-tagger marked these lines as decoration, so a screen reader skips them, and they do not stand where running heads and page numbers do. '
+        out.append((TO_CHECK, 'the auto-tagger marked these lines as decoration, so a screen reader skips them, and they may belong to the text of the page. '
                     + '. '.join(why), sorted({x['page'] for x in left} | {int(n) for n in rec.get('crowded') or {}}), True))
     if rec.get('error') and not left:
         out.append(('Hidden lines not checked', 'the lines the auto-tagger marked as decoration could not be checked: a person listens to a few pages with photo credits, captions or maps', None, True))

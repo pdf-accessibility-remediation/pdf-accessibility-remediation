@@ -161,7 +161,7 @@ def hidden_lines(to_check):
     groups, many = hidden_groups(to_check), {int(p): n for p, n in (to_check.get('many') or {}).items()}; on = collections.defaultdict(list); out = []
     if not groups and not many: return ''
     one = len(groups) == 1 and len(groups[0][1]) == 1 and not many
-    said = ('It stands' if one else 'They stand') + ' outside the top and bottom edges of the page, where running heads belong, so ' + ('it' if one else 'they') + ' may be part of the text'
+    said = ("It doesn't look like a running head or a page number, so it" if one else "They don't look like running heads or page numbers, so they") + ' may be part of the text'
     for t, ps in groups[:LINES]: on[tuple(ps)].append(f'"{t}"')
     rest = len(groups) - LINES
     out.append(said + (': ' + '; '.join(f'{_and(ts)} on PDF {_and([str(p) for p in ps])}' for ps, ts in on.items()) if on else '') + '.' + (f' {rest} more {"is" if rest == 1 else "are"} listed in "Details".' if rest > 0 else ''))
