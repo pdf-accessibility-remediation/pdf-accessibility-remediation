@@ -471,6 +471,56 @@ CODE_WHY = 'the language code is in question'                     # apply.py (#2
 HIDDEN_WHY = 'the text is hidden from screen readers'              # apply.py (#227): a running head or other decoration, hidden before the
                                                                   # language step's tags were written: nothing is lost
 
+# The languages in which "the" and "and" are no words, so that one at the edge of a word form is the English around it (#227, 252q D62). A
+# list of what is allowed, never of exceptions: "and" is a word in Danish or Estonian, for one, and nobody can name every such language.
+TRIM_LANGS = {'es', 'sa'}
+_EDGE = {'the', 'and'}
+
+def _cut(p, word, end, rest):
+    """The place p without the English word at its start (or end), or None when its characters don't hold it there. A form broken by a
+    hyphen has a place for each part: the part away from the word, a piece of rest (the form without the word, no spaces), stays."""
+    segs = [list(s) for s in p.get('segments') or [[p['mcid'], p['first'], p['last']]]]; brk = list(p.get('breaks') or []); t = p.get('text') or ''
+    m = re.search(rf'[\s,;]*{word}$' if end else rf'^{word}[\s,;]*', t, re.I)
+    if not m and t.strip() and (rest.startswith if end else rest.endswith)(re.sub(r'\s+', '', t)): return p
+    if not m or len(m[0]) >= len(t) or len(t) != sum(b - a + 1 for _, a, b in segs): return None
+    n = len(m[0])
+    while n:
+        s = segs[-1 if end else 0]; k = min(n, s[2] - s[1] + 1); n -= k
+        if end: s[2] -= k
+        else: s[1] += k
+        if s[1] > s[2]:
+            segs.pop(-1 if end else 0)
+            if brk: brk.pop(-1 if end else 0)
+    out = {k: v for k, v in p.items() if k not in ('segments', 'breaks')}
+    out.update(mcid=segs[0][0], first=segs[0][1], last=segs[0][2], text=t[:m.start()] if end else t[m.end():], whole=False)
+    if len(segs) > 1: out.update(segments=segs, **({'breaks': brk} if p.get('breaks') else {}))
+    return out
+
+def trim_english(fs, dec):
+    """(forms, decisions, trims): the forms without an English "the" or "and" at an edge, for a decision that names one of TRIM_LANGS (or
+    was made on a form already trimmed: `trimmed`). A trimmed form that equals another one with the same language joins it, under that
+    one's decision; with another language it stays as it was. trims: [{'id', 'from': the old key, 'to', 'forms': (old, new), 'lang', 'places'}]."""
+    by = {(f['group'], f['form']): f for f in fs if f['group'] != 'existing'}; swap, gone, trims, dec = {}, set(), [], dict(dec)
+    for f in fs:
+        d = dec.get(f['id']) or {}
+        if f['group'] == 'existing' or d.get('rule') or not (d.get('trimmed') or str(d.get('lang') or '').split('-')[0] in TRIM_LANGS): continue
+        ws, ps = f['form'].split(), f['places']
+        while len(ws) > 1 and ps and (end := next((e for e in (False, True) if ws[-1 if e else 0].strip(',;').lower() in _EDGE), None)) is not None:
+            w = ws[-1 if end else 0].strip(',;'); rest = ''.join(ws[:-1] if end else ws[1:]); cut = [_cut(p, w, end, rest) for p in ps]
+            if None in cut or cut == ps: ps = None; break
+            ps = cut; ws = ws[:-1] if end else ws[1:]
+            if end: ws[-1] = ws[-1].rstrip(',;') or ws[-1]
+        form = ' '.join(ws)
+        if not ps or form == f['form']: continue
+        other = by.get((f['group'], form))
+        if other is not None and (dec.get(other['id']) or {}).get('lang') not in (None, d.get('lang')): continue
+        old = f'{f["group"]}|{f["form"]}'; trims.append({'id': f['id'], 'from': old, 'to': f'{f["group"]}|{form}', 'forms': (f['form'], form), 'lang': d.get('lang'), 'places': len(ps)})
+        if other is None: swap[f['id']] = by[(f['group'], form)] = {**f, 'form': form, 'places': ps, 'trimmed': [old]}; continue
+        swap[other['id']] = {**other, 'class': sorted(set(other['class']) | set(f['class'])), 'places': other['places'] + ps, 'trimmed': (other.get('trimmed') or []) + [old]}
+        by[(f['group'], form)] = swap[other['id']]; gone.add(f['id'])
+        if not dec.get(other['id']): dec[other['id']] = d
+    return [swap.get(f['id'], f) for f in fs if f['id'] not in gone], {i: d for i, d in dec.items() if i not in gone}, trims
+
 def to_rows(fs, decisions, tag_conf=('high', 'medium'), readings=None, reasons=None, dict_rule=None):
     """Decisions → language_parts, version 2 (review 06, record size): one entry per form, with the AI's answer and whether
     it is tagged (`tag`: high or medium confidence with a language), and the places as rows [page, mcid, first, last,
@@ -494,6 +544,7 @@ def to_rows(fs, decisions, tag_conf=('high', 'medium'), readings=None, reasons=N
              **({'rule': d['rule']} if d.get('rule') else {}), **({'reading': (readings or {})[f['id']]} if f['id'] in (readings or {}) else {}),
              **({'carried': f['carried']} if f.get('carried') else {}),
              **({'custom': True} if d.get('custom') else {}),
+             **({'trimmed': f['trimmed']} if f.get('trimmed') else {}),
              **({'no_answer': (reasons or {})[f['id']]} if not d and (reasons or {}).get(f['id']) in NO_ANSWER else {}),
              'tag': can_tag,
              **({'person': True} if (not is_dict and needs_person(f, d)) else {}), 'places': len(f['places']),

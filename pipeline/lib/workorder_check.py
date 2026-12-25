@@ -321,6 +321,7 @@ FORM_KEYS = {'key', 'form', 'group', 'class', 'lang', 'confidence', 'why', 'evid
              'latin_list', 'latin_phrase',      # proposal 14: the review page's dictionary marks (review 15, M1)
              'added',                           # #176 round 08 item 13: a word form a person added ({by, on})
              'picked',                          # #176 round 18/21: the places a person ticked (langreq.row_id strings)
+             'trimmed',                         # #227: the longer forms this one was before an English "the" or "and" was cut (langreq.trim_english)
              'dict_override'}                   # #162 (M4): a reviewer's per-form override of the book-level dictionary rule
 RULES = {'reading', 'dictionary'}               # lib/hanreading.RULE (#123), lib/langfilter.RULE (#162)
 DICT_RULE_KEYS = {'scope', 'lang', 'custom', 'confirmed', 'declined', 'brackets_ai', 'forms', 'places',

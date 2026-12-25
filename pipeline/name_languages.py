@@ -157,6 +157,7 @@ def reviewed_decisions(wo):
             out[f['key']] = {'lang': f['lang'], 'confidence': 'high', 'why': 'language'}
         elif f.get('decided') == 'untagged':
             out[f['key']] = {'lang': None, 'confidence': 'high', 'why': 'doc_lang'}
+        if f['key'] in out: out.update({k: {**out[f['key']], 'trimmed': True} for k in f.get('trimmed') or []})     # the finder still finds the longer form
     return out
 
 def candidates(args, wo):
@@ -823,6 +824,8 @@ def merge(R, wo_path, fs, dec, rec, held=(), note=None, contexts=None, readings=
     is an earlier try's (#227): still counted as not decided."""
     if not os.path.exists(wo_path): return
     wo = json.load(open(wo_path, encoding='utf-8'))
+    asked = [form_key(f) for f in fs]                  # as they were sent; from here on without an English "the" or "and" at an edge
+    fs, dec, trims = langreq.trim_english(fs, dec)
     lp = langreq.to_rows(fs, dec, readings=readings, reasons=reasons, dict_rule=dict_rule)
     pages = max([p['page'] for f in fs for p in f['places']] + [1])
     tmp = {'language_parts': lp}; dropped = workorder_check.check_language_parts(tmp, 10 ** 6)
@@ -833,7 +836,9 @@ def merge(R, wo_path, fs, dec, rec, held=(), note=None, contexts=None, readings=
     if rec is None: return
     if (wo.get('source') or {}).get('sha256'):
         rec['input_sha256'] = wo['source']['sha256']
-    rec['targets_sha256'] = hashlib.sha256(json.dumps([form_key(f) for f in fs]).encode()).hexdigest()
+    rec['targets_sha256'] = hashlib.sha256(json.dumps(asked).encode()).hexdigest()
+    rec.pop('trimmed', None)
+    if trims: rec['trimmed'] = [{k: v for k, v in t.items() if k not in ('id', 'forms')} for t in trims]
     person = []
     for f in fs:
         d = dec.get(f['id'])
@@ -846,6 +851,9 @@ def merge(R, wo_path, fs, dec, rec, held=(), note=None, contexts=None, readings=
     rec['language_parts'] = wo.get('language_parts') or {'parts': []}      # decide.py puts these back when it rebuilds workorder.json (M8)
     if contexts:                                       # the words around each form, for the review page only (kept beside the digest, never in the record)
         key_of = {f['id']: e['key'] for f, e in zip(fs, (wo.get('language_parts') or {}).get('forms') or [])}
+        for t in trims:                                # the brackets around the shorter form
+            old, new = t['forms']; a, _, b = old.partition(new)
+            if t['id'] in contexts: contexts = {**contexts, t['id']: contexts[t['id']].replace(f'[{old}]', f'{a}[{new}]{b}', 1)}
         rec['contexts'] = {key_of[i]: c for i, c in contexts.items() if i in key_of}
     rec['held_back'] = [f['form'] for f in held][:200]; rec['held_back_count'] = len(held)
     if held:                                           # #159: kinds, the keys' hash, and why (from the step's own estimate when it ran)

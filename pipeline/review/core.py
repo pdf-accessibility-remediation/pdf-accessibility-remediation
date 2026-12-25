@@ -1687,7 +1687,7 @@ def correction_forms(pdf, corrections, lp, doc_lang=None):
     if not langreq.has_forms(lp) or not corrections or not pdf or not os.path.isfile(pdf): return []
     from lib import plumb_fix, plpages, langcands  # noqa: F401  plumb_fix before pdfplumber reads a page
     import pikepdf
-    have = {f.get('key') for f in lp.get('forms') or [] if isinstance(f, dict)}
+    have = {k for f in lp.get('forms') or [] if isinstance(f, dict) for k in [f.get('key'), *(f.get('trimmed') or [])]}
     out = collections.OrderedDict()
     PL = plpages.Lazy(pdf)
     try:

@@ -272,6 +272,15 @@ approved.
    version 3 when a place spans several runs: such a row is `[page, [[mcid, first, last], …], form]`, every other row as
    in version 2. Only `lib/langreq.py` reads rows by their shape: `rows()` and `has_forms()`).
    The work-order prompt (`workorder_v11.md`, `workorder_v12.md`, and `workorder_v13.md` after them) leaves language tags to this step.
+   - **An English "the" or "and" at the edge of a word form is cut** (#227, `lib/langreq.py` `trim_english`): the finder may take
+     one in ("the prana"), and the tag would then have it read in the other language.
+     - Only when the AI's answer is one of the languages in `TRIM_LANGS` (Spanish and Sanskrit now), where neither is a word. "and"
+       is one in Danish and Estonian, for example, so any other language stays as it is until it is added to the list.
+     - A shortened word form that equals another one of the same kind and language joins it, so one decision covers both. With
+       different languages both stay as they were.
+     - The answer is still kept under the word form that was sent, so nothing is asked or paid again. The work order holds the
+       shorter one, with the longer ones in its `trimmed`. A person's earlier approval was given for the longer one, so the shorter
+       one asks for a new approval.
    - **Finder join boundaries (#189):** `lib/langcands.py::next_run()` requires matching italic state across a run boundary so a roman English candidate never joins an adjacent italicized foreign word, and `lib/langjoin.py::_rule1()` (`strict=True`) treats `langcands.CUT` (brackets, quotes, dashes, slashes) at a run boundary as a word break.
    - **Pre-review reachability trial (#187):** during `review_workorder.py --prepare`, `review/core.py::dry_run()` runs `apply.py` once on a temporary copy with every AI word form enabled (`lib/langtrial.py`), saving a compact `trial_lang.json`; the trial stops once the language step's result is final, before the back matter and the save, and writes no PDF (`--trial=lang`, #220) so the first review grays out places a tag cannot reach (including pixel-diff refusals and fixed kana/Hangul runs) before Finish Review. When `REVIEW_DRYRUN=off`, `langtrial.predict_local_rules()` still predicts fixed kana/Hangul runs. `report.py` removes `trial_lang.json` once a real result is built.
 4. **The reviewer decides every form** on the review page's "Languages" section (see [Review page](review-page.md#languages)),

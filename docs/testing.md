@@ -34,6 +34,8 @@ The tests in `pipeline/tests/` call one function at a time with hand-made inputs
   - unknown keys and objects; tag types that are not allowed; bad regexes and page ranges; table header counts and, with the audit's table layout, a table reading that doesn't fit its cells; alt text for an image that was not sent; language tags
   - section moves, one or a list. Dropped, each alone: one where the audit finds nothing out of place in its pages or where it lands (kept when it lands before the flagged one of a swapped pair), a fourth, an overlapping one, and one landing inside another. The full reading order is used when given.
   - the [OCR word](ocr-words.md) readings, including the one-third limit, the quarter cost of OCR junk characters, and added punctuation, from the AI and from "Finish Review"
+- `test_trim_english.py` (#227, an English "the" or "and" at the edge of a word form): cut only in the listed languages, across
+  runs, joined with an equal word form, and the saved answer still found under the longer one, on made-up words.
 - `test_split_words.py` (#177, words split inside a line):
   - a word drawn across text objects, several marked spaces in one
     word, a marked space inside one text object, a marked space at a word start (not joined), a word across two runs, a word
