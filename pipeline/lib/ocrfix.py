@@ -326,6 +326,20 @@ def _reword(t, to):
     def one(m): w = to.get(next(n), m[2]); return m[1] + w if w else '\n' * ('\n' in m[1])
     return re.sub(r'\n +', '\n', re.sub(r'(\s*)(\S+)', one, t)) if to else t
 
+def changed(old, new):
+    """#224: what differs between two texts of a page, word by word, for a person to look at: [(the words before, the words now)], either ''
+    for words added or taken out. Not a difference in spaces alone. Of a long word (a line in a script written without spaces), the part that changed."""
+    a, b, out = words(old), words(new), []
+    for tag, i1, i2, j1, j2 in _codes(a, b):
+        if tag == 'equal' or ''.join(a[i1:i2]) == ''.join(b[j1:j2]): continue
+        out += list(zip(a[i1:i2], b[j1:j2])) if i2 - i1 == j2 - j1 else [(' '.join(a[i1:i2]), ' '.join(b[j1:j2]))]
+    return [_near(x, y) for x, y in out if x != y]
+def _near(x, y, long=24, beside=4):
+    if ' ' in x + y or max(len(x), len(y)) <= long: return x, y
+    n = min(len(x), len(y)); i = next((k for k in range(n) if x[k] != y[k]), n); j = next((k for k in range(n - i) if x[-1 - k] != y[-1 - k]), n - i)
+    i, j = max(0, i - beside), max(0, j - beside)
+    return tuple('…' * (i > 0) + s[i:len(s) - j] + '…' * (j > 0) for s in (x, y))
+
 def texts(c):
     """A saved correction's texts, as the language finder takes them: {text, base}, and start when it has one."""
     return {'text': c['text'], 'base': c.get('base'), **({'start': c['start']} if c.get('start') else {})}

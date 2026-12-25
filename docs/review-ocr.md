@@ -159,7 +159,9 @@ Known limits: a search for part of a corrected word, or for a very long correcti
 - **Current Verdict** says why ("Not Reviewed: approved by Lee on December 1, 2026, then a correction of PDF 12 was saved by Kim on December 3, 2026: the corrected text needs a new approval.")
 - "Ready to ship?" stays no until a new verdict is recorded.
 
-review.md's "OCR text reviewed by a person" row says the same. Before any approval, a correction leaves the verdict as it is.
+**The words changed since the approval.** When an approval no longer covers a page, for a correction or for any other change of its text, the page's card lists the words that differ, above its text: "**Words Changed since the Approval**. Changed since the approval by Lee on December 1, 2026. Compare these words with the page image first. The page still requires a new approval." Each line says "x is now y", "Added: …" or "Taken out: …". The first 40 changes are listed and the rest are counted. The list compares the text of the approved PDF with the text as the PDF has it, or as the next apply writes it. A reading the approval named is left out, since it was approved. When the approved text is no longer kept (for example after "Clean Up Space"), the card says so and asks for the whole page to be compared with the scan. The list only shows where to look first: the verdict is still the person's.
+
+review.md's "OCR text reviewed by a person" row says that the approval ended. Before any approval, a correction leaves the verdict as it is.
 
 **When the approval comes back (#224).** Removing a correction with **Remove Correction** puts the approval it ended back in force, when all of this holds:
 - the correction was never written into the PDF

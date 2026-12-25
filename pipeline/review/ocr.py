@@ -552,6 +552,18 @@ def opening(R, n, draft=None):
     if not pdf or n in whole: return None, None
     return finished_flow(pdf, n) or None, None
 def starting(R, n): return opening(R, n)[0]
+def words_since(R, n, got, base):
+    """#224: ocrcover.words_since of the page's text as it stands: what the finished PDF holds, with a correction saved or removed since as the next
+    apply writes it. got: opening()'s answer; base: the page's OCR text (Text.flow)."""
+    intake, rec = (core.load(os.path.join(R, *p)) or {} for p in (('_intake', 'intake.json'), ('record.json',))); pdf = ocrcover._result(R, rec)
+    cur = next((c for c in corrections(intake) if c['page'] == n), None); now = pdf and finished_flow(pdf, n) or base; sha = attached(rec).get(n) if pdf else None
+    if sha == (cur and cur.get('text_sha256')): text = now if pdf else got[0] or now
+    elif got[0]: text = got[0] if cur is None else got[1]
+    elif cur and any(x.get('page') == n and x.get('checked_draft') for x in (rec.get('apply') or {}).get('page_readings') or [] if isinstance(x, dict)): text = cur['text']
+    else:                                                      # saved before there was a finished PDF: a word it leaves alone keeps the AI's reading (lib/ocrfix.moved)
+        held = next((c['text'] for c in ((intake.get('review') or {}).get(CORR_HISTORY) or [])[::-1] if sha and c.get('page') == n and c.get('text_sha256') == sha), None)
+        text = ocrfix.moved(base, cur['text'] if cur else base, now, held)[1]
+    return ocrcover.words_since(R, n, text)
 
 def check_correction(fields, intake, base, date=None, start=None):
     """A correction as it will be recorded, from the page's fields ({page, text, reviewer}); base: the page's OCR text (Text.flow), start: the
@@ -835,6 +847,7 @@ def section(R, digest=None, wo=None):
             'words_by_page': {str(p): ws for p, ws in by_page.items() if p in set(showable_pages(intake)) - set(pages)},   # for Show Another Page
             'check': to_check(R, intake), 'languages': languages(intake, listed_pages(intake)), 'lang': lang, 'lang_why': lang_why,
             'current': av if isinstance(av, dict) else None, 'reset': G.ocr_reset_words((intake.get('review') or {}).get(RESET)), 'history': [h for h in (intake.get('review') or {}).get('history') or [] if isinstance(h, dict)],
+            'since': ocrcover.since_pages((now['intake'] if rec else intake).get('review') or {}),      # #224: the pages whose cards list the words changed since the approval
             'approval_ended': approval_ended(intake), 'approval_note': f'This approval was {note}.' if note else None,                          # #227: review/ocrcover.py
             'not_covered': G.not_covered_text(past) if past else None,      # #227: shown in place of the verdict while this PDF holds text it doesn't cover; `current` stays the verdict on record
             **live_or_current(R, intake, rec),            # #227: the replaced words (from the result or the trial run), the readings to choose about (#119 4b), and their mark

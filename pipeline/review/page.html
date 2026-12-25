@@ -795,6 +795,7 @@ const OCR_TEXT = DATA.ocr_text || {};                  // 15: the first pages' t
 const OCR_FIN = {};                                    // #227: {page: the finished PDF's text}, only where it differs from OCR_TEXT
 const OCR_FLOW = {};                                   // #210: each page's text in drawing order, the correction editor's start
 const OCR_FROM = {};                                   // #224: {page: {id, finished}}: that text's mark, sent back with the correction, and whether it is the finished PDF's
+const OCR_SINCE = {};                                  // #224: {page: the words changed since the approval that no longer covers it}
 const OCR_FIXED = {};                                  // #224: a corrected page's own text as the finished PDF stands now: an AI reading rejected since is not in it
 const ocrBox = document.getElementById('ocr-text');
 const VERDICT_LABEL = { 'approved': 'Approved', 'not approved': 'Not Approved', 'sent to a language reader': 'Sent to a Language Reader' };
@@ -888,16 +889,26 @@ function ocrCard(p) {
     (fixOf(p.page) ? ' · Corrected' : '') + '</h3>' +
     '<div class="ocr-pair"><div class="imgs"><img loading="lazy" src="' + png(p.page) + '"' + box(png(p.page).slice(1), 0) + ' alt="PDF ' + p.page + ', the page as scanned"></div>' +
     '<div><div class="ocr-fin">' + ocrFin(p.page) + '</div><div class="edit-label ocr-lab">' + ocrLab(p.page) + '</div><pre class="ocrtext" data-page="' + p.page + '"' + ocrLang() + '>' + (OCR_TEXT[p.page] != null ? esc(OCR_TEXT[p.page]) : 'Loading the text…') + '</pre></div></div>' +
-    fixBlock(p) +
+    '<div class="ocr-since">' + ocrSince(p.page) + '</div>' + fixBlock(p) +
     ((p.findings || []).length ? '<ul>' + p.findings.map(f => '<li>' + esc(upper(f)) + '</li>').join('') + '</ul>' : '') +
     ((p.words || []).length ? '<div class="ctx">OCR words on this page: ' + p.words.map(ocrWord).join(' · ') + '</div>' : '') + '</article>';
 }
 // #227: the text the finished PDF holds on a page, first, when it differs from what OCR read (b.finished): it is what an approval is about
 function ocrFin(n) { return OCR_FIN[n] == null ? '' : '<div class="edit-label">Text in the Finished PDF</div><pre class="ocrtext"' + ocrLang() + '>' + esc(OCR_FIN[n] || '(no text on this page)') + '</pre>'; }
+// #224: the words changed since the approval that no longer covers this page (b.since): what to look at first. The approval is still asked for
+function ocrSince(n) {
+  const s = OCR_SINCE[n]; if (!s || !(OCR.since || []).includes(Number(n))) return '';
+  const who = 'since the approval' + (s.reviewer ? ' by ' + esc(s.reviewer) : '') + (s.date ? ' on ' + esc(fmtDay(s.date)) : ''), again = ' The page still requires a new approval.', w = t => '<span' + ocrLang() + '>' + esc(t) + '</span>';
+  if (!s.words) return '<p class="ctx">The text changed ' + who + '. The approved text is no longer kept, so the changed words can\'t be listed: compare the whole page with the scan.' + again + '</p>';
+  if (!s.words.length) return '<p class="ctx">No word of the text read aloud changed ' + who + ': only spaces, or text that is not read aloud.' + again + '</p>';
+  return '<div class="edit-label">Words Changed since the Approval</div><p class="ctx">Changed ' + who + '. Compare these words with the page image first.' + again + '</p><ul>' +
+    s.words.map(([a, b]) => '<li>' + (!a ? 'Added: ' + w(b) : !b ? 'Taken out: ' + w(a) : w(a) + ' is now ' + w(b)) + '</li>').join('') + (s.more ? '<li>' + plural(s.more, 'more change', 'more changes') + '</li>' : '') + '</ul>';
+}
 const ocrLab = n => OCR_FIN[n] == null ? 'Text in the PDF' : 'Text as OCR Read It';
-const OCR_SEEN = {}, ocrAsk = n => OCR_TEXT[n] == null || !!OCR.finished && !OCR_SEEN[n];      // the first pages' text comes with the page, without the finished PDF's: a finished run asks for them too
-function ocrGot(n, b) { OCR_SEEN[n] = true; OCR_TEXT[n] = b.text || ''; OCR_FLOW[n] = b.flow || ''; OCR_FROM[n] = { id: b.flow_id, finished: !!b.flow_finished }; if (typeof b.finished === 'string') OCR_FIN[n] = b.finished; else delete OCR_FIN[n]; if (typeof b.fixed === 'string') OCR_FIXED[n] = b.fixed; else delete OCR_FIXED[n]; }
+const OCR_SEEN = {}, ocrAsk = n => OCR_TEXT[n] == null || (!!OCR.finished || (OCR.since || []).includes(Number(n))) && !OCR_SEEN[n];      // the first pages' text comes with the page, without the finished PDF's: a finished run asks for them too
+function ocrGot(n, b) { OCR_SEEN[n] = true; OCR_TEXT[n] = b.text || ''; OCR_FLOW[n] = b.flow || ''; OCR_FROM[n] = { id: b.flow_id, finished: !!b.flow_finished }; if (typeof b.finished === 'string') OCR_FIN[n] = b.finished; else delete OCR_FIN[n]; if (typeof b.fixed === 'string') OCR_FIXED[n] = b.fixed; else delete OCR_FIXED[n]; if (b.since) OCR_SINCE[n] = b.since; else delete OCR_SINCE[n]; }
 function ocrShow(pre) { const n = pre.dataset.page, at = pre.parentNode; pre.textContent = OCR_TEXT[n] || '(no text on this page)'; at.querySelector('.ocr-fin').innerHTML = ocrFin(n); at.querySelector('.ocr-lab').textContent = ocrLab(n);
+  const now = document.querySelector('#ocr-page-' + n + ' .ocr-since'); if (now) now.innerHTML = ocrSince(n);
   const mine = document.querySelector('#ocr-page-' + n + ' .ocr-mine'); if (mine && OCR_FIXED[n] != null) mine.textContent = OCR_FIXED[n]; }
 // the cards: the listed pages, then any other page with a correction or an open editor, or opened with Show Another Page
 const ocrShown = new Set();                            // those opened, until the page is reloaded: a redraw keeps them

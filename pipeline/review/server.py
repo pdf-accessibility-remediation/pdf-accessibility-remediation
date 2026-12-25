@@ -34,7 +34,8 @@ Routes (all call review/core.py; a later front end can replace this file and pag
                                  them (a normal step of the flow, so not an HTTP error the browser logs)
     GET  /ocr/text/<n>.json      the text of PDF page n, for the OCR Text section: only pages the section can show
                                  (review/ocr.py showable_pages), from an exact-path list made at start; with `flow`, the same text in
-                                 drawing order, which a correction starts from (#210)
+                                 drawing order, which a correction starts from (#210), and with `since`, the words changed since an
+                                 approval that no longer covers the page (#224)
     POST /ocr-verdict {verdict, reviewer, reason, pages, reads, to, close}  → review/ocr.py record(): written at once, on its
                                  own (not with Finish), dated the day it is recorded. close (OCR-only mode, Finish OCR Review):
                                  the server stops once it is written
@@ -679,8 +680,8 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
                 n = text_urls[path]
                 try:
                     done_ = O.finished_text(run_dir, n)          # #227: the page's text in the finished PDF, only when it isn't the text OCR left
-                    start, fixed = box_text(n); flow = start or page_text.flow(n)      # flow: the editor's text, in drawing order (#210); #224: the finished PDF's or the draft's, when there is one; fixed: the correction's, as it stands there
-                    return self.send(200, {'page': n, 'text': page_text(n), 'flow': flow, 'flow_id': ocrfix.sha(flow), 'flow_finished': bool(start), **({} if fixed is None else {'fixed': fixed}), **({'finished': done_} if done_ is not None else {})})
+                    got = start, fixed = box_text(n); flow = start or page_text.flow(n); since = O.words_since(run_dir, n, got, page_text.flow(n))      # flow: the editor's text, in drawing order (#210); #224: the finished PDF's or the draft's, when there is one; fixed: the correction's, as it stands there
+                    return self.send(200, {'page': n, 'text': page_text(n), 'flow': flow, 'flow_id': ocrfix.sha(flow), 'flow_finished': bool(start), **({} if fixed is None else {'fixed': fixed}), **({'since': since} if since else {}), **({'finished': done_} if done_ is not None else {})})
                 except Exception as e: return self.send(500, {'error': f'the text of PDF {n} could not be read ({type(e).__name__})'})
             if path in whole_urls: return self.send(200, whole_page(whole_urls[path]), 'text/html; charset=utf-8')
             if path in page_urls or path in word_urls or path in large_urls:

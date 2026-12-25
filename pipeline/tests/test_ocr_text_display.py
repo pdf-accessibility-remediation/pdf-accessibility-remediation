@@ -17,7 +17,7 @@ FIN = PAGE[PAGE.index('function ocrFin(n)'):PAGE.index('// the cards: the listed
 def run(ocr, calls, folder):
     if js_runner() is None: pytest.skip('no JavaScript engine (node or jsc) runs here')
     line = lambda s: next(x for x in PAGE.splitlines() if x.startswith(s))
-    code = ('const OCR = ' + json.dumps(ocr) + ', OCR_TEXT = {7: "came with the page"}, OCR_FLOW = {}, OCR_FROM = {}, OCR_FIN = {}, OCR_FIXED = {};\n' + '\n'.join(line(s) for s in ('const esc = ', 'const png = ', 'const plural = ', 'function fmtN(', 'function pdfPage(', 'const ocrLang = ', 'const wholePage = ')) +
+    code = ('const OCR = ' + json.dumps(ocr) + ', OCR_TEXT = {7: "came with the page"}, OCR_FLOW = {}, OCR_FROM = {}, OCR_FIN = {}, OCR_FIXED = {}, OCR_SINCE = {};\n' + '\n'.join(line(s) for s in ('const esc = ', 'const png = ', 'const plural = ', 'function fmtN(', 'function pdfPage(', 'const ocrLang = ', 'const wholePage = ')) +
             "\nconst tc = s => s, box = () => '', fmtDay = v => 'DAY ' + v, verdictText = v => v ? 'VERDICT ' + v.verdict : 'Not Reviewed';\n" + PART + FIN +
             '\n(typeof print === "function" ? print : console.log)(JSON.stringify([' + ', '.join(calls) + ']));')
     out = subprocess.run(js_file_cmd(code, folder), capture_output=True, text=True, timeout=30); assert out.returncode == 0, out.stderr; return json.loads(out.stdout)
