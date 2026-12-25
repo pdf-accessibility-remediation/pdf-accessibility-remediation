@@ -4363,7 +4363,7 @@ function langFold(g) {
   const rows = langRows[g.group] || [], pages = langPages(g), p = langPage[g.group] || 1;
   return '<details data-group="' + esc(g.group) + '"><summary>' + esc(g.group) + ': ' + fmtN(g.count) + ' word form' + (g.count === 1 ? '' : 's') +
     ' (' + langGroupPlaces(g) + ')</summary>' +
-    (g.optional ? '<p class="lang-meta">The AI describes these words as Pidgin but left them as English. They stay English unless a person approves the tag. Reviewing them is optional: the book can be Ready without it.</p>' : '') +   // #227 (291)
+    (g.optional ? '<p class="lang-meta">The AI describes these words as Pidgin but left them as English. They stay English unless a person approves the tag.</p>' : '') +   // #227 (291)
     langBar(g) +
     (pages > 1 ? langPager(g, 't') + '<h3 class="lang-page-h" id="lang-ph-' + langIdx(g) + '" tabindex="-1">Page ' + fmtN(p) + ' of ' + fmtN(pages) + '</h3>' : '') +
     '<div class="lang-list">' + rows.map(langRowHtml).join('') + '</div>' +
