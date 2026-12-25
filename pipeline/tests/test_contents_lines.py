@@ -185,6 +185,23 @@ def test_a_group_title_halfway_between_two_entries_is_no_name(space):
     assert ('entry', f'5. {TITLES[4]} 39') in items(r)
 
 
+def near(r): return [(i['text'], i['near']) for s in r['segments'] for i in s if i.get('near')]
+
+@pytest.mark.parametrize('up,down,said', [(4, 9, False), (8, 10, False), (9, 10, True)])
+def test_a_small_line_joined_by_a_narrow_margin_is_marked(up, down, said):
+    """227 D67: 0.97 of the space below still joins; a group's title just under that would join too, so review.md lists the line."""
+    r = placed([x for i in range(4) for x in (titled(i), small(NAMES[i], 4))] + [titled(4), small('THE SOUTH', up), titled(5, down), small(NAMES[5], 4)])
+    assert ('entry', f'5. {TITLES[4]} 39 THE SOUTH') in items(r)
+    assert near(r) == ([(f'5. {TITLES[4]} 39 THE SOUTH', ['THE SOUTH'])] if said else [])
+
+@pytest.mark.parametrize('up,down,said', [(3, 9, False), (7, 9, True)])
+def test_a_line_of_the_same_size_joined_by_a_narrow_margin_is_marked(up, down, said):
+    """227 D67, 270r: the second limit, 0.95 from line to line."""
+    r = placed([titled(i) for i in range(4)] + [(72, 'The south', None, up, 10), titled(4, down), titled(5)])
+    assert ('entry', f'4. {TITLES[3]} 30 The south') in items(r)
+    assert near(r) == ([(f'4. {TITLES[3]} 30 The south', ['The south'])] if said else [])
+
+
 # the last chapter's name and a page number set 5 points above its title: the shape of a page that goes on from the one before
 LAST = [(66, '12. Maple river, stone harbor, and the long search for a', None, 24, 9.5), (82, 'garden in winter', '259', 2.7, 9.5), small('IDA MOSS', 8.8, 82),
         (65, 'References', '281', 9.2, 9.5, 5), (65, 'Contributors', '311', 9, 9.5), (65, 'Index', '315', 9, 9.5)]
@@ -612,7 +629,10 @@ def test_review_md_names_the_items_to_look_at_and_the_pages_left(tmp_path):
     md, rec = report(tmp_path, [], log)
     assert 'Contents Pages Read from Their Printed Lines (1 built, 1 left as they were)' in md
     assert '- PDF 1: 9 entries built\n  - Without a page number (2): "PART ONE", "by Ann Marsh"\n  - With a page number that could not be read (1): "Foreword xiH"\n' in md
-    assert '- PDF 2: left as it was, because its entries stand in columns or side by side' in md
+    assert '- PDF 2: left as it was, because its entries stand in columns or side by side' in md and 'narrow margin' not in md
     assert rec['apply']['contents'] == log['contents'] and rec['glance']['needs_person']['executor_deferrals'] == 0
+    (tmp_path / 'm').mkdir(); log['contents']['built'][0]['near'] = [{'line': 'The south', 'with': '4. Harbor 30 The south'}]; md, rec = report(tmp_path / 'm', [], log)      # D67
+    assert '  - Joined with the entry above by a narrow margin (1): "The south" in "4. Harbor 30 The south"\n' in md and 'can be a group title of its own' in md
+    assert rec['glance']['needs_person']['executor_deferrals'] == 0
     (tmp_path / 'n').mkdir(); md, rec = report(tmp_path / 'n', [], {'contents': {'built': [], 'refused': []}})
     assert 'Printed Lines' not in md and 'contents' not in rec['apply']

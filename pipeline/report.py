@@ -1906,13 +1906,16 @@ if _ct.get('built') or _ct.get('refused'):
     n += 1; L += [f'### {n}. Contents pages read from their printed lines ({len(_ct.get("built") or [])} built, {len(_ct.get("refused") or [])} left as they were)', '',
                   'The contents tags on these pages were built from the printed lines, one entry for each title and its page number. The text and the '
                   'page look the same. An item without a page number can be a heading, such as a part title, or a piece of the entry beside '
-                  'it, such as an author\'s name or a second line. Compare those items with the page. This list is not counted. A page left as it was '
+                  'it, such as an author\'s name or a second line. Compare those items with the page. '
+                  + ('A line joined with the entry above it by a narrow margin can be a group title of its own. ' if any(x.get('near') for x in _ct.get('built') or []) else '')
+                  + 'This list is not counted. A page left as it was '
                   f'that should have contents tags is counted once: under "{G0.LEFT_NAME}", or in the AI\'s own item when it names the page.', '']
     for x in by_page(_ct.get('built') or []):
         L.append(line(f'- {pg(x["page"])}: {x["entries"]} {"entry" if x["entries"] == 1 else "entries"} built'
                       + ('' if x['no_number'] or x['unread'] else ', each with a page number that could be read'), pages=[x['page']]))
         for k_, w_ in (('no_number', 'Without a page number'), ('unread', 'With a page number that could not be read')):
             if x[k_]: L.append(xl(lambda X: f'  - {w_} ({len(x[k_])}): ' + ', '.join(f'"{X(t_)}"' for t_ in x[k_]), pages=[x['page']]))
+        if x.get('near'): L.append(xl(lambda X: f'  - Joined with the entry above by a narrow margin ({len(x["near"])}): ' + ', '.join(f'"{X(t_["line"])}" in "{X(t_["with"])}"' for t_ in x['near']), pages=[x['page']]))
     L += [line(f'- {pg(x["page"])}: left as it was, because {contents.SAID.get(x["why"], "it could not be read clearly")}'
                + (' (the AI did not name this page as contents; it stands between two that it did)' if x.get('between') else ''), pages=[x['page']])
           for x in by_page(_ct.get('refused') or [])] + ['']

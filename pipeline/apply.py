@@ -9452,6 +9452,7 @@ def fix_contents():
         its = [g['item'] for g in plan[p]['got'] if g['item']['kind'] != 'keep']; n = sum(i['kind'] == 'entry' for i in its)
         out['built'].append({'page': p, 'entries': n, 'no_number': [said(i['text']) for i in its if i['kind'] == 'heading'], 'unread': [said(i['text']) for i in its if i['unread']],
                              'layout': plan[p]['r']['layout'], **{k: True for k, on_ in (('after', plan[p]['after']), ('between', p in between)) if on_},
+                             **({'near': near} if (near := [{'line': said(t), 'with': said(i['text'])} for i in its for t in i.get('near', [])]) else {}),
                              **({'under': plan[p]['under']} if plan[p]['under'] else {})})
         ok('contents: entries built from the printed lines', n)
         CT_ITEMS.extend({'page': p, 'text': g['item']['text'], 'number': g['item']['number'], 'unread': bool(g['item']['unread']), 'starts': g['item']['starts'], 'in_list': id(g['item']) in in_list, 'x': min(float(c['x0']) for _, u in g['us'] for c in u['chars'] if c['text'].strip())}

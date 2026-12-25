@@ -398,6 +398,8 @@ builds the tags again (`lib/contents.py`, `fix_contents()`, #227). It runs just 
     title than to the next one. On a page where that can't be told, two names of the same size and place before it settle it,
     unless it stands as near to the next title (it may be a group's title). A single small line between two entries, such as a group's
     title, stays an item of its own.
+  - A line joined to the entry above by a narrow margin (the white space above it is more than 85% of the space below) is marked, and
+    review.md lists it with its entry: a group's title could stand there. This holds for small type and for lines of the entry's size.
   - A page number printed a few points higher or lower than its title belongs to that title.
   - Two printed lines can stand so close that their heights overlap in the scan's text. They are read as two lines when letters of one stand
     over letters of the other and their heights differ by at least a quarter of a line. Below that, it is one line drawn twice for bold.
@@ -438,7 +440,7 @@ A list of names with rising amounts has the same shape as a contents page and ca
 read.
 
 review.md lists every page under "Contents Pages Read from Their Printed Lines": the entries built, each item without a page number,
-each page number that couldn't be read, and the reason for each page left as it was. A person can find a wrongly read entry there. The
+each page number that couldn't be read, each line joined to the entry above by a narrow margin, and the reason for each page left as it was. A person can find a wrongly read entry there. The
 list isn't counted. A refused page that should have contents tags is counted once, under "Structure to check" or in the AI's own item.
 
 `verify.py` reads each built page again from the finished PDF: each entry must stand in one item, and each item must hold one entry

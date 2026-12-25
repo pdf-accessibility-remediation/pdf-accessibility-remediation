@@ -19,6 +19,7 @@ LIKE_MIN = 0.6                  # this share of the entries written as index ent
 JOIN_MIN, JOIN_SHARE = 5, 0.8   # headings that each stand above one entry (a country above its author): joined when a page has this many
 PAGES_MAX = 25                  # as op_toc's guard: more pages than this is no table of contents
 MIXED = 3                       # so many letters at another height in a line printed close over another: the two are still mixed, refused
+NEAR = 0.85                     # the white space above a line joined to the entry over it, in parts of the space below: past this a person compares it
 LETTERS = {'Lu', 'Ll', 'Lt', 'Lo', 'Nd'}      # letters and digits, by their Unicode category: an accent on its own is not one
 ROMAN = re.compile(r'^m{0,3}(?:cm|cd|d?c{0,3})(?:xc|xl|l?x{0,3})(?:ix|iv|v?i{0,3})$', re.I)
 LABEL = re.compile(r'^(?:(?:chapter|part|section|appendix|lesson|unit|book|volume|tour|table|figure|chart|map|plate)\b|(?:\d{1,3}|[ivxl]{1,6}|[a-z])\s?[.):]\s?\S|\d{1,2}\s+[^\W\d_])', re.I)
@@ -409,7 +410,8 @@ def _items(ls, first, body, right, names):
             for u, k in l['chars']: parts[u].add(k)
         un = not n and any(l.get('unread') for l in g if not l['keep'])
         out.append({'kind': 'keep' if g[0]['keep'] else 'entry' if n or un else 'heading', 'lines': len(g), 'text': ' '.join(l['text'] for l in g),
-                    'ls': g, 'starts': g[0]['starts'], 'parts': dict(parts), 'number': n if not g[0]['keep'] else None, 'unread': un, 'page': g[0]['pg'], 'top': g[0]['top'], 'bottom': g[-1]['bottom'], 'first': min(min(l['chars']) for l in g)})
+                    'ls': g, 'starts': g[0]['starts'], 'parts': dict(parts), 'number': n if not g[0]['keep'] else None, 'unread': un, 'page': g[0]['pg'], 'top': g[0]['top'], 'bottom': g[-1]['bottom'], 'first': min(min(l['chars']) for l in g),
+                    **({'near': near} if (near := [l['text'] for l in g if l.get('near')]) else {})})
     return out
 
 def _tail(prev, l, nx, gap, lines, names, usual):
@@ -419,22 +421,25 @@ def _tail(prev, l, nx, gap, lines, names, usual):
     A name in small type under a larger title stands further off for its own height, and so does the title of a group of entries. That
     line is a name when most entries of the page have one and the white space above it is clearly the smaller (usual), or when 2 names
     before it have its size and place and it stands at least a little nearer to the title above (220r: at the same distance it may be a
-    group's title). Else it stays loose, and review.md lists it."""
+    group's title). Else it stays loose, and review.md lists it. A line taken although the space above it is almost the space below (more than
+    NEAR of it) is marked near: review.md lists it too, since a group's title could stand there."""
     if not prev: return False
     if l['label'] and not (prev[0]['label'] and INITIALS.match(l['text'])) and not (
             TWO_INITIALS.match(l['text']) and sum(bool(m.get('tail')) and abs(m['x'] - l['x']) <= 3 for m in lines) >= 2): return False
-    a = gap(prev[-1], l); inset = l['x'] - prev[0]['x']
+    a = gap(prev[-1], l); inset = l['x'] - prev[0]['x']; near = False
     if a is None or inset < 4: return False
     b = gap(l, nx) if nx is not None else None
     if a > 1.8 * l['h']:
         up, down = l['top'] - prev[-1]['bottom'], nx['top'] - l['bottom'] if b is not None else 0
         like = sum(abs(h - l['h']) <= 0.5 and abs(x - inset) <= 5 for h, x in names) >= 2
         if l['h'] > 0.9 * prev[-1]['h'] or up > prev[-1]['h'] or not (usual and up <= 0.75 * down or like and (b is None or up <= 0.97 * down)): return False
-        b = None
+        near = like and b is not None and up > NEAR * down and not (usual and up <= 0.75 * down); b = None
     more = nx is not None and not (nx.get('num') or nx.get('unread')) and (nx['text'][:1].islower() or OPEN_END.search(l['text']))      # the names go on in the next line; one with a page number ends a title that starts here
-    if b is not None and a > 0.95 * b and not (more and prev[-1].get('num')): return False
+    if b is not None and not (more and prev[-1].get('num')):
+        if a > 0.95 * b: return False
+        near = a > NEAR * b
     if not (prev[-1].get('num') or prev[-1].get('unread') or prev[-1].get('tail')): return False
-    l['tail'] = True; names.append((round(l['h'], 1), round(inset, 1)))
+    l['tail'] = True; l['near'] = near; names.append((round(l['h'], 1), round(inset, 1)))
     return True
 
 def _goes_on(cur, l, nx, nx2, g, lim, lo, step, starts, labelled, right, chapter=False):
