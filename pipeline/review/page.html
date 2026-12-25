@@ -821,7 +821,7 @@ const fixOf = n => (OCR.corrections || []).find(c => c.page === n) || null;
 const ocrLang = () => OCR.lang ? ' lang="' + esc(OCR.lang) + '"' : '';
 const ocrDirty = () => Object.keys(ocrEdits).map(Number).filter(n => ocrEdits[n].text !== ocrEdits[n].start);
 function fixState(c) {                                 // where a saved correction stands, in words
-  if (c.attached) return 'In the current result: search and copied text use these words, and so do screen readers that read the PDF\'s text (tested in Chrome\'s reader, macOS Preview and Adobe Acrobat on macOS; NVDA and JAWS on Windows not yet tested).';
+  if (c.attached) return 'In the current result: search and copied text use these words, and so do screen readers that read the PDF\'s text (tested in Chrome\'s reader, macOS Preview and Adobe Acrobat on macOS; NVDA, JAWS and Adobe Acrobat on Windows not yet tested).';
   if (c.left_out) return 'Not attached: ' + esc(c.why || 'the correction didn\'t fit this page\'s OCR text') + '. Compare it with the page image, then select <b>Edit the Correction</b> to save it again, or <b>Remove Correction</b> to keep the OCR text.';
   return OCR_ONLY ? 'Saved. It is attached the next time a review of this book is finished.' : 'Saved. <b>Finish Review</b> attaches it.';
 }
@@ -836,7 +836,8 @@ function fixBlock(p) {
       '<textarea id="' + id + '" data-page="' + p.page + '" maxlength="' + OCR.limits.text + '" spellcheck="false"' + ocrLang() + ' aria-describedby="' + id + '-help"' +
       (ed.text == null ? ' disabled' : '') + '></textarea>' +
       '<div class="ctx" id="' + id + '-help">Type the words as the page image prints them, in this order: it is the order a screen reader reads the page. ' +
-      'Your words then take the place of the OCR\'s in the PDF\'s text, so search, copied text and screen readers that read that text use them (tested in Chrome\'s reader, macOS Preview and Adobe Acrobat on macOS; NVDA and JAWS on Windows not yet tested); the page image stays as it is. ' +
+      'Your words then take the place of the OCR\'s in the PDF\'s text, so search, copied text and screen readers that read that text use them; the page image stays as it is. ' +
+      '<b>Available for use — still in testing:</b> Chrome\'s reader, macOS Preview and Adobe Acrobat on macOS are tested; NVDA, JAWS and Adobe Acrobat on Windows are not yet tested. ' +
       'A word the OCR missed is written where it is printed when the OCR left room for it, otherwise with the word before it.' +
       (OCR.current && OCR.current.verdict === 'approved' ? ' Saving a correction sets the verdict back to Not Reviewed: the approval was of the text before it.' : '') +
       (OCR_ONLY ? ' Words in another language that only your correction holds are not under "Languages" yet: the next run of the language step finds them, and they appear there as not decided.'
@@ -846,7 +847,7 @@ function fixBlock(p) {
       '<button type="button" class="ocr-cancel" data-page="' + p.page + '">Cancel</button></div></div>';
   } else {
     h += '<div class="ocr-fix-acts"><button type="button" class="ocr-edit" data-page="' + p.page + '" aria-describedby="ocr-page-' + p.page + '-h">' +
-      (c ? 'Edit the Correction' : 'Correct the Text') + '</button>' +
+      (c ? 'Edit the Correction' : 'Correct the Text') + '</button><span class="ctx">Available for use — still in testing</span>' +      // #224 (Patrick's words): beside the button, not part of its name
       (c ? '<button type="button" class="ocr-unfix" data-page="' + p.page + '" aria-describedby="ocr-page-' + p.page + '-h">Remove Correction</button>' : '') + '</div>';
   }
   return h + '<div class="ocr-fix-msg" id="ocrFixMsg-' + p.page + '" role="status" tabindex="-1"></div>';

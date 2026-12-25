@@ -113,6 +113,8 @@ In the section's gray helper lines, the names of buttons, choices and sections a
 
 **Correct the Text**, under each page's text, opens a box beside the page image, filled with the page's OCR text one printed line to a line, in the order a screen reader meets it. The reviewer changes the words that differ from the image and selects **Save Correction**. **Cancel** closes the box; with changes typed, it asks first. The reviewer's name in the header is needed, as for a verdict.
 
+Beside the button stands the note "Available for use — still in testing". What is tested, and what is not yet, is under [Tested so far](#tested-so-far).
+
 A saved correction is recorded at once, on its own, like a verdict: who made it and on what day. It is not a verdict. One correction per page: **Edit the Correction** replaces it, and **Remove Correction** takes it back. The earlier ones are kept. A removal counts only for the correction the page shows: when another was saved since, in another window or by someone else, nothing is removed, even if its text is the same, and the page asks to be reloaded. Text that was typed and saved always counts.
 
 **What the PDF then holds.** The correction is attached the next time the review is finished (**Finish Review**, or the next Review Again of a run reviewed on the OCR-only page). Each OCR word the reviewer changed is rewritten with the reviewer's words in the PDF's text, at the same width, so search, selection and copying give the reviewer's words, and so do screen readers that read the PDF's text. The page image never changes.
@@ -121,7 +123,9 @@ Where the OCR text's font can't take the new letters, or a word's share of the c
 
 **A word OCR missed.** Where OCR left a gap on the line for a word it did not read (the space the printed word takes), the reviewer's word is written into that gap as hidden text of its own, at the gap's width, so a search finds it where it is printed. Where there is no gap (the word before was misread too, or the OCR set the next word against it, as it does with Chinese, Japanese and Korean characters), the missed word is written with the word before it, and a search highlights that word instead. review.md counts both.
 
-**Tested so far.** Tested and passing in Chrome's reader (PDFium), macOS Preview (VoiceOver, search highlight on print, select and copy), and Adobe Acrobat on macOS (Read Out Loud, search highlight on print, VoiceOver): corrected words and missed words in their gaps read in order, and verify.py finds no other text change. NVDA and JAWS (Windows): not yet tested.
+#### Tested so far
+
+Tested and passing in Chrome's reader (PDFium), macOS Preview (VoiceOver, search highlight on print, select and copy), and Adobe Acrobat on macOS (Read Out Loud, search highlight on print, VoiceOver): corrected words and missed words in their gaps read in order, and verify.py finds no other text change. NVDA, JAWS and Adobe Acrobat on Windows: not yet tested.
 
 The box keeps showing the page's OCR text as intake left it, so a correction saved again on Review Again starts from the same text and is never taken for one made against other text.
 
@@ -149,7 +153,7 @@ A later run of the language step over the PDF finds the corrected words too: wor
 
 **Which pages are corrected.** A corrected page's heading ends "· Corrected", and the side list marks it **Corrected**. **Corrected Pages**, under **Current Verdict**, links to each, with where its correction stands. Under the page's **Corrected Text** a line says "Corrected by Kim on December 3, 2026." and then one of:
 - "Saved. Finish Review attaches it." (or, on the OCR-only page, "It is attached the next time a review of this book is finished.")
-- "In the current result: search and copied text use these words, and so do screen readers that read the PDF's text (tested in Chrome's reader, macOS Preview and Adobe Acrobat on macOS; NVDA and JAWS on Windows not yet tested)."
+- "In the current result: search and copied text use these words, and so do screen readers that read the PDF's text (tested in Chrome's reader, macOS Preview and Adobe Acrobat on macOS; NVDA, JAWS and Adobe Acrobat on Windows not yet tested)."
 
 On Review Again, the corrections are there to read, edit or remove.
 
