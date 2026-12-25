@@ -44,7 +44,7 @@ holds the step, the exit code, the tool's own line, the record and the log. The 
 | Step | Cases (the card's headline) | The tool's own words (in Details) |
 |---|---|---|
 | Starting | the PDF's file can't be found; the app's tools are not set up; the run has already finished; it is waiting for a review; not the same file; a cost limit the run couldn't read | run_api.sh's first lines |
-| Intake | locked with a password; a newer format (PDF 2.0, namespaced tags); nothing to tag; the text doesn't match the pages; Chinese, Japanese or Korean text needs its OCR language; can't be opened; a tool is missing; a safety check (a step changed pages); recognition or tagging failed; an error | `_intake/intake.json` `summary` |
+| Intake | locked with a password; protected (it opens, but its settings restrict copying or changing it); a newer format (PDF 2.0, namespaced tags); nothing to tag; the text doesn't match the pages; Chinese, Japanese or Korean text needs its OCR language; can't be opened; a tool is missing; a safety check (a step changed pages); recognition or tagging failed; an error | `_intake/intake.json` `summary` |
 | Estimate | the request couldn't be built; the model can't take this PDF; an error | decide.py's line |
 | AI request | the connection failed before anything was sent; the cost went over the limit after the estimate (nothing sent); not enough credit; no key; the service refused; busy (429); the connection was lost during the call (charge unknown); the answer was cut off (its cost kept); the answer couldn't be read; a new AI request is needed (a free rerun that would have called) | decide.py's line, `run.json` `error` |
 | Review, apply | the review page couldn't be prepared; decisions made for another file; an error while applying, checking or writing the report | the step's log line |
@@ -53,11 +53,15 @@ holds the step, the exit code, the tool's own line, the record and the log. The 
 "The text doesn't match the pages" offers no button. A reviewer compares the pages, or whoever looks after the app runs
 the PDF from the terminal with every page recognized again (`FORCE_OCR=1 OCR_LANG=… bash run_api.sh …`, shown in Details).
 
-An encrypted PDF with only an owner password is not caught yet.
+**Protected PDFs.** A PDF can open without a password and still be encrypted, with settings that restrict copying or
+changing it (an owner password). Encrypted PDFs are not decrypted, so a new run of one stops before anything is sent, and
+the card asks for an unprotected copy from the publisher or the library. The home page lists such a PDF as protected, with
+no **New Run**. A run that was already made from one goes on: its review, "Review Again" and applying the decisions work
+as before.
 
 A run from the terminal with `INTAKE=off` skips intake, so `audit.py` is the first step to open the PDF. It stops the
 same PDFs with the same words as intake:
-- a PDF locked with a password: exit 3, flagged for a reviewer, printed as `audit: stopped: …`
+- a PDF locked with a password, or a protected one: exit 3, flagged for a reviewer, printed as `audit: stopped: …`
 - a PDF that can't be opened at all, such as a damaged or cut-short file: exit 1, printed as `audit: failed: …`
 
 Nothing is written for the PDF, and the app shows the same card as at intake. `apply.py` does the same when it is run on

@@ -2,7 +2,7 @@
 listed), their display names, and "Upload a PDF" (an upload into the uploads folder). Uploads are only ever added, never
 replaced (a PDF moved to the Trash is moved, never deleted).
 
-    listing(s)              [{key (sha256), name, file, group: added, pages, size, locked, unreadable, path}]
+    listing(s)              [{key (sha256), name, file, group: added, pages, size, locked, protected, unreadable, path}]
     by_key(s, key)          one book by its sha256, or None (a request names a book by its key, never by a path)
     receive(s, rfile, n, name)   an upload: streamed to uploads/.incoming/<random>.part, hashed while written, then given its
                             final name with os.link (never replaces a file), under uploads/.lock; raises Refused
@@ -13,7 +13,8 @@ The display name (#45, Q6): the PDF's own Title when it looks like a title (not 
 program name), else the file name without ".pdf", with "_" and "-" read as spaces. Wherever a book is named, the page also
 shows "Source PDF: <file name>" under it (the one file name the pages show; docs/home-workspace.md). Titles and page counts
 are read once per sha256 into runs/.app/books-cache.json. Reading an untrusted PDF never fails the page: any error falls
-back to the file name, and a password-locked PDF is listed as locked.
+back to the file name, and a password-locked PDF is listed as locked. A protected PDF (it opens, but
+its settings restrict copying or changing it) is listed as protected; neither can start a run (cant_start).
 """
 import os, re, json, fcntl, shutil, hashlib, secrets, unicodedata, datetime, contextlib, threading
 
@@ -111,12 +112,12 @@ def clean_upload_name(raw):
 
 # ------------------------------------------------------------------ titles and pages
 def read_meta(p):
-    """{title, pages, locked, unreadable} of a PDF; never raises (an untrusted file)."""
+    """{title, pages, locked, protected, unreadable} of a PDF; never raises (an untrusted file)."""
     try:
         import pikepdf
         try:
             with pikepdf.open(p) as pdf:
-                out = {'pages': len(pdf.pages), 'title': None, 'locked': False, 'unreadable': False}
+                out = {'pages': len(pdf.pages), 'title': None, 'locked': False, 'protected': bool(pdf.is_encrypted), 'unreadable': False}
                 try:
                     st = pdf.Root.get('/StructTreeRoot')
                     out['tagged'] = bool(st is not None and st.get('/K') is not None)
@@ -130,8 +131,20 @@ def read_meta(p):
                         if t: out['title'] = str(t)
                     except Exception: pass
                 return out
-        except pikepdf.PasswordError: return {'pages': None, 'title': None, 'locked': True, 'unreadable': False}
-    except Exception: return {'pages': None, 'title': None, 'locked': False, 'unreadable': True}
+        except pikepdf.PasswordError: return {'pages': None, 'title': None, 'locked': True, 'protected': False, 'unreadable': False}
+    except Exception: return {'pages': None, 'title': None, 'locked': False, 'protected': False, 'unreadable': True}
+
+def cant_start(b):
+    """Why this PDF can't start a run, as (the note on the home page, the sentence of New Run, the end of New Batch's
+    sentence), or None. b: a book entry, or read_meta's answer."""
+    if b.get('locked'):
+        return ('Locked with a password: add an unlocked copy.', 'This PDF is locked with a password. Add an unlocked copy and start a new run.',
+                'is locked with a password: add an unlocked copy, or leave it out.')
+    if b.get('protected'):
+        return ('Protected: its settings restrict copying or changing it. Add an unprotected copy.',
+                'This PDF is protected. It opens, but its settings restrict copying or changing it. Add an unprotected copy from the publisher or the library.',
+                'is protected (its settings restrict copying or changing it): add an unprotected copy, or leave it out.')
+    return None
 
 def meta(s, sha, path, nm=None):
     """A PDF's cached {title, pages, …}, read once per sha256 into books-cache.json. nm: the request's names snapshot
@@ -176,7 +189,7 @@ def listing(s, nm=None):
             try: size = os.path.getsize(p)
             except OSError: continue
             out.append({'key': sha, 'name': nm.book_name(sha, f, m.get('title')), 'auto': NM.auto_name(m.get('title'), f), 'file': shown_file(f), 'group': group, 'pages': m.get('pages'),
-                        'size': size, 'locked': bool(m.get('locked')), 'unreadable': bool(m.get('unreadable')), 'path': p,
+                        'size': size, 'locked': bool(m.get('locked')), 'protected': bool(m.get('protected')), 'unreadable': bool(m.get('unreadable')), 'path': p,
                         'folder': os.path.relpath(os.path.dirname(p), root)})
     return out
 

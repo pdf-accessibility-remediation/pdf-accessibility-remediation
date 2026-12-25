@@ -143,8 +143,9 @@ def bring_back(argv):
     if ed_sha == base_sha: die(f'{edited} is the same file as the {"remediated result" if base == "output" else "original"} (same sha256): nothing was edited')
     import pikepdf
     with pikepdf.open(edited) as pdf:
-        why = support.unsupported(pdf)
+        why, shut = support.unsupported(pdf), support.protected(pdf)
     if why: die(f'the edited PDF is not supported yet: {why}', 3)
+    if shut: die(f'the edited file can\'t be brought back: {shut}', 3)
 
     label = opt(argv, '--label') or 'handedit-' + datetime.datetime.now().strftime('%Y%m%d-%H%M')
     C, name = child_dir(R, rec, label)

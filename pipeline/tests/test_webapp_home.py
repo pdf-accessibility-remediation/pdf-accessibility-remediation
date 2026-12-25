@@ -17,7 +17,7 @@ def pdf_bytes(pages=1, title=None, password=None):
     for _ in range(pages): p.add_blank_page()
     if title: p.docinfo['/Title'] = title
     b = io.BytesIO()
-    if password: p.save(b, encryption=pikepdf.Encryption(owner='o', user=password))   # qpdf can't fix an encrypted file's /ID
+    if password is not None: p.save(b, encryption=pikepdf.Encryption(owner='o', user=password))   # qpdf can't fix an encrypted file's /ID
     else: p.save(b, deterministic_id=True)            # 23-N1: a fixed /ID, so the same PDF written twice is byte-identical
     return b.getvalue()
 
@@ -49,7 +49,10 @@ def test_reading_an_untrusted_pdf_never_raises(tmp_path):
     m = BK.read_meta(str(tmp_path / 'locked.pdf'))
     assert m['locked'] is True and m['pages'] is None
     (tmp_path / 'ok.pdf').write_bytes(pdf_bytes(3, 'A Title Here'))
-    assert BK.read_meta(str(tmp_path / 'ok.pdf')) == {'pages': 3, 'title': 'A Title Here', 'locked': False, 'unreadable': False, 'tagged': False}
+    assert BK.read_meta(str(tmp_path / 'ok.pdf')) == {'pages': 3, 'title': 'A Title Here', 'locked': False, 'protected': False, 'unreadable': False, 'tagged': False}
+    (tmp_path / 'shut.pdf').write_bytes(pdf_bytes(2, password=''))
+    m = BK.read_meta(str(tmp_path / 'shut.pdf'))
+    assert m['protected'] is True and m['locked'] is False and m['pages'] == 2
 
 # ------------------------------------------------------------------ the list
 def test_listing_skips_dot_folders_and_lists_a_content_once(setup):
@@ -451,6 +454,19 @@ def test_an_upload_says_when_the_pdf_is_locked(app):
     good = {'Content-Type': 'application/pdf', 'X-Pdfrem-Upload': '1', 'X-Pdfrem-Filename': 'locked.pdf'}
     st, d = raw(app['port'], good, pdf_bytes(1, 'Locked', password='pw'))
     assert st == 201 and d['book']['locked'] is True and d['book']['unreadable'] is False
+
+def test_a_protected_pdf_is_listed_with_its_reason_and_starts_nothing(app, setup):
+    """It opens, but is encrypted: no "New Run", no tick box, and neither New Run nor New Batch takes it."""
+    from webapp import batches as BT, newrun as NR
+    s = settings(app['t']); good = {'Content-Type': 'application/pdf', 'X-Pdfrem-Upload': '1', 'X-Pdfrem-Filename': 'shut.pdf'}
+    st, d = raw(app['port'], good, pdf_bytes(1, 'Shut Book', password=''))
+    assert st == 201 and d['book']['protected'] is True and d['book']['locked'] is False
+    st, o = raw(app['port'], dict(good, **{'X-Pdfrem-Filename': 'open.pdf'}), pdf_bytes(1, 'Open Book'))
+    page = get(app['port'], '/')[1].decode(); row = next(r for r in page.split('<tr') if 'Shut Book' in r and '<td' in r)
+    assert 'Protected: its settings restrict copying or changing it. Add an unprotected copy.' in row
+    assert '>New Run<' not in row and 'type="checkbox"' not in row
+    with pytest.raises(ValueError, match='This PDF is protected. It opens, but'): NR.start_estimate(s, [], d['book']['key'], 'try')
+    with pytest.raises(ValueError, match='"Shut Book" is protected'): BT.start(s, [], [o['book']['key'], d['book']['key']], 'try')
 
 def test_home_js_menu_and_drop_zone():
     js = open(os.path.join(HERE, 'webapp', 'home.js'), encoding='utf-8').read() + open(os.path.join(HERE, 'webapp', 'shared.js'), encoding='utf-8').read()

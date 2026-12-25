@@ -46,6 +46,8 @@ CASES = [
     ('B4', dict(log="the AI's work order in /r is waiting for a review. Finish it first:\n")),
     ('B7', dict(log='MAX_USD must be a number of dollars: x\n')),
     ('C1', dict(log=INTAKE, exit=3, intake={'status': 'stopped', 'summary': 'the PDF needs a password to open; a person must supply an unlocked copy'})),
+    ('C1p', dict(log=INTAKE, exit=3, intake={'status': 'stopped', 'summary': 'the PDF is protected: it opens, but its settings restrict copying or changing it'})),
+    ('C1p', dict(log='▶ 1/5 audit (no model)\naudit: stopped: the PDF is protected: it opens, but its settings restrict copying or changing it\n', exit=3)),
     ('C2', dict(log=INTAKE, exit=3, intake={'status': 'stopped', 'summary': 'PDF 2.0', 'flags': [{'what': 'Not supported yet: PDF 2.0', 'why': 'x'}]})),
     ('C2', dict(log=AUDIT + 'audit: stopped: namespaced tags\n', exit=3, intake={'status': 'done'})),
     ('C3', dict(log=INTAKE, exit=3, intake={'status': 'stopped', 'summary': 'no page has text or a page image: nothing to tag'})),

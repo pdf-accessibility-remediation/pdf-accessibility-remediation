@@ -453,12 +453,13 @@ def page(s, q='', n=25, test=False, added=None, bn=25, renamed=None, view='runs'
                  '<th scope="col" class="hm-sel">Select</th><th scope="col">PDF</th><th scope="col">Pages</th><th scope="col">Size</th><th scope="col">Action</th></tr></thead><tbody>')
         for i, b in enumerate(bk):
             cid = f'hm-sel-{i}'
-            note = ' <span class="pp-note">Locked with a password: add an unlocked copy.</span>' if b['locked'] else \
+            cant = BK.cant_start(b)
+            note = f' <span class="pp-note">{cant[0]}</span>' if cant else \
                    ' <span class="pp-note">This PDF couldn\'t be read.</span>' if b['unreadable'] else ''
-            act = ('' if b['locked'] else f'<button type="button" data-dialog="/api/form?what=run&amp;book={E(b["key"])}" aria-describedby="{cid}-n">New Run</button> ') + \
+            act = ('' if cant else f'<button type="button" data-dialog="/api/form?what=run&amp;book={E(b["key"])}" aria-describedby="{cid}-n">New Run</button> ') + \
                   menu(f'{cid}-m', b['name'], [('Edit Name', {'data-edit': 'pdf', 'data-key': b['key']}),
                                                ('Move to Trash', {'data-trash': 'pdf', 'data-key': b['key']})])
-            sel = '' if b['locked'] else f'<input type="checkbox" name="book" value="{E(b["key"])}" id="{cid}" aria-labelledby="{cid}-n">'
+            sel = '' if cant else f'<input type="checkbox" name="book" value="{E(b["key"])}" id="{cid}" aria-labelledby="{cid}-n">'
             B.append(f'<tr' + (' class="hm-new" data-new="1"' if b['key'] in new else '') + f'><td class="hm-sel">{sel}</td><th scope="row" id="{cid}-n">'
                      f'{book_cell(b["name"], b["file"])}{note}</th>'
                      f'<td>{b["pages"] if b["pages"] is not None else "not counted"}</td><td class="pp-nw">{E(BK.size_words(b["size"]))}</td><td class="hm-acts">{act}</td></tr>')

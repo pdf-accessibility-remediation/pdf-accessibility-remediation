@@ -213,6 +213,7 @@ The tests in `pipeline/tests/` call one function at a time with hand-made inputs
 - `test_support.py`: the files the pipeline must refuse (#69), on one-page PDFs the test makes:
   - The support rule on its own: a PDF 2.0 file is refused, including a 1.7 header whose catalog says 2.0. So is a 1.7 file whose tag tree declares namespaces. A plain 1.7 file is accepted, and `ALLOW_PDF20=1` lets both refused files through.
   - The real scripts: `intake.py` stops a PDF locked with a password (exit 3, `stopped`), a damaged one (exit 1, `failed`) and a PDF 2.0 one (exit 3, with its flag). `audit.py` and `apply.py`, run with no intake before them, stop the same files with the same words and write nothing.
+  - A protected PDF (it opens, but is encrypted) stops at intake and at the audit of a new run. The audit of "Review Again" and `apply.py` take it, so runs made before the check keep working.
   - `run_api.sh` stops a locked PDF before the cost estimate, with and without intake.
   - The damaged file is the first 20 bytes of a PDF. A file cut in half is not enough, because qpdf rebuilds it and it opens.
 - `test_sections.py`: `review.md` turned into sections and back gives the same lines, and the WCAG-only view leaves out the PDF/UA-only parts.

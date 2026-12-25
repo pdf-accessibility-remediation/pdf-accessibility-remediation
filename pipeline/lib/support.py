@@ -1,7 +1,7 @@
 """support.py: is this PDF one the pipeline can remediate? PDF 2.0 (and namespaced tags) are not supported yet.
 
     reason = support.unsupported(pdf)      # pikepdf.Pdf -> None, or why the book must go to a person
-    pdf = support.open_or_stop(path, step) # audit.py / apply.py: open, or exit (3 locked or unsupported, 1 unreadable)
+    pdf = support.open_or_stop(path, step) # audit.py / apply.py: open, or exit (3 locked, protected or unsupported, 1 unreadable)
 
 The checks and fixes are written for PDF 1.x tagging (PDF/UA-1): veraPDF runs the PDF 1.x WCAG profile, and audit,
 apply and verify read only the plain /RoleMap. On a PDF 2.0 book they would check the wrong standard and could
@@ -10,6 +10,11 @@ at intake); audit.py and apply.py stop it too, for runs that skip intake. See RE
 
 A PDF locked with a password, or one that can't be opened at all (a damaged file), stops too: intake.py writes it in
 intake.json, and audit.py and apply.py (runs with INTAKE=off) print the same words, so the app shows the same card.
+
+A protected PDF opens without a password, but it is encrypted and its settings restrict copying or changing it (an owner
+password). Encrypted PDFs are rejected, not decrypted (the sponsors, 2026-10-26), and saving one with pikepdf would remove
+the protection, so a new run stops: at intake, or at the audit (INTAKE=off). A run made before this check goes on:
+apply.py never asks, and "Review Again" audits its original with AUDIT_AGAIN=1 (review/sessions.py).
 
 ALLOW_PDF20=1 lets it through: only for building PDF 2.0 support, never for real work.
 """
@@ -20,6 +25,7 @@ REASON = ('not supported yet. The checks and fixes are for PDF 1.x tagging (PDF/
 
 # the words printed for a locked PDF (not named after a password, so code scanners don't take it for a secret)
 LOCKED = 'the PDF needs a password to open; a person must supply an unlocked copy'
+PROTECTED = 'the PDF is protected: it opens, but its settings restrict copying or changing it; a person must supply an unprotected copy'
 
 
 def cannot_open(e):
@@ -52,13 +58,20 @@ def stop_if_unsupported(pdf, step):
         print(f'{step}: stopped: {why}', file=sys.stderr); sys.exit(3)
 
 
-def open_or_stop(path, step):
+def protected(pdf):
+    """PROTECTED for a PDF that opens without a password and is encrypted all the same; None otherwise."""
+    return PROTECTED if pdf.is_encrypted else None
+
+
+def open_or_stop(path, step, new=False):
     """For audit.py and apply.py: the PDF opened with pikepdf, or exit before anything is written. Locked with a password:
     exit 3 (flagged for a person, as at intake). Not readable (a damaged file): exit 1 (failed, as at intake). Then the
-    PDF 2.0 check. Only the open is guarded, so an error further on is never mistaken for a damaged file."""
+    PDF 2.0 check, and with `new` (the audit of a new run) the check for a protected PDF, exit 3 too. Only the open is
+    guarded, so an error further on is never mistaken for a damaged file."""
     import pikepdf
     try: pdf = pikepdf.open(path)
     except pikepdf.PasswordError: print(f'{step}: stopped: {LOCKED}', file=sys.stderr); sys.exit(3)
     except Exception as e: print(f'{step}: failed: {cannot_open(e)}', file=sys.stderr); sys.exit(1)
     stop_if_unsupported(pdf, step)
+    if new and protected(pdf): print(f'{step}: stopped: {PROTECTED}', file=sys.stderr); sys.exit(3)
     return pdf

@@ -139,7 +139,8 @@ def audit_env():
     return env
 
 def reaudit(inp, out):
-    r = subprocess.run([sys.executable, os.path.join(HERE, 'audit.py'), inp, out], cwd=HERE, env=audit_env(),
+    # AUDIT_AGAIN: the run exists already, so a protected original doesn't stop it (lib/support.py)
+    r = subprocess.run([sys.executable, os.path.join(HERE, 'audit.py'), inp, out], cwd=HERE, env=dict(audit_env(), AUDIT_AGAIN='1'),
                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     if r.returncode != 0 or not os.path.exists(os.path.join(out, 'digest.json')):
         raise Refused(f'the re-audit failed (exit {r.returncode}): ' + (r.stdout or '').strip()[-400:])

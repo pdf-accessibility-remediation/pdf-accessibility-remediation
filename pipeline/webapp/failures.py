@@ -101,11 +101,15 @@ ROWS = [
      'This isn\'t the same file the run started with.', 'The book\'s file changed since the run started, so the AI\'s decisions may not fit it.',
      'Start a new run of the book from the home page.', [], None),
     # --- intake (_intake/intake.json: status and summary)
-    # C1 and C6 also match audit.py's / apply.py's line (lib/support.py open_or_stop, a run with INTAKE=off): C1 before C2
+    # C1, C1p and C6 also match audit.py's / apply.py's line (lib/support.py open_or_stop, a run with INTAKE=off): C1 and C1p before C2
     ('C1', 'intake', lambda c: summ('the PDF needs a password to open')(c) or 'stopped: the PDF needs a password to open' in c['text'],
      ('lib/support.py', 'the PDF needs a password to open'),
      'This PDF is locked with a password.', 'The app can\'t read a locked PDF. Nothing was sent to the AI service.',
      'Add an unlocked copy from the home page and start a new run with it.', [], None),
+    ('C1p', 'intake', lambda c: summ('the PDF is protected: it opens')(c) or 'stopped: the PDF is protected: it opens' in c['text'],
+     ('lib/support.py', 'the PDF is protected: it opens'),
+     'This PDF is protected.', 'It opens, but its settings restrict copying or changing it. Nothing was sent to the AI service.',
+     'Add an unprotected copy from the publisher or the library on the home page and start a new run with it.', [], None),
     ('C2', 'intake', lambda c: flagged('Not supported yet')(c) or 'audit: stopped: ' in c['text'], ('lib/support.py', "print(f'{step}: stopped: {why}'"),
      'This PDF uses a format the app can\'t fix yet.', 'It is a PDF 2.0 file, or its tags use a newer scheme. Nothing was sent to the AI service.',
      'A person remediates this book by hand.', [], None),

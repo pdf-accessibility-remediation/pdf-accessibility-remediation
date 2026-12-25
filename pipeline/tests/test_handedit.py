@@ -452,6 +452,9 @@ def test_a_pdf_2_edit_stops_for_a_person_before_any_folder_is_made(tmp_path):
     src, P = parent_run(tmp_path)
     out = os.path.join(P, json.load(open(os.path.join(P, 'record.json')))['document']['output'])
     pdf = pikepdf.open(swap_image(out, tmp_path / 'e.pdf')); pdf.save(tmp_path / 'v2.pdf', min_version='2.0')
+    pdf.save(tmp_path / 'shut.pdf', encryption=pikepdf.Encryption(owner='o', user=''))        # opens, but is protected
+    r = sh([sys.executable, 'handedit.py', 'import', P, str(tmp_path / 'shut.pdf'), '--by', 'Pat', '--note', 'n', '--no-run'])
+    assert r.returncode == 3 and 'the edited file can\'t be brought back: the PDF is protected' in r.stderr
     r = no_run(P, tmp_path / 'v2.pdf')
     assert r.returncode == 3 and 'refused: the edited PDF is not supported yet: PDF 2.0' in r.stderr
     assert not os.path.exists(os.path.join(os.path.dirname(P), 'x'))

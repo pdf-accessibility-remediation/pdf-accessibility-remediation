@@ -479,6 +479,9 @@ def start_bring_back(s, run, R, name, by, note, base='output'):
     if not isinstance(name, str) or not name.lower().endswith('.pdf'): raise ValueError('Choose the edited PDF from the uploads folder.')
     p = config.entry(edited_dir(s), name) if s.get('uploads') else None   # a name from the folder's listing only, never a path
     if not p or not os.path.isfile(p): raise ValueError(f'"{name}" is not in the uploads folder: save it there, then try again.')
+    m = BK.read_meta(p)
+    if m['locked']: raise ValueError(f'"{name}" is locked with a password. Save an unlocked copy of the edited PDF, then try again.')
+    if m['protected']: raise ValueError(f'"{name}" is protected: its settings restrict copying or changing it. Save an unprotected copy of the edited PDF, then try again.')
     h = hashlib.sha256()
     with open(p, 'rb') as f:
         for b in iter(lambda: f.read(1 << 20), b''): h.update(b)

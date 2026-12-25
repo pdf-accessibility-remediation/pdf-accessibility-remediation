@@ -21,6 +21,7 @@ def scan(path):
     try: pdf = pikepdf.open(path)
     except pikepdf.PasswordError: r['error'] = 'needs a password'; return r
     except Exception as e: r['error'] = f'could not be opened ({str(e)[:100]})'; return r
+    if support.protected(pdf): pdf.close(); r['error'] = 'protected: its settings restrict copying or changing it'; return r
     with pdf:
         ts, ti = I.tag_status(pdf)                   # a placeholder tree (no text structure) counts as untagged, as in intake
         r['pages'] = len(pdf.pages); r['tagged'] = ts == 'tagged'; r['tag_tree'] = ts; r['markinfo'] = ti['markinfo']

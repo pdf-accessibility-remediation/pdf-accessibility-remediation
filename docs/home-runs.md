@@ -17,11 +17,12 @@ Each PDF is copied from your computer into the uploads folder (`uploads/` at the
 
 Under the drop zone are the PDFs added this way, each with its pages and size, **New Run**, a "⋯" menu (**Edit Name**, **Move to Trash**), and a narrow **Select** column to pick PDFs for **New Batch** ("Select two or more PDFs first."). While a PDF is ticked, a trash can button at the right end of that row moves the ticked PDFs to the Trash, after asking ([Move to Trash](home-workspace.md#move-to-trash)).
 
-**When a file fails,** it gets its own sentence ("notes.txt": this file isn't a PDF; "x.pdf": This PDF is already in the list as "…"). A PDF added but locked with a password, or unreadable, says so. The PDFs that were added are still shown first.
+**When a file fails,** it gets its own sentence ("notes.txt": this file isn't a PDF; "x.pdf": This PDF is already in the list as "…"). A PDF added but locked with a password, protected or unreadable says so. The PDFs that were added are still shown first.
 
 - **The same content already listed** (an added PDF, by sha256) is refused, naming where it is.
 - **Never replaced:** a second PDF with the same file name becomes `name-2.pdf`.
 - **A PDF locked with a password** is listed as locked, with no **New Run**.
+- **A protected PDF** opens, but its settings restrict copying or changing it. It is listed as protected, with no **New Run**, and the row asks for an unprotected copy.
 
 The samples folder is never listed. The app only looks there, by sha256 and read only, for the original of a run made from it, so "Review Again" and the first apply of such runs keep working.
 

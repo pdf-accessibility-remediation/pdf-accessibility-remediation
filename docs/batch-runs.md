@@ -108,7 +108,7 @@ The batch runs every PDF through the full pipeline, `JOBS` at a time (default 3;
 
 A failed PDF doesn't stop the others.
 
-A PDF **flagged at intake** is not sent to the AI. That happens, for example, when its text layer failed the OCR comparison and `FORCE_OCR=1` was not set, or when it needs a password. summary.md shows "flagged at intake" with the reason, and `<book>/_intake/intake.json` has the measurements.
+A PDF **flagged at intake** is not sent to the AI. That happens, for example, when its text layer failed the OCR comparison and `FORCE_OCR=1` was not set, or when it needs a password or is protected. summary.md shows "flagged at intake" with the reason, and `<book>/_intake/intake.json` has the measurements.
 
 ### 3. Summary
 

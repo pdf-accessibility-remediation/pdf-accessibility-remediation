@@ -69,7 +69,7 @@ def start(s, setup, keys, plain, estimate=True):
     for k in keys:
         b = BK.by_key(s, k)
         if not b: raise ValueError('A selected book\'s file has changed or is gone. Go back to the home page to see the list again.')
-        if b['locked']: raise ValueError(f'"{b["name"]}" is locked with a password: add an unlocked copy, or leave it out.')
+        if BK.cant_start(b): raise ValueError(f'"{b["name"]}" {BK.cant_start(b)[2]}')
         if re.search(r'[#|\t\r\n]', b['path']) or b['path'] != b['path'].strip(): raise ValueError(f'"{b["name"]}" has a file name a batch can\'t use: add it again from the home page.')
         b['tagged'] = BK.read_meta(b['path']).get('tagged')
         if estimate: NR.check_untagged(s, setup, b)       # "Save Batch for Later" runs nothing: "Get the Estimates" checks (start_saved)
