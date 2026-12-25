@@ -118,7 +118,7 @@ def intake_of(R):
     return j, (j.get('summary') or ('not run' if not j else j.get('status') or 'not recorded')).replace('|', '/')
 total = wasted = 0.0; done = n = 0; starts = []; failed = []; flagged = []; waiting = []; needs_lang = []
 call_cost = 0.0; call_pages = 0                       # the AI calls' own cost (the original call's for a reused reply)
-models, prompts, runs_at, skipped = collections.Counter(), collections.Counter(), [], []      # skipped: rules veraPDF could not run, per book
+models, prompts, runs_at, skipped = collections.Counter(), collections.Counter(), [], {}      # skipped: rules veraPDF could not run, by the book's row
 for line in open(books):
     name = line.split('\t')[0]; R = os.path.join(B, name); n += 1
     rec = load(os.path.join(R, 'record.json'))
@@ -163,7 +163,7 @@ for line in open(books):
     ai = origin.summary(rec)
     if ai['cost_usd'] is not None and pages: call_cost += ai['cost_usd']; call_pages += pages
     per_page = origin.money(ai['cost_per_page_usd']) if ai['cost_per_page_usd'] is not None else 'not recorded'
-    vb, va = ((rec.get('verapdf') or {}).get(k) or {} for k in ('before', 'after')); skipped.append(len(verarules.not_run(va)))
+    vb, va = ((rec.get('verapdf') or {}).get(k) or {} for k in ('before', 'after')); skipped[len(L)] = len(verarules.not_run(va))
     if verarules.comparable(vb, va):          # WCAG rules only
         wb, wa = ([r for r in v['rules'] if r.get('scope') == 'wcag'] for v in (vb, va))
         new_ = sum(1 for r in wa if r['id'] not in {x['id'] for x in wb})
@@ -172,6 +172,8 @@ for line in open(books):
     else: ua = 'not run'
     dash = f' · [dashboard]({name}/review.html)' if os.path.exists(os.path.join(R, 'review.html')) else ''
     L.append(f'| {name} | done | {intake} | {pages} | {cost} | {per_page} | {fmt(t)} | {checks} | {ua} | `{name}/{rec["document"].get("output") or ""}`{dash} |')
+for i, k in skipped.items():                             # on each row when the books differ
+    if (own := verarules.own_note(k, skipped.values())): L[i] = f' · {own} | `'.join(L[i].rsplit(' | `', 1))
 def each_(c): return ', '.join(f'{k}' + (f' ×{v}' if len(c) > 1 else '') for k, v in c.items()) or 'not recorded'
 shown = load(os.path.join(B, '.shown.json'))             # what was agreed before sending (step 1); none on a FROM= rerun
 span = sorted({r[:16].replace('T', ' ') for r in runs_at})
@@ -202,7 +204,7 @@ if failed:
 L += [f'Results are relative to {B}/', '',
       'Checks flagged = rows marked CHECK in each review.md. Open the review.md of any book with flags before running PAC.',
       'WCAG rules = veraPDF\'s WCAG 2.2 machine-check rules failing on the original → on the result; "new" = rules the result fails and the original passed.'
-      + (f' {note_}' if (note_ := verarules.batch_note(skipped)) else '')]
+      + (f' {note_}' if (note_ := verarules.batch_note(skipped.values())) else '')]
 if flagged:
     L += ['', 'Flagged at intake = stopped before any model call; `<book>/_intake/intake.json` has the measurements. '
           'For an unusable text layer, FORCE_OCR=1 with RETRY=1 OCRs every page instead (page images + OCR text).']

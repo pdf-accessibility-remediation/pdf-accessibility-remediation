@@ -243,4 +243,4 @@ def test_report_lists_fixed_pdfua_only_rules_when_no_pdfua_only_remains(tmp_path
                    check=True, capture_output=True, text=True)
     md = (rd / 'review.md').read_text(encoding='utf-8')
     assert 'PDF/UA-only, not required for WCAG (not counted):' in md
-    assert '7.9-1: Note ID (verify.py checks it separately) (141 before → 0 after, PDF 2, PDF 3), fixed by this run' in md
+    assert '7.9-1: Note ID (verify.py checks it separately) (141 before → 0 after, PDF 2, PDF 3), fixed by the pipeline' in md

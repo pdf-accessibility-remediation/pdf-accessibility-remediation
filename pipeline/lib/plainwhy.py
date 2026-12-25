@@ -328,11 +328,14 @@ DO = (  # what a person does about each kind of row, by the start of its `src` (
     # headings, tables, lists, notes, links
     (('Headings: none that looks like a running head',), 'Compare each with the page. Change the ones that are not headings in "Review Again".'),
     (('Headings: none empty',), f'Compare each with the page, and change the ones that are not headings in "Review Again". A heading that repeats may be right. Remove an empty one in the PDF\'s tags, {BACK}.'),
+    (('vera:7.4.4-2', 'vera:7.4.4-3'), 'Give each unnumbered heading a level in "Review Again". "Add a Decision" there lists the headings that the AI did not decide on.'),
     (('Headings: ', 'vera:7.4'), LEVELS),
     (('Printed tables have table tags',), 'Look at each page. Where it holds a table, tag it as one in the PDF, with its header cells. The likely ones on scanned pages can also be approved under "Tables on Scanned Pages" in "Review Again".'),
     (('Tables: ', 'vera:7.5'), 'Compare the header cells of these tables with the page, and correct them in "Review Again".'),
+    (('vera:7.2-3',), f'Something other than a row, such as a heading, stands directly in these tables. Move it into a cell or in front of the table in the PDF\'s tags, {BACK}.'),
     (('No empty tables', *(f'vera:7.2-{n}' for n in (*range(3, 17), 36, 37, 38, 39, 41, 42, 43))), _tags('Correct the rows and cells of these tables')),
-    (('vera:7.2-17', 'vera:7.2-18', 'vera:7.2-19', 'vera:7.2-20', 'vera:7.2-40'), _tags('Correct the items of these lists')),
+    (('vera:7.2-18', 'vera:7.2-19'), f'Something other than a list item, such as a table of contents, stands directly in these lists. Put each entry into a list item of its own in the PDF\'s tags, {BACK}.'),
+    (('vera:7.2-17', 'vera:7.2-20', 'vera:7.2-40'), _tags('Correct the items of these lists')),
     (('vera:7.2-26', 'vera:7.2-27', 'vera:7.2-28'), _tags('Correct the entries of the table of contents')),
     (('Long lists shown to the AI',), 'What the AI did not see keeps the tags it had. Look at these places on their pages.'),
     (('Every caption grouped',), _tags('Put each caption with its figure')),
@@ -373,6 +376,8 @@ def to_do(x, ocr=True):
     if x['kind'] == 'ai' or src.startswith('ai:'): return ''
     if src.startswith(('exec:', 'dropped:', 'lang:', 'wcag:', 'check:Running heads: ')) and SAYS.search(note): return ''
     k = src[6:] if src.startswith('check:') else src
+    if k.startswith('veraPDF') and 'different set of rules' in text: return 'Process the book again to compare it with the original.'
+    if k.startswith('veraPDF') and re.search(r'\b[1-9]\d* (?:newly failing|failing more often)', text): return f'The pipeline made these faults. {TREE}'
     if k.startswith('veraPDF') and re.search(r'not run|not compared|did not', text): return 'veraPDF has to be installed on this computer. Then process the book again.'
     if re.search(r'\b(?:not checked|not run)\.?$', text): return RUN
     if k == 'OCR text reviewed by a person':

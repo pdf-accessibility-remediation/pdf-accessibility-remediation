@@ -651,7 +651,7 @@ v_apart = v_ran(v_before) and v_ran(v_after) and not v_both
 def v_state(v, when):
     if v is None: return f'{when}: not recorded (made before veraPDF was added to the pipeline)'
     if 'not_run' in v: return f'{when}: {v["not_run"]}'
-    t_ = v['totals']; return f'{when}: {t_["wcag_failed_rules"]} WCAG rule{"" if t_["wcag_failed_rules"] == 1 else "s"} failed ({t_["wcag_failed_checks"]} checks)' + (', with a different set of rules' if v_apart and v is v_before else '')
+    t_ = v['totals']; return f'{when}: {t_["wcag_failed_rules"]} WCAG rule{"" if t_["wcag_failed_rules"] == 1 else "s"} failed ({t_["wcag_failed_checks"]:,} place{"" if t_["wcag_failed_checks"] == 1 else "s"})' + (', with a different set of rules' if v_apart and v is v_before else '')
 VB, VA = v_all(v_before), v_all(v_after)
 v_fixed = [k for k in VB if k not in VA] if v_both else []
 v_new = [k for k in VA if k not in VB] if v_both else []
@@ -2071,11 +2071,12 @@ if vw_afterefore or vw_after or v_ua or v_ua_fixed or (v_after and not v_ran(v_a
         return w + (f'; the pipeline changed {n_}' if n_ and r.get('who') != 'executor' else f' ({n_} changed)' if n_ else '')
     n += 1; L += [f'### {n}. veraPDF (WCAG 2.2 machine profile), before and after', '',
                   (f'{v_after["tool"]}, profile "{v_after["profile"]}" ({v_after["profile_sha256"]}). ' if v_ran(v_after) else v_state(v_after, 'After') + '. ')
-                  + 'Counts are failed checks; pages are from the first checks veraPDF lists for each rule, so a rule may fail on more pages. ',
+                  + 'Counts are places where a rule fails; a fault of the whole PDF or of a font counts once. '
+                  + ('Pages are from the first places veraPDF lists for each rule, so a rule may fail on more pages. ' if any(r['failed'] > (r.get('shown') or 0) for v in (v_before, v_after) if v_ran(v) for r in v['rules']) else ''),
                   # the intro is one line: rebuild it with its PDF/UA sentence as a PDF/UA part
                   ]
     L[-1] = line(L[-1], pdfua('Rules that only PDF/UA requires are listed apart and do not count. '), '"Who fixes" is who can act on the rule: the pipeline by itself, '
-                 'the AI through the work order, or only a person. **Newly failing** means this run broke something the original passed. '
+                 'the AI through the work order, or only a person. **Newly failing** means the pipeline broke something that passed before. '
                  + who_split())
     L.append('')
     if v_apart: L += ['The two results are not compared: ' + verarules.why_not(v_before, v_after) + '. A rule failing now may have failed in the original too.', '']
@@ -2092,7 +2093,7 @@ if vw_afterefore or vw_after or v_ua or v_ua_fixed or (v_after and not v_ran(v_a
                      f'{" e.g. " + chr(34) + r["example"].replace('|', '/') + chr(34) if r.get("example") and rid in vw_after else ""} | {who_cell(rid, r)} | {before} | {vw_after[rid]["failed"] if rid in vw_after else (0 if v_ran(v_after) else "not run")} | {v_status(rid)} | '
                      + (pgs(r['pages']) if r['pages'] else NO_PAGE) + ' |', key=f'vera:{rid}', pages=r['pages']))
         L.append('')
-    if v_new: L += [f'**Newly failing after this run: {", ".join(v_new)}.** The run made these; look at them first.', '']
+    if v_new: L += [f'**Newly failing: {", ".join(v_new)}.** The pipeline made these faults. Look at them first.', '']
     nokey = sorted({rid for rid, r in {**vw_afterefore, **vw_after}.items() if r.get('who') == 'model' and not r.get('key')})
     if nokey: L += [f'The AI was told about these rules but had no way to fix them in its work order: {", ".join(nokey)}.', '']
     if v_ran(v_after) and v_after['totals']['unclassified']:
@@ -2101,11 +2102,11 @@ if vw_afterefore or vw_after or v_ua or v_ua_fixed or (v_after and not v_ran(v_a
         L += [line('PDF/UA-only, not required for WCAG (not counted):', scope='pdfua'), line('', scope='pdfua')]
         for r in v_ua:
             bef_u = v_ua_before.get(r['id'])
-            cnt_u = f'{bef_u["failed"]} before → {r["failed"]} after' if v_both and bef_u else f'0 before → {r["failed"]} after' if v_both else f'{r["failed"]} checks'
+            cnt_u = f'{bef_u["failed"]} before → {r["failed"]} after' if v_both and bef_u else f'0 before → {r["failed"]} after' if v_both else verarules.many(r)
             L.append(line(f'- {r["id"]}: {r["why"]} ({cnt_u}' + (f', {pgs(r["pages"])}' if r['pages'] else '') + ')'
                           + (f', {v_status(r["id"])}' if v_status(r['id']) else ''), scope='pdfua'))
         for r in v_ua_fixed:
-            L.append(line(f'- {r["id"]}: {r["why"]} ({r["failed"]} before → 0 after' + (f', {pgs(r["pages"])}' if r['pages'] else '') + '), fixed by this run', scope='pdfua'))
+            L.append(line(f'- {r["id"]}: {r["why"]} ({r["failed"]} before → 0 after' + (f', {pgs(r["pages"])}' if r['pages'] else '') + '), fixed by the pipeline', scope='pdfua'))
         L.append('')
 if wc and (wc['alt_text']['flagged'] or wc['tables_without_header'] or wc['reading_order']['flagged_count'] or ra or (so and (so['flagged'] or so.get('late'))) or wc['title_generic']
            or wc['links_generic'] or any(wc['headings'][k] for k in ('empty', 'long', 'repeated'))):

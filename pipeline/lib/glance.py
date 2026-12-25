@@ -329,7 +329,7 @@ def marks_sentence(m):
             'Correct the text before approving it (the AI can be asked to read these pages whole; see the OCR documentation).')   # review 25 I: no setting or file name
 
 NO_PAGE = 'page: not on this tag'
-VERA_SHOWN = 20                         # vera.py SHOWN: the failed checks veraPDF lists for a rule, so the pages named are theirs only
+VERA_SHOWN = 20                         # the failed checks veraPDF lists for a rule, so the pages named are theirs only; a result says how many it lists (`shown`)
 SAFETY = [('Every page looks the same as the original', 'pages look the same'),
           ('Published text unchanged', 'text unchanged'),
           ('All content tagged or marked as decoration', 'all content tagged or decoration'),
@@ -557,6 +557,11 @@ SHORT = {'7.2-29': 'Text whose language is not a valid language code', '7.1-3': 
          '7.2-37': 'Table body sections holding something other than rows', '7.2-38': 'Table footer sections holding something other than rows',
          '7.2-39': 'Tables with more than one caption', '7.2-40': 'List captions not first in their list', '7.4.4-1': 'Tags holding more than one unnumbered heading',
          '7.4.4-2': 'Unnumbered headings in a book that also has numbered ones', '7.4.4-3': 'Numbered headings in a book that also has unnumbered ones'}
+
+def vera_name(rid, rule=None, inside=False):
+    """A veraPDF rule in words, never its bare number. inside: within a sentence. The two rules on numbered and unnumbered headings are one fault."""
+    n = SHORT.get('7.4.4-2' if rid == '7.4.4-3' else rid) or WCAG_NAMES.get(rid) or re.sub(r' \(.*', '', (rule or {}).get('why') or '') or (rule or {}).get('description') or 'a rule with no name'
+    return n[:1].lower() + n[1:] if inside and n[1:2].islower() else n
 
 # #223 (survey 1 & 2): failure phrasing for Automated Checks rows when they fail, so "Deferred" and "To-Do"
 # state what failed rather than repeating the passing assertion name ("No link...", "Every caption...", "checked").
@@ -1098,6 +1103,7 @@ def glance(record, md, labels=None, han_pages=None, sections=None, release=None)
                 add(1, 'check', ftxt, fpgs, None, find=f'| {name} |', key=f'check:{name}', topic=topics.for_check(name))
             else: add(0, 'safety', ftxt, fpgs, None, find=f'| {name} |', key=f'check:{name}', topic=topics.for_check(name))
         elif name == 'veraPDF: no rule newly failing or failing more often':   # a safety issue only when the WCAG-only check fails
+            det = re.sub(r'\((\d[\d.]*-\d+(?:, \d[\d.]*-\d+)*)\)', lambda m: '(' + '; '.join(dict.fromkeys(vera_name(k, vrules.get(k), True) for k in m[1].split(', '))) + ')', det)      # the rules by name
             # a finding, not a safety check (2026-10-31): first among rank 1 when a WCAG rule regressed or veraPDF did not run
             # on both files; an ordinary check when only PDF/UA-only rules regressed
             if not vera_safe['ok']: add(1, 'check', f'veraPDF: {det}', [], sec('veraPDF'), topic=topics.for_check(name)); issues[-1]['lead'] = 1
@@ -1136,12 +1142,12 @@ def glance(record, md, labels=None, han_pages=None, sections=None, release=None)
             cp_ = sorted({p for s_ in sections or [] for it in s_['items'] if (it.get('key') or '').startswith('lang:code:') for p in it.get('pages') or [] if isinstance(p, int)})
             add(1, 'check', _fail_text_and_pages(name, det, cp_)[0], cp_, sec('Language Tags'), find='**Check the language of', key='check:language-codes', topic=topics.for_check(name))
         elif name.startswith('veraPDF WCAG'):
-            wr = [x for x in vrules.values() if x.get('scope') == 'wcag']
+            wr = [x for x in vrules.values() if x.get('scope') == 'wcag' and not (x['id'] == '7.4.4-3' and '7.4.4-2' in vrules)]      # numbered and unnumbered headings: one fault, on the pages of the unnumbered ones
             for x in wr or [None]:
                 if x is None: add(2, 'check', f'veraPDF: {det}', [], sec('veraPDF'), topic=topics.for_check(name)); continue
-                tail = f' ({x["failed"]} check{"" if x["failed"] == 1 else "s"}{", " + verarules.in_original(x, brules) if vsame else ""})'        # #224: the rule's number is in "Details" (its line in the veraPDF section)
-                add(2, 'check', (SHORT.get(x['id']) or WCAG_NAMES.get(x['id']) or x.get('description') or x['id']) + tail, x.get('pages') or [], sec('veraPDF'), find=f' {x["id"]}', key=f'vera:{x["id"]}', topic=topics.for_vera(x['id']), src=f'vera:{x["id"]}', failed=x['failed'], all_shown=x['failed'] <= VERA_SHOWN,
-                    note=None if x['failed'] <= VERA_SHOWN else f'The pages named hold the first {VERA_SHOWN} of the {x["failed"]:,} places. Others can stand on other pages.')
+                tail = f' ({verarules.many(x)}{", " + verarules.in_original(x, brules, verarules.given(record)) if vsame else ""})'        # #224: the rule's number is in "Details" (its line in the veraPDF section)
+                add(2, 'check', (SHORT.get(x['id']) or WCAG_NAMES.get(x['id']) or x.get('description') or x['id']) + tail, x.get('pages') or [], sec('veraPDF'), find=f' {x["id"]}', key=f'vera:{x["id"]}', topic=topics.for_vera(x['id']), src=f'vera:{x["id"]}', failed=x['failed'], all_shown=x['failed'] <= (n_ := x.get('shown') or VERA_SHOWN),
+                    note=None if x['failed'] <= n_ else f'The pages named hold the first {n_} of the {x["failed"]:,} places. Others can stand on other pages.')
                 if x['id'] not in SHORT: issues[-1]['text_md'] = (x.get('description') or x['id'])[:70] + tail   # review.md's short form
         elif name.startswith('Reading order: no section'):
             fl = [x for x in (wc.get('section_order') or {}).get('flagged') or [] if x.get('new')]
@@ -1390,8 +1396,8 @@ def glance_md(g, html_name='review.html', top=5):
     if vg.get('ran_after'):
         def rc(r, c): return f'{r} WCAG rule{"" if r == 1 else "s"} failing'
         L.append('**veraPDF (WCAG 2.2 machine checks):** '
-                 + (f'{rc(vg["before_rules"], 0)} before ({_n(vg["before_checks"])} check{"" if vg["before_checks"] == 1 else "s"}) → ' if vg.get('ran_before') else 'original checked with a different set of rules → ' if vg.get('not_compared') else 'not run on the original → ')
-                 + f'{vg["after_rules"]} after ({_n(vg["after_checks"])} check{"" if vg["after_checks"] == 1 else "s"})'
+                 + (f'{rc(vg["before_rules"], 0)} before ({_n(vg["before_checks"])} place{"" if vg["before_checks"] == 1 else "s"}) → ' if vg.get('ran_before') else 'original checked with a different set of rules → ' if vg.get('not_compared') else 'not run on the original → ')
+                 + f'{vg["after_rules"]} after ({_n(vg["after_checks"])} place{"" if vg["after_checks"] == 1 else "s"})'
                  + (f' · {len(vg["newly_failing"])} newly failing' if 'newly_failing' in vg else '')
                  + (f' · {vg["rules_not_run"]} rules not checked' if vg.get('rules_not_run') else ''))
     else: L.append(f'**veraPDF (WCAG 2.2 machine checks):** {vg.get("not_run") or "not run"}')

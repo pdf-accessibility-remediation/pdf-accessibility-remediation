@@ -16,6 +16,7 @@ import report_html as H, vera  # noqa: E402
 from lib import evidence, glance as G, topics, verarules as V  # noqa: E402
 from scanbook import Book, S, core, quiet  # noqa: E402
 from test_figure_requests_run import env  # noqa: E402
+import test_deferred_list as DL  # noqa: E402
 from test_webapp import settings, setup  # noqa: E402,F401  (a fixture)
 from webapp import batches as BT  # noqa: E402
 import contrastpdf as P  # noqa: E402
@@ -118,7 +119,44 @@ def test_the_rules_not_checked_are_counted():
 
 def test_a_fault_of_the_original_is_named_as_one():
     f = fault('7.2-19', 7); assert V.in_original(f, {'7.2-19': fault('7.2-19', 7)}) == 'already in the original' == V.in_original(f, {'7.2-19': fault('7.2-19', 9)})
-    assert V.in_original(f, {'7.2-19': fault('7.2-19', 3)}) == '3 in the original' and V.in_original(f, {}) == 'none in the original'
+    assert V.in_original(f, {'7.2-19': fault('7.2-19', 3)}) == '3 already in the original' and V.in_original(f, {}) == 'made by the pipeline'
+    assert [V.many({'id': r, 'failed': n}) for r, n in (('7.2-19', 1200), ('7.2-19', 1), ('7.1-8', 1), ('7.21.4.1-1', 3))] == ['1,200 places', '1 place', '1 check', '3 checks']   # the PDF as a whole, or a font: not a place
+
+def test_a_page_that_passed_before_is_named():
+    """As many faults as before, but on another page: the pipeline made that one. Where veraPDF listed only the first faults of before, no page is named."""
+    f = {'id': '7.2-19', 'failed': 2, 'shown': 2, 'pages': [4, 9]}; was = {'id': '7.2-19', 'failed': 2, 'shown': 2, 'pages': [4]}
+    assert V.in_original(f, {'7.2-19': was}) == 'already in the original, but not on PDF 9'
+    assert V.in_original({**f, 'pages': [4]}, {'7.2-19': was}) == 'already in the original' == V.in_original(f, {'7.2-19': {**was, 'failed': 30, 'shown': 20}})
+    assert V.in_original({**f, 'failed': 5}, {'7.2-19': was}) == '2 already in the original, none of them on PDF 9' and V.in_original({**f, 'failed': 1}, {'7.2-19': was}) == 'already in the original, but not on PDF 9'
+    many = lambda n: V.in_original({**f, 'failed': 9, 'pages': [4, *range(11, 11 + n)]}, {'7.2-19': {**was, 'failed': 9, 'shown': 9}}).split('not on ')[1]
+    assert [many(n) for n in (5, 6, 8)] == ['PDF 11, 12, 13, 14, 15', 'PDF 11, 12, 13, 14, 15 and 1 more page', 'PDF 11, 12, 13, 14, 15 and 3 more pages']
+
+def test_tags_made_by_intake_are_not_the_original_s():
+    r = lambda f, *s: {'document': {'pipeline_input': f and {'file': f}}, 'intake': {'steps': [{'step': x} for x in s]}}
+    assert [V.given(x) for x in ({}, r(None), r('_intake/intake.pdf', 'ocr'))] == ['in the original'] * 3
+    assert V.given(r('_intake/intake.pdf', 'ocr', 'autotag')) == "there before the AI's decisions" and V.given(r('_handedit/input.pdf')) == 'in the edited PDF'
+
+def test_what_to_do_names_the_fault():
+    from lib import plainwhy as W
+    do = lambda src, text='': W.to_do({'kind': 'check', 'src': src, 'text': text}); vera = 'check:veraPDF: no rule newly failing or failing more often'
+    assert 'stands directly in these tables' in do('vera:7.2-3') and 'stands directly in these lists' in do('vera:7.2-19') and 'unnumbered heading' in do('vera:7.4.4-2') and do('vera:7.2-37') == do('vera:7.2-10')
+    assert do(vera, 'veraPDF: 4 fixed · 1 newly failing (…)').startswith('The pipeline made these faults.') and 'The pipeline' not in do(vera, 'veraPDF: 4 fixed · 0 newly failing')
+    assert do(vera, 'veraPDF: not compared: ' + V.why_not({'rules': [], 'profile_sha256': 'a'}, {'rules': [], 'profile_sha256': 'b'})) == 'Process the book again to compare it with the original.'
+
+def rows(before, after, *checks):
+    """The rows of "Deferred" for two results."""
+    return DL.glance(DL.record([('veraPDF WCAG 2.2 (machine): no WCAG failures', '1 rule'), *checks], verapdf={'before': before, 'after': after}))['issues']
+
+def test_numbered_and_unnumbered_headings_are_one_fault():
+    both = result(fault('7.4.4-2', 3, (5,)), fault('7.4.4-3', 40, (1, 2, 3))); r = [x for x in rows(both, both) if x['src'].startswith('vera:')]
+    assert [(x['src'], x['text'], x['pages']) for x in r] == [('vera:7.4.4-2', f'{G.SHORT["7.4.4-2"]} (3 places, already in the original)', [5])]
+    alone = result(fault('7.4.4-3', 40)); assert [x['src'] for x in rows(alone, alone) if x['src'].startswith('vera:')] == ['vera:7.4.4-3']      # never dropped without the other
+
+def test_a_newly_failing_rule_is_named_in_words():
+    name = 'veraPDF: no rule newly failing or failing more often'; c = lambda ids: (name, f'0 fixed · 3 newly failing ({ids}) · 0 failing more often')
+    now = result(fault('7.4.4-2', 1), fault('7.4.4-3', 2), fault('7.2-19', 4)); x = next(x for x in rows(result(), now, c('7.4.4-2, 7.4.4-3, 7.2-19')) if 'newly failing' in x['text'])
+    low = lambda s: s[0].lower() + s[1:]; assert f'3 newly failing ({low(G.SHORT["7.4.4-2"])}; {low(G.SHORT["7.2-19"])})' in x['text'] and '7.' not in x['text'].replace(name, '')
+    assert G.vera_name('9.9-9', {'description': 'A new rule'}) == 'A new rule' and G.vera_name('9.9-9') == 'a rule with no name'
 
 def test_the_request_is_the_same_with_and_without_a_fault_of_the_28():
     a, b = result(), result(fault('7.2-19', 7)); assert vera.pdfua_check(a) == vera.pdfua_check(b) and vera.pdfua_check(b)['compliant'] is True
@@ -126,15 +164,18 @@ def test_the_request_is_the_same_with_and_without_a_fault_of_the_28():
 
 # ------------------------------------------------------------------ a stand-in for veraPDF
 def stand_in(d, *faults, broken=False):
-    """A program that answers as veraPDF does: every file has these faults ({rule: count}); broken: it writes no report. Each check is a line of calls.txt."""
-    ctx = 'root/document[0]/pages[0](4 0 obj PDPage)'
-    rs = [{'specification': 'ISO 14289-1:2014', 'clause': r.split('-')[0], 'testNumber': int(r.split('-')[1]), 'status': 'failed', 'description': f'made-up {r}', 'tags': ['structure'],
-           'failedChecks': n, 'checks': [{'context': ctx, 'errorMessage': 'made-up'}] * min(n, 20)} for r, n in dict(faults).items()]
-    rep = {'report': {'buildInformation': {'releaseDetails': [{'id': 'apps', 'version': '1.30.3'}]},
-                      'jobs': [{'processingTime': {'difference': 1000}, 'validationResult': [{'profileName': 'p', 'compliant': not rs, 'jobEndStatus': 'normal',
-                                'details': {'passedRules': 107 - len(rs), 'failedRules': len(rs), 'ruleSummaries': rs}}]}]}}
-    (d / 'report.json').write_text('' if broken else json.dumps(rep)); p = d / 'verapdf'
-    p.write_text(f'#!/bin/sh\nif [ "$1" = "--version" ]; then echo "veraPDF 1.30.3"; exit 0; fi\necho x >> "{d}/calls.txt"\ncat "{d}/report.json"\n'); p.chmod(0o755); return str(p)
+    """A program that answers as veraPDF does: every file has these faults ({rule: count}), 20 to a page, all of them listed when asked for all;
+    broken: it writes no report. Each check is a line of calls.txt."""
+    ctx = lambda k: {'context': f'root/document[0]/pages[{k // 20}](4 0 obj PDPage)', 'errorMessage': 'made-up'}
+    def report(all_):
+        rs = [{'specification': 'ISO 14289-1:2014', 'clause': r.split('-')[0], 'testNumber': int(r.split('-')[1]), 'status': 'failed', 'description': f'made-up {r}', 'tags': ['structure'],
+               'failedChecks': n, 'checks': [ctx(k) for k in range(n if all_ else min(n, 20))]} for r, n in dict(faults).items()]
+        return json.dumps({'report': {'buildInformation': {'releaseDetails': [{'id': 'apps', 'version': '1.30.3'}]},
+                                      'jobs': [{'processingTime': {'difference': 1000}, 'validationResult': [{'profileName': 'p', 'compliant': not rs, 'jobEndStatus': 'normal',
+                                                'details': {'passedRules': 107 - len(rs), 'failedRules': len(rs), 'ruleSummaries': rs}}]}]}})
+    for all_ in (True, False): (d / f'report{all_}.json').write_text('' if broken else report(all_))
+    p = d / 'verapdf'; p.write_text(f'#!/bin/sh\nif [ "$1" = "--version" ]; then echo "veraPDF 1.30.3"; exit 0; fi\necho x >> "{d}/calls.txt"\n'
+                                    f'case "$*" in *"--maxfailuresdisplayed -1"*) cat "{d}/reportTrue.json";; *) cat "{d}/reportFalse.json";; esac\n'); p.chmod(0o755); return str(p)
 def calls(d): return len((d / 'calls.txt').read_text().split()) if (d / 'calls.txt').exists() else 0
 def text(*p):
     with open(os.path.join(*map(str, p)), encoding='utf-8') as f: return html.unescape(f.read())
@@ -165,7 +206,7 @@ def test_an_audit_used_again_checks_the_original_again_once(ran):
     assert 'veraPDF on the original again (its set of rules has changed)' in out and calls(d) == n + 2   # the original and the result
     new = json.loads(text(R, '_audit', 'verapdf.json')); assert new['profile_sha256'] == vera.profile_sha() and [r['id'] for r in new['rules']] == ['7.2-19'] and text(R, '_audit', 'digest.json') == digest
     assert '0 newly failing' in vera_row(R) and '| OK |' in vera_row(R)
-    row, = [i for i in issues(R) if i.startswith(G.SHORT['7.2-19'])]; assert row == f'{G.SHORT["7.2-19"]} (7 checks, already in the original)'   # one row, not seven
+    row, = [i for i in issues(R) if i.startswith(G.SHORT['7.2-19'])]; assert row == f'{G.SHORT["7.2-19"]} (7 places, already in the original)'   # one row, not seven
     assert json.loads(text(R, 'record.json'))['verapdf']['before'] == new                                # kept with the book: its next use finds today's
 
 def test_an_original_that_cant_be_checked_again_keeps_its_result(ran, tmp_path):
@@ -186,7 +227,7 @@ def test_review_again_checks_the_original_again_once(tmp_path, monkeypatch):
     d = tmp_path / 'v'; d.mkdir(); tool = stand_in(d, ('7.2-3', 2)); b = book(tmp_path, monkeypatch, tool, result(sha=OLD))
     said = again(b, monkeypatch, tool); assert 'veraPDF on the original again' in said and calls(d) == 2
     v = b.rec['verapdf']; assert v['before']['profile_sha256'] == vera.profile_sha() and [r['id'] for r in v['before']['rules']] == ['7.2-3']
-    assert '0 newly failing' in vera_row(b.R) and f'{G.SHORT["7.2-3"]} (2 checks, already in the original)' in issues(b.R)
+    assert '0 newly failing' in vera_row(b.R) and f'{G.SHORT["7.2-3"]} (2 places, already in the original)' in issues(b.R)
     assert re.search(r'\*\*veraPDF \(WCAG 2\.2 machine checks\):\*\* .* · 0 newly failing · 11 rules not checked\n', text(b.R, 'review.md'))
     page = text(b.R, 'review.html'); assert '0 newly failing' in page and V.not_checked(v['after'], G.contrast.of(b.rec) is not None) in page
     was = calls(d); assert 'again' not in again(b, monkeypatch, tool) and calls(d) == was + 1            # the result only
@@ -196,9 +237,9 @@ def test_review_again_without_a_new_check_compares_nothing(tmp_path, monkeypatch
     d = tmp_path / 'v'; d.mkdir(); tool = stand_in(d, ('7.2-3', 2)); b = book(tmp_path, monkeypatch, tool, result(fault('7.3-1', 1), sha=OLD)); why = V.why_not(result(sha=OLD), result())
     monkeypatch.setattr(S, 'original_again', lambda *a, **k: None); again(b, monkeypatch, tool); rec, md, page = b.rec, text(b.R, 'review.md'), text(b.R, 'review.html')
     assert f'not compared: {why}' in vera_row(b.R) and '**CHECK**' in vera_row(b.R) and '**newly failing**' not in md and 'newly failing: not checked' in page and why in page
-    assert f'{G.SHORT["7.2-3"]} (2 checks)' in issues(b.R) and 'newly_failing' not in rec['glance']['verapdf'] and rec['glance']['verapdf']['not_compared'] == why
+    assert f'{G.SHORT["7.2-3"]} (2 places)' in issues(b.R) and 'newly_failing' not in rec['glance']['verapdf'] and rec['glance']['verapdf']['not_compared'] == why
     assert 'before (a different set of rules)'.lower() in md.lower() and 'original checked with a different set of rules' in md and 'made-up 7.2-3' in md
-    assert not re.search(r'\d+ → \d+ failed checks', page) and 'fixed ·' not in vera_row(b.R)
+    assert not re.search(r'\d+ → \d+ places', page) and 'fixed ·' not in vera_row(b.R)
     ev = evidence._vera(rec, rec['glance'])[1]; assert 'in the original' not in ev and '11 of the 107 rules were not checked' in ev
 
 def test_a_failed_check_of_the_original_keeps_the_earlier_result(tmp_path, monkeypatch):
@@ -210,6 +251,7 @@ def test_a_failed_check_of_the_original_keeps_the_earlier_result(tmp_path, monke
 NOTE = '11 of the 107 rules were not checked in any book, because veraPDF could not run them.'
 def test_the_words_of_a_batch():
     assert V.batch_note([11, 11, 0, None]) == NOTE and V.batch_note([]) is None and V.batch_note([0]) is None
+    assert V.own_note(39, [39, 11]) == '39 rules not checked' and [V.own_note(n, c) for n, c in ((11, [11, 11, None]), (0, [0, 11, 39]), (None, [None, 11, 39]))] == [''] * 3   # only where the books differ
     assert V.batch_note([39, 11]) == 'Between 11 and 39 of the 107 rules were not checked, depending on the book, because veraPDF could not run them.'
 
 def test_a_batch_says_once_which_rules_were_not_checked(ran, setup, monkeypatch):
@@ -219,6 +261,17 @@ def test_a_batch_says_once_which_rules_were_not_checked(ran, setup, monkeypatch)
     assert r.returncode == 0 and text(B, 'summary.md').count(NOTE) == 1, r.stdout + r.stderr
     st = BT.state(settings(setup), 'bx'); assert st['vera_note'] == NOTE and BT.state(settings(setup), 'bx', with_dashboard=False)['vera_note'] is None
     assert "(s.vera_note ? ' veraPDF: ' + esc(s.vera_note) : '')" in text(HERE, 'webapp', 'batch.js')
+
+def test_each_book_of_a_mixed_batch_says_how_many_rules_were_not_checked(ran, setup, monkeypatch):
+    """One book checked today and one with the earlier rules: the row of each says its own number, on all three pages."""
+    B = setup / 'runs' / 'batches' / 'by'; [shutil.copytree(ran[0] / 'run', B / n) for n in ('one', 'two')]; p = B / 'two' / 'record.json'; rec = json.loads(p.read_text())
+    for v in rec['verapdf'].values(): v.pop('rules_not_run'); v['profile_sha256'] = OLD
+    p.write_text(json.dumps(rec)); H.summary_html(str(B)); page = text(B, 'summary.html'); assert [page.count(f'<span class="note">{n} rules not checked</span>') for n in (11, 39)] == [1, 1]
+    r = subprocess.run(['bash', 'batch_api.sh', 'by'], cwd=HERE, env=env(RUNS_DIR=setup / 'runs', VERAPDF=ran[2], SUMMARY_ONLY='1'), capture_output=True, text=True, timeout=120); assert r.returncode == 0, r.stderr
+    cells = {l.split(' | ')[0][2:]: l.split(' | ')[8] for l in text(B, 'summary.md').split('\n') if l.startswith(('| one |', '| two |'))}
+    assert cells == {'one': '1 → 1 · 11 rules not checked', 'two': '1 → 1 · 39 rules not checked'}
+    got = {x['name']: x['result']['left'] for x in BT.state(settings(setup), 'by')['dashboard']}; assert got == {'one': '11 rules not checked', 'two': '39 rules not checked'}
+    assert 'esc(x.left)' in text(HERE, 'webapp', 'batch.js')
 
 def test_the_batch_summary_compares_nothing_across_two_profiles():
     code = text(HERE, 'batch_api.sh'); cell = code[code.index('    if verarules.comparable(vb, va)'):code.index("    dash = f' · [dashboard]")]

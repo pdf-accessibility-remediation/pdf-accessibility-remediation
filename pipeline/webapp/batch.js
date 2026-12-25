@@ -301,7 +301,7 @@ function dash(s) {                                               // the batch da
       '<span class="hm-acts bt-acts"><a class="pp-btn bt-open" href="' + esc(r.href) + '" id="bt-o' + i + '">Open</a> ' + rowMenu(r, i) + '</span></th><td>' + status(r.pill) + (x && !x.reviewed ? ' <span class="pp-note">(not reviewed)</span>' : '') + (r.long && !x ? ' <span class="pp-note">(long book)</span>' : '') + edited(r) + '</td>';
     if (!x) { h += '<td></td><td></td><td></td><td></td><td></td><td></td></tr>'; return; }
     h += '<td>' + esc(x.needs) + '</td><td>' + esc(x.ai) + '</td><td>' + esc(SAFE[x.safety] || x.safety) + '</td>' +
-      '<td>' + (x.va == null ? 'not run' : (x.vb == null ? '–' : esc(x.vb)) + ' → ' + esc(x.va) + (x.new ? ' <b>(' + esc(x.new) + ' new)</b>' : '')) + '</td>' +
+      '<td>' + (x.va == null ? 'not run' : (x.vb == null ? '–' : esc(x.vb)) + ' → ' + esc(x.va) + (x.new ? ' <b>(' + esc(x.new) + ' new)</b>' : '') + (x.left ? '<br><small>' + esc(x.left) + '</small>' : '')) + '</td>' +
       '<td>' + esc(money(x.cost)) + '</td><td>' + esc(x.pages || 'not counted') + '</td></tr>';   // every value escaped (CodeQL js/xss-through-dom, #93)
   });
   return h + '</tbody></table></div><p class="pp-note">Sorted by "Needs a Person", most work first. Automated checks are evidence, not sign-off.' + (s.vera_note ? ' veraPDF: ' + esc(s.vera_note) : '') + '</p>' +

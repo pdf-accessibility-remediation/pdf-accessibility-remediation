@@ -8,6 +8,8 @@ without that key was made with the earlier profile, where all 39 didn't run.
 
 Standard library only: the app, the report and vera.py read it.
 """
+import re
+
 TOTAL = 107
 # tables, lists, contents and headings built from the wrong tags
 ADDED = frozenset([f'7.2-{n}' for n in (*range(3, 15), 16, *range(17, 21), 26, 27, 28, *range(36, 41))] + ['7.4.4-1', '7.4.4-2', '7.4.4-3'])
@@ -46,7 +48,27 @@ def batch_note(counts):
     return (f'{ns[0]} of the {TOTAL} rules were not checked in any book' if len(ns) == 1 else f'Between {ns[0]} and {ns[-1]} of the {TOTAL} rules were not checked, depending on the book') + \
         ', because veraPDF could not run them.'
 
-def in_original(rule, before):
-    """How many of a rule's failed checks the original already had, in words. before: the original's rules by id."""
-    b, a = (before.get(rule['id']) or {}).get('failed') or 0, rule['failed']
-    return 'none in the original' if not b else 'already in the original' if b >= a else f'{b:,} in the original'
+def own_note(n, counts):
+    """What a book's own row of a batch says: how many rules made no check for it, when the batch's books differ in that. n: its number; counts: every book's."""
+    return f'{n} rules not checked' if n and len({c for c in counts if c}) > 1 else ''
+
+ONE_EACH = re.compile(r'^(?:6\.2-1|7\.1-(?:4|8|9|10|11)|7\.10-\d|7\.15-1|7\.16-1|7\.21\.3\.\d-\d|7\.21\.4\.1-1|7\.21\.6-\d)$')     # one check for the whole PDF, or for a font: not a place in the text
+def many(rule):
+    """A rule's failed checks in words: "22 places"; "1 check" where the rule looks at the whole PDF or at a font."""
+    n = rule['failed']; return f'{n:,} {"check" if ONE_EACH.match(rule["id"]) else "place"}{"" if n == 1 else "s"}'
+
+def given(record):
+    """Where the faults of the result before are, in words: a book that intake tagged has the pipeline's own tags there, not the original's."""
+    f = str((((record or {}).get('document') or {}).get('pipeline_input') or {}).get('file') or '')
+    if '_handedit' in f: return 'in the edited PDF'
+    steps = ((record or {}).get('intake') or {}).get('steps') or []
+    return 'there before the AI\'s decisions' if f and any(isinstance(s, dict) and s.get('step') == 'autotag' for s in steps) else 'in the original'
+
+def in_original(rule, before, where='in the original'):
+    """How many of a rule's faults the pipeline found and how many it made, in words. before: the rules by id; where: given().
+    Tags move, but pages don't: a page that fails now and passed before is named, when the pages of every fault of before are known."""
+    x = before.get(rule['id']) or {}; b, a = x.get('failed') or 0, rule['failed']
+    if not b: return 'made by the pipeline'
+    ps = [p for p in dict.fromkeys(rule.get('pages') or []) if isinstance(p, int) and p not in x['pages']] if x.get('pages') and b <= (x.get('shown') or 0) else []
+    on = f'PDF {", ".join(map(str, ps[:5]))}' + (f' and {len(ps) - 5} more page{"" if len(ps) == 6 else "s"}' if len(ps) > 5 else '')
+    return (f'{b:,} already {where}' + (f', none of them on {on}' if ps else '')) if b < a else f'already {where}' + (f', but not on {on}' if ps else '')

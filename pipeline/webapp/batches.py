@@ -286,6 +286,9 @@ def dashboard(s, label, out, al):
                      'long': b.get('long'), 'new_run': HM.can_new_run(s, {'run': f'batches/{label}/{b["name"]}', 'sha': b.get('key')}, trashed),
                      'edited': [{'label': c['label'], 'state': c['state'], 'words': EL.words(c['state'], inline=True), 'url': c['url']}
                                 for c in (he or {}).get('children') or []]})   # #145: linked when finished or waiting for its review
+    left = [(x['result'] or {}).get('skipped') for x in rows]
+    for x, n in zip(rows, left):                               # the rules veraPDF could not run, on each row when the PDFs differ (_DASH's row is shared: a copy)
+        if x['result']: x['result'] = {**x['result'], 'left': verarules.own_note(n, left)}
     rows.sort(key=lambda x: (x['result'] is None, -((x['result'] or {}).get('needs') or 0)))
     return rows
 

@@ -900,7 +900,7 @@ def review_html(R, rec=None, md=None, labels=None, banner=None, out=None):
         looked = looked[0].upper() + looked[1:]
     nf = vg.get('newly_failing')
     v_after = (rec.get('verapdf') or {}).get('after')
-    vera_sub = (((f'{vg["before_checks"]:,} → {vg["after_checks"]:,} failed checks · ' if 'before_checks' in vg else f'{vg["after_checks"]:,} failed checks · ') if vg.get('ran_after') else (E(vg.get('not_run') or '') + ' · '))
+    vera_sub = (((f'{vg["before_checks"]:,} → {vg["after_checks"]:,} places · ' if 'before_checks' in vg else f'{vg["after_checks"]:,} place{"" if vg["after_checks"] == 1 else "s"} · ') if vg.get('ran_after') else (E(vg.get('not_run') or '') + ' · '))
                 + (f'<span class="newly">{len(nf)} newly failing</span>' if nf else '0 newly failing' if nf is not None
                    else '<span class="newly">newly failing: not checked</span> (' + E(vg.get('not_compared') or 'veraPDF did not run on both files') + ')'))
     if (left := verarules.not_checked(v_after, G.contrast.of(rec) is not None)):        # the line for a reader, the rule numbers folded
@@ -1489,7 +1489,7 @@ def edited_mark(r):
 def _summary_html(Bdir):
     """summary.html for a batch folder: one row per book, most work first; each book's review.html is (re)built."""
     rows = summary_rows(Bdir, build=True)
-    mx = max([1] + [r['needs'] for r in rows if r['done']])
+    mx = max([1] + [r['needs'] for r in rows if r['done']]); skipped = [r.get('skipped') for r in rows]
     label = os.path.basename(os.path.normpath(Bdir))
     B = [f'<header class="top"><h1>Batch {E(label)}</h1><div class="meta">{len(rows)} books · <a href="summary.md">summary.md</a> (cost, time and model per book)'
          ' · each book name opens its dashboard</div></header><main id="main" tabindex="-1">',
@@ -1499,7 +1499,7 @@ def _summary_html(Bdir):
          f'<strong>Safety checks failed:</strong> {sum(1 for r in rows if r["done"] and r["safety"] == "failed")} books'
          + (f' · not met: {nm_} books' if (nm_ := sum(1 for r in rows if r['done'] and r['safety'] == 'not met')) else '')
          + (f' · not checked: {nc_} books' if (nc_ := sum(1 for r in rows if r['done'] and r['safety'] == 'not checked')) else '') + '</p>',
-         '<p class="note">Sorted by "Needs a person", most work first. Automated checks are evidence, not sign-off.' + (f' veraPDF: {E(vn_)}' if (vn_ := verarules.batch_note(r.get('skipped') for r in rows)) else '') + '</p>',
+         '<p class="note">Sorted by "Needs a person", most work first. Automated checks are evidence, not sign-off.' + (f' veraPDF: {E(vn_)}' if (vn_ := verarules.batch_note(skipped)) else '') + '</p>',
          '<div class="tw"><table id="books"><thead><tr>' + ''.join(f'<th scope="col"{" class=\"num\"" if n else ""} data-k="{k}"{" aria-sort=\"descending\"" if k == "needs" else ""}>{E(t)}</th>'
                                                   for t, k, n in (('Book', 'name', 0), ('Status', 'status', 0), ('Needs a Person', 'needs', 1), ('AI Decisions', 'ai', 1),
                                                                   ('Safety', 'safety', 0), ('veraPDF WCAG Rules', 'va', 1), ('AI Cost', 'cost', 1), ('Pages', 'pages', 1))) + '</tr></thead><tbody>']
@@ -1516,7 +1516,8 @@ def _summary_html(Bdir):
                  f'<td data-v="{ {"ok": 3, "not met": 2, "not checked": 1}.get(r["safety"], 0)}"><span class="tag {"ok" if r["safety"] == "ok" else "safety" if r["safety"] == "failed" else ""}">'
                  f'{ {"ok": "OK", "failed": "Failed", "not met": "Not Met"}.get(r["safety"], "Not Checked")}</span></td>'
                  f'<td class="num" data-v="{r["va"] if r["va"] is not None else -1}">' + (f'{r["vb"] if r["vb"] is not None else "–"} → {r["va"]}' if r['va'] is not None else 'not run')
-                 + (f' <strong>({r["new"]} new)</strong>' if r['new'] else '') + '</td>'
+                 + (f' <strong>({r["new"]} new)</strong>' if r['new'] else '')
+                 + (f'<br><span class="note">{E(own_)}</span>' if (own_ := verarules.own_note(r['skipped'], skipped)) else '') + '</td>'
                  f'<td class="num" data-v="{r["cost"] or 0}">' + (f'{origin.money(r["cost"])}<br><span class="note">{origin.money(r["cost"] / r["pages"])} per page</span>'
                                                                    if r['cost'] is not None and r['pages'] else f'{origin.money(r["cost"])}' if r['cost'] is not None else 'not recorded') + '</td>'
                  f'<td class="num" data-v="{r["pages"] or 0}">{r["pages"] or "not counted"}</td></tr>')
