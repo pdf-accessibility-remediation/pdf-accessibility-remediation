@@ -34,14 +34,18 @@ INSIDE = ('. inside: the list this one stands in, a level of it. Flattening the 
 
 
 NO_ROOM = '. The others, the deepest levels first, had no room in this request'
+AT_EDGE = ('at_page_edge: that many of the heading candidates left out stand at the top or bottom of their page and are running heads or page numbers. The report names '
+           'them for a person by itself, so do not defer them')
 
 
 def left_out_words(left_out, separately=False):
+    lines = left_out.get('heading_candidates') or {}; edge = lines.get('at_page_edge')
+    if edge and len(left_out) == 1 and edge == lines['total'] - lines['shown']: return AT_EDGE      # nothing was left out for want of room
     each = 'one' if 'tables' not in left_out else 'table' if len(left_out) == 1 else 'table and each other item'
     return ('this book has more of the kinds in left_out than one request holds. For each: how many there are, how many are shown and the PDF pages whose items are '
             'not shown. ' + (f'Decide each {each} shown here. The others are decided separately, so do not defer them' if separately else
                              'Decide only about what is shown; the report names these pages for a person by itself, so do not defer them')
-            + (UNLIKELY if (left_out.get('heading_candidates') or {}).get('unlikely') else ''))
+            + (UNLIKELY if lines.get('unlikely') else '') + ('. ' + AT_EDGE if edge else ''))
 
 
 def _parts(d):
@@ -69,7 +73,7 @@ def split(d, n):
     for k in ('heading_candidates', 'lists', 'headings', 'unowned_content'):
         if not gone[k]: continue
         items = sorted(have[k] + (d.get('not_shown_lines') or []), key=page) if k == 'heading_candidates' else have[k]
-        left[k] = {**digestcover.note(items, shown[k]), **({'unlikely': u} if (u := (left.get(k) or {}).get('unlikely')) else {})}
+        left[k] = {**digestcover.note(items, shown[k]), **{w: u for w in ('unlikely', 'at_page_edge') if (u := (left.get(k) or {}).get(w))}}
     for k, name in (('heading_candidates',) * 2, ('lists',) * 2, ('inside', 'lists'), ('headings',) * 2):
         if gone[k]: hid[name] = hid.get(name, []) + [x['obj'] for x in gone[k]]
     at = {l['obj'] for k in ('lists', 'inside') for l in shown[k]}

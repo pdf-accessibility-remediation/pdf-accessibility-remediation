@@ -1007,7 +1007,7 @@ checks = [
         + (f'the AI gave no usable reading for {no_reading_()["no_reading"]:,} of the {no_reading_()["asked"]:,} words sent' if no_reading_().get('left_out') is None else
            ' and '.join(f'{no_reading_()[k_]:,} {w_}' for k_, w_ in (('left_out', 'with no different reading given'), ('refused', 'with a reading that was not used')) if no_reading_()[k_]))
         + ' (see "Language Tags")')] if no_reading_() else []),
-    *[(f_['name'], ok(False), f_['detail']) for f_ in text_rows + audit_rows],                  # #227: lib/intakerows.py, lib/auditrows.py
+    *[(f_['name'], ok(f_.get('fine')), f_['detail']) for f_ in text_rows + audit_rows],                  # #227: lib/intakerows.py, lib/auditrows.py
     (G0.LEFT_ROW,
      ok(not log.get('deferred')) if not any(d.get('scope') == 'pdfua' for d in log.get('deferred') or []) else    # review.html: WCAG deferrals only
      line(pdfua(ok(not log.get('deferred')), ok(not [d for d in log['deferred'] if d.get('scope') != 'pdfua']))),
@@ -1676,7 +1676,7 @@ if art.get('elements') or art.get('text_rules') or art.get('untagged'):
         L.append(f'- Rule {i_}, "{r.get("label") or "(no label given)"}": ' + (f'text matching `{r["regex"]}`' if r.get('regex') else f'every {"orphan " if r.get("orphans") else ""}run in the {r.get("band") or "any"} band')
                  + f' on {pgr(*r["pages"]) if len(r["pages"]) == 2 else pgs(r["pages"])}' + (f' ({r["band"]} band)' if r.get('band') in ('top', 'bottom') else ''))
         for x in log.get('rules_kept') or [] if r.get('band') not in ('top', 'bottom') else []:       # 249r: it did match
-            if x['rule'] == i_: L.append(f'  - Hid nothing: its only lines, on {page_ranges(x["pages"])}, were kept readable by a person.')
+            if x['rule'] == i_: L.append(f'  - Hid nothing: its only lines, on {page_ranges(x["pages"])}, were kept readable {"because the work order makes them headings" if x.get("made") else "by a person"}.')
         if r.get('band') not in ('top', 'bottom'): continue
         b_ = br_.get(i_)
         if b_ is None: L.append('  - Asked; the result isn\'t recorded in this older run.'); continue
@@ -1713,7 +1713,10 @@ if art.get('elements') or art.get('text_rules') or art.get('untagged'):
                          f'{"first" if b_["band"] == "top" else "last"} line, set {"lower" if b_["band"] == "top" else "higher"} than the '
                          f'usual {"top" if b_["band"] == "top" else "bottom"} band (not counted; check them on the page): '
                          + '; '.join(f'{pg(x["page"])} "{x["text"]}"' for x in zn_[:12]) + ('; …' if len(zn_) > 12 else '') + '.')
-        ti_ = b_.get('titles') or []                # #227: far larger type than the rule's other lines and the text
+        md_ = [x for x in b_.get('titles') or [] if x.get('made')]      # #227 (320): two decisions about one line: the heading keeps its text
+        if md_: L.append(f'  - {len(md_)} line{" was" if len(md_) == 1 else "s were"} kept readable, because the work order makes {"it a heading" if len(md_) == 1 else "them headings"} '
+                         '(not counted): ' + '; '.join(f'{pg(x["page"])} "{x["text"]}"' for x in md_) + '.')
+        ti_ = [x for x in b_.get('titles') or [] if not x.get('made')]      # #227: far larger type than the rule's other lines and the text
         if ti_: L.append(f'  - {len(ti_)} line{"" if len(ti_) == 1 else "s"} kept visible: set in much larger type than the running heads and the text, so '
                          + ('it is probably the section\'s title and should stay' if len(ti_) == 1 else 'they are probably section titles and should stay')
                          + ' (not counted): ' + '; '.join(f'{pg(x["page"])} "{x["text"]}"' for x in ti_[:12]) + ('; …' if len(ti_) > 12 else '') + '.')
@@ -1736,7 +1739,7 @@ if art.get('elements') or art.get('text_rules') or art.get('untagged'):
             L.append('  - ' + ('' if hid_ or alr_ or b_.get('part') else f'Hid nothing: its only line{"s" if many_ else ""}, on {page_ranges(sorted({x["page"] for x in kp_}))}, ')
                      + ('' if not (hid_ or alr_ or b_.get('part')) else f'{len(kp_)} line{"s" if many_ else ""} on {page_ranges(sorted({x["page"] for x in kp_}))} ')
                      + ('were' if many_ else 'was') + ' kept readable ' + {('person',): 'by a person', ('label',): 'as the label of a chapter or part' if not many_ else 'as labels of chapters or parts'}.get(tuple(by_), 'by a person or as the label of a chapter or part') + ' (listed below).')
-        if not (hid_ or alr_ or b_['left'] or b_.get('part') or ti_ or kp_):
+        if not (hid_ or alr_ or b_['left'] or b_.get('part') or ti_ or md_ or kp_):
             L.append('  - Matched nothing in its band' + (f'; other text stands visible in its band on {page_ranges(b_["visible_in_band"])} (counted under "{G0.LEFT_NAME}").'
                                                            if b_['visible_in_band'] else '; no text stands visible there (not counted).'))
         elif b_['nothing'] and len(b_['nothing']) < len(pages_named(b_['pages'])):

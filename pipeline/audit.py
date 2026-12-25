@@ -22,12 +22,12 @@ Every element Claude may refer to is listed with its object number in the ORIGIN
 ("1234 0"); apply.py resolves those numbers against the same file. Text from the book is
 included as data for Claude to read, never as instructions.
 """
-import sys, os, re, json, hashlib, collections
+import sys, os, re, json, hashlib, collections, functools
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import vera
 from lib import plumb_fix, listrule, gaptext, support, plpages, readorder, scripts, ocrwords, tablegrid, pagereads, langcands, cjkocr, keptscans, langboxes, lowres, tagfix, tablecells, glyphtext  # plumb_fix first: it patches pdfplumber
 from lib import peak  # noqa: F401  #167: this step's peak memory, written at exit when run_api.sh asks (PEAK_FILE)
 from lib import pagefig  # #223 A2: the one test of whether a page with no tags is a drawing
-from lib import captions, colorder, digestcover, digestfit, edgelines, hanreading, headfilter, headgroups, runheads, scanpics, scantables  # #227: whole captions, what a long list leaves out, page numbers, back matter; on scans: running heads, tables, photographs
+from lib import captions, colorder, digestcover, digestfit, edgelines, hanreading, headfilter, headgroups, runheads, scanpics, scantables, topheads  # #227: whole captions, what a long list leaves out, page numbers, back matter, headings at the top of a page; on scans: running heads, tables, photographs
 from lib import tablereview, textpages  # #227: what a person may approve beside the page: a table read from a scan, a page picture that is only text
 import pikepdf, pdfplumber, pypdfium2 as pdfium
 from PIL import Image
@@ -382,7 +382,7 @@ def in_band(e):
     return band(p, top) != 'body'
 
 # ---- every heading, whatever its count; and short body lines that look like headings
-headings, candidates, candidate_els = [], [], {}
+headings, candidates, candidate_els, at_edge = [], [], {}, {}
 for e in elems:
     m = mapped(e['style']); t = text_of(e).strip(); tr = raw_text(e).strip()     # tr: decisions by length, as before
     if re.fullmatch(r'H[1-6]?', m):
@@ -390,14 +390,15 @@ for e in elems:
         headings.append({'obj': ref(e['el']), 'style': e['style'], 'level': m, 'page': first_page(e), 'label': labels.get(first_page(e)),
                          'text': clip(t, 110), 'size': size, 'bold': bold,
                          'next': None if nxt is None else f'{nxt["style"]}: {clip(text_of(nxt), 50)}'})
-    elif m == 'P' and 2 <= len(tr) <= 90 and (not in_band(e) or (font_of(e)[0] or 0) >= BODY * 1.3):
-        # a large line in the top band is a chapter opener's title (running heads are body size or smaller)
+    elif m == 'P' and 2 <= len(tr) <= 90:
         size, bold = font_of(e)
         if size and (size >= BODY * 1.15 or (size >= BODY + 0.5 and len(tr) <= 40) or (bold >= 0.9 and len(tr) <= 70 and not tr.endswith('.'))):
             FULL['elements'][ref(e['el'])] = full(t)
             candidates.append({'obj': ref(e['el']), 'style': e['style'], 'page': first_page(e), 'label': labels.get(first_page(e)),
                                'text': clip(t, 90), 'size': size, 'bold': bold}); candidate_els[candidates[-1]['obj']] = e
-all_candidates = sorted(candidates, key=lambda c: c['page'] or 0)
+            # a large line in the top band is a chapter opener's title (running heads are body size or smaller); any other there may be either
+            if size < BODY * 1.3 and in_band(e): at_edge[candidates[-1]['obj']] = band(e['page'] or first_page(e) or 1, min(c['top'] for c in chars_of(e)))
+all_candidates = every_candidate = sorted(candidates, key=lambda c: c['page'] or 0)
 on_page = {}
 def on_the_page(e, p, cs):                      # a line's place on the page and its neighbors, for lib/headfilter.py and lib/headgroups.py
     if p not in on_page: on_page[p] = [x for x in PL.pages[p - 1].chars if x.get('mcid') is not None and x['text'].strip()]
@@ -405,13 +406,40 @@ def on_the_page(e, p, cs):                      # a line's place on the page and
     return {**headfilter.place(cs, [x for x in on_page[p] if id(x) not in own], PL.pages[p - 1].vis),
             **{k: None if n is None else (mapped(n['style']), text_of(n)[:80]) for k, n in zip(('prev', 'next'), siblings(e))}}
 def printed_on(e, p): return [x for x in chars_of(e) if x['text'].strip() and x['pg'] == p]
+# what stands at the top and bottom of the pages, by whole printed line (#227; lib/edgelines.py), and there the text the file already hides
+types_ = {}                                                # tag -> the standard types from it up to the root (a parent comes before its kids)
+for e in elems: types_[e['el'].objgen] = [mapped(e['style']), *(types_[e['par'].objgen] if e['par'] is not None else ())]
+over_ = {pm: types_[e['el'].objgen] for e in elems for pm in e['mcids']}
+@functools.cache
+def edge_lines(): return [x for n, p in enumerate(PL.pages, 1) for x in edgelines.page_lines(p.chars, n, p.vis, lambda sk, m: over_.get((n, sk, m)))]
+@functools.cache
+def hidden_lines(): return [x for n, p in enumerate(PL.pages, 1) for x in edgelines.hidden(p.chars, n, p.vis)]
+# #227: a line at the top or bottom of its page is left out only when it is a running head or a page number, and marked when that can't be told
+edge_left = {}                                             # tag -> why it is left out (lib/topheads.py)
+if at_edge:
+    page_rows = collections.defaultdict(list)
+    for x in (*edge_lines(), *hidden_lines()): page_rows[x['page']].append(x)
+    waiting = [(c, c['page'] or 1, printed_on(candidate_els[c['obj']], c['page'] or 1)) for c in all_candidates if c['obj'] in at_edge]
+    for _c, p, cs in waiting:                              # a line that also holds text outside the tags isn't among them: the tag's own part of it stands for it
+        if cs and not any(topheads.line_at(x['top'], page_rows[p]) for x in cs): page_rows[p] += edgelines.page_lines(cs, p, PL.pages[p - 1].vis, lambda sk, m: ())
+    told_ = topheads.judge([x for xs in page_rows.values() for x in xs], [(x['page'], x['text']) for x in headings + [c for c in all_candidates if c['obj'] not in at_edge]])
+    for c, p, cs in waiting:
+        what = topheads.of_tag([x['top'] for x in cs], page_rows[p], told_)
+        if what in headfilter.REASONS: edge_left[c['obj']] = what; del candidate_els[c['obj']]
+        elif what: c['edge'] = at_edge[c['obj']] + topheads.MARKS[what]
+    all_candidates = [c for c in all_candidates if c['obj'] not in edge_left]
 def heading_lines():
     for c in all_candidates:
         e = candidate_els[c['obj']]; p = c['page'] or 1
         yield {**c, 'text': text_of(e), **on_the_page(e, p, printed_on(e, p))}
 # #227: every likely heading, and up to 200 lines in all while there are captions, running heads and the like to fill up with
-not_likely = headfilter.unlikely(list(heading_lines()), len(pages), BODY, contents_pages) if len(all_candidates) > 200 else {}
-candidates = headfilter.choose(all_candidates, not_likely, max(200, len(all_candidates) - len(not_likely)))
+not_likely, added = {}, {c['obj'] for c in all_candidates if c['obj'] in at_edge}      # added: the lines at an edge take no other line's place
+rest_ = [c for c in all_candidates if c['obj'] not in added]
+if len(rest_) > 200:
+    judged = list(heading_lines()); not_likely = headfilter.unlikely([x for x in judged if x['obj'] not in at_edge], len(pages), BODY, contents_pages)
+    if added: not_likely |= {o: why for o, why in headfilter.unlikely(judged, len(pages), BODY, contents_pages).items() if o in at_edge and why not in ('running_head', 'page_number')}
+chosen_ = {c['obj'] for c in headfilter.choose(rest_, not_likely, max(200, sum(c['obj'] not in not_likely for c in rest_)))}
+candidates = [c for c in all_candidates if c['obj'] in chosen_ or c['obj'] in added and c['obj'] not in not_likely]
 # #227: the lines that could be one of many headings in one look, for a person. A file of its own: the AI never sees it
 _pics = {}
 def picture_areas(p):                           # a page's pictures, not the scan it is printed on nor a thin banner behind a title
@@ -595,17 +623,10 @@ if is_scan:
     marks_ = runheads.mark(headings, tops_)
     for h in headings:
         if h['obj'] in marks_: h['running_head'] = marks_[h['obj']]
-# what stands at the top and bottom of the pages, by whole printed line (#227; lib/edgelines.py): page numbers a reader still hears, and on a scan
-# its running heads, whose words OCR draws one by one. Told to the AI, never hidden because of it
-types_ = {}                                                # tag -> the standard types from it up to the root (a parent comes before its kids)
-for e in elems: types_[e['el'].objgen] = [mapped(e['style']), *(types_[e['par'].objgen] if e['par'] is not None else ())]
-over_ = {pm: types_[e['el'].objgen] for e in elems for pm in e['mcids']}
-edge_lines = [x for n, p in enumerate(PL.pages, 1) for x in edgelines.page_lines(p.chars, n, p.vis, lambda sk, m: over_.get((n, sk, m)))]
-page_number_lines = edgelines.page_numbers(edge_lines)
+# page numbers a reader still hears, and on a scan its running heads, whose words OCR draws one by one. Told to the AI, never hidden because of it
+page_number_lines = edgelines.page_numbers(edge_lines())
 if is_scan:                                                # the lines intake hid are only earlier uses of a head's words: they are never listed
-    hidden_ = [x for n, p in enumerate(PL.pages, 1) for x in edgelines.page_lines([dict(c, tag=None, mcid=c.get('mcid') or 0) for c in p.chars if c.get('tag') == 'Artifact'],
-                                                                                  n, p.vis, lambda sk, m: ())]
-    repeated, probable_heads = edgelines.book_heads(edge_lines,[(h['page'], h['text'], h.get('running_head')) for h in headings], hidden_)
+    repeated, probable_heads = edgelines.book_heads(edge_lines(), [(h['page'], h['text'], h.get('running_head')) for h in headings], hidden_lines())
 # Note tags that hold nothing (#227): a book can carry a Note tag a reader hears nothing from, while its notes are plain paragraphs
 notes_ = [e for e in elems if mapped(e['style']) == 'Note']; empty_notes = [e for e in notes_ if not page_span(e) and not raw_text(e).strip()]
 if is_scan:
@@ -739,11 +760,12 @@ def own_bookmarks():                                           # #227: the PDF's
         if title: out.append((b.level + 1, title, None if pg is None else pg + 1))
     return out
 bookmarks_sent, bookmarks_all = digestcover.bookmarks(own_bookmarks())
-left_out = {k: n for k, n in (('heading_candidates', digestcover.note(all_candidates, candidates)), ('tables', digestcover.note(tables, tables_sent))) if n}
-shown_lines = {c['obj'] for c in candidates}; lines_left = [c for c in all_candidates if c['obj'] not in shown_lines]
+left_out = {k: n for k, n in (('heading_candidates', digestcover.note(every_candidate, candidates)), ('tables', digestcover.note(tables, tables_sent))) if n}
+shown_lines = {c['obj'] for c in candidates}; lines_left = [c for c in every_candidate if c['obj'] not in shown_lines]; why_left = {**not_likely, **edge_left}
 not_shown = {'settled_lists': [l['obj'] for l in settled], 'heading_candidates': [c['obj'] for c in lines_left]}      # so lib/workorder_check.py knows an older answer's objects
 not_shown = {k: v for k, v in not_shown.items() if v}
-if lines_left: left_out['heading_candidates']['unlikely'] = dict(collections.Counter(not_likely[c['obj']] for c in lines_left).most_common())
+if lines_left: left_out['heading_candidates']['unlikely'] = dict(collections.Counter(why_left[c['obj']] for c in lines_left).most_common())
+if edge_left: left_out['heading_candidates']['at_page_edge'] = len(edge_left)
 if not_likely: FULL['heading_candidates_unlikely_shown'] = [{'obj': c['obj'], 'page': c['page'], 'why': not_likely[c['obj']]} for c in candidates if c['obj'] in not_likely]
 
 af = pdf.Root.get('/AcroForm')
@@ -775,7 +797,7 @@ digest = {
                                 'running_head "likely" is such a line, not a heading of the text; "unclear" may be the real heading that the running '
                                 'head repeats. Nothing was changed because of the marks: decide each one from its page, its size and its neighbors',
         'running_heads': running_heads} if running_heads else {}),
-    'heading_candidates_format': 'body-tagged lines whose size or weight looks like a heading',
+    'heading_candidates_format': 'body-tagged lines whose size or weight looks like a heading' + (topheads.FORMAT if any('edge' in c for c in candidates) else ''),
     'heading_candidates': candidates,
     'lists_format': (f'the lists that need a decision. {len(settled)} more lists of one item whose label is not a list marker (a paragraph\'s first '
                      'word or a year taken for a label) are not shown: the executor makes the text of each a paragraph by itself, and a list inside one stays a list, shown here if it needs a decision' if settled else
@@ -791,7 +813,7 @@ digest = {
        if any(l.get('items_are') or l.get('section') or l.get('holds_lists') for l in lists_sent) else {}),
     'lists': lists_sent,
     **({'not_shown_objects': not_shown} if any(not_shown.values()) else {}),    # local only, like low_resolution: never sent (decide.py)
-    **({'not_shown_lines': [{**c, 'unlikely': not_likely[c['obj']]} for c in lines_left]} if lines_left else {}),      # local only too: the page and
+    **({'not_shown_lines': [{**c, 'unlikely': why_left[c['obj']]} for c in lines_left]} if lines_left else {}),      # local only too: the page and
                                                                                 # text of a line an older answer names, and why it was left out
     **({'empty_notes_format': 'Note tags that hold no text and no content: a screen reader gets nothing from them. The printed notes, if any, are '
                               'tagged some other way, so the book\'s notes are not done because Note tags exist',

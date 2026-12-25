@@ -109,8 +109,12 @@ def findings(digest, wo, log, pages, full=None, hidden=None, run=None):
         if within:
             ps = sorted({l['page'] for l in within if l.get('page')})
             lines.append((f'{n_of(len(within), "list")} inside other lists. The AI was shown the outer list, not {"this one" if len(within) == 1 else "these"}' + (f', on {pages(ps)}' if ps else ''), ps))
+        one = left.get('heading_candidates') or {}
+        heads = not within and len(left) == 1 and bool(one) and one.get('at_page_edge') == one['total'] - one['shown'] - (asked.get('heading_candidates') or 0)
         add(LISTS, 'lists', '; '.join(t.split('. The AI')[0] for t, _ in lines), 'Not shown to the AI',
-            'the AI did not see all of these, so nothing was decided about the rest. They keep the tags they had; check them on these pages.', lines)
+            'the AI did not see all of these, so nothing was decided about the rest. They keep the tags they had; check them on these pages.' if not heads else
+            'these lines at the top or bottom of their page are its page number, carry it, or come back on the pages around it. They keep the tags they had.', lines)
+        if heads: out[-1]['fine'] = True                  # nothing that may be a heading was left out: said, not counted
     st = list(digest.get('scan_tables') or [])
     for b in (log.get('tables_from_scans') or {}).get('built') or []:        # built by a person's approval: no longer missing
         here = [x for x in st if x.get('page') == b.get('page')]; mine = [x for x in here if x.get('caption') == b.get('caption') and x.get('cols') == b.get('cols')] or (here if len(here) == 1 else [])

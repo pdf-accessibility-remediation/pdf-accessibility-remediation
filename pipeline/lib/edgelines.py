@@ -58,10 +58,15 @@ def page_lines(chars, page, vis, chain_of):
         a, b = starts[i], max(c['x1'] for c in cs)
         cs = cs + [c for c in spaces if a < c['x0'] < b and min(bottom, c['bottom']) - max(top, c['top']) > 0.05]
         text = gaptext.gap_text(sorted(cs, key=lambda c: c['x0'])); others = starts[:i] + starts[i + 1:]
-        out.append({**bandlines.line(cs, text, page, top - vt if where == 'top' else vb - top), 'where': where, 'row': i, 'rows': len(rows),
+        out.append({**bandlines.line(cs, text, page, top - vt if where == 'top' else vb - top), 'where': where, 'top': top, 'bottom': bottom, 'row': i, 'rows': len(rows),
                     'number': pagenums.number(text), 'in': {t for ts in chains if ts for t in ts} & pagenums.STRUCTURE, 'orphan': any(t is None for t in chains),
                     'indent': a - statistics.median(others) if len(others) > 2 else None})
     return out
+
+
+def hidden(chars, page, vis):
+    """The same for the text that the file already hides."""
+    return page_lines([dict(c, tag=None, mcid=c.get('mcid') or 0) for c in chars if c.get('tag') == 'Artifact'], page, vis, lambda sk, m: ())
 
 
 def ranges(pages, stops, near=None):

@@ -1,0 +1,162 @@
+"""#227 (320): a heading can be the first line of a page, where running heads stand. The audit lists such a line for the AI, marks one that can't be
+told from a running head, and counts the running heads and page numbers it leaves out (lib/topheads.py). What the work order makes a heading keeps its
+text, whatever a hiding rule matches. The made-up books go through audit.py, apply.py and verify.py. No book content.
+
+    python -m pytest tests/test_topheads.py -q
+"""
+import json, os, re, subprocess, sys
+import pdfplumber, pikepdf, pytest
+PIPE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, PIPE)
+from lib import auditrows, digestfit, edgelines, headfilter, headgroups, topheads, workorder_check  # noqa: E402
+from test_band_rules import apply, artifacts, book as pdf  # noqa: E402
+from test_band_whole_lines import report  # noqa: E402
+
+PLANTS = ('Abutilon', 'Bidens', 'Cenchrus', 'Diospyros', 'Euphorbia', 'Fragaria', 'Gossypium', 'Hibiscus', 'Ipomoea', 'Jacquemontia', 'Kokia', 'Lobelia')
+TOP, FOOT, SIZE = 750, 40, 12                              # a line's place from the bottom of the page, and a size between the body's 10 pt and 1.3 times that
+
+
+def body(i): return [(f'The leaves of plant {chr(97 + i % 26)} were used {w}, and people kept its seeds.', 72, y, 10) for w, y in (('often', 600), ('at times', 586), ('now and then', 572), ('here', 558))]
+
+
+def made(tmp_path, pages, types=None, name='book'):
+    """pages: [[(text, x, y, size) or a list of them for one tag]]; every line in a tag of its own, P or types[(page, place on the page)]."""
+    runs, tree = [], []
+    for n, rows in enumerate(pages, 1):
+        mine = []
+        for j, row in enumerate(rows):
+            ks = []
+            for t, x, y, z in row if isinstance(row, list) else [row]: ks.append(len(mine)); mine.append((len(mine), t, x, y, {'_size': z}))
+            tree.append(((types or {}).get((n, j), 'P'), n, ks))
+        runs.append(mine)
+    return pdf(str(tmp_path / f'{name}.pdf'), runs, tree)
+
+
+def audit(tmp_path, src, name='audit', **env):
+    A = tmp_path / name
+    r = subprocess.run([sys.executable, os.path.join(PIPE, 'audit.py'), src, str(A)], capture_output=True, text=True, env={**os.environ, 'VERAPDF': 'off', **env}, cwd=PIPE)
+    assert r.returncode == 0, r.stderr[-900:]
+    return {f: json.load(open(A / f, encoding='utf-8')) for f in ('digest.json', 'fulltext.json', headgroups.FILE) if (A / f).exists()}
+
+
+def shown(d): return [(c['page'], c['text'], c.get('edge')) for c in d['heading_candidates']]
+def left(d): return [(x['page'], x['text'], x['unlikely']) for x in d.get('not_shown_lines') or []]
+
+
+# ---- what the AI is shown
+def test_a_heading_at_the_top_is_listed_like_any_other(tmp_path):
+    d = audit(tmp_path, made(tmp_path, [[(p, 72, TOP, SIZE)] + body(i) + [(p + ' alba', 72, 200, SIZE)] for i, p in enumerate(PLANTS)]))['digest.json']
+    assert shown(d) == [(i + 1, t, None) for i, p in enumerate(PLANTS) for t in (p, p + ' alba')]
+    assert 'left_out' not in d and 'not_shown_lines' not in d and 'edge:' not in d.get('heading_candidates_format', '')
+
+
+@pytest.mark.parametrize('head', [lambda i: 'Useful Plants', lambda i: f'Useful Plants {i + 11}', lambda i: f'{i + 11} Chapter {i // 4 + 1}'])
+def test_running_heads_are_left_out_and_counted(tmp_path, head):
+    d = audit(tmp_path, made(tmp_path, [[(head(i), 72, TOP, SIZE)] + body(i) for i in range(12)]))['digest.json']
+    out = [(i + 1, head(i), 'running_head') for i in range(12)]; first = [(1, head(0), 'top')] if head(0) == head(1) else []      # nothing before the first page's: it can be the title
+    assert shown(d) == first and left(d) == out[len(first):]
+    n = 12 - len(first); assert d['left_out']['heading_candidates'] == {'total': 12, 'shown': 12 - n, 'pages_not_shown': [[13 - n, 12]], 'unlikely': {'running_head': n}, 'at_page_edge': n}
+    assert d['left_out_format'] == digestfit.AT_EDGE and len(d['not_shown_objects']['heading_candidates']) == n
+
+
+def test_a_page_with_both_shows_the_heading_and_not_the_running_head(tmp_path):
+    d = audit(tmp_path, made(tmp_path, [[(f'{i + 11} Useful Plants', 72, 760, SIZE), (p, 72, 735, SIZE)] + body(i) for i, p in enumerate(PLANTS)]))['digest.json']
+    assert shown(d) == [(i + 1, p, None) for i, p in enumerate(PLANTS)] and {w for _p, _t, w in left(d)} == {'running_head'} and len(left(d)) == 12
+
+
+@pytest.mark.parametrize('y', [TOP, FOOT])
+def test_page_numbers_are_left_out_and_a_number_that_fits_none_is_marked(tmp_path, y):
+    d = audit(tmp_path, made(tmp_path, [[('14' if i == 5 else str(i + 21), 300, y, SIZE)] + body(i) for i in range(12)]))['digest.json']
+    assert shown(d) == [(6, '14','top' if y == TOP else 'bottom')] and topheads.FORMAT in d['heading_candidates_format']
+    assert left(d) == [(i + 1, str(i + 21), 'page_number') for i in range(12) if i != 5]
+
+
+def test_a_running_head_that_shares_its_tag_with_a_heading_is_marked(tmp_path):
+    d = audit(tmp_path, made(tmp_path, [[[(f'{i + 11} Useful Plants', 72, 760, SIZE), (p, 72, 735, SIZE)]] + body(i) for i, p in enumerate(PLANTS)]))['digest.json']
+    assert {e for _p, _t, e in shown(d)} == {'top, after a running head'} and len(shown(d)) == 12
+
+
+def test_a_book_with_nothing_at_an_edge_says_nothing_new(tmp_path):
+    d = audit(tmp_path, made(tmp_path, [body(i) + [(p, 72, 200, SIZE)] for i, p in enumerate(PLANTS)]))['digest.json']
+    assert not any(w in json.dumps(d) for w in ('at_page_edge', '"edge"', topheads.FORMAT))
+
+
+def test_the_added_lines_take_no_other_lines_place(tmp_path):
+    """More than 200 lines, most of them captions: the ones shown to fill up the list stay."""
+    def book(top): return [[(p, 72, TOP if top else 640, SIZE if top else 10)] + body(i) + [(f'Figure {20 * i + j + 1}.', 72, 280 - 12 * j, SIZE) for j in range(20)] for i, p in enumerate(PLANTS)]
+    a, b = (audit(tmp_path, made(tmp_path, book(top), name=n), 'a' + n)['digest.json'] for top, n in ((False, 'f'), (True, 't')))
+    assert len(shown(a)) == 200 and shown(b) == sorted(shown(a) + [(i + 1, p, None) for i, p in enumerate(PLANTS)], key=lambda x: (x[0], x[1] not in PLANTS))
+    assert 'at_page_edge' not in b['left_out']['heading_candidates']
+
+
+def test_the_person_is_offered_the_same_lines(tmp_path):
+    names = [p.upper() for p in PLANTS]; src = made(tmp_path, [[('The Garden', 72, 700, 22)] * (i == 0) + [(p, 72, TOP if i % 2 else 200, SIZE)] + body(i) for i, p in enumerate(names)], {(1, 0): 'H1'})
+    got = audit(tmp_path, src); (t,) = headgroups.addable(got[headgroups.FILE]); assert [r['text'] for r in t['offer']['lines']] == names
+    assert audit(tmp_path, src, 'only', AUDIT_ONLY='lines')[headgroups.FILE] == got[headgroups.FILE]
+
+
+# ---- the count, for a person
+def test_the_report_names_them_and_counts_them_only_when_a_heading_may_be_among_them(tmp_path):
+    d = audit(tmp_path, made(tmp_path, [[(f'Useful Plants {i + 11}', 72, TOP, SIZE)] + body(i) for i in range(12)]))['digest.json']
+    f, = auditrows.findings(d, {}, {}, lambda ps: ', '.join(f'PDF {p}' for p in ps)); (text, at), = f['lines']
+    assert f['fine'] and at == list(range(1, 13)) and 'most likely not headings (12 running heads)' in text and 'page number' in f['intro']
+    more = json.loads(json.dumps(d)); more['left_out']['heading_candidates'].update(total=20); f, = auditrows.findings(more, {}, {}, str); assert 'fine' not in f
+    sub = tmp_path / 'r'; sub.mkdir(); md, rec = report(sub, [], {}, digest={k: d[k] for k in ('left_out', 'not_shown_lines')})
+    assert f'| {auditrows.LISTS} | OK |' in md and '12 running heads' in md and not any(auditrows.LISTS in json.dumps(i) for i in rec['glance']['issues'])
+
+
+# ---- what the AI decides about such a line is carried out
+def rule(pages, regex, band='top'): return {'label': 'running head', 'regex': regex, 'band': band, 'pages': pages, 'type': 'Pagination', 'subtype': 'Header'}
+
+
+def read(out):
+    """{page: its first line that is still read}."""
+    with pdfplumber.open(out) as p: return {n: next(iter(''.join(c['text'] for c in pg.chars if c.get('tag') != 'Artifact' and c['top'] < 70).split('\n')), '') for n, pg in enumerate(p.pages, 1)}
+
+
+def tagged(out, page):
+    with pikepdf.open(out) as p: return [str(e.S)[1:] for e in p.Root.StructTreeRoot.K[0].K if e.Pg.objgen == p.pages[page - 1].obj.objgen]
+
+
+def objs(d): return {(c['page'], c['text']): c['obj'] for c in d['heading_candidates'] + (d.get('not_shown_lines') or [])}
+
+
+@pytest.mark.parametrize('band', ['top', 'any'])
+def test_a_line_made_a_heading_keeps_its_text_when_a_rule_matches_it(tmp_path, monkeypatch, band):
+    src = made(tmp_path, [[(p, 72, TOP, SIZE)] + body(i) for i, p in enumerate(PLANTS)]); d = audit(tmp_path, src)['digest.json']; at = objs(d)
+    wo = {'schema': 'workorder/0.2', 'retype': [{'obj': at[3, PLANTS[2]], 'type': 'H2'}]}; assert not workorder_check.check(json.loads(json.dumps(wo)), d, set(), set())
+    log, out = apply(tmp_path, src, [rule([1, 4], '|'.join(PLANTS), band)], monkeypatch, retype=wo['retype'])
+    assert not log['failed'] and read(out) == {i + 1: '' if i in (0, 1, 3) else p for i, p in enumerate(PLANTS)} and tagged(out, 3)[0] == 'H2'
+    if band == 'top': assert log['band_rules'][0]['titles'] == [{'page': 3, 'text': PLANTS[2], 'made': True}] and [x['pages'] for x in log['deferred']] == [[1, 2, 4]]      # the three hidden lines, listed for a person as before
+
+
+def test_the_report_says_why_the_line_stays(tmp_path, monkeypatch):
+    src = made(tmp_path, [[(p, 72, TOP, SIZE)] + body(i) for i, p in enumerate(PLANTS)]); at = objs(audit(tmp_path, src)['digest.json']); up = [{'obj': at[1, PLANTS[0]], 'type': 'H2'}]
+    for band in ('top', 'any'):
+        r = [rule([1, 1], PLANTS[0], band)]; log, _ = apply(tmp_path, src, r, monkeypatch, band, retype=up); assert not log['deferred']
+        sub = tmp_path / ('r' + band); sub.mkdir(); md, _ = report(sub, r, {k: v for k, v in log.items() if k in ('band_rules', 'rules_kept')}, order={'retype': up})
+        assert (f'1 line was kept readable, because the work order makes it a heading (not counted): PDF 1 "{PLANTS[0]}".' if band == 'top' else 'were kept readable because the work order makes them headings.') in re.sub(r' \(printed [^)]*\)', '', md)
+        assert 'Matched nothing' not in md
+
+
+@pytest.mark.parametrize('text,regex', [(lambda i: f'Useful Plants {i + 11}', r'Useful Plants \d+'), (lambda i: str(i + 11), r'\d+')])
+def test_a_running_head_and_a_page_number_stay_hidden_whatever_the_order_makes_of_them(tmp_path, monkeypatch, text, regex):
+    src = made(tmp_path, [[(text(i), 72, TOP, SIZE)] + body(i) for i in range(12)]); at = objs(audit(tmp_path, src)['digest.json'])
+    log, out = apply(tmp_path, src, [rule([1, 12], regex)], monkeypatch, retype=[{'obj': at[5, text(4)], 'type': 'H2'}])
+    assert set(read(out).values()) == {''} and not log['band_rules'][0].get('titles') and artifacts(out, 5)
+
+
+def test_only_the_running_head_leaves_a_tag_that_also_holds_the_heading(tmp_path, monkeypatch):
+    src = made(tmp_path, [[[(f'{i + 11} Useful Plants', 72, 760, SIZE), (p, 72, 735, SIZE)]] + body(i) for i, p in enumerate(PLANTS)]); d = audit(tmp_path, src)['digest.json']
+    log, out = apply(tmp_path, src, [rule([1, 12], r'\d+ Useful Plants')], monkeypatch, retype=[{'obj': c['obj'], 'type': 'H2'} for c in d['heading_candidates']])
+    assert not log['failed'] and read(out) == {i + 1: p for i, p in enumerate(PLANTS)} and [tagged(out, n)[0] for n in range(1, 13)] == ['H2'] * 12
+
+
+def test_a_line_with_no_decision_is_hidden_as_before(tmp_path, monkeypatch):
+    src = made(tmp_path, [[(p, 72, TOP, SIZE)] + body(i) for i, p in enumerate(PLANTS)])
+    log, out = apply(tmp_path, src, [rule([1, 4], '|'.join(PLANTS))], monkeypatch); assert [read(out)[n] for n in (1, 2, 3, 4)] == [''] * 4 and not log['band_rules'][0].get('titles')
+
+
+# ---- the judgment itself
+def test_the_reasons_are_those_of_the_other_left_out_lines():
+    assert {'running_head', 'page_number'} <= set(headfilter.REASONS) and set(topheads.MARKS) == {'unclear', 'joined'} and hasattr(edgelines, 'hidden')

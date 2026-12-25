@@ -84,7 +84,22 @@ Most lines in a very long list are captions, running heads, page numbers or part
 
 The judgment only chooses what the AI sees. It never changes a tag. It reaches a PDF at its next AI request. An earlier answer still applies as it is, also when it names a line that is not shown now.
 
-## Running heads on scanned books
+### Lines at the top or bottom of a page
+
+A heading can be the first line of its page, where running heads and page numbers stand. `lib/topheads.py` judges such a line by its whole printed line and the pages around it, not by its place alone. It judges the lines less than 1.3 times the text size, in books of every length.
+
+| What the line shows | What happens |
+|---|---|
+| It carries the number of its page, or the same words come back at the same edge of the pages around it | Left out as `running_head` |
+| It is a number that fits the page numbers around it | Left out as `page_number` |
+| Only one sign speaks for a running head | Shown, with `edge: "top"` or `"bottom"` |
+| Its tag holds a running head and other text | Shown, with `edge: "top, after a running head"` |
+| None of these signs | Shown like any other line |
+
+- **What can't be told apart:** words that stand at the top of one page only and are in fact a running head, such as the guide words of a dictionary. Each heading the AI makes of such a line has its card on the review page, where a person can reject it.
+- **What is left out is counted:** `at_page_edge` in `left_out` gives the number. The lines are in `not_shown_lines` with their reason, and `review.md` names their pages.
+- **These lines take no other line's place** in a list that is cut to its length.
+- **A hiding rule doesn't take the heading away.** When the AI makes such a line a heading and a rule of its own matches the line too, the line stays readable. Running heads and page numbers stay hidden, also when they share a tag with the heading and stand apart from it ([Text rules](work-order.md#text-rules)).
 
 On a scan, every OCR word is tagged separately, and the auto-tagger often tags the line at the top of each page as a heading. `lib/runheads.py` puts the words back into printed lines and compares the top lines of nearby pages.
 

@@ -228,7 +228,7 @@ def to_check_info(R, run_dir=None, wo=None):
         labels = _index(dg)[0]
         return [{'slug': f['slug'], 'title': f['title'], 'count': f['detail'], 'intro': f['intro'], 'lines': [[t, sorted({p for p in ps if p})] for t, ps in f['lines']]}
                 for f in auditrows.findings(dg, wo or {}, {}, lambda ps: intakerows.spell(ps, labels), load(os.path.join(d, 'fulltext.json')), run=run)
-                if f['name'] in (auditrows.TABLES, auditrows.LISTS, auditrows.HEADS, auditrows.ALIKE)] or None
+                if f['name'] in (auditrows.TABLES, auditrows.LISTS, auditrows.HEADS, auditrows.ALIKE) and not f.get('fine')] or None
     return None
 
 def table_notes(x, it, by_obj, labels):
