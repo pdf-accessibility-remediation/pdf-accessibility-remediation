@@ -370,7 +370,7 @@ DO = (  # what a person does about each kind of row, by the start of its `src` (
     (('veraPDF', 'vera:'), TREE),
     (('exec:han',), 'Choose the language of each on the review page\'s "Languages" section.'),
     (('exec:Possible page numbers',), 'Compare them with the page, and mark the page numbers among them as decoration in the PDF.'),
-    (('exec:Hidden lines that may be part of the text',), 'Compare each line with the page. Select "Keep this line readable" beside each that belongs to the text, in "Review Again".'),
+    (("exec:Lines hidden by the AI's rules that may be part of the text", 'exec:Hidden lines that may be part of the text'), 'Compare each line with the page. Select "Keep this line readable" beside each that belongs to the text, in "Review Again".'),
     (('exec:Chapter and part labels kept readable',), 'Compare each line with the page. Select "Hide this line again" beside each that is a running head, in "Review Again".'),
     (('exec:',), 'Look at the pages named, and correct the tags in the PDF where it is required.'),
 )

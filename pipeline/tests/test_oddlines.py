@@ -33,9 +33,10 @@ def test_a_number_that_does_not_belong_to_its_page_is_named(tmp_path, monkeypatc
     src = made(tmp_path, numbers(p6=text), y)
     log, out = apply(tmp_path, src, [dict(NUM, regex=r'\d+', band=band, pages=EVERY)], monkeypatch)
     assert odd(log) == [(6, text, 'number')] and artifacts(out, 6) == 1 and log['hidden_odd'][0]['rule'] == 1
-    d, = [d for d in log['deferred'] if d['what'].startswith('Hidden lines that may be part of the text: ')]
+    d, = [d for d in log['deferred'] if d['what'].startswith("Lines hidden by the AI's rules that may be part of the text: ")]
     assert d['what'] == oddlines.LISTED + '1 line on 1 page' and d['why'].startswith(f'PDF 6 "{text}". It was hidden as ') and d['pages'] == [6]
     assert topics.for_exec(d['what'], strict=True) == 'Page Furniture'
+    assert topics.for_exec('Hidden lines that may be part of the text: 1 line on 1 page', strict=True) == 'Page Furniture'      # older records
 
 
 @pytest.mark.parametrize('read', ['26', '2G', '2 6', 'z6'])

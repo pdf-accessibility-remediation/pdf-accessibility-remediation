@@ -130,7 +130,7 @@ def stays(line, lines):
 NAMED = 12           # lines named in the finding; review.md names every one
 WHY = {'number': 'its number doesn\'t follow the page numbers on the pages around it', 'words': 'its words don\'t look like a running head of the pages around it',
        'heading': 'the PDF tags it as a heading'}
-LISTED = 'Hidden lines that may be part of the text: '          # the finding's first words (lib/topics.py, lib/plainwhy.py)
+LISTED = "Lines hidden by the AI's rules that may be part of the text: "          # the finding's first words (lib/topics.py, lib/plainwhy.py)
 KEPT = 'Chapter and part labels kept readable: '                # the same when every line named is one
 
 

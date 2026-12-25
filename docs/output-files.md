@@ -254,7 +254,7 @@ Each line reads "- ✓ Name: Value (details)" when satisfied, else "- Name: Valu
   - the places whose language tag the pipeline did not place are one row on the "Deferred" list (#227). It counts each
     place, and the Overview says how many of the pipeline's findings they are ("1 deferred by the pipeline, including 1 language tag not placed")
   - a decision of the AI that was left out or not applied, and pages that are read out of their order or far after their place, each have a row (#227)
-  - hidden lines that may be part of the text are one row (#227): "Hidden lines that may be part of the text: 3 lines on 3 pages". When every
+  - lines hidden by the AI's rules that may be part of the text are one row (#227): "Lines hidden by the AI's rules that may be part of the text: 3 lines on 3 pages". When every
     such line is the label of a chapter or part, which stays readable by itself, the row reads "Chapter and part labels kept readable" instead. `hidden_odd` in
     the record holds the lines, `lines_kept` what a person chose. Lines that intake hid are a row of their own ("Lines hidden by the automatic tagging that may be part of the text")
   - the Han-only item (text only in Han characters, which are used in Chinese and as kanji in Japanese and hanja in Korean, with no language tag) counts the runs still to decide on the review
