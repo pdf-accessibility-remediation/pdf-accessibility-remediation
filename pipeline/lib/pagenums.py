@@ -133,6 +133,7 @@ def find(lines, owner_of, chain_of, labels):
 # confirms how the pages count. Reading only: proof() says which numbers are confirmed, and the caller decides what becomes of them.
 EDGE_PART, NEAR_PAGES, SAME_PLACE, SAME_SIZE = .16, 12, 3.0, .1        # the page's top and bottom part, pages each way, pt, share of the type size
 CONFIRM, PLACE, RUN, NOT_HERE, OVER = 3, 3, 2, 3, 50                  # see proof()
+FRONT = (-4, 2)                                                       # front matter: the roman number less the PDF page
 PAIRS = {'(': ')', '[': ']', '{': '}', '<': '>', '«': '»', '-': '-', '–': '–', '—': '—', '·': '·', '•': '•', '*': '*', '~': '~', '|': '|', '/': '/'}
 NOT_IN = {'Table', 'TR', 'TD', 'TH', 'L', 'LI', 'LBody', 'Lbl', 'TOC', 'TOCI', 'Index', 'Note', 'Reference', 'BibEntry', 'Link', 'Annot', 'Figure', 'Formula',
           'Form', 'Caption', 'Code'}
@@ -229,7 +230,7 @@ def across(pages, numbers):
     return out
 
 
-def proof(pages, labels, last_page=None):
+def proof(pages, labels, last_page=None, ask=None):
     """pages: every page's edge_lines(), on the PDF as it comes in; labels: {page: printed label} from /PageLabels, or None. Returns (confirmed,
     left): the numbers a screen reader still reads that the book itself confirms as page numbers, in page order, and {(page, zone): why not}, in
     the words of WHY. `heading` says that the number stands in a heading tag: the AI's decisions often undo such a tag, so the caller refuses the
@@ -242,7 +243,11 @@ def proof(pages, labels, last_page=None):
 
     And always: it is the first or last line of its page, in no list, table or other structure (NOT_IN), alone as a number on its page,
     not higher than the page count and OVER, at a height where PLACE other numbers stand, and not at a place that holds something else on
-    NOT_HERE + 1 pages nearby. That last test comes before the third way, so numbers of that kind never confirm each other."""
+    NOT_HERE + 1 pages nearby. That last test comes before the third way, so numbers of that kind never confirm each other.
+
+    ask: a list that takes the numbers a person may decide on, in the shape of the confirmed ones: `way` 'front' (roman numbers that count from the start
+    of the book, where the hidden arabic ones after them stand), 'hidden' or 'label' (confirmed, but too few stand at their height), or 'unsure'
+    (they follow their neighbours at one height, and nothing in the book confirms them)."""
     n = last_page or max((pg['page'] for pg in pages), default=0); left, seen, hidden, read = {}, [], [], []; counts, on_page = _counts(pages)
     for pg in pages:
         p = pg['page']
@@ -278,6 +283,14 @@ def proof(pages, labels, last_page=None):
     for x in drop: left[x['page'], x['zone']] = 'place'
     gone |= {id(x) for x in drop}; ok = [x for x in ok if id(x) not in gone]
     sure = [x for x in ok if x['way']]; by_page = {x['page'] for x in sure}; confirmed = []
+    row = lambda x, way: {'page': x['page'], 'zone': x['zone'], 'text': x['line']['text'], 'far': round(x['far'], 1), 'way': way, 'near': near(counts[x['count']], x['page']), 'count': x['count'],
+                          'heading': any(HEADING.match(t) for t in x['line']['tags']), **{k: x['line'][k] for k in ('top', 'bottom', 'x0', 'x1', 'size', 'runs')}}
+    few = lambda x: sum(same(x, y) for y in ok + hidden if y is not x) < PLACE
+    def front(x):
+        if x['value'][0] != 'roman' or not FRONT[0] <= x['count'][1] <= FRONT[1]: return False
+        after = [y['page'] for y in hidden if y['value'][0] == 'arabic' and like(x, y)]; roman = [y for y in seen if y['value'][0] == 'roman' and y['line'] is not x['line'] and like(x, y)]
+        if len(after) < PLACE or min(after) <= x['page'] or any(y['count'] != x['count'] or y['page'] > min(after) for y in roman): return False
+        return len(roman) >= 2 or real and label.get(x['page']) == x['value']
     for x in ok:
         p, count = x['page'], x['count']; why = None; way = x['way']
         if not way:
@@ -290,9 +303,11 @@ def proof(pages, labels, last_page=None):
                 while go:
                     q = go.pop(); new = {r for r in run - reach if abs(r - q) <= NEAR_PAGES}; reach |= new; go += new
                 if len(reach & (counts[count] | by_page)) < RUN: why = 'run'
-        if not why and sum(same(x, y) for y in ok + hidden if y is not x) < PLACE: why = 'few'
+        if not why and few(x): why = 'few'
         if not why and way != 'hidden' and x['pg']['table']: why = 'table'
         if why: left[p, x['zone']] = why
-        else: confirmed.append({'page': p, 'zone': x['zone'], 'text': x['line']['text'], 'far': round(x['far'], 1), 'way': way, 'near': near(counts[count], p), 'count': count, 'heading': any(HEADING.match(t) for t in x['line']['tags']),
-                               **{k: x['line'][k] for k in ('top', 'bottom', 'x0', 'x1', 'size', 'runs')}})
+        else: confirmed.append(row(x, way))
+        if why and ask is not None and (x['way'] == 'hidden' or not x['pg']['table']):
+            may = x['way'] if x['way'] else None if few(x) else 'front' if front(x) else 'unsure' if why in ('proof', 'run') else None
+            if may: ask.append(row(x, may))
     return sorted(confirmed, key=lambda x: (x['page'], x['zone'])), left

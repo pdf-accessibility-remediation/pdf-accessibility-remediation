@@ -81,10 +81,11 @@ def test_a_number_in_a_heading_stays_unless_the_order_takes_the_heading_away(tmp
 
 
 def test_the_ais_own_hiding_confirms_nothing(tmp_path, monkeypatch):
-    """A catalogue that numbers one entry a page, a hymn book, or any book where nothing was hidden before: the rule hides what it names and no more."""
+    """A catalogue that numbers one entry a page, a hymn book, or any book where nothing was hidden before: the rule hides what it names and no more. The others are
+    only offered, as numbers that nothing confirms."""
     src = numbered(tmp_path, dict.fromkeys(range(1, 31), 'P')); log, out = apply(tmp_path, src, [dict(NUM, pages=[3, 30])], monkeypatch)
-    assert 'page_numbers' not in log and [p for p in range(1, 31) if not artifacts(out, p)] == [1, 2]
-    log, _ = apply(tmp_path, src, [dict(NUM, pages=[5, 5]), dict(NUM, pages=[9, 9]), dict(NUM, pages=[14, 14])], monkeypatch, name='three'); assert 'page_numbers' not in log
+    assert said(log)['offered'] == [1, 2] and 'added' not in log['page_numbers'] and [p for p in range(1, 31) if not artifacts(out, p)] == [1, 2]
+    log, _ = apply(tmp_path, src, [dict(NUM, pages=[5, 5]), dict(NUM, pages=[9, 9]), dict(NUM, pages=[14, 14])], monkeypatch, name='three'); assert 'added' not in log['page_numbers'] and {x['group'] for x in log['page_numbers']['offered']} == {'unsure'}
 
 
 def test_numbers_after_a_word_confirm_nothing(tmp_path, monkeypatch):
@@ -95,8 +96,9 @@ def test_numbers_after_a_word_confirm_nothing(tmp_path, monkeypatch):
 
 
 def test_no_rule_for_page_numbers_hides_no_number(tmp_path, monkeypatch):
+    """They are only offered (test_page_numbers_still_read.py)."""
     for rule in (dict(NUM, label='chapter number'), dict(NUM, label='running head', regex=r'Chapter One \d+')):
-        assert 'page_numbers' not in apply(tmp_path, numbered(tmp_path), [rule], monkeypatch)[0]
+        log, _ = apply(tmp_path, numbered(tmp_path), [rule], monkeypatch); assert list(said(log)) == ['offered'] and all(x['group'] == 'sure' for x in log['page_numbers']['offered'])
 
 
 def test_page_labels_confirm_and_are_named(tmp_path, monkeypatch):
@@ -150,7 +152,7 @@ def test_an_entry_that_cannot_be_used_is_refused_and_logged(tmp_path, monkeypatc
 
 def test_a_rejected_rule_hides_nothing_more(tmp_path, monkeypatch):
     src = numbered(tmp_path); rows = [M.spec(x) for x in shown(tmp_path, monkeypatch, src)]
-    log, out = apply(tmp_path, src, [], monkeypatch, reviewed_by='Lee', page_numbers=[entry(rows)]); assert 'page_numbers' not in log and not artifacts(out, 12)
+    log, out = apply(tmp_path, src, [], monkeypatch, reviewed_by='Lee', page_numbers=[entry(rows)]); assert list(said(log)) == ['offered'] and not artifacts(out, 12)
 
 
 def test_a_number_a_person_keeps_readable_is_neither_hidden_nor_offered(tmp_path, monkeypatch):

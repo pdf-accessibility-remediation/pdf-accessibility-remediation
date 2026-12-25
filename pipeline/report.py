@@ -238,7 +238,9 @@ PN_LINES, PN_RULES, PN_CHAPTERS = [], {}, []
 if (ver.get('page_numbers') or {}).get('lines') and not any(str(d.get('what', '')).startswith('Possible page numbers still read as text: ') for d in log.get('deferred') or []):
     from lib import pagenums as _pagenums
     _left = {(x['page'], re.sub(r'\s+', '', x['text'])): b['rule'] for b in log.get('band_rules') or [] for x in b['left']}
+    _asked = {(x['page'], re.sub(r'\s+', '', str(x['text'])), x['edge']): x.get('by') for x in (log.get('page_numbers') or {}).get('offered') or []}      # 288: a person's to hide or to leave
     for x in ver['page_numbers']['lines']:
+        if _asked.get((x['page'], x['text'], x['zone'])): continue       # a person chose to leave it readable: listed with their choice, not to check again
         r_ = _left.get((x['page'], x['text']))
         if r_ is not None: PN_RULES.setdefault(r_, []).append(x['page']); continue
         x = dict(x, rules=sorted(b['rule'] for b in log.get('band_rules') or [] if b['band'] == x['zone'] and x['page'] in b['nothing']
@@ -252,7 +254,8 @@ if (ver.get('page_numbers') or {}).get('lines') and not any(str(d.get('what', ''
         log.setdefault('deferred', []).append({
             'what': f'Possible page numbers still read as text: {len(PN_LINES)} line{"" if len(PN_LINES) == 1 else "s"} on {len(_ps)} page{"" if len(_ps) == 1 else "s"}',
             'why': '; '.join(f'{len(v)} {_pagenums.WORDS[g]}' for g, v in _by.items() if v)
-                   + '. Each is listed with its page under "Possible Page Numbers Still Read as Text"; not every one is a page number',
+                   + '. Each is listed with its page under "Possible Page Numbers Still Read as Text"; not every one is a page number'
+                   + (f'. {_n} of them can be hidden under "{morenumbers.PLACE}" in "Review Again"' if (_n := sum((x['page'], x['text'], x['zone']) in _asked for x in PN_LINES)) else ''),
             'pages': _ps, 'page_numbers': True})
 
 figs = {f['obj']: f for f in digest.get('figures', [])}

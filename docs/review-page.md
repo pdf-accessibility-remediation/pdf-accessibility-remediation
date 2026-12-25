@@ -850,12 +850,29 @@ the card of the rule that missed them.
 - **"Approve"** hides these numbers together with the rule's own. The tick "Also hide the 36 additional page numbers" stands below it.
   Without the tick the rule is approved alone, and a screen reader still reads the additional numbers. The line below the tick says which
   of the two holds.
-- **"Reject"** hides none of them.
+- **"Reject"** hides none of them. The rule's numbers then stand under "Page Numbers Still Read Aloud" (next section).
 - **A list that has changed:** the choice covers exactly the numbers that were shown. When a later review finds other numbers, the tick
   is empty again and the card asks for a new comparison. A number whose page has changed since stays readable, and `review.md` names it.
 
 The choice is stored with the name and the day, and `review.md` names both. Without a review the numbers are hidden with the rule, and
 `review.md` says that no person has approved them. A line that a person kept readable is never among these numbers.
+
+### Page numbers still read aloud
+
+Some books get no rule for page numbers from the AI, and sometimes a person rejects the rule. "Page Numbers Still Read Aloud (1 Group)"
+then offers the numbers that a screen reader still reads (#227). Nothing is hidden until a person decides, and the review can be finished
+without a choice.
+
+- **What a group shows:** how many numbers, on which pages, what confirms them, what stands at the other end of these pages, and the edges
+  of three pages. "Show All 62 Pages" opens the full list. "Leave readable" beside a page takes that number out of the group.
+- **"Hide these 62 page numbers"** hides the group when the review is finished. **"Leave them readable"** records that they stay. "Undo my
+  choice" takes either back.
+- **A group that nothing confirms** has a colored edge and says so. Its numbers may belong to hymns, entries or plates, which a listener
+  needs. The page asks a second time and names the pages before it hides them.
+- **The numbers of a rule** appear here only while that rule is rejected. Approving the rule again removes the group and its choice.
+
+A number in a heading, a table or a list isn't offered. Compare the list in `review.md` under
+"Possible Page Numbers Still Read as Text", which names every line that is only a number.
 
 ### Lines that look like headings
 

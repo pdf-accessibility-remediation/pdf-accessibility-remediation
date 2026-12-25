@@ -275,6 +275,7 @@ section > h2 { font-size: 16px; margin: 18px 0 8px; padding-bottom: 4px; border-
 @media (max-width: 900px) { .st-two { grid-template-columns: 1fr; } }
 .pn-strip { position: relative; overflow: hidden; width: 100%; border: 1px solid var(--rule); } .tp-grid .pn-strip img { position: absolute; width: 200%; max-width: none; max-height: none; border: 0; } .pn-strip.bottom img { bottom: 0; } .pn-strip.top img { top: 0; }
 .long-list { margin: 10px 0; } .long-list > summary { cursor: pointer; font-weight: 600; } .pn-choice { margin: 10px 0; } .pn-choice p { margin: 4px 0; }
+.pn-group { background: var(--panel); border: 1px solid var(--line); border-left-width: 6px; border-radius: 8px; padding: 14px 18px; margin: 0 0 16px; } .pn-group.care { border-left-color: var(--warn); } .pn-group.yes { border-left-color: var(--ok); }
 .hg-strip { position: relative; overflow: hidden; max-width: 560px; margin: 4px 0; border: 1px solid var(--line); background: #fff; } .hg-strip img { position: absolute; left: 0; width: 100%; max-width: none; } .hg-strip i { position: absolute; outline: 2px solid #1f5fae; background: rgba(31, 95, 174, .16); pointer-events: none; }
 .rh-group { border: 1px solid var(--line); border-radius: 6px; padding: 10px 12px; margin: 0 0 10px; } .rh-group h4 { margin: 0 0 6px; font-size: 15px; }
 .rh-note:empty { display: none; } .rh-note { margin: 6px 0; }
@@ -2293,7 +2294,7 @@ function render() {
     (secs.length ? secs.map(s => '<section id="' + s.id + '"><h2>' + esc(tc(s.title)) + ' (' + (s.count ?? s.items.length) + ')</h2>' +
       s.items.map(s.adds ? addCard : s.hand ? handCard : s.earlier ? earlierList : card).join('') + '</section>').join('')
                  : '<p>Nothing to show here. ' + esc(EMPTY_WHY[view] || '') + '</p>');
-  placeOrder(); nav(); progress(); refreshH1(); renderOrder(); markAll(); renderSymbols(); renderToCheck(); renderScanTables(); renderTextPages(); renderRuleHeads(); renderHeadGroups(); renderHiddenLines();
+  placeOrder(); nav(); progress(); refreshH1(); renderOrder(); markAll(); renderSymbols(); renderToCheck(); renderScanTables(); renderTextPages(); renderRuleHeads(); renderHeadGroups(); renderHiddenLines(); renderPageNumbers();
 }
 // #227: what the audit marked about the whole book, with every page (DATA.to_check): nothing here is a decision
 function renderToCheck() {
@@ -2443,7 +2444,8 @@ function approvalsLine() {                              // for the Finish dialog
     (rhLeft() ? ' ' + plural(rhLeft(), 'heading', 'headings') + ' under "Headings Set by a Rule" ' + (rhLeft() === 1 ? 'has no choice and stays as it is' : 'have no choice and stay as they are') + '.' : '') +
     (g.length ? ' ' + plural(g.reduce((s, t) => s + hgCount(t), 0), 'line', 'lines') + ' under "Lines That Look Like Headings" will be made headings.' : '') +
     (HG.length > g.length ? ' ' + plural(HG.length - g.length, 'group', 'groups') + ' under "Lines That Look Like Headings" ' + (HG.length - g.length === 1 ? 'has no choice and stays as it is' : 'have no choice and stay as they are') + '.' : '') +
-    (hlLeft() ? ' ' + plural(hlLeft(), 'line', 'lines') + ' under "Hidden Lines to Check" ' + (hlLeft() === 1 ? 'has no choice and stays as it is' : 'have no choice and stay as they are') + '.' : '');
+    (hlLeft() ? ' ' + plural(hlLeft(), 'line', 'lines') + ' under "Hidden Lines to Check" ' + (hlLeft() === 1 ? 'has no choice and stays as it is' : 'have no choice and stay as they are') + '.' : '') +
+    (pnLeft() ? ' ' + plural(pnLeft(), 'group', 'groups') + ' under "Page Numbers Still Read Aloud" ' + (pnLeft() === 1 ? 'has no choice, so its numbers stay' : 'have no choice, so their numbers stay') + ' readable.' : '');
 }
 // #227: the strip of the page around a line, as wide as the page, with the line marked: cut out here, so no picture is made for it
 function hgStrip(r) {
@@ -2646,19 +2648,26 @@ document.addEventListener('click', e => {
 });
 // #227: the page numbers that the AI's rule missed and the book confirms (DATA.addable.page_numbers, lib/morenumbers.py): on the card of their rule.
 // "Approve" hides them too, unless the tick below it is taken out. The choice holds the list that was shown (sha): when that has changed, it no longer counts
-const MOREN = (ADDABLE.page_numbers || []).filter(t => t.offer);
+const MOREN = (ADDABLE.page_numbers || []).filter(t => t.offer && !t.offer.group);
 const moreOf = it => it.id.startsWith('artifacts.text_rules:') ? MOREN.find(t => 'artifacts.text_rules:' + (t.offer.rule - 1) === it.id) : null;
-const moreOld = new Set(MOREN.filter(t => { const a = added(t); return a && (a.value || {}).sha !== t.sha; }).map(t => t.id));
+const moreOld = new Set((ADDABLE.page_numbers || []).filter(t => t.offer).filter(t => { const a = added(t); return a && (a.value || {}).sha !== t.sha; }).map(t => t.id));
 state.additions = state.additions.filter(a => a.kind !== 'page_numbers' || !moreOld.has(aid(a)));
 const moreCount = t => plural(t.offer.numbers.length, 'additional page number', 'additional page numbers');
 const moreValue = t => { const a = added(t), e = t.earlier; return a ? a.value.choice : e && e.same ? e.choice : null; };
 const andMore = (xs, n) => xs.slice(0, n).join('; ') + (xs.length > n ? '; and ' + (xs.length - n) + ' additional' : '');
 function moreRows(t, row) {
-  const o = t.offer, ns = o.numbers, a = ns[0].page, b = ns[ns.length - 1].page, near = ns.filter(n => n.way === 'place').length;
+  const o = t.offer, ns = o.numbers, a = ns[0].page, b = ns[ns.length - 1].page;
   row('Also hides', '<b>' + moreCount(t) + '</b> on ' + (a === b ? 'PDF ' + a : 'PDF pp. ' + a + '–' + b) + ', found by a comparison with the ' + (o.already ? 'hidden page numbers' : 'page labels stored in the PDF') + ', not by the AI');
-  row('Confirmed by', [o.already ? fmtN(o.already) + (o.already === 1 ? ' page number' : ' page numbers') + ' that ' + (o.tagger ? 'the automatic tagging has hidden' : (o.already === 1 ? 'was' : 'were') + ' already hidden in the original PDF') +
-      '. The additional numbers count on from them, at the same place on the page.' : '', o.labels ? 'The page labels stored in the PDF show the same numbers.' : '',
-      near ? (near === 1 ? '1 of them is' : fmtN(near) + ' of them are') + ' confirmed only by the page numbers around ' + (near === 1 ? 'it.' : 'them.') : ''].filter(Boolean).join(' '));
+  row('Confirmed by', moreProof(t)); moreAcross(ns, row);
+}
+function moreProof(t) {
+  const o = t.offer, extra = o.group ? '' : 'additional ', of = w => o.numbers.filter(n => n.way === w).length, near = of('place'), front = of('front');
+  return [o.already ? fmtN(o.already) + (o.already === 1 ? ' page number' : ' page numbers') + ' that ' + (o.tagger ? 'the automatic tagging has hidden' : (o.already === 1 ? 'was' : 'were') + ' already hidden in the original PDF') +
+      '. The ' + extra + 'numbers count on from them, at the same place on the page.' : '', o.labels ? 'The page labels stored in the PDF show the same numbers.' : '',
+      near ? (near === 1 ? '1 of them is' : fmtN(near) + ' of them are') + ' confirmed only by the page numbers around ' + (near === 1 ? 'it.' : 'them.') : '',
+    front ? (front === 1 ? '1 of them is a roman number. It counts' : fmtN(front) + ' of them are roman numbers. They count') + ' the pages from the start of the book.' : ''].filter(Boolean).join(' ');
+}
+function moreAcross(ns, row) {
   for (const [edge, other] of [['bottom', 'top'], ['top', 'bottom']]) {      // what stands at the other edge of these pages: a page has one page number
     const xs = ns.filter(n => n.edge === edge); if (!xs.length) continue;
     const by = new Map(), digits = xs.filter(n => /\d/.test(n.across || ''));
@@ -2668,14 +2677,14 @@ function moreRows(t, row) {
       (digits.length ? '<span class="flag">Numbers also stand there:</span> ' + andMore(digits.map(n => pdfPage(n.page, n.text) + ' “' + esc(n.across) + '”'), 5) + '.' : often.length || rest ? 'No other number.' : 'Nothing is printed there.'));
   }
 }
-function moreStrip(n) {                                 // half the page's width at its edge, with the number in the middle, cut from the page's picture by the browser
+function moreStrip(n, press) {                                 // half the page's width at its edge, with the number in the middle, cut from the page's picture by the browser
   const s = SIZES[png(n.page).slice(1)] || [612, 792], h = Math.min(s[1], Math.max(.1 * s[1], n.at + 30)), left = Math.min(0, Math.max(-100, 50 - 200 * (n.x == null ? s[0] / 2 : n.x) / s[0]));
-  return '<li><div class="imgs"><div class="pn-strip ' + n.edge + '" style="aspect-ratio:' + Math.round(s[0] / 2) + ' / ' + Math.round(h) + '"><img loading="lazy" src="' + png(n.page) + '" style="left:' + left.toFixed(1) + '%" alt="The ' + n.edge + ' of PDF ' + n.page + ', with the page number ' + esc(n.text) + '"></div></div><b>' + pdfPage(n.page, n.text) + '</b><br>' + wholePage(n.page, n.text) + '</li>';
+  return '<li><div class="imgs"><div class="pn-strip ' + n.edge + '" style="aspect-ratio:' + Math.round(s[0] / 2) + ' / ' + Math.round(h) + '"><img loading="lazy" src="' + png(n.page) + '" style="left:' + left.toFixed(1) + '%" alt="The ' + n.edge + ' of PDF ' + n.page + ', with the page number ' + esc(n.text) + '"></div></div><b>' + pdfPage(n.page, n.text) + '</b><br>' + wholePage(n.page, n.text) + (press || '') + '</li>';
 }
 function morePics(t) {
   const o = t.offer, all = o.numbers.length <= o.first.length;
   return '<p class="ctx">' + (all ? '' : 'These are the least certain ones. ') + 'Compare ' + (o.numbers.length === 1 ? 'the number' : 'each number') + ' with the page.</p><ul class="tp-grid">' + o.first.map(i => moreStrip(o.numbers[i])).join('') + '</ul>' +
-    (all ? '' : longList(t.id, 'All ' + fmtN(o.numbers.length) + ' Additional Page Numbers', '', o.numbers, moreStrip, 'tp-grid'));
+    (all ? '' : longList(t.id, 'All ' + fmtN(o.numbers.length) + ' Additional Page Numbers', '', o.numbers, n => moreStrip(n), 'tp-grid'));
 }
 function moreStatus(t) {
   const v = moreValue(t), n = t.offer.numbers.length;
@@ -2687,11 +2696,11 @@ function moreChoice(t) {
   const v = moreValue(t);
   return (finished ? '' : '<label><input type="checkbox" data-more' + (v === 'hide' ? ' checked' : '') + '> Also hide the ' + moreCount(t) + '</label>') + '<p class="st-status' + (v ? ' yes' : '') + '" role="status">' + moreStatus(t) + '</p>';
 }
-function moreSet(t, choice) {
-  drop(t.id); if (choice) { state.additions.push({ kind: 'page_numbers', target: t.target, value: { choice, sha: t.sha, by: state.reviewer.trim() || null, on: localDay() } }); moreOld.delete(t.id); }
+function moreSet(t, choice, except) {
+  drop(t.id); if (choice) { state.additions.push({ kind: 'page_numbers', target: t.target, value: { choice, sha: t.sha, ...(except && except.length ? { except } : {}), by: state.reviewer.trim() || null, on: localDay() } }); moreOld.delete(t.id); }
 }
 function moreDecided(it) {                              // the rule's own choice was made or cleared: the numbers go with it
-  const t = moreOf(it); if (!t) return; const on = (state.decisions[it.id] || {}).status === 'approved', at = document.getElementById('card-' + t.id);
+  pnRule(it); const t = moreOf(it); if (!t) return; const on = (state.decisions[it.id] || {}).status === 'approved', at = document.getElementById('card-' + t.id);
   moreSet(t, on && (moreValue(t) || 'hide')); at.hidden = !on; at.innerHTML = moreChoice(t);
 }
 document.addEventListener('change', e => {
@@ -2699,6 +2708,65 @@ document.addEventListener('change', e => {
   moreSet(t, x.checked ? 'hide' : 'leave'); const s = at.querySelector('.st-status'); s.textContent = moreStatus(t); s.classList.add('yes'); persist(); progress();
 });
 // end of the additional page numbers
+// #227: page numbers that no rule of the AI hides, in groups: only a person hides them. The numbers of a rule that was rejected are such a group too.
+// `except`: the places in the group's list that a person took out, one by one
+const PNG = (ADDABLE.page_numbers || []).filter(t => t.offer && t.offer.group), pnExcept = {}, pnOpen = new Set(); let pnAsk = null;
+const pnRejected = n => (state.decisions['artifacts.text_rules:' + (n - 1)] || {}).status === 'rejected';
+const pnShown = () => PNG.filter(t => !t.offer.rejected || pnRejected(t.offer.rejected)), pnLeft = () => pnShown().filter(t => !moreValue(t)).length;
+const pnOut = t => pnExcept[t.id] || (pnExcept[t.id] = new Set((added(t) ? added(t).value.except : (t.earlier || {}).same && t.earlier.except) || []));
+const pnList = ns => 'PDF ' + ns.map(n => n.page).join(', ');
+function pnFoot(t) {
+  const v = moreValue(t), ns = t.offer.numbers, out = pnOut(t), n = ns.length - out.size, one = n === 1, b = (w, s, c) => '<button type="button" data-pn="' + w + '"' + (c ? ' class="' + c + '"' : '') + '>' + s + '</button>';
+  const hide = !n ? '' : b('hide', one ? 'Hide this page number' : 'Hide these ' + fmtN(n) + ' page numbers', 'primary'), stay = out.size && v !== 'leave' ? ' ' + pnList(ns.filter((_x, i) => out.has(i))) + (out.size === 1 ? ' stays' : ' stay') + ' readable.' : '';
+  if (pnAsk === t.id) return '<div class="tp-sure" tabindex="-1" data-pnsure><p><b>Hide ' + plural(n, 'number', 'numbers') + '?</b> ' + pnList(ns.filter((_x, i) => !out.has(i))) + '. A screen reader no longer reads ' + (one ? 'it' : 'them') +
+    '. If ' + (one ? 'it is the number of a hymn or entry' : 'they are the numbers of hymns or entries') + ', a listener can no longer tell which one is being read.</p><div class="st-acts">' + b('yes', one ? 'It is a page number: hide it' : 'They are page numbers: hide them', 'primary') + b('no', 'Cancel') + '</div></div>';
+  const all = ns.length === 1 ? 'it' : 'them', stays = ns.length === 1 ? 'it stays' : 'they stay';
+  return '<p class="st-status' + (v ? ' yes' : '') + '" role="status">' + (v === 'hide' ? 'Hidden when the review is finished.' + stay : v === 'leave' ? 'Left readable: a screen reader still reads ' + all + '.' :
+    (moreOld.has(t.id) || t.was ? 'These page numbers have changed since they were decided. Compare them with the pages again. ' : '') + 'Not decided: ' + stays + ' readable.') + '</p>' +
+    (finished ? '' : '<div class="st-acts">' + (v === 'hide' ? '' : hide) + (v === 'leave' ? '' : b('leave', v ? 'Keep ' + all + ' readable' : 'Leave ' + all + ' readable')) + (added(t) ? b('undo', 'Undo my choice') : '') + '</div>');
+}
+function pnStrip(t) {
+  return n => { const i = t.offer.numbers.indexOf(n), out = pnOut(t).has(i) || moreValue(t) === 'leave';
+    return moreStrip(n, finished || moreValue(t) === 'leave' ? '' : '<div class="st-acts">' + (out ? '<span class="st-status">Stays readable</span>' : '') + '<button type="button" data-pnone="' + i + '" aria-label="' + (out ? 'Hide it with the others' : 'Leave readable') + ': PDF ' + n.page + '">' + (out ? 'Hide it with the others' : 'Leave readable') + '</button></div>'); };
+}
+function pnGroup(t) {
+  const o = t.offer, ns = o.numbers, a = ns[0], z = ns[ns.length - 1], rows = [], row = (k, v) => rows.push('<dt>' + tc(k) + '</dt><dd>' + v + '</dd>'), edges = [...new Set(ns.map(n => n.edge))], one = ns.length === 1;
+  row('Numbers', '<b>' + (one ? '1 number, ' + esc(a.text) : fmtN(ns.length) + ' numbers, ' + esc(a.text) + ' to ' + esc(z.text)) + '</b>, ' + (one ? '' : 'each ') + 'alone at the ' + edges.map(e => e === 'bottom' ? 'foot' : 'top').sort().join(' or the ') + ' of its page');
+  row('Pages', one ? 'PDF ' + a.page : 'PDF pp. ' + a.page + '–' + z.page + ' (' + plural(new Set(ns.map(n => n.page)).size, 'page', 'pages') + ')');
+  if (o.rejected) row('Rule', 'You rejected the rule that hides these numbers. ' + cardLink('artifacts.text_rules:' + (o.rejected - 1), 'Go to the card of the rule'));
+  row('Confirmed by', o.group === 'unsure' ? '<span class="flag">Nothing in this book confirms that ' + (one ? 'this is a page number' : 'these are page numbers') + '.</span> ' + (one ? 'It may be the number of a hymn, entry, plate or chapter.' : 'They may be the numbers of hymns, entries, plates or chapters.') : moreProof(t));
+  moreAcross(ns, row);
+  return '<article class="pn-group' + (o.group === 'unsure' ? ' care' : '') + '" id="card-' + esc(t.id) + '" data-aid="' + esc(t.id) + '" tabindex="-1" aria-label="' + (one ? '1 number' : fmtN(ns.length) + ' numbers') + ', PDF ' + a.page + (one ? '' : ' to ' + z.page) + '"><dl class="fields">' + rows.join('') + '</dl>' +
+    '<ul class="tp-grid">' + o.first.map(i => moreStrip(ns[i])).join('') + '</ul>' + longList(t.id, one ? 'Show the Page' : 'Show All ' + fmtN(ns.length) + ' Pages', one ? '' : 'If a number belongs to the text, select "Leave readable" beside it. The others can still be hidden.', ns, pnStrip(t), 'tp-grid') +
+    '<div class="pn-foot">' + pnFoot(t) + '</div></article>';
+}
+function renderPageNumbers() {
+  const part = document.getElementById('page-numbers'), ts = OCR_ONLY ? [] : pnShown(), key = ts.map(t => t.id).join(' '); part.hidden = !ts.length; if (part.hidden) { part.innerHTML = ''; delete part.dataset.drawn; return; }
+  if (part.dataset.drawn !== key) {
+    part.dataset.drawn = key; part.innerHTML = '<h2 id="pnTitle" tabindex="-1">Page Numbers Still Read Aloud (' + plural(ts.length, 'Group', 'Groups') + ')</h2>' +
+      '<p>A screen reader reads these numbers aloud, often in the middle of a sentence. Compare each group with its pages before deciding. Hide a group only if its numbers are page numbers. Hiding does not change how the page looks.</p>' + ts.map(pnGroup).join('');
+  } else ts.forEach(t => { const x = document.getElementById('card-' + t.id), d = x.querySelector('details'); x.querySelector('.pn-foot').innerHTML = pnFoot(t); if (d.open) longDraw(d); });
+  ts.forEach(t => { const x = document.getElementById('card-' + t.id); x.classList.toggle('yes', !!moreValue(t)); if (marks[t.id]) markCard(x); });
+}
+function pnRule(it) {                                   // a rule that hides its numbers again leaves none to decide on
+  const t = PNG.find(t => t.offer.rejected && 'artifacts.text_rules:' + (t.offer.rejected - 1) === it.id); if (!t) return;
+  if (!pnRejected(t.offer.rejected)) { drop(t.id); delete pnExcept[t.id]; if (pnAsk === t.id) pnAsk = null; }
+  renderPageNumbers(); nav();
+}
+document.getElementById('page-numbers').addEventListener('click', e => {
+  const b = e.target.closest('button[data-pn], button[data-pnone]'); if (!b || finished) return;
+  const x = b.closest('article'), t = addById[x.dataset.aid], out = pnOut(t), what = b.dataset.pn, one = b.dataset.pnone, all = () => out.size === t.offer.numbers.length;
+  if ((what === 'hide' || what === 'yes' || what === 'leave' || one != null && moreValue(t) === 'hide') && !state.reviewer.trim()) return needName();      // the record says who chose
+  if (one != null) { out.has(+one) ? out.delete(+one) : out.add(+one); if (moreValue(t) === 'hide') moreSet(t, all() ? 'leave' : 'hide', all() ? [] : [...out].sort((a, b) => a - b)); }
+  else if (what === 'hide' && t.offer.group === 'unsure') pnAsk = t.id;
+  else {
+    pnAsk = null;
+    if (what === 'hide' || what === 'yes') moreSet(t, 'hide', [...out].sort((a, b) => a - b)); else if (what === 'leave') { out.clear(); moreSet(t, 'leave'); } else if (what === 'undo') { drop(t.id); delete pnExcept[t.id]; }
+  }
+  persist(); renderPageNumbers(); nav(); progress();
+  (one != null && x.querySelector('[data-pnone="' + one + '"]') || x.querySelector('[data-pnsure]') || (what === 'no' ? x.querySelector('[data-pn=hide]') : x)).focus({ preventScroll: true });
+});
+// end of the page numbers still read aloud
 // #227: lines that look alike and like headings (GET /heading-groups, lib/headgroups.py): a person makes a whole group headings in one step, or
 // starts from one line of a page. Nothing changes without a choice. A tick changed after the choice changes the choice at once.
 const HG = ADDABLE.heading_group = ADDABLE.heading_group || [], hgDraft = {}, hgPage = {}, HG_ROWS = 10, HG_PICS = 6;
@@ -2923,7 +2991,9 @@ function nav() {
     (TEXTP.length ? '<a href="#text-pages"><span>Pages That Look Like Plain Text</span><span>' + TEXTP.filter(added).length + ' of ' + TEXTP.length + '</span></a>' : '');   // #227: approved of offered
   if ((RULEH.length || HG.length) && !OCR_ONLY) h += '<h2>Headings</h2>' + (RULEH.length ? '<a href="#rule-heads"><span>Headings Set by a Rule</span><span>' + RULEH.filter(added).length + ' of ' + RULEH.length + '</span></a>' : '') +
     (HG.length ? '<a href="#head-groups"><span>Lines That Look Like Headings</span><span>' + HG.filter(added).length + ' of ' + HG.length + '</span></a>' : '');   // #227: decided of offered
-  if (HIDDENL.length && !OCR_ONLY) h += '<h2>Running Heads and Page Numbers</h2><a href="#hidden-lines"><span>Hidden Lines to Check</span><span>' + (HIDDENL.length - hlLeft()) + ' of ' + HIDDENL.length + '</span></a>';   // #227: decided of offered
+  const pns = OCR_ONLY ? 0 : pnShown().length; if (HIDDENL.length && !OCR_ONLY || pns) h += '<h2>Running Heads and Page Numbers</h2>';
+  if (HIDDENL.length && !OCR_ONLY) h += '<a href="#hidden-lines"><span>Hidden Lines to Check</span><span>' + (HIDDENL.length - hlLeft()) + ' of ' + HIDDENL.length + '</span></a>';   // #227: decided of offered
+  if (pns) h += '<a href="#page-numbers"><span>Page Numbers Still Read Aloud</span><span>' + (pns - pnLeft()) + ' of ' + pns + '</span></a>';
   if ((DATA.to_check || []).length) h += '<h2>Marked for a Person</h2>' + DATA.to_check.map(r => '<a href="#check-' + esc(r.slug) + '"><span>' + esc(tc(r.title)) + '</span><span>' + fmtN(r.lines.length) + '</span></a>').join('');   // #227
   if (langSectionShown()) {                             // #220: on the section's own condition, so the two never disagree
     h += '<h2>Languages</h2><a href="#languages"><span>Word Forms</span><span id="navLangLeft">' + fmtN(langLeftNav()) + '</span></a>';   // review 08, L4; #162
@@ -5045,6 +5115,7 @@ else if (DATA.mode !== 'ocr') { allSaved(); saveNow(); }   // nothing new: one q
     <section id="rule-heads" aria-labelledby="rhTitle" hidden></section>
     <section id="head-groups" aria-labelledby="hgTitle" hidden><p id="hgLive" class="sr-only" aria-live="polite"></p><div id="hgBody"></div></section>
     <section id="hidden-lines" aria-labelledby="hlTitle" hidden></section>
+    <section id="page-numbers" aria-labelledby="pnTitle" hidden></section>
     <section id="to-check" aria-labelledby="toCheckTitle" hidden></section>
     <section id="symbols" aria-labelledby="symTitle" hidden></section>
     <section id="languages" aria-labelledby="langTitle" hidden></section>

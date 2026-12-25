@@ -27,17 +27,17 @@ def checked(wo, adds): said = []; M.check_orders(wo, adds[M.KIND], lambda key, i
 
 # ------------------------------------------------------------------ what the card shows
 def test_the_card_of_the_rule_gets_every_number_and_the_least_certain_first():
-    adds = offers([row(20, at=30.5), row(12), row(13, way='label'), row(21, near=2), row(22, way='place'), row(23)]); t, = adds[M.KIND]
+    adds = offers([row(20, at=30.5), row(12), row(13, way='label'), row(21, near=2), row(22, way='place'), row(23)]); t = adds[M.KIND][0]
     assert (t['target'], t['label'], t['page_label']) == ('2', '6 additional page numbers', 'xii') and [n['page'] for n in t['offer']['numbers']] == [12, 13, 20, 21, 22, 23]
     assert [t['offer']['numbers'][i]['page'] for i in t['offer']['first']] == [13, 21, 22]      # confirmed by the numbers around it, by a label, then the one with the fewest hidden numbers nearby
     assert t['offer']['already'] == 25 and t['offer']['labels'] and not t['offer']['tagger'] and offers(tagger=True)[M.KIND][0]['offer']['tagger']
 
 
 def test_the_one_at_an_odd_height_is_shown_first():
-    t, = offers([row(p, at=30 + (p == 25) * 9) for p in range(12, 30)])[M.KIND]; assert 25 in [t['offer']['numbers'][i]['page'] for i in t['offer']['first']]
+    t = offers([row(p, at=30 + (p == 25) * 9) for p in range(12, 30)])[M.KIND][0]; assert 25 in [t['offer']['numbers'][i]['page'] for i in t['offer']['first']]
 
 
-@pytest.mark.parametrize('said', [None, {}, {'by_rule': [row(5)]}, {'added': [row(12) | {'rule': 9}]}, {'left': [row(12)]}])
+@pytest.mark.parametrize('said', [None, {}, {'added': [row(12) | {'rule': 9}]}, {'left': [row(12)]}])
 def test_no_card_offers_what_is_not_there(said): assert M.addable(said, AI) == []
 
 
@@ -74,10 +74,10 @@ def carried(pages, **more): return {'id': 'n2', 'rule': 2, 'choice': 'hide', 'nu
 
 
 def test_an_edited_pdf_brings_the_choice_back_and_a_new_one_takes_its_place():
-    ai = {**copy.deepcopy(AI), M.KEY: [carried((12, 13, 20, 21))]}; adds = offers(ai=ai); t, = adds[M.KIND]; assert t['earlier'] == {'choice': 'hide', 'same': True}
+    ai = {**copy.deepcopy(AI), M.KEY: [carried((12, 13, 20, 21))]}; adds = offers(ai=ai); t = adds[M.KIND][0]; assert t['earlier'] == {'choice': 'hide', 'same': True}
     wo = copy.deepcopy(ai); assert not checked(wo, adds) and wo[M.KEY] == ai[M.KEY]      # nobody chose anew: it stands
     wo, _ = added(adds, press(t, 'leave'), wo=copy.deepcopy(ai)); it, = wo[M.KEY]; assert it['choice'] == 'leave'
-    ai[M.KEY] = [carried((12, 13))]; t, = offers(ai=ai)[M.KIND]; assert t['earlier']['same'] is False
+    ai[M.KEY] = [carried((12, 13))]; t = offers(ai=ai)[M.KIND][0]; assert t['earlier']['same'] is False
 
 
 def test_an_entry_that_matches_nothing_now_stays_for_the_report():
@@ -109,7 +109,7 @@ def test_two_sessions(tmp_path, monkeypatch):
            'run': {'digest_sha256': S.sha_file(dp)[:16], 'model': 'm', 'prompt_file': 'workorder_v17.md', 'prompt_sha256': 'abc', 'usage': {'cost_usd': 0}}, 'cost_total_usd': 0, 'apply': log}
     S.save(str(R / 'record.json'), rec); card = 'artifacts.text_rules:0'
     for n, (who, status) in enumerate((('Kim', 'approved'), ('Another Person', 'approved'), ('Kim', 'rejected')), 1):
-        s = S.open_session(str(R), rec, None, say=lambda *a: None); data = core.load(p['items']); draft = core.load(p['draft']); t, = data['addable'][M.KIND]
+        s = S.open_session(str(R), rec, None, say=lambda *a: None); data = core.load(p['items']); draft = core.load(p['draft']); t = data['addable'][M.KIND][0]
         assert [x['page'] for x in t['offer']['numbers']] == [*OPEN] and t['target'] == '1' and any(it['id'] == card for it in data['items'])
         adds = [press(t)] if n == 1 else draft['additions']; assert n == 1 or adds[0]['value']['sha'] == t['sha'] and adds[0]['value']['by'] == 'Kim'      # what session 1 approved is what session 2 shows
         dec = {card: {'status': status}}; wo = core.apply_decisions(ai, data['items'], dec); assert core.add_entries(wo, adds, data['addable'], who) == []
@@ -117,7 +117,7 @@ def test_two_sessions(tmp_path, monkeypatch):
         core.finish(p['dir'], ai, wo, who, '2026-12-24', 'page', decisions=dec, items=data['items'], additions=adds, gap_default='a test'); S.finish_session(str(R), S.session(str(R), s['id']), rec)
         order = core.load(os.path.join(p['sessions'], f'{s["id"]}.workorder.json')); log, read = result(order, f'after{n}')
         if status == 'approved': assert not read and {(x['by'], x['on']) for x in log['page_numbers']['added']} == {('Kim', DAY)}
-        else: assert read == [5, 6, *OPEN] and 'page_numbers' not in log
+        else: assert read == [5, 6, *OPEN] and [x['page'] for x in log['page_numbers']['offered']] == read and 'added' not in log['page_numbers']      # offered as a group, nothing hidden
         rec = {**rec, 'apply': log, 'workorder': order}; S.save(str(R / 'record.json'), rec)
 
 
@@ -125,6 +125,6 @@ def test_two_sessions(tmp_path, monkeypatch):
 def test_the_page_shows_the_numbers_before_the_choice_and_names_nobody():
     page = open(os.path.join(PIPE, 'review', 'page.html'), encoding='utf-8').read()
     part = page[page.index('const MOREN = '):page.index('// end of the additional page numbers')]
-    for w in ('found by a comparison with the', 'not by the AI', 'Also hide the ', "'Approved, with '", 'The additional numbers count on from them, at the same place on the page.',
+    for w in ('found by a comparison with the', 'not by the AI', 'Also hide the ', "'Approved, with '", 'numbers count on from them, at the same place on the page.',
               'the automatic tagging has hidden', 'already hidden in the original PDF', 'The page labels stored in the PDF show the same numbers.', 'No other number.', 'Additional Page Numbers'): assert w in part, w
     assert 'Chosen by' not in part and 'approved by' not in part.lower() and 'further' not in part and "(moreValue(t) || 'hide')" in part and "'page_numbers'" in page[page.index('const OWN_PLACE'):][:260]

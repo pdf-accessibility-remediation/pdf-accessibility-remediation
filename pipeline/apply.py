@@ -696,9 +696,10 @@ def whole_lines(spec, by_obj, elems_at, targets, target_rule, why_left, in_band,
     page number and the body words beside it), is a body line: its targets are withdrawn and it is listed with the line
     guard's, not counted. No new reach: only lines a band rule already matched. Returns nothing; changes targets.
     numbers: the page numbers the book itself confirms (#227, more_numbers()): each is hidden with these checks too, all but the one that its line
-    stands apart from the text, which the proof replaces. Every one gets `runs` when it is hidden, or `why` not."""
+    stands apart from the text, which the proof replaces. Every one gets `runs` when it is hidden, or `why` not. One that is only offered to a
+    person (`offered`) is checked last, beside those that are hidden, and stays readable: it gets `why` when it couldn't be hidden."""
     band_rules = [(ri, r) for ri, r in enumerate(spec.get('text_rules', [])) if r.get('band') in ('top', 'bottom')]
-    if not band_rules: return
+    if not band_rules and not numbers: return
     rule_pages = collections.defaultdict(list)
     for ri, r in band_rules:
         for pno in pages_named(r['pages']): rule_pages[pno].append((ri, r))
@@ -985,14 +986,15 @@ def whole_lines(spec, by_obj, elems_at, targets, target_rule, why_left, in_band,
             on = [r for r in own_runs(n, eff_pg.get(n.objgen) or pno) if r[0] == pno]; at = [i for i, r in enumerate(on) if r in runs]
             if at[-1] - at[0] + 1 != len(at) or at[0] and at[-1] != len(on) - 1: return None, 'the line stands in the middle of its tag'
         return owners, None
-    taken = set(targets).union(*(x['owners'] for x in rel))
+    taken = set(targets).union(*(x['owners'] for x in rel)); offer = []
     for x in numbers:
         if taken.issuperset(x['L']['keys']): x['by_rule'] = True; continue           # the rule itself hides it
         owners, x['why'] = (None, 'part of the line is hidden by a rule') if not taken.isdisjoint(x['L']['keys']) else number_alone(x)
-        if owners: rel.append({'pno': x['pno'], 'owners': owners, 'number': x})
+        if owners: (offer if x.get('offered') else rel).append({'pno': x['pno'], 'owners': owners, 'number': x})
     # a tag every run of which is hidden, line by line, would stay as an empty tag: it is taken out whole, or its lines stay
-    while True:
-        off = {k for x in rel for k in x['owners']} | set(targets); emptied, bad = {}, None
+    def tags_out(rel):
+        """({run: (the tag taken out, its parent)}, None), or (…, (a line whose tag can't go, why, the runs under that tag))."""
+        off = {k for x in rel for k in x['owners']} | set(targets); emptied = {}
         for x in rel:
             more = x['number']['in'] if 'number' in x else frozenset()
             for k, n in x['owners'].items():
@@ -1003,11 +1005,11 @@ def whole_lines(spec, by_obj, elems_at, targets, target_rule, why_left, in_band,
                     if up_ is None or mapped(S(up_)) not in RELEASE_TYPES | more: break
                 if e is None: continue
                 got, why = whole_tag(e, None, CLOSE_TYPES | RELEASE_TYPES | more, more)
-                if not got: bad = (x, why, runs_under(e, x['pno'])); break
+                if not got: return emptied, (x, why, runs_under(e, x['pno']))
                 emptied[k] = got[:2]
-            if bad: break
-        if not bad: break
-        x, why, with_ = bad
+        return emptied, None
+    while (tried := tags_out(rel))[1]:
+        x, why, with_ = tried[1]
         # a number is given up first: what the rule itself matched is hidden as it would be without the numbers
         if (nums := [y for y in rel if 'number' in y and (y is x or not with_.isdisjoint(y['owners']))]):
             for y in nums: y['number']['why'] = why
@@ -1015,6 +1017,11 @@ def whole_lines(spec, by_obj, elems_at, targets, target_rule, why_left, in_band,
         rel = [y for y in rel if y is not x]
         withdraw(x['pno'], x['tk'], {targets[k][0].objgen for k in x['tk'] if k in targets and targets[k][0] is not None},
                  [(r_, k) for r_, k in split_runs.get(x['pno'], ()) if k in x['owners']], why, x['owners'])
+    emptied = tried[0]
+    while offer and (bad := tags_out(rel + offer)[1]):
+        gone = [y for y in offer if y is bad[0] or not bad[2].isdisjoint(y['owners'])] or offer
+        for y in gone: y['number']['why'] = bad[1]
+        offer = [y for y in offer if not any(y is z for z in gone)]
     for x in rel:
         if 'number' in x:                                  # no rule's target: listed on its own (log['page_numbers'])
             rule = x['number']['rule']; props = pikepdf.Dictionary(Type=pikepdf.Name('/' + rule.get('type', 'Pagination')))
@@ -1243,9 +1250,9 @@ def ai_order():
 PROVEN = {}                                   # the page numbers that the book confirms, worked out on the PDF as it came in (prove_numbers)
 MORE_NUMBERS = os.environ.get('APPLY_MORE_NUMBERS', '') != 'off'
 def prove_numbers():
-    """#227 (271r): before any step has hidden a line, so that a rule of the AI's never confirms another. Only when the AI wrote a rule for page
-    numbers. Not on a remediated PDF that a person edited: what is hidden there was hidden by the last run, and stays so."""
-    if not MORE_NUMBERS or ROLE == 'handedit' and morenumbers.KEY not in wo and not inputrole.edited_original(SRC) or not any(pagenums.page_number_rule(r) for r in ((wo.get('artifacts') or {}).get('text_rules') or []) if isinstance(r, dict)): return
+    """#227 (271r): before any step has hidden a line, so that a rule of the AI's never confirms another. Not on a remediated PDF that a person
+    edited: what is hidden there was hidden by the last run, and stays so."""
+    if not MORE_NUMBERS or ROLE == 'handedit' and morenumbers.KEY not in wo and not inputrole.edited_original(SRC): return
     seen = {}
     def chain_of(p, sk, m):
         if (p, sk, m) not in seen:
@@ -1255,7 +1262,7 @@ def prove_numbers():
         return seen[p, sk, m]
     given = {i: str(p.label) for i, p in enumerate(pdf.pages, 1)} if '/PageLabels' in pdf.Root else None
     pages_ = [pagenums.edge_lines(PL.pages[p - 1], p, chain_of) for p in range(1, len(PL.pages) + 1)]
-    PROVEN.update(pages=pages_, labels=given, numbers=pagenums.proof(pages_, given, len(PL.pages))[0])
+    ask = []; PROVEN.update(pages=pages_, labels=given, numbers=pagenums.proof(pages_, given, len(PL.pages), ask)[0], ask=ask)
 def op_artifacts(spec):
     elems = []
     stack = [(k, st, None) for k in kids(st)]
@@ -1664,27 +1671,29 @@ def op_artifacts(spec):
                                         'pages': list(pages_named(rule['pages'])), 'rule': ri + 1})
     def more_numbers():
         """#227 (271b part 1): the page numbers that the book confirms (PROVEN), for whole_lines() to hide with the rule nearest to each: the one whose
-        pattern takes it, then the one for its edge, then by pages. Without a review every one; after a review only those a person saw and approved."""
+        pattern takes it, then the one for its edge, then by pages. Without a review every one; after a review only those a person saw and approved.
+        Without such a rule, and for the numbers of PROVEN's `ask`, only a person hides them (part 2): each is a row of a `group`, `sure` (the book
+        confirms it) or `unsure`, offered until they choose."""
         rules = [(i, r, gaptext.rule_patterns(r.get('regex', '.*')), list(pages_named(r['pages']))) for i, r in enumerate(order.get('text_rules', [])) if pagenums.page_number_rule(r)]
         out, want = [], morenumbers.asked(wo)
         for it in (wo.get(morenumbers.KEY) or []) if want is not None else ():
             if (bad := morenumbers.faulty(it)): reject(morenumbers.KEY, bad)
-        if not rules: return out
-        for c in PROVEN.get('numbers') or ():
+        for c, group in [(c, None if rules else 'sure') for c in PROVEN.get('numbers') or ()] + [(c, 'unsure' if c['way'] == 'unsure' else 'sure') for c in PROVEN.get('ask') or ()]:
             pno, ks = c['page'], {(c['page'], *r) for r in c['runs']}; L = next((x for x in visible_lines(pno) if set(x['keys']) == ks), None)
             if any(titles.get(k) == KEPT for k in ks): continue                   # a person keeps it readable
-            _, i, r, takes = min(((not (t := any(rx.fullmatch(c['text']) for rx in rxs)), r['band'] != c['zone'], min(abs(p - pno) for p in ps), i), i, r, t) for i, r, rxs, ps in rules if ps)
-            x = {'pno': pno, 'L': L, 'c': c, 'rule': r, 'row': {'page': pno, 'text': c['text'], 'edge': c['zone'], 'at': c['far'], 'x': round((c['x0'] + c['x1']) / 2 - PL.pages[pno - 1].vis[0], 1), 'way': c['way'], 'near': c['near'], 'rule': i + 1}}
+            _, i, r, takes = (None, -1, {}, False) if group else min(((not (t := any(rx.fullmatch(c['text']) for rx in rxs)), r['band'] != c['zone'], min(abs(p - pno) for p in ps), i), i, r, t) for i, r, rxs, ps in rules if ps)
+            x = {'pno': pno, 'L': L, 'c': c, 'rule': r, 'row': {'page': pno, 'text': c['text'], 'edge': c['zone'], 'at': c['far'], 'x': round((c['x0'] + c['x1']) / 2 - PL.pages[pno - 1].vis[0], 1), 'way': c['way'], 'near': c['near'], 'rule': i + 1, **({'group': group} if group else {})}, 'group': group}
             if takes and r['band'] == c['zone'] and L and in_band(r['band'], L['top'], pno): x['row']['fits'] = True      # the rule with more pages would hide it
             x['in'] = frozenset(pagenums.LAST_IN if c['way'] == 'hidden' else ())     # with this proof it may stand in a list or index (pagenums.proof)
+            if want is None and group: x['offered'] = True
             if want is not None:
-                hit = next(((n, e, how) for how in morenumbers.CHOICES for n, e in want[how] if morenumbers.same(n, x['row'])), None)
+                hit = next(((n, e, how) for how in morenumbers.CHOICES for n, e in want[how] if morenumbers.same(n, x['row']) and not (group and e.get('rule'))), None)      # approved with a rule that is gone: they went with it
                 if hit: x['row'].update(by=hit[1]['by'], on=hit[1].get('on'))
                 if not hit or hit[2] == 'leave': x['offered'] = True
             x['why'] = ('its line was not found' if L is None else 'it is set like the title of a section' if not titles.keys().isdisjoint(ks) else 'it is in a heading' if heading_after(ks) else None)
             out.append(x)
         for n, e in (want or {}).get('hide', ()):
-            if not any(morenumbers.same(n, x['row']) for x in out): out.append({'why': morenumbers.CHANGED, 'row': {**morenumbers.spec(n), 'by': e['by'], 'on': e.get('on')}})
+            if (rules or not e.get('rule')) and not any(morenumbers.same(n, x['row']) for x in out): out.append({'why': morenumbers.CHANGED, 'row': {**morenumbers.spec(n), 'by': e['by'], 'on': e.get('on')}})
         return out
     def name_odd_lines():
         """#227: the hidden lines that look like neither a running head nor a page number (lib/oddlines.py), for a person to check. The
@@ -1733,8 +1742,9 @@ def op_artifacts(spec):
         return True
     extra = {id(x) for x in log['rejected'][before:]} if added else set()
     numbers = more_numbers()
-    whole_lines(spec, by_obj, elems_at, targets, target_rule, why_left, in_band, band_match, guard, guarded, released, [x for x in numbers if not x['why'] and not x.get('offered')])
+    whole_lines(spec, by_obj, elems_at, targets, target_rule, why_left, in_band, band_match, guard, guarded, released, [x for x in numbers if not x['why'] and (x.get('group') or not x.get('offered'))])
     number_runs = set().union(*(x['runs'] for x in numbers if x.get('runs')))
+    numbers = [x for x in numbers if not (x.get('group') and x.get('offered') and (x['why'] or x.get('by_rule')))]      # nothing to offer: it can't be hidden, or a rule hides it
     for x in numbers:
         if x.get('L') and not x.get('runs') and set(targets).issuperset(x['L']['keys']): x.update(by_rule=True, why=None)      # hidden by the rule, whatever was chosen
     odd = name_odd_lines()
@@ -1757,12 +1767,13 @@ def op_artifacts(spec):
     if numbers:
         said = {'added': [], 'by_rule': [], 'left': [], 'offered': []}
         for x in numbers: said['added' if x.get('runs') else 'by_rule' if x.get('by_rule') else 'offered' if x.get('offered') else 'left'].append({**x['row'], **({'why': x['why']} if x['why'] else {})})
-        far = pagenums.across(PROVEN['pages'], [x['c'] for x in numbers if x.get('runs')])
-        for x in said['added']:
+        told = [x for x in numbers if x.get('c') and (x.get('runs') or x.get('by_rule') or x.get('offered'))]; far = pagenums.across(PROVEN['pages'], [x['c'] for x in told])
+        for x in said['added'] + said['by_rule'] + said['offered']:
             if (x['page'], x['edge']) in far: x['across'] = excerpt(far[x['page'], x['edge']])
         rules_ = {}
-        for n in sorted({x['rule'] for x in said['added']}):
-            seen_, by_label = pagenums.confirmed_by(PROVEN['pages'], PROVEN['labels'], [x['c'] for x in numbers if x.get('runs') and x['row']['rule'] == n]); rules_[str(n)] = {'already': seen_, 'labels': by_label}
+        for x in told:
+            if x.get('group') or x.get('runs'): rules_.setdefault(x.get('group') or str(x['row']['rule']), []).append(x['c'])
+        rules_ = {n: dict(zip(('already', 'labels'), pagenums.confirmed_by(PROVEN['pages'], PROVEN['labels'], cs))) for n, cs in rules_.items()}
         log['page_numbers'] = {**{k: v for k, v in said.items() if v}, **({'rules': rules_} if rules_ else {}), **({'tagger': True} if rules_ and ROLE == 'intake' else {})}      # tagger: what was hidden before is the automatic tagging's
     if added:
         told = {(x['page'], x['text']) for b in log.get('band_rules') or [] for k in ('outside', 'left') for x in b.get(k) or []}
@@ -10184,10 +10195,11 @@ def trial_stop(mode):
         sys.exit(0)
     print(f'trial ({mode}): log written; check mode runs the later steps (no PDF written)', flush=True)
 for key, fn in STEPS:
-    if key in ALWAYS or (key in ON_UNLESS_FALSE and wo.get(key) is not False) or (key in wo and wo[key] not in (None, False)):
+    if key in ALWAYS or (key in ON_UNLESS_FALSE and wo.get(key) is not False) or (key in wo and wo[key] not in (None, False)) or (key == 'artifacts' and wo.get(key) is None and (PROVEN.get('numbers') or PROVEN.get('ask'))):
         before_ = {e.objgen for e, _ in all_elems()} if key == 'artifacts' else None
-        try: fn(wo.get(key))
+        try: fn({} if key == 'artifacts' and wo.get(key) is None else wo.get(key))
         except Exception as e: log['failed'].append({'op': key, 'error': f'{type(e).__name__}: {e}'[:300]})
+        if key == 'artifacts' and wo.get(key) is None: HEADS_AT.clear()      # #227: only page numbers were asked for: nothing else changes
         if before_ is not None: HIDDEN_GONE.update(before_ - {e.objgen for e, _ in all_elems()})   # 137b: tags hiding removed
     if key == 'fix_figure_order': trial_stop('moves')
 try: fix_page_figures()
