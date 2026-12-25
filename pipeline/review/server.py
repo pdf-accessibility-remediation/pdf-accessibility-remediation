@@ -192,7 +192,7 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
     if not ocr_only:
         core.unreadable_scans_again(data, ai, digest)     # #227 (234r F1): also for reviews prepared before these notes
         core.alt_quote_notes(R, items, digest)            # #227: and before a quoting alt text could be kept
-        if data.get('session'): data['session']['set_by'] = S.reviewers(run_dir, ((data['session'].get('set_in') or {}).values()))   # who made the choices carried on
+        S.add_names(run_dir, data)                        # who made the choices carried on, and when
     # review 25 A, E (Patrick's rule): the places a tag can't reach, exact from the current result (as box_source: run_dir
     # differs from R), else predicted; one walk of the tag tree, for the rows and the search (N2)
     untag = core.lang_untaggable(R, run_dir, data, ai, digest, items) if not ocr_only else {'result': False, 'exact': False, 'runs': {}, 'rows': {}, 'added': {}}

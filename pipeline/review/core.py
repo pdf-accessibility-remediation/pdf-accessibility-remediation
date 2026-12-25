@@ -114,20 +114,21 @@ def figure_notes(f):
     return out
 
 ALT_QUOTES_NOTE = ('This alt text quotes words printed on the page (marked above), such as a caption, a name or a title: {n} characters, spaces not '
-                   'counted. A screen reader reads them twice. Check that the alt text describes the picture and does not copy lines of the page.')
+                   'counted. A screen reader may read them twice. Check that the alt text describes the picture and does not copy lines of the page.')
 ALT_QUOTES_START = 'This alt text quotes words printed on the page'
 
 def alt_quote_notes(R, items, digest):
     """102c: the cards of the AI's alt texts on kept page scans that quote words of the page's printed text get a note to
     check (keptscans.alt_verdict 'check', as apply.py logs it), with how many characters. The page's text is fulltext.json's kept_page_text.
-    #227: such a card, and that of a refused text, also gets the copied words' places and the share (context.quote). Run again on the same
-    items, it changes nothing."""
+    #227: such a card, and that of a refused text, also gets the copied words' places and the share (context.quote), and every one of these
+    cards is known as such (context.kept_scan). Run again on the same items, it changes nothing."""
     kt = (load(os.path.join(R, '_audit', 'fulltext.json')) or {}).get('kept_page_text') or {}
     if not kt: return
     kf = {f['obj']: f for f in digest.get('figures') or [] if f.get('kept_by_picture_test')}
     for it in items:
         f = kf.get(it.get('context', {}).get('obj')) if it.get('key') == 'alt' else None
         t = kt.get(str(f.get('page')), '') if f and isinstance(it.get('ai'), str) else ''
+        if t: it['context']['kept_scan'] = True
         q = keptscans.quote(it['ai'], t) if t else None
         if not q: continue
         c = it['context']; c['quote'] = {**q, 'spans': [list(x) for x in q['spans']]}
@@ -143,14 +144,37 @@ def alt_quote_choice(it, d):
     return 'approved' if q.get('kind') == 'check' and _status(it, d) == 'approved' else None
 
 def still_earlier(session, decisions):
-    """#227: {card id: the reviewer} of the choices a reopened review still holds as an earlier session left them (sessions.finish_session's
-    test), so a choice that is only carried on keeps the name of the person who made it. session: the page's session block."""
-    s = session or {}; start, by = s.get('start') or {}, s.get('set_by') or {}
-    return {k: by[v] for k, v in (s.get('set_in') or {}).items() if by.get(v) and k in start and same_choice(start[k], decisions.get(k) or {})}
+    """#227: {card id: {by, session, on}} of the choices a reopened review still holds as an earlier session made them, a note added since or not
+    (sessions.finish_session's test), so a choice that is only carried on keeps the name of the person who made it ('' when that session's
+    record can't be read), the session and its date. session: the page's session block."""
+    s = session or {}; start = s.get('start') or {}; out = {}
+    for k, v in (s.get('set_in') or {}).items():
+        if k not in start or not same_choice(start[k], decisions.get(k) or {}, note=False): continue
+        sid = str(start[k].get('by_in') or v)
+        out[k] = {'by': press_name(start[k]) or (s.get('set_by') or {}).get(sid) or '', 'session': sid, 'on': (s.get('set_on') or {}).get(sid) or ''}
+    return out
 
-def same_choice(a, b):
-    """The same choice: status, value, note and whether the AI's text was kept (the review page's sameChoice)."""
-    return all(a.get(x) == b.get(x) for x in ('status', 'value', 'note', 'kept'))
+def press_name(d):
+    """The name stored with the press of a choice on an alt text's card (#227, `by`), '' without one."""
+    by = (d or {}).get('by'); return by.strip() if isinstance(by, str) else ''
+
+QUOTE_SHOWN = '2026-12-20'                               # #227: from this day the card of an alt text names the words it copies
+def quote_seen(was):
+    """Whether an approval was made with the copied words named on its card: not one of an earlier session (was: still_earlier()'s entry) from
+    before that day, or whose date can't be read. Such an alt text stays one to check."""
+    return not was or was['on'][:10] >= QUOTE_SHOWN
+
+def quotes_unseen(items, session):
+    """The ids of the cards whose approval, carried on from an earlier session, counts for nothing yet (quote_seen()), for a line on the card."""
+    start = (session or {}).get('start') or {}; was = still_earlier(session, start)
+    return [it['id'] for it in items if it['id'] in was and alt_quote_choice(it, start[it['id']]) == 'approved' and not quote_seen(was[it['id']])]
+
+MISSING = object()
+def same_choice(a, b, note=True):
+    """The same choice: status, value, note (unless left out), whether the AI's text was kept, and who made it in which session (the review page's
+    sameChoice). A new press without a name is not the press of someone who can't be named, so a missing name differs from an empty one."""
+    return (all(a.get(x) == b.get(x) for x in ('status', 'value', 'kept') + (('note',) if note else ()))
+            and all(a.get(x, MISSING) == b.get(x, MISSING) for x in ('by', 'by_in')))
 
 def unreadable_scans(pdf, digest):
     """#227 (231b): {figure obj: 'sideways', 'upside_down' or 'pieces'} of the page scans apply.py doesn't hide on the AI's decision alone: the page's text can't
@@ -1193,7 +1217,7 @@ def earlier_review(he_raw):
     out = []
     def row(id_, kind, label, page, page_label, value, d):
         out.append({'id': id_, 'kind': kind, 'label': _short(label, 100), 'page': page, 'page_label': page_label,
-                    'value': _short(value) or None, 'status': f'the AI\'s text, kept by {d["kept_by"]}' if d.get('kept_by') else   # #227
+                    'value': _short(value) or None, 'status': keptscans.kept_row(d) or   # #227
                     EARLIER_STATUS.get(d.get('status'), default if not d else d.get('status')),
                     'note': d.get('note') or None})
     for it in items:
@@ -1446,8 +1470,9 @@ def _ws(x):
 
 def apply_decisions(ai_wo, items, decisions, reviewer='', earlier=None):
     """A copy of the AI's work order with a person's decisions applied. Unreviewed and approved items stay as the AI wrote them.
-    #227: a quoting alt text kept or approved on its own card carries that decision and the person's name (keptscans.decided): the
-    reviewer, or the earlier session's (earlier: still_earlier()). Without a name it stays undecided."""
+    #227: the alt text of a kept page scan that a person kept, approved on its own card or wrote carries that decision and the person's name
+    (keptscans.decided): the one stored with the press, else the reviewer; an earlier session's with that session (earlier: still_earlier()).
+    Without a name it stays undecided, and so does an approval made before the card named the copied words."""
     wo = copy.deepcopy(ai_wo)
     for x in wo.get('alt') or []:
         if isinstance(x, dict): x.pop('quote_decision', None)      # this review's own, never one from before
@@ -1493,9 +1518,11 @@ def apply_decisions(ai_wo, items, decisions, reviewer='', earlier=None):
             continue
         if it['loc'] is None: continue                   # a reading-order finding: not in the work order
         how = alt_quote_choice(it, d)
+        was = (earlier or {}).get(it['id'])
+        by, in_ = (was['by'], was['session']) if was else (press_name(d) or str(reviewer or '').strip(), None)
         if how:                                          # #227: the words stay the AI's, so no changed_by
-            by = str((earlier or {}).get(it['id']) or reviewer or '').strip(); e = wo['alt'][it['loc'][1]]
-            if by: e['quote_decision'] = keptscans.decided(how, by, e['alt'])
+            e = wo['alt'][it['loc'][1]]
+            if (by or in_) and (how == 'kept' or quote_seen(was)): e['quote_decision'] = keptscans.decided(how, by, e['alt'], in_)
             continue
         if it.get('key') == 'alt' and (d or {}).get('kept') is True and d.get('value') == it['ai']: continue   # a text that can't be kept: the AI's still
         if st == 'rejected' and it['key'] not in SEEN_ONLY: drop.append(it['loc'])
@@ -1525,7 +1552,9 @@ def apply_decisions(ai_wo, items, decisions, reviewer='', earlier=None):
                 parent[last][it['field']] = v
                 if it['key'] == 'alt' and it['field'] == 'alt' and isinstance(parent[last], dict) and _ws(v) != _ws(it.get('ai')):   # review 11 L3
                     parent[last]['changed_by'] = 'person'   # review 08, decision 2: a person's alt text; apply.py's alt-text guard
-                                                            #   (lib/keptscans.py) checks the AI's, never a person's
+                                                            #   (lib/keptscans.py) refuses the AI's, never a person's
+                    if it['context'].get('kept_scan') and isinstance(v, str) and (by or in_):     # #227: whose words they are now, should they still copy the page
+                        parent[last]['quote_decision'] = keptscans.decided(keptscans.whose(it['ai'], v), by, v, in_)
             else: parent[last] = v
     for loc in sorted(drop, key=lambda l: [str(x) if not isinstance(x, int) else f'{x:09d}' for x in l], reverse=True):
         parent = wo
@@ -2611,7 +2640,7 @@ def diff(ai, final, where=''):
         said = []
         if where == 'alt':                               # #227: a kept text is the AI's own words, so nobody is said to have written them; an approval changes nothing
             was = {_ident(x): x for x in ai}
-            said = [{'where': where, 'id': _ident(x), 'change': 'kept', 'ai': {'alt': x.get('alt')}, 'person': f'the AI\'s text, kept by {x["quote_decision"].get("by")}'}
+            said = [{'where': where, 'id': _ident(x), 'change': 'kept', 'ai': {'alt': x.get('alt')}, 'person': 'the AI\'s text, ' + keptscans.signed('kept', x['quote_decision'].get('by'), x['quote_decision'].get('session'))}
                     for x in final if isinstance(x, dict) and (x.get('quote_decision') or {}).get('how') == 'kept' and (was.get(_ident(x)) or {}).get('alt') == x.get('alt')]
             final = [{k: v for k, v in x.items() if k != 'quote_decision'} if isinstance(x, dict) else x for x in final]
         if said: return diff(ai, final, where) + said
@@ -2670,17 +2699,22 @@ def alt_copies_fix(q):
     """#227: the message on the card of an alt text refused for its copied words (q: keptscans.quote): what was found, the way around
     it, then keeping it where that is offered."""
     pct = keptscans.share_words(q['share'])
-    if q['by'] == 'share': t = f'{"More than half" if q["share"] > .5 else "Half"} of this alt text ({pct}) repeats words printed on the page (marked above), '
+    if q['by'] == 'share': t = f'{"More than half" if round(100 * q["share"]) > 51 else "About half"} of this alt text ({pct}) repeats words printed on the page (marked above), '
     else: t = f'This alt text repeats a passage of {q["run"]} characters printed on the page (marked above, spaces not counted), '
-    t += 'so it is not written into the PDF. A screen reader would read the marked words twice: here, and in the page\'s text. '
+    t += 'so it is not written into the PDF. A screen reader may read the marked words twice: here, and in the page\'s text. '
     if q['keep'] is True:
-        t += ('To avoid this, select "Change" and take out the marked words: the box already holds the AI\'s text. '
+        t += ('To avoid this, select "Change" and take out the marked words. '
               f'If the description needs its quoted words, select "{ALT_KEEP}". ')
     elif q['keep'] == 'characters':
         t += ('It also holds Chinese, Japanese or Korean characters that the page\'s OCR text lacks, so it can\'t be kept as it is. '
-              'Select "Change" and describe the picture without them: the box already holds the AI\'s text. ')
+              'Select "Change" and describe the picture without them. ')
     else: t += 'Too much of it is copied for it to be kept as it is. Select "Change" and describe the picture. '
     return t + 'Select "Reject" when the image is only printed text.'
+def alt_repeats(share, run, added=False):
+    """#227: the line on the card of a person's alt text that still copies as much of the page as a refused one (keptscans.still_copies)."""
+    n = f'a passage of {run} characters printed on the page (spaces not counted)' if run >= keptscans.ALT_COPY_RUN and share < keptscans.ALT_COPY_SHARE \
+        else f'words printed on the page ({keptscans.share_words(share)})'
+    return f'This text {"" if added else "still "}repeats {n}. It is written into the PDF as it is and listed in the report. A screen reader may read those words twice.'
 ALT_CJK_FIX = ('This alt text holds Chinese, Japanese or Korean characters that the page\'s OCR text lacks. The AI must not write '
                'the book\'s text, so the alt text can\'t carry them. Select "Change" and describe the picture, or select "Reject" '
                'when the image is only printed text.')
@@ -2810,6 +2844,7 @@ def problems(R, ai_wo, items, decisions, additions, adds, reviewer='', set_in=No
       fields:    [{card, why, fix, origin, parts?}]  a card whose own value fails a rule (parts: which of a move's page boxes)
       conflicts: [{cards, why, fix, origin}]         choices that clash (two moves overlap, an addition the AI already decided)
       unplaced:  [{where, why, fix}]                 what the check drops that no card holds: left out, as before; never blocks Finish
+      repeats:   [{card, say}]  (only when there are any) a person's alt text that still copies the page's words: a line, never a problem (#227)
     origin: review (changed or added in this review), earlier (set in an earlier session: set_in), ai (the AI's choice, untouched)."""
     digest = load(os.path.join(R, '_audit', 'digest.json'))
     N = digest['source']['pages']
@@ -2878,8 +2913,12 @@ def problems(R, ai_wo, items, decisions, additions, adds, reviewer='', set_in=No
         kf = {f['obj']: f for f in digest.get('figures') or [] if f.get('kept_by_picture_test')}
         for a in wo.get('alt') or []:
             f, c = kf.get(a.get('obj')) if isinstance(a, dict) else None, a.get('_card') if isinstance(a, dict) else None
-            if not f or not c or c not in ids or a.get('changed_by') or str(a.get('why') or '').startswith(('added by ', 'added in review')): continue
+            if not f or not c or c not in ids: continue
             t_ = kt.get(str(f.get('page')), '')
+            if a.get('changed_by') or str(a.get('why') or '').startswith(('added by ', 'added in review')):     # a person's words are written, with a line that says so
+                still = keptscans.still_copies(a.get('alt'), t_) if isinstance(a.get('alt'), str) else None
+                if still: out.setdefault('repeats', []).append({'card': c, 'say': alt_repeats(*still, added=c.startswith('add:'))})
+                continue
             if keptscans.decision(a, t_): continue     # #227: kept as it is, by a person
             k_, w_ = keptscans.alt_verdict(a.get('alt'), t_)
             if k_ == 'refused':                        # 102c: a short quoted phrase is no problem here; its card says to check it (alt_quote_notes)

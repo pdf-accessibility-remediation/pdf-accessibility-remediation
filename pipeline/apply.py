@@ -2692,21 +2692,24 @@ def op_alt(spec):
         if S(o) != 'Figure': reject(f'alt {it["obj"]}', 'not a Figure'); continue
         if o.objgen in STRAY_EMPTIED and not kids(o):            # #168: it pointed only at a blank page image the tagger left out
             reject(f'alt {it["obj"]}', 'the figure holds nothing: its only reference pointed at no drawn content (removed)'); continue
-        if KEPT_SCANS and not glyphtext.is_person_decision(SIGNED, it):
-            pg = eff_pg.get(o.objgen) or min((p for p, m in desc_mcids(o) if p), default=None)   # a person's addition or change stands
+        if KEPT_SCANS:
+            pg = eff_pg.get(o.objgen) or min((p for p, m in desc_mcids(o) if p), default=None)
             if pg in KEPT_SCANS and page_scan_figure(o, pg):   # the kept page scan itself (review 08 H1: not another figure on the
                 text = ''.join(c['text'] for c in PL.pages[pg - 1].chars)                          # page): its alt must not copy
                 kind, why = keptscans.alt_verdict(it['alt'], text)                                 # the page's text (rule 1)
-                who = keptscans.decision(it, text) if SIGNED.get('reviewed_by') else None
-                if who:                                            # #227: the AI's text, kept or approved by a person: a note, not one to check
+                share, (run, _), copied, _ = keptscans.copied_runs(it['alt'], text)        # copied: how many characters, for the report's order
+                own = glyphtext.is_person_decision(SIGNED, it)     # a person's addition or change stands; noted when it still copies as much (#227)
+                who = (keptscans.persons(it) if keptscans.still_copies(it['alt'], text) else None) if own else keptscans.decision(it, text) if SIGNED.get('reviewed_by') else None
+                if who:                                            # #227: a person kept, approved or wrote this very text: a note, not one to check
                     log.setdefault('alt_quotes_page_text', []).append({'obj': it['obj'], 'page': pg, 'why': why, 'alt': it['alt'], 'decision': who[0], 'by': who[1],
-                                                                       'share': keptscans.share_words(keptscans.copied_runs(it['alt'], text)[0])})
+                                                                       'session': who[2], 'repeats': keptscans.repeats(share, run), 'copied': copied})
+                elif own: pass
                 elif kind == 'refused':
                     reject(f'alt {it["obj"]}', f'alt text on the page scan of {PG(pg)} (Figure {it["obj"]}) refused: {why}; the figure is left without alt text for a person')
                     log.setdefault('alt_refused_copied_text', []).append({'obj': it['obj'], 'page': pg, 'why': why, 'alt': it['alt']})
                     continue
                 elif kind == 'check':                              # 102c: a short quoted phrase is written, and listed for a person
-                    log.setdefault('alt_quotes_page_text', []).append({'obj': it['obj'], 'page': pg, 'why': why, 'alt': it['alt']})
+                    log.setdefault('alt_quotes_page_text', []).append({'obj': it['obj'], 'page': pg, 'why': why, 'alt': it['alt'], 'copied': copied})
         set_attr(it, '/Alt', pikepdf.String(it['alt'])); ok('figure: alt text')
 def op_move_to_document_start(spec):
     for ref in spec:

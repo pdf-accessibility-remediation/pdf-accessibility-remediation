@@ -72,6 +72,38 @@ def test_a_kept_alt_text_is_the_same_choice_only_while_it_is_kept(tmp_path):
     r = views_js([{'c': {'decisions': now, 'marks': {}, 'start': start}, 'ids': ['a', 'b', 'c'], 'adds': []}], tmp_path)[0]
     assert r['earlier'] == ['a', 'c'] and r['changed'] == ['a', 'b', 'c']
 
+def run_js(code, folder):
+    if js_runner() is None: pytest.skip('no JavaScript engine (node or jsc) runs here')
+    out = subprocess.run(js_file_cmd(code, folder), capture_output=True, text=True, timeout=30)
+    assert out.returncode == 0, out.stderr
+    return json.loads(out.stdout)
+
+def cut(start, end='\n}\n'): a = PAGE.index(start); return PAGE[a:PAGE.index(end, a) + len(end)]
+
+def test_the_card_names_the_person_who_made_the_choice(tmp_path):
+    """#227: the name at the press; a carried-on choice keeps its session's, a note added or not; no name for a session that can't be read."""
+    code = '\n'.join([re.search(r'^const esc = .*$', PAGE, re.M).group(0), cut('function sameVal('), cut('const sameChoice', ';\n'), cut('function choiceBy('), cut('const keptWords', ';\n'),
+                      'let state, SESSION; const P = typeof print === "function" ? print : console.log;',
+                      'const go = (d, start, by) => { state = { reviewer: "Lee", decisions: { a: d } }; SESSION = start && { set_in: { a: "002" }, start: { a: start }, set_by: { "001": "Kim", "002": by } }; '
+                      'return keptWords(choiceBy({ id: "a" })).split(". ")[0].replace(/<[^>]+>/g, ""); };'])
+    k = "{ status: 'changed', value: 'x', kept: true"
+    says = run_js(code + f'''
+P(JSON.stringify([go({k}, by: 'Kim' }}), go({k}, note: 'n' }}, {k} }}, 'Pat'), go({k}, by: 'Lee' }}, {k} }}, 'Pat'), go({k} }}, {k} }}, ''),
+  go({k}, by: 'Kim', by_in: '001', note: 'n' }}, {k}, by: 'Kim', by_in: '001' }}, 'Pat')]));''', tmp_path)
+    assert [s.split('kept ', 1)[1] for s in says] == ['by Kim', 'by Pat in Session 2', 'by Lee', 'in an earlier review', 'by Kim in Session 1']
+    assert all(s.startswith("Kept as a Person's Choice: the AI's text, kept") for s in says)
+
+def test_a_copied_passage_is_listed_above_the_box_and_can_be_taken_out(tmp_path):
+    """#227: "Remove from the text" takes the passage with the marks that quoted it, and leaves one space and no space before a comma."""
+    ai = 'A map, titled “Roads of the old town” (𠀋), with a scale'; s = [ai.index('Roads'), ai.index('”')]
+    code = '\n'.join([cut('const passages', ';\n'), cut('function cutPassage('), 'const it = ' + json.dumps({'ai': ai, 'context': {'quote': {'spans': [s, [ai.index('with'), len(ai)]]}}}) + ';'])
+    got = run_js(code + '''
+const ps = passages(it, it.ai);
+(typeof print === "function" ? print : console.log)(JSON.stringify([ps, cutPassage(it.ai, ps[0]), cutPassage(it.ai, ps[1]), passages(it, "A map, with a scale"),
+  cutPassage("The sign reads 'Harbor road', in red", "Harbor road"), cutPassage("one two three", "two"), cutPassage("one", "two")]));''', tmp_path)
+    assert got == [['Roads of the old town', 'with a scale'], 'A map, titled (𠀋), with a scale', 'A map, titled “Roads of the old town” (𠀋),', ['with a scale'],
+                   'The sign reads, in red', 'one three', 'one']
+
 def test_the_words_a_text_copies_are_marked_for_the_eye_and_for_a_screen_reader(tmp_path):
     """#227: places are counted in characters, as Python counts them (a sign outside the basic plane is one); markup in the text stays text."""
     if js_runner() is None: pytest.skip('no JavaScript engine (node or jsc) runs here')

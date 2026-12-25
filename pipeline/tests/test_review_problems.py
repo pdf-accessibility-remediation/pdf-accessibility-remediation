@@ -10,6 +10,7 @@ a drop no card holds is left out and never blocks Finish; every reason the check
 returns the problems and /finish refuses with needs "invalid" until they are fixed.
 """
 import os, re, json, inspect, threading, time, socket, urllib.request
+import pytest
 from review import core
 from lib import workorder_check, tablegrid
 from test_review_sessions import up  # noqa: E402  (waits for the server to answer)
@@ -344,7 +345,7 @@ def test_a_refused_alt_text_can_be_kept_by_a_named_person(tmp_path):
         assert 'quote_decision' not in x and 'changed_by' not in x, (d, who)
         assert [p.get('keep') for p in core.problems(R, ai, items, d, [], adds, who)[0]['fields']] == [True], (d, who)
     own = core.apply_decisions(ai, items, {'alt:20 0': {'status': 'changed', 'value': 'Dancers.', 'kept': True}}, 'Kim')['alt'][0]
-    assert own['changed_by'] == 'person' and 'quote_decision' not in own
+    assert own['changed_by'] == 'person' and own['quote_decision']['how'] == 'written'
 
 def test_a_text_that_is_nearly_all_copied_or_holds_foreign_characters_cannot_be_kept(tmp_path):
     for i, (alt, says) in enumerate((('Page: t' + PRINTED, 'Too much of it is copied'), (HALF + ' 秋祭村広場祭典', 'characters that the page\'s OCR text lacks'))):
@@ -362,12 +363,46 @@ def test_only_an_approval_on_its_own_card_settles_a_quoting_alt_text(tmp_path):
     assert (e['how'], e['by']) == ('approved', 'Kim') and core.diff(ai, wo) == []           # an approval is no change
     for d in ({}, {'alt:20 0': {'status': 'approved', 'bulk': 'all'}}): assert 'quote_decision' not in core.apply_decisions(ai, items, d, 'Kim')['alt'][0]
 
-def test_a_choice_carried_on_keeps_the_name_of_who_made_it(tmp_path):
-    R, ai, items, adds, _ = quoting(tmp_path, HALF); d = {'status': 'changed', 'value': HALF, 'kept': True}
-    session = {'set_in': {'alt:20 0': '001'}, 'start': {'alt:20 0': d}, 'set_by': {'001': 'Pat'}}
-    was = core.still_earlier(session, {'alt:20 0': dict(d)}); assert was == {'alt:20 0': 'Pat'}
-    assert core.apply_decisions(ai, items, {'alt:20 0': d}, 'Kim', was)['alt'][0]['quote_decision']['by'] == 'Pat'
-    assert core.still_earlier(session, {'alt:20 0': dict(d, note='checked again')}) == {} == core.still_earlier(session, {'alt:20 0': {**d, 'kept': None}})
+@pytest.mark.parametrize('alt, d, how', [(HALF, {'status': 'changed', 'value': HALF, 'kept': True}, 'kept'), (QUOTE, {'status': 'approved'}, 'approved')])
+def test_a_choice_carried_on_keeps_the_name_of_who_made_it(tmp_path, alt, d, how):
+    """A note added by the next reviewer changes nothing; a new press does. `by` is the name at the press."""
+    R, ai, items, adds, _ = quoting(tmp_path, alt); k = 'alt:20 0'
+    session = {'set_in': {k: '002'}, 'start': {k: d}, 'set_by': {'002': 'Pat'}, 'set_on': {'001': '2026-12-21 09:00', '002': '2026-12-22 09:00'}}
+    def says(now, s=session, who='Kim'):
+        e = core.apply_decisions(ai, items, {k: now}, who, core.still_earlier(s, {k: now}))['alt'][0].get('quote_decision')
+        return e and (e['how'], e['by'], e.get('session'))
+    assert says(dict(d)) == (how, 'Pat', '002') == says(dict(d, note='checked again'))
+    assert says(dict(d, by='Kim')) == (how, 'Kim', None) == says(dict(d, by='Kim'), who='Lee')                # pressed anew; Lee only finishes
+    st = dict(d, by='Kim', by_in='001')                                              # the note moved the choice's session, not its name
+    assert says(dict(st, note='x'), {**session, 'start': {k: st}}) == (how, 'Kim', '001')
+    assert says(dict(d), {**session, 'set_by': {'002': ''}}) == (how, '', '002')       # that session's record can't be read: never the present reviewer
+    assert core.still_earlier(session, {k: {**d, 'status': 'rejected'}}) == {}
+
+def test_an_approval_from_before_the_copied_words_were_marked_settles_nothing(tmp_path):
+    R, ai, items, adds, _ = quoting(tmp_path, QUOTE); k = 'alt:20 0'; d = {'status': 'approved'}
+    for on, seen in (('2026-12-19 18:00', False), ('', False), ('2026-12-20 08:00', True)):
+        s = {'set_in': {k: '001'}, 'start': {k: d}, 'set_by': {'001': 'Pat'}, 'set_on': {'001': on}}
+        e = core.apply_decisions(ai, items, {k: d}, 'Kim', core.still_earlier(s, {k: d}))['alt'][0]
+        assert ('quote_decision' in e) is seen and core.quotes_unseen(items, s) == ([] if seen else [k]), on
+        anew = {'status': 'approved', 'by': 'Kim'}                                      # "Clear", then "Approve", as the card's line says
+        assert core.apply_decisions(ai, items, {k: anew}, 'Kim', core.still_earlier(s, {k: anew}))['alt'][0]['quote_decision']['by'] == 'Kim'
+
+@pytest.mark.parametrize('ai_text', [HALF, 'Page: t' + PRINTED])
+def test_a_changed_text_that_still_copies_the_page_is_written_and_its_card_says_so(tmp_path, ai_text):
+    """One letter taken out of a refused text (Patrick, 2026-12-24: written, with a note, above 80% too)."""
+    R, ai, items, adds, card = quoting(tmp_path, ai_text); k = 'alt:20 0'; assert card['context']['kept_scan'] is True
+    v = ai_text.replace('square', 'squar'); d = {k: {'status': 'changed', 'value': v, 'by': 'Kim'}}
+    p = core.problems(R, ai, items, d, [], adds, 'Lee')[0]; assert p['fields'] == []
+    r, = p['repeats']; n = int(re.search(r'\((\d+)%\)', r['say']).group(1)); assert r['card'] == k and r['say'].startswith('This text still repeats words printed on the page (')
+    assert n > 80 if ai_text != HALF else 50 <= n <= 80
+    e = core.apply_decisions(ai, items, d, 'Lee')['alt'][0]; assert (e['alt'], e['changed_by']) == (v, 'person')
+    assert (e['quote_decision']['how'], e['quote_decision']['by']) == ('changed', 'Kim')
+    for own in ('Dancers in a village square.', 'Drawing of dancers, ' + PRINTED[:22]):     # a person's own short text: no line
+        assert 'repeats' not in core.problems(R, ai, items, {k: {'status': 'changed', 'value': own}}, [], adds, 'Kim')[0], own
+
+@pytest.mark.parametrize('share, words', [(.5, 'About half'), (.514, 'About half'), (.516, 'More than half')])
+def test_about_half_is_said_up_to_51_percent(share, words):
+    t = core.alt_copies_fix({'by': 'share', 'share': share, 'run': 60, 'keep': True}); assert t.startswith(words + ' of this alt text (') and 'may read' in t
 
 def test_a_persons_change_to_an_ai_alt_is_marked(tmp_path):
     """Review 08, decision 2: apply_decisions marks a changed alt changed_by; an approved one, or one changed to the AI's own

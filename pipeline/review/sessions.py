@@ -426,26 +426,43 @@ def newer(R, rec=None):
     op = [x for x in ss if x.get('status') == 'open']
     return {'finished': done[-1] if done and done[-1].get('status') == 'finished' else None, 'open': op[-1] if op else None}
 
-def reviewers(R, sids):
-    """{session id: its reviewer} of these sessions; one that can't be read is left out."""
+def reviewers(R, sids, what='reviewer'):
+    """{session id: its reviewer} of these sessions, '' for one that can't be read or has no name. what='finished': its date instead."""
     out = {}
     for i in {str(x) for x in sids if x}:
-        try: v = (session(R, i) or {}).get('reviewer')
-        except Damaged: continue
-        if v: out[i] = v
+        try: v = (session(R, i) or {}).get(what)
+        except Damaged: v = None
+        out[i] = v.strip() if isinstance(v, str) else ''
     return out
 
-def decision_list(items, decisions, by=None):
+def pressed_in(d):
+    """The session in which a choice was made (#227): `by_in`, or the one that set it, as a note added later moves only `set_in`."""
+    return str((d or {}).get('by_in') or (d or {}).get('set_in') or '')
+
+def pressed_ids(decisions):
+    """The sessions the choices were set in or made in, for reviewers()."""
+    return {x for d in (decisions or {}).values() if isinstance(d, dict) for x in (d.get('set_in'), d.get('by_in')) if x}
+
+def add_names(R, data):
+    """#227: who made the choices a reopened review carries on, and when, in the page's session block, read anew whenever the page is served."""
+    s = data.get('session')
+    if not s: return
+    ids = set((s.get('set_in') or {}).values()) | pressed_ids(s.get('start'))
+    s['set_by'], s['set_on'] = reviewers(R, ids), reviewers(R, ids, 'finished')
+    s['quote_unseen'] = core.quotes_unseen(data.get('items') or [], s)
+
+def decision_list(items, decisions, by=None, now=None):
     """record.json review.decisions: one row per item, for review.html's per-decision status. by: {session id: its reviewer}, for the
-    name of the person who kept the AI's own text (#227, `kept_by`)."""
+    name of the person who kept the AI's own text (#227, `kept_by`), with the session it was kept in when that isn't this one (now, `kept_in`)."""
     out = []
     for it in items:
         d = decisions.get(it['id']) or {}
         st = core._status(it, d) if d.get('status') else 'accepted_unreviewed'
         lab = it['label'] if isinstance(it['label'], str) else json.dumps(it['label'], ensure_ascii=False)
-        kept = (by or {}).get(str(d.get('set_in'))) if it.get('key') == 'alt' and d.get('kept') is True and d.get('value') == it.get('ai') else None
+        own = it.get('key') == 'alt' and d.get('kept') is True and d.get('value') == it.get('ai'); sid = pressed_in(d)
+        kept = {**({'kept_by': n} if (n := core.press_name(d) or (by or {}).get(sid)) else {}), **({'kept_in': sid} if sid and sid != str(now or sid) else {})} if own else {}
         out.append({'id': it['id'], 'kind': it['kind'], 'label': lab[:90] + ('…' if len(lab) > 90 else ''), 'page': it['page'],
-                    'page_label': it.get('page_label'), 'status': st, **({'kept_by': kept} if kept else {}), **({'set_in': d['set_in']} if d.get('set_in') else {}),
+                    'page_label': it.get('page_label'), 'status': st, **kept, **({'set_in': d['set_in']} if d.get('set_in') else {}),
                     **({'inferred': True} if d.get('inferred') else {}), **({'note': d['note']} if d.get('note') else {})})
     return out
 
@@ -588,10 +605,17 @@ def carry(items, src):
         carried[k] = d
     return carried, missed
 
-KEPT = ('status', 'value', 'note', 'bulk', 'kept')     # review 33 F3: a group approval's button (`bulk`, #124) is kept with its choice; #227: `kept`, "Keep This Text as My Choice"
+KEPT = ('status', 'value', 'note', 'bulk', 'kept', 'by', 'by_in')     # review 33 F3: a group approval's button (`bulk`, #124) is kept with its choice; #227: `kept`, "Keep This Text
+                                                       # as My Choice"; `by` and `by_in`: who made the choice on an alt text's card, in which session (a note never changes them)
+
+def signed(d, same, st, names, sid, reviewer):
+    """#227: a finished session's choice on an alt text's card with the name of who made it (`by`) and that session (`by_in`): as before while it is still
+    the earlier session's choice (same: st, a note added since or not), '' when that session's record can't be read; else the name at the press."""
+    if same: return {**d, 'by': core.press_name(st) or names.get(pressed_in(st)) or '', 'by_in': pressed_in(st)}
+    return {**d, 'by': core.press_name(d) or str(reviewer or '').strip(), 'by_in': sid}
 
 def page_decisions(ds):
-    """The page's own format: {status, value?, note?, bulk?, kept?} (set_in, ai and inferred stay in the session record)."""
+    """The page's own format: {status, value?, note?, bulk?, kept?, by?, by_in?} (set_in, ai and inferred stay in the session record)."""
     return {k: {x: d[x] for x in KEPT if x in d} for k, d in ds.items()}
 
 def preloaded(start):
@@ -777,7 +801,7 @@ def finish_session(R, s, rec):
     v = load(os.path.join(p['dir'], 'review.json'))
     draft = load(p['draft']) or {}; items = (load(p['items']) or {}).get('items') or []
     start = s.get('start') or {}; got = draft.get('decisions') or {}
-    dec, since = {}, []
+    dec, since, names = {}, [], reviewers(R, pressed_ids(start))
     for it in items:
         d, st = got.get(it['id']) or {}, start.get(it['id'])
         if not d.get('status'):
@@ -786,6 +810,7 @@ def finish_session(R, s, rec):
         same = st is not None and core.same_choice(st, d)
         dec[it['id']] = {**{x: d[x] for x in KEPT if x in d}, 'ai': it['ai'],
                          'set_in': st['set_in'] if same and st.get('set_in') else s['id'], **({'inferred': True} if same and st.get('inferred') else {})}
+        if it.get('key') == 'alt': dec[it['id']] = signed(dec[it['id']], st is not None and core.same_choice(st, d, note=False), st, names, s['id'], v.get('reviewer'))
         if not same: since.append({'id': it['id'], 'was': page_decisions({0: st})[0] if st else None, 'now': page_decisions({0: d})[0]})
     adds = draft.get('additions') or []
     if norm(adds) != norm(s.get('start_additions') or []): since.append({'id': 'additions', 'was': len(s.get('start_additions') or []), 'now': len(adds)})
@@ -831,6 +856,7 @@ def first_session(R, A, PDF):
     by = {it['id']: it for it in items}
     dec = {k: {**{x: d[x] for x in KEPT if x in d}, 'ai': by[k]['ai'], 'set_in': sid}
            for k, d in got.items() if (d or {}).get('status') and k in by}
+    dec = {k: signed(d, False, None, {}, sid, v.get('reviewer')) if by[k].get('key') == 'alt' else d for k, d in dec.items()}
     intake = load(os.path.join(R, '_intake', 'intake.json'))
     s.update(name_notes(draft, sid))
     s.update(status='applied', finished=v.get('recorded'), applied=now(), reviewer=v.get('reviewer'), method=v.get('method'), review=v,
@@ -844,7 +870,7 @@ def first_session(R, A, PDF):
         s['workorder_sha256'] = sha_obj(load(os.path.join(R, 'workorder.json')))
     s.pop('start', None)
     save_session(R, s)
-    return {'session': sid, 'sessions': [summary_row(x) for x in sessions(R)], 'decisions': decision_list(items, dec, {sid: s.get('reviewer')}) if items else None,
+    return {'session': sid, 'sessions': [summary_row(x) for x in sessions(R)], 'decisions': decision_list(items, dec, {sid: s.get('reviewer')}, sid) if items else None,
             'run_id': (basis(R) or {}).get('run_id'), 'run': os.path.relpath(R, HERE)}
 
 def keep_first(R, A):
@@ -1024,7 +1050,7 @@ def reapply(R, s, pdf=None, say=say_):
     items = readable(core.build_items, ai, dg, ro['entries'], ro)     # the same cards the page showed, reading-order checks too
     s2 = dict(s, status='applied')
     info = {'session': s['id'], 'sessions': [summary_row(x if x['id'] != s['id'] else s2) for x in sessions(R)],
-            'decisions': decision_list(items, s.get('decisions') or {}, reviewers(R, [d.get('set_in') for d in (s.get('decisions') or {}).values()])), 'run_id': b['run_id'], 'run': os.path.relpath(R, HERE)}
+            'decisions': decision_list(items, s.get('decisions') or {}, reviewers(R, pressed_ids(s.get('decisions'))), s['id']), 'run_id': b['run_id'], 'run': os.path.relpath(R, HERE)}
     save(os.path.join(W, 'review_session.json'), info)
     _run(['report.py', W, p['audit'], '--keep', f'--pdf={out}', f'--from-record={os.path.join(R, "record.json")}',
           f'--intake={os.path.join(R, "_intake")}'] + ([f'--vera-before={vb}'] if vb else []), say, 'report')

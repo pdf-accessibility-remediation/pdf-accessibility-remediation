@@ -130,7 +130,10 @@ dialog.npad textarea { flex: 1; resize: none; border: 0; border-radius: 0 0 7px 
 .field-err[hidden] { display: none; } .field-err a { color: inherit; }
 /* #227: the words an alt text copies from the page, in "AI's Choice"; "Keep This Text as My Choice" and what the card says after it */
 mark.copied { background: var(--flag); color: inherit; outline: 1px dashed var(--warn); } mark.copied .sr-only { user-select: none; } .keep-act { margin: 6px 0; }
-.kept-line[hidden], .keep-act[hidden] { display: none; }
+.kept-line[hidden], .keep-act[hidden], .unseen-line[hidden], .cuts[hidden] { display: none; }
+/* above the box of such a text: each copied passage it still holds, with its button; below it, the line on a text that still copies as much */
+.cuts { margin: 4px 0 8px; font-size: 14px; } .cuts ul { margin: 4px 0; padding-left: 20px; } .cuts li { margin: 4px 0; } .cuts button { margin-left: 6px; }
+.repeat-line:not(:empty) { margin: 6px 0; padding: 4px 10px; border-left: 4px solid var(--warn); }
 [aria-invalid="true"] { border-color: var(--reject); box-shadow: 0 0 0 1px var(--reject); }
 .save-alert:empty { display: none; } .save-alert { margin-top: 6px; font-size: 14px; color: var(--reject); font-weight: 600; }
 .fin-check { border-left: 4px solid var(--change); background: var(--bg); padding: 6px 10px; margin: 8px 0; font-size: 14px; }
@@ -653,7 +656,16 @@ function settle() {
     if (w[id]) marks[id] = w[id]; else delete marks[id];
     if (el) markCard(el);
   }
-  checkLine(); updateCounts();                         // #58: "Needs Fixing" follows the check
+  repeatLines(); checkLine(); updateCounts();                         // #58: "Needs Fixing" follows the check
+}
+// #227: a person's alt text that still copies as much of the page as a refused one: written as it is, so a line that says so, not a problem.
+// Said when it changes, never while the text is being typed; a text that no longer does loses it at once
+function repeatLines() {
+  const say = Object.fromEntries(((PROBS || {}).repeats || []).map(r => [r.card, r.say]));
+  document.querySelectorAll('#cards .repeat-line').forEach(el => {
+    const art = el.closest('.card'), t = say[art.dataset.id || art.dataset.aid] || '';
+    if (el.textContent !== t && !(t && typing(art))) el.textContent = t;
+  });
 }
 function undescribe(f, eid) {
   const v = (f.getAttribute('aria-describedby') || '').split(/\s+/).filter(x => x && x !== eid).join(' ');
@@ -737,6 +749,14 @@ if (SESSION && SESSION.reopened) {                    // a finished run reviewed
 if (!state.reviewer && typeof DATA.reviewer_default === 'string') state.reviewer = DATA.reviewer_default;
 const rv = document.getElementById('reviewer'); rv.value = state.reviewer;
 rv.addEventListener('input', () => { state.reviewer = rv.value; persist(); if (rv.value.trim()) solved('name'); document.querySelectorAll('#cards .kept-line').forEach(x => keptLine(x.closest('.card'))); });
+// #227: who made a choice on an alt text's card is stored with the press, so another name typed later, or a note, doesn't change it.
+// A choice made before any name was typed takes the first one
+const pressed = (it, d) => { if (it.key === 'alt') { d.by = state.reviewer.trim() || null; delete d.by_in; } };
+function nameChoices() {
+  const by = state.reviewer.trim(), ds = by ? Object.values(state.decisions).filter(d => d && d.by === null) : [];
+  ds.forEach(d => { d.by = by; }); return ds.length;
+}
+nameChoices(); rv.addEventListener('change', () => { if (nameChoices()) persist(); });
 
 // ---------------------------------------------------------------- this session's name and notes
 // prefilled "Session N"; kept in the browser on every key, and saved to the run with every other change (auto-save above)
@@ -1584,8 +1604,10 @@ function sameVal(x, y) {                               // as Python's ==: object
   const kx = Object.keys(x), ky = Object.keys(y);
   return kx.length === ky.length && kx.every(k => k in y && sameVal(x[k], y[k]));
 }
-// still the preloaded choice: the test review/sessions.py finish_session uses to keep a choice's earlier session
-const sameChoice = (a, b) => ['status', 'value', 'note', 'kept'].every(k => sameVal(a[k], b[k]));
+// still the preloaded choice: the test review/sessions.py finish_session uses to keep a choice's earlier session (core.same_choice); without
+// its note, the test for whose choice it is
+const sameChoice = (a, b, note = true) => ['status', 'value', 'kept', ...(note ? ['note'] : [])].every(k => sameVal(a[k], b[k])) &&
+  ['by', 'by_in'].every(k => k in a === k in b && sameVal(a[k], b[k]));
 function inView(v, id, c) {                            // a decision's card
   const d = c.decisions[id] || {}, s = d.status;
   if (v === 'left') return !s;
@@ -1792,6 +1814,7 @@ function addCard(a) {
   let h = '<article class="card added" id="card-' + esc(id) + '" data-aid="' + esc(id) + '"><dl class="fields">' + rows.join('') + '</dl>' + imagesHtml(t);
   if (t.kind === 'retype' || t.kind === 'rolemap') h += '<div class="h1flag" hidden></div>';
   h += '<div class="edit"><div class="edit-label">Your value</div>' + editor(it, { status: 'changed', value: a.value }) + '</div>';
+  if (t.kind === 'alt') h += '<div class="ctx repeat-line" aria-live="polite"></div>';
   h += '<div class="note"><textarea data-act="note" placeholder="Note (optional)" aria-label="Note">' + esc(a.note || '') + '</textarea></div>';
   h += '<div class="controls"><button type="button" data-act="remove">Remove</button></div>';
   return h + '<div class="id">ID <code>' + esc(id) + '</code></div></article>';
@@ -2054,24 +2077,66 @@ function markedText(t, spans) {
   }
   return h + esc(cs.slice(at).join(''));
 }
-// who keeps the AI's text on this card with "Keep This Text as My Choice": the earlier session's reviewer while the choice is only carried on
+// whose choice stands on this card: an earlier session's while it is only carried on, a note added since or not ({by, session}; no name when that
+// session's record can't be read), else the name at the press ({by}), null without one
+function choiceBy(it) {
+  const d = state.decisions[it.id] || {}, st = SESSION && SESSION.set_in && SESSION.set_in[it.id] && SESSION.start && SESSION.start[it.id];
+  if (st && sameChoice(st, d, false)) { const session = st.by_in || SESSION.set_in[it.id]; return { by: st.by || (SESSION.set_by || {})[session] || '', session }; }
+  const by = d.by || state.reviewer.trim(); return by ? { by } : null;
+}
+// who keeps the AI's text on this card with "Keep This Text as My Choice"
 function keptBy(it) {
   const d = state.decisions[it.id] || {}, q = it.context.quote;
-  if (it.key !== 'alt' || !q || q.keep !== true || d.status !== 'changed' || d.kept !== true || d.value !== it.ai) return '';
-  const was = SESSION && SESSION.set_in && SESSION.set_in[it.id], st = was && SESSION.start && SESSION.start[it.id];
-  return (st && sameChoice(st, d) && (SESSION.set_by || {})[was]) || state.reviewer.trim();
+  return it.key !== 'alt' || !q || q.keep !== true || d.status !== 'changed' || d.kept !== true || d.value !== it.ai ? null : choiceBy(it);
 }
-const keptWords = by => '<b>Kept as Your Choice:</b> the AI\'s text, kept by ' + esc(by) + '. "Finish Review" writes it into the PDF. The report notes that this description repeats words printed on the page, so a screen reader reads them twice.';
-function keptLine(art) {                               // the line of one card, after a change on it or of the reviewer's name
-  const el = art && art.querySelector('.kept-line'), by = el && keptBy(byId[art.dataset.id]);
+const keptWords = k => '<b>Kept as a Person\'s Choice:</b> the AI\'s text, kept ' + (k.by ? 'by ' + esc(k.by) + (k.session ? ' in Session ' + Number(k.session) : '') : 'in an earlier review') +
+  '. It is part of the PDF when the review is finished. The report notes that this description repeats words printed on the page, so a screen reader may read them twice.';
+// an approval from before the cards marked the copied words (core.quotes_unseen): it says nothing about them, so the text stays one to check
+const unseen = it => !!SESSION && (SESSION.quote_unseen || []).includes(it.id) && sameChoice(SESSION.start[it.id], state.decisions[it.id] || {}, false);
+function keptLine(art) {                               // the lines of one card, after a change on it or of the reviewer's name
+  const el = art && art.querySelector('.kept-line'), by = el && keptBy(byId[art.dataset.id]), un = art && art.querySelector('.unseen-line');
   if (el) { el.hidden = !by; el.innerHTML = by ? keptWords(by) : ''; }
+  if (un) un.hidden = !unseen(byId[art.dataset.id]);
+}
+// the copied passages a text still holds, each with a button that takes it out: the marks can't be shown inside the box itself
+const passages = (it, text) => { const cs = [...it.ai]; return [...new Set(it.context.quote.spans.map(([a, b]) => cs.slice(a, b).join('').trim()))].filter(p => p && text.includes(p)); };
+function cutPassage(text, p) {                         // text without p: the marks that quoted it go too, and one space stays where there was one
+  const at = text.indexOf(p); if (at < 0) return text;
+  let b = text.slice(0, at), a = text.slice(at + p.length);
+  for (const [open, close] of ['“”', '‘’', '""', "''", '«»', '„“']) {
+    const before = b.trimEnd().endsWith(open), after = a.trimStart().startsWith(close);
+    const first = p.startsWith(open) && !p.slice(1).includes(close), last = p.endsWith(close) && !p.slice(0, -1).includes(open);
+    if (!(before && (after || last)) && !(first && after)) continue;
+    if (before) b = b.trimEnd().slice(0, -open.length);
+    if (after) a = a.trimStart().slice(close.length);
+    break;
+  }
+  const gap = /\s$/.test(b) || /^\s/.test(a), l = b.trimEnd(), r = a.trimStart();
+  return l + (gap && l && r && !/^[,.;:!?)\]}’”»…]/.test(r) ? ' ' : '') + r;
+}
+function cutsHtml(it, text) {
+  const ps = passages(it, text);
+  return ps.length ? 'Words printed on the page:<ul>' + ps.map((p, i) => '<li><q id="cut-' + esc(errId(it.id)) + '-' + i + '">' + esc(p) + '</q> <button type="button" data-act="cut" data-n="' + i +
+    '" aria-describedby="cut-' + esc(errId(it.id)) + '-' + i + '">Remove from the text</button></li>').join('') + '</ul>' : '';
+}
+function cutsBox(it, d) { const h = cutsHtml(it, d.status === 'changed' && typeof d.value === 'string' ? d.value : it.ai); return '<div class="cuts"' + (h ? '' : ' hidden') + '>' + h + '</div>'; }
+function showCuts(art) {
+  const el = art.querySelector('.cuts'); if (!el) return;
+  const it = byId[art.dataset.id], text = art.querySelector('.edit [data-act=value]').value, ps = passages(it, text);
+  if (sameVal(ps, [...el.querySelectorAll('q')].map(q => q.textContent))) return;   // leaving the box to press a button must not replace that button
+  el.innerHTML = cutsHtml(it, text); el.hidden = !ps.length;
+}
+function cutOut(btn) {
+  const art = btn.closest('.card'), it = byId[art.dataset.id], box = art.querySelector('.edit [data-act=value]');
+  box.value = cutPassage(box.value, passages(it, box.value)[+btn.dataset.n] || ''); onEdit({ target: box }); box.focus();
 }
 function keepText(art) {
-  const it = byId[art.dataset.id];
+  const it = byId[art.dataset.id], old = state.decisions[it.id] || {};
   if (!state.reviewer.trim()) return needName();       // the choice carries a person's name
-  Object.assign(dec(it.id), { status: 'changed', value: it.ai, kept: true });
+  if (typeof old.value === 'string' && old.value.trim() && old.value !== it.ai && !confirm('This replaces the text you typed with the AI\'s text.')) return;
+  Object.assign(dec(it.id), { status: 'changed', value: it.ai, kept: true }); pressed(it, dec(it.id));
   art.querySelectorAll('input[data-act=status]').forEach(r => { r.checked = r.value === 'changed'; });
-  const ed = art.querySelector('.edit'); ed.hidden = false; ed.querySelector('[data-act=value]').value = it.ai;
+  const ed = art.querySelector('.edit'); ed.hidden = false; ed.querySelector('[data-act=value]').value = it.ai; showCuts(art);
   art.dataset.status = 'changed'; art.querySelector('.clear').hidden = false;
   if (PROBS && PROBS.fields) PROBS.fields = PROBS.fields.filter(p => !(p.keep && p.card === it.id));   // its message goes at once; the next save confirms it
   keptLine(art); settle(); persist(); progress(); art.querySelector('.kept-line').focus();
@@ -2135,8 +2200,10 @@ function card(it) {
   h += '<div class="controls" role="radiogroup" aria-label="Decision">' + opts.map(([v, l]) =>
     '<label><input type="radio" name="st-' + esc(it.id) + '" data-act="status" value="' + v + '"' + (st === v ? ' checked' : '') + '> ' + l + '</label>').join('') +
     '<button type="button" class="clear" data-act="clear"' + (st ? '' : ' hidden') + ' title="Clear this choice: back to not reviewed">Clear</button></div>';
-  if (it.edit && !SEEN_ONLY.has(it.key)) h += '<div class="edit"' + (st === 'changed' ? '' : ' hidden') + '><div class="edit-label">New Value</div>' + editor(it, d) + '</div>';
+  if (it.edit && !SEEN_ONLY.has(it.key)) h += '<div class="edit"' + (st === 'changed' ? '' : ' hidden') + '><div class="edit-label">New Value</div>' + (it.key === 'alt' && c.quote ? cutsBox(it, d) : '') + editor(it, d) + '</div>';
   if (c.quote && c.quote.keep === true) { const by = keptBy(it); h += '<div class="ctx kept-line" tabindex="-1"' + (by ? '' : ' hidden') + '>' + (by ? keptWords(by) : '') + '</div>'; }
+  if (it.key === 'alt' && c.kept_scan) h += '<div class="ctx repeat-line" aria-live="polite"></div>';
+  if (SESSION && (SESSION.quote_unseen || []).includes(it.id)) h += '<div class="ctx unseen-line"' + (unseen(it) ? '' : ' hidden') + '>This text was approved before the words copied from the page were marked here, so the report still lists it as one to check. To confirm it, select "Clear", then "Approve".</div>';
   if (c.carried_from_parent) { const cf = c.carried_from_parent; h += '<div class="ctx"><b>' + esc(tc('Carried from the earlier run')) + '</b>' + (cf.how ? ': matched by ' + esc(cf.how) : '') + (cf.page_before && cf.page && cf.page_before !== cf.page ? ' (PDF ' + esc(cf.page_before) + ', now PDF ' + esc(cf.page) + ')' : '') + '. The edit may have changed what it was about: check it still fits.</div>'; }
   if (c.earlier_note) h += '<div class="ctx">' + esc(tc('Earlier note')) + ': “' + esc(c.earlier_note) + '” (' + esc(c.earlier_status || 'from the earlier review') + ', in the review this edited PDF came from)</div>';
   h += '<div class="note"><textarea data-act="note" placeholder="Note (optional)" aria-label="Note">' + esc(d.note || '') + '</textarea></div>';
@@ -2459,7 +2526,7 @@ let LANG_READY = false;
 
 const cards = document.getElementById('cards');
 function clearChoice(art) {
-  const d = state.decisions[art.dataset.id]; if (d) { delete d.status; delete d.kept; }   // the note and a typed value stay
+  const d = state.decisions[art.dataset.id]; if (d) { delete d.status; delete d.kept; delete d.by; delete d.by_in; }   // the note and a typed value stay
   art.removeAttribute('data-status');
   art.querySelectorAll('input[data-act=status]').forEach(r => { r.checked = false; });
   const ed = art.querySelector('.edit'); if (ed) ed.hidden = true;
@@ -2514,7 +2581,7 @@ function onEdit(e) {
     } else d.value = el.value;
     d.status = 'changed';
   }
-  if (act !== 'note' && d.kept) { delete d.kept; keptLine(art); }   // #227: another choice, or words of the reviewer's own
+  if (act !== 'note') { delete d.kept; pressed(it, d); keptLine(art); if (act === 'value') showCuts(art); }   // #227: another choice, or words of the reviewer's own
   if (d.status) { art.dataset.status = d.status; art.querySelector('.clear').hidden = false; }
   persist(); progress(); refreshH1(); if (act !== 'note') orderChanged(it);
 }
@@ -2540,6 +2607,7 @@ cards.addEventListener('click', e => {
   if (t.dataset && t.dataset.act === 'status' && t.dataset.was === '1') { t.dataset.was = ''; clearChoice(t.closest('.card')); return; }
   if (t.dataset && t.dataset.act === 'clear') { clearChoice(t.closest('.card')); return; }
   if (t.dataset && t.dataset.act === 'keep-text') { keepText(t.closest('.card')); return; }
+  if (t.dataset && t.dataset.act === 'cut') { cutOut(t); return; }
   if (t.dataset && t.dataset.act === 'remove') {
     const id = t.closest('.card').dataset.aid; state.additions = state.additions.filter(a => aid(a) !== id); persist(); render(); return;
   }

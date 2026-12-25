@@ -6,7 +6,7 @@ text (a plate, a map, a photo page: SCAN_TEXT_INK). The audit marks those figure
 the AI describes the picture instead of artifacting it as the page scan (prompts workorder_v12, figures_v2). Text pages land
 there too (no line separates the pages), so the executor refuses alt text that transcribes the page's text (alt_verdict,
 one rule for apply.py and the review page). Copied text is counted in runs of ALT_SHARED_RUN or more characters (white space
-removed, letter case ignored) that are also in the page's OCR text:
+removed; letter case and the form of quotation marks and accents ignored) that are also in the page's OCR text:
 
   - refused: half the alt text (ALT_COPY_SHARE) or more lies in such runs, or one run is ALT_COPY_RUN characters or more. The
     alt would repeat text a screen reader already reads, and text the AI must never write (sponsor rule 1);
@@ -17,12 +17,13 @@ removed, letter case ignored) that are also in the page's OCR text:
     rule refused were descriptions that quoted their caption: handoff/227-deferrals/102c). The limit for one run was 50
     characters until 2026-12-24 (#227): 33 of the 48 texts it refused on 107 books were descriptions with one longer quote.
 
-Refused alt text is not replaced (apply.py never invents alt text): the figure is left without alt and listed for a person.
+Refused alt text is not replaced (apply.py never invents alt text): the figure is left without alt and listed for a person. A text a
+person wrote or changed is never refused; one that still copies that much is noted (still_copies).
 
 On a page whose text intake found unusable (printed sideways or upside down, or in pieces: unreadable()), the page scan is all there is, so the
 executor doesn't hide it as decoration on the AI's word (#227). The copy test above can't tell copied text there: it has no good text to compare with.
 """
-import os, re, json, hashlib
+import difflib, functools, os, re, json, hashlib, unicodedata
 from lib import sideways
 
 ALT_SHARED_RUN = 20               # a copied run this long counts (and alone is listed to check)
@@ -106,9 +107,26 @@ def kept_for_text(intake):
             for k, v in d.items() if str(k).isdigit()}
 
 
+# Two forms of one sign are one sign to a reader, so the copy test takes them as equal (#227): straight and curly quotation marks, the
+# marks printed or typed for the okina, and an accent stored as a sign of its own. The text itself is never changed.
+_ACCENT = '̀-ͯᅠ-ᇿ᪰-᫿᷀-᷿⃐-⃿゙゚'      # signs that belong to the letter before them
+_QUOTES = {ord(c): "'" for c in '‘’‛ʹʻʼʽˈ`´′'} | {ord(c): '"' for c in '“”„‟″«»'}
+_LETTER = re.compile(f'[^\\s{_ACCENT}][{_ACCENT}]*|[{_ACCENT}]+')
+
+
+@functools.lru_cache(maxsize=512)
+def _folded(t):
+    """(text, places): t as the copy test compares it (no white space, letter case ignored, one form for each quotation mark and
+    accent), and for each of its characters the place in t of the letter it comes from, (start, end) with its accents."""
+    out, at = [], []
+    for m in _LETTER.finditer(t):
+        f = unicodedata.normalize('NFC', unicodedata.normalize('NFC', m.group(0)).casefold()).translate(_QUOTES)
+        out.append(f); at += [m.span()] * len(f)
+    return ''.join(out), tuple(at)
+
+
 def _squash(t, fold=True):
-    t = re.sub(r'\s+', '', t or '')
-    return t.casefold() if fold else t
+    return _folded(t or '')[0] if fold else re.sub(r'\s+', '', t or '')
 
 
 def _cover(a, p):
@@ -141,25 +159,29 @@ def copied_spans(alt, page_text):
     """[(start, end)] of the stretches of alt that copied_runs() counts, as places in alt itself (its spaces and letter case
     as they are), for the review page's marks (#227). A mark never ends inside a word: a word counts as marked when more than
     half of it is copied (CJK text has no spaces between its words and is marked as it is)."""
-    at = [k for k, c in enumerate(alt or '') if not c.isspace() for _ in c.casefold()]      # one letter can fold to two
-    raw = {at[i] for i, c in enumerate(_cover(_squash(alt), _squash(page_text))[0]) if c}; on = set(raw)
-    for m in re.finditer(r"[^\W_]+(?:['’ʻ-][^\W_]+)*", alt or ''):
+    a, at = _folded(alt or '')
+    raw = {k for i, c in enumerate(_cover(a, _squash(page_text))[0]) if c for k in range(*at[i])}; on = set(raw)
+    for m in _WORD.finditer(alt or ''):
         w = set(range(*m.span())); n = len(w & raw)
         if 0 < n < len(w) and not _CJK.search(m.group(0)): on = on | w if 2 * n > len(w) else on - w
     out, last = [], None
-    for i, k in enumerate(sorted(set(at))):
-        if k not in (on or raw): continue
-        if out and i == last + 1: out[-1][1] = k + 1
-        else: out.append([k, k + 1])
+    for i, (s, e) in enumerate(dict.fromkeys(at)):         # a letter with its accents is one place
+        if s not in (on or raw): continue
+        if out and i == last + 1: out[-1][1] = e
+        else: out.append([s, e])
         last = i
     return [tuple(x) for x in out]
 
 
+_WORD = re.compile("(?:[^\\W_]|[{0}])+(?:['’‘`´-](?:[^\\W_]|[{0}])+)*".format(_ACCENT))
+
+
 def _lacking_cjk(alt, page_text):
     """The first run of ALT_CJK_RUN or more CJK characters of alt that the page's text lacks, or None."""
-    for m in re.finditer(_CJK.pattern + '{%d,}' % ALT_CJK_RUN, re.sub(r'\s+', '', alt or '')):
+    page_text = unicodedata.normalize('NFC', page_text or '')
+    for m in re.finditer(_CJK.pattern + '{%d,}' % ALT_CJK_RUN, unicodedata.normalize('NFC', re.sub(r'\s+', '', alt or ''))):
         cjk = m.group(0)
-        if not any(cjk[i:i + ALT_CJK_RUN] in (page_text or '') for i in range(len(cjk) - ALT_CJK_RUN + 1)): return cjk
+        if not any(cjk[i:i + ALT_CJK_RUN] in page_text for i in range(len(cjk) - ALT_CJK_RUN + 1)): return cjk
     return None
 
 
@@ -185,28 +207,80 @@ def share_words(share):
     return f'{p}%'
 
 
-def decided(how, by, alt):
-    """The mark of a person's decision on an AI alt text that quotes the page (#227), for its entry in the reviewed work order
-    (`quote_decision`): how 'kept' ("Keep This Text as My Choice") or 'approved' (approved on its own card), by whom, and for
-    which text. The words stay the AI's, so the entry gets no `changed_by`."""
-    return {'how': how, 'by': by, 'sha256': hashlib.sha256(alt.encode('utf-8')).hexdigest()}
+def repeats(share, run):
+    """What the report and the card say a text copies (#227): its share, or the long passage that alone is over the limit."""
+    return (f'it repeats a passage of {run} characters printed on the page, spaces not counted' if run >= ALT_COPY_RUN and share < ALT_COPY_SHARE else
+            f'{share_words(share)} of it repeats words printed on the page')
+
+
+def still_copies(alt, page_text):
+    """(share, run) of a text a person wrote or changed that still copies as much as a refused one, or None (#227). Patrick, 2026-12-24:
+    such a text is written, whatever its share, and noted in the report and on its card. ALT_KEEP_SHARE is the limit of "Keep This
+    Text as My Choice" only. This is the one place for that decision: to refuse such a text, apply.py and review/core.py ask here."""
+    share, (run, _), _, _ = copied_runs(alt, page_text)
+    return (share, run) if run >= ALT_COPY_RUN or run and share >= ALT_COPY_SHARE else None
+
+
+def whose(ai, text):
+    """'changed' for a person's text that still holds more than half of the AI's words, in their order, else 'written' (#227)."""
+    a, b = ([_folded(m.group(0))[0] for m in _WORD.finditer(t or '')] for t in (ai, text))
+    same = sum(x.size for x in difflib.SequenceMatcher(None, a, b, autojunk=False).get_matching_blocks())
+    return 'changed' if 2 * same > len(a) else 'written'
+
+
+def decided(how, by, alt, session=None):
+    """The mark of a person's decision on the alt text of a kept page scan (#227), for its entry in the reviewed work order
+    (`quote_decision`): how 'kept' ("Keep This Text as My Choice"), 'approved' (approved on its own card), 'changed' or 'written' (whose()),
+    by whom, for which text, and the earlier session it was made in, if any. A kept or approved text stays the AI's words, so its entry gets
+    no `changed_by`."""
+    return {'how': how, 'by': by, 'sha256': hashlib.sha256(alt.encode('utf-8')).hexdigest(), **({'session': str(session)} if session else {})}
+
+
+def _mark(entry, hows):
+    """(how, by, session) of the entry's mark when it is one of hows, for exactly this text, and says who (a name, or an earlier session whose
+    record can't be read), else None."""
+    m, alt = entry.get('quote_decision'), entry.get('alt')
+    if not isinstance(m, dict) or not isinstance(alt, str) or m.get('how') not in hows: return None
+    by = str(m.get('by') or '').strip()
+    if not (by or m.get('session')) or m != decided(m['how'], m.get('by'), alt, m.get('session')): return None
+    return m['how'], by, m.get('session')
 
 
 def decision(entry, page_text):
-    """(how, by) of the person's decision an alt entry carries, or None: the mark names a person and is for exactly this text,
-    and a kept text is one that may be kept. An approval never lets a refused text through."""
-    m, alt = entry.get('quote_decision'), entry.get('alt')
-    if not isinstance(m, dict) or not isinstance(alt, str) or m.get('how') not in ('kept', 'approved'): return None
-    by = str(m.get('by') or '').strip()
-    if not by or m != decided(m['how'], m['by'], alt): return None
-    q = quote(alt, page_text)
-    if not q or (q['keep'] is not True if m['how'] == 'kept' else q['kind'] != 'check'): return None
-    return m['how'], by
+    """(how, by, session) of the person's decision to use the AI's text that an alt entry carries, or None: the mark is for exactly this
+    text, and a kept text is one that may be kept. An approval never lets a refused text through."""
+    m = _mark(entry, ('kept', 'approved'))
+    if not m: return None
+    q = quote(entry['alt'], page_text)
+    return m if q and (q['keep'] is True if m[0] == 'kept' else q['kind'] == 'check') else None
+
+
+def persons(entry):
+    """(how, by, session) for an alt entry a person wrote or changed: from its mark, else from the "added by ... in review" of an addition (an order
+    reviewed before the marks existed)."""
+    m = _mark(entry, ('changed', 'written'))
+    if m: return m
+    if entry.get('changed_by'): return 'person', '', None                # whose words they are isn't recorded
+    by = re.match(r'added by (.+) in review', str(entry.get('why') or ''))
+    return ({'approved': 'approved', 'changed': 'changed'}.get(entry.get('ai_draft'), 'written')), by.group(1).strip() if by else '', None
+
+
+def signed(word, by, session=None):
+    """'kept by Kim', 'kept by Kim in Session 2' for a choice of an earlier session (two people can have one name), and 'kept in an earlier
+    review' when that session's record can't be read (#227)."""
+    if by: return f'{word} by {by}' + (f' in Session {int(session)}' if str(session or '').isdigit() else '')
+    return f'{word} in an earlier review' if session else f'{word} by a person'
+
+
+def kept_row(d):
+    """What a row of the record's decision list (review/sessions.py decision_list) says of a text a person kept, '' for any other row."""
+    return 'the AI\'s text, ' + signed('kept', d.get('kept_by'), d.get('kept_in')) if d.get('kept_by') or d.get('kept_in') else ''
 
 
 def alt_verdict(alt, page_text, fold=True):
     """The guard on a kept page scan's alt text, for apply.py and the review page: ('refused', why), ('check', why) or
-    (None, None). fold: letter case ignored in the copy test (the AI may change the case of a heading it copies).
+    (None, None). fold: letter case and the form of quotation marks and accents ignored in the copy test (the AI may change the case of a
+    heading it copies, and types other signs than the page's text holds).
       refused  ALT_COPY_SHARE or more of the alt is copied, or one copied run is ALT_COPY_RUN characters or more: a
                transcription; or ALT_CJK_RUN or more CJK characters that the page's OCR text lacks;
       check    a shorter copied run (ALT_SHARED_RUN or more characters): a quoted phrase such as a caption, written and

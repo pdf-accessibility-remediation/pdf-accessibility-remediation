@@ -1809,22 +1809,30 @@ if arc:                                                # review 06 H2: a kept pa
                   'text; sponsor rule 1). Each figure is left without alt text: a person writes it, or marks the figure as decoration '
                   'when the image is only text.', '']
     L += [xl(lambda X: f'- **Refused**, {pg(x["page"])}, Figure {x["obj"]}: {x["why"]}; the alt text was "{X(x["alt"])}"') for x in by_page(arc)] + ['']
-aqt = log.get('alt_quotes_page_text') or []
-if aqt:                                                # 102c: written, but it quotes words the page prints
-    n += 1; L += [f'### {n}. AI alt text that quotes the page\'s printed text ({len(aqt)})', '',
+AQ_DONE = [x for x in log.get('alt_quotes_page_text') or [] if x.get('decision')]
+def most_copied(rows): return sorted(by_page(rows), key=lambda x: -(x.get('copied') or 0))       # #227: the alt texts with the most copied characters first
+def aq_done():
+    """The lines on alt texts of kept page scans that a person kept, approved, changed or wrote and that repeat words of the page: a note (#227)."""
+    fixed = {x['page'] for x in ocx_on + prd + cjk_applied}               # the copies are counted in the page's text as it was before these corrections
+    def who(x):
+        how, by, ses = x['decision'], x.get('by'), x.get('session')
+        return (('the AI\'s text, ' if how in ('kept', 'changed') else '') + keptscans.signed(how, by, ses) if how != 'person' else
+                'written or changed by ' + (by or 'a person'))
+    rows = most_copied(AQ_DONE)
+    return ['A person decided on ' + ('this one' if len(rows) == 1 else 'these') + ', so nothing is left to check.'
+            + (' "Kept" means that the alt text copied too much of the page to be written by itself, and a person chose to keep it as it is.'
+               if any(x['decision'] == 'kept' for x in rows) else ''), ''] + [
+            xl(lambda X: f'- {pg(x["page"])}, Figure {x["obj"]}: {who(x)}; ' + (x.get('repeats') or f'{x.get("share")} of it repeats words printed on the page')
+               + (' (counted in the page\'s text before its corrections)' if x['page'] in fixed else '') + f'; the alt text is "{X(x["alt"])}"') for x in rows] + ['']
+if AQ_OPEN:                                            # 102c: written, but it quotes words the page prints
+    n += 1; L += [f'### {n}. AI alt text that quotes the page\'s printed text ({len(AQ_OPEN)}' + (f' to check, {len(AQ_DONE)} decided by a person)' if AQ_DONE else ')'), '',
                   'These whole-page scans were kept as figures because the image holds more than text (a plate, a map, a photo page). '
-                  + ('Their alt text was written: it describes the picture and quotes words that the page prints, such as a '
-                     'caption, a name or a title. A screen reader reads those words twice, once in the alt text and once in the page\'s '
-                     'text. A person checks that the alt text describes the picture and does not copy lines of the page.' if AQ_OPEN else
-                     'Their alt text was written, and repeats words that the page prints. A screen reader reads those words twice, once in '
-                     'the alt text and once in the page\'s text.'), '']
-    L += [xl(lambda X: f'- **Check**, {pg(x["page"])}, Figure {x["obj"]}: {x["why"]}; the alt text is "{X(x["alt"])}"') for x in by_page(AQ_OPEN)] + ([''] if AQ_OPEN else [])
-    done_ = [x for x in aqt if x.get('decision')]
-    if done_:                                          # #227: a person kept or approved this very text: a note, nothing left to check
-        L += ['The reviewer decided on ' + ('this one' if len(done_) == 1 else 'these') + ', so nothing is left to check. The words are the AI\'s. '
-              '"Kept" means that the alt text copied too much of the page to be written by itself, and a person chose to keep it as it is.', '']
-        L += [xl(lambda X: f'- {pg(x["page"])}, Figure {x["obj"]}: ' + (f'the AI\'s text, kept by {x.get("by")}' if x['decision'] == 'kept' else f'approved by {x.get("by")}')
-                 + f'; {x.get("share")} of it repeats words printed on the page; the alt text is "{X(x["alt"])}"') for x in by_page(done_)] + ['']
+                  'Their alt text was written: it describes the picture and quotes words that the page prints, such as a '
+                  'caption, a name or a title. A screen reader may read those words twice, once in the alt text and once in the page\'s '
+                  'text. A person checks that the alt text describes the picture and does not copy lines of the page.'
+                  + (' The alt text with the most copied words comes first.' if len(AQ_OPEN) > 1 and any(x.get('copied') for x in AQ_OPEN) else ''), '']
+    L += [xl(lambda X: f'- **Check**, {pg(x["page"])}, Figure {x["obj"]}: {x["why"]}; the alt text is "{X(x["alt"])}"') for x in most_copied(AQ_OPEN)] + ['']
+    if AQ_DONE: L += aq_done()
 arg = log.get('artifact_refused_glyph_in_text') or []
 if arg:                                                # #125: tiny glyph images inside running text refused as AI decoration
     n += 1; L += [f'### {n}. Tiny glyph images inside running text refused as decoration ({len(arg)})', '',
@@ -2439,6 +2447,11 @@ if n == 0: L.append('Nothing flagged.')
 L += ['## What was changed', '', '| Change | Count |', '|---|---:|'] + [f'| {k} | {v} |' for k, v in (log.get('applied') or {}).items()]
 L += hyphen_line(log.get('hyphens') or {}, ver.get('hyphens') or {})          # #176 (line-end hyphens, checklist 3.3)
 L += split_line(log.get('split_words') or {}, ver.get('split_words') or {})    # #177 (words split inside a line)
+if AQ_DONE and not AQ_OPEN:                            # #227: nothing to check any more, so not among the numbered sections
+    L += ['', f'## Alt text that repeats the page\'s printed text, decided by a person ({len(AQ_DONE)})', '',
+          'These whole-page scans were kept as figures because the image holds more than text (a plate, a map, a photo page). '
+          'Their alt text was written, and repeats words that the page prints. A screen reader may read those words twice, once in '
+          'the alt text and once in the page\'s text.', ''] + aq_done()[:-1]
 L += [''] + REL.section_md(REL_DATA, record['document']['output_sha256'], PDF)   # results in full once any is recorded (a reapply: this run's own)
 # A list line with no page puts the page wording at the end ("- what, page: not on this tag"), never first, and identical
 # lines of that kind are written once with a count. Lines that have a page are left exactly as they are.

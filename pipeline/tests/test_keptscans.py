@@ -408,7 +408,9 @@ def test_a_mark_never_ends_inside_a_word():
 
 
 def test_a_persons_decision_counts_only_for_the_text_it_was_made_for():
-    e = {'alt': HALF, 'quote_decision': K.decided('kept', 'Kim', HALF)}; assert K.decision(e, PAGE) == ('kept', 'Kim')
+    e = {'alt': HALF, 'quote_decision': K.decided('kept', 'Kim', HALF)}; assert K.decision(e, PAGE) == ('kept', 'Kim', None)
+    lost = {'alt': HALF, 'quote_decision': K.decided('kept', '', HALF, '002')}; assert K.decision(lost, PAGE) == ('kept', '', '002')   # its session can't be read
+    assert K.decision({'alt': HALF, 'quote_decision': K.decided('kept', '', HALF)}, PAGE) is None                                     # nobody decided
     assert K.decision({**e, 'alt': HALF + ' More.'}, PAGE) is None and K.decision({'alt': HALF}, PAGE) is None
     near = 'A page: ' + LINE
     for how, t in (('approved', HALF), ('kept', near), ('kept', HALF + ' 秋祭村広場祭典')):       # an approval never keeps a refused text
@@ -420,7 +422,27 @@ def test_apply_writes_what_a_person_kept_or_approved_and_says_who(tmp_path, monk
     it = {'alt': text, 'quote_decision': K.decided(how, 'Kim', text)}
     log, alts = run_two(tmp_path, monkeypatch, [(0, it)], reviewed_by='Kim on 2026-12-24')
     assert alts[0] == text and not log.get('alt_refused_copied_text')
-    x, = log['alt_quotes_page_text']; assert (x['decision'], x['by'], x['page']) == (how, 'Kim', 1) and re.fullmatch(r'\d+%', x['share'])
+    x, = log['alt_quotes_page_text']; assert (x['decision'], x['by'], x['page']) == (how, 'Kim', 1) and re.fullmatch(r'\d+% of it repeats words printed on the page', x['repeats'])
+
+
+def test_apply_notes_a_persons_text_that_still_copies_the_page(tmp_path, monkeypatch):
+    """One letter taken out of a refused text: written, whatever its share (Patrick, 2026-12-24), and noted with whose words they are.
+    A person's own text that copies little gets no note."""
+    for i, (ai, how) in enumerate(((HALF, 'changed'), ('A page: ' + LINE, 'changed'), (DESC, 'written'))):
+        v = (ai if how == 'changed' else 'A page: ' + LINE).replace('gathered', 'gatherd'); assert K.whose(ai, v) == how
+        (tmp_path / str(i)).mkdir()
+        log, alts = run_two(tmp_path / str(i), monkeypatch, [(0, {'alt': v, 'changed_by': 'person', 'quote_decision': K.decided(how, 'Kim', v)})])
+        x, = log['alt_quotes_page_text']; assert alts[0] == v and (x['decision'], x['by']) == (how, 'Kim') and 'repeats' in x and not log.get('alt_refused_copied_text')
+    (tmp_path / 'own').mkdir(); v = 'Dancers in a square, near the harvest festival.'
+    log, alts = run_two(tmp_path / 'own', monkeypatch, [(0, {'alt': v, 'changed_by': 'person', 'quote_decision': K.decided('written', 'Kim', v)})])
+    assert alts[0] == v and not log.get('alt_quotes_page_text')
+
+
+def test_quotation_marks_and_accents_of_another_form_are_the_same_words():
+    """The page's text may hold typewriter quotation marks, or a letter and its accent as two characters, where the AI writes other forms."""
+    page = 'He said "the old temple\'s bell" was heard in Kyōto that night, by all.'
+    alt = 'Bell, captioned: He said “the old temple’s bell” was heard in Kyōto that night'
+    q = K.quote(alt, page); s = ''.join(alt[a:b] for a, b in q['spans']); assert s.startswith('He said “the') and s.endswith('Kyōto that night')
 
 
 def test_apply_takes_no_such_mark_from_an_order_nobody_reviewed(tmp_path, monkeypatch):
@@ -438,12 +460,32 @@ def test_a_draft_holds_the_reviewers_own_and_kept_texts(tmp_path, monkeypatch, i
 
 
 def test_the_report_names_who_kept_a_text_and_leaves_nothing_to_check(tmp_path):
-    q = {'page': 1, 'why': 'it quotes 25 characters of the page\'s OCR text ("x")', 'share': '69%', 'by': 'Kim'}
+    q = {'page': 1, 'why': 'it quotes 25 characters of the page\'s OCR text ("x")', 'repeats': '69% of it repeats words printed on the page', 'by': 'Kim'}
     kept, seen, left = {**q, 'obj': '12 0', 'alt': 'A drawing.', 'decision': 'kept'}, {**q, 'obj': '13 0', 'alt': 'A photograph.', 'decision': 'approved'}, {**q, 'obj': '14 0', 'alt': 'A map.'}
     md = report_md(tmp_path / 'a', {'alt_quotes_page_text': [kept, seen], 'rejected': []})
-    assert re.search(r'^### \d+\. AI Alt Text That Quotes the Page\'s Printed Text \(2\)$', md, re.M)
+    end = '\n## Alt Text That Repeats the Page\'s Printed Text, Decided by a Person (2)\n'       # nothing to check: at the end, without a number
+    assert end in md and md.index(end) > md.index('\n## What Was Changed') and 'AI Alt Text That Quotes the Page' not in md and '"Kept" means' in md
     assert '- PDF 1, Figure 12 0: the AI\'s text, kept by Kim; 69% of it repeats words printed on the page; the alt text is "A drawing."' in md
     assert '- PDF 1, Figure 13 0: approved by Kim; 69% of it repeats words printed on the page; the alt text is "A photograph."' in md
     assert 'no AI alt text on a page scan quotes the printed page' not in md and '- **Check**, PDF 1, Figure' not in md
     md = report_md(tmp_path / 'b', {'alt_quotes_page_text': [kept, seen, left], 'rejected': []})
     assert '| 1 alt text quotes words the page prints' in md and md.count('- **Check**, PDF 1, Figure') == 1 and 'kept by Kim' in md
+    assert re.search(r'^### \d+\. AI Alt Text That Quotes the Page\'s Printed Text \(1 to check, 2 decided by a person\)$', md, re.M) and end not in md
+    md = report_md(tmp_path / 'c', {'alt_quotes_page_text': [seen], 'rejected': []}); assert 'A person decided on this one' in md and '"Kept" means' not in md
+    old = {**seen, 'share': '30%'}; del old['repeats']                                    # a run applied before this wording
+    assert 'approved by Kim; 30% of it repeats words' in report_md(tmp_path / 'd', {'alt_quotes_page_text': [old], 'rejected': []})
+
+
+@pytest.mark.parametrize('x, says', [
+    ({'decision': 'kept', 'by': 'Kim', 'session': '002'}, 'the AI\'s text, kept by Kim in Session 2'), ({'decision': 'kept', 'by': '', 'session': '002'}, 'the AI\'s text, kept in an earlier review'),
+    ({'decision': 'changed', 'by': 'Kim'}, 'the AI\'s text, changed by Kim'), ({'decision': 'written', 'by': 'Kim'}, 'written by Kim'),
+    ({'decision': 'person', 'by': ''}, 'written or changed by a person')])
+def test_the_report_says_whose_words_a_copying_text_holds(tmp_path, x, says):
+    q = {'obj': '12 0', 'page': 1, 'why': 'w', 'alt': 'A drawing.', 'repeats': '92% of it repeats words printed on the page', **x}
+    assert f'Figure 12 0: {says}; 92% of it repeats words printed on the page' in report_md(tmp_path, {'alt_quotes_page_text': [q], 'rejected': []})
+
+
+def test_the_report_lists_the_most_copied_text_first(tmp_path):
+    q = [{'obj': f'{n} 0', 'page': p, 'why': 'it quotes 25 characters', 'alt': 'A map.', 'copied': c} for n, p, c in ((12, 1, 30), (13, 2, 70), (14, 2, 20))]
+    md = report_md(tmp_path, {'alt_quotes_page_text': q, 'rejected': []})
+    assert re.findall(r'\*\*Check\*\*, PDF \d, Figure (\d+)', md) == ['13', '12', '14'] and 'The alt text with the most copied words comes first.' in md

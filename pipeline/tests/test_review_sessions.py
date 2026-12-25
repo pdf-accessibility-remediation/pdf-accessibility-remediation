@@ -211,6 +211,29 @@ def test_a_kept_alt_text_stays_kept_from_session_to_session(tmp_path):
         s = S.finish_session(R, {'id': sid, 'from': '001', 'status': 'open', 'start': start, 'start_additions': []}, rec)
         assert s['decisions'][k]['set_in'] == by and s['decisions'][k].get('kept') is (True if not n else None) and len(s['since_start']) == n
 
+@pytest.mark.parametrize('choice', ['kept', 'approved'])
+def test_a_choice_on_an_alt_text_keeps_the_name_of_who_pressed_it(tmp_path, choice):
+    """#227: Kim presses and Lee finishes: Kim's. Lee's later note changes no name. Lee takes it back and presses again: Lee's. A session
+    whose record can't be read gives no name at all."""
+    R, rec, ai, dg = run_folder(tmp_path); S.check_basis(R, rec); p = S.P(R); items = core.build_items(ai, dg); k = 'alt:20 0 R'
+    text = next(it['ai'] for it in items if it['id'] == k); os.makedirs(p['sessions'], exist_ok=True)
+    d = {'status': 'changed', 'value': text, 'kept': True} if choice == 'kept' else {'status': 'approved'}
+    def finish(sid, start, now, who):
+        now = dict(ALL, **{k: now}); S.save(p['items'], {'items': items}); S.save(p['draft'], {'reviewer': who, 'decisions': S.page_decisions(now), 'additions': []})
+        wo = core.apply_decisions(ai, items, now); S.save(os.path.join(p['dir'], 'workorder.json'), wo)
+        S.save(os.path.join(p['dir'], 'review.json'), {'reviewer': who, 'date': '2026-12-24', 'method': 'page', 'changes': core.diff(ai, wo)})
+        return S.finish_session(R, {'id': sid, 'from': 'ai', 'status': 'open', 'start': start, 'start_additions': []}, rec)['decisions']
+    def row(dec, now): return next(r for r in S.decision_list(items, dec, S.reviewers(R, S.pressed_ids(dec)), now) if r['id'] == k)
+    one = finish('001', {}, dict(d, by='Kim'), 'Lee'); assert (one[k]['by'], one[k]['by_in']) == ('Kim', '001')
+    two = finish('002', one, dict(S.preloaded(one)[k], note='checked again'), 'Lee')
+    assert (two[k]['by'], two[k]['by_in'], two[k]['set_in']) == ('Kim', '001', '002')
+    if choice == 'kept': assert (row(one, '001').get('kept_in'), row(two, '002')['kept_by'], row(two, '002')['kept_in']) == (None, 'Kim', '001')
+    three = finish('003', two, dict(d, by='Lee', note='checked again'), 'Lee'); assert (three[k]['by'], three[k]['by_in']) == ('Lee', '003')
+    old = {k: {**d, 'ai': text, 'set_in': '001'}}                                     # a record from before the names were kept with the choice
+    open(os.path.join(p['sessions'], '001.json'), 'w').write('{')
+    lost = finish('004', old, dict(d, note='x'), 'Lee'); assert (lost[k]['by'], lost[k]['by_in']) == ('', '001')
+    if choice == 'kept': r = row(lost, '004'); assert 'kept_by' not in r and r['kept_in'] == '001'
+
 def test_a_reopened_review_names_who_made_the_choices_it_carries(tmp_path):
     """#227: the page's session block names the earlier session's reviewer, read from the run's folder and not from the folder the page is
     served from, so a text kept in session 1 isn't shown, or recorded, as kept by the person who opens session 2."""

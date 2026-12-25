@@ -15,7 +15,8 @@ from lib import glance as G  # noqa: E402
 from lib import dates as D  # noqa: E402
 from lib import sections as S  # noqa: E402
 from lib import origin  # noqa: E402
-from lib import samerows  # noqa: E402   (#227: a joined row's sources)
+from lib import keptscans  # noqa: E402   (#227: whose choice a kept alt text is)
+from lib import samerows  # noqa: E402  (#227: a joined row's sources)
 from lib import todo as TD  # noqa: E402   (#223: the "To-Do" steps)
 from lib import verarules  # noqa: E402   (#227: the rules veraPDF could not run)
 from lib import topics as TP  # noqa: E402   (#223: topic filters and repeating-template folds in "Deferred")
@@ -743,8 +744,8 @@ def review_card(R, rec):
         for k in STATUS_WORDS:
             if k not in by: continue
             trs = ''.join(f'<tr><td>{E(d["kind"])}</td><td>{E(d["label"])}</td><td>{E(("PDF " + str(d["page"]) + (" (printed " + str(d["page_label"]) + ")" if d.get("page_label") and str(d["page_label"]) != str(d["page"]) else "")) if d.get("page") else "")}</td>'
-                          f'<td>{E(("the AI's text, kept by " + str(d["kept_by"])) if d.get("kept_by") else STATUS_WORDS.get(k, k).split(" (")[0].lower() + (" (inferred)" if d.get("inferred") else ""))}'
-                          f'{E(", session " + str(int(d["set_in"]))) if d.get("set_in") else ""}</td><td>{E(d.get("note") or "")}</td></tr>' for d in by[k])
+                          f'<td>{E(keptscans.kept_row(d) or STATUS_WORDS.get(k, k).split(" (")[0].lower() + (" (inferred)" if d.get("inferred") else ""))}'
+                          f'{E(", session " + str(int(d["set_in"]))) if d.get("set_in") and not d.get("kept_in") else ""}</td><td>{E(d.get("note") or "")}</td></tr>' for d in by[k])
             B.append(f'<details class="fold"><summary>{E(TC(STATUS_WORDS[k]))}: {len(by[k])}</summary><div class="tw" tabindex="0"><table><thead><tr>'
                      '<th scope="col">Type</th><th scope="col">Decision</th><th scope="col">Page</th><th scope="col">Status, Set In</th><th scope="col">Note</th></tr></thead>'
                      f'<tbody>{trs}</tbody></table></div></details>')
