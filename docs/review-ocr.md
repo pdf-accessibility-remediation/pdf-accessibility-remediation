@@ -134,7 +134,7 @@ In the few places where the PDF's text can't be followed letter by letter, the w
 
 - **Chrome's reader (PDFium) and macOS Preview:** corrected words and missed words in their gaps are read in order, found by a search and copied, on OCR text by OCRmyPDF, Adobe Paper Capture 8 to 15, Tesseract, Ghostscript, and in books that name no program, also for words drawn in several pieces.
 - **Adobe Acrobat on macOS:** Read Out Loud reads the corrected words, on OCR text by OCRmyPDF and by another program. Search and VoiceOver in Acrobat were tested on OCRmyPDF's text only.
-- **NVDA, JAWS and Adobe Acrobat on Windows:** not yet tested.
+- **NVDA, JAWS and Adobe Acrobat on Windows:** not yet tested. [Testing on Windows](#testing-on-windows) has the test PDF and the steps.
 - **Chinese, Japanese and Korean printed down the page:** Chrome's reader gives the corrected letters apart from their line. Preview reads them in place.
 
 Known limits: a search for part of a corrected word, or for a very long correction, highlights the place only roughly, and Preview can read a word slightly out of its place on the line.
@@ -194,6 +194,77 @@ A correction is given as spoken text (ActualText), over the unchanged OCR text, 
 There Chrome's reader gives the new words, but Preview gives the OCR's. In Acrobat on macOS, Read Out Loud lost a word given this way when the OCR had drawn it in several pieces: at most its last sound was heard, neither the new word nor the old one. Hidden words written into the OCR text were read whole. review.md says how many places have spoken text and why, and the apply log counts them per page (`spans`, `spans_why`), apart from the rewritten words (`rewritten`).
 
 Whether a correction by a person meets the rule that a person approves OCR output before it ships is for the sponsors to confirm.
+
+### Testing on Windows
+
+NVDA, JAWS and Adobe Acrobat on Windows have not been tested on corrected OCR text yet (#224). This section has what a tester needs: the test PDF, the steps and the list of words. The pipeline itself isn't needed.
+
+**The test PDF:** [ocr-correction-test.pdf](ocr-correction-test.pdf), two pages of made-up text. Each page is a picture of a printed page over hidden OCR text, and on each numbered line the hidden text was corrected to another word. So the word heard is never the word seen: line 1 shows "The word is window here." and should be read "The word is monkey here." Page 1 has OCR text in the shape of another program's, page 2 in the shape of OCRmyPDF's.
+
+**Before the test,** write down the versions: Windows, Acrobat (Reader or Pro), NVDA, JAWS and the voice. Lines 8 and 18 need a Japanese voice. Without one, look at what the speech viewer or the speech history shows for them, and note that.
+
+**NVDA**
+1. Open the PDF in Acrobat with NVDA running. If Acrobat asks about reading order, keep the suggested choice.
+2. Open NVDA's menu (NVDA+N), then Tools, then Speech Viewer: it shows each word NVDA says.
+3. Go to the top (Ctrl+Home) and start reading (NVDA+Down Arrow). Let it read both pages.
+4. Go back to the top and read line by line with Down Arrow, then a few of the corrected words letter by letter with Right Arrow.
+
+**JAWS**
+1. Open the PDF in Acrobat with JAWS running.
+2. Go to the top (Ctrl+Home) and start reading (Insert+Down Arrow). Let it read both pages.
+3. Press Insert+Space, then H, for the speech history: it shows what JAWS said.
+4. Go back to the top and read line by line with Down Arrow, then a few of the corrected words letter by letter with Right Arrow.
+
+**Adobe Acrobat, with no screen reader running**
+1. Turn on Read Out Loud in the View menu (Shift+Ctrl+Y) and read to the end of the document (Shift+Ctrl+B).
+2. Search (Ctrl+F) for each word in the "To Hear" column, and note whether the highlight stands on the printed word.
+3. Select a whole numbered line, copy it, and paste it into Notepad.
+
+**What counts as a pass.** Each line is read once, in order, with the word in the "To Hear" column whole and between "is" and "here", and the word in the "Printed" column is not heard. In Acrobat, a search finds the word on its line, and the copied line has it. These are not failures:
+- a voice that pronounces a Hawaiian word oddly, or says or skips the ʻokina
+- a highlight that is wider or narrower than the printed word. On lines 6 and 16 it covers the word before too
+- on line 10, a search or a copy that gives the printed word: only what is heard counts there.
+
+**The words.** Write "pass", or the word that was heard:
+
+| Line | What It Tests | Printed | To Hear | NVDA | JAWS | Acrobat |
+|---|---|---|---|---|---|---|
+| 1 | A corrected word | window | monkey | | | |
+| 2 | A corrected word that stays in two pieces | winter | guitar | | | |
+| 3 | A much shorter word | refrigerator | cat | | | |
+| 4 | A much longer word | tea | photosynthesis | | | |
+| 5 | A word the OCR missed, with a gap for it | lemon | elephant | | | |
+| 6 | A word the OCR missed, with no gap | lamp | umbrella | | | |
+| 7 | A Hawaiian word | island | Hawaiʻi | | | |
+| 8 | A Japanese word | 山川 | 日本 | | | |
+| 9 | A word the AI read | butter | helicopter | | | |
+| 10 | A word that gets spoken text | pencil | volcano | | | |
+| 11 | A corrected word | garden | rocket | | | |
+| 12 | A corrected word that stays in two pieces | carpet | dragon | | | |
+| 13 | A much shorter word | neighborhood | fox | | | |
+| 14 | A much longer word | ink | thunderstorm | | | |
+| 15 | A word the OCR missed, with a gap for it | spoon | kangaroo | | | |
+| 16 | A word the OCR missed, with no gap | ladder | crocodile | | | |
+| 17 | A Hawaiian word | flower | ʻohana | | | |
+| 18 | A Japanese word | 川山 | 東京 | | | |
+| 19 | A word the AI read | pillow | astronaut | | | |
+
+**Where to look when a line fails** (in `pipeline/`):
+
+| Lines | What Writes the Word |
+|---|---|
+| 1, 3, 4, 7 | `lib/hidfont.py`, the blank font a corrected word is written in when the layer is another program's: its letters, widths and the text each letter stands for |
+| 2, 12 | `lib/opwords.py`, which shares a word over the pieces the OCR drew it in |
+| 5, 15 | `lib/ocrgap.py`, which finds the gap for a missed word, and `_gap_after` in `apply.py` |
+| 6, 16 | `op_ocr_corrections` in `apply.py`: the missed word is written with the word before it |
+| 8, 18 | `lib/hidfont.py` for line 8. For both, the tag's language (`Lang`) picks the voice |
+| 9, 19 | `op_ocr_words` in `apply.py` |
+| 10 | Spoken text (ActualText): `_write_fixes` in `apply.py`. A failure here is the program's own limit: see [Where spoken text remains](#where-spoken-text-remains) |
+| 11, 13, 14, 17 | `_write_fixes` in `apply.py`, which writes in OCRmyPDF's own font |
+
+If only page 1 fails, the cause is likely the blank font. If line 1 passes and line 2 fails, it is the pieces. If the word is heard and the printed word too, the OCR's text is still there: read the page's text with pdfplumber to see it.
+
+**After the test,** put the filled-in table in #224 and update [Tested so far](#tested-so-far), the help text beside "Correct the Text" on the review page (`review/page.html`) and `tests/test_ocr_testing_note.py`. `python3 tools/ocr_correction_test.py` makes the PDF again after a change to how corrections are written. `tests/test_ocr_correction_pdf.py` holds the PDF, the tool's list and this table to each other.
 
 ### Without a review session
 

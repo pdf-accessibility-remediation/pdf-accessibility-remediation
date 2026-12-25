@@ -211,6 +211,7 @@ Its data and HTML, escaped, with its data in a JSON block with `<`, `>` and `&` 
 | `tools/regression.py` | The regression test: reruns the baseline books (`tests/baseline/`) from their saved replies (no AI request), and compares `record.json` fields and `review.md` with the baseline, plus checks that must always hold. `--update --reason "…"` writes a new baseline; `--seed RUNS_BATCH_DIR` copies the replies after a prompt change. See [Testing](testing.md) |
 | `tools/request_sweep.py` | Does `decide.py` build the same request as before, PDF by PDF? `--dry-run` only: free |
 | `tools/cjk_samples.py` | Builds the regression test's own Korean and Japanese PDFs (#74). Free |
+| `tools/ocr_correction_test.py` | Makes `docs/ocr-correction-test.pdf`, the test page for corrected OCR text (#224; see [Testing on Windows](review-ocr.md#testing-on-windows)). Free |
 | `tools/cjk_ocr_test.py` | The CJK OCR test set and its scoring (#119). **Paid** for the steps that send pages to the AI |
 | `tools/lang_test.py` | The language step's two-model test (#118). **Paid only with `--send`** |
 | `tools/lang_score.py`, `tools/lang_exp.py`, `tools/lang_sheet.py` | Scoring the language step's test replies, scoring its context experiment, and a spot-check sheet for a reader of Japanese or Chinese. Free |
