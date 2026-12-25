@@ -872,7 +872,7 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
                                              additions=additions, on_start=started,
                                              corrections=ij if O.corrections(core.load(ij) or {}) else None,
                                              checked=O.cjk_checked(run_dir, core.load(ij)) if core.load(os.path.join(run_dir, 'record.json')) else ())   # #227: as the re-apply does; a run's first apply attaches none
-                        res['corrections'] = [{'page': x['page'], **dict(zip(('why', 'do'), O.left_words(x['reason'])))} for x in res.get('corrections') or []]      # #224: in the cards' words
+                        res['corrections'] = [{'page': x['page'], **dict(zip(('why', 'do'), O.left_words(x['reason'], x.get('word'))))} for x in res.get('corrections') or []]      # #224: in the cards' words
                         with draft_lock: draft.update(state='ready', seconds=res.pop('seconds'), result={**res, 'problems': probs},
                                                       lang_parts=wo.get('language_parts'), built_at=datetime.datetime.now().isoformat(timespec='seconds'))
                         boxes()                                  # #143: the draft's boxes, in the background

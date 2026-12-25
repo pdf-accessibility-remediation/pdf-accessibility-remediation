@@ -41,6 +41,34 @@ def test_only_what_differs_from_the_starting_text_is_the_persons(old, start, new
 def test_a_word_changed_where_the_page_has_no_ocr_word_is_refused():
     assert ocrfix.from_start(W('na mea kahiko'), W('CHAPTER na mea kahiko'), W('CHAPTERS na mea kahiko')) is None
 
+@pytest.mark.parametrize('old, start, new, theirs', [
+    ('12 oaka mea kahiko', 'ʻōaha mea kahiko', 'zuvu mea kahiko', {'oaka': 'zuvu'}),             # by position, 12 and oaka were both the first word's
+    ('12 oaka mea kahiko', 'ʻōaha mea kahiko', 'ʻōaha hou mea kahiko', {'oaka': 'ʻōaha hou'}),
+    ('na mea kahiko 214', 'na mea kaihko', 'na mea zuvu', {'kahiko': 'zuvu'}),
+    ('ka 87 hale o ka aina nui', 'ka hāle o ka ʻāina nui', 'ka zuvu o ka ʻāina nui', {'hale': 'zuvu'}),
+])
+def test_a_number_hidden_beside_an_ai_read_word_never_takes_the_persons_word(old, start, new, theirs):
+    """E048's shape: apply.py meets the page number as an OCR word, the finished PDF's text is without it."""
+    assert shares(old, start, new)[0] == theirs
+
+@pytest.mark.parametrize('old, start, new', [('xqzj wvkp mea', 'ʻōaha mea', 'zuvu mea'), ('mea xqzj wvkp', 'mea ʻōaha', 'mea ʻōaha hou')])
+def test_a_word_that_could_be_either_of_two_ocr_words_is_not_guessed(old, start, new):
+    why = []; assert ocrfix.from_start(W(old), W(start), W(new), why) is None and why == ['not_certain', 'ʻōaha']
+    n = W(new); n[W(start).index('ʻōaha')] = 'ʻōaha'; n = [w for w in n if w != 'hou']; n[n.index('mea')] = 'mau'      # that word put back, another changed: placed
+    assert shares(old, start, ' '.join(n))[0] == {'mea': 'mau'}
+
+def test_every_starting_word_is_given_its_ocr_words_once_and_in_order():
+    rnd = random.Random(268); word = lambda: ''.join(rnd.choice('aeiouhklmnp') for _ in range(rnd.randint(2, 7)))
+    for _ in range(100):
+        old = [word() for _ in range(40)]; start, true = [], []                             # each word kept, respelled, or hidden (a page number)
+        for n, w in enumerate(old):
+            r = rnd.random()
+            if r < .05: continue
+            start.append(w + 'ʻ' if r < .4 else w); true.append(n)
+        got = ocrfix.align(old, start); assert [j for js, _, _ in got for j in js] == list(range(len(start)))
+        os_ = [o for _, xs, _ in got for o in xs]; assert os_ == sorted(set(os_))
+        assert all(xs == [true[js[0]]] for js, xs, sure in got if sure and len(js) == 1), (old, start)
+
 def test_one_change_among_the_ais_readings_is_one_word_whatever_the_ai_changed():
     """The reviewer's trial (243r section 9), with made-up words: the AI changed a third of the words, the person one more."""
     rnd = random.Random(224)
@@ -75,6 +103,25 @@ def test_a_persons_word_and_the_ais_readings_are_both_in_the_text(tmp_path, kind
     r, = log['ocr_corrections']['pages']; assert r['ai_kept'] and 'kept_ocr' not in r and 'page_readings_not_attached' not in log['ocr_corrections']
     assert log['page_readings'][0]['changed'] == 3
     for t in heard(out): assert t == want
+
+NUMBERED = {'page_readings': [{'page': 1, 'text': READ.replace('nā mea', 'ʻōaha mea')}]}
+def numbered(tmp_path, monkeypatch, kind, first, text, start):
+    """The page with a number above its text and `first` as its first word, corrected."""
+    monkeypatch.setitem(globals(), 'LINES', [['12'], [first, 'mea', 'kahiko'], *LINES[1:]]); layer(tmp_path, kind)
+    src, out, log, v = corrected(tmp_path, text=text, wo=NUMBERED, start=start); unharmed(v); return out, log
+
+@KINDS
+def test_a_page_number_the_finished_pdf_hides_keeps_its_number(tmp_path, monkeypatch, kind):
+    start = squeeze(READ.replace('nā', 'ʻōaha')); out, log = numbered(tmp_path, monkeypatch, kind, 'oaka', start.replace('ʻōaha', 'zuvu'), start)
+    assert log['ocr_corrections']['pages'][0]['attached'], log['ocr_corrections']
+    for t in heard(out): assert t == '12 ' + start.replace('ʻōaha', 'zuvu')
+
+def test_a_word_that_cannot_be_placed_leaves_the_page_and_the_report_names_it(tmp_path, monkeypatch):
+    start = squeeze(READ.replace('nā', 'ʻōaha')); out, log = numbered(tmp_path, monkeypatch, 'ocrmypdf', 'xq', start.replace('ʻōaha', 'zuvu'), start)
+    r, = log['ocr_corrections']['pages']; assert not r['attached'] and (r['reason'], r['word']) == ('not_certain', 'ʻōaha')
+    assert all('zuvu' not in t for t in heard(out))
+    why, do = O.left_why({'apply': log}, 1)
+    assert why == 'it changes a word that cannot be matched to the OCR text with certainty (the text the correction started from has "ʻōaha" there)' and 'put that word back as it was' in do
 
 @KINDS
 def test_the_ocrs_own_word_put_back_wins_over_the_ais_reading(tmp_path, kind):

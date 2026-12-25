@@ -11,6 +11,7 @@
     parts_change(old, base, new) plan_change() with each share's added words named ([(share, added)] or None)
     from_start(old, start, new)  parts() of a correction whose box started from the finished PDF's text, the AI's readings in it, and
                           which of the page's words are the person's (#224)
+    align(old, start)     which OCR words each word of the finished PDF's text came from, and whether that is certain (#224)
     texts(c)              a saved correction's texts: {text, base}, and start when it has one
     stale(old, base)      True when the page's OCR words are not the ones the correction was typed against
     sha(text)             the corrected text's fingerprint, white space folded: what Ready to Ship compares with the apply log
@@ -20,7 +21,7 @@ showed when it opened, where a finished PDF had one (#224, review/ocr.py). apply
 text, whichever program made it (op_ocr_corrections, #215, #224), and gives an operator an /ActualText span only where its
 letters can't be followed; the page image never changes. The language finder pairs the words the same way (lib/langcands.corrected_words).
 """
-import collections, difflib, hashlib
+import bisect, collections, difflib, functools, hashlib, re, unicodedata
 
 STALE_MIN = 0.6                  # the OCR words and the text the correction started from must match at least this well
 
@@ -91,6 +92,13 @@ def plan(old, new):
     word the person took out gets none. Every new word is given to exactly one old word."""
     return [share for share, _added in parts(old, new)]
 
+def _codes(a, b):
+    """SequenceMatcher's steps from a to b, what the two begin and end with set apart first (#224: a word changed beside its double, "a a" to
+    "a o", was taken for one added and one taken out)."""
+    n = min(len(a), len(b)); i = next((k for k in range(n) if a[k] != b[k]), n); j = next((k for k in range(n - i) if a[-1 - k] != b[-1 - k]), n - i)
+    mid = [(t, i1 + i, i2 + i, j1 + i, j2 + i) for t, i1, i2, j1, j2 in difflib.SequenceMatcher(None, a[i:len(a) - j], b[i:len(b) - j], autojunk=False).get_opcodes()]
+    return ([('equal', 0, i, 0, i)] if i else []) + mid + ([('equal', len(a) - j, len(a), len(b) - j, len(b))] if j else [])
+
 def parts(old, new):
     """plan(), with each share's added words named: [(share, added)] per old word, added being the words at the end of
     its share that the person added after it (words the OCR missed between it and the next word: #215 places them in the
@@ -99,7 +107,7 @@ def parts(old, new):
     out = [[] for _ in old]; add = [[] for _ in old]
     if not old: return []
     front = []
-    for tag, i1, i2, j1, j2 in difflib.SequenceMatcher(None, old, new, autojunk=False).get_opcodes():
+    for tag, i1, i2, j1, j2 in _codes(old, new):
         if tag == 'equal':
             for k in range(i2 - i1): out[i1 + k].append(new[j1 + k]); add[i1 + k] = []
         elif i1 == i2:                                   # added: after the word before
@@ -140,7 +148,7 @@ def parts_change(old, base, new):
     to_old = _map_base_to_old(base, old)
     if to_old is None: return None
     out = [[w] for w in old]; add = [[] for _ in old]
-    for tag, i1, i2, j1, j2 in difflib.SequenceMatcher(None, base, new, autojunk=False).get_opcodes():
+    for tag, i1, i2, j1, j2 in _codes(base, new):
         if tag == 'equal': continue
         if i1 == i2:                                     # added: after the OCR word before, else before the one after
             if i1 and (i1 - 1) in to_old:
@@ -172,32 +180,129 @@ def plan_change(old, base, new):
     p = parts_change(old, base, new)
     return None if p is None else [share for share, _added in p]
 
-def from_start(old, start, new):
+SURE = 0.5                       # a start word's match is certain when every other way to match it scores at least this much lower (one word written alike scores 2)
+NEAR = 40                        # how far off the diagonal two words may stand, beyond what the two texts differ in length
+_LETTERS = str.maketrans('01568|', 'olsgbl')              # figures an OCR writes for letters
+_EAST = re.compile('[\u1100-\u11ff\u2e80-\u9fff\uac00-\ud7af\uf900-\ufaff]')
+@functools.lru_cache(maxsize=100000)
+def _fold(w):
+    """A word as the OCR and the AI are likely to agree on it: no accents, no marks around or in it, small letters."""
+    t = ''.join(c for c in unicodedata.normalize('NFD', w) if c.isalnum()).lower().translate(_LETTERS)
+    return t or w
+@functools.lru_cache(maxsize=400000)
+def _alike(a, b):
+    """0 to 1: how much an OCR word and a start word are written alike."""
+    if a == b: return 1.0
+    a, b = _fold(a), _fold(b)
+    return 0.95 if a == b else 0.9 * difflib.SequenceMatcher(None, a, b, autojunk=False).ratio()
+def _several(ws, w):
+    """The same for several words on one side that are one word on the other (the AI joined them, or split one): 0 when a part of them is as like."""
+    k = len(ws); r = _alike(''.join(ws), w)
+    return r if r >= 0.7 and all(r > _alike(''.join(ws[a:b]), w) for a in range(k) for b in range(a + 1, k + 1) if b - a < k) else 0
+
+def align(old, start):
+    """#224: which of the page's OCR words each word of the finished PDF's text came from, in order. The finished PDF can lack words the OCR
+    has (a page number hidden from screen readers), and the AI respells, joins and splits words, so position alone can't tell: the pairing
+    in which the words are most alike wins. -> [(the start words, the OCR words, certain)], every start word once; no OCR words: the page
+    has none for it. Not certain: another pairing of that word is about as good, such as two OCR words beside one the AI rewrote."""
+    at = _once(_pairs(start))
+    fix = [(i, at[w]) for w, i in _once(_pairs(old)).items() if w in at]              # two words in a row that both texts have once: certain by themselves
+    tails, back = [], {}                                                               # the longest run of them that is in the same order in both
+    for n, (i, j) in enumerate(fix):
+        k = bisect.bisect_left([fix[t][1] for t in tails], j); back[n] = tails[k - 1] if k else None; tails[k:k + 1] = [n]
+    n, keep = tails[-1] if tails else None, set()
+    while n is not None: i, j = fix[n]; keep |= {(i, j), (i + 1, j + 1)}; n = back[n]
+    out, i0, j0 = [], 0, 0
+    for i, j in sorted(keep) + [(len(old), len(start))]:
+        if i < i0 or j < j0: continue                                                # two runs that share a word
+        out += [([j0 + y for y in ys], [i0 + x for x in xs], sure) for ys, xs, sure in _between(old[i0:i], start[j0:j])]
+        if i < len(old): out.append(([j], [i], True))
+        i0, j0 = i + 1, j + 1
+    return out
+def _pairs(ws): return list(zip(ws, ws[1:]))
+def _once(xs):
+    n = collections.Counter(xs); return {x: i for i, x in enumerate(xs) if n[x] == 1}
+def _between(old, start):
+    """align() for one stretch: the best pairing by its score, and for each start word how much the best other one falls short."""
+    n, m = len(old), len(start)
+    if not m: return []
+    if not n: return [([j], [], True) for j in range(m)]
+    wide = abs(n - m) + NEAR; low = float('-inf'); near = lambda i, j: abs(i * m - j * n) <= wide * max(n, m)
+    def moves(i, j):
+        """The pairings that begin at old word i and start word j: (OCR words, start words, score)."""
+        r = _alike(old[i], start[j]); yield 1, 1, 2 * r if r >= 0.5 else 0.6
+        for k in (2, 3, 4):
+            if i + k <= n and (r := _several(old[i:i + k], start[j])): yield k, 1, 2 * r + 0.8 * (k - 1)
+            if j + k > m: continue
+            if r := _several(start[j:j + k], old[i]): yield 1, k, 2 * r + 0.8 * (k - 1)
+            elif n < m and _EAST.search(old[i]):                                        # Chinese, Japanese, Korean: one OCR word the AI rewrote as several, little like it
+                r = max(_alike(w, old[i]) for w in (*start[j:j + k], ''.join(start[j:j + k])))
+                if r < 0.8: yield 1, k, (2 * r if r >= 0.5 else 0.6) + 0.55 * (k - 1)
+    F = [[low] * (m + 1) for _ in range(n + 1)]; B = [[low] * (m + 1) for _ in range(n + 1)]; F[0][0] = B[n][m] = 0; mv = {}
+    for i in range(n + 1):
+        for j in range(m + 1):
+            f = F[i][j]
+            if f == low or not near(i, j): continue
+            if i < n: F[i + 1][j] = max(F[i + 1][j], f)
+            if j < m: F[i][j + 1] = max(F[i][j + 1], f)
+            if i < n and j < m:
+                mv[i, j] = list(moves(i, j))
+                for x, y, s in mv[i, j]: F[i + x][j + y] = max(F[i + x][j + y], f + s)
+    for i in range(n, -1, -1):
+        for j in range(m, -1, -1):
+            if i < n: B[i][j] = max(B[i][j], B[i + 1][j])
+            if j < m: B[i][j] = max(B[i][j], B[i][j + 1])
+            for x, y, s in mv.get((i, j), ()): B[i][j] = max(B[i][j], s + B[i + x][j + y])
+    best = [collections.defaultdict(lambda: low) for _ in range(m)]                    # per start word: {its OCR words: the best score with them}
+    for (i, j), ms in mv.items():
+        for x, y, s in ms:
+            v = F[i][j] + s + B[i + x][j + y]
+            for q in range(j, j + y): k = (i, x); best[q][k] = max(best[q][k], v)
+    for i in range(n + 1):
+        for j in range(m): best[j][None] = max(best[j][None], F[i][j] + B[i][j + 1])   # with no OCR word
+    top, out, i, j, eps = B[0][0], [], 0, 0, 1e-9
+    def sure(js, k): return all(v <= top - SURE for q in js for k_, v in best[q].items() if k_ != k)
+    while j < m:
+        go = next(((x, y) for x, y, s in mv.get((i, j), ()) if s + B[i + x][j + y] >= B[i][j] - eps), None)
+        if go: x, y = go; js = list(range(j, j + y)); out.append((js, list(range(i, i + x)), sure(js, (i, x)))); i += x; j += y
+        elif i < n and B[i + 1][j] >= B[i][j] - eps: i += 1
+        else: out.append(([j], [], sure([j], None))); j += 1
+    return out
+
+def from_start(old, start, new, why=None):
     """#224: the shares of a correction whose box started from the finished PDF's text (start: the OCR's words with the AI's readings in
     them). -> (parts()' list, {the old words that are the person's}), or None as parts_change. Only what differs between start and new is
-    the person's; each such word is carried onto its OCR word, whatever the AI had made of it, so a word the person set back to the OCR's
-    own spelling is the person's too, though its share is the word itself. Every other OCR word keeps itself: the AI's reading of it is
-    the AI's, written by the AI's step and withdrawn with it. A start word with no OCR word under it (a running head hidden since) can be
-    left alone or taken out, not changed."""
-    own = [None] * len(start)
-    for tag, i1, i2, j1, j2 in difflib.SequenceMatcher(None, old, start, autojunk=False).get_opcodes():
-        if tag == 'equal': own[j1:j2] = range(i1, i2)
-        elif tag == 'replace': own[j1:j2] = [i1 + k for k, xs in enumerate(plan(old[i1:i2], start[j1:j2])) for _ in xs]
-    got = parts(start, new); mine = set(); has = collections.defaultdict(list); out = [([w], []) for w in old]; loose = []
-    for k, o in enumerate(own):
-        share, add = got[k]
-        if o is not None:
-            has[o].append(k)
-            if share != [start[k]]: mine.add(o)
-        elif share[:1] == [start[k]]: loose += [(k, share[1:])] if share[1:] else []      # added beside it
-        elif share: return None
-    for o in mine: out[o] = ([w for k in has[o] for w in got[k][0]], list(got[has[o][-1]][1]))
-    for k, words_ in loose:
-        before = [o for o in own[:k] if o is not None]; after = [o for o in own[k:] if o is not None]
-        if not before and not after: return None
-        o = before[-1] if before else after[0]
-        share, add = out[o] if o in mine else ([start[k_] for k_ in has[o]], [])
-        out[o] = (share + words_, add + words_) if before else (words_ + share, add); mine.add(o)
+    the person's; each such word is carried onto the OCR words it came from (align), whatever the AI had made of them, so a word the person
+    set back to the OCR's own spelling is the person's too, though its share is the word itself. Every other OCR word keeps itself: the AI's
+    reading of it is the AI's, written by the AI's step and withdrawn with it. A start word with no OCR word under it (a running head hidden
+    since) can be left alone or taken out, not changed. Nothing is guessed: None too when a changed word's match isn't certain. why: a list
+    that gets the reason, 'not_ocr_text' or 'not_certain', and the start word."""
+    why = [] if why is None else why; got = parts(start, new); mine = set(); out = [([w], []) for w in old]; loose = []
+    kept = lambda j: got[j][0] == [start[j]]
+    blocks = align(old, start) if not all(map(kept, range(len(start)))) else []
+    for n, (js, os_, sure) in enumerate(blocks):
+        if all(map(kept, js)): continue
+        if not sure: why += ['not_certain', ' '.join(start[j] for j in js)]; return None
+        if not os_:
+            share, _add = got[js[0]]
+            if share[:1] == [start[js[0]]]: loose.append((n, share[1:]))                    # added beside it
+            elif share: why += ['not_ocr_text', start[js[0]]]; return None
+            continue
+        add = list(got[js[-1]][1]); ws = [w for j in js for w in got[j][0]]; mine.update(os_)
+        sh = [x for x, _ in parts([old[o] for o in os_], ws[:len(ws) - len(add)])]
+        last = max((k for k, x in enumerate(sh) if x), default=0)
+        for k, o in enumerate(os_): out[o] = (sh[k] + add, add) if k == last else (sh[k], [])
+    for n, words_ in loose:
+        at = next((x for x in reversed(blocks[:n]) if x[1]), None); first = at is None
+        if first: at = next((x for x in blocks[n:] if x[1]), None)
+        if at is None: why += ['not_ocr_text', words_[0]]; return None
+        js, os_, sure = at
+        if not sure: why += ['not_certain', ' '.join(start[j] for j in js)]; return None
+        if not mine & set(os_):                                                            # its words as the person saw them are the person's now
+            sh = [x for x, _ in parts([old[o] for o in os_], [start[j] for j in js])]
+            for o, x in zip(os_, sh): out[o] = (x, [])
+        o = os_[0] if first else os_[-1]; share, add = out[o]
+        out[o] = (words_ + share, add) if first else (share + words_, add + words_); mine.update(os_)
     return out, mine
 
 def texts(c):

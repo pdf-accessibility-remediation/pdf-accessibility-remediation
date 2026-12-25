@@ -5911,11 +5911,13 @@ CORR_WHY = {                                            # why a page's correctio
     'no_text': 'the page has no tagged OCR text',
     'other_text': 'the page\'s OCR text is not the text the correction was made from',
     'not_ocr_text': 'a change falls on text that is no OCR word here, such as a running head or a page number that is hidden from screen readers',
+    'not_certain': 'a changed word can\'t be matched to one word of the page\'s OCR text with certainty, so nothing is written on the page',
     'not_followed': 'the letters of the page\'s OCR text can\'t be followed to the text operators that draw them'}
 CORR_DO = {                                             # and what can help (#224: "corrects it again" can't, when the page is refused each time)
     'no_text': 'the correction is removed on the review page: the page has nothing it can be attached to',
     'other_text': 'a person checks the page against the scan and corrects it again from the text it has now',
     'not_ocr_text': 'a person corrects the page again and leaves the text that is hidden as it was',
+    'not_certain': 'a person opens the correction again, puts back the word the review page names and saves the rest',
     'not_followed': 'correcting it again does not help: the correction is removed on the review page, and the page listed as one to repair outside the pipeline'}
 def op_ocr_corrections(_spec=None):
     """Each correction is a page's text as a person typed it from the scan. The page's OCR words (its characters' words as
@@ -5956,10 +5958,11 @@ def op_ocr_corrections(_spec=None):
         if ocrfix.stale(old, ocrfix.words(it.get('base'))):
             c = 'not_followed' if any(k < len(cand) for k in loose) else 'other_text'
             res.append({**r, 'attached': False, 'reason': c, 'why': CORR_WHY[c]}); continue
-        start = ocrfix.words(it.get('start')); mine = ()
-        if start: planned, mine = ocrfix.from_start(old, start, ocrfix.words(it['text'])) or (None, ())      # #224: only what differs from the text the box started with is the person's
+        start = ocrfix.words(it.get('start')); mine = (); no = []
+        if start: planned, mine = ocrfix.from_start(old, start, ocrfix.words(it['text']), no) or (None, ())      # #224: only what differs from the text the box started with is the person's
         else: planned = ocrfix.parts_change(old, ocrfix.words(it.get('base')), ocrfix.words(it['text']))
-        if planned is None: res.append({**r, 'attached': False, 'reason': 'not_ocr_text', 'why': CORR_WHY['not_ocr_text']}); continue      # a change on words apply meets as no OCR word
+        if planned is None:                                                    # a change on words apply meets as no OCR word, or on one whose OCR word isn't certain (#224: word, as the box showed it)
+            c, word = no or ('not_ocr_text', ''); res.append({**r, 'attached': False, 'reason': c, 'why': CORR_WHY[c], **({'word': word} if word else {})}); continue
         kept_ocr = [at[n][1] for n in sorted(mine) if planned[n][0] == [at[n][1]]]      # words the person set back to the OCR's own spelling: the AI's readings leave them alone
         whole = collections.Counter()
         for rs, w, _x in at: whole[rs[0][0]] += len(w) if len(rs) == 1 else 0

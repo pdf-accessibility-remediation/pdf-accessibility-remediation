@@ -647,7 +647,7 @@ def draft_pdf(R, pdf, ai_wo, wo, out, items=None, decisions=None, additions=None
         if hit: specs.remove(hit)
         moves.append({'card': hit[0] if hit else None, **r})
     rejected = [x for x in log.get('rejected') or [] if isinstance(x, dict) and x.get('op') != 'move_section']
-    left = [{'page': x.get('page'), 'reason': x.get('reason')} for x in (log.get('ocr_corrections') or {}).get('pages') or [] if not x.get('attached')]
+    left = [{'page': x.get('page'), 'reason': x.get('reason'), 'word': x.get('word')} for x in (log.get('ocr_corrections') or {}).get('pages') or [] if not x.get('attached')]
     return {'dropped': len(dropped), 'moves': moves, 'rejected': rejected, 'failed': log.get('failed') or [], 'corrections': left,
             'seconds': round(time.time() - t, 1), 'bytes': os.path.getsize(out)}
 

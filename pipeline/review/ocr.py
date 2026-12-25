@@ -617,18 +617,22 @@ def attached(rec):
 LEFT_WHY = {'no_text': 'this page has no OCR text a correction can be attached to',
             'other_text': 'this page\'s OCR text is not the text the correction was made from',
             'not_ocr_text': 'it changes text that is not OCR text in this PDF, such as a running head or a page number that is hidden from screen readers',
+            'not_certain': 'it changes a word that cannot be matched to the OCR text with certainty',
             'not_followed': 'this page\'s OCR text is stored in a way that does not allow single words to be changed safely'}
 # and what can help, each its own (#224; apply.py CORR_DO): saving it again changes nothing on a page that is refused every time
 LEFT_DO = {'no_text': 'Correcting it again does not help. Select <b>Remove Correction</b>.',
            'not_ocr_text': 'Select <b>Edit the Correction</b>, put that text back as it was and save the rest again, or select <b>Remove Correction</b> to leave the page as it is.',
+           'not_certain': 'Select <b>Edit the Correction</b>, put that word back as it was and save the rest again, or select <b>Remove Correction</b> to leave the page as it is.',
            'not_followed': 'Correcting it again does not help. Select <b>Remove Correction</b>, and list the page as one to repair outside this app.'}
 LEFT_DO_ANY = 'Compare it with the page image, then select <b>Edit the Correction</b> to save it again, or <b>Remove Correction</b> to leave the page as it is.'
 def left_why(rec, page):
     """(why, what to do) for a correction the last apply left out."""
     x = next((x for x in (((rec or {}).get('apply') or {}).get('ocr_corrections') or {}).get('pages') or [] if isinstance(x, dict) and x.get('page') == page), {})
-    return left_words(x.get('reason'))
-def left_words(reason):
-    return LEFT_WHY.get(reason, 'the correction did not fit this page\'s OCR text'), LEFT_DO.get(reason, LEFT_DO_ANY)
+    return left_words(x.get('reason'), x.get('word'))
+def left_words(reason, word=None):
+    """word: the one the correction could not be placed on (#224), as the box showed it when it opened."""
+    named = f' (the text the correction started from has "{word}" there)' if word and reason in ('not_certain', 'not_ocr_text') else ''
+    return LEFT_WHY.get(reason, 'the correction did not fit this page\'s OCR text') + named, LEFT_DO.get(reason, LEFT_DO_ANY)
 
 # ------------------------------------------------------------------ the page's OCR Text section
 def differ(cer, other=''):
