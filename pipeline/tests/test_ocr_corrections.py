@@ -82,7 +82,8 @@ def test_a_correction_is_saved_reloaded_and_shown_with_who_and_when(tmp_path):
     assert O.corrections(it) == [c] and it['review']['ocr_text_approved'] is None             # not a verdict
     sec = O.section(R)
     assert sec['corrections'] == [{'page': 1, 'text': FIXED, 'reviewer': 'Kim', 'date': '2026-12-03', 'session': '002',
-                                   'attached': False, 'left_out': False, 'ai_reading': False, 'from_finished': False, 'mark': O.correction_mark(c)}] and len(c['rev']) == 16
+                                   'attached': False, 'left_out': False, 'ai_reading': False, 'from_finished': False, 'redo': 'draft',
+                                   'mark': O.correction_mark(c)}] and len(c['rev']) == 16
     assert sec['limits']['text'] == O.TEXT_MAX
     left = [n for d in (R, os.path.join(R, '_intake')) for n in os.listdir(d) if n.endswith('.tmp')]
     assert not left and not os.path.exists(os.path.join(R, 'reviews'))

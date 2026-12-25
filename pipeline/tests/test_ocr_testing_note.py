@@ -17,8 +17,8 @@ def fix_block(tmp_path, ocr_only, corrected, is_open=False, verdict=False):
     with open(os.path.join(HERE, 'review', 'page.html'), encoding='utf-8') as f: t = f.read()
     a = t.index('function fixNote(p) {'); b = t.index('\nfunction ocrCard(p)', a)
     c = t.index('function infoPop(id, name, lines) {'); d = t.index('\n}\n', c) + 3      # the one "Languages" uses
-    stubs = ('const OCR_ONLY = %s, OCR = {current: %s, limits: {text: 9}}, ocrEdits = %s;\n'
-             'const esc = s => String(s), tc = s => s, fmtDay = s => s, ocrLang = () => "", fixState = () => "", fixFrom = () => "What the box starts from.";\n'
+    stubs = ('const OCR_ONLY = %s, OCR_FIXED = {}, OCR = {current: %s, limits: {text: 9}}, ocrEdits = %s;\n'
+             'const esc = s => String(s), tc = s => s, fmtDay = s => s, ocrLang = () => "", fixState = () => "", fixRedo = () => "", fixFrom = () => "What the box starts from.";\n'
              'const fixOf = n => %s;\n') % ('true' if ocr_only else 'false', '{verdict: "approved"}' if verdict else 'null', '{7: {text: "x", start: "x"}}' if is_open else '{}',
                                            '({text: "x", reviewer: "Kim", date: "2026-12-13"})' if corrected else 'null')
     code = stubs + t[c:d] + t[a:b] + '\n(typeof print === "function" ? print : console.log)(fixBlock({page: 7}));'

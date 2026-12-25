@@ -40,8 +40,8 @@ Routes (all call review/core.py; a later front end can replace this file and pag
                                  the server stops once it is written
     POST /ocr-correction {page, text, reviewer, remove}  → review/ocr.py record_correction() (#210): a page's text as the
                                  reviewer typed it from the scan (or, remove: taken back), written at once, on its own, as a
-                                 verdict is; the text it was made from is read here (Text.flow; #224: the finished PDF's,
-                                 opening()), never sent by the page, which says only which text it showed (flow_id).
+                                 verdict is; the text it was made from is read here (Text.flow; #224: the finished PDF's
+                                 or, in a first review, the draft's, box_text()), never sent by the page, which says only which text it showed (flow_id).
                                  Finish Review's apply writes it into the OCR text (#215)
     POST /close                  OCR-only mode (review_ocr.py --serve): Close Without a Verdict, the server stops
 
@@ -271,13 +271,27 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
             if f.get('tag') and not langreq.picked_ok(f, pg, segs): continue   # round 18: a place a person left out of a varying form
             out.setdefault(k, {'form': f.get('form') or '', 'lang': f.get('lang') if f.get('tag') else None, 'rows': []})['rows'].append((pg, [tuple(x) for x in segs]))
         return out
+    def draft_now():
+        """The draft's state when it is built and holds the choices on disk, else None."""
+        with draft_lock: d = {k: v for k, v in draft.items()}
+        on_disk = (core.load(os.path.join(R, 'review_decisions.json'), {}) or {}).get('saved_at')
+        return d if d.get('state') == 'ready' and draft_pdf and os.path.isfile(draft_pdf) and d.get('basis') and d.get('basis') == on_disk else None
+    box_texts = {}                                       # #224: {page: {its fingerprint: a draft's text a correction box was given}}
+    def box_text(n):
+        """#224: review/ocr.py opening(), in a first review with the draft PDF of the saved choices for the finished one."""
+        d = None if ocr_only or os.path.isfile(os.path.join(run_dir, 'record.json')) else draft_now()
+        if d:
+            try: got = O.opening(run_dir, n, {'pdf': draft_pdf, 'held': d['held'], 'whole': d['whole']})
+            except Exception: got = O.opening(run_dir, n)          # another draft is being built over it
+        else: got = O.opening(run_dir, n)
+        if d and got[0]: box_texts.setdefault(n, {})[ocrfix.sha(got[0])] = got[0]
+        return got
     def box_source():
         """Where the boxes come from now (01 §2.2): the draft when it was built from the choices on disk, else the current
         result (Review Again), else the review's input PDF (dashed, at the recorded places)."""
         if ocr_only: return None
-        with draft_lock: d = {k: v for k, v in draft.items()}
-        on_disk = (core.load(os.path.join(R, 'review_decisions.json'), {}) or {}).get('saved_at')
-        if d.get('state') == 'ready' and draft_pdf and os.path.isfile(draft_pdf) and d.get('basis') and d.get('basis') == on_disk:
+        d = draft_now()
+        if d:
             return {'kind': 'draft', 'pdf': draft_pdf, 'places': lang_places(d.get('lang_parts')), 'at': d.get('built_at')}
         rec = core.load(os.path.join(run_dir, 'record.json')) if run_dir != R else None
         out = ((rec or {}).get('document') or {}).get('output')
@@ -436,7 +450,7 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
 
     def draft_state():
         with draft_lock:
-            d = {k: v for k, v in draft.items() if k not in ('started', 'stopping', 'lang_parts')}
+            d = {k: v for k, v in draft.items() if k not in ('started', 'stopping', 'lang_parts', 'held', 'whole')}
             if draft['state'] == 'building': d['elapsed'] = round(time.time() - draft['started'], 1)
             return d
 
@@ -665,7 +679,7 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
                 n = text_urls[path]
                 try:
                     done_ = O.finished_text(run_dir, n)          # #227: the page's text in the finished PDF, only when it isn't the text OCR left
-                    start, fixed = O.opening(run_dir, n); flow = start or page_text.flow(n)      # flow: the editor's text, in drawing order (#210); #224: the finished PDF's, when there is one; fixed: the correction's, as it stands there
+                    start, fixed = box_text(n); flow = start or page_text.flow(n)      # flow: the editor's text, in drawing order (#210); #224: the finished PDF's or the draft's, when there is one; fixed: the correction's, as it stands there
                     return self.send(200, {'page': n, 'text': page_text(n), 'flow': flow, 'flow_id': ocrfix.sha(flow), 'flow_finished': bool(start), **({} if fixed is None else {'fixed': fixed}), **({'finished': done_} if done_ is not None else {})})
                 except Exception as e: return self.send(500, {'error': f'the text of PDF {n} could not be read ({type(e).__name__})'})
             if path in whole_urls: return self.send(200, whole_page(whole_urls[path]), 'text/html; charset=utf-8')
@@ -773,9 +787,11 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
                 with write_lock:
                     if finishing.is_set() or done.is_set(): return self.send(409, {'error': 'The page is finishing: the correction was not saved.'})
                     try:
-                        base = page_text.flow(page); start = None if fields['remove'] else O.starting(run_dir, page)      # the text the editor starts from, read here: never the page's word for it
+                        base = page_text.flow(page); start = None if fields['remove'] else box_text(page)[0]      # the text the editor starts from, read here: never the page's word for it
+                        if not ocr_only and not os.path.isfile(os.path.join(run_dir, 'record.json')):      # #224: a first review: the box's text stays what it was when a draft is built, or falls behind the choices, meanwhile
+                            seen = {ocrfix.sha(base): None, **box_texts.get(page, {})}; start = seen.get(body.get('flow_id'), start) if not fields['remove'] else None
                         if not fields['remove'] and body.get('flow_id') != ocrfix.sha(start or base):      # #224: what differs from it would be taken for the person's words; a page that doesn't say which text it showed is an older one
-                            return self.send(409, {'error': f'The text of PDF {page} in the finished PDF changed since this page was loaded, so the correction was not saved. Copy your text, reload the page, then correct it again.'})
+                            return self.send(409, {'error': f'The text of PDF {page} changed since this page was loaded, so the correction was not saved. Copy your text, reload the page, then correct it again.'})
                         c, _ = O.record_correction(run_dir, fields, base, via='page', held=lock_held, session=None if ocr_only else sid,
                                                    wait=runlock.REQUEST_WAIT, start=start)
                     except S.Refused as e:
@@ -873,7 +889,7 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
                                              corrections=ij if O.corrections(core.load(ij) or {}) else None,
                                              checked=O.cjk_checked(run_dir, core.load(ij)) if core.load(os.path.join(run_dir, 'record.json')) else ())   # #227: as the re-apply does; a run's first apply attaches none
                         res['corrections'] = [{'page': x['page'], **dict(zip(('why', 'do'), O.left_words(x['reason'], x.get('word'))))} for x in res.get('corrections') or []]      # #224: in the cards' words
-                        with draft_lock: draft.update(state='ready', seconds=res.pop('seconds'), result={**res, 'problems': probs},
+                        with draft_lock: draft.update(state='ready', seconds=res.pop('seconds'), held=res.pop('held'), whole=res.pop('whole'), result={**res, 'problems': probs},
                                                       lang_parts=wo.get('language_parts'), built_at=datetime.datetime.now().isoformat(timespec='seconds'))
                         boxes()                                  # #143: the draft's boxes, in the background
                     except Exception as e:                   # ValueError: the page's own words

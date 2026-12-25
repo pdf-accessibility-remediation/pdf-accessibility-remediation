@@ -3,7 +3,7 @@ person changed there is the person's; the AI's reading keeps the page's other wo
 
     python -m pytest tests/test_ocr_correction_start.py -q
 """
-import json, os, random, re, shutil, sys, threading
+import hashlib, json, os, random, re, shutil, subprocess, sys, threading, time
 import pytest
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path[:0] = [os.path.dirname(HERE), HERE]
 from lib import ocrfix, glance as G  # noqa: E402
@@ -12,6 +12,8 @@ from test_ocr_verdict import intake, run_folder, free_port, call, ocr_data  # no
 from test_review_sessions import up  # noqa: E402
 from test_cjk_page_readings import cjk_layer  # noqa: E402
 from test_ocr_corrections import corrected, run_texts  # noqa: E402
+from test_synthetic import run  # noqa: E402
+from test_dates import js_file_cmd, js_runner  # noqa: E402
 from test_ocr_hidden_font import page  # noqa: E402
 from test_ocr_word_pieces import read_by, unharmed  # noqa: E402
 
@@ -244,7 +246,7 @@ def test_an_older_correction_with_no_starting_text_keeps_its_meaning_when_edited
 def test_the_same_text_as_the_box_had_is_refused_in_its_own_words(tmp_path):
     out, log = readings_only(tmp_path, 'ocrmypdf'); R = finished_run(tmp_path, 'ocrmypdf', out, log); start = O.starting(R, 1)
     with pytest.raises(ValueError) as e: save(R, READ)
-    assert e.value.page.startswith('This is the text the finished PDF has now.') and 'Remove Correction' not in e.value.page
+    assert e.value.page.startswith('This is the text the box started with.') and 'Remove Correction' not in e.value.page
     save(R, BASE); assert squeeze(held(R)['text']) == squeeze(BASE)                          # the OCR's own words put back: a correction
     with pytest.raises(ValueError) as e: save(R, start)
     assert e.value.page.startswith('This is the page\'s text without a correction.') and 'select Remove Correction.' in e.value.page
@@ -301,3 +303,80 @@ def test_a_rejected_reading_is_not_in_the_box_of_a_corrected_page(tmp_path):
     assert ' '.join(' '.join(run_texts(out).values()).split()) == squeeze(text.replace('kahiko', 'hou'))
     O.record_correction(R, {'page': 1, 'remove': True, 'mark': O.correction_mark(held(R)), 'reviewer': 'Kim'}, None, via='page')
     assert O.opening(R, 1) == (start, None)                                                     # taken back: the text without the person's words, and without the rejected one
+
+# ------------------------------------------------------------------ a first review: the draft PDF of the saved choices
+def first_review(tmp_path, monkeypatch, serve=True):
+    """A run stopped for its first review, with an AI reading of its one OCR page, and its review page."""
+    from review import server
+    monkeypatch.setenv('REVIEW_DRYRUN', 'off'); monkeypatch.setenv('VERAPDF', 'off'); layer(tmp_path, 'ocrmypdf')
+    R = run_folder(tmp_path, it=intake(pages=1), pdf=False); src = os.path.join(R, '_intake', 'intake.pdf'); shutil.copy(str(tmp_path / 'src.pdf'), src); run('audit.py', src, os.path.join(R, '_audit'))
+    with open(src, 'rb') as f: sha = hashlib.sha256(f.read()).hexdigest()
+    core.save(os.path.join(R, 'workorder.ai.json'), {'schema': 'workorder/0.1', 'source': {'sha256': sha}, **WO}); core.prepare(R, src); port = free_port()
+    t = threading.Thread(target=lambda: server.serve(R, '2026-12-24', port, open_browser=False), daemon=True); t.start(); up(port)
+    ask = lambda path, *a: (lambda s, b: (s, json.loads(b)))(*call(port, path, *a))
+    def build(saved_at):
+        assert ask('/draft', {'reviewer': 'Kim', 'decisions': {}, 'additions': [], 'saved_at': saved_at})[0] == 202
+        while (d := ask('/draft')[1])['state'] == 'building': time.sleep(0.1)
+        assert d['state'] == 'ready' and not {'held', 'whole'} & {*d, *d['result']}, d
+        return d
+    return R, ask, build
+
+def test_in_a_first_review_the_box_starts_from_the_draft_of_the_saved_choices(tmp_path, monkeypatch):
+    R, ask, build = first_review(tmp_path, monkeypatch); text = lambda: ask('/ocr/text/1.json')[1]
+    old = text(); assert squeeze(old['flow']) == squeeze(BASE) and old['flow_finished'] is False                              # no draft yet: as before
+    build('2026-12-24T10:00:00Z'); b = text(); assert squeeze(b['flow']) == squeeze(READ) and b['flow_finished'] is True
+    assert ask('/keep', {'reviewer': 'Kim', 'decisions': {}, 'additions': [], 'saved_at': '2026-12-24T10:05:00Z'})[1]['kept'] and text()['flow_finished'] is False      # a choice saved since: not this draft's text
+    mine = {'page': 1, 'text': b['flow'].replace('nui', 'iki'), 'reviewer': 'Kim', 'flow_id': b['flow_id']}
+    s, x = ask('/ocr-correction', {**mine, 'flow_id': ocrfix.sha('another text')}); assert s == 409 and held(R) is None
+    s, x = ask('/ocr-correction', mine); assert s == 200 and x['ocr']['corrections'][0]['from_finished'] is True and squeeze(held(R)['start']) == squeeze(READ)      # the open box's draft fell behind: still what it started from
+    build('2026-12-24T10:10:00Z'); y = text(); assert y['fixed'] == held(R)['text'] and y['flow_id'] == b['flow_id']         # a draft that holds the correction: its words are the person's, not the box's start
+    s, x = ask('/ocr-correction', {'page': 1, 'remove': True, 'mark': x['ocr']['corrections'][0]['mark'], 'reviewer': 'Kim'}); assert s == 200 and text()['flow'] == b['flow']
+    s, x = ask('/ocr-correction', {**mine, 'text': old['flow'].replace('nui', 'iki'), 'flow_id': old['flow_id']}); assert s == 200 and 'start' not in held(R)      # a box opened before any draft: the whole page is the person's
+    assert x['ocr']['corrections'][0]['redo'] == 'draft'
+
+def test_what_the_draft_holds_reaches_the_server_and_only_it(tmp_path, monkeypatch):
+    R, ask, build = first_review(tmp_path, monkeypatch); b = build('2026-12-24T10:00:00Z'); f = ask('/ocr/text/1.json')[1]
+    ask('/ocr-correction', {'page': 1, 'text': f['flow'].replace('nui', 'iki'), 'reviewer': 'Kim', 'flow_id': f['flow_id']})
+    ai, data = (core.load(os.path.join(R, n)) for n in ('workorder.ai.json', 'review_items.json'))
+    d = core.draft_pdf(R, data['pdf'], ai, ai, str(tmp_path / 'draft.pdf'), items=data['items'], corrections=os.path.join(R, '_intake', 'intake.json'))
+    assert d['held'] == {1: held(R)['text_sha256']} and d['whole'] == [] and squeeze(' '.join(run_texts(str(tmp_path / 'draft.pdf')).values())) == squeeze(READ.replace('nui', 'iki'))
+
+def test_the_draft_of_a_finished_book_is_not_what_the_box_starts_from(tmp_path):
+    out, log = readings_only(tmp_path, 'ocrmypdf'); R = finished_run(tmp_path, 'ocrmypdf', out, log)
+    d = {'pdf': str(tmp_path / 'src.pdf'), 'held': {}, 'whole': []}; assert O.opening(R, 1, d) == O.opening(R, 1)
+    os.remove(os.path.join(R, 'record.json')); assert squeeze(O.opening(R, 1, d)[0]) == squeeze(BASE) and O.opening(R, 1, {**d, 'whole': [1]}) == (None, None)
+
+# ------------------------------------------------------------------ what the page says about the AI's readings
+CANCEL = 'To keep the AI\'s other readings, select <b>Cancel</b>, then <b>Build a Draft PDF</b>, and correct this page once the draft is ready.'
+def said(tmp_path, code, ocr_only=False, finished=False, fix=None, started=False, page='{page: 7}', ai="'x'"):
+    with open(os.path.join(os.path.dirname(O.__file__), 'page.html'), encoding='utf-8') as f: t = f.read()
+    a = t.index('function fixFrom(p) {'); b = t.index('// #224: Patrick\'s note', a)
+    stubs = (f'const OCR_ONLY = {json.dumps(ocr_only)}, OCR = {{finished: {json.dumps(finished)}}}, OCR_FROM = {{7: {{finished: {json.dumps(started)}}}}}, byId = {{"ocr_words:1": {{now: {ai}}}}};\n'
+             f'const current = it => it.now, fixOf = n => ({json.dumps(fix)}), P = {page};\n')
+    return subprocess.run(js_file_cmd(stubs + t[a:b] + f'\n(typeof print === "function" ? print : console.log)({code});', tmp_path), capture_output=True, text=True, timeout=60, check=True).stdout.strip()
+js = pytest.mark.skipif(js_runner() is None, reason='no JavaScript engine (node or jsc) runs here')
+WHOLE, WORDS = '{page: 7, ai_reading: true}', '{page: 7, words: [{id: 1, reads: "x"}]}'
+@js
+def test_the_box_says_what_it_starts_from(tmp_path):
+    says = lambda **k: said(tmp_path, 'fixFrom(P)', **k)
+    assert says(started=True, page=WORDS).startswith('The box starts with the text of your draft PDF, including') and says(started=True, finished=True).startswith('The box starts with the text the finished PDF has now, including')
+    assert says(page=WHOLE) == 'The AI also read this page: your correction takes the place of its reading here. ' + CANCEL
+    assert says(page=WORDS) == 'The AI also read words on this page: your correction takes the place of its readings here. ' + CANCEL
+    assert says() == says(page=WORDS, ai='null') == ''                                     # nothing read, or the reading rejected: nothing to say
+    for k in ({'ocr_only': True}, {'finished': True}, {'fix': {'from_finished': False}}): assert says(page=WORDS, **k).endswith('its readings here.')      # no draft there, or not the time for it
+@js
+def test_an_older_corrections_card_says_how_to_have_the_ais_readings_back(tmp_path):
+    says = lambda redo, **k: said(tmp_path, 'fixRedo(P, fixOf(7))', fix={'redo': redo} if redo else {}, **{'page': WORDS, **k})
+    assert says('now') == 'Remove this correction and make it again to keep the AI\'s other readings.'
+    assert 'select <b>Build a Draft PDF</b>, and make it again once the draft is ready.' in says('draft') and 'select <b>Finish Review</b>, and make it again when the review is next opened.' in says('finish')
+    assert says('finish', ocr_only=True).endswith('make it again once a review of this book is finished.')
+    assert says(None) == says('now', page='{page: 7}') == says('now', ai='null') == ''     # started from the AI's text, or the AI read nothing here
+
+def test_when_a_correction_made_again_would_have_the_ais_readings(tmp_path):
+    out, log = readings_only(tmp_path, 'ocrmypdf'); R = finished_run(tmp_path, 'ocrmypdf', out, log, workorder=WO); rec = core.load(os.path.join(R, 'record.json'))
+    def redo(): return next(iter(O.section(R, core.load(os.path.join(R, '_intake', 'intake.json')), WO)['corrections'])).get('redo')
+    save(R, READ.replace('nui', 'iki')); assert redo() is None
+    save(R, BASE.replace('nui', 'iki'), start=None); assert redo() == 'now'
+    rec['apply']['ocr_corrections'] = {'pages': [{'page': 1, 'attached': True, 'text_sha256': held(R)['text_sha256']}]}; core.save(os.path.join(R, 'record.json'), rec); assert redo() == 'finish'
+    rec['apply']['page_readings'][0]['checked_draft'] = True; core.save(os.path.join(R, 'record.json'), rec); assert redo() is None      # an approved whole-page reading: the box starts from the OCR's text either way
+    os.remove(os.path.join(R, 'record.json')); assert redo() == 'draft'

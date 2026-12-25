@@ -785,7 +785,7 @@ if (SESSION && /^\d+$/.test(String(SESSION.from || ''))) {   // the session this
 // The text is shown as it is in the PDF (checklist note 3.1). The verdict is recorded at once, on its own (POST
 // /ocr-verdict), not with Finish: one per run, the latest wins. #210: a page whose text is wrong can be corrected beside its
 // image (POST /ocr-correction, at once, on its own); the next Finish writes the person's words into the OCR text (#215, #224)
-// and the page image never changes. The editor starts from the text the finished PDF has now, the AI's readings included,
+// and the page image never changes. The editor starts from the text the finished PDF has now (a first review: the draft PDF), the AI's readings included,
 // and only what the person changes there is theirs (#224); before there is a finished PDF, from the OCR text as intake left
 // it. Saving, changing or removing a correction after an approval sets the verdict back to Not Reviewed (OCR.reset says
 // why). OCR-only mode (review_ocr.py --serve) is this section alone.
@@ -834,8 +834,23 @@ function fixState(c) {                                 // where a saved correcti
 // #224: what the box starts from, and so whose words are whose; known once the page's text is here (ocrOpen fills it in then)
 function fixFrom(p) {
   const c = fixOf(p.page), from = OCR_FROM[p.page];
-  if (c ? c.from_finished : from && from.finished) return ' The box starts with the text the finished PDF has now, including the words the AI read from the scan. Only the words you change are recorded as your correction.';
-  return (c || from) && (p.ai_reading || (c && c.ai_reading)) ? ' The AI also read this page: your correction takes the place of its reading here.' : '';
+  if (c ? c.from_finished : from && from.finished) return ' The box starts with ' + (OCR.finished ? 'the text the finished PDF has now' : 'the text of your draft PDF') + ', including the words the AI read from the scan. Only the words you change are recorded as your correction.';
+  if (!(c || from) || !aiRead(p)) return '';
+  return (aiRead(p) === 'page' ? ' The AI also read this page: your correction takes the place of its reading here.' : ' The AI also read words on this page: your correction takes the place of its readings here.') +
+    (c || OCR.finished || OCR_ONLY ? '' : ' To keep the AI\'s other readings, select <b>Cancel</b>, then <b>Build a Draft PDF</b>, and correct this page once the draft is ready.');
+}
+// what the AI read on a page: the whole page, single words (as the cards stand here), or nothing
+function aiRead(p) {
+  const c = fixOf(p.page);
+  return p.ai_reading || (c && c.ai_reading) ? 'page' : (p.words || []).some(w => { const it = byId['ocr_words:' + w.id]; return it ? current(it) : w.reads; }) ? 'words' : '';
+}
+// #224: a correction made before the box held the AI's readings took their place on its page: how to have them back
+function fixRedo(p, c) {
+  if (!c.redo || !aiRead(p)) return '';
+  return ' ' + (c.redo === 'now' ? 'Remove this correction and make it again to keep the AI\'s other readings.'
+    : OCR_ONLY ? 'To keep the AI\'s other readings, remove this correction, and make it again once a review of this book is finished.'
+    : c.redo === 'draft' ? 'To keep the AI\'s other readings, remove this correction, select <b>Build a Draft PDF</b>, and make it again once the draft is ready.'
+    : 'To keep the AI\'s other readings, remove this correction, select <b>Finish Review</b>, and make it again when the review is next opened.');
 }
 // #224: Patrick's note, not part of a button's name, and its "i": what a correction does and where it is tested (docs/review-ocr.md, "Tested so far")
 function fixNote(p) {
@@ -850,7 +865,7 @@ function fixBlock(p) {
   const c = fixOf(p.page), ed = ocrEdits[p.page];
   let h = '';
   if (c) h += '<div class="ocr-fix"><div class="edit-label">Corrected Text</div><pre class="ocrtext ocr-mine"' + ocrLang() + '>' + esc(OCR_FIXED[p.page] == null ? c.text : OCR_FIXED[p.page]) + '</pre>' +
-    '<p class="ctx">Corrected by ' + esc(c.reviewer) + ' on ' + esc(fmtDay(c.date)) + '. ' + fixState(c) + '</p></div>';
+    '<p class="ctx">Corrected by ' + esc(c.reviewer) + ' on ' + esc(fmtDay(c.date)) + '. ' + fixState(c) + fixRedo(p, c) + '</p></div>';
   if (ed) {
     const id = 'ocrFix-' + p.page;
     h += '<div class="ocr-editor"><label for="' + id + '">' + esc(tc('Corrected Text of PDF ' + p.page)) + '</label>' +

@@ -532,23 +532,24 @@ def finished_flow(pdf, n):
         with pdfplumber.open(pdf) as doc: _FLOWS[k] = ocrfix.finished(doc.pages[n - 1].chars) if 1 <= n <= len(doc.pages) else ''
     return _FLOWS[k]
 
-def opening(R, n):
-    """#224: (the finished PDF's text a correction of page n starts from, the correction's own text), either None. No starting text: the OCR
-    text as intake left it (Text.flow), with today's meaning that the whole page is the person's. So before a run finishes, and on a page that
-    has an approved whole-page AI reading (it stays apart: a correction takes its place). A page with a correction keeps the text that one
+def opening(R, n, draft=None):
+    """#224: (the finished PDF's text a correction of page n starts from, the correction's own text), either None. draft: in a first review, the
+    draft PDF of the choices as saved, read as the finished one is ({pdf, held, whole}: review/server.py). No starting text: the OCR text as
+    intake left it (Text.flow), with today's meaning that the whole page is the person's. So before there is either PDF, and on a page that has an approved whole-page AI reading (it stays apart: a correction takes its place). A page with a correction keeps the text that one
     started from, or None for one saved without; so does a page whose correction was removed while the PDF still holds it. Both texts of a
     correction follow the PDF where the person left a word alone (lib/ocrfix.moved): an AI reading rejected since is in neither."""
     intake, rec = (core.load(os.path.join(R, *p)) or {} for p in (('_intake', 'intake.json'), ('record.json',)))
-    cur = next((c for c in corrections(intake) if c['page'] == n), None); sha = attached(rec).get(n); mine = cur is not None; held = None
+    draft = None if rec else draft; pdf = draft['pdf'] if draft else ocrcover._result(R, rec)
+    cur = next((c for c in corrections(intake) if c['page'] == n), None); sha = (draft['held'] if draft else attached(rec)).get(n); mine = cur is not None; held = None
     if sha: held = next((c for c in (cur or {}, *reversed((intake.get('review') or {}).get(CORR_HISTORY) or [])) if c.get('page') == n and c.get('text_sha256') == sha), {})
     if not mine: cur = held
-    pdf = ocrcover._result(R, rec)
     if cur is not None:
         start, text = cur.get('start') or None, cur.get('text') if mine else None
         if start and pdf and (held is None or held.get('start') == start) and (now := finished_flow(pdf, n)):
             start, text = (lambda s, t: (s, t if mine else None))(*ocrfix.moved(start, text or start, now, held and held['text']))
         return start, text
-    if not pdf or any(x.get('page') == n and x.get('checked_draft') for x in (rec.get('apply') or {}).get('page_readings') or [] if isinstance(x, dict)): return None, None
+    whole = draft['whole'] if draft else [x.get('page') for x in (rec.get('apply') or {}).get('page_readings') or [] if isinstance(x, dict) and x.get('checked_draft')]
+    if not pdf or n in whole: return None, None
     return finished_flow(pdf, n) or None, None
 def starting(R, n): return opening(R, n)[0]
 
@@ -568,7 +569,7 @@ def check_correction(fields, intake, base, date=None, start=None):
     if ocrfix.words(text) == ocrfix.words(start or base):
         had = any(c['page'] == page for c in corrections(intake))
         raise refusal(f'the corrected text is the same as the {"text the correction started from" if start else "OCR text"}',
-                      ('This is the page\'s text without a correction.' if start and had else 'This is the text the finished PDF has now.' if start else 'This is the text as OCR read it.')
+                      ('This is the page\'s text without a correction.' if start and had else 'This is the text the box started with.' if start else 'This is the text as OCR read it.')
                       + ' Change the words that differ from the page image, then save.' + (' To take the correction back, select Remove Correction.' if had else ''))
     date = date or datetime.date.today().isoformat()
     return {'page': page, 'text': text, 'text_sha256': ocrfix.sha(text), 'base': base, **({'start': start} if start else {}), 'reviewer': who, 'date': date}
@@ -819,9 +820,12 @@ def section(R, digest=None, wo=None):
     done = attached(rec)                                       # #210: what the current result carries
     read = {x.get('page') for x in (wo or {}).get('page_readings') or [] if isinstance(x, dict)}
     waiting, left_out = map(set, G.corrections_waiting(intake, rec) if rec else ((), ()))   # left_out: the last apply left these out: corrected again
+    whole = {x.get('page') for x in ((rec or {}).get('apply') or {}).get('page_readings') or [] if isinstance(x, dict) and x.get('checked_draft')}
+    def redo(c):                                               # #224: when a correction that took the place of the AI's readings, removed and made again, would start from them
+        return {} if c.get('start') or c['page'] in whole else {'redo': 'draft' if rec is None else 'finish' if c['page'] in done else 'now'}
     fixes = [{k: c.get(k) for k in ('page', 'text', 'reviewer', 'date', 'session')} | {'attached': done.get(c['page']) == c.get('text_sha256') and c['page'] not in waiting,
               'left_out': c['page'] in left_out, **(dict(zip(('why', 'do'), left_why(rec, c['page']))) if c['page'] in left_out else {}), 'ai_reading': c['page'] in read,
-              'from_finished': bool(c.get('start')), 'mark': correction_mark(c)} for c in corrections(intake)]      # from_finished: only what differs from the finished PDF's text is the person's (#224)
+              'from_finished': bool(c.get('start')), **redo(c), 'mark': correction_mark(c)} for c in corrections(intake)]      # from_finished: only what differs from the finished PDF's text, or the draft's, is the person's (#224)
     now = ocrcover.current(R, rec, intake) if rec else None     # #227: the record as the approval in it stands now
     past = G.ocr_not_covered(now['intake'], rec) if rec else None; note = None if past else G.ocr_note_words(((now['intake'].get('review') or {}) if rec else {}).get('ocr_text_approved') or av)
     return {'what': what, 'pages': [{'page': p, 'source': 'intake OCR' if p in added else 'existing OCR layer', 'findings': findings(p),

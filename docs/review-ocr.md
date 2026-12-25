@@ -124,16 +124,16 @@ Beside the button, and in the open box, stands the note "Available for use — s
 - where a word the OCR missed is written
 - where words in another language that the correction adds are listed: under "Languages", in "Found in OCR Corrections", as soon as the correction is saved or, from the OCR-only page, when the book's review page is next opened
 
-**What the box starts from (#224).** The box holds the text the finished PDF has now, including the words the AI read from the scan. Only the words the reviewer changes there are recorded as the reviewer's; the AI's other words on the page stay as they are. Three cases start from the page's OCR text as intake left it:
-- a first review, when there is no finished PDF yet
+**What the box starts from (#224).** The box holds the text the finished PDF has now, including the words the AI read from the scan. Only the words the reviewer changes there are recorded as the reviewer's; the AI's other words on the page stay as they are. In a first review, when there is no finished PDF yet, the box holds the draft PDF's text in the same way, as long as the draft was built from the choices as they are saved now ([Checking a draft PDF](review-finish.md#checking-a-draft-pdf-while-you-review)). Three cases start from the page's OCR text as intake left it:
+- a first review with no such draft: when the AI read the page, the box advises building a draft PDF first
 - a page with an approved AI reading of the whole page ([CJK OCR](cjk-ocr.md))
 - a page whose correction was saved that way: it keeps that starting text until the correction is removed and a review is finished without it.
 
-In those cases the reviewer's text takes the place of the AI's readings on that page, and the box says so when the AI read the page.
+In those cases the reviewer's text takes the place of the AI's readings on that page, and the box says so when the AI read the page. The card of a correction saved that way says how to have the AI's other readings back: remove the correction and make it again, after a new draft PDF or a finished review when that is required for it.
 
 When a correction is edited, the box holds the correction as it stands in the finished PDF now: an AI reading that was rejected or changed since the correction was saved is not in it, and the reviewer's own words are.
 
-When the page's text in the finished PDF changes while the box is open (someone else finished a review), the correction is not saved, and the page says to copy the typed text and reload.
+In a first review, a box that is open while a draft is built, or while the draft falls behind the choices, keeps the text it started from. When the page's text in the finished PDF changes while the box is open (someone else finished a review), the correction is not saved, and the page says to copy the typed text and reload.
 
 A saved correction is recorded at once, on its own, like a verdict: who made it and on what day. It is not a verdict. One correction per page: **Edit the Correction** replaces it, and **Remove Correction** takes it back. The earlier ones are kept. A removal counts only for the correction the page shows: when another was saved since, in another window or by someone else, nothing is removed, even if its text is the same, and the page asks to be reloaded. Text that was typed and saved always counts.
 
