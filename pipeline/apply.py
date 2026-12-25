@@ -6818,8 +6818,9 @@ def _glyph_count(f):
         if '/FontFile' in d: return None
     except Exception: return 'unreadable'
     return None
-def _blank_truetype(advances):
-    """A tiny TrueType font: .notdef plus one empty (but defined) glyph per advance width, 1000 units per em."""
+def _blank_truetype(advances, box=False):
+    """A tiny TrueType font: .notdef plus one empty (but defined) glyph per advance width, 1000 units per em. box: each glyph goes out and back
+    along one line: a box but no ink. PDFium (Chrome) reads no letter down the page whose glyph has no box."""
     import io
     from fontTools.fontBuilder import FontBuilder
     from fontTools.pens.ttGlyphPen import TTGlyphPen
@@ -6828,6 +6829,8 @@ def _blank_truetype(advances):
     fb.updateHead(created=0x7C259DC0, modified=0x7C259DC0)   # #220: a fixed date (0x7C259DC0, fontTools' own "January 1, 1970" mark), not the clock: the same input gives the same bytes
     pen = TTGlyphPen(None); pen.moveTo((0, 0)); pen.lineTo((0, 1)); pen.lineTo((1, 1)); pen.closePath()
     glyphs = {'.notdef': pen.glyph()}; glyphs.update({g: TTGlyphPen(None).glyph() for g in order[1:]})
+    if box:
+        for g, a in zip(order[1:], advances): pen = TTGlyphPen(None); pen.moveTo((0, 0)); pen.lineTo((a, 750)); pen.closePath(); glyphs[g] = pen.glyph()
     fb.setupGlyf(glyphs)
     fb.setupHorizontalMetrics({'.notdef': (max(advances), 0), **{g: (a, 0) for g, a in zip(order[1:], advances)}})
     fb.setupHorizontalHeader(ascent=1000, descent=-250)
@@ -6895,16 +6898,18 @@ def fix_ocr_fonts():
         raise
 def _swap_and_replay(todo, use, undo, before, res_log):
     import io
-    f_name, shared = {}, {}
+    f_name, shared, down = {}, {}, set()                 # down: the pages with such a font whose text runs down the page
     for f in todo:
         cf = f.DescendantFonts[0]; widths, dw = _cid_widths(cf)
         advances = sorted({dw, *widths.values()}); gid = {a: k + 1 for k, a in enumerate(advances)}
         cmap = bytearray(gid[dw].to_bytes(2, 'big') * 65536)
         for c, w in widths.items():
             if 0 <= c < 65536: cmap[2 * c:2 * c + 2] = gid[w].to_bytes(2, 'big')
-        if tuple(advances) not in shared:              # fonts with the same widths share one program and one map
-            ttf = pdf.make_stream(_blank_truetype(advances)); ttf.Length1 = len(ttf.read_bytes()); shared[tuple(advances)] = ttf
-        ttf = shared[tuple(advances)]
+        v = str(f.get('/Encoding')) == '/Identity-V'; k = (v, *advances)
+        if v: down |= use[f.objgen]['pages']
+        if k not in shared:                            # fonts with the same widths share one program and one map
+            ttf = pdf.make_stream(_blank_truetype(advances, box=v)); ttf.Length1 = len(ttf.read_bytes()); shared[k] = ttf
+        ttf = shared[k]
         mk = hashlib.sha256(bytes(cmap)).hexdigest()
         if mk not in shared: shared[mk] = pdf.make_stream(bytes(cmap))
         od = cf.get('/FontDescriptor') or pikepdf.Dictionary()
@@ -6925,7 +6930,9 @@ def _swap_and_replay(todo, use, undo, before, res_log):
         a, b = A[pno - 1], B[pno - 1]
         if a.render(scale=1).to_pil().tobytes() != b.render(scale=1).to_pil().tobytes(): differ.append(pno)
         ta, tb = a.get_textpage(), b.get_textpage()
-        if ta.get_text_range() != tb.get_text_range(): changed.append(pno)
+        if ta.get_text_range() == tb.get_text_range(): continue
+        na, nb = (collections.Counter(''.join(t.get_text_range().replace('\ufffe', '-').split())) for t in (ta, tb))      # U+FFFE: PDFium's own mark for a hyphen at a line's end
+        if pno not in down or na - nb: changed.append(pno)        # text down the page is read now where it wasn't before: nothing of it may be lost
     A.close(); B.close()
     if differ or changed:
         for f, d, bf in undo: f.DescendantFonts = d; f.BaseFont = bf

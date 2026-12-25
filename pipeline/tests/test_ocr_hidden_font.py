@@ -253,6 +253,22 @@ def test_chinese_in_another_programs_layer(tmp_path, vertical, empty):
     assert got == '圖書館開放時間'                                                         # down the page the rest of its line is in the hidden font too: from a font with no outlines Chrome's engine read the corrected character alone
     with pikepdf.open(out) as p: assert {str(x.Encoding) for k, x in p.pages[0].Resources.Font.items() if k.startswith('/HC')} == {'/Identity-V' if vertical else '/Identity-H'}
 
+@pytest.mark.parametrize('subs', [[], [('舘', '館')]], ids=['no correction', 'one line corrected'])
+def test_a_line_down_the_page_is_read_from_a_layer_with_no_outlines(tmp_path, subs):
+    """Chrome's engine reads no letter down the page whose glyph has no box, so apply's own blank font gives each a box and no ink (fix_ocr_fonts)."""
+    body = line(hexes('圖書舘開放') + ' Tj', font='/ZH') + ' ' + line(hexes('每日時間') + ' Tj', font='/ZH', tm='1 0 0 1 200 700 Tm').replace('{0}', '{1}')
+    page(str(tmp_path / 'src.pdf'), body, zh=ZH, vertical=True, empty=True)
+    with pikepdf.open(tmp_path / 'src.pdf', allow_overwriting_input=True) as p:
+        f = p.pages[0].Resources.Font['/ZH']; f.BaseFont = f.DescendantFonts[0].BaseFont = N('/HiddenVertOCR'); p.save()
+    if subs: src, out, r, log = fixed(tmp_path, subs)
+    else:
+        src, out, log, v = corrected(tmp_path, text='-', attach=False); unharmed(v)
+    want = '圖書' + ('館' if subs else '舘') + '開放每日時間'; assert log['ocr_fonts']['replaced'] and not log.get('rejected')
+    import numpy as np, pypdfium2
+    d = pypdfium2.PdfDocument(out); got = ''.join(d[0].get_textpage().get_text_range().split()); d.close(); assert sorted(got) == sorted(want), got
+    assert ''.join(run_texts(out).values()) == want
+    pics = [np.asarray(pypdfium2.PdfDocument(f)[0].render(scale=2).to_pil()) for f in (src, out)]; assert (pics[0] == pics[1]).all()
+
 def places(path):
     """[(character, x, y)]: where Chrome's engine draws each character, without the spaces it reads between them."""
     import ctypes, pypdfium2, pypdfium2.raw as R
