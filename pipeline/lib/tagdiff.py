@@ -21,7 +21,7 @@ listed by its pages even when each page reads as before. Lost figures are lib/ha
 text that is gone from a page is a text change there, never a removed tag. Neither file is written to.
 """
 import re, difflib, collections
-from lib import gaptext, readorder, plpages
+from lib import gaptext, readorder, pikeloops, plpages  # noqa: F401
 import pikepdf
 
 CAP = 200                  # entries kept per list; the full count goes in '<key>_total'

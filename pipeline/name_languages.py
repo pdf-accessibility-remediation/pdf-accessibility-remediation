@@ -174,6 +174,7 @@ def candidates(args, wo):
     if sp or saved is None or stale or (doc_lang and saved.get('document_lang', '') != doc_lang):
         PL = plpages.Pages(args.pdf)
         import pikepdf
+        from lib import pikeloops  # noqa: F401
         with pikepdf.open(args.pdf) as pdf_:
             c = langcands.book(PL, doc_lang=doc_lang or None, spoken=sp, grow=args.grow, pdf=pdf_, rules=rules)
         how = ('found again over the spoken text' if sp else 'found with the work order\'s document language' if (doc_lang and saved and saved.get('document_lang', '') != doc_lang)
@@ -183,6 +184,7 @@ def candidates(args, wo):
     places = list(c['places'])
     try:
         import pikepdf
+        from lib import pikeloops  # noqa: F401
         with pikepdf.open(args.pdf) as pdf: places += langcands.existing(pdf, PL or plpages.Pages(args.pdf), doc_lang or str(pdf.Root.get('/Lang', '')))
     except Exception as e: print(f'language step: existing tags not read ({type(e).__name__})')
     return places, c['words'], doc_lang, how, c.get('fingerprint')

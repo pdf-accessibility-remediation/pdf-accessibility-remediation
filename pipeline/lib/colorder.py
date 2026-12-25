@@ -18,7 +18,7 @@ reading cut the columns at a blank line they share, their parts are put together
 """
 import collections, re, statistics
 import pikepdf
-from lib import plumb_fix  # noqa: F401  (patches pdfplumber; import before it)
+from lib import pikeloops, plumb_fix  # noqa: F401  (patches pdfplumber; import before it)
 import pdfplumber
 from lib import edgelines, readorder, reread, scantables
 

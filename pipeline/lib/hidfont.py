@@ -16,6 +16,7 @@ apply.py writes (_hidden_ops); nothing here changes a page.
 import difflib, io, re, unicodedata
 import pikepdf
 from pikepdf import Array, Dictionary, Name, String
+from lib import pikeloops  # noqa: F401
 
 CELL = 500                                              # a character's width across where no other is known (1/1000 em); down the page it is a full em
 STEP = 50                                               # the blank glyphs' widths across go up by this much, to a full em: a narrow i, a wide m

@@ -145,6 +145,7 @@ def _struct_pages(pdf, objnums):
     """Object numbers of structure elements -> first page each one draws on (None if it draws nothing)."""
     if not objnums: return {}
     import pikepdf
+    from lib import pikeloops  # noqa: F401
     out = {}
     with pikepdf.open(pdf) as doc:
         pidx = {p.obj.objgen: i + 1 for i, p in enumerate(doc.pages)}

@@ -23,6 +23,7 @@ The rules (review 03 M3, L1, §2):
 """
 import os, re, hashlib, collections, datetime
 import pikepdf
+from lib import pikeloops  # noqa: F401
 
 PAD = 1.0                       # points around each line's characters
 TOL = 0.25                      # points: a character found again in another file of the same page

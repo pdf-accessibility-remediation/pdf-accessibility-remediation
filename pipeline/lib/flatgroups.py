@@ -109,7 +109,8 @@ class Tree:
     def parts(self, obj):
         """[{page, text, box}], a new part at each cell and each list entry, in the order of the tags, which stays when they become paragraphs."""
         import pikepdf
-        top = self.pdf.get_object(tuple(map(int, obj.split())))
+        from lib import pikeloops  # noqa: F401
+        top =self.pdf.get_object(tuple(map(int, obj.split())))
         n, page = top, None
         while page is None and isinstance(n, pikepdf.Dictionary):                           # the page a tag above it names
             if '/Pg' in n: page = self.page_no.get(n.Pg.objgen[0])

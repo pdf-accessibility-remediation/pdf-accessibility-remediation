@@ -1864,7 +1864,7 @@ def correction_forms(pdf, corrections, lp, doc_lang=None):
     their decisions). A stale correction (lib/ocrfix.stale) holds none: apply.py leaves it out. [] when lp has no forms
     (the language step did not run) or there are no corrections."""
     if not langreq.has_forms(lp) or not corrections or not pdf or not os.path.isfile(pdf): return []
-    from lib import plumb_fix, plpages, langcands  # noqa: F401  plumb_fix before pdfplumber reads a page
+    from lib import pikeloops, plumb_fix, plpages, langcands  # noqa: F401  plumb_fix before pdfplumber reads a page
     import pikepdf
     have = {k for f in lp.get('forms') or [] if isinstance(f, dict) for k in [f.get('key'), *(f.get('trimmed') or [])]}
     out = collections.OrderedDict()

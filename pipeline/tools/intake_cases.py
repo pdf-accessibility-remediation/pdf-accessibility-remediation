@@ -23,6 +23,7 @@ import json, os, shutil, subprocess, sys, zlib
 HERE = os.path.dirname(os.path.abspath(__file__)); PIPE = os.path.dirname(HERE)
 sys.path.insert(0, PIPE)
 import pikepdf
+from lib import pikeloops  # noqa: F401
 from PIL import Image, ImageDraw, ImageFont
 
 FONT = next((p for p in (os.environ.get('INTAKE_CASES_FONT') or '', '/System/Library/Fonts/Supplemental/Arial Unicode.ttf',

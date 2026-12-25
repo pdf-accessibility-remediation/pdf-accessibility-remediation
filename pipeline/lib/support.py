@@ -86,6 +86,7 @@ def open_or_stop(path, step, new=False):
     PDF 2.0 check, and with `new` (the audit of a new run) the checks for a protected PDF and a draft, exit 3 too. Only the open is
     guarded, so an error further on is never mistaken for a damaged file."""
     import pikepdf
+    from lib import pikeloops  # noqa: F401
     try: pdf = pikepdf.open(path)
     except pikepdf.PasswordError: print(f'{step}: stopped: {LOCKED}', file=sys.stderr); sys.exit(3)
     except Exception as e: print(f'{step}: failed: {cannot_open(e)}', file=sys.stderr); sys.exit(1)

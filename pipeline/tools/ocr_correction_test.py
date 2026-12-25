@@ -14,7 +14,8 @@ import pikepdf
 from pikepdf import Array as A, Dictionary as D, Name as N, String as S
 HERE = os.path.dirname(os.path.abspath(__file__)); PIPE = os.path.dirname(HERE)
 sys.path.insert(0, PIPE)
-OUT = os.path.join(os.path.dirname(PIPE), 'docs', 'ocr-correction-test.pdf')
+from lib import pikeloops  # noqa: F401,E402
+OUT =os.path.join(os.path.dirname(PIPE), 'docs', 'ocr-correction-test.pdf')
 
 # (line, what is tested, the word as printed, the word a reader should give, how it gets there)
 CASES = [

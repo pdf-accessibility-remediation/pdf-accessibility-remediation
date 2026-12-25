@@ -25,6 +25,7 @@ same_drawing(a, b, n)  page n draws exactly the same in both files: the operator
 Pure pikepdf: no Java, no OCR."""
 import re, hashlib, collections
 import pikepdf
+from lib import pikeloops  # noqa: F401  (apply.py, audit.py, verify.py and intake.py get it through this file)
 
 RESTORE_KEYS = ('/ActualText',)            # #127: ActualText only (/Alt, /E, /Lang: not measured, off this branch)
 SHOW = {'Tj', 'TJ'}

@@ -142,6 +142,7 @@ def bring_back(argv):
     ed_sha = sha_file(edited)
     if ed_sha == base_sha: die(f'{edited} is the same file as the {"remediated result" if base == "output" else "original"} (same sha256): nothing was edited')
     import pikepdf
+    from lib import pikeloops  # noqa: F401
     with pikepdf.open(edited) as pdf:
         why, shut = support.unsupported(pdf), support.protected(pdf) or support.draft(pdf)
     if why: die(f'the edited PDF is not supported yet: {why}', 3)

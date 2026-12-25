@@ -11,6 +11,7 @@ once, so the review page's check (workorder_check, from the layout audit.py keep
 agree on which cells are empty and which rows can leave a table. No PDF is opened here.
 """
 import pikepdf
+from lib import pikeloops  # noqa: F401
 
 def is_elem(k): return isinstance(k, pikepdf.Dictionary) and str(k.get('/Type')) not in ('/MCR', '/OBJR')
 def is_objr(k): return isinstance(k, pikepdf.Dictionary) and str(k.get('/Type')) == '/OBJR'

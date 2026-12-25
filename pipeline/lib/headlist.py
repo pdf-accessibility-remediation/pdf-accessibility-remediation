@@ -47,6 +47,7 @@ def basis(ap, wo, offered=()):
 def places(path, objs):
     """{obj: its place in the tag tree} for the tags named by objs, or {} when the PDF can't be read: a new heading then goes last on its page."""
     import pikepdf
+    from lib import pikeloops  # noqa: F401
     left, out, n = set(objs), {}, 0
     try:
         with pikepdf.open(path) as pdf:

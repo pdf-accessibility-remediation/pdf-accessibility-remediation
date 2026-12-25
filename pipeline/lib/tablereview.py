@@ -15,7 +15,7 @@ Doesn't import the report, the review page or the executor. Rows and columns are
 """
 import collections, hashlib, json, os, re, statistics
 import pikepdf
-from lib import listrule, scantables, sideways, tablegrid
+from lib import listrule, pikeloops, scantables, sideways, tablegrid  # noqa: F401
 
 VERSION, FILE = 1, 'table_offers.json'
 DPI, CROP_MAX, AROUND = 130, 1500, 26              # the rendering the rules are read from; the picture's longest side; the page shown above and below a table, in points

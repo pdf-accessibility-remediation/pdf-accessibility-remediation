@@ -1001,6 +1001,7 @@ def existing(pdf, PL, doc_lang, limit=300):
     whole text, with `current` the value as written (fr-FR on an English copyright page, "Hawaiian", JA on Chinese). From
     the marks' /Lang in each page's content and from the /Lang of tag-tree elements over their own runs. pdf: pikepdf."""
     import pikepdf
+    from lib import pikeloops  # noqa: F401
     doc = scripts.primary(doc_lang)
     runs = collections.defaultdict(dict)
     for pno, pg in enumerate(PL.pages, 1):

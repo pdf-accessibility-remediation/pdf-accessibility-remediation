@@ -115,7 +115,7 @@ def read_meta(p):
     """{title, pages, locked, protected, draft, unreadable} of a PDF; never raises (an untrusted file)."""
     try:
         import pikepdf
-        from lib import support
+        from lib import pikeloops, support  # noqa: F401
         try:
             with pikepdf.open(p) as pdf:
                 out = {'pages': len(pdf.pages), 'title': None, 'locked': False, 'protected': bool(pdf.is_encrypted), 'draft': bool(support.draft(pdf)), 'unreadable': False}

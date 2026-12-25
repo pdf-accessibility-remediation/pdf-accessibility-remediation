@@ -425,6 +425,7 @@ def _page_labels(ij, src, pages):
     if missing and src and os.path.isfile(src):
         try:
             import pikepdf
+            from lib import pikeloops  # noqa: F401
             with pikepdf.open(src) as pdf:
                 if '/PageLabels' in pdf.Root:
                     n_pg = len(pdf.pages)

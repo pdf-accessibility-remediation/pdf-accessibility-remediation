@@ -315,6 +315,7 @@ def page_labels(pdf):
 def labels_of(R, rec):
     try:
         import pikepdf
+        from lib import pikeloops  # noqa: F401
         with pikepdf.open(os.path.join(R, rec['document']['output'])) as p: labels = page_labels(p)
     except Exception: labels = {}
     return G.with_spread_labels(labels, rec.get('intake'))     # the same spread labels as report.py

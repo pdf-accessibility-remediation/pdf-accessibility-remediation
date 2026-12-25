@@ -277,6 +277,7 @@ def set_roots(s):
 def _pdf_pages(f):
     try:
         import pikepdf
+        from lib import pikeloops  # noqa: F401
         with pikepdf.open(f) as p: return len(p.pages)
     except Exception: return None
 

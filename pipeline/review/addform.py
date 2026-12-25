@@ -158,7 +158,7 @@ class Search:
         if self._closed: raise RuntimeError('closed')       # review 23 L2
         if self._pdf is None:
             import pikepdf
-            from lib import langjoin
+            from lib import langjoin, pikeloops  # noqa: F401
             self._pdf = pikepdf.open(self.pdf); self._struct = langjoin.Structure(self._pdf)
         return self._pdf, self._struct
 
@@ -171,7 +171,8 @@ class Search:
             if self._closed: raise RuntimeError('closed')
             if self._flat is None:
                 import pikepdf
-                pdf = pikepdf.open(self.pdf)
+                from lib import pikeloops  # noqa: F401
+                pdf =pikepdf.open(self.pdf)
                 self._flat = flatgroups.Tree(pdf, PL.pages, {p.obj.objgen[0]: n for n, p in enumerate(pdf.pages, 1)})
             for obj in objs:
                 try: parts = self._flat.parts(obj)
