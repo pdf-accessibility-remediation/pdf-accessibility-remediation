@@ -741,13 +741,15 @@ under "Deferred by the Pipeline":
   **Contents entries that appear to hold several entries** (#227). An auto-tagger often puts many printed entries into one contents
   item (TOCI), so a screen reader reads them as one. The check reads each item's printed lines from top to bottom. A line is an
   entry when it has words and ends with a page number, arabic or roman. A chapter label alone ("Chapter 3"), the "Contents"
-  heading and a number more than 50 past the PDF's page count (a year) are no entries. **Two entries with page numbers in rising
+  heading and a number more than 50 past the PDF's page count (a year) are no entries. A number after "Volume", "Vol." or "No."
+  never counts as a page number. After an everyday word such as "Part", "Book" or "Map" it counts unless it breaks the rising
+  order of the page numbers around it. An l, I or O beside a digit is read as 1 or 0 ("l2"). **Two entries with page numbers in rising
   order, or equal, are enough to list an item,** also when another of its lines breaks the order. The row gives how many items
   there are and the pages they start on.
 
-  - **A false alarm:** a title over two lines whose first line ends in a small number ("The Journals, Volume 2 / and the Letters
-    45") is listed.
-  - **A miss:** an item whose page numbers were recognized as letters.
+  - **A false alarm:** a title over two lines whose first line ends in another small number ("Apollo 13 / and the Letters 45") is
+    listed.
+  - **A miss:** an item whose page numbers were recognized as letters only.
   - **Counted once:** the same comparison with the AI's deferrals applies, page by page. A deferral about the contents pages keeps
     its own row, which then says "The pipeline's check also found … contents entries that appear to hold several entries, on …". A
     deferral about something else on the page, such as its recognized text, changes nothing.

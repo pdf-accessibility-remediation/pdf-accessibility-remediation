@@ -461,17 +461,32 @@ PREFIXES = ("Pages with text a screen reader can't reach: ", 'Running heads stil
 
 ENTRY = re.compile(r'^(.*?[^\W\d_]{2}.*?)[\s./|]*?(?:(\d{1,4})|(?<=[\s.])([ivxl]{1,7}))$')      # words, dot leaders, then the page number
 RUNS_ON = 50                                            # a printed page number may pass the PDF's page count by this much
+COUNTED = re.compile(r'\b(?:vols?\.?|volumes?|nos?\.)\s*\S+$', re.I)      # "Volume 2", "Vol. 3", "No. 1": the number belongs to the word before it (#227)
+MAYBE = re.compile(r'\b(?:parts?|chapters?|chaps?\.?|books?|numbers?|no|plates?|fig(?:ure)?s?\.?|tables?|maps?|sections?|acts?|phases?|series)\s+\S+$', re.I)      # "Part 2", but also "Reading the Map 88"
+AS_DIGITS = str.maketrans('lIOo', '1100')
 
 
 def entry_page(text, npages):
     """The page number a printed contents line ends with, as (0, roman) or (1, arabic) so that the front matter sorts first, or None
     when the line is no entry: no words before the number, only a chapter label ("Chapter 3"), the "Contents" heading or running
-    head, or a number no page of the book can carry (a year)."""
+    head, a number after "Volume", "Vol." or "No.", or a number no page of the book can carry (a year). An l, I or O beside a digit
+    in the last word is read as 1 or 0 ("l2", "1O4")."""
     t = re.sub(r'\s+', ' ', text or '').strip()
+    if COUNTED.search(t): return None
+    m = re.search(r'(?<![^\s.])[\dlIOo]*\d[\dlIOo]*$', t)
+    if m: t = t[:m.start()] + m[0].translate(AS_DIGITS)
     m = None if LABEL.match(clean(t)) or re.match(r'^\W*contents\b', t, re.I) else ENTRY.match(t)
     if not m: return None
     if m[3]: return (0, value(m[3])[1])
     return (1, int(m[2])) if 0 < int(m[2]) <= npages + RUNS_ON else None
+
+
+def _out_of_order(every, i):
+    """Whether page number i of the contents ([(number, may belong to the word before it)], in reading order) breaks the rising order of the
+    nearest sure ones before and after it. Where those two fall, another list starts between them, and one that fits is enough."""
+    e = every[i][0]; before = next((x for x, maybe in reversed(every[:i]) if not maybe), None); after = next((x for x, maybe in every[i + 1:] if not maybe), None)
+    low, high = before is not None and e < before, after is not None and e > after
+    return (low and high) if before is not None and after is not None and before > after else (low or high)
 
 
 def crowded(chars, npages):
@@ -479,22 +494,26 @@ def crowded(chars, npages):
     of the pages. chars: (item, page, character) for every character an item holds, the nearest one when items stand inside items.
     An item's printed lines are read top to bottom, and it is listed when at least two of its entry lines have page numbers in
     rising order (or equal): two are enough, also when another of its lines breaks the order (9, 3, 12). 'entries' is the longest
-    such run. A long title over two lines whose first line happens to end in a small number is listed too ("The Journals, Volume 2 /
-    and the Letters 45"); an item whose page numbers were recognized as letters is missed. It is an aid for a person, never proof."""
+    such run. A number after a word such as "Part" or "Map" can be the page or belong to the word: it is left out when it breaks the order
+    of the page numbers around it (_out_of_order). A long title over two lines whose first line happens to end in another small number is
+    listed too; an item whose page numbers were recognized as letters is missed. It is an aid for a person, never proof."""
     items = {}
     for it, p, c in chars:
         if c['text'].strip(): items.setdefault(it, []).append((p, c))
-    out = []
+    out, read = [], []
     for cs in items.values():
         lines = []                                       # [page, top, bottom, chars]
         for p, c in sorted(cs, key=lambda z: (z[0], z[1]['top'], z[1]['x0'])):
             L = lines[-1] if lines else None
             if L and L[0] == p and min(L[2], c['bottom']) - max(L[1], c['top']) > 0.4 * (c['bottom'] - c['top']): L[3].append(c); L[2] = max(L[2], c['bottom'])
             else: lines.append([p, c['top'], c['bottom'], [c]])
-        at = [e for L in lines if (e := entry_page(gaptext.gap_text(sorted(L[3], key=lambda c: c['x0'])), npages))]
-        run = []
+        words = [gaptext.gap_text(sorted(L[3], key=lambda c: c['x0'])) for L in lines]
+        read.append((lines[0][0], [(e, bool(MAYBE.search(t.strip()))) for t in words if (e := entry_page(t, npages))]))
+    every = [x for _, xs in read for x in xs]; n = 0
+    for page, xs in read:
+        at = [e for i, (e, maybe) in enumerate(xs, n) if not (maybe and _out_of_order(every, i))]; run = []; n += len(xs)
         for i, e in enumerate(at): run.append(1 + max((run[j] for j in range(i) if at[j] <= e), default=0))
-        if max(run, default=0) > 1: out.append({'page': lines[0][0], 'entries': max(run)})
+        if max(run, default=0) > 1: out.append({'page': page, 'entries': max(run)})
     return sorted(out, key=lambda x: x['page'])
 
 

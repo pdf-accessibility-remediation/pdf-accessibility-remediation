@@ -32,6 +32,23 @@ def test_dot_leaders_and_characters_drawn_out_of_order():
     cs = [('i', 7, c) for c in reversed(glyphs('The Harbor 1', 72, 100, 0) + glyphs('The Road 25', 72, 114, 0))]
     assert SR.crowded(cs, 300) == [{'page': 7, 'entries': 2}]
 
+def test_a_number_that_belongs_to_the_word_before_it():
+    """#227 (273, D32): "Volume 2" is no page number. After everyday words the order of the page numbers around it decides."""
+    page = lambda t: SR.entry_page(t, 300)
+    assert [page(t) for t in ('The Journals, Volume 2', 'Letters, Vol. 3', 'Highway No. 1', 'Letters, vols. 3')] == [None] * 4
+    assert page('The Journals, Volume 2 45') == (1, 45) == page('Volume Two of the Letters 45') and page('No Way Home 12') == (1, 12)
+    assert items('The Journals, Volume 2 / and the Letters 45') == []
+    assert items('The Harbor 30', 'The Journals, Part 2 / and the Letters 45') == []                                  # 2 comes after 30: no page
+    assert items('The Harbor 30', 'Reading the Map 38 / The Hill 45') == [{'page': 7, 'entries': 2}]                  # it fits: a page
+    assert items('The Harbor 30 / The Final Act 212', 'The Hill 45') == [] != items('The Harbor 30 / The Final Act 40', 'The Hill 45')
+    assert items('The Hill 210 / The Final Act 212', 'Map of the Bay 5') == [{'page': 7, 'entries': 2}]               # another list starts after it
+    assert items('The Hill 210', 'The Good Book 3 / Map of the Bay 5') == [{'page': 7, 'entries': 2}]                 # and before it
+
+def test_letters_read_for_digits_beside_a_digit():
+    page = lambda t: SR.entry_page(t, 300)
+    assert [page(t) for t in ('Coming Home l2', 'The Voyage 1O4', 'Return I5', 'The Bay .....3O')] == [(1, 12), (1, 104), (1, 15), (1, 30)]
+    assert page('Apollo') is None and page('Life on Oahu Part II') is None and page('Preface xi') == (0, 11) and page('Model T4 lO') is None
+
 def test_what_is_no_entry():
     assert items('Chapter 3 / The Harbor 25') == [] == items('Contents 7 / The Harbor 25')      # a label; the running head
     assert items('The Winter of 1941 / and the Spring After 45') == []                          # a year no page number reaches
@@ -44,7 +61,7 @@ def test_an_item_over_two_pages_is_listed_once_where_it_starts():
 def test_the_known_false_alarm_and_the_known_miss():
     """Stated in docs/work-order.md: a wrapped title whose first line ends in a small number is listed; page numbers recognized as
     letters are missed."""
-    assert items('The Journals, Volume 2 / and the Letters 45') == [{'page': 7, 'entries': 2}]
+    assert items('Apollo 13 / and the Letters 45') == [{'page': 7, 'entries': 2}]
     assert items('The Harbor I / The Road S4 / The Hill IO$') == []
 
 # ---------------------------------------------------------------- one row, never counted twice
