@@ -96,6 +96,24 @@ def test_a_finished_pdf_that_cannot_be_read_leaves_the_page_working(b, tmp_path)
         finally: call(port, '/close', {}); t.join(5)
     finally: open(b.pdf_out, 'wb').write(keep)
 
+def test_a_fault_of_the_app_is_not_called_a_pdf_that_cannot_be_read(b, monkeypatch, capsys):
+    """269r: the page still opens, the sentence doesn't blame the file, and the log says where it happened."""
+    state = HW.section(b.R)['state']; monkeypatch.setattr(HW.ocrtext.Reader, 'page', lambda self, n: None + 1)
+    s = HW.section(b.R); assert s['unreadable'] == HW.APP_ERROR and 'Traceback' in capsys.readouterr().out
+    with pytest.raises(ValueError) as e: tick(b, state=state)
+    assert e.value.page == HW.APP_ERROR and G.HAW_OK not in review(b)
+
+def test_the_report_line_follows_every_end_of_the_tick(b, tmp_path):
+    """269r: a corrected page, and a report rebuilt from the records, leave no name behind; a rebuild keeps a tick that stands, once."""
+    before = haw_row(b); tick(b); on = haw_row(b); assert on != before
+    r = b.rec; G.refresh(r); r2 = json.loads(json.dumps(r)); G.refresh(r2)
+    assert [x['text'] for s in r2['sections'] for x in s['items'] if x['text'].startswith(f'| {G.HAW_ROW} |')] == [on]
+    t = O.Text(b.pdf); base = t.flow(1); t.close()
+    O.record_correction(b.R, {'page': 1, 'text': base.replace('mauna', 'Mauna'), 'reviewer': 'Lee'}, base, 'page', say=quiet); assert haw_row(b) == before
+@pytest.mark.parametrize('who', ['Kim · Lee', 'Kim (UH) · confirmed by Lee'])
+def test_a_name_with_the_report_s_own_signs(b, who):
+    before = haw_row(b); tick(b, who=who); assert haw_row(b).count(who) == 1; tick(b); assert who not in haw_row(b); tick(b, False); assert haw_row(b) == before
+
 def test_the_review_page_records_it_at_once(b, tmp_path):
     import threading
     from test_ocr_corrections import call, free_port, ocr_data, up

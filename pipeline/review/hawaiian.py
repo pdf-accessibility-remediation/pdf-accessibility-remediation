@@ -8,7 +8,8 @@
 Optional: it closes those pages' rows on the "Deferred" list (lib/glance.py) and never decides Ready to ship. It is kept in the OCR
 review, intake.json's `review`: `hawaiian_checked` {reviewer, date, recorded, via, session, pages: {page: fingerprint of its text}}; one that
 ended or was taken back goes to `hawaiian_history`."""
-import os, datetime, hashlib
+import os, datetime, hashlib, traceback
+import pikepdf
 from . import core, ocr as O, ocrcover
 from lib import glance as G, ocrtext
 
@@ -18,6 +19,12 @@ def _texts(pdf, ps):
     with ocrtext.Reader(pdf) as r: return {p: r.page(p) for p in ps if 1 <= p <= len(r)}
 def _sha(x): return ocrcover.text_sha(x['all'])
 UNREADABLE = 'The finished PDF could not be read, so these pages cannot be checked here. Ask the person who looks after this app to check the file.'
+APP_ERROR = 'These pages cannot be shown because of an error in the app. The finished PDF itself may be sound. Ask the person who looks after this app to look at its log.'
+def _why(e, did):
+    """The sentence for a failed read, and its line in the log: a file that can't be opened or read, or a fault of the app, with where it happened."""
+    file = isinstance(e, (pikepdf.PdfError, pikepdf.PasswordError, pikepdf.DataDecodingError, OSError))
+    print(f'note: the pages in Hawaiian could not be {did} ({type(e).__name__}: {e})' + ('' if file else '\n' + ''.join(traceback.format_exception(e))), flush=True)
+    return UNREADABLE if file else APP_ERROR
 
 def section(R, texts=None):
     """The review page's section for run folder R; None when no page asks for it, or nothing is finished yet: the tick is for a finished PDF's text.
@@ -26,7 +33,7 @@ def section(R, texts=None):
     if not pdf: return None
     try: texts = _texts(pdf, ps) if texts is None else texts
     except Exception as e:                                                     # #227: the rest of the review page still opens
-        print(f'note: the pages in Hawaiian could not be read ({type(e).__name__}: {e})'); return {'unreadable': UNREADABLE, 'state': None, 'tick': None, 'ended': None, 'pages': []}
+        return {'unreadable': _why(e, 'read'), 'state': None, 'tick': None, 'ended': None, 'pages': []}
     read = {r['page']: r for r in (rec.get('apply') or {}).get('page_readings') or [] if _haw(r)}
     labels = core._index(core.load(os.path.join(R, '_audit', 'digest.json')) or core.load(os.path.join(R, 'reviews', '_audit', 'digest.json')) or {})[0]
     rv = ((core.load(os.path.join(R, '_intake', 'intake.json')) or {}).get('review')) or {}; v = rv.get(G.HAW_OK)
@@ -52,7 +59,7 @@ def record(R, fields, via, held=False, session=None, date=None, say=print, wait=
         if not pdf: raise ValueError('this book has no pages in Hawaiian to check')
         who = O.one_line('the reviewer\'s name', fields.get('reviewer'), O.WHO_MAX, required=True)
         try: texts = _texts(pdf, ps)
-        except Exception as e: raise O.refusal(f'the finished PDF could not be read ({type(e).__name__})', UNREADABLE)
+        except Exception as e: raise O.refusal(f'the finished PDF could not be read ({type(e).__name__})', _why(e, 'read'))
         if fields.get('state') != state(texts):
             raise O.refusal('the text of these pages changed since it was shown', 'The text of these pages changed since this page was loaded. Reload the page, then tick the box again.')
         rv = intake.setdefault('review', {})
@@ -68,5 +75,5 @@ def settle(rv, pdf, when, **by):
     v = rv.get(G.HAW_OK)
     if not isinstance(v, dict): return
     try: now = {str(p): _sha(x) for p, x in _texts(pdf, [int(p) for p in v.get('pages') or {}]).items()}
-    except Exception as e: now = None; print(f'note: the pages in Hawaiian could not be compared ({type(e).__name__}: {e})')
+    except Exception as e: now = None; _why(e, 'compared')
     if now != (v.get('pages') or {}): end(rv, 'changed' if now is not None else 'unreadable', when, **by)
