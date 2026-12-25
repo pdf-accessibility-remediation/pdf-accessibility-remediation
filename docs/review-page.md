@@ -769,20 +769,30 @@ Both kinds of approval are for exactly what was shown. If the PDF, the picture, 
 longer counts, and the page says so beside that table or page and asks for a new one. The name is the reviewer's at "Finish Review". Reviewing again keeps the earlier name and date on an
 approval that stays the same. `review.md` lists what was built or treated as text, by whom, and what was left.
 
-### Headings added by rule
+### Headings set by a rule
 
 Two rules of the pipeline work on headings after the AI's decisions: one makes a title that the contents page names a heading, the other
-gives a second title (H1) the level of the same kind of heading on its page. "Headings Added by Rule" (#227) shows these headings in
+gives a second title (H1) the level of the same kind of heading on its page. "Headings Set by a Rule" (#227) shows these headings in
 "Review Again", because they exist only once there is a result. Each stands beside the image of its page, with what the rule did. A
 title whose level the rule could not tell is shown too, as ordinary text.
 
-- **"Not a Heading"** makes the line ordinary text again.
-- **"Change Level"** gives it the level chosen in the list. It reads "Confirm Level" while the rule's own level is chosen, and "Set
-  Level" for a title that is still ordinary text.
-- **"Undo My Choice"** takes the choice back.
+- **"Not a heading"** makes the line ordinary text again.
+- **"Use this level"** gives it the level shown in the list. The list starts at the rule's own level, so one press confirms that level.
+- **"Undo this choice"** takes the choice back.
 
-The next result has the choice, and the heading is no longer listed under "Deferred". `review.md` names who decided it and when. Reviewing
-again keeps the choice, with the earlier name and date. A heading with no choice stays as the rule made it, and stays listed.
+The next result has the choice, and the heading is no longer listed under "Deferred". The status on the page says what was chosen and
+whether that was in a previous session, never by whom. `review.md` names who decided it and when. Reviewing again keeps the choice, with
+the earlier name and date. A heading with no choice stays as the rule made it, and stays listed. The name is the one in "Reviewer" when
+the button is pressed, also when another person finishes the review.
+
+A cutout of the page with the line marked stands with each heading. Under it the page says what a choice does to the levels: a skipped
+level, a second title (H1), or, after "Not a heading", how many smaller headings then belong to the chapter before. The headings it names
+are links. The check before "Finish Review" counts the same headings, because the result keeps a list of all its headings in reading
+order. A result made before that list existed has no such messages, and the page says that the levels are checked in the next result.
+
+In a book with more than ten of these headings, lines that look alike (all in capitals, or all starting with a number) are also shown
+together, each with its cutout. "None of these are headings" makes every line of the group without a choice ordinary text, and one press
+takes that back. Each line can still be decided on its own.
 
 ### Hidden lines to check
 
@@ -799,8 +809,9 @@ card of the rule lists its own lines too, under "Lines to Check".
 - **"Undo my choice"** takes the choice back.
 
 Every other line stays hidden until a person decides. A name has to be entered in the "Reviewer" field first: the choice keeps it, with the
-day. The next result carries the choices out, and a line with a choice is no longer listed under "Deferred". `review.md` names who chose
-and when. Reviewing again keeps the choice with the earlier name and date, and a PDF edited by hand brings it back with its page.
+day. The next result carries the choices out, and a line with a choice is no longer listed under "Deferred". The status on the page says
+what was chosen ("Kept readable", "Left hidden"), and `review.md` names who chose and when. Reviewing again keeps the choice with the
+earlier name and date, and a PDF edited by hand brings it back with its page.
 
 A hidden line that isn't named here can't be kept from this page. Reject its rule or change the rule's pages instead.
 
@@ -906,7 +917,7 @@ Every save also runs the check: the same rules `decide.py` uses on the AI's repl
   - A refused text's message opens with what was found: "More than half of this alt text (69%) repeats words printed on the page (marked above), so it is not written into the PDF" ("About half" up to 51%), "This alt text repeats a passage of 96 characters printed on the page…", or "This alt text holds Chinese, Japanese or Korean characters that the page's OCR text lacks. The AI must not write the book's text…". Then it says what to do, with no further line after it.
   - **Finish Review** waits until you choose one of these:
     - **Change**, and take out the marked words. The box starts with the AI's text, and the copied passages stand above it, each with a button, **Remove from the text**. Alt text you write or change yourself is always written: the rule limits the AI, not a person. When it still copies half of its length or more, or one run of 80 characters or more, the card says so ("This text still repeats words printed on the page (92%)…"). That never stops **Finish Review**. The report notes it as "the AI's text, changed by" and your name, or "written by" and your name when half or more of the AI's words are gone.
-    - **Keep This Text as My Choice**, the button under the message, when the description needs its quoted words. It counts as **Change** with the AI's own words. The card then says "Kept as a Person's Choice: the AI's text, kept by" and your name, and the report names it the same way, never as words you wrote. The name is stored when you press the button: a note, or another person who finishes the review, doesn't change it. If you typed a text of your own, the page asks before it replaces it. **Clear** takes the choice back, and editing the words makes it an ordinary change.
+    - **Keep This Text as My Choice**, the button under the message, when the description needs its quoted words. It counts as **Change** with the AI's own words. The card then says "Kept as a Person's Choice: the AI's text." The report says "the AI's text, kept by" and your name, never that you wrote the words. The name is stored when you press the button: a note, or another person who finishes the review, doesn't change it. If you typed a text of your own, the page asks before it replaces it. **Clear** takes the choice back, and editing the words makes it an ordinary change.
     - **Reject**, when the image is only printed text.
   - **When a text can't be kept as it is.** The button is left out when more than 80% of the text is copied, or when it holds Chinese, Japanese or Korean characters the page's text lacks. The message says why. The button works on one card at a time and needs your name as the reviewer: without one, the page asks for it and changes nothing.
 - **Choices left out.** A choice the check doesn't accept but that no card holds (for example a page number in one of the AI's deferrals) is listed as left out. It is not applied, as before, and it never stops **Finish Review**.
@@ -1021,7 +1032,7 @@ The logic is in `pipeline/review/core.py`, apart from the web layer (`server.py`
   - `parts` names a move's wrong page boxes (`a`, `b`, `before_page`).
   - `/finish` answers `needs: "invalid"` while `fields` or `conflicts` is non-empty; `unplaced` never blocks it.
   - `core.problems` also returns the gaps, so the check runs once per save.
-- **Gaps** (`core.gaps` on the checked order, or `core.preview` for the check and the gaps together): `[{id: h1 | figures_without_alt | page_figures_without_alt | no_title | title_kept | weak_alt | heading_skips | header_cols_refused, what, add?: {kind, target?}}]`. `core.finish` takes the reasons as `gaps_ack: {id: reason}`.
+- **Gaps** (`core.gaps` on the checked order, or `core.preview` for the check and the gaps together): `[{id: h1 | figures_without_alt | page_figures_without_alt | no_title | title_kept | weak_alt | heading_skips | header_cols_refused, what, links?, add?: {kind, target?}}]`. The check's answer also has `heads`, `{card: [{say, links}]}`: what the levels around a heading set by a rule become with the choices so far (`lib/headlist.py`). `core.finish` takes the reasons as `gaps_ack: {id: reason}`.
 - `review_decisions.json` also holds `saved_at` (the browser's time of the last change, used to pick the newer copy), and `session_name` and `session_notes` when set (`core.session_fields` cleans them and checks the limits).
 - `POST /keep` takes the same body as `/save` and only writes `review_decisions.json`; the page sends it when the name or notes lose focus. The server writes one request at a time, and refuses `/keep` and `/save` once Finish has started.
 - The server answers only to itself: the `Host` must be `localhost` or `127.0.0.1` on its port, and a POST must be `application/json` from the page's own origin. Another web page open in the browser cannot submit a review, and cannot show the review page inside a frame of its own: every response says `X-Frame-Options: DENY` and `frame-ancestors 'none'`.

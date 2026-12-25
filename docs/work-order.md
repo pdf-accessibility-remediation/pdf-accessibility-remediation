@@ -493,12 +493,14 @@ review.md names every added heading, with its page and level, under "Headings Ad
 the record: `made`, `level`, `already` for the entries that have a heading, and `offset`.) `APPLY_CONTENTS_HEADS=off` turns the step off.
 
 The step runs after the work order, so the first review doesn't show these headings. "Deferred" gives them one row per book, and
-"Review Again" shows each with its page, under ["Headings Added by Rule"](review-page.md#headings-added-by-rule). A person's choice there goes into the
+"Review Again" shows each with its page, under ["Headings Set by a Rule"](review-page.md#headings-set-by-a-rule). A person's choice there goes into the
 work order's `rule_headings` (`id`, `step`, `obj` when the tag comes from the file, `page`, `text`, `at`, `type` P or H1 to H6, `by`,
 `on`). The executor carries it out after this step and after the one for
 [second top-level headings](#second-top-level-headings), so the levels the rules give to other headings don't change. The heading then leaves
 `made` or `level` and stands in the log's `rule_headings` (`done`). A choice about a heading that the rule didn't add this time changes nothing and is
-listed with its reason (`left`). The AI can't give `rule_headings`: they are dropped from its answer.
+listed with its reason (`left`). When the tag's number has changed, a choice goes to a heading only when its page and its words are the same,
+and, where the same words stand more than once, its place on the page. The log's `headings` lists every heading of the result in reading
+order (`page`, `text`, `level`, and for a rule's own `row` and `rule`). The AI can't give `rule_headings`: they are dropped from its answer.
 
 ### Endnotes built from their printed lines
 
@@ -1169,7 +1171,7 @@ all of these hold:
 - the AI's decisions don't name the heading. When a person changed or turned down the AI's level for it, it stays as the person left it
 
 Each one is listed in review.md under "Second top-level headings given a level by rule", in one row per book under "Deferred", and in
-"Review Again" under ["Headings Added by Rule"](review-page.md#headings-added-by-rule), where a person confirms or changes the level. An H1 that is still
+"Review Again" under ["Headings Set by a Rule"](review-page.md#headings-set-by-a-rule), where a person confirms or changes the level. An H1 that is still
 one too many stays, and the check "Headings: exactly one H1 (the title)" names the pages.
 
 ### Structure checks

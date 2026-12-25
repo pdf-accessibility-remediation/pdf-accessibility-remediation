@@ -25,7 +25,7 @@ import os, re, sys, copy, json, time, shutil, datetime, tempfile, subprocess, th
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, HERE)
-from lib import auditrows, intakerows, workorder_check, readorder, gaptext, langtag, langreq, keptscans, pagemap, tagdiff, spokenwords, ocrfix, ocrwords, ruleheads, keeplines  # noqa: E402
+from lib import auditrows, intakerows, workorder_check, readorder, gaptext, langtag, langreq, keptscans, pagemap, tagdiff, spokenwords, ocrfix, ocrwords, ruleheads, headlist, keeplines  # noqa: E402
 
 from review import approvals  # noqa: E402  #227
 
@@ -44,7 +44,7 @@ ADD_KINDS = {'retype': 'Heading or tag change', 'alt': 'Alt text', 'actual_text'
              'decoration': 'Mark as decoration', 'page_figures': 'Alt text', 'tables': 'Table rows and headers',
              'rolemap': 'Style mapping', 'document': 'Document', 'ocr_words': 'OCR words', 'move_section': 'Section move',
              'scan_table': 'Table on a scan', 'text_page': 'Page treated as text',   # #227: these two have sections of their own (review/approvals.py)
-             'rule_heading': 'Heading added by a rule',                              # and this one too (lib/ruleheads.py)
+             'rule_heading': 'Heading set by a rule',                                # and this one too (lib/ruleheads.py)
              'keep_line': 'Line that a hiding rule hides'}                           # #227: on the rule's card, or in a place of its own (lib/keeplines.py)
 MAPPABLE = workorder_check.ALLOWED - {'Figure'} | {'H'}  # a style mapped to one of these can be given a new level
 
@@ -1625,7 +1625,7 @@ def add_entries(wo, additions, adds, reviewer='', mark=False, forms=None):
             if w_: no(w_)
             continue
         if k == ruleheads.KIND:                           # #227: a heading the rules added or changed after the AI's decisions
-            w_ = ruleheads.add(wo, t, v, reviewer, tag)
+            w_ = ruleheads.add(wo, t, v, reviewer, tag, press_name(a))
             if w_: no(w_)
             continue
         if k == keeplines.KIND:                           # #227: a line that a hiding rule names, kept readable or hidden again
@@ -2489,10 +2489,16 @@ def _level(style, wo, styles):
     st = styles.get(style) or {}
     return (wo.get('rolemap') or {}).get(style) or st.get('maps_to') or style
 
-def gaps(wo, digest, ai=None):
+def heads_of(R, wo, digest):
+    """#227 (283): the current result's headings in reading order with wo's choices put in (lib/headlist.py). None in a first review, and for a result
+    from before that list was written: then the levels are judged from the digest and the order alone."""
+    _labels, by_obj, styles, *_rest = _index(digest)
+    return headlist.after(load(os.path.join(R, headlist.FILE)), wo, by_obj, styles)
+
+def gaps(wo, digest, ai=None, heads=None):
     """What is still missing once the order is applied: [{id, what, add?}]. A warning, not a block: the reviewer can
     add what is missing, or finish and say why. add is {kind, target} for the add form. ai: the AI's own order, for what
-    a person rejected."""
+    a person rejected. heads: heads_of(), which knows the headings that a rule made too."""
     labels, by_obj, styles, figs, pfigs, words, sheet_of = _index(digest)
     out = []
     # H1s: every element of a style at H1, then the retypes moving single elements on or off H1
@@ -2503,8 +2509,12 @@ def gaps(wo, digest, ai=None):
         was = _level(x.get('style'), wo, styles) if x.get('style') else None
         if was == 'H1' and it.get('type') != 'H1': n -= 1
         if was != 'H1' and it.get('type') == 'H1': n += 1; moved.append(f'"{(x.get("text") or it.get("obj"))[:60]}" (PDF p. {x.get("page")})')
-    where = [f'every "{s}" element ({c})' for s, c in h1.items() if c] + moved
-    if n < 1:
+    where = [f'every "{s}" element ({c})' for s, c in h1.items() if c] + moved; ones = headlist.second(heads or [])
+    if heads is not None: n = len(ones)
+    if n > 1 and ones:
+        out.append({'id': 'h1', 'what': f'{n} H1s: ' + '; '.join(headlist.say(h) for h in ones[:6]) + (f'; and {n - 6} more' if n > 6 else '') + '. A book should have one, the title.',
+                    'links': [headlist.link(h) for h in ones[:6]]})
+    elif n < 1:
         out.append({'id': 'h1', 'what': 'No H1: once this review is applied, no element is a level-1 heading (the book title). '
                     'Add one under Heading or tag change.', 'add': {'kind': 'retype'}})
     elif n > 1:
@@ -2535,7 +2545,7 @@ def gaps(wo, digest, ai=None):
         out.append({'id': 'page_figures_without_alt', 'what': f'{len(left)} whole-page figure{"s" if len(left) != 1 else ""} '
                     'with no alt text, on PDF ' + ', '.join(map(str, left[:12])) + (f' and {len(left) - 12} more pages' if len(left) > 12 else ''),
                     'add': {'kind': 'page_figures', 'target': left[0]}})
-    out += _gaps_59(wo, digest, by_obj, styles, figs, ai)
+    out += _gaps_59(wo, digest, by_obj, styles, figs, ai, heads)
     return out
 
 # #59: warnings, not refusals (the review can finish with a reason; the report lists them)
@@ -2555,7 +2565,7 @@ def alt_problem(alt, near=''):
     if len(a) > ALT_LONG: return f'{len(a)} characters long (a longer description belongs in the text or a caption)'
     return None
 
-def _gaps_59(wo, digest, by_obj, styles, figs, ai=None):
+def _gaps_59(wo, digest, by_obj, styles, figs, ai=None, heads=None):
     out = []
     doc = digest.get('document') or {}
     own = str(doc.get('title') or doc.get('xmp_title') or '').strip()
@@ -2596,7 +2606,13 @@ def _gaps_59(wo, digest, by_obj, styles, figs, ai=None):
                 seen.add(o); hs.append((x['page'], k != 'headings', i, int(lv[1]), x))
     hs.sort(key=lambda h: h[:3])
     skips = [(a, b) for a, b in zip(hs, hs[1:]) if b[3] > a[3] + 1]
-    if skips:
+    if heads is not None:                              # #227: from the result's own list. A place that a choice touched comes first
+        skips = headlist.skipped(heads); near = skips[:headlist.NAMED]
+        if skips:
+            out.append({'id': 'heading_skips', 'what': f'{len(skips)} heading level{"s" if len(skips) != 1 else ""} skipped: '
+                        + '; '.join(f'{headlist.say(a)} then {headlist.say(b)}' for a, b, _t in near) + (f'; and {len(skips) - len(near)} more' if len(skips) > len(near) else '')
+                        + '. A screen reader user moves by level, so a skipped level reads as a missing section.', 'links': [headlist.link(h) for a, b, _t in near for h in (a, b)]})
+    elif skips:
         say = lambda h: f'H{h[3]} "{str(h[4].get("text") or "")[:50]}" (PDF {h[0]})'
         out.append({'id': 'heading_skips', 'what': f'{len(skips)} heading level{"s" if len(skips) != 1 else ""} skipped: '
                     + '; '.join(f'{say(a)} then {say(b)}' for a, b in skips[:4]) + (f'; and {len(skips) - 4} more' if len(skips) > 4 else '')
@@ -2695,7 +2711,8 @@ def preview(R, wo):
     """What the check would drop from wo, and the gaps left after it, without changing wo."""
     wo = copy.deepcopy(wo)
     dropped = check(R, wo)
-    return dropped, gaps(wo, load(os.path.join(R, '_audit', 'digest.json')))
+    digest = load(os.path.join(R, '_audit', 'digest.json'))
+    return dropped, gaps(wo, digest, heads=heads_of(R, wo, digest))
 
 # ------------------------------------------------------------------ problems: the check's verdict, card by card
 # What to do about each reason the check (lib/workorder_check.py) or add_entries gives, for the page: sentence case, no
@@ -2734,10 +2751,10 @@ FIX = {
     approvals.ALT_TOO: 'You added a description for this page. Remove it under "Added by You", or keep the page as a picture.',
     approvals.ALT_CARD: 'This page is treated as text, so it has no picture left to describe. Reject the other card, or keep the page as a picture.',
     ruleheads.NOBODY: 'Enter your name as the reviewer at the top of the page: the record says who chose this.',
-    ruleheads.UNKNOWN: 'This heading is no longer among those listed. Select "Undo My Choice".',
+    ruleheads.UNKNOWN: 'This heading is no longer among those listed. Select "Undo this choice".',
     keeplines.NOBODY: 'Enter your name as the reviewer at the top of the page: the record says who chose this.',
     keeplines.UNKNOWN: 'This line is no longer among those listed. Select "Undo my choice".',
-    ruleheads.ELSEWHERE: 'Another card already decides the level of this heading. Remove that decision, or select "Undo My Choice" here.',
+    ruleheads.ELSEWHERE: 'Another card already decides the level of this heading. Remove that decision, or select "Undo this choice" here.',
     'unknown obj': 'This points at something the audit did not find in the book. Reject it.',
     'not a single-run figure listed in the digest': 'Only a figure drawn as one image can be hidden as decoration. Reject this choice.',
     'bad regex': 'The text pattern is not valid, so the rule cannot be applied. Reject it.',
@@ -2855,6 +2872,7 @@ def problems(R, ai_wo, items, decisions, additions, adds, reviewer='', set_in=No
       fields:    [{card, why, fix, origin, parts?}]  a card whose own value fails a rule (parts: which of a move's page boxes)
       conflicts: [{cards, why, fix, origin}]         choices that clash (two moves overlap, an addition the AI already decided)
       unplaced:  [{where, why, fix}]                 what the check drops that no card holds: left out, as before; never blocks Finish
+      heads:     {card: [{say, links}]}  (only for a result that lists its headings) a skipped level, a second H1, or smaller headings left behind, beside the choice (#227)
       repeats:   [{card, say}]  (only when there are any) a person's alt text that still copies the page's words: a line, never a problem (#227)
     origin: review (changed or added in this review), earlier (set in an earlier session: set_in), ai (the AI's choice, untouched)."""
     digest = load(os.path.join(R, '_audit', 'digest.json'))
@@ -2965,7 +2983,11 @@ def problems(R, ai_wo, items, decisions, additions, adds, reviewer='', set_in=No
                      else [m.get('_card') for m in moves] if why.startswith('a work order') else [])
             out['conflicts'].append({'cards': list(dict.fromkeys([x for x in other if x in ids] + [aid])), 'why': why, 'fix': fix(why, N), 'origin': 'review'})
         else: out['fields'].append({'card': aid, 'why': why, 'fix': fix(why, N), 'origin': 'review'})
-    return out, gaps(wo, digest, ai_wo)
+    heads = heads_of(R, wo, digest)
+    for h in heads or []:                              # a level that the reviewer added to a style has its own card
+        if h.get('card') not in ids and f'add:{h.get("card")}' in ids: h['card'] = f'add:{h["card"]}'
+    if heads is not None: out['heads'] = headlist.notes(heads)
+    return out, gaps(wo, digest, ai_wo, heads)
 
 def held_back_info(R, run_dir=None):
     """#159: the word forms the language step held back, for the review page: from language_run.json while the run waits for
@@ -3064,8 +3086,8 @@ def finish(R, ai_wo, wo, reviewer, date, method, decisions=None, items=None, not
     if (wo.get('source') or {}).get('sha256') != (ai_wo.get('source') or {}).get('sha256'):
         raise ValueError('source.sha256 differs from the AI\'s work order: leave "source" as it was')
     dropped = check(R, wo)
-    open_gaps = []
-    for g in gaps(wo, load(os.path.join(R, '_audit', 'digest.json')), ai_wo):
+    open_gaps = []; digest = load(os.path.join(R, '_audit', 'digest.json'))
+    for g in gaps(wo, digest, ai_wo, heads_of(R, wo, digest)):
         reason = str((gaps_ack or {}).get(g['id']) or gap_default or '').strip()
         if not reason: raise ValueError(f'say why this is left open, or add what is missing: {g["what"]}')
         open_gaps.append({'id': g['id'], 'what': g['what'], 'reason': reason})

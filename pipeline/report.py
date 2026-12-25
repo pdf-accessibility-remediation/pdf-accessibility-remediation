@@ -443,6 +443,7 @@ record = {
               **({'backmatter': log['backmatter']} if log.get('backmatter') else {}),    # #209: sections tagged, refusals with their reasons
               **({'contents': log['contents']} if any((log.get('contents') or {}).values()) else {}),    # #227: contents pages built from their printed lines, and those left as they were
               **({'contents_heads': log['contents_heads']} if log.get('contents_heads') else {}),      # #227: headings made from the contents page's titles
+              **({'headings': log['headings']} if log.get('headings') else {}),                  # #227: in reading order, for the review page's check of the levels
               **({'note_lines': log['note_lines']} if log.get('note_lines') else {}),    # #227: endnotes built from their printed lines, or why they were left
               **({'hyphens': {k: v for k, v in log['hyphens'].items() if k != 'written'}            # #176: counts and reasons, and every word joined
                              | {'written': [{'page': x['page'], 'text': x['text'], 'spoken': x['spoken'], **({'lang': x['lang']} if x.get('lang') else {}),
@@ -1385,7 +1386,7 @@ if tk := (log.get('table_kids') or {}).get('moved'):       # #227: a caption tha
 # #227: headings from a rule are not in the work order, so the first review didn't show them. "Review Again" does (lib/ruleheads.py),
 # and a heading that a person decided there leaves the open list
 _rh = log.get('rule_headings') or {}
-RH_WHERE = 'These are not decisions of the AI. "Review Again" shows them with their pages, under "Headings Added by Rule", where a person confirms or changes the level, or selects "Not a Heading".'
+RH_WHERE = 'These are not decisions of the AI. "Review Again" shows them with their pages, under "Headings Set by a Rule", where a person confirms or changes the level, or selects "Not a heading".'
 def rh_decided(step):
     done, left = ([x for x in _rh.get(k) or [] if x.get('step') == step] for k in ('done', 'left')); out = []
     if done:

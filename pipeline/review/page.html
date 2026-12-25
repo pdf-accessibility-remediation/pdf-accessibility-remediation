@@ -273,7 +273,10 @@ section > h2 { font-size: 16px; margin: 18px 0 8px; padding-bottom: 4px; border-
 .tp-grid > li.yes { border-color: var(--ok); } .tp-grid > li > a { display: inline-block; margin-top: 6px; } .tp-grid .imgs { margin: 0 0 6px; } .tp-sure { background: var(--flag); border-radius: 8px; padding: 10px 14px; margin: 8px 0; }
 #navList a span + span { white-space: nowrap; }
 @media (max-width: 900px) { .st-two { grid-template-columns: 1fr; } }
-.rh-page .imgs img { max-height: 440px; } .rh-list { list-style: none; margin: 0; padding: 0; } .rh-list li { border: 1px solid var(--line); border-left-width: 4px; border-radius: 6px; padding: 10px 12px; margin: 0 0 10px; } .rh-list li.yes { border-left-color: var(--ok); }
+.hg-strip { position: relative; overflow: hidden; max-width: 560px; margin: 4px 0; border: 1px solid var(--line); background: #fff; } .hg-strip img { position: absolute; left: 0; width: 100%; max-width: none; } .hg-strip i { position: absolute; outline: 2px solid #1f5fae; background: rgba(31, 95, 174, .16); pointer-events: none; }
+.rh-group { border: 1px solid var(--line); border-radius: 6px; padding: 10px 12px; margin: 0 0 10px; } .rh-group h4 { margin: 0 0 6px; font-size: 15px; }
+.rh-note:empty { display: none; } .rh-note { margin: 6px 0; }
+.rh-list { list-style: none; margin: 0; padding: 0; } .rh-list h4 { margin: 0 0 6px; font-size: 15px; } .rh-list li { border: 1px solid var(--line); border-left-width: 4px; border-radius: 6px; padding: 10px 12px; margin: 0 0 10px; } .rh-list li.yes { border-left-color: var(--ok); }
 .unplaced-list li { padding: 3px 0; border-top: 1px solid var(--border); }
 .dict-rule-sample li:first-child, .dict-ov-list li:first-child, .misread-list li:first-child, .unplaced-list li:first-child { border-top: 0; }
 .dict-badge { display: inline-block; margin-left: -2px; padding: 1px 6px; border: 1px solid var(--border); border-radius: 3px; font-size: .88em; color: var(--muted); }
@@ -656,7 +659,7 @@ function settle() {
     if (w[id]) marks[id] = w[id]; else delete marks[id];
     if (el) markCard(el);
   }
-  repeatLines(); checkLine(); updateCounts();                         // #58: "Needs Fixing" follows the check
+  headNotes(); repeatLines(); checkLine(); updateCounts();                         // #58: "Needs Fixing" follows the check
 }
 // #227: a person's alt text that still copies as much of the page as a refused one: written as it is, so a line that says so, not a problem.
 // Said when it changes, never while the text is being typed; a text that no longer does loses it at once
@@ -2077,25 +2080,24 @@ function markedText(t, spans) {
   }
   return h + esc(cs.slice(at).join(''));
 }
-// whose choice stands on this card: an earlier session's while it is only carried on, a note added since or not ({by, session}; no name when that
-// session's record can't be read), else the name at the press ({by}), null without one
-function choiceBy(it) {
+// a choice counts with a name: an earlier session's while it is only carried on, a note added since or not, else the one at the press. The record
+// and the report say whose it is, the card doesn't
+function named(it) {
   const d = state.decisions[it.id] || {}, st = SESSION && SESSION.set_in && SESSION.set_in[it.id] && SESSION.start && SESSION.start[it.id];
-  if (st && sameChoice(st, d, false)) { const session = st.by_in || SESSION.set_in[it.id]; return { by: st.by || (SESSION.set_by || {})[session] || '', session }; }
-  const by = d.by || state.reviewer.trim(); return by ? { by } : null;
+  return !!(st && sameChoice(st, d, false) || d.by || state.reviewer.trim());
 }
-// who keeps the AI's text on this card with "Keep This Text as My Choice"
-function keptBy(it) {
+// whether the AI's text on this card is kept with "Keep This Text as My Choice"
+function isKept(it) {
   const d = state.decisions[it.id] || {}, q = it.context.quote;
-  return it.key !== 'alt' || !q || q.keep !== true || d.status !== 'changed' || d.kept !== true || d.value !== it.ai ? null : choiceBy(it);
+  return it.key === 'alt' && !!q && q.keep === true && d.status === 'changed' && d.kept === true && d.value === it.ai && named(it);
 }
-const keptWords = k => '<b>Kept as a Person\'s Choice:</b> the AI\'s text, kept ' + (k.by ? 'by ' + esc(k.by) + (k.session ? ' in Session ' + Number(k.session) : '') : 'in an earlier review') +
-  '. It is part of the PDF when the review is finished. The report notes that this description repeats words printed on the page, so a screen reader may read them twice.';
+const keptWords = '<b>Kept as a Person\'s Choice:</b> the AI\'s text. It is part of the PDF when the review is finished. ' +
+  'The report notes that this description repeats words printed on the page, so a screen reader may read them twice.';
 // an approval from before the cards marked the copied words (core.quotes_unseen): it says nothing about them, so the text stays one to check
 const unseen = it => !!SESSION && (SESSION.quote_unseen || []).includes(it.id) && sameChoice(SESSION.start[it.id], state.decisions[it.id] || {}, false);
 function keptLine(art) {                               // the lines of one card, after a change on it or of the reviewer's name
-  const el = art && art.querySelector('.kept-line'), by = el && keptBy(byId[art.dataset.id]), un = art && art.querySelector('.unseen-line');
-  if (el) { el.hidden = !by; el.innerHTML = by ? keptWords(by) : ''; }
+  const el = art && art.querySelector('.kept-line'), kept = el && isKept(byId[art.dataset.id]), un = art && art.querySelector('.unseen-line');
+  if (el) { el.hidden = !kept; el.innerHTML = kept ? keptWords : ''; }
   if (un) un.hidden = !unseen(byId[art.dataset.id]);
 }
 // the copied passages a text still holds, each with a button that takes it out: the marks can't be shown inside the box itself
@@ -2204,7 +2206,7 @@ function card(it) {
     '<label><input type="radio" name="st-' + esc(it.id) + '" data-act="status" value="' + v + '"' + (st === v ? ' checked' : '') + '> ' + l + '</label>').join('') +
     '<button type="button" class="clear" data-act="clear"' + (st ? '' : ' hidden') + ' title="Clear this choice: back to not reviewed">Clear</button></div>';
   if (it.edit && !SEEN_ONLY.has(it.key)) h += '<div class="edit"' + (st === 'changed' ? '' : ' hidden') + '><div class="edit-label">New Value</div>' + (it.key === 'alt' && c.quote ? cutsBox(it, d) : '') + editor(it, d) + '</div>';
-  if (c.quote && c.quote.keep === true) { const by = keptBy(it); h += '<div class="ctx kept-line" tabindex="-1"' + (by ? '' : ' hidden') + '>' + (by ? keptWords(by) : '') + '</div>'; }
+  if (c.quote && c.quote.keep === true) { const kept = isKept(it); h += '<div class="ctx kept-line" tabindex="-1"' + (kept ? '' : ' hidden') + '>' + (kept ? keptWords : '') + '</div>'; }
   if (it.key === 'alt' && c.kept_scan) h += '<div class="ctx repeat-line" aria-live="polite"></div>';
   if (SESSION && (SESSION.quote_unseen || []).includes(it.id)) h += '<div class="ctx unseen-line"' + (unseen(it) ? '' : ' hidden') + '>This text was approved before the words copied from the page were marked here, so the report still lists it as one to check. To confirm it, select "Clear", then "Approve".</div>';
   if (c.carried_from_parent) { const cf = c.carried_from_parent; h += '<div class="ctx"><b>' + esc(tc('Carried from the earlier run')) + '</b>' + (cf.how ? ': matched by ' + esc(cf.how) : '') + (cf.page_before && cf.page && cf.page_before !== cf.page ? ' (PDF ' + esc(cf.page_before) + ', now PDF ' + esc(cf.page) + ')' : '') + '. The edit may have changed what it was about: check it still fits.</div>'; }
@@ -2235,7 +2237,7 @@ function renderToCheck() {
 // "Build This Table" on that table; there is no button for several. Changing the headers takes an approval back. The server checks every choice again.
 const SCANT = ADDABLE.scan_table || [], TEXTP = ADDABLE.text_page || [], headDraft = {};
 const headNow = t => { const a = added(t), v = a ? a.value : t.default; return headDraft[t.id] || [v.header_rows, v.header_cols]; };
-const wasBy = (t, same) => t.earlier && same ? ' Approved by ' + esc(t.earlier.approved.by) + ' on ' + esc(t.earlier.approved.on) + ', in a previous session.' : '';
+const wasBy = (t, same) => t.earlier && same ? ' Approved in a previous session.' : '';
 // an approval for something that has changed since (a saved draft's, an earlier session's) counts no longer, and the card says so
 const outdated = new Set(SCANT.concat(TEXTP).filter(t => { const a = added(t); return a && (a.value || {}).sha !== t.sha; }).map(t => t.id));
 state.additions = state.additions.filter(a => !outdated.has(aid(a)));
@@ -2369,8 +2371,14 @@ function approvalsLine() {                              // for the Finish dialog
   const b = SCANT.filter(added).length, p = TEXTP.filter(added).length;
   return (SCANT.length ? ' ' + plural(b, 'table', 'tables') + ' on scanned pages will be built, and ' + (SCANT.length - b) + ' left as ' + (SCANT.length - b === 1 ? 'it is' : 'they are') + '.' : '') +
     (p ? ' ' + plural(p, 'scanned page', 'scanned pages') + ' will be treated as text.' : '') +
-    (rhLeft() ? ' ' + plural(rhLeft(), 'heading', 'headings') + ' under "Headings Added by Rule" ' + (rhLeft() === 1 ? 'has no choice and stays as it is' : 'have no choice and stay as they are') + '.' : '') +
+    (rhLeft() ? ' ' + plural(rhLeft(), 'heading', 'headings') + ' under "Headings Set by a Rule" ' + (rhLeft() === 1 ? 'has no choice and stays as it is' : 'have no choice and stay as they are') + '.' : '') +
     (hlLeft() ? ' ' + plural(hlLeft(), 'line', 'lines') + ' under "Hidden Lines to Check" ' + (hlLeft() === 1 ? 'has no choice and stays as it is' : 'have no choice and stay as they are') + '.' : '');
+}
+// #227: the strip of the page around a line, as wide as the page, with the line marked: cut out here, so no picture is made for it
+function hgStrip(r) {
+  const [l, t, R, b] = r.vis, w = R - l, h = b - t, top = Math.max(0, r.box[1] - t - 45), bot = Math.min(h, r.box[3] - t + 45), H = Math.max(bot - top, 1), pc = x => Math.round(x * 1000) / 1000 + '%';
+  return '<div class="hg-strip" style="aspect-ratio:' + Math.round(w) + ' / ' + Math.round(H) + '"><img loading="lazy" src="' + png(r.page) + '" style="top:' + pc(-100 * top / H) + ';height:' + pc(100 * h / H) + '" alt="PDF ' + esc(r.page) + ', the line “' + esc(r.text) + '” as printed">' +
+    '<i style="left:' + pc(100 * (r.box[0] - l) / w) + ';top:' + pc(100 * (r.box[1] - t - top) / H) + ';width:' + pc(100 * (r.box[2] - r.box[0]) / w) + ';height:' + pc(100 * (r.box[3] - r.box[1]) / H) + '"></i></div>';
 }
 // #227: headings that a rule added or changed after the AI's decisions (DATA.addable.rule_heading, "Review Again" only), beside their page.
 // A choice is written into the next result. One without a choice stays as the rule made it.
@@ -2379,7 +2387,7 @@ const rhName = v => v === 'P' ? 'not a heading' : 'level ' + v.slice(1) + ' (' +
 const rhLevel = t => { const a = added(t), v = a ? a.value : t.offer.now; return rhPick[t.id] || (v && v !== 'P' ? v : ''); };      // the level shown in the list
 function rhSaid(t) {                                    // what the rule did, and why
   const o = t.offer;
-  return !o.now ? 'This heading was chosen in a previous session, but the rule no longer adds or changes it. The choice has no effect.'
+  return !o.now ? 'This heading was chosen in a previous session, but the rule no longer adds or changes it. The choice has no effect. Undo it, or it is listed as not applied in every new result.'
     : o.step === 'missed_h1' ? 'This line was tagged as a second title of the book. A rule made it a heading at ' + rhName(o.now) + (o.like ? ', like “' + esc(o.like) + '” on the same page' : '') + '.'
     : o.now === 'P' ? 'The contents page names this title. No rule could tell its level, so it was left as ordinary text.'
     : 'The contents page names this title. A rule made it a heading at ' + rhName(o.now) + '.';
@@ -2387,45 +2395,83 @@ function rhSaid(t) {                                    // what the rule did, an
 function rhStatus(t) {
   const a = added(t), e = t.earlier || {}, o = t.offer, v = a && a.value;
   if (!a) return 'Not decided yet. ' + (o.now === 'P' ? 'It stays ordinary text.' : 'It stays as the rule made it.');
-  return (v === 'P' ? 'Your choice: not a heading.' : 'Your choice: a heading at ' + rhName(v) + '.') +
-    (e.type === v && e.by ? ' Chosen by ' + esc(e.by) + (e.on ? ' on ' + esc(e.on) : '') + ', in a previous session.' : '');
+  return (e.type === v && e.by && (!a.by || a.by === e.by) ? 'Choice from a previous session: ' : 'Choice: ') + (v === 'P' ? 'not a heading.' : 'a heading at level ' + v.slice(1) + '.');      // who chose is in the record and in review.md
 }
-const rhButton = (t, v) => v && v === t.offer.now ? 'Confirm Level' : t.offer.now === 'P' ? 'Set Level' : 'Change Level';
-function rhHead(t) {
-  const lv = rhLevel(t), a = added(t), id = esc(t.id), what = esc(t.offer.text);
-  return '<li id="card-' + id + '" data-aid="' + id + '"' + (a ? ' class="yes"' : '') + ' tabindex="-1"><h3>“' + what + '”</h3><p>' + rhSaid(t) + '</p>' +
-    '<p class="st-status' + (a ? ' yes' : '') + '" role="status">' + rhStatus(t) + '</p>' +
+// #227 (283): what the check says about the levels around a heading, beside its choice and on the card of a heading (PROBS.heads, lib/headlist.py)
+let rhLast = null;                                      // [the card last decided here, what stood beside it]
+const headSays = id => ((PROBS || {}).heads || {})[id] || [];
+const headHtml = id => headSays(id).map(x => '<span class="flag">' + withLinks(x.say, x.links, (c, words) => '<a href="#card-' + esc(c) + '" data-card="card-' + esc(c) + '">' + esc(words) + '</a>') + '</span>').join('<br>');
+function headNotes() {
+  document.querySelectorAll('#rule-heads .rh-note').forEach(p => { const h = headHtml(p.closest('li').dataset.aid); if (p.innerHTML !== h) p.innerHTML = h; });
+  if (rhLast) { const now = headSays(rhLast[0]).map(x => x.say).join(' '); if (now !== rhLast[1]) { rhLast[1] = now; document.getElementById('rhLive').textContent = now || 'No warning about the heading levels here any more.'; } }
+  refreshH1();
+}
+function rhHead(t) {                                    // the state is named by every button (aria-describedby), and said once by rhLive
+  const lv = rhLevel(t), a = added(t), id = esc(t.id), what = esc(t.offer.text), n = RULEH.indexOf(t), said = ' aria-describedby="said-' + n + '"';      // a number: t.id can hold a space
+  return '<li id="card-' + id + '" data-aid="' + id + '"' + (a ? ' class="yes"' : '') + ' tabindex="-1"><h4>“' + what + '”</h4><p>' + rhSaid(t) + '</p>' +
+    '<p class="st-status' + (a ? ' yes' : '') + '" id="said-' + n + '">' + rhStatus(t) + '</p>' + (t.offer.pic ? hgStrip({ page: t.page, text: t.offer.text, ...t.offer.pic }) : '') + '<p class="rh-note">' + headHtml(t.id) + '</p>' +
     (finished ? '' : '<div class="st-acts">' + (t.offer.now ? '<label>Level <select data-rh="level" aria-label="Level of “' + what + '”">' + (lv ? '' : '<option value="">Choose a Level</option>') +
         ['H1', 'H2', 'H3', 'H4', 'H5', 'H6'].map(h => '<option value="' + h + '"' + (h === lv ? ' selected' : '') + '>Level ' + h[1] + ' (' + h + ')</option>').join('') + '</select></label>' +
-        '<button type="button" data-rh="set"' + (lv ? '' : ' disabled') + ' aria-label="' + rhButton(t, lv) + ': “' + what + '”">' + rhButton(t, lv) + '</button>' +
-        '<button type="button" data-rh="not" aria-label="Not a Heading: “' + what + '”">Not a Heading</button>' : '') +
-      (a ? '<button type="button" data-rh="undo" aria-label="Undo My Choice: “' + what + '”">Undo My Choice</button>' : '') + '</div>') + '</li>';
+        '<button type="button" data-rh="set"' + (lv ? '' : ' disabled') + ' aria-label="Use this level: “' + what + '”"' + said + '>Use this level</button>' +
+        '<button type="button" data-rh="not" aria-label="Not a heading: “' + what + '”"' + said + '>Not a heading</button>' : '') +
+      (a ? '<button type="button" data-rh="undo" aria-label="Undo this choice: “' + what + '”"' + said + '>Undo this choice</button>' : '') + '</div>') + '</li>';
+}
+// In a book with more than ten, lines that look alike are also shown together: one press for "None of these are headings", after the lines were seen.
+const RH_MANY = 10, RH_ALIKE = 3, RHG = [];
+if (RULEH.length > RH_MANY) {
+  const look = s => /^\s*(?:\d+|[IVXLC]+|[A-Za-z])[.):]/.test(s) || /^\s*\d/.test(s) ? 'lines that start with a number or a letter' : /^\S+\s+(?:\d|[IVXLC]+\b)/.test(s) ? 'lines that start with “' + s.trim().split(/\s+/)[0] + '” and a number' : s !== s.toLowerCase() && s === s.toUpperCase() ? 'lines in capitals' : '';
+  const by = new Map(); RULEH.filter(t => t.offer.now && look(t.offer.text)).forEach(t => { const o = t.offer, w = look(o.text), k = [o.step, o.now, w].join('|'); by.set(k, (by.get(k) || { now: o.now, what: w, ts: [] })); by.get(k).ts.push(t); });
+  RHG.push(...[...by.values()].filter(g => g.ts.length >= RH_ALIKE));
+}
+const rhNot = t => (added(t) || {}).value === 'P';
+function rhGroup(g, i) {
+  const open = g.ts.filter(t => !added(t)).length, not = g.ts.filter(rhNot).length, li = t => '<li><a href="#card-' + esc(t.id) + '" data-card="card-' + esc(t.id) + '">“' + esc(t.offer.text) + '”</a>, ' + pdfPage(t.page, t.page_label) + (t.offer.pic ? hgStrip({ page: t.page, text: t.offer.text, ...t.offer.pic }) : '') + '</li>';
+  return '<section class="rh-group" data-group="' + i + '" tabindex="-1" aria-labelledby="rhg-' + i + '"><h4 id="rhg-' + i + '">' + fmtN(g.ts.length) + ' ' + esc(g.what) + ', ' + (g.now === 'P' ? 'left as ordinary text' : rhName(g.now)) + '</h4>' +
+    '<ul>' + g.ts.slice(0, RH_MANY).map(li).join('') + '</ul>' + (g.ts.length > RH_MANY ? '<details' + (g.open ? ' open' : '') + '><summary>The Other ' + fmtN(g.ts.length - RH_MANY) + ' Lines</summary><ul>' + g.ts.slice(RH_MANY).map(li).join('') + '</ul></details>' : '') +
+    '<p class="st-status" id="rhgs-' + i + '">' + (not ? plural(not, 'line is', 'lines are') + ' chosen as not a heading. ' : '') + (open ? plural(open, 'line has', 'lines have') + ' no choice.' : 'Every line has a choice.') + '</p>' +
+    (finished ? '' : '<div class="st-acts">' + (open ? '<button type="button" data-rhg="not" aria-describedby="rhg-' + i + ' rhgs-' + i + '">None of these are headings</button>' : '') +
+      (not ? '<button type="button" data-rhg="undo" aria-describedby="rhg-' + i + ' rhgs-' + i + '">Undo “Not a heading” for ' + plural(not, 'line', 'lines') + '</button>' : '') + '</div>') + '</section>';
 }
 function renderRuleHeads() {
   const part = document.getElementById('rule-heads'); part.hidden = OCR_ONLY || !RULEH.length; if (part.hidden) return;
   if (!part.dataset.drawn) {                            // the page images are drawn once
     part.dataset.drawn = '1'; const by = new Map(); RULEH.forEach(t => by.set(t.page, (by.get(t.page) || []).concat([t])));
-    part.innerHTML = '<h2 id="rhTitle" tabindex="-1">Headings Added by Rule (' + fmtN(RULEH.length) + ')</h2>' +
+    part.innerHTML = '<h2 id="rhTitle" tabindex="-1">Headings Set by a Rule (' + fmtN(RULEH.length) + ')</h2>' +
       '<p>The AI did not decide on these headings. A rule of the pipeline added them, or changed their level, after its decisions. Compare each with the page: is it a heading, and does its level match the headings around it? ' +
-      'Select "Not a Heading" for a line that is ordinary text. To change a level, choose the right one and select "Change Level". To confirm a level that is right, select "Confirm Level". ' +
-      'A heading with a choice is no longer listed for checking in the next result. The others stay as they are.</p>' +
-      [...by].map(([n, ts]) => '<div class="st-two rh-page"><div><h3>' + pdfPage(n, ts[0].page_label) + '</h3><div class="imgs"><img loading="lazy" src="' + png(n) + '"' + box(png(n).slice(1), 440) + ' alt="PDF ' + esc(n) + ', the printed page"></div>' +
+      'Select "Not a heading" for a line that is ordinary text. If it is a heading, choose its level in the list, or keep the level shown, and select "Use this level". ' +
+      'A heading with a choice is no longer listed for checking in the next result. The others stay as they are.' + (DATA.heading_levels ? '' : ' The heading levels are checked in the next result.') + '</p><p id="rhLive" class="sr-only" aria-live="polite"></p>' +
+      (RHG.length ? '<h3>Lines That Look Alike</h3><p>Look at the lines of a group first. "None of these are headings" applies to the lines of the group that have no choice yet. Each line can also be decided on its own below.</p><div id="rhGroups"></div>' : '') +
+      [...by].map(([n, ts]) => '<div class="st-two rh-page"><div><h3>' + pdfPage(n, ts[0].page_label) + '</h3><div class="imgs"><img loading="lazy" src="' + png(n) + '"' + box(png(n).slice(1), 0) + ' alt="PDF ' + esc(n) + ', the printed page"></div>' +
         wholePage(n, ts[0].page_label) + '</div><ul class="rh-list" data-page="' + esc(n) + '"></ul></div>').join('');
   }
   part.querySelectorAll('.rh-list').forEach(u => { u.innerHTML = RULEH.filter(t => String(t.page) === u.dataset.page).map(rhHead).join(''); });
+  if (RHG.length) document.getElementById('rhGroups').innerHTML = RHG.map(rhGroup).join('');
   RULEH.forEach(t => { if (marks[t.id]) markCard(document.getElementById('card-' + t.id)); });
 }
+document.getElementById('rule-heads').addEventListener('toggle', e => { const g = e.target.closest('[data-group]'); if (g) RHG[+g.dataset.group].open = e.target.open; }, true);
 document.getElementById('rule-heads').addEventListener('change', e => {
   const s = e.target.closest('[data-rh=level]'); if (!s || finished) return; const t = addById[s.closest('li').dataset.aid], b = s.closest('li').querySelector('[data-rh=set]');
-  rhPick[t.id] = s.value; b.disabled = !s.value; b.textContent = rhButton(t, s.value); b.setAttribute('aria-label', rhButton(t, s.value) + ': “' + t.offer.text + '”');
+  rhPick[t.id] = s.value; b.disabled = !s.value;
 });
 document.getElementById('rule-heads').addEventListener('click', e => {
+  const ln = e.target.closest('a[data-card]'), gb = e.target.closest('button[data-rhg]');
+  if (ln) { e.preventDefault(); goCard(ln.dataset.card); return; }
+  if (gb && !finished) {
+    const i = +gb.closest('[data-group]').dataset.group, g = RHG[i], not = gb.dataset.rhg === 'not';
+    if (not && !state.reviewer.trim()) return needName();
+    const ts = g.ts.filter(t => not ? !added(t) : rhNot(t)); ts.forEach(t => { drop(t.id); delete rhPick[t.id]; if (not) state.additions.push({ kind: 'rule_heading', target: t.target, value: 'P', by: state.reviewer.trim() }); });
+    rhLast = null; persist(); renderRuleHeads(); nav(); progress();
+    const s = document.querySelector('#rhGroups [data-group="' + i + '"]'); (s.querySelector('[data-rhg=' + (not ? 'undo' : 'not') + ']') || s).focus({ preventScroll: true });
+    document.getElementById('rhLive').textContent = (not ? 'Not a heading: ' : 'Undone for ') + plural(ts.length, 'line', 'lines') + '. ' + s.querySelector('.st-status').textContent; return;
+  }
   const b = e.target.closest('button[data-rh]'); if (!b || finished) return; const t = addById[b.closest('li').dataset.aid], what = b.dataset.rh, v = what === 'not' ? 'P' : rhLevel(t);
   if (what !== 'undo' && !state.reviewer.trim()) return needName();      // the record says who chose
   drop(t.id); delete rhPick[t.id];
-  if (what !== 'undo') state.additions.push({ kind: 'rule_heading', target: t.target, value: v });
+  if (what !== 'undo') state.additions.push({ kind: 'rule_heading', target: t.target, value: v, by: state.reviewer.trim() });      // the name goes with the press
+  rhLast = [t.id, headSays(t.id).map(x => x.say).join(' ')];
   persist(); renderRuleHeads(); nav(); progress();
   const li = document.getElementById('card-' + t.id); (li.querySelector('[data-rh=' + what + ']') || li).focus({ preventScroll: true });
+  document.getElementById('rhLive').textContent = '“' + t.offer.text + '”: ' + li.querySelector('.st-status').textContent;
 });
 // #227: lines that a hiding rule names and that may be part of the text (DATA.addable.keep_line, lib/keeplines.py): on the card of their rule, and
 // all of them in one section beside their page. A choice is stored with the name and the day of the press. One without a choice stays as it is.
@@ -2440,9 +2486,9 @@ function hlSaid(t) {
 }
 function hlStatus(t) {
   const c = hlChoice(t), as = t.offer.as === 'heading' ? 'read as a heading' : t.offer.as ? 'read as text' : '';
-  return ((c ? c.choice : t.before) === 'keep' ? 'Kept readable' + (as ? ', ' + as : '') : 'Hidden: a screen reader skips it') + '. ' +
-    (c ? 'Chosen by ' + esc(c.by) + (c.on ? ' on ' + esc(c.on) : '') + (added(t) ? '' : ', in the review this edited PDF came from') + '.'
-       : 'Not decided yet.' + (t.before !== 'keep' && as ? ' If you keep it, it is ' + as + '.' : ''));
+  return ((c ? c.choice : t.before) === 'keep' ? 'Kept readable' + (as ? ', ' + as : '') : (c ? 'Left hidden' : 'Hidden') + ': a screen reader skips it') + '.' +
+    (c ? (added(t) ? '' : ' This was chosen in the review this edited PDF came from.')      // who chose is in the record and in review.md
+       : ' Not decided yet.' + (t.before !== 'keep' && as ? ' If you keep it, it is ' + as + '.' : ''));
 }
 function hlLine(t, onCard) {
   const c = hlChoice(t), id = esc(t.id), o = t.offer, r = hlRule(t), h = onCard ? 'h4' : 'h3';
@@ -2532,6 +2578,9 @@ function refreshH1() {
   const makers = items.filter(it => (it.key === 'retype' || it.key === 'rolemap') && current(it) === 'H1').map(it => ['card-' + it.id, it.label])
     .concat(state.additions.filter(a => (a.kind === 'retype' || a.kind === 'rolemap') && a.value === 'H1').map(a => ['card-' + aid(a), addById[aid(a)].label]));
   document.querySelectorAll('.h1flag').forEach(el => {
+    if (DATA.heading_levels && (PROBS || {}).heads) {   // #227: the check knows every heading of the result, those a rule made too
+      const h = headHtml(el.closest('.card').id.slice(5)); el.hidden = !h; if (el.innerHTML !== h) el.innerHTML = h; return;
+    }
     const me = el.closest('.card').id, others = makers.filter(m => m[0] !== me);
     el.hidden = !(makers.some(m => m[0] === me) && others.length);
     if (!el.hidden) el.innerHTML = '<span class="flag">Another decision also makes an H1: ' + others.slice(0, 3).map(m => '“' + esc(String(m[1]).slice(0, 60)) + '”').join(', ') +
@@ -2557,7 +2606,7 @@ function nav() {
   if (!OCR_ONLY && (DATA.symbols || []).some(g => symPlaces(g).length)) h += '<h2>Symbols</h2><a href="#symbols"><span>Symbols Inside Words</span><span>' + fmtN(symLeft()) + '</span></a>';   // #227
   if (SCANT.length || TEXTP.length) h += '<h2>Scanned Pages</h2>' + (SCANT.length ? '<a href="#scan-tables"><span>Tables on Scanned Pages</span><span>' + SCANT.filter(added).length + ' of ' + SCANT.length + '</span></a>' : '') +
     (TEXTP.length ? '<a href="#text-pages"><span>Pages That Look Like Plain Text</span><span>' + TEXTP.filter(added).length + ' of ' + TEXTP.length + '</span></a>' : '');   // #227: approved of offered
-  if (RULEH.length && !OCR_ONLY) h += '<h2>Headings</h2><a href="#rule-heads"><span>Headings Added by Rule</span><span>' + RULEH.filter(added).length + ' of ' + RULEH.length + '</span></a>';   // #227: decided of offered
+  if (RULEH.length && !OCR_ONLY) h += '<h2>Headings</h2><a href="#rule-heads"><span>Headings Set by a Rule</span><span>' + RULEH.filter(added).length + ' of ' + RULEH.length + '</span></a>';   // #227: decided of offered
   if (HIDDENL.length && !OCR_ONLY) h += '<h2>Running Heads and Page Numbers</h2><a href="#hidden-lines"><span>Hidden Lines to Check</span><span>' + (HIDDENL.length - hlLeft()) + ' of ' + HIDDENL.length + '</span></a>';   // #227: decided of offered
   if ((DATA.to_check || []).length) h += '<h2>Marked for a Person</h2>' + DATA.to_check.map(r => '<a href="#check-' + esc(r.slug) + '"><span>' + esc(tc(r.title)) + '</span><span>' + fmtN(r.lines.length) + '</span></a>').join('');   // #227
   if (langSectionShown()) {                             // #220: on the section's own condition, so the two never disagree
@@ -2891,6 +2940,16 @@ function showUnreviewed(b) {
 // names of buttons, views and sections in quotes, as they appear on screen (CLAUDE.md's interface rule)
 // The check, before anything is applied: choices that need fixing first (each linked to its card: the link closes the
 // dialog and goes there), choices no card holds (left out), and gaps still open (asked about after Finish).
+function withLinks(words, links, card) {                // review 07 L1: each search starts past the last link, never inside one
+  let t = esc(words), pos = 0;
+  for (const l of links || []) {
+    const e = esc(l.text), i = t.indexOf(e, pos); if (i < 0) continue;
+    const a = l.card && (byId[l.card] || addById[l.card]) || !l.page ? card(l.card, l.text)
+      : '<a href="/whole_page/' + esc(l.page) + '" target="_blank" rel="noopener" aria-label="' + e + ': open the whole page (opens in a new tab)">' + e + '</a>';      // #227: a heading that no card decides
+    t = t.slice(0, i) + a + t.slice(i + e.length); pos = i + a.length;
+  }
+  return t;
+}
 function checkHtml(c) {
   if (!c || !c.problems) return '<div class="fin-check err">The check could not run (the page can\'t reach its server). "Finish Review" runs it again.</div>';
   const link = (id, words) => id && (byId[id] || addById[id]) ? '<a href="#card-' + esc(id) + '" data-card="' + esc(id) + '">' + esc(words) + '</a>' : esc(words);
@@ -2903,11 +2962,7 @@ function checkHtml(c) {
   if (up.length) h += '<div class="fin-check"><b>' + up.length + (up.length === 1 ? ' choice is' : ' choices are') + ' left out</b>: the check doesn\'t accept ' +
     (up.length === 1 ? 'it, and it has' : 'them, and they have') + ' no card to change here, so ' + (up.length === 1 ? 'it is' : 'they are') + ' not applied.<ul>' +
     up.map(u => '<li>' + esc(u.fix) + '</li>').join('') + '</ul></div>';
-  const gapHtml = g => {                                 // 6l: each part linked to its card; the gap's own last period left to the line's
-    let t = esc(String(g.what || '').replace(/\.\s*$/, '')), pos = 0;   // review 07 L1: each search starts past the last link, never inside one
-    for (const l of g.links || []) { const e = esc(l.text); const i = t.indexOf(e, pos); if (i >= 0) { const a = link(l.card, l.text); t = t.slice(0, i) + a + t.slice(i + e.length); pos = i + a.length; } }
-    return t;
-  };
+  const gapHtml = g => withLinks(String(g.what || '').replace(/\.\s*$/, ''), g.links, link);     // 6l: each part linked to its card; the gap's own last period left to the line's
   if (gp.length) h += '<div class="fin-check"><b>' + gp.length + (gp.length === 1 ? ' gap is' : ' gaps are') + ' still open</b>: ' + gp.map(g => gapHtml(g) + addLink(g)).join(' · ') +
     '. "Finish Review" asks for a reason for each.</div>';
   return h || '<div class="fin-check ok">The check accepts every choice.</div>';   // 10 (Patrick): green, as on approved cards

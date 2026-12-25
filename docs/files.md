@@ -339,6 +339,7 @@ It takes the result of a run from its saved reply, replaces one figure's image i
 | `lib/costhistory.py` | The Expected Cost, learned from past AI requests (see [lib/costhistory.py](#libcosthistorypy)) |
 | `lib/cost_seed.json` | The Expected Cost's committed starting history, numbers only. Built by `tools/cost_seed.py`; `tools/cost_backtest.py` tests the method on it |
 | `lib/dates.py` | Dates and times as a person reads them ("October 31, 2026", "4:32 PM"), wherever the app, the dashboards and review.md show one. The same rule is in `webapp/panel.js` and `review/page.html` |
+| `lib/headlist.py` | The result's headings in reading order (the record's `apply.headings`, and `reviews/heading_list.json` while a result is reviewed again), and what a person's choices do to their levels (#227) |
 | `lib/runlock.py` | The record lock: one writer at a time of a finished run's record.json, review.md, review.html and release/ (`<run>/.record.lock`, flock, not re-entrant, a bounded wait) |
 | `lib/glance.py` | The "Overview" numbers for a finished run, from `record.json` and `review.md`; shared by `report.py`, `report_html.py` and `review_ocr.py` (see [lib/glance.py](#libglancepy)) |
 | `lib/plainwhy.py` | The plain sentences of the "Deferred" list: what each row says is wrong and what to do, worked out from the record. Also which rows an approval of the OCR text, or the check of the Hawaiian pages, closes (#227) |

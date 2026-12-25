@@ -80,18 +80,19 @@ def run_js(code, folder):
 
 def cut(start, end='\n}\n'): a = PAGE.index(start); return PAGE[a:PAGE.index(end, a) + len(end)]
 
-def test_the_card_names_the_person_who_made_the_choice(tmp_path):
-    """#227: the name at the press; a carried-on choice keeps its session's, a note added or not; no name for a session that can't be read."""
-    code = '\n'.join([re.search(r'^const esc = .*$', PAGE, re.M).group(0), cut('function sameVal('), cut('const sameChoice', ';\n'), cut('function choiceBy('), cut('const keptWords', ';\n'),
+def test_a_kept_text_counts_with_a_name_and_the_card_shows_none(tmp_path):
+    """#227: the name at the press or the present reviewer's; a carried-on choice counts without one, a note added or not. The card never says whose it is."""
+    code = '\n'.join([cut('function sameVal('), cut('const sameChoice', ';\n'), cut('function named('), cut('function isKept('), cut('const keptWords', ';\n'),
                       'let state, SESSION; const P = typeof print === "function" ? print : console.log;',
-                      'const go = (d, start, by) => { state = { reviewer: "Lee", decisions: { a: d } }; SESSION = start && { set_in: { a: "002" }, start: { a: start }, set_by: { "001": "Kim", "002": by } }; '
-                      'return keptWords(choiceBy({ id: "a" })).split(". ")[0].replace(/<[^>]+>/g, ""); };'])
+                      'const go = (d, start, reviewer) => { state = { reviewer: reviewer || "", decisions: { a: d } }; SESSION = start && { set_in: { a: "002" }, start: { a: start } }; '
+                      'return isKept({ id: "a", key: "alt", ai: "x", context: { quote: { keep: true } } }); };'])
     k = "{ status: 'changed', value: 'x', kept: true"
-    says = run_js(code + f'''
-P(JSON.stringify([go({k}, by: 'Kim' }}), go({k}, note: 'n' }}, {k} }}, 'Pat'), go({k}, by: 'Lee' }}, {k} }}, 'Pat'), go({k} }}, {k} }}, ''),
-  go({k}, by: 'Kim', by_in: '001', note: 'n' }}, {k}, by: 'Kim', by_in: '001' }}, 'Pat')]));''', tmp_path)
-    assert [s.split('kept ', 1)[1] for s in says] == ['by Kim', 'by Pat in Session 2', 'by Lee', 'in an earlier review', 'by Kim in Session 1']
-    assert all(s.startswith("Kept as a Person's Choice: the AI's text, kept") for s in says)
+    *got, words = run_js(code + f'''
+P(JSON.stringify([go({k}, by: 'Kim' }}), go({k} }}, null, 'Lee'), go({k} }}), go({k}, note: 'n' }}, {k} }}), go({k} }}, {{ status: 'approved' }}),
+  go({{ status: 'changed', value: 'x', by: 'Kim' }}), keptWords]));''', tmp_path)
+    assert got == [True, True, False, True, False, False]
+    assert words.startswith("<b>Kept as a Person's Choice:</b> the AI's text. It is part of the PDF")
+    assert ' Approved in a previous session.' in cut('const wasBy', ';\n') and 'approved.by' not in cut('const wasBy', ';\n')
 
 def test_a_copied_passage_is_listed_above_the_box_and_can_be_taken_out(tmp_path):
     """#227: "Remove from the text" takes the passage with the marks that quoted it, and leaves one space and no space before a comma."""

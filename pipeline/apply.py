@@ -24,6 +24,7 @@ from lib import tablereview, textpages, scantables  # #227: what a person approv
 from lib import pagefig, inputrole, bands, topics, runheads  # #223: the one page-figure test; the input's role, band rule, and running-head labels
 from lib import bandlines, structrows  # #227: a running head's whole line, and its words without the page number
 from lib import contents, contentsheads  # #227: a contents page read from its printed lines (fix_contents), and the headings it names
+from lib import headlist               # #227: every heading of the result in reading order, for the review page's check of the levels
 from lib import ruleheads              # #227: what a person chose for the headings that a rule added or changed (fix_rule_headings)
 from lib import oddlines, keeplines    # #227: hidden lines that look like neither a running head nor a page number, and what a person chose for them
 from lib import notelines              # #227: endnotes read from their printed lines (fix_note_lines)
@@ -2891,7 +2892,7 @@ def op_missed_h1(_spec):
         row = {'obj': f'{e.objgen[0]} {e.objgen[1]}', 'page': pg, 'text': excerpt(elem_gaptext(e)), 'to': to, 'like': excerpt(elem_gaptext(like[0]))}
         log.setdefault('missed_h1', []).append(row); RULE_ROWS.append({'step': 'missed_h1', 'row': row, 'el': e, 'was': 'P'})
 RULE_ROWS = []                                   # each heading a rule added or changed, for fix_rule_headings(): its log row, its tag, and the type "Not a Heading" gives it
-INPUT_TAGS = {e.objgen for e, _ in all_elems()} if ROLE == 'intake' else set()      # tags with an object number that stays the same from result to result
+INPUT_TAGS = {e.objgen for e, _ in all_elems()}      # tags with an object number that stays the same from result to result
 
 # ================================================================== 4. figures
 KEPT_SCANS = keptscans.from_intake(SRC)        # review 06 H2: page scans intake kept as figures (lib/keptscans.py)
@@ -9488,10 +9489,22 @@ def fix_contents_heads():
     log['contents_heads'] = {**r, 'made': [{**told(i), 'to': f'H{n}'} for i, n in r['made']], 'level': [told(i) for i in r['level']]}
     for i, row in zip([*(i for i, _ in r['made']), *r['level']], [*log['contents_heads']['made'], *log['contents_heads']['level']]):
         RULE_ROWS.append({'step': 'contents_heads', 'row': row, 'el': els[i], 'was': S(els[i])})
+        if 'obj' not in row and (b_ := box_of(els[i], row['page'])): row['y'] = round(b_[1] - PL.pages[row['page'] - 1].vis[1], 1)     # how it is found again
     for i, n in r['made']: els[i].S = pikepdf.Name(f'/H{n}'); ok('heading: a title that the contents page names')
     if not r['made']: return
     reindex(); _bm_refresh_parents({els[i].objgen for i, _ in r['made']})
     fix_outline()
+def heading_list():
+    """#227 (283): every heading of the result in reading order, and each line that a rule named, heading or not (lib/headlist.py)."""
+    reindex(); rs = ruleheads.rows(log); hits = ruleheads.match([x['row'] | {'step': x['step']} for x in RULE_ROWS], rs); mine = {RULE_ROWS[i]['el'].objgen: rs[n] for n, i in hits.items()}; out = []
+    for e, _ in all_elems():
+        now, r = mapped(S(e)), mine.get(e.objgen)
+        if r is None and not re.fullmatch('H[1-6]', now): continue
+        pg = next((p for p, _s, _m in desc_runs(e, eff_pg.get(e.objgen))), eff_pg.get(e.objgen)); og = e.objgen
+        x = headlist.entry(pg, elem_gaptext(e), S(e), now, f'{og[0]} {og[1]}' if og in INPUT_TAGS else None, *((r['id'], r['now']) if r else ()))
+        if r and pg and (b := box_of(e, pg)): x.update(box=[round(v, 1) for v in b], vis=[round(v, 1) for v in PL.pages[pg - 1].vis])      # where the page's picture shows it
+        out.append(x)
+    return out
 def fix_rule_headings():
     """#227 (259): what a person chose for a heading that the two steps above added or changed ("Not a Heading", "Change Level"; lib/ruleheads.py).
     It comes after both, so that every other heading of theirs stays as it was. A decided one leaves their lists, which hold what is still to
@@ -9500,7 +9513,7 @@ def fix_rule_headings():
     if not spec: return
     res = log['rule_headings'] = {'done': [], 'left': []}; hits = ruleheads.match([x['row'] | {'step': x['step']} for x in RULE_ROWS], spec); touched = set()
     for n, it in enumerate(spec):
-        said = {k: it[k] for k in ('id', 'step', 'obj', 'page', 'text', 'at', 'by', 'on') if it.get(k) is not None}
+        said = {k: it[k] for k in (*ruleheads.SPEC, 'by', 'on') if it.get(k) is not None}
         def left(why): reject(f'rule_headings {it.get("text") or it.get("id")}', why); res['left'].append({**said, 'why': why})
         if n not in hits: left('the rule did not add or change this heading this time, so there was nothing to decide'); continue
         x = RULE_ROWS[hits[n]]; e, row = x['el'], x['row']; to = it.get('type')
@@ -10052,6 +10065,8 @@ if TRIAL:                                  # check mode only (production stopped
     pdf.save(io.BytesIO())
     print(f'trial ({TRIAL}): check mode ran the later steps and the save; the log is the one written at the stop', flush=True)
     sys.exit(0)
+try: log[headlist.KEY] = heading_list()
+except Exception as e: log['failed'].append({'op': 'heading_list', 'error': f'{type(e).__name__}: {e}'[:300]})
 pdf.save(OUT, deterministic_id=True)   # #220: /ID's second part from the file's content, not the clock: the same input gives the same bytes
 log['applied'] = dict(log['applied'])
 json.dump(log, open(OUT + '.log.json', 'w'), ensure_ascii=False, indent=1)

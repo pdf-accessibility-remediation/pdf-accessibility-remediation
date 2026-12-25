@@ -9,7 +9,7 @@ import pytest
 
 import test_contents_headings as tc
 import test_missed_h1 as tm
-from lib import glance, plainwhy, ruleheads
+from lib import glance, plainwhy, headlist, ruleheads
 from review import core, sessions as S
 from test_contents_lines import doc, walk
 from test_hyphens import run
@@ -103,7 +103,7 @@ def test_a_result_from_before_this_build_is_read_too():
 
 def test_two_numbers_that_differ_are_never_the_same_heading():
     row = {'step': 'missed_h1', 'obj': '5 0', 'page': 2, 'text': 'A'}
-    assert ruleheads.match([row], [{**row, 'obj': '6 0', 'at': 0}]) == {} and ruleheads.match([row], [{**row, 'page': 3, 'at': 0}]) == {0: 0}
+    assert ruleheads.match([row], [{**row, 'obj': '6 0', 'at': 0}]) == {} and ruleheads.match([row], [{**row, 'at': 0}]) == {0: 0}
 
 
 # ------------------------------------------------------------------ the check of a reviewed order
@@ -130,7 +130,7 @@ def test_one_row_for_each_step(tmp_path):
     got = [x for x in issues(ap) if x['src'].startswith('rule:')]
     assert [(x['text'], x['pages'], x['topic']) for x in got] == [('Heading levels set by a rule, to check (1)', [2], 'Headings and Contents'),
                                                                  ('Headings from the contents page to check (4: 3 added, 1 left as ordinary text)', [3, 5, 9], 'Headings and Contents')]
-    assert all('"Review Again"' in x['note'] and '"Headings Added by Rule"' in x['note'] for x in got)
+    assert all('"Review Again"' in x['note'] and '"Headings Set by a Rule"' in x['note'] for x in got)
     assert not [x for x in issues({'contents_heads': {'made': [], 'level': [], 'already': 4, 'offset': 0}, 'missed_h1': []}) if x['src'].startswith('rule:')]
 def issues(ap):
     rec = {'schema': 'record/0.1', 'document': {'file': 'b.pdf', 'pages': 20}, 'workorder': {}, 'apply': {'applied': {}, 'rejected': [], 'failed': [], 'deferred': [], **ap}, 'verify': {}, 'verapdf': {}}
@@ -162,6 +162,7 @@ def test_a_choice_is_carried_into_every_later_result(tmp_path, monkeypatch):
     os.makedirs(R / 'reviews'); shutil.move(str(R / '_audit'), str(R / 'reviews' / '_audit')); dp = str(R / 'reviews' / '_audit' / 'digest.json'); assert dg
     p = S.P(str(R)); S.save(p['basis'], S.new_basis(str(R), inp, S.sha_file(inp), dp, ai, 'test')); (R / 'b_remediated.pdf').write_bytes(b'old')
     for k in ('made', 'level'): log['contents_heads'][k] = [{q: v for q, v in x.items() if q != 'obj'} for x in log['contents_heads'][k]]
+    del log[headlist.KEY]
     rec = {'schema': 'record/0.1', 'written': '2026-12-20T10:00:00', 'document': {'file': 'b.pdf', 'output': 'b_remediated.pdf'}, 'intake': {'result': {'pdf': 'intake.pdf'}}, 'workorder': ai,
            'run': {'digest_sha256': S.sha_file(dp)[:16], 'model': 'm', 'prompt_file': 'workorder_v17.md', 'prompt_sha256': 'abc', 'usage': {'cost_usd': 0}}, 'cost_total_usd': 0, 'apply': log}
     S.save(str(R / 'record.json'), rec); days = []
@@ -170,6 +171,7 @@ def test_a_choice_is_carried_into_every_later_result(tmp_path, monkeypatch):
         at = {t['offer']['text']: t for t in data['addable'][ruleheads.KIND]}; assert set(at) == {ROAD, WELL} and data['add_kinds'][ruleheads.KIND]
         if n == 1: assert not draft['additions'] and 'earlier' not in at[ROAD]; adds = [{'kind': ruleheads.KIND, 'target': at[ROAD]['target'], 'value': 'H3'}]
         else: adds = draft['additions']; assert [a['value'] for a in adds] == ['H3'] and at[ROAD]['earlier']['by'] == NAME and at[ROAD]['target'] == adds[0]['target'] and 'earlier' not in at[WELL]
+        lv = os.path.join(p['dir'], headlist.FILE); assert os.path.isfile(lv) == bool(data.get('heading_levels')) == (n == 2)     # the list comes with this build's results
         who = NAME if n == 1 else 'Another Person'
         wo = core.apply_decisions(ai, data['items'], {}); assert core.add_entries(wo, adds, data['addable'], who) == []; days.append((wo['rule_headings'][0]['by'], wo['rule_headings'][0]['on']))
         S.save(p['draft'], {**draft, 'reviewer': who, 'additions': adds})
@@ -182,6 +184,23 @@ def test_a_choice_is_carried_into_every_later_result(tmp_path, monkeypatch):
 
 
 def test_the_page_offers_only_the_choices_that_matter():
-    page = open(os.path.join(PIPE, 'review', 'page.html'), encoding='utf-8').read(); part = page[page.index('const RULEH = '):page.index('// #227: symbols drawn as')]
-    for w in ('Headings Added by Rule', 'Not a Heading', 'Change Level', 'Confirm Level', 'Set Level', 'Undo My Choice'): assert w in part, w
+    page = open(os.path.join(PIPE, 'review', 'page.html'), encoding='utf-8').read(); part = page[page.index('const RULEH = '):page.index('// #227: lines that a hiding rule names')]
+    for w in ('Headings Set by a Rule', '>Not a heading<', '>Use this level<', '>Undo this choice<', 'id="rhLive"', "getElementById('rhLive').textContent", 'aria-describedby="said-'): assert w in part, w
+    assert 'role="status"' not in part and '"><h4>“' in part          # one place that is read out, and each heading under its page
     assert 'needName()' in part and "'rule_heading'" in page[page.index('const OWN_PLACE'):][:200]
+
+
+def test_the_status_of_a_choice_names_no_person():
+    """Who chose stays in the record and in review.md; the page says what was chosen, for a rule's heading and for a hidden line."""
+    page = open(os.path.join(PIPE, 'review', 'page.html'), encoding='utf-8').read()
+    for f, said in (('rhStatus', ("'Choice from a previous session: '", "'not a heading.'", "'a heading at level '")),
+                    ('hlStatus', ("'Kept readable'", "'Left hidden'", 'This was chosen in the review this edited PDF came from.'))):
+        code = page[page.index(f'function {f}('):].split('\n}\n')[0]; assert all(w in code for w in said) and 'hosen by' not in code and '.by)' not in code.replace('=== e.by)', ''), f
+
+
+def test_who_chose_is_read_from_the_result_when_the_order_is_lost():
+    d = {'id': 'p9-x', 'step': 'contents_heads', 'page': 9, 'text': 'Z', 'at': 0, 'was': 'H2', 'to': 'P', 'by': 'Pat', 'on': '2026-12-20'}
+    ap = {'contents_heads': {'made': [], 'level': []}, 'rule_headings': {'done': [d]}}; wo = {}
+    (t,) = ruleheads.addable(ruleheads.offers(ap, ruleheads.order_of(ap))); assert t['earlier'] == {'type': 'P', 'by': 'Pat', 'on': '2026-12-20'}
+    ruleheads.add(wo, t, 'P', 'Lee'); assert wo['rule_headings'][0]['by'] == 'Pat' and ruleheads.order_of({}) == {'rule_headings': []}
+    code = open(os.path.join(PIPE, 'review', 'sessions.py'), encoding='utf-8').read(); assert "was = order or (ruleheads.order_of(rec.get('apply'))" in code

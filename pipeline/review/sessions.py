@@ -24,7 +24,7 @@ they were written for). A choice is carried into a new session only onto the ite
 """
 import os, re, sys, copy, json, uuid, fcntl, shutil, hashlib, datetime, subprocess, tempfile, threading, time
 from . import core, approvals
-from lib import ruleheads, keeplines, tablereview, textpages
+from lib import headlist, ruleheads, keeplines, tablereview, textpages
 
 HERE = core.HERE                                           # pipeline/
 SINCE = '2026-10-27'                                       # per-decision choices are recorded from this date (branch review-loop)
@@ -779,10 +779,14 @@ def open_session(R, rec, src=None, pdf=None, discard_open=False, say=say_):
     data['run'] = os.path.relpath(R, os.path.dirname(HERE))
     for it in (x for k in approvals.KINDS for x in (data.get('addable') or {}).get(k) or []):
         if it['id'] in (s.get('approved_before') or {}): it['earlier'] = s['approved_before'][it['id']]
-    was = load(os.path.join(p['sessions'], f'{s["from"]}.workorder.json')) if s['from'] not in ('ai', None) else None       # #227: the headings that a rule added to the current result, read anew each time
-    data.setdefault('addable', {})[ruleheads.KIND] = ruleheads.addable(ruleheads.offers(rec.get('apply'), was), core._index(digest)[0]); data['add_kinds'] = core.ADD_KINDS
+    order = load(os.path.join(p['sessions'], f'{s["from"]}.workorder.json')) if s['from'] not in ('ai', None) else None; was = order or (ruleheads.order_of(rec.get('apply')) if s['from'] not in ('ai', None) else None)       # #227: the headings that a rule added to the current result, read anew each time
+    offered = ruleheads.offers(rec.get('apply'), was); data.setdefault('addable', {})[ruleheads.KIND] = ruleheads.addable(offered, core._index(digest)[0]); data['add_kinds'] = core.ADD_KINDS
     ai = core.load(p['ai']) or {}; trial = ((data.get('reading_order') or {}).get('dryrun') or {}).get('hidden_odd')      # #227: the lines that hiding rules name, in the AI's own order and in the current result
-    data['addable'][keeplines.KIND] = keeplines.addable(keeplines.offers([trial, keeplines.renumber((rec.get('apply') or {}).get('hidden_odd'), rec.get('workorder'), ai)], was or ai), core._index(digest)[0], ai)
+    data['addable'][keeplines.KIND] = keeplines.addable(keeplines.offers([trial, keeplines.renumber((rec.get('apply') or {}).get('hidden_odd'), rec.get('workorder'), ai)], order or ai), core._index(digest)[0], ai)
+    lp, lv = os.path.join(p['dir'], headlist.FILE), headlist.basis(rec.get('apply'), rec.get('workorder'), offered)      # #227 (283): the result's headings, for the check of their levels
+    if lv: save(lp, lv)
+    elif os.path.exists(lp): os.remove(lp)
+    data['heading_levels'] = bool(lv)
     data['session'] = {'key': f'{b["run_id"]}:{s["id"]}', 'id': s['id'], 'from': s['from'], 'name_default': f'Session {int(s["id"])}',
                        'from_name': (src_s or {}).get('name'), 'from_notes': (src_s or {}).get('notes'),   # shown read-only
                        'from_text': (from_label('ai', no_model(R)) if s['from'] == 'ai' else

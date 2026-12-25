@@ -144,7 +144,7 @@ def late(far, page):
 def rule_heads(step, added, left=0):
     """(the row, its note) for the headings that a rule added or changed after the AI's decisions (lib/ruleheads.py), one row per rule and book.
     added: how many have a level now. left: how many titles stayed ordinary text."""
-    where = 'In "Review Again", "Headings Added by Rule" shows each with its page: confirm or change its level there, or select "Not a Heading".'
+    where = 'In "Review Again", "Headings Set by a Rule" shows each with its page: confirm or change its level there, or select "Not a heading".'
     if step == 'missed_h1':
         one = added == 1
         return f'Heading levels set by a rule, to check ({added})', \

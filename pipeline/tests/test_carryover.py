@@ -105,6 +105,13 @@ def test_page_based_keys_do_not_move_when_every_page_is_where_it_was(tmp_path):
     assert {'sections', 'links', 'toc', 'page_figures', 'adopt_orphans', 'move_section', 'artifacts'} <= set(c['keys'])
     assert c['unsure_keys'] == [] and c['not_carried'] == [] and c['items'] == {} and c['pages']['added'] == []
 
+def test_a_choice_for_a_rule_s_heading_is_listed_with_its_title_level_and_name(tmp_path):
+    b, e = book_sides(tmp_path, BOOK)
+    wo, c = carryover.carry({'rule_headings': [{'page': 4, 'text': 'Notes', 'type': 'P', 'by': 'Pat'}, {'page': 6, 'text': 'Boats', 'type': 'H3', 'by': 'Kim'}, {'page': 7}]}, b, e)
+    said = [(x['page'], x['label'], x['why'].split(' in the earlier')[0]) for x in c['not_carried']]
+    assert 'rule_headings' not in wo and said == [(4, 'heading “Notes”', 'Pat chose not a heading for it'), (6, 'heading “Boats”', 'Kim chose level 3 (H3) for it'),
+                                                  (7, 'a choice for a heading set by a rule', 'a person chose its level for it')]
+
 def test_a_cover_page_added_shifts_every_page_key_by_one_and_keeps_sections_and_links_quiet(tmp_path):
     b, e = book_sides(tmp_path, ['A new cover'] + BOOK)
     wo, c = carryover.carry(PAGE_WO, b, e)
