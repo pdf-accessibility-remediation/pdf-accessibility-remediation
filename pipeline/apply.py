@@ -2714,6 +2714,27 @@ def fix_table_kids():
     for p, ts in sorted(by_page.items(), key=lambda x: x[0] or 0):
         log['deferred'].append({'what': f'{len(ts)} tag{"" if len(ts) == 1 else "s"} directly inside a table, but not a row or a caption', 'why': 'move each out of its table', **({'page': p} if p else {})})
 
+# ================================================================== what a figure said, once it is text or has a new alt text
+FIGURES = {}                                   # {a tag that is a figure in the input: the tag}
+def figures_as_they_were():
+    now = live_types(); FIGURES.update({e.objgen: e for e, _ in all_elems() if now(S(e)) == 'Figure'})
+def readable(c):                               # not a space, and a character that a reader can say
+    t = c['text'].strip()
+    return bool(t) and not t.startswith('(cid:') and ord(t[0]) != 0xFFFD and unicodedata.category(t[0]) not in ('Co', 'Cn', 'Cc')
+def drop_figure_speech(wait=()):
+    """#227: a figure that a decision made text. A reader would say its old alt or spoken text and never the printed words, so the alt
+    text goes, and so does a spoken text that isn't what is printed there (sponsor rule 1). Where no character can be read (a drawn
+    initial), its spoken text stays, or the alt text when that is all it has. wait: the tags that a later decision names."""
+    now = live_types()
+    for og, e in list(FIGURES.items()):
+        if og in wait or og not in parent_of or now(S(e)) in ('Figure', 'Formula'): continue
+        del FIGURES[og]; gone = {}; cs = elem_chars(e); read = any(map(readable, cs)); spoken = str(e.get('/ActualText', ''))
+        if '/ActualText' in e and read and og not in SPOKEN_OF and not spoken_matches_print(spoken, cs): gone['spoken'] = spoken; del e['/ActualText']
+        if '/Alt' in e and (read or spoken.strip()): gone['alt'] = str(e.Alt); del e['/Alt']
+        if gone:
+            log.setdefault('figure_speech', []).append({'obj': f'{og[0]} {og[1]}', 'page': min(pages_of(e, eff_pg.get(og)) - {None}, default=None), 'type': now(S(e)), **gone})
+            ok('figure made text: its old alt or spoken text taken away')
+
 # ================================================================== 3. headings
 STD_HEADINGS = {'H', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'P', 'Span', 'Caption', 'Note', 'Div'}
 # STANDARD_TYPES (lib/workorder_check.py): a RoleMap entry may not remap one of these, so a decision like
@@ -2734,7 +2755,7 @@ def op_rolemap(spec):
         n = sum(1 for e, _ in all_elems() if S(e) == k)
         if str(RM['/' + k]) != '/' + v: RM['/' + k] = pikepdf.Name('/' + v); ok('heading: RoleMap level')
         log['rolemap'][k] = {'to': v, 'how': 'RoleMap', 'elements': n}
-    kept_caption('rolemap', settle_tables('rolemap', later_retypes()))
+    kept_caption('rolemap', settle_tables('rolemap', later_retypes())); drop_figure_speech(later_retypes())
 def op_rolemap_standard(_spec):
     """Carry out RoleMap decisions on standard tags (e.g. H1 → H3) as retypes. All targets are collected first, so
     H1 → H2 and H2 → H3 in the same work order do not chain."""
@@ -2746,7 +2767,7 @@ def op_rolemap_standard(_spec):
         n = cnt.get((k, v), 0); log['rolemap'][k] = {'to': v, 'how': 'retype (standard tag)', 'elements': n}
         if n: ok(f'heading: standard tag {k} → {v} (retyped)', n)
         else: reject(f'rolemap {k}', 'no element carries this tag')
-    kept_caption('rolemap', settle_tables('rolemap', later_retypes()))
+    kept_caption('rolemap', settle_tables('rolemap', later_retypes())); drop_figure_speech(later_retypes())
     reindex()
 
 @guarded('merge')
@@ -2956,7 +2977,7 @@ def op_actual_text(spec):
         if not cs:
             if S(o) == 'Figure' and page and glyph_in_text_figure(o, page):   # #125 (H1/M3): person-entered ActualText on a glyph-in-text Figure
                 if glyphtext.is_person_decision(SIGNED, it):
-                    set_attr(it, '/ActualText', pikepdf.String(spoken)); ok('figure: ActualText (glyph in text)')
+                    set_attr(it, '/ActualText', pikepdf.String(spoken)); ok('figure: ActualText (glyph in text)'); SPOKEN_OF[o.objgen] = spoken
                     continue
                 reject(f'actual_text {it["obj"]}', 'ActualText on a tiny glyph image requires a person in review (sponsor rule 1)')
                 res['rejected'].append({'obj': it['obj'], 'page': page, 'printed': '', 'spoken': spoken}); continue
@@ -2996,6 +3017,7 @@ def op_retype(spec):
     back = settle_tables('retype'); kept_caption('retype', back)
     for _e, _why, t in back: log['applied'][f'retype → {t}'] -= 1       # set back to a caption, so not one that was written
     log['applied'] += collections.Counter()                             # no line with a 0
+    drop_figure_speech()
 def group_lines(): return {obj(o).objgen for o in headgroups.retypes(wo)}
 def _same_line(r):
     o = obj(r['obj']); cs = [c for c in elem_chars(o) if c['text'].strip() and c['pg'] == r['page']]; t = elem_gaptext(o)
@@ -3087,7 +3109,11 @@ def op_alt(spec):
                     continue
                 elif kind == 'check':                              # 102c: a short quoted phrase is written, and listed for a person
                     log.setdefault('alt_quotes_page_text', []).append({'obj': it['obj'], 'page': pg, 'why': why, 'alt': it['alt'], 'copied': copied})
-        set_attr(it, '/Alt', pikepdf.String(it['alt'])); ok('figure: alt text')
+        alt, spoken = (norm_ws(str(o.get(k, ''))) for k in ('/Alt', '/ActualText'))
+        wrote = set_attr(it, '/Alt', pikepdf.String(it['alt'])); ok('figure: alt text')
+        if wrote and spoken and spoken == alt != norm_ws(it['alt']) and o.objgen not in SPOKEN_OF:      # #227: a reader would say the old alt text, which stood in the spoken text too
+            del o['/ActualText']; ok('figure: old alt text taken out of its spoken text')
+            log.setdefault('alt_speech', []).append({'obj': it['obj'], 'page': eff_pg.get(o.objgen) or min((p for p, m in desc_mcids(o) if p), default=None), 'spoken': spoken})
 def op_move_to_document_start(spec):
     for ref in spec:
         o = obj(ref)
@@ -10415,7 +10441,7 @@ STEPS = [('leftover_text', op_leftover_text), ('artifacts', op_artifacts), ('off
          ('toc', op_toc_finalize), ('remove_empty_containers', op_remove_empty_containers)]
 wo.setdefault('links', {})                 # links are always tied to their text and described
 PICTURE_PAGES = {eff_pg.get(el.objgen) for el, _ in all_elems() if mapped(S(el)) == 'Figure'} - {None}   # as audit.py read them: a step may hide a picture before op_list_rule asks
-tables_as_they_were()                      # before any step changes a type (settle_tables)
+tables_as_they_were(); figures_as_they_were()      # before any step changes a type (settle_tables, drop_figure_speech)
 for fn in (fix_root, fix_flags):
     try: fn()
     except Exception as e: log['failed'].append({'op': fn.__name__, 'error': f'{type(e).__name__}: {e}'[:300]})

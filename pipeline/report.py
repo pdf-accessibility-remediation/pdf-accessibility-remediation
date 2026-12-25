@@ -1345,6 +1345,9 @@ if alt_set:
     if own:                                             # the heading names the AI: a person's words are not the AI's
         ps = sorted({figs.get(a['obj'], {}).get('page') for a in own} - {None})
         L += [f'A person wrote or changed {len(own)} of these texts' + (f': {", ".join(pg(p) for p in ps)}.' if ps else '.'), '']
+    if asp := log.get('alt_speech'):                    # #227
+        L += [f'{len(asp)} of these figures also had the old alt text as {"its" if len(asp) == 1 else "their"} spoken text, and a screen reader would still have said it. '
+              f'It was taken away: {pgs({x["page"] for x in asp})}.', '']
 if alt_not:
     n += 1; L += [f'### {n}. Alt text not applied ({len(alt_not)})', '', 'The PDF does not hold these texts. The reasons are under "Decisions Not Applied".', '',
                   '| Page | Alt text now | Not applied |', '|---|---|---|']
@@ -1358,7 +1361,15 @@ fig_unhid = {o for o, label in fig_hidden.items()                  # marked as d
 kept = [f for o, f in figs.items() if o not in {a['obj'] for a in alts}
         and (o not in fig_hidden or o in fig_unhid)]
 bare =[f for f in kept if not (f.get('alt') or '').strip()]
-kept = [f for f in kept if (f.get('alt') or '').strip()]
+fsp = log.get('figure_speech') or []                               # #227: figures that are text now, without what they said as figures
+def figures_made_text(xs):
+    said = {}
+    for x in by_page(xs): said.setdefault(tuple(dict.fromkeys(t for t in (' '.join((x.get(k) or '').split()) for k in ('alt', 'spoken')) if t)), []).append(x['page'])
+    one = len(xs) == 1
+    return (f'{len(xs)} {"tag that is text now was a figure" if one else "tags that are text now were figures"} with a text of {"its" if one else "their"} own, '
+            'which a screen reader would have said instead of the printed words. It was taken away: '
+            + '; '.join((' and '.join(f'"{t}"' for t in ts) or 'an empty text') + f' ({pgs(ps)})' for ts, ps in said.items()) + '.')
+kept = [f for f in kept if (f.get('alt') or '').strip() and f['obj'] not in {x['obj'] for x in fsp}]
 fig_done = {it['obj'] for k_ in ('retype', 'actual_text') for it in wo.get(k_) or []      # no figure any more, or it has spoken text
             if it.get('type') != 'Figure' and f'{k_} {it["obj"]}' not in refused}
 bare = [f for f in bare if f['obj'] not in fig_done]
@@ -1415,7 +1426,8 @@ if rt:
         t_ = (fulltext.get('elements') or {}).get(r['obj']) or e.get('text')
         L.append(xl(lambda X: f'| {pg(e.get("page"))} | {X(t_) if t_ else "(no text)"} | {e.get("level") or e.get("style") or "(no style)"} | {r["type"]} |'))
     L.append('')
-if tk := (log.get('table_kids') or {}).get('moved'):       # #227: a caption that became another type leaves its table
+if fsp: L += [figures_made_text(fsp), '']
+if tk := (log.get('table_kids') or {}).get('moved'):      # #227: a caption that became another type leaves its table
     n += 1; L += [f'### {n}. Tags moved out of a table ({len(tk)})', '', 'Each was directly inside a table, and is no longer its caption. '
                   'It is now read just before the table or just after it, as it stands on the page.', '', '| Page | Text | Type | Read |', '|---|---|---|---|']
     L += [xl(lambda X: f'| {pg(x["page"])} | {X(x["text"]) if x.get("text") else "(no text)"} | {x["type"]} | {x["side"]} the table |') for x in by_page(tk, key=lambda x: x['page'])] + ['']

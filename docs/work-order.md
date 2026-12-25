@@ -1014,6 +1014,8 @@ Each figure is listed by what the finished PDF holds, not by what the AI propose
   all of them. A tag that is no longer a figure, or that has spoken text (ActualText), is not listed.
 - **"Figures That Kept Their Existing Alt Text":** only figures that have one.
 
+A publisher's tool often writes the same words as alt text and as spoken text (ActualText), and a screen reader says the spoken text first. So when a figure gets a new alt text, an old spoken text that was the same as the old alt text is taken away (#227). A line under the table counts these figures and names their pages. Any other spoken text stays.
+
 ### Tiny glyph images inside running text
 
 When a publisher exports a rare character, diacritic or symbol as a tiny bitmap inside a line of running text (at most 18 pt on both axes, on the same line within 40 pt of visible characters; `lib/glyphtext.py`), `audit.py` marks the Figure `glyph_in_text` and records any existing `/ActualText`. Such a Figure is never decorative: under `workorder_v13.md` and `figures_v3.md`, the AI defers all `glyph_in_text` figures together for the reviewer instead of marking them as decoration or inventing text.
@@ -1048,7 +1050,15 @@ The rule for the place (`lib/latefig.py`, #227):
 - **Text rules** (running heads, page numbers) match the run's text with spacing normalized (double spaces, leading and trailing spaces). A running head split into several runs is hidden as a whole when all its runs sit in the rule's band. A rule that matches nothing is reported, not silently dropped.
 - **Decoration drawn by a shared Form XObject** (for example a junk text grid repeated on many pages) is hidden inside the form when a text rule matches every run in it, and its tags leave the tree.
 - **Captions** on a page with several figures are tied to the figure right next to them: above or below, at most 40 pt, overlapping horizontally. Two equally close figures, or a caption inside a figure's area (a panel letter such as "a"), stay with the reviewer. Position-paired captions are listed in the review.
-- **Tags that leave a table**, **Contents entries that stand in a list** and **Tables** (below).
+- **Figures that become text**, **Tags that leave a table**, **Contents entries that stand in a list** and **Tables** (below).
+
+### Figures that become text
+
+Some files tag printed text as a figure with a description such as "Illustrations". When a decision gives such a tag a text type (one tag, or all tags of a style), a screen reader would still say the description and never the printed words (#227). So the description goes with the type:
+
+- **The alt text is taken away.** A spoken text (ActualText) is taken away too, unless it is what is printed there: only spacing, letter case and line-end hyphens may differ. A spoken text that this run wrote stays.
+- **Where no character can be read,** such as an initial that is drawn, the spoken text stays, since nothing else gives the letter. If the tag has only an alt text, that stays.
+- **review.md says what was taken away,** with the pages, under "Elements Retyped by the AI" (after "Headings" when the whole style was changed). If such a tag also held a picture, its old description can be read there.
 
 ### Tags that leave a table
 
