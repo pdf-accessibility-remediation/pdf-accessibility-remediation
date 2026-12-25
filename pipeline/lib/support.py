@@ -69,8 +69,9 @@ def protected(pdf):
 
 def draft(pdf):
     """DRAFT for a PDF built with "Build a Draft PDF" on the review page (apply.py marks it), or a copy of one; None otherwise (#227)."""
+    import pikepdf
     info = pdf.trailer.get('/Info')
-    return DRAFT if info is not None and '/RemediationDraft' in info else None
+    return DRAFT if isinstance(info, pikepdf.Dictionary) and '/RemediationDraft' in info else None   # a damaged /Info can be anything
 
 
 def open_or_stop(path, step, new=False):

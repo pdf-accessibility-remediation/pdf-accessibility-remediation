@@ -1308,6 +1308,10 @@ if alt_set:
         f = figs.get(a['obj'], {})
         L.append(f'| {pg(f.get("page"))} | {f.get("alt") or "—"} | {a["alt"]} |')
     L.append('')
+    own = [] if run.get('no_model') else [a for a in alt_set if a.get('changed_by') or str(a.get('why') or '').startswith('added by ')]
+    if own:                                             # the heading names the AI: a person's words are not the AI's
+        ps = sorted({figs.get(a['obj'], {}).get('page') for a in own} - {None})
+        L += [f'A person wrote or changed {len(own)} of these texts' + (f': {", ".join(pg(p) for p in ps)}.' if ps else '.'), '']
 if alt_not:
     n += 1; L += [f'### {n}. Alt text not applied ({len(alt_not)})', '', 'The PDF does not hold these texts. The reasons are under "Decisions Not Applied".', '',
                   '| Page | Alt text now | Not applied |', '|---|---|---|']

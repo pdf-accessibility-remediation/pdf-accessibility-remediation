@@ -105,6 +105,13 @@ const ps = passages(it, it.ai);
     assert got == [['Roads of the old town', 'with a scale'], 'A map, titled (𠀋), with a scale', 'A map, titled “Roads of the old town” (𠀋),', ['with a scale'],
                    'The sign reads, in red', 'one three', 'one']
 
+def test_a_passage_taken_out_leaves_no_loose_marks(tmp_path):
+    cases = [('Harbor road.', ''), ('Harbor road, with dancers.', 'with dancers.'), ('A door (Harbor road) in white.', 'A door in white.'), ('A door (“Harbor road”), in white.', 'A door, in white.'),
+             ('A shop. Harbor road. A dog waits.', 'A shop. A dog waits.'), ('A shop — Harbor road — with a dog.', 'A shop — with a dog.'), ('A sign, Harbor road, and a dog.', 'A sign, and a dog.'),
+             ('A shop. Harbor road is over it.', 'A shop. is over it.')]
+    got = run_js(cut('function cutPassage(') + '(typeof print === "function" ? print : console.log)(JSON.stringify(' + json.dumps([c[0] for c in cases]) + '.map(t => cutPassage(t, "Harbor road"))));', tmp_path)
+    assert got == [c[1] for c in cases]
+
 def test_the_words_a_text_copies_are_marked_for_the_eye_and_for_a_screen_reader(tmp_path):
     """#227: places are counted in characters, as Python counts them (a sign outside the basic plane is one); markup in the text stays text."""
     if js_runner() is None: pytest.skip('no JavaScript engine (node or jsc) runs here')

@@ -2907,6 +2907,8 @@ def problems(R, ai_wo, items, decisions, additions, adds, reviewer='', set_in=No
     refused = add_entries(wo, additions, adds, reviewer, mark=True, forms=forms)
     ids = {it['id'] for it in items} | {f'add:{a.get("kind")}:{a.get("target")}' for a in additions or [] if isinstance(a, dict)}
     moves, tables = list(readorder.moves(wo)), list(wo.get('tables') or [])
+    for a in (wo.get('alt') or []) + (wo.get('page_figures') or []):        # "." says nothing: the same as an empty text
+        if isinstance(a, dict) and isinstance(a.get('alt'), str) and not re.search(r'\w', a['alt']): a['alt'] = ''
     dropped = check(R, wo)
 
     def card(d):

@@ -33,6 +33,14 @@ def test_with_nothing_refused_there_is_no_such_section(tmp_path):
     p = parts(tmp_path); assert p[WROTE][0] == 2 and NOT not in p
 
 
+def test_a_text_a_person_changed_or_wrote_is_not_counted_as_the_ais(tmp_path):
+    p = parts(tmp_path); assert 'A person wrote' not in p[WROTE][2]
+    (tmp_path / 'b').mkdir(); p = parts(tmp_path / 'b', order={'alt': [{**ALTS['alt'][0], 'changed_by': 'person'}, ALTS['alt'][1]]})
+    assert 'A person wrote or changed 1 of these texts: PDF 1.' in p[WROTE][2]
+    (tmp_path / 'c').mkdir(); p = parts(tmp_path / 'c', order={'alt': [ALTS['alt'][0], {**ALTS['alt'][1], 'why': 'added by Kim in review'}]})
+    assert 'A person wrote or changed 1 of these texts: PDF 2.' in p[WROTE][2]
+
+
 def test_a_step_stopped_by_an_error_wrote_only_the_texts_before_it(tmp_path):
     p = parts(tmp_path, {'failed': [{'op': 'alt', 'error': 'x'}], 'applied': {'figure: alt text': 1}})
     assert p[WROTE][:2] == (1, ['| PDF 1 | A boat | A red boat |']) and p[NOT][1] == ['| PDF 2 | — | A blue net |']

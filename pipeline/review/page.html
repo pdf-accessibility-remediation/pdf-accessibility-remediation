@@ -2166,17 +2166,18 @@ function keptLine(art) {                               // the lines of one card,
 }
 // the copied passages a text still holds, each with a button that takes it out: the marks can't be shown inside the box itself
 const passages = (it, text) => { const cs = [...it.ai]; return [...new Set(it.context.quote.spans.map(([a, b]) => cs.slice(a, b).join('').trim()))].filter(p => p && text.includes(p)); };
-function cutPassage(text, p) {                         // text without p: the marks that quoted it go too, and one space stays where there was one
+function cutPassage(text, p) {                         // text without p: the marks around it go too, with one of two stops or dashes, and one space stays where there was one
   const at = text.indexOf(p); if (at < 0) return text;
   let b = text.slice(0, at), a = text.slice(at + p.length);
-  for (const [open, close] of ['“”', '‘’', '""', "''", '«»', '„“']) {
+  for (const [open, close] of ['“”', '‘’', '""', "''", '«»', '„“', '()', '[]']) {
     const before = b.trimEnd().endsWith(open), after = a.trimStart().startsWith(close);
     const first = p.startsWith(open) && !p.slice(1).includes(close), last = p.endsWith(close) && !p.slice(0, -1).includes(open);
     if (!(before && (after || last)) && !(first && after)) continue;
     if (before) b = b.trimEnd().slice(0, -open.length);
     if (after) a = a.trimStart().slice(close.length);
-    break;
   }
+  if (!b.trim() || /[,.;:!?]$/.test(b.trimEnd())) a = a.replace(/^[\s,.;:!?]+/, m => /\s/.test(m) ? ' ' : '');
+  if (/[–—]$/.test(b.trimEnd())) a = a.replace(/^\s*[–—]/, '');
   const gap = /\s$/.test(b) || /^\s/.test(a), l = b.trimEnd(), r = a.trimStart();
   return l + (gap && l && r && !/^[,.;:!?)\]}’”»…]/.test(r) ? ' ' : '') + r;
 }

@@ -204,6 +204,10 @@ def test_intake_the_audit_and_the_scan_stop_a_draft(tmp_path):
     (tmp_path / 'folder').mkdir(); draft_file(tmp_path / 'folder' / 'a.pdf'); r = run('scan.py', tmp_path / 'folder', tmp_path / 'out')
     assert r.returncode == 0 and 'a draft from a review, not an original' in open(tmp_path / 'out' / 'summary.md', encoding='utf-8').read(), r.stdout + r.stderr
 
+def test_a_damaged_info_entry_is_no_draft_and_stops_nothing(tmp_path):
+    with pikepdf.open(pdf_file(tmp_path / 'a.pdf')) as pdf:
+        for bad in (pikepdf.Array([1]), pikepdf.String('x'), pikepdf.Name('/RemediationDraft')): pdf.trailer['/Info'] = bad; assert support.draft(pdf) is None
+
 def test_a_run_made_from_a_draft_before_the_check_goes_on(tmp_path, monkeypatch):
     from review import sessions as S
     monkeypatch.setenv('VERAPDF', 'off'); monkeypatch.delenv('AUDIT_AGAIN', raising=False)

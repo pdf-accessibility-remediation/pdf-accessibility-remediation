@@ -61,6 +61,12 @@ def test_an_empty_alt_lands_on_its_card(tmp_path):
     assert [(x['card'], x['why'], x['origin']) for x in p['fields']] == [('alt:20 0', 'not a figure or empty alt', 'review')]
     assert p['fields'][0]['fix'].startswith('Write alt text') and not p['conflicts']
 
+@pytest.mark.parametrize('left', ['.', '()', ' — '])
+def test_an_alt_of_marks_alone_is_an_empty_one(tmp_path, left):
+    """#227: what "Remove from the text" can leave of a text that was all copied."""
+    assert [(x['card'], x['why']) for x in probs(tmp_path, {'alt:20 0': {'status': 'changed', 'value': left}})['fields']] == [('alt:20 0', 'not a figure or empty alt')]
+    assert probs(tmp_path, {'alt:20 0': {'status': 'changed', 'value': '図'}})['fields'] == []
+
 def test_a_bad_language_lands_on_the_added_card(tmp_path):
     add = [{'kind': 'document', 'target': 'lang', 'value': 'english'}]
     p = probs(tmp_path, {}, add)

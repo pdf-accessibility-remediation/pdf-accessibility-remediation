@@ -989,7 +989,7 @@ On some scanned pages the picture is the only usable copy of the page: a table p
 ### What review.md lists about alt text
 
 Each figure is listed by what the finished PDF holds, not by what the AI proposed:
-- **"Alt Text Written or Changed by the AI":** only the texts that were written. A text the executor refused, or did not
+- **"Alt Text Written or Changed by the AI":** only the texts that were written. A line under the table counts the ones a person wrote or changed, with their pages. A text the executor refused, or did not
   reach because its step stopped with an error, is listed under **"Alt Text Not Applied"**, beside the alt text the
   figure has now.
 - **"Figures Without Alt Text":** figures that have none and were not hidden as decoration. Each line says whether the AI
