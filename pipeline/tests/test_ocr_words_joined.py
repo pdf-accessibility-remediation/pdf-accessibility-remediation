@@ -20,6 +20,9 @@ LOI = [['loi,', 'loʻi,']]
     ('hele i loi, nui', 'helei loi, nui', LOI, (), []),                                         # not at a rewritten place: another step's work, such as a hyphen joined
     ('ka makani', 'ka ma kani', [['makani', 'ma kani']], (), []),                               # the change itself brings the space
     ('ka makani nui', 'ka nui', [['makani', '']], (), []),                                      # or takes the whole text away
+    ('ka pail nui', 'ka hou pali nui', [['ka', 'ka hou'], ['pail', 'pali']], (), []),              # a person's word added after one that didn't change, beside another change
+    ('ka hou pail nui', 'ka pali nui', [['ka hou', 'ka'], ['pail', 'pali']], (), []),              # or taken out
+    ('ka pail nui', 'ka pa li nui', [['nui', 'nui hou'], ['pail', 'pali']], (), [['pail', 'pa li']]),      # one added somewhere else explains nothing here
     ("H A W A I 'I nui", 'HAWAIʻI nui', [["HAWAI'", 'HAWAIʻ']], [["HAWAI'I", 'HAWAIʻI']], []),    # a spaced heading the OCR step took as one word, now read as one
     ("H A W A I 'I nui", 'HAWAIʻInui', [["HAWAI'", 'HAWAIʻ']], [["HAWAI'I", 'HAWAIʻI']], [["H A W A I 'I nui", 'HAWAIʻInui']]),
     ('a 0 ko', 'ao ko', [['0', 'o']], [['0', 'o']], [['a 0', 'ao']]),
