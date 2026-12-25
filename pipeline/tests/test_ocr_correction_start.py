@@ -153,6 +153,12 @@ def test_a_correction_with_no_starting_text_is_the_persons_whole_page_as_before(
     for t in heard(out): assert t == ' '.join(BASE.replace('nui', 'iki').split())
 
 @KINDS
+def test_a_word_typed_beside_the_ais_leaves_the_reading_the_ais(tmp_path, kind):
+    got, out, log = go(tmp_path, kind, READ.replace('ʻāina', 'ʻāina hou'))
+    r, = log['page_readings']; assert r['changes'] == [['na', 'nā'], ['aina', 'ʻāina'], ['Hawaii', 'Hawaiʻi']] and r['changed'] == 3 and not r.get('corrected_by_person')
+    for t in heard(out): assert t == ' '.join(READ.replace('ʻāina', 'ʻāina hou').split())
+
+@KINDS
 @pytest.mark.parametrize('was, now', [('nui', 'nui loa'), ('nei', ''), ('ʻāina', 'ʻāina hou'), ('mea', 'mau mea'), ('kahiko', ''), ('nui', 'iki loa')])
 def test_a_word_added_and_one_taken_out_leave_the_readings_alone(tmp_path, kind, was, now):
     """Often in the same operator as an AI-read word: verify.py must know both changes as one (unharmed)."""
@@ -184,6 +190,15 @@ def test_a_chinese_word_put_back_wins_over_the_reading(tmp_path):
     got, log = cjk(tmp_path, CJK_READ.replace('毎日', '每日'), start=CJK_READ)
     assert got == ''.join(CJK_READ.replace('毎日', '每日').split()) and log['page_readings'][0]['corrected_by_person'] == 1
     assert not log['page_readings'][0].get('unplaced')                                       # a word a person settled isn't one the reading is short of
+LINE, LINE_READ = [['圖書館每日開放'], ['時間早上九黠']], '圖書館毎日開放\n時間早上九點'
+@pytest.mark.parametrize('was, now, ais', [('放', '始', [['每', '毎']]), ('開放', '開放 今', [['每', '毎']]), ('毎', '每', []), ('毎日', '晚日', [])])
+def test_the_readings_letters_in_a_line_a_person_changed_are_listed_as_the_ais(tmp_path, was, now, ais):
+    """One word is a whole line here. All of it was credited to the person, and the list of OCR words no longer read lacked what the AI had changed in it."""
+    cjk_layer(str(tmp_path / 'src.pdf'), lines=LINE, spaced=True)
+    src, out, log, v = corrected(tmp_path, text=LINE_READ.replace(was, now), start=LINE_READ, wo={'page_readings': [{'page': 1, 'kind': 'cjk', 'text': LINE_READ}]}); unharmed(v)
+    assert ''.join(''.join(run_texts(out).values()).split()) == ''.join(LINE_READ.replace(was, now).split())
+    r, = log['page_readings']; assert r['changes'] == [['時間早上九黠', '時間早上九點'], *ais] and r['changed'] == len(r['changed_at']) == 1 + len(ais)
+    assert r.get('corrected_by_person') == (None if ais else 1) and not r.get('unplaced')
 @pytest.mark.parametrize('was, now', [('구름처럼흐르는강물', 'Zuvu'), ('구름처럼흐르는강물', ''), ('구름처럼흐르는강물', '강'), ('구름처럼흐르는강물', '구름처럼흐르는강물 Zuvu'), ('바다', '바다 Zuvu')])
 def test_a_persons_word_doesnt_take_the_reading_of_the_word_beside_it(tmp_path, was, now):
     """The reading is paired with the OCR's own words. Paired with "Zuvu", most of what it reads for 빼 went to the person's word, and was lost."""

@@ -5948,7 +5948,7 @@ def cjk_page_reading(it, page):
     if draft:                                            # other_wording: a reading of this page is approved, but not this one; not_attached: this one is, and the page has nothing to carry it
         ok_ = CJK_CHECKED.get(it['page']) or (); as_paired = [(li, range(len(lines[li])), where[li], None) for li in read]
         return {**r, 'draft': True, **({'reading_sha256': sha, 'not_attached': 'no OCR words'} if sha in ok_ else {'other_wording': True} if ok_ else {}), 'changed': 0, 'operators': 0, 'rewritten': 0, 'spans': 0, 'changes': [], **missing(as_paired, lambda ci: cand[ci][2])}
-    wrap = collections.defaultdict(dict); changes, at, n_chars, skipped_latin, kept_mixed = [], [], 0, 0, []
+    wrap = collections.defaultdict(dict); changes, at, n_chars, n_ais, skipped_latin, kept_mixed = [], [], 0, 0, 0, []
     lays = {}; places = [_ocr_places(L, cand, page, conts, lays) for L in lines]
     pieces, parts, kept = cjkocr.page_words(places, read, where, it['text'])
     kept_words = [[li, places[li][k][0]] for li in read for k in sorted(kept.get(li, ()))]
@@ -5960,7 +5960,9 @@ def cjk_page_reading(it, page):
         # made pdfium drop characters whose box overlaps the next word's (measured on a real OCRmyPDF layer, 2026-11-22)
         for ci, w, core, nw in zip(L, words, cores, new):
             if nw == core: continue
-            if ci in held: given[ci] = nw; continue
+            if ci in held:                               # a person's; what the AI changed in it and the person left is still the AI's, and listed as such
+                given[ci] = nw; ais = _left_of(core, nw, own[ci].strip()) if ci in own else []
+                changes += ais; at += [[li, 'replaced'] for _ in ais]; n_chars += sum(cjkocr.lev(a, b) for a, b in ais); n_ais += bool(ais); continue
             if not (cjkocr.CJK.search(core) or cjkocr.CJK.search(nw)): skipped_latin += 1; continue   # only CJK words: the reading's
                                                      #   other words (quotes straightened, Markdown asterisks, a quote read as a
                                                      #   note number: Sample T38) keep the OCR text, never AI-written Latin
@@ -5986,7 +5988,7 @@ def cjk_page_reading(it, page):
     n_rw, n_sp = _write_fixes(page, conts, wrap, st, olds={(ck, i): t for ck, i, t in cand}) if wrap else (0, 0)
     if changes: ok('CJK page readings: printed text written into the OCR text', len(changes))
     return {**r, 'changed': len(changes), 'chars_changed': n_chars, 'furigana_lines': ruby, 'operators': n_rw + n_sp, 'rewritten': n_rw, 'spans': n_sp,
-            'latin_kept': skipped_latin, **({'corrected_by_person': len(given)} if given else {}), **({'cjk_words_kept': len(kept_mixed), 'cjk_words_kept_list': kept_mixed} if kept_mixed else {}),
+            'latin_kept': skipped_latin, **({'corrected_by_person': len(given) - n_ais} if len(given) > n_ais else {}), **({'cjk_words_kept': len(kept_mixed), 'cjk_words_kept_list': kept_mixed} if kept_mixed else {}),
             **({'parts': [[li, n, len(ix)] for li, n, ix in recovered],
                 'parts_text': [[whole(li, ix, lambda ci: cand[ci][2]), whole(li, ix, now)] for li, _n, ix in recovered]} if recovered else {}),
             **({'kept_elsewhere': len(kept_words), 'kept_elsewhere_list': kept_words} if kept_words else {}),
@@ -5996,22 +5998,27 @@ def cjk_page_reading(it, page):
 # Typed beside the page image on the review page (review/ocr.py record_correction) and named by APPLY_OCR_CORRECTIONS:
 # the run's _intake/intake.json (its review.ocr_corrections), or a list of {page, text, base}. Not part of the work order.
 OCR_CORRECTED = set()                                   # pages whose correction was attached
-OCR_MINE = {}                                           # #224: {page: the numbers of its source characters in the person's words}. The other words of such a page
+OCR_MINE = {}                                           # #224: {page: {the number of each source character in the person's words: what the box held of its word that the person left}}. The other words of such a page
                                                         #   keep the AI's readings; a corrected page not named here (a correction with no `start`) is the person's whole
 CORR_RUNS = set()                                       # #215: (page, MCID) runs whose words a person's correction changed
 _run_of = lambda op, conts, st: (None if op[0] == 'page' else skey(conts[op[0]][0]), st[op[:2]][3])      # the marked run an operator stands in, as a character names it (mcs, mcid)
 def _persons(pno, wcs, words, loose, done, ops, conts, st):
-    """#224: what a person's correction settled on a page: ([True for each word of wcs that is the person's], the operators that hold one).
+    """#224: what a person's correction settled on a page: ([(the words of it the person left as the box had them,) for each word of wcs that is the person's, else False], the operators that hold one).
     wcs: the page's words as lists of its characters; words, loose, done: what _page_words made of them; ops: cand, then sp."""
     if pno not in OCR_CORRECTED: return [False] * len(wcs), set()
     if pno not in OCR_MINE: return [False] * len(wcs), set(done)
-    cs = PL.pages[pno - 1].chars; mine = {id(cs[i]) for i in OCR_MINE[pno]}; runs_ = {(cs[i].get('mcs'), cs[i]['mcid']) for i in OCR_MINE[pno]}
-    is_ = [any(id(c) in mine for c in w) for w in wcs]
+    cs = PL.pages[pno - 1].chars; mine = {id(cs[i]): (left,) for i, left in OCR_MINE[pno].items()}; runs_ = {(cs[i].get('mcs'), cs[i]['mcid']) for i in OCR_MINE[pno]}
+    is_ = [next((mine[id(c)] for c in w if id(c) in mine), False) for w in wcs]
     return is_, ({k for f, (_w, p) in zip(is_, words) if f and p for _ch, k, _x in p} | {k for k, s in done.items() if not s}      # words added: no source text
                  | {k for k in loose if _run_of(ops[k], conts, st) in runs_})
+def _left_of(ocr, read, now):
+    """What an AI reading changed in an OCR word that a person then changed as well, where the AI's letters still stand in it: [[the OCR's letters, the AI's]]."""
+    edits = lambda b: {(i1, i2): b[j1:j2] for t, i1, i2, j1, j2 in difflib.SequenceMatcher(None, ocr, b, autojunk=False).get_opcodes() if t != 'equal'}
+    if now == read: return [[ocr, read]] if ocr != read else []
+    x = edits(now); return [[ocr[i1:i2], t] for (i1, i2), t in edits(read).items() if t and i2 > i1 and x.get((i1, i2)) == t]
 def _left_words(pno, cand, conts, st, sp):
     """#224: a page's words, for the AI's reading of it, on a page a person corrected in part or whose text isn't its operators' in order: ([(the word without its outer punctuation, [(operator,
-    start, end), …], whether it is the person's)], loose, _drawn's words with their punctuation). A word the reading can't change has no operators; it stays in its place among the others."""
+    start, end), …], what _persons says of it)], loose, _drawn's words with their punctuation). A word the reading can't change has no operators; it stays in its place among the others."""
     chars_ = lambda pg: PL.pages[pg - 1].chars; ops = cand + list(sp); wcs = list(ocrwords.words(chars_(pno), chars_))
     words, loose, done = _page_words(pno, wcs, cand, conts, st, sp); is_, held = _persons(pno, wcs, words, loose, done, ops, conts, st); out = []
     def put(w, f, where, key_):
@@ -6134,7 +6141,7 @@ def op_ocr_corrections(_spec=None):
         n_rw, n_sp = _write_fixes(page, conts, wrap, st, olds=olds, adds=adds, fit=_fit(cand, fine, _drawn(words))) if (wrap or adds) else (0, 0)
         off_print = [x for k, x in off_print if k in _RW_KEYS]     # rewritten into the word's width: its highlight is the word's
         OCR_CORRECTED.add(it['page'])
-        if start: ids = {id(c) for n in mine for c in at[n][2]}; OCR_MINE[it['page']] = {i for i, c in enumerate(cs) if id(c) in ids}
+        if start: ids = {id(c): [w for w in planned[n][0] if w in start] for n in mine for c in at[n][2]}; OCR_MINE[it['page']] = {i: ids[id(c)] for i, c in enumerate(cs) if id(c) in ids}
         res.append({**r, 'attached': True, 'changed': len(changes), 'operators': n_rw + n_sp, 'rewritten': n_rw, 'spans': n_sp,
                     **({'ai_kept': True} if start else {}), **({'kept_ocr': kept_ocr} if kept_ocr else {}),
                     **({'spans_why': dict(_SPAN_WHY)} if n_sp else {}),
@@ -6166,7 +6173,7 @@ def op_page_readings(spec):
     items = [it for it in items if it['page'] not in not_attached]
     res, read_as = [], {}
     for it in items:
-        page = pages[it['page'] - 1]; mine = it['page'] in OCR_MINE; persons, loose, whole = set(), (), []
+        page = pages[it['page'] - 1]; mine = it['page'] in OCR_MINE; persons, loose, whole = {}, (), []
         if it.get('kind') == 'cjk':
             r = cjk_page_reading(it, page)
             if r is None: not_attached.add(it['page'])
@@ -6179,11 +6186,12 @@ def op_page_readings(spec):
         chars_ = lambda pg: PL.pages[pg - 1].chars
         words = None if mine else pagereads.op_words([t for _, _, t in cand], (''.join(c['text'] for c in w) for w in pagereads.ocrwords.words(chars_(it['page']), chars_)), whole)
         if words is None:                                # #224: the words a person corrected or set back are theirs; the reading has the others
-            words, loose, whole = _left_words(it['page'], cand, conts, st, sp); persons = {n for n, w in enumerate(words) if w[2]}; words = [w[:2] for w in words]
+            words, loose, whole = _left_words(it['page'], cand, conts, st, sp); persons = {n: w[2] for n, w in enumerate(words) if w[2]}; words = [w[:2] for w in words]
         changes, n, slip = pagereads.word_changes([w[0] for w in words], it)          # #227: on a page read for a passage, that passage's words only
         by_cand = collections.defaultdict(list); before = {y[:2]: x for _w, rs in whole for x, y in zip(rs, rs[1:])}      # the run of its word before each run
         for wi, reading in list(changes.items()):
             if not words[wi][1]:
+                if isinstance(persons.get(wi), tuple) and reading in map(pagereads.ocrwords.core, persons[wi][0]): continue      # a word was added beside it: the reading is there, and the AI's
                 k_ = 'corrected_by_person' if wi in persons else 'split_left'; del changes[wi]; n['changed'] -= 1; n[k_] = n.get(k_, 0) + 1; continue
             parts = pagereads.split_reading([cand[ci][2][a:b] for ci, a, b in words[wi][1]], reading)
             if parts is None: del changes[wi]; n['changed'] -= 1; n['split_left'] = n.get('split_left', 0) + 1; continue     # its letters don't fit the operators
