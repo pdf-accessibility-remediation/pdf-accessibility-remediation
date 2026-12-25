@@ -1685,9 +1685,9 @@ def hidden_lines(path, src, tmp):
     (lib/hiddenlines.py). path: the tagged file, changed in place only when every check of the result passes; src: the PDF it was
     tagged from (what is decoration there stays so). Nothing here stops the book: when a check or the step fails, the earlier file
     stays and the lines are listed. Returns the record for intake.json (`hidden_lines`)."""
-    t0 = time.time(); out = {'restored': [], 'left': [], 'crowded': {}}; lines = []
+    t0 = time.time(); out = {'restored': [], 'left': [], 'crowded': {}}; lines, held = [], {}
     try:
-        found = hiddenlines.find(path, src); lines = found['lines']; out['crowded'] = {str(n): k for n, k in found['crowded'].items()}
+        found = hiddenlines.find(path, src); lines, held = found['lines'], found['held']; out['crowded'] = {str(n): k for n, k in found['crowded'].items()}
         if found['own']: out['decoration_in_the_original'] = found['own']
         new = os.path.join(tmp, 'hidden-lines.pdf'); done = hiddenlines.restore(path, new, lines)
         if done:
@@ -1699,6 +1699,7 @@ def hidden_lines(path, src, tmp):
         out['error'] = f'{type(e).__name__}: {e}'[-600:]
         for x in lines: x['why'] = x['why'] or 'check'
     out['left'] = [{'page': x['page'], 'text': x['text'], 'why': x['why']} for x in lines if x['why']]; out['seconds'] = round(time.time() - t0, 1)
+    out['to_check'] = hiddenlines.to_check([x for x in lines if x['why']], held)
     return out
 
 # ------------------------------------------------------------------ intake.md: the record for a person

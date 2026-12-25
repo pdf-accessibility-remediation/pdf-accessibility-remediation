@@ -9,7 +9,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import langpdf  # noqa: E402
 from test_review_group_approval import HERE, run_api  # noqa: E402
 from test_review_sessions import ai_order, digest, free_port, up  # noqa: E402
-from lib import auditrows, glance, intakerows as I, topics  # noqa: E402
+import report_html as H  # noqa: E402
+from lib import auditrows, glance, hiddenlines, intakerows as I, topics  # noqa: E402
 from review import core, ocr as O, sessions as S  # noqa: E402
 
 pages = lambda ps: ', '.join(f'PDF {p}' for p in sorted(set(ps)))
@@ -231,3 +232,21 @@ def test_a_page_of_repeated_characters_says_so_and_an_older_record_still_reads_r
     it = {'reread': {'scope': 'book', 'read': [7], 'unclear': {'7': v}}}
     (line, ps), = rows(it)[I.MISSING]['lines']; assert words in line and 'holds 16 characters' in line and ps == [7]
     assert words in I.page_notes(it)[7][0]
+
+# ---- printed lines the auto-tagger hid like running heads (lib/hiddenlines.py): one row, the same in every view
+HIDDEN = {'restored': [], 'left': [{'page': 1, 'text': 'Drawn by the pilot', 'why': 'words'}, {'page': 1, 'text': 'o', 'why': 'short'}], 'crowded': {}}
+
+def test_a_hidden_line_is_one_row_in_every_view_and_changes_no_requirement(finished):
+    t, R = finished; note = [{'what': w, 'why': y, 'pages': p, 'check': c} for w, y, p, c in hiddenlines.flags(HIDDEN)]
+    it = {**small(), 'hidden_lines': HIDDEN}; it['flags'] = [*it['flags'], *note]; assert 'Drawn by the pilot' in str(note)
+    _, before, _ = report(finished, small()); md, rec, page = report(finished, it)          # a record from before intake kept `to_check`
+    new = [i for i in rec['glance']['issues'] if i['text'].startswith('Printed lines a screen reader skips')]; assert len(new) == 1
+    assert new[0]['pages'] == [1] and new[0]['topic'] == 'Page Furniture' and new[0]['item'] and new[0]['where']['title'] == auditrows.SECTION
+    assert new[0]['note'].startswith('It stands outside the top and bottom edges') and new[0]['note'].endswith('If it belongs to the text, it requires a tag.')
+    assert f'| {auditrows.HIDDEN} | **CHECK** | 1 page |' in md and md.count('- "Drawn by the pilot": PDF 1') == 1 and hiddenlines.TO_CHECK not in md
+    assert len(rec['glance']['issues']) == len(before['glance']['issues']) + 1 and 'Printed lines a screen reader skips' in page
+    for k in ('ship', 'safety', 'ready'): assert rec['glance'][k] == before['glance'][k], k
+    H.summary_html(str(t)); n = rec['glance']['needs_person']['check_rows']; assert n == before['glance']['needs_person']['check_rows'] + 1 and f'{n} automated check' in (t / 'summary.html').read_text(encoding='utf-8')
+
+def test_a_hidden_line_only_a_speck_is_no_row(finished):
+    md, rec, _ = report(finished, {**small(), 'hidden_lines': {**HIDDEN, 'left': HIDDEN['left'][1:]}}); assert auditrows.HIDDEN not in md

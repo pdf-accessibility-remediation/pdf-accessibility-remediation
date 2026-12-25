@@ -51,8 +51,8 @@ Each run writes its results to its own folder, beside `pipeline/`. This page lis
   why (see [Text the original left outside the tags](work-order.md#text-the-original-left-outside-the-tags))
 - "Pages the Audit Marked for a Person" (#227), when the audit marked something: likely printed tables with no table tag,
   headings that look like running heads, empty Note tags, tables whose column names need a look, page scans that hold
-  several photographs under one description, pages of plain text kept as pictures, symbols drawn inside words with no text, and what a long list left out of the AI's
-  request. Each is one check row and one item in "What Needs a Person", with every page and reason listed. They are likely
+  several photographs under one description, pages of plain text kept as pictures, symbols drawn inside words with no text, what a long list left out of the AI's
+  request, and printed lines outside the page's edges that intake left hidden like a running head (see [Intake](intake.md#5-auto-tag)). Each is one check row and one item in "What Needs a Person", with every page and reason listed. They are likely
   findings from where words and pictures stand, and nothing is changed because of them (`lib/auditrows.py`)
 - "OCR Text to Check" (#227), when intake marked something in the PDF's own OCR text or in the new OCR text: pages printed
   sideways or upside down (with text in no order, or with little or no text), pages whose text is in pieces, note numbers that may be lost, characters that may still be missing

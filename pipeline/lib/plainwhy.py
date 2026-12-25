@@ -153,6 +153,38 @@ def rule_heads(step, added, left=0):
            ('Its' if n == 1 else 'The' if not added else 'The other') + f' level{"s" if left > 1 else ""} could not be told, so {"it is" if left == 1 else "they are"} still ordinary text.' if left else '']
     return f'Headings from the contents page to check ({what})', ' '.join(x for x in (*did, where) if x)
 
+LINES = 4                   # different hidden lines quoted in one note
+def hidden_lines(to_check):
+    """The note of the row for printed lines hidden like running heads (hiddenlines.to_check): what stands there, and what a person does about it."""
+    groups, many = hidden_groups(to_check), {int(p): n for p, n in (to_check.get('many') or {}).items()}; on = collections.defaultdict(list); out = []
+    if not groups and not many: return ''
+    one = len(groups) == 1 and len(groups[0][1]) == 1 and not many
+    said = ('It stands' if one else 'They stand') + ' outside the top and bottom edges of the page, where running heads belong, so ' + ('it' if one else 'they') + ' may be part of the text'
+    for t, ps in groups[:LINES]: on[tuple(ps)].append(f'"{t}"')
+    rest = len(groups) - LINES
+    out.append(said + (': ' + '; '.join(f'{_and(ts)} on PDF {_and([str(p) for p in ps])}' for ps, ts in on.items()) if on else '') + '.' + (f' {rest} more {"is" if rest == 1 else "are"} listed in "Details".' if rest > 0 else ''))
+    if groups: out.append('Compare it with its page. If it belongs to the text, it requires a tag.' if one else 'Compare each with its page. A line that belongs to the text requires a tag.')
+    if many: out.append(hidden_many(many))
+    return ' '.join(out)
+
+def hidden_many(many):
+    """The sentences on the pages with more such lines than are quoted ({page: number of lines})."""
+    ps = sorted(many); more = len(ps) - LINES
+    if len(ps) == 1: return f'PDF {ps[0]}: {many[ps[0]]:,} lines that may belong to a map, a diagram or a table. {MANY}'
+    return f'These lines may belong to a map, a diagram or a table: {_and([f"{many[p]:,} on PDF {p}" for p in ps[:LINES]])}.' + (f' {more} more page{" is" if more == 1 else "s are"} listed in "Details".' if more > 0 else '') + ' ' + MANY
+
+MANY = 'A map or a diagram requires a figure tag with alt text that covers these words. The lines of a table require tags.'
+
+def hidden_groups(to_check):
+    """[(a line's words, its pages)], lines with the same words joined, in page order."""
+    by = {}
+    for x in to_check.get('lines') or []:
+        t = ' '.join(str(x['text']).split()); ps = by.setdefault(t.casefold(), (t if len(t) <= 80 else t[:80].rstrip() + '…', []))[1]
+        if x['page'] not in ps: ps.append(x['page'])
+    return list(by.values())
+
+def _and(xs): return ', '.join(xs[:-1]) + ' and ' + xs[-1] if len(xs) > 1 else ''.join(xs)
+
 def whys(what, reasons, n_pages=0):
     """The grey note under one of the pipeline's rows: its reasons in plain words, each once."""
     if what == 'caption' and len(reasons) > 1: return 'Each of these pages has several figures, so which one the caption belongs to is not certain. Group each caption with its figure.'
@@ -291,6 +323,7 @@ DO = (  # what a person does about each kind of row, by the start of its `src` (
     (('Symbols inside words have text',), 'Give each its text under "Symbols Inside Words" on the review page.'),
     (('vera:7.7-1',), 'Someone who knows the subject writes the alt text of each formula in the PDF\'s tags.'),
     (('Text contrast: ',), 'The pipeline does not change a book\'s colors. Look at the text, and note in the accessibility evaluation what is hard to read.'),
+    (('Running heads: no other printed line',), 'Compare each with its page. A line that belongs to the text requires a tag.'),
     # headings, tables, lists, notes, links
     (('Headings: none that looks like a running head',), 'Compare each with the page. Change the ones that are not headings in "Review Again".'),
     (('Headings: none empty',), f'Compare each with the page, and change the ones that are not headings in "Review Again". A heading that repeats may be right. Remove an empty one in the PDF\'s tags, {BACK}.'),
@@ -337,7 +370,7 @@ def to_do(x, ocr=True):
     ocr: the review page has an "OCR Text" section for this book."""
     src, text, note = str(x.get('src') or ''), x['text'], x.get('note') or ''
     if x['kind'] == 'ai' or src.startswith('ai:'): return ''
-    if src.startswith(('exec:', 'dropped:', 'lang:', 'wcag:')) and SAYS.search(note): return ''
+    if src.startswith(('exec:', 'dropped:', 'lang:', 'wcag:', 'check:Running heads: ')) and SAYS.search(note): return ''
     k = src[6:] if src.startswith('check:') else src
     if k.startswith('veraPDF') and re.search(r'not run|not compared|did not', text): return 'veraPDF has to be installed on this computer. Then process the book again.'
     if re.search(r'\b(?:not checked|not run)\.?$', text): return RUN

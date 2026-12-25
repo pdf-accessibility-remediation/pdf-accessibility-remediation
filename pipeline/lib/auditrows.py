@@ -8,14 +8,15 @@ the names). Each finding is a likelihood from positions and words, never a decis
     photo_words(photographs)           the sentence about a scan that holds several photographs (report and figure card)
 """
 import re
-from lib import glyphtext, headfilter
+from lib import glyphtext, headfilter, plainwhy
 from lib.workorder_check import pages_named
 
 LISTS, TABLES, HEADS, NOTES, COLUMNS, PHOTOS, TEXT_PAGES, SYMBOLS = (
     'Long lists shown to the AI in full', 'Printed tables have table tags', 'Headings: none that looks like a running head', 'Notes: no empty Note tags',
     'Tables: column names settled', 'Figures: one picture in each page scan', 'Figures: no page of plain text kept as a picture',
     'Symbols inside words have text')
-NAMES = (LISTS, TABLES, HEADS, NOTES, COLUMNS, PHOTOS, TEXT_PAGES, SYMBOLS)
+HIDDEN = 'Running heads: no other printed line hidden like one'      # found by intake (lib/hiddenlines.py), listed with the rest
+NAMES = (LISTS, TABLES, HEADS, NOTES, COLUMNS, PHOTOS, TEXT_PAGES, SYMBOLS, HIDDEN)      # a new one goes last: a record keeps a row's place in this list
 SECTION = 'Pages the Audit Marked for a Person'
 TEXT_PAGE = 'This page looks like plain text, not a picture. Nothing was hidden because of it.'
 KINDS = {'lists': ('list', 'lists'), 'headings': ('heading', 'headings'), 'heading_candidates': ('line that looks like a heading', 'lines that look like headings'),
@@ -69,8 +70,8 @@ def _unlikely(why, rest, digest, pages):
     return (f'. Of these, {n:,} {"is" if n == 1 else "are"} most likely not {"a heading" if n == 1 else "headings"} ({headfilter.say(why)})'
             + (f'. Check the other {rest - n:,} first, on {pages(others)}' if others else ''))
 
-def findings(digest, wo, log, pages, full=None):
-    """pages(list of page numbers) -> their words ("PDF 9 (printed 3), PDF 12")."""
+def findings(digest, wo, log, pages, full=None, hidden=None):
+    """pages(list of page numbers) -> their words ("PDF 9 (printed 3), PDF 12"). hidden: hiddenlines.to_check() of an untagged original."""
     out = []
     def add(name, slug, detail, title, intro, lines): out.append({'name': name, 'slug': slug, 'detail': detail, 'title': title, 'intro': intro, 'lines': lines})
     span = lambda r: list(range(r[0], r[1] + 1))
@@ -139,4 +140,10 @@ def findings(digest, wo, log, pages, full=None):
             'Symbols inside words with no text', 'each is a letter or sound mark drawn as a tiny picture, so a screen reader skips it in the middle of the word. No text is suggested, because no AI may '
             'write the document\'s text. On the review page, "Symbols Inside Words" shows each drawing: a person enters what it stands for. ▯ marks its place.',
             [(f'Drawing {i}, {n_of(len(g), "place")}: ' + ' · '.join(f'{pages([p["page"]])} "{p["before"] or ""}▯{p["after"] or ""}"' for p in g), sorted({p['page'] for p in g if p['page']})) for i, g in gs])
+    groups, many = plainwhy.hidden_groups(hidden or {}), {int(p): n for p, n in ((hidden or {}).get('many') or {}).items()}
+    if groups or many:
+        add(HIDDEN, 'hidden', n_of(len({p for _, ps in groups for p in ps} | set(many)), 'page'), 'Printed lines a screen reader skips, hidden like running heads',
+            'the auto-tagger marked them as decoration before the AI saw the book, and no decision of the AI hid them. They stand outside the top and bottom edges of the page, where running heads belong, so they may be part of the text. '
+            'Compare each with its page. A line that belongs to the text requires a tag.',
+            [(f'"{t}": {pages(ps)}', ps) for t, ps in groups] + [(f'{pages([p])}: {many[p]:,} lines that may belong to a map, a diagram or a table. {plainwhy.MANY}', [p]) for p in sorted(many)])
     return out

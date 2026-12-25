@@ -21,7 +21,7 @@ other becomes a paragraph of its own after what stands above it, or, on a page w
 hidden piece of the line gets the next free number of its own stream (the page's or the form's), with its entry in the tag-tree index.
 Nothing that is drawn changes.
 """
-import collections, os, tempfile
+import collections, os, re, tempfile
 import pikepdf
 from lib import plumb_fix  # noqa: F401  (patches pdfplumber; import before it)
 import pdfplumber
@@ -53,6 +53,7 @@ WHY = {'number': 'a number at one end may be a page number',
        'check': 'the result did not pass its own check'}
 BACK, TO_CHECK = 'Hidden lines read aloud again', 'Hidden lines to check'
 CUT = 80                    # letters of a line quoted in a note
+GOES_ON = {'continued', 'cont', 'contd'}      # a line of nothing else stands at the edge of a table that runs over two pages
 
 
 # ------------------------------------------------------------------ finding
@@ -71,7 +72,8 @@ def _seen(g):
 def _lines(cs, vis, n):
     """The hidden lines among the characters of page n: every character is decoration, and one is a letter or digit. ix: their places among cs."""
     if not any(c.get('tag') == 'Artifact' for c in cs): return []
-    return [{**_line([cs[i] for i in ix], n, vis), 'ix': ix} for ix in bands.char_lines(cs, APART)
+    lines = [ix if cs[ix[0]].get('upright', True) is not False else sorted(ix) for ix in bands.char_lines(cs, APART)]      # sideways text in the file's order, which is how it is read
+    return [{**_line([cs[i] for i in ix], n, vis), 'ix': ix} for ix in lines
             if all(cs[i].get('tag') == 'Artifact' for i in ix) and any(cs[i]['text'].isalnum() for i in ix)]
 
 
@@ -145,7 +147,7 @@ def find(path, own=None):
     for i, x in enumerate(every):
         x['near'] = i in near
         if x['at'] >= bands.TOP and x['foot'] >= bands.BOTTOM and i not in heads: by[x['page']].append(x)
-    out = {'lines': [], 'crowded': {}, 'own': []}
+    out = {'lines': [], 'crowded': {}, 'held': {}, 'own': []}
     if own and by:
         with pdfplumber.open(own) as pl:
             for n in sorted(by):
@@ -154,7 +156,7 @@ def find(path, own=None):
                 if len(keep) < len(by[n]): out['own'].append(n)
                 by[n] = keep
     for n, xs in sorted(by.items()):
-        if len(xs) > ALONE: out['crowded'][n] = len(xs); continue
+        if len(xs) > ALONE: out['crowded'][n] = len(xs); out['held'][n] = xs; continue
         for x in sorted(xs, key=lambda x: x['top']):
             x['why'] = _doubt(x, said, pages)
             if x['why'] != 'height' or not _numbered_head(x, every, pages): out['lines'].append(x)
@@ -417,6 +419,48 @@ def right(path, dst, done):
     was, now = left(path), left(dst)
     if sum((was - now).values()) != sum(d['lines'] for d in done) or now - was: return 'other hidden text changed'
     return None
+
+
+def text_like(x):
+    """Whether a hidden line may be text that a person should look at: LETTERS letters or more, or two numbers or more (a table's row of years).
+    Not one with the marks of a running head: a page number at one end, or the height of the running heads on other pages. Nor a bare "(continued)"."""
+    if x.get('why') in ('unseen', 'number', 'height'): return False
+    letters = x['letters'] if 'letters' in x else ''.join(c for c in x['text'].casefold() if c.isalpha())
+    return letters not in GOES_ON and len(letters) >= LETTERS or len(re.findall(r'\S*\d\S*', x['text'])) >= 2
+
+
+def to_check(lines, held):
+    """The row on the "Deferred" list (lib/auditrows.py): {'lines': [{page, text}], 'many': {page: number}}. lines: those left hidden; held: {page: its
+    lines} of the crowded pages. A crowded page counts only its lines that may be text, and is quoted when no more than ALONE of them are."""
+    out = {'lines': [{'page': x['page'], 'text': x['text']} for x in lines if text_like(x)], 'many': {}}
+    for n, xs in held.items():
+        xs = [x for x in xs if text_like(x)]
+        if len(xs) > ALONE: out['many'][str(n)] = len(xs)
+        else: out['lines'] += [{'page': int(n), 'text': x['text']} for x in xs]
+    out['lines'].sort(key=lambda x: x['page'])
+    return out
+
+
+def recorded(rec, path):
+    """to_check() of intake's record. One made before it was kept has no words for the crowded pages: they are read from intake's PDF (path)."""
+    if 'to_check' in rec: return rec['to_check']
+    pages, held = [int(n) for n in rec.get('crowded') or {}], collections.defaultdict(list)
+    for x in hidden(path, pages)[0] if pages else []:
+        if x['at'] >= bands.TOP and x['foot'] >= bands.BOTTOM: held[x['page']].append(x)
+    return to_check(rec.get('left') or [], held)
+
+
+def notes(notes_, rec):
+    """intake's own notes for the report, without the lines and pages that the row on the "Deferred" list names (rec: `hidden_lines`, with `to_check`)."""
+    tc = rec.get('to_check') or {}
+    if not tc.get('lines') and not tc.get('many'): return notes_
+    said, on = {(x['page'], x['text']) for x in tc['lines']}, {str(x['page']) for x in tc['lines']} | set(tc['many'])
+    less = flags({'left': [x for x in rec.get('left') or [] if (x['page'], x['text']) not in said], 'crowded': {n: k for n, k in (rec.get('crowded') or {}).items() if str(n) not in on}})
+    out = []
+    for f in notes_:
+        if f.get('what') != TO_CHECK: out.append(f); continue
+        out += [{'what': w, 'why': why, 'pages': ps, 'check': check} for w, why, ps, check in less]
+    return out
 
 
 def flags(rec):

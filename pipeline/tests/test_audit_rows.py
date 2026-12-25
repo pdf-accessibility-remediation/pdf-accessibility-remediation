@@ -35,7 +35,7 @@ def test_symbols_are_grouped_by_drawing_and_counted_until_a_person_gives_the_tex
     assert rows(some)['detail'].startswith('4 symbols') and rows({'actual_text': [{'obj': f'4{i} 0', 'text': 'x'} for i in range(5)]}) is None
 
 def test_every_finding_keeps_its_pages_and_reason():
-    f = {x['name']: x for x in A.findings(DIGEST, WO, {'table_rows_to_check': [{'obj': '20 0', 'page': 7, 'rows': [4]}]}, pages, FULL)}
+    f = {x['name']: x for x in A.findings(DIGEST, WO, {'table_rows_to_check': [{'obj': '20 0', 'page': 7, 'rows': [4]}]}, pages, FULL, {'lines': [{'page': 9, 'text': 'Part One'}], 'many': {}})}
     assert set(f) == set(A.NAMES)
     assert f[A.LISTS]['detail'] == '446 lists, 200 shown to the AI' and f[A.LISTS]['lines'] == [('446 lists, 200 shown to the AI. The AI was not shown the other 246, on PDF 9, PDF 60, PDF 61, PDF 62', [9, 60, 61, 62])]
     assert f[A.TABLES]['detail'] == '1 likely printed table with no table tag (PDF 58) · 1 area tabular in part, unclear (PDF 70)'

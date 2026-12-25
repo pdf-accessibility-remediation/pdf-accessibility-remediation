@@ -603,6 +603,7 @@ FAIL_LABEL = {
     'Figures: one picture in each page scan': 'Several photographs under one description',
     'Figures: no page of plain text kept as a picture': 'Pictures that look like pages of plain text',
     'Symbols inside words have text': 'Symbols inside words with no text',
+    auditrows.HIDDEN: 'Printed lines a screen reader skips, hidden like running heads',
     'OCR text: every page read in the direction it is printed': 'Pages printed sideways, with OCR text missing or in no order',    # #227: lib/intakerows.py
     'OCR text: no page in single letters and digits': 'Pages whose OCR text is in pieces',
     'OCR text read again: note numbers kept': 'Note numbers that may be lost in the new OCR text',
@@ -1126,7 +1127,8 @@ def glance(record, md, labels=None, han_pages=None, sections=None, release=None)
             rows_, pre_ = (auditrows, 'audit') if name in auditrows.NAMES else (intakerows, 'intake-text')
             slug = {it['key'].split(':')[2]: it['key'] for s_ in sections or [] for it in s_['items'] if (it.get('key') or '').startswith(f'{pre_}:{rows_.NAMES.index(name)}:')}
             ap_ = sorted({p for s_ in sections or [] for it in s_['items'] if it.get('key') in slug.values() for p in it.get('pages') or [] if isinstance(p, int)})
-            add(2, 'check', _fail_text_and_pages(name, det, ap_)[0], ap_, sec(rows_.SECTION), key=next(iter(slug.values()), None), topic=topics.for_check(name))
+            add(2, 'check', _fail_text_and_pages(name, det, ap_)[0], ap_, sec(rows_.SECTION), key=next(iter(slug.values()), None), topic=topics.for_check(name),
+                note=plainwhy.hidden_lines((intake.get('hidden_lines') or {}).get('to_check') or {}) or None if name == auditrows.HIDDEN else None)
         elif name == 'OCR words sent for a reading were read':             # #227
             rp_ = sorted({p for s_ in sections or [] for it in s_['items'] if (it.get('key') or '').startswith('lang:no-reading:') for p in it.get('pages') or [] if isinstance(p, int)})
             add(1, 'check', _fail_text_and_pages(name, det, rp_)[0], rp_, sec('Language Tags'), find='**OCR words with no reading', key='check:no-reading', topic=topics.for_check(name))

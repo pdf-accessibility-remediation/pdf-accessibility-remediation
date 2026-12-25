@@ -111,8 +111,8 @@ The tests in `pipeline/tests/` call one function at a time with hand-made inputs
   says. No OCRmyPDF or Java is needed.
 - `test_hiddenlines.py` (#227, lines hidden by mistake): `lib/hiddenlines.py` and `intake.py`'s step on made-up tagged PDFs. A
   line put back in its caption's tag or as a paragraph of its own, in a form and on the page itself; running heads that stay
-  hidden; each reason a line is listed; pages of labels and credits that share a height; decoration of the original; and each failed check, which keeps the
-  earlier file. No OCRmyPDF or Java is needed.
+  hidden; each reason a line is listed; pages of labels and credits that share a height; decoration of the original; each failed check, which keeps the
+  earlier file; and what the report's row names. No OCRmyPDF or Java is needed.
 - `test_ocr_lang_suggest.py` (#211, "Suggest Language with AI"): the pages chosen for each question, the 150 DPI images, the
   reply read as one offered code or none, the dry run, the request (`data_collection: deny`, one request, four images), a
   changed plan refused, the estimate's blocks and fingerprint, the cost counted toward the PDF, and the run page before and

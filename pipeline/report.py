@@ -54,6 +54,7 @@ from lib import notelines  # #227: the same for the endnotes
 from lib import plainwhy  # #227: why saved readings were not used, in words
 from lib import topics  # 124b: a band rule's label as staff read it
 from lib import ruleheads  # #227: what a person decided for a rule's heading, in words
+from lib import hiddenlines  # #227: printed lines the auto-tagger hid like running heads
 from lib import keptscans  # #227: which page scans intake kept because the page's text is not usable
 
 COUNT_WORDS = {'accepted_unreviewed': 'accepted without review'}   # the stored key stays; these are review.html's and the review page's words
@@ -259,6 +260,9 @@ lists_ = {x['obj']: x for x in [*(fulltext.get('lists_not_shown') or []), *diges
 tables_ = {x['obj']: x for x in digest.get('tables', [])}
 src = digest.get('source', run.get('source', {}))
 intake = load('intake.json', base=INTAKE_DIR or os.path.join(R, '_intake'))   # intake.py: OCR and auto-tagging of an untagged original
+if intake and isinstance(intake.get('hidden_lines'), dict):     # #227: a row on the "Deferred" list; a record made before intake kept it is completed from intake's PDF
+    try: intake['hidden_lines']['to_check'] = hiddenlines.recorded(intake['hidden_lines'], os.path.join(INTAKE_DIR or os.path.join(R, '_intake'), 'intake.pdf'))
+    except Exception as e_: print(f'WARNING: the hidden lines of the earlier intake could not be read again ({type(e_).__name__}); intake\'s own note lists them')
 in_src = dict(src)                                     # the file the pipeline worked on (the intake result, when there is one)
 if intake and (intake.get('result') or {}).get('pdf'):
     src = {**src, 'file': intake['original']['file'], 'sha256': intake['original']['sha256']}
@@ -814,7 +818,7 @@ def untagged_detail(counts):
     return counts
 from lib import auditrows, intakerows
 t_kept = auditrows.title_kept(wo, wo_ai, doc.get('title'))
-audit_rows = auditrows.findings(digest, wo, log, page_ranges, fulltext)         # #227: what the audit marked for a person
+audit_rows = auditrows.findings(digest, wo, log, page_ranges, fulltext, ((intake or {}).get('hidden_lines') or {}).get('to_check'))        # #227: what the audit marked for a person
 text_rows = intakerows.findings(intake, page_ranges) if intake and intake.get('status') == 'done' else []   # #227: what intake found about the OCR text
 checks = [
     ('Every page looks the same as the original', ok(ver.get('pixel_pages_differing') == []), f'{len(ver["pixel_pages_differing"])} pages differ' if ver.get('pixel_pages_differing') is not None else 'not checked'),
@@ -1138,7 +1142,7 @@ if intake and intake.get('status') == 'done':
               'it is the page itself, not a figure (checklist 5.1).' + (f' {more_} such pages kept their figure: their image holds more than text.' if more_ else '')]
     said_ = intakerows.said(intake)                    # #227: listed page by page under "OCR Text to Check", so not twice
     fine_ = ((wc or {}).get('reading_order') or {}).get('in_order')   # #227: pages in columns that verify.py found in order since
-    for f in [x for x in colorder.notes(intake, fine_) if x not in said_]:
+    for f in hiddenlines.notes([x for x in colorder.notes(intake, fine_) if x not in said_], intake.get('hidden_lines') or {}):
         L.append(line(f'- **{f["what"]}**: ', nolink(f['why']), f' ({pgs(f["pages"])})' if f.get('pages') else '', pages=f.get('pages')))   # why: general text
     L.append('')
 if he:                                                # handedit.py import: what the person changed, and what it needs now

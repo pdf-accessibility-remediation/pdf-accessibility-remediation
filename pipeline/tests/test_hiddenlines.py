@@ -11,7 +11,7 @@ import pikepdf
 import pdfplumber
 import pytest
 import intake
-from lib import hiddenlines
+from lib import auditrows, hiddenlines, plainwhy
 
 N, D, A = pikepdf.Name, pikepdf.Dictionary, pikepdf.Array
 W, H = 432, 648
@@ -300,3 +300,67 @@ def test_heads_at_one_height_are_found_by_page_not_by_line():
     at = lambda page, h: {'page': page, 'at': h, 'foot': 700 - h}
     assert hiddenlines._at_heads([at(1, 80 + k) for k in range(5)], 'at') == set()
     assert hiddenlines._at_heads([at(n, 78 + n % 3) for n in range(5)] + [at(9, 200)], 'at') == set(range(5))
+
+
+# ------------------------------------------------------------------ the row on the "Deferred" list (lib/auditrows.py HIDDEN)
+def test_the_record_keeps_what_a_person_should_look_at(tmp_path):
+    """Lines left hidden, by their words; a page of labels only by its number of lines; specks and single letters not at all."""
+    names = [T(w, 150 + 40 * k, x=100 + 30 * k, tag=None) for k, w in enumerate(('North Harbor', 'Long Beach', 'Stone Hill'))]
+    turned = T('Sideways', 300, tag=None, tm='0 1 -1 0')
+    rec, *_ = step(tmp_path, [BODY + names + [T('x', 400, tag=None)], BODY + [turned], BODY + [T('ab', 300, tag=None)], BODY])
+    assert rec['crowded'] == {'1': 4} and rec['to_check'] == {'lines': [{'page': 2, 'text': 'Sideways'}], 'many': {'1': 3}}
+
+
+def test_a_page_of_specks_is_quoted_by_the_lines_that_may_be_text():
+    held = lambda *ts: {7: [{'page': 7, 'text': t} for t in ts]}
+    assert hiddenlines.to_check([], held('.', '|', ',,', 'ii')) == {'lines': [], 'many': {}}
+    assert hiddenlines.to_check([], held('.', '|', 'Stone Hill', 'ii')) == {'lines': [{'page': 7, 'text': 'Stone Hill'}], 'many': {}}
+    assert hiddenlines.to_check([{'page': 9, 'text': 'Boats', 'why': 'unseen'}, {'page': 9, 'text': 'Nets', 'why': 'words'}], held('Stone Hill')) == {
+        'lines': [{'page': 7, 'text': 'Stone Hill'}, {'page': 9, 'text': 'Nets'}], 'many': {}}
+
+
+def test_a_row_of_numbers_may_be_text_and_a_running_head_is_not():
+    line = lambda t, why=None: {'page': 3, 'text': t, 'why': why}
+    of = lambda *xs: [x['text'] for x in hiddenlines.to_check(xs, {})['lines']]
+    assert of(line('1900 1910'), line('1960'), line('12.5 7.1', 'short'), line('7'), line('. ,')) == ['1900 1910', '12.5 7.1']
+    assert of(line('192 Island Seasons', 'number'), line('848', 'number'), line('Island Seasons', 'height'), line('Island Seasons', 'words')) == ['Island Seasons']
+    assert of(line('(continued)', 'words'), line("Cont'd."), line('Table 1 (continued)')) == ['Table 1 (continued)']
+
+
+def test_an_older_record_is_completed_from_the_file(tmp_path):
+    names = [T(w, 150 + 40 * k, x=100 + 30 * k, tag=None) for k, w in enumerate(('North Harbor', 'Long Beach', 'Stone Hill'))]
+    rec, path, _ = step(tmp_path, [[T('Island Seasons', 30, tag=None), *BODY, *names], BODY + [T('Sideways', 300, tag=None, tm='0 1 -1 0')]])
+    new = rec.pop('to_check'); assert hiddenlines.recorded(rec, path) == new == {'lines': [{'page': 2, 'text': 'Sideways'}], 'many': {'1': 3}}       # not the running head
+    assert hiddenlines.recorded({'left': [], 'crowded': {}}, str(tmp_path / 'no-file.pdf')) == {'lines': [], 'many': {}}
+
+
+def test_intakes_own_note_leaves_out_what_the_row_names(tmp_path):
+    rec = {'left': [{'page': 2, 'text': 'Sideways', 'why': 'turned'}, {'page': 5, 'text': 'ab', 'why': 'short'}], 'crowded': {'1': 3, '8': 4}, 'to_check': {'lines': [{'page': 2, 'text': 'Sideways'}], 'many': {'1': 3}}}
+    other = {'what': 'Something else', 'why': 'kept', 'pages': [1], 'check': False}; mine = [{'what': w, 'why': y, 'pages': p, 'check': c} for w, y, p, c in hiddenlines.flags(rec)]
+    got = hiddenlines.notes([other, *mine], rec); assert got[0] == other and all('Sideways' not in x['why'] for x in got)
+    assert sorted(p for x in got[1:] for p in x['pages']) == [5, 8]
+    assert hiddenlines.notes([other, *mine], {**rec, 'to_check': {'lines': [], 'many': {}}}) == [other, *mine]
+
+
+def test_the_words_of_the_row():
+    say = lambda lines=(), many=None: plainwhy.hidden_lines({'lines': [{'page': p, 'text': t} for p, t in lines], 'many': many or {}})
+    assert say() == ''
+    assert say([(12, 'Part One')]) == ('It stands outside the top and bottom edges of the page, where running heads belong, so it may be part of the text: "Part One" on PDF 12. '
+                                       'Compare it with its page. If it belongs to the text, it requires a tag.')
+    two = say([(12, 'Part One'), (14, 'part  one'), (20, 'Drawn by the pilot')])                      # equal lines joined
+    assert '"Part One" on PDF 12 and 14; "Drawn by the pilot" on PDF 20.' in two and two.endswith('Compare each with its page. A line that belongs to the text requires a tag.')
+    six = say([(p, f'Line {"abcdef"[p]}') for p in range(6)]); assert '"Line d"' in six and '"Line e"' not in six and '2 more are listed in "Details".' in six
+    many = say(many={'208': 24}); assert many.endswith('PDF 208: 24 lines that may belong to a map, a diagram or a table. A map or a diagram requires a figure tag with alt text that covers these '
+                                                       'words. The lines of a table require tags.') and 'Compare' not in many
+    assert '3 on PDF 1, 4 on PDF 2, 5 on PDF 3 and 6 on PDF 4. 1 more page is listed in "Details".' in say(many={str(p): p + 2 for p in range(1, 6)})
+    row = {'src': f'check:{auditrows.HIDDEN}', 'kind': 'check', 'text': 'x'}
+    for note in (two, many): assert plainwhy.advised({**row, 'note': note}) == note                     # what to do stands in it once
+    assert plainwhy.to_do(row)
+
+
+def test_the_row_names_every_line_and_page():
+    f = lambda tc: [x for x in auditrows.findings({}, {}, {}, lambda ps: ', '.join(f'PDF {p}' for p in ps), None, tc) if x['name'] == auditrows.HIDDEN]
+    assert f(None) == f({'lines': [], 'many': {}}) == []
+    r, = f({'lines': [{'page': p, 'text': t} for p, t in ((12, 'Part One'), (14, 'Part One'), (20, 'Boats'))], 'many': {'8': 9, '3': 21}})
+    assert r['detail'] == '5 pages' and [ps for _, ps in r['lines']] == [[12, 14], [20], [3], [8]]
+    assert r['lines'][0][0] == '"Part One": PDF 12, PDF 14' and r['lines'][2][0].startswith('PDF 3: 21 lines that may belong to a map')

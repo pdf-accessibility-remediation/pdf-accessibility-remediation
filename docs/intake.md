@@ -346,6 +346,8 @@ A line stays hidden and is listed when it may still be a running head (a number 
 
 The result is used only when it passes every check: the pages look the same, the text is the same, all other text keeps its reading order and its tags, each restored line is read in one piece at the expected place, and the tag-tree index leads to it. If a check fails, the earlier file stays and the lines are listed. `intake.md` names the restored lines in a note ("Hidden lines read aloud again") and the others in a CHECK ("Hidden lines to check").
 
+The report lists the ones that may be text in one row on the "Deferred" list, "Printed lines a screen reader skips", with each line's words and page. A page with more than two of them (labels in a map or a picture, or the page's own text) is named by its number of lines. Lines of one or two letters stay in the note, since most are stray marks. The row is no requirement for "Ready to Ship?".
+
 **Spoken text the tagger drops.** Some PDFs mark how a piece of text is spoken with "ActualText". The sponsors' generated cover pages use it for small capitals: the cover's font gives its small capitals the lowercase letters, so the true capitals carry ActualText ("N" where the glyph reads "n"). Some PDFs use it to keep a line-end hyphen from being spoken (a soft hyphen, or a zero-width space).
 
 OpenDataLoader replaces each such span with its own tag and the ActualText is lost: one reader then hears "Japanese now" instead of "Japanese Now", and intake's text check stopped about half of the sponsors' PDFs on their cover for this reason.
@@ -530,6 +532,7 @@ On synthetic test files, OCRmyPDF redrew each page at 400 dpi: as a 1-bit black-
 - **Hidden lines, recorded:** `hidden_lines` in `intake.json` (`lib/hiddenlines.py`, #227):
   - `restored`: each line's page, text, tag, and whether it went on in a tag that was there (`joined`)
   - `left`: each line that stays hidden, with a short reason (`hiddenlines.WHY` holds the words `intake.md` prints), and `crowded`: the pages with more than two such lines, with their number
+  - `to_check`: what the report's row on the "Deferred" list is made from. `lines` holds the page and words of each line that may be text (three letters or more, or two numbers or more, such as a table's row of years; not a line with a page number at one end, a line at the height of the running heads on other pages, or "(continued)" alone), and `many` holds the number of such lines on each page with more than two. Reports of a record made before `to_check` was kept read the words from intake's PDF
   - `decoration_in_the_original`: pages with lines the PDF itself marked as decoration
   - `check`: what was compared before the result was used (`pixels_differ`, `text_differs`, `page_count`, `tags`), `seconds`, and `error` when a step failed
 - **Column pages, the table test:** a page whose tags stand in rows across the columns is taken for a printed table, unless it is alphabetical down its printed columns (a glossary or an index). `lib/scantables.py`'s likely tables count too, when one spans two or more columns.

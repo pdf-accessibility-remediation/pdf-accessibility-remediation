@@ -144,6 +144,7 @@ CHECK_ROWS = {
     'Link text: none like "click here" (2.4.4)': 'Links',
     # Page Furniture
     'Text outside the visible page area marked as decoration': 'Page Furniture',
+    'Running heads: no other printed line hidden like one': 'Page Furniture',   # #227: lib/auditrows.py
     # Tags and Structure
     'All content tagged or marked as decoration': 'Tags and Structure',
     'Untagged paths: none left': 'Tags and Structure',
