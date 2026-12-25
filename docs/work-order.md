@@ -1043,10 +1043,20 @@ The rule for the place (`lib/latefig.py`, #227):
 - **Between two whole paragraphs.** The last paragraph that begins on or before the figure's page is tried first, then up to two blocks after it, no later than the next page. A paragraph is whole when it ends with a closing mark (`.`, `?`, `。`, `।`, `؟`, `۔` and others) and the next one doesn't begin with a small letter. An abbreviation ("Dr.") or a single initial ("J.") at the end does not count as an ending. In a list, the place must come before a new item.
 - **Not inside a quotation or a poem.** Two paragraphs in a style other than the running text's, or two that begin at the same place to the right of the page's normal left edge, are taken as one quotation. Only the page's text says where that edge is, not a caption beside it or a running head. The next place is tried, then the page's earlier text. A place inside a quotation is used only when there is no other, and never one between two lines of a poem.
 - **What comes along.** The caption beside the figure, and a "Note:" or "Source:" line when it is printed directly above or below the figure. A sentence such as "Table 3 shows …" is not a caption: a small letter follows the number.
+- **Which caption belongs to which figure.** When several figures and captions are read one after another, each caption goes with the figure beside it: figure, caption, figure, caption, or two figures and then their two captions. A figure that stays keeps its caption. A caption directly in the story goes with a figure that stands there alone.
 - **A cover** is read first when no text stands on or before its page.
-- **A section the AI moves** (`move_section`) lands by the same rule when it is a small section read late. When there is no place between two whole paragraphs, the move is refused and `review.md` says so.
+- **A section the AI moves** (`move_section`) lands by the same rule when it is a small section read late, whatever page the AI named. The review page's card names the place. When there is no place between two whole paragraphs, the move is refused and `review.md` says so.
+- **A page a person chooses** for such a section is followed: the first place between two whole paragraphs from there on, no later than the next page. When there is none, the section stays and `review.md` says so.
 
 **`figures_stay`** holds the figures a person left where they are, written by the review page: `obj`, `page`, `name`, `by` and, for a choice from an earlier session, `session`. The step skips them (`figures_kept` in the log). The AI can't give this key: it is dropped from its answer.
+
+**`figure_review`** holds what the review showed and decided about figures and tables read late, written when the review is finished or a draft is built. The AI can't give this key either:
+
+- `shown`: the moves listed on the page. The step makes no others. `review.md` names each figure that stays for this reason ("the review page did not list it, because another decision changed it").
+- `refused`: the pages of the AI's section moves that a person rejected. The figure step leaves these figures alone too, and `review.md` names the person.
+- `placed`: the section moves whose page a person chose. They keep that place.
+
+A run without a review has no such key, and every figure the rule finds a place for is moved. A review prepared before the rows existed has no `shown`.
 
 ## How it carries out the AI's decisions
 

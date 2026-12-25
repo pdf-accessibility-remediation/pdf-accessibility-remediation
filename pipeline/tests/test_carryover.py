@@ -115,8 +115,8 @@ def test_a_choice_for_a_rule_s_heading_is_listed_with_its_title_level_and_name(t
 
 def test_a_figure_a_person_left_is_listed_with_its_page_and_name(tmp_path):
     b, e = book_sides(tmp_path, BOOK)
-    wo, c = carryover.carry({'figures_stay': [{'obj': '9 0', 'page': 4, 'by': 'Kim'}, 'x']}, b, e)
-    assert 'figures_stay' not in wo and [(x['page'], x['label'], x.get('by')) for x in c['not_carried']] == [(4, 'a figure or table left where it is read', 'Kim'), (None, 'a figure or table left where it is read', None)]
+    wo, c = carryover.carry({'figures_stay': [{'obj': '9 0', 'page': 4, 'by': 'Kim'}, 'x'], 'figure_review': {'shown': []}}, b, e)
+    assert not {'figures_stay', 'figure_review'} & set(wo) and[(x['page'], x['label'], x.get('by')) for x in c['not_carried']] == [(4, 'a figure or table left where it is read', 'Kim'), (None, 'a figure or table left where it is read', None)]
     assert 'Kim' not in c['not_carried'][0]['why']
 
 def test_a_cover_page_added_shifts_every_page_key_by_one_and_keeps_sections_and_links_quiet(tmp_path):

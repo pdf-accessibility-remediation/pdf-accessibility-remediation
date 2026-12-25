@@ -1801,8 +1801,8 @@ for fm in by_page(log.get('figure_moves') or []):
                  + ('. No place between two whole paragraphs was found near its page: check the words before and after it' if fm.get('as_before') else ''))
 for fm in by_page(log.get('figures_kept') or []):
     moves.append(f'{fm.get("name") or "Figure or table"} on {pg(fm["page"])} was {keptscans.signed("left where it was", fm.get("by"), fm.get("session"))}: it is read after {pg(fm["after_page"])}')
-for fm in by_page([x for x in log.get('figures_left') or [] if x['after_page'] - x['page'] > RO_.LATE_PAGES]):
-    moves.append(f'Figure or table on {pg(fm["page"])} was left where it is read, after {pg(fm["after_page"])}: {fm["why"]}')
+for fm in by_page([x for x in log.get('figures_left') or [] if x.get('reviewed') or x['after_page'] - x['page'] > RO_.LATE_PAGES]):      # reviewed: a move that the figure step didn't make because of the review
+    moves.append(f'{fm.get("name") or "Figure or table"} on {pg(fm["page"])} was left where it is read, after {pg(fm["after_page"])}: {keptscans.signed(fm["why"], fm.get("by"), fm.get("session")) if fm.get("refused") else fm["why"]}')
 if moves:
     n += 1; L += [f'### {n}. Reading order changes', '', 'Listen through these spots with a screen reader.', ''] + [f'- {m}' for m in moves] + ['']
 fx = fo.get('only_notdef') or []; ocr = log.get('ocr_fonts') or {}

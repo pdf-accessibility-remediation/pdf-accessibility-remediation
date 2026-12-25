@@ -8,6 +8,8 @@ plain blocks, so apply.py keeps its own tree walk and the tests need no PDF.
     latefig.left_edge(lines, others)      # the page's normal left edge; latefig.inset(a, z, usual) uses it
     latefig.asked(rows, pages, before)    # a move the AI asks for is one of the sections readorder.read_late lists, near its page
     latefig.stays(wo)                     # the moves a person left out: work order key figures_stay
+    latefig.review(wo)                    # what the review page showed of the moves: work order key figure_review
+    latefig.pairs(kinds)                  # which caption belongs to which figure, for figures and captions read one after another
 
 A block is {id, path, at, pages, kind, heading, list}: one tag in a section, in reading order. path is the ids of the sections and
 Divs it stands in, the nearest last, at its place in the whole reading order, pages its PDF pages in order. A list's text has one
@@ -192,6 +194,28 @@ def stays(wo):
     decision (an AI's reply can't hold one: workorder_check.py takes the key out)."""
     rows = (wo or {}).get('figures_stay')
     return [r for r in rows if isinstance(r, dict) and isinstance(r.get('obj'), str) and isinstance(r.get('page'), int)] if isinstance(rows, list) else []
+
+def review(wo):
+    """(the moves the review page listed or None, the small sections whose move a person rejected, the moves whose place a person chose), as
+    review/core.py figure_review() wrote them: rows of {obj, page}, {pages, by, session} and {pages, before_page}. None without a review, and
+    for one whose page could not list them: then every move is made."""
+    r = (wo or {}).get('figure_review'); r = r if isinstance(r, dict) else {}
+    pages = lambda k: [x for x in r.get(k) or [] if isinstance(x, dict) and isinstance(x.get('pages'), list) and len(x['pages']) == 2 and all(isinstance(p, int) for p in x['pages'])]
+    s = r.get('shown')
+    return [x for x in s if isinstance(x, dict) and isinstance(x.get('page'), int)] if isinstance(s, list) else None, pages('refused'), pages('placed')
+
+def pairs(kinds):
+    """{place of a caption: place of its figure} for tags read one after another, with no text between them. kinds: 'fig', 'cap' or 'note' (a
+    line under a caption, a panel letter). As many captions as figures: the first with the first, and so on. Else a caption belongs to the
+    figure before it, or to the one after it when the row begins with a caption. A note belongs to the figure before it."""
+    figs, caps = ([i for i, k in enumerate(kinds) if k == w] for w in ('fig', 'cap'))
+    if not figs: return {}
+    if len(figs) == len(caps): out = dict(zip(caps, figs))
+    else: out = {i: _near(figs, i, kinds[0] == 'cap') for i in caps}
+    return {**out, **{i: _near(figs, i, False) for i, k in enumerate(kinds) if k == 'note'}}
+def _near(figs, i, after):
+    before, later = [f for f in figs if f < i], [f for f in figs if f > i]
+    return later[0] if later and (after or not before) else before[-1]
 
 MOVED = re.compile(r'\b(?:move[ds]?|moving|put back|placed? back|return(?:ed)? to)\b', re.I)
 def unmoved(deferrals, refused, late):

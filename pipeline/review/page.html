@@ -2132,7 +2132,7 @@ function findingRows(it, row) {                        // a reading-order findin
       const one = c.moves.length === 1;
       row('What was found', esc(figKinds(c.moves)) + (one ? ' is' : ' are') + ' read far from the page ' + (one ? 'it is' : 'they are') + ' printed on. ' +
         (one ? 'When ticked, it moves back next to its text.' : 'Each ticked one moves back next to its text.'));
-      row('Worked out', 'With the AI\'s decisions as written, in a trial run of the pipeline on a copy (no model). A change you make here, for example rejecting the captions decision, can change the moves; the report lists the ones the pipeline actually makes.');
+      row('Worked out', 'With the AI\'s decisions as written, in a trial run of the pipeline on a copy (no model). Only the moves listed here are made. When a change you make on this page, for example rejecting the AI\'s move of a section, leaves another figure far from its page, that figure stays where it is and the report names it.');
       row('What you can do', 'Look at ' + (one ? 'the row' : 'each row') + ' below: the new place should be between two whole paragraphs, not between two halves of one. ' +
         (c.ai_off ? 'The AI turned this step off for this book, so nothing moves until you tick it (the AI\'s reason is in its note to the reviewer, if it gave one). '
           : 'Take the tick out where ' + (one ? 'it' : 'one') + ' belongs where it is read now, for example in a plates section the text refers to by number. ') +
@@ -2212,13 +2212,23 @@ function moveRows(it, row) {
   // the preview /save worked out with the reviewed rules, once there is one for these pages; before that, the AI's
   const sp = movePvs[it.id], pv = samePv(sp, v) ? sp : mine ? {} : it.context;
   if (it.context.move_number) row('Order', 'Move ' + esc(it.context.move_number) + ' of the AI\'s ' + moveItems.length + ': the pipeline makes them in turn, each on the order the earlier ones leave.');
+  const t = it.context.trial, own = !mine && t && t.made && t.made.own_place && String(t.made.before_page) !== String(v.before_page) && t.made;
+  if (own) {                                           // #227: a small section read far from its page goes to its own page, whatever page the AI named
+    row('Moves', 'PDF ' + esc(own.pages[0]) + '–' + esc(own.pages[1]) + ' to its own place, ' + (own.after_page ? 'after PDF ' + esc(own.after_page) : 'before PDF ' + esc(own.before_page)) +
+      '. The AI suggested before PDF ' + esc(v.before_page) + '. If it belongs there, or on another page, use “Change” and enter the page.');
+    return;
+  }
   moveRowsFor(v, pv, mine ? ' <b>(your change)</b>' : '', row);
-  const t = it.context.trial;
   if (!t || mine || rulesRejected() || moveItems.some(m => m !== it && (state.decisions[m.id] || {}).status === 'changed' || (state.decisions[m.id] || {}).status === 'rejected')) return;
   const m = t.made, ok = pv.candidates === 1 && pv.host_found;
   row('Trial run', m ? 'the pipeline moved PDF ' + esc(m.pages[0]) + '–' + esc(m.pages[1]) + ' to read before PDF ' + esc(m.before_page) +
       ', inside the ' + esc(m.host) + ' on PDF ' + esc(m.host_pages[0]) + '–' + esc(m.host_pages[1]) + (ok ? '' : ' <span class="flag">(the preview expected a refusal: the trial run is what will happen)</span>')
     : '<span class="flag">The move was not made: ' + esc(t.refused) + '.</span>' + (ok ? ' <span class="flag">(the preview expected it to work: the trial run is what will happen)</span>' : ''));
+}
+// a move card's rows after a choice, in place, so the focus stays: "Change" follows the page named, "Approve" the section's own place
+function moveFields(it, art) {
+  const d = document.createElement('div'); d.innerHTML = card(it);
+  const was = art.querySelector('dl.fields'), now = d.querySelector('dl.fields'); if (was && now) was.replaceWith(now);
 }
 // an added move's preview: the one /save worked out, or the target's own (the suggested pages) while those are unchanged
 const addedPv = (a, t) => samePv(movePvs[aid(a)], a.value) ? movePvs[aid(a)] : samePv(t.default, a.value) ? t.context : {};
@@ -3248,7 +3258,8 @@ function clearChoice(art) {
   art.querySelectorAll('input[data-act=status]').forEach(r => { r.checked = false; });
   const ed = art.querySelector('.edit'); if (ed) ed.hidden = true;
   art.querySelector('.clear').hidden = true; keptLine(art); figShow(art);
-  moreDecided(byId[art.dataset.id]); persist(); progress(); orderChanged(byId[art.dataset.id]);
+  const it = byId[art.dataset.id]; if (it.key === 'move_section') moveFields(it, art);
+  moreDecided(it); persist(); progress(); orderChanged(it);
 }
 // the reading-order panel follows the section move and the text rules (a rejected rule no longer hides its sections)
 function orderChanged(it) { if (it && (it.key === 'move_section' || it.key === 'captions' || it.id.startsWith('artifacts.text_rules:'))) renderOrder(); if (it && it.id.startsWith('artifacts.text_rules:')) { renderHiddenLines(); nav(); } }
@@ -3285,6 +3296,7 @@ function onEdit(e) {
     if (el.value === 'changed' && !('value' in d)) d.value = it.ai;
     if (figEach(it)) figPress(it, d);
     const ed = art.querySelector('.edit'); if (ed) ed.hidden = el.value !== 'changed';
+    if (it.key === 'move_section') moveFields(it, art);
     markCard(art); moreDecided(it);                    // its message now ties to the value shown, or to the choice
   } else if (act === 'figure') figTick(it, d, el.dataset.obj, el.checked);
   else if (act === 'note') d.note = el.value;

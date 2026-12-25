@@ -33,7 +33,7 @@ KNOWN = {'schema', 'sections', 'artifacts', 'document', 'rolemap', 'merges', 'ac
          'fix_figure_order', 'remove_empty_containers', 'deferrals', 'notes_for_reviewer', 'adopt_orphans', 'page_figures',
          'keep_lists', 'ocr_words', 'tables', 'page_readings', 'language_parts'}
 META = {'source', 'decided_by', 'reviewed_by'}       # written by the pipeline, not by the model: never checked or dropped
-PERSON = {'tables_from_scans', 'text_pages', 'rule_headings', 'keep_lines', 'page_numbers', 'heading_groups', 'figures_stay'}         # #227: only a person decides these, on the review page (review/approvals.py, lib/ruleheads.py, lib/keeplines.py, lib/morenumbers.py, lib/headgroups.py, review/core.py decide_figures). In the AI's order they are unknown keys
+PERSON = {'tables_from_scans', 'text_pages', 'rule_headings', 'keep_lines', 'page_numbers', 'heading_groups', 'figures_stay', 'figure_review'}        # #227: only a person decides these, on the review page (review/approvals.py, lib/ruleheads.py, lib/keeplines.py, lib/morenumbers.py, lib/headgroups.py, review/core.py decide_figures). In the AI's order they are unknown keys
 
 JUNK = set("il1jtfrz;:'./|_~()¢£")           # what OCR turns unknown letters into: ñ → "ii", ṇ → "l;l" / "lJ" / "t:J."
 def skeleton(t): return ''.join(c for c in unicodedata.normalize('NFKD', t.lower()) if not unicodedata.combining(c))

@@ -103,7 +103,7 @@ def ai_order(rec):
     if rec.get('workorder_ai') is not None: return rec['workorder_ai']
     rv = (rec.get('review') or {}).get('workorder')
     if rv and rv.get('changes'): return None              # changed in review, and the AI's version was not kept
-    wo = copy.deepcopy(rec.get('workorder') or {}); wo.pop('reviewed_by', None)
+    wo = copy.deepcopy(rec.get('workorder') or {}); wo.pop('reviewed_by', None); wo.pop('figure_review', None)
     return wo
 
 def input_of(R, rec, pdf=None):

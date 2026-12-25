@@ -355,7 +355,7 @@ Reviewed runs only. `review.md` adds a checks row and a "Work Order Reviewed by 
 - `review.session`: the session this result comes from
 - `review.sessions` and `review.decisions`: the sessions, and each decision's review status, including the review page's reading-order checks (`reading_order:*`), marked seen with the reviewer's note
 - `review.workorder.approvals`, when tables or text pages on scans were offered (#227): how many, the pages approved with the name and date, and the pages left alone. `apply.tables_from_scans` and `apply.text_pages` say what was then done or refused
-- `apply.figure_moves`, `apply.figures_kept` and `apply.figures_left` (#227): the figures and tables that went back to their page, the ones a person left where they are (with the name), and the ones the step left, with why
+- `apply.figure_moves`, `apply.figures_kept` and `apply.figures_left` (#227): the figures and tables that went back to their page, the ones a person left where they are (with the name), and the ones the step left, with why (also a move that a person rejected, and one that was not listed on the review page)
 - `review.run_id`: the run's id from `reviews/basis.json`, also the review page's browser-draft key
 - `review.run`: the run folder relative to `pipeline/`, for the reopen command
 - `workorder_ai`: the AI's version, kept on every reviewed run whether or not the reviewer changed anything (before 2026-10-27, only when something changed)

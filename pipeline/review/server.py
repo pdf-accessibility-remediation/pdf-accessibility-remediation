@@ -974,7 +974,7 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
                     try:
                         ij = os.path.join(run_dir, '_intake', 'intake.json')       # #210: the corrections, as Finish attaches them
                         res = core.draft_pdf(R, data.get('pdf'), ai, wo, draft_pdf, items=items, decisions=decisions,
-                                             additions=additions, on_start=started,
+                                             additions=additions, on_start=started, figures=core.figure_review(data, decisions, additions, reviewer),
                                              corrections=ij if O.corrections(core.load(ij) or {}) else None,
                                              checked=O.cjk_checked(run_dir, core.load(ij)) if core.load(os.path.join(run_dir, 'record.json')) else ())   # #227: as the re-apply does; a run's first apply attaches none
                         res['corrections'] = [{'page': x['page'], **dict(zip(('why', 'do'), O.left_words(x['reason'], x.get('word'))))} for x in res.get('corrections') or []]      # #224: in the cards' words
@@ -1025,7 +1025,7 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
                     try:
                         keep(last_word=True)                 # the last word of the page, with the Finish dialog's name and notes
                         try: v = core.finish(R, ai, wo, reviewer, date, 'page', decisions=decisions, items=items, additions=additions, gaps_ack=ack,
-                                             held_back=core.held_back_info(R, run_dir), accept_held_back=bool(body.get('held_back_accepted')))   # #159
+                                             figures=core.figure_review(data, decisions, additions, reviewer), held_back=core.held_back_info(R, run_dir), accept_held_back=bool(body.get('held_back_accepted')))   # #159
                         except ValueError as e: return self.send(400, {'error': str(e)})
                         result.update(v); ok = True
                         self.send(200, {'finished': True, 'changes': len(v['changes']), 'dropped': v['dropped_on_check'], 'counts': v.get('counts'),

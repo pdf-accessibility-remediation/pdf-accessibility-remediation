@@ -208,10 +208,11 @@ def test_the_page_draws_a_card_for_every_kind_of_entry(tmp_path, monkeypatch):
 def test_a_rule_rejected_or_cleared_redraws_its_list_and_the_counter(tmp_path):
     """"Clear" after "Reject" brings the list back, and the count beside "Hidden Lines to Check" follows both."""
     s = open(PAGE, encoding='utf-8').read(); cut = lambda a, b: s[s.index(a):s.index(b, s.index(a))]
-    code = ('const did = [], say = k => () => { did.push(k); }; const renderOrder = say("order"), renderHiddenLines = say("list"), nav = say("count"), persist = say("saved"), progress = say("progress"), moreDecided = () => {}, keptLine = () => {}, figShow = () => {};\n'
-            'const byId = { "artifacts.text_rules:0": { id: "artifacts.text_rules:0", key: "artifacts" }, "alt:5 0": { id: "alt:5 0", key: "alt" } }, state = { decisions: {} };\n'
+    code = ('const did = [], say = k => () => { did.push(k); }; const renderOrder = say("order"), renderHiddenLines = say("list"), nav = say("count"), persist = say("saved"), progress = say("progress"), moveFields = say("fields"), moreDecided = () => {}, keptLine = () => {}, figShow = () => {};\n'
+            'const byId = { "artifacts.text_rules:0": { id: "artifacts.text_rules:0", key: "artifacts" }, "alt:5 0": { id: "alt:5 0", key: "alt" }, move_section: { id: "move_section", key: "move_section" } }, state = { decisions: {} };\n'
             'const art = id => ({ dataset: { id }, removeAttribute() {}, querySelectorAll: () => [], querySelector: q => q === ".clear" ? {} : null });\n'
             + cut('function clearChoice(art)', '// the reading-order panel follows') + cut('function orderChanged(it)', '\n') +
             '\nfor (const id in byId) { did.length = 0; clearChoice(art(id)); (typeof print === "undefined" ? console.log : print)(did.join(" ")); }')
-    assert ran(tmp_path, code) == ['saved progress order list count', 'saved progress']
-    assert "if (act !== 'note') orderChanged(it);" in cut('function onEdit', "cards.addEventListener('change', onEdit)")      # "Reject" and "Approve" go the same way
+    assert ran(tmp_path, code) == ['saved progress order list count', 'saved progress', 'fields saved progress order']      # a move's card names the place its choice gives
+    edit = cut('function onEdit', "cards.addEventListener('change', onEdit)")
+    assert "if (act !== 'note') orderChanged(it);" in edit and "if (it.key === 'move_section') moveFields(it, art);" in edit      # "Reject" and "Approve" go the same way

@@ -4514,9 +4514,11 @@ def op_move_section(_spec):
     ones left it. Where each went: log section_moves (report.py checks them against the review page's preview);
     section_move is the first, as before."""
     with kids_kept(): _move_sections(readorder.moves(wo))
+PLACED = set()                        # #227: the sections a person chose a place for: the figure step leaves them there
 def _move_sections(ms):
     F = None                                                  # the reading order, read once and again after each move
     kept = {}                                                 # a tag's pages, until the next move: every search reads the whole tree
+    placed = [(tuple(x['pages']), x.get('before_page')) for x in latefig.review(wo)[2]]      # #227: a person chose where it goes
     def pp(n):
         if n.objgen == (0, 0): return pages_of(n) - {None}
         if n.objgen not in kept: kept[n.objgen] = pages_of(n) - {None}
@@ -4531,26 +4533,31 @@ def _move_sections(ms):
             reject('move_section', tag + plainwhy.section_why(len(sec), host is not None))
             log.setdefault('section_moves', []).append(None); continue
         s, spar = sec[0]
+        to = None; chosen = ((a, b), before) in placed
         if max(pp(s)) - min(pp(s)) < latefig.SMALL:           # #227: a small section never lands inside a sentence
-            F = F or Flow(); mine = _inside(F, s); at, now, why = figure_place(F, s); late = now is not None and now > min(pp(s)) + 1
+            F = F or Flow(); mine = _inside(F, s); at, now, why = figure_place(F, s); late = not chosen and now is not None and now > min(pp(s)) + 1
             covered = latefig.host(F.blocks, min(pp(s)), {b['id'] for b in mine})[0] is not None
             if late and covered and at is None: reject('move_section', tag + why); log.setdefault('section_moves', []).append(None); continue
             if late and at is not None:                       # it goes back to its page as the figure step puts a figure there
-                done = {'pages': [min(pp(s)), max(pp(s))]}; put_after(F, s, spar, at, min(pp(s))); kept.clear(); host = at['par']; hk = kids(host); i_ = next(x for x, k in enumerate(hk) if same(k, s))
+                done = {'pages': [min(pp(s)), max(pp(s))], 'own_place': True}; put_after(F, s, spar, at, min(pp(s))); kept.clear(); host = at['par']; hk = kids(host); i_ = next(x for x, k in enumerate(hk) if same(k, s))
                 ok('order: section moved'); done.update(host=S(host), host_pages=[min(pp(host)), max(pp(host))], after_page=at['pages'][-1],
                                                         before_page=next((min(pp(k)) for k in hk[i_ + 1:] if is_elem(k) and pp(k)), before))
                 log.setdefault('section_moves', []).append(done); log.setdefault('section_move', done); continue
-            to = next(k for k in kids(host) if is_elem(k) and pp(k) and min(pp(k)) >= before); ids = {b['id'] for b in mine}
-            z = next((b for b in _inside(F, to) if b['kind'] == 'text'), None)
-            y = z and next((b for b in reversed(F.blocks[:z['at']]) if b['kind'] == 'text' and b['pages'] and b['id'] not in ids), None)
-            if z and (latefig.runs_on(F.text(z)) or y and latefig.cut_short(F.text(y))):
+            ids = {b['id'] for b in mine}; tos = [k for k in kids(host) if is_elem(k) and pp(k) and min(pp(k)) >= before]
+            for to in [k for k in tos if min(pp(k)) <= before + 1] or tos[:1] if chosen else tos[:1]:      # a person's page: its first place between two whole paragraphs
+                z = next((b for b in _inside(F, to) if b['kind'] == 'text'), None)
+                y = z and next((b for b in reversed(F.blocks[:z['at']]) if b['kind'] == 'text' and b['pages'] and b['id'] not in ids), None)
+                cut = z and (latefig.runs_on(F.text(z)) or y and latefig.cut_short(F.text(y)))
+                if not cut: break
+            if cut:
                 reject('move_section', f'{tag}it would land inside a sentence'); log.setdefault('section_moves', []).append(None); continue
             if late and y and y['pages'][-1] > max(pp(s)) + 1:
                 reject('move_section', f'{tag}no place between two whole paragraphs at its page'); log.setdefault('section_moves', []).append(None); continue
         set_kids(spar, without(kids(spar), s))
-        hk = kids(host); j = next(i for i, k in enumerate(hk) if is_elem(k) and pp(k) and min(pp(k)) >= before)
+        hk = kids(host); j = next(i for i, k in enumerate(hk) if is_elem(k) and (same(k, to) if to is not None else pp(k) and min(pp(k)) >= before))
         set_kids(host, hk[:j] + [s] + hk[j:]); tree_set(s, '/P', host); ok('order: section moved'); kept.clear()
         if F: F.read(spar, host)
+        if chosen: PLACED.add(s.objgen)
         prev = next((max(pp(k)) for k in reversed(hk[:j]) if is_elem(k) and pp(k)), None)
         done = {'pages': [min(pp(s)), max(pp(s))], 'host': S(host), 'host_pages': [min(pp(host)), max(pp(host))],
                 'before_page': min(pp(hk[j])), 'after_page': prev}
@@ -4667,6 +4674,20 @@ def figure_units(F):
         elif S(n) == 'Div' and any(is_elem(k) and S(k) == 'Figure' for k in kids(n)): out.append((n, par, 'fig'))     # as before: with other text too
         elif F.pp(n) and F.pp(n)[-1] - F.pp(n)[0] < latefig.SMALL and (mapped(S(n)) in latefig.FIGURES or _figure_div(n) or _holds(n, ('Table',))) and F.kind(n) == 'fig': out.append((n, par, 'fig'))
     return out
+def own_captions(F, U):
+    """The captions that stand directly beside the lone figures of U, or beside such a caption: (tag, its parent, 'own')."""
+    have, out = {n.objgen for n, *_ in U}, []
+    for n, par, kd in U:
+        if kd != 'fig' or _boxes(n) or not F.pp(n): continue
+        ks = kids(par); i = next((x for x, k in enumerate(ks) if same(k, n)), None)
+        for by in (1, -1):
+            j = i + by
+            while 0 <= j < len(ks) and is_elem(ks[j]) and F.pp(ks[j])[:1] == F.pp(n)[:1]:
+                k = ks[j]; j += by
+                if k.objgen in have or left_a_table(k): continue      # what left the table comes along by itself (bring_what_left)
+                if _boxes(k) or mapped(S(k)) != 'Caption' and not latefig.named(elem_text(k)): break
+                have.add(k.objgen); out.append((k, par, 'own'))
+    return out
 def _inside(F, n): return [b for b in F.blocks if b['id'] == n.objgen or n.objgen in b['path']]
 def page_text_beside(F, n, par):
     """The text read just before or just after a figure, in the same section, is of the figure's own page."""
@@ -4747,16 +4768,37 @@ def op_fix_figure_order(_spec):
     left where they are (work order key figures_stay). The step before this rule took the last block before the first one of a later
     page, whatever section it stood in: still used for a figure's Div when the rule finds no section for its page."""
     with kids_kept():
-        F = Flow(); U = figure_units(F); gone, moved, stay = set(), [], {}
+        F = Flow(); U = figure_units(F); gone, moved, stay = set(), [], {}; first = lambda n: min((b['at'] for b in _inside(F, n)), default=0)
+        if own := own_captions(F, U): U = sorted(U + own, key=lambda u: first(u[0]))
         ends = [[f([b['at'] for b in _inside(F, n)], default=0) for f in (min, max)] for n, *_ in U]
         def touch(i, j): return not any(b['kind'] == 'text' for b in F0[ends[min(i, j)][1] + 1:ends[max(i, j)][0]])     # as the book was read before any move
         F0 = F.blocks
+        of, row_ = {}, []                                   # {a caption: its figure}, in each row of figures and captions of one page
+        what = lambda i: 'fig' if U[i][2] == 'fig' else 'cap' if latefig.label(_own_text(U[i][0]).strip()) or not latefig.named(_own_text(U[i][0])) and mapped(S(_mark(U[i][0]))) == 'Caption' else 'note'
+        for i in range(len(U) + 1):
+            if row_ and (i == len(U) or F.pp(U[i][0])[:1] != F.pp(U[i - 1][0])[:1] or not touch(i - 1, i)): of.update({row_[c]: row_[f] for c, f in latefig.pairs([what(x) for x in row_]).items()}); row_ = []
+            row_.append(i)
+        shown, refused, chosen_ = latefig.review(wo); seen = None if shown is None else set()
+        if shown:                                           # the moves the review page listed: by their tags, else by the page when it has no more units than rows left
+            by = {}
+            for i, (n, _, kd) in enumerate(U):
+                if kd != 'own' and F.pp(n): by.setdefault(F.pp(n)[0], []).append(i)
+            for p, us in by.items():
+                rows = [r['obj'] for r in shown if r['page'] == p]; hit = [i for i in us if '%d %d' % _mark(U[i][0]).objgen in rows]; rest = [i for i in us if i not in hit and U[i][2] == 'fig']
+                seen.update(hit); seen.update(rest if len(rest) <= len(rows) - len(hit) else [])
+                if seen & set(us): seen.update(i for i in us if U[i][2] == 'cap')      # a caption goes with the figure of its page
         for r in latefig.stays(wo):                         # by its tag, else the one figure of that page
-            on = [i for i, (n, *_) in enumerate(U) if F.pp(n)[:1] == [r['page']]]; it = [i for i in on if '%d %d' % _mark(U[i][0]).objgen == r['obj']] or on
+            on = [i for i, (n, _, kd) in enumerate(U) if kd != 'own' and F.pp(n)[:1] == [r['page']]]; it = [i for i in on if '%d %d' % _mark(U[i][0]).objgen == r['obj']] or on
             if len(it) == 1: stay[it[0]] = r
             else: reject(f'figures_stay PDF {r["page"]}', 'the figure to leave where it is was not found')
         def left(i, fp, was):
-            if i not in stay: return False
+            if i not in stay:                               # after a review, only what its page listed is moved: any other one stays, and the report names it
+                if seen is not None and i in seen: return False
+                r, own_ = (next((x for x in xs if x['pages'][0] <= fp <= x['pages'][1]), None) for xs in (refused, chosen_))
+                if r is None and own_ is None and seen is None: return False
+                log.setdefault('figures_left', []).append({'page': fp, 'label': labels.get(fp), 'after_page': was, 'name': _name(U[i][0]), 'reviewed': True,
+                                                           **({'refused': True, 'by': r.get('by'), 'session': r.get('session')} if r else {}),
+                                                           'why': 'its move was rejected' if r else 'it could not be moved to the place that a person chose' if own_ else 'the review page did not list it, because another decision changed it'}); return True
             log.setdefault('figures_kept', []).append({'page': fp, 'label': labels.get(fp), 'after_page': was, 'name': _name(U[i][0]), 'by': stay[i].get('by'), 'session': stay[i].get('session')}); return True
         def note_move(n, row): moved.append((n, row)); log.setdefault('figure_moves', []).append(row)
         for i, (n, par, kd) in enumerate(U):
@@ -4764,7 +4806,7 @@ def op_fix_figure_order(_spec):
             fp = F.pp(n)[0]; at = _inside(F, n)[0]['at']; old = S(n) == 'Div'
             prev = next((b['pages'] for b in reversed(F.blocks[:at]) if b['pages']), [fp]); was = prev[-1]
             a, now, why = figure_place(F, n); late = now is not None and now > fp + 1
-            if not (late or old and was > fp + 1): continue
+            if not (late or old and was > fp + 1) or PLACED & {o for b in _inside(F, n) for o in b['path'] + (b['id'],)}: continue
             if page_text_beside(F, n, par):                    # a boxed text with its own figure: the two stay together
                 if late: log.setdefault('figures_left', []).append({'page': fp, 'label': labels.get(fp), 'after_page': max(was, now), 'why': 'it stands beside other text of its page'})
                 continue
@@ -4788,9 +4830,9 @@ def op_fix_figure_order(_spec):
                    **({'table': True} if mapped(S(n)) == 'Table' or not _holds(n, ('Figure',)) and mapped(S(n)) != 'Figure' else {}), **({'as_before': how} if how else {})}
             if left(i, fp, row['was_after_page']): continue
             put_after(F, n, par, a, fp); bring_what_left(F, n, par); ok('order: figure moved to its page')
-            for j in (i - 1, i + 1):                        # its caption in a section of its own, right beside it
-                if 0 <= j < len(U) and U[j][2] == 'cap' and F.pp(U[j][0])[:1] == [fp] and j not in gone and touch(i, j) \
-                        and (not latefig.note(_own_text(U[j][0])) or _printed_beside(U[j][0], [n], fp)):
+            mine = [j for j in of if of[j] == i and j not in gone]
+            for j in [j for j in mine if j < i] + [j for j in reversed(mine) if j > i]:      # its own captions, read right beside it
+                if not latefig.note(_own_text(U[j][0])) or _printed_beside(U[j][0], [n], fp):
                     put_beside(F, *U[j][:2], n, a['par'], j > i); gone.add(j); row['caption'] = True; row.setdefault('name', _name(U[j][0]))
             note_move(n, row)
         for j, (c, par, kd) in enumerate(U):                # a caption, or the note printed under one, still read far away: to the one figure of its page

@@ -363,3 +363,105 @@ def test_a_table_goes_back_with_the_heading_that_left_it(tmp_path, own_section, 
 def test_a_figure_to_leave_that_is_not_there_is_said(tmp_path):
     got, log, *_ = fix(tmp_path, [story(), fig(3)], {'figures_stay': [{'obj': '999 0', 'page': 4, 'by': 'Kim', 'session': 1}]})
     assert got[2:4] == ['3:Third', '3:fig'] and [(x['op'], x['why']) for x in log['rejected']] == [('figures_stay PDF 4', 'the figure to leave where it is was not found')]
+
+# captions and figures read one after another
+@pytest.mark.parametrize('cap', ['Caption', 'P'])
+def test_a_caption_beside_a_figure_in_the_story_goes_with_it(tmp_path, cap):
+    tree = [('Story', story()[1] + [('Figure', 3, 'A'), (cap, 3, 'Figure 1. A box.'), ('Figure', 5, 'B'), (cap, 5, 'Figure 2. A box.')])]
+    got, log, *_ = fix(tmp_path, tree)
+    assert got == ['1:First', '2:Second', '3:Third', '3:fig', '3:Figure', '4:Fourth', '5:Fifth', '5:fig', '5:Figure', '6:Sixth', '7:Seventh', '8:Eighth', '9:Ninth'] and [m['name'] for m in log['figure_moves']] == ['Figure 1', 'Figure 2']
+
+def test_a_figure_beside_text_that_is_no_caption_stays(tmp_path):
+    got, log, *_ = fix(tmp_path, [('Story', story()[1] + [('Figure', 3, 'A'), ('P', 3, 'A line of the text, no caption at all.')])])
+    assert got[-2:] == ['3:fig', '3:A'] and log['figures_left'][0]['why'] == 'it stands beside other text of its page'
+
+def test_two_figures_then_their_two_captions(tmp_path):
+    got, *_ = fix(tmp_path, [story(), fig(3), fig(3), ('Sect', [('Caption', 3, 'Figure 1. A box.')]), ('Sect', [('Caption', 3, 'Map 2. A box.')])])
+    assert got[2:8] == ['3:Third', '3:fig', '3:Figure', '3:fig', '3:Map', '4:Fourth']
+
+def test_a_figure_that_stays_keeps_its_own_caption(tmp_path):
+    tree = [story(), fig(3), ('Sect', [('Caption', 3, 'Figure 1. A box.')]), fig(3), ('Sect', [('Caption', 3, 'Map 2. A box.')])]
+    _, log, *_ = fix(tmp_path, tree); first = log['figure_moves'][0]
+    got, *_ = fix(tmp_path, tree, {'figures_stay': [{'obj': first['obj'], 'page': 3, 'by': 'Kim', 'session': 1}]})
+    assert got[2:6] == ['3:Third', '3:fig', '3:Map', '4:Fourth'] and got[-2:] == ['3:fig', '3:Figure']
+
+def test_pairs():
+    f, c, n = 'fig', 'cap', 'note'
+    assert lf.pairs([f, c, f, c]) == {1: 0, 3: 2} and lf.pairs([c, f, c, f]) == {0: 1, 2: 3} and lf.pairs([f, f, c, c]) == {2: 0, 3: 1}
+    assert lf.pairs([f, f, c]) == {2: 1} and lf.pairs([c, f, f]) == {0: 1} and lf.pairs([f, c, n]) == {1: 0, 2: 0} and lf.pairs([c, c]) == {} == lf.pairs([])
+
+# after a review only what its page showed is moved
+from review import core  # noqa: E402
+def reviewed(tmp_path, tree, ai, decisions, additions=(), old=False):
+    """The trial run with the AI's order, the cards, the person's decisions, and the book as it is then made. old: a review prepared before the moves were named."""
+    _, log, *_ = fix(tmp_path, tree, ai); dr = core.trial_result(log, 1, None)
+    if old: dr.pop('figures_named'); dr['figure_moves'] = [{k: v for k, v in m.items() if k != 'obj'} for m in dr['figure_moves']]
+    ro = {'dryrun': dr}; items = core.build_items(ai, {'source': {'pages': 12}}, [], ro); data = {'items': items, 'reading_order': ro}; wo = core.apply_decisions(ai, items, decisions, 'Kim')
+    core.add_entries(wo, [dict(a) for a in additions], {'move_section': [{'id': f'add:move_section:{a["target"]}', 'kind': 'move_section', 'target': a['target']} for a in additions]}, 'Kim')
+    figures = core.figure_review(data, decisions, list(additions), 'Kim'); assert core.diff(wo, {**wo, 'figure_review': figures}) == []
+    got, log, *_ = fix(tmp_path, tree, {**wo, **({'figure_review': figures} if figures else {})}); return got, log, figures, items
+
+TABLE = ('Sect', [('Table', [('TR', [('TD', 3, 'Cell')])])])
+to = lambda n: {'move_section': {'pages': [3, 3], 'before_page': n}}
+def test_a_rejected_move_is_not_made_by_the_figure_step(tmp_path):
+    got, log, figures, items = reviewed(tmp_path, [story(), TABLE], to(4), {'move_section': {'status': 'rejected'}})
+    assert not any(i['id'] == 'reading_order:figures' for i in items) and figures == {'shown': [], 'refused': [{'pages': [3, 3], 'by': 'Kim'}]}
+    assert got[-1] == '3:Cell' and not log.get('figure_moves')
+    row, = log['figures_left']; assert (row['page'], row['after_page'], row['why'], row['by']) == (3, 9, 'its move was rejected', 'Kim')
+
+def test_an_approved_move_to_a_wrong_page_goes_to_its_own_place(tmp_path):
+    """The card says so: the trial run names the place (own_place). Also the one press in "Review Again" after a rejection."""
+    got, log, figures, items = reviewed(tmp_path, [story(), TABLE], to(8), {'move_section': {'status': 'approved'}})
+    made = next(i for i in items if i['id'] == 'move_section')['context']['trial']['made']
+    assert got[2:4] == ['3:Third', '3:Cell'] and (made['own_place'], made['after_page'], made['before_page']) == (True, 3, 4) and not log.get('figures_left') and 'placed' not in figures
+
+def test_a_page_a_person_chooses_is_followed(tmp_path):
+    change = lambda n: {'move_section': {'status': 'changed', 'value': {'pages': [3, 3], 'before_page': n}}}
+    got, log, figures, _ = reviewed(tmp_path, [story(), TABLE], to(4), change(8))
+    assert figures['placed'] == [{'pages': [3, 3], 'before_page': 8}] and got[6:9] == ['7:Seventh', '3:Cell', '8:Eighth'] and not log.get('figure_moves') and not log.get('figures_left')
+    got, *_ = reviewed(tmp_path, [story(), TABLE], to(8), change(8)); assert got[6:9] == ['7:Seventh', '3:Cell', '8:Eighth']                   # "Change" with the AI's page left in the box
+    cut = [story(p7='Seventh page of the story, which goes on over the page and', p8='and ends here, on the page after it.'), TABLE]
+    got, log, *_ = reviewed(tmp_path, cut, to(4), change(8)); assert got[7:10] == ['8:and', '3:Cell', '9:Ninth']                                # the next place between two paragraphs
+    cut = [story(p7='Seventh page, which goes on over the page and', p8='and on, over the page after it, to', p9='the end of the story here.'), TABLE]
+    got, log, *_ = reviewed(tmp_path, cut, to(4), change(8))
+    assert got[-1] == '3:Cell' and [x['why'] for x in log['rejected']] == ['it would land inside a sentence'] and log['figures_left'][0]['why'] == 'it could not be moved to the place that a person chose'
+
+@pytest.mark.parametrize('page, after', [(8, '7:Seventh'), (4, '3:Third')])
+def test_a_move_a_person_adds_is_followed(tmp_path, page, after):
+    got, log, figures, _ = reviewed(tmp_path, [story(), TABLE], {}, {}, [{'kind': 'move_section', 'target': '9 0', 'value': {'pages': [3, 3], 'before_page': page}}])
+    assert got[got.index('3:Cell') - 1] == after and figures['placed'] and not log.get('figure_moves')
+
+def test_the_moves_on_the_card_are_made_after_a_review(tmp_path):
+    got, log, figures, _ = reviewed(tmp_path, [story(), fig(3, 'Figure 1. A box.'), fig(5)], {}, {'reading_order:figures': {'status': 'approved', 'stay': []}})
+    assert [s['page'] for s in figures['shown']] == [3, 5] == [m['page'] for m in log['figure_moves']] and not log.get('figures_left')
+
+def test_a_move_the_page_did_not_list_is_named(tmp_path):
+    tree = [story(), fig(3), fig(5)]; _, log, *_ = fix(tmp_path, tree); a, b = log['figure_moves']
+    got, log, *_ = fix(tmp_path, tree, {'figure_review': {'shown': [{'obj': a['obj'], 'page': 3}]}})
+    assert [m['page'] for m in log['figure_moves']] == [3] and got[-1] == '5:fig' and log['figures_left'][0]['why'].startswith('the review page did not list it')
+    got, log, *_ = fix(tmp_path, tree, {'figure_review': {'shown': [{'obj': '998 0', 'page': 3}, {'obj': b['obj'], 'page': 5}]}}); assert len(log['figure_moves']) == 2      # its tag has another number now
+
+def test_an_older_review_and_a_run_without_one_move_every_figure(tmp_path):
+    got, log, figures, _ = reviewed(tmp_path, [story(), fig(3), fig(5)], {}, {}, old=True)
+    assert figures == {} and [m['page'] for m in log['figure_moves']] == [3, 5] == [m['page'] for m in fix(tmp_path, [story(), fig(3), fig(5)])[1]['figure_moves']]
+    _, log, figures, _ = reviewed(tmp_path, [story(), TABLE], to(4), {'move_section': {'status': 'rejected'}}, old=True)
+    assert 'shown' not in figures and not log.get('figure_moves') and log['figures_left'][0]['why'] == 'its move was rejected'                    # a rejection holds there too
+
+def test_the_report_names_the_moves_the_review_kept_back(tmp_path):
+    tree = [story(), TABLE, fig(5, 'Figure 2. A box.')]; src = book(tmp_path / 'book.pdf', tree); R, A = tmp_path / 'run', tmp_path / 'audit'; R.mkdir(); env = dict(os.environ, VERAPDF='off')
+    def run(*args):
+        r = subprocess.run([sys.executable, os.path.join(PIPE, args[0]), *map(str, args[1:])], cwd=PIPE, env=env, capture_output=True, text=True, timeout=300); assert r.returncode == 0, r.stderr[-3000:]
+    w = R / 'workorder.json'; w.write_text(json.dumps({'source': {'file': 'book.pdf'}, 'figure_review': {'shown': [], 'refused': [{'pages': [3, 3], 'by': 'Kim', 'session': '002'}]}}))
+    run('audit.py', src, A); run('apply.py', src, w, R / 'book.pdf'); run('verify.py', src, R / 'book.pdf'); run('report.py', R, A, '--keep')
+    said = [x for x in (R / 'review.md').read_text(encoding='utf-8').splitlines() if 'was left where it is read' in x]
+    assert len(said) == 2 and 'on PDF 3 was left where it is read, after PDF 9: its move was rejected by Kim in Session 2' in said[0]
+    assert said[1].startswith('- Figure 2 on PDF 5 ') and said[1].endswith('the review page did not list it, because another decision changed it')
+
+def test_only_the_review_page_says_what_was_reviewed():
+    wo = {'figure_review': {'shown': []}}; d = {'source': {'pages': 300}, 'elements': [], 'figures': [], 'headings': [], 'styles': [], 'ocr_words': [], 'tables': [], 'lists': [], 'reading_order': ORDER}
+    assert wc.check(wo, d, set(), set()) and 'figure_review' not in wo
+
+def test_a_choice_of_an_earlier_session_keeps_its_name():
+    d = {'move_section': {'status': 'rejected', 'by': 'Pat'}}; it = {'id': 'move_section', 'key': 'move_section', 'ai': {'pages': [3, 3], 'before_page': 4}}
+    data = {'items': [it], 'session': {'start': d, 'set_in': {'move_section': '002'}}}
+    got, = core.figure_review(data, {'move_section': {**d['move_section'], 'note': 'a plate'}}, [], 'Lee')['refused']; assert (got['by'], got['session']) == ('Pat', '002')

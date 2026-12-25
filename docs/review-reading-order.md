@@ -72,7 +72,9 @@ The figures that stay are kept in the work order with the name of the person who
 
 When the AI turned the step off, no row is ticked beforehand, and ticking a row moves that figure. A run with no trial run lists `fix_figure_order` under Other decisions instead; rejecting it there turns the step off too. Runs prepared before the rows existed show the plain list, with one choice for all of them.
 
-A change you make on the page (for example rejecting the captions decision) can change which figures move; review.md lists the moves actually made.
+Only the moves listed on the page are made. A decision you change on the page (for example, rejecting the AI's move of a section) can leave another figure late. That figure stays where it is, and review.md names it with the reason. To put it back later, use **Review Again**: approve the move on its card, or add a section move.
+
+When the AI itself moves a small late section, the section goes to its own place, which can be another page than the AI named. The move's card then says so: "Moves: PDF 3–3 to its own place, after PDF 3. The AI suggested before PDF 8." To put it there or on another page, use **Change** and enter the page.
 
 #### Small sections read late
 

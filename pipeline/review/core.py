@@ -609,7 +609,8 @@ def trial_result(log, seconds, key):
     """The saved result of a trial run, from an apply.py log: one builder for dry_run() and keep_trial() (review 02 M2), so a
     kept result has exactly a trial run's form. Its source is part of dryrun_key()."""
     sm = section_moves(log)
-    return {'figure_moves': log.get('figure_moves') or [], 'seconds': seconds, 'section_moves': sm, 'section_move': sm[0] if sm else None,
+    return {'figure_moves': log.get('figure_moves') or [], 'figures_named': True,      # #227: this trial names every figure it moves (figure_review)
+            'seconds': seconds, 'section_moves': sm, 'section_move': sm[0] if sm else None,
             # #227: the OCR words the AI's page readings replace, for the review page's list before an approval (review/ocr.py replaced_list)
             'page_readings': [x for x in log.get('page_readings') or [] if isinstance(x, dict) and x.get('kind') == 'cjk'],
             'hidden_odd': log.get('hidden_odd') or [],          # #227: hidden lines that may be part of the text, for lib/keeplines.py
@@ -674,7 +675,7 @@ def sha256_file(path):
         for b in iter(lambda: f.read(1 << 20), b''): h.update(b)
     return h.hexdigest()
 
-def draft_pdf(R, pdf, ai_wo, wo, out, items=None, decisions=None, additions=None, on_start=None, corrections=None, checked=()):
+def draft_pdf(R, pdf, ai_wo, wo, out, items=None, decisions=None, additions=None, on_start=None, corrections=None, checked=(), figures=None):
     """The review page's Build a Draft PDF: wo (the draft's order, as /save builds it) through the same check Finish uses,
     then apply.py into out, marked as a draft (APPLY_DRAFT=1). Nothing in R is written. Returns {dropped (how many entries
     the check left out: the page lists them from problems(), worded as on the cards), moves ([{card, made | refused}], in
@@ -682,13 +683,14 @@ def draft_pdf(R, pdf, ai_wo, wo, out, items=None, decisions=None, additions=None
     OCR text it could not attach, #224), held ({page: fingerprint} of those in it), whole (the pages whose approved whole-page reading is in it),
     seconds, bytes}. Raises ValueError, in the page's words, when it cannot be built; out is then removed.
     corrections: the run's _intake/intake.json, whose corrections of the OCR text (#210) the draft carries as Finish would.
-    checked: the approved AI readings of draft pages (review/ocr.py cjk_checked), likewise (#227)."""
+    checked: the approved AI readings of draft pages (review/ocr.py cjk_checked), likewise (#227). figures: figure_review()'s answer."""
     t = time.time()
     want = (ai_wo.get('source') or {}).get('sha256')
     if not os.path.isfile(pdf or ''): raise ValueError('The book\'s PDF is no longer where the review started, so a draft cannot be built.')
     if want and sha256_file(pdf) != want: raise ValueError('The book\'s PDF has changed since the review started, so a draft cannot be built.')
     wo = copy.deepcopy(wo)
     dropped = check(R, wo)
+    if figures: wo['figure_review'] = figures
     for f in (out, out + '.log.json'):
         if os.path.exists(f): os.remove(f)
     try:
@@ -844,6 +846,24 @@ def decide_figures(wo, it, d, by, session):
     if len(stay) == len(c['moves']): wo['fix_figure_order'] = False
     elif c.get('ai_off'): wo.pop('fix_figure_order', None)
     if stay: wo['figures_stay'] = [{'obj': m['obj'], 'page': m['page'], **({'name': m['name']} if m.get('name') else {}), 'by': by, **({'session': session} if session else {})} for m in stay]
+
+def figure_review(data, decisions, additions, by):
+    """#227: what this review showed and decided of the late figures and tables, for apply.py (work order key figure_review, lib/latefig.py
+    review()): `shown`, the moves on the "Figures and Tables Moved" card, when the trial run names them; `refused`, the pages of the AI's
+    section moves a person rejected, with that person's name; `placed`, the moves whose place a person chose. The trial run is made with
+    the AI's order, so without it a table whose move was rejected would be moved by the figure step, and no card would have said so."""
+    dr = (data.get('reading_order') or {}).get('dryrun') or {}; fm = dr.get('figure_moves'); was = still_earlier(data.get('session'), decisions); out = {}
+    if figure_rows(fm) or fm == [] and dr.get('figures_named'): out['shown'] = [{'obj': m['obj'], 'page': m['page']} for m in fm]
+    ai = {it['id']: it for it in data.get('items') or [] if it.get('key') == 'move_section'}
+    row = lambda i, ps: {'pages': ps, 'by': was[i]['by'], 'session': was[i]['session']} if i in was else {'pages': ps, 'by': by}
+    whole = lambda ps: len(ps) == 2 and all(isinstance(p, int) for p in ps)
+    no = [row(i, it['ai']['pages']) for i, it in ai.items() if (decisions.get(i) or {}).get('status') == 'rejected' and whole((it.get('ai') or {}).get('pages') or [])]
+    first = {f'add:move_section:{t.get("target")}': t.get('default') or {} for t in (data.get('addable') or {}).get('move_section') or []}
+    def chosen(i, ps, b):                                # "Change" with the AI's own page left in the box is a choice of that page too
+        if i in ai: return (decisions.get(i) or {}).get('status') == 'changed'
+        return (ps, b) != ([_int(p) for p in (first.get(i) or {}).get('pages') or []], _int((first.get(i) or {}).get('before_page')))
+    yes = [{'pages': ps, 'before_page': b} for i, ps, b in move_specs(ai.values(), decisions, additions) if whole(ps) and isinstance(b, int) and chosen(i, ps, b)]
+    return {**out, **({'refused': no} if no else {}), **({'placed': yes} if yes else {})}
 
 def figures_card(ro):
     """True when the review has a "Figures and Tables Moved" card: a trial run that found figures to move, or could not run (an
@@ -2779,7 +2799,7 @@ def diff(ai, final, where=''):
     out = []
     if isinstance(ai, dict) and isinstance(final, dict):
         for k in list(ai) + [k for k in final if k not in ai]:
-            if not where and (k in workorder_check.META or k == 'language_parts'): continue
+            if not where and (k in workorder_check.META or k in ('language_parts', 'figure_review')): continue      # figure_review: what the page showed, no change of its own
             w = f'{where}.{k}' if where else k
             if not where and k in approvals.KEYS: out += [{'where': k, 'change': 'added', 'person': approvals.short(k, x)} for x in final.get(k) or [] if x not in (ai.get(k) or [])]; continue   # #227: without the book's words
             if not where and k == ruleheads.KEY: out += [{'where': k, 'change': 'added', 'person': ruleheads.short(x)} for x in final.get(k) or []]; continue
@@ -3235,8 +3255,8 @@ def _status(it, d):
     return st
 
 def finish(R, ai_wo, wo, reviewer, date, method, decisions=None, items=None, note=None, additions=None, gaps_ack=None, gap_default=None,
-           held_back=None, accept_held_back=False):
-    """gaps_ack: {gap id: the reviewer's reason for leaving it open}; gap_default: the reason for any gap not in it."""
+           held_back=None, accept_held_back=False, figures=None):
+    """gaps_ack: {gap id: the reviewer's reason for leaving it open}; gap_default: the reason for any gap not in it. figures: figure_review()'s answer (#227)."""
     if not (reviewer or '').strip(): raise ValueError('a reviewer name is needed')
     if not re.fullmatch(r'\d{4}-\d{2}-\d{2}', date or ''): raise ValueError('the date must be YYYY-MM-DD')
     if (wo.get('source') or {}).get('sha256') != (ai_wo.get('source') or {}).get('sha256'):
@@ -3285,6 +3305,7 @@ def finish(R, ai_wo, wo, reviewer, date, method, decisions=None, items=None, not
     if isinstance(ov, dict) and ov.get('by'): v['ai_override'] = ov
     old = load(os.path.join(R, 'review.json'))
     if old: v['history'] = old.pop('history', []) + [old]
+    if figures: wo['figure_review'] = figures
     wo['reviewed_by'] = f'{v["reviewer"]} on {date}'
     save(os.path.join(R, 'workorder.json'), wo)
     save(os.path.join(R, 'review.json'), v)
