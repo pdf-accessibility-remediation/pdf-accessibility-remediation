@@ -16,7 +16,7 @@ check, after checking it against the current session's own record of its PDF whe
 writing a check fails, the check is taken back (release/checks.json as it was) and the error raised.
 """
 import os, json, datetime, subprocess
-from lib import release as REL, runlock
+from lib import ocrpages as OP, release as REL, runlock
 from . import sessions as S
 from .ocr import put_json, put_text
 
@@ -90,7 +90,7 @@ def write_run(R, rec, say=print, text=None):
     try:
         labels = H.labels_of(R, rec); now = ocrcover.current(R, rec)
         if rec.get('sections_version') == 1:
-            again = now is not rec or isinstance(rec.get('intake'), dict) and G.ocr_not_covered(rec['intake'], rec)
+            again = now is not rec or isinstance(rec.get('intake'), dict) and (G.ocr_not_covered(rec['intake'], rec) or OP.left(rec['intake']))
             if again: O.row_now(R, now, say=say)
             text = G.refresh(now, labels, H.han_pages(R, rec), release=rel); rec['glance'] = now['glance']
         else:

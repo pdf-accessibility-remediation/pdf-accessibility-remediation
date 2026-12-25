@@ -786,8 +786,7 @@ def intake_rows():
             if isinstance(v, dict):                    # recorded on the review page or with review_ocr.py
                 good, text = G0.ocr_row(intake, record)
                 rows.append((G0.OCR_ROW, ok(good), text))
-            elif G0.ocr_reset_words((intake.get('review') or {}).get('ocr_text_reset')):   # #215: corrected after the approval
-                rows.append((G0.OCR_ROW, ok(False), f'not reviewed: {G0.ocr_reset_words(intake["review"]["ocr_text_reset"])}'))
+            elif G0.reset_row(intake): rows.append((G0.OCR_ROW, ok(False), G0.reset_row(intake)))   # #215: corrected after the approval
             else: rows.append(('OCR text reviewed by a person', ok(False), f'machine OCR on {n} page{"s" if n != 1 else ""}: not reviewed '
                                '(checklist rule 2; record a verdict on the review page\'s OCR Text section)'))
     if not (o and o.get('pages_with_ocr_text')) and G0.ocr_layer_flagged(intake):   # the existing OCR layer needs the approval
@@ -795,8 +794,7 @@ def intake_rows():
         if isinstance(v, dict):
             good, text = G0.ocr_row(intake, record)
             rows.append((G0.OCR_ROW, ok(good), text))
-        elif G0.ocr_reset_words((intake.get('review') or {}).get('ocr_text_reset')):
-            rows.append((G0.OCR_ROW, ok(False), f'not reviewed: {G0.ocr_reset_words(intake["review"]["ocr_text_reset"])}'))
+        elif G0.reset_row(intake): rows.append((G0.OCR_ROW, ok(False), G0.reset_row(intake)))
         else:
             mm = G0.marks_missing(intake)              # #71: how much of the marks the layer lacks, and where
             rows.append(('OCR text reviewed by a person', ok(False), f'the existing OCR layer is {G0.ocr_layer_finding(intake)}: not '

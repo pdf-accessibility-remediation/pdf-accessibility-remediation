@@ -55,9 +55,8 @@ import sys, os, re, json, time, shutil, hashlib, subprocess, tempfile, unicodeda
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from lib import support
 from lib import peak  # noqa: F401  #167: this step's peak memory, written at exit when run_api.sh asks (PEAK_FILE)
-from lib import tagfix, strays, ocrlang, cjkpages, reread, sideways, pagereads, colorder, hiddenlines, plpages, formcopies
-from lib.glance import differ_words, ocr_layer_flagged
-from lib import dates as D
+from lib import tagfix, strays, ocrlang, cjkpages, reread, sideways, pagereads, colorder, hiddenlines, plpages, ocrpages, formcopies
+from lib.glance import differ_words, intake_words, ocr_finding, ocr_layer_flagged
 import pikepdf, pypdfium2 as pdfium, pypdfium2.raw as pdfium_raw
 
 SCHEMA = 'intake/0.2'
@@ -1749,7 +1748,7 @@ def intake_glance(rec):
     ocr_pages = o.get('pages_with_ocr_text') or []
     v = (rec.get('review') or {}).get('ocr_text_approved')
     flagged = ocr_layer_flagged(rec)                   # an existing OCR layer the test flagged needs the same approval
-    ocr_open = bool(ocr_pages or flagged) and not (isinstance(v, dict) and v.get('verdict') == 'approved')
+    ocr_open = bool(ocr_pages or flagged) and not (isinstance(v, dict) and v.get('verdict') == 'approved' and not ocrpages.left(rec))      # #227: an approval counts for the pages it names
     sc = [p for p in tt.get('pages') or [] if p.get('cer') is not None]
     return {'schema': 'intake-glance/0.1', 'status': rec.get('status'),
             'needs_person': sum(1 for f in fl if f.get('check')) + (1 if ocr_open else 0), 'notes': sum(1 for f in fl if not f.get('check')),
@@ -1780,10 +1779,7 @@ def glance_lines(rec, labels):
     L = ['## Overview', '', f'**Result:** {result}  ', f'**Needs a person:** {g["needs_person"]} (below) · **Notes:** {g["notes"]}  ']
     v = (rec.get('review') or {}).get('ocr_text_approved')
     if g['ocr_pages'] or g.get('ocr_layer_flagged'):
-        L.append('**OCR text reviewed by a person:** ' + (
-            f'{v.get("verdict")}' + (f' ({v["to"]})' if v.get('to') else '') + f' by {v.get("reviewer")} on {D.day(v.get("date"))}'
-            + (f' (PDF {v["pages"]})' if v.get('pages') else '') + (f': {v["reason"]}' if v.get('reason') else '')
-            if isinstance(v, dict) else 'not reviewed (on the review page, or with review_ocr.py)'))
+        L.append('**OCR text reviewed by a person:** ' + (intake_words(rec) or 'not reviewed (on the review page, or with review_ocr.py)'))
     L.append('')
     if t['sampled']:
         n_ok = len(t['over_ok'])
@@ -1813,9 +1809,9 @@ def glance_lines(rec, labels):
         elif w == 'Low-resolution scans': txt = 'Low-resolution scan' + ('s' if len(ps) != 1 else '') + ', read enlarged by OCR'
         else: txt = w
         items.append(txt + (f': {P(ps)}' if ps else ''))
-    if (g['ocr_pages'] or g.get('ocr_layer_flagged')) and not (isinstance(v, dict) and v.get('verdict') == 'approved'):
-        items.append(('OCR text not approved' if isinstance(v, dict) else 'OCR text not reviewed')
-                     + (f': {P(g["ocr_pages"])}' if g['ocr_pages'] else ' (the existing OCR layer was flagged)'))
+    if (g['ocr_pages'] or g.get('ocr_layer_flagged')) and (not (isinstance(v, dict) and v.get('verdict') == 'approved') or ocrpages.left(rec)):
+        what, open_ = ocr_finding(rec)                               # #227: with some pages approved, the others only
+        items.append(what + (f': {P(open_)}' if open_ else ' (the existing OCR layer was flagged)'))
     if items: L += ['**Needs a person**'] + [f'{i}. {x}' for i, x in enumerate(items, 1)] + ['']
     return L
 
@@ -1870,10 +1866,7 @@ def write_md(rec, path):
                      + (f"; tag tree reaches {cov['tagged']:,} text runs, {cov['untagged']} untagged" if cov else '')
                      + '; bookmarks, links and page labels kept'))
     if o.get('pages_with_ocr_text'):
-        v = (rec.get('review') or {}).get('ocr_text_approved')
-        rows.append(('OCR text reviewed by a person', f"{v.get('verdict')}" + (f" ({v['to']})" if v.get('to') else '') + f" by {v.get('reviewer')} on {D.day(v.get('date'))}"
-                     + (f" (pages {v['pages']})" if v.get('pages') else '') + (f": {v['reason']}" if v.get('reason') else '')
-                     if isinstance(v, dict) else 'not reviewed (record a verdict with review_ocr.py)'))
+        rows.append(('OCR text reviewed by a person', intake_words(rec) or 'not reviewed (record a verdict with review_ocr.py)'))
     if rows: L += ['', '| | |', '|---|---|'] + [f'| {a} | {b} |' for a, b in rows]
     fl = rec.get('flags') or []
     def item(f): return f"- **{f['what']}**" + (f" ({_pages(f.get('pages'), labels)})" if f.get('pages') else '') + f": {f['why']}"
@@ -2367,7 +2360,7 @@ def main():
         ocrl = [i for i in text_pages if inv[i - 1]['kind'] == 'ocr-layer'
                 or inv[i - 1]['invisible_ops'] and inv[i - 1]['image_cover'] >= OCR_LAYER_COVER]
         if ocrl:
-            ol = {'pages': [], 'verdict': 'not tested', 'median_cer': None, 'sample': OCRL_SAMPLE}
+            ol = {'layer_pages': ocrl, 'pages': [], 'verdict': 'not tested', 'median_cer': None, 'sample': OCRL_SAMPLE}
             skip = max(FRONT_SKIP_MIN, math.ceil(FRONT_SKIP_SHARE * len(ocrl))) if len(ocrl) >= FRONT_SKIP_FROM else 0
             body = ocrl[skip:] or ocrl; ns = min(OCRL_SAMPLE, len(body))
             pick = sorted({body[int(k * (len(body) - 1) / max(ns - 1, 1))] for k in range(ns)})

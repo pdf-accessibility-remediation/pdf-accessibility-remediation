@@ -69,7 +69,7 @@ def ocr_missing(record, labels=None):
     it = record.get('intake') or {}; v = (it.get('review') or {}).get('ocr_text_approved')
     if not isinstance(v, dict) or v.get('verdict') != 'approved': return None, {}
     ds = G.draft_state(it, record); waiting, left_out = G.corrections_waiting(it, record)
-    if G.ocr_not_covered(it, record) or left_out: return None, {}
+    if G.ocr_not_covered(it, record) or left_out or G.pages_left(it): return None, {}
     if ds['stuck']:
         why = sorted(set(ds['stuck'].values()))[0]; ps = [p for p, w in ds['stuck'].items() if w == why]
         return 'ocr:leave', {'pages': G.each_page(ps, labels), 'why': why, 'it': 'it' if len(ps) == 1 else 'each of them'}

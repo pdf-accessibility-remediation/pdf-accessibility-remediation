@@ -219,7 +219,7 @@ These are suspicions from a comparison, not verified errors, and the printed pag
 - **Time:** on an 8-core Mac, about 0.4–0.7 s per page for Latin or Korean pages, and about 3 s per page for a dense Chinese dictionary (about 74 minutes for 1,521 pages). Other machines were not measured.
 - Some lines can read worse than the old layer did (on one test page, exercise labels such as "2. a." came out as other letters): that is why the approval is required.
 
-A flagged layer (doubtful, unusable, missing diacritics, or missing CJK the page images show), or one the test could not check ("OCR layer not checked"), makes OCR text approval part of "Ready to ship". An unknown layer is not "not needed". The same goes for OCR text intake added. The row "OCR text reviewed by a person" stays CHECK until the review page's OCR Text section (or `review_ocr.py`) records "approved".
+A flagged layer (doubtful, unusable, missing diacritics, or missing CJK the page images show), or one the test could not check ("OCR layer not checked"), makes OCR text approval part of "Ready to ship". An unknown layer is not "not needed". The same goes for OCR text intake added. The row "OCR text reviewed by a person" stays CHECK until the review page's OCR Text section (or `review_ocr.py`) records "approved" for every page that requires it.
 
 ## 3. Language
 

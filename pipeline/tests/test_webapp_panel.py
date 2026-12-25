@@ -970,11 +970,11 @@ def test_the_pages_name_no_files_or_commands():
               'The review page has the same OCR Text section'):
         assert s not in js, s
     assert "open a terminal in the project\\'s pipeline folder and type python3 app.py; this page then works again." in js
-    assert "OCR Text: ' + esc(tc(!s.ocr.changed && s.ocr.verdict || 'not reviewed'))" in js and 'Number(b.id) - Number(a.id)' in js
+    assert "OCR Text: ' + esc(tc(s.ocr.changed ? 'not reviewed' : s.ocr.left ? s.ocr.name || 'not completed' : s.ocr.verdict || 'not reviewed'))" in js and 'Number(b.id) - Number(a.id)' in js
     for s in ('workorder.json', 'review.json and review.md', 'editorial decision', 'This Session</h2>', '(Optional)'):
         assert s not in page, s
     assert "' The text is shown as OCR read it. Where the finished PDF holds other text, that text is shown first: it is what an approval covers. '" in page   # #210: corrected
-    assert "<b>Approved</b> is one of the conditions for <b>Ready to Ship?</b>" in page
+    assert "Approval of every page that requires it is one of the conditions for <b>Ready to Ship?</b>" in page
     assert "'A correction takes the place of the OCR\\'s words in the PDF\\'s text, and the page image stays as it is. '" in page   # #215: written into the OCR text
     ss = [{'id': f'00{i}', 'from': 'ai' if i == 1 else f'00{i - 1}', 'status': 'applied', 'reviewer': 'K', 'date': '2026-10-31', 'counts': {}} for i in (1, 2, 3)]
     out = ''.join(H.review_card('.', {'review': {'session': '003', 'sessions': ss, 'pending': {'status': 'finished', 'session': '004', 'reviewer': 'K'}}}))
@@ -1057,7 +1057,7 @@ def test_handoff_13_small_changes():
     themselves are normal weight; the status line's "OCR Text" is plain text; the heading shows the book's own file name;
     review 12's L1 (quotes in the Discard refusal), L3 (no expando on the notes box)."""
     page, rh, rn = src('review/page.html'), src('review/scorecard.js'), src('webapp/runs.py')
-    assert '<b>Approved</b> passes this part of <b>Ready to Ship?</b>' in page and 'needed for <b>Approved</b> and <b>Not Approved</b>' in page
+    assert '<b>Approved</b> counts for the pages you name, or for every page when <b>Pages</b> is empty.' in page and 'This part of <b>Ready to Ship?</b> passes once every page' in page and 'needed for <b>Approved</b> and <b>Not Approved</b>' in page
     assert '<b>Approved</b> needs this box' in page and 'white-space: nowrap; font-weight: 600; }' not in page
     assert 'id="hdrOcrLink"' not in page and "if original: data['book'] = original" in src('review/server.py')
     assert 'select "Stop Reviewing" first, then "' in rn and 'd.opener' not in rh and 'openers = new WeakMap()' in rh

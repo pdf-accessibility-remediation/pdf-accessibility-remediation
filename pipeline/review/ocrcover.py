@@ -21,9 +21,12 @@ A page stays approved when one of these holds (judge):
               still the same, and so is the code that places it (a first apply after the review).
 Anything else is text nobody approved: the approval ends, as a correction ends it (#215). It moves to the history,
 review.ocr_text_reset says why and names the pages, and OCR Text Approval reads Not Reviewed. While it waits for a new
-verdict, every page that changes is added to the list, by a later apply or a correction, and none is taken off it (a page changed
-back is still a page to look at again), with one exception: a correction that no apply has seen, removed again, of a page the approval
-covered without it (give_back, #224). An approval that still holds is bound to the new PDF, so the next apply is compared with that one.
+verdict, every page that changes is added to the list, by a later apply or a correction. A page comes off it, and the approval is in force again
+when none is left, in two cases: a correction that no apply has seen is removed again, of a page the approval covered without it (give_back, #224), and
+the PDF just written holds the approved text again, compared with the very PDF the approval was given for (settle). So does a page whose approval ended
+beside another verdict: the verdict's `ended` says which pages, whose approval, and with `covers` for what text. A page is never given back on a guess: an
+approval without `covers`, or one that couldn't be compared, stays ended.
+An approval that still holds is bound to the new PDF, so the next apply is compared with that one.
 
 The AI's whole-page readings of draft pages have approvals of their own, by page and exact wording (review.cjk_readings_approved:
 {page: [{sha256, reviewer, date, recorded, reads, via}]}). They are what apply.py attaches by (review/ocr.py cjk_checked), so a correction on
@@ -58,11 +61,15 @@ Between applies such an approval is shown for what it was given for (current): e
 function, so that none shows "Approved" over text that changed since, and none closes a good approval. When nothing tells, it carries the same note as
 after an apply. Nothing it works out is stored.
 
+An approval can name pages (lib/ocrpages.py). It then covers those only, and a change on another page leaves it alone. The next verdict that names
+pages keeps in `earlier` what this one says about the others, as far as their text is provably what was approved (carry): its own `covers` stands for
+all of them from then on.
+
 Nothing here writes a PDF.
 """
 import datetime, hashlib, json, os, re, sys, unicodedata
 from . import core
-from lib import cjkocr, ocrfix, ocrtext
+from lib import cjkocr, ocrfix, ocrpages as OP, ocrtext
 from lib.glance import READ_OK, READ_LEFT, READ_HISTORY, SINCE, UNSURE, ended_approval, readings_gone
 
 COVERS, NOTE, REPLACED, TEXT_CHANGED, LEFT_OUT = 'covers', 'covers_note', 'replaced_since', 'text changed', 'left out'
@@ -132,6 +139,53 @@ def covers(R, intake, rec, shown=None):
     out.update(_unattached((rec or {}).get('apply'), ok))
     out['replaced'] = {'from': shown['from'], 'pages': {str(r['page']): list_sha(r) for r in shown['rows']}} if shown and shown['from'] else {'from': 'none', 'pages': {}}
     return out
+
+def kept(R, intake, rec, now=None, but=()):
+    """(the verdict before the next one, or the approval a change ended; the pages whose approval in it stands beside a next verdict that names
+    others): those proved to hold the approved text. None, set() without one. now: covers() at this moment; but: the pages the next one names."""
+    from . import ocr as O
+    from lib import glance as G
+    rv = intake.get('review') or {}; r, old = rv.get(O.RESET), rv.get('ocr_text_approved'); reset = r if not isinstance(old, dict) and isinstance(r, dict) else None
+    if reset: old = approval_of(rv)
+    if not isinstance(old, dict): return None, set()
+    a, c = OP.approved(old), old.get(COVERS); ps = (OP.required(intake) if a is None else a) - set(but)
+    if not ps or not isinstance(c, dict) or old.get(NOTE): return old, set()
+    now = now or covers(R, intake, rec)
+    if c.get('input') != now.get('input') or not reset and c.get('result') != now.get('result'): return old, set()
+    ds = G.draft_state(intake, rec); ps -= {*ds['unconfirmed'], *ds['leaving'], *ds['asked'], *((reset or {}).get('pages') or [(reset or {}).get('page')])}
+    return old, _same(R, rec, c, now, ps) if ps else ps
+
+def carry(R, intake, rec, v, now):
+    """What the verdict before v, or the approval a change ended, still says about the pages v doesn't name: v's `earlier`, each part with its own pages.
+    now: covers() at this moment. A page that isn't proved to hold the approved text is left out, so it asks for an approval again; one whose approval ended
+    goes on as such (`ended`), so that it can still come back (give_back, settle). Changes v."""
+    from . import ocr as O
+    rv = intake.get('review') or {}; ended = not isinstance(rv.get('ocr_text_approved'), dict) and isinstance(rv.get(O.RESET), dict)
+    mine = OP.listed(v.get('pages')); old, keep = kept(R, intake, rec, now, mine) if mine else (None, set())
+    if not old: return
+    every, out = OP.required(intake), []
+    for x in OP.parts(old):
+        ps = (every if not x.get('pages') else OP.listed(x['pages'])) - mine
+        if x.get('verdict') == O.APPROVED: ps &= keep
+        if ps: out.append(OP.part(x, ps)); mine = mine | ps
+    if out: v['earlier'] = out
+    ends = [e for x in open_ends(old) + (_of_reset(rv, old) if ended else []) for e in [_less(x, mine)] if e]
+    if ends: v['ended'] = ends
+    ps = sorted({*(v.get('cjk_drafts') or []), *(p for p in old.get('cjk_drafts') or [] if p in keep)})
+    if ps: v['cjk_drafts'] = ps
+    had = {p: n for p, n in ((old.get(REPLACED) or {}).get('by_page') or {}).items() if int(p) in keep}      # the notice about their replaced words goes on with them
+    if had: v[REPLACED] = {'n': sum(had.values()), 'pages': sorted(map(int, had)), 'by_page': had, 'why': old[REPLACED].get('why')}
+
+def _same(R, rec, c, now, pages):
+    """Those of the pages for which an approval (c: its covers) was given for the text that is attached now, by the same code or in the current PDF."""
+    from . import ocr as O
+    parts = ('readings', 'corrections', 'words'); digest = current_order(R, rec)[1]
+    if all((c.get(k) or {}) == (now.get(k) or {}) for k in parts) and c.get('code') == now.get('code'): return pages
+    has = {**inputs((rec or {}).get('workorder'), None, digest), 'corrections': {str(p): s[:16] for p, s in O.attached(rec).items() if s}}
+    try:
+        with ocrtext.Reader(os.path.join(R, '_intake', 'intake.pdf')) as src:
+            return {p for p in pages if p <= len(src) for m in [_on(now, src, p)] if m == _on(c, src, p) and (c.get('code') == now.get('code') or m == _on(has, src, p))}
+    except Exception as e: print(f'note: the pages approved earlier could not be compared ({type(e).__name__}: {e})', file=sys.stderr); return set()
 
 def _unattached(log, ok):
     """{'unattached': pages} of apply.py's log: a reading that only waited there, and that no one approved. {} without one."""
@@ -480,6 +534,11 @@ def later(R, L, g, pages):
             seen |= set(ks)
     return (where(seen) or list(pages), False, 'unknown') if seen else ([], False, None)
 
+def _its_pages(intake, v):
+    """The pages with OCR text that the approval is for: no other page's text is compared for it."""
+    from . import ocr as O
+    a = OP.approved(v); return [p for p in O.showable_pages(intake) if a is None or p in a]
+
 _READ = {}                                                # current()'s answers in this process: the key says everything they depend on
 def _stamp(run):
     """The results of a run and its sessions by name, size and time, without opening one; with the AI's order, the basis and the record of removed PDFs
@@ -506,7 +565,7 @@ def current(R, rec, intake=None):
     out = rec if intake is None or not isinstance(rec, dict) else dict(rec, intake=intake); it = (out or {}).get('intake') if isinstance(out, dict) else None; rv = it.get('review') if isinstance(it, dict) else None
     if not isinstance(rv, dict): return out
     v = rv.get('ocr_text_approved'); said = v if isinstance(v, dict) else approval_of(rv)
-    if not isinstance(said, dict) or said.get('verdict') != O.APPROVED: return out
+    if not OP.standing(said): return out
     names = READ_OK not in rv and bool(said.get('cjk_drafts')); late = said is v and (COVERS not in v or bool(v.get(NOTE))) and bool(v.get('recorded')) and _made(rec) >= str(v['recorded'])      # the same second: maybe after it
     if not names and not late: return out
     try:
@@ -514,7 +573,7 @@ def current(R, rec, intake=None):
         if key not in _READ:
             got = {k: x for k, x in rv.items()}
             if names: recover(run, got, _made(rec))
-            since, known, why = moved(run, v, D, rec, got, O.showable_pages(it)) if late else ([], True, None)
+            since, known, why = moved(run, v, D, rec, got, _its_pages(it, v)) if late else ([], True, None)
             if len(_READ) > 500: _READ.clear()
             _READ[key] = got.get(READ_OK), since, known, why
         ok, since, known, why = _READ[key]
@@ -530,51 +589,122 @@ approval_of = ended_approval
 
 def note_change(rv, event, pages):
     """Text changed on `pages`. With an approval in force it ends; with one that ended already the pages not on its list are added. With neither:
-    nothing to say. event: {date, action, …}. Returns True when something was written."""
+    nothing to say, and nothing on a page the approval isn't for. A "not approved" or "sent" verdict that keeps earlier approvals stays, without
+    these pages. event: {date, action, …}. Returns True when something was written."""
     from . import ocr as O
-    v, r = rv.get('ocr_text_approved'), rv.get(O.RESET); pages = sorted(set(pages))
+    v, r = rv.get('ocr_text_approved'), rv.get(O.RESET); said = v if isinstance(v, dict) else approval_of(rv) if isinstance(r, dict) else None
+    a = OP.approved(said) if said else None; pages = sorted(p for p in set(pages) if a is None or p in a)
+    if not pages: return False
+    hit = [x for x in OP.parts(said) if x.get('verdict') == O.APPROVED and (not x.get('pages') or OP.listed(x['pages']) & set(pages))]
     if isinstance(v, dict) and v.get('verdict') == O.APPROVED:
-        rv.setdefault('history', []).append(v); rv['ocr_text_approved'] = None
-        rv[O.RESET] = {**event, **({} if 'page' in event else {'pages': pages}), 'approved': {k: v[k] for k in ('reviewer', 'date', 'recorded') if k in v}}
+        rv.setdefault('history', []).append(v); rv['ocr_text_approved'] = None; who = hit[0] if len(hit) == 1 else v
+        rv[O.RESET] = {**event, **({} if 'page' in event else {'pages': pages}), 'approved': {k: x[k] for k, x in (('reviewer', who), ('date', who), ('recorded', v)) if k in x}}
+        return True
+    if isinstance(v, dict) and hit:
+        gone = [OP.part(x, OP.listed(x['pages']) & set(pages)) for x in hit]
+        less = [OP.part(x, ps) for x in v['earlier'] for ps in [OP.listed(x['pages']) - (set(pages) if x in hit else set())] if ps]
+        v = rv['ocr_text_approved'] = {**{k: x for k, x in v.items() if k != 'earlier'}, **({'earlier': less} if less else {}),
+                                       'ended': [*(v.get('ended') or []), {**event, 'pages': pages, 'parts': gone, **({COVERS: v[COVERS]} if COVERS in v and not v.get(NOTE) else {})}]}
+        if not OP.standing(v): v.pop(COVERS, None)
         return True
     if not isinstance(r, dict) or v: return False
     had = set(r.get('pages') or ([r['page']] if r.get('page') else [])); new = [p for p in pages if p not in had]
     if not new: return False
     r.setdefault('on', sorted(had)); r['pages'] = sorted(had | set(new)); r.setdefault('more', []).append({**event, 'pages': new}); return True
 
+def _events(r):
+    """What put pages on the reset's list, oldest first, each with its own pages."""
+    on = r.get('on') or r.get('pages') or [r.get('page')]
+    return [{**{a: b for a, b in r.items() if a not in ('on', 'pages', 'more', 'approved')}, 'pages': on}] + [dict(e) for e in r.get('more') or []]
+def _relist(rv, left):
+    """The reset with these events only."""
+    from . import ocr as O
+    first, more = left[0], left[1:]
+    rv[O.RESET] = {**{a: b for a, b in first.items() if a != 'pages' or 'page' not in first or more}, 'approved': rv[O.RESET]['approved'],
+                   **({'on': first['pages'], 'pages': sorted({p for x in left for p in x['pages']}), 'more': more} if more else {})}
+
+def open_ends(v):
+    """The ends of earlier approvals in this verdict (note_change, carry) whose pages can still get theirs back: each says what it was given for."""
+    return [e for e in (v or {}).get('ended') or [] if isinstance(e, dict) and isinstance(e.get(COVERS), dict) and not e.get('returned')]
+def _of_reset(rv, old):
+    """The same of an approval that a change ended whole (old, from the history), page list by page list. Not a page whose AI reading was approved with
+    it, which has an approval of its own, nor one that a notice about replaced words names."""
+    from . import ocr as O
+    c = old.get(COVERS)
+    if not isinstance(c, dict) or old.get(NOTE): return []
+    a = OP.approved(old); no = {*(old.get('cjk_drafts') or []), *map(int, c.get('drafts') or {}), *map(int, (old.get(REPLACED) or {}).get('by_page') or {})}; out = []
+    for e in _events(rv[O.RESET]):
+        ps = {p for p in e['pages'] if isinstance(p, int) and (a is None or p in a)} - no
+        parts = [OP.part(x, q) for x in OP.parts(old) if x.get('verdict') == O.APPROVED for q in [ps if not x.get('pages') else ps & OP.listed(x['pages'])] if q]
+        if parts: out.append({**{k: x for k, x in e.items() if k != 'page'}, 'pages': sorted(ps), 'parts': parts, COVERS: c})
+    return out
+def _less(e, pages):
+    """An end without these pages; None when none is left."""
+    ps = sorted(set(e['pages']) - set(pages))
+    return {**e, 'pages': ps, 'parts': [OP.part(x, q) for x in e['parts'] for q in [OP.listed(x['pages']) & set(ps)] if q]} if ps else None
+
+def _rejoin(rv, e, pages, when, **how):
+    """These pages of an end (open_ends) have their approvals again, in the verdict in force. The end keeps what is left of it; what came back stays beside it,
+    with when and why, without its fingerprints."""
+    v = rv['ocr_text_approved']; key = lambda x: tuple(x.get(k) for k in ('verdict', 'reviewer', 'recorded')); parts = [dict(x) for x in v.get('earlier') or []]
+    for x in e['parts']:
+        q = OP.listed(x['pages']) & set(pages); has = next((y for y in parts if key(y) == key(x)), None)
+        if q and has: has['pages'] = OP.span(OP.listed(has['pages']) | q)
+        elif q: parts.append(OP.part(x, q))
+    v['earlier'] = sorted(parts, key=lambda x: str(x.get('recorded') or ''), reverse=True); rest = _less(e, pages)
+    back = {**{k: x for k, x in _less(e, set(e['pages']) - set(pages)).items() if k != COVERS}, 'returned': {'date': when, **how}}
+    v['ended'] = [y for x in v['ended'] for y in (([rest] if rest else []) + [back] if x is e else [x])]
+
+def _unused(rv, rec, e, c, page, drafts=()):
+    """A correction put this page on the list (e), the approval covered its text without one (c: its covers), and nothing can have carried the correction since:
+    no result was made since then (the same second counts), and no AI reading of the page was approved (the correction ended that one for good)."""
+    k = str(page)
+    if e is None or not isinstance(c, dict) or k in (c.get('corrections') or {}) or k in (c.get('drafts') or {}) or page in drafts: return False
+    if rec and (not _made(rec) or _made(rec) >= str(e.get('date') or '')): return False
+    return not any(x.get('page') == page and str(x.get('ended') or '') >= str(e['date']) for x in rv.get(READ_HISTORY) or [] if isinstance(x, dict))
+
 def give_back(rv, rec, page, who, when):
     """#224: a removed correction takes its page off the list again, and the approval comes back when no page is left on it. Only where the approval
-    covered the page's text without the correction, and nothing can have carried the correction since: the approval has its `covers` and named no
-    correction of this page; a correction put the page on the list, and no result was made since then (the same second counts); no AI reading of
-    the page was approved (the correction ended that one for good). The history keeps the approval with its end and its return. Call it when rv's
-    corrections are already without this one. Returns 'approved' (it is in force again), 'listed' (other pages are left), or None: nothing changed."""
+    covered the page's text without the correction, and nothing can have carried the correction since (_unused). The history keeps the approval with its end
+    and its return. #227: with a verdict in force that ended or kept only this page's approval, the page gets that one back. Call it when rv's
+    corrections are already without this one. Returns 'approved' (it is in force again), 'listed' (other pages are left), 'part' (this page has its approval
+    again, beside the verdict in force), or None: nothing changed."""
     from . import ocr as O
-    r, v, k = rv.get(O.RESET), approval_of(rv), str(page)
-    if rv.get('ocr_text_approved') or not isinstance(r, dict) or not v or not isinstance(v.get(COVERS), dict) or v.get(NOTE): return None
-    c = v[COVERS]; on = lambda e: e.get('on') or e.get('pages') or [e.get('page')]
-    listed = [{**{a: b for a, b in r.items() if a not in ('on', 'pages', 'more', 'approved')}, 'pages': on(r)}] + [dict(e) for e in r.get('more') or []]
-    e = next((x for x in listed if x['pages'] == [page] and x.get('action') in ('saved', 'edited', 'removed')), None)
-    if e is None or k in (c.get('corrections') or {}) or k in (c.get('drafts') or {}) or page in (v.get('cjk_drafts') or []): return None
-    if rec and (not _made(rec) or _made(rec) >= str(e.get('date') or '')): return None
-    if any(x.get('page') == page and str(x.get('ended') or '') >= str(e['date']) for x in rv.get(READ_HISTORY) or [] if isinstance(x, dict)): return None
+    r, v = rv.get(O.RESET), approval_of(rv); mine = lambda es: next((x for x in es if x['pages'] == [page] and x.get('action') in ('saved', 'edited', 'removed')), None)
+    if rv.get('ocr_text_approved'): return _page_back(rv, rec, page, mine(open_ends(rv['ocr_text_approved'])[::-1]), who, when)
+    if not isinstance(r, dict) or not v or v.get(NOTE): return None
+    c = v.get(COVERS); listed = _events(r); e = mine(listed)
+    if not _unused(rv, rec, e, c, page, v.get('cjk_drafts') or ()): return None
     left = [x for x in listed if x is not e]
-    if left:
-        first, more = left[0], left[1:]; ps = first['pages']
-        rv[O.RESET] = {**{a: b for a, b in first.items() if a != 'pages' or 'page' not in first or more}, 'approved': r['approved'],
-                       **({'on': ps, 'pages': sorted({p for x in left for p in x['pages']}), 'more': more} if more else {})}
-        return 'listed'
-    if {str(x['page']): ocrfix.sha(x['text'])[:16] for x in O.corrections({'review': rv})} != (c.get('corrections') or {}): return None
+    if left: _relist(rv, left); return 'listed'
+    a = OP.approved(v); its = lambda d: {p: s for p, s in d.items() if a is None or int(p) in a}
+    if its({str(x['page']): ocrfix.sha(x['text'])[:16] for x in O.corrections({'review': rv})}) != its(c.get('corrections') or {}): return None
     at = next(i for i in reversed(range(len(rv['history']))) if rv['history'][i] is v)
     rv['history'][at] = {**v, 'returned': {'ended': e['date'], 'page': page, 'date': when, 'reviewer': who}}
     rv['ocr_text_approved'] = v; rv.pop(O.RESET)
     return 'approved'
 
+def _page_back(rv, rec, page, e, who, when):
+    """give_back for one page beside a verdict in force. Other approvals that stand in it say with one `covers` what they were given for: this page's has to be
+    the same (the PDF, the words, its reading, the code), else the next apply compares the text itself (settle)."""
+    if not _unused(rv, rec, e, (e or {}).get(COVERS), page): return None
+    v, c, k = rv['ocr_text_approved'], e[COVERS], str(page); now = v.get(COVERS) if OP.standing(v) else None
+    if now and (v.get(NOTE) or any(now.get(f) != c.get(f) for f in ('input', 'result', 'code')) or (now.get('words') or {}) != (c.get('words') or {})
+                or (now.get('readings') or {}).get(k) != (c.get('readings') or {}).get(k)): return None
+    v[COVERS] = json.loads(json.dumps(now or c)); (v[COVERS].get('corrections') or {}).pop(k, None)
+    _rejoin(rv, e, [page], when, page=page, reviewer=who)
+    return 'part'
+
 SINCE_MAX = 40                                            # a page's changed words listed on its card; the rest are counted
+def _ended_pages(rv):
+    """#227: {page: (its end, the approval it had)} of the pages whose approval ended beside a verdict on others (`ended`) and that have none again."""
+    v = rv.get('ocr_text_approved') or approval_of(rv)
+    return {p: (e, x) for e in (v or {}).get('ended') or [] if isinstance(e, dict) and not e.get('returned') for x in e.get('parts') or [] for p in OP.listed(x.get('pages')) or ()}
 def since_pages(rv):
     """#224: the pages whose text changed after the approval of the OCR text that they still wait for a new one of. rv: the review as it stands (current)."""
     from . import ocr as O
     r = rv.get(O.RESET); v = rv.get('ocr_text_approved')
-    return sorted(set(r.get('pages') or ([r['page']] if r.get('page') else []))) if isinstance(r, dict) and not v else sorted(rv.get(SINCE) or [])
+    return sorted({*((r.get('pages') or ([r['page']] if r.get('page') else [])) if isinstance(r, dict) and not v else rv.get(SINCE) or []), *_ended_pages(rv)})
 
 def _approved_flow(R, n, rv, v):
     """(the text of page n an approval was given for, or None when it isn't kept; the PDF it is from): the PDF's, unless a correction or a reading
@@ -599,7 +729,9 @@ def words_since(R, n, text):
     if n not in since_pages(rv): return None
     v = rv.get('ocr_text_approved') or approval_of(rv)
     if not isinstance(v, dict): return None
-    out = {'reviewer': v.get('reviewer'), 'date': v.get('date'), 'words': None, 'more': 0}
+    e, x = _ended_pages(rv).get(n) or (None, next((x for x in OP.parts(v) if x.get('verdict') == OP.APPROVED and (not x.get('pages') or n in OP.listed(x['pages']))), v))      # #227: whose approval was this page's
+    if e: v = {'recorded': x.get('recorded'), **({COVERS: e[COVERS]} if isinstance(e.get(COVERS), dict) else {NOTE: True})}
+    out = {'reviewer': x.get('reviewer'), 'date': x.get('date'), 'words': None, 'more': 0}
     from . import ocr as O
     try:
         was, path = _approved_flow(R, n, rv, v); now = _result(R, rec); found = [] if was is None else ocrfix.changed(was, text)
@@ -615,12 +747,12 @@ def changed_words(intake, wo, digest):
     """#224: the pages of the misread words whose reading in this order isn't the one the approval in force was given for: the apply writes other
     text there and ends it, so the Finish dialog says so first. {pages, more: a word is printed more often than the digest names pages for (its first
     three)}; no page without an approval that names its words."""
-    v = ((intake or {}).get('review') or {}).get('ocr_text_approved')
-    was = (v.get(COVERS) or {}).get('words') if isinstance(v, dict) and v.get('verdict') == 'approved' else None
+    v = ((intake or {}).get('review') or {}).get('ocr_text_approved'); a = OP.approved(v)
+    was = (v.get(COVERS) or {}).get('words') if OP.standing(v) else None
     if was is None: return {'pages': [], 'more': False}
     now = inputs(wo, intake, digest)['words']; differ = {w for w in {*was, *now} if was.get(w) != now.get(w)}
     ws = [w for w in (digest or {}).get('ocr_words') or [] if isinstance(w, dict) and w.get('text') in differ]
-    return {'pages': sorted({p for w in ws for p in w.get('pages') or []}), 'more': any(len(w.get('pages') or []) >= 3 and (w.get('count') or 0) > 3 for w in ws)}
+    return {'pages': sorted({p for w in ws for p in w.get('pages') or [] if a is None or p in a}), 'more': any(len(w.get('pages') or []) >= 3 and (w.get('count') or 0) > 3 for w in ws)}
 
 # ------------------------------------------------------------------ after an apply
 def _approved_reading(c, k, text):
@@ -682,8 +814,8 @@ def _replaced(R, v, c, under, wo, log):
 def settle(intake, wo, new_pdf, R, digest=None, session=None, now=None, log=None):
     """report.py, after an apply: the OCR review's state for the PDF just written, in `intake` (the caller's copy; store()
     puts it into the run's own). R: the run folder, with the result before this one still in it. log: apply.py's log. Returns what happened:
-    None (no approval to look at), 'kept', 'ended', or 'added' (one that ended before: more pages changed). Never raises: text that can't be
-    compared is said to be so."""
+    None (no approval to look at), 'kept', 'ended', 'added' (one that ended before: more pages changed), or 'returned' (one that ended has pages back that hold
+    the approved text again). Never raises: text that can't be compared is said to be so."""
     from . import ocr as O, hawaiian
     rv = (intake or {}).get('review')
     if not isinstance(rv, dict): return None
@@ -691,20 +823,31 @@ def settle(intake, wo, new_pdf, R, digest=None, session=None, now=None, log=None
     recover(R, rv); expire(rv, wo, when, {c['page'] for c in O.corrections(intake)}, **by); hawaiian.settle(rv, new_pdf, when, **by)
     v = rv.get('ocr_text_approved'); over = None
     if not isinstance(v, dict) and isinstance(rv.get(O.RESET), dict): over = approval_of(rv)
-    if not isinstance(over or v, dict) or (over or v).get('verdict') != O.APPROVED: return None
-    v = over or v
-    pages = O.showable_pages(intake); code = code_sha(); source = os.path.join(R, '_intake', 'intake.pdf'); readers = []
+    v = over or v; stands = OP.standing(v); ends = [] if over else open_ends(v)
+    if not stands and not ends: return None
+    pages = _its_pages(intake, v); code = code_sha(); source = os.path.join(R, '_intake', 'intake.pdf'); readers = []
     def read(p): readers.append(ocrtext.Reader(p)); return readers[-1]
     x = {**inputs(wo, intake, digest), 'texts': {str(i['page']): i.get('text') for i in wo.get('page_readings') or [] if isinstance(i, dict) and isinstance(i.get('page'), int)}}
     held = None if log is None else {r['page'] for r in log.get('page_readings') or [] if isinstance(r, dict) and r.get('checked_draft')}
     bare = {r['page'] for r in (log or {}).get('page_readings') or [] if isinstance(r, dict) and r.get('not_attached')}
-    note = why = c = None; changed, under = [], []
+    note = why = c = None; changed, under, back, again = [], [], [], []
+    def against(v, pages, path, base, c):                          # judge, and which of the pages hold the text v's approval was given for, whatever happened between
+        was = {**inputs(base.order, None, digest), 'corrections': {str(p): s[:16] for p, s in (base.fixes or {}).items() if s}} if base else None   # corrections it holds, not those saved since
+        old = read(path); no, yes = judge(v, pages, new, old, src, x, was, c, code, held, bare); since = str(v.get('recorded') or ''); fixes = c.get('corrections') or {}
+        lost = {r.get('page') for r in rv.get(READ_HISTORY) or [] if isinstance(r, dict) and str(r.get('ended') or '') >= since}
+        return no, yes, [p for p in pages if p not in no and p not in lost and p <= min(len(new), len(old)) and x['corrections'].get(str(p)) == fixes.get(str(p))]
     try:
         src, new = read(source), read(new_pdf)
-        path, base, c = base_of(R, v)
-        if path:
-            was = {**inputs(base.order, None, digest), 'corrections': {str(p): s[:16] for p, s in (base.fixes or {}).items() if s}} if base else None   # corrections it holds, not those saved since
-            (changed, under), why = judge(v, pages, new, read(path), src, x, was, c, code, held, bare), 'changed'
+        for e in ends:                                                 # an approval of some pages that ended beside another verdict: is its text there again?
+            path, base, c = base_of(R, e)
+            if path:
+                _, yes, ps = against({'recorded': min(str(q.get('recorded') or '') for q in e['parts'])}, e['pages'], path, base, c)
+                if ps: again.append((e, ps)); under += yes
+        path, base, c = base_of(R, v) if stands else (None, None, again[0][0][COVERS] if again else None)
+        if not stands: pass
+        elif path:
+            (changed, yes, same), why = against(v, pages, path, base, c), 'changed'; under += yes
+            back = same if over and COVERS in v and not v.get(NOTE) else []
             cur = _load(os.path.join(R, 'record.json')) if v.get(NOTE) else None
             if cur:                                                    # its covers was written without a comparison: what the reviews since the approval tell
                 ev, sure, ew = moved(R, v, R, cur, rv, pages)                 # sure with no warning: the approved result itself was compared
@@ -726,15 +869,26 @@ def settle(intake, wo, new_pdf, R, digest=None, session=None, now=None, log=None
             if changed and changed == away: why = 'changed'                                 # every one of them lacks words or a reading that were approved: known, not unproved
             if changed and ew == 'changed' and set(changed) <= set(ev): why = 'changed'      # the reviews since show another reading on each of them
             if not changed and (not known or early and any(n <= len(new) and n <= len(src) and new.page(n)['all'] != src.page(n)['all'] for n in pages)): note = True
-    except Exception as e: changed, why = pages, 'unreadable'; print(f'note: the approved OCR text could not be compared ({type(e).__name__}: {e})')
+    except Exception as e: changed, why, back, again = pages if stands else [], 'unreadable', [], []; print(f'note: the approved OCR text could not be compared ({type(e).__name__}: {e})')
     finally:
         for r in readers: r.close()
-    gone = readings_gone(rv)                                       # a reading this approval names, with no approval of its wording left: the first apply says so, as a later one would
+    gone = readings_gone(rv) if stands else []                     # a reading this approval names, with no approval of its wording left: the first apply says so, as a later one would
     if gone and (not changed or why == 'unknown' and set(changed) <= set(gone)): why = 'gone'
     changed = sorted({*changed, *gone})
     event = {'date': when, 'action': TEXT_CHANGED, 'why': why, **by}
-    if over: return 'added' if changed and note_change(rv, event, changed) else None
-    if changed: note_change(rv, event, changed); return 'ended'
+    if over:
+        added = bool(changed) and note_change(rv, event, changed); back = set(back) - set(gone); left = [{**e, 'pages': ps} for e in _events(rv[O.RESET]) for ps in [[p for p in e['pages'] if p not in back]] if ps]
+        some = sum(len(e['pages']) for e in left) < sum(len(e['pages']) for e in _events(rv[O.RESET]))
+        if left and some: _relist(rv, left)
+        if left: return 'added' if added else 'returned' if some else None
+        at = next(i for i in reversed(range(len(rv['history']))) if rv['history'][i] is v)              # every page on its list holds the approved text again: it is in force
+        rv['history'][at] = {**v, 'returned': {'ended': rv[O.RESET].get('date'), 'pages': sorted(back), 'date': when, 'why': 'same text', **by}}
+        rv['ocr_text_approved'] = v; rv.pop(O.RESET)
+    elif changed: note_change(rv, event, changed)
+    if again and rv.get('ocr_text_approved'):
+        for e, ps in again: _rejoin(rv, e, ps, when, why='same text', **by)
+    v = rv.get('ocr_text_approved')
+    if not OP.standing(v): return 'ended' if changed else None       # else: earlier approvals of other pages still stand in it, for this PDF from now on
     v = rv['ocr_text_approved'] = json.loads(json.dumps(v))
     gone = _replaced(R, v, c or {}, under, wo, log) if log is not None else None
     if gone: v[REPLACED] = gone
@@ -742,7 +896,7 @@ def settle(intake, wo, new_pdf, R, digest=None, session=None, now=None, log=None
     v[COVERS] = {'input': file_sha(source), 'result': file_sha(new_pdf), 'code': code, **{k: x[k] for k in ('readings', 'corrections', 'words')}, **({'drafts': was} if was else {}),
                  **({'replaced': c['replaced']} if 'replaced' in (c or {}) else {}), **_unattached(log, was)}
     if note: v[NOTE] = when
-    return 'kept'
+    return 'returned' if over or again and not changed else 'ended' if changed else 'kept'
 
 # ------------------------------------------------------------------ putting it into the run
 SEEN = 'review_seen'                                     # intake.json's review as settle() read it, by fingerprint: whether a verdict or correction came meanwhile

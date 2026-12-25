@@ -1,7 +1,7 @@
 """review_ocr.py: record a person's verdict on a book's OCR text (sponsor checklist rule 2). No model, nothing sent.
 
     python3 review_ocr.py <book_run_dir> --verdict approved|"not approved"|"sent to a language reader" --reviewer NAME
-                          [--reason TEXT] [--pages 381-386] [--reads LANGUAGE] [--to WHO] [--date YYYY-MM-DD]
+                          [--reason TEXT] [--pages 381-386 [--every-page]] [--reads LANGUAGE] [--to WHO] [--date YYYY-MM-DD]
                           [--cjk-drafts PAGE:CODE,…] [--leave-out PAGE,…]
     python3 review_ocr.py <book_run_dir> --list-readings
     python3 review_ocr.py <book_run_dir> --serve [--port 8765] [--no-browser] [--return-to URL] [--pdf ORIGINAL]
@@ -26,6 +26,10 @@ review.history. FROM= reruns carry the verdict with the intake they reuse; a fre
   text is approved only after that re-apply, on the text without it.
 - One line each, within limits, no "|" and no "](" (they would break review.md's table or become a link in review.html);
   --pages as 381-386 or 5, 9-12, within the book.
+- --pages: the verdict is for those pages only (#227). "Ready to ship?" waits until every page whose OCR text requires approval
+  has one: approvals of different pages add up while the text of the earlier ones is unchanged, and the pages left are printed.
+  Without --pages the verdict is for every page. --every-page, with approved and --pages: every page is approved, and --pages
+  records the ones that were checked. "approved" asks for --reads and the AI readings of the pages it covers only.
 - A finished run: refused while its review page is open or an apply runs (reviews/.lock).
 
 --serve opens the OCR-only review page: the same OCR Text section as the work-order review page (each page's image, its
@@ -37,6 +41,7 @@ reviews/ folder it had to make for that).
 import sys, os, json, argparse, datetime, tempfile, shutil
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from review import core, ocr as O, sessions as S, server  # noqa: E402
+from lib import ocrpages as OP  # noqa: E402
 from lib.glance import ocr_verdict_row, ocr_open, OCR_ROW  # noqa: E402
 
 ROW = OCR_ROW
@@ -110,7 +115,8 @@ def main():
     ap.add_argument('run_dir')
     ap.add_argument('--verdict', choices=list(O.VERDICTS)); ap.add_argument('--reviewer'); ap.add_argument('--reason')
     ap.add_argument('--date', help='with --verdict (default today); refused with --serve, where a verdict is dated the day it is recorded')
-    ap.add_argument('--pages')
+    ap.add_argument('--pages', help='the pages the verdict is for, as 381-386 or 5, 9-12 (default: every page)')
+    ap.add_argument('--every-page', action='store_true', help='with approved and --pages: approve every page, and record --pages as the ones that were checked')
     ap.add_argument('--reads', action='append', metavar='LANGUAGE', help='the language the reviewer reads (needed to approve non-Latin pages)')
     ap.add_argument('--cjk-drafts', metavar='PAGE:CODE,…', help='with approved and --reads: the AI readings to use, each by the code of its exact wording (#119, #227)')
     ap.add_argument('--leave-out', metavar='PAGE,…', help='with approved: the pages whose AI reading is left out of the PDF (#227)')
@@ -131,7 +137,7 @@ def main():
             except ValueError as e: sys.exit(f'--return-to: {e}')
         return serve(R, a)
     if not a.verdict or not a.reviewer: sys.exit('give --verdict and --reviewer (or --serve for the page)')
-    fields = {'verdict': a.verdict, 'reviewer': a.reviewer, 'reason': a.reason, 'pages': a.pages, 'reads': a.reads or [], 'to': a.to,
+    fields = {'verdict': a.verdict, 'reviewer': a.reviewer, 'reason': a.reason, 'pages': a.pages, 'reads': a.reads or [], 'to': a.to, 'every_page': a.every_page,
               'cjk_readings': choices(a.cjk_drafts, a.leave_out)}
     try: v, rec = O.record(R, fields, via='review_ocr.py', date=a.date)
     except ValueError as e: sys.exit(str(e))
@@ -139,7 +145,7 @@ def main():
     if 'left_out' in v:
         return print(f'recorded: the AI reading of PDF {O.and_list(v["left_out"])} is left out, by {v["reviewer"]} on {v["date"]}. It leaves the PDF at the next re-apply (Finish on the review page); '
                      'the OCR text is not approved yet: record the verdict after that')
-    print(f'recorded: {v["verdict"]} by {v["reviewer"]} on {v["date"]}' + (f' (pages {v["pages"]})' if v.get('pages') else '') + f' in {R}')
+    print(f'recorded: {v["verdict"]} by {v["reviewer"]} on {v["date"]}' + (f' ({OP.named(v["pages"])})' if v.get('pages') else f' (every page, checked on {OP.named(v["checked_on"])})' if v.get('checked_on') else '') + f' in {R}')
     if rec and v['verdict'] == O.APPROVED:                 # #227: a chosen reading the PDF doesn't hold keeps the requirement open
         for m in ocr_open(core.load(os.path.join(R, '_intake', 'intake.json')), rec): print(f'not complete yet: {m}')
 

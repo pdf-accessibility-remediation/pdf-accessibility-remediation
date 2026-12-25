@@ -390,7 +390,7 @@ def test_a_page_card_names_the_new_scan_and_the_existing_text(tmp_path):
     assert f[2] == ['the book\'s existing OCR text could not be checked on this page: a new OCR scan missed the accent marks that the book\'s existing '
                     'OCR text has, so the two cannot be compared fairly']
     with open(os.path.join(HERE, 'review', 'page.html'), encoding='utf-8') as fh: page = fh.read().lower()
-    assert 'own ocr text' not in page and page.count('existing ocr text') >= 3           # the card's heading and the two messages
+    assert 'own ocr text' not in page and page.count('existing ocr text') >= 2           # the card's heading and the line under "Show Another Page"
 
 def test_the_pages_whose_marks_were_not_compared_are_named_with_the_reason(tmp_path):
     """#224: only pages without a count of marks, each with the reason intake saved; a compared page is never named, whatever it lacks."""

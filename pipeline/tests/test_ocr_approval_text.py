@@ -13,7 +13,7 @@ import json, os, re, shutil, sys, time
 import pikepdf, pytest
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE); sys.path.insert(0, os.path.dirname(HERE))
 from scanbook import Book, G, O, S, core, layer, quiet, sha  # noqa: E402
-from lib import cjkocr, ocrtext  # noqa: E402
+from lib import cjkocr, ocrpages as OP, ocrtext  # noqa: E402
 from webapp import runs as W  # noqa: E402
 from review import ocrcover as C  # noqa: E402
 
@@ -34,8 +34,9 @@ def ended(b, pages, why='changed'):
     assert b.rec['glance']['ready'] is not True and re.search(r'pproved by Kim on [^<]*, but [^<]* a new approval', open(os.path.join(b.R, 'review.html'), encoding='utf-8').read())
     sec = O.section(b.R); e = sec['approval_ended']
     assert sec['current'] is None and sec['reset'] == words and e['pages'] == pages and e['reviewer'] == 'Kim' and e['why'].endswith('a new approval.')
-    assert W.ocr_state(b.R) == {'needed': True, 'verdict': None, 'recorded': None, 'replaced': None, 'missing': False, 'changed': False} and S.ocr_info(b.R, b.rec)['current'] is None      # the app's run page and the review page's banner
-    assert 'approved by Kim' not in open(os.path.join(b.R, '_intake', 'intake.md'), encoding='utf-8').read()
+    assert W.ocr_state(b.R) == {'needed': True, 'verdict': None, 'recorded': None, 'replaced': None, 'missing': False, 'changed': False,
+                               'left': f'PDF {OP.span(pages)} still {"requires" if len(pages) == 1 else "require"} approval', 'name': 'Not Reviewed'} and S.ocr_info(b.R, b.rec)['current'] is None      # the app's run page and the review page's banner
+    assert f'**OCR text reviewed by a person:** not reviewed: {words}' in open(os.path.join(b.R, '_intake', 'intake.md'), encoding='utf-8').read()
     return r
 
 def kept(b):

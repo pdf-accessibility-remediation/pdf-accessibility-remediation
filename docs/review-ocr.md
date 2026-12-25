@@ -68,7 +68,7 @@ The percentages can be slightly off from the text the card shows: the check and 
 - Before anything is applied, the same list is a preview: "Preview: Lines That Run Across Columns". It comes from the same trial run.
 - In the report, a grey note on the "CJK page readings" row under "Deferred" says how many entries there are, how many to compare first and on which pages.
 
-For a flagged layer, **Show Another Page** shows any other page with the PDF's existing OCR text. The page takes its place among the others in page order, and stays until the review page is reloaded.
+**Show Another Page** shows any other page that requires approval ([which ones](#the-verdict)) and, for a flagged layer, any other page with the PDF's existing OCR text. The page takes its place among the others in page order, and stays until the review page is reloaded.
 
 **OCR words** on a page are listed with their reading, linked to their card: they are work-order decisions, approved there, not here. The audit keeps only the first 3 pages of each word form, so a page's list can be incomplete.
 
@@ -76,12 +76,12 @@ For a flagged layer, **Show Another Page** shows any other page with the PDF's e
 
 ### The verdict
 
-**Current Verdict** heads the section, with **Previous Verdicts** folded right under it. A verdict keeps its choice's name: "Current Verdict: Approved by Kim on 2026-10-31 …", "Not Approved by …". The header's status line says "OCR Text: Approved".
+**Current Verdict** heads the section, with **Previous Verdicts** folded right under it. A verdict keeps its choice's name: "Current Verdict: Approved by Kim on 2026-10-31 …", "Not Approved by …". The header's status line says "OCR Text: Approved". When verdicts name pages, it has a line for each part of the PDF: "PDF 1-5: Approved by Kim on …", "PDF 9: Not Approved by Lee on …: …", "PDF 6-8, 10-16: Not Reviewed" (#227).
 
 The OCR verdict is not one of the decisions: it is not counted in "N of M cards reviewed", or in Finish's count of decisions not reviewed.
 
 The choices:
-- **Approved** passes this part of "Ready to ship?". For pages in a non-Latin script (CJK, kana or Hangul, or OCR_LANG naming such a language), it needs **I can read …** ticked. That is an ability, not "I have read"; the record keeps "reads …". The language comes from OCR_LANG, or from kana or Hangul, else "the language of these pages".
+- **Approved** counts for the pages named, or for every page when "Pages" is empty. This part of "Ready to ship?" passes once every page that requires approval has it. For pages in a non-Latin script (CJK, kana or Hangul, or OCR_LANG naming such a language), it needs **I can read …** ticked. That is an ability, not "I have read"; the record keeps "reads …". The language comes from OCR_LANG, or from kana or Hangul, else "the language of these pages".
 - **AI Readings of Whole Pages** (CJK pages only, [CJK OCR](cjk-ocr.md)): a page whose AI reading matched too few of the OCR's lines is shown with its reading beside its image and two choices, with neither chosen beforehand (#227):
   - **Use This Reading** approves exactly the wording shown. It goes with **Approved** and **I can read …**, and the next Finish attaches the reading as spoken text.
   - **Leave It Out** keeps the reading out of the PDF, or takes it out at the next Finish.
@@ -97,15 +97,26 @@ The choices:
 
 **Reason** (needed for Approved and Not Approved) and **Pages** (optional, `381-386` or `5, 9-12`) are one line each. A `|` or `](` is refused, because they would break review.md's table or become a link in review.html. The page says each refusal in plain words ("The reason can't contain the character "|". Use another one, such as a comma or a slash.").
 
+**A verdict that names pages is for those pages only (#227).** "OCR Text Approval" is met when every page that requires approval has it.
+- **The pages that require approval** are the pages whose text OCR added, the pages kept as they are at the check for Chinese, Japanese and Korean text, and the pages with a correction. When the check flagged the PDF's own OCR text, or could not check it, they are all the pages with that text, not only the ones the check looked at. In such a PDF, the pages intake marked for a person (Hawaiian beside English, numbers in tables that can't be trusted, and the like) require it too. A run from an earlier version doesn't hold the list of pages with the PDF's own OCR text, so there the pages that count as text are asked for as well.
+- **An empty "Pages" field is for every page.** The line under the field says what a verdict covers while the pages are typed, with the printed numbers where they differ: "This approves PDF 6-8 (printed iv-vi) only. PDF 9-265 will still require approval."
+- **A long book** doesn't have to be read page by page. With pages typed, **Approved** shows the choice **Approve every page. I compared PDF 6-8.**, with the pages from the field. It is off until it is ticked, and other pages in the field take the tick away. The record then says "every page, checked on pages 6-8", so it stays visible how much was compared.
+- **Approvals add up.** One for PDF 1-5 and one for PDF 6-10 cover PDF 1-10, also when two people gave them. A page belongs to the last verdict that names it.
+- **Not Approved** or **Sent to a Language Reader** for some pages takes only those pages out of an earlier approval. For every page, it replaces the approval.
+- **An earlier approval is kept only for pages whose text is still the text that was approved.** Where that can't be shown (an approval from an earlier version of the app), its pages require approval again.
+- **I can read …** and the choices under **AI Readings of Whole Pages** are asked for the pages the verdict covers.
+
+What is left is named in the same words everywhere: "Not Completed (PDF 1-5 approved by Kim on December 24, 2026; PDF 6-10 still require approval)". Pages with another verdict are said apart from the ones nobody has answered for: "Not Approved (PDF 3, by Lee on …). PDF 1-2, 4-5 approved by Kim on …", or "Waiting for a Language Reader (PDF 5, sent to Ann by Kim on …). PDF 1-4 approved by Kim on …".
+
 **Record Verdict** writes it at once, on its own, and the page stays open. The verdict goes to intake's record, and for a finished run to the report: review.md's "OCR text reviewed by a person" row and Overview, and review.html. Its date is the day it is recorded, not the day the page was opened. "Recorded: …" then says the verdict and the report's "OCR text approved" line, until the verdict's form is changed again.
 
-**An approval ends** when a later Finish puts other text into the PDF than was approved. The section then shows no current verdict, says who had approved, on which pages the text differs and why, and the approval moves to **Previous Verdicts** ([The text an approval covers](#the-text-an-approval-covers)). Every page that changes after that is added to the list, until a new verdict.
+**An approval ends** when a later Finish puts other text into the PDF than was approved. The section then shows no current verdict, says who had approved, on which pages the text differs and why, and the approval moves to **Previous Verdicts** ([The text an approval covers](#the-text-an-approval-covers)). Every page that changes after that is added to the list, until a new verdict. A page that holds the approved text again comes off it ("When the approval comes back", under [Correcting a page's text](#correcting-a-pages-text)).
 
 **An approval from an earlier version** is checked the same way before the next Finish. When the PDF was made after it and a page's text is not what was approved, every page that shows the requirement says so: "Not Reviewed (approved by Kim on December 10, 2026, but this PDF holds text that changed after this approval: PDF 12 (compare this page with the scan, then record a new verdict))", or "… but this PDF holds an AI reading that no one has confirmed: PDF 12". When the text is the same, the approval stays as it is. When the approved result is gone, the reviews made after it are read: a later review that attached another reading, one that started again from before the approved version, or records of the later reviews that are incomplete or don't agree ("… the records of the later reviews of this book are incomplete or don't agree …") keep the requirement open ("… but this PDF may hold text that changed after this approval: PDF 12 (a later review changed the OCR text, and the text this approval was given for is no longer kept to compare with it: …)"). So does a review session whose record can't be read ("… the record of a review session of this book can't be read …"). Only when nothing that is left shows a change does the approval stay, saying that it could not be compared. A change made by the pipeline's own code, with every record of the approved version gone, can't be seen this way.
 
 **A review session's record that can't be read** (cut off or damaged on disk) is never treated as missing and is never written over. The run page names it above the list of sessions. While it is there, "Review Again", "Apply", "Discard" and "Clear This PDF's Files" are refused in plain words, "Clean Up Space" isn't offered, and its number is not given to a new session. When it is newer than the current result, "Mark as Shipped" is refused too, since it may be a review that waits to be applied. Whoever looks after the app can put the file back from a backup; nothing else changes.
 
-**"Approved" means the text in this PDF.** While the PDF holds text that the approval doesn't cover, the header, **Current Verdict**, the section list and the "Finish Review" dialog say "Not Reviewed", and **Current Verdict** adds "The approval by Kim on December 10, 2026 does not cover all the text in this PDF." **Not complete yet** names the pages and what to do. An approval of which only an attachment is missing stays "Approved", with what is still to be attached: the person's decision is as it was.
+**"Approved" means the text in this PDF.** While the PDF holds text that the approval doesn't cover, the header, **Current Verdict**, the section list and the "Finish Review" dialog say "Not Reviewed", and **Current Verdict** adds "The approval by Kim on December 10, 2026 does not cover all the text in this PDF." **Not Completed** names the pages and what to do. An approval of which only an attachment is missing stays "Approved", with what is still to be attached: the person's decision is as it was.
 
 **A page that shows an older state** can't record a verdict: nothing is recorded, and it asks to be reloaded. That is a page open in another tab or window while a verdict, a choice, a correction or the PDF changed, or while the list of replaced words it shows became another list. The page a person works on keeps itself up to date: after each of its own saves it shows the readings and the list of replaced words as they are then, and the next verdict counts without a reload. If something was recorded in another window meanwhile, the page says so under the verdict.
 
@@ -154,10 +165,10 @@ Known limits: a search for part of a corrected word highlights the place only ne
 
 **When a correction is edited.** The box shows the reviewer's text again, and it is still compared with the text it started from, so a correction saved again on Review Again is never taken for one made against other text.
 
-**The OCR text verdict.** A verdict approves the text as it was. Saving, changing or removing a correction after **Approved** sets the verdict back to Not Reviewed:
+**The OCR text verdict.** A verdict approves the text as it was. Saving, changing or removing a correction after **Approved** ends the approval of that page, and the other pages keep theirs. A correction on a page the approval doesn't cover ends nothing. While the page waits for its new approval:
 - the approval moves to **Previous Verdicts**
 - **Current Verdict** says why ("Not Reviewed: approved by Lee on December 1, 2026, then a correction of PDF 12 was saved by Kim on December 3, 2026: the corrected text needs a new approval.")
-- "Ready to ship?" stays no until a new verdict is recorded.
+- "Ready to ship?" stays no until a new verdict covers the page. One that names only this page is enough.
 
 **The words changed since the approval.** When an approval no longer covers a page, for a correction or for any other change of its text, the page's card lists the words that differ, above its text: "**Words Changed since the Approval**. Changed since the approval by Lee on December 1, 2026. Compare these words with the page image first. The page still requires a new approval." Each line says "x is now y", "Added: …" or "Taken out: …". The first 40 changes are listed and the rest are counted. The list compares the text of the approved PDF with the text as the PDF has it, or as the next apply writes it. A reading the approval named is left out, since it was approved. So is a page number, alone on its line, that an apply has hidden since: nobody took it out. A hidden line of words is listed. When the approved text is no longer kept (for example after "Clean Up Space"), the card says so and asks for the whole page to be compared with the scan. The list only shows where to look first: the verdict is still the person's.
 
@@ -168,7 +179,9 @@ review.md's "OCR text reviewed by a person" row says that the approval ended. Be
 - the approval covered the page's text without the correction
 - nothing else ended the approval, and no other correction is left that the approval doesn't cover.
 
-The page then says that the verdict is Approved again, and the entry under **Previous Verdicts** keeps what happened: "Ended on December 3, 2026 by a correction of PDF 12, and back in force on December 4, 2026: Kim removed the correction before it was written into the PDF". In every other case the text requires a new approval.
+The page then says that the verdict is Approved again, and the entry under **Previous Verdicts** keeps what happened: "Ended on December 3, 2026 by a correction of PDF 12, and back in force on December 4, 2026: Kim removed the correction before it was written into the PDF". A page gets its approval back in the same way while another page is refused or sent to a language reader (#227): the approval stands again beside that verdict.
+
+An approval also comes back when the page's text is again the text that was approved (#227): a correction was written into the PDF, then removed, and the next finished review wrote the approved text again. The new PDF is compared with the very PDF the approval was given for, page by page. **Current Verdict** then says "back in force on …: the text is again the text that was approved". In every other case, and whenever the comparison can't be made, the text requires a new approval.
 
 **Headings, bookmarks and language tags on a corrected page.** A heading's bookmark is built from the corrected words. A heading's own spoken text (from the work order) is corrected with it, or left out with the reason when the corrected words can't be found in it; it is never kept with the OCR's spelling.
 
@@ -315,6 +328,11 @@ OCR text verdicts are kept in one record, `intake.review.ocr_text_approved`, in 
 - the verdict (`approved`, `not approved` or `sent to a language reader`), reviewer, date, reason and pages
 - when given, `reads` (the languages the reviewer reads) and `to` (who it was sent to)
 - `via` (`page` or `review_ocr.py`), `session` (the session open when it was recorded on the page) and `recorded`
+- `checked_on` (#227): the pages that were compared, when every page was approved on them; there is no `pages` then
+- `earlier` (#227): the parts of earlier verdicts that still stand, newest first, each a verdict record whose `pages` are the ones it still answers. No page is in two parts
+- `ended` (#227): what ended the approval of some pages of `earlier` while a verdict other than "approved" was in force: `{event, pages, parts, covers}`. `covers` is the fingerprint of the approval that ended, so that the pages can get it back. Pages that did are an entry of their own, with `returned` (when, by whom or "same text") and without `covers`
+
+`lib/ocrpages.py` answers every question about pages: `required(intake)` (the pages that require approval), `parts(v)` (the verdict and its `earlier`), `approved(v)`, and `left(intake)` (the pages without approval). `lib/glance.py`'s `pages_left` writes the words. A verdict without `earlier` counts for its own pages only: `history` is never added up. `ocrcover.carry` decides at the moment of a new verdict which pages of the earlier parts go along: not the ones the new verdict names, and an approved one only when its text is proved to be the approved text (the same readings, corrections, words and code, or else the text of both PDFs compared page by page). A part with `covers_note` or without `covers` is not carried.
 
 The check of the pages in Hawaiian (`review/hawaiian.py`) is beside it, in `hawaiian_checked`: `reviewer`, `date`, `recorded`, `via`, `session`, and `pages`, each with the fingerprint of the text it was given for. One that ended or was taken back goes to `hawaiian_history`, with `why` and `ended`.
 
@@ -343,7 +361,11 @@ An approval holds for the text it was given for (#227, `review/ocrcover.py`). Ea
 
 **Otherwise the approval ends.** It moves to `history`, `ocr_text_approved` becomes null, and `ocr_text_reset` records `action: "text changed"`, the `pages`, `why` (`changed`, `unknown`: the text it was given for isn't known, `unreadable`: a PDF could not be read, `gone`: an AI reading the approval names has no approval of its wording left, on a first apply as on a later one), the session, and the earlier approval. "Ready to Ship?", review.md, intake.md, the report page and this section say who approved it, that other text was attached since, and on which pages. A new approval is required. "Not approved" and "sent to a language reader" stay as they are.
 
-**Pages are added, never taken off.** While the approval waits for a new verdict, each later apply, correction or left-out reading adds its pages to `pages`, with an entry under `more`. A page changed back to the approved text stays on the list.
+**Which pages are on the list.** While the approval waits for a new verdict, each later apply, correction or left-out reading adds its pages to `pages`, with an entry under `more`. A page comes off the list in two cases:
+- a correction no apply has seen is removed again (`give_back`)
+- the PDF just written holds the page's approved text again (`settle`): the same words as in the PDF the approval was given for, the same correction or none, and no AI reading of the page whose approval ended since
+
+When no page is left on it, the approval is in force again. Its entry under `history` has `returned`: `ended`, `pages`, `date` and `why: "same text"`. An approval without `covers`, with `covers_note`, or whose own PDF can't be found or read never comes back. The approval of a page that ended beside another verdict (`ended`) comes back by the same rules, into `earlier`.
 
 **The check itself never changes a PDF.** It runs after the PDF is written. What apply.py attaches is decided by the next record.
 

@@ -102,7 +102,7 @@ See [Reviewing the work order](review-step.md).
 ### review_ocr.py
 
 ```bash
-python3 review_ocr.py <run>/<book> --verdict approved|"not approved"|"sent to a language reader" --reviewer NAME [--reason TEXT] [--pages 381-386] [--reads LANGUAGE] [--cjk-drafts PAGE:CODE,…] [--leave-out PAGE,…] [--to WHO] [--date YYYY-MM-DD]
+python3 review_ocr.py <run>/<book> --verdict approved|"not approved"|"sent to a language reader" --reviewer NAME [--reason TEXT] [--pages 381-386 [--every-page]] [--reads LANGUAGE] [--cjk-drafts PAGE:CODE,…] [--leave-out PAGE,…] [--to WHO] [--date YYYY-MM-DD]
 python3 review_ocr.py <run>/<book> --list-readings     # the AI's readings of whole pages, each with the code of its wording
 ```
 
@@ -378,6 +378,7 @@ It takes the result of a run from its saved reply, replaces one figure's image i
 | `lib/intakerows.py` | What intake found about the OCR text that only a person can settle, as check rows, `review.md` lines and the review page's list (#227) |
 | `lib/lowres.py` | Figures whose images are drawn at a low resolution (#97) |
 | `lib/ocrtext.py` | A page's text as a screen reader gets it, read from the PDF with its spoken text: what an approval of the OCR text is compared with (#227). Local |
+| `lib/ocrpages.py` | Which pages require an approval of the OCR text, and which have it (#227). `lib/glance.py` writes the words from it |
 | `lib/ocrfix.py` | A reviewer's correction of a page's OCR text (#210, #215): what the review page and `apply.py` share |
 | `lib/hidfont.py` | The blank font a corrected or AI-read word is written in where another program made the OCR layer (#224) |
 | `lib/opwords.py` | Which text operators draw each letter of a word, and a new spelling shared over them, for OCR text drawn in pieces (#224) |

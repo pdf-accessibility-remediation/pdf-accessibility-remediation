@@ -19,6 +19,7 @@ def fix_block(tmp_path, ocr_only, corrected, is_open=False, verdict=False):
     c = t.index('function infoPop(id, name, lines) {'); d = t.index('\n}\n', c) + 3      # the one "Languages" uses
     stubs = ('const OCR_ONLY = %s, OCR_FIXED = {}, OCR = {current: %s, limits: {text: 9}}, ocrEdits = %s;\n'
              'const esc = s => String(s), tc = s => s, fmtDay = s => s, ocrLang = () => "", fixState = () => "", fixRedo = () => "", fixFrom = () => "What the box starts from.";\n'
+             'const approvalOn = n => !!OCR.current;\n'
              'const fixOf = n => %s;\n') % ('true' if ocr_only else 'false', '{verdict: "approved"}' if verdict else 'null', '{7: {text: "x", start: "x"}}' if is_open else '{}',
                                            '({text: "x", reviewer: "Kim", date: "2026-12-13"})' if corrected else 'null')
     code = stubs + t[c:d] + t[a:b] + '\n(typeof print === "function" ? print : console.log)(fixBlock({page: 7}));'
@@ -53,7 +54,7 @@ def test_the_open_box_keeps_what_a_person_must_act_on_in_view(tmp_path, ocr_only
     h = fix_block(tmp_path, ocr_only, False, is_open=True, verdict=verdict)
     seen = POP.sub('', h)                                                   # what shows without the "i"
     assert 'Type the words as the page image prints them, and keep the order they have in this box, even where the page shows another.' in seen
-    assert 'What the box starts from.' in seen and ('sets the verdict back to' in seen) == verdict and NOTE in seen
+    assert 'What the box starts from.' in seen and ('ends the approval of this page' in seen) == verdict and NOTE in seen
     assert 'aria-describedby="ocrFix-7-help ocr-note-7"' in h and h.count(I) == 1 and 'class="ocr-edit"' not in h
 
 def test_the_i_works_as_the_one_in_languages():

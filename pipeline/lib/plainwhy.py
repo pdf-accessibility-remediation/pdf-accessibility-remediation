@@ -2,6 +2,7 @@
 the validator keep their words; this module only reads them. A reason with no entry here is shown as the log wrote it, so a new reason
 is never lost."""
 import re, collections
+from lib import ocrpages as OP
 
 KEPT = 'Hiding the line would also hide other text of the book, so it was left. Mark only the running head or page number as decoration in the PDF.'
 MISS = 'The rule found no such line there. Compare its wording with the printed page, and mark any running head or page number still read aloud as decoration.'
@@ -199,14 +200,16 @@ def no_unplaced(t):
     """The CJK readings row without the count of characters not placed: "Characters of AI readings not placed" says it."""
     return re.sub(r" · part of the AI's reading could not be placed in the OCR text, so a screen reader doesn't read it: (?:PDF \d+(?: \(printed [^)]*\))?, \d+ of \d+ Chinese, Japanese or Korean characters(?: \(nothing from this reading was attached\))?(?:; )?)+", '', t)
 
-def covers(v, pages):
-    """The approval names no pages (it is for all of them), or names every one of these. Pages that are not known are never covered."""
-    if not v.get('pages'): return True
-    spans = [[int(n) for n in p.split('-')] for p in re.sub(r'\s', '', str(v['pages'])).replace('–', '-').split(',') if re.fullmatch(r'\d+(?:-\d+)?', p)]
-    return bool(pages) and all(any(s[0] <= p <= s[-1] for s in spans) for p in pages)
+HAW = 'Page readings: a person who reads Hawaiian'
+_haw = lambda x: 'hawaiian' in str(x.get('reads') or '').lower()
+def covers(v, pages, name=''):
+    """The approvals in v (lib/ocrpages.py) are for all pages, or for every one of these. Pages that are not known are never covered. name: the row, when
+    only the approval of a person who reads its language counts."""
+    a = OP.approved(v, _haw if name.startswith(HAW) else None)
+    return a is None or bool(pages) and set(pages) <= a
 def closed_by(name, v):
     """An "Automated Checks" row whose work is the check the approval of the OCR text records (v: that approval)."""
-    if name.startswith('Page readings: a person who reads Hawaiian'): return 'hawaiian' in str(v.get('reads') or '').lower()    # the approval asks for it only when the box is there
+    if name.startswith(HAW): return any(_haw(x) for x in OP.parts(v) if x.get('verdict', OP.APPROVED) == OP.APPROVED)     # the approval asks for it only when the box is there
     return name.startswith(('CJK page readings:', 'OCR text added where pages had none', 'Existing OCR layer agrees'))
 
 FIRST = ' Up to three pages are named for each word.'     # the audit's list keeps no more (audit.py)

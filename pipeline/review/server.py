@@ -756,7 +756,7 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
             dr_draft = core.dict_rule_record(body.get('dictionary_rule'))   # #162: book-level Dictionary Language Rule state
             if self.path == '/ocr-verdict':                # on its own, at once; never during or after Finish
                 if not ocr_section(): return self.send(400, {'error': 'This book has no OCR text to review.'})
-                fields = {k: body.get(k) for k in ('verdict', 'reviewer', 'reason', 'pages', 'to')}
+                fields = {k: body.get(k) for k in ('verdict', 'reviewer', 'reason', 'pages', 'to')}; fields['every_page'] = body.get('every_page') is True
                 fields['reads'] = [str(x) for x in body.get('reads') or []] if isinstance(body.get('reads'), list) else []
                 fields.update({k: body.get(k) for k in ('cjk_drafts', 'cjk_readings')}, seen=body.get('seen'))   # #227: each AI reading by its exact wording, and the state the page showed
                 with write_lock:

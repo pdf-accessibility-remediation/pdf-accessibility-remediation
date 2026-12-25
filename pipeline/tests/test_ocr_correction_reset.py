@@ -145,10 +145,13 @@ def typed(b, page, old, new):
     t =O.Text(b.pdf); base = t.flow(page); t.close()
     return O.record_correction(b.R, {'page': page, 'text': base.replace(old, new), 'reviewer': 'Kim'}, base, via='page')
 
-def test_a_correction_in_a_result_is_not_given_back_by_removing_it(tmp_path):
-    """The result carries the correction, so the approved text is not in the PDF: it needs a new approval, as before."""
-    b = book(tmp_path); b.verdict(); b.first(); typed(b, 1, 'qnick', 'quick'); b.again(); assert 'quick' in b.spoken(1)
-    assert ended(remove(b.R)); b.again(); assert 'qnick' in b.spoken(1) and ended(b.intake['review'])
+def test_a_correction_in_a_result_is_given_back_once_the_pdf_has_the_approved_text_again(tmp_path):
+    """The result carries the correction, so the approved text is not in the PDF: removing the correction alone gives nothing back. The next apply
+    writes the approved text again, and the approval was of that text."""
+    b = book(tmp_path); v = b.verdict(); b.first(); typed(b, 1, 'qnick', 'quick'); b.again(); assert 'quick' in b.spoken(1)
+    assert ended(remove(b.R)); b.again(); rv = b.intake['review']; now = rv['ocr_text_approved']
+    assert 'qnick' in b.spoken(1) and 'ocr_text_reset' not in rv and (now['reviewer'], now['recorded']) == (v['reviewer'], v['recorded']) and b.status()['ship'] is True
+    assert rv['history'][-1]['returned']['why'] == 'same text' and 'same text' not in b.status()['text']
 
 def test_an_approval_given_back_on_a_finished_run_holds_at_the_next_apply(tmp_path):
     b = book(tmp_path); b.verdict(); b.first(); typed(b, 2, 'harbor', 'harbour'); assert b.status()['ship'] is False

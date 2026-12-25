@@ -330,7 +330,7 @@ function actions(s) {
   h += '</div>';
   if (s.ocr && s.ocr.needed)                                     // the OCR text verdict, on its own (no work-order session)
     h += '<div class="pp-row"><button type="button" id="pp-ocr" data-act="ocr">Review OCR Text</button>' +
-         '<span class="pp-note">OCR Text: ' + esc(tc(!s.ocr.changed && s.ocr.verdict || 'not reviewed')) + (s.ocr.missing ? '. A chosen AI reading is not in this PDF: see "To-Do".' : s.ocr.changed ? '. This PDF holds text that the approval does not cover: see "To-Do".' : '') + '</span>' +
+         '<span class="pp-note">OCR Text: ' + esc(tc(s.ocr.changed ? 'not reviewed' : s.ocr.left ? s.ocr.name || 'not completed' : s.ocr.verdict || 'not reviewed')) + (s.ocr.left && !s.ocr.changed ? '. ' + esc(s.ocr.left) + '.' : s.ocr.missing ? '. A chosen AI reading is not in this PDF: see "To-Do".' : s.ocr.changed ? '. This PDF holds text that the approval does not cover: see "To-Do".' : '') + '</span>' +
          (s.ocr.replaced ? '<button type="button" id="pp-ocr-replaced" data-act="ocr" data-part="' + REPLACED + '">See the Replaced OCR Words</button>' : '') + '</div>';      // #227: opens the same page, at the list
   if (!s.pinned && !noReview) h += '<p class="pp-note">"Review Again" first checks this run again (free, a minute or more).</p>';
   return h;
@@ -1219,7 +1219,7 @@ function render() {
   if (newResult) h += '<p><b>New Result Ready:</b> the report below is still the previous one.</p>' +
     '<div class="pp-row"><button type="button" class="pp-primary" id="pp-show" data-act="reload">Show the New Result</button></div>';
   else if (s.ocr && ocrSeen !== undefined && s.ocr.recorded !== ocrSeen)   // a verdict recorded since this page loaded: never reloads by itself
-    h += '<p><b>OCR Verdict Recorded:</b> ' + esc(s.ocr.verdict || 'a new verdict') + '. The report below was made before it.</p>' +
+    h += '<p><b>OCR Verdict Recorded:</b> ' + esc((s.ocr.verdict || 'a new verdict') + (s.ocr.verdict && s.ocr.pages ? ' for PDF ' + s.ocr.pages : '')) + '. The report below was made before it.</p>' +
       '<div class="pp-row"><button type="button" class="pp-primary" id="pp-show" data-act="reload">Show the Updated Report</button></div>';
   if (s.cleared) h += '<div class="pp-msg pp-okmsg pp-cleared"><span class="pp-msg-t">' + (s.cleared.state === 'done' ?
       'This PDF\'s working files were cleared on ' + esc(s.cleared.day) + (s.cleared.shipment ? ' after it shipped as Shipment ' + esc(s.cleared.shipment) : '') +

@@ -36,7 +36,7 @@ def test_the_finish_dialog_names_ten_pages_and_counts_the_rest(tmp_path):
     assert got == ['PDF 4', 'PDF 4 and PDF 9', 'PDF 4, PDF 9 and PDF 12', ' PDF 9 and PDF 10', ' PDF 10 and 1 other page', ' PDF 10 and 4 other pages', 'PDF 1, PDF 2, PDF 3 and other pages', 'PDF 10 and other pages']
 
 def test_an_approval_that_came_back_says_so(tmp_path):
-    code = 'const VERDICT_LABEL = {approved: "Approved"}, OCR = {}, fmtDay = v => "DAY " + v, langName = x => x;\n' + PAGE[PAGE.index('function verdictText('):PAGE.index('const verdictName = ')]
+    code = 'const VERDICT_LABEL = {approved: "Approved"}, OCR = {}, fmtDay = v => "DAY " + v, langName = x => x;\n' + PAGE[PAGE.index('const verdictWho = '):PAGE.index('const verdictName = ')]
     v = {'verdict': 'approved', 'reviewer': 'Lee', 'date': '2026-12-01', 'reason': 'compared', 'returned': {'ended': 'E', 'page': 12, 'date': 'R', 'reviewer': 'Ana'}}
     back, plain = js(code, [f'verdictText({json.dumps(v)})', f'verdictText({json.dumps({k: x for k, x in v.items() if k != "returned"})})'], tmp_path)
     assert back == plain + '. Ended on DAY E by a correction of PDF 12, and back in force on DAY R: Ana removed the correction before it was written into the PDF'

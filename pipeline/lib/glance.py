@@ -28,7 +28,7 @@ Definitions (docs/output-files.md, docs/release.md, docs/evaluation.md):
   fixed automatically  the executor's own fixes, by kind, with no total (several touch the same links).
 """
 import collections, re
-from lib import auditrows, cjkocr, contrast, dates as D, intakerows, langreq, ocrfix, plainwhy, samerows, structrows, topics, verarules
+from lib import auditrows, cjkocr, contrast, dates as D, intakerows, langreq, ocrfix, ocrpages as OP, plainwhy, samerows, structrows, topics, verarules
 from lib.titles import title_case
 
 SCHEMA = 'glance/0.8'                 # 0.7 (#223): failure wording on checks, known pages, plain executor text, reconciled counts
@@ -60,7 +60,7 @@ SENT = 'sent to a language reader'                   # the third verdict (2026-1
 def ocr_verdict_row(v):
     """(ok, text) of review.md's "OCR text reviewed by a person" row for a recorded verdict. The wording of the first two
     is the one review_ocr.py and report.py have always written."""
-    who = f'{v.get("reviewer")} on {D.day(v.get("date"))}' + (f' (pages {v["pages"]})' if v.get('pages') else '')
+    who = f'{v.get("reviewer")} on {D.day(v.get("date"))}' + (f' ({OP.named(v["pages"])})' if v.get('pages') else f' (every page, checked on {OP.named(v["checked_on"])})' if v.get('checked_on') else '')
     if v.get('verdict') == SENT:
         return False, f'{SENT}{" (" + v["to"] + ")" if v.get("to") else ""} by {who}' + (f': {v["reason"]}' if v.get('reason') else '')
     r = replaced_notice(v); n = ocr_note_words(v)      # #227: said here too, until a new verdict
@@ -113,18 +113,16 @@ UNSURE_WHY = {'unknown': 'a later review changed the OCR text, and the text this
               'records': 'the records of the later reviews of this book are incomplete or don\'t agree, so the text could not be compared with the approved text',
               'damaged':'the record of a review session of this book can\'t be read, so the text could not be compared with the approved text',
               'error': 'what this approval covers could not be worked out'}
-def ended_approval(rv):
-    """The approval a reset ended, whole, from the history; None when it isn't there."""
-    at = ((rv.get('ocr_text_reset') or {}).get('approved') or {}).get('recorded')
-    return next((h for h in (rv.get('history') or [])[::-1] if isinstance(h, dict) and h.get('verdict') == 'approved' and h.get('recorded') == at), None)
+ended_approval = OP.ended
 def readings_gone(rv):
     """The pages whose AI reading an approval names, in force or ended by a later change, with no approval of a wording left: it can't be proved
     which wording was approved, or an apply carried another one or none. Not a page a person corrected, or whose reading a person left out
-    since: that was their answer. A new verdict answers the rest."""
+    since: that was their answer. A new verdict answers the rest. An approval of some pages asks about those only."""
     v = rv.get('ocr_text_approved')
     if not isinstance(v, dict): v = ended_approval(rv)
-    if not isinstance(v, dict) or v.get('verdict') != 'approved': return []
+    if not isinstance(v, dict) or not OP.standing(v): return []
     named = {p for p in v.get('cjk_drafts') or [] if isinstance(p, int)} | {int(p) for p in (v.get('covers') or {}).get('drafts') or {} if str(p).isdigit()}
+    on = OP.approved(v); named = named if on is None else named & on
     said = {c.get('page') for c in rv.get('ocr_corrections') or [] if isinstance(c, dict)} | {int(p) for k in (READ_OK, READ_LEFT) for p, xs in (rv.get(k) or {}).items() if xs}
     last = {x.get('page'): x.get('why') for x in rv.get(READ_HISTORY) or [] if isinstance(x, dict)}      # how the last approval of the page's reading ended
     return sorted(p for p in named - said if last.get(p) not in ('left out', 'correction'))
@@ -199,35 +197,109 @@ def _pending(ds, labels=None):
         ps = [p for p, w in ds['stuck'].items() if w == why]
         out.append(f'{"an approved AI reading" if len(ps) == 1 else "approved AI readings"} that could not be attached: {each_page(ps, labels)} ({why}: choose "Leave It Out" with a new verdict)')
     return out
-def ocr_uncovered(intake, record, labels=None):
+def ocr_uncovered(intake, record, labels=None, on=lambda p: True):
     """#227: what this PDF holds that no approval covers, as clauses: an AI reading no one confirmed or one left out, text changed since the approval, and the OCR's
     own text where an approved reading was to be, which a person chooses again. An approval beside one of these is a past one: every place then says
-    "Not Reviewed" (ocr_not_covered), and only a new verdict settles it."""
+    "Not Reviewed" (ocr_not_covered), and only a new verdict settles it. on(page): the pages to speak of; on(None): what is known of no page."""
     ds = draft_state(intake, record); rv = (intake or {}).get('review') or {}; other = {*ds['unconfirmed'], *ds['leaving'], *ds['asked'], *ds['waiting'], *ds['stuck']}
-    since = [p for p in rv.get(SINCE) or [] if p not in other]
-    un = rv.get(UNSURE) if isinstance(rv.get(UNSURE), dict) else None; maybe = [p for p in un.get('pages') or [] if p not in other and p not in since] if un else []
+    ds = {**ds, **{k: [p for p in ds[k] if on(p)] for k in ('unconfirmed', 'leaving', 'asked')}}
+    since = [p for p in rv.get(SINCE) or [] if p not in other and on(p)]
+    un = rv.get(UNSURE) if isinstance(rv.get(UNSURE), dict) else None; maybe = [p for p in un.get('pages') or [] if p not in other and p not in since and on(p)] if un else []
     return ([f'this PDF holds an AI reading that no one has confirmed: {pages_text(ds["unconfirmed"], labels)} (choose "Use This Reading" or "Leave It Out" with a new verdict)'] if ds['unconfirmed'] else []) \
         + ([f'an AI reading left out by a person is still in this PDF: {pages_text(ds["leaving"], labels)} (finish a review of this book to take it out, then approve the text)'] if ds['leaving'] else []) \
         + ([f'this PDF holds text that changed after this approval: {each_page(since, labels)} (compare {"this page" if len(since) == 1 else "these pages"} with the scan, then record a new verdict)'] if since else []) \
         + ([f'this PDF may hold text that changed after this approval: {each_page(maybe, labels) if maybe else "its OCR text"} ({UNSURE_WHY.get(un.get("why"), UNSURE_WHY["unknown"])}: '
-            f'compare {"this page" if len(maybe) == 1 else "these pages" if maybe else "the text"} with the scan, then record a new verdict)'] if un and (maybe or not un.get('pages')) else []) \
+            f'compare {"this page" if len(maybe) == 1 else "these pages" if maybe else "the text"} with the scan, then record a new verdict)'] if un and (maybe or not un.get('pages') and on(None)) else []) \
         + _asked(ds, record, labels)
 def ocr_open(intake, record, labels=None):
     """#227: everything about the AI's readings and the approved text that keeps OCR Text Approval open, whatever the verdict says: a list of
     sentences' parts. One source for Ready to Ship?, review.md's row, the review page, the run page and review_ocr.py."""
-    return ocr_uncovered(intake, record, labels) + _pending(draft_state(intake, record), labels)
+    return ocr_uncovered(intake, record, labels) + _pending(draft_state(intake, record), labels) + pages_left(intake)
+def ocr_missing(intake, record):
+    """ocr_open beside the review page's lines of the current verdict (verdict_lines): the refused and the sent pages have a line there, and are not said twice."""
+    v = OP.verdict_of(intake); rest = set(OP.left(intake)) - set(OP.answered(v))
+    return (ocr_uncovered(intake, record) + _pending(draft_state(intake, record)) if record else []) + (([OP.still(rest)] if rest else []) if v else pages_left(intake))
+def verdict_lines(intake):
+    """The current verdict as the review page shows it, a line for each part in page order: [{pages, verdict: the part, None for the pages no one has looked at}]. [] for
+    a verdict on every page, which is one sentence."""
+    v = OP.verdict_of(intake)
+    if not v or not v.get('pages'): return []
+    xs = OP.together(((x, OP.listed(x.get('pages')) or ()) for x in OP.parts(v)), 'reason', 'reads', 'cjk_drafts', 'via', 'returned')
+    rest = set(OP.left(intake)) - set(OP.answered(v)); out = [(min(ps), OP.span(ps), {k: x[k] for k in x if k not in ('pages', 'earlier', 'ended', 'covers')}) for x, ps in xs]
+    return [{'pages': ps, 'verdict': x} for _, ps, x in sorted(out + ([(min(rest), OP.span(rest), None)] if rest else []), key=lambda x: x[0])]
+def _by(v): return f'by {v.get("reviewer")} on {D.day(v.get("date"))}'
+def pages_left(intake):
+    """#227: the pages that require approval and have none, once a verdict names pages: a list of sentences' parts ("PDF 6-10 still require approval",
+    "PDF 3 not approved by Kim on …"), from lib/ocrpages.py: the pages without any answer first, then the refused and the sent ones, each with whose verdict
+    it is. Empty with no verdict and with one for every page; an approval a later change ended is asked for the pages it never named, the changed ones are
+    in ocr_reset_words."""
+    rv = (intake or {}).get('review') or {}; v = OP.verdict_of(intake) or (ended_approval(rv) if rv.get('ocr_text_reset') else None)
+    need = OP.left(intake, v) if v else []; rest = set(need) - set(OP.answered(v))
+    return ([OP.still(rest)] if rest else []) + _answers(v, need)
+def _reason(v, why): return f': {v["reason"]}' if why and v.get('reason') else ''
+def _answers(v, need, why=False):
+    """The pages among these that a verdict refuses or sends to a reader, a clause per verdict."""
+    said = OP.answered(v)
+    return [f'PDF {OP.span(ps)} ' + (SENT + (f' ({x["to"]})' if x.get('to') else '') if x.get('verdict') == SENT else 'not approved') + f' {_by(x)}{_reason(x, why)}'
+            for x, ps in OP.together(((said[p], {p}) for p in need if p in said), *(['reason'] if why else []))]
+def _approvals(v, why=False):
+    """The approvals of some pages that stand, a clause per person and day."""
+    return [f'PDF {OP.span(ps)} approved {_by(x)}{_reason(x, why)}' for x, ps in OP.together(((x, OP.listed(x.get('pages')) or ()) for x in OP.parts(v) if x.get('verdict') == 'approved'), *(['reason'] if why else []))]
+def left_name(v, left):
+    """What "OCR Text Approval" reads while these pages are without an approval: the answer they all have, else "Not Completed"."""
+    said = OP.answered(v)
+    return 'Not Completed' if set(left) - set(said) else 'Not Approved' if any(said[p].get('verdict') != SENT for p in left) else 'Waiting for a Language Reader'
+def left_text(v, left, why=False):
+    """#227: "OCR Text Approval" while these pages are without an approval, in the words every place uses, whatever the last verdict says: "Not Approved (PDF 3, by
+    Lee on …). PDF 1-2, 4-5 approved by Kim on …", or "Not Completed (…; PDF 4 still requires approval)" while a page has no answer. why: with the reasons."""
+    name = left_name(v, left); good = _approvals(v, why); note = [ocr_note_words(v)] if ocr_note_words(v) else []
+    if name == 'Not Completed': return f'{name} ({"; ".join(good + note + _answers(v, left, why) + [OP.still(set(left) - set(OP.answered(v)))])})'
+    said = OP.answered(v)
+    short = [f'PDF {OP.span(ps)}, ' + (f'sent {"to " + x["to"] + " " if x.get("to") else ""}' if x.get('verdict') == SENT else '') + _by(x) + _reason(x, why)
+             for x, ps in OP.together(((said[p], {p}) for p in left), *(['reason'] if why else []))]
+    return f'{name} ({"; ".join(short)})' + (f'. {"; ".join(good + note)}' if good else '')
+def left_row(intake):
+    """left_text for review.md's row and intake.md: with the reasons, and its name in lower case as the verdicts beside it."""
+    v, left = OP.verdict_of(intake), OP.left(intake); t = left_text(v, left, why=True); n = len(left_name(v, left)); r = replaced_notice(v)
+    return t[:n].lower() + t[n:] + (f'. {r["text"]}' if r else '')
+def intake_words(intake):
+    """intake.md's line about the OCR text, in the same words as review.md's row; what only the finished PDF shows is not known there."""
+    rv = (intake or {}).get('review') or {}; v = OP.verdict_of(intake)
+    if v: return left_row(intake) if OP.left(intake) else '; '.join([ocr_verdict_row(v)[1]] + _approvals({'earlier': v.get('earlier')}))
+    return reset_row(intake)
+def reset_row(intake):
+    """review.md's row once a later change ended the approval: why, and the pages it never named. None without a reset."""
+    why = ocr_reset_words(((intake or {}).get('review') or {}).get('ocr_text_reset'))
+    return '; '.join([f'not reviewed: {why}'] + pages_left(intake)) if why else None
+def ocr_finding(intake, past=False):
+    """(title, pages) of what is listed for a person about the OCR text, in review.md, "To-Do" and intake.md: the pages without an approval, once a verdict
+    named pages or a later change ended an approval; the pages intake added text to otherwise. past: the approval doesn't cover this PDF's text."""
+    rv = (intake or {}).get('review') or {}; v = OP.verdict_of(intake); left = OP.left(intake); pages = ((intake or {}).get('ocr') or {}).get('pages_with_ocr_text') or []
+    if past or not v: return 'OCR text not reviewed', OP.waiting(intake) if not v and rv.get('ocr_text_reset') and ended_approval(rv) else pages
+    name = left_name(v, left) if left else None
+    if name == 'Not Completed': return 'OCR text not yet approved on every page', left
+    if v.get('verdict') == 'approved' and not left: return 'OCR text approved, but a chosen AI reading is not in this PDF', pages
+    return 'OCR text waiting for a language reader' if name == 'Waiting for a Language Reader' or not left and v.get('verdict') == SENT else 'OCR text not approved', left or pages
+def _on(v):
+    """(the pages the approval in force is for, the others), as ocr_uncovered takes them."""
+    a = OP.approved(v); return lambda p: a is None or p is None or p in a, lambda p: a is not None and p is not None and p not in a
 def ocr_not_covered(intake, record):
-    """#227: the approval in force, when this PDF holds text it doesn't cover: the verdict itself. None for any other verdict, and for an approval of which
-    only the attachment remains. What the pages then show in place of "Approved" is one sentence (not_covered_text)."""
+    """#227: the approval in force, when this PDF holds text on its pages that it doesn't cover: the verdict itself. None for any other verdict, and for an
+    approval of which only the attachment, or other pages, remain. What the pages then show in place of "Approved" is one sentence (not_covered_text)."""
     v = ((intake or {}).get('review') or {}).get('ocr_text_approved')
-    return v if isinstance(v, dict) and v.get('verdict') == 'approved' and ocr_uncovered(intake, record) else None
+    return v if isinstance(v, dict) and v.get('verdict') == 'approved' and ocr_uncovered(intake, record, on=_on(v)[0]) else None
 def not_covered_text(v): return f'Not Reviewed. The approval by {v.get("reviewer")} on {D.day(v.get("date"))} does not cover all the text in this PDF.'
 def _past(v, open_): return f'approved by {v.get("reviewer")} on {D.day(v.get("date"))}, but {"; ".join(open_)}'      # as ocr_reset_words says it once the approval ended
 def ocr_row(intake, record):
     """(ok, text) of review.md's row for the recorded verdict, as ocr_verdict_row gives it, and not OK while ocr_open has something to say."""
-    v = intake['review']['ocr_text_approved']; good, text = ocr_verdict_row(v); miss = ocr_open(intake, record)
-    if ocr_not_covered(intake, record): n = len(ocr_uncovered(intake, record)); text, miss = f'not reviewed: {_past(v, miss[:n])}', miss[n:]; good = False
-    return good and not miss, text + ''.join(f'; {m}' for m in miss)
+    v = intake['review']['ocr_text_approved']; good, text = ocr_verdict_row(v); miss = ocr_open(intake, record); on, off = _on(v)
+    if ocr_not_covered(intake, record):
+        text = f'not reviewed: {_past(v, ocr_uncovered(intake, record, on=on))}'; good = False
+        miss = ocr_uncovered(intake, record, on=off) + _pending(draft_state(intake, record)) + pages_left(intake)
+    elif OP.left(intake):                              # the same words as in "Ready to Ship?", with the reasons
+        return False, '; '.join([left_row(intake)] + ocr_uncovered(intake, record) + _pending(draft_state(intake, record)))
+    also = _approvals({'earlier': [x for x in OP.parts(v)[1:] if x.get('pages')]})
+    return good and not miss, text + ''.join(f'; {m}' for m in also + miss)
 
 RESET_KIND = {'text changed': 'other text attached', 'left out': 'an AI reading left out'}
 RESET_KINDS = {'an AI reading left out': 'AI readings left out', 'a correction of the OCR text': 'corrections of the OCR text'}   # on several pages
@@ -795,13 +867,20 @@ def ocr_line(intake, record, labels=None):
     still = ocr_open(intake, record, labels)            # #227: an AI reading ships only with a person's approval of its exact wording, and one a person chose is held to
     flagged = ocr_layer_flagged(intake)                 # an existing OCR layer that step A flagged needs the approval too
     if not (ocr_pages or flagged): return True, 'Not Applicable'        # no OCR text added, and no flagged OCR layer (Patrick, 2026-11-01)
-    if isinstance(v, dict) and v.get('verdict') == SENT:
+    if ocr_not_covered(intake, record):                 # #227: a past approval, named as one
+        on, off = _on(v); ok, txt = False, f'Not Reviewed ({_past(v, ocr_uncovered(intake, record, labels, on))})'
+        still = ocr_uncovered(intake, record, labels, off) + _pending(draft_state(intake, record), labels) + pages_left(intake)
+    elif isinstance(v, dict) and OP.left(intake):       # #227: a verdict counts for the pages it names: the others keep the requirement open
+        ok, txt = False, left_text(v, OP.left(intake)) + (f'. {replaced_notice(v)["text"]}' if replaced_notice(v) else '')
+        still = ocr_uncovered(intake, record, labels) + _pending(draft_state(intake, record), labels)
+    elif isinstance(v, dict) and v.get('verdict') == SENT:
         ok, txt = False, (f'Waiting for a Language Reader ({v["to"] + "; " if v.get("to") else ""}'
                           f'sent by {v.get("reviewer")} on {D.day(v.get("date"))})')
-    elif ocr_not_covered(intake, record): ok, txt, still = False, f'Not Reviewed ({_past(v, ocr_uncovered(intake, record, labels))})', _pending(draft_state(intake, record), labels)     # #227: a past approval, named as one
     elif isinstance(v, dict):
-        ok = v.get('verdict') == 'approved'
-        txt = f'{"Approved" if ok else "Not Approved"} ({v.get("reviewer")} on {D.day(v.get("date"))}' + (f'; {ocr_note_words(v)}' if ocr_note_words(v) else '') + ')' + (f'. {replaced_notice(v)["text"]}' if replaced_notice(v) else '')
+        ok = v.get('verdict') == 'approved'; who = f'{v.get("reviewer")} on {D.day(v.get("date"))}'
+        if ok and len(OP.parts(v)) > 1: who = '; '.join(f'{x.get("reviewer")} on {D.day(x.get("date"))} for PDF {OP.span(ps)}' for x, ps in OP.together((x, OP.listed(x.get('pages')) or ()) for x in OP.parts(v)))
+        elif ok and v.get('checked_on'): who += f' for every page, checked on PDF {v["checked_on"]}'
+        txt = f'{"Approved" if ok else "Not Approved"} ({who}' + (f'; {ocr_note_words(v)}' if ocr_note_words(v) else '') + ')' + (f'. {replaced_notice(v)["text"]}' if replaced_notice(v) else '')
     elif ocr_reset_words((intake.get('review') or {}).get('ocr_text_reset')):   # #215: a correction after the approval
         ok, txt = False, f'Not Reviewed ({ocr_reset_words(intake["review"]["ocr_text_reset"], labels)})'
     else: ok, txt = False, ('Not Reviewed (' + '; '.join(x for x in [f'OCR text on {pages_text(ocr_pages, labels)}' if ocr_pages else None,
@@ -818,9 +897,27 @@ def ocr_line_now(s, record, labels=None):
     out again only for those, and kept as stored when it says the same, with its printed page numbers. record: as review/ocrcover.py current() gives it."""
     it = record.get('intake') or {}; rv = it.get('review') or {}
     if not (isinstance(rv.get('ocr_text_approved'), dict) or rv.get('ocr_text_reset')) or not ocr_review_needed(it): return s['ok'], s['text']
-    if not ocr_open(it, record) and not ocr_note_words(rv.get('ocr_text_approved')) and not any(x in s['text'] for x in ('AI reading', 'after this approval', 'could not be compared')): return s['ok'], s['text']
+    if not ocr_open(it, record) and not ocr_note_words(rv.get('ocr_text_approved')) and len(OP.parts(OP.verdict_of(it))) < 2 and not any(x in s['text'] for x in ('AI reading', 'after this approval', 'could not be compared', 'still require')): return s['ok'], s['text']
     ok, text = ocr_line(it, record, labels); bare = lambda t: re.sub(r' \(printed [^)]*\)', '', t)
     return (s['ok'], s['text']) if ok == s['ok'] and bare(text) == bare(s['text']) else (ok, text)
+
+def finding_now(g, record, labels=None):
+    """#227: the parts of a stored glance that hold the "To-Do" line about the OCR text, as ocr_finding() gives it now: a run of an earlier version can have stored
+    an approval of some pages as one of every page, with no such line. {} when it stands as stored, and for a verdict that names no page."""
+    it = record.get('intake') or {}; src = f'check:{OCR_ROW}'
+    if not isinstance(g.get('issues'), list) or not OP.left(it) or not ocr_review_needed(it): return {}
+    text, pages = ocr_finding(it, bool(ocr_not_covered(it, record))); old = next((x for x in g['issues'] if x.get('src') == src or x.get('kind') == 'ship' and str(x.get('text')).startswith('OCR text')), None)
+    if old and old['text'] == text and old.get('pages') == pages: return {}
+    line = {it_['key']: it_['id'] for s in record.get('sections') or [] for it_ in s['items'] if it_.get('key') in ('intake:ocr', src) and it_.get('id')}; at = line.get('intake:ocr') or line.get(src)
+    x = {**(old or {'rank': 1, 'kind': 'ship', 'where': {'n': None, 'title': 'Automated Checks', 'anchor': 'automated-checks'}, 'count': 1, 'find': f'| {OCR_ROW} |', 'topic': topics.for_check(OCR_ROW),
+                    'src': src, **({'item': at} if at else {})}), 'text': text, 'pages': pages, 'pages_text': pages_text(pages, labels) if pages else ''}
+    if not old or old.get('note'): x['note'] = plainwhy.advised({**x, 'note': None}, True)
+    k = g['issues'].index(old) if old else next((k for k, y in enumerate(g['issues']) if (y.get('rank') or 0) > 1), len(g['issues'])); level, notes = dict(g.get('page_level') or {}), {p: list(ns) for p, ns in (g.get('page_notes') or {}).items()}
+    for p in (old or {}).get('pages') or []: notes[str(p)] = [n for n in notes.get(str(p)) or [] if n != old['text']]
+    for p in pages: level.setdefault(str(p), 'person'); notes.setdefault(str(p), []).append(text)
+    for p in [p for p, ns in notes.items() if not ns]: del notes[p]; level.pop(p, None)
+    n = g.get('needs_person') or {}; more = {} if old or not isinstance(n.get('total'), int) else {'needs_person': {**n, 'total': n['total'] + 1, 'check_rows': (n.get('check_rows') or 0) + 1}}
+    return {'issues': g['issues'][:k] + [x] + g['issues'][k + bool(old):], 'page_level': level, 'page_notes': notes, **more}
 
 def with_release(g, record, release=None, cur=None, labels=None):
     """The glance with its release/-derived parts worked out now: the "Accessibility evaluation" line, the status and
@@ -853,7 +950,7 @@ def with_release(g, record, release=None, cur=None, labels=None):
     st = REL.status(rel, cur, base_ok, rel.get('newer'), (record.get('review') or {}).get('session'))
     p = REL.part(rel, 'pac', cur); it = ((p['check'] or {}).get('items') or {}).get('needs_person') or {} if p['state'] != 'earlier version' else {}
     looked = {'result': it.get('result'), 'by': p['check'].get('by'), 'recorded': p['check'].get('recorded')} if it.get('result') else None
-    return dict(g, ship=ship, safety=five, safety_ok=safety_line(five)[0], ready=st['name'] == REL.READY, status=st,
+    return dict(g, **finding_now(g, record, labels), ship=ship, safety=five, safety_ok=safety_line(five)[0], ready=st['name'] == REL.READY, status=st,
                 needs_looked=looked)
 
 def as_earlier(g, rel, sha, current_label):
@@ -1083,14 +1180,14 @@ def glance(record, md, labels=None, han_pages=None, sections=None, release=None)
         lbl = FAIL_LABEL.get(name, name)
         return f'{lbl}: {clean}', pgs_
     left_whats = [d.get('what') for d in ap.get('deferred') or [] if d.get('scope') != 'pdfua']
-    text_ok = ocr_ok and isinstance(v, dict) and v.get('verdict') == 'approved' and not ocr_not_covered(intake, record)
+    text_ok = OP.standing(v) and not ocr_not_covered(intake, record) and (ocr_ok or bool(pages_left(intake)) and not (_pending(draft_state(intake, record)) or any(corrections_waiting(intake, record))))     # #227: other pages left don't reopen the rows of the approved ones
     def ocr_work(name, named=()):                        # every page such a row is about: a long row's words name only some
         kind = 'cjk' if name.startswith('CJK') else 'haw' if name.startswith('Page readings') else None
         if kind is None: return sorted({*named, *ocr_pages}) if name.startswith('OCR text added') else list(range(1, ((record.get('document') or {}).get('pages') or 0) + 1))
         return sorted({*named, *(x['page'] for x in ap.get('page_readings') or [] if isinstance(x, dict) and (x.get('kind') == 'cjk') == (kind == 'cjk') and isinstance(x.get('page'), int))})
     for r in rows:
         if r['name'] == HAW_ROW and hawaiian_checked(intake, ocr_work(r['name'], _extract_pages(r['detail']))): continue                # the review page's box, for the text it was given for
-        if text_ok and plainwhy.closed_by(r['name'], v) and plainwhy.covers(v, ocr_work(r['name'], _extract_pages(r['detail']))): continue   # the approval of the OCR text is that check, for the pages it names
+        if text_ok and plainwhy.closed_by(r['name'], v) and plainwhy.covers(v, ocr_work(r['name'], _extract_pages(r['detail'])), r['name']): continue  # the approval of the OCR text is that check, for the pages it names
         if not needs_look(r['result'], r['name']) or counted_below(r['name'], r['detail'], left_whats): continue
         if r['name'] in APPLIED_ROWS and unplaced and not (ap.get('rejected') or ap.get('failed')): continue   # nothing but the language tags, which have a row of their own
         name, det = r['name'], r['detail']; rowname = name
@@ -1109,10 +1206,8 @@ def glance(record, md, labels=None, han_pages=None, sections=None, release=None)
             if not vera_safe['ok']: add(1, 'check', f'veraPDF: {det}', [], sec('veraPDF'), topic=topics.for_check(name)); issues[-1]['lead'] = 1
             else: add(2, 'check', f'veraPDF: {det}', [], sec('veraPDF'), topic=topics.for_check(name))
         elif name == 'OCR text reviewed by a person':
-            past = ocr_not_covered(intake, record)      # #227: a past approval reads as none; one that only waits for an attachment is still an approval
-            add(1, 'ship', 'OCR text ' + ('not reviewed' if past or not isinstance(v, dict) else 'waiting for a language reader' if v.get('verdict') == SENT else
-                                          'approved, but a chosen AI reading is not in this PDF' if v.get('verdict') == 'approved' else 'not approved'),
-                ocr_pages, sec('Intake'), find='- OCR text added', key='intake:ocr', topic=topics.for_check(name))
+            ftxt, fpgs = ocr_finding(intake, bool(ocr_not_covered(intake, record)))      # #227: a past approval reads as none; one that only waits for an attachment is still an approval
+            add(1, 'ship', ftxt, fpgs, sec('Intake'), find='- OCR text added', key='intake:ocr', topic=topics.for_check(name))
         elif name in GATE_ROWS:
             ftxt, fpgs = _fail_text_and_pages(name, det, found)
             add(1, 'ship', ftxt, fpgs, sec('Work order reviewed'), topic=topics.for_check(name))
@@ -1220,7 +1315,7 @@ def glance(record, md, labels=None, han_pages=None, sections=None, release=None)
     for what, info in groups.items():
         read_ = re.match(r'^(?:\d+ (CJK )?pages? read by the AI|(CJK) OCR: needs a person)', what)
         if read_ and not (read_[1] or read_[2]) and hawaiian_checked(intake, sorted(set(info['pages']))): continue
-        if text_ok and read_ and (read_[1] or read_[2] or plainwhy.closed_by('Page readings: a person who reads Hawaiian', v)) and plainwhy.covers(v, sorted(set(info['pages']))): continue
+        if text_ok and read_ and (read_[1] or read_[2] or plainwhy.closed_by(HAW_ROW, v)) and plainwhy.covers(v, sorted(set(info['pages'])), '' if read_[1] or read_[2] else HAW_ROW): continue
         cnt_ = info['n']; real = sorted(set(info['pages']))
         pw = _plain_exec(what)
         txt = f'{cnt_} caption{"" if cnt_ == 1 else "s"} not grouped: several figures on the page' if what == 'caption' else (pw if cnt_ == 1 else f'{pw} ({cnt_})')
