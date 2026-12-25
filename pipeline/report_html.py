@@ -165,6 +165,26 @@ def page_refs(text):
         a = int(m.group(1)); b = int(m.group(2)) if m.group(2) else a
         out.update(range(a, b + 1) if 0 <= b - a <= 2000 else (a, b))
     return out
+_REF = r'PDF \d+(?:–\d+)?(?: \(printed [^)<]*\))?'
+PAGE_LIST = re.compile(rf'(?P<open> \((?:(?P<n>[\d,]+): )?|: )?(?P<list>{_REF}(?:(?:, and |, | and ){_REF}){{3,}})(?: and (?P<more>\d+) more(?P<unit> pages?)?)?(?P<close>(?(open)\)?))')
+PPI_LIST = re.compile(rf'(?:\d+ figures? at )?\d+ ppi on {_REF}(?:; (?:\d+ figures? at )?\d+ ppi on {_REF}){{3,}}')
+def count_pages(t, pages):
+    """#227: a row's text with each list of more than three pages or page ranges as its number ("compare 48 pages against the scan"), and the pages
+    those lists named: "All Pages" has to hold them. Up to three stay, a range among them, and so does a list that counts more pages than are known."""
+    named = set()
+    def one(m):
+        ps = page_refs(m['list']); k = len(ps) + int(m['more'] or 0) * bool(m['unit'])
+        if k > len(ps | set(pages or [])): return m[0]
+        named.update(ps); o, n = m['open'] or '', m['n']
+        words = f'{"more than " if m["more"] and not m["unit"] else ""}{k:,} pages'
+        part = re.split(r'[;·:] ', t[:m.start()])[-1]                                     # what the list belongs to: it may give the number already
+        if o == ': ' and part.startswith('pages '): return f': {k:,}{m["close"]}'          # "pages over 5%: 7"
+        if o and (not o.startswith(' (') or m['close']) and re.search(rf'(?<![\d,]){k:,} (?:\w+ ){{0,2}}pages?\b', part): return '' if o != ': ' else m['close']
+        return f'{" (" if o.startswith(" (") else o}{f"{n} on " if n and n != f"{k:,}" else ""}{words}{m["close"]}'
+    def ppi(m):
+        ps = page_refs(m[0]); at = sorted({int(x) for x in re.findall(r'(\d+) ppi on', m[0])}); named.update(ps)
+        return f'{at[0]}{f" to {at[-1]}" if len(at) > 1 else ""} ppi on {len(ps):,} pages'
+    return PAGE_LIST.sub(one, PPI_LIST.sub(ppi, t)), named
 
 DATED = re.compile(r'(.{1,80}?) on (?:' + '|'.join(D.MONTHS) + r') \d{1,2}, \d{4}')
 def why_line(why):
@@ -880,20 +900,20 @@ def review_html(R, rec=None, md=None, labels=None, banner=None, out=None):
     run_in = ('<ul>' + ''.join(f'<li>{inline(l)}</li>' for l in run_details) + '</ul>') if run_details else ''
     # ---- issues, in full; "Details" opens the folded section at the very item (without JavaScript: the section)
     iss = g['issues']
-    def link_of(x):
+    def link_of(x, says=None):
         w = x['where']; iid = item_for(x)
         hb = next((b for b in blocks if iid and any(i_ == iid for i_, _ in b['items'])), None) or by_anchor.get(w['anchor'])   # where it lands
         hn = re.match(r'(\d+)\. ', hb['title']) if hb else None
         return (f'<a href="#{E(hb["anchor"] if hb else w["anchor"])}"' + (f' data-item="{E(iid)}"' if iid else '')
-                + f'>Details{" in Section " + hn.group(1) if hn else ""}<span class="vh">: {E(x["text"])}'
+                + f'>Details{" in Section " + hn.group(1) if hn else ""}<span class="vh">: {E(says or x["text"])}'
                 + (f' (in {E(hb["title"])})' if hb and not hn else '') + '</span></a>')
     def links_of(x):                                      # its own link, then those of the findings joined into it (lib/samerows.py): one per line, each item once
         ls = {}
         for y in [x] + [a_ for a_ in x.get('also') or [] if a_.get('item') and a_.get('where')]:
-            a = link_of(y)
+            a = link_of(y, count_pages(y['text'], y.get('pages'))[0] if y.get('kind') != 'ai' else None)     # a screen reader names the link with the row's text: no 48 page numbers there either
             if '>Details<' in a and any(re.search('>(?:More )?Details<', b) for b in ls.values()): a = a.replace('>Details<', '>More Details<', 1)     # two links never read the same
             ls.setdefault(a[:a.index('>')], a)           # the opening tag: the section and the item it opens
-        return link_of(x) if len(ls) == 1 else '<ul class="links" role="list">' + ''.join(f'<li>{a}</li>' for a in ls.values()) + '</ul>'
+        return next(iter(ls.values())) if len(ls) == 1 else '<ul class="links" role="list">' + ''.join(f'<li>{a}</li>' for a in ls.values()) + '</ul>'
     # #223 B2 + survey 10: a finding tied to a requirement still missing is listed with its step (only safety, ship or check
     # findings — never AI or executor deferrals, even when an AI deferral starts with "OCR text"); the rest go to "Deferred"
     _SAFETY_FAIL = tuple(G.FAIL_LABEL[n] + ':' for n, _ in G.SAFETY if n in G.FAIL_LABEL)
@@ -1002,8 +1022,11 @@ def review_html(R, rec=None, md=None, labels=None, banner=None, out=None):
         for r in frows:
             slug = TP.SLUGS.get(r['topic'], TP.SLUGS[TP.OTHER])
             ptxt = (G.pages_text(r['pages'], labels) if r['pages'] else '') if r['folded'] else r['first']['pages_text']
+            ps, counted = r['pages'], [count_pages(o, r['pages']) if r['kind'] != 'ai' else (o, set()) for o in (r['originals'] if r['folded'] else [short_pages(r['text'], r['pages']) if r['kind'] != 'ai' else r['text']])]
+            gone = set().union(*(n_ for _, n_ in counted)) - set(ps or [])
+            if gone: ps = sorted({*(ps or []), *gone}); ptxt = G.pages_text(ps, labels) + (f', and {r["first"]["more_places"]}' if not r['folded'] and r['first'].get('more_places') else '')      # every page the text no longer lists stands in "Pages"
             if r['folded']:
-                origs = r['originals']
+                origs = [o for o, _ in counted]
                 anc, hb, hn = fold_target(r)
                 shared = max(set(r['notes']), key=lambda x_: (r['notes'].count(x_), x_)) if r.get('notes') else ''      # said once, under the list; an item with another reason says its own
                 if not r.get('notes') or (r['notes'].count(shared) < 2 and len(r['notes']) > 1): shared = ''
@@ -1015,13 +1038,13 @@ def review_html(R, rec=None, md=None, labels=None, banner=None, out=None):
                 lnk = fold_link(r)
             else:
                 nt = r['first'].get('note') or ''                # #227: what the pipeline's check found on the pages; first on the AI's rows, since it changes what is left to do
-                txt = short_pages(r['text'], r['pages']) if r['kind'] != 'ai' else r['text']
+                txt = counted[0][0]
                 cell = f'<span class="note">{E(nt)}</span><br>{E(txt)}' if r['kind'] == 'ai' and nt else E(txt) + note(nt)
                 lnk = links_of(r['first'])
             srcs = samerows.sources(r['first'])               # each on its own line, the row that stays first
             B.append(f'<tr data-kind="{" ".join(srcs)}" data-topic="{slug}" data-count="{r["count"]}">'
                      f'<td>{cell}</td><td><span class="tag">{E(TP.display(r["topic"]))}</span>' + ''.join(f'<span class="src {k}">{E(KIND[k])}</span>' for k in srcs) + '</td>'
-                     f'<td>{page_links(E(ptxt)) or "see the details"}{all_pages(r["pages"], "" if r["folded"] else r["first"].get("more_places", ""))}</td><td class="nw">{lnk}</td></tr>')
+                     f'<td>{page_links(E(ptxt)) or "see the details"}{all_pages(ps, "" if r["folded"] else r["first"].get("more_places", ""))}</td><td class="nw">{lnk}</td></tr>')
         B.append('</table></div><p id="defempty" class="defempty" hidden></p>')
     else: B.append('<p>Nothing is deferred.</p>')
     done = g.get('answered') or []                            # #227: said by the AI, answered in full by the pipeline since: shown, not counted

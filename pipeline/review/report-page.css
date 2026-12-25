@@ -64,7 +64,8 @@ body:has(#pdfrem-panel) .filebit {display:none}
 #main #mc-fold:not([open])>summary>h2 {border-bottom-color:transparent}
 #main #mc-fold>summary>h2::before {content:"";display:inline-block;width:7px;height:7px;margin:0 11px 0 1px;border:solid currentColor;border-width:0 1.75px 1.75px 0;transform:translateY(-3px) rotate(-45deg)}
 #main #mc-fold[open]>summary>h2::before {transform:translateY(-4px) rotate(45deg)}
-@media print {#main #mc-fold::details-content {content-visibility:visible;display:block;height:auto} #main #mc-fold>summary>h2::before {display:none}}
+@media print {#main #mc-fold::details-content {content-visibility:visible;display:block;height:auto} #main #mc-fold>summary>h2::before {display:none}
+ #main #issues .allpg::details-content {content-visibility:visible;display:block;height:auto}}   /* "All Pages": the only place that names them (#227) */
 #main details.ref {font-size:13px;color:var(--muted)}
 #main details.ref summary {font-size:13px;min-height:24px}
 #main :is(button.ftb,button.nopen) {min-height:26px}

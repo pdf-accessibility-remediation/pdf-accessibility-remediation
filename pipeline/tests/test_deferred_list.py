@@ -355,6 +355,39 @@ def test_a_row_that_lists_only_its_first_figures_says_that_more_follow(tmp_path)
     r = record([(name, det)], low_resolution={'pages': [2, 5, 9, 14, 20, 31]}); x = glance(r)['issues'][0]; assert x['pages'] == [2, 5, 9, 14, 20, 31] and 'more_places' not in x        # the record names all of them
     _, h = page(tmp_path, r); tr = cells(h, x['text'][:12]); assert '<summary>All Pages</summary>' in tr[3] and all(f'>PDF&nbsp;{p}</a>' in tr[3] for p in x['pages']) and ' and ' not in plain(tr[3])
 
+def pdf(*ps): return ', '.join(f'PDF {p} (printed {p - 1})' if isinstance(p, int) else f'PDF {p}' for p in ps)
+@pytest.mark.parametrize('raw, says', [
+    (f'Read by the AI: compare {pdf(2, 5, 7, 9)} against the scan', 'Read by the AI: compare 4 pages against the scan'),
+    (f'Read by the AI: compare {pdf(2, 5, 7)} against the scan', None), ('Hidden on PDF 25–167 (printed 12–154)', None),                                            # up to three, and one range, stay
+    (f'Tables: 2 likely ({pdf(2, 5)}) · 6 unclear ({pdf(7, "9–12", 14, 20)})', f'Tables: 2 likely ({pdf(2, 5)}) · 6 unclear (7 pages)'),
+    (f'Labels (4: {pdf(2, 5, 7, 9)}); more', 'Labels (4 pages); more'), (f'Labels (6: {pdf(2, 5, 7, 9)}); more', 'Labels (6 on 4 pages); more'),
+    (f'4 PDF pages hold two printed pages ({pdf(2, 5, 7, 9)}); more', '4 PDF pages hold two printed pages; more'), (f'Notes marked * on 4 pages are not tagged as notes: {pdf(2, 5, 7, 9)}', 'Notes marked * on 4 pages are not tagged as notes'),
+    (f'14 notes ({pdf(2, 5, 7, 9)})', '14 notes (4 pages)'), (f'Doubtful: 8% on 8 sample pages; pages over 5%: {pdf(2, 5, 7, 9)}', 'Doubtful: 8% on 8 sample pages; pages over 5%: 4'),
+    (f'Lists ({pdf(2, 5, 7, 9)} and 3 more)', 'Lists (more than 4 pages)'), (f'Lists ({pdf(2, 5, 7, 9)} and 2 more pages)', 'Lists (6 pages)'),                       # "3 more" are places: their pages are not known
+    ('Low: 96 ppi on PDF 2; 2 figures at 96 ppi on PDF 5; 96 ppi on PDF 7 (printed 6); 96 ppi on PDF 9; and 10 more', 'Low: 96 ppi on 4 pages; and 10 more'),
+    ('Low: 99 ppi on PDF 2; 96 ppi on PDF 5; 144 ppi on PDF 7; 101 ppi on PDF 9', 'Low: 96 to 144 ppi on 4 pages'),
+])
+def test_more_than_three_pages_in_a_row_s_sentence_become_their_number(raw, says):
+    t, named = H.count_pages(raw, [2, 5, 7, 9, 20, 21]); assert t == (says or raw) and named <= H.page_refs(raw) and H.page_refs(raw) <= named | H.page_refs(t)
+
+def test_a_list_that_counts_pages_nobody_names_stays():
+    t = f'Lists ({pdf(2, 5, 7, 9)} and 12 more pages)'; assert H.count_pages(t, [2, 5]) == (t, set())
+
+def test_every_page_a_sentence_no_longer_names_stands_in_all_pages(tmp_path):
+    ps = [2, 5, 7, 9, 14]                                # the pipeline's row holds two of them only
+    r = record([(CJK, f'compare {pdf(*ps)} against the scan')], [(G.LEFT_TITLE, [f'- Notes left on {pdf(*ps)}: z'])], apply={'deferred': [{'what': f'Notes left on {pdf(*ps)}', 'pages': [2, 5], 'why': 'z'}]}, workorder={'deferrals': [{'what': f'Look at {pdf(*ps)}.'}]})
+    R, h = page(tmp_path, r); md = open(os.path.join(R, 'review.md'), encoding='utf-8').read(); assert pdf(*ps) in md and pdf(*ps) in '\n'.join(G.glance_md(glance(r)))                      # review.md keeps them
+    n = 0
+    for tr in re.findall(r'<tr data-kind="(?!ai).*?</tr>', h, re.S):
+        tds = re.findall(r'<td[^>]*>(.*?)</td>', tr.replace('&nbsp;', ' '), re.S)
+        if '5 pages' not in plain(tds[0]): continue
+        n += 1; assert not re.search(r'PDF \d', plain(tds[0]) + plain(tds[3])) and '<summary>All Pages</summary>' in tds[2] and all(f'href="#pg-{p}"' in tds[2] for p in ps), tr
+    assert n == 2
+    ai = cells(h, 'Look at'); assert all(f'PDF {p} (printed {p - 1})' in plain(ai[1]).replace('&nbsp;', ' ') for p in ps)                                                                    # the AI's own sentence stays as written
+
+def test_a_printed_report_opens_all_pages():
+    css = open(os.path.join(os.path.dirname(H.__file__), 'review', 'report-page.css'), encoding='utf-8').read(); assert re.search(r'@media print \{.*?\.allpg::details-content \{content-visibility:visible;display:block;height:auto\}', css, re.S)
+
 def test_verapdf_names_the_pages_of_its_first_places_and_says_so():
     va = {'totals': {'wcag_failed_rules': 1, 'wcag_failed_checks': 900}, 'rules': [{'id': '7.1-3', 'scope': 'wcag', 'failed': 900, 'pages': [2, 3], 'description': 'Content is neither tagged'}]}
     x = next(x for x in glance(record([('veraPDF WCAG 2.2 (machine): no WCAG failures', '1 rule')], verapdf={'before': va, 'after': va}))['issues'] if x['src'] == 'vera:7.1-3')

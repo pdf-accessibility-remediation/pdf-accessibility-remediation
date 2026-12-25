@@ -109,6 +109,8 @@ The page has five parts, in this order (#223 (Report page: make the page cleaner
    before what the AI deferred. (The code and the work order call a category a "topic".)
    A row says what is wrong, where and, unless the finding says it already, what to do, in gray under it. "All Pages" opens
    the whole list of pages when a row names only the first and the last; "and N more" says that more places follow in the details.
+   Inside the sentence, a list of more than three pages is given as its number ("compare 48 pages against the scan"): "All Pages" names them, on
+   paper too, and "Details" says what was found on each. `review.md` has no such fold, so its rows keep every page.
    Two findings that say the same thing about the same pages are one row (#227, `lib/samerows.py`). It has a link to each
    ("Details" and, when both would read the same, "More Details").
    The source of a finding is one of five. An "i" beside "Show" explains the ones the PDF has (on hover, a click, a tap or
