@@ -30,6 +30,9 @@ SIDEWAYS = re.compile(rf"[{LATIN}](?:[{LATIN}\u0300-\u036f'‘’ʻ.,:;&/() \xa0
 def sideways(text):
     """Whether text lies on its side in a line printed down the page: Latin words and numbers. One letter alone stands upright."""
     t = text.strip(); return bool(SIDEWAYS.fullmatch(t)) and len(t) > 1
+def joined(a, b):
+    """Whether the text a goes on in b inside a Latin word or a number: a letter alone in its piece then lies on its side with the rest."""
+    return bool(re.fullmatch(f'[{LATIN}]{{2}}', a[-1:] + b[:1]))
 def width(ch):
     """How wide ch is drawn across, as print does (Times), so a search for part of a word highlights that part."""
     from pdfminer.fontmetrics import FONT_METRICS

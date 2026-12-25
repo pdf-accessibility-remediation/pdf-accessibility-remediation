@@ -5161,15 +5161,16 @@ def _respelled(cand, conts, st, subs, words, loose=()):
     return wrap
 def _fit(cand, subs, words):
     """#224: what _write_fixes needs to change only the words that differ: {(container key, instruction index): {'subs': its [(start, end, new
-    text)], 'edges': the offsets where the page's words begin and end in it, 'next': the operator its last word goes on in, or None}}.
+    text)], 'edges': the offsets where the page's words begin and end in it, 'next': the operator its last word goes on in, 'prev': the one its first comes from, or None}}.
     words: [(word, [(operator, start, end), …])]; a word given no place adds no edge."""
-    out = {cand[k][:2]: {'subs': xs, 'edges': set(), 'next': None} for k, xs in subs.items()}
+    out = {cand[k][:2]: {'subs': xs, 'edges': set(), 'next': None, 'prev': None} for k, xs in subs.items()}
     for _w, rs in words:
         rs = [r for r in rs if r[0] < len(cand)]
         for k, x in [(rs[0][0], rs[0][1]), (rs[-1][0], rs[-1][2])] if rs else ():
             if k in subs: out[cand[k][:2]]['edges'].add(x)
         for (k, *_), (n, *_) in zip(rs, rs[1:]):
             if k != n and k in subs: out[cand[k][:2]]['next'] = cand[n][:2]
+            if k != n and n in subs: out[cand[n][:2]]['prev'] = cand[k][:2]
     return out
 _drawn = lambda words: [(w, opwords.runs(p)) for w, p in words if p]
 COMMON = 20                                              # a word the OCR ran together with a form must stand alone this often in the book
@@ -5490,6 +5491,7 @@ def run_text_now(pno, m, text):
         old, new = sub; o, n = old.strip(), new.strip()
         if o and o in text:
             j = text.find(o, at); j = text.find(o) if j < 0 else j
+            if new[-1:] == ' ' and not text[j + len(o):j + len(o) + 1].isspace(): n += ' '      # the space written after a word on its side (_write_fixes)
             text = text[:j] + n + text[j + len(o):]; at = j + len(n)
         elif not o or len(_RUN_SUBS[(pno, m)]) == 1: text = new; at = 0
     return text
@@ -5538,12 +5540,13 @@ def _hidden_text(text, adv, tail, vertical, st, whole=False, spaced=1.0):
     if x['tw']: out.append(_ins([x['tw']], 'Tw'))
     if abs(rest) > 0.001 * x['fs']: out.append(_ins([pikepdf.Array([round(-rest / x['fs'] * 1000, 4)])], 'TJ'))
     return out, n
-def _hidden_sideways(text, adv, st, tlm, at, whole):
+def _hidden_sideways(text, adv, st, tlm, at, whole, size):
     """The instructions that draw Latin words turned a quarter to the right, down a column, over a stretch adv long that begins at down the
-    line from its matrix tlm; the layer's font, the line's matrix and the pen are put back. whole: as _hidden_text (Chrome's engine reads a space in the room left)."""
+    line from its matrix tlm; the layer's font, the line's matrix and the pen are put back. whole: as _hidden_text (Chrome's engine reads a space in the room left).
+    size: the matrix's first two numbers, or those of the piece the word goes on in."""
     tz, x = st[2], st[4]; fs = x['fs']; m = _hidden_map(False); nm = _hidden_name(x['res']['/Font'], m); c = _encode(m, text); a, b_, c_, d, e, f = tlm
     dx = -0.35 * fs                                     # the column's middle runs through the words'
-    turn = [-c_, -d, a, b_, e + dx * a + at * c_, f + dx * b_ + at * d]; w = hidfont.units(text) / 1000 * fs
+    turn = [-c_, -d, *size, e + dx * size[0] + at * c_, f + dx * size[1] + at * d]; w = hidfont.units(text) / 1000 * fs
     out = [_ins([pikepdf.Name(nm), fs], 'Tf'), _ins([0], 'Tc'), _ins([round((-adv / w if whole else min(-adv / w, STRETCH)) * 100, 4)], 'Tz')] + ([_ins([0], 'Tw')] if x['tw'] else [])
     out += [_ins([round(v, 5) for v in turn], 'Tm'), _ins([pikepdf.String(c)], 'Tj'), _ins([pikepdf.Name(x['name']), fs], 'Tf'), _ins([x['tc']], 'Tc'), _ins([tz], 'Tz')]
     if x['tw']: out.append(_ins([x['tw']], 'Tw'))
@@ -5554,9 +5557,10 @@ def _hidden_kept(g, st):
     x = st[4]; fs = x['fs']; m = _hidden_map(True); nm = _hidden_name(x['res']['/Font'], m); arr = []
     for y in g: arr += [pikepdf.String(_encode(m, y[1])), round(-(y[2] + fs) / fs * 1000, 4)]
     return [_ins([pikepdf.Name(nm), fs], 'Tf'), _ins([0], 'Tc')] + ([_ins([0], 'Tw')] if x['tw'] else []) + [_ins([pikepdf.Array(arr)], 'TJ'), _ins([pikepdf.Name(x['name']), fs], 'Tf'), _ins([x['tc']], 'Tc')] + ([_ins([x['tw']], 'Tw')] if x['tw'] else [])
-def _hidden_ops(gl, vertical, st, segs, goes_on=False, tlm=None):
+def _hidden_ops(gl, vertical, st, segs, goes_on=False, tlm=None, side={}):
     """The instructions that draw segs (hidfont.segments): [(instruction, its source text or None, codes added, the stretch's number)]. Kept
-    stretches stay in the layer's font, changed ones go into the hidden font. goes_on: the operator's last word goes on in the next operator."""
+    stretches stay in the layer's font, changed ones go into the hidden font. goes_on: the operator's last word goes on in the next operator.
+    side: {a stretch that lies on its side, from the line's matrix tlm: its size, as _hidden_sideways takes it}."""
     out = []; fs = st[4]['fs']
     for j, (a, b, t) in enumerate(segs):
         g = gl[a:b]; was = ''.join(y[1] for y in g); adv, tail = hidfont.room(g)
@@ -5574,7 +5578,7 @@ def _hidden_ops(gl, vertical, st, segs, goes_on=False, tlm=None):
             after = next((x for x in (u if u is not None else ''.join(y[1] for y in gl[c:d]) for c, d, u in segs[j + 1:]) if x), None)
             on = goes_on if after is None else not after[0].isspace() and tail <= fs / 6
             if vertical: tail = 0
-            if tlm and hidfont.sideways(t): ops, n = _hidden_sideways(t, adv, st, tlm, sum(y[2] for y in gl[:a]), on)
+            if j in side: ops, n = _hidden_sideways(t, adv, st, tlm, sum(y[2] for y in gl[:a]), on, side[j])
             else: ops, n = _hidden_text(t, adv, min(tail, 0) if on else tail, vertical, st, whole=on or bool(scripts.CJK.match(t.rstrip()[-1:] or ' ')), spaced=(adv - tail) / (sum(abs(y[4]) for y in g) or adv))
             for x in ops: out.append((x, was if str(x.operator) == 'Tj' else None, n - sum(1 for y in g if y[0]) if str(x.operator) == 'Tj' else 0, j))
     return out
@@ -5773,8 +5777,14 @@ def _write_fixes(page, conts, wrap, state, spans=False, olds=None, adds=None, fi
                 if op in ("'", '"'): out.append(_ins([], 'T*'))
                 segs = hidfont.segments(gl, w[i], fx.get('subs'), fx.get('edges', ()))
                 goes_on = bool(nx) and not (wrap.get(nx[0], {}).get(nx[1], (olds or {}).get(nx, '')) or ' ')[0].isspace()
-                tlm = _ocr_layout(page, conts, ckey, {}).get(i) if vert else None; tlm = tlm['tlm'] if tlm and tlm['moved'] else None      # the pen's place is known only there
-                if tlm and segs[-1][2] and not goes_on and hidfont.sideways(segs[-1][2]):
+                lay = _ocr_layout(page, conts, ckey, {}) if vert else {}; tlm = lay[i]['tlm'] if i in lay and lay[i]['moved'] else None      # the pen's place is known only there
+                side = {k: tlm[:2] for k, (_a, _b, t) in enumerate(segs) if tlm and t and hidfont.sideways(t)}
+                for k, b, before in ((0, fx.get('prev'), True), (len(segs) - 1, nx, False)):      # one letter whose word goes on in the piece b lies as it does, in its size
+                    t = segs[k][2]; o = wrap.get(b[0], {}).get(b[1], '') if b else ''
+                    if tlm and t and len(t) == 1 and hidfont.joined(*((o, t) if before else (t, o))):
+                        g = lay.get(b[1]) if b[0] == ckey else None
+                        side[k] = [v * g['fs'] / st_[4]['fs'] for v in g['tlm'][:2]] if g and g['moved'] else tlm[:2]
+                if len(segs) - 1 in side and not goes_on:
                     segs[-1] = (*segs[-1][:2], segs[-1][2].rstrip() + ' ')      # Preview joins a word on its side to the next line's without it
                 texts = [''.join(g[1] for g in gl[a:b]) if t is None else t for a, b, t in segs]; now = ''.join(texts)
                 _REWRITTEN[page.obj.objgen].append(was)
@@ -5791,7 +5801,7 @@ def _write_fixes(page, conts, wrap, state, spans=False, olds=None, adds=None, fi
                     n_ = lambda k: at_[i][1] + sum(1 for g in gl[:k] if g[0])
                     for a, b, t in segs:
                         if t is not None and n_(b) > n_(a): edits_[mc].append((n_(a), n_(b), _map_stretch(mp[n_(a):n_(b)], [g[1] or ' ' for g in gl[a:b] if g[0]], t)))
-                for x, s_, d_, j in _hidden_ops(gl, vert, st_, segs, goes_on, tlm):
+                for x, s_, d_, j in _hidden_ops(gl, vert, st_, segs, goes_on, tlm, side):
                     out.append(x)
                     if segs[j][2] is None and not split_: keeps[len(out) - 1] = (pair, all_, texts, j)
                     if s_ is not None: src[len(out) - 1] = prev.get(i, s_) if len(segs) == 1 else s_

@@ -284,6 +284,17 @@ def test_a_latin_word_down_the_page_lies_on_its_side(tmp_path):
     tm = [[float(v) for v in o] for op, o in content(out) if op == 'Tm']; assert [x[:4] for x in tm] == [[1, 0, 0, 1], [0, -1, 1, 0], [1, 0, 0, 1]] and tm[-1] == tm[0]      # a quarter turn, then the line's own matrix is put back
     got = places(out); y = [p[2] for p in got if p[0] in ZH]; assert len({round(p[1]) for p in got if p[0] in ZH}) == 1 and y == sorted(y, reverse=True)      # what comes after it stands in the column
 
+def test_a_latin_word_in_two_pieces_down_the_page_is_one_word(tmp_path):
+    """The first piece has room for one letter, in a smaller size. It stood upright beside the rest on its side, and pdfplumber read two words."""
+    import pdfplumber
+    zh = ZH + 'aZuvi'; h = lambda s: '<' + ''.join(f'{zh.index(c) + 1:04X}' for c in s) + '>'
+    src, out, r, log = fixed(tmp_path, [('a圖書館', 'Zuvu')], f'BT /ZH 12 Tf 3 Tr 0.6 0 0 1 300 700 Tm {{0}}{h("a")} Tj ~2 0 0 1 300 688 Tm {{1}}{h("圖書館")} Tj ~ET', zh=zh, vertical=True, wo=wo_of([('圖書館', 'zh', [[1, 1, 0, 2]])]))
+    assert (r['rewritten'], r['spans']) == (2, 0) and read_by(out)[0] == ['Zuvu']
+    with pdfplumber.open(out) as p: assert [w['text'] for w in p.pages[0].extract_words()] == ['Zuvu']      # fixed() has asked verify the same
+    tm = [[float(v) for v in o] for op, o in content(out) if op == 'Tm']; assert sum(x[:4] == [0, -1, 2, 0] for x in tm) == 2
+    v = json.load(open(out + '.verify.json'))['language']; assert v['spans_written'] == 1 and v['mismatches'] == 0      # the space written after the word is in the log's text too
+    one = fixed(tmp_path, [('a', 'Z')], line(f'{h("圖a書")} Tj', font='/ZH'), name='one', zh=zh, vertical=True)[1]; assert all([float(v) for v in o][:4] == [1, 0, 0, 1] for op, o in content(one) if op == 'Tm')      # a letter by itself stands upright
+
 def test_two_columns_read_as_one_line_in_another_programs_layer(tmp_path):
     """#227's column cutting, where the readings go into the hidden font: the second column's words take their own lines."""
     f = lambda k, y, a, b: f'BT 3 Tr {{{k}}}1 0 0 1 72 {y} Tm /F1 12 Tf ({a}) Tj 1 0 0 1 320 {y} Tm /ZH 12 Tf {hexes(b)} Tj ~ET '
