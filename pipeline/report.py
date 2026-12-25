@@ -1954,8 +1954,8 @@ if ld or la:
 if et.get('removed') or et.get('kept'):
     n += 1; rm_ = et.get('removed') or []
     L += [f'### {n}. Empty tags ({len(rm_)} removed, {len(et.get("kept") or [])} kept)', '',
-          'A tag is removed only when proven empty: nothing under it holds content, it carries no Alt, ActualText, E or ID, and nothing '
-          'in the file refers to it except its parent. An ID on an empty list, list item or list label keeps it only when something names that ID. Table cells are never removed one by one; a table goes only when every part is empty.', '']
+          'A tag is removed only when proven empty: nothing under it holds content, it carries no Alt, ActualText or E, and nothing '
+          'in the file uses it. An ID keeps it only when something names that ID, and an index entry only when something uses that entry. Spoken text that is white space keeps it only where it may separate two words. Table cells are never removed one by one; a table goes only when every part is empty.', '']
     if rm_:
         by_t = collections.Counter(x['tag'] for x in rm_)
         L.append('- Removed: ' + ', '.join(f'{c} {t}' for t, c in by_t.most_common()))
@@ -1966,6 +1966,8 @@ if et.get('removed') or et.get('kept'):
         nopg = collections.Counter(t['parts'] for t in et.get('tables_removed') or [] if t.get('page') is None)
         for parts, c in sorted(nopg.items()):         # e.g. a junk grid drawn by one shared form on many pages: no single page
             L.append(f'- {"a whole empty table" if c == 1 else f"{c} whole empty tables"} ({parts} parts{" each" if c > 1 else ""}), {NO_PAGE}')
+        if ie := et.get('index_entries') or []:
+            L.append(f'- {len(ie)} unused index {"entry" if len(ie) == 1 else "entries"} that named {"a removed tag was" if len(ie) == 1 else "removed tags were"} cleared ({pgs([x["page"] for x in ie])})')
     for h in by_page(et.get('headings') or []):
         L.append(f'- {pg(h["page"])}: an empty {h["tag"]} heading tag was removed. ' + (f'Title tagged elsewhere on the page: "{h["found"]}."' if h.get('found')
                  else '**No heading text on this page: the title may be lost. Check the page.**'))

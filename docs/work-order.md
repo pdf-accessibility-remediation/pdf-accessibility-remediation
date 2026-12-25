@@ -37,7 +37,7 @@ These steps are mechanical, so they never wait for the AI.
 - Makes sure there is exactly one Document root. Auto-Tag output often has none; some exports have two.
 - Sets the "tagged" flag, and shows the title in the window.
 - Rebuilds the tag-tree index (ParentTree) from the tree, where entries are missing or wrong.
-- Gives every Note tag a unique ID, and lists it in the ID tree. A Note tag is removed only when it is proven empty: nothing under it holds content or an annotation, it carries no alt, ActualText or ID, and nothing in the file but its parent refers to it. Turning note paragraphs into Notes stays the AI's decision.
+- Gives every Note tag a unique ID, and lists it in the ID tree. A Note tag is removed only when it is proven empty, by the rules for every empty tag (below). Turning note paragraphs into Notes stays the AI's decision.
 - Reports any PDF/UA claim the source already makes. It never adds one.
 
 ### Links and tab order
@@ -1060,12 +1060,15 @@ A page with no tags at all that holds a drawing is wrapped as a Figure (above), 
 
 ### Empty tags
 
-Empty tags are removed when proven empty, whether the source or the run emptied them: nothing under the tag holds content, it carries no Alt, ActualText, E or ID, and nothing in the file refers to it except its parent.
+Empty tags are removed when proven empty, whether the source or the run emptied them: nothing under the tag holds content, it carries no Alt, ActualText or E, and nothing in the file uses it.
 
 - The pass repeats until nothing changes: removing a child can empty its parent (a flattened grid unwinds paragraph → row → table).
 - Table cells and rows are never removed one by one; a table goes only when every part of it is empty.
-- A tag kept only because something refers to it (a ParentTree entry, stale or not; an IDTree entry; a /Ref; a bookmark), or because it carries an attribute, is a CHECK naming the reference.
-- An ID on an empty list, list item, list label or list body keeps the tag only when something names that ID: an attribute of a tag (a cell's `/Headers`, one ID or several; a list's `/ContinuedFrom`), the class map, or a structure destination. The ID index alone doesn't keep it: when the tag goes, its index entry goes too (below). Every other tag that carries an ID, a note included, is kept as before.
+- A tag kept only because something uses it (a ParentTree entry in use, a named ID, a /Ref, a bookmark), or because it carries spoken text, alt text or an expansion, is a CHECK naming the reason.
+- An ID keeps an empty tag only when something names that ID: an attribute of a tag (a cell's `/Headers`, one ID or several; a list's `/ContinuedFrom`), the class map, or a structure destination. The ID index alone doesn't keep it: when the tag goes, its index entry goes too (below).
+- A ParentTree entry keeps an empty tag only when something uses it. An entry is unused when no object the file still reaches gives its key (`/StructParent` or `/StructParents`; a link that is on no page, and that nothing refers to any more, is dropped when the file is saved), or when every page and form that gives the key was read and none draws that marked content, a form drawn there without a key of its own included. An unused entry is cleared together with its tag, and counted in `review.md`. When that can't be told (the content can't be read or is damaged, or a property list is missing), the entry counts as in use.
+- Spoken text (ActualText) that is only white space, such as a line break, doesn't keep an empty tag. One exception: when the text before and after the tag, in the order of the tags, stands in one paragraph with no space between, the tag stays, so that its removal never joins two words. It also stays when that can't be told.
+- On the cells and rows of an empty table, any ID, any ParentTree entry and any spoken text still counts.
 - Each removed empty heading is tested: if no other heading on its page has text, `review.md` says the title may be lost.
 - Empty captions, figures, links and list items are listed.
 

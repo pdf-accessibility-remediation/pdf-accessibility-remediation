@@ -1,11 +1,11 @@
-"""test_idle_ids_and_claims.py: #227, review 172r items 9 and 10, on tiny made-up PDFs.
+"""test_idle_ids_and_claims.py: #227, review 172r items 9 and 10 and assignment 253, on tiny made-up PDFs.
 
     python -m pytest tests/test_idle_ids_and_claims.py -q
 
-An empty list part goes when nothing names its ID, and stays when anything does; a reused graphic loses its /StructParents
-only when every condition is proven. veraPDF off.
+An empty tag goes when nothing names its ID and nothing uses its index entries, and stays when anything does; a reused graphic
+loses its /StructParents only when every condition is proven. veraPDF off.
 """
-import json, os, subprocess, sys
+import json, os, subprocess, sys, zlib
 import pikepdf
 import pytest
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -66,9 +66,163 @@ def test_an_id_only_the_index_gives_counts_as_the_tags_own(tmp_path, monkeypatch
     assert not log['empty_tags']['kept'] and left == []
 
 
-def test_any_other_tag_with_an_id_is_kept_as_before(tmp_path, monkeypatch):
-    log, left = one_empty(tmp_path, monkeypatch, tag='Reference')
-    assert log['empty_tags']['kept'][0]['why'] == ['carries /ID "x1"', 'IDTree "x1"'] and left == ['x1'] and not log['empty_tags']['removed']
+@pytest.mark.parametrize('tag', ['P', 'Note', 'Reference', 'Caption'])
+def test_an_unused_id_keeps_no_empty_tag(tmp_path, monkeypatch, tag):
+    log, left = one_empty(tmp_path, monkeypatch, tag=tag)
+    et = log['empty_tags']; assert not log['failed'] and not et['kept'] and [x['type'] for x in et['removed']] == [tag]
+    assert left == [] and [x['id'] for x in log['index_cleanup']['idtree']] == ['x1'] and et['index_entries'] == []
+
+
+@pytest.mark.parametrize('name', [n for n in NAMERS if n != 'nothing'])
+@pytest.mark.parametrize('tag', ['P', 'Note'])
+def test_an_id_that_something_names_keeps_any_empty_tag(tmp_path, monkeypatch, tag, name):
+    log, left = one_empty(tmp_path, monkeypatch, name, tag=tag)
+    assert not log['empty_tags']['removed'] and len(log['empty_tags']['kept']) == 1 and left == ['x1']
+
+
+def reached(p):
+    """The object numbers of every tag in the tree."""
+    out, todo = set(), [p.Root.StructTreeRoot]
+    while todo:
+        k = todo.pop().get('/K'); ks = list(k) if isinstance(k, A) else [k]
+        for x in ks:
+            if isinstance(x, D) and '/S' in x: out.add(x.objgen); todo.append(x)
+    return out
+
+
+def test_spoken_text_keeps_an_empty_tag_and_a_cells_id_its_empty_table(tmp_path, monkeypatch):
+    for n, (tag, more, why) in enumerate([('P', {'ActualText': S('Two')}, 'carries /ActualText "Two"'), ('Table', {}, 'TD inside it: carries /ID "x1"')]):
+        src = book(str(tmp_path / f'{n}.pdf'), [[(0, 'Some text here.', 72, 500, None)]], [('P', 1, [0])])
+        with pikepdf.open(src, allow_overwriting_input=True) as p:
+            st = p.Root.StructTreeRoot; doc = st.K[0] if isinstance(st.K, A) else st.K
+            e = p.make_indirect(D(Type=N.StructElem, S=N('/' + tag), P=doc, K=A([]), **more)); doc.K.append(e)
+            if tag == 'Table':
+                tr = p.make_indirect(D(Type=N.StructElem, S=N.TR, P=e, K=A([]))); e.K.append(tr)
+                tr.K.append(p.make_indirect(D(Type=N.StructElem, S=N.TD, P=tr, K=A([]), ID=S('x1'))))
+            p.save(src)
+        log, _ = apply(tmp_path, src, [], monkeypatch, f'out{n}')
+        assert [x['why'] for x in log['empty_tags']['kept']] == [[why]] and not log['empty_tags']['removed']
+
+
+# An empty tag whose spoken text is white space only. '_' is that tag, another string a run with that text, a list a tag with its kids
+SPACED = {
+    'at the start of a paragraph': (['P', '_', 'one'], 0),
+    'at its end': (['P', 'one', '_'], 0),
+    'a space before it': (['P', 'one ', '_', 'two'], 0),
+    'a space after it': (['P', 'one', '_', ' two'], 0),
+    'a space in the tag before it': (['P', ['Span', 'one '], '_', 'two'], 0),
+    'between two paragraphs': (['Sect', ['P', 'one'], '_', ['P', 'two']], 0),
+    'in a paragraph of its own': (['Sect', ['P', 'one'], ['P', '_'], ['P', 'two']], 0),
+    'between two words': (['P', 'one', '_', 'two'], 1),
+    'between a word and a tag': (['P', 'one', '_', ['Span', 'two']], 1),
+    'inside a tag between two words': (['P', 'one', ['Span', '_'], 'two'], 1),
+    'at the end of a tag, a word after that': (['P', ['Span', 'one', '_'], 'two'], 1),
+    'two in a row between two words': (['P', 'one', '_', '_', 'two'], 1),
+    'an empty paragraph beside it': (['P', 'one', '_', ['P', '_'], 'two'], 1),
+    'letters read from right to left': (['P', 'one ', '_', 'א'], 0),
+    'the same without a space': (['P', 'א', '_', 'two'], 1),
+}
+@pytest.mark.parametrize('said', ['\n', ' ', '  '])
+@pytest.mark.parametrize('name', list(SPACED))
+def test_white_space_keeps_an_empty_tag_only_between_two_words(tmp_path, monkeypatch, name, said):
+    shape, stay = SPACED[name]; texts = []
+    def build(b, x, top=False):
+        if x == '_': e = b.el('Span', 1, [], ActualText=S(said))
+        elif isinstance(x, str): texts.append(x); return len(texts) - 1
+        else:
+            ks = [build(b, k) for k in x[1:]]; e = b.el(x[0], 1, ks)
+            for k in ks:
+                if isinstance(k, int): b.index(0, k, e)
+                else: k.P = e; del b.doc.K[next(i for i, d in enumerate(b.doc.K) if d.objgen == k.objgen)]
+        return e
+    probe = Book([{}]); build(probe, shape); words, texts = texts[:], []
+    b = Book([{'content': '\n'.join(f'BT /F{2 if t > "֐" else 1} 11 Tf 72 {700 - 20 * i} Td /P <</MCID {i}>> BDC ({"a" if t > "֐" else t}) Tj EMC ET' for i, t in enumerate(words))}])
+    f2 = D(b.font); f2.ToUnicode = b.pdf.make_stream(b'begincmap 1 begincodespacerange <00> <FF> endcodespacerange 1 beginbfchar <61> <05D0> endbfchar endcmap')
+    b.pdf.pages[0].obj.Resources.Font.F2 = b.pdf.make_indirect(f2); build(b, shape)
+    log, out = apply(tmp_path, b.save(str(tmp_path / 'src.pdf')), [], monkeypatch); et = log['empty_tags']
+    assert not log['failed'] and [x['why'] for x in et['kept']] == [[f'carries /ActualText "{said}"']] * stay
+    with pikepdf.open(out) as p: assert sum(isinstance(o, D) and '/ActualText' in o and o.objgen in reached(p) for o in p.objects) == stay
+
+
+def test_only_white_space_counts_as_saying_nothing(tmp_path, monkeypatch):
+    for n, more in enumerate([{'ActualText': S('.')}, {'ActualText': S(' '), 'Alt': S('x')}, {'ActualText': S('­')}]):
+        b = Book([{'content': text_ops([0])}]); b.index(0, 0, b.el('P', 1, [0])); b.el('P', 1, [], **more)
+        log, _ = apply(tmp_path, b.save(str(tmp_path / f'{n}.pdf')), [], monkeypatch, f'out{n}')
+        assert len(log['empty_tags']['kept']) == 1 and not log['empty_tags']['removed']
+
+
+# The index entries of an empty tag: (what gives the key and what is drawn, the entry (key, MCID or None), what keeps the tag)
+def note_on(b, **more): return b.pdf.make_indirect(D(Type=N.Annot, Subtype=N.Stamp, Rect=[0, 0, 9, 9], **more))   # not a link: a link gets a tag of its own
+def draws(b, ops, page=0): c = b.pdf.pages[page].obj; c.Contents = b.pdf.make_stream(c.Contents.read_bytes() + b'\n' + ops)
+def cut_off(b):
+    raw = zlib.compress(b''.join(b'/P <</MCID %d>> BDC BT /F1 9 Tf 72 %d Td (w) Tj ET EMC\n' % (m, 600 - m) for m in (0, 7)) * 40)
+    c = b.pdf.make_stream(b''); c.write(raw[:len(raw) // 2], filter=N.FlateDecode); b.pdf.pages[0].obj.Contents = c
+def plain_form(b, ops):
+    """A form without index entries of its own, drawn from the page."""
+    f = b.pdf.make_stream(ops); f.Type, f.Subtype, f.BBox = N.XObject, N.Form, [0, 0, 9, 9]; b.pdf.pages[0].obj.Resources.XObject = D(Fx=f); draws(b, b'/Fx Do')
+def only_the_tag_has(b, o):
+    """The empty tag holds the one reference to o, which is on no page: the link step takes it away, and nothing reaches o."""
+    b.doc.K[-1].K = A([D(Type=N.OBJR, Obj=b.pdf.make_indirect(o), Pg=b.pdf.pages[0].obj)])
+ENTRIES = {
+    'an annotation nobody has': (lambda b: None, (50, None), None),
+    'an annotation on no page that only the tag had': (lambda b: only_the_tag_has(b, note_on(b, StructParent=50)), (50, None), None),
+    'a form that only the tag had': (lambda b: only_the_tag_has(b, b.pdf.make_stream(b'/P <</MCID 7>> BDC EMC', Subtype=N.Form, StructParents=50)), (50, 7), None),
+    'content no page draws': (lambda b: None, (0, 7), None),
+    'a key no page or form gives': (lambda b: None, (50, 7), None),
+    'an annotation': (lambda b: b.pdf.pages[0].obj.__setattr__('Annots', A([note_on(b, StructParent=50)])), (50, None), 'ParentTree key 50 (a Stamp annotation on PDF 1)'),
+    'an annotation on no page': (lambda b: b.pdf.Root.__setattr__('Kept', note_on(b, StructParent=50)), (50, None), 'ParentTree key 50 (an object in the file uses this key)'),
+    'a picture': (lambda b: b.pdf.Root.__setattr__('Kept', b.pdf.make_stream(b'', StructParent=50)), (50, None), 'ParentTree key 50 (an object in the file uses this key)'),
+    'content a page draws': (lambda b: draws(b, b'/P <</MCID 7>> BDC EMC'), (0, 7), 'ParentTree key 0, MCID 7 on PDF 1'),
+    'a named property list': (lambda b: (b.pdf.pages[0].obj.Resources.__setattr__('Properties', D(MC0=D(MCID=7))), draws(b, b'/P /MC0 BDC EMC')), (0, 7), 'ParentTree key 0, MCID 7 on PDF 1'),
+    'a form the page draws': (lambda b: plain_form(b, b'/P <</MCID 7>> BDC EMC'), (0, 7), 'ParentTree key 0, MCID 7 on PDF 1'),
+    'the second of two pages with one key': (lambda b: (b.pdf.pages[1].obj.__setattr__('StructParents', 0), draws(b, b'/P <</MCID 7>> BDC EMC', 1)), (0, 7), 'ParentTree key 0, MCID 7 on PDF 1'),
+    'a property list that is missing': (lambda b: draws(b, b'/P /MC9 BDC EMC'), (0, 7), 'ParentTree key 0, MCID 7 on PDF 1 (what is drawn there could not be read)'),
+    'content that is cut off': (cut_off, (0, 7), 'ParentTree key 0, MCID 7 on PDF 1 (what is drawn there could not be read)'),
+    'an annotation where a page is expected': (lambda b: b.pdf.Root.__setattr__('Kept', note_on(b, StructParent=50)), (50, 7), 'ParentTree key 50, MCID 7 (what is drawn there could not be read)'),
+}
+def indexed(b, path, e, *entries):
+    b.save(path)
+    with pikepdf.open(path, allow_overwriting_input=True) as p:
+        nums = p.Root.StructTreeRoot.ParentTree.Nums; el = p.Root.StructTreeRoot.K[0].K[e]
+        for key, m in entries:
+            v = next((nums[j + 1] for j in range(0, len(nums), 2) if int(nums[j]) == key), None)
+            if m is None: nums.extend([key, el]); continue
+            if v is None: v = p.make_indirect(A([])); nums.extend([key, v])
+            while len(v) <= m: v.append(None)
+            v[m] = el
+        p.save(path)
+    return path
+def entry(out, key, m):
+    with pikepdf.open(out) as p:
+        nums = p.Root.StructTreeRoot.ParentTree.Nums; v = next((nums[j + 1] for j in range(0, len(nums), 2) if int(nums[j]) == key), None)
+        return v if m is None or v is None else v[m] if m < len(v) else None
+
+
+@pytest.mark.parametrize('name', list(ENTRIES))
+def test_an_index_entry_keeps_an_empty_tag_only_when_something_uses_it(tmp_path, monkeypatch, name):
+    change, (key, m), why = ENTRIES[name]
+    b = Book([{'content': text_ops([0])}, {'content': text_ops([0])}])
+    for i in (0, 1): b.index(i, 0, b.el('P', i + 1, [0]))
+    b.el('P', 1, []); change(b)
+    log, out = apply(tmp_path, indexed(b, str(tmp_path / 'src.pdf'), 2, (key, m)), [], monkeypatch); et = log['empty_tags']
+    assert not log['failed']
+    if why: assert [x['why'] for x in et['kept']] == [[why]] and not et['removed'] and et['index_entries'] == [] and entry(out, key, m) is not None
+    else:
+        assert not et['kept'] and len(et['removed']) == 1 and entry(out, key, m) is None
+        assert et['index_entries'] == [{'key': key, 'mcid': m, 'page': 1, 'tag': 'P'}] and not log['index_cleanup']['parenttree']
+
+
+def test_only_the_entry_in_use_is_named_as_the_reason(tmp_path, monkeypatch):
+    b = Book([{'content': text_ops([0]) + '\n/P <</MCID 7>> BDC EMC'}]); b.index(0, 0, b.el('P', 1, [0])); b.el('P', 1, [])
+    log, _ = apply(tmp_path, indexed(b, str(tmp_path / 'src.pdf'), 1, (50, None), (0, 7), (60, 3)), [], monkeypatch)
+    assert [x['why'] for x in log['empty_tags']['kept']] == [['ParentTree key 0, MCID 7 on PDF 1']] and not log['empty_tags']['removed'] and not log['failed']
+
+
+def test_review_md_says_what_keeps_an_empty_tag_and_counts_the_entries(tmp_path):
+    et = {'removed': [{'tag': 'P', 'type': 'P', 'page': 1, 'from_flatten': False}], 'tables_removed': [], 'kept': [], 'headings': [], 'notable': [],
+          'index_entries': [{'key': 50, 'mcid': None, 'page': 1, 'tag': 'P'}, {'key': 1, 'mcid': 7, 'page': 1, 'tag': 'P'}]}
+    md, _ = report(tmp_path, [], {'empty_tags': et})
+    assert 'An ID keeps it only when something names that ID' in md and '- 2 unused index entries that named removed tags were cleared (PDF 1)' in md
 
 
 MOTIF = '/Artifact BMC 0.9 g 0 0 100 100 re f EMC'

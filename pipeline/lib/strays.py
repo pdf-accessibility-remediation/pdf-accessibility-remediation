@@ -31,7 +31,7 @@ from lib import tagfix
 NEAR = 2                    # pages each side where a stray page-level kid's run may really be (bringing: the page before)
 FORM_DEPTH = 4              # forms nested deeper are not followed (as apply.py's _page_forms)
 LISTED = 30                 # kept kids listed by name in the record (all are counted)
-BLOCK_KEYS = ('/Alt', '/ActualText', '/E', '/ID')   # fix_empty_tags' blockers on an element's own keys
+BLOCK_KEYS = ('/Alt', '/ActualText', '/E', '/ID')   # what keeps an emptied element here; fix_empty_tags removes one whose ID nothing names, after
 
 
 def tree_set(n, key, value):
