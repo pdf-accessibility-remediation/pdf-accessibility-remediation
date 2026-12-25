@@ -327,6 +327,34 @@ def moved(start, text, now, held=None):
         if not sure or not os_ or new == ' '.join(a[i] for i in os_) or not all(map(alone, os_)) or any(len(got[i][0]) > 1 for i in os_[:-1]): continue
         for k, i in enumerate(os_): sa[i] = sb[at[i]] = '' if k else new
     return _reword(start, sa), _reword(text, sb)
+def withdrawn(old, start, text, readings, forms=()):
+    """#224: a saved correction without the AI readings that were rejected or changed since -> (start, text). old: the page's OCR words;
+    readings: the texts of the AI's page readings of this page now; forms: its (OCR form, reading) pairs now. A start word with other letters
+    than its OCR word, in none of the texts (also as a part: a page reading is written with the OCR's word breaks) and in no form, came from
+    a reading that is gone: the OCR's word stands there again, also where the person typed a word beside it, and in a line without spaces
+    letter by letter, where the person changed other letters of it. The person's own words and letters stay, and digits the font maps were
+    corrected for (fix_font_maps: private-use characters in the OCR's word) are no reading."""
+    a = words(start); bare = lambda w: _letters(w).replace('\u02bb', ''); run = ''.join(map(bare, readings)); forms = [(bare(f), bare(r)) for f, r in forms if bare(f)]; at, n, sa, sb = [], 0, {}, {}
+    got = [share for share, _add in parts(a, words(text))]
+    for share in got: at.append(n); n += len(share)
+    for js, os_, sure in align(old, a):
+        s, o = ''.join(a[j] for j in js), ''.join(old[i] for i in os_); x = _letters(s)
+        if not sure or not os_ or x == _letters(o) or any(unicodedata.category(c) == 'Co' for c in o) or bare(s) in run or any(f in bare(o) and bare(o).replace(f, r) == bare(s) for f, r in forms): continue
+        to = [' '.join(old[i] for i in os_)] + [''] * (len(js) - 1)
+        if all(a[j] in got[j] for j in js): sb.update({at[j] + got[j].index(a[j]): w for j, w in zip(js, to)})
+        elif len(js) == 1 and got[js[0]] and _EAST.search(s): sb[at[js[0]]] = _back(s, o, got[js[0]][0])
+        else: continue                                                                    # the person's own word stays, and the text it was typed over
+        sa.update(zip(js, to))
+    return _reword(start, sa), _reword(text, sb)
+_OKINA = str.maketrans(dict.fromkeys("'`\u02bc\u2018\u2019", '\u02bb'))
+def _letters(w): return ''.join(c for c in unicodedata.normalize('NFC', w).translate(_OKINA) if c.isalnum() or c == '\u02bb').casefold().rstrip('\u02bb')
+def _back(s, o, new):
+    """new, a person's change of s, with the letters of s that came from o put back to o's where the person left them alone."""
+    same = [(m.a, m.a + m.size, m.b - m.a) for m in difflib.SequenceMatcher(None, s, new, autojunk=False).get_matching_blocks()]
+    for tag, i, j, k, l in reversed(difflib.SequenceMatcher(None, s, o, autojunk=False).get_opcodes()):
+        d = next((d for x, y, d in same if x <= i and j <= y), None) if tag != 'equal' else None
+        if d is not None: new = new[:i + d] + o[k:l] + new[j + d:]
+    return new
 def _reword(t, to):
     """t with some of its words ({word number: the words for it, or nothing}) replaced; its lines stay."""
     n = iter(range(len(t)))

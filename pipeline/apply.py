@@ -6636,6 +6636,10 @@ def op_ocr_corrections(_spec=None):
         if ocrfix.stale(old, ocrfix.words(it.get('base'))):
             c = 'not_followed' if any(k < len(cand) for k in loose) else 'other_text'
             res.append({**r, 'attached': False, 'reason': c, 'why': CORR_WHY[c]}); continue
+        if it.get('start'):                                                    # #224: an AI reading rejected since is in neither text
+            s_, t_ = ocrfix.withdrawn(old, it['start'], it['text'], [x.get('text') or '' for x in wo.get('page_readings') or [] if isinstance(x, dict) and x.get('page') == it['page']],
+                                       [(x.get('text') or '', x.get('reads') or '') for x in wo.get('ocr_words') or [] if isinstance(x, dict)])
+            if (s_, t_) != (it['start'], it['text']): r['readings_gone'] = {'start': s_, 'text': t_}; it = {**it, 'start': s_, 'text': t_}
         start = ocrfix.words(it.get('start')); mine = (); no = []
         if start: planned, mine = ocrfix.from_start(old, start, ocrfix.words(it['text']), no) or (None, ())      # #224: only what differs from the text the box started with is the person's
         else: planned = ocrfix.parts_change(old, ocrfix.words(it.get('base')), ocrfix.words(it['text']))

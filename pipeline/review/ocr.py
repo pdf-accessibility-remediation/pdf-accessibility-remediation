@@ -579,6 +579,8 @@ def opening(R, n, draft=None):
     if not mine: cur = held
     if cur is not None:
         start, text = cur.get('start') or None, cur.get('text') if mine else None
+        gone = next((x.get('readings_gone') for x in (((rec or {}).get('apply') or {}).get('ocr_corrections') or {}).get('pages') or [] if x.get('page') == n), None) if held else None
+        if gone and not draft and cur.get('text_sha256') == sha: start, text, held = gone['start'], gone['text'] if mine else None, gone      # apply wrote it without the readings rejected since
         if start and pdf and (held is None or held.get('start') == start) and (now := finished_flow(pdf, n)):
             start, text = (lambda s, t: (s, t if mine else None))(*ocrfix.moved(start, text or start, now, held and held['text']))
         return start, text
