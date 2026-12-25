@@ -33,6 +33,8 @@ python3 review_workorder.py ../runs/teika/rv1 --apply                 # apply a 
 
 The page says which session it is, where it started, how many choices were preloaded, and any that could not be carried. Each preloaded card says which session set its choice. The **Set in a Previous Session** view under **Show** lists the cards whose choice, value and note are still as they were preloaded, so you can check what carries over (#58). A card you change in this session leaves that view the next time you pick it. Finish records it as set in this session.
 
+A word form whose places were ticked one by one in "Languages" opens with the same places ticked (#227). Sessions finished before that did not keep the places with the choice, so they are taken from the session's reviewed work order. A session that was already open then is left as it is: check the places of such a form before "Finish Review".
+
 An alt text that a reviewer kept with "Keep This Text as My Choice" (see [Checks as you go](review-page.md#checks-as-you-go)) keeps that reviewer's name and session in the record and the report ("kept by Kim in Session 2") while its choice stays as it was preloaded; a note added later doesn't change the name. The same holds for an alt text approved with its quoted words. Pressing the button again records the present reviewer. When the earlier session can't be read, the report says "kept in an earlier review". The card says that the text was kept, not by whom.
 
 An approval made before 20 December 2026 doesn't count as a decision on the quoted words, because the card didn't mark them then. The report still lists such a text as one to check, and its card says how to confirm it: **Clear**, then **Approve**.

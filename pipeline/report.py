@@ -2455,7 +2455,7 @@ if langreq_.has_forms(lp_) or lang_log or haw_el_ or (isinstance(ai_override, di
         L += [line(f'- "{excerpt(e.get("text"))}" · {pg(e.get("page"))}', key=f'lang:haw:{e.get("page")}:{i}', pages=[e.get('page')]) for i, e in enumerate(haw_el_)]
         L.append('')
     rule_ = [f for _, f in tagged_ if f.get('rule') == HR_.RULE and f.get('decided') != 'changed']      # #123 (H2): reading rule only, never dictionary rule
-    grp_ = [(i, f) for i, f in tagged_ if isinstance(f.get('group_approval'), dict) and f['group_approval'].get('button') != 'code_conflict']   # #124: approved with a group-approval button
+    grp_ = [(i, f) for i, f in tagged_ if isinstance(f.get('group_approval'), dict) and f['group_approval'].get('button') not in ('code_conflict', 'pidgin')]   # #124: approved with a group-approval button
     if rule_:
         L += [line(f'Decided by the reading printed beside the characters at every place, not by the AI: {len(rule_)} word form'
                    f'{"" if len(rule_) == 1 else "s"} in Han characters ('
@@ -2484,13 +2484,21 @@ if langreq_.has_forms(lp_) or lang_log or haw_el_ or (isinstance(ai_override, di
         words += (f', {left} left untagged' if left else '') + (f', {rule} inside runs the fixed rule tags' if rule else '')
         return words, sorted({e['pages'][p] for p in e['tagged']})[:4]
     tagged_listed_ = [(i, f) for i, f in tagged_ok_ if not (f.get('rule') == 'dictionary' and not f.get('dict_override'))]   # #162 (H2): omit non-overridden dictionary-rule forms from per-form bullets
+    sugg_ = collections.defaultdict(list)                                # #227 (291): the Pidgin fold's approvals, one line per person
+    for _, f in tagged_listed_:
+        if langreq_.suggested(f) and f.get('decided') != 'changed': sugg_[f['suggested'].get('by') or ''].append(f)
+    for who_, fs_ in sorted(sugg_.items()):
+        L += [line(f'**{len(fs_)} word form{"" if len(fs_) == 1 else "s"} tagged as Pidgin{f" by {who_}" if who_ else " by a person"}:** the AI left '
+                   f'{"it" if len(fs_) == 1 else "them"} untagged, but its explanation describes {"it" if len(fs_) == 1 else "them"} as Pidgin. '
+                   f'The tag was suggested from that explanation and approved on the review page.', entry=False), '']
     if tagged_listed_:
         L += [f'**Tagged ({len(tagged_listed_)} word forms):**', '']
         L += [line(f'- "{excerpt(f.get("form"))}": {LT.name(f["lang"]) or f["lang"]}' + (' (changed by the reviewer)' if f.get('decided') == 'changed' else '')
                    + ((' (added by a person' + (f', {(f.get("added") or {})["by"]}' if (f.get('added') or {}).get('by') else '') + ')') if f.get('decided') == 'added' else '')   # #176 round 08 item 13
                    + (' (by the reading printed beside it)' if f.get('rule') == HR_.RULE and f.get('decided') != 'changed' else '')
                    + (' (override of the dictionary rule)' if f.get('rule') == 'dictionary' and f.get('dict_override') else '')
-                   + (' (group approval)' if isinstance(f.get('group_approval'), dict) and f.get('decided') != 'changed' else '')
+                   + (' (suggested from the AI\'s explanation)' if langreq_.suggested(f) and f.get('decided') != 'changed' else '')   # #227 (291)
+                   + (' (group approval)' if isinstance(f.get('group_approval'), dict) and f['group_approval'].get('button') != 'pidgin' and f.get('decided') != 'changed' else '')
                    + _done(i, f)[0] + f' · {", ".join(pg(p) for p in _done(i, f)[1])}',
                    key=f'lang:{f.get("key")}', pages=_done(i, f)[1]) for i, f in tagged_listed_]
         L.append('')

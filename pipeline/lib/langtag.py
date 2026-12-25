@@ -335,6 +335,41 @@ def code_conflicts(forms):
     return sorted(out, key=lambda x: (-x['of'], x['lang']))
 
 
+# ---- #227 (291): words the AI explains as Pidgin but leaves as English, offered on the review page with the tag hwc
+_PIDGIN = re.compile(r'(?<!\w)(?:pidgin|creole)')
+_PIDGIN_TERM = re.compile(r'pidg|pidj|creol')                                      # the word form is the English word itself ("neopidgin")
+_PIDGIN_KIND = re.compile(r'(?<!\w)pidgin(?:\s+slang)?\s+(?:spelling|form|variant|pronunciation|rendering)s?(?!\w)')
+_NAMED_CREOLE = re.compile(r'(?<!\w)(?:tok pisin|bislama|pijin|kriol|krio|gullah|patois|patwa|papiamentu?o?|sranan)(?!\w)')   # languages of their own
+_CREOLE_CODES = {'tpi', 'bi', 'bis', 'pis', 'rop', 'jam', 'kri', 'gul', 'ht', 'hat', 'pap', 'srn'}                             # their tags
+PIDGIN_WHY = {'sentence': 'The text around one of its places names another pidgin.', 'maybe': 'The explanation may name another pidgin.',
+              'unread': 'The sentence around the word is not available.', 'kind': 'The explanation does not clearly call the word a Pidgin spelling or form.'}
+
+def names_other_pidgin(text):
+    """'other' when a text names another people's pidgin or creole, 'maybe' when only an ending says so ("Tahitian pidgin"), else None."""
+    e = _HWC_SAID.sub(' ', _plain(text))
+    return 'other' if _OTHER_CREOLE.search(e) or _NAMED_CREOLE.search(e) else 'maybe' if _UNLISTED.search(e) else None
+
+def pidgin_left(forms, contexts=None, skip=()):
+    """The word forms the AI left untagged although its explanation calls them Pidgin or creole: {index: {'clear': bool, 'why': a key of PIDGIN_WHY
+    or None}}. They are suggestions only: a person gives each one its tag. Clear: the explanation calls the word a Pidgin spelling, form, variant,
+    pronunciation or rendering, and neither it nor the sentence names another pidgin. Left out: the explanation names another people's, or the word
+    is the English term itself. A book in which more than half of these explanations name another people's, or stand on words tagged as one (Tok Pisin),
+    gets none: its Pidgin is not Hawaiʻi's. contexts: {form key: the words around its places}. skip: the indexes that have a row of their own already."""
+    said = [(i, f, 'other' if f.get('tag') and str(f.get('lang')).split('-')[0] in _CREOLE_CODES else names_other_pidgin(f.get('evidence'))) for i, f in enumerate(forms or [])
+            if isinstance(f, dict) and not f.get('current') and _PIDGIN.search(_plain(f.get('evidence')))]
+    if sum(1 for *_, o in said if o == 'other') * 2 > len(said): return {}
+    out = {}
+    for i, f, other in said:
+        if i in skip or f.get('tag') or f.get('rule') or f.get('added') or (f.get('decided') and not f.get('suggested')): continue
+        if other == 'other' or _PIDGIN_TERM.search(_plain(f.get('form'))): continue
+        sent = (contexts or {}).get(f.get('key'))
+        why = ('kind' if not _PIDGIN_KIND.search(_plain(f.get('evidence'))) else 'maybe' if other else
+               'unread' if not sent else 'sentence' if names_other_pidgin(sent) else None)
+        if why == 'kind' and sent and names_other_pidgin(sent): why = 'sentence'
+        out[i] = {'clear': why is None, 'why': why}
+    return out
+
+
 # The English month names, and the languages that spell one of them the same way with a capital (German "November", Malay
 # "September"), where the word may belong to the passage. "May" and "March" are ordinary words and are left out.
 MONTHS_EN = ('January', 'February', 'April', 'June', 'July', 'August', 'September', 'October', 'November', 'December')

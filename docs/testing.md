@@ -36,6 +36,10 @@ The tests in `pipeline/tests/` call one function at a time with hand-made inputs
   - the [OCR word](ocr-words.md) readings, including the one-third limit, the quarter cost of OCR junk characters, and added punctuation, from the AI and from "Finish Review"
 - `test_trim_english.py` (#227, an English "the" or "and" at the edge of a word form): cut only in the listed languages, across
   runs, joined with an equal word form, and the saved answer still found under the longer one, on made-up words.
+- `test_pidgin_left.py` (#227, words the AI describes as Pidgin but leaves untagged): which words are offered and which are
+  clear, the optional fold on the review page (order, counts, buttons, "Undo", its own JavaScript), what "Finish Review"
+  writes for each choice, the approvals the server refuses, nothing changed without an approval, "Review Again" with the same
+  places, and a small made-up book from the review to its tags and report.
 - `test_split_words.py` (#177, words split inside a line):
   - a word drawn across text objects, several marked spaces in one
     word, a marked space inside one text object, a marked space at a word start (not joined), a word across two runs, a word

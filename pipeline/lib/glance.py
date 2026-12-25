@@ -471,8 +471,8 @@ def _language_line(record):
     Languages section); otherwise Not Reviewed, with what is left. Until that section exists every such book reads Not
     Reviewed (review 06, H2: approving the work order as one item must not approve its language tags)."""
     lp = (record.get('workorder') or {}).get('language_parts') or {}
-    none_tagged = langreq.has_forms(lp) and bool(lp.get('forms')) and not any(isinstance(f, dict) and (f.get('tag') or f.get('person')) for f in lp['forms'])
-    if langreq.has_forms(lp): todo = [lp['forms'][i] for i in langreq.to_decide(lp.get('forms'))]   # what a person decides
+    none_tagged = langreq.has_forms(lp) and bool(lp.get('forms')) and not any(isinstance(f, dict) and (f.get('tag') and not langreq.suggested(f) or f.get('person')) for f in lp['forms'])
+    if langreq.has_forms(lp): todo = [lp['forms'][i] for i in langreq.required(lp.get('forms'))]   # what a person decides
     else: todo = list({(p.get('form') or p.get('text')) for p in lp.get('parts') or []})
     lr = record.get('language_review') or {}
     st = record.get('language_status')
@@ -855,7 +855,7 @@ def n_forms(wo):
     review/core.py build_items and language_line), or version 1's distinct words."""
     lp = (wo or {}).get('language_parts') or {}
     if not isinstance(lp, dict): return 0
-    if langreq.has_forms(lp): return len(langreq.to_decide(lp.get('forms')))
+    if langreq.has_forms(lp): return len(langreq.required(lp.get('forms')))
     return len({(p.get('form') or p.get('text')) for p in lp.get('parts') or [] if isinstance(p, dict)})
 def forms_text(n): return f'{n:,} word form{"" if n == 1 else "s"} under "Languages"'
 

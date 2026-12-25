@@ -462,6 +462,7 @@ def decision_list(items, decisions, by=None, now=None):
     out = []
     for it in items:
         d = decisions.get(it['id']) or {}
+        if (it.get('context') or {}).get('suggest') and not d.get('status'): continue      # #227 (291): a suggestion nobody decided
         st = core._status(it, d) if d.get('status') else 'accepted_unreviewed'
         lab = it['label'] if isinstance(it['label'], str) else json.dumps(it['label'], ensure_ascii=False)
         own = it.get('key') == 'alt' and d.get('kept') is True and d.get('value') == it.get('ai'); sid = pressed_in(d)
@@ -544,6 +545,7 @@ def from_summary(ai, final, rv, digest):
     final = copy.deepcopy(final); final.pop('reviewed_by', None)
     decisions = {}
     for it in items:
+        if (it.get('context') or {}).get('suggest'): continue      # #227 (291): newer than such a review
         if it['key'] in core.SEEN_ONLY: decisions[it['id']] = {'status': 'seen'}; continue
         f = _find_final(ai, final, it['loc'])
         e = _walk(ai, it['loc'])
@@ -610,7 +612,19 @@ def carry(items, src):
         carried[k] = d
     return carried, missed
 
-KEPT = ('status', 'value', 'note', 'bulk', 'kept', 'by', 'by_in')     # review 33 F3: a group approval's button (`bulk`, #124) is kept with its choice; #227: `kept`, "Keep This Text
+def ticked_before(items, start, order):
+    """#227 (291r): {card id: places} of the choices of a session finished before the ticked places were kept with a choice: its reviewed order still
+    has them (`picked`; none ticked: decided 'untagged'). Without them the next session would tag every place."""
+    forms = ((order or {}).get('language_parts') or {}).get('forms') or []; by = {f.get('key') or f.get('form'): f for f in forms if isinstance(f, dict)}; out = {}
+    for it in items:
+        d = start.get(it['id']); f = by.get((it.get('context') or {}).get('form_key')) if it.get('kind') == core.LANG_KIND else None
+        if not d or not f or 'places' in d or d.get('status') not in ('approved', 'changed') or f.get('rule') == 'dictionary': continue
+        if isinstance(f.get('picked'), list): out[it['id']] = list(f['picked'])
+        elif (it.get('ai') or d['status'] == 'changed') and f.get('decided') == 'untagged': out[it['id']] = []
+    return out
+
+KEPT = ('status', 'value', 'places', 'note', 'bulk', 'kept', 'by', 'by_in')     # #227 (291): `places`, the ones a person ticked for a word form
+                                                       # (dropped, the next session tagged every place again); review 33 F3: a group approval's button (`bulk`, #124) is kept with its choice; #227: `kept`, "Keep This Text
                                                        # as My Choice"; `by` and `by_in`: who made the choice on an alt text's card, in which session (a note never changes them)
 
 def signed(d, same, st, names, sid, reviewer):
@@ -620,7 +634,7 @@ def signed(d, same, st, names, sid, reviewer):
     return {**d, 'by': core.press_name(d) or str(reviewer or '').strip(), 'by_in': sid}
 
 def page_decisions(ds):
-    """The page's own format: {status, value?, note?, bulk?, kept?, by?, by_in?} (set_in, ai and inferred stay in the session record)."""
+    """The page's own format: {status, value?, places?, note?, bulk?, kept?, by?, by_in?} (set_in, ai and inferred stay in the session record)."""
     return {k: {x: d[x] for x in KEPT if x in d} for k, d in ds.items()}
 
 def preloaded(start):
@@ -761,6 +775,7 @@ def open_session(R, rec, src=None, pdf=None, discard_open=False, say=say_):
         if src != 'ai':
             sv = session(R, src)
             start, missed = carry(items, sv.get('decisions'))
+            for k, ps in ticked_before(items, start, load(os.path.join(p['sessions'], f'{src}.workorder.json'))).items(): start[k] = {**start[k], 'places': ps}
             additions = copy.deepcopy(sv.get('additions') or [])
             forms_signed(additions, sv.get('reviewer'))
             gaps_ack = {g['id']: g['reason'] for g in (sv.get('review') or {}).get('gaps') or [] if g.get('reason')}

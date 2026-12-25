@@ -391,7 +391,7 @@ def _pager_js(cases, folder):
     def chunk(start, end): i = page.index(start); return page[i:page.index(end, i)]
     code = (chunk('const esc = ', '\n') + '\n' + chunk('function fmtN(', '\n') + '\n'
             + 'const LANG_BULK = true; const state = {decisions: {}}; const LANGS = {groups: [], page: 100};\n'
-            + 'function langReadingLeft(g) { return g.reading_ids || []; } function langRuleLeft(g) { return g.rule_ids || []; }\n'
+            + 'function langReadingLeft(g) { return g.reading_ids || []; } function langRuleLeft(g) { return g.rule_ids || []; } function langPidginLeft(g) { return g.pidgin_ids || []; }\n'
             + chunk('const langRows = {};', '// The section') + chunk('function langBar(g) {', 'function langFold(g) {')
             + '\nconst cases = ' + json.dumps(cases) + ';\nLANGS.groups = cases.map(c => c.g);\n'
             + 'const out = cases.map(c => { langPage[c.g.group] = c.p; langRows[c.g.group] = c.rows || []; Object.assign(state.decisions, c.dec || {}); '
@@ -467,7 +467,7 @@ def _undo_js(code_tail, folder):
     def chunk(start, end): i = page.index(start); return page[i:page.index(end, i)]
     code = (chunk('const esc = ', '\n') + '\n' + chunk('function fmtN(', '\n') + '\n'
             + 'const LANG_BULK = true; const state = {decisions: {}}; const LANGS = {groups: [], page: 25};\n'
-            + 'function langReadingLeft(g) { return g.reading_ids || []; } function langRuleLeft(g) { return g.rule_ids || []; }\n'
+            + 'function langReadingLeft(g) { return g.reading_ids || []; } function langRuleLeft(g) { return g.rule_ids || []; } function langPidginLeft(g) { return g.pidgin_ids || []; }\n'
             + chunk('const langRows = {};', '// The section') + chunk('function langBar(g) {', 'function langFold(g) {') + code_tail
             + '\n(typeof print === "function" ? print : console.log)(JSON.stringify(out));')
     out = subprocess.run(js_file_cmd(code, folder), capture_output=True, text=True, timeout=30)
@@ -523,7 +523,7 @@ def test_round32_page_rules():
     assert "const x = Math.max(16, Math.min(ir.right - pw, window.innerWidth - 16 - pw));" in page   # whole on the screen
     assert ".lang-i { width: 24px; height: 24px; min-width: 24px;" in page                                  # round 34: the target 24px,
     assert ".lang-i > span { width: 18px; height: 18px; box-sizing: border-box; border: 1.5px solid var(--muted);" in page   #   the circle 18px
-    assert page.count("langUndoSet(group, act, ids);") == 3 and "langUndoSet(group, act, null);" in page   # one record per button
+    assert page.count("langUndoSet(group, act, ids);") == 4 and "langUndoSet(group, act, null);" in page   # one record per button
     assert "live.textContent = fmtN(ids.length) + ' word form' + (ids.length === 1 ? '' : 's') + ' returned to Not reviewed.';" in page
     assert "langRefocus(group, act);" in page and "function langNote(" not in page
     assert "...(srv.bulk_undo ? { bulk_undo: srv.bulk_undo } : {})" in page and "bulk_undo: state.bulk_undo || null" in page   # round 34: saved

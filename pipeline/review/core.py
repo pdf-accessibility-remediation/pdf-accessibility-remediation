@@ -174,9 +174,9 @@ def quotes_unseen(items, session):
 
 MISSING = object()
 def same_choice(a, b, note=True):
-    """The same choice: status, value, note (unless left out), whether the AI's text was kept, and who made it in which session (the review page's
+    """The same choice: status, value, note (unless left out), a word form's ticked places, whether the AI's text was kept, and who made it in which session (the review page's
     sameChoice). A new press without a name is not the press of someone who can't be named, so a missing name differs from an empty one."""
-    return (all(a.get(x) == b.get(x) for x in ('status', 'value', 'kept') + (('note',) if note else ()))
+    return (all(a.get(x) == b.get(x) for x in ('status', 'value', 'places', 'kept') + (('note',) if note else ()))
             and all(a.get(x, MISSING) == b.get(x, MISSING) for x in ('by', 'by_in')))
 
 def unreadable_scans(pdf, digest):
@@ -238,7 +238,7 @@ def table_notes(x, it, by_obj, labels):
                    'its cells have to be linked to those headers by hand.')
     return out
 
-def build_items(wo, digest, order=None, ro=None):
+def build_items(wo, digest, order=None, ro=None, contexts=None):
     """order: the reading order's entries, for the move preview. ro: the whole reading order (reading_order()); with it,
     each finding no decision answers becomes a card (seen only), and each text rule's card lists what it hides."""
     N = digest['source']['pages']
@@ -361,8 +361,9 @@ def build_items(wo, digest, order=None, ro=None):
         for pg_, _segs, fi_ in langreq.rows(lp): pages_of[fi_].add(pg_)
         clash = {i: c for c in langtag.code_conflicts(lp.get('forms')) for i in c['forms']}   # #227: codes their explanations contradict
         rows = set(langreq.to_decide(lp.get('forms')))            # Latin-script names and English words left untagged: listed, not decided,
-        for i, f in enumerate(lp.get('forms') or []):              # unless the AI tagged nothing at all (then every form is a row)
-            if i not in rows: continue
+        left = langtag.pidgin_left(lp.get('forms'), contexts, rows)   # unless the AI tagged nothing at all (then every form is a row)
+        for i in sorted(rows) + sorted(left, key=lambda i: (not left[i]['clear'], i)):   # #227 (291): then the optional Pidgin fold's, the clear ones first
+            f = lp['forms'][i]
             ps = sorted(pages_of.get(i) or [])
             han_only = 'cjk:han_only' in (f.get('class') or [])
             bulk = bool(f.get('tag') and f.get('confidence') == 'high' and not han_only and f.get('group') != 'existing' and f.get('why') != 'varies'
@@ -382,7 +383,9 @@ def build_items(wo, digest, order=None, ro=None):
                 latin_list=f.get('latin_list') or None, latin_phrase=f.get('latin_phrase') or None,   # proposal 14: the dictionary marks
                 code_conflict={k: clash[i][k] for k in ('lang', 'name', 'says', 'says_name', 'named', 'of')} if i in clash else None,   # #227
                 found_in=f.get('found_in'), corrected_pages=f.get('corrected_pages'),   # #215: only a correction holds it,
-                snippet=f.get('snippet') if f.get('found_in') else None)               #   and the corrected words around it
+                snippet=f.get('snippet') if f.get('found_in') else None,               #   and the corrected words around it
+                **({'suggest': 'hwc', 'suggest_name': langtag.name('hwc'), 'pidgin_bulk': left[i]['clear'] or None,      # #227 (291): the AI's words,
+                    'pidgin_why': langtag.PIDGIN_WHY.get(left[i]['why'])} if i in left else {}))                         #   a person's tag
     if wo.get('notes_for_reviewer'):
         refs = sorted({int(m.group(1)) for m in PAGE_REF.finditer(wo['notes_for_reviewer']) if 1 <= int(m.group(1)) <= N})
         add('notes_for_reviewer', 'notes_for_reviewer', 'Deferred by the AI', ['notes_for_reviewer'], wo['notes_for_reviewer'],
@@ -1232,6 +1235,7 @@ def earlier_review(he_raw):
                     'note': d.get('note') or None})
     for it in items:
         if it.get('key') == 'reading_order': continue      # only the cards the parent's review recorded (below)
+        if (it.get('context') or {}).get('suggest') and it['id'] not in dec: continue      # #227 (291): a suggestion nobody decided
         row(it['id'], it['kind'], it['label'], it.get('page'), it.get('page_label'), it.get('ai'), dec.pop(it['id'], {}))
     for d in dec.values(): row(d['id'], d.get('kind'), d.get('label'), d.get('page'), d.get('page_label'), None, d)
     wr = rv.get('workorder') or {}
@@ -1240,6 +1244,7 @@ def earlier_review(he_raw):
 
 LANG_KIND = 'Languages'
 LANG_UNTAGGED, LANG_EXISTING = 'Left Untagged by the AI', 'Existing Language Tags'
+LANG_PIDGIN = 'Described as Pidgin but Left Untagged'    # #227 (291): optional, a decision only once a person makes one
 LANG_CORRECTED = 'Found in OCR Corrections'           # #215: words only a person's correction of the OCR text holds (no AI answer)
 LANG_PAGE = 25                                     # rows the review page asks for at a time (Patrick, round 12: 25)
 
@@ -1252,8 +1257,9 @@ LANG_PAGE = 25                                     # rows the review page asks f
 #      so no group approval reaches a row the rules leave out, and any other value is refused (review 02, L4).
 #      #227: 'code_conflict' decides a group whose code its explanations contradict (langtag.code_conflicts): the language
 #      they name ("changed" to it), or the AI's code kept ("approved"). The only group button that can change a language.
+#      #227 (291): 'pidgin' (`pidgin_bulk`) approves the words of the optional fold that the AI's explanation plainly calls Pidgin.
 GROUP_BUTTONS = ('all_shown', 'readings', 'printed_reading')
-GROUP_KEYS = {'all_shown': 'bulk', 'readings': 'reading_bulk', 'printed_reading': 'rule_bulk', 'code_conflict': 'code_conflict'}   # each button's row flag
+GROUP_KEYS = {'all_shown': 'bulk', 'readings': 'reading_bulk', 'printed_reading': 'rule_bulk', 'code_conflict': 'code_conflict', 'pidgin': 'pidgin_bulk'}   # each button's row flag
 
 def reading_match(f, rd):
     """#124: a row written only in Chinese characters qualifies for "Approve Forms with Matching Readings" when its
@@ -1283,7 +1289,10 @@ def group_button(d):
 
 def group_ok(it, d):
     """True when the decision is not a group approval, or the row qualifies for the button it came from (each button
-    mapped to its own row flag, review 02 L4; an unknown button qualifies nothing)."""
+    mapped to its own row flag, review 02 L4; an unknown button qualifies nothing). #227 (291): a suggested tag is approved
+    only by name, so an approval that doesn't say which language counts for nothing."""
+    sug = (it.get('context') or {}).get('suggest')
+    if sug and (d or {}).get('status') == 'approved' and d.get('value') != sug: return False
     b = group_button(d)
     if b is None: return True
     flag = (it.get('context') or {}).get(GROUP_KEYS.get(b))
@@ -1297,6 +1306,7 @@ def group_evidence(f, button):
         rd = f.get('reading') or {}
         if not rd.get('text') and button == 'printed_reading': return str(f.get('evidence') or 'the reading printed beside it')[:160]
         return f'the reading printed beside it: {rd.get("text") or ""}'.strip()[:160]
+    if button == 'pidgin': return ('the AI\'s explanation' + (f': {f["evidence"]}' if f.get('evidence') else ''))[:160]
     return ('the AI at high confidence' + (f': {f["evidence"]}' if f.get('evidence') else ''))[:160]
 
 def lang_group(it):
@@ -1305,6 +1315,7 @@ def lang_group(it):
     c = it.get('context') or {}
     if c.get('current') is not None or c.get('group') == 'existing': return LANG_EXISTING
     if c.get('found_in') == FOUND_IN: return LANG_CORRECTED
+    if c.get('suggest'): return LANG_PIDGIN
     if it.get('ai') is None: return LANG_UNTAGGED
     return langtag.name(it['ai']) or 'Another Language'
 
@@ -1314,7 +1325,7 @@ def lang_written(it):
     apply.py leaves: on an element, fix_lang_values's tidied value (langtag.kept_value, worked out on the word form's text),
     in the marks alone, the value as written; both values when its places differ. None when nothing is written."""
     c = it.get('context') or {}; cur = c.get('current')
-    if not cur: return it.get('ai')
+    if not cur: return it.get('ai') or c.get('suggest')
     el, raw = langtag.kept_value(cur, it.get('label') or ''), str(cur)
     vals = {'marks': [raw], 'mixed': [el, raw]}.get(c.get('carried'), [el])       # no `carried` (made before it): on an element
     return ', '.join(dict.fromkeys(vals))
@@ -1324,23 +1335,37 @@ def language_summary(items, older=()):
     one value the fold's rows write, when they all write the same (review 12, C), else None. `reading_ids`: the fold's
     rows that "Approve Forms with Matching Readings" may approve (#124), whether their rows are loaded or not. `ids`:
     every row of the fold, in the order the pages show them, so the fold's "not reviewed" count covers the whole language
-    while one page of LANG_PAGE rows is loaded (review 31, Patrick's pages). `page`: LANG_PAGE."""
+    while one page of LANG_PAGE rows is loaded (review 31, Patrick's pages). `page`: LANG_PAGE. #227 (291): `optional` marks
+    the fold of words described as Pidgin, which stands where Pidgin's own fold does and is in no count of what is left to
+    review (`total`); `pidgin_ids`: its rows the group button may approve."""
     g = collections.OrderedDict(); codes = collections.defaultdict(set)
     for it in items:
         if it.get('kind') != LANG_KIND: continue
-        k = lang_group(it); x = g.setdefault(k, {'group': k, 'count': 0, 'bulk': 0, 'places': 0, 'ids': [], 'reading_ids': [], 'rule_ids': [], 'tally': []})
+        k = lang_group(it); x = g.setdefault(k, {'group': k, 'count': 0, 'bulk': 0, 'places': 0, 'ids': [], 'reading_ids': [], 'rule_ids': [], 'pidgin_ids': [], 'tally': []})
         c = it.get('context') or {}
         x['count'] += 1; x['bulk'] += bool(c.get('bulk')); x['places'] += c.get('places') or 0
         x['tally'].append(c.get('ptag', c.get('places') or 0))   # round 43, review 27 N1: each row's places a tag can reach, for the fixed heading
         x['ids'].append(it['id'])                                       # review 31 (pages): the fold counts the whole language
         if c.get('reading_bulk'): x['reading_ids'].append(it['id'])      # #124: every qualifying row of the fold, loaded or not
         if c.get('rule_bulk'): x['rule_ids'].append(it['id'])            # #132: the rows the reading rule decided
+        if c.get('pidgin_bulk'): x['pidgin_ids'].append(it['id'])        # #227 (291)
+        if c.get('suggest'): x['optional'] = True
         codes[k].add(lang_written(it))
     for k, x in g.items(): x['code'] = next(iter(codes[k])) if len(codes[k]) == 1 and k != LANG_UNTAGGED else None
-    order = sorted(g.values(), key=lambda x: (x['group'] in (LANG_UNTAGGED, LANG_EXISTING, LANG_CORRECTED), x['group']))
+    order = sorted(g.values(), key=lambda x: (x['group'] in (LANG_UNTAGGED, LANG_EXISTING, LANG_CORRECTED),
+                                              langtag.name('hwc') + '\uffff' if x['group'] == LANG_PIDGIN else x['group']))
     names = sorted({(code, name) for code, name in langtag.NAMES.items() if code != 'qaa'}, key=lambda x: x[1])
-    return {'groups': order, 'total': sum(x['count'] for x in order), 'names': [{'code': c, 'name': n} for c, n in names], 'page': LANG_PAGE,
+    return {'groups': order, 'total': sum(x['count'] for x in order if not x.get('optional')), 'names': [{'code': c, 'name': n} for c, n in names], 'page': LANG_PAGE,
             'code_conflicts': code_conflicts(items, older)}
+
+def add_suggested(data, ai, digest, contexts):
+    """#227 (291): a review prepared before the optional Pidgin fold existed gets its rows when it is opened. True when any was added."""
+    lp = (ai or {}).get('language_parts')
+    if not langreq.has_forms(lp): return False
+    have = {it['id'] for it in data['items']}
+    new = [it for it in build_items({'language_parts': lp}, digest, contexts=contexts) if (it.get('context') or {}).get('suggest') and it['id'] not in have]
+    data['items'].extend(new)
+    return bool(new)
 
 def code_conflicts(items, older=()):
     """#227: the groups of word forms whose language code their explanations contradict, for the box above the folds: every
@@ -1361,6 +1386,28 @@ def language_contexts(R):
         x = load(p)
         if isinstance(x, dict): return x.get('contexts') if p.endswith('language_run.json') else x
     return {}
+
+NEAR = 200                                              # characters on each side of a place: at 100 a word in a list of another people's forms was missed, at 300 whole word lists fell under one mention
+def pidgin_contexts(R, pdf, lp):
+    """#227 (291r): language_contexts() with the words around every place of the words the optional Pidgin fold calls clear. That file holds the first
+    place only, and a later one may speak of another people's pidgin. A page that can't be read adds nothing."""
+    ctx = language_contexts(R) or language_contexts(os.path.dirname(os.path.normpath(R))); forms = (lp or {}).get('forms') if langreq.has_forms(lp) else None
+    clear = {i for i, x in langtag.pidgin_left(forms, ctx, set(langreq.to_decide(forms))).items() if x['clear']} if forms else ()
+    if not clear or not pdf or not os.path.isfile(pdf): return ctx
+    import pypdfium2 as pdfium
+    pages = collections.defaultdict(set); out = dict(ctx)
+    for page, _, i in langreq.rows(lp):
+        if i in clear: pages[page].add(i)
+    doc = pdfium.PdfDocument(pdf)
+    try:
+        for page, some in sorted(pages.items()):
+            try: t = re.sub(r'\s+', ' ', doc[page - 1].get_textpage().get_text_range())
+            except Exception: continue
+            for i in sorted(some):
+                f = forms[i]; near = [t[max(0, m.start() - NEAR):m.end() + NEAR] for m in re.finditer(r'(?<!\w)' + re.escape(f['form']) + r'(?!\w)', t)]
+                if near: out[f['key']] = ' … '.join([out.get(f['key']) or '', *near])
+    finally: doc.close()
+    return out
 
 def language_refused(R):
     """{form key: the language tag the AI answered that is not in the pipeline's list, or names a group} (Patrick, 6f), from the language
@@ -1410,6 +1457,7 @@ def language_rows(items, group, start=0, n=LANG_PAGE, contexts=None, refused=Non
                     'rule': c.get('rule'), 'reading_bulk': bool(c.get('reading_bulk')), 'rule_bulk': bool(c.get('rule_bulk')), 'no_answer': c.get('no_answer'),
                     'latin_list': bool(c.get('latin_list')), 'latin_phrase': c.get('latin_phrase'),   # proposal 14: shown, never decided
                     **({'code_conflict': c['code_conflict']} if c.get('code_conflict') else {}),                      # #227
+                    **({k: c[k] for k in ('suggest', 'suggest_name', 'pidgin_why', 'pidgin_bulk') if c.get(k)}),         # #227 (291)
                     **({'older': True} if c.get('form_key') in older else {}),                                        # #227
                     **({'found_in': c['found_in'], 'corrected_pages': c.get('corrected_pages') or []} if c.get('found_in') else {}),   # #215
                     **({'reading': {'text': rd.get('text'), 'lang': rd.get('lang'), 'langs': rd.get('langs') or [],
@@ -1460,7 +1508,7 @@ def prepare(R, pdf):
     if ai is None or digest is None: sys.exit(f'{R} has no workorder.ai.json or _audit/digest.json: run run_api.sh with REVIEW=1 first')
     save(os.path.join(R, '_audit', 'dryrun.json'), dry_run(R, pdf))
     ro = reading_order_for(os.path.join(R, '_audit'), digest, ai)
-    items = build_items(ai, digest, ro['entries'], ro)
+    items = build_items(ai, digest, ro['entries'], ro, contexts=pidgin_contexts(R, pdf, ai.get('language_parts')))
     alt_quote_notes(R, items, digest)                 # 102c: AI alt text that quotes the page's printed text, to check
     scans = unreadable_scans(pdf, digest); unreadable_scan_notes(items, scans)   # #227
     run = load(os.path.join(R, 'run.json')) or (load(os.path.join(os.path.dirname(os.path.normpath(R)), 'record.json')) or {}).get('run') or {}
@@ -1512,6 +1560,9 @@ def apply_decisions(ai_wo, items, decisions, reviewer='', earlier=None):
     wo = copy.deepcopy(ai_wo)
     for x in wo.get('alt') or []:
         if isinstance(x, dict): x.pop('quote_decision', None)      # this review's own, never one from before
+    lp = wo.get('language_parts')
+    for x in (lp.get('forms') if isinstance(lp, dict) else None) or []:
+        if isinstance(x, dict): x.pop('suggested', None)           # #227 (291): a person's press only, never the AI's word
     drop = []
     for it in items:
         d = decisions.get(it['id']) or {}
@@ -1525,6 +1576,11 @@ def apply_decisions(ai_wo, items, decisions, reviewer='', earlier=None):
         if it['key'] == 'language_parts':                # a form's tag, for all its places at once: never removed from the list
             f = wo['language_parts']['forms'][it['loc'][2]]
             if not group_ok(it, d): continue              # #124: a group approval the row doesn't qualify for decides nothing
+            sug = (it.get('context') or {}).get('suggest')
+            if sug and st:                                # #227 (291): the tag comes from the AI's explanation and this person's approval
+                was = (earlier or {}).get(it['id']); by = was['by'] if was else str(reviewer or '').strip()
+                f['suggested'] = {'lang': sug, 'from': 'explanation', **({'by': by} if by else {})}
+                if st == 'approved': f['lang'] = sug; f['tag'] = True
             if st == 'approved' and group_button(d) not in (None, 'code_conflict') and f.get('tag'):
                 f['group_approval'] = {'button': group_button(d), 'lang': f.get('lang'), 'evidence': group_evidence(f, group_button(d))}
             if group_button(d) == 'code_conflict' and st in ('approved', 'changed'):        # #227: which way the group was decided, and the AI's own code
@@ -1534,7 +1590,7 @@ def apply_decisions(ai_wo, items, decisions, reviewer='', earlier=None):
             if st == 'rejected': f['tag'] = False; f['decided'] = 'remove' if f.get('current') else 'untagged'   # the PDF's own tag: removed
             elif st == 'changed' and d.get('value'):
                 f['lang'] = str(d['value']).strip(); f['tag'] = True; f['decided'] = 'changed'
-                if f.get('why') == 'varies' and not f.get('current') and isinstance(d.get('places'), list):   # round 18: the places a person
+                if f.get('why') == 'varies' and not sug and not f.get('current') and isinstance(d.get('places'), list):   # round 18: the places a person
                     # ticked, only; never on the PDF's own tag, changed per word form only (review 21 L1)
                     mine = {langreq.row_id(pg_, sg_) for pg_, sg_, fi_ in langreq.rows(wo['language_parts']) if fi_ == it['loc'][2]}
                     f['picked'] = sorted({y for x in d['places'] if isinstance(x, str) for y in x.split(';')} & mine)   # an occurrence's rows together (review 19 L2)
@@ -1544,7 +1600,7 @@ def apply_decisions(ai_wo, items, decisions, reviewer='', earlier=None):
                 if not langtag.valid_part(f['lang']) and langtag.registered(f['lang']): f['custom'] = True   # Patrick (6g): a person's own tag
                 else: f.pop('custom', None)
             elif st in ('approved', 'changed'): f['decided'] = 'tagged' if f.get('tag') else 'kept' if f.get('current') else 'untagged'   # "Keep the Tag" (review 08, M5)
-            if (st in ('approved', 'changed') and f.get('why') != 'varies' and not f.get('current') and f.get('tag')
+            if (st in ('approved', 'changed') and (sug or f.get('why') != 'varies') and not f.get('current') and f.get('tag')
                     and isinstance(d.get('places'), list)):   # round 21 (Patrick): any row's "Places" fold, a place unticked
                 mine = {langreq.row_id(pg_, sg_) for pg_, sg_, fi_ in langreq.rows(wo['language_parts']) if fi_ == it['loc'][2]}
                 pk = {y for x in d['places'] if isinstance(x, str) for y in x.split(';')} & mine   # an occurrence's rows together
@@ -2033,11 +2089,11 @@ def word_form_search(R, run_dir, data, ai_wo, digest, items, untag=None):
                           untag=(untag or {}).get('runs'),   # review 25 E: the server's one walk (N2)
                           corrected=corrections_now(run_dir or R))   # #215: words only a correction holds are found too
 
-BULK_ACTS = ('bulk', 'readings', 'printed_reading')   # the review page's group-approval buttons (round 34: one Undo each)
+BULK_ACTS = ('bulk', 'readings', 'printed_reading', 'pidgin')   # the review page's group-approval buttons (round 34: one Undo each)
 
 def bulk_undo_record(x):
     """Round 34 (Patrick): the review page's record of each group approval's last use, {language: {button: [row ids]}},
-    kept in the session's draft so its "Undo (N)" survives a reload. Only what has that shape is kept (the three buttons,
+    kept in the session's draft so its "Undo (N)" survives a reload. Only what has that shape is kept (the four buttons,
     row ids as text, sizes bounded); anything else is dropped, so a draft without it loads with no Undo."""
     if not isinstance(x, dict): return None
     out = {}
@@ -2057,7 +2113,7 @@ def released_keys(items, decisions):
         if it.get('kind') != LANG_KIND: continue
         c = it.get('context') or {}; d = (decisions or {}).get(it['id']) or {}; st = d.get('status')
         if c.get('current') or not c.get('form_key'): continue
-        if st == 'rejected' or (st == 'approved' and not it.get('ai')): out.append(c['form_key'])
+        if st == 'rejected' or (st == 'approved' and not it.get('ai') and not c.get('suggest')): out.append(c['form_key'])
     return out
 
 VARIES_LINE = 'The AI was unsure: this word form is a name in some places and a word in others. Select the places to tag.'
@@ -2096,7 +2152,7 @@ def varies_places(lp, it, search):
                     **({'italic': sp['italic']} if 'italic' in sp else {}),   # round 30 (+ mixed italics): bool or [[chunk, bool], ...]
                     **({'untag': {'why': spk['why'], **({'heading': True} if spk.get('heading') else {}), **({'rule': spk['rule']} if spk.get('rule') else {})}}
                        if spk else {})})   # review 25: no box, why
-    return {'places': out, 'total': len(out), **({'line': VARIES_LINE} if f.get('why') == 'varies' else {})}
+    return {'places': out, 'total': len(out), **({'line': VARIES_LINE} if f.get('why') == 'varies' and not (it.get('context') or {}).get('suggest') else {})}
 
 def word_form_view(res, others=(), search=None, released=()):
     """A search's answer for the page: the first addform.SHOWN places (no rows: the page names places by id), with how
@@ -2145,8 +2201,9 @@ def added_totals(saved, items, search, base_more=None):
     return out
 
 def unreviewed(items, decisions, dict_state=None, ai_wo=None):
-    out = [it['id'] for it in items if not (decisions.get(it['id']) or {}).get('status')
-           or (it.get('kind') == LANG_KIND and not group_ok(it, decisions.get(it['id'])))]     # #124: a group approval it doesn't qualify for
+    out = [it['id'] for it in items if not (it.get('context') or {}).get('suggest')      # #227 (291): the optional fold holds nothing back
+           and (not (decisions.get(it['id']) or {}).get('status')
+                or (it.get('kind') == LANG_KIND and not group_ok(it, decisions.get(it['id']))))]     # #124: a group approval it doesn't qualify for
     dr = ((ai_wo or {}).get('language_parts') or {}).get('dictionary_rule') if isinstance(ai_wo, dict) else None
     if isinstance(dr, dict):
         ds = dict_state if isinstance(dict_state, dict) else {}
@@ -3125,9 +3182,12 @@ def language_review(items, decisions):
     """The Languages section's decisions, counted for the record (record language_review; lib/glance.py's Language Tags
     line reads it): every word form a person had to decide, how many were tagged, left untagged or changed, how many in a
     group approval (and by which button, #124), how many the reading rule had decided (#123), and how many were left
-    without a decision. None when the work order has no language rows."""
-    ls = [it for it in items if it.get('kind') == LANG_KIND]
+    without a decision. None when the work order has no language rows. #227 (291): `pidgin` counts the optional fold's
+    decisions on their own, once there are any."""
+    ls = [it for it in items if it.get('kind') == LANG_KIND and not (it.get('context') or {}).get('suggest')]
     if not ls: return None
+    pid = collections.Counter(_status(it, decisions.get(it['id'])) for it in items if it.get('kind') == LANG_KIND and (it.get('context') or {}).get('suggest'))
+    pid = {k: pid[k] for k in ('approved', 'changed', 'rejected') if pid[k]}
     c = collections.Counter(_status(it, decisions.get(it['id'])) for it in ls)
     grp = collections.Counter(group_button(decisions.get(it['id'])) for it in ls
                               if group_button(decisions.get(it['id'])) and _status(it, decisions.get(it['id'])) == 'approved')
@@ -3136,7 +3196,7 @@ def language_review(items, decisions):
             **({'code_conflict': {'changed': cc['changed'], 'kept': cc['approved']}} if cc['changed'] or cc['approved'] else {}),
             'not_reviewed': c['accepted_unreviewed'] + c['seen'],
             'bulk': sum(grp.values()), 'bulk_by': {b: grp[b] for b in GROUP_BUTTONS},
-            'local': sum(1 for it in ls if (it.get('context') or {}).get('rule'))}
+            'local': sum(1 for it in ls if (it.get('context') or {}).get('rule')), **({'pidgin': pid} if pid else {})}
 
 def _status(it, d):
     st = (d or {}).get('status') or 'accepted_unreviewed'

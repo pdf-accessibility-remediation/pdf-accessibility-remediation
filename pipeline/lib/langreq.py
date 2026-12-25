@@ -573,6 +573,15 @@ def to_decide(forms):
     if not pick: return non_dict
     return sorted(set(pick) | {i for i in non_dict if fs[i].get('latin_phrase')})
 
+def suggested(f):
+    """#227 (291): True for a form the AI left untagged that a person decided on the review page's optional Pidgin fold."""
+    return isinstance(f, dict) and isinstance(f.get('suggested'), dict)
+
+def required(forms):
+    """to_decide() of a reviewed work order without the forms of the optional Pidgin fold: they count as they were, untagged and with no row to decide."""
+    fs = [{**f, 'tag': False} if suggested(f) else f for f in forms or []]
+    return [i for i in to_decide(fs) if not suggested(fs[i])]
+
 def row_id(page, segs):
     """One place's id from its page and segments [[mcid, first, last], …]: the same as review/addform.place_id gives the
     search's occurrence ("12:40.3-9", or "12:40.3-9+41.0-4" across runs), so a person's choice of places (`picked`)

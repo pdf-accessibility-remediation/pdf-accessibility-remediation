@@ -323,6 +323,7 @@ FORM_KEYS = {'key', 'form', 'group', 'class', 'lang', 'confidence', 'why', 'evid
              'latin_list', 'latin_phrase',      # proposal 14: the review page's dictionary marks (review 15, M1)
              'added',                           # #176 round 08 item 13: a word form a person added ({by, on})
              'picked',                          # #176 round 18/21: the places a person ticked (langreq.row_id strings)
+             'suggested',                       # #227 (291): a word the AI left untagged, decided on the optional Pidgin fold ({lang, from, by})
              'trimmed',                         # #227: the longer forms this one was before an English "the" or "and" was cut (langreq.trim_english)
              'dict_override'}                   # #162 (M4): a reviewer's per-form override of the book-level dictionary rule
 RULES = {'reading', 'dictionary'}               # lib/hanreading.RULE (#123), lib/langfilter.RULE (#162)
@@ -331,7 +332,7 @@ DICT_RULE_KEYS = {'scope', 'lang', 'custom', 'confirmed', 'declined', 'brackets_
 DICT_SCOPES = {'entries', 'headwords'}
 from lib.langreq import NO_ANSWER   # why a form has no AI answer (#137); one list, so a new reason is never dropped here (#151, review 22 M3)
 READING_KEYS = {'lang', 'langs', 'text', 'with', 'places', 'back'}
-GROUP_APPROVALS = {'all_shown', 'readings', 'printed_reading', 'code_conflict'}   # the review page's group-approval buttons (#124; #132 the third; #227 the fourth)
+GROUP_APPROVALS = {'all_shown', 'readings', 'printed_reading', 'code_conflict', 'pidgin'}   # the review page's group-approval buttons (#124; #132 the third; #227 the rest)
 
 def _check_rows(lp, pages, dropped):
     """language_parts versions 2 and 3 (lib/langreq.to_rows): forms, and rows [page, mcid, first, last, form index] or
@@ -394,6 +395,9 @@ def _check_rows(lp, pages, dropped):
         g = f.get('group_approval')
         if g is not None and not (isinstance(g, dict) and g.get('button') in GROUP_APPROVALS):
             dropped.append({'where': 'language_parts.forms', 'item': f.get('form'), 'why': 'group_approval not one of the group-approval buttons'}); f.pop('group_approval')
+        s = f.get('suggested')
+        if s is not None and not (isinstance(s, dict) and set(s) <= {'lang', 'from', 'by'} and langtag.valid_part(s.get('lang')) and s.get('from') == 'explanation'):
+            dropped.append({'where': 'language_parts.forms', 'item': f.get('form'), 'why': 'suggested not a suggestion record'}); f.pop('suggested')
     keep, seen = [], {}
     for r in lp.get('parts') if isinstance(lp.get('parts'), list) else []:
         why = None

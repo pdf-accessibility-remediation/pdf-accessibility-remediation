@@ -581,7 +581,7 @@ async function saveNow() {
     const at = state.saved_at, was = OCR, [s, b] = await post('/keep');
     if (s === 200) {                                   // kept, or skipped as older than the draft on disk
       ok = true; saveAlert(''); gotCheck(b, at); refreshMoves(b.move_previews); ocrLive(b.ocr_live, was);
-      if (!OCR_ONLY && LANGS.total) boxesLoad('choice');   // round 16: a saved choice may change the boxes' basis; the whole-book buttons grey while they are prepared again
+      if (!OCR_ONLY && (LANGS.groups || []).length) boxesLoad('choice');   // round 16: a saved choice may change the boxes' basis; the whole-book buttons grey while they are prepared again
     }
     else if (s === 409) ok = true;                     // Finish has started: it records the draft itself
     else saveAlert('Your last changes could not be saved to the run: ' + (b.error || 'the server refused them') + ' Change it and they are saved again.');
@@ -1676,7 +1676,7 @@ function sameVal(x, y) {                               // as Python's ==: object
 }
 // still the preloaded choice: the test review/sessions.py finish_session uses to keep a choice's earlier session (core.same_choice); without
 // its note, the test for whose choice it is
-const sameChoice = (a, b, note = true) => ['status', 'value', 'kept', ...(note ? ['note'] : [])].every(k => sameVal(a[k], b[k])) &&
+const sameChoice = (a, b, note = true) => ['status', 'value', 'places', 'kept', ...(note ? ['note'] : [])].every(k => sameVal(a[k], b[k])) &&
   ['by', 'by_in'].every(k => k in a === k in b && sameVal(a[k], b[k]));
 function inView(v, id, c) {                            // a decision's card
   const d = c.decisions[id] || {}, s = d.status;
@@ -3399,8 +3399,11 @@ if (location.hash === '#ocr-replaced') setTimeout(toReplaced, 0);      // #227: 
 // reading printed beside them names the row's language (the server's list, review/core.py reading_match), loaded or not;
 // "Approve Forms Decided by Their Printed Reading" (#132) approves the fold's rows the reading rule decided, with no AI
 // answer behind them (rule_match), loaded or not.
-// Each choice records its button (d.bulk: 'all_shown', 'readings' or 'printed_reading'); the server counts it only where
-// the row qualifies.
+// Each choice records its button (d.bulk: 'all_shown', 'readings', 'printed_reading' or 'pidgin'); the server counts it only
+// where the row qualifies.
+// #227 (291): one fold is optional (g.optional): words the AI calls Pidgin in its explanation but left as English. Its rows
+// work like the others, with the tag suggested (r.suggest) where the AI gave none (r.ai): "Approve" says that tag by name,
+// and nothing about them counts as left to review. "Approve forms the AI names as Pidgin" approves the plain cases.
 const LANG_BULK = true;                                   // group approval: on (#124)
 const LANGS = DATA.languages || { groups: [], total: 0, names: [] };
 const langBox = document.getElementById('languages');
@@ -3425,17 +3428,17 @@ function langStatusHtml(r, d) {
   const nameOf = c => (LANGS.names.find(x => x.code === c) || {}).name || CUSTOM_NAMES[c] || null;   // 6g: a custom tag with no name shows the tag
   const val = (name, code) => esc(name || code || '') + langCode(name ? code : '');
   if (!d || !d.status) return 'Not reviewed';
-  if (!langVaries(r) && !r.current && Array.isArray(d.places) && (d.status === 'changed' || (d.status === 'approved' && r.ai))) {   // round 21: a place unticked in "Places"
+  if (!langVaries(r) && !r.current && Array.isArray(d.places) && (d.status === 'changed' || (d.status === 'approved' && (r.ai || r.suggest)))) {   // round 21: a place unticked in "Places"
     const k = langTickedN(r, d.places), n = langPtag(r);   // review 25 (Patrick): only places a tag can reach
     if (!k) return 'Left untagged (no place selected)';
     return (d.status === 'changed' ? 'Tagged at ' : 'Approved at ') + fmtN(k) + ' of ' + fmtN(n) + ' place' + (n === 1 ? '' : 's') + ': ' +
-      (d.status === 'changed' ? val(nameOf(d.value), d.value) : val(r.lang_name || nameOf(r.ai), r.written || r.ai));
+      (d.status === 'changed' ? val(nameOf(d.value), d.value) : val(r.lang_name || r.suggest_name || nameOf(r.ai), r.written || r.ai));
   }
   if (d.status === 'changed' && Array.isArray(d.places)) return 'Tagged at ' + fmtN(langTickedN(r, d.places)) + ' of ' + fmtN(langPtag(r)) + ' place' + (langPtag(r) === 1 ? '' : 's') + ': ' + val(nameOf(d.value), d.value);   // round 18: a varying form
   if (d.status === 'changed') return 'Tagged: ' + val(nameOf(d.value), d.value) + (d.bulk === 'code_conflict' ? ' (changed for the whole group)' : '');   // #227
   if (r.current) return (d.status === 'rejected' ? 'Removed: ' : 'Kept: ') + val(r.current_name, r.written || r.current_written || r.current);
-  if (d.status === 'rejected' || !r.ai) return 'Left untagged';
-  return 'Approved: ' + val(r.lang_name || nameOf(r.ai), r.written || r.ai) + (LANG_BULK && d.bulk ? (d.bulk === 'code_conflict' ? ' (kept for the whole group)' : d.bulk === 'readings' ? ' (in a group approval: matching reading)' : d.bulk === 'printed_reading' ? ' (in a group approval: printed reading)' : ' (in a group approval)') : '');
+  if (d.status === 'rejected' || !(r.ai || r.suggest)) return 'Left untagged';
+  return 'Approved: ' + val(r.lang_name || r.suggest_name || nameOf(r.ai), r.written || r.ai) + (LANG_BULK && d.bulk ? (d.bulk === 'code_conflict' ? ' (kept for the whole group)' : d.bulk === 'pidgin' ? ' (in a group approval: the AI\'s explanation)' : d.bulk === 'readings' ? ' (in a group approval: matching reading)' : d.bulk === 'printed_reading' ? ' (in a group approval: printed reading)' : ' (in a group approval)') : '');
 }
 // #123, #124: the reading printed beside a form in Chinese characters alone, in staff words
 function langReading(r) {
@@ -3532,7 +3535,7 @@ function boldIn(text, form, it) {                        // a row's context line
 // choice applies to the ticked places only. Unticked places stay untagged. The ticks are kept in the decision (`places`,
 // the places' ids) once a language is chosen, and before that on the page (VTICK).
 const VARIES = {}, VTICK = {};
-function langVaries(r) { return r.why === 'varies' && !r.current; }
+function langVaries(r) { return r.why === 'varies' && !r.current && !r.suggest; }   // #227 (291): a suggested tag starts with every place ticked
 function langVTicked(id) {
   const r = Object.values(langRows).flat().find(x => x.id === id);
   return r ? langTicks(r) : (VTICK[id] || (VTICK[id] = new Set(((state.decisions[id] || {}).places) || [])));
@@ -3546,7 +3549,7 @@ function langPFold(r) { return !langVaries(r) && !r.current && (r.places || 0) >
 // Round 24 (Patrick, item 8): a row the AI left untagged (a name, part of English, not sure, not a known language, or
 // "varies") starts with no place ticked; a row the AI tagged starts with all. A saved choice keeps its places; one saved
 // without places (a language for every place) starts with all.
-function langUnticked(r) { return !r.current && (langVaries(r) || !r.ai); }
+function langUnticked(r) { return !r.current && !r.suggest && (langVaries(r) || !r.ai); }
 function langTicks(r) {                                  // the ticked places (VTICK), kept once the list is loaded
   if (VTICK[r.id]) return VTICK[r.id];
   const d = state.decisions[r.id] || {}, v = VARIES[r.id];
@@ -3576,10 +3579,12 @@ function langSyncPlaces(id, r) {                         // the decision's `plac
   r = r || Object.values(langRows).flat().find(x => x.id === id); if (!r) return;
   if (langVaries(r)) { if (d.status !== 'changed') delete d.places; else if (VTICK[id] || VARIES[id]) d.places = [...langVTicked(id)]; return; }
   const v = VARIES[id];
-  if (d.status === 'rejected' || r.current || !(r.ai || d.status === 'changed')) { delete d.places; return; }   // review 21 N2: "Leave Untagged" keeps no ticks
+  if (d.status === 'rejected' || r.current || !(r.ai || r.suggest || d.status === 'changed')) { delete d.places; return; }   // review 21 N2: "Leave Untagged" keeps no ticks
   if (!VTICK[id] || !v || !v.places) return;            // never opened: the saved choice, if any, stands
   const all = v.places.filter(p => !p.untag).map(p => p.id), t = VTICK[id];   // round 40, review 25: every place that can be tagged
-  if (all.every(x => t.has(x))) delete d.places; else d.places = all.filter(x => t.has(x));
+  if (all.every(x => t.has(x))) { delete d.places; return; }
+  const now = all.filter(x => t.has(x)), halves = a => [...new Set(a.flatMap(x => x.split(';')))].sort().join();   // 291r: the same places in another order, or by a broken word's halves, are the same choice
+  if (!Array.isArray(d.places) || halves(d.places) !== halves(now)) d.places = now;
 }
 const PEXP = new Set();                                  // UI Fix 4: expanded "Places" folds kept across redraws
 function langPFoldHtml(r) {
@@ -3631,14 +3636,19 @@ async function langVariesLoad(r) {
   try { const x = await fetch('/lang-places?id=' + encodeURIComponent(r.id)); v = await x.json(); if (x.status !== 200) v = { error: v.error || 'The places could not be listed.' }; }
   catch (e) { v = { error: 'The places could not be listed. Reload the page.' }; }
   VARIES[r.id] = v;
+  const was = (state.decisions[r.id] || {}).places;       // 291r: ticks restored from a reviewed order name a broken word by its halves
+  if (v.places && Array.isArray(was)) { const have = new Set(was.flatMap(x => x.split(';'))); VTICK[r.id] = new Set(v.places.filter(p => !p.untag && p.id.split(';').every(x => have.has(x))).map(p => p.id)); }
   const box = document.getElementById('lv-' + r.id); if (box) { box.innerHTML = langVariesList(r); syncPlaceExpand(box); }
   if (langPFold(r)) { langTicks(r); langSyncPlaces(r.id, r); }   // round 21: the saved ticks met the loaded list
 }
+// The language a person chose in "Change Language" (an approved suggestion carries its own tag as `value`)
+function langOwn(r, d) { return r && r.suggest && d.status === 'approved' ? null : d.value || null; }
+function langOwnNow(id) { return langOwn(Object.values(langRows).flat().find(x => x.id === id), state.decisions[id] || {}) || ''; }
 function langRowHtml(r) {
   const d = state.decisions[r.id] || {};
   // #159 (scale check): the full list is built when the control is reached (langFillSelect): 92 options on each of
   // thousands of rows made every redraw slow. Until then it holds the prompt and the current choice only.
-  const cur0 = d.value ? (LANGS.names.find(x => x.code === d.value) || { code: d.value, name: CUSTOM_NAMES[d.value] || d.value }) : null;
+  const cur0 = langOwn(r, d) ? (LANGS.names.find(x => x.code === d.value) || { code: d.value, name: CUSTOM_NAMES[d.value] || d.value }) : null;
   const varies = langVaries(r);
   const opts = '<option value="">' + (varies ? 'Language for Selected Places' : 'Change Language') + '</option>' + (cur0 ? '<option value="' + esc(cur0.code) + '" selected>' + esc(cur0.name) + (cur0.name !== cur0.code ? ' · ' + esc(cur0.code) : '') + '</option>' : '') +   // the value written (review 12, C)
     '<option value="__custom">Custom Tag</option>';
@@ -3649,10 +3659,11 @@ function langRowHtml(r) {
              : r.current ? 'The PDF tags it as ' + cur + (r.ai ? '; the AI suggests ' + esc(r.lang_name || r.ai) : '')
              : r.ai && r.rule ? 'The reading printed beside it tags it as <b>' + esc(r.lang_name || r.ai) + '</b> (a fixed rule, not the AI: every place has the reading)'   // #123
              : r.ai ? 'The AI tags it as <b>' + esc(r.lang_name || r.ai) + '</b>' + (r.confidence ? ' (' + esc(r.confidence) + ' confidence)' : '')
+             : r.suggest ? 'The AI left it untagged but describes it as Pidgin. Suggested tag: <b>' + esc(r.suggest_name) + '</b>' + (r.pidgin_why ? '. ' + esc(r.pidgin_why) : '')   // #227 (291)
              : langUntagged(r);
   const reading = langReading(r);
-  const keep = r.current ? 'Keep the Tag' : r.ai ? 'Approve' : 'Leave Untagged';
-  const drop = r.current ? 'Remove the Tag' : r.ai ? 'Leave Untagged' : null;
+  const keep = r.current ? 'Keep the Tag' : r.ai || r.suggest ? 'Approve' : 'Leave Untagged';
+  const drop = r.current ? 'Remove the Tag' : r.ai || r.suggest ? 'Leave Untagged' : null;
   return '<div class="lang-row" id="lang-' + esc(r.id) + '" data-id="' + esc(r.id) + '"' + (d.status ? ' data-status="' + esc(d.status) + '"' : '') + '>' +
     '<div class="lang-left"><div class="lang-form' + (r.italic_all === true ? ' it' : '') + '" lang="' + esc(r.ai || '') + '">' + italicHtml(r.form, r.italic_all) + '</div>' +   // the status outside the lang element
     '<div class="lang-meta lang-status" role="status">' + langStatusHtml(r, d) + '</div>' + langCantLine(r.untag) + '</div>' +   // round 43
@@ -3679,7 +3690,7 @@ function langLeft() {                                    // word forms under "La
   return Math.max(0, ((DATA.languages || {}).total || 0) - langDecided());
 }
 function langDecided() {                                 // the rows listed now with a choice (#215: a row found in a correction goes when the
-  const ids = new Set(((DATA.languages || {}).groups || []).flatMap(g => g.ids || []));   //   correction is removed; its choice stays saved)
+  const ids = new Set(((DATA.languages || {}).groups || []).flatMap(g => g.optional ? [] : g.ids || []));   //   correction is removed; its choice stays saved); never the optional fold (291)
   return Object.keys(state.decisions).filter(k => k.startsWith('language:') && (state.decisions[k] || {}).status && ids.has(k)).length;
 }
 function dictRuleState() {                               // #162: working dictionary rule state (draft overrides initial server record)
@@ -3695,9 +3706,9 @@ function dictRuleUnconfirmed() {
 function langLeftNav() { return langLeft() + (dictRuleUnconfirmed() ? 1 : 0); }
 function langFillSelect(sel) {                         // #159: the "Change Language" list, built when the control is reached
   if (!sel || !sel.dataset.lazy) return;
-  const d = state.decisions[sel.closest('.lang-row').dataset.id] || {};
-  const own = d.value && !LANGS.names.some(x => x.code === d.value) ? '<option value="' + esc(d.value) + '" selected>' + esc(CUSTOM_NAMES[d.value] ? CUSTOM_NAMES[d.value] + ' · ' + d.value : d.value) + '</option>' : '';
-  sel.innerHTML = '<option value="">Change Language</option>' + LANGS.names.map(x => '<option value="' + esc(x.code) + '"' + (d.value === x.code ? ' selected' : '') + '>' + esc(x.name) + ' · ' + esc(x.code) + '</option>').join('') +
+  const id = sel.closest('.lang-row').dataset.id, v = langOwn(Object.values(langRows).flat().find(x => x.id === id), state.decisions[id] || {});
+  const own = v && !LANGS.names.some(x => x.code === v) ? '<option value="' + esc(v) + '" selected>' + esc(CUSTOM_NAMES[v] ? CUSTOM_NAMES[v] + ' · ' + v : v) + '</option>' : '';
+  sel.innerHTML = '<option value="">Change Language</option>' + LANGS.names.map(x => '<option value="' + esc(x.code) + '"' + (v === x.code ? ' selected' : '') + '>' + esc(x.name) + ' · ' + esc(x.code) + '</option>').join('') +
     own + '<option value="__custom">Custom Tag</option>';   // 6g: a person's own tag, last
   delete sel.dataset.lazy;
 }
@@ -3728,10 +3739,12 @@ function langBar(g) {                                   // #159: the fold's bar 
   const rdg = langReadingLeft(g).length;                   // #124: every qualifying row of the fold, on every page
   const rul = langRuleLeft(g).length;                      // #132: the rows the reading rule decided
   const left = (g.ids || []).filter(id => !(state.decisions[id] || {}).status).length;   // review 31: the whole language
+  const pid = langPidginLeft(g).length;                    // #227 (291): the plain cases of the optional fold
   return '<div class="lang-bar">' + (LANG_BULK && g.bulk ? '<button type="button" data-lang="bulk"' + (bulk ? '' : ' disabled') + '>Approve All on This Page (' + fmtN(bulk) + ')</button>' + langUndoBtn(g, 'bulk') : '') +
     (LANG_BULK && (g.reading_ids || []).length ? '<button type="button" data-lang="readings"' + (rdg ? '' : ' disabled') + '>Approve Forms with Matching Readings (' + fmtN(rdg) + ')</button>' + langUndoBtn(g, 'readings') : '') +
     (LANG_BULK && (g.rule_ids || []).length ? '<button type="button" data-lang="printed_reading"' + (rul ? '' : ' disabled') + '>Approve Forms Decided by Their Printed Reading (' + fmtN(rul) + ')</button>' + langUndoBtn(g, 'printed_reading') : '') +
-    langInfo(g) + '<span class="lang-meta">' + (left ? fmtN(left) + ' of ' + fmtN(g.count) + ' not reviewed' : 'All ' + fmtN(g.count) + ' reviewed') + '</span></div>';
+    (LANG_BULK && (g.pidgin_ids || []).length ? '<button type="button" data-lang="pidgin"' + (pid ? '' : ' disabled') + '>Approve forms the AI names as Pidgin (' + fmtN(pid) + ')</button>' + langUndoBtn(g, 'pidgin') : '') +
+    langInfo(g) + '<span class="lang-meta">' + (g.optional ? 'Optional · ' + fmtN(g.count - left) + ' of ' + fmtN(g.count) + ' reviewed' : left ? fmtN(left) + ' of ' + fmtN(g.count) + ' not reviewed' : 'All ' + fmtN(g.count) + ' reviewed') + '</span></div>';
 }
 // Round 32 (Patrick, item 2), round 34 (items 1, 2): each group approval has its own "Undo (N)" beside it once used.
 // state.bulk_undo[group][act] = the rows that button's last use approved (saved with the review session like any choice,
@@ -3739,8 +3752,8 @@ function langBar(g) {                                   // #159: the fold's bar 
 // undo puts back to "Not reviewed" those that still hold that approval: a row changed by hand since keeps the person's
 // choice, and rows decided before the button was used were never in it. It lasts until that button is used again or its
 // Undo is used; the other buttons' Undos stay.
-const LANG_BULK_NAMES = { bulk: 'Approve All on This Page', readings: 'Approve Forms with Matching Readings', printed_reading: 'Approve Forms Decided by Their Printed Reading' };
-const LANG_BULK_KEYS = { bulk: 'all_shown', readings: 'readings', printed_reading: 'printed_reading' };   // d.bulk
+const LANG_BULK_NAMES = { bulk: 'Approve All on This Page', readings: 'Approve Forms with Matching Readings', printed_reading: 'Approve Forms Decided by Their Printed Reading', pidgin: 'Approve forms the AI names as Pidgin' };
+const LANG_BULK_KEYS = { bulk: 'all_shown', readings: 'readings', printed_reading: 'printed_reading', pidgin: 'pidgin' };   // d.bulk
 function langUndoIds(group, act) { const g = (state.bulk_undo || {})[group]; return g && Array.isArray(g[act]) ? g[act] : []; }
 function langUndoLeft(group, act) {
   return langUndoIds(group, act).filter(id => { const d = state.decisions[id]; return !!d && d.status === 'approved' && d.bulk === LANG_BULK_KEYS[act]; });
@@ -3769,6 +3782,7 @@ function langInfo(g) {
   if (LANG_BULK && g.bulk) lines.push('"Approve All on This Page" approves only the word forms on this page the AI tagged with high confidence; the others need a choice each.');   // round 34: Patrick's wording
   if (LANG_BULK && (g.reading_ids || []).length) lines.push('"Approve Forms with Matching Readings" approves every matching word form of this language across all pages, but only when the word consists entirely of Han characters (used in Chinese, and as kanji in Japanese and hanja in Korean) and the language identified by the AI matches the language indicated by its printed reading.');
   if (LANG_BULK && (g.rule_ids || []).length) lines.push('"Approve Forms Decided by Their Printed Reading" approves every matching word form of this language, on every page, based on the reading printed beside each word form without the AI\'s judgment.');
+  if (LANG_BULK && (g.pidgin_ids || []).length) lines.push('"Approve forms the AI names as Pidgin" approves, on every page, only the word forms the AI\'s explanation calls a Pidgin spelling or form. The others need a choice each.');   // #227 (291)
   if (!lines.length) return '';
   lines.push('"Undo" returns the rows that the button approved to "Not reviewed" and keeps any rows changed by hand, before or after.');
   return infoPop('lang-pop-' + langIdx(g), 'About these buttons', lines);
@@ -3796,6 +3810,7 @@ function langFold(g) {
   const rows = langRows[g.group] || [], pages = langPages(g), p = langPage[g.group] || 1;
   return '<details data-group="' + esc(g.group) + '"><summary>' + esc(g.group) + ': ' + fmtN(g.count) + ' word form' + (g.count === 1 ? '' : 's') +
     ' (' + langGroupPlaces(g) + ')</summary>' +
+    (g.optional ? '<p class="lang-meta">The AI describes these words as Pidgin but left them as English. They stay English unless a person approves the tag. Reviewing them is optional: the book can be Ready without it.</p>' : '') +   // #227 (291)
     langBar(g) +
     (pages > 1 ? langPager(g, 't') + '<h3 class="lang-page-h" id="lang-ph-' + langIdx(g) + '" tabindex="-1">Page ' + fmtN(p) + ' of ' + fmtN(pages) + '</h3>' : '') +
     '<div class="lang-list">' + rows.map(langRowHtml).join('') + '</div>' +
@@ -4228,7 +4243,7 @@ function acroHelp() {
   return 'Language tags are added to the PDF when the review is finished. Until then, the boxes are dashed and show where each word form was found. Select "Build a Draft PDF" to see the tags as they would be added. ' + ACRO_COPY;   // 6c
 }
 function acroBlock() {
-  if (!LANGS.total) return '';
+  if (!(LANGS.groups || []).length) return '';
   const busy = acroBusy() ? ' aria-disabled="true"' : '';
   return '<div class="lang-acro"><div class="acro-main"><button type="button" id="langAcroAll" data-lang="acrobat-all"' + busy + '>Show All Word Forms in Acrobat</button>' +
     '<button type="button" id="langAcroQuick" data-lang="acrobat-quick"' + busy + '>Show All Word Forms in Acrobat (Quick View)</button></div>' +   // round 16 (Patrick)
@@ -4262,6 +4277,7 @@ function acroSetBusy() {
 function acroSayPrep() { const st = document.getElementById('langAcroStatus'); if (st && st.textContent !== ACRO_PREP) st.textContent = ACRO_PREP; }
 function rowLang(r) {                                    // the language this row's word form gets, with the choice made so far
   const d = state.decisions[r.id] || {};
+  if (r.suggest && !d.status) return null;               // #227 (291): only a person's approval writes a suggested tag
   if (d.status === 'rejected') return null;
   if (d.status === 'changed') return d.value || null;
   return r.written || r.ai || r.current || null;
@@ -4508,7 +4524,7 @@ function langMisreadsBlock(mr) {
 
 function langSectionShown() {                           // #220: whether "Languages" is shown, for the section and its side-menu entry.
   const L = (DATA || {}).languages || {};               //   DATA.languages, the object LANGS is: nav() runs before LANGS is set
-  return !OCR_ONLY && !!(L.total || L.held_back || L.unplaced || L.no_reading || L.dictionary_rule || (L.ocr_misreads && (L.ocr_misreads.total || L.ocr_misreads.count)) || (DATA || {}).word_forms_addable);
+  return !OCR_ONLY && !!(L.total || (L.groups || []).length || L.held_back || L.unplaced || L.no_reading || L.dictionary_rule || (L.ocr_misreads && (L.ocr_misreads.total || L.ocr_misreads.count)) || (DATA || {}).word_forms_addable);
 }
 function renderLanguages() {
   if (!langSectionShown()) { langBox.hidden = true; return; }
@@ -4567,13 +4583,14 @@ function langGoField(field) {                            // "Go" or Enter in "Go
   }
   langGo(g.group, n);
 }
-function langSet(id, st, value, bulk) {                  // bulk: the group-approval button ('all_shown', 'readings', 'printed_reading'), else none
+function langSet(id, st, value, bulk) {                  // bulk: the group-approval button ('all_shown', 'readings', 'printed_reading', 'pidgin'), else none
   const d = dec(id); d.status = st; if (value !== undefined) d.value = value; else delete d.value;
   if (st === 'rejected') delete d.places;                 // round 18: places go with a language (round 21: or the AI's, approved)
   langSyncPlaces(id);                                      //   a varying form's only with a language chosen
   if (bulk) d.bulk = bulk; else delete d.bulk;
 }
 function langReadingLeft(g) { return (g.reading_ids || []).filter(id => !(state.decisions[id] || {}).status); }
+function langPidginLeft(g) { return (g.pidgin_ids || []).filter(id => !(state.decisions[id] || {}).status); }
 function langRuleLeft(g) { return (g.rule_ids || []).filter(id => !(state.decisions[id] || {}).status); }
 langBox.addEventListener('click', e => {                 // #159: the acceptance, recorded with the name at "Finish Review"
   if (e.target.id !== 'langHeldAccept') return;
@@ -4644,10 +4661,15 @@ langBox.addEventListener('click', e => {
     for (const id of ids) langSet(id, 'approved', undefined, 'printed_reading');
     langUndoSet(group, act, ids);
   }
+  else if (act === 'pidgin') {                                     // #227 (291): the optional fold's plain cases, loaded or not
+    const g = LANGS.groups.find(x => x.group === group), ids = LANG_BULK && g ? [...langPidginLeft(g)] : [];
+    for (const id of ids) langSet(id, 'approved', g.code, 'pidgin');
+    langUndoSet(group, act, ids);
+  }
   else if (act === 'clear' || act === 'keep' || act === 'drop') {  // one row (review 14, Note 1: no other act reaches a row)
     const id = b.closest('.lang-row').dataset.id;
     if (act === 'clear') { delete state.decisions[id]; delete VTICK[id]; }   // the row as if never decided (2026-11-14): "Not reviewed", the counts again
-    else langSet(id, act === 'keep' ? 'approved' : 'rejected');
+    else langSet(id, act === 'keep' ? 'approved' : 'rejected', act === 'keep' ? ((langRows[group] || []).find(x => x.id === id) || {}).suggest : undefined);   // a suggested tag is approved by name
     persist(); langRedrawRow(id); progressLang();                  // #159: that row and its fold's bar only
     const again = document.querySelector('#lang-' + CSS.escape(id) + ' button[data-lang="' + act + '"], #lang-' + CSS.escape(id) + ' button[data-lang="keep"]');
     if (again) again.focus();                                      // focus stays on the row (WCAG 2.4.3)
@@ -4764,9 +4786,9 @@ langBox.addEventListener('change', e => {
   const id = sel.closest('.lang-row').dataset.id;
   if (sel.value === '__custom') {                       // 6g: a field for a language tag, checked by the server
     const box = sel.closest('.lang-row').querySelector('.lang-custom'); box.hidden = false; box.querySelector('input').focus();
-    sel.value = (state.decisions[id] || {}).value || ''; return;
+    sel.value = langOwnNow(id); return;
   }
-  if (langNeedsTicks(id)) { sel.value = (state.decisions[id] || {}).value || ''; return; }   // round 24: focus stays on the list
+  if (langNeedsTicks(id)) { sel.value = langOwnNow(id); return; }   // round 24: focus stays on the list
   langSet(id, 'changed', sel.value);                     // round 18/21: the ticked places only (langSet keeps them)
   persist(); langRedrawRow(id); progressLang();
   const nsel = document.querySelector('#lang-' + CSS.escape(id) + ' select[data-lang=change]'); if (nsel) nsel.focus();

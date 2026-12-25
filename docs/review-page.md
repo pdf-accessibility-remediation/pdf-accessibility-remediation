@@ -261,7 +261,8 @@ It opens with one paragraph, the same on every PDF:
 - **The header's progress line** counts the language rows too: "0 of 64 cards reviewed · Languages: 0 of 2,336 decided"
   ("Languages" capitalized as the section's name).
 - **Folds by language** (for example "Japanese (Romanized)", "Hawaiian"), plus "Left Untagged by the AI" (non-Latin
-  text the AI left untagged) and "Existing Language Tags" (the publisher's own tags).
+  text the AI left untagged) and "Existing Language Tags" (the publisher's own tags). A book with Hawaiʻi Creole English
+  can have one more, which is optional: ["Described as Pidgin but Left Untagged"](#words-described-as-pidgin).
 - **Each row:** the word form on the left with its status under it, and beside them the text block: the AI's answer,
   a line of context, its places and evidence. The bottom line holds the buttons, then "Change Language": "Approve",
   "Leave Untagged", "Change Language" (a publisher's tag: "Keep the Tag", "Remove the Tag", "Change Language"; a form
@@ -377,8 +378,8 @@ It opens with one paragraph, the same on every PDF:
   - It lists every place with the words
     around it, the form in a pill (as "Add a Word Form" lists them), with nothing ticked, under the legend "Places of "…"".
   - Every other row the AI left untagged (under "Left Untagged by the AI": a name, part of English, not sure, not a word
-    of a known language, or no answer) starts with no place ticked too; rows the AI tagged
-    start with all.
+    of a known language, or no answer) starts with no place ticked too; rows the AI tagged, and rows with a suggested tag
+    under "Described as Pidgin but Left Untagged", start with all.
   - **On a row that starts unticked, a language chosen (or a "Custom Tag" confirmed) with no place
     ticked records nothing:** the row stays "Not reviewed", its fold opens if closed, and "Select the places to tag
     first, or "Select All"." shows beside the list (a status message; focus stays on the list). "Leave Untagged" works
@@ -890,9 +891,29 @@ pages and the words around it. It also says whether no different reading was giv
 unreadable) or a reading was given but not used. "Tag This Word Form" opens "Add a Word Form" with that word filled in. The fold doesn't
 change "Ready to Ship?"; the same words are in `review.md`.
 
+### Words described as Pidgin
+
+"Described as Pidgin but Left Untagged" (#227) lists the word forms that the AI's explanation calls Pidgin but that it left
+as English ([which words](languages.md#words-described-as-pidgin-but-left-untagged)). It stands right after "Hawaiʻi Creole
+English (Pidgin)", or where that fold would stand, is closed at first and shows 25 word forms a page, the clear ones first.
+
+- **A row works like every other row** in "Languages": the AI's explanation, a line of context, "Places (N)", "Approve",
+  "Leave Untagged", "Change Language" and "Clear Choice". Its line reads "The AI left it untagged but describes it as Pidgin.
+  Suggested tag: **Hawaiʻi Creole English (Pidgin)**", and a less clear one adds why.
+- **"Approve"** writes the suggested tag at every ticked place. All places start ticked, since the AI's explanation is about
+  the word form as a whole; the places a reviewer unticks stay English ("Approved at 26 of 27 places: Hawaiʻi Creole English
+  (Pidgin) · hwc").
+- **"Approve forms the AI names as Pidgin (N)"** approves the undecided clear ones, on every page of the fold, with "Undo
+  (N)" beside it. The less clear ones need a choice each. "Approve All on This Page" does not appear in this fold.
+- **It is optional**, and its count says so: "Optional · 31 of 70 reviewed". Its rows are not in the section's count, in
+  "Finish Review"'s count of what is left, or in "Ready to Ship?". A row nobody decided leaves no trace in the PDF or the
+  report.
+- The name of the person who approved a word form is kept with it. A later reviewer who adds a note does not replace it.
+
 ### Group approval
 
-Each language fold has up to three buttons (#124, #132). A language code that its own explanations contradict has a box of its own
+Each language fold has up to three buttons (#124, #132). The optional Pidgin fold has one of its own instead
+([above](#words-described-as-pidgin)). A language code that its own explanations contradict has a box of its own
 above the folds (#227: [Language codes in question](languages.md#language-codes-in-question)), and the folds' buttons leave its
 word forms out.
 
@@ -942,7 +963,7 @@ word forms out.
   away here, so a reviewer who doubts a row decides it on its own first.
 
 Each row approved this way says "Approved: Japanese · ja (in a group approval: matching reading)", "(in a group
-approval: printed reading)" or "(in a group approval)".
+approval: printed reading)", "(in a group approval: the AI's explanation)" (the Pidgin fold) or "(in a group approval)".
 
 The server counts a group approval only when the row qualifies for that button, so a draft saved under
 other rules, or an edited page, can't approve a row the rules leave out: such a row stays to decide. An earlier "Matching Readings" approval of a row

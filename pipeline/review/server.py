@@ -191,6 +191,8 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
     items = data['items']
     digest = core.load(os.path.join(R, '_audit', 'digest.json'), {}) or {}
     if ocr_only and not digest: digest = core.load(os.path.join(S.P(run_dir)['audit'], 'digest.json'), {}) or {}   # the kept digest, if any
+    if not ocr_only and core.add_suggested(data, ai, digest, core.pidgin_contexts(R, data.get('pdf'), ai.get('language_parts'))):   # #227 (291)
+        core.save(os.path.join(R, 'review_items.json'), data)      # finishing and "Review Again" read the cards from the file
     core.pages_to_render(items, data.get('pages', 0))        # also for runs prepared before every card had page images
     if not ocr_only and 'addable' not in data: data['addable'] = core.addable(ai, digest); data['add_kinds'] = core.ADD_KINDS
     if not ocr_only:

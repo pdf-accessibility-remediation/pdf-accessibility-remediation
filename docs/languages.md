@@ -223,8 +223,8 @@ approved.
        - **What a listener hears:** few screen readers have a voice for it. Without one, the words are read with a voice the
          reader does have, usually the one in use, so they may sound as they did untagged.
        - The AI gives the tag to some words spelled as Pidgin ("fadda", "bradda") and calls others English ("nevah", "dere").
-         Those stay untagged and are not listed. A person can tag them with
-         ["Add a Word Form"](review-page.md#languages).
+         Those stay untagged. The ones it explains as Pidgin are offered to the reviewer (next section); any other can be
+         tagged with ["Add a Word Form"](review-page.md#languages).
        - Words of Hawaiian shape under this tag are not questioned, and neither is an explanation that calls it "Hawaiian
          Pidgin". An explanation that names another place's pidgin ("Melanesian Pidgin", "Torres Strait Creole") does not
          count as naming Hawaiʻi's: a book whose words the AI explains as Tok Pisin but tags `hwc` is questioned. The names
@@ -792,6 +792,36 @@ the book shows it.
   form with its pages. The record keeps the AI's code, the person's choice and the group button that made it
   (`group_approval`: `code_conflict`).
 - **Ready is unchanged:** undecided word forms already keep "Language Tags" at Not Reviewed.
+
+### Words described as Pidgin but left untagged
+
+In a book with Hawaiʻi Creole English, the AI often explains a word as "pidgin spelling of English 'there'" and still leaves
+it as English. Asking the AI again would not settle it, since the answer changes from run to run. A person decides instead
+(#227): the review page lists these words in a fold of their own, "Described as Pidgin but Left Untagged", right after
+"Hawaiʻi Creole English (Pidgin)" (or where that fold would stand), with the tag `hwc` suggested. How the fold works is in
+[The review page](review-page.md#words-described-as-pidgin).
+
+- **Which words** (`langtag.pidgin_left`, local, no model): every word form the AI left untagged whose explanation says
+  "pidgin" or "creole".
+  - **Clear:** the explanation calls the word a "pidgin spelling", "form", "variant", "pronunciation" or "rendering" (also
+    "pidgin slang spelling"), and neither the explanation nor the text around any of its places names another people's
+    pidgin (the sentence of the first place, and 200 characters on each side of every place). Only these can be approved
+    together, without opening their places.
+  - **Less clear:** all others. The row says why: the explanation does not clearly call the word a Pidgin spelling or form,
+    the text around one of its places names another pidgin, the explanation may name one, or the sentence is not available.
+  - **Left out:** the explanation names another people's pidgin (the names are the `OTHER_PIDGINS` list), or the word is the
+    term itself ("neopidgin").
+  - **A book about another people's pidgin gets no fold:** more than half of its explanations that say "pidgin" name another
+    people's, or stand on words tagged as one (Tok Pisin).
+  - A word form that already has a row to decide (a name in some places, a tag of the AI's) keeps that one row and is not
+    listed twice. In a book where the AI tagged nothing at all, every form is a row under "Left Untagged by the AI", and
+    this fold does not appear.
+- **It is optional.** The fold is in no count of what is left to review, and it never keeps "Language Tags", "Finish
+  Review" or Ready waiting. Without an approval, nothing is written: the PDF, the report and the record stay as they were.
+- **What is recorded:** the form's `suggested` (the language, `"from": "explanation"` and the name of the person who
+  approved it) beside its `decided`, and in review.md under "Language Tags" a line for each reviewer: "31 word forms tagged as
+  Pidgin by Kim". The AI's own answer can't set `suggested`: it is removed from a work order before the review.
+- Books reviewed before this get the fold when their review page is opened again.
 
 ### Words not tagged
 

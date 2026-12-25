@@ -719,7 +719,7 @@ def test_round16_page_items():
     assert "if (BOXES.state === 'preparing' && !(BOXES.ranges || []).length && prev && (prev.ranges || []).length) BOXES.ranges = prev.ranges;" in p
     assert "if (b.state === 'preparing') return ACRO_COPY;" in p
     # after a saved choice the page asks for the boxes again, so the buttons grey while they are prepared again
-    assert "if (!OCR_ONLY && LANGS.total) boxesLoad('choice');" in p and "if (s === 200 && !OCR_ONLY && LANGS.total)" not in p   # inside the 200 branch (#199)
+    assert "if (!OCR_ONLY && (LANGS.groups || []).length) boxesLoad('choice');" in p and "if (s === 200 && !OCR_ONLY && LANGS.total)" not in p   # inside the 200 branch (#199)
     assert "boxPoll = setTimeout(() => boxesLoad('poll'), 500);" in p
 
 
@@ -790,13 +790,14 @@ def test_one_boxes_request_at_a_time(tmp_path):
     assert r['maxInFlight'] == 1, r
     assert r['calls'] <= 7, r                         # about 2.6 s / (0.3 s + 0.5 s) ≈ 4 requests, a chain each would be many more
 
-def _save_js(tmp_path, status, body, langs, ocr=False):
-    """Runs the page's saveNow in node with a stand-in /keep answer (#199): returns the alert, the status line and how many times boxesLoad ran."""
+def _save_js(tmp_path, status, body, langs, ocr=False, folds=None):
+    """Runs the page's saveNow in node with a stand-in /keep answer (#199): returns the alert, the status line and how many times boxesLoad ran.
+    langs: the word forms that require a decision; folds: the folds of the section, one when it has such forms."""
     p = page_src()
     a = p.index('let saveTimer = null, saving = false, dirty = false;'); b = p.index('// Leaving the page while a change')
     code = r'''const els = {saveAlert: {textContent: ''}, saveState: {textContent: ''}};
 const document = {getElementById: id => els[id]};
-const DATA = {mode: ''' + json.dumps('ocr' if ocr else 'review') + r'''}, OCR_ONLY = DATA.mode === 'ocr', LANGS = {total: ''' + str(langs) + r''', groups: [], names: []};
+const DATA = {mode: ''' + json.dumps('ocr' if ocr else 'review') + r'''}, OCR_ONLY = DATA.mode === 'ocr', LANGS = {total: ''' + str(langs) + ', groups: ' + json.dumps([{'group': 'x'}] * (bool(langs) if folds is None else folds)) + r''', names: []};
 const state = {saved_at: 'x'}; let finished = false, boxes = 0;
 const post = async () => [''' + json.dumps(status) + ', ' + json.dumps(body) + r'''];
 const gotCheck = () => {}, refreshMoves = () => {}, ocrLive = () => {}, OCR = null, boxesLoad = () => { boxes++; };
@@ -816,6 +817,8 @@ def test_a_saved_change_shows_no_alert_with_or_without_languages(tmp_path):
     assert r == {'alert': '', 'state': 'All changes saved', 'boxes': 0}, r
     r = _save_js(tmp_path, 200, {}, 3)
     assert r == {'alert': '', 'state': 'All changes saved', 'boxes': 1}, r
+    r = _save_js(tmp_path, 200, {}, 0, folds=1)            # #227: only the fold "Described as Pidgin but Left Untagged", which counts nothing as left
+    assert r == {'alert': '', 'state': 'All changes saved', 'boxes': 1}, r
 
 def test_a_save_during_finish_is_quiet_and_a_refused_save_says_why(tmp_path):
     r = _save_js(tmp_path, 409, {}, 3)
@@ -826,7 +829,7 @@ def test_a_save_during_finish_is_quiet_and_a_refused_save_says_why(tmp_path):
 def test_round18_page_items():
     p = page_src()
     assert "Opened in Acrobat" not in p                                                   # Patrick, round 18
-    assert "if (!OCR_ONLY && LANGS.total) boxesLoad('choice');" in p and "if (s === 200 && !OCR_ONLY && LANGS.total)" not in p   # inside the 200 branch (#199)
+    assert "if (!OCR_ONLY && (LANGS.groups || []).length) boxesLoad('choice');" in p and "if (s === 200 && !OCR_ONLY && LANGS.total)" not in p   # inside the 200 branch (#199)
 
 def test_quick_view_closes_marked_content_a_page_leaves_open(tmp_path):
     """review 17 L2: a page whose content ends inside a BDC gets its EMC before the wrap's Q, so the boxes' artifact is at
@@ -1005,10 +1008,10 @@ def test_round21_places_fold_page_items():
     p = page_src()
     assert "<summary>Places (' + langPlacesN(r) + ')</summary>'" in p and 'langPFoldHtml(r) + langUntagNote(r) + acroFlag(r)' in p   # round 40, review 25: the note between them
     assert "function langPFold(r) { return !langVaries(r) && !r.current && (r.places || 0) > 0; }" in p
-    assert "if (all.every(x => t.has(x))) delete d.places; else d.places = all.filter(x => t.has(x));" in p   # all ticked: nothing recorded
+    assert "if (all.every(x => t.has(x))) { delete d.places; return; }" in p   # all ticked: nothing recorded
     assert "return 'Left untagged (no place selected)';" in p and "(d.status === 'changed' ? 'Tagged at ' : 'Approved at ')" in p
     assert "if (!d.open || !d.dataset.group) return;" in p                                     # a nested fold never loads a language
-    assert "if (d.status === 'rejected' || r.current || !(r.ai || d.status === 'changed')) { delete d.places; return; }" in p   # review 21 N2
+    assert "if (d.status === 'rejected' || r.current || !(r.ai || r.suggest || d.status === 'changed')) { delete d.places; return; }" in p   # review 21 N2
 
 
 def test_a_broken_words_halves_are_one_entry_ticked_together():
@@ -1237,10 +1240,10 @@ def test_a_name_row_is_tagged_only_where_the_reviewer_ticks():
 
 def test_round24_page_items():
     p = page_src()
-    assert "function langUnticked(r) { return !r.current && (langVaries(r) || !r.ai); }" in p
+    assert "function langUnticked(r) { return !r.current && !r.suggest && (langVaries(r) || !r.ai); }" in p
     assert "const LANG_TICK_FIRST = 'Select the places to tag first, or \"Select All\".';" in p
     assert "'<span class=\"lang-meta lang-tickmsg\" role=\"status\"></span>'" in p
-    assert "if (langNeedsTicks(id)) { sel.value = (state.decisions[id] || {}).value || ''; return; }" in p   # focus stays on the list
+    assert "if (langNeedsTicks(id)) { sel.value = langOwnNow(id); return; }" in p   # focus stays on the list
     assert "if (langNeedsTicks(id)) { f.focus(); return; }" in p                                           # "Custom Tag" too
     assert "'<div class=\"lang-bar\"><button type=\"button\" data-lang=\"vall\">Select All</button> <button type=\"button\" data-lang=\"vnone\">Clear All</button> '" in p
     assert "row.querySelectorAll('input[data-lang=\"vplace\"]').forEach(cb => { cb.checked = on; if (on) t.add(cb.value); else t.delete(cb.value); });" in p
