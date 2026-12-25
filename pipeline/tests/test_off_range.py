@@ -253,7 +253,7 @@ def test_the_report_names_them_and_counts_them_once(tmp_path):
     band = {'rule': 1, 'label': 'town', 'band': 'top', 'pages': [1, 6], 'hidden': {'1': 1}, 'already': {}, 'part': [], 'left': [], 'nothing': [], 'visible_in_band': [], 'outside': out_}
     heads = [{'page': x['page'], 'zone': 'top', 'text': x['text']} for x in out_]
     md, rec = report(tmp_path, [dict(TOWN, pages=[1, 6])], {'band_rules': [band]}, {'structure_rules': {'heads': heads + [{'page': 9, 'zone': 'bottom', 'text': 'THE OLD TOWN'}]}})
-    assert '1 line outside the rule\'s pages with the same words, still read (counted under "Left for a Person by the Pipeline"): PDF 7 "The Old Town 17".' in md
-    assert 'still read and may be the section\'s title (counted under "Left for a Person by the Pipeline"; check on the page): PDF 8 "The Old Town".' in md
+    assert '1 line outside the rule\'s pages with the same words, still read (counted under "Deferred by the Pipeline"): PDF 7 "The Old Town 17".' in md
+    assert 'still read and may be the section\'s title (counted under "Deferred by the Pipeline"; check on the page): PDF 8 "The Old Town".' in md
     assert 'still read and probably the section\'s title, so it should stay (not counted): PDF 9 "THE OLD TOWN".' in md
     assert [d['pages'] for d in rec['apply']['deferred'] if d.get('structure_rule') == 'heads'] == [[9]]                 # only the foot no rule names

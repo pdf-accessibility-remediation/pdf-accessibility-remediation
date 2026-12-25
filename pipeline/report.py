@@ -972,13 +972,13 @@ checks = [
            ' and '.join(f'{no_reading_()[k_]:,} {w_}' for k_, w_ in (('left_out', 'with no different reading given'), ('refused', 'with a reading that was not used')) if no_reading_()[k_]))
         + ' (see "Language Tags")')] if no_reading_() else []),
     *[(f_['name'], ok(False), f_['detail']) for f_ in text_rows + audit_rows],                  # #227: lib/intakerows.py, lib/auditrows.py
-    ('Nothing left for a person by the pipeline',
+    (G0.LEFT_ROW,
      ok(not log.get('deferred')) if not any(d.get('scope') == 'pdfua' for d in log.get('deferred') or []) else    # review.html: WCAG deferrals only
      line(pdfua(ok(not log.get('deferred')), ok(not [d for d in log['deferred'] if d.get('scope') != 'pdfua']))),
-     f'{len(log.get("deferred") or [])} left (listed under "Left for a Person by the Pipeline")'
+     f'{len(log.get("deferred") or [])} deferred (listed under "{G0.LEFT_NAME}")'
      if not any(d.get('scope') == 'pdfua' for d in log.get('deferred') or []) else
-     line(pdfua(f'{len(log.get("deferred") or [])} left (listed under "Left for a Person by the Pipeline")',
-                f'{sum(1 for d in log["deferred"] if d.get("scope") != "pdfua")} left' + (' (listed under "Left for a Person by the Pipeline")' if any(d.get('scope') != 'pdfua' for d in log['deferred']) else '')))),
+     line(pdfua(f'{len(log.get("deferred") or [])} deferred (listed under "{G0.LEFT_NAME}")',
+                f'{sum(1 for d in log["deferred"] if d.get("scope") != "pdfua")} deferred' + (f' (listed under "{G0.LEFT_NAME}")' if any(d.get('scope') != 'pdfua' for d in log['deferred']) else '')))),
     ('Fonts: every glyph defined (no .notdef)', ok(not fo.get('only_notdef')),
      '; '.join(f'{x["font"]}: {x["glyph_references"]} undefined glyph references on {x["pages"]} pages' for x in fo.get('only_notdef') or []) or 'none found'),
     ('Fonts: every embedded font program could be read', ok(not fo.get('unreadable')),
@@ -1031,7 +1031,7 @@ checks = [
      ' · '.join(f'{len(wc["headings"][k])} {k}' for k in ('empty', 'long', 'repeated')) if wc else 'not checked'),
     (contrast_.ROW, *(ok(False) if x == 'CHECK' else x for x in contrast_.row(con, page_ranges))),
 ]
-# #227: a failing row whose every cause is an item of its own under "Left for a Person by the Pipeline" says where it is counted (lib/glance.py)
+# #227: a failing row whose every cause is an item of its own under "Deferred by the Pipeline" says where it is counted (lib/glance.py)
 _LEFT = [d.get('what') for d in log.get('deferred') or [] if d.get('scope') != 'pdfua']
 checks = [(a, b, f'{c} · {G0.COUNTED_BELOW}') if b != 'OK' and G0.counted_below(a, str(c), _LEFT) else (a, b, c) for a, b, c in checks]
 BY_AI = 'in this run' if run.get('no_model') else 'by the AI'   # decide.py --no-model: every decision is a person's
@@ -1598,7 +1598,7 @@ if art.get('elements') or art.get('text_rules') or art.get('untagged'):
                      f'the rest of {"the line" if len(pt_) == 1 else "each line"} stays visible under {"rule" if len(ors_) == 1 else "rules"} '
                      + ', '.join(str(r_) for r_ in ors_) + ', which matched it and could not hide it (counted there).')
         if b_['left']:
-            L.append(f'  - Left visible ({len(b_["left"])} line{"" if len(b_["left"]) == 1 else "s"}, counted under "Left for a Person by the Pipeline"): '
+            L.append(f'  - Left visible ({len(b_["left"])} line{"" if len(b_["left"]) == 1 else "s"}, counted under "{G0.LEFT_NAME}"): '
                      + '; '.join(f'{pg(x["page"])} "{x["text"]}": {x["why"]}' for x in b_['left'][:12]) + ('; …' if len(b_['left']) > 12 else '') + '.')
         zn_ = b_.get('zone') or []                  # 137b: hidden only as the page's first (last) line in the wider area
         if zn_: L.append(f'  - Of the lines hidden, {len(zn_)} {"was" if len(zn_) == 1 else "were"} reached only as the page\'s '
@@ -1612,18 +1612,18 @@ if art.get('elements') or art.get('text_rules') or art.get('untagged'):
         for t_ in (None, 'unclear', 'likely'):      # #227: the same words on pages the rule leaves out; a section's own title is said to be one
             ou_ = [x for x in b_.get('outside') or [] if x.get('title') == t_]
             if ou_: L.append(f'  - {len(ou_)} line{"" if len(ou_) == 1 else "s"} outside the rule\'s pages with the same words, still read '
-                             + {None: '(counted under "Left for a Person by the Pipeline"): ',
-                                'unclear': 'and may be the section\'s title (counted under "Left for a Person by the Pipeline"; check on the page): ',
+                             + {None: f'(counted under "{G0.LEFT_NAME}"): ',
+                                'unclear': f'and may be the section\'s title (counted under "{G0.LEFT_NAME}"; check on the page): ',
                                 'likely': 'and probably the section\'s title, so it should stay (not counted): ' if len(ou_) == 1 else
                                           'and probably section titles, so they should stay (not counted): '}[t_]
                              + '; '.join(f'{pg(x["page"])} "{x["text"]}"' for x in ou_[:12]) + ('; …' if len(ou_) > 12 else '') + '.')
         if b_.get('still_read'):                    # 124b: lines it names that are still read, with why (137b: the same area as verify's)
             L.append(f'  - Still read near the {"top" if b_["band"] == "top" else "bottom"} of the page, although the rule names them '
-                     f'({len(b_["still_read"])} line{"" if len(b_["still_read"]) == 1 else "s"}, counted under "Left for a Person by the Pipeline"): '
+                     f'({len(b_["still_read"])} line{"" if len(b_["still_read"]) == 1 else "s"}, counted under "{G0.LEFT_NAME}"): '
                      + '; '.join(f'{pg(x["page"])} "{x["text"]}"' + (f': {x["why"]}' if x.get('why') else '') for x in b_['still_read'][:12])
                      + ('; …' if len(b_['still_read']) > 12 else '') + '.')
         if not (hid_ or alr_ or b_['left'] or b_.get('part') or ti_):
-            L.append('  - Matched nothing in its band' + (f'; other text stands visible in its band on {page_ranges(b_["visible_in_band"])} (counted under "Left for a Person by the Pipeline").'
+            L.append('  - Matched nothing in its band' + (f'; other text stands visible in its band on {page_ranges(b_["visible_in_band"])} (counted under "{G0.LEFT_NAME}").'
                                                            if b_['visible_in_band'] else '; no text stands visible there (not counted).'))
         elif b_['nothing'] and len(b_['nothing']) < len(pages_named(b_['pages'])):
             L.append(f'  - Matched nothing on {page_ranges(b_["nothing"])} (not counted).')
@@ -1794,13 +1794,13 @@ if aru:                                                # #227: page scans whose 
                   'The AI marked these whole-page pictures as decoration. A screen reader then has only the page\'s hidden text, which is missing, in no order '
                   'or in pieces on these pages, so each picture was left as a figure. A person looks at the page, then describes the figure or marks it as decoration.', '']
     L += [f'- **Not hidden**, {pg(x["page"])}, Figure {x["obj"]}: {x["why"]}' for x in by_page(aru)] + ['']
-if PN_LINES:                                           # 70c B-report: every page, by group (counted once, under "Left for a Person by the Pipeline")
+if PN_LINES:                                           # 70c B-report: every page, by group (counted once, under "Deferred by the Pipeline")
     from lib import pagenums as _pagenums
     n += 1; L += [f'### {n}. Possible page numbers still read as text ({len(PN_LINES)})', '',
                   'These lines hold only a number and stand where page numbers usually stand, at the top or bottom of the page, but '
                   'screen readers still read them as text. Not every one is a page number: a chapter number, a catalogue number or a '
                   'table value can look the same. A person looks at each page and hides the ones that are page numbers. Nothing was '
-                  'hidden because of this list. They are counted once for the book, under "Left for a Person by the Pipeline".', '']
+                  f'hidden because of this list. They are counted once for the book, under "{G0.LEFT_NAME}".', '']
     for g in _pagenums.GROUPS:
         xs = [x for x in PN_LINES if x['group'] == g]
         if not xs: continue
@@ -1832,7 +1832,7 @@ if _ct.get('built') or _ct.get('refused'):
                   'The contents tags on these pages were built from the printed lines, one entry for each title and its page number. The text and the '
                   'page look the same. An item without a page number can be a heading, such as a part title, or a piece of the entry beside '
                   'it, such as an author\'s name or a second line. Compare those items with the page. This list is not counted. A page left as it was '
-                  'that should have contents tags is counted once: under "Left for a Person by the Pipeline", or in the AI\'s own item when it names the page.', '']
+                  f'that should have contents tags is counted once: under "{G0.LEFT_NAME}", or in the AI\'s own item when it names the page.', '']
     for x in by_page(_ct.get('built') or []):
         L.append(line(f'- {pg(x["page"])}: {x["entries"]} {"entry" if x["entries"] == 1 else "entries"} built'
                       + ('' if x['no_number'] or x['unread'] else ', each with a page number that could be read'), pages=[x['page']]))
@@ -1847,7 +1847,7 @@ if _en.get('pages') and not _en.get('off'):
     n += 1; L += [f'### {n}. Endnotes read from their printed lines ({_en["notes"]} built)', '',
                   *(['On the pages the AI named as the book\'s notes, each printed note was read from its lines and given one note tag. The text and '
                      'the page look the same. The number in the book\'s text is not linked to its note. This list is not counted: what is left for a '
-                     'person is counted once, under "Left for a Person by the Pipeline".'] if _en['notes'] else
+                     f'person is counted once, under "{G0.LEFT_NAME}".'] if _en['notes'] else
                     ['On the pages the AI named as the book\'s notes, the printed notes were read from their lines, but no note tags were made. Nothing there was changed. '
                      'This list is not counted.']), '']
     if _en.get('refused'):
@@ -1870,7 +1870,7 @@ if _enc:
     n += 1; L += [f'### {n}. Endnotes at the ends of chapters read from their printed lines ({_en["notes"]} built)', '',
                   *(['Under each "Notes" heading at the end of a chapter, each printed note was read from its lines and given one note tag. The text and '
                      'the page look the same. The number in the book\'s text is not linked to its note. This list is not counted: what is left for a '
-                     'person is counted once, under "Left for a Person by the Pipeline".'] if _en['notes'] else
+                     f'person is counted once, under "{G0.LEFT_NAME}".'] if _en['notes'] else
                     ['Under a "Notes" heading at the end of a chapter, the printed notes were read from their lines, but no note tags were made. Nothing there was changed. '
                      'This list is not counted.']), '']
     for x in _enc:

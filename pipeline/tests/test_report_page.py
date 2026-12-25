@@ -32,7 +32,7 @@ def test_a_word_form_the_executor_could_not_tag_needs_a_person():
     assert g['page_level'] == {'3': 'person'} and g['page_notes']['3'] == ['1 language tag not placed']
     assert [(x['text'], x['pages'], x['topic'], x['src']) for x in g['issues']] == [('1 language tag not placed', [3], 'Languages', 'lang:unplaced')]   # #227: open work has a row in the list
     line = next(l for l in G.glance_md(g) if l.startswith('**Needs a person:**'))
-    assert line.startswith('**Needs a person:** 1 (0 deferred by the AI · 1 left by the pipeline, including 1 language tag not placed · 0 CHECK rows)')
+    assert line.startswith('**Needs a person:** 1 (0 deferred by the AI · 1 deferred by the pipeline, including 1 language tag not placed · 0 CHECK rows)')
 
 def test_a_run_with_no_refusals_reads_as_before():
     rec = record(FINDER)

@@ -368,10 +368,10 @@ def need_counts(secs, issues):
 
 NOT_PLACED = ('**Not placed by the pipeline (', '**Not placed by the executor (')   # the second in records before #227
 
-# #227: the pipeline's own fixed phrases in records made before "the executor" became "the pipeline", on the page only: review.md and
-# record.json keep their words. Each is a whole phrase of the report, so nothing the AI wrote and no book text changes.
-OLD_NAMES = [('Nothing deferred by the executor', 'Nothing left for a person by the pipeline'), ('Deferred by the Executor', 'Left for a Person by the Pipeline'),
-             ('Deferred by the executor', G.LEFT_TITLE), ('Executor applied every decision', G.APPLIED_ROWS[0]),
+# #227: the pipeline's own fixed phrases in older records (the two earlier names of "Deferred by the Pipeline", and "the executor"), on the
+# page only: review.md and record.json keep their words. Each is a whole phrase of the report, so nothing the AI wrote and no book text changes.
+OLD_NAMES = [*((r, G.LEFT_ROW) for r in G.OLD_ROWS), *((a, b) for t in G.OLD_TITLES for a, b in ((TC(t), G.LEFT_NAME), (t, G.LEFT_TITLE))),
+             ('Executor applied every decision', G.APPLIED_ROWS[0]),
              ('Not placed by the executor', 'Not placed by the pipeline'), ('Rejected by validation or by the executor;', 'Rejected by validation or by the pipeline;'),
              ('was made a heading by the executor,', 'was made a heading by the pipeline,'), ('so the executor left them as figures', 'so the pipeline left them as figures'),
              (' more line was hidden by the executor.', ' more line was hidden by the pipeline.'), (' more lines were hidden by the executor.', ' more lines were hidden by the pipeline.')]
@@ -471,7 +471,7 @@ def wcag_only(lines):
 def _plain(t): return re.sub(r'[*`]', '', t)
 
 SEARCH_MIN = 20                       # a section with this many items or more gets a search box
-KIND = {'safety': 'Safety', 'ship': 'Ship condition', 'check': 'Automated check', 'executor': 'Left for a Person by the Pipeline', 'ai': 'Deferred by the AI'}
+KIND = {'check': 'Automated Check', 'executor': G.LEFT_TITLE, 'ai': 'Deferred by the AI', 'ship': 'Ship Condition', 'safety': 'Safety'}      # in the order of the "Show" list
 
 STATUS_WORDS = {'approved': 'Approved', 'changed': 'Changed', 'rejected': 'Rejected', 'seen': 'Seen (deferrals and notes)',
                 'accepted_unreviewed': 'Accepted without review'}
@@ -1025,7 +1025,7 @@ def review_html(R, rec=None, md=None, labels=None, banner=None, out=None):
     def of_(*ks): return [x for x in rest if set(ks) & set(samerows.sources(x))]
     d_ai, d_exec, d_chk = n_(of_('ai')), n_(of_('executor')), n_(of_('check', 'safety', 'ship'))
     several = samerows.several_text(n_([x for x in rest if len(samerows.sources(x)) > 1]))
-    by_src = [f'{d_ai:,} deferred by the AI', f'{d_exec:,} left by the pipeline',
+    by_src = [f'{d_ai:,} deferred by the AI', f'{d_exec:,} deferred by the pipeline',
               f'{d_chk:,} automated check{"" if d_chk == 1 else "s"}']
     also = [x for x in [f'{n_tied:,} under "To-Do"' if n_tied else ''] if x]
     tail = (f' (also {", ".join(also)}; {n_all:,} in all)' if also else '')
@@ -1418,7 +1418,7 @@ def _summary_html(Bdir):
         B.append(f'<tr><td data-v="{E(r["name"])}"><a href="{E(r["name"])}/review.html">{E(r["name"])}</a></td>'
                  f'<td data-v="{E(r["status"])}">{E(r["status"])}{"" if r["reviewed"] else " <span class=note>(not reviewed)</span>"}{edited_mark(r)}</td>'
                  f'<td class="num" data-v="{r["needs"]}">{r["needs"]} <span class="bar" style="display:inline-block;width:80px;vertical-align:middle" aria-hidden="true"><i style="width:{100 * r["needs"] / mx:.0f}%"></i></span>'
-                 f'<br><span class="note">{r["np"]["ai_deferrals"]} AI · {r["np"]["executor_deferrals"]} pipeline · {r["np"]["check_rows"]} automated check{"" if r["np"]["check_rows"] == 1 else "s"}'
+                 f'<br><span class="note">{r["np"]["ai_deferrals"]} deferred by the AI · {r["np"]["executor_deferrals"]} deferred by the pipeline · {r["np"]["check_rows"]} automated check{"" if r["np"]["check_rows"] == 1 else "s"}'
                  + (f' · {r["np"]["several_sources"]} from more than one source' if r['np'].get('several_sources') else '')
                  + (f' · {r["np"]["language_unplaced"]} language tag{"" if r["np"]["language_unplaced"] == 1 else "s"} not placed' if r['np'].get('language_unplaced') else '') + '</span></td>'
                  f'<td class="num" data-v="{r["ai"]}">{r["ai"]:,}</td>'

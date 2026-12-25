@@ -1,5 +1,5 @@
 """The notes at the ends of chapters (#227, 214e, 217r): lib/notelines.py chapter_end() and read_chapter(), apply.py's _nl_chapters(),
-verify.py's check of them and what review.md and "Left for a Person by the Pipeline" say. Made-up lines and tiny made-up PDFs, no book content.
+verify.py's check of them and what review.md and "Deferred by the Pipeline" say. Made-up lines and tiny made-up PDFs, no book content.
 
     python -m pytest tests/test_chapter_notes.py -q
 """

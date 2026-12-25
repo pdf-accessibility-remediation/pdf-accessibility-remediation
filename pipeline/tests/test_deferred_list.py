@@ -126,18 +126,18 @@ def test_the_counts_by_source_agree_everywhere(tmp_path):
     R, h = page(tmp_path, titled()); g = H.glance_of(R, core.load(os.path.join(R, 'record.json'))); np_ = g['needs_person']
     assert np_ == {'total': 3, 'ai_deferrals': 2, 'executor_deferrals': 0, 'check_rows': 2, 'several_sources': 1}, texts(g)
     say = '1 finding has more than one source and is counted under each'
-    assert f'Deferred, by source: 2 deferred by the AI · 0 left by the pipeline · 2 automated checks. {say}.' in h                                      # the page
-    assert '>All sources (3)</option>' in h and '>Automated check (2)</option>' in h and '>Deferred by the AI (2)</option>' in h
+    assert f'Deferred, by source: 2 deferred by the AI · 0 deferred by the pipeline · 2 automated checks. {say}.' in h                                     # the page
+    assert '>All sources (3)</option>' in h and '>Automated Check (2)</option>' in h and '>Deferred by the AI (2)</option>' in h
     tr = cells(h, 'Document title to confirm')
-    assert 'data-kind="check ai"' in tr[0] and 'data-count="1"' in tr[0] and re.findall(r'<span class="src (\w+)">([^<]+)<', tr[2]) == [('check', 'Automated check'), ('ai', 'Deferred by the AI')]
+    assert 'data-kind="check ai"' in tr[0] and 'data-count="1"' in tr[0] and re.findall(r'<span class="src (\w+)">([^<]+)<', tr[2]) == [('check', 'Automated Check'), ('ai','Deferred by the AI')]
     r = core.load(os.path.join(R, 'record.json')); md = G.refresh(r)                                                                                  # review.md and record.json, renewed together
-    assert f'**Needs a person:** 3 (2 deferred by the AI · 0 left by the pipeline · 2 CHECK rows) · {say} · 1 more says the same as one counted here' in md
+    assert f'**Needs a person:** 3 (2 deferred by the AI · 0 deferred by the pipeline · 2 CHECK rows) · {say} · 1 more says the same as one counted here' in md
     assert r['glance']['needs_person'] == np_ and r['glance']['schema'] == G.SCHEMA
 
 def test_summary_html_says_that_a_row_has_two_sources(tmp_path):
     page(tmp_path, titled(), 'one'); page(tmp_path, record([('No empty tables', '1 empty table on PDF 4')]), 'two'); H.summary_html(str(tmp_path))
     s = (tmp_path / 'summary.html').read_text(encoding='utf-8')
-    assert '2 AI · 0 pipeline · 2 automated checks · 1 from more than one source</span>' in s and '0 AI · 0 pipeline · 1 automated check</span>' in s
+    assert '2 deferred by the AI · 0 deferred by the pipeline · 2 automated checks · 1 from more than one source</span>' in s and '0 deferred by the AI · 0 deferred by the pipeline · 1 automated check</span>' in s
 
 def test_an_older_record_without_sources_reads_as_before(tmp_path):
     g = glance(record([('No empty tables', '1 empty table on PDF 4')])); assert 'joined' not in g and 'several_sources' not in g['needs_person'] and 'sources' not in g['issues'][0]
@@ -180,7 +180,7 @@ var issues = el('table', 'issues'), both = mkRow('check ai', 'structure', 1, 'Do
 both.cells[3].children.push(makeEl('span', {'class': 'vh', 'data-second': '1'}, ': Name taken from the file'));
 issues.children = [both, ai, chk]; el('div', 'filterbox'); el('p', 'defempty'); el('div', 'isswrap');
 var topics = el('div', 'topicbox'), btn = {}; [['', 'All'], ['structure', 'Tags'], ['headings', 'Headings']].forEach(function (x) { btn[x[0]] = makeEl('button', {'data-topic': x[0], 'data-label': x[1], 'aria-pressed': x[0] ? 'false' : 'true'}, x[1]); topics.children.push(btn[x[0]]); });
-var sel = el('select', 'kind'), opt = {}; [['', 'All sources'], ['check', 'Automated check'], ['ai', 'Deferred by the AI']].forEach(function (x) { var o = makeEl('option', {'data-label': x[1]}, x[1]); o.value = x[0]; opt[x[0]] = o; sel.options.push(o); });
+var sel = el('select', 'kind'), opt = {}; [['', 'All sources'], ['check', 'Automated Check'], ['ai','Deferred by the AI']].forEach(function (x) { var o = makeEl('option', {'data-label': x[1]}, x[1]); o.value = x[0]; opt[x[0]] = o; sel.options.push(o); });
 sel.value = ''; var q = el('input', 'defq'), shown = el('span', 'shown'), res = {};
 """ + snippet + r"""
 function pick(k) { sel.value = k; sel.selectedIndex = ['', 'check', 'ai'].indexOf(k); sel.fire('change'); }
@@ -192,9 +192,9 @@ function now(name) { res[name] = {on: [!both.hidden, !ai.hidden, !chk.hidden], s
 def test_show_finds_a_joined_row_under_each_source_and_counts_it_once(tmp_path):
     r = script(tmp_path, "pick(''); now('all'); pick('check'); now('check'); pick('ai'); now('ai'); btn.structure.fire('click'); now('ai+topic'); find('headings'); now('nothing');"
                          "find(''); pick(''); btn[''].fire('click'); find('taken from the file'); now('second'); pick('check'); now('second+check');")
-    assert r['all']['on'] == [True, True, True] and r['second']['options'] == ['All sources (3)', 'Automated check (2)', 'Deferred by the AI (2)'] and r['all']['shown'].startswith('3 findings shown')
+    assert r['all']['on'] == [True, True, True] and r['second']['options'] == ['All sources (3)', 'Automated Check (2)', 'Deferred by the AI (2)'] and r['all']['shown'].startswith('3 findings shown')
     assert r['check']['on'] == [True, False, True] and r['check']['shown'].startswith('2 findings') and r['ai']['on'] == [True, True, False] and r['ai']['shown'].startswith('2 findings')
-    assert r['ai+topic']['on'] == [True, False, False] and r['ai+topic']['options'] == ['All sources (1)', 'Automated check (1)', 'Deferred by the AI (1)'] and r['nothing']['on'] == [False] * 3
+    assert r['ai+topic']['on'] == [True, False, False] and r['ai+topic']['options'] == ['All sources (1)', 'Automated Check (1)', 'Deferred by the AI (1)'] and r['nothing']['on'] == [False] * 3
     assert r['second']['on'] == [True, False, False] == r['second+check']['on']                                                     # by the words of the finding joined into it
 
 # ------------------------------------------------------------------ the section numbers add up to the total
@@ -210,7 +210,7 @@ def scanned(pages='', verdict='approved', rows=(), read=(3, 4), **rv):
     """A scanned book: OCR text on PDF 1 to 6, the AI's readings on some of them, and a verdict that names some pages or none."""
     v = {'verdict': verdict, 'reviewer': 'Kim', 'date': '2026-12-01', 'recorded': '2026-12-01T10:00:00', 'reads': ['Korean'], **({'pages': pages} if pages else {})}
     n = len(read); what = f'{n} CJK pages read by the AI'
-    return record([(CJK, 'not yet checked: ' + G.pages_text(list(read))), (ADDED, '6 pages'), *([] if verdict == 'approved' else [(OCR_GATE, 'not reviewed')]), *rows], [('Intake', ['- OCR text added on 6 pages']), ('Left for a person by the pipeline', [f'- {what}'])], pages=6,
+    return record([(CJK, 'not yet checked: ' + G.pages_text(list(read))), (ADDED, '6 pages'), *([] if verdict == 'approved' else [(OCR_GATE, 'not reviewed')]), *rows], [('Intake', ['- OCR text added on 6 pages']), (G.LEFT_TITLE, [f'- {what}'])], pages=6,
                   intake={'ocr': {'pages_with_ocr_text': [1, 2, 3, 4, 5, 6], 'mode': 'skip'}, 'review': {'ocr_text_approved': v, **rv}},
                   apply={'page_readings': [{'page': p, 'kind': 'cjk'} for p in read], 'deferred': [{'what': what, 'pages': list(read), 'why': 'AI text is a draft: a person who reads Korean checks each page'}]})
 closed = lambda monkeypatch: monkeypatch.setattr(G, 'ocr_not_covered', lambda *a: False)       # the record of what an approval covers has its own tests (test_ocr_approval_text.py)
@@ -337,7 +337,7 @@ def test_the_language_tags_are_one_row(tmp_path):
     items = [(f'- "w{n}" on PDF {n}', f'lang:refused:{n}', [n]) for n in (2, 3)]
     r = record([(G.APPLIED_ROWS[0], '0 rejected · 0 failed · 5 language tags not placed')], [('Language Tags', items)]); g = glance(r); x = g['issues'][0]
     assert len(g['issues']) == 1 and (x['text'], x['n'], x['pages']) == ('5 language tags not placed (2 listed)', 2, [2, 3]) and g['needs_person']['total'] == 2 == g['needs_person']['language_unplaced']
-    assert '(0 deferred by the AI · 2 left by the pipeline, including 2 language tags not placed · 0 CHECK rows)' in '\n'.join(G.glance_md(g))
+    assert '(0 deferred by the AI · 2 deferred by the pipeline, including 2 language tags not placed · 0 CHECK rows)' in '\n'.join(G.glance_md(g))
     _, h = page(tmp_path, r); assert 'Deferred <span class="cnt">(2)</span>' in h and '>Languages (2)</button>' in h
 
 def test_no_language_tags_no_count_of_them(): assert 'language_unplaced' not in glance(record())['needs_person']
@@ -372,13 +372,13 @@ def test_the_ai_s_sentence_and_book_text_stay_as_written():
 
 def test_an_older_page_uses_the_new_names_and_the_record_keeps_its_own(tmp_path):
     r = record([('Executor applied every decision', '1 rejected · 0 failed')], [('Deferred by the executor', ['- caption (PDF 3): 2 figures on page'])], apply={'rejected': [{'op': 'alt 1', 'why': 'x'}], 'deferred': [{'what': 'caption', 'page': 3, 'why': '2 figures on page'}]})
-    R, h = page(tmp_path, r); body = h[h.index('</style>'):]; assert not re.search('executor', re.sub(r'<[^>]+>|<script.*?</script>', ' ', body[:body.index('<script')]), re.I) and 'Left for a Person by the Pipeline' in body
+    R, h = page(tmp_path, r); body = h[h.index('</style>'):]; assert not re.search('executor', re.sub(r'<[^>]+>|<script.*?</script>', ' ', body[:body.index('<script')]), re.I) and 'Deferred by the Pipeline' in body
     assert 'Executor applied every decision' in (open(os.path.join(R, 'review.md'), encoding='utf-8').read()) and TP.for_check(G.APPLIED_ROWS[0], strict=True) == TP.for_check(G.APPLIED_ROWS[1], strict=True) == 'Checks'
 
 def test_both_names_of_the_applied_row_read_the_same():
     ap = {'rejected': [{'op': 'alt 1', 'why': 'x', 'page': 2}]}; a, b = (glance(record([(n, '1 rejected · 0 failed')], apply=ap))['issues'][0] for n in G.APPLIED_ROWS); assert (a['text'], a['pages']) == (b['text'], b['pages'])
 
-def test_a_pointer_row_is_not_counted():                                      # "Left for a person by the pipeline: 3" only repeats the section
+def test_a_pointer_row_is_not_counted():                                      # "Nothing deferred by the pipeline: 3" only repeats the section
     assert not glance(record([(n, '3 (listed below)') for n in G.POINTER_ROWS]))['issues'] and G.POINTER_ROWS
 
 # ------------------------------------------------------------------ an older result, opened again (F8)
@@ -391,6 +391,22 @@ def test_an_older_result_is_renewed_on_the_page_and_in_review_md_together(tmp_pa
 
 def test_the_command_that_records_the_evaluation_knows_this_version():
     import manual_checks; assert G.SCHEMA in open(manual_checks.__file__, encoding='utf-8').read() or 'G.SCHEMA' in open(manual_checks.__file__, encoding='utf-8').read()
+
+# ------------------------------------------------------------------ the sources: one name
+@pytest.mark.parametrize('title', [G.LEFT_TITLE, *G.OLD_TITLES])
+def test_the_pipeline_s_list_is_read_and_counted_once_under_each_of_its_names(tmp_path, title):
+    old = {G.LEFT_TITLE: G.LEFT_ROW, **dict(zip(G.OLD_TITLES, G.OLD_ROWS))}[title]
+    r = record([(old, f'1 left (listed under "{H.TC(title)}")')], [(H.TC(title), [('- caption (PDF 3): 2 figures on page', 'exec:caption', [3])])], apply={'deferred': [{'what': 'caption', 'page': 3, 'why': '2 figures on page'}]})
+    R, h = page(tmp_path, r); g = H.glance_of(R, core.load(os.path.join(R, 'record.json')))
+    assert g['needs_person'] == {'total': 1, 'ai_deferrals': 0, 'executor_deferrals': 1, 'check_rows': 0} and g['issues'][0]['where']['anchor'].endswith(SEC.slug(title))
+    text = plain(re.sub(r'<script.*?</script>|<style.*?</style>', ' ', h, flags=re.S)); assert 'Deferred by the pipeline' in text and 'Deferred by the Pipeline' in text and not [t for t in G.OLD_TITLES if t.lower() in text.lower()]
+    assert '1 deferred by the pipeline' in G.refresh(core.load(os.path.join(R, 'record.json')))                      # review.md, when it is written again
+    H.summary_html(str(tmp_path)); s = (tmp_path / 'summary.html').read_text(encoding='utf-8'); assert '1 deferred by the pipeline' in s and not [t for t in G.OLD_TITLES if t.lower() in s.lower()]
+
+def test_the_sources_stand_in_one_order(tmp_path):                           # the "Show" list goes by KIND
+    assert list(H.KIND.values()) == ['Automated Check', G.LEFT_TITLE, 'Deferred by the AI', 'Ship Condition', 'Safety']
+    _, h = page(tmp_path, titled(apply={'deferred': [{'what': 'caption', 'page': 3, 'why': '2 figures on page'}]}))
+    assert re.findall(r'<option value="\w+" data-label="([^"]+)"', h) == ['Automated Check', G.LEFT_TITLE, 'Deferred by the AI']
 
 # ------------------------------------------------------------------ page labels, read once
 def test_page_labels_are_pikepdf_s_own():

@@ -349,7 +349,7 @@ def test_deferred_topic_buttons_search_and_folds_markup(tmp_path):
     t = h[h.index('<table id="issues">'):]; t = t[:t.index('</table>')]
     assert '<th scope="col">Category</th>' in t and '>Source</th>' not in t
     assert re.findall(r'<td><span class="tag">([^<]+)</span><span class="src (\w+)">([^<]+)</span></td>', t) == [
-        ('Headings and Contents', 'ai', 'Deferred by the AI'), ('Running Heads and Page Numbers', 'executor', 'Left for a Person by the Pipeline'),
+        ('Headings and Contents', 'ai', 'Deferred by the AI'), ('Running Heads and Page Numbers', 'executor', 'Deferred by the pipeline'),
         ('Other', 'ai', 'Deferred by the AI')]
     pill = re.search(r'#main #issues \.tag \{([^}]*)\}', H._css('report-page.css')).group(1)      # a long category wraps, its lines joined
     assert all(x in pill.split(';') for x in ('display:inline', 'white-space:normal', 'box-decoration-break:clone', '-webkit-box-decoration-break:clone', 'padding:2.5px 6px'))
@@ -429,7 +429,7 @@ def test_by_source_counts_match_listed_findings_on_grouped_exec_and_vera_dedupe(
     assert 'What Needs a Person: 4 findings (1 linked below, 3 under "Deferred").' in h
     assert '<h2 id="other-h">Deferred <span class="cnt">(3)</span></h2>' in h
     assert '>All (3)</button>' in h
-    assert ('Deferred, by source: 1 deferred by the AI · 1 left by the pipeline · '
+    assert ('Deferred, by source: 1 deferred by the AI · 1 deferred by the pipeline · '
             '1 automated check (also 1 under "To-Do"; 4 in all)') in h
     # Topic buttons sum to Deferred (3)
     btn_counts = [int(n) for n in re.findall(r'data-topic="[a-z]+"[^>]*>[^<]+\((\d+)\)</button>', h)]

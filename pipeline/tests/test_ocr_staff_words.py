@@ -81,8 +81,8 @@ def test_an_ended_approval_names_its_pages_once():
     two = G.ocr_ended_words({**r, 'more': [{'action': 'text changed', 'pages': [9]}]})
     assert '(a correction of the OCR text: PDF 3; other text attached: PDF 9)' in two
 
-@pytest.mark.parametrize('title, key', [('9. ' + G.LEFT_TITLE, G.LEFT_KEYS[0]), ('9. Deferred by the executor', G.LEFT_KEYS[1])])
-def test_the_list_left_by_the_pipeline_is_found_under_its_old_name_too(title, key):
+@pytest.mark.parametrize('title, key', [(f'9. {t}', k) for t, k in zip((G.LEFT_TITLE, *G.OLD_TITLES), G.LEFT_KEYS)])
+def test_the_list_deferred_by_the_pipeline_is_found_under_its_old_names_too(title, key):
     from lib import sections as S
     rec = {'document': {'file': 'b.pdf', 'pages': 9}, 'apply': {'deferred': [{'what': 'caption', 'page': 4}]}, 'verify': {}, 'workorder': {}, 'sections_version': S.VERSION,
            'sections': [{'n': 9, 'title': title, 'level': 3, 'anchor': '9-' + key, 'key': key, 'items': []}]}

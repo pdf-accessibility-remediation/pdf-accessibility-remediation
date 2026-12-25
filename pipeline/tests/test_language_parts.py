@@ -451,7 +451,7 @@ def test_refused_places_listed_under_their_reason(tmp_path):
     dot = r'<span class="dot" aria-hidden="true"></span><span class="vh">Needs a person: </span>'
     assert re.search(r'<li[^>]*>A tag here would change how the page looks: 2<ul><li[^>]*class="need"[^>]*>' + dot + r'"mono no aware" \(Japanese \(Romanized\)\) · <a [^>]*>PDF&nbsp;1</a></li>'
                      r'<li[^>]*class="need"[^>]*>' + dot + r'"kōan" \(Japanese \(Romanized\)\) · <a [^>]*>PDF&nbsp;1</a></li></ul></li>', html), 'a nested list in review.html'
-    assert '**Needs a person:** ' in md and ' left by the pipeline, including 2 language tags not placed · ' in md   # counted in the Overview
+    assert '**Needs a person:** ' in md and ' deferred by the pipeline, including 2 language tags not placed · ' in md   # counted in the Overview
 
 def test_refused_places_past_twenty_point_to_the_record(tmp_path):
     why = 'the page would look different'

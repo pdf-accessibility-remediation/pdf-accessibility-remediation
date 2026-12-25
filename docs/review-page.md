@@ -155,7 +155,7 @@ These are decisions in categories where a mistake is likely or affects much of t
 
 Besides the AI's deferrals, the report lists a few problems the pipeline checks by itself on every book, with the same result on
 the same PDF (#227; [the checks](work-order.md#the-pipelines-own-structure-checks)). They are counted items, at most nine a
-book, under "Left for a Person by the Pipeline" and on the report page's "To-Do":
+book, under "Deferred by the Pipeline" and on the report page's "To-Do":
 
 - **"Pages with text a screen reader can't reach"**, under the topic **"Tags and Structure"**;
 - **"Running heads still read aloud near the top or bottom of the page"**, under **"Page Furniture"** (shown as "Running Heads and

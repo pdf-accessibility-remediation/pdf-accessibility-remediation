@@ -39,7 +39,7 @@ Each run writes its results to its own folder, beside `pipeline/`. This page lis
 - heading levels and spoken heading text
 - what was hidden as decoration
 - reading-order moves
-- what the AI deferred, and what the pipeline left for a person ("Left for a Person by the Pipeline"; "Deferred by the executor" in runs made before 2026-12-21)
+- what the AI deferred, and what the pipeline left for a person ("Deferred by the Pipeline"; runs made before 2026-12-24 say "Left for a Person by the Pipeline" or, before 2026-12-21, "Deferred by the executor")
 - in a scanned book, the OCR words respelled, each with who read it ("AI", "AI, changed by a person" or "Added by a person"),
   and the forms that have no reading, the most frequent first (#224)
 - anything not applied ("Decisions Not Applied"). The same refusal of one tag is listed once, even when two rules asked for it.
@@ -111,7 +111,7 @@ The page has five parts, in this order (#223 (Report page: make the page cleaner
    the whole list of pages when a row names only the first and the last; "and N more" says that more places follow in the details.
    Two findings that say the same thing about the same pages are one row (#227, `lib/samerows.py`). It has a link to each
    ("Details" and, when both would read the same, "More Details").
-   A row can have two sources, for example "Automated check" and "Deferred by the AI"; it then counts under each of them,
+   A row can have two sources, for example "Automated Check" and "Deferred by the AI"; it then counts under each of them,
    so the counts by source can add up to more than the total, and the last line says how many rows do.
    Repeating pipeline findings (such as running heads that were not hidden, unmatched orphan rules, unclear header cells, or flagged language tags) group
    into one row that lists up to 5 items directly (with "and N more" linked to the section when there are more); the
@@ -176,7 +176,7 @@ Section badges count real entries only (table rows and list items), not notes su
 - an amber dot on each item, read out as "Needs a person". In a list it takes the bullet's place; in a table it comes before the first cell's text.
 - a key above the sections: "● needs a person"
 
-These follow the Overview's definition exactly, so the numbers add up to the Overview's count: automated checks marked CHECK (other than "Nothing left for a person by the pipeline"), every deferral by the AI, and what the pipeline left, by kind and page. Findings that are one row on the "Deferred" list count once, in the section the row's first link opens; the item in the other section keeps its dot.
+These follow the Overview's definition exactly, so the numbers add up to the Overview's count: automated checks marked CHECK (other than "Nothing deferred by the pipeline"), every deferral by the AI, and what the pipeline left, by kind and page. Findings that are one row on the "Deferred" list count once, in the section the row's first link opens; the item in the other section keeps its dot.
 
 The veraPDF section says, in one sentence, how many WCAG rules failed before, by who can act on them (the AI, the pipeline, only a person), and how many after. review.md has it too.
 
@@ -185,7 +185,7 @@ The veraPDF section says, in one sentence, how many WCAG rules failed before, by
 - **The look:** each section is a card with a thin outline, and rounded corners. In light mode its title has a thin line under it; in dark mode it has a gray title bar. Links and the keyboard's outline are blue. The other colors are kept for meaning. Every color has words beside it.
 - **Amber**, the page strip's "needs a person" color, marks what waits on a person (also "Pending Evaluation" and an evaluation's Fail), what veraPDF newly fails, and warnings: at least 4.5:1 as text and 3:1 as a dot, in light and dark mode.
 - **Green** is for a requirement met, Ready and Shipped, and red for Not Ready and a failed safety check.
-- **Category tags** in "Deferred" are soft gray pills like the item badges, and so is summary.html's "No". The source under each (Ship condition, Automated check, Deferred by the AI, Left for a Person by the Pipeline) is in muted italics.
+- **Category tags** in "Deferred" are soft gray pills like the item badges, and so is summary.html's "No". The source under each (Automated Check, Deferred by the pipeline, Deferred by the AI, Ship Condition) is in muted italics.
 - **The "Safety" source** (and summary.html's failed safety tag) is in the page strip's red, because a failed safety check means the PDF may have been damaged. It is at least 4.5:1 in light and dark mode.
 - **Tables:** status, number, rule-ID, page and header cells don't wrap; other text wraps between words only. On a narrow screen a table scrolls sideways in its box, which is then a Tab stop.
 - **Search:** a section with 20 items or more has a search box. It hides the rows and list items without the words typed, and says how many are shown.
@@ -236,14 +236,14 @@ Each line reads "- ✓ Name: Value (details)" when satisfied, else "- Name: Valu
 - the AI's deferrals
 - what the pipeline left, counted as listed (one per grouped finding, and all Han-only runs count 1)
   - the places whose language tag the pipeline did not place are one row on the "Deferred" list (#227). It counts each
-    place, and the Overview says how many of the pipeline's findings they are ("1 left by the pipeline, including 1 language tag not placed")
+    place, and the Overview says how many of the pipeline's findings they are ("1 deferred by the pipeline, including 1 language tag not placed")
   - a decision of the AI that was left out or not applied, and pages that are read out of their order or far after their place, each have a row (#227)
   - the Han-only item (text only in Han characters, which are used in Chinese and as kanji in Japanese and hanja in Korean, with no language tag) counts the runs still to decide on the review
     page's "Languages" section, or says the language step was not run. Its pages come from record.json's
     `apply.han_only_pages`: a dashboard rebuilt for a run made before that part of #176 shows the item with no pages.
-- CHECK rows, leaving out "Nothing left for a person by the pipeline" (which only points at that list) and check rows deduplicated into another listed finding (such as "Figures: none with empty or placeholder alt" when veraPDF 7.3-1 is listed, and executor "elements still outside the Document" when "One Document root" is listed)
+- CHECK rows, leaving out "Nothing deferred by the pipeline" (which only points at that list) and check rows deduplicated into another listed finding (such as "Figures: none with empty or placeholder alt" when veraPDF 7.3-1 is listed, and executor "elements still outside the Document" when "One Document root" is listed)
   - "OCR words: every printed spelling attached" isn't counted when the pipeline's own items list everything it failed for: word forms not found in the page text, or not corrected in every place
-    (#227). It stays a failing row and ends in 'listed and counted under "Left for a Person by the Pipeline"'. When it also failed for forms the AI never read, or a saved reply's readings weren't used, it counts, since nothing else lists those.
+    (#227). It stays a failing row and ends in 'listed and counted under "Deferred by the Pipeline"'. When it also failed for forms the AI never read, or a saved reply's readings weren't used, it counts, since nothing else lists those.
   - A row that reads "Not Checked" is not counted: the check could not say anything about this PDF, as for the contrast of a scanned book. Any result other than "OK" and "Not Checked" is counted (`needs_look` in `lib/glance.py`).
   - Text contrast adds one item at most, however many text styles its section lists (see [Text contrast](verapdf.md#text-contrast)).
   - A CHECK row whose work is reading the OCR text against the scan leaves the list once "OCR Text Approval" is approved for every page it names. An approval that names

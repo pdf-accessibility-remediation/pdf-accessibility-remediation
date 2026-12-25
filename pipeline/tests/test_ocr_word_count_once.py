@@ -18,7 +18,7 @@ def record(detail, *left):
     secs = [{'key': 'automated-checks', 'level': 2, 'n': None, 'title': 'Automated Checks', 'anchor': 'automated-checks',
              'items': [{'kind': 'row', 'text': f'| {n} | {r} | {d} |', 'id': f'automated-checks-{i + 1}', 'key': f'check:{n}'} for i, (n, r, d) in enumerate(rows)]}]
     if left:
-        secs.append({'key': G.LEFT_KEYS[0], 'level': 3, 'n': 9, 'title': '9. Left for a Person by the Pipeline', 'anchor': '9-left-for-a-person-by-the-pipeline',
+        secs.append({'key': G.LEFT_KEYS[0], 'level': 3, 'n': 9, 'title': f'9. {G.LEFT_TITLE}', 'anchor': f'9-{G.LEFT_KEYS[0]}',
                      'items': [{'kind': 'li', 'text': f'- {w}: why', 'id': f'left-{i + 1}', 'key': f'exec:{w}', 'pages': ps} for i, (w, ps) in enumerate(left)]})
     return {'document': {'pages': 9}, 'sections_version': S.VERSION, 'sections': secs,
             'apply': {'deferred': [{'what': w, 'why': 'why', **({'pages': ps} if ps else {})} for w, ps in left]}}

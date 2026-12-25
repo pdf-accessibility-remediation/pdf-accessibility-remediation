@@ -19,7 +19,7 @@ Definitions (docs/output-files.md, docs/release.md, docs/evaluation.md):
   veraPDF            a WCAG rule newly failing (or failing more often), or veraPDF not run on both files, is a finding
                      near the top of `issues` (rank 1), not a safety check (2026-10-31).
   needs a person     the AI's deferrals + the executor's deferrals (counted by kind and page) + CHECK rows, leaving out
-                     the "Nothing left for a person by the pipeline" row, which only points at that list, "Not Checked" rows
+                     the row "Nothing deferred by the pipeline", which only points at that list, "Not Checked" rows
                      (needs_look), and the OCR words row when the pipeline's items count everything it failed for
                      (counted_below).
   AI decisions       every entry in the work order (deferrals and notes are not decisions), leaving out the language
@@ -325,21 +325,25 @@ SAFETY = [('Every page looks the same as the original', 'pages look the same'),
           ('All content tagged or marked as decoration', 'all content tagged or decoration'),
           ('Tag-tree index points only into the tree', 'tag-tree index points into the tree'),
           ('Fonts: every embedded font program could be read', 'every font readable')]
-LEFT_TITLE = 'Left for a person by the pipeline'       # #224; records before it: "Deferred by the executor" (LEFT_KEYS: both sections' keys)
+LEFT_TITLE = 'Deferred by the pipeline'                # #227 (Patrick, 2026-12-24): the one place for this name, beside "Deferred by the AI"
+LEFT_NAME = title_case(LEFT_TITLE)                     # the section's heading, and as text points to it
+OLD_TITLES = ('Left for a person by the pipeline', 'Deferred by the executor')   # the names in older records, still read
 APPLIED_ROWS = ('The pipeline applied every decision', 'Executor applied every decision')   # #227; the second in records before it
-LEFT_KEYS = ('left-for-a-person-by-the-pipeline', 'deferred-by-the-executor')
-LEFT_ROW = 'Nothing left for a person by the pipeline'
-POINTER_ROWS = {LEFT_ROW, 'Nothing deferred by the executor'}   # a CHECK row that only points at a list counted separately
+LEFT_KEYS = ('deferred-by-the-pipeline', 'left-for-a-person-by-the-pipeline', 'deferred-by-the-executor')   # the section's key under each name
+LEFT_ROW = 'Nothing deferred by the pipeline'
+OLD_ROWS = ('Nothing left for a person by the pipeline', 'Nothing deferred by the executor')
+POINTER_ROWS = {LEFT_ROW, *OLD_ROWS}                   # a CHECK row that only points at a list counted separately
 OCRW_ROW = 'OCR words: every printed spelling attached'
 OCRW_CAUSES = ((re.compile(r'^\d[\d,]* not found in the page text$'), re.compile(r'^\d+ OCR word forms with a reading were not found in the page text')),
                (re.compile(r'^not corrected in \d[\d,]* more places?: '), re.compile(r'^OCR word forms not corrected in every place')))
-COUNTED_BELOW = f'listed and counted under "{title_case(LEFT_TITLE)}"'      # what report.py ends such a row with; never read here
+COUNTED_IN = 'listed and counted under "'
+COUNTED_BELOW = f'{COUNTED_IN}{LEFT_NAME}"'            # what report.py ends such a row with; never read here, under any of the names
 def counted_below(name, detail, whats):
     """The OCR words row failed only for causes the pipeline's own items (whats: their first words) list and count too (#227): it
     stays a failing row, and is counted once, as those items. Told from the causes and the items, which a record made before the
     row said so has as well; a cause with no item of its own (forms not read by the AI, readings not used) counts here."""
     if name != OCRW_ROW: return False
-    causes = [c for c in detail.replace('*', '').split(' · ')[1:] if c != COUNTED_BELOW]
+    causes = [c for c in detail.replace('*', '').split(' · ')[1:] if not c.startswith(COUNTED_IN)]
     return bool(causes) and all(any(rc.match(c) and any(ri.match(str(w or '')) for w in whats) for rc, ri in OCRW_CAUSES) for c in causes)
 def needs_look(result, name):
     """An "Automated Checks" row a person has to look at, in one place (the Overview's count and report_html.need_items):
@@ -854,7 +858,7 @@ def han_need(n, ran, md=False):
             ' in the review page\'s "Languages" section.') if md else ('needs' if n == 1 else 'need') + ' Japanese or Chinese, in the review page\'s "Languages" section'
 
 def han_words(n, explain=False):
-    """The Han-only runs as a person reads them (review.md's line under "Left for a Person by the Pipeline" and the "What Needs a
+    """The Han-only runs as a person reads them (review.md's line under "Deferred by the Pipeline" and the "What Needs a
     Person" item): text in Han characters only, which apply.py could not tag Japanese or Chinese itself. explain: the first
     mention, which says what Han characters are (round 34, Patrick): the "What Needs a Person" item and review.md's line
     (the overview may not list the item, so the line explains it too)."""
@@ -1037,8 +1041,8 @@ def glance(record, md, labels=None, han_pages=None, sections=None, release=None)
             refused = [x for x in (ap.get('rejected') or []) + (ap.get('failed') or []) if isinstance(x, dict)]
             if refused: return f'{FAIL_LABEL[name]}: {plainwhy.refused_counts(refused)}', sorted({x['page'] for x in refused if isinstance(x.get('page'), int)} | set(pgs_))
             clean = re.sub(r' · \d+ language tags? not placed.*$', '', clean) if unplaced else clean
-        if name == OCRW_ROW:                                                 # the forms not found have a row of their own under "Left by the pipeline"
-            left = [c for c in clean.split(' · ')[1:] if c != COUNTED_BELOW and not any(rc.match(c) and any(ri.match(str(w or '')) for w in left_whats) for rc, ri in OCRW_CAUSES)]
+        if name == OCRW_ROW:                                                 # the forms not found have a row of their own under "Deferred by the Pipeline"
+            left = [c for c in clean.split(' · ')[1:] if not c.startswith(COUNTED_IN) and not any(rc.match(c) and any(ri.match(str(w or '')) for w in left_whats) for rc, ri in OCRW_CAUSES)]
             if left: return f'{FAIL_LABEL[name]}: {" · ".join(left)}', pgs_
         if name == 'Title and language set' and auditrows.KEPT in clean and not clean.endswith('language not set'):
             clean = re.sub(r' · [A-Za-z]{2,3}(?:-[A-Za-z0-9]+)*$', '', clean)
@@ -1173,7 +1177,7 @@ def glance(record, md, labels=None, han_pages=None, sections=None, release=None)
         if d.get('why') and d['why'] not in g_['why']: g_['why'].append(d['why'])
         g_['n'] += 1
         g_['pages'].extend(dps)
-    s_ex = sec(LEFT_TITLE, 'Deferred by the executor')
+    s_ex = sec(LEFT_TITLE, *OLD_TITLES)
     if han_n:
         hp = han_pages or []
         add(3, 'executor', f'{han_words(han_n, explain=True)} {han_need(han_n, han_ran)}', hp, s_ex, han_n,
@@ -1332,7 +1336,7 @@ def glance_md(g, html_name='review.html', top=5):
         mark = lambda x: 'OK ✔' if x['ok'] else {'input': 'NOT MET', 'not checked': 'NOT CHECKED'}.get(x.get('state'), 'FAILED ✘')
         L.append('**Safety checks:** ' + ' · '.join(f'{mark(x)} {x["what"]}' for x in g['safety']) + '  ')
     np_ = g['needs_person']
-    L.append(f'**Needs a person:** {np_["total"]} ({np_["ai_deferrals"]} deferred by the AI · {np_["executor_deferrals"]} left by the pipeline'
+    L.append(f'**Needs a person:** {np_["total"]} ({np_["ai_deferrals"]} deferred by the AI · {np_["executor_deferrals"]} deferred by the pipeline'
              + (f', including {np_["language_unplaced"]} language tag{"" if np_["language_unplaced"] == 1 else "s"} not placed' if np_.get('language_unplaced') else '')
              + f' · {np_["check_rows"]} CHECK row{"" if np_["check_rows"] == 1 else "s"})' + (f' · {t_}' if (t_ := samerows.several_text(np_.get('several_sources'))) else '') + (f' · {len(g["joined"])} more say{"s" if len(g["joined"]) == 1 else ""} the same as one counted here' if g.get('joined') else '') + (f' · {answered_text(g)}' if answered_text(g) else '') + (f' · {needs_looked_text(g)}' if needs_looked_text(g) else '') + '  ')
     ad = g['ai_decisions']; r = ad.get('reviewed')

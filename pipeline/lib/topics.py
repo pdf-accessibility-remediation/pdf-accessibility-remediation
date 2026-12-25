@@ -159,8 +159,9 @@ CHECK_ROWS = {
     'Model reply held one work order': 'Checks',
     'The pipeline applied every decision': 'Checks',
     'Executor applied every decision': 'Checks',             # records before #227's wording
-    'Nothing left for a person by the pipeline': 'Checks',
-    'Nothing deferred by the executor': 'Checks',            # records before #224's wording
+    'Nothing deferred by the pipeline': 'Checks',
+    'Nothing left for a person by the pipeline': 'Checks',   # the same row in records before 2026-12-24
+    'Nothing deferred by the executor': 'Checks',            # and before #224's wording
     'Title and language set': 'Checks',
     'Title is not a file name or placeholder (2.4.2)': 'Checks',
     'veraPDF WCAG 2.2 (machine): no WCAG failures': 'Checks',
