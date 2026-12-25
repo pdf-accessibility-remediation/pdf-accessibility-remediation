@@ -661,6 +661,7 @@ FAIL_LABEL = {
     'OCR text corrected by a person': 'OCR text corrections not all attached',
     'Figures: no AI alt text on a page scan quotes the printed page': 'AI alt text that quotes the printed page',
     'Figure requests: every figure seen by the AI': 'Figure requests did not finish for every figure',
+    'Additional requests: what did not fit into the first one': 'Additional requests did not all finish',
     'Page-level figure wrap': 'Full-page figure wrap needs attention',
     'Empty tags removed when proven empty': 'Empty tags kept in the tag tree',
     'Tag-tree index points only into the tree': 'Tag-tree index has dangling entries',
@@ -685,6 +686,7 @@ FAIL_LABEL = {
     'Language codes agree with the AI\'s explanations': 'Language codes the AI\'s explanations contradict',   # #227
     'Printed tables have table tags': 'Printed tables with no table tag',           # #227: lib/auditrows.py
     'Tables: column names settled': 'Tables whose column names need a look',
+    'Tables that look alike have the same headers': 'Tables that look alike with different headers',
     'Long lists shown to the AI in full': 'Not all shown to the AI',
     'Headings: none that looks like a running head': 'Headings that look like running heads',
     'Notes: no empty Note tags': 'Note tags with nothing inside',

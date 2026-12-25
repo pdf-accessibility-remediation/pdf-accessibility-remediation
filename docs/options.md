@@ -286,12 +286,14 @@ Pages paid for count as the PDF's money at every stage: on the run and batch pag
 Max Estimated Cost is the input estimate × 1.25 at the input price, plus the request's room for a reply at the output price:
 - 48,000 output tokens for a work order (more for a PDF with many OCR word forms: 16,000 plus 45 per form sent)
 - 32,000 for a figure request
+- 32,000 or more for an [additional request](digest.md#additional-requests), by the number of its items
 
 It is usually about 2.5 times the bill. If a limit can't afford that room, the run stops before spending: the room is never lowered to fit.
 
 ### After a cut-off
 
-- **A work order:** the next attempt allows twice as much (see [If a run stops partway](#if-a-run-stops-partway)).
+- **A work order:** the next attempt allows twice as much (see [If a run stops partway](#if-a-run-stops-partway)). When the model can't write twice as much, a long book's request asks about fewer items, and additional requests about the rest.
+- **An additional request:** sent once more like a figure request. If that can't be sent or is cut off again, its items go to a reviewer.
 - **A figure request:** sent once more, automatically, with twice the room (64,000 tokens, trimmed to the model's maximum), within your real limits ($2 and $5, not the estimate shown). If that can't be sent or is cut off again, its figures go to a reviewer and are listed on the review page.
 
 This second send can take the bill past the Max Estimated Cost shown, and the cost line then says so:

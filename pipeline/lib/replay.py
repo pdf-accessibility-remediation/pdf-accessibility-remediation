@@ -530,6 +530,8 @@ def export(rec, reply, baseline=False):
               and len(side['passes']) == fp.get('requests'), 'missing or inconsistent figure passes')
         for part in [side['first'], *side['passes']]:
             check(figpasses.fingerprint(part['objs']) == part['fingerprint'], 'figure targets changed')
+        for part in (side.get('more') or {}).get('requests') or []:
+            check(figpasses.fingerprint(part['objs']) == part['fingerprint'], 'targets of an additional request changed')
     files = paths(reply, baseline)
     reply.write_text(rec['raw_reply'], encoding='utf-8')
     for key, body in [('pages', pages), ('language', lang), ('figures', side)]:

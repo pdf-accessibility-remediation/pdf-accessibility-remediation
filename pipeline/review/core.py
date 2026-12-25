@@ -25,7 +25,7 @@ import os, re, sys, copy, json, time, shutil, datetime, tempfile, subprocess, th
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, HERE)
-from lib import auditrows, headfilter, intakerows, workorder_check, readorder, gaptext, langtag, langreq, keptscans, pagemap, tagdiff, spokenwords, ocrfix, ocrwords, ruleheads, headlist, headgroups, keeplines, morenumbers  # noqa: E402
+from lib import auditrows, headfilter, intakerows, workorder_check, readorder, gaptext, langtag, langreq, keptscans, pagemap, tagdiff, spokenwords, ocrfix, ocrwords, ruleheads, headlist, headgroups, keeplines, morenumbers, tablegroups  # noqa: E402
 
 from review import approvals  # noqa: E402  #227
 
@@ -93,7 +93,7 @@ def _index(digest):
         p, lab = (str(row).split('|') + ['', ''])[:2]
         if p.isdigit(): labels[int(p)] = lab
     by_obj = {}
-    for k in ('elements', 'heading_candidates', 'headings', 'figures', 'lists', 'tables', 'not_shown_lines'):     # the last: named by an answer from an earlier digest
+    for k in ('elements', 'heading_candidates', 'headings', 'figures', 'lists', 'tables', 'tables_not_shown', 'not_shown_lines'):     # the last: named by an answer from an earlier digest
         for x in digest.get(k) or []: by_obj.setdefault(x['obj'], {**x, '_from': k})
     sheet_of = {}                                       # word id -> (sheet image, its cell on the sheet, when the audit recorded it)
     for sh in digest.get('ocr_word_sheets') or []:
@@ -219,13 +219,16 @@ def heading_notes(x, to=''):
 
 def to_check_info(R, run_dir=None, wo=None):
     """#227: what the audit marked about the whole book, for the review page's "Marked for a Person": likely tables with no table tag, long lists the AI
-    was shown in part, and headings that look like running heads, each with every page. [{slug, title, count, intro, lines: [[text, [pages]]]}] or None."""
+    was shown in part, headings that look like running heads and alike tables with different headers, each with every page. [{slug, title, count, intro,
+    lines: [[text, [pages]]]}] or None."""
+    run = load(os.path.join(run_dir or R, 'run.json')) or (load(os.path.join(R, 'record.json')) or {}).get('run')      # before or after report.py
     for d in (os.path.join(R, '_audit'), os.path.join(R, 'reviews', '_audit'), os.path.join(run_dir or R, 'reviews', '_audit')):
         dg = load(os.path.join(d, 'digest.json'))
         if not dg: continue
         labels = _index(dg)[0]
         return [{'slug': f['slug'], 'title': f['title'], 'count': f['detail'], 'intro': f['intro'], 'lines': [[t, sorted({p for p in ps if p})] for t, ps in f['lines']]}
-                for f in auditrows.findings(dg, wo or {}, {}, lambda ps: intakerows.spell(ps, labels), load(os.path.join(d, 'fulltext.json'))) if f['name'] in (auditrows.TABLES, auditrows.LISTS, auditrows.HEADS)] or None
+                for f in auditrows.findings(dg, wo or {}, {}, lambda ps: intakerows.spell(ps, labels), load(os.path.join(d, 'fulltext.json')), run=run)
+                if f['name'] in (auditrows.TABLES, auditrows.LISTS, auditrows.HEADS, auditrows.ALIKE)] or None
     return None
 
 def table_notes(x, it, by_obj, labels):
@@ -990,7 +993,7 @@ def addable(wo, digest, ro=None, scans=None):
     for p, pf in pfigs.items():
         if p not in done: add('page_figures', p, f'Whole page {p} as one figure', page=p, default='', edit='text', figure=pf.get('image'))
     done = {it.get('obj') for k in ('tables', 'flatten') for it in wo.get(k) or [] if isinstance(it, dict)}
-    for x in digest.get('tables') or []:
+    for x in tablegroups.all_tables(digest):
         if x['obj'] not in done:
             add('tables', x['obj'], f'Table {x["obj"]}', page=x.get('page'), before={'header_cells': x.get('header_cells')},
                 default=table_value({'header_rows': 1}), edit='table', first_rows=x.get('first_rows'), rows=x.get('rows'), cols=x.get('cols'),
@@ -2727,7 +2730,7 @@ def _gaps_59(wo, digest, by_obj, styles, figs, ai=None, heads=None):
                     'links': list({f'retype:{h[4].get("obj")}': {'text': say(h), 'card': f'retype:{h[4].get("obj")}'}   # review 07 L1: a
                                    for a, b in skips[:4] for h in (a, b) if h[4].get('obj') in retype}.values())})   # heading in two skips, linked once
     # header columns the executor will refuse (lib/tablegrid.py: a data row with that many cells or fewer)
-    tabs = {x['obj']: x for x in digest.get('tables') or []}
+    tabs = {x['obj']: x for x in tablegroups.all_tables(digest)}
     refuse = []
     for it in wo.get('tables') or []:
         if not isinstance(it, dict) or not isinstance(it.get('header_cols'), int) or it['header_cols'] <= 0: continue

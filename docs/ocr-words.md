@@ -22,7 +22,7 @@ This page explains how the pipeline finds such misread words in a scanned PDF, h
 
 **When sheets don't fit.** Word sheets share the first request's 100 images and 20 MB with the figure images (see [Files](files.md)). When the figures and sheets together don't fit, the sheets are reserved first and the figures that don't fit go to figure requests, so every sheet is read.
 
-Sheets go unsent only with `FIGURE_PASSES=off`, or when the sheets alone don't fit into the request: its 100 images, its size, or what it may cost (`MAX_USD`). Those of the first 700 forms, the most frequent, always stay (#227). The rarest forms go first. The words on them are then not read by the AI, and a deferral and `review.md` list them for a reviewer.
+When the sheets alone don't fit into the first request (its 100 images, its size, or what it may cost, `MAX_USD`), the rest go to additional requests of up to 700 forms each (#227, see [Files](files.md)). The most frequent forms stay in the first request. If such a request fails twice, the words on its sheets are not read by the AI, and a deferral and `review.md` list them for a reviewer.
 
 ## What OCR words fix, and what they only report
 
@@ -107,7 +107,7 @@ The page image is unchanged, so `verify.py`'s pixel check holds, and its text ch
 - The rules are in `lib/ocrwords.py`. Words are split where a reader hears a break: at a space character, and also at a gap between glyphs (the rule `gaptext.py` uses for the digest), since some OCR layers draw each word apart with no space character between them.
 - Word sheets are PNG, sent at full size: a macron is a few pixels. They go in the first request after the figure images. The AI returns `ocr_words`: the id and the word exactly as printed.
 - About 11 of the 37 output tokens per word are the reading itself; the output limit allows 45.
-- With `FIGURE_PASSES=off` (or no room), unsent sheets behave as before figure requests existed.
+- With `FIGURE_PASSES=off`, sheets that have no room beside the figures go to additional requests, which that setting doesn't turn off.
 
 ### The readings filter
 

@@ -1247,6 +1247,7 @@ The executor's own sentences, rejections and deferral reasons use the same form;
 - **`source.sha256` must match the input file,** or `apply.py` refuses to run.
 - **Each operation checks its target first.** One that doesn't fit is **rejected and logged**, never half-applied.
 - **Targets are whitelisted.** Work-order text is only ever data: never executed, never written into page content.
+- **A value of the wrong kind** (a list where a name belongs, text where a list belongs) costs only its own entry, never the whole answer (#227): it is dropped with the note "a value of the wrong kind" and the other entries go on. A whole field of the wrong kind is dropped the same way. A field that is `null` counts as left out, without a note.
 - **Values worse than doing nothing are dropped** by the check (`lib/workorder_check.py`), from the AI's order and on the review page's card alike (#59):
   - an empty `document.title` ("empty title"): an empty /Title fails WCAG 2.4.2 and PDF/UA;
   - `actual_text` with empty text ("empty spoken text"): the passage would read as silence;
@@ -1292,6 +1293,8 @@ Each entry in `deferrals` carries a `"topic"`, one of ten fixed names (`lib/topi
 A figure request's answer (a PDF with more than 100 images, see [Files](files.md)) may hold only `alt`, `page_figures`, `artifacts.elements` and `deferrals`, each for the figures that request was sent. Anything else is dropped: "a figure request may only decide alt text, decoration and deferrals for its figures", or "not one of the figures sent in figure request K".
 
 The first request's `alt`, `artifacts.elements`, `retype` and `actual_text` for a figure a figure request was sent are dropped ("decided in figure request K, which saw the image"). Its structural decisions (`captions`, `move_to_document_start`, `fix_figure_order`, `artifacts.untagged`) stay. The answers are merged into one work order before the other checks.
+
+An [additional request](digest.md#additional-requests) (#227) is held to its own items in the same way: one for tables may hold only `tables`, `flatten` and `deferrals`, for the tables it was sent. Its deferrals name their items in one more field, `objs`, which is removed after the check.
 
 Figure requests go out up to `AI_PARALLEL` at a time (default 16). An interruption (Ctrl+C in a terminal run) sends nothing more and waits for nothing already sent; the requests already sent count at their worst case. When the per-PDF limit has room for only some retries, which request is sent again depends on which asks first; with `AI_PARALLEL=1` it is the order of the requests. See [Sending](files.md#sending).
 

@@ -32,6 +32,14 @@ def test_a_run_stopped_during_its_figure_requests_logs_every_cost_and_starts_ove
     new = json.load(open(R / 'run.json'))                                    # the new estimate: a fresh run, not a replay
     assert new.get('response_from') is None and new['estimate']['spent_before_usd'] == 0.9   # the book cap counts what was spent
 
+def test_the_answers_a_stopped_run_had_paid_for_stay_as_a_saved_reply(book, tmp_path):
+    """#227: the run starts over and pays again; REPLY= with the kept file uses the answers that had arrived at no cost."""
+    R = stopped_folder(book, tmp_path, 'calling'); run = json.load(open(R / 'run.json')); run['figure_passes']['requests'] = 0; (R / 'run.json').write_text(json.dumps(run))
+    (R / 'reply.txt').write_text('{}'); (R / 'passes.json').write_text(json.dumps({'first': {'fingerprint': 'f'}, 'passes': [{'pass': '2', 'fingerprint': 'g', 'outcome': 'done', 'reply': '{}'}]}))
+    r = run_api(book[0], R, ESTIMATE=1); assert r.returncode == 0, r.stdout + r.stderr
+    assert 'was stopped while its additional requests were being sent' in r.stdout and f'REPLY="{R / "stopped-1.txt"}" uses them at no cost' in r.stdout and not (R / 'passes.json').exists()
+    assert (R / 'stopped-1.txt.passes.json').exists() and json.load(open(R / 'stopped-1.txt.meta.json'))['figure_passes']['requests'] == 1
+
 def test_a_run_whose_requests_all_finished_is_applied_with_no_new_call(book, tmp_path):
     R = stopped_folder(book, tmp_path, 'merged'); (R / 'workorder.json').write_text(json.dumps({'schema': 'workorder/0.2'}))
     r = run_api(book[0], R)

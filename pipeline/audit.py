@@ -702,8 +702,11 @@ vr = vera.finish(VERA)
 json.dump(vr, open(os.path.join(OUT, 'verapdf.json'), 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
 pdfua_check = vera.pdfua_check(vr)
 # Tags veraPDF names in a rule the model can fix must be ones the model can see and refer to: a Figure with no alt that
-# has no image of its own (a vector drawing, a logo) gets a crop of its whole page; a flagged table past the cap is kept.
-flagged = {o for r in pdfua_check.get('rules') or [] if r.get('who') == 'model' for o in r.get('objs') or []}
+# has no image of its own (a vector drawing, a logo) gets a crop of its whole page; a table one of whose cells the request
+# names stands in the request. The marks come from all the tags a rule failed on, not only the 20 the request names.
+model_rules_ = [r for r in pdfua_check.get('rules') or [] if r.get('who') == 'model']
+failed_on = {r['rule']: set(r.get('objs_all') or r.get('objs') or []) for r in model_rules_}
+flagged = set().union(*failed_on.values()); named_ = {o for r in model_rules_ for o in r.get('objs') or []}
 for f in figures:
     if f['obj'] in flagged and not f['image'] and f['page'] and not f.get('outside_visible_area'):
         name = f'p{f["page"]:03d}_{f["obj"].split()[0]}_page.png'; px = crop(f['page'], PL.pages[f['page'] - 1].vis, name)
@@ -713,14 +716,15 @@ def desc_refs(e, acc):
     acc.add(ref(e['el']))
     for k in e['kids']: desc_refs(k, acc)
     return acc
-for t in tables:                       # veraPDF names cells (TD, TH): tell the model which table they are in
+tables_sent, tables_later = [], []     # past the first 100, a table goes into an additional request (lib/morepasses.py)
+for i, t in enumerate(tables):         # veraPDF names cells (TD, TH): tell the model which table they are in
     inside = desc_refs(by_ref[t['obj']], set()) if t['obj'] in by_ref else {t['obj']}
-    rs = sorted({r['rule'] for r in pdfua_check.get('rules') or [] if r.get('who') == 'model' for o in r.get('objs') or [] if o in inside})
+    rs = sorted(r for r, objs in failed_on.items() if inside & objs)
     if rs: t['pdfua_rules'] = rs
+    (tables_sent if i < 100 or inside & named_ else tables_later).append(t)
 # ---- figures drawn at a low resolution (issue #97): for a person to replace by hand. Not on a scan (intake flags scans
 #      under 300 dpi) and not for a whole-page crop. In the digest for the report and the review page; decide.py never sends it.
 low_resolution = [] if is_scan else lowres.flag(figures, fig_images)
-tables_sent = tables[:100] + [t for t in tables[100:] if t.get('pdfua_rules')]
 
 # every likely line, heading and list that needs a decision (#227): decide.py leaves some out only when they don't fit into its request (lib/digestfit.py)
 lists_sent = [{**l, 'inside': stands_in[l['obj']]} if l['obj'] in stands_in else l for l in lists if l['obj'] not in settled_objs]
@@ -790,6 +794,7 @@ digest = {
         'empty_notes': {'count': len(empty_notes), 'note_tags': len(notes_), 'styles': sorted({e['style'] for e in empty_notes}),
                         'pages': sorted({p for e in empty_notes if (p := first_page(e))})[:20]}} if empty_notes else {}),
     'tables': tables_sent,
+    **({'tables_not_shown': tables_later} if tables_later else {}),       # local too: decide.py sends them in additional requests (lib/morepasses.py)
     **({'scan_tables_format': 'scanned book: pages whose OCR words stand in rows and columns, and that have no Table tag. kind table = likely a printed '
                               'table, unclear = tabular in part; why = what was seen; continues = what it may carry on. Read from positions only: rows, '
                               'columns and headers are not known. The report lists every one for a person by itself, so do not defer them one by one',
@@ -829,7 +834,7 @@ digest = {
     'pdfua_check': pdfua_check,
     **({'page_number_lines_format': edgelines.NUMBERS_FORMAT, 'page_number_lines': page_number_lines} if page_number_lines else {}),
     **({'repeated_lines_format': edgelines.HEADS_FORMAT} if is_scan and repeated else {}),
-    'repeated_lines': sorted(repeated, key=lambda r: -r['count'])[:edgelines.CAP if is_scan else 25],      # a book of essays has a head per essay
+    'repeated_lines': sorted(repeated, key=lambda r: -r['count']),
     **({'probable_running_heads_format': edgelines.PROBABLE_FORMAT, 'probable_running_heads': probable_heads} if is_scan and probable_heads else {}),
     'page_map_format': 'page|printed label|first tagged line',
     'page_map': page_map,

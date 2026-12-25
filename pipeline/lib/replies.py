@@ -88,3 +88,26 @@ def write(rec, reply_path):
         with open(reply_path + '.passes.json', 'w', encoding='utf-8') as f:
             json.dump(rec['raw_reply_passes'], f, ensure_ascii=False, indent=1)
     return keys
+
+def keep_stopped(folder, run):
+    """A run stopped while its later requests were being sent (run_api.sh, before it starts over): the answers that had arrived stay in the
+    folder as a saved reply of their own, so REPLY= can use them at no cost. Returns the file's name, or None when no later answer had arrived."""
+    at = lambda name: os.path.join(folder, name)
+    try:
+        with open(at('passes.json'), encoding='utf-8') as f: side = json.load(f)
+        with open(at('reply.txt'), encoding='utf-8') as f: first = f.read()
+        rows = side['passes'] + (side.get('more') or {}).get('requests', [])
+        if not any(p.get('outcome') == 'done' for p in rows): return None
+        from lib import digestfit, figpasses, ocrwords
+        meta = {**{k: run[k] for k in ('model', 'temperature') if k in run}, **ocrwords.carried(run), **digestfit.carried(run),
+                'figure_passes': {'requests': len(side['passes']), 'fingerprint': figpasses.side_fingerprint(side)},
+                'original_call': {'cost_usd': (run.get('usage') or {}).get('cost_usd'), 'model': run.get('model'), 'prompt_file': run.get('prompt_file'),
+                                  'prompt_sha256': run.get('prompt_sha256'), 'date': run.get('started'),
+                                  **{f'figure_{k}': v for k in ('prompt_file', 'prompt_sha256') if (v := (run.get('figure_passes') or {}).get(k))}}}
+        n = 1
+        while os.path.exists(at(f'stopped-{n}.txt')): n += 1
+        for name, text in ((f'stopped-{n}.txt', first), (f'stopped-{n}.txt.passes.json', json.dumps(side, ensure_ascii=False, indent=1)),
+                           (f'stopped-{n}.txt.meta.json', json.dumps(meta, ensure_ascii=False, indent=1))):
+            with open(at(name), 'w', encoding='utf-8') as f: f.write(text)
+        return f'stopped-{n}.txt'
+    except (OSError, ValueError, KeyError, TypeError, AttributeError): return None

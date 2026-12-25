@@ -58,6 +58,7 @@ from lib import ruleheads  # #227: what a person decided for a rule's heading, i
 from lib import hiddenlines  # #227: printed lines the auto-tagger hid like running heads
 from lib import morenumbers  # #227: the page numbers the AI's rule missed and the book confirms
 from lib import keptscans  # #227: which page scans intake kept because the page's text is not usable
+from lib import morepasses, tablegroups  # #227: additional requests for what the first one doesn't hold, and tables that look alike
 
 COUNT_WORDS = {'accepted_unreviewed': 'accepted without review'}   # the stored key stays; these are review.html's and the review page's words
 args = [a for a in sys.argv[1:] if not a.startswith('--')]
@@ -262,7 +263,7 @@ figs = {f['obj']: f for f in digest.get('figures', [])}
 elems = {e['obj']: e for e in [*digest.get('not_shown_lines', []), *(digest.get('headings_not_shown') or fulltext.get('headings_not_shown') or []), *digest.get('elements', []), *digest.get('headings', []),
                                *digest.get('heading_candidates', [])]}      # #227: a saved answer may name a line not shown now
 lists_ = {x['obj']: x for x in [*(digest.get('lists_not_shown') or fulltext.get('lists_not_shown') or []), *digest.get('lists', [])]}   # #227: a saved answer may name a list not shown now
-tables_ = {x['obj']: x for x in digest.get('tables', [])}
+tables_ = {x['obj']: x for x in tablegroups.all_tables(digest)}
 src = digest.get('source', run.get('source', {}))
 intake = load('intake.json', base=INTAKE_DIR or os.path.join(R, '_intake'))   # intake.py: OCR and auto-tagging of an untagged original
 if intake and isinstance(intake.get('hidden_lines'), dict):     # #227: a row on the "Deferred" list; a record made before intake kept it is completed from intake's PDF
@@ -810,7 +811,8 @@ def intake_rows():
                  + (' (OCR\'d pages: text added)' if o else '')))
     return rows
 ofp = log.get('offpage') or {}
-fpr = run.get('figure_passes') or {}                  # figure requests past the first (issue #63): absent on single-request runs
+fpr = run.get('figure_passes') or {}                  # figure requests past the first (issue #63): absent on single-request runs, 0 with additional requests alone
+mpr = run.get('more_passes') or {}                    # additional requests for what the first one had no room for (#227)
 UST, UWHY = G0.untagged_state(record)                 # #223 A4: whose untagged content it is (lib/glance.py untagged_state)
 UWHO = 'the edited PDF' if (ver.get('input') or {}).get('role') == 'handedit' else 'the original'
 def untagged_detail(counts):
@@ -824,7 +826,7 @@ def untagged_detail(counts):
     return counts
 from lib import auditrows, intakerows
 t_kept = auditrows.title_kept(wo, wo_ai, doc.get('title'))
-audit_rows = auditrows.findings(digest, wo, log, page_ranges, fulltext, ((intake or {}).get('hidden_lines') or {}).get('to_check'))        # #227: what the audit marked for a person
+audit_rows = auditrows.findings(digest, wo, log, page_ranges, fulltext, ((intake or {}).get('hidden_lines') or {}).get('to_check'), run)        # #227: what the audit marked for a person
 text_rows = intakerows.findings(intake, page_ranges, (ver.get('structure_rules') or {}).get('math_fonts') or ()) if intake and intake.get('status') == 'done' else []   # #227: what intake found about the OCR text
 checks = [
     ('Every page looks the same as the original', ok(ver.get('pixel_pages_differing') == []), f'{len(ver["pixel_pages_differing"])} pages differ' if ver.get('pixel_pages_differing') is not None else 'not checked'),
@@ -902,7 +904,13 @@ checks = [
         f'{nc(fpr.get("figures"))} figures past the first request, in {nc(fpr.get("requests"))} figure requests'
         + (' · did not finish: ' + '; '.join(f'request {k} ({v})' for k, v in fpr['failed'].items()) if fpr.get('failed') else '')
         + (' · saved answers written for a different figure list: request ' + ', '.join(fpr['stale']) if fpr.get('stale') else '')
-        + (' · a person writes the alt text of those figures' if fpr.get('failed') or fpr.get('stale') else ''))] if fpr else []),
+        + (' · a person writes the alt text of those figures' if fpr.get('failed') or fpr.get('stale') else ''))] if fpr.get('requests') != 0 and fpr else []),
+    *([('Additional requests: what did not fit into the first one', ok(not mpr.get('failed') and not mpr.get('stale')),                          # #227: lib/morepasses.py
+        ', '.join(f'{v:,} {morepasses.NAMES.get(k, k)}' for k, v in (mpr.get('items') or {}).items())
+        + f' in {nc(mpr.get("requests"))} additional request{"" if mpr.get("requests") == 1 else "s"}'
+        + (' · no usable answer: ' + '; '.join(f'request {x["pass"]} ({x["reason"]})' for x in mpr['failed']) if mpr.get('failed') else '')
+        + (' · saved answers written for something that has changed since: request ' + ', '.join(mpr['stale']) if mpr.get('stale') else '')
+        + (' · a person decides those' if mpr.get('failed') or mpr.get('stale') else ''))] if mpr else []),
     ('Page-level figure wrap', ok(not pfw_noalt and not pfw_left and not pfw_bad),
      (pgs([w['page'] for w in pfw_wrapped]) + ' wrapped as one Figure' if pfw_wrapped else 'no page with only an untagged drawing')
      + (' · no alt text yet: ' + '; '.join(f'{pg(w["page"])} is a figure wrap. Write the alt text.' for w in pfw_noalt) if pfw_noalt else '')
@@ -1076,8 +1084,9 @@ def fig_block():
     for p in ps:
         c = p.get('call') or {}; cu = c.get('usage') or {}
         out.append(line(f'- Request {p["pass"]}: {len(p["objs"])} figures · '
-                        + ('answered' if p.get('outcome') == 'done' and p['pass'] not in (fpr.get('stale') or [])
+                        + ('answered' if p.get('outcome') == 'done' and p['pass'] not in (fpr.get('stale') or []) and p['pass'] not in (fpr.get('failed') or {})
                            else 'saved answers written for a different figure list, not used' if p['pass'] in (fpr.get('stale') or [])
+                           else f'answered, but {fpr["failed"][p["pass"]]}: a person writes their alt text' if p.get('outcome') == 'done'
                            else f'did not finish ({p.get("reason") or "no reason recorded"}): a person writes their alt text')
                         + (f' · ${cu["cost_usd"]:.3f}' if cu.get('cost_usd') is not None else '')
                         + (f' · {c["seconds"]}s' if c.get('seconds') else '') + (' · after one retry with room for a longer answer' if c.get('doubled') else ' · after one retry' if c.get('retry') else ''), entry=False))
@@ -1086,6 +1095,22 @@ def fig_block():
             out.append(line(f'- Overlap probe (test only): {p.get("images")} figures the first request answered were sent again; '
                             'the answers are kept in `record.json` (`run.passes`, `overlap`) and not used'
                             + (f' · ${(p.get("usage") or {})["cost_usd"]:.3f}' if (p.get('usage') or {}).get('cost_usd') is not None else ''), entry=False))
+    return out + ['']
+def more_block():
+    """The additional requests (#227, lib/morepasses.py): what they asked about, how each went, and how many tables have a decision of their own."""
+    qs, t = ((passes or {}).get('more') or {}).get('requests') or [], mpr.get('tables') or {}
+    out = [line(f'Additional requests: {len(qs)}, for what the first request had no room for'
+                + (f' ({prompt_words(mpr["prompt_file"])}, with note {mpr.get("note") or "not recorded"})' if mpr.get('prompt_file') else '')
+                + (f'. Of the {t["total"]:,} tables of the PDF, {t["decided"]:,} have a decision by the AI, {t["deferred"]:,} it deferred, {t["refused"]:,} have one that does not fit the table and was not used, and {t["undecided"]:,} have none: "Deferred" lists them'
+                   if t.get('total') and 'tables' in (mpr.get('items') or {}) else '') + '.', entry=False), '']
+    bad = {x['pass']: x['reason'] for x in mpr.get('failed') or []}
+    for q in qs:
+        c = q.get('call') or {}; cu = c.get('usage') or {}
+        out.append(line(f'- Request {q["pass"]}: {len(q["objs"]):,} {morepasses.NAMES.get(q["kind"], q["kind"])} · '
+                        + ((f'answered, but {bad[q["pass"]]}' if q.get('outcome') == 'done' else f'did not finish ({bad[q["pass"]]})') + ': a person decides them' if q['pass'] in bad else
+                           'part of the saved answer was written for something that has changed since, and is not used' if q['pass'] in (mpr.get('stale') or []) else 'answered')
+                        + (f' · ${cu["cost_usd"]:.3f}' if cu.get('cost_usd') is not None else '') + (f' · {c["seconds"]}s' if c.get('seconds') else '')
+                        + (' · after one retry with room for a longer answer' if c.get('doubled') else ' · after one retry' if c.get('retry') else ''), entry=False))
     return out + ['']
 L = [f'# Remediation Review: {src.get("file") or "file name not recorded"}', '', f'Result: `{PDF}`', '',
      f'{nc(src.get("pages"))} pages · run {DT.when(run.get("started"), "start time not recorded")} · '
@@ -1107,7 +1132,7 @@ L = [f'# Remediation Review: {src.get("file") or "file name not recorded"}', '',
         + (' (in the AI cost above)' if not run.get('response_from') and not run.get('no_model') and ai.get('cost_usd') is not None else '') if cost_ocr_lang else ''), '',
      *([' '.join(replay.words(rp)), ''] if replay.words(rp) else []),     # REPLAY_MODE=compare: never read as an exact replay
      *([x for w in replies.source_words(run) for x in (w, '')]),             # #227: a saved work order that names no PDF
-     *(fig_block() if fpr else []),
+     *(fig_block() if fpr.get('requests') != 0 and fpr else []), *(more_block() if mpr else []),
      *([f'Intake: {intake.get("summary")}' + (f' · tagged by OpenDataLoader {intake["tools"].get("opendataloader_pdf")}' if intake.get('status') == 'done' else '')
         + (' · the pipeline worked on `_intake/intake.pdf`; the original was not changed' if (intake.get('result') or {}).get('pdf') else ''), ''] if intake else []),
      *([('Libraries: ' + ' · '.join(f'{k} {v}' for k, v in log['environment'].items() if k != 'executable')), ''] if log.get('environment') else []),

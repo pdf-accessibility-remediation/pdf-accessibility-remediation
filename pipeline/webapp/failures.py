@@ -174,7 +174,7 @@ ROWS = [
     ('F1', 'call', lambda c: re.search(r'refusing: (worst-case \$[\d.]+ is over the \$[\d.]+ cap|this (?:call|request) could cost up to \$[\d.]+, more than the limit of)', c['text']), ('decide.py', "refusing: this request could cost up to $"),
      'The cost went over the limit after the estimate, so nothing was sent.', 'Prices or the request changed since the estimate, and the run kept to the amount you agreed to.',
      'Select "Get a New Estimate" to see the new cost.', ['estimate'], None),
-    ('F1b', 'call', lambda c: re.search(r'refusing before any (?:call|request): (the worst case of this book|figure request \S+ worst case|this PDF.{0,20} could cost up to|figure request \S+ could cost up to)', c['text']), ('decide.py', 'per PDF. To run it'),
+    ('F1b', 'call', lambda c: re.search(r'refusing before any (?:call|request): (the worst case of this book|figure request \S+ worst case|this PDF.{0,20} could cost up to|(?:figure|additional) request \S+ could cost up to)', c['text']), ('decide.py', 'per PDF. To run it'),
      'The cost went over the limit for this PDF after the estimate, so nothing was sent.', 'Prices or the request changed since the estimate, and the run kept to the amount you agreed to.',
      'Select "Get a New Estimate" to see the new cost.', ['estimate'], None),
     ('F2', 'call', lambda c: re.search(r'refusing: \$[\d.]+ credit available', c['text']), ('decide.py', 'credit available, this run could cost up to'),

@@ -115,7 +115,9 @@ CHECK_ROWS = {
     'No empty tables': 'Tables and Lists',
     'Printed tables have table tags': 'Tables and Lists',                      # #227: lib/auditrows.py
     'Tables: column names settled': 'Tables and Lists',
+    'Tables that look alike have the same headers': 'Tables and Lists',
     'Long lists shown to the AI in full': 'Tags and Structure',
+    'Additional requests: what did not fit into the first one': 'Tags and Structure',
     'Headings: none that looks like a running head': 'Headings and Contents',
     'Notes: no empty Note tags': 'Tags and Structure',
     'Figures: one picture in each page scan': 'Figures and Alt Text',

@@ -273,12 +273,12 @@ def test_figures_that_belong_to_the_head_stay_in_it():
 
 
 def test_a_scan_with_a_head_per_essay_lists_them_all(tmp_path):
-    """30 essays of three pages: past the 25 lines other books list."""
+    """30 essays of three pages. #227: no kind of book has a limit on these lines (it was 60 for a scan, 25 for other books)."""
     name = lambda e: ' '.join(c * 5 for c in (chr(97 + e % 26), chr(97 + (e * 7 + 3) % 26), chr(97 + e // 26)))
     pages = [[(f'{name(i // 3)} {i + 11}', 72, 745)] + body(i) for i in range(90)]
     assert len(digest(tmp_path, made(tmp_path, pages, scan=True), 'scan')['repeated_lines']) == 30
-    d = digest(tmp_path, made(tmp_path, pages, name='other'), 'other'); assert 'repeated_lines_format' not in d and len(d['repeated_lines']) <= 25
-    assert len(edgelines.heads([ln(3 * e + i, f'{name(e)} {3 * e + i + 10}') for e in range(70) for i in (1, 2, 3)])) == edgelines.CAP == 60
+    d = digest(tmp_path, made(tmp_path, pages, name='other'), 'other'); assert 'repeated_lines_format' not in d and len(d['repeated_lines']) > 25
+    assert len(edgelines.heads([ln(3 * e + i, f'{name(e)} {3 * e + i + 10}') for e in range(70) for i in (1, 2, 3)])) == 70
 
 
 def test_heads_no_tag_owns_are_told_and_counted():

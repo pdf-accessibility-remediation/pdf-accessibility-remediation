@@ -1,7 +1,8 @@
 """digestcover.py: which items of a long list are shown when not all of them can be, and a plain count of what is left out (#227).
 
-The audit limits only the tables (100). Lines that look like headings, headings and lists are left out only when they don't fit into the
-request (lib/digestfit.py). The first ones alone would leave the second half of a long book unseen, so what is shown is spread over it.
+The first request shows the first 100 tables. Lines that look like headings, headings and lists are left out of it only when they don't fit
+(lib/digestfit.py). The first ones alone would leave the second half of a long book unseen, so what is shown is spread over it. What is left out
+goes into additional requests (lib/morepasses.py).
 
     cover(items, cap)         the items to show, in their order: the first ones, the last ones (notes, bibliography, index) and groups of
                               neighbors spread evenly between them, so a wrong level can still be seen beside the right one

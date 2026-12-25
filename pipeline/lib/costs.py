@@ -49,6 +49,7 @@ def allowance(kind, forms=0, rows=0):
     request showed before (#227, lib/digestfit.py): a decision took about 59 tokens for a heading and 55 for a list, reasoning included (155 paid answers)."""
     if kind == 'workorder': return max(48000, 16000 + 45 * forms) + 60 * rows
     if kind == 'figure': return 32000
+    if kind == 'additional': return max(32000, 16000 + forms * rows)      # forms items of rows tokens each (lib/morepasses.py)
     if kind == 'language':                                # name_languages.py (#118; raised in round 17, Patrick's decision)
         # 58 of 1,040 replies in round 15's experiment hit 300 + 100 x forms. Finished replies: a fixed overhead up to
         # 489 tokens on 1-2 forms, at most 140 a form from 7 forms; the whole-book v1 test, 84 a form at 150 forms. So:
@@ -394,6 +395,10 @@ def over_limit_words(kind, worst, limit, spent=0):
             + f', more than the limit of ${limit:.2f} {name}. {to}, the limit {name} must be at least ${math.ceil(could)}. '
             'It can be raised on the Settings page.')
 
+def _later(passes):
+    """The requests of one kind after the first, with what they could cost; None without any."""
+    return {'requests': len(passes), 'ceiling_usd': round(sum(float(p.get('worst_case_usd') or 0) for p in passes), 4)} if passes else None
+
 def estimate(R, kind='workorder', limits=None, credit_read=None):
     """The estimate of the paid step `kind` in run folder R, or None when there is none yet. limits: limits_of(settings).
     credit_read: a fresher credit read ("Check Credit Again", U8) used when the estimate's own couldn't be read; the same checks
@@ -439,8 +444,9 @@ def estimate(R, kind='workorder', limits=None, credit_read=None):
             'sheets': x['sheets'], 'input_tokens': e.get('input_tokens'),
             'ceiling_usd': round(total, 4), 'per_call_ceiling_usd': x['per_call'], 'spent_before_usd': x['spent_before'],
             # the figure requests after the first one (#63): the extra alt-text requests, named on the run page (round 24)
-            'figures': {'requests': len(x['passes']) - 1, 'ceiling_usd': round(sum(float(p.get('worst_case_usd') or 0) for p in x['passes'][1:]), 4)}
-                       if x['passes'] and len(x['passes']) > 1 else None,
+            'figures': _later([p for p in (x['passes'] or [])[1:] if not p.get('kind')]),
+            # and the additional ones, for what the first request has no room for (#227, lib/morepasses.py)
+            **({'additional': more} if (more := _later([p for p in (x['passes'] or [])[1:] if p.get('kind')])) else {}),
             'page_reads': {'pages': int(pr['to_read']), 'ceiling_usd': pr_total, **({'cjk': int(pr['cjk_to_read'])} if pr.get('cjk_to_read') else {})} if pr else None,
             'language': {'forms': int(le.get('sent') or 0), 'requests': int(le['to_send']), 'ceiling_usd': le_total, 'model': le.get('model'),
                          'prompt_sha256': le.get('prompt_sha256'), 'local': int(le.get('local') or 0)} if le else None,

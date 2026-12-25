@@ -15,7 +15,8 @@ how much the model can read and write. A book past that is not stopped. As much 
     load(folder, restore)          the digest of an audit folder; restore: the whole one again when an earlier attempt sent a part of it
     save(folder, digest)           writes a digest that was cut, and keeps the whole one beside it
     carried(run)                   what a saved answer takes with it into a later reuse
-    left_out_words(left_out)       the note that goes with left_out
+    left_out_words(left_out)       the note that goes with left_out; separately: when additional requests ask about the rest (lib/morepasses.py),
+                                   in the text the AI gets, never in the saved digest
 """
 import json, os
 from lib import digestcover, headfilter
@@ -25,7 +26,7 @@ WORDS_FLOOR = 700                                                       # the sa
 DECIDED = ('heading_candidates', 'lists', 'headings')                   # each row may bring an answer
 NAMES = {'unowned_content': 'pages with text outside the tags', 'heading_candidates': 'lines that look like headings',
          'lists': 'lists', 'headings': 'headings'}
-LOCAL = ('headings_not_shown', 'lists_not_shown', 'lists_inside_not_shown', 'unowned_not_shown', 'cut_to_fit')       # for the report and the review page: never sent
+LOCAL = ('headings_not_shown', 'lists_not_shown', 'lists_inside_not_shown', 'unowned_not_shown', 'tables_not_shown', 'cut_to_fit')       # for the report and the review page: never sent
 WHOLE = 'digest_whole.json'
 UNLIKELY = ('. Of the heading candidates, lines that look like captions, running heads, page numbers and the like were left out first; unlikely counts them by kind')
 INSIDE = ('. inside: the list this one stands in, a level of it. Flattening the outer list flattens this one with it, so decide the outer one first, and list '
@@ -35,9 +36,11 @@ INSIDE = ('. inside: the list this one stands in, a level of it. Flattening the 
 NO_ROOM = '. The others, the deepest levels first, had no room in this request'
 
 
-def left_out_words(left_out):
+def left_out_words(left_out, separately=False):
+    each = 'one' if 'tables' not in left_out else 'table' if len(left_out) == 1 else 'table and each other item'
     return ('this book has more of the kinds in left_out than one request holds. For each: how many there are, how many are shown and the PDF pages whose items are '
-            'not shown. Decide only about what is shown; the report names these pages for a person by itself, so do not defer them'
+            'not shown. ' + (f'Decide each {each} shown here. The others are decided separately, so do not defer them' if separately else
+                             'Decide only about what is shown; the report names these pages for a person by itself, so do not defer them')
             + (UNLIKELY if (left_out.get('heading_candidates') or {}).get('unlikely') else ''))
 
 

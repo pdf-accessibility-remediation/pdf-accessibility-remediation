@@ -35,7 +35,9 @@ def test_symbols_are_grouped_by_drawing_and_counted_until_a_person_gives_the_tex
     assert rows(some)['detail'].startswith('4 symbols') and rows({'actual_text': [{'obj': f'4{i} 0', 'text': 'x'} for i in range(5)]}) is None
 
 def test_every_finding_keeps_its_pages_and_reason():
-    f = {x['name']: x for x in A.findings(DIGEST, WO, {'table_rows_to_check': [{'obj': '20 0', 'page': 7, 'rows': [4]}]}, pages, FULL, {'lines': [{'page': 9, 'text': 'Part One'}], 'many': {}})}
+    alike = [{'obj': f'{n} 0', 'page': n - 10, 'cols': 2, 'first_rows': ['Singular | Plural', 'boat | boats']} for n in (23, 24, 25)]                 # #227: the same first row, one without headers
+    d = {**DIGEST, 'tables': DIGEST['tables'] + alike[:1], 'tables_not_shown': alike[1:]}; wo = {**WO, 'tables': [{'obj': '23 0', 'header_rows': 1}, {'obj': '25 0', 'header_rows': 1}]}
+    f = {x['name']: x for x in A.findings(d, wo, {'table_rows_to_check': [{'obj': '20 0', 'page': 7, 'rows': [4]}]}, pages, FULL, {'lines': [{'page': 9, 'text': 'Part One'}], 'many': {}})}
     assert set(f) == set(A.NAMES)
     assert f[A.LISTS]['detail'] == '446 lists, 200 shown to the AI' and f[A.LISTS]['lines'] == [('446 lists, 200 shown to the AI. The AI was not shown the other 246, on PDF 9, PDF 60, PDF 61, PDF 62', [9, 60, 61, 62])]
     assert f[A.TABLES]['detail'] == '1 likely printed table with no table tag (PDF 58) · 1 area tabular in part, unclear (PDF 70)'
@@ -45,6 +47,8 @@ def test_every_finding_keeps_its_pages_and_reason():
     assert [p for _, p in f[A.COLUMNS]['lines']] == [[8], [7]] and 'row 5 repeats the column names' in f[A.COLUMNS]['lines'][1][0]              # the flattened one is out
     assert '3 photographs (top left, top right, bottom) and 1 other printed area. They share one description' in f[A.PHOTOS]['lines'][0][0]
     assert f[A.TEXT_PAGES]['lines'] == [('PDF 12', [12])]
+    assert f[A.ALIKE]['lines'] == [('3 tables with the first row "Singular | Plural": 2 with 1 header row (PDF 13, PDF 15); 1 without a decision (PDF 14)', [13, 14, 15])]
+    assert A.ALIKE not in {x['name'] for x in A.findings(d, wo, {}, pages, run={'more_passes': {'failed': [{'objs': ['24 0']}]}})}                       # listed with its failed request already
     for x in f.values(): assert x['name'] in topics.CHECK_ROWS and x['name'] in glance.FAIL_LABEL and not re.search(r'\b(we|None|unknown)\b', json.dumps(x))
 
 def test_a_text_rule_that_could_not_hide_the_heading_leaves_it_listed():

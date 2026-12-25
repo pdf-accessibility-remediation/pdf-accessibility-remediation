@@ -187,14 +187,15 @@ def summarize(rep, pdf, seconds):
         objs |= rule_objs
         first = (rs.get('checks') or [])[:SHOWN]
         msgs = [c.get('errorMessage') for c in first if c.get('errorMessage')]
-        se_objs = {f'{m[0]} {m[1]}' for c in first for m in _SE.findall(c.get('context', ''))[-1:]}
+        named = lambda cs: sorted({f'{m[0]} {m[1]}' for c in cs for m in _SE.findall(c.get('context', ''))[-1:]}, key=lambda o: int(o.split()[0]))
+        se_objs, se_all = named(first), named(rs.get('checks') or [])
         rules.append({'id': rid, 'spec': 'WCAG 2.2' if 'WCAG' in rs.get('specification', '') else 'ISO 14289-1',
                       'description': rs.get('description', ''), 'severity': next((t for t in SEVERITY if t in (rs.get('tags') or [])), None),
                       'failed': rs.get('failedChecks', 0), 'shown': len(rs.get('checks') or []),
                       'scope': cls['scope'] if cls else 'wcag', 'wcag': cls.get('wcag', []) if cls else [],
                       'why': cls.get('why') if cls else None, 'unclassified': cls is None, 'tags': rs.get('tags') or [],
                       'who': who(rid, rs.get('tags')), 'key': key_for(rid, rs.get('tags')) if who(rid, rs.get('tags')) == 'model' else None,
-                      'objs': sorted(se_objs, key=lambda o: int(o.split()[0]))[:SHOWN],
+                      'objs': se_objs[:SHOWN], **({'objs_all': se_all} if len(se_all) > len(se_objs) else {}),
                       'examples': [_example(c) for c in first[:5]],
                       'pages': sorted(pages), '_objs': sorted(rule_objs), 'example': msgs[0][:240] if msgs else None})
     obj_page = _struct_pages(pdf, objs)
@@ -222,7 +223,7 @@ def pdfua_check(s):
     return {'tool': s['tool'], 'profile': s['profile'], 'compliant': s['compliant'] or bool(left and not failed), 'failed_rules': failed,
             'rules': [{'rule': r['id'], 'description': r['description'][:240], 'tags': r['tags'], 'failed': r['failed'],
                        'who': r['who'], 'key': r.get('key'), 'examples': r['examples'],
-                       **({'objs': r.get('objs') or []} if r['who'] == 'model' else {})} for r in told]}
+                       **({'objs': r.get('objs') or [], **({'objs_all': r['objs_all']} if r.get('objs_all') else {})} if r['who'] == 'model' else {})} for r in told]}
 
 
 def line(s):

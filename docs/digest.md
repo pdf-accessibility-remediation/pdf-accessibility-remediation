@@ -14,12 +14,12 @@ None of these fields changes the PDF. They are evidence for the AI and for a per
 
 ## Long books: everything is shown when it fits
 
-There is no fixed number for headings, likely headings, lists that need a decision, OCR word forms, pages with text outside the tags, or bookmarks: the AI gets all of them (#227). Only tables still have one: the first 100 are described, chosen as below. Two limits remain, and a book never stops because of them:
+Nothing is left out because a list is long: headings, likely headings, lists that need a decision, tables, OCR word forms and pages with text outside the tags all reach the AI (#227). What the first request has no room for goes into [additional requests](#additional-requests). The first request always describes the first 100 tables, and any other table that a veraPDF rule names in it. Two limits decide how much of the rest it holds:
 
 - **What the model can write.** Each heading, likely heading and list past the first 400, 200 and 200 adds 60 tokens of room for the answer (`lib/costs.py`), up to what the model can write in one reply.
-- **What the request may cost** (`MAX_USD`, `BOOK_MAX_USD` and the credit, see [Options](options.md)).
+- **What one request may cost** (`MAX_USD`, see [Options](options.md)). The limit per PDF and the credit shorten nothing: a book whose requests together could pass them is refused before anything is sent, with the value to set.
 
-When the request goes over one of them, `decide.py` leaves out as few items as possible (`lib/digestfit.py`), in this order: bookmarks past 120, pages with text outside the tags past 300, lists inside other lists, likely headings past 200, lists past 200, headings past 400. The digest is written again without them, `cut_to_fit` in it says how many, and the whole one is kept beside it as `digest_whole.json`, until the report is written, so the next attempt starts from all of them. `decide.py` says what it left out and how to raise the limit, and `run.rows_left_out` in `record.json` keeps the number.
+When the request goes over one of them, `decide.py` leaves out as few items as possible (`lib/digestfit.py`), in this order: bookmarks past 120, pages with text outside the tags past 300, lists inside other lists, likely headings past 200, lists past 200, headings past 400. The digest is written again without them, `cut_to_fit` in it says how many, and the whole one is kept beside it as `digest_whole.json`, until the report is written, so the next attempt starts from all of them. `decide.py` says what it asks about in additional requests, and `run.rows_left_out` in `record.json` keeps the number. After an answer that was cut off, the next attempt gives the answer twice the room. When the model can't write that much, the first request goes back to the numbers above instead, and the rest goes into additional requests.
 
 What a shortened kind shows and says (`lib/digestcover.py`):
 
@@ -37,6 +37,19 @@ A list also says what can be seen in its own words (`lib/listrule.py`), so a rea
 These are facts, not decisions: nothing is changed because of them.
 
 The object numbers of everything not shown are in `not_shown_objects`. That key stays on the machine: it lets `lib/workorder_check.py` accept an answer saved from an earlier digest. Their texts are in `fulltext.json` (`lists_not_shown`, `headings_not_shown`). `lists_inside_not_shown` there counts the lists inside a list that `left_out` leaves out, so review.md and the review page can name them too ("The AI was not shown the other 90, and 169 lists inside them").
+
+### Additional requests
+
+`lib/morepasses.py` puts what the first request doesn't hold into additional ones, sent like the figure requests (see [Files](files.md#figure-images-and-figure-requests)). Each holds one kind of item: up to 200 tables, 700 OCR word forms, or 500 of another kind.
+
+- **What a request gets:** the prompt of the first request, a note that says what to decide, its own items in full, and up to 10 decisions already made for similar items of the book, as examples. For headings and likely headings it also gets the levels given around its pages and the bookmarks of those pages.
+- **Which examples:** for tables, those with the same pattern of empty, number and text cells in the first two rows come first, then those with as many columns. The note says to decide each table from its own rows.
+- **When the first answer decides no table,** one additional table request is sent first, the one whose tables are most like the others. Its decisions are the examples for the rest. If it decides none either, the rest goes out without examples.
+- **A table that carries on another** (`may_continue`) stays in the same request where possible. Otherwise the earlier table goes along in `earlier_tables`, to read only.
+- **What an answer may decide:** only its own items, and only what fits their kind. Each answer is checked against its own list before the answers are joined, and the first answer decides nothing about an item it wasn't shown.
+- **What is left to a person:** every table that comes back without a decision of its own is listed once with its page, whatever the AI wrote. A deferral that names none of its request's tables isn't used; for the other kinds, naming the pages is enough. The items of a request that didn't finish are listed too.
+
+Lines that are most likely not headings (`unlikely`, below) are left out on purpose, not for lack of room. They aren't asked about again, and the report still names their pages.
 
 ### Which lines that look like headings are shown
 
@@ -90,7 +103,7 @@ A marked heading stays in `headings`. Nothing is hidden or retyped because of a 
 - `title_on` gives those title pages. There the line has no page number although the head usually has one, and it is also larger or in other capitals.
 - `unclear` gives the pages where the line may be the title: one of those signs alone, another height when no page number stands on it, the first page of a head that never has a page number, the same words twice on a page, or a line tagged as a heading that isn't marked `likely`. A heading marked `unclear` still counts as a running head when it can't be the title: it carries its page number, at least four more lines stand on the page, it doesn't say "(continued)", and the same words stand at the same edge, or in a heading, within the 16 pages before it. The others are left out of `pages` too, so a rule made from `pages` leaves the line for a person.
 - `orphan` counts the lines that no tag owns.
-- At most 60 heads are listed, the most frequent first, so that a book of essays shows every essay's head. Other books list at most 25 repeated lines.
+- Every head is listed, the most frequent first, and so is every repeated line of a book that isn't a scan.
 - Running heads that intake already hid are never listed. They only show that a line still read has been used before, and only at the same edge and with a page number that fits their page.
 
 `probable_running_heads` is a second list on a scan, with its own `probable_running_heads_format`. It gives lines that look like running heads but stand on too few pages to be sure of, such as the head of a two-page essay, or on a page where one sign speaks against it. Each one passes all of these tests:

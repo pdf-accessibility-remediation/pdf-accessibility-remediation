@@ -48,7 +48,7 @@ Words and passages that may be in another language go to `lang_candidates.json` 
 
 Options: `--dry-run`, `--response-file`, `--no-model` (no AI request: an empty work order for a reviewer, `DECIDE=none`), `--check-key`, `--credit` (credit left), `--max-images` (default 100), `--model ID`, `--prompt FILE`, `--max-usd`, `--book-max-usd`, `--figure-requests on|off`, `--no-images`. The figure settings for development are in [Options](options.md#settings-for-development-only).
 
-Each request's output room comes from `lib/costs.py`: 48,000 for a work order, or 16,000 plus 45 per OCR word form sent when that is more, plus 60 for each heading past 400 and each likely heading and each list past 200 (#227); 32,000 for a figure request. The AI's reasoning counts against it.
+Each request's output room comes from `lib/costs.py`: 48,000 for a work order, or 16,000 plus 45 per OCR word form sent when that is more, plus 60 for each heading past 400 and each likely heading and each list past 200 (#227); 32,000 for a figure request; for an additional request 16,000 plus 160 per table, 45 per OCR word form or 60 per other item, and at least 32,000. The AI's reasoning counts against it.
 
 ### read_pages.py
 
@@ -302,7 +302,9 @@ It takes the result of a run from its saved reply, replaces one figure's image i
 | `lib/structrows.py` | The pipeline's own checks of problems the AI reports only sometimes: text a screen reader can't reach, running heads still read, and the "Structure to check" row (contents, contents items that hold several entries, notes, index, bibliography, chapter labels), for verify.py and report.py (#227, 124b); what is left for a person of the endnotes built from their printed lines, and notes marked with a star; and what stands on each page (tagged text, a picture, nothing), said beside an AI deferral about pages with no tagged text; and which AI deferrals the built contents pages answer. A report only: nothing is changed by it |
 | `lib/equations.py` | The pages with numbered equations and the pages that use a math font, for verify.py's report and the evaluation's "Formulas" item (#227). A report only: nothing is described or changed, and equations without a number at the right are missed |
 | `lib/digestcover.py` | What the digest shows of a kind that can't be shown whole: entries from the whole book, the total, and the pages left out; and the PDF's own bookmarks when they nest (#227) |
-| `lib/digestfit.py` | What a long book's request leaves out when it doesn't fit the cost or the model: one function gives the digest to send and what is left over (#227). See [What the audit tells the AI](digest.md#long-books-everything-is-shown-when-it-fits) |
+| `lib/digestfit.py` | What a long book's first request leaves out when it doesn't fit the cost or the model: one function gives the digest to send and what is left over (#227). See [What the audit tells the AI](digest.md#long-books-everything-is-shown-when-it-fits) |
+| `lib/morepasses.py` | The additional requests for what is left over: how it is split, what each request gets, what its answer may decide, and the tables left to a person (#227). See [Additional requests](digest.md#additional-requests) |
+| `lib/tablegroups.py` | Which tables of a book look alike: the examples for an additional request, and the check "Tables that look alike have the same headers" (#227) |
 | `lib/headgroups.py` | "Lines That Look Like Headings" (#227): which lines look alike, which groups are offered, the odd lines in them, the level that fits, and a person's choice in the work order |
 | `lib/headfilter.py` | Which lines that look like headings the digest of a book with more than 200 of them shows: captions, running heads, page numbers and the like go last, and each line left out keeps its reason (#227) |
 | `lib/captions.py` | The whole caption beside a figure, and a caption that stands later (#227) |
@@ -493,7 +495,7 @@ A PDF whose images fit by count but not within 20 MB keeps one request: the figu
 
 ### Retries
 
-**One retry:** a figure request that fails without being charged (OpenRouter 429 or 5xx, no connection) is sent once more after a pause: 60 s after a 429, 20 s otherwise. So is one whose reply could not be read, or that got no reply in time, when the PDF's limit still has room for it. A request that still fails leaves its figures to a reviewer, as one deferral ("Alt text for N figures"), and the run goes on; its cost is recorded.
+**One retry:** a figure request that fails without being charged (OpenRouter 429 or 5xx, no connection) is sent once more after a pause: 60 s after a 429, 20 s otherwise. So is one whose reply could not be read, that got no reply in time, or whose answer broke off with the connection, when the PDF's limit still has room for it. A request that still fails leaves its figures to a reviewer, as one deferral ("Alt text for N figures"), and the run goes on; its cost is recorded.
 
 **After a cut-off:** a reply cut off at its output limit (32,000) is sent once more, automatically and with no pause, with twice the room (64,000, trimmed to the model's maximum). So every image gets its alt text whenever it can. Only that request's `max_tokens` changes; a request not cut off is sent byte for byte as before.
 - It must fit the real limits ($2 per AI request, and $50 per PDF with what is spent and what the other requests still planned), not the estimate shown, and the model's maximum and context.
@@ -501,13 +503,15 @@ A PDF whose images fit by count but not within 20 MB keeps one request: the figu
 - If it can't be sent or is cut off again, its figures go to a reviewer as above, and the reason says why.
 - A replay uses the final answer, free. The cost line says when a retry was paid for (see [What a run may cost](options.md#what-a-run-may-cost)).
 
+**Additional requests** (#227, see [What the audit tells the AI](digest.md#additional-requests)) are sent in the same way: together with the figure requests, numbered after them, with the same retries and limits. A log line of their own counts them ("▶ additional requests: 2 of 5 done"). When one of them has to be answered before the others, it goes out with the figure requests, and the others follow. `FIGURE_PASSES=off` doesn't turn them off.
+
 ### Cost
 
 Every request is built, and its worst case worked out, before the first one is sent. The run stops before spending anything when:
 - one request's worst case is over the per-call limit (`MAX_USD`, $2), or
 - all of them together, plus what previous attempts in the same run folder spent, are over the limit per PDF (`BOOK_MAX_USD`, $50), or over your credit. Previous attempts are in `attempts.json`; a request whose charge isn't known (in flight when a run stopped or timed out) counts at its worst case.
 
-It says the estimate, and how to raise the limit for that run. Both limits apply to Claude models only. There is no limit on the number of figure requests: the per-PDF limit is the limit.
+It says the estimate, and how to raise the limit for that run. Both limits apply to Claude models only. There is no limit on the number of figure requests or additional requests: the per-PDF limit is the limit.
 
 Expected cost: about $0.002–0.003 per figure, plus about $0.05 per request. The 543-figure book cost about $0.9–1.8 for its five figure requests. The worst case allows the input 25% over the estimate (the largest undercount measured is 14.4%), and the full output limit.
 
@@ -515,6 +519,8 @@ Expected cost: about $0.002–0.003 per figure, plus about $0.05 per request. Th
 
 - **Records:** `run.usage` and `cost_total_usd` are the sum of every request. `run.passes` lists each request with its figures, usage, time and outcome; `run.figure_passes` sums them up, and while requests are being sent `run.figure_passes.in_flight` lists each one (`pass`, `worst_usd`, and after a cut-off or an unreadable reply `paid_usd` and `cut_off`), moved to `stopped_in_flight` by an interruption; `raw_reply_passes` holds each figure request's answer and the figures it was written for (see [Output files](output-files.md)). review.md lists the requests under the run line, with a check row "Figure requests: every figure seen by the AI".
 - **Replays** (`FROM=`, `REPLY=`, "Review Again") use the recorded split, never a new one, and make no call. A saved reply made with figure requests needs its answers file (`reply.txt.passes.json`) beside it; without it, the replay stops. Older single replies replay exactly as before.
+- **A run that stops partway:** each answer is saved as it arrives. The next start logs the costs and asks everything again. The answers that had arrived stay in the run folder as `stopped-1.txt` (with its `.passes.json` and `.meta.json`): `REPLY=<run folder>/stopped-1.txt` with a new run name uses them at no cost, and what has no answer is listed for a reviewer.
+- **An answer that can't be used** (not in the expected form) counts as failed for its own items, which are listed for a reviewer. The other answers are used.
 - **`FIGURE_PASSES=off`** sends one request as before: figures past 100 go to a reviewer, listed in the review under the AI's deferrals.
 - **With `REVIEW=1`,** every alt text is a decision on the review page, whichever request wrote it, and every figure left without alt text is a gap at Finish (see [Gaps](review-page.md#gaps)).
 

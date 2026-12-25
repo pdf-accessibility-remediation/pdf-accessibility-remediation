@@ -16,7 +16,7 @@ the part of the digest those rules use, and may decide only alt text, decoration
 Figure requests are numbered after the first: request 2, 3, …; ids are strings so a request could later be split
 ("3a") without a new format. Nothing here reads the API key or opens a connection: decide.py passes `send`.
 """
-import re, json, time, hashlib, threading
+import re, copy, http.client, json, time, hashlib, threading
 from lib import aisend
 
 FORMAT = 'figure-passes/1'
@@ -213,8 +213,30 @@ def parse(text):
         b = re.search(r'(\{.*\})', text or '', re.S); blocks = [b.group(1)] if b else []
     if not blocks: return None
     try: d = json.loads(blocks[-1])
-    except json.JSONDecodeError: return None
+    except (ValueError, RecursionError): return None
     return d if isinstance(d, dict) else None
+
+def whole(n): return isinstance(n, int) and not isinstance(n, bool)
+
+BAD_FORM = 'its answer was not in the expected form'
+def read(x, cut, trial):
+    """A finished request's answer, cut to its own items (cut: scope(...)) and tried on a copy (trial: the work-order check). An answer that
+    can't be used counts as failed for its own items, with the reason; the other answers go on. Returns the dropped entries."""
+    if x['outcome'] != 'done': return []
+    try:
+        kept, dropped, *named = cut(x['reply']); tried = copy.deepcopy(kept); trial(tried)
+        json.dumps([kept, dropped], ensure_ascii=False).encode()
+    except Exception as e:
+        x.update(outcome='failed', reason=BAD_FORM, error=f'{type(e).__name__}: {e}'.encode('utf-8', 'replace').decode()[:300]); return []
+    x.update(kept=kept, tried=tried, **({'named': named[0]} if named else {}))
+    return dropped
+
+def text_of(choice):
+    """The words of an answer, whatever form they came in."""
+    m = choice.get('message') if isinstance(choice, dict) else None
+    t = m.get('content') if isinstance(m, dict) else None
+    if isinstance(t, list): t = ''.join(p['text'] for p in t if isinstance(p, dict) and isinstance(p.get('text'), str))
+    return t.encode('utf-8', 'replace').decode() if isinstance(t, str) else ''
 
 def add_usage(a, b):
     out = dict(a or {})
@@ -257,18 +279,29 @@ class Budget:
 
 def cut_off(res): return any(c.get('finish_reason') == 'length' for c in res['calls'])
 
+def sent(send, body):
+    """send(body). A connection that breaks while the answer is read, or an answer that isn't JSON, never stops the run: the request was
+    sent and any charge is not known, so it counts like no reply in time."""
+    t0 = time.time()
+    try: return send(body)
+    except (OSError, http.client.HTTPException, ValueError, RecursionError) as e:
+        return {'resp': None, 'timeout': True, 'broke': type(e).__name__, 'seconds': round(time.time() - t0, 1)}
+
 def one(send, req, budget, sleep, say):
-    """Send one figure request; one retry after an uncharged failure, a charged unreadable reply or a timeout, when the
+    """Send one request (a figure request, or an additional one: req['name'], lib/morepasses.py); one retry after an uncharged failure, a charged unreadable reply or a timeout, when the
     book cap still has room. A reply cut off gets one retry of its own with twice the room, within the real limits (Budget.doubled_fits);
     the doubled call is not retried, and a request is never charged more than twice. Only that retry's body differs. Returns the result."""
-    res = {'pass': req['pass'], 'items': req['items'], 'calls': [], 'usage': {}, 'outcome': 'failed', 'reason': None}
+    name = f'{req.get("name") or NAME} {req["pass"]}'
+    res = {'pass': req['pass'], **({'kind': req['kind']} if req.get('kind') else {}), 'items': req['items'], 'calls': [], 'usage': {}, 'outcome': 'failed', 'reason': None}
     body, worst, max_tokens = req['body'], req['worst'], req['max_tokens']
     attempt, charged, retried, doubled = 0, 0, False, False
     known, unknown = 0.0, 0.0                          # costs that were reported; the worst case of a call whose charge is not known
     while True:
         attempt += 1
-        out = send(body)
-        resp, u = out.get('resp'), ((out.get('resp') or {}).get('usage') or {})
+        out = sent(send, body)
+        resp = out.get('resp') if isinstance(out.get('resp'), dict) else None
+        u = resp['usage'] if resp and isinstance(resp.get('usage'), dict) else {}
+        if resp and not isinstance(resp.get('choices'), list): resp.pop('choices', None)
         cost = u.get('cost')
         call = {'attempt': attempt, 'seconds': out.get('seconds'), 'max_tokens': max_tokens}
         if doubled: call['doubled'] = True
@@ -280,18 +313,18 @@ def one(send, req, budget, sleep, say):
         if cost or out.get('timeout'): charged += 1
         retry, double, why = False, False, None
         if out.get('timeout'):
-            call['error'] = {'code': 'timeout', 'message': 'no reply in time; any charge is not known'}
+            why = 'the answer broke off or could not be read' if out.get('broke') else 'no reply in time'; retry = True
+            call['error'] = {'code': 'timeout', 'message': f'{why}; any charge is not known', **({'cause': out['broke']} if out.get('broke') else {})}
             call['worst_usd'] = round(worst, 4)           # what a restart counts toward the book cap for it
-            budget.charge(worst); unknown += worst; why = 'no reply in time'; retry = True
-        elif resp is None or 'choices' not in resp or aisend.failed_reply(resp):
+            budget.charge(worst); unknown += worst
+        elif resp is None or not resp.get('choices') or aisend.failed_reply(resp):
             er = aisend.failed_reply(resp) or (resp or {}).get('error') or {}
+            if not isinstance(er, dict): er = {'message': str(er)}
             code = str(out.get('code') or er.get('code') or '?'); call['error'] = {'code': code, 'message': (out.get('message') or er.get('message') or '')[:300]}
             why = f'OpenRouter {code}' if code != 'network' else 'OpenRouter could not be reached'; retry = True
         else:
-            ch = resp['choices'][0]; call['finish_reason'] = ch.get('finish_reason')
-            text = ch.get('message', {}).get('content') or ''
-            if isinstance(text, list): text = ''.join(p.get('text', '') for p in text)
-            res['reply_text'] = text
+            ch = resp['choices'][0]; call['finish_reason'] = ch.get('finish_reason') if isinstance(ch, dict) else None
+            text = res['reply_text'] = text_of(ch)
             if req.get('on_call'): req['on_call'](req, call)
             if call['finish_reason'] == 'length':
                 why = f'cut off at {max_tokens:,} output tokens'; double = True
@@ -309,7 +342,7 @@ def one(send, req, budget, sleep, say):
             if not ok: res['reason'] += f'; not sent again: {no}'; break
             body, worst, max_tokens, doubled = dict(req['body'], max_tokens=req['retry_max_tokens']), req['retry_worst'], req['retry_max_tokens'], True
             if req.get('on_retry'): req['on_retry'](req, known, unknown + worst, cut_off(res))
-            say(f'  figure request {req["pass"]}: {why}; sending it once more with room for {max_tokens:,}')
+            say(f'  {name}: {why}; sending it once more with room for {max_tokens:,}')
             continue
         if not retry or retried: break
         if (cost or out.get('timeout')) and not budget.retry_fits():
@@ -317,27 +350,36 @@ def one(send, req, budget, sleep, say):
         retried = True
         if req.get('on_retry'): req['on_retry'](req, known, unknown + worst, cut_off(res))
         wait = PAUSE.get(str((call.get('error') or {}).get('code') or out.get('code') or ''), 20)   # an in-reply 429 waits 60 s too (aisend.call)
-        say(f'  figure request {req["pass"]}: {why}; trying once more in {wait} s'); sleep(wait)
+        say(f'  {name}: {why}; trying once more in {wait} s'); sleep(wait)
     if doubled:
         last = res['calls'][-1]
         res['cut_off_retry'] = {'max_tokens': max_tokens, 'cost_usd': (last.get('usage') or {}).get('cost_usd'), 'outcome': res['outcome']}
     budget.finish(req)
     return res
 
-def run(requests, send, budget, sleep=None, say=print, before=None, done=None, cap=None, on_stop=None):
+NAME = 'figure request'
+def tally_of(requests):
+    """{name: [done, of]}, for the progress lines."""
+    out = {}
+    for r in requests: out.setdefault(r.get('name') or NAME, [0, 0])[1] += 1
+    return out
+
+def run(requests, send, budget, sleep=None, say=print, before=None, done=None, cap=None, on_stop=None, tally=None):
     """The requests, at most `cap` at a time (AI_PARALLEL, lib/aisend.py; 1 sends them in turn, in their order). before(request)
     runs as a request is sent, in its worker; done(result) as each finishes, in the calling thread. One ▶ line when sending
     starts and one each time a request finishes, never at a send ("▶ figure requests: 2 of 4 done": webapp/logs.py), so the
-    app never shows a request done that is still being sent. An interruption: on_stop(the requests in flight), then raised
+    app never shows a request done that is still being sent. Additional requests (lib/morepasses.py) have lines of their own; tally: the
+    count goes on from an earlier call. An interruption: on_stop(the requests in flight), then raised
     again (aisend.run). Returns the results in request order."""
-    sleep = sleep or time.sleep; say = aisend.locked(say); n = len(requests); fin = [0]
-    if n: say(f'▶ figure requests: 0 of {n} done')
+    sleep = sleep or time.sleep; say = aisend.locked(say); tally = tally_of(requests) if tally is None else tally
+    for name, (d, n) in tally.items() if requests else ():
+        if not d: say(f'▶ {name}s: 0 of {n} done')
     def job(req):
         if before: before(req)
         return one(send, req, budget, sleep, say)
     def finished(req, r):
         if done: done(r)
-        fin[0] += 1; say(f'▶ figure requests: {fin[0]} of {n} done')
+        name = req.get('name') or NAME; tally[name][0] += 1; say(f'▶ {name}s: {tally[name][0]} of {tally[name][1]} done')
     return aisend.run(requests, job, cap or aisend.cap(), on_done=finished, on_stop=on_stop)
 
 # ------------------------------------------------------------------ one work order
@@ -356,11 +398,11 @@ def scope(reply, items, k):
             for sub, w in v.items():
                 if sub != 'elements': drop(f'artifacts.{sub}', w, OTHER); continue
                 for it in w if isinstance(w, list) else []:
-                    if isinstance(it, dict) and it.get('obj') in objs: kept.setdefault('artifacts', {}).setdefault('elements', []).append(it)
+                    if isinstance(it, dict) and isinstance(it.get('obj'), str) and it['obj'] in objs: kept.setdefault('artifacts', {}).setdefault('elements', []).append(it)
                     else: drop('artifacts.elements', it, mine)
             continue
         for it in v if isinstance(v, list) else []:
-            ok = isinstance(it, dict) and (it.get('obj') in objs if key == 'alt' else it.get('page') in pages)
+            ok = isinstance(it, dict) and (isinstance(it.get('obj'), str) and it['obj'] in objs if key == 'alt' else whole(it.get('page')) and it['page'] in pages)
             if ok: kept.setdefault(key, []).append(it)
             else: drop(key, it, mine)
     return kept, dropped
@@ -412,7 +454,8 @@ def record(first, sheets, note, results, call_of):
             'note': note, 'passes': passes}
 
 def side_fingerprint(side):
-    return fingerprint([side['first']['fingerprint']] + [[p['pass'], p['fingerprint']] for p in side['passes']])
+    more = (side.get('more') or {}).get('requests') or []                # additional requests (lib/morepasses.py)
+    return fingerprint([side['first']['fingerprint']] + [[p['pass'], p['fingerprint']] for p in side['passes']] + [[p['pass'], p['kind'], p['fingerprint']] for p in more])
 
 def matches(sigs, today):
     """Do these recorded figures still exist in today's digest with the same page and crop size? today: {obj: entry}."""

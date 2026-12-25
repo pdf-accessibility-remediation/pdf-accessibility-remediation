@@ -51,8 +51,8 @@ Each run writes its results to its own folder, beside `pipeline/`. This page lis
   why (see [Text the original left outside the tags](work-order.md#text-the-original-left-outside-the-tags))
 - "Pages the Audit Marked for a Person" (#227), when the audit marked something: likely printed tables with no table tag,
   headings that look like running heads, empty Note tags, tables whose column names need a look, page scans that hold
-  several photographs under one description, pages of plain text kept as pictures, symbols drawn inside words with no text, what a long list left out of the AI's
-  request, and printed lines outside the page's edges that intake left hidden like a running head (see [Intake](intake.md#5-auto-tag)). Each is one check row and one item in "What Needs a Person", with every page and reason listed. They are likely
+  several photographs under one description, pages of plain text kept as pictures, symbols drawn inside words with no text, what the AI was not shown of a long list,
+  tables that look alike (the same first row and number of columns) but got different headers, and printed lines outside the page's edges that intake left hidden like a running head (see [Intake](intake.md#5-auto-tag)). Each is one check row and one item in "What Needs a Person", with every page and reason listed. They are likely
   findings from where words and pictures stand, and nothing is changed because of them (`lib/auditrows.py`)
 - "OCR Text to Check" (#227), when intake marked something in the PDF's own OCR text or in the new OCR text: pages printed
   sideways or upside down (with text in no order, or with little or no text), pages whose text is in pieces, note numbers that may be lost, characters that may still be missing
@@ -459,9 +459,21 @@ The first request's entry carries the note it was given (`note`: version and has
 - `cut_off_retries`: each request sent again with twice the room after a cut-off (`pass`, `max_tokens`, `cost_usd`, `outcome`)
 - `failed` (`{request: reason}`), or on a replay `stale`: requests whose saved answers were written for a different figure list
 
+With additional requests alone, `run.figure_passes` is there too, with `requests: 0` and `figures: 0`, because its `state` and `in_flight` cover every later request.
+
+#### run.more_passes
+
+Only when the run made [additional requests](digest.md#additional-requests) (#227). Their entries in `run.passes` carry `kind` (`tables`, `lists`, `headings`, `heading_candidates`, `ocr_words` or `unowned_content`).
+- `requests`, and `items`: how many of each kind they asked about
+- `prompt_file`, `prompt_sha256` and `note`
+- `failed`: each request that didn't finish, or whose answer couldn't be used, with its kind, the reason and the number of items; `stale`: on a replay, the requests with items that have changed since
+- `tables`: how many tables the book has (`total`), and how many the AI `decided`, `deferred`, answered in a way that doesn't fit the table (`refused`) or left without a decision (`undecided`). The four add up to the total, and every table but the decided ones is listed for a reviewer
+
+`run.ocr_words.in_additional_requests` is the number of word forms they asked about, and `list_additional` names those that were read.
+
 #### raw_reply_passes
 
-The saved form (format `figure-passes/1`): the first request's figures and sheets, the note, and each figure request's figures, fingerprint, answer and call. A replay uses it as recorded. `FROM=`, `regression.py --seed` and `--replay-to` write it beside the reply as `reply.txt.passes.json`, with `figure_passes` in the reply's meta.
+The saved form (format `figure-passes/1`): the first request's figures and sheets, the note, and each figure request's figures, fingerprint, answer and call. Additional requests stand under `more`, each with a fingerprint of every item, so an item that changed counts as not answered. A replay uses it as recorded. `FROM=`, `regression.py --seed` and `--replay-to` write it beside the reply as `reply.txt.passes.json`, with `figure_passes` in the reply's meta.
 
 #### earlier_attempts
 

@@ -512,7 +512,7 @@ def main():
     excl, misreads, dict_hint, dict_rule = flt['excluded'], flt['ocr_misreads'], flt['dictionary_hint'], flt['dictionary_rule']
     run_ow = ((_load(os.path.join(R, 'run.json')) if R else None) or {}).get('ocr_words') or {}      # #227: sent for a reading, none came back, dropped
     no_reading = langfilter.without_reading(
-        fs, flt, (run_ow.get('list') or {}).values() or [w.get('text') for w in (digest_ or {}).get('ocr_words') or []],
+        fs, flt, [*(run_ow.get('list') or {}).values(), *(run_ow.get('list_additional') or {}).values()] or [w.get('text') for w in (digest_ or {}).get('ocr_words') or []],
         [it.get('text') for it in wo.get('ocr_words') or [] if isinstance(it, dict) and it.get('reads')], words,
         ocrwords.refused(((_load(os.path.join(R, 'validation.json')) if R else None) or {}).get('dropped'), (digest_ or {}).get('ocr_words')))
     if no_reading:

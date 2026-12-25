@@ -93,10 +93,10 @@ def test_716_lines_are_all_sent_with_room_for_their_answers(book, tmp_path, monk
     assert (A / 'digest.json').read_bytes() == before and not {'rows_left_out', 'left_over'} & set(load(R / 'run.json')) and not (A / D.WHOLE).exists()
 
 def test_5000_lines_never_stop_a_book(book, tmp_path, monkeypatch, capsys):
-    """As many lines as fit are sent, the rest is named; the estimate and the paid request leave out the same ones."""
+    """As many lines as fit are in the first request, the rest is in additional ones; the estimate and the paid request leave out the same ones."""
     A = long_audit(book, tmp_path, lines=5000); R = tmp_path / 'r'; _, code = live(A, R, monkeypatch, '--dry-run'); out = capsys.readouterr().out; assert not code, out
     run = load(R / 'run.json'); dg = load(A / 'digest.json'); n = len(dg['heading_candidates']); e = run['estimate']
-    assert 700 < n < 5000 and e['worst_case_total_usd'] <= 2 and run['rows_left_out'] == dg['cut_to_fit'] == 5000 - n and run['left_over'] == {'heading_candidates': 5000 - n}
+    assert 700 < n < 5000 and all(p['worst_case_usd'] <= 2 for p in e['passes']) and run['rows_left_out'] == dg['cut_to_fit'] == 5000 - n and 'left_over' not in run and e['requests'] > 1
     assert f'{5000 - n:,} lines that look like headings' in out and len(load(A / D.WHOLE)['heading_candidates']) == 5000
     P = tmp_path / 'paid'; calls, code = live(A, P, monkeypatch); text = json.loads(calls[0])['messages'][1]['content'][0]['text']; paid = load(P / 'run.json')
     assert code is None and (paid['digest_sha256'], paid['rows_left_out'], paid['user_sha256']) == (run['digest_sha256'], run['rows_left_out'], run['user_sha256'])
@@ -106,7 +106,7 @@ def test_5000_lines_never_stop_a_book(book, tmp_path, monkeypatch, capsys):
 def test_the_money_limit_leaves_out_what_it_must(book, tmp_path):
     """The prices assumed without a network are higher, so here the dollars decide, not what the model can write."""
     A = long_audit(book, tmp_path, lines=5000); R = tmp_path / 'r'; r = decide(A, R, '--dry-run'); assert r.returncode == 0, r.stderr; e = load(R / 'run.json')['estimate']
-    assert 1.99 < e['worst_case_total_usd'] <= 2 and e['max_tokens'] < 128000 and 200 < len(load(A / 'digest.json')['heading_candidates']) < 5000
+    assert 1.99 < e['passes'][0]['worst_case_usd'] <= 2 and e['max_tokens'] < 128000 and 200 < len(load(A / 'digest.json')['heading_candidates']) < 5000
 
 def test_what_the_model_can_write_is_a_limit_too(book, tmp_path, monkeypatch):
     A = long_audit(book, tmp_path, lines=5000); R = tmp_path / 'r'; calls, code = live(A, R, monkeypatch, '--max-usd', '50', '--book-max-usd', '50', max_out=60000)
@@ -116,13 +116,14 @@ def test_after_a_cut_off_there_is_twice_the_room_and_fewer_lines_when_needed(boo
     A = long_audit(book, tmp_path, lines=716); R = tmp_path / 'r'; attempts(R, dict(CUT, max_tokens=78960)); live(A, R, monkeypatch, '--dry-run', '--max-usd', '9', max_out=200000)
     assert load(R / 'run.json')['estimate']['max_tokens'] == 2 * 78960 and len(load(A / 'digest.json')['heading_candidates']) == 716
     live(A, R, monkeypatch, '--dry-run', '--max-usd', '9', max_out=128000); n = len(load(A / 'digest.json')['heading_candidates'])
-    assert n == 466 and load(R / 'run.json')['estimate']['max_tokens'] == 2 * (48000 + 60 * 266) <= 128000
+    e = load(R / 'run.json')['estimate']; assert n == 200 and e['max_tokens'] == 2 * 48000 and e['requests'] == 3          # the model can't write twice as much: as few lines as one request held before, and the rest in additional ones
 
-def test_the_page_readings_and_language_tags_keep_their_place(book, tmp_path):
-    """More lines never push out a step the book would have had without them: with little left for the PDF, the lines go."""
-    A = long_audit(book, tmp_path, lines=5000); R = tmp_path / 'r'; attempts(R, {'cost_usd': 4.0, 'finish_reason': 'stop'})
-    r = decide(A, R, '--dry-run', '--max-usd', '9', '--book-max-usd', '5'); assert r.returncode == 0; e = load(R / 'run.json')['estimate']
-    assert e['spent_before_usd'] + e['worst_case_total_usd'] <= 5
+def test_no_list_is_cut_because_of_the_limit_for_the_pdf(book, tmp_path):
+    """Every request is counted and the person is told before anything is sent; the first request doesn't get smaller."""
+    A = long_audit(book, tmp_path, lines=5000); B = tmp_path / '_b'; shutil.copytree(A, B); out = {}
+    for at, limit in ((A, '50'), (B, '5')):
+        R = tmp_path / limit; attempts(R, {'cost_usd': 4.0, 'finish_reason': 'stop'}); r = decide(at, R, '--dry-run', '--book-max-usd', limit); assert r.returncode == 0; out[limit] = load(R / 'run.json'), r.stdout
+    assert out['50'][0]['rows_left_out'] == out['5'][0]['rows_left_out'] and 'more than the limit of $5.00 per PDF' in out['5'][1] and 'more than the limit' not in out['50'][1]
 
 def test_a_saved_answer_brings_what_its_request_left_out(book, tmp_path):
     A = long_audit(book, tmp_path, lines=5000); R = tmp_path / 'r'; assert decide(A, R, '--dry-run').returncode == 0; run = load(R / 'run.json')
@@ -144,16 +145,16 @@ def test_more_than_700_word_forms_are_sent_when_they_fit(book, tmp_path):
     w = load(R / 'run.json')['ocr_words']; assert (w['forms'], w['sent'], w['not_sent']) == (1000, 1000, 0)
 
 @pytest.mark.parametrize('figures', [0, 3, 130])
-def test_word_forms_without_room_go_to_a_person_and_never_stop_a_book(book, tmp_path, monkeypatch, figures):
+def test_word_forms_without_room_never_stop_a_book(book, tmp_path, monkeypatch, figures):
     A = word_audit(book, tmp_path, 9000, figures); R = tmp_path / 'r'; calls, code = live(A, R, monkeypatch); assert code is None and calls
-    run = load(R / 'run.json'); w = run['ocr_words']; assert 700 <= w['sent'] < 9000 and w['sent'] + w['not_sent'] == 9000 and run['estimate']['worst_case_total_usd'] <= 2
+    run = load(R / 'run.json'); w = run['ocr_words']; assert 700 <= w['sent'] < 9000 and w['sent'] + w['in_additional_requests'] == 9000 and w['not_sent'] == 0 and all(p['worst_case_usd'] <= 2 for p in run['estimate']['passes'])
     n = sum(c.get('type') == 'image_url' for c in json.loads(calls[0])['messages'][1]['content']); assert w['sheets'] <= n <= 100
-    assert any(x['what'].startswith(f'{w["not_sent"]} suspect OCR word forms were not read') for x in load(R / 'workorder.json')['deferrals'])
+    assert not any('were not read' in x['what'] for x in load(R / 'workorder.json')['deferrals'])
 
 def test_a_saved_answer_keeps_its_readings_when_the_last_sheets_were_not_sent(book, tmp_path, monkeypatch):
     A = word_audit(book, tmp_path, 2500); R = tmp_path / 'r'; answer = '```json\n{"ocr_words": {"1": "kiʻi"}}\n```'; live(A, R, monkeypatch, reply=lambda b, n: stop(b, text=answer))
-    run = load(R / 'run.json'); n = run['ocr_words']['sent']; assert 700 <= n < 2500 and run['left_over'] == {'ocr_words': 2500 - n}
-    from lib import ocrwords
+    run = load(R / 'run.json'); n = run['ocr_words']['sent']; assert 700 <= n < 2500 and run['ocr_words']['in_additional_requests'] == 2500 - n
+    from lib import ocrwords                              # saved without its additional answers: an older one, whose last forms were never asked about
     reply = tmp_path / 'reply.txt'; reply.write_text(answer); (tmp_path / 'reply.txt.meta.json').write_text(json.dumps({'model': 'm', **ocrwords.carried(run)}))
     r = decide(A, tmp_path / 'again', '--response-file', reply); assert r.returncode == 0, r.stderr
     w = load(tmp_path / 'again' / 'run.json')['ocr_words']; wo = load(tmp_path / 'again' / 'workorder.json')

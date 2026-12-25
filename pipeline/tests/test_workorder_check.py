@@ -4,6 +4,7 @@
 
 The expected results follow docs/work-order.md and docs/ocr-words.md, not the code's current output.
 """
+import copy, json
 import pytest
 from lib import workorder_check as wc
 
@@ -391,6 +392,39 @@ def test_figpasses_and_decide_deferrals_carry_fixed_topics(tmp_path):
     # decide.py's own deferrals carry fixed topics
     with open(os.path.join(here, 'decide.py'), encoding='utf-8') as f: src = f.read()
     assert "'topic': 'OCR and Text'" in src and "'topic': 'Figures and Alt Text'" in src
+
+
+FULL = {'document': {'title': 'A', 'lang': 'en'}, 'rolemap': {'Body': 'P'}, 'captions': {'style': 'Body'}, 'toc': {'item_styles': ['Body'], 'pages': [1, 2]}, 'notes': {'styles': ['Body']},
+        'artifacts': {'elements': [{'obj': 2}], 'text_rules': [{'regex': '^x$', 'band': 'top', 'pages': [1, 3]}], 'untagged': [{'regex': 'x', 'pages': [1, 2]}]},
+        'sections': {'notes_pages': [1, 2], 'toc_pages': [1], 'index_from': 3}, 'language': {'runs': [{'page': 1, 'mcid': 0, 'lang': 'fr'}]},
+        'actual_text': [{'obj': 1, 'text': 'a b'}], 'retype': [{'obj': 1, 'type': 'H2'}], 'alt': [{'obj': 3, 'alt': 'A map.'}], 'flatten': [{'obj': 31}], 'keep_lists': [{'obj': 30}],
+        'tables': [{'obj': 20, 'header_rows': 1, 'group_rows': [2]}, {'obj': 21, 'header_cols': 1}], 'merges': [{'style': 'Body', 'direction': 'next', 'with': ['Body']}],
+        'move_to_document_start': [1], 'adopt_orphans': [{'pages': [1, 2]}], 'lists': [{'first_style': 'Body'}], 'page_readings': [{'page': 1, 'text': 'a'}], 'ocr_words': {'1': 'Mañana'},
+        'deferrals': [{'what': 'w', 'why': 'y', 'pages': [1], 'page_range': [1, 2], 'topic': 'OCR and Text'}], 'notes_for_reviewer': 'n'}
+ODD = (['x'], [['x']], {'a': 1}, None, True, 1.5)
+
+def spots(x, at=()):
+    """Every place in a work order, the whole fields first."""
+    for k, v in (x.items() if isinstance(x, dict) else enumerate(x) if isinstance(x, list) else ()):
+        yield (*at, k); yield from spots(v, (*at, k))
+
+def test_the_full_order_passes_every_check(): assert check(copy.deepcopy(FULL)) == []
+
+@pytest.mark.parametrize('at', list(spots(FULL)), ids=lambda at: '.'.join(map(str, at)))
+def test_an_odd_value_anywhere_stops_nothing_and_costs_only_its_own_field(at):
+    """#227: the AI's answer is paid for by the time it is checked."""
+    good = copy.deepcopy(FULL); check(good)
+    for odd in ODD:
+        wo = copy.deepcopy(FULL); x = wo
+        for k in at[:-1]: x = x[k]
+        x[at[-1]] = copy.deepcopy(odd); json.dumps(check(wo))
+        if at[0] not in ('artifacts', 'flatten'):          # these two decide about other fields too: decoration has no alt text, a flattened table no headers
+            assert {k: v for k, v in wo.items() if k != at[0]} == {k: v for k, v in good.items() if k != at[0]}, odd
+
+def test_an_odd_entry_goes_alone_and_an_empty_field_goes_without_a_note():
+    wo = {'alt': [{'obj': 3, 'alt': 'A map.'}, {'obj': [3], 'alt': 'x'}, 7], 'retype': None, 'tables': True}; d = check(wo)
+    assert wo == {'alt': [{'obj': 3, 'alt': 'A map.'}]} and sorted((x['where'], x['why']) for x in d) == [('alt', wc.WRONG_KIND)] * 2 + [('tables', wc.WRONG_KIND)]
+    wo = {'deferrals': {'what': 'One', 'why': 'outside a list'}}; assert check(wo) == [] and wo['deferrals'][0]['what'] == 'One'
 
 
 def test_deferral_page_range_validation():

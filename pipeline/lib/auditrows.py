@@ -1,14 +1,15 @@
 """auditrows.py (#227): what the audit marked for a person, as checks rows and review.md lines (report.py draws both, lib/glance.py reads
 the names). Each finding is a likelihood from positions and words, never a decision: nothing was changed because of it.
 
-    findings(digest, wo, log, pages)   [{name, slug, detail, title, intro, lines: [(text, [pages])]}], only for what was found
+    findings(digest, wo, log, pages, run)   [{name, slug, detail, title, intro, lines: [(text, [pages])]}], only for what was found. run: its more_passes
+                                       says what additional requests asked the AI about (lib/morepasses.py)
     symbols(full, digest)              the symbols drawn inside words that have no text, grouped by drawing
     still_heading(h, wo, log)          whether a heading the audit marked is still tagged as one after the work order
     title_kept(wo, ai, title)          what to say when the work order sets no title and the file's own is kept (report row and review page)
     photo_words(photographs)           the sentence about a scan that holds several photographs (report and figure card)
 """
 import re
-from lib import glyphtext, headfilter, headgroups, plainwhy
+from lib import glyphtext, headfilter, headgroups, plainwhy, tablegroups
 from lib.workorder_check import pages_named
 
 LISTS, TABLES, HEADS, NOTES, COLUMNS, PHOTOS, TEXT_PAGES, SYMBOLS = (
@@ -17,7 +18,8 @@ LISTS, TABLES, HEADS, NOTES, COLUMNS, PHOTOS, TEXT_PAGES, SYMBOLS = (
     'Symbols inside words have text')
 HIDDEN = 'Running heads: no other printed line hidden like one'      # found by intake (lib/hiddenlines.py), listed with the rest
 HIDDEN_ROW = 'Lines hidden by the automatic tagging that may be part of the text'      # its row; lib/oddlines.py has one for the lines the AI's rules hide
-NAMES = (LISTS, TABLES, HEADS, NOTES, COLUMNS, PHOTOS, TEXT_PAGES, SYMBOLS, HIDDEN)      # a new one goes last: a record keeps a row's place in this list
+ALIKE = 'Tables that look alike have the same headers'
+NAMES = (LISTS, TABLES, HEADS, NOTES, COLUMNS, PHOTOS, TEXT_PAGES, SYMBOLS, HIDDEN, ALIKE)      # a new one goes last: a record keeps a row's place in this list
 SECTION = 'Pages the Audit Marked for a Person'
 TEXT_PAGE = 'This page looks like plain text, not a picture. Nothing was hidden because of it.'
 KINDS = {'lists': ('list', 'lists'), 'headings': ('heading', 'headings'), 'heading_candidates': ('line that looks like a heading', 'lines that look like headings'),
@@ -72,29 +74,38 @@ def _unlikely(why, rest, digest, pages):
     return (f'. Of these, {n:,} {"is" if n == 1 else "are"} most likely not {"a heading" if n == 1 else "headings"} ({headfilter.say(why)})'
             + (f'. Check the other {rest - n:,} first, on {pages(others)}' if others else ''))
 
-def findings(digest, wo, log, pages, full=None, hidden=None):
+def _headers(k):
+    if k == 'flatten': return 'read as ordinary text'
+    if k is None: return 'without a decision'
+    said = [n_of(n, one) for n, one in zip(k, ('header row', 'header column')) if n]
+    return 'with ' + (' and '.join(said) or 'no headers')
+
+def findings(digest, wo, log, pages, full=None, hidden=None, run=None):
     """pages(list of page numbers) -> their words ("PDF 9 (printed 3), PDF 12"). hidden: hiddenlines.to_check() of an untagged original."""
     out = []
     def add(name, slug, detail, title, intro, lines): out.append({'name': name, 'slug': slug, 'detail': detail, 'title': title, 'intro': intro, 'lines': lines})
     span = lambda r: list(range(r[0], r[1] + 1))
     kept = lambda k: digest.get(k) or (full or {}).get(k)      # decide.py's cut writes them into the digest; an older run has them in fulltext.json
-    left = {k: v for k, v in (digest.get('left_out') or {}).items() if isinstance(v, dict)}
-    within = [] if 'lists' in left else [l for l in digest.get('lists_not_shown') or [] if l.get('inside')]        # every outer list was shown, so left_out has no lists
+    more = (run or {}).get('more_passes') or {}; asked = more.get('items') or {}
+    left = {k: v for k, v in (digest.get('left_out') or {}).items() if isinstance(v, dict) and v['total'] - v['shown'] > (asked.get(k) or 0)}
+    within = [] if 'lists' in left or asked.get('lists') else [l for l in digest.get('lists_not_shown') or [] if l.get('inside')]        # every outer list was shown, so left_out has no lists
     if left or within:
         lines = []
         for k, v in left.items():
             ps = sorted({p for r in v.get('pages_not_shown') or [] for p in span(r)}); one, many = KINDS.get(k, (k, k))
             unseen = (digest.get('not_shown_lines') if k == 'heading_candidates' else kept('headings_not_shown') if k == 'headings' else
                       [l for l in kept('lists_not_shown') or [] if not l.get('inside')] if k == 'lists' else None) or []
-            if len(unseen) == v['total'] - v['shown']: ps = sorted({x['page'] for x in unseen if x.get('page')})        # the lines' own pages: the note's stretches run across pages between them
-            rest = v['total'] - v['shown']; inside = (kept('lists_inside_not_shown') or 0) if k == 'lists' else 0        # 150r L2: lists inside those
-            lines.append((f'{n_of(v["total"], one, many)}, {v["shown"]:,} shown to the AI. The AI was not shown the other {rest:,}'
+            if asked.get(k) and k == 'heading_candidates': unseen = [x for x in unseen if x.get('unlikely')]         # the likely ones went into additional requests
+            rest = v['total'] - v['shown'] - (asked.get(k) or 0)
+            if len(unseen) == rest: ps = sorted({x['page'] for x in unseen if x.get('page')})        # the lines' own pages: the note's stretches run across pages between them
+            inside = (kept('lists_inside_not_shown') or 0) if k == 'lists' else 0        # 150r L2: lists inside those
+            lines.append((f'{n_of(v["total"], one, many)}, {v["total"] - rest:,} shown to the AI. The AI was not shown the other {rest:,}'
                           + (f', and {n_of(inside, one, many)} inside {"it" if rest == 1 else "them"}' if inside else '') + (f', on {pages(ps)}' if ps else '') + _unlikely(v.get('unlikely'), rest, digest, pages), ps))
         if within:
             ps = sorted({l['page'] for l in within if l.get('page')})
             lines.append((f'{n_of(len(within), "list")} inside other lists. The AI was shown the outer list, not {"this one" if len(within) == 1 else "these"}' + (f', on {pages(ps)}' if ps else ''), ps))
         add(LISTS, 'lists', '; '.join(t.split('. The AI')[0] for t, _ in lines), 'Not shown to the AI',
-            'the book has more of these than one request shows, so nothing was decided about the rest. They keep the tags they had; check them on these pages.', lines)
+            'the AI did not see all of these, so nothing was decided about the rest. They keep the tags they had; check them on these pages.', lines)
     st = list(digest.get('scan_tables') or [])
     for b in (log.get('tables_from_scans') or {}).get('built') or []:        # built by a person's approval: no longer missing
         here = [x for x in st if x.get('page') == b.get('page')]; mine = [x for x in here if x.get('caption') == b.get('caption') and x.get('cols') == b.get('cols')] or (here if len(here) == 1 else [])
@@ -122,8 +133,8 @@ def findings(digest, wo, log, pages, full=None, hidden=None):
         add(NOTES, 'notes', f'{n_of(en["count"], "Note tag")} with nothing inside' + (f' ({tags})' if tags else ''), 'Note tags with nothing inside',
             'a screen reader gets nothing from them. Check how the printed notes are tagged.',
             [(f'{n_of(en["count"], "empty Note tag")}' + (f', on pages including {pages(en["pages"])}' if en.get('pages') else ''), en.get('pages') or [])])
-    flat = {x.get('obj') for x in wo.get('flatten') or []}; read = {x.get('obj'): x for x in wo.get('tables') or []}; by = {t['obj']: t for t in digest.get('tables') or []}; lines = []
-    for t in digest.get('tables') or []:
+    flat = {x.get('obj') for x in wo.get('flatten') or []}; read = {x.get('obj'): x for x in wo.get('tables') or []}; tables = tablegroups.all_tables(digest); by = {t['obj']: t for t in tables}; lines = []
+    for t in tables:
         if t['obj'] in flat: continue
         m = t.get('may_continue') or {}; none = (read.get(t['obj']) or {}).get('no_headers') is True; before = by.get(m.get('obj'))
         if m or none:
@@ -134,6 +145,14 @@ def findings(digest, wo, log, pages, full=None, hidden=None):
                       'the page. Left as data: make them headers by hand if they are column names', [x.get('page')]))
     if lines: add(COLUMNS, 'columns', f'{n_of(len(lines), "table")} to check on {pages([p for _, ps in lines for p in ps])}', 'Tables whose column names need a look',
                   'a cell with no header is read out without its column name.', lines)
+    lost = {o for f in more.get('failed') or [] for o in f.get('objs') or []}          # tables of a request that did not finish: listed for a person already
+    uneven = tablegroups.uneven([t for t in tables if t['obj'] not in lost], wo); lines = []
+    for g in uneven:
+        ts = [t for x in g.values() for t in x]; row = tablegroups.first_row(ts[0]); row = row[:80].rstrip() + '…' if len(row) > 80 else row
+        lines.append((f'{len(ts):,} tables with the first row "{row}": ' + '; '.join(f'{len(x):,} {_headers(k)} ({pages([t.get("page") for t in x])})' for k, x in sorted(g.items(), key=lambda kx: -len(kx[1]))),
+                      sorted({t['page'] for t in ts if t.get('page')})))
+    if lines: add(ALIKE, 'alike', f'{n_of(len(lines), "group")} of alike tables with different headers on {pages(sorted({p for _, ps in lines for p in ps}))}',
+                  'Tables that look alike with different headers', 'they have the same number of columns and the same first row, but were not treated the same way. Both may be right: compare them with the pages.', lines)
     figs = digest.get('figures') or []; ph = [f for f in figs if f.get('photographs')]; as_text = {x.get('obj') for x in (log.get('text_pages') or {}).get('as_text') or []}
     tx = [f for f in figs if f.get('looks_like_text') and f.get('obj') not in as_text]
     if ph: add(PHOTOS, 'photographs', f'{n_of(len(ph), "page scan holds", "page scans hold")} several photographs under one description ({pages([f.get("page") for f in ph])})', 'Several photographs under one description',

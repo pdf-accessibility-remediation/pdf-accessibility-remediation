@@ -15,6 +15,8 @@
 # MAX_USD=3 bash run_api.sh …   the limit on what one AI request could cost, in dollars (default 2, lib/costs.py; Claude models only)
 # A book with more images than one request takes (100) gets figure requests after the first one, each sending up to 100
 # of the figures the first could not take (issue #63; docs/files.md):
+# A book with more tables, lists, headings or OCR word forms than one request holds gets additional requests in the same way (#227;
+# docs/digest.md). Every request counts towards the PDF's limit:
 # BOOK_MAX_USD=60 bash run_api.sh …   the limit on what all of a PDF's requests could cost together, previous attempts included (default 50, lib/costs.py; Claude only)
 # FIGURE_PASSES=off bash run_api.sh …   no figure requests: figures past 100 go to a person, as before
 # FIGURE_PROBE=20 bash run_api.sh …   test only: also re-send 20 figures the first request answered (recorded, never used)
@@ -142,14 +144,18 @@ if fp.get('state') == 'calling' and not run.get('response_from'):   # stopped wh
         att.append({'started': run.get('started'), 'pass': e['pass'], 'cost_usd': None, 'worst_usd': e.get('worst_usd'), 'stopped': True,
                     'note': 'in flight when the run stopped; any charge is not known', 'logged': now})
     json.dump(att, open(p, 'w'), indent=1)
+    from lib import replies
+    stopped = replies.keep_stopped(R, run)                           # the answers that had arrived: paid for, so they stay usable
     for f in ('run.json', 'passes.json', 'workorder.json'):
         if os.path.exists(os.path.join(R, f)): os.remove(os.path.join(R, f))
     spent = sum((c.get('usage') or {}).get('cost_usd') or 0 for c in run.get('passes') or []) + sum(e.get('paid_usd') or 0 for e in fly)
     n = len(fly)
-    print(f'▶ the previous attempt was stopped while its figure requests were being sent: ${spent:.3f} it spent on '
+    print(('▶ the previous attempt was stopped while its additional requests were being sent' if fp.get('requests') == 0 else
+           '▶ the previous attempt was stopped while its figure requests were being sent') + f': ${spent:.3f} it spent on '
           f'{len(run.get("passes") or [])} request(s) is logged'
           + (f' (and {n} request{"s were" if n != 1 else " was"} in flight; {"their charges are" if n != 1 else "its charge is"} not known)' if n else '')
           + '; the run starts over')
+    if stopped: print(f'  its answers so far are kept: REPLY="{os.path.join(R, stopped)}" uses them at no cost, and what has no answer goes to a person')
     sys.exit(0)
 cost = (run.get('usage') or {}).get('cost_usd')
 if cost and (not run.get('response_from') or run.get('own_reply')):   # a paid call whose reply could not be used (a reply from elsewhere was not paid for here)
@@ -162,7 +168,7 @@ if cost and (not run.get('response_from') or run.get('own_reply')):   # a paid c
     print(f'▶ previous attempt logged: ${cost:.3f} spent, reply {"cut off" if run.get("finish_reason") == "length" else "unusable"}; making a new request')
 PY2
 }
-fig_state() {                  # the state of an earlier attempt's figure requests (decide.py's run.json), or nothing
+fig_state() {                  # the state of an earlier attempt's figure and additional requests (decide.py's run.json), or nothing
   [[ -f $R/run.json ]] && python3 -c "import json,sys; print((json.load(open(sys.argv[1])).get('figure_passes') or {}).get('state') or '')" "$R/run.json" || true
 }
 SAVED=; REVIEWED=; MERGED=
@@ -214,7 +220,7 @@ elif [[ -f $R/workorder.ai.json ]]; then         # stopped for a person's review
   fi
   REVIEWED=1; echo "▶ the work order was reviewed by a person: applying the reviewed version (no AI request)"
 elif [[ -z ${REPLY:-} && -f $R/workorder.json && $FIG == merged ]]; then
-  # every request of the earlier attempt finished, figure requests included, and a later step failed: its work order and
+  # every request of the earlier attempt finished, figure and additional requests included, and a later step failed: its work order and
   # run.json are this run's own (its calls stay counted as this run's spending; not a replay)
   MERGED=1; echo "▶ every AI request of the previous attempt finished (a later step failed): applying its work order, no new AI request"
 elif [[ $FIG == calling ]]; then               # before the next branch: a stop just after workorder.json is written must not replay the first reply alone

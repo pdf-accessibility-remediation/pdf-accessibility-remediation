@@ -42,7 +42,8 @@ def figure_calls(run):
     note the first request was given; {} for a single request, so its records don't change."""
     fp = run.get('figure_passes') or {}
     if not fp: return {}
-    return {'calls': len(run.get('passes') or []) or 1 + (fp.get('requests') or 0), 'figure_prompt_file': fp.get('prompt_file'),
+    more = (run.get('more_passes') or {}).get('requests') or 0            # additional requests (lib/morepasses.py): the work order's own prompt
+    return {'calls': len(run.get('passes') or []) or 1 + (fp.get('requests') or 0) + more, 'figure_prompt_file': fp.get('prompt_file'),
             'figure_prompt_sha256': fp.get('prompt_sha256'), 'note': fp.get('note')}
 
 def find(response_from, raw_reply, here=None):

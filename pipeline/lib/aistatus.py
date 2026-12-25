@@ -195,8 +195,10 @@ def status(R, A=None):
         for item in steps.values():
             item['retry'] = False
     ov = _load(os.path.join(R, OVERRIDE))
-    held = bool(steps or figures) and not (isinstance(ov, dict) and ov.get('by'))
-    return {'held': held, 'steps': steps, 'figures': figures, 'override': ov if isinstance(ov, dict) else None, 'marker': marker}
+    lost = (rj.get('more_passes') or {}).get('failed') or []                   # additional requests (#227, lib/morepasses.py): no retry either
+    more = {'state': 'unfinished', 'count': len(lost), 'retry': False} if lost else None
+    held = bool(steps or figures or more) and not (isinstance(ov, dict) and ov.get('by'))
+    return {'held': held, 'steps': steps, 'figures': figures, **({'more': more} if more else {}), 'override': ov if isinstance(ov, dict) else None, 'marker': marker}
 
 def held_count(est):
     """How many word forms an estimate (or a language record) holds back: 0 for a refused one, which sends nothing."""
@@ -308,6 +310,8 @@ def lines(s):
     if s['figures']:
         c = s['figures']['count']
         out.append(f'Figure Descriptions Not Finished: {n_(c, "figure request", "figure requests")} did not finish.')
+    if s.get('more'):
+        out.append(f'Decisions for Part of the Book Not Finished: {n_(s["more"]["count"], "additional request", "additional requests")} did not finish. "Deferred" names what is left to a person.')
     return out
 
 def _main(argv):

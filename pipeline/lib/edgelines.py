@@ -18,7 +18,7 @@ DRIFT = 6                                                    # pt: a page number
 LEFT = 18                                                    # pt: a number this close to where the text's lines start may be a note's
 LISTED = {'L', 'LI', 'Lbl', 'LBody'}                         # an auto-tagger puts some page numbers in a list: they join a sequence, never make one
 UNDER = 4                                                    # other lines a page needs, or its head may be a part's title (runheads.mark's measure)
-LETTERS, CAP, SPELLINGS, SHOWN = 4, 60, 5, 40              # letters a head needs; heads, spellings and numbers the digest lists at most
+LETTERS, SPELLINGS = 4, 5                                    # letters a head needs; spellings of one head the digest lists at most
 NUMBERS_FORMAT = ('lines that hold only a number, at the top or bottom of the page, and are still in the tags. sequences: page numbers that rise with the '
                   'pages. pages lists PDF page ranges, not printed numbers. Each range is already split around the chapter, note and other numbers in the same '
                   'place, so write one text rule per range, with its position as band and its pattern as regex, and never join two ranges. '
@@ -111,8 +111,7 @@ def page_numbers(lines):
     named = {id(x) for x in chapters}; row = lambda x: [x['page'], x['number'], x['where']]
     unclear = [row(x) for x in rest if id(x) not in named]
     return {**({'sequences': sorted(sequences, key=lambda s: s['pages'][0])} if sequences else {}),
-            **({'chapter_numbers': sorted(map(row, chapters))[:SHOWN]} if chapters else {}),
-            **({'unclear': unclear[:SHOWN]} if unclear else {}), **({'unclear_count': len(unclear)} if len(unclear) > SHOWN else {})}
+            **({'chapter_numbers': sorted(map(row, chapters))} if chapters else {}), **({'unclear': unclear} if unclear else {})}
 
 
 # ---- running heads on a scan
@@ -272,4 +271,4 @@ def book_heads(lines, headings=(), hidden=()):
             spelled = list(dict.fromkeys(' '.join(words(x))[:100] for x in xs))
             probable.append({'line': spelled[0], 'position': where, 'count': len(xs), 'pages': ranges(mine, stops, runheads.NEAR), 'example': xs[0]['text'][:100],
                              **({'spellings': spelled[1:SPELLINGS + 1]} if spelled[1:] else {}), **({'orphan': orphans} if orphans else {})})
-    return sorted(out, key=lambda r: (-r['count'], r['pages'][0]))[:CAP], sorted(probable, key=lambda r: r['pages'][0])[:CAP]
+    return sorted(out, key=lambda r: (-r['count'], r['pages'][0])), sorted(probable, key=lambda r: r['pages'][0])

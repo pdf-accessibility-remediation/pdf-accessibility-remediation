@@ -30,7 +30,8 @@ It never decides anything: limits and credit are checked against the ceiling. No
 for the terminal, because it tends to read high. A predicted output never passes the request's allowance and the figure never
 passes the ceiling.
 
-Two exceptions to "per model and kind" (#227, the move to Sonnet 5.6). A kind with too few calls on a new default learns from the
+Three exceptions to "per model and kind" (#227). A request of a new kind brings a first guess of its output (`guess`: the additional
+requests, lib/morepasses.py), used until the kind has enough calls of its own and marked `guessed` for the terminal. A kind with too few calls on a new default learns from the
 model it replaced as well (EARLIER) until it has enough of its own. And a request that names its `prompt` learns from the calls made
 with that prompt when they are enough: the page readings' two prompts share one kind, and their replies differ in length.
 """
@@ -138,10 +139,11 @@ def expected(requests, model, price_in, price_out, ceiling, cut_off=False, histo
     """requests: [{kind, input_est, max_tokens, prompt (optional: its file's name), model and prices (optional: this request's own model
     and its (input, output) price)}]. Returns {usd, low, high, basis: {calls, books}} (with beyond: True when a request is
     larger than any its kind has learned from), or {none: reason, …} with the reason a person could be told: too_few (calls and books
-    so far), cut_off. The basis is the thinnest of the kinds used, so the terminal names the weaker evidence."""
+    so far), cut_off. guess: the output tokens a request of a new kind is expected to take (lib/morepasses.py), used until its kind has
+    learned enough, with guessed: True in the figure. The basis is the thinnest of the kinds used, so the terminal names the weaker evidence."""
     if cut_off: return {'none': 'cut_off'}
     history = rows() if history is None else history
-    usd = low = high = 0.0; basis, learned, beyond = None, {}, False
+    usd = low = high = 0.0; basis, learned, beyond, guessed = None, {}, False, False
     for q in requests:
         k, pr, by = q['kind'], q.get('prompt'), q.get('model') or model
         p_in, p_out = q.get('prices') or (price_in, price_out)
@@ -151,6 +153,9 @@ def expected(requests, model, price_in, price_out, ceiling, cut_off=False, histo
             learned[k, pr, by] = ((learn([r for r in all_ if r.get('prompt') == pr]) if pr else None) or learn(all_)
                                   or (learn(of(by, EARLIER[by])) if by in EARLIER else None), all_)
         m, all_ = learned[k, pr, by]
+        if m is None and q.get('guess'):
+            md, cost_in, guessed = min(q['guess'], q['max_tokens']), q['input_est'] * p_in, True
+            usd += cost_in + md * p_out; low += cost_in + md / 2 * p_out; high += cost_in + min(2 * md, q['max_tokens']) * p_out; continue
         if m is None:
             return {'none': 'too_few', 'kind': k, 'calls': len(all_), 'books': len({r['book'] for r in all_})}
         beyond = beyond or q['input_est'] > m['max_input']
@@ -159,7 +164,8 @@ def expected(requests, model, price_in, price_out, ceiling, cut_off=False, histo
         usd += cost_in + md * p_out; low += cost_in + lo * p_out; high += cost_in + hi * p_out
         if basis is None or m['calls'] < basis['calls']: basis = {'calls': m['calls'], 'books': m['books']}
     usd, high = min(usd, ceiling), min(high, ceiling)
-    return {'usd': round(usd, 4), 'low': round(min(low, usd), 4), 'high': round(max(high, usd), 4), 'basis': basis, **({'beyond': True} if beyond else {})}
+    return {'usd': round(usd, 4), 'low': round(min(low, usd), 4), 'high': round(max(high, usd), 4), 'basis': basis,
+            **({'beyond': True} if beyond else {}), **({'guessed': True} if guessed else {})}
 
 def with_pages(x, pr):
     """The figure for the whole PDF: x (the work order and figure requests) with the page readings of pr (read_pages.py's estimate) added.
@@ -171,7 +177,7 @@ def with_pages(x, pr):
     bases = [b for b in (x.get('basis'), p.get('basis')) if b]
     return {'usd': round(x['usd'] + p['usd'], 4), 'low': round(x.get('low', x['usd']) + p.get('low', p['usd']), 4),
             'high': round(x.get('high', x['usd']) + p.get('high', p['usd']), 4), 'basis': min(bases, key=lambda b: b['calls']) if bases else None,
-            **({'beyond': True} if x.get('beyond') or p.get('beyond') else {})}
+            **{k: True for k in ('beyond', 'guessed') if x.get(k) or p.get(k)}}
 
 def with_language(x, le):
     """with_pages() for the language step (#118): x with the language step's expected cost (name_languages.py's estimate)
@@ -182,11 +188,12 @@ def with_language(x, le):
     bases = [b for b in (x.get('basis'), p.get('basis')) if b]
     return {'usd': round(x['usd'] + p['usd'], 4), 'low': round(x.get('low', x['usd']) + p.get('low', p['usd']), 4),
             'high': round(x.get('high', x['usd']) + p.get('high', p['usd']), 4), 'basis': min(bases, key=lambda b: b['calls']) if bases else None,
-            **({'beyond': True} if x.get('beyond') or p.get('beyond') else {})}
+            **{k: True for k in ('beyond', 'guessed') if x.get(k) or p.get(k)}}
 
 def beyond_note(x):
     """What the terminal adds to a figure for a request larger than any learned (one wording: one PDF's line and a batch's rows)."""
-    return '; larger than any request learned from, so it may read high' if x.get('beyond') else ''
+    return ('; larger than any request learned from, so it may read high' if x.get('beyond') else '') + (
+        '; the part for the additional requests is a first guess, because too few have been made to learn from' if x.get('guessed') else '')
 
 def terminal_line(x):
     """The terminal's "Expected Cost" line (the pages show the figure only, and no reason)."""

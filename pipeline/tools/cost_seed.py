@@ -56,10 +56,10 @@ def calls_of(run, sha):
         for p in run['passes']:
             k = str(p['pass'])
             if k == 'probe' or (p.get('usage') or {}).get('cost_usd') is None: continue
-            kind = 'workorder' if k == '1' else 'figure'
-            prompt = run.get('prompt_file') if k == '1' else (run.get('figure_passes') or {}).get('prompt_file')
+            kind = 'workorder' if k == '1' else 'additional' if p.get('kind') else 'figure'
+            prompt = run.get('prompt_file') if kind != 'figure' else (run.get('figure_passes') or {}).get('prompt_file')
             ee = ep.get(k) or {}
-            images, forms = ee.get('images') if ee else p.get('images'), (ow.get('sent') or 0) if k == '1' else 0
+            images, forms = ee.get('images') if ee else p.get('images'), (ow.get('sent') or 0) if k == '1' else len(p.get('objs') or []) if p.get('kind') == 'ocr_words' else 0
             calls = [c for c in p.get('calls') or [] if c.get('usage')]
             if calls:                                  # one row per call that finished, as the ledger keeps them: a cut-off teaches nothing
                 for c in calls:

@@ -67,7 +67,7 @@ It stops before any AI request if:
 The audits are kept, so a rerun with a higher limit reuses them.
 
 **What each PDF's Max Estimated Cost holds** (and so the batch total, the limit check and the credit check):
-- the work order and its figure requests, at the worst case of their estimate;
+- the work order with its figure requests and additional requests, at the worst case of their estimate;
 - with `PAGE_READS` on, the AI readings of scanned pages, at their estimate's worst case;
 - with `LANG_TAGS=on`, the language step, at the bound that PDF's language step is then held to: its worst case rounded up,
   never above `LANGUAGE_MAX_USD` (default $25). Step 2 passes the same number to that PDF as its `LANGUAGE_MAX_USD`. Its row
@@ -154,7 +154,7 @@ Copy the printed command rather than retyping it: a `RETRY=1` without the origin
 
 It looks for each PDF in the batch `runs/batches/<label>/<name>/` first, then in the single run `runs/<name>/<label>/`, so the folder names must match the earlier run.
 
-Each PDF's saved answers travel together: the work order, the answers of its figure requests, its page readings and its language decisions. The rerun also takes over the settings those answers were asked with (`LANG_TAGS`, `PAGE_READS` and the language options), so a setting left in your terminal can't change what is replayed. A reviewer's changes, approvals and release records are never carried over: a rerun of a reviewed PDF starts from the AI's own decisions, and needs its own review.
+Each PDF's saved answers travel together: the work order, the answers of its figure requests and additional requests, its page readings and its language decisions. The rerun also takes over the settings those answers were asked with (`LANG_TAGS`, `PAGE_READS` and the language options), so a setting left in your terminal can't change what is replayed. A reviewer's changes, approvals and release records are never carried over: a rerun of a reviewed PDF starts from the AI's own decisions, and needs its own review.
 
 ### Saved replies
 
