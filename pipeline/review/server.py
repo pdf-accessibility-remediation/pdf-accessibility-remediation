@@ -920,7 +920,7 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
             if self.path == '/finish':
                 if not reviewer: return self.send(400, {'error': 'Enter your name as the reviewer first.'})
                 with write_lock:
-                    if finishing.is_set() or done.is_set(): return self.send(409, {'error': 'Finish has started already.'})
+                    if finishing.is_set() or done.is_set(): return self.send(409, {'error': 'This review was already finished in another window. Open the run page to see the result.'})
                     keep()
                 probs, open_gaps = checked()
                 if probs['fields'] or probs['conflicts']:      # anything that would be dropped and that a card can fix: not yet
@@ -935,7 +935,7 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
                 gaps = [g for g in open_gaps if not str(ack.get(g['id']) or '').strip()]
                 if gaps: return self.send(200, {'finished': False, 'needs': 'gaps', 'error': f'{len(gaps)} gaps are open.', 'gaps': gaps})
                 with write_lock:                             # an auto-save or a check after this point is refused
-                    if finishing.is_set() or done.is_set(): return self.send(409, {'error': 'Finish has started already.'})
+                    if finishing.is_set() or done.is_set(): return self.send(409, {'error': 'This review was already finished in another window. Open the run page to see the result.'})
                     finishing.set(); ok = False              # Ctrl+C now waits until the review is recorded (or refused)
                     try:
                         keep(last_word=True)                 # the last word of the page, with the Finish dialog's name and notes

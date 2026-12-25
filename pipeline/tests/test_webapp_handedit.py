@@ -71,7 +71,7 @@ def test_bring_back_refuses_a_locked_or_protected_edited_pdf(setup):
     """Said in the dialog, before a job starts: an encrypted edited PDF can't be brought back."""
     import pikepdf
     s = settings(setup); R = finished_run(setup); f = upload(setup)
-    for user, words in (('u', 'is locked with a password. Save an unlocked copy'), ('', 'is protected: its settings restrict copying or changing it')):
+    for user, words in (('u', 'is locked with a password. Save an unlocked copy'), ('', 'is protected: its settings restrict how it may be used')):
         with pikepdf.new() as p: p.add_blank_page(); p.save(f, encryption=pikepdf.Encryption(owner='o', user=user))
         with pytest.raises(ValueError, match=words): runs.start_bring_back(s, 'book/r1', str(R), 'edited.pdf', 'Pat', 'n')
     assert jobs.all_jobs(s['jobs']) == []

@@ -44,7 +44,7 @@ holds the step, the exit code, the tool's own line, the record and the log. The 
 | Step | Cases (the card's headline) | The tool's own words (in Details) |
 |---|---|---|
 | Starting | the PDF's file can't be found; the app's tools are not set up; the run has already finished; it is waiting for a review; not the same file; a cost limit the run couldn't read | run_api.sh's first lines |
-| Intake | locked with a password; protected (it opens, but its settings restrict copying or changing it); a draft from a review; a newer format (PDF 2.0, namespaced tags); nothing to tag; the text doesn't match the pages; Chinese, Japanese or Korean text needs its OCR language; can't be opened; a tool is missing; a safety check (a step changed pages); recognition or tagging failed; an error | `_intake/intake.json` `summary` |
+| Intake | locked with a password; protected (it opens, but its settings restrict how it may be used); a draft from a review; a newer format (PDF 2.0, namespaced tags); nothing to tag; the text doesn't match the pages; Chinese, Japanese or Korean text needs its OCR language; can't be opened; a tool is missing; a safety check (a step changed pages); recognition or tagging failed; an error | `_intake/intake.json` `summary` |
 | Estimate | the request couldn't be built; the model can't take this PDF; an error | decide.py's line |
 | AI request | the connection failed before anything was sent; the cost went over the limit after the estimate (nothing sent); not enough credit; no key; the service refused; busy (429); the connection was lost during the call (charge unknown); the answer was cut off (its cost kept); the answer couldn't be read; a new AI request is needed (a free rerun that would have called) | decide.py's line, `run.json` `error` |
 | Review, apply | the review page couldn't be prepared; decisions made for another file; an error while applying, checking or writing the report | the step's log line |
@@ -53,11 +53,12 @@ holds the step, the exit code, the tool's own line, the record and the log. The 
 "The text doesn't match the pages" offers no button. A reviewer compares the pages, or whoever looks after the app runs
 the PDF from the terminal with every page recognized again (`FORCE_OCR=1 OCR_LANG=… bash run_api.sh …`, shown in Details).
 
-**Protected PDFs.** A PDF can open without a password and still be encrypted, with settings that restrict copying or
-changing it (an owner password). Encrypted PDFs are not decrypted, so a new run of one stops before anything is sent, and
+**Protected PDFs.** A PDF can open without a password and still be encrypted, with settings that restrict how it
+may be used, such as copying, changing or printing (an owner password). Encrypted PDFs are not decrypted, so a new run of one stops before anything is sent, and
 the card asks for an unprotected copy from the publisher or the library. The home page lists such a PDF as protected, with
 no **New Run**. A run that was already made from one goes on: its review, "Review Again" and applying the decisions work
-as before.
+as before. A free rerun (`FROM=`) of such a book under a new label is a new run, so it stops too: for a tagged
+PDF, `INTAKE=off AUDIT_AGAIN=1` lets it through. An untagged one requires an unprotected copy.
 
 **Draft PDFs.** A draft built with **Build a Draft PDF** on the review page is an unchecked result that already holds the
 AI's text. Added as a new PDF, it is listed as a draft from a review, with no **New Run**, and the row asks for the original

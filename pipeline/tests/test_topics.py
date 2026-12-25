@@ -132,7 +132,8 @@ def test_every_glance_add_call_sets_topic_and_glance_sentences_resolve():
         ({'kind': 'ship', 'text': 'OCR text waiting for a language reader'}, 'OCR and Text'),
         ({'kind': 'ship', 'text': 'Work order reviewed by a person before it was applied: 2 edits not accepted'}, 'Checks'),
         ({'kind': 'check', 'text': 'Text named by two tags (3 runs): a screen reader may read it twice'}, 'Tags and Structure'),
-        ({'kind': 'check', 'text': 'Sections read away from their printed place by this run (2)'}, 'Reading Order'),
+        ({'kind': 'check', 'text': 'Sections read away from their printed place by the pipeline (2)'}, 'Reading Order'),
+        ({'kind': 'check', 'text': 'Sections read away from their printed place by this run (2)'}, 'Reading Order'),     # older records
         ({'kind': 'check', 'text': 'Reading order jumps back up a column (12 jumps)'}, 'Reading Order'),
         ({'kind': 'check', 'text': 'Text read across the columns (3 pages)'}, 'Reading Order'),
         ({'kind': 'check', 'text': 'Text read across the columns: not checked'}, 'Reading Order'),

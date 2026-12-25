@@ -1246,7 +1246,7 @@ def glance(record, md, labels=None, han_pages=None, sections=None, release=None)
                 if x['id'] not in SHORT: issues[-1]['text_md'] = (x.get('description') or x['id'])[:70] + tail   # review.md's short form
         elif name.startswith('Reading order: no section'):
             fl = [x for x in (wc.get('section_order') or {}).get('flagged') or [] if x.get('new')]
-            add(2, 'check', f'Sections read away from their printed place by this run ({len(fl)})', [x['page'] for x in fl], sec('WCAG checks veraPDF'),
+            add(2, 'check', f'Sections read away from their printed place by the pipeline ({len(fl)})', [x['page'] for x in fl], sec('WCAG checks veraPDF'),
                 find='- 1.3.2 ', key='wcag:1.3.2-sections', topic=topics.for_check(name))
         elif name.startswith('Reading order: no page in columns'):         # #227
             fl = (wc.get('reading_order') or {}).get('read_across') or []

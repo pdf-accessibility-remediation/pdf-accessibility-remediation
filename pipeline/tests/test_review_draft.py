@@ -122,6 +122,18 @@ def test_the_server_builds_serves_and_removes_the_draft(R):
     assert call(port, '/finish', FINISH)[0] == 200
     t.join(10); assert not t.is_alive() and drafts() <= had                      # the server stopped, and the draft went with it
 
+def test_a_second_finish_says_that_the_review_is_finished(R, monkeypatch):
+    """#227: two windows with one review. The second person reads what happened and where the result is, not only that Finish began."""
+    began, go, real = threading.Event(), threading.Event(), core.finish
+    def slow(*a, **k): began.set(); go.wait(10); return real(*a, **k)
+    monkeypatch.setattr(core, 'finish', slow)
+    port, t = start(R); got = {}
+    first = threading.Thread(target=lambda: got.update(a=call(port, '/finish', FINISH))); first.start(); assert began.wait(10)
+    second = threading.Thread(target=lambda: got.update(b=call(port, '/finish', FINISH))); second.start(); time.sleep(0.3); go.set()
+    first.join(10); second.join(10); t.join(10)
+    assert got['a'][0] == 200 and got['b'][0] == 409
+    assert json.loads(got['b'][1])['error'] == 'This review was already finished in another window. Open the run page to see the result.'
+
 def test_the_draft_names_a_correction_it_could_not_attach(R):
     """#224: the draft was built without a word about a correction of the OCR text that isn't in it. The page is named, with
     the reason and the advice its card has; a correction that is in the draft isn't listed (none here)."""

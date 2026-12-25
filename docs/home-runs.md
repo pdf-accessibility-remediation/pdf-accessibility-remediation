@@ -22,7 +22,7 @@ Under the drop zone are the PDFs added this way, each with its pages and size, *
 - **The same content already listed** (an added PDF, by sha256) is refused, naming where it is.
 - **Never replaced:** a second PDF with the same file name becomes `name-2.pdf`.
 - **A PDF locked with a password** is listed as locked, with no **New Run**.
-- **A protected PDF** opens, but its settings restrict copying or changing it. It is listed as protected, with no **New Run**, and the row asks for an unprotected copy.
+- **A protected PDF** opens, but its settings restrict how it may be used. It is listed as protected, with no **New Run**, and the row asks for an unprotected copy.
 - **A draft PDF** built on the review page is listed as a draft from a review, with no **New Run**, and the row asks for the original PDF.
 
 The samples folder is never listed. The app only looks there, by sha256 and read only, for the original of a run made from it, so "Review Again" and the first apply of such runs keep working.

@@ -25,7 +25,7 @@ The result, `_intake/intake.pdf`, is what the rest of the run works on. Intake's
 - the text layer is unusable (unless `FORCE_OCR=1`; see [Step 4](#4-ocr))
 - pages to be OCR'd hold Chinese, Japanese or Korean text, and `OCR_LANG` names no CJK language
 - a safety check fails
-- the PDF is locked with a password, is protected (it opens, but its settings restrict copying or changing it), or is PDF 2.0
+- the PDF is locked with a password, is protected (it opens, but its settings restrict how it may be used), or is PDF 2.0
 - the PDF is a draft built with **Build a Draft PDF** on the review page, or a copy of one: the original PDF has to be added instead
 
 A rerun with the same settings reuses an earlier intake. `FROM=` reruns copy the earlier PDF's intake, so a saved reply still fits the same file.
@@ -378,7 +378,7 @@ A reference is kept, and listed as a CHECK ("Stray tag-tree references kept"), w
 
 **Drawings kept once and shown on several pages (#227).** A PDF can keep a drawing, such as a map used at both ends of a book, only once. The auto-tagger tags the text in it on every page that shows it, so the same text has two tags or more, and a screen reader can read it twice or on the wrong page. After auto-tagging, intake gives every such page but the first its own copy, and the page's tags point to that copy (`lib/formcopies.py`).
 
-- Only a drawing with text that is tagged on more than one page is copied. A copy adds the size of the drawing itself (about 9 KB each in the one book it was found in). Fonts and images stay shared.
+- Only a drawing with text that is tagged on more than one page is copied. A copy adds the size of the drawing itself (in the one book it was found in, 2 copies: 3.4 KB of drawing and 6 KB of file in all). Fonts and images stay shared.
 - The changed pages are compared first, in appearance and text. If any differs, the drawing stays shared, and the text named by two tags is listed for a person as before.
 - It is a note in `intake.md` ("Shared drawing copied"), and only for new intakes: the text of an older one stays as it was tagged.
 

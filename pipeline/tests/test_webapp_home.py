@@ -463,10 +463,17 @@ def test_a_protected_pdf_is_listed_with_its_reason_and_starts_nothing(app, setup
     assert st == 201 and d['book']['protected'] is True and d['book']['locked'] is False
     st, o = raw(app['port'], dict(good, **{'X-Pdfrem-Filename': 'open.pdf'}), pdf_bytes(1, 'Open Book'))
     page = get(app['port'], '/')[1].decode(); row = next(r for r in page.split('<tr') if 'Shut Book' in r and '<td' in r)
-    assert 'Protected: its settings restrict copying or changing it. Add an unprotected copy.' in row
+    assert 'Protected: its settings restrict how it may be used. Add an unprotected copy.' in row
     assert '>New Run<' not in row and 'type="checkbox"' not in row
     with pytest.raises(ValueError, match='This PDF is protected. It opens, but'): NR.start_estimate(s, [], d['book']['key'], 'try')
     with pytest.raises(ValueError, match='"Shut Book" is protected'): BT.start(s, [], [o['book']['key'], d['book']['key']], 'try')
+
+def test_a_protected_pdf_added_before_the_check_is_read_again(app):
+    """#227: the books cache of an older app doesn't say that a PDF is protected."""
+    from webapp import books as BK
+    s = settings(app['t']); st, d = raw(app['port'], {'Content-Type': 'application/pdf', 'X-Pdfrem-Upload': '1', 'X-Pdfrem-Filename': 'shut.pdf'}, pdf_bytes(1, 'Shut Book', password=''))
+    cp = os.path.join(s['jobs'], 'books-cache.json'); c = json.load(open(cp)); c[d['book']['key']].pop('protected'); c[d['book']['key']].pop('draft'); json.dump(c, open(cp, 'w'))
+    assert BK.by_key(s, d['book']['key'])['protected'] is True
 
 def test_a_draft_from_a_review_is_listed_with_its_reason_and_starts_nothing(app, setup):
     """#227: a downloaded draft PDF, added as a new one, already holds the AI's unchecked text."""

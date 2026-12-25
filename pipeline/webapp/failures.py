@@ -108,7 +108,7 @@ ROWS = [
      'Add an unlocked copy from the home page and start a new run with it.', [], None),
     ('C1p', 'intake', lambda c: summ('the PDF is protected: it opens')(c) or 'stopped: the PDF is protected: it opens' in c['text'],
      ('lib/support.py', 'the PDF is protected: it opens'),
-     'This PDF is protected.', 'It opens, but its settings restrict copying or changing it. Nothing was sent to the AI service.',
+     'This PDF is protected.', 'It opens, but its settings restrict how it may be used. Nothing was sent to the AI service.',
      'Add an unprotected copy from the publisher or the library on the home page and start a new run with it.', [], None),
     ('C1d', 'intake', lambda c: summ('the PDF is a draft from a review')(c) or 'stopped: the PDF is a draft from a review' in c['text'],
      ('lib/support.py', 'the PDF is a draft from a review'),

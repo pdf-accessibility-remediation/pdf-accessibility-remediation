@@ -11,7 +11,7 @@ at intake); audit.py and apply.py stop it too, for runs that skip intake. See RE
 A PDF locked with a password, or one that can't be opened at all (a damaged file), stops too: intake.py writes it in
 intake.json, and audit.py and apply.py (runs with INTAKE=off) print the same words, so the app shows the same card.
 
-A protected PDF opens without a password, but it is encrypted and its settings restrict copying or changing it (an owner
+A protected PDF opens without a password, but it is encrypted and its settings restrict how it may be used (an owner
 password). Encrypted PDFs are rejected, not decrypted (the sponsors, 2026-10-26), and saving one with pikepdf would remove
 the protection, so a new run stops: at intake, or at the audit (INTAKE=off). A run made before this check goes on:
 apply.py never asks, and "Review Again" audits its original with AUDIT_AGAIN=1 (review/sessions.py).
@@ -28,7 +28,7 @@ REASON = ('not supported yet. The checks and fixes are for PDF 1.x tagging (PDF/
 
 # the words printed for a locked PDF (not named after a password, so code scanners don't take it for a secret)
 LOCKED = 'the PDF needs a password to open; a person must supply an unlocked copy'
-PROTECTED = 'the PDF is protected: it opens, but its settings restrict copying or changing it; a person must supply an unprotected copy'
+PROTECTED = 'the PDF is protected: it opens, but its settings restrict how it may be used; a person must supply an unprotected copy'
 DRAFT = 'the PDF is a draft from a review, not an original; a person must add the original PDF'
 
 

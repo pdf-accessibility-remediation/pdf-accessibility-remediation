@@ -14,7 +14,7 @@ program name), else the file name without ".pdf", with "_" and "-" read as space
 shows "Source PDF: <file name>" under it (the one file name the pages show; docs/home-workspace.md). Titles and page counts
 are read once per sha256 into runs/.app/books-cache.json. Reading an untrusted PDF never fails the page: any error falls
 back to the file name, and a password-locked PDF is listed as locked. A protected PDF (it opens, but
-its settings restrict copying or changing it) is listed as protected, and a draft PDF from the review page as a draft (#227); none of them can start a run (cant_start).
+its settings restrict how it may be used) is listed as protected, and a draft PDF from the review page as a draft (#227); none of them can start a run (cant_start).
 """
 import os, re, json, fcntl, shutil, hashlib, secrets, unicodedata, datetime, contextlib, threading
 
@@ -142,9 +142,9 @@ def cant_start(b):
         return ('Locked with a password: add an unlocked copy.', 'This PDF is locked with a password. Add an unlocked copy and start a new run.',
                 'is locked with a password: add an unlocked copy, or leave it out.')
     if b.get('protected'):
-        return ('Protected: its settings restrict copying or changing it. Add an unprotected copy.',
-                'This PDF is protected. It opens, but its settings restrict copying or changing it. Add an unprotected copy from the publisher or the library.',
-                'is protected (its settings restrict copying or changing it): add an unprotected copy, or leave it out.')
+        return ('Protected: its settings restrict how it may be used. Add an unprotected copy.',
+                'This PDF is protected. It opens, but its settings restrict how it may be used. Add an unprotected copy from the publisher or the library.',
+                'is protected (its settings restrict how it may be used): add an unprotected copy, or leave it out.')
     if b.get('draft'):                                 # #227
         return ('A draft from a review. Add the original PDF.', 'This is a draft from a review. Add the original PDF.',
                 'is a draft from a review: add the original PDF, or leave it out.')
@@ -158,7 +158,7 @@ def meta(s, sha, path, nm=None):
     if nm is not None: c = nm.cache()
     else:
         with _lock: c = _load(cp) or {}
-    if sha in c: return c[sha]
+    if sha in c and 'draft' in c[sha]: return c[sha]   # an entry from before #227 doesn't say protected or draft: read again
     m = read_meta(path)
     with _lock:
         cur = _load(cp) or {}; cur[sha] = m; _save(cp, cur)

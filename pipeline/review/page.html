@@ -3140,9 +3140,8 @@ async function finishNow(go) {
     try { localStorage.removeItem(KEY); } catch (e) {}
     render();
     if (RETURN_TO) location.assign(RETURN_TO);         // the person's own Finish opens the run page, with what was dropped and the re-apply's progress
-  } catch (e) { msg('This page can\'t reach its server: the review was closed, or the app stopped. Your choices are kept in this browser.', true); }
+  } catch (e) { msg('This page can\'t reach its server: the review was finished in another window or closed, or the app stopped. Open the run page to see which. Your choices are kept in this browser.', true); }
 }
-// the browser's Back to this page as it was left: nothing is under way any more
 // ---- look (#227): the choice made on the app's Settings page while this page was open. The app is at another address, so
 // its other pages' copy (webapp/theme.js) never reaches this one: it asks its own server each time a person comes back to it.
 let lookAsked = false;
@@ -3162,6 +3161,7 @@ async function freshLook() {
 addEventListener('focus', freshLook);
 document.addEventListener('visibilitychange', freshLook);
 // ---- end of look
+// the browser's Back to this page as it was left: nothing is under way any more
 addEventListener('pageshow', e => { if (e.persisted && finished && RETURN_TO) msg('This review is finished. Use "Back to the Run Page" to open the run.'); });
 renderOcr();
 renderHaw();
