@@ -591,7 +591,9 @@ def settings(reply, source, run):
         for name in ('language_run.json', 'page_reads_run.json', 'ai_override.json', 'release', 'reviews',
                      'review.json', 'review_decisions.json', 'workorder.ai.json', 'passes.json',
                      'language_estimate.json', 'page_reads_estimate.json'):
-            check(not (Path(run) / name).exists(), 'use a fresh destination, found ' + name)
+            p = Path(run) / name
+            # an apply that was stopped leaves reviews/ with its lock alone (run_api.sh hold_run): no review was made there
+            check(not p.exists() or (name == 'reviews' and p.is_dir() and [x.name for x in p.iterdir()] == ['.lock']), 'use a fresh destination, found ' + name)
 
 
 def validate_pages(data, selected, bound):

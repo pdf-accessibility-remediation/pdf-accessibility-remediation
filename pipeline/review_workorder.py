@@ -46,7 +46,9 @@ def finished(R, a):
         sys.exit(f'{R} is a finished run: to review it again, python3 review_workorder.py {os.path.relpath(R)} --reopen')
     try:
         if a.pin:
-            print(f'{R}: {S.pin(R, a.pdf)}'); return
+            with S.Lock(R, 'pin'):                               # here, not in S.pin(): --reopen and --apply pin while they hold it
+                print(f'{R}: {S.pin(R, a.pdf)}')
+            return
         if a.replay_to:
             reply, cmd = S.replay_to(R, a.replay_to)
             print(f'written: {os.path.abspath(a.replay_to)}/_intake/ (if this run had one), {reply} and its .meta.json\n'

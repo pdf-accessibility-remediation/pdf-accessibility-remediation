@@ -15,13 +15,14 @@ later review needs is kept beside it, in reviews/:
     reviews/sessions/NNN.workorder.json   the reviewed order that session produced (what apply.py was given)
     reviews/versions/<id>/        an earlier result, moved here when a later one replaced it (<id>: its session, or "ai"
                                   for the result applied without review); its record.json, review.md and PDF are never edited
-    reviews/.lock                 while a review is open or being applied (one at a time per run)
+    reviews/.lock                 held (flock) while a review is open or being applied, by --pin and by run_api.sh's apply
+                                  (one at a time per run)
 
 The basis check refuses, never re-matches: the input file's sha256, the kept digest's fingerprint and the AI order's
 sha256 must all be the ones the run was made with (handoff/fix-ocr-word-replay: ids are only meaningful against the list
 they were written for). A choice is carried into a new session only onto the item with the same id and the same AI value.
 """
-import os, re, sys, copy, json, uuid, shutil, hashlib, datetime, subprocess, tempfile, time
+import os, re, sys, copy, json, uuid, fcntl, shutil, hashlib, datetime, subprocess, tempfile, threading, time
 from . import core, approvals
 from lib import tablereview, textpages
 
@@ -850,7 +851,7 @@ def keep_first(R, A):
         os.makedirs(p['dir'], exist_ok=True); shutil.copy2(os.path.join(R, 'workorder.ai.json'), p['ai'])
 
 # ------------------------------------------------------------------ the lock
-REVIEW_SCRIPTS = ('review_workorder.py', 'review_ocr.py')     # the processes that take reviews/.lock
+REVIEW_SCRIPTS = ('review_workorder.py', 'review_ocr.py')     # the processes that serve a review page
 
 def command_of(pid):
     """The command line of a live process, '' when it has ended, None when it cannot be told (no ps)."""
@@ -863,31 +864,86 @@ def command_of(pid):
     return r.stdout.strip() if r.returncode == 0 else ''
 
 def review_process(pid):
-    """A lock's holder is alive and a pipeline review process (its command line names a review script), so a pid the
-    system has reused for something else never blocks a run. When the command line cannot be read, alive counts."""
+    """A process is alive and a pipeline review process (its command line names a review script), so a pid the system has
+    reused for something else is never signalled, nor blocks a run (an older lock). When the command line cannot be read,
+    alive counts."""
     cmd = command_of(pid)
     return cmd is None or any(s in cmd for s in REVIEW_SCRIPTS)
 
 class Lock:
-    """reviews/.lock: one review (open, or being applied) per run. A lock left by a process that has ended, or whose pid
-    now belongs to something other than a review process, is taken over."""
+    """reviews/.lock: one review (open, or being applied) per run. The file is held with flock, as lib/runlock.py's, so the
+    system frees it when its holder ends, however it ends, and only one start can hold it. Its text says who holds it
+    ({pid, since, what, held: 'flock'}), for the messages; an empty text or one left behind means nothing. It refuses, never
+    waits (a page that only looks holds the file for an instant: holder()). A text without `held` was written before
+    2026-12-24, by a process that may still be open: it counts while that process lives and is a review process."""
     def __init__(self, R, what):
-        self.path = P(R)['lock']; os.makedirs(os.path.dirname(self.path), exist_ok=True)
-        for _ in range(2):
-            try:
-                fd = os.open(self.path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
-                with os.fdopen(fd, 'w') as f: json.dump({'pid': os.getpid(), 'since': now(), 'what': what}, f)
-                return
-            except FileExistsError:
-                old = load(self.path) or {}
-                if old.get('pid') is not None and review_process(old.get('pid')): raise Refused(f'another review of this run is running (process {old.get("pid")}, {old.get("what")}, since {old.get("since")})')
-                os.remove(self.path)
+        self.path = P(R)['lock']; self.made = not os.path.isdir(os.path.dirname(self.path))
+        for _ in range(20):
+            os.makedirs(os.path.dirname(self.path), exist_ok=True)
+            try: fd = os.open(self.path, os.O_CREAT | os.O_RDWR)
+            except FileNotFoundError: continue                    # the folder was taken away between the two lines
+            ok = False
+            try: ok = take_fd(R, fd, what)
+            finally:
+                if not ok: os.close(fd)
+            if ok: self.fd = fd; HELD[fd] = (os.path.realpath(self.path), threading.get_ident()); return
         raise Refused('could not take the review lock')
     def release(self):
-        try: os.remove(self.path)
+        if self.fd is None: return
+        fd, self.fd = self.fd, None
+        try: os.remove(self.path)                                 # while it is still held: no other start can have it
         except FileNotFoundError: pass
+        HELD.pop(fd, None); fcntl.flock(fd, fcntl.LOCK_UN); os.close(fd)
+        if self.made:                                             # a run that had no reviews/: none is left behind
+            try: os.rmdir(os.path.dirname(self.path))
+            except OSError: pass
     def __enter__(self): return self
     def __exit__(self, *a): self.release()
+
+HELD = {}                                                         # this process's open review locks: {fd: (path, thread)}
+
+def take_fd(R, fd, what, pid=None):
+    """Take the review lock on its already open file (run_api.sh opens it itself, so the script holds it until it ends).
+    True; False when the file was removed meanwhile (open it again); raises Refused while someone else holds it."""
+    path = P(R)['lock']; end = time.monotonic() + 0.5
+    while True:
+        try: fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB); break
+        except BlockingIOError:
+            if time.monotonic() >= end: raise Refused(taken(_read_lock(path)))
+            time.sleep(0.05)
+    try: same = os.path.samestat(os.fstat(fd), os.stat(path))
+    except FileNotFoundError: same = False
+    if not same: return False
+    old = _read_lock(path)
+    if 'held' not in old and old.get('pid') is not None and review_process(old['pid']):
+        fcntl.flock(fd, fcntl.LOCK_UN); raise Refused(taken(old))
+    os.ftruncate(fd, 0); os.lseek(fd, 0, os.SEEK_SET)
+    os.write(fd, json.dumps({'pid': pid or os.getpid(), 'since': now(), 'what': what, 'held': 'flock'}).encode())
+    return True
+
+def _read_lock(path):
+    try: d = json.load(open(path, encoding='utf-8'))
+    except (OSError, ValueError): return {}
+    return d if isinstance(d, dict) else {}
+
+def taken(d):
+    who = f' (process {d.get("pid")}, {d.get("what")}, since {d.get("since")})' if d.get('pid') is not None else ''
+    return f'another review of this run is running{who}'
+
+def holder(R):
+    """Who holds the run's review lock now, {pid, what, since}, or None: free, left behind, or held by this very thread
+    (which asks while it holds it: review/clear.py's gate). Takes nothing."""
+    path = P(R)['lock']
+    try: fd = os.open(path, os.O_RDONLY)
+    except OSError: return None
+    try:
+        if (os.path.realpath(path), threading.get_ident()) in HELD.values(): return None
+        try: fcntl.flock(fd, fcntl.LOCK_SH | fcntl.LOCK_NB); free = True
+        except BlockingIOError: free = False
+        d = _read_lock(path)
+    finally: os.close(fd)
+    if free and ('held' in d or d.get('pid') is None or not review_process(d['pid'])): return None
+    return {'pid': d.get('pid'), 'what': d.get('what'), 'since': d.get('since')}
 
 # ------------------------------------------------------------------ re-apply and promotion
 def fulltext_for(R, inp, say=say_):
@@ -907,7 +963,8 @@ def fulltext_for(R, inp, say=say_):
 
 def _run(args, say, what, quiet=False, env=None):
     t = time.time(); say(f'▶ {what}')
-    r = subprocess.run([sys.executable] + args, cwd=HERE, env={**audit_env(), **(env or {})}, stdout=subprocess.DEVNULL if quiet else None)
+    r = subprocess.run([sys.executable] + args, cwd=HERE, env={**audit_env(), **(env or {})}, stdout=subprocess.DEVNULL if quiet else None,
+                       pass_fds=tuple(HELD))             # the step holds the review lock too: a start after this process died waits for it
     d = time.time() - t
     if r.returncode != 0: raise Refused(f'{what} failed (exit {r.returncode}): the current result is unchanged; the session stays finished (run --apply again)')
     say(f'  ✓ {what}: {d:.1f}s'); return round(d, 1)
@@ -972,8 +1029,6 @@ def reapply(R, s, pdf=None, say=say_):
         if n not in OUT_FILES and n != out: (shutil.rmtree if os.path.isdir(os.path.join(W, n)) else os.remove)(os.path.join(W, n))
     promote(R, s['id'], out, say)
     s = session(R, s['id'])
-    s.update(status='applied', applied=now(), version={'id': s['id'], 'pdf_sha256': sha_file(os.path.join(R, out))})
-    save_session(R, s)
     rebuild_batch(R, say)
     return s
 
@@ -1020,8 +1075,17 @@ def promote(R, sid, out, say=say_):
         try: replaced_banner(V, m['from'], m['to'], R)
         except Exception as e: say(f'  note: the replaced version\'s review.html was not rebuilt ({type(e).__name__}: {e})')
         shutil.rmtree(p['work'], ignore_errors=True)
+        mark_applied(R, m['to'], m['out'])                    # before the marker goes: a save finished later marks it too, so it is never applied twice
         os.remove(p['promoting'])
     say(f'  current result: {label(m["to"])}; {label(m["from"])} kept in reviews/versions/{m["from"]}/')
+
+def mark_applied(R, sid, out):
+    """The session whose result is now the current one, marked so (no session: nothing)."""
+    s = session(R, sid)
+    if not s or s.get('status') != 'finished': return
+    pdf = os.path.join(R, out)
+    s.update(status='applied', applied=now(), version={'id': sid, 'pdf_sha256': sha_file(pdf) if os.path.exists(pdf) else None})
+    save_session(R, s)
 
 def replaced_banner(V, old, new, R):
     import report_html as H

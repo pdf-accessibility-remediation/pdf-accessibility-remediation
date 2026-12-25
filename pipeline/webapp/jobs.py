@@ -182,18 +182,15 @@ def review_past_finish(R, since=None):
     return False
 
 def lock_holder(R):
-    """reviews/.lock held by a live review process: (pid, what, since); else None (a lock left by an ended process, or
-    whose pid now belongs to another program, is not held: review/sessions.py review_process)."""
+    """reviews/.lock held by someone else now: (pid, what, since); else None (review/sessions.py holder: a lock left behind
+    by a process that has ended is not held)."""
     from review import sessions as S
-    p = os.path.join(R, 'reviews', '.lock')
-    try: d = json.load(open(p, encoding='utf-8'))
-    except (OSError, ValueError): return None
-    if d.get('pid') is None or not S.review_process(d.get('pid')): return None
-    return d.get('pid'), d.get('what'), d.get('since')
+    h = S.holder(R)
+    return (h['pid'], h['what'], h['since']) if h else None
 
 LOCK_WORDS = {'reopen': 'Someone is already reviewing this run', 'ocr review': 'Someone is already reviewing this run\'s OCR text',
               'ocr verdict': 'An OCR verdict is being recorded for this run', 'ocr correction': 'A correction of this run\'s OCR text is being recorded',
-              'apply': 'This run is being applied',
+              'apply': 'This run is being applied', 'pin': 'This run is being made ready to review again',
               'discard': 'A session of this run is being discarded', 'clean up space': 'PDFs of this run\'s previous versions are being removed',
               'clear': 'This PDF\'s files are being cleared'}
 

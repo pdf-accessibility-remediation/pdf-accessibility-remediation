@@ -108,6 +108,16 @@ A run pinned before `--pin` kept `fulltext.json` gets it added by a second `--pi
 
 `--reopen` also pins a `KEEP=1` review run, whose digest was not kept.
 
+### The review lock
+
+`reviews/.lock` lets one process at a time open a review of a run, record an OCR verdict or correction, pin the digest, or apply decisions. It is refused at once when someone else holds it, never waited for.
+
+- **Who takes it:** `--reopen`, `--apply`, `--discard` and `--pin`, the app's own reviews and clean-ups, `review_ocr.py` on a finished run, and `run_api.sh` from the apply step until the report is written.
+- **`run_api.sh`** also looks at it before anything is paid or written, and once it holds it, it looks again whether the run was finished meanwhile. A refused start changes nothing.
+- **How it is held:** the file is held open with `flock`. The system frees it when the process ends, even when it is killed. A step the process had started (`apply.py`, `verify.py`, `report.py`) holds it too, so a new start waits for that step to end instead of writing beside it.
+- **A file left behind,** empty or cut off, blocks nothing and is taken over. The file's text (process id, since when, what for) is only for the messages. A lock written by an earlier version has no `held` entry: it counts while its process is alive and is a review page's.
+- **An apply that is interrupted while the new version moves in** is finished by the next start, which also marks its session as applied, so the same session is never applied a second time.
+
 ### Replaying a saved reply
 
 When a run can't be reviewed again:

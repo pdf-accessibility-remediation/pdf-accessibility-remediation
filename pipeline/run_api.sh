@@ -73,6 +73,9 @@ RUNS=${RUNS_DIR:-$(cd .. && pwd)/runs}
 export COST_HISTORY=${COST_HISTORY:-$RUNS/.cost-history.jsonl}   # the local history behind "Expected Cost" (lib/costhistory.py)
 R=${RUN_DIR:-$RUNS/$NAME/$RUN}; A=$R/_audit
 if [[ -f $R/record.json ]]; then echo "$R already holds a finished run: choose another run label"; exit 1; fi
+if [[ -f $R/reviews/.lock ]]; then                           # another start of this run is applying now: before anything is paid or written
+  python3 -c 'import sys; from review import sessions as S; h = S.holder(sys.argv[1]); sys.exit(f"refused: {S.taken(h)}. Nothing was changed." if h else 0)' "$R" || exit 1
+fi
 if [[ -n ${MAX_TOKENS:-} && ! $MAX_TOKENS =~ ^[0-9]+$ ]]; then echo "MAX_TOKENS must be a whole number: $MAX_TOKENS"; exit 1; fi
 if [[ -n ${DECIDE:-} && $DECIDE != none ]]; then echo "DECIDE is none (no AI call) or unset: $DECIDE"; exit 1; fi
 for v in MAX_USD BOOK_MAX_USD FIGURE_RETRY_MAX_USD FIGURE_RETRY_BOOK_MAX_USD; do
@@ -541,6 +544,29 @@ if [[ -n ${REVIEW:-} && -z $REVIEWED ]]; then     # stop here: a person reviews 
   echo "  2. ${INTAKE_REUSE:+INTAKE_REUSE=$INTAKE_REUSE }${OCR_LANG:+OCR_LANG=$OCR_LANG }${INTAKE:+INTAKE=$INTAKE }${USER_OUT:+OUT=$USER_OUT }${RUN_DIR:+RUN_DIR=$R }bash $(pwd)/run_api.sh \"$SRC\" $NAME $(basename "$R")     afterwards (without REVIEW=1): applies the reviewed work order"
   exit 0
 fi
+# #227: from here until the report is written, this script holds the run's review lock (review/sessions.py Lock) on its own
+# open file, so a second start is refused and the lock is free again when the script and its steps have ended, however they end
+hold_run() {
+  local n s
+  for n in 1 2 3 4 5; do
+    mkdir -p "$R/reviews"; exec 9>>"$R/reviews/.lock"; s=0
+    python3 -c 'import sys
+from review import sessions as S
+try: sys.exit(0 if S.take_fd(sys.argv[1], 9, "apply", int(sys.argv[2])) else 3)
+except S.Refused as e: print(f"refused: {e}. Nothing was changed."); sys.exit(1)' "$R" $$ || s=$?
+    [[ $s == 3 ]] || break                      # 3: the file was removed by the holder that just ended: open it again
+  done
+  [[ $s != 3 ]] || echo "refused: the run's review lock could not be taken. Nothing was changed."
+  [[ $s == 0 ]] || { exec 9>&-; exit 1; }
+  trap free_run EXIT
+}
+free_run() {                                    # the file goes only when no step holds it any more (this script was stopped, its step was not)
+  trap - EXIT; exec 9>&-
+  python3 -c 'import sys; from review import sessions as S; S.Lock(sys.argv[1], "apply").release()' "$R" 2>/dev/null || true
+  rmdir "$R/reviews" 2>/dev/null || true
+}
+hold_run
+if [[ -f $R/record.json ]]; then echo "$R already holds a finished run: it was applied while this start was getting ready"; exit 1; fi
 rm -f "$A/dryrun.key.json"                      # #93: the key of the order applied, for report.py to keep this apply's moves for
 if [[ -z $REVIEWED ]]; then                     # the first "Review Again" (review/core.py keep_trial); not a stage: no timing entry
   python3 -c 'import sys
@@ -555,6 +581,7 @@ stage "4/5 apply (no model)"            env APPLY_OCR_CORRECTIONS="$OCRFIX" pyth
 stage "4/5 verify (no model)"           bash -c 'python3 verify.py "$1" "$2" "--role=$3" > /dev/null' _ "$PSRC" "$R/$OUT" "$ROLE"
 write_timing
 stage "5/5 report"                      python3 report.py "$R" "$A" "--pdf=$OUT" "--input=$PSRC" "--lang-tags=$LANG_TAGS" ${KEEP:+--keep}
+free_run
 summary
 echo
 echo "done: $R"

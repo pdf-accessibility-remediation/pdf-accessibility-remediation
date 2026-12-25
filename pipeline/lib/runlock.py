@@ -12,7 +12,7 @@ Not re-entrant: no writer calls another while holding it (checked 2026-10-31: oc
 sessions.promote, review/manual.py), so taking it twice in one thread is a bug and raises RuntimeError. The mark is kept
 per thread and per run (realpath).
 
-Lock order, never the reverse: reviews/.lock (O_EXCL: refuses, never waits) → _intake/.verdict.lock → <run>/.record.lock.
+Lock order, never the reverse: reviews/.lock (review/sessions.py Lock: refuses, never waits) → _intake/.verdict.lock → <run>/.record.lock.
 runs/.app/dispatch.lock is never held while taking the record lock, and the record lock never while taking it.
 """
 import os, time, fcntl, threading, contextlib

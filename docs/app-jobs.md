@@ -101,7 +101,7 @@ The job file records the whole environment each command was given.
 
 - Each job is a file in `runs/.app/jobs/` (`<id>.json`) with its log (`<id>.log`). The command writes straight into the log. A failed job's log is `runs/.app/jobs/<id>.log`.
 - Errors in the app itself go to `runs/.app/server.log`.
-- A review started from a terminal holds `reviews/.lock`.
+- A review, a `--pin` or an apply started from a terminal holds `reviews/.lock` ([The review lock](review-again.md#the-review-lock)).
 - A second app started with `--port` runs the start-up step that turns queued paid jobs into "Waiting for a new estimate", including the first app's. That fails safe: nothing is sent, and a new estimate goes on.
 - **Apply after Finish:** when the review page closes with its `review.json` written, the app's dispatcher starts `run_api.sh`'s second call. A first review leaves `workorder.ai.json` and no `record.json` yet.
 - **Draft with the AI:** another paid job (`spend`, kind `handedit_check`); **Ask the AI for More** is a `spend` job too (kind `handedit_ask`), and **Ask the AI Again** is the third paid kind (`ai-retry`).
@@ -113,7 +113,7 @@ The job file records the whole environment each command was given.
 
 When it cannot tell, it counts the job as running. A job marked interrupted whose process turns out to be alive is shown as running again, with **Open the Review Page** and **Stop Reviewing**.
 
-**Locks held by others.** A review lock counts only while its process is alive and is a review process (its command line names `review_workorder.py` or `review_ocr.py`). So a process id the system has reused for something else never blocks a run.
+**Locks held by others.** A review lock counts only while a process holds the file open ([The review lock](review-again.md#the-review-lock)), so one left behind never blocks a run. **Stop** for a review opened elsewhere signals its process only when that process is a review page's (its command line names `review_workorder.py` or `review_ocr.py`), never another program that has been given the same process id since.
 
 ### Model display names
 

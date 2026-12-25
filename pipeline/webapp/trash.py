@@ -178,15 +178,17 @@ def _drop_name(s, kind, key):
     return (e or {}).get('name')
 
 # ------------------------------------------------------------------ what blocks a move
+BEING_PROCESSED = 'It is being processed right now. Try again when it stops.'
 def why_busy(s, run, R, al=None, summary_ok=False):
     """The plain reason this run can't be moved now, or None. al: the jobs as the caller read them; summary_ok (Put
     Back): a batch's summary job waiting to start doesn't count (it runs after, and reads the folders as they are then)."""
-    if R and jobs.lock_holder(R): return 'A review page is open for it. Close the review first.'
+    h = jobs.lock_holder(R) if R else None
+    if h: return 'A review page is open for it. Close the review first.' if h[1] in ('reopen', 'ocr review') else BEING_PROCESSED
     for j in (al if al is not None else jobs.all_jobs(s['jobs'])):
         if not jobs.related(j['run'], run): continue
         if summary_ok and j['kind'] == 'summary' and j['status'] == 'queued': continue
         if j['status'] == 'running' and j['kind'] in jobs.PERSON: return 'A review page is open for it. Close the review first.'
-        if j['status'] == 'running': return 'It is being processed right now. Try again when it stops.'
+        if j['status'] == 'running': return BEING_PROCESSED
         if j['status'] == 'queued': return 'It is waiting to start. Try again when it has run, or once it is stopped.'
         if j['status'] == 'needs-spend':                 # #151: "Ask the AI Again" left waiting by a restart has no "Dismiss"
             return 'It is waiting for a new estimate. Select ' + ('"Get a New Estimate"' if j['kind'] == 'ai-retry' else '"Dismiss"') + ' on its page first.'

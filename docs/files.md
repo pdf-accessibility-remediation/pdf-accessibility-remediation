@@ -146,7 +146,7 @@ serves `GET /boxes`, `POST /acrobat` and `GET /review-copy/<token>.pdf`. Nothing
 
 ### review/sessions.py
 
-The basis and its checks, pinning, sessions, carrying choices, a summary-only session for reviews made before sessions were kept, the lock, and the re-apply and promotion of a new result. See [Reviewing again](review-again.md#reviewing-again).
+The basis and its checks, pinning, sessions, carrying choices, a summary-only session for reviews made before sessions were kept, the lock (`Lock`, `take_fd` for `run_api.sh`, `holder` for a page that only asks), and the re-apply and promotion of a new result. See [Reviewing again](review-again.md#reviewing-again).
 
 ### review/ocr.py
 

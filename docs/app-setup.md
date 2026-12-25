@@ -115,7 +115,7 @@ Acrobat or Acrobat Reader on this computer:
 ## Limits
 
 - **The review page is still review/server.py,** on its own port. The app starts it and sends the browser there.
-- **The lock does not cover `--pin` or `run_api.sh`.** The app checks its own jobs, but a pin or a run started in a terminal on the same run at the same time is not stopped.
+- **One review at a time per run, wherever it was started:** the app, a review page opened from a terminal, `--pin` and the part of `run_api.sh` that applies the decisions take the same lock ([The review lock](review-again.md#the-review-lock)). Intake and the AI request, before that part, don't take it: a second start of the same unfinished run in a terminal is stopped only once the first has reached the apply.
 
 ## Move to Trash
 

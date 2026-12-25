@@ -1249,11 +1249,14 @@ def stop_other(s, run, R):
     review_workorder.py --reopen or review_ocr.py --serve), as Stop does for the app's own; refused past Finish, for an
     apply or a discard, and when the app's own job holds it (its card has Stop)."""
     if live_review(s, run): raise ValueError('This review was started here: use "Stop Reviewing" on its card.')
-    h = jobs.lock_holder(R)                            # alive and a review process (review/sessions.py review_process)
+    h = jobs.lock_holder(R)
     if not h: raise ValueError('No other review of this run is open now.')
     pid, what, since = h
     if what not in STOPPABLE: raise ValueError(jobs.lock_words(what, since))
     if jobs.review_past_finish(R, since): raise ValueError('This review is past "Finish Review" and is being applied: it can\'t be stopped now.')
-    try: os.kill(int(pid), signal.SIGINT)
-    except OSError: raise ValueError('The other review could not be reached; it may have just ended.')
+    from review import sessions as S
+    try:
+        if not S.review_process(pid): raise OSError        # it ended and a step it started still runs, or its number is another program's now
+        os.kill(int(pid), signal.SIGINT)
+    except (OSError, TypeError, ValueError): raise ValueError('The other review could not be reached; it may have just ended.')
     return {'pid': pid, 'what': what}

@@ -943,7 +943,7 @@ The app's Apply runs the second call in the run's own folder (`RUN_DIR`). It fin
 
 The **Show** views (#58) are worked out in the page from the choices alone, in one block (`inView`, `viewCounts`) that `tests/test_review_views.py` runs through node. Needs Fixing follows the marks each save's check returns. A reopened session's page data carries `session.start`, each preloaded choice in the page's format (`sessions.preloaded`). A card is listed under Set in a Previous Session while its status, value and note equal it, the same test Finish uses to keep a choice's earlier session. The chosen view is kept in the browser's `review:view`.
 
-Saving uses `POST /keep`, under the server's write lock. One review at a time is enforced by `reviews/.lock`, held from the moment the page opens until the re-apply ends.
+Saving uses `POST /keep`, under the server's write lock. One review at a time is enforced by `reviews/.lock`, held from the moment the page opens until the re-apply ends ([The review lock](review-again.md#the-review-lock)).
 
 ### Where the review is recorded
 
