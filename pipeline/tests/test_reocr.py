@@ -151,7 +151,7 @@ def test_a_language_chosen_at_the_stop_shows_in_review_md_and_on_the_review_page
     it = {'status': 'done', 'reocr_choice': {'answer': 'jpn+eng', 'pages': [2, 3, 5], 'by': 'Kim Lee', 'when': '2026-12-04T10:00:00', 'stop_pages': [3]}}
     w = RO.choice_words(it)
     assert w == ('Kim Lee chose Japanese and English at intake on December 4, 2026, after a check read Chinese, Japanese or Korean '
-                 'characters on PDF 3 that the book\'s own OCR text lacked: the 3 pages with OCR text were read again in it ("Language of the Scanned Pages").')
+                 'characters on PDF 3 that the book\'s existing OCR text lacked: the 3 pages with OCR text were read again in it ("Language of the Scanned Pages").')
     assert RO.choice_words({'reocr_choice': {'answer': 'keep', 'pages': [3], 'by': 'Kim'}}) is None and RO.choice_words({}) is None
     assert RO.choice_name('jpn_vert+jpn+eng') == 'Japanese and English'
     src = open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'report.py'), encoding='utf-8').read()   # report.py runs on import

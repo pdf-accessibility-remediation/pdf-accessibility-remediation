@@ -843,3 +843,12 @@ def test_survey23_items_1_to_5(tmp_path):
     assert H.page_links('PDF 55') == '<a class="pg" href="#pg-55">PDF&nbsp;55</a>'
     assert H.page_links('PDF 55 (printed 45)') == '<a class="pg" href="#pg-55">PDF&nbsp;55 (printed 45)</a>'
     assert H.page_links('PDF 289–333 (printed 279–323)') == '<a class="pg" href="#pg-289">PDF&nbsp;289</a>–<a class="pg" href="#pg-333" aria-label="PDF 333">333</a> (printed 279–323)'
+
+@pytest.mark.parametrize('why, shown', [
+    ('the PAC 2026 result is not recorded', 'The PAC 2026 result is not recorded'),
+    ('approved by kim on December 24, 2026', 'Approved by kim on December 24, 2026'),
+    ('kim lee on December 24, 2026', 'kim lee on December 24, 2026'),          # a person's name, as it was typed
+    ('veraPDF was not run', 'veraPDF was not run'),
+    ('Every page was checked', 'Every page was checked'), ('5 pages', '5 pages'), ('ʻōlelo', 'ʻōlelo'), ('', '')])
+def test_a_reason_on_its_own_line_opens_with_a_capital(why, shown):
+    assert H.why_line(why) == shown

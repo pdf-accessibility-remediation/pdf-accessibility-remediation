@@ -323,7 +323,7 @@ button:disabled { opacity: .65; cursor: not-allowed; }   /* review 31: a disable
 .card[data-status=changed] { border-left-color: var(--change); }
 .card[data-status=rejected] { border-left-color: var(--reject); }
 .card[data-status=seen] { border-left-color: var(--accent); }   /* no purple (Patrick, 2026-11-07) */
-.card:not([data-status]) { opacity: .92; }
+.card:not([data-status]):not(.ocr-card) { opacity: .92; }   /* #224: not an OCR page's card: it has no decision to wait for, and a faded card is drawn under the next one, its "Details" too */
 .flag { background: var(--flag); padding: 0 6px; border-radius: 4px; color: var(--ink); }
 .fields { display: grid; grid-template-columns: max-content 1fr; gap: 3px 14px; margin: 0 0 4px; }
 .fields dt { color: var(--muted); font-size: 13px; padding-top: 1px; }
@@ -422,6 +422,7 @@ button.clear { padding: 1px 8px; font-size: 13px; color: var(--muted); }
 /* #210: a person's correction of a page's OCR text, typed beside the page image; written into the OCR text by the next apply (#215) */
 .ocr-fix { margin: 8px 0 0; } .ocr-fix pre { border-left: 3px solid var(--accept); padding-left: 8px; }
 .ocr-fix-acts { margin: 8px 0 0; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.ocr-note { display: inline-flex; align-items: center; gap: 4px; } .ocr-note .ctx { margin: 0; } .ocr-note .lang-iwrap { flex: none; }   /* #224: the testing note and its "i" stay on one line */
 .ocr-editor { margin: 8px 0 0; } .ocr-editor label { display: block; font-weight: 600; margin-bottom: 2px; }
 .ocr-editor textarea { width: 100%; min-height: 16em; font: 13px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; box-sizing: border-box; }
 .ocr-editor .acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
@@ -834,6 +835,15 @@ function fixFrom(p) {
   if (c ? c.from_finished : from && from.finished) return ' The box starts with the text the finished PDF has now, including the words the AI read from the scan. Only the words you change are recorded as your correction.';
   return (c || from) && (p.ai_reading || (c && c.ai_reading)) ? ' The AI also read this page: your correction takes the place of its reading here.' : '';
 }
+// #224: Patrick's note, not part of a button's name, and its "i": what a correction does and where it is tested (docs/review-ocr.md, "Tested so far")
+function fixNote(p) {
+  return '<span class="ocr-note"><span class="ctx" id="ocr-note-' + p.page + '">Available for use — still in testing</span>' + infoPop('ocr-pop-' + p.page, 'About correcting the text', [
+    'Your words take the place of the OCR\'s in the PDF\'s text, so search, copied text and screen readers that read that text use them. The page image stays as it is.',
+    'Tested: Chrome\'s reader, macOS Preview and Adobe Acrobat on macOS. Not yet tested: NVDA, JAWS and Adobe Acrobat on Windows.',
+    'A word the OCR missed is written where it is printed when the OCR left room for it, otherwise with the word before it.',
+    'If your correction adds words in another language, they are listed ' + (OCR_ONLY ? 'when this book\'s review page is next opened:' : 'as soon as you select "Save Correction", in this same review:')
+      + ' under "Languages", in "Found in Corrections". Choose their language there before you select "Finish Review".']) + '</span>';
+}
 function fixBlock(p) {
   const c = fixOf(p.page), ed = ocrEdits[p.page];
   let h = '';
@@ -842,32 +852,27 @@ function fixBlock(p) {
   if (ed) {
     const id = 'ocrFix-' + p.page;
     h += '<div class="ocr-editor"><label for="' + id + '">' + esc(tc('Corrected Text of PDF ' + p.page)) + '</label>' +
-      '<textarea id="' + id + '" data-page="' + p.page + '" maxlength="' + OCR.limits.text + '" spellcheck="false"' + ocrLang() + ' aria-describedby="' + id + '-help"' +
+      '<textarea id="' + id + '" data-page="' + p.page + '" maxlength="' + OCR.limits.text + '" spellcheck="false"' + ocrLang() + ' aria-describedby="' + id + '-help ocr-note-' + p.page + '"' +
       (ed.text == null ? ' disabled' : '') + '></textarea>' +
-      '<div class="ctx" id="' + id + '-help">Type the words as the page image prints them, in this order: it is the order a screen reader reads the page. ' +
-      'Your words then take the place of the OCR\'s in the PDF\'s text, so search, copied text and screen readers that read that text use them; the page image stays as it is. ' +
-      '<b>Available for use — still in testing:</b> Chrome\'s reader, macOS Preview and Adobe Acrobat on macOS are tested; NVDA, JAWS and Adobe Acrobat on Windows are not yet tested. ' +
-      'A word the OCR missed is written where it is printed when the OCR left room for it, otherwise with the word before it.' +
+      '<div class="ctx" id="' + id + '-help">Type the words as the page image prints them, and keep the order they have in this box, even where the page shows another.' +
       (OCR.current && OCR.current.verdict === 'approved' ? ' Saving a correction sets the verdict back to Not Reviewed: the approval was of the text before it.' : '') +
-      (OCR_ONLY ? ' Words in another language that only your correction holds are not under "Languages" yet: the next run of the language step finds them, and they appear there as not decided.'
-                : ' Words in another language that only your correction holds appear under "Languages", in "Found in Corrections", when you save it, for you to choose their language.') +
-      '<span id="' + id + '-from">' + fixFrom(p) + '</span></div>' +
+      '<span id="' + id + '-from">' + fixFrom(p) + '</span></div>' + fixNote(p) +
       '<div class="acts"><button type="button" class="primary ocr-save" data-page="' + p.page + '">Save Correction</button>' +
       '<button type="button" class="ocr-cancel" data-page="' + p.page + '">Cancel</button></div></div>';
   } else {
     h += '<div class="ocr-fix-acts"><button type="button" class="ocr-edit" data-page="' + p.page + '" aria-describedby="ocr-page-' + p.page + '-h">' +
-      (c ? 'Edit the Correction' : 'Correct the Text') + '</button><span class="ctx">Available for use — still in testing</span>' +      // #224 (Patrick's words): beside the button, not part of its name
+      (c ? 'Edit the Correction' : 'Correct the Text') + '</button>' + fixNote(p) +
       (c ? '<button type="button" class="ocr-unfix" data-page="' + p.page + '" aria-describedby="ocr-page-' + p.page + '-h">Remove Correction</button>' : '') + '</div>';
   }
   return h + '<div class="ocr-fix-msg" id="ocrFixMsg-' + p.page + '" role="status" tabindex="-1"></div>';
 }
 function ocrCard(p) {
-  return '<article class="card ocr-card" id="ocr-page-' + p.page + '"><h3 id="ocr-page-' + p.page + '-h">PDF ' + p.page + ' · ' + esc(p.source === 'intake OCR' ? 'OCR Text Added during Intake' : 'The Book\'s Own OCR Text') +
+  return '<article class="card ocr-card" id="ocr-page-' + p.page + '"><h3 id="ocr-page-' + p.page + '-h">PDF ' + p.page + ' · ' + esc(p.source === 'intake OCR' ? 'OCR Text Added during Intake' : 'The Book\'s Existing OCR Text') +
     (fixOf(p.page) ? ' · Corrected' : '') + '</h3>' +
     '<div class="ocr-pair"><div class="imgs"><img loading="lazy" src="' + png(p.page) + '"' + box(png(p.page).slice(1), 0) + ' alt="PDF ' + p.page + ', the page as scanned"></div>' +
     '<div><div class="ocr-fin">' + ocrFin(p.page) + '</div><div class="edit-label ocr-lab">' + ocrLab(p.page) + '</div><pre class="ocrtext" data-page="' + p.page + '"' + ocrLang() + '>' + (OCR_TEXT[p.page] != null ? esc(OCR_TEXT[p.page]) : 'Loading the text…') + '</pre></div></div>' +
     fixBlock(p) +
-    ((p.findings || []).length ? '<ul>' + p.findings.map(f => '<li>' + esc(f) + '</li>').join('') + '</ul>' : '') +
+    ((p.findings || []).length ? '<ul>' + p.findings.map(f => '<li>' + esc(upper(f)) + '</li>').join('') + '</ul>' : '') +
     ((p.words || []).length ? '<div class="ctx">OCR words on this page: ' + p.words.map(ocrWord).join(' · ') + '</div>' : '') + '</article>';
 }
 // #227: the text the finished PDF holds on a page, first, when it differs from what OCR read (b.finished): it is what an approval is about
@@ -1093,7 +1098,7 @@ function renderOcr() {
     (OCR.lang ? '' : '<p class="ctx">The text isn\'t marked with a language for screen readers: ' + esc(OCR.lang_why) + '.</p>') +
     '<div id="ocrCards">' + ocrCardPages().map(ocrCard).join('') + '</div>' +
     (OCR.flagged && (OCR.showable || []).length > OCR.pages.length ? '<div class="field"><label for="ocrMore">Show Another Page</label><input type="text" inputmode="numeric" id="ocrMore" size="6"> <button type="button" id="ocrMoreBtn">Show Page</button><div class="ctx">' +
-      (OCR.showable.length) + ' pages have the book\'s own OCR text.</div></div>' : '') + '</details>';
+      (OCR.showable.length) + ' pages have the book\'s existing OCR text.</div></div>' : '') + '</details>';
   ocrBox.innerHTML = h;
   ocrFill(ocrBox);
   ocrBox.querySelectorAll('pre.ocrtext[data-page]').forEach(x => { if (ocrAsk(x.dataset.page)) textSeen.observe(x); });
@@ -1302,7 +1307,7 @@ ocrBox.addEventListener('click', e => {
   if (e.target.id !== 'ocrMoreBtn') return;
   const n = Number((document.getElementById('ocrMore').value || '').trim());
   if (!n) return ocrSay('Give a page number.', true);
-  if (!(OCR.showable || []).includes(n)) return ocrSay('PDF ' + n + ' doesn\'t have the book\'s own OCR text. Give a page between ' + OCR.showable[0] + ' and ' + OCR.showable[OCR.showable.length - 1] + ' that has it.', true);
+  if (!(OCR.showable || []).includes(n)) return ocrSay('PDF ' + n + ' doesn\'t have the book\'s existing OCR text. Give a page between ' + OCR.showable[0] + ' and ' + OCR.showable[OCR.showable.length - 1] + ' that has it.', true);
   const m = document.getElementById('ocrMsg'); if (m.className === 'err') { m.innerHTML = ''; m.className = ''; }   // the message about the number before it
   let card = document.getElementById('ocr-page-' + n);
   if (!card) {
@@ -3139,6 +3144,13 @@ function langUndoBtn(g, act) {
   const n = langUndoLeft(g.group, act).length; if (!n) return '';
   return '<button type="button" class="lang-undo" data-lang="undo" data-undo="' + act + '" aria-label="Undo ' + LANG_BULK_NAMES[act] + ', ' + fmtN(n) + ' word form' + (n === 1 ? '' : 's') + '">Undo (' + fmtN(n) + ')</button>';
 }
+// The grey "i" that opens "Details", one for "Languages" and for the "OCR Text" section's cards (#224): `id` the pop-up's, `name` the
+// "i"'s own name, `lines` plain text. infoClick, infoOver and infoOut below work it in both
+function infoPop(id, name, lines) {
+  return '<span class="lang-iwrap"><button type="button" class="lang-i" data-lang="info" aria-label="' + esc(name) + '" aria-expanded="false" aria-controls="' + id + '"><span aria-hidden="true">i</span></button>' +
+    '<div class="lang-pop" id="' + id + '" hidden><button type="button" class="msg-x lang-popx" data-lang="popx" aria-label="Close"><span aria-hidden="true">×</span></button>' +
+    '<h3 class="lang-pop-h">Details</h3>' + lines.map(l => '<p>' + esc(l) + '</p>').join('') + '</div></span>';
+}
 // Round 32 (Patrick, item 1): a grey "i" after the bar's last button opens "Details", what each of the bar's buttons does
 // (the help line under the bar before); the pop-up's behaviour (WCAG 1.4.13) is langPopOpen / langPopClose below
 function langInfo(g) {
@@ -3148,10 +3160,7 @@ function langInfo(g) {
   if (LANG_BULK && (g.rule_ids || []).length) lines.push('"Approve Forms Decided by Their Printed Reading" approves every matching word form of this language, on every page, based on the reading printed beside each word form without the AI\'s judgment.');
   if (!lines.length) return '';
   lines.push('"Undo" returns the rows that the button approved to "Not reviewed" and keeps any rows changed by hand, before or after.');
-  const k = langIdx(g);
-  return '<span class="lang-iwrap"><button type="button" class="lang-i" data-lang="info" aria-label="About these buttons" aria-expanded="false" aria-controls="lang-pop-' + k + '"><span aria-hidden="true">i</span></button>' +
-    '<div class="lang-pop" id="lang-pop-' + k + '" hidden><button type="button" class="msg-x lang-popx" data-lang="popx" aria-label="Close"><span aria-hidden="true">×</span></button>' +
-    '<h3 class="lang-pop-h">Details</h3>' + lines.map(l => '<p>' + esc(l) + '</p>').join('') + '</div></span>';
+  return infoPop('lang-pop-' + langIdx(g), 'About these buttons', lines);
 }
 // review 31, Patrick's pages: numbered buttons in fixed blocks of ten, "<" and ">" to the previous or next block (its first
 // page), "..." for a "Go to Page" field; above and below the rows (pos 't', 'b'), so every id carries the fold and the place
@@ -3757,9 +3766,7 @@ function dictRuleInfoPop(scopeTxt) {
     '"Decline Rule" leaves all dictionary-rule word forms untagged. "Undo Decline" clears the decline.',
     '"Search and Override a Word Form" searches across every dictionary-rule word form in the PDF (not just the sample) so a single word form can be given a different language or left untagged.'
   ];
-  return '<span class="lang-iwrap"><button type="button" class="lang-i" data-lang="info" aria-label="About the Dictionary Language Rule" aria-expanded="false" aria-controls="dict-rule-pop"><span aria-hidden="true">i</span></button>' +
-    '<div class="lang-pop" id="dict-rule-pop" hidden><button type="button" class="msg-x lang-popx" data-lang="popx" aria-label="Close"><span aria-hidden="true">×</span></button>' +
-    '<h3 class="lang-pop-h">Details</h3>' + lines.map(l => '<p>' + esc(l) + '</p>').join('') + '</div></span>';
+  return infoPop('dict-rule-pop', 'About the Dictionary Language Rule', lines);
 }
 
 function dictRuleMutate(fn) {
@@ -3992,8 +3999,7 @@ langBox.addEventListener('click', e => {
   const b = e.target.closest('button[data-lang]'); if (!b) return;
   const fold = b.closest('details'), group = fold && fold.dataset.group, act = b.dataset.lang;
   if (act === 'page') { langGo(group, Number(b.dataset.page)); return; }                    // pages are for reading too, after Finish
-  if (act === 'info') { const kb = e.detail === 0; if (LPOP && LPOP.btn === b && LPOP.pinned) langPopClose(kb); else langPopOpen(b, true, kb); return; }   // round 32
-  if (act === 'popx') { langPopClose(true); return; }
+  if (infoClick(e, b)) return;                                     // round 32
   if (act === 'goto') {                                            // "...": opens or closes its "Go to Page" field
     const box = document.getElementById(b.getAttribute('aria-controls')), open = box.hidden;
     box.hidden = !open; b.setAttribute('aria-expanded', String(open));
@@ -4062,18 +4068,26 @@ function langPopClose(focusBack) {
   pop.hidden = true; btn.setAttribute('aria-expanded', 'false');
   if (focusBack && btn.isConnected) btn.focus();
 }
-langBox.addEventListener('mouseover', e => {
+function infoClick(e, b) {                                // the "i" or its "×": done here, and true
+  const act = b && b.dataset.lang;
+  if (act === 'info') { const kb = e.detail === 0; if (LPOP && LPOP.btn === b && LPOP.pinned) langPopClose(kb); else langPopOpen(b, true, kb); return true; }
+  if (act === 'popx') { langPopClose(true); return true; }
+  return false;
+}
+ocrBox.addEventListener('click', e => infoClick(e, e.target.closest('button[data-lang]')));
+const infoOver = e => {
   const i = e.target.closest && e.target.closest('.lang-i');
   if (i) { if (!LPOP || !LPOP.btn.isConnected || LPOP.btn !== i) { if (LPOP && !LPOP.btn.isConnected) LPOP = null; langPopOpen(i, false, false); } else clearTimeout(LPOP.timer); return; }
   if (LPOP && e.target.closest && e.target.closest('.lang-pop') === LPOP.pop) clearTimeout(LPOP.timer);
-});
-langBox.addEventListener('mouseout', e => {
+};
+const infoOut = e => {
   if (!LPOP || LPOP.pinned) return;
   const from = e.target.closest && e.target.closest('.lang-i, .lang-pop'); if (from !== LPOP.btn && from !== LPOP.pop) return;
   const to = e.relatedTarget && e.relatedTarget.closest ? e.relatedTarget.closest('.lang-i, .lang-pop') : null;
   if (to === LPOP.btn || to === LPOP.pop) return;
   clearTimeout(LPOP.timer); LPOP.timer = setTimeout(() => langPopClose(false), 150);   // round 36 (Patrick, E): 150 ms, was 300
-});
+};
+for (const box of [langBox, ocrBox]) { box.addEventListener('mouseover', infoOver); box.addEventListener('mouseout', infoOut); }
 document.addEventListener('keydown', e => {             // review 25 L3: Escape is the pop-up's only when it holds the person's focus
   if (e.key !== 'Escape' || !LPOP) return;
   if (!LPOP.btn.isConnected) { LPOP = null; return; }    // a redraw removed it: nothing shown, the Escape goes where it was meant

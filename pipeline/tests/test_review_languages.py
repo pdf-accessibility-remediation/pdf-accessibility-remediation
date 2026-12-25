@@ -515,11 +515,11 @@ def test_round32_page_rules():
     opened by a click, a tap or the keyboard; "×" and Escape close it and focus goes back to the "i"; an undo records
     exactly what each group approval set, announces the result and puts focus back on the approval's button."""
     page = open(os.path.join(HERE, 'review', 'page.html'), encoding='utf-8').read()
-    assert "if (act === 'info') { const kb = e.detail === 0; if (LPOP && LPOP.btn === b && LPOP.pinned) langPopClose(kb); else langPopOpen(b, true, kb); return; }" in page
+    assert "if (act === 'info') { const kb = e.detail === 0; if (LPOP && LPOP.btn === b && LPOP.pinned) langPopClose(kb); else langPopOpen(b, true, kb); return true; }" in page
     assert "langPopOpen(i, false, false)" in page and "LPOP.timer = setTimeout(() => langPopClose(false), 150);" in page
     assert "if (to === LPOP.btn || to === LPOP.pop) return;" in page                        # crossing between them keeps it
     assert "mine = LPOP.pinned || a === LPOP.btn || LPOP.pop.contains(a);" in page and "e.preventDefault(); e.stopPropagation(); langPopClose(true);" in page   # review 25 L3
-    assert "if (act === 'popx') { langPopClose(true); return; }" in page and "if (focusBack && btn.isConnected) btn.focus();" in page
+    assert "if (act === 'popx') { langPopClose(true); return true; }" in page and "if (focusBack && btn.isConnected) btn.focus();" in page
     assert "const x = Math.max(16, Math.min(ir.right - pw, window.innerWidth - 16 - pw));" in page   # whole on the screen
     assert ".lang-i { width: 24px; height: 24px; min-width: 24px;" in page                                  # round 34: the target 24px,
     assert ".lang-i > span { width: 18px; height: 18px; box-sizing: border-box; border: 1.5px solid var(--muted);" in page   #   the circle 18px

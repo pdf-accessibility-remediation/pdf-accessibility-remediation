@@ -92,8 +92,8 @@ def test_the_section_speaks_plainly(tmp_path):
         assert word not in text, word
     assert O.and_list([1, 5, 9]) == '1, 5 and 9'
     layer = {'verdict': 'unusable', 'median_cer': 1.6, 'scored': 9, 'sample': 10, 'diacritics': {'pages': [3]}}
-    assert O.layer_words(layer) == ('The book came with its own OCR text. During intake it was compared with a new OCR reading on 9 of 10 sample pages: '
-                                    'it looks unusable (almost none of its characters match). It is missing accent marks on letters (ex. ā, ō) that a new OCR reading found.')
+    assert O.layer_words(layer) == ('The book came with existing OCR text. During intake it was compared with a new OCR scan on 9 of 10 sample pages: '
+                                    'it looks unusable (almost none of its characters match). It is missing accent marks on letters (ex. ā, ō) that a new OCR scan found.')
     assert O.plain_reason({'reason': 'Tesseract model haw is not installed'}) == 'the OCR language needed to check it is not installed on this computer'
     assert O.plain_reason({'reason': 'only 128 characters in the OCR layer'}) == 'only 128 characters in its OCR text'
 
@@ -352,8 +352,8 @@ def test_the_estimate_of_missing_marks_with_none_in_the_layer():
                                    '(PDF 4, PDF 7): the spoken text drops their tone marks and accents there, and most likely on the '
                                    'other pages. Correct the text before approving it (the AI can be asked to read these pages whole; '
                                    'see the OCR documentation).')   # review 25 I
-    assert O.marks_words(m).startswith('On 3 of the 4 sample pages checked during intake, a new OCR reading found 222 letters with accent '
-                                       'marks (ex. ā, ǐ), and the book\'s OCR text has none of them.')
+    assert O.marks_words(m).startswith('On 3 of the 4 sample pages checked during intake, a new OCR scan found 222 letters with accent '
+                                       'marks (ex. ā, ǐ), and the book\'s existing OCR text has none of them.')
     assert [G.marks_sample(dict(m, sample=n, of=of)) for n, of in ((3, 3), (1, 1), (3, None))] == ['the 3 sample pages', 'the one sample page', 'the 3 sample pages']
 
 def test_the_estimate_of_missing_marks_with_some_in_the_layer():
@@ -361,7 +361,7 @@ def test_the_estimate_of_missing_marks_with_some_in_the_layer():
     assert m['per_100'] == 85 and (m['ocr'], m['layer']) == (60, 9)
     assert G.marks_sentence(m).startswith('About 85 of every 100 accented letters a fresh OCR reading found on 3 of the 4 sample pages are '
                                           'missing from the OCR text (60 found, 9 in the text; PDF 4, PDF 7): ')
-    assert 'about 85 of every 100 letters with accent marks (ex. ā, ǐ) that a new OCR reading found are missing from the book\'s OCR text (60 found, 9 in the text)' in O.marks_words(m)
+    assert 'about 85 of every 100 letters with accent marks (ex. ā, ǐ) that a new OCR scan found are missing from the book\'s existing OCR text (60 found, 9 in the text)' in O.marks_words(m)
 
 def test_no_estimate_unless_intake_flagged_the_marks():
     assert G.marks_missing(layer_intake(60, 30, flagged=False)) is None
@@ -377,6 +377,19 @@ def test_the_ocr_section_names_the_pages_that_lack_marks_plainly(tmp_path):
     for word in ('OCR_LANG', 'PAGE_READS', 'tokens', 'layer', 'for example', 'Tesseract', '.json', 'diacritic', 'vowel'):
         assert word not in s['marks']['text'], word
     assert O.section(run_folder(tmp_path / 'b', it=layer_intake(60, 30, flagged=False), pdf=False)) is None   # a usable layer: no section
+
+def test_a_page_card_names_the_new_scan_and_the_existing_text(tmp_path):
+    """#224: one name for each of the two texts in every line of a card; nothing about which tool read them (docs/review-ocr.md says it)."""
+    it = layer_intake(222, 5); rows = it['ocr_layer_test']['pages']
+    rows[0].update(verdict='doubtful', cer=0.12, confident_words_missing=0.04, layer_read_with='pdfium'); rows[3]['marks'] = True
+    f = {p['page']: p['findings'] for p in O.section(run_folder(tmp_path, it=it, pdf=False))['pages']}
+    assert f[4] == ['the book\'s existing OCR text looks doubtful (12% of its characters differ from a new OCR scan)',
+                    '111 letters with accent marks (ex. ā, ō) in a new OCR scan, 5 in the book\'s existing OCR text',
+                    '4% of the words confidently recognized by a new OCR scan are missing from the book\'s existing OCR text']
+    assert f[2] == ['the book\'s existing OCR text could not be checked on this page: a new OCR scan missed the accent marks that the book\'s existing '
+                    'OCR text has, so the two cannot be compared fairly']
+    with open(os.path.join(HERE, 'review', 'page.html'), encoding='utf-8') as fh: page = fh.read().lower()
+    assert 'own ocr text' not in page and page.count('existing ocr text') >= 3           # the card's heading and the two messages
 
 def test_no_pages_label_when_no_affected_page_is_listed():
     """#71: "Pages:" only comes before links; with no listed page to link to, the sentence ends at its last full stop."""

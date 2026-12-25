@@ -69,7 +69,7 @@ def language_names(intake):
 def text_lang(intake):
     """The lang attribute for the OCR text: only when OCR_LANG names one language; (tag or None, why not, in plain words)."""
     codes = ocr_codes(intake)
-    if not (intake.get('ocr') or {}).get('pages_with_ocr_text'): return None, 'the book\'s own OCR text does not record its language'
+    if not (intake.get('ocr') or {}).get('pages_with_ocr_text'): return None, 'the book\'s existing OCR text does not record its language'
     if len(codes) == 1 and codes[0] in BCP: return BCP[codes[0]], None
     return None, ('it was read as more than one language' if len(codes) > 1 else 'no OCR language was set for this book')
 
@@ -639,7 +639,7 @@ def plain_reason(t):
     """Why the layer test could not score a page, in plain words (intake's own reason, with its terms replaced)."""
     r = str(t.get('reason') or 'no reason recorded')
     if r.startswith('Tesseract model'): return 'the OCR language needed to check it is not installed on this computer'
-    if t.get('marks'): return 'a new OCR reading missed the accent marks that the book\'s OCR text has, so the two cannot be compared fairly'
+    if t.get('marks'): return 'a new OCR scan missed the accent marks that the book\'s existing OCR text has, so the two cannot be compared fairly'
     return r.replace('in the OCR layer', 'in its OCR text').replace('Greek letters', 'Greek letters on it')
 
 def choice_name(code):
@@ -653,7 +653,7 @@ def choice_words(intake):
     if not rc.get('answer') or rc['answer'] == 'keep': return None
     n, sp = len(rc.get('pages') or []), rc.get('stop_pages') or []
     return (f'{rc.get("by") or "A person"} chose {choice_name(rc["answer"]) or "a language"} at intake' + (f' on {_day(rc.get("when"))}' if rc.get('when') else '')
-            + (f', after a check read Chinese, Japanese or Korean characters on PDF {and_list([str(p) for p in sp])} that the book\'s own OCR text lacked' if sp else '')
+            + (f', after a check read Chinese, Japanese or Korean characters on PDF {and_list([str(p) for p in sp])} that the book\'s existing OCR text lacked' if sp else '')
             + f': the {n} page{"" if n == 1 else "s"} with OCR text {"was" if n == 1 else "were"} read again in it ("Language of the Scanned Pages").')
 
 def layer_words(ol):
@@ -661,20 +661,20 @@ def layer_words(ol):
     scored, sample, v = ol.get('scored'), ol.get('sample'), ol.get('verdict')
     on = f' on {scored} of {sample} sample pages' if scored is not None and sample else ''
     if v in ('doubtful', 'unusable'):
-        s = (f'The book came with its own OCR text. During intake it was compared with a new OCR reading{on}: it looks {v}'
+        s = (f'The book came with existing OCR text. During intake it was compared with a new OCR scan{on}: it looks {v}'
              + (f' ({"about " if ol["median_cer"] < 1 else ""}{differ(ol["median_cer"])})' if ol.get('median_cer') is not None else '') + '.')
     elif v == 'not enough pages scored':
-        s = (f'The book came with its own OCR text, which could not be checked during intake: '
-             + (f'only {scored} of {sample} sample pages could be compared with a new OCR reading.' if scored is not None and sample else 'too few sample pages could be compared with a new OCR reading.'))
-    else: s = 'The book came with its own OCR text.'
-    if ol.get('diacritics'): s += ' It is missing accent marks on letters (ex. ā, ō) that a new OCR reading found.'
+        s = (f'The book came with existing OCR text, which could not be checked during intake: '
+             + (f'only {scored} of {sample} sample pages could be compared with a new OCR scan.' if scored is not None and sample else 'too few sample pages could be compared with a new OCR scan.'))
+    else: s = 'The book came with existing OCR text.'
+    if ol.get('diacritics'): s += ' It is missing accent marks on letters (ex. ā, ō) that a new OCR scan found.'
     ck = ol.get('cjk_kept') or {}
     if ck.get('pages'):                                  # review 09 M-A: a Keep at the CJK stop is not an approval of the text
         ps = ck['pages']; one = len(ps) == 1
         who = (f'{ck["by"]} kept' if ck.get('by') else 'A person kept') + (f' it on {_day(ck.get("at"))}' if one and ck.get('at') else
                                                                           f' them on {_day(ck.get("at"))}' if ck.get('at') else (' it' if one else ' them'))
         s += (f' On PDF {and_list([str(p) for p in ps])}, a check read Chinese, Japanese or Korean characters on the page '
-              f'{"image" if one else "images"} that the book\'s OCR text lacks. {who} as {"it is" if one else "they are"}, before '
+              f'{"image" if one else "images"} that the book\'s existing OCR text lacks. {who} as {"it is" if one else "they are"}, before '
               f'this review ("Keep the Existing OCR Text"). Compare {"this page" if one else "these pages"} with {"its image" if one else "their images"}: '
               f'if {"it holds" if one else "they hold"} such text, it is not in the OCR text, and the page reaches the AI as a picture.')
     return s
@@ -684,11 +684,11 @@ def marks_words(m, linked=None):
     the page puts a link to each of `linked` (the affected pages the section lists) after it."""
     on = f'On {G.marks_sample(m)} checked during intake' if m.get('sample') else 'On the pages checked during intake'
     if m['per_100'] >= 100:
-        s = (f'{on}, a new OCR reading found {m["ocr"]} letters with accent marks (ex. ā, ǐ), and the book\'s OCR text has none '
+        s = (f'{on}, a new OCR scan found {m["ocr"]} letters with accent marks (ex. ā, ǐ), and the book\'s existing OCR text has none '
              'of them.')
     else:
-        s = (f'{on}, about {m["per_100"]} of every 100 letters with accent marks (ex. ā, ǐ) that a new OCR reading found are '
-             f'missing from the book\'s OCR text ({m["ocr"]} found, {m["layer"]} in the text).')
+        s = (f'{on}, about {m["per_100"]} of every 100 letters with accent marks (ex. ā, ǐ) that a new OCR scan found are '
+             f'missing from the book\'s existing OCR text ({m["ocr"]} found, {m["layer"]} in the text).')
     return (s + ' A screen reader says those words without their accents, there and most likely on the other pages. Correct the '
             'text before approving it; until then, record Not Approved or Sent to a Language Reader.'
             + (' Pages:' if linked else ''))
@@ -759,18 +759,16 @@ def section(R, digest=None, wo=None):
             if n: f.append(f'{n:,} Chinese, Japanese or Korean characters')
         if flagged and p in tested:
             t = tested[p]
-            if t.get('verdict') == 'not scored': f.append(f'the book\'s own OCR text could not be checked on this page: {plain_reason(t)}')
+            if t.get('verdict') == 'not scored': f.append(f'the book\'s existing OCR text could not be checked on this page: {plain_reason(t)}')
             elif t.get('verdict'):
-                f.append(f'the book\'s own OCR text looks {t["verdict"]}' + (f' ({differ(t["cer"], "a new OCR reading")})' if t.get('cer') is not None else ''))
+                f.append(f'the book\'s existing OCR text looks {t["verdict"]}' + (f' ({differ(t["cer"], "a new OCR scan")})' if t.get('cer') is not None else ''))
             if t.get('marked_vowels_ocr'):
-                f.append(f'{t["marked_vowels_ocr"]} letters with accent marks (ex. ā, ō) in a new OCR reading, {t.get("marked_vowels_layer") or 0} in the book\'s OCR text')
-            if t.get('confident_words_missing'): f.append(f'{t["confident_words_missing"]:.0%} of the words a new OCR reading was sure of are missing from the book\'s OCR text')
-            if t.get('layer_read_with') == 'pdfium':
-                f.append('the check read this page\'s text with a different tool from the one that shows it here, so the two can differ slightly')
+                f.append(f'{t["marked_vowels_ocr"]} letters with accent marks (ex. ā, ō) in a new OCR scan, {t.get("marked_vowels_layer") or 0} in the book\'s existing OCR text')
+            if t.get('confident_words_missing'): f.append(f'{t["confident_words_missing"]:.0%} of the words confidently recognized by a new OCR scan are missing from the book\'s existing OCR text')
         kc = ((ol.get('cjk_kept') or {}).get('counts') or {}).get(str(p))
         if p in ((ol.get('cjk_kept') or {}).get('pages') or []):
             f.append('kept at the Chinese, Japanese or Korean check' + (f': {kc["cjk_characters"]} such characters read on the image, '
-                     f'none in the book\'s OCR text' if isinstance(kc, dict) and kc.get('cjk_characters') is not None else ''))
+                     f'none in the book\'s existing OCR text' if isinstance(kc, dict) and kc.get('cjk_characters') is not None else ''))
         if p in vertical: f.append('text set vertically')
         if p in spreads: f.append('two printed pages on this PDF page')
         return f + marked.get(p, [])

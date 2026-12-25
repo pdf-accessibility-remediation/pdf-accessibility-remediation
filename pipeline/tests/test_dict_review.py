@@ -610,7 +610,7 @@ def test_part_a_ui_markup_and_filter_notes_guard():
         page = f.read()
     with open(os.path.join(HERE, 'webapp', 'panel.js'), encoding='utf-8') as f:
         panel = f.read()
-    assert 'id="dict-rule-pop"' in page and 'aria-label="About the Dictionary Language Rule"' in page
+    assert "infoPop('dict-rule-pop', 'About the Dictionary Language Rule', " in page     # #224: one pop-up for every "i"
     assert '<ul class="unplaced-list">' in page
     assert '.dict-rule-sample li, .misread-list li {' in page and 'flex-direction: column; align-items: flex-start;' in page
     assert 'data-excl-kind=' not in page and 'data-excl-page=' not in page and 'EXCL_LOADING' not in page   # #220: no "Excluded Word Forms" fold

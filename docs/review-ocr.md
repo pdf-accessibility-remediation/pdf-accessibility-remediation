@@ -17,21 +17,21 @@ Approving it is part of "Ready to ship?", because a person must approve AI and O
 
 ### What the section shows
 
-**In plain words.** The section is for library staff, so it names no files, codes or tools. It opens with what to do: "Compare the text with the page image. Where they differ, select **Correct the Text**." The fold **How Corrections and Approval Work** holds the rest, and stays open or closed as it was left until the page is reloaded. It says what intake did ("During intake, OCR added text to 6 pages, read as Chinese (Traditional) and English. PDF 1 is a picture with no text."), with the languages named from OCR_LANG as on the **I can read …** box. Or it says what the check of the PDF's own OCR text found. Examples in a finding follow "ex.".
+**In plain words.** The section is for library staff, so it names no files, codes or tools. It opens with what to do: "Compare the text with the page image. Where they differ, select **Correct the Text**." The fold **How Corrections and Approval Work** holds the rest, and stays open or closed as it was left until the page is reloaded. It says what intake did ("During intake, OCR added text to 6 pages, read as Chinese (Traditional) and English. PDF 1 is a picture with no text."), with the languages named from OCR_LANG as on the **I can read …** box. Or it says what the check of the PDF's existing OCR text found. Examples in a finding follow "ex.".
 
 **Words that look misread and have no reading (#224).** On the review page, a line says how many there are ("89 words that look misread have no reading. Show Them"). The link opens **Add a Decision** on those words, the most frequent first, each with how often it stands in the book. The number goes down as readings are added. The OCR-only page doesn't have the line, because decisions aren't made there.
 
-**Accent marks the PDF's own OCR text lacks (#71).** When intake found the existing OCR layer missing the accent marks a new
-OCR reading sees, a sentence under the fold says how many, on how many of the sample pages ("On 9 of the 10 sample pages …"), and
+**Accent marks the PDF's existing OCR text lacks (#71).** When intake found the existing OCR layer missing the accent marks a new
+OCR scan finds, a sentence under the fold says how many, on how many of the sample pages ("On 9 of the 10 sample pages …"), and
 links to each page that lacks them (a link opens **Pages** first).
 
 For example: "On the 6 sample pages checked during intake, a new OCR
-reading found 222 letters with accent marks (ex. ā, ǐ), and the book's OCR text has none of them." With some marks in
+scan found 222 letters with accent marks (ex. ā, ǐ), and the book's existing OCR text has none of them." With some marks in
 the text it says "about 94 of every 100 … are missing (222 found, 14 in the text)".
 
 The sentence ends by asking for the text to be
 corrected before it is approved, with **Not Approved** or **Sent to a Language Reader** until then. The count is an
-estimate: the new reading finds marks only roughly, and only on the sample pages. review.md's "OCR text reviewed by a
+estimate: the new scan finds marks only roughly, and only on the sample pages. review.md's "OCR text reviewed by a
 person" row says the same. How the text can be corrected: [What OCR words fix, and what they only report](ocr-words.md#what-ocr-words-fix-and-what-they-only-report).
 
 **Check Before Approving (#227)** stands above the verdict when intake marked pages: printed sideways, text in pieces, note
@@ -43,7 +43,9 @@ are likely, not certain, and never change what "Ready to Ship?" asks for.
 - words read by OCR
 - words and symbols that look like junk ("33 of 374 words and symbols look like junk (9%), ex. TC# ® * MR & #1")
 - Chinese, Japanese or Korean characters, text set vertically, two printed pages on one PDF page
-- for a flagged layer: how much of its text differs from a new OCR reading, letters with accent marks in each, and words a new OCR reading was sure of that are missing
+- for a flagged layer: how much of the book's existing OCR text differs from a new OCR scan, letters with accent marks in each, and how many of the words confidently recognized by the new scan are missing from the existing text
+
+The percentages can be slightly off from the text the card shows: the check and this page read the same OCR text with two different tools of the pipeline.
 
 **Two texts on one page (#227).** In a finished run, a page whose text in the finished PDF is not the text OCR left shows both: "Text in the Finished PDF" first, then "Text as OCR Read It". An AI reading, a corrected word or a word that is no longer read makes the difference. A correction still starts from the OCR text. Where the two are the same, the page shows one text, "Text in the PDF".
 
@@ -64,7 +66,7 @@ are likely, not certain, and never change what "Ready to Ship?" asks for.
 - Before anything is applied, the same list is a preview: "Preview: Lines That Run Across Columns". It comes from the same trial run.
 - In the report, a grey note on the "CJK page readings" row under "Deferred" says how many entries there are, how many to compare first and on which pages.
 
-For a flagged layer, **Show Another Page** shows any other page with the PDF's own OCR text. The page takes its place among the others in page order, and stays until the review page is reloaded.
+For a flagged layer, **Show Another Page** shows any other page with the PDF's existing OCR text. The page takes its place among the others in page order, and stays until the review page is reloaded.
 
 **OCR words** on a page are listed with their reading, linked to their card: they are work-order decisions, approved there, not here. The audit keeps only the first 3 pages of each word form, so a page's list can be incomplete.
 
@@ -111,9 +113,14 @@ In the section's gray helper lines, the names of buttons, choices and sections a
 
 ### Correcting a page's text
 
-**Correct the Text**, under each page's text, opens a box beside the page image, filled with the page's text one printed line to a line, in the order a screen reader meets it. The reviewer changes the words that differ from the image and selects **Save Correction**. **Cancel** closes the box; with changes typed, it asks first. The reviewer's name in the header is needed, as for a verdict.
+**Correct the Text**, under each page's text, opens a box beside the page image, filled with the page's text one printed line to a line. The reviewer types the words as the page image prints them, keeps the order they have in the box, even where the page shows another, and selects **Save Correction**. **Cancel** closes the box; with changes typed, it asks first. The reviewer's name in the header is needed, as for a verdict.
 
-Beside the button stands the note "Available for use — still in testing". What is tested, and what is not yet, is under [Tested so far](#tested-so-far).
+Beside the button, and in the open box, stands the note "Available for use — still in testing" with an "i" after it. The "i" opens "Details" when the pointer rests on it, or when it is selected with a click, a tap or the keyboard; "×" or the Escape key closes it, and what was typed in the box stays. "Details" says:
+
+- where the words go in the PDF, and that the page image stays as it is
+- which readers are tested and which are not yet (in full under [Tested so far](#tested-so-far))
+- where a word the OCR missed is written
+- where words in another language that the correction adds are listed: under "Languages", in "Found in Corrections", as soon as the correction is saved or, from the OCR-only page, when the book's review page is next opened
 
 **What the box starts from (#224).** The box holds the text the finished PDF has now, including the words the AI read from the scan. Only the words the reviewer changes there are recorded as the reviewer's; the AI's other words on the page stay as they are. Three cases start from the page's OCR text as intake left it:
 - a first review, when there is no finished PDF yet
@@ -133,7 +140,7 @@ In the few places where the PDF's text can't be followed letter by letter, the w
 #### Tested so far
 
 - **Chrome's reader (PDFium) and macOS Preview:** corrected words and missed words in their gaps are read in order, found by a search and copied, on OCR text by OCRmyPDF, Adobe Paper Capture 8 to 15, Tesseract, Ghostscript, and in books that name no program, also for words drawn in several pieces.
-- **Adobe Acrobat on macOS:** Read Out Loud reads the corrected words, on OCR text by OCRmyPDF and by another program. Search and VoiceOver in Acrobat were tested on OCRmyPDF's text only.
+- **Adobe Acrobat on macOS:** Read Out Loud reads the corrected words, on OCR text by OCRmyPDF and by another program. In the [test PDF](ocr-correction-test.pdf), which has both kinds, it reads the right word on every line except three: on line 10 it gives the printed word "pencil", because Read Out Loud ignores spoken text, and on lines 8 and 18 it is silent, because an English voice doesn't read Japanese. Words drawn in two pieces (lines 2 and 12) are read whole. Search and VoiceOver in Acrobat were tested on OCRmyPDF's text only.
 - **NVDA, JAWS and Adobe Acrobat on Windows:** not yet tested. [Testing on Windows](#testing-on-windows) has the test PDF and the steps.
 - **Chinese, Japanese and Korean printed down the page:** Chrome's reader gives the corrected letters apart from their line. Preview reads them in place.
 
@@ -159,7 +166,7 @@ The page then says that the verdict is Approved again, and the entry under **Pre
 
 A language tag on a whole word stays on it, even when the correction makes the word longer (an ʻokina). So does a tag inside a longer run of text, where the corrected word's place in the run is known. Where it isn't, the tag is refused and listed ("Part of a word whose text is rewritten from OCR"), as on pages the AI's reading rewrote.
 
-**Words only the correction holds.** When a correction is saved on the review page, the words in another language that only it holds (a word OCR missed or garbled) appear at once under "Languages", in the fold **Found in Corrections**. Each row says "Found in the correction of PDF 12. No AI suggestion": no AI is asked about them. A reviewer picks the language with **Change Language**, and **Finish Review** tags the words decided; a row left undecided is not tagged, and "Language Tags" in "Ready to ship?" reads Not Reviewed until every row is decided. A word form already under "Languages" is not listed again and keeps its decision. Editing or removing the correction updates the fold. **Add a Word Form** also finds words only a correction holds.
+**Words only the correction holds.** When a correction is saved on the review page, the words in another language that only it holds (a word OCR missed or garbled) appear at once under "Languages", in the fold **Found in Corrections**. After a correction on the OCR-only page, they appear there when the book's review page is next opened. Each row says "Found in the correction of PDF 12. No AI suggestion": no AI is asked about them. A reviewer picks the language with **Change Language**, and **Finish Review** tags the words decided; a row left undecided is not tagged, and "Language Tags" in "Ready to ship?" reads Not Reviewed until every row is decided. A word form already under "Languages" is not listed again and keeps its decision. Editing or removing the correction updates the fold. **Add a Word Form** also finds words only a correction holds.
 
 A later run of the language step over the PDF finds the corrected words too: word forms decided before keep their decisions and are not sent again, and a new one is listed as not decided; if the step sends it to the AI, that goes through the step's estimate, limits and confirmation, like any other request. A word OCR missed is written into the word before's text, so it can be tagged only together with that word.
 

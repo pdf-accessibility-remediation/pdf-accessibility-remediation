@@ -166,6 +166,14 @@ def page_refs(text):
         out.update(range(a, b + 1) if 0 <= b - a <= 2000 else (a, b))
     return out
 
+DATED = re.compile(r'(.{1,80}?) on (?:' + '|'.join(D.MONTHS) + r') \d{1,2}, \d{4}')
+def why_line(why):
+    """A requirement's reason, on a line of its own, opens with a capital. A person's name at its start stays as it was typed, and a
+    word written with a capital inside ("veraPDF") as it is."""
+    m = DATED.match(why)
+    named = m and not re.search(r'\bby\b|[,;:(]', m[1])
+    return why if named or not re.match('[a-z]+(?![A-Za-z])', why) else why[0].upper() + why[1:]
+
 def json_block(obj):
     """JSON safe inside <script type="application/json">: <, > and & as \\u escapes (the app's own blocks do the same:
     webapp/home.py first_answer), so no text in it can end the block or hide the report's script after it ("<!--" and a
@@ -821,7 +829,7 @@ def review_html(R, rec=None, md=None, labels=None, banner=None, out=None):
     def req(s):
         value, why = TD.split(s['text'])
         return (f'<li class="met"><span class="mark" aria-hidden="true">✓</span><span class="n">{E(G.ship_name(s))}:</span> <strong>{E(value)}</strong>'
-                + (f'<span class="why">{E(why)}</span>' if why else '') + '</li>')
+                + (f'<span class="why">{E(why_line(why))}</span>' if why else '') + '</li>')
     all_met = len(met) == len(g['ship'])
     tone = ' yes' if green else ' pending' if after_ship else {'Pending Evaluation': ' pending', 'Previous version': ' previous'}.get(st.get('name'), '')   # the status word's colour (report-page.css)
     B.append(f'<section class="ship{tone}" aria-labelledby="ship-h"><h2 id="ship-h">Ready to Ship?</h2>'
@@ -914,7 +922,7 @@ def review_html(R, rec=None, md=None, labels=None, banner=None, out=None):
                  + '<ul class="steps" role="list">')
         for s_ in steps:
             do = TD.standalone(s_)
-            B.append(f'<li><h3><span class="n">{E(s_["name"])}:</span> {E(s_["value"])}</h3>' + (f'<p class="why">{E(s_["why"])}</p>' if s_['why'] else '')
+            B.append(f'<li><h3><span class="n">{E(s_["name"])}:</span> {E(s_["value"])}</h3>' + (f'<p class="why">{E(why_line(s_["why"]))}</p>' if s_['why'] else '')
                      + (f'<p class="do" data-step="{E(s_["key"])}"' + (f' data-n="{int(s_["session"])}"' if s_.get('session') else '') + f'>{E(do)}</p>' if do else '')
                      + (safety_fold if s_.get('fold') else '')          # review 06 R1: the five checks under the failed step
                      + ('<ul role="list" class="group-issue tied">' + ''.join(f'<li data-kind="{x["kind"]}"><div>{E(x["text"])}</div>{f'<div class="note">{E(x["note"])}</div>' if x.get("note") else ""}<div class="refs">{links_of(x)}</div></li>'
