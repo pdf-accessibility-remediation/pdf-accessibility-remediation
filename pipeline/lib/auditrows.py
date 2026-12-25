@@ -88,7 +88,11 @@ def findings(digest, wo, log, pages, full=None, hidden=None, run=None):
     kept = lambda k: digest.get(k) or (full or {}).get(k)      # decide.py's cut writes them into the digest; an older run has them in fulltext.json
     more = (run or {}).get('more_passes') or {}; asked = more.get('items') or {}
     left = {k: v for k, v in (digest.get('left_out') or {}).items() if isinstance(v, dict) and v['total'] - v['shown'] > (asked.get(k) or 0)}
-    within = [] if 'lists' in left or asked.get('lists') else [l for l in digest.get('lists_not_shown') or [] if l.get('inside')]        # every outer list was shown, so left_out has no lists
+    gone = {l['obj']: l for l in digest.get('lists_not_shown') or []}
+    def outermost(l):
+        while l.get('inside') in gone: l = gone[l['inside']]
+        return l
+    within = [] if asked.get('lists') else [l for l in gone.values() if outermost(l).get('inside')]        # the list around these was shown, so left_out doesn't count them
     if left or within:
         lines = []
         for k, v in left.items():
@@ -98,7 +102,8 @@ def findings(digest, wo, log, pages, full=None, hidden=None, run=None):
             if asked.get(k) and k == 'heading_candidates': unseen = [x for x in unseen if x.get('unlikely')]         # the likely ones went into additional requests
             rest = v['total'] - v['shown'] - (asked.get(k) or 0)
             if len(unseen) == rest: ps = sorted({x['page'] for x in unseen if x.get('page')})        # the lines' own pages: the note's stretches run across pages between them
-            inside = (kept('lists_inside_not_shown') or 0) if k == 'lists' else 0        # 150r L2: lists inside those
+            inside = (kept('lists_inside_not_shown') or 0) - len(within) if k == 'lists' else 0        # 150r L2: lists inside those
+            if inside: ps = sorted({*ps, *(l['page'] for l in gone.values() if l.get('inside') and not outermost(l).get('inside') and l.get('page'))})
             lines.append((f'{n_of(v["total"], one, many)}, {v["total"] - rest:,} shown to the AI. The AI was not shown the other {rest:,}'
                           + (f', and {n_of(inside, one, many)} inside {"it" if rest == 1 else "them"}' if inside else '') + (f', on {pages(ps)}' if ps else '') + _unlikely(v.get('unlikely'), rest, digest, pages), ps))
         if within:

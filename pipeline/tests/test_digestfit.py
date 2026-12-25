@@ -74,7 +74,14 @@ def test_everything_left_out_is_named_with_its_pages():
     for k, name in (('heading_candidates', 'lines that look like headings'), ('headings', 'headings'), ('unowned_content', 'pages with text outside the tag tree'), ('lists', 'lists')):
         gone = [x for x in left[k] if not x.get('inside')]; text, at = by[k]
         assert text.startswith(f'{note[k]["total"]} {name}, {note[k]["shown"]} shown to the AI. The AI was not shown the other {len(gone)}') and at == sorted({x['page'] for x in gone}), k
-    assert ', and 15 lists inside them' in by['lists'][0]
+    out = {x['obj'] for x in left['lists']}; shown = [x for x in left['lists'] if x.get('inside') and x['inside'] not in out]; text, at = f['lines'][-1]
+    assert 0 < len(shown) <= 15 and text.startswith(f'{len(shown)} lists inside other lists. The AI was shown the outer list') and at == sorted({x['page'] for x in shown})
+
+def test_every_page_with_a_left_out_list_is_named():
+    """Inner lists go before outer ones: most stand in a list that was shown, some in one that was left out too, or two levels down."""
+    d = rows(lists=300, inner=300, per_page=1); d['lists'].insert(2, {**d['lists'][1], 'obj': '0 9', 'inside': d['lists'][1]['obj'], 'page': 999}); cut, left = D.split(d, 340)
+    f, = auditrows.findings(cut, {}, {}, said); assert {p for _, at in f['lines'] for p in at} == {x['page'] for x in left['lists']} and len(left['lists']) == 340
+    (outer, _), (inner, at) = f['lines']; assert 'the other 39, and 39 lists inside them, on ' in outer and inner.startswith('262 lists inside other lists. ') and 999 in at
 
 def test_inner_lists_left_out_alone_are_named_too():
     d = rows(lists=30, inner=12); cut, left = D.split(d, 5); assert len(left['lists']) == 5 and 'left_out' not in cut and cut['lists_format'].count(D.INSIDE) == 1
