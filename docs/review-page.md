@@ -208,7 +208,7 @@ Each card has labeled lines:
   - A result from before #180 reads "Applied to all of its text"
 - **AI's reason:** the AI's own short `why`
 
-Decoration rules are described in words (**Hides**, **Where on the page**, **Marked as**), with the AI's exact entry under a fold. An **AI confidence** below 1 is flagged on any kind of decision. The decision's ID (for example `retype:1154 0`: the kind of decision and the element's object number in the original PDF) is in small print at the bottom.
+Decoration rules are described in words (**Hides**, **Where on the page**, **Marked as**). For any other kind of decision, **AI's choice** says what the AI's entry holds, with its pages and texts; more than six lines stand in a closed fold, "All Entries". An element without text of its own is named by its page or counted. The entry itself is kept in the run's record. An **AI confidence** below 1 is flagged on any kind of decision. The decision's ID (for example `retype:1154 0`: the kind of decision and the element's object number in the original PDF) is in small print at the bottom.
 
 **Images:** every card with a page shows that page; heading decisions also show the pages either side. Alt text shows the figure crop. An OCR word shows the word cut from the scan, the same image the AI read. Page images are made the first time you scroll to them, so there is no limit on how many a PDF can have. Click an image to enlarge it.
 

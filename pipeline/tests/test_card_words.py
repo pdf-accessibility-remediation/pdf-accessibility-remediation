@@ -1,0 +1,76 @@
+"""#227 (325): a card of the review page says in words what the AI chose: no raw entry, no object number, nothing asked for that isn't shown.
+Made-up entries, no book content.
+
+    python -m pytest tests/test_card_words.py -q
+"""
+import copy, json, os, re
+import pytest
+from review import core
+from test_hidden_lines_list import AUDIT, FOUND, FULL, PAGE, PARTS, drawn, ran
+
+STYLES = [f'Entry_{n}' for n in range(1, 9)]
+ENTRIES = {'rolemap': {'Head_A': 'H1'}, 'sections': {'toc_pages': [6, 7, 8, 12], 'notes_pages': [120, 131], 'index_from': 140}, 'toc': {'pages': [6, 8], 'item_styles': STYLES, 'item_prefix': 'TOC_'},
+           'captions': {'style': 'Head_A', 'wrapper_style': 'Frame'}, 'notes': {'styles': ['Note_1', 'Note_2']},
+           'links': {'toc_text_fixes': [['(One  Two|Three\\.)', 'One Two'], ['\\s+$', '']]}, 'language': {'kana_runs': 'ja', 'runs': [{'page': 3, 'lang': 'haw', 'mcid': 4}, {'page': 4, 'lang': 'haw', 'mcid': 1}]},
+           'lists': [{'first_style': 'Num_First', 'last_style': 'Num_Last', 'numbering': 'Decimal'}], 'another_decision': [{'obj': '77 0', 'pages': [2, 3], 'why': 'x', 'keep_it': True}],
+           'move_to_document_start': ['9 0', '55 0'], 'keep_lists': [{'obj': '8 0'}], 'merges': [{'style': 'Head_A', 'direction': 'next', 'with': ['H1', 'H2']}]}
+
+
+def cards(tmp_path, monkeypatch, wo, audit=AUDIT, **own):
+    """{the card's id: {the row's name: its words, as HTML}} and the whole page's cards."""
+    items = core.build_items(wo, audit, PARTS, FOUND); html = drawn(tmp_path, monkeypatch, items=items, **own)[1]
+    by = {i: dict(re.findall(r'<dt>(.*?)</dt><dd>(.*?)</dd>', part, re.S)) for i, part in re.findall(r'<article class="card" id="card-([^"]+)"(.*?)</article>', html, re.S)}
+    assert set(by) == {it['id'] for it in items}; return by, html
+
+
+def test_no_card_shows_a_raw_entry_or_an_object_number(tmp_path, monkeypatch):
+    by, html = cards(tmp_path, monkeypatch, {**FULL, **ENTRIES})
+    assert 'Exact Entry' not in html and '{&quot;' not in html and '[object' not in html
+    for i, rows in by.items():
+        for name, said in rows.items(): assert not re.search(r'\b\d+ 0\b(?! header)', re.sub(r'<[^>]*>', ' ', said)), (i, name, said)
+
+
+def test_each_kind_of_entry_says_what_it_holds(tmp_path, monkeypatch):
+    by, html = cards(tmp_path, monkeypatch, ENTRIES); choice = {i: r.get("AI's Choice") for i, r in by.items()}
+    assert choice['key:sections'] == 'Contents: PDF pp. 6–8, 12<br>Notes: PDF pp. 120–131<br>Index: from PDF p. 140 on'
+    assert choice['key:captions'] == 'Captions: the paragraphs in the style “Head_A” (for example “A Title”)<br>Figures: the frames in the style “Frame”'
+    assert choice['key:notes'] == 'Notes in the style “Note_1”<br>Notes in the style “Note_2”'
+    assert choice['key:links'].split('<br>')[0] == '“One  Two” or “Three.” becomes “One Two”' and 'is removed' in choice['key:links']
+    assert choice['key:language'] == 'Japanese kana (hiragana and katakana): Japanese<br>Hawaiian: 2 passages on PDF pp. 3–4'
+    assert choice['key:lists'] == 'A list numbered 1, 2, 3, that begins with the style “Num_First” and ends with the style “Num_Last”'
+    assert choice['key:another_decision'] == 'Pages: PDF pp. 2–3 · Keep it: Yes'
+    merge, = [c for i, c in choice.items() if i.startswith('merges')]
+    assert merge == 'Each “Head_A” (for example “A Title”) element joins the next “H1” or “H2” element'
+    names = {i: re.sub('<[^>]*>', '', r.get('Decision') or r.get('Element') or '') for i, r in by.items()}
+    assert names['key:another_decision'] == 'Another decision' and names['key:sections'] == 'Contents, notes and index sections'
+    first, second = [names[i] for i in names if i.startswith('move_to_document_start')]
+    assert first == 'Figure on PDF p. 1, read first' and second == 'Element read first'
+
+
+def test_a_long_entry_is_a_closed_list_with_every_line(tmp_path, monkeypatch):
+    by, _ = cards(tmp_path, monkeypatch, ENTRIES); said = by['key:toc']["AI's Choice"]
+    assert said.startswith('10 entries, listed below<details class="long-list" data-long="entry:key:toc"><summary>All Entries (10)</summary>') and ' open' not in said.split('>')[0]
+
+
+def block(tmp_path, run):
+    s = open(PAGE, encoding='utf-8').read(); cut = lambda a, b: s[s.index(a):s.index(b, s.index(a))]
+    code = ('const byId = {}, addById = {}, DATA = { language_list: [["ja", "Japanese"]] }, LONG = {};\n' + cut('const esc = ', '\n') + '\n' + cut('const upper = ', '\n') + '\n' + cut('const pg = ', '\n') + '\n'
+            + cut('function pageSpan(', '\n}') + '\n}\n' + cut('function fmtN(', '\n') + '\n' + cut('const plural = ', '\n') + '\n' + cut('function longList(', '\n}') + '\n}\n'
+            + cut('// #227 (325): an entry of the AI in words', '// end of the entries in words'))
+    return json.loads(ran(tmp_path, code + f'\n(typeof print === "undefined" ? console.log : print)(JSON.stringify({run}));')[-1])
+
+
+@pytest.mark.parametrize('rx, said', [('vii', ['vii']), ('(viii Contents|x Foreword)', ['viii Contents', 'x Foreword']), ('^(?:One|Two)$', ['One', 'Two']), ('Notes \\| 3', ['Notes | 3']), ('St\\. John', ['St. John']),
+                                     ('No\\–Yes', ['No–Yes']), ('\\d+', None), ('[ivx]+', None), ('(\\d+ )?Index', None), ('(a|b) c', None), ('.', None), ('', None), ('a|', None), ('One Two?', None), ('a\\', None)])
+def test_a_pattern_of_plain_words_is_told_from_a_real_one(tmp_path, rx, said):
+    assert block(tmp_path, f'plainPattern({json.dumps(rx)})') == said
+
+
+def test_a_yes_or_no_is_a_word(tmp_path):
+    assert block(tmp_path, "[false, true].map(ai => entryLines({ id: 'key:fix_figure_order', key: 'fix_figure_order', ai }))") == [['No'], ['Yes']]
+
+
+def test_a_value_of_an_earlier_run_is_in_words_too(tmp_path):
+    said = lambda v: block(tmp_path, f'earlierValue({json.dumps(v)})')
+    assert said('{"header_rows": 1, "header_cols": 0, "group_rows": []}') == 'Header rows: 1 · Header columns: 0 · Group rows: None' and said('H2') == 'H2' and said('') == '—'
+    assert said('{"pages": [3, 4], "why": "cut he') == 'Too long to show here' and said('[A caption] in brackets') == '[A caption] in brackets' and said('["5 0", "6 0"]') == '2 tags'
