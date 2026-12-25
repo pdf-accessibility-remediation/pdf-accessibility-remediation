@@ -130,6 +130,13 @@ def test_a_line_made_a_heading_keeps_its_text_when_a_rule_matches_it(tmp_path, m
     if band == 'top': assert log['band_rules'][0]['titles'] == [{'page': 3, 'text': PLANTS[2], 'made': True}] and [x['pages'] for x in log['deferred']] == [[1, 2, 4]]      # the three hidden lines, listed for a person as before
 
 
+def test_a_heading_of_the_tagger_stays_when_the_order_gives_it_another_level(tmp_path, monkeypatch):
+    src = made(tmp_path, [[(p, 72, TOP, SIZE)] + body(i) for i, p in enumerate(PLANTS)], types={(n, 0): 'H1' for n in range(1, 13)})
+    at = {h['page']: h['obj'] for h in audit(tmp_path, src)['digest.json']['headings']}
+    log, out = apply(tmp_path, src, [rule([1, 4], '|'.join(PLANTS))], monkeypatch, retype=[{'obj': at[3], 'type': 'H3'}])
+    assert not log['failed'] and [read(out)[n] for n in (1, 2, 3, 4)] == ['', '', PLANTS[2], ''] and tagged(out, 3)[0] == 'H3' and log['band_rules'][0]['titles'] == [{'page': 3, 'text': PLANTS[2], 'made': True}]
+
+
 def test_the_report_says_why_the_line_stays(tmp_path, monkeypatch):
     src = made(tmp_path, [[(p, 72, TOP, SIZE)] + body(i) for i, p in enumerate(PLANTS)]); at = objs(audit(tmp_path, src)['digest.json']); up = [{'obj': at[1, PLANTS[0]], 'type': 'H2'}]
     for band in ('top', 'any'):
