@@ -355,6 +355,7 @@ Reviewed runs only. `review.md` adds a checks row and a "Work Order Reviewed by 
 - `review.session`: the session this result comes from
 - `review.sessions` and `review.decisions`: the sessions, and each decision's review status, including the review page's reading-order checks (`reading_order:*`), marked seen with the reviewer's note
 - `review.workorder.approvals`, when tables or text pages on scans were offered (#227): how many, the pages approved with the name and date, and the pages left alone. `apply.tables_from_scans` and `apply.text_pages` say what was then done or refused
+- `apply.figure_moves`, `apply.figures_kept` and `apply.figures_left` (#227): the figures and tables that went back to their page, the ones a person left where they are (with the name), and the ones the step left, with why
 - `review.run_id`: the run's id from `reviews/basis.json`, also the review page's browser-draft key
 - `review.run`: the run folder relative to `pipeline/`, for the reopen command
 - `workorder_ai`: the AI's version, kept on every reviewed run whether or not the reviewer changed anything (before 2026-10-27, only when something changed)
@@ -377,7 +378,7 @@ Every run keeps `reviews/`, so the run can be reviewed again after code changes:
   - `language_contexts.json`: the words around each language form, for the Languages section (see [Language tags](languages.md))
   - never the figure crops
 
-**`dryrun.json`** records the figure moves a trial run of `apply.py` found at the review stop (a reviewed run), or that the run's own apply made (a run applied from the AI's own decisions with the figure step on, #93), and what it did with the AI's section move (`section_move`: made, with where, or refused, with why). `page_readings` (#227) holds what the AI's readings of Chinese, Japanese and Korean pages replaced, as in the apply log: the review page's preview of replaced OCR words comes from it ([OCR review](review-ocr.md)). `hidden_odd`, `page_numbers` and `hidden_lines` (#227) are the lines and numbers that the cards of the hiding rules show. It carries the fingerprint of what it depended on (`key`: the input PDF's sha256, the order's, the code's, the package versions and the settings), so a later review reuses it while that still matches.
+**`dryrun.json`** records the figure moves a trial run of `apply.py` found at the review stop (a reviewed run; each with the words before and after its place, for the review page's rows), or that the run's own apply made (a run applied from the AI's own decisions with the figure step on, #93), and what it did with the AI's section move (`section_move`: made, with where, or refused, with why). `page_readings` (#227) holds what the AI's readings of Chinese, Japanese and Korean pages replaced, as in the apply log: the review page's preview of replaced OCR words comes from it ([OCR review](review-ocr.md)). `hidden_odd`, `page_numbers` and `hidden_lines` (#227) are the lines and numbers that the cards of the hiding rules show. It carries the fingerprint of what it depended on (`key`: the input PDF's sha256, the order's, the code's, the package versions and the settings), so a later review reuses it while that still matches.
 
 Reviewed runs also keep:
 - `workorder.ai.json`

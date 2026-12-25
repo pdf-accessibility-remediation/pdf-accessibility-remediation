@@ -623,18 +623,19 @@ def ticked_before(items, start, order):
         elif (it.get('ai') or d['status'] == 'changed') and f.get('decided') == 'untagged': out[it['id']] = []
     return out
 
-KEPT = ('status', 'value', 'places', 'note', 'bulk', 'kept', 'by', 'by_in')     # #227 (291): `places`, the ones a person ticked for a word form
+KEPT = ('status', 'value', 'places', 'note', 'bulk', 'kept', 'stay', 'by', 'by_in')    # #227 (291): `places`, the ones a person ticked for a word form
                                                        # (dropped, the next session tagged every place again); review 33 F3: a group approval's button (`bulk`, #124) is kept with its choice; #227: `kept`, "Keep This Text
-                                                       # as My Choice"; `by` and `by_in`: who made the choice on an alt text's card, in which session (a note never changes them)
+                                                       # as My Choice"; `stay`: the figures left where they are read; `by` and `by_in`: who made the choice on such a card, in which session (a note never changes them)
+NAMED = lambda it: it.get('key') == 'alt' or it.get('id') == 'reading_order:figures'      # the cards whose choice names the person (page.html pressed)
 
 def signed(d, same, st, names, sid, reviewer):
-    """#227: a finished session's choice on an alt text's card with the name of who made it (`by`) and that session (`by_in`): as before while it is still
+    """#227: a finished session's choice on a NAMED card with the name of who made it (`by`) and that session (`by_in`): as before while it is still
     the earlier session's choice (same: st, a note added since or not), '' when that session's record can't be read; else the name at the press."""
     if same: return {**d, 'by': core.press_name(st) or names.get(pressed_in(st)) or '', 'by_in': pressed_in(st)}
     return {**d, 'by': core.press_name(d) or str(reviewer or '').strip(), 'by_in': sid}
 
 def page_decisions(ds):
-    """The page's own format: {status, value?, places?, note?, bulk?, kept?, by?, by_in?} (set_in, ai and inferred stay in the session record)."""
+    """The page's own format: {status, value?, places?, note?, bulk?, kept?, stay?, by?, by_in?} (set_in, ai and inferred stay in the session record)."""
     return {k: {x: d[x] for x in KEPT if x in d} for k, d in ds.items()}
 
 def preloaded(start):
@@ -847,7 +848,7 @@ def finish_session(R, s, rec):
         same = st is not None and core.same_choice(st, d)
         dec[it['id']] = {**{x: d[x] for x in KEPT if x in d}, 'ai': it['ai'],
                          'set_in': st['set_in'] if same and st.get('set_in') else s['id'], **({'inferred': True} if same and st.get('inferred') else {})}
-        if it.get('key') == 'alt': dec[it['id']] = signed(dec[it['id']], st is not None and core.same_choice(st, d, note=False), st, names, s['id'], v.get('reviewer'))
+        if NAMED(it): dec[it['id']] = signed(dec[it['id']], st is not None and core.same_choice(st, d, note=False), st, names, s['id'], v.get('reviewer'))
         if not same: since.append({'id': it['id'], 'was': page_decisions({0: st})[0] if st else None, 'now': page_decisions({0: d})[0]})
     adds = draft.get('additions') or []
     if norm(adds) != norm(s.get('start_additions') or []): since.append({'id': 'additions', 'was': len(s.get('start_additions') or []), 'now': len(adds)})

@@ -80,6 +80,52 @@ def run_js(code, folder):
 
 def cut(start, end='\n}\n'): a = PAGE.index(start); return PAGE[a:PAGE.index(end, a) + len(end)]
 
+def figures_js(moves, code, folder, **context):
+    """Runs code with the page's functions for the "Figures and Tables Moved" card and it, a card with these moves."""
+    it = {'id': 'reading_order:figures', 'key': 'reading_order', 'context': {'moves': moves, **context}}
+    a = PAGE.index('// #227: the card "Figures and Tables Moved"'); own = PAGE[a:PAGE.index('\nfunction findingRows(', a)]
+    parts = [re.search(r'^const esc = .*$', PAGE, re.M).group(0), cut('const png = ', ';\n'), cut('const plural = ', ';\n'), cut('const wholePage = ', ';\n'), re.search(r'^function pdfPage.*$', PAGE, re.M).group(0),
+             'const SIZES = {}, finished = false, P = typeof print === "function" ? print : console.log;', own, 'const it = ' + json.dumps(it) + ';']
+    return run_js('\n'.join(parts) + '\nP(JSON.stringify((() => { ' + code + ' })()));', folder)
+
+def moves(n): return [{'page': 10 + i, 'label': None, 'was_after_page': 99, 'now_after_page': 10 + i, 'obj': f'{200 + i} 0', 'name': f'Figure {i + 1}', 'after': 'One.', 'before': 'Two.', 'under': 'Part <1>'} for i in range(n)]
+
+def test_the_ticks_and_the_two_buttons_of_the_figures_card(tmp_path):
+    """#227: all ticked beforehand; a tick taken out approves the card with that figure left; "Reject" leaves all; "Approve" after it ticks all again."""
+    steps = '''const d = {}, out = [figSay(it, d)], say = () => out.push(figSay(it, d));
+      figTick(it, d, '202 0', false); say(); d.status = 'rejected'; figPress(it, d); say(); d.status = 'approved'; figPress(it, d); say();
+      figTick(it, d, '200 0', false); figTick(it, d, '201 0', false); d.status = 'approved'; figPress(it, d); say();
+      d.status = 'rejected'; figPress(it, d); figTick(it, d, '205 0', true); say(); return out.concat([d.stay]);'''
+    assert figures_js(moves(8), steps, tmp_path) == ['Not reviewed: all 8 move unless you choose otherwise', 'Approved: 7 move, 1 stays where it is', 'Rejected: all 8 stay where they are',
+        'Approved: all 8 move', 'Approved: 6 move, 2 stay where they are', 'Approved: 1 moves, 7 stay where they are', [f'{o} 0' for o in (200, 201, 202, 203, 204, 206, 207)]]
+    one = "const d = {}, a = figSay(it, d); d.status = 'approved'; figPress(it, d); const b = figSay(it, d); figTick(it, d, '200 0', false); return [a, b, figSay(it, d)];"
+    assert figures_js(moves(1), one, tmp_path) == ['Not reviewed: it moves unless you choose otherwise', 'Approved: it moves', 'Approved: it stays where it is']
+
+def test_no_figure_is_ticked_beforehand_where_the_ai_turned_the_step_off(tmp_path):
+    steps = "const d = {}, a = figSay(it, d); d.status = 'approved'; figPress(it, d); const b = figSay(it, d); figTick(it, d, '201 0', true); return [a, b, figSay(it, d), d.stay];"
+    assert figures_js(moves(3), steps, tmp_path, ai_off=True) == ['Not reviewed: all 3 stay where they are unless you choose otherwise', 'Approved: all 3 stay where they are',
+        'Approved: 1 moves, 2 stay where they are', ['200 0', '202 0']]
+
+def test_a_choice_from_before_the_rows_keeps_its_meaning(tmp_path):
+    code = "return ['approved', 'rejected'].map(status => figSay(it, { status }));"
+    assert figures_js(moves(3), code, tmp_path) == ['Approved: all 3 move', 'Rejected: all 3 stay where they are']
+    assert figures_js(moves(3), code, tmp_path, ai_off=True) == ['Approved: all 3 stay where they are', 'Rejected: all 3 move']
+    assert figures_js([{'page': 3, 'was_after_page': 60, 'now_after_page': 3}], 'return figEach(it);', tmp_path) is False
+
+def test_seventy_eight_figures_are_all_shown_ten_at_a_time(tmp_path):
+    seen, heads = figures_js(moves(78), "const s = [], h = []; for (figPage = 1; figPage <= 8; figPage++) { const t = figRows(it, {}); s.push(...t.match(/data-obj=\"[^\"]+/g)); h.push(t.match(/Figures and Tables \\d+ to[^<]+/)[0]); } return [s, h];", tmp_path)
+    assert seen == [f'data-obj="{200 + i} 0' for i in range(78)] and heads[1] == 'Figures and Tables 11 to 20 of 78' and heads[-1] == 'Figures and Tables 71 to 78 of 78'
+
+def test_a_row_says_where_the_figure_is_read_now_and_where_it_goes(tmp_path):
+    ms = [dict(moves(1)[0], label='3', after='a <b>'), {**moves(1)[0], 'first': True, 'name': None}, {**moves(1)[0], 'table': True, 'name': None, 'before': None, 'as_before': 'x'}, {**moves(1)[0], 'alone': True}, {**moves(1)[0], 'alone': True, 'note': True, 'name': None}]
+    rows = [re.sub(r'<[^>]+>', '|', r) for r in figures_js(ms, 'return it.context.moves.map((m, i) => figRow(m, false, i)).concat(figRow(it.context.moves[0], true, 9), figKinds(it.context.moves));', tmp_path)]
+    assert 'Figure 1 on PDF 10 (printed 3)' in rows[0] and '|Read now:| after PDF 99, 89 pages late|' in rows[0]
+    assert '|Moves to:| after “a &lt;b&gt;”, before “Two.”|' in rows[0] and '|Read under the heading:| “Part &lt;1&gt;”|' in rows[0]
+    assert 'Figure on PDF 10' in rows[1] and 'Moves to:| the start of the book, before “Two.”|' in rows[1]
+    assert 'Table on PDF 10' in rows[2] and 'Moves to:| after “One.”|' in rows[2] and 'Check the words before and after it.' in rows[2]
+    assert 'Caption of Figure 1 on PDF 10' in rows[3] and 'Note on PDF 10' in rows[4]
+    assert 'Stays where it is:| read after PDF 99|' in rows[5] and 'Moves to' not in rows[5] and rows[6] == '5 figures, tables, captions and notes'
+
 def test_a_kept_text_counts_with_a_name_and_the_card_shows_none(tmp_path):
     """#227: the name at the press or the present reviewer's; a carried-on choice counts without one, a note added or not. The card never says whose it is."""
     code = '\n'.join([cut('function sameVal('), cut('const sameChoice', ';\n'), cut('function named('), cut('function isKept('), cut('const keptWords', ';\n'),

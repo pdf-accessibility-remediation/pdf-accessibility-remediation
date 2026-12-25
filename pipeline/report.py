@@ -558,6 +558,12 @@ if ver.get('structure_rules') and not any(str(d.get('what', '')).startswith(stru
 record['apply']['rows_answer'] = True     # 212b L4: this report compares the AI's deferrals with the rows above; an older one didn't (lib/glance.py)
 SR_DONE = structrows.answered(ver.get('structure_rules'), wo.get('deferrals'), log)     # AI deferrals the pipeline answers in full: listed, not counted (#227)
 PAGE_NOTES = structrows.page_notes(ver.get('structure_rules'), wo.get('deferrals'), PLAB, log)     # what the pipeline found or did on an AI deferral's pages
+from lib import latefig as LF_, readorder as RO0_
+_mv_no = [x['item'].get('pages') for x in val.get('dropped') or [] if x.get('where') == 'move_section' and isinstance(x.get('item'), dict)] \
+    + [m.get('pages') for m, sm in zip(RO0_.moves(wo), log.get('section_moves') or []) if sm is None]
+for _i, _t in LF_.unmoved(wo.get('deferrals'), [p for p in _mv_no if isinstance(p, list) and len(p) == 2 and all(isinstance(x, int) for x in p)],
+                          {x['page']: x['after'] for x in (((ver.get('wcag') or {}).get('section_order') or {}).get('late') or [])}).items():
+    PAGE_NOTES[_i] = f'{PAGE_NOTES[_i]} {_t}' if _i in PAGE_NOTES else _t
 def hand_edit_tags(he):
     """The "Edited by hand" lines for the tag changes (lib/tagdiff.py, #101). A hand edit imported before tags were
     compared has no tags_compared: nothing is said, since nothing was looked at."""
@@ -1773,11 +1779,17 @@ for k, m in enumerate(mlist):
                      '(the reason is under "Decisions Not Applied")')
 if log.get('figure_order_off'):
     by_ = 'in review' if rv and (wo_ai or {}).get('fix_figure_order') is not False else 'by the AI'
+    if fs_ := LF_.stays(wo): by_ = keptscans.signed('', fs_[0].get('by'), fs_[0].get('session')).strip()      # #227: every figure left by a person, who is named
     moves.append(f'Figures were not moved back to their page: the figure-order step was turned off for this book ({by_}). Figures read pages away from their page stay there')
 if (log.get('applied') or {}).get('order: figure moved to its page') and not log.get('figure_moves'): moves.append(f'{log["applied"]["order: figure moved to its page"]} figure(s) moved to read on their printed page')
 if wo.get('move_to_document_start'): moves.append('Cover figure moved to the start of the document')
 for fm in by_page(log.get('figure_moves') or []):
-    moves.append(f'Figure on {pg(fm["page"])} moved to read with its page (it read after {pg(fm["was_after_page"])}; now after {pg(fm["now_after_page"])})')
+    moves.append(f'{"Table" if fm.get("table") else "Caption or note of the figure" if fm.get("alone") else "Figure"} on {pg(fm["page"])} moved to read with its page (it read after {pg(fm["was_after_page"])}; now {"first" if fm.get("first") else "after " + pg(fm["now_after_page"])})'
+                 + ('. No place between two whole paragraphs was found near its page: check the words before and after it' if fm.get('as_before') else ''))
+for fm in by_page(log.get('figures_kept') or []):
+    moves.append(f'{fm.get("name") or "Figure or table"} on {pg(fm["page"])} was {keptscans.signed("left where it was", fm.get("by"), fm.get("session"))}: it is read after {pg(fm["after_page"])}')
+for fm in by_page([x for x in log.get('figures_left') or [] if x['after_page'] - x['page'] > RO_.LATE_PAGES]):
+    moves.append(f'Figure or table on {pg(fm["page"])} was left where it is read, after {pg(fm["after_page"])}: {fm["why"]}')
 if moves:
     n += 1; L += [f'### {n}. Reading order changes', '', 'Listen through these spots with a screen reader.', ''] + [f'- {m}' for m in moves] + ['']
 fx = fo.get('only_notdef') or []; ocr = log.get('ocr_fonts') or {}

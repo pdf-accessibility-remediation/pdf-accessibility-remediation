@@ -18,7 +18,7 @@ with lib/tablegrid.py, and one that doesn't fit is dropped with the refusal's se
 beside it, as apply.py would have rejected it. Without it (a run audited before #82) a reading is checked as before.
 """
 import json, re, unicodedata
-from lib import readorder, langtag, langreq, ocrwords, tablegrid
+from lib import readorder, langtag, langreq, ocrwords, tablegrid, latefig
 from lib import topics
 
 ALLOWED = {'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'P', 'Span', 'Caption', 'Note', 'Div', 'Figure'}
@@ -33,7 +33,7 @@ KNOWN = {'schema', 'sections', 'artifacts', 'document', 'rolemap', 'merges', 'ac
          'fix_figure_order', 'remove_empty_containers', 'deferrals', 'notes_for_reviewer', 'adopt_orphans', 'page_figures',
          'keep_lists', 'ocr_words', 'tables', 'page_readings', 'language_parts'}
 META = {'source', 'decided_by', 'reviewed_by'}       # written by the pipeline, not by the model: never checked or dropped
-PERSON = {'tables_from_scans', 'text_pages', 'rule_headings', 'keep_lines', 'page_numbers', 'heading_groups'}         # #227: only a person decides these, on the review page (review/approvals.py, lib/ruleheads.py, lib/keeplines.py, lib/morenumbers.py, lib/headgroups.py). In the AI's order they are unknown keys
+PERSON = {'tables_from_scans', 'text_pages', 'rule_headings', 'keep_lines', 'page_numbers', 'heading_groups', 'figures_stay'}         # #227: only a person decides these, on the review page (review/approvals.py, lib/ruleheads.py, lib/keeplines.py, lib/morenumbers.py, lib/headgroups.py, review/core.py decide_figures). In the AI's order they are unknown keys
 
 JUNK = set("il1jtfrz;:'./|_~()¢£")           # what OCR turns unknown letters into: ñ → "ii", ṇ → "l;l" / "lJ" / "t:J."
 def skeleton(t): return ''.join(c for c in unicodedata.normalize('NFKD', t.lower()) if not unicodedata.combining(c))
@@ -284,11 +284,13 @@ def check(wo, digest, not_sent, words_sent, order=None, tables=None, check_topic
         ms, kept = wo['move_section'], []
         es = order if order else readorder.parse_lines(digest.get('reading_order'))
         away = [(es[x['i']]['first'], es[x['i']]['last']) for x in readorder.out_of_order(es)] if es else None   # None: no order to judge by
+        late = [(es[x['i']]['first'], es[x['i']]['last']) for x in readorder.read_late(es)] if es else []      # #227: the small sections the pipeline lists as read late
         for m in [ms] if isinstance(ms, dict) else ms if isinstance(ms, list) else [ms]:
             if not (isinstance(m, dict) and isinstance(m.get('pages'), list) and len(m['pages']) == 2 and all(page_ok(p) for p in m['pages']) and page_ok(m.get('before_page'))):
                 drop('move_section', m, 'bad pages')
             elif m['pages'][0] > m['pages'][1]: drop('move_section', m, BACKWARDS)
             elif m['pages'][0] <= m['before_page'] <= m['pages'][1]: drop('move_section', m, 'it lands inside its own pages')
+            elif latefig.asked(late, m['pages'], m['before_page']) and len(kept) < readorder.MAX_MOVES and m['pages'] not in [k['pages'] for k in kept]: kept.append(m)    # each goes by its own pages: two on facing pages don't clash
             elif away is not None and not any(m['pages'][0] <= f <= m['pages'][1] or f == m['before_page'] for f, _ in away):
                 drop('move_section', m, 'the audit finds no section read out of place in these pages or where it lands')
             elif len(kept) == readorder.MAX_MOVES: drop('move_section', m, f'more than {readorder.MAX_MOVES} section moves')

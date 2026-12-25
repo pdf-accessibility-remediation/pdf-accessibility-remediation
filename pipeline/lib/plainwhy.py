@@ -69,7 +69,8 @@ KINDS = (  # the kinds of decision apply.py refuses: (its line in the log, what 
     (re.compile(r'^flatten '), ('list to turn into paragraphs', 'lists to turn into paragraphs')),
     (re.compile(r'^heading_groups '), ('line that a person made a heading', 'lines that a person made headings')),
     (re.compile(r'^toc'), ('contents page', 'contents pages')), (re.compile(r'^rolemap'), ('tag name', 'tag names')),
-    (re.compile(r'^move_section'), ('section move', 'section moves')))
+    (re.compile(r'^move_section'), ('section move', 'section moves')),
+    (re.compile(r'^figures_stay'), ('choice to leave a figure or table where it is read', 'choices to leave a figure or table where it is read')))
 def section_why(n, host):
     """Why apply.py did not move a section. n: how many sections stand on the pages the move names; host: a place for it was found."""
     if not n: return 'no section was found on the pages the move names'
@@ -92,6 +93,8 @@ REFUSED = [(re.compile(p, re.S), t) for p, t in (
     (r'^the reply predates', 'its readings were made for an earlier version of the OCR text'),
     (r'^the audit finds no section read out of place', 'no section was found out of place there'),
     (r'^unknown style', 'the document has no such style'),
+    (r'^no place between two whole paragraphs', 'there is no place between two whole paragraphs at its page'),
+    (r'^the figure to leave where it is was not found', 'the figure or table was not found on that page'),
     (r'^\S+ has no place inside a table', "a table can't hold a tag of that type, and the tag could not be moved out of it safely"),
     (r'^only some of the items of a list with a spoken text', "only a part of the list is contents entries, and the list can't be divided because one spoken text covers all of it"),
     (r'^its text is now in a table', 'its text is now in a table that a person approved'),

@@ -293,7 +293,7 @@ def test_figure_moves_from_the_trial_run_get_one_card():
     assert card({'figure_moves': []}) is None                                                     # no moves: no card
     assert card(None) is None                                                                     # no trial run (an older run)
     c = card({'figure_moves': None, 'why': 'skipped: REVIEW_DRYRUN=off'})
-    assert c['label'] == 'Figure moves not worked out' and c['context']['not_worked_out'].startswith('skipped')
+    assert c['label'] == 'Figures and Tables Moved (not worked out)' and c['context']['not_worked_out'].startswith('skipped')
 
 def test_no_move_is_offered_where_the_executor_would_refuse_it():
     """A top-level section (a cover): no section around it to move it within."""
@@ -419,6 +419,46 @@ def test_when_the_ai_turned_it_off_rejecting_turns_it_on():
     assert f['context']['ai_off']
     assert core.apply_decisions({'fix_figure_order': False}, list(its.values()), {f['id']: {'status': 'rejected'}}) == {}
     assert core.apply_decisions({'fix_figure_order': False}, list(its.values()), {f['id']: {'status': 'approved'}}) == {'fix_figure_order': False}
+
+def moved_card(n=8, wo=None):
+    """The figures card with n moves, each with its tag, as a trial run writes them since every figure has a row."""
+    es, ro = away_case(); wo = {} if wo is None else wo
+    ms = [{'page': 10 + i, 'label': None, 'was_after_page': 99, 'now_after_page': 10 + i, 'obj': f'{200 + i} 0', 'name': f'Figure {i + 1}', 'after': 'One.', 'before': 'Two.', 'under': None} for i in range(n)]
+    its = core.build_items(wo, {'source': {'pages': 120}}, es, dict(ro, dryrun={'figure_moves': ms[1:] + ms[:1]}))
+    return its, next(i for i in its if i['id'] == 'reading_order:figures')
+
+def test_every_moved_figure_is_on_the_card():
+    _, f = moved_card(78)
+    assert f['label'] == 'Figures and Tables Moved' and len(f['context']['moves']) == f['context']['count_moves'] == 78 and not f['images']
+    assert [m['obj'] for m in f['context']['moves']] == [f'{200 + i} 0' for i in range(78)]                   # by page: a note, moved last, stands beside its figure
+
+def test_a_person_leaves_one_figure_where_it_is():
+    """#227: the order keeps the figures that stay, each with the name of who left it; the others move. The record lists one row for each."""
+    its, f = moved_card(); d = {'status': 'approved', 'stay': ['202 0'], 'by': 'Kim', 'note': 'a plate'}
+    got = core.apply_decisions({}, its, {f['id']: d}, 'Lee')
+    assert got == {'figures_stay': [{'obj': '202 0', 'page': 12, 'name': 'Figure 3', 'by': 'Kim'}]}
+    assert core.diff({}, got) == [{'where': 'figures_stay', 'change': 'added', 'person': {'page': 12, 'name': 'Figure 3'}}]
+    assert core.apply_decisions({}, its, {f['id']: {'status': 'approved', 'stay': ['202 0']}}, 'Lee')['figures_stay'][0]['by'] == 'Lee'
+    held = core.apply_decisions({}, its, {f['id']: d}, 'Lee', {f['id']: {'by': 'Pat', 'session': 2}})      # an earlier session's choice keeps its name
+    assert [held['figures_stay'][0][k] for k in ('by', 'session')] == ['Pat', 2]
+    assert core.apply_decisions({}, its, {f['id']: {'status': 'approved', 'stay': []}}) == {} and core.apply_decisions({}, its, {f['id']: {'stay': ['202 0']}}) == {}
+
+def test_all_figures_left_turn_the_step_off_and_name_the_person():
+    its, f = moved_card(2); every = ['200 0', '201 0']
+    for st in ('approved', 'rejected'):
+        got = core.apply_decisions({}, its, {f['id']: {'status': st, 'stay': every, 'by': 'Kim'}})
+        assert got['fix_figure_order'] is False and [x['by'] for x in got['figures_stay']] == ['Kim', 'Kim']
+        assert [r['where'] for r in core.diff({}, got)] == ['fix_figure_order']
+
+def test_ticks_move_figures_in_a_book_where_the_ai_turned_the_step_off():
+    off = {'fix_figure_order': False}; its, f = moved_card(3, off)
+    def go(st, stay): return core.apply_decisions(dict(off), its, {f['id']: {'status': st, 'stay': stay, 'by': 'Kim'}})
+    got = go('approved', ['200 0', '202 0']); assert 'fix_figure_order' not in got and [x['page'] for x in got['figures_stay']] == [10, 12]
+    assert go('approved', []) == {} and go('rejected', ['200 0', '201 0', '202 0'])['fix_figure_order'] is False
+
+def test_a_different_set_of_figures_is_another_choice():
+    a = {'status': 'approved', 'stay': ['200 0'], 'by': 'Kim'}
+    assert core.same_choice(a, dict(a)) and not core.same_choice(a, dict(a, stay=[]), note=False)
 
 def test_without_a_figures_card_the_key_card_stays():
     es, ro = away_case()

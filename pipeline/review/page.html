@@ -357,6 +357,11 @@ pre { font-size: 12px; background: var(--bg); padding: 6px; border-radius: 6px; 
 .imgs { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0; }
 .imgs figure { margin: 0; text-align: center; font-size: 12px; color: var(--muted); }
 .imgs img { max-height: 220px; max-width: 100%; border: 1px solid var(--rule); background: #fff; cursor: zoom-in; display: block; }
+.fig-list { list-style: none; margin: 8px 0; padding: 0; border: 1px solid var(--line); border-radius: 6px; }   /* #227: the figures and tables moved, one row each */
+.fig-list > li { display: grid; grid-template-columns: 24px 90px minmax(0, 1fr); gap: 10px; align-items: start; padding: 10px; border-top: 1px solid var(--line); } .fig-list > li:first-child { border-top: 0; }
+.fig-list input { width: 20px; height: 20px; margin: 2px 0 0; } .fig-list .imgs { margin: 0; } .fig-list .imgs img { width: 90px; } .fig-list p { margin: 3px 0; overflow-wrap: anywhere; } .fig-list i { color: var(--muted); font-style: normal; }
+.fig-say { margin: 8px 0 4px; font-weight: 600; } .figs h3 { font-size: 15px; margin: 6px 0; }
+@media (max-width: 560px) { .fig-list > li { grid-template-columns: 24px minmax(0, 1fr); } .fig-list > li > div:last-child { grid-column: 2; } }
 .imgs figure.here img { outline: 3px solid var(--accent); }
 [tabindex="-1"]:focus, [tabindex="-1"]:focus-visible { outline: none; }   /* a section, card or heading focused by script: no outline */
 .controls { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: center; margin-top: 6px; }
@@ -759,9 +764,9 @@ if (SESSION && SESSION.reopened) {                    // a finished run reviewed
 if (!state.reviewer && typeof DATA.reviewer_default === 'string') state.reviewer = DATA.reviewer_default;
 const rv = document.getElementById('reviewer'); rv.value = state.reviewer;
 rv.addEventListener('input', () => { state.reviewer = rv.value; persist(); if (rv.value.trim()) solved('name'); document.querySelectorAll('#cards .kept-line').forEach(x => keptLine(x.closest('.card'))); });
-// #227: who made a choice on an alt text's card is stored with the press, so another name typed later, or a note, doesn't change it.
+// #227: who made a choice on an alt text's card, or on the card of the moved figures, is stored with the press, so another name typed later, or a note, doesn't change it.
 // A choice made before any name was typed takes the first one
-const pressed = (it, d) => { if (it.key === 'alt') { d.by = state.reviewer.trim() || null; delete d.by_in; } };
+const pressed = (it, d) => { if (it.key === 'alt' || it.id === 'reading_order:figures') { d.by = state.reviewer.trim() || null; delete d.by_in; } };
 function nameChoices() {
   const by = state.reviewer.trim(), ds = by ? Object.values(state.decisions).concat(state.additions.map(a => a.value)).filter(d => d && d.by === null) : [];
   ds.forEach(d => { d.by = by; }); return ds.length;
@@ -1677,7 +1682,7 @@ function sameVal(x, y) {                               // as Python's ==: object
 }
 // still the preloaded choice: the test review/sessions.py finish_session uses to keep a choice's earlier session (core.same_choice); without
 // its note, the test for whose choice it is
-const sameChoice = (a, b, note = true) => ['status', 'value', 'places', 'kept', ...(note ? ['note'] : [])].every(k => sameVal(a[k], b[k])) &&
+const sameChoice = (a, b, note = true) => ['status', 'value', 'places', 'kept', 'stay', ...(note ? ['note'] : [])].every(k => sameVal(a[k], b[k])) &&
   ['by', 'by_in'].every(k => k in a === k in b && sameVal(a[k], b[k]));
 function inView(v, id, c) {                            // a decision's card
   const d = c.decisions[id] || {}, s = d.status;
@@ -1744,7 +1749,7 @@ const KEY_WORDS = {
   captions: 'Ties each caption to its figure, so a screen reader reads the caption with the figure, not where the caption\'s text frame sits. This changes the reading order: the sections it ties are listed below.',
   lists: 'Rebuilds lists the source tagged as separate paragraphs.',
   notes: 'Tags footnotes or endnotes as notes. A screen reader reaches a note where the text refers to it, not where it is printed, so the page check leaves notes out.',
-  fix_figure_order: 'Puts figures back on their own page in the reading order. It runs unless the work order turns it off for this book (false); rejecting this card turns it off.',
+  fix_figure_order: 'Puts figures and tables back next to the text of their own page in the reading order. It runs unless the work order turns it off for this book (false); rejecting this card turns it off.',
   remove_empty_containers: 'Removes empty structure tags. Only empty structure goes: nothing a screen reader reads moves.',
 };
 const h1Note = (a, b, it) => (a === 'H1' || b === 'H1') && !it.added ? ' To make a different element the H1 instead, use “Add a decision” at the top of the page.' : '';
@@ -1832,7 +1837,7 @@ const WHAT = { retype: 'Text on the page', actual_text: 'Text on the page', role
                document: 'Document setting', tables: 'Table', ocr_words: 'OCR word', deferrals: 'What the AI left to a person',
                notes_for_reviewer: 'From', artifacts: 'Rule', flatten: 'Element', keep_lists: 'Element', merges: 'Merge',
                move_section: 'Section', move_to_document_start: 'Element', adopt_orphans: 'Pages' };
-const FINDING_WHAT = { away: 'Section', jump: 'Finding', across: 'Finding', late: 'Finding', figures: 'Finding' };
+const FINDING_WHAT = { away: 'Section', jump: 'Finding', across: 'Finding', late: 'Finding', figures: 'Decision' };
 // a figure the audit found drawn at a low resolution (issue #97): a person replaces it by hand, after the review
 const lowPpiWords = n => '<span class="flag">' + esc(n) + ' ppi: low resolution, likely to look blurry when printed or zoomed</span> ' +
   'A sharper copy of this image can be put in by hand after the review.';
@@ -1915,6 +1920,77 @@ const settleWords = st => st.clear ? 'the AI\'s decoration rules remove the text
 const unsettled = x => (x.hidden_by_rules || []).length || x.tied_by ? ' The AI\'s decision that would take care of it is rejected.' : '';
 const HANDFIX = '<a href="https://pdf-accessibility-remediation.github.io/review-reading-order.html#fixing-the-reading-order-by-hand" target="_blank" rel="noopener">How to fix it by hand</a> (opens the documentation in a new tab).';
 const cardLink = (id, text) => byId[id] ? '<a href="#card-' + esc(id) + '" data-card="card-' + esc(id) + '">' + text + '</a>' : text;
+// #227: the card "Figures and Tables Moved": one row for each figure or table, every one of them, ten at a time. The ticked ones move
+const FIGS = 'reading_order:figures', FIG_STEP = 10;
+let figPage = 1;
+const figEach = it => { const ms = it.id === FIGS && it.context.moves || []; return ms.length > 0 && ms.every(m => m.obj); };   // a trial run before 2026-12 names no tags: one choice for all
+// the tags of those left where they are read now: as chosen, or as the whole step is set (Reject turns the AI's setting round, as it did before the rows)
+function figStay(it, d) {
+  const all = it.context.moves.map(m => m.obj);
+  return Array.isArray(d.stay) ? all.filter(o => d.stay.includes(o)) : (d.status === 'rejected') !== !!it.context.ai_off ? all : [];
+}
+function figTick(it, d, obj, on) {                     // one tick set or taken out is a choice about them all, as they stand now
+  const stay = new Set(figStay(it, d)); if (on) stay.delete(obj); else stay.add(obj);
+  d.status = 'approved'; d.stay = it.context.moves.map(m => m.obj).filter(o => stay.has(o));
+}
+function figPress(it, d) {                             // "Approve" keeps the ticks, or sets the first ones again when none is left; "Reject" takes all out
+  const all = it.context.moves.map(m => m.obj), stay = figStay(it, { stay: d.stay });
+  d.stay = d.status === 'rejected' ? all : stay.length < all.length ? stay : figStay(it, {});
+}
+const figKind = m => m.note ? 'Note' : m.alone ? 'Caption' : m.table ? 'Table' : 'Figure';
+const figName = m => (m.name ? (m.alone ? figKind(m) + ' of ' : '') + esc(m.name) : figKind(m)) + ' on ' + pdfPage(m.page, m.label);
+function figKinds(ms) {                                // "8 figures and notes"
+  const ks = ['Figure', 'Table', 'Caption', 'Note'].filter(k => ms.some(m => figKind(m) === k)).map(k => k.toLowerCase());
+  return ms.length === 1 ? '1 ' + ks[0] : ms.length + ' ' + ks.map((k, i) => (i ? i === ks.length - 1 ? ' and ' : ', ' : '') + k + 's').join('');
+}
+function figTo(m, stays) {                             // where it is read after the changes
+  if (stays) return '<p><i>Stays where it is:</i> read after PDF ' + esc(m.was_after_page) + '</p>';
+  const at = [m.first ? 'the start of the book' : m.after ? 'after “' + esc(m.after) + '”' : '', m.before ? 'before “' + esc(m.before) + '”' : ''].filter(Boolean);
+  return '<p><i>Moves to:</i> ' + (at.join(', ') || 'after PDF ' + esc(m.now_after_page)) + '</p>' + (m.under ? '<p><i>Read under the heading:</i> “' + esc(m.under) + '”</p>' : '') +
+    (m.as_before ? '<p class="flag">No place between two whole paragraphs was found near its page. Check the words before and after it.</p>' : '');
+}
+function figRow(m, stays, k) {
+  const src = png(m.page), s = SIZES[src], late = m.was_after_page - m.page;
+  return '<li><input type="checkbox" id="fig-' + k + '" data-act="figure" data-obj="' + esc(m.obj) + '"' + (stays ? '' : ' checked') + (finished ? ' disabled' : '') + '>' +
+    '<div class="imgs"><img loading="lazy" src="' + src + '"' + (s && s[0] > 0 && s[1] > 0 ? ' style="aspect-ratio:' + s[0] + ' / ' + s[1] + '"' : '') + ' alt="PDF page ' + esc(m.page) + '"></div>' +
+    '<div><label for="fig-' + k + '"><span class="sr-only">Move </span><b>' + figName(m) + '</b></label>' +
+    '<p><i>Read now:</i> after PDF ' + esc(m.was_after_page) + (late > 0 ? ', ' + plural(late, 'page', 'pages') + ' late' : '') + '</p><div class="fig-to">' + figTo(m, stays) + '</div>' + wholePage(m.page, m.label) + '</div></li>';
+}
+function figSay(it, d) {                               // the card's status line, under its buttons
+  const n = it.context.moves.length, s = figStay(it, d).length, one = n === 1, st = d.status;
+  const w = s && s < n ? plural(n - s, 'moves', 'move') + ', ' + plural(s, 'stays where it is', 'stay where they are') : one ? (s ? 'it stays where it is' : 'it moves') : 'all ' + n + (s ? ' stay where they are' : ' move');
+  return (st === 'approved' ? 'Approved: ' : st === 'rejected' ? 'Rejected: ' : 'Not reviewed: ') + w + (st ? '' : ' unless you choose otherwise');
+}
+function figPager(pages, pos) {                        // as langPager: numbered buttons in blocks of ten
+  const first = Math.floor((figPage - 1) / 10) * 10 + 1, last = Math.min(first + 9, pages);
+  const b = (n, t, name, cls) => '<button type="button"' + (cls ? ' class="lang-arrow"' : '') + ' data-figpage="' + n + '" aria-label="' + name + '"' + (cls ? ' title="' + name + '"' : n === figPage ? ' aria-current="page"' : '') + '>' + t + '</button>';
+  let h = '<div class="lang-pager" role="group" aria-label="Pages of Figures and Tables' + (pos === 'b' ? ', Below the List' : '') + '">';
+  if (first > 1) h += b(first - 10, '&lt;', 'Previous Pages', true);
+  for (let n = first; n <= last; n++) h += b(n, n, 'Page ' + n);
+  return h + (last < pages ? b(last + 1, '&gt;', 'Next Pages', true) : '') + '</div>';
+}
+function figRows(it, d) {                              // the ten rows of this page
+  const ms = it.context.moves, stay = new Set(figStay(it, d)), pages = Math.ceil(ms.length / FIG_STEP), at = (figPage - 1) * FIG_STEP;
+  return (pages > 1 ? figPager(pages, 't') + '<h3 class="lang-page-h" tabindex="-1">Figures and Tables ' + (at + 1) + ' to ' + Math.min(at + FIG_STEP, ms.length) + ' of ' + ms.length + '</h3>' : '') +
+    '<ul class="fig-list">' + ms.slice(at, at + FIG_STEP).map((m, i) => figRow(m, stay.has(m.obj), at + i)).join('') + '</ul>' + (pages > 1 ? figPager(pages, 'b') : '');
+}
+const figBox = (it, d) => '<div class="figs">' + figRows(it, d) + '</div>';
+const figFoot = (it, d) => '<p class="fig-say" role="status">' + figSay(it, d) + '</p>' + (it.context.moves.length > 1 && !finished ? '<button type="button" data-act="figures-all"' + (figStay(it, d).length ? '' : ' hidden') + '>Tick all</button>' : '');
+function figShow(art) {                                // after a choice: the ticks and words of the rows shown, in place, so the focus stays
+  const it = byId[art.dataset.id]; if (!figEach(it)) return;
+  const d = state.decisions[it.id] || {}, stay = new Set(figStay(it, d)), by = Object.fromEntries(it.context.moves.map(m => [m.obj, m]));
+  art.querySelectorAll('.figs input').forEach(b => { const s = stay.has(b.dataset.obj); b.checked = !s; b.closest('li').querySelector('.fig-to').innerHTML = figTo(by[b.dataset.obj], s); });
+  art.querySelectorAll('input[data-act=status]').forEach(r => { r.checked = r.value === d.status; });
+  const say = art.querySelector('.fig-say'), all = art.querySelector('[data-act=figures-all]'), t = figSay(it, d);
+  if (say.textContent !== t) say.textContent = t;
+  if (all) { if (!stay.size && document.activeElement === all) art.querySelector('input[data-act=status]:checked').focus(); all.hidden = !stay.size; }
+}
+function figTurn(btn) {                                // another page of rows
+  const art = btn.closest('.card'), it = byId[art.dataset.id];
+  figPage = +btn.dataset.figpage; art.querySelector('.figs').innerHTML = figRows(it, state.decisions[it.id] || {});
+  const h = art.querySelector('.figs h3'); h.scrollIntoView({ block: 'center' }); h.focus({ preventScroll: true });
+}
+
 function findingRows(it, row) {                        // a reading-order finding: what was found, and what a person can do
   const c = it.context, a = it.ai;
   if (a.finding === 'away') {
@@ -1938,6 +2014,16 @@ function findingRows(it, row) {                        // a reading-order findin
   } else if (a.finding === 'figures') {
     if (c.count_moves == null) {
       row('What was found', 'The figure moves were not worked out for this run (' + esc(c.not_worked_out || 'no trial run') + '). The report lists the figures the pipeline moves.');
+    } else if (figEach(it)) {
+      const one = c.moves.length === 1;
+      row('What was found', esc(figKinds(c.moves)) + (one ? ' is' : ' are') + ' read far from the page ' + (one ? 'it is' : 'they are') + ' printed on. ' +
+        (one ? 'When ticked, it moves back next to its text.' : 'Each ticked one moves back next to its text.'));
+      row('Worked out', 'With the AI\'s decisions as written, in a trial run of the pipeline on a copy (no model). A change you make here, for example rejecting the captions decision, can change the moves; the report lists the ones the pipeline actually makes.');
+      row('What you can do', 'Look at ' + (one ? 'the row' : 'each row') + ' below: the new place should be between two whole paragraphs, not between two halves of one. ' +
+        (c.ai_off ? 'The AI turned this step off for this book, so nothing moves until you tick it (the AI\'s reason is in its note to the reviewer, if it gave one). '
+          : 'Take the tick out where ' + (one ? 'it' : 'one') + ' belongs where it is read now, for example in a plates section the text refers to by number. ') +
+        '"Approve" moves ' + (one ? 'it when it is ticked' : 'the ticked ones') + '. "Reject" leaves ' + (one ? 'it' : 'all of them') + ' where ' + (one ? 'it is' : 'they are') + ' read now.');
+      return;
     } else {
       row('What was found', esc(plural(c.count_moves, 'figure is', 'figures are')) + ' read pages away from ' + (c.count_moves === 1 ? 'its' : 'their') + ' own page in the original. ' +
         'Unless this step is turned off for the book, the pipeline moves such a figure back, to be read just after the text on its page.');
@@ -2018,7 +2104,7 @@ function moveRows(it, row) {
   const m = t.made, ok = pv.candidates === 1 && pv.host_found;
   row('Trial run', m ? 'the pipeline moved PDF ' + esc(m.pages[0]) + '–' + esc(m.pages[1]) + ' to read before PDF ' + esc(m.before_page) +
       ', inside the ' + esc(m.host) + ' on PDF ' + esc(m.host_pages[0]) + '–' + esc(m.host_pages[1]) + (ok ? '' : ' <span class="flag">(the preview expected a refusal: the trial run is what will happen)</span>')
-    : '<span class="flag">the pipeline refused this move: ' + esc(t.refused) + '</span>' + (ok ? ' <span class="flag">(the preview expected it to work: the trial run is what will happen)</span>' : ''));
+    : '<span class="flag">The move was not made: ' + esc(t.refused) + '.</span>' + (ok ? ' <span class="flag">(the preview expected it to work: the trial run is what will happen)</span>' : ''));
 }
 // an added move's preview: the one /save worked out, or the target's own (the suggested pages) while those are unchanged
 const addedPv = (a, t) => samePv(movePvs[aid(a)], a.value) ? movePvs[aid(a)] : samePv(t.default, a.value) ? t.context : {};
@@ -2078,10 +2164,10 @@ function renderOrder() {
   if (F.across.length) li.push(plural(F.across.length, 'page in columns is', 'pages in columns are') + ' read across the columns: PDF ' + F.across.map(esc).join(', ') + '. ' +
     cardLink('reading_order:across', tc('Go to the pages read across the columns')) + '.');
   const FIG = byId['reading_order:figures'];
-  if (FIG) li.push(FIG.context.count_moves == null ? 'The figures the pipeline moves back to their page were not worked out for this run. ' + cardLink(FIG.id, 'Go to the Figures Moved card') + '.'
-    : plural(FIG.context.count_moves, 'figure is', 'figures are') + ' read pages away from ' + (FIG.context.count_moves === 1 ? 'its' : 'their') +
+  if (FIG) li.push(FIG.context.count_moves == null ? 'The figures and tables the pipeline moves back to their page were not worked out for this run. ' + cardLink(FIG.id, 'Go to the Figures and Tables Moved card') + '.'
+    : (figEach(FIG) ? figKinds(FIG.context.moves) + (FIG.context.count_moves === 1 ? ' is' : ' are') : plural(FIG.context.count_moves, 'figure is', 'figures are')) + ' read pages away from ' + (FIG.context.count_moves === 1 ? 'its' : 'their') +
       ' own page; ' + (FIG.context.ai_off ? 'the AI turned off moving ' + (FIG.context.count_moves === 1 ? 'it' : 'them') + ' back for this book' : 'the pipeline moves ' + (FIG.context.count_moves === 1 ? 'it' : 'them') + ' back to be read on ' + (FIG.context.count_moves === 1 ? 'its page' : 'their pages')) +
-      ' (Approve or Reject on its card). ' + cardLink(FIG.id, 'Go to the Figures Moved card') + '.');
+      (figEach(FIG) ? ' (its card has a choice for each)' : ' (Approve or Reject on its card)') + '. ' + cardLink(FIG.id, 'Go to the Figures and Tables Moved card') + '.');
   if (F.late.length) li.push(plural(F.late.length, 'small section is', 'small sections are') +
     ' read more than 5 pages after ' + (F.late.length === 1 ? 'its' : 'their') + ' printed page, because a longer section before ' + (F.late.length === 1 ? 'it' : 'them') +
     ' already reads past it. This is common in InDesign books and is not a failure. ' + cardLink('reading_order:late', 'Go to the Small Sections Read Late card') + '.' +
@@ -2269,12 +2355,13 @@ function card(it) {
   if (was) row('Previous review', 'preloaded from session ' + Number(was) + (SESSION.inferred && SESSION.inferred[it.id] ? ': ' + esc(SESSION.inferred[it.id]) + ' (inferred from that session\'s recorded changes and counts)' : ''));
   h += '<dl class="fields">' + rows.join('') + '</dl>';
   if (exact) h += '<details class="exact"><summary>The AI\'s Exact Entry</summary><pre>' + esc(JSON.stringify(it.ai, null, 1)) + '</pre></details>';
-  h += (it.key === 'artifacts' && it.loc[1] === 'text_rules' ? '<div data-hlall="' + esc(it.id) + '">' + hlAll(it) + '</div>' : '') + imagesHtml(it) + (more ? morePics(more) : '');
+  h += (it.key === 'artifacts' && it.loc[1] === 'text_rules' ? '<div data-hlall="' + esc(it.id) + '">' + hlAll(it) + '</div>' : '') + imagesHtml(it) + (more ? morePics(more) : '') + (figEach(it) ? figBox(it, d) : '');
   if (it.key === 'retype' || it.key === 'rolemap') h += '<div class="h1flag" hidden></div>';
   const opts = SEEN_ONLY.has(it.key) && it.id !== 'reading_order:figures' ? [['seen', 'Seen']] : [['approved', 'Approve'], ...(it.edit ? [['changed', 'Change']] : []), ['rejected', 'Reject']];
   h += '<div class="controls" role="radiogroup" aria-label="Decision">' + opts.map(([v, l]) =>
     '<label><input type="radio" name="st-' + esc(it.id) + '" data-act="status" value="' + v + '"' + (st === v ? ' checked' : '') + '> ' + l + '</label>').join('') +
     '<button type="button" class="clear" data-act="clear"' + (st ? '' : ' hidden') + ' title="Clear this choice: back to not reviewed">Clear</button></div>';
+  if (figEach(it)) h += figFoot(it, d);
   if (more) h += '<div class="pn-choice" id="card-' + esc(more.id) + '" data-aid="' + esc(more.id) + '"' + (st === 'approved' ? '' : ' hidden') + '>' + moreChoice(more) + '</div>';
   if (it.edit && !SEEN_ONLY.has(it.key)) h += '<div class="edit"' + (st === 'changed' ? '' : ' hidden') + '><div class="edit-label">New Value</div>' + (it.key === 'alt' && c.quote ? cutsBox(it, d) : '') + editor(it, d) + '</div>';
   if (c.quote && c.quote.keep === true) { const kept = isKept(it); h += '<div class="ctx kept-line" tabindex="-1"' + (kept ? '' : ' hidden') + '>' + (kept ? keptWords : '') + '</div>'; }
@@ -3024,11 +3111,11 @@ let LANG_READY = false;
 
 const cards = document.getElementById('cards');
 function clearChoice(art) {
-  const d = state.decisions[art.dataset.id]; if (d) { delete d.status; delete d.kept; delete d.by; delete d.by_in; }   // the note and a typed value stay
+  const d = state.decisions[art.dataset.id]; if (d) { delete d.status; delete d.kept; delete d.stay; delete d.by; delete d.by_in; }   // the note and a typed value stay
   art.removeAttribute('data-status');
   art.querySelectorAll('input[data-act=status]').forEach(r => { r.checked = false; });
   const ed = art.querySelector('.edit'); if (ed) ed.hidden = true;
-  art.querySelector('.clear').hidden = true; keptLine(art);
+  art.querySelector('.clear').hidden = true; keptLine(art); figShow(art);
   moreDecided(byId[art.dataset.id]); persist(); progress(); orderChanged(byId[art.dataset.id]);
 }
 // the reading-order panel follows the section move and the text rules (a rejected rule no longer hides its sections)
@@ -3064,9 +3151,11 @@ function onEdit(e) {
   if (act === 'status') {
     d.status = el.value;
     if (el.value === 'changed' && !('value' in d)) d.value = it.ai;
+    if (figEach(it)) figPress(it, d);
     const ed = art.querySelector('.edit'); if (ed) ed.hidden = el.value !== 'changed';
     markCard(art); moreDecided(it);                    // its message now ties to the value shown, or to the choice
-  } else if (act === 'note') d.note = el.value;
+  } else if (act === 'figure') figTick(it, d, el.dataset.obj, el.checked);
+  else if (act === 'note') d.note = el.value;
   else if (act === 'value') {
     if (it.edit === 'table') {
       const v = Object.assign({}, it.ai, d.value || {}); const n = el.value.trim();
@@ -3079,7 +3168,7 @@ function onEdit(e) {
     } else d.value = el.value;
     d.status = 'changed';
   }
-  if (act !== 'note') { delete d.kept; pressed(it, d); keptLine(art); if (act === 'value') showCuts(art); }   // #227: another choice, or words of the reviewer's own
+  if (act !== 'note') { delete d.kept; pressed(it, d); keptLine(art); figShow(art); if (act === 'value') showCuts(art); }   // #227: another choice, or words of the reviewer's own
   if (d.status) { art.dataset.status = d.status; art.querySelector('.clear').hidden = false; }
   persist(); progress(); refreshH1(); if (act !== 'note') orderChanged(it);
 }
@@ -3106,6 +3195,8 @@ cards.addEventListener('click', e => {
   if (t.dataset && t.dataset.act === 'clear') { clearChoice(t.closest('.card')); return; }
   if (t.dataset && t.dataset.act === 'keep-text') { keepText(t.closest('.card')); return; }
   if (t.dataset && t.dataset.act === 'cut') { cutOut(t); return; }
+  if (t.dataset && t.dataset.figpage) { figTurn(t); return; }
+  if (t.dataset && t.dataset.act === 'figures-all') { const a = t.closest('.card'), i = byId[a.dataset.id], d = dec(i.id); d.stay = []; figTick(i, d, null, true); onEdit({ target: t }); return; }
   if (t.dataset && t.dataset.act === 'remove') {
     const id = t.closest('.card').dataset.aid; state.additions = state.additions.filter(a => aid(a) !== id); persist(); render(); return;
   }

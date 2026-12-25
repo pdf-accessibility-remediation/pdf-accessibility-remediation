@@ -550,8 +550,8 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
         lab = core._index(digest)[0].get(n); name = html.escape(f'PDF {n}' + (f' (printed {lab})' if lab and str(lab) != str(n) else ''))
         return ('<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>' + name + ', the Whole Page</title><style>:root{color-scheme:light dark}:root[data-theme="light"]{color-scheme:light}@media screen{:root[data-theme="dark"]{color-scheme:dark}}'
                 'body{margin:16px;font:16px/1.5 system-ui,sans-serif}h1{font-size:1.25rem;margin:0 0 4px}p{margin:0 0 12px}img{display:block;background:#fff;border:1px solid #777}</style></head><body><main><h1>' + name +
-                '</h1><p>The page as scanned, at its full size. To enlarge it further, use the browser\'s zoom. Close this tab to return to the review.</p><img src="/review_pages/large_' + f'{n:03d}' + '.png" alt="' + name +
-                ', the page as scanned"></main></body></html>')
+                '</h1><p>The page as printed, at its full size. To enlarge it, use the browser\'s zoom. Close this tab to return to the review.</p><img src="/review_pages/large_' + f'{n:03d}' + '.png" alt="' + name +
+                ', the page as printed"></main></body></html>')
 
     def word_image(i):
         """Path of OCR word i cut from its word sheet; None for an audit that did not record where words sit."""

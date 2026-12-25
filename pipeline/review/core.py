@@ -25,7 +25,7 @@ import os, re, sys, copy, json, time, shutil, datetime, tempfile, subprocess, th
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, HERE)
-from lib import auditrows, headfilter, intakerows, workorder_check, readorder, gaptext, langtag, langreq, keptscans, pagemap, tagdiff, spokenwords, ocrfix, ocrwords, ruleheads, headlist, headgroups, keeplines, morenumbers, tablegroups  # noqa: E402
+from lib import auditrows, headfilter, intakerows, workorder_check, readorder, gaptext, langtag, langreq, keptscans, pagemap, tagdiff, spokenwords, ocrfix, ocrwords, ruleheads, headlist, headgroups, keeplines, morenumbers, tablegroups, plainwhy  # noqa: E402
 
 from review import approvals  # noqa: E402  #227
 
@@ -174,9 +174,9 @@ def quotes_unseen(items, session):
 
 MISSING = object()
 def same_choice(a, b, note=True):
-    """The same choice: status, value, note (unless left out), a word form's ticked places, whether the AI's text was kept, and who made it in which session (the review page's
-    sameChoice). A new press without a name is not the press of someone who can't be named, so a missing name differs from an empty one."""
-    return (all(a.get(x) == b.get(x) for x in ('status', 'value', 'places', 'kept') + (('note',) if note else ()))
+    """The same choice: status, value, note (unless left out), a word form's ticked places, whether the AI's text was kept, which figures stay, and who made it in which session
+    (the review page's sameChoice). A new press without a name is not the press of someone who can't be named, so a missing name differs from an empty one."""
+    return (all(a.get(x) == b.get(x) for x in ('status', 'value', 'places', 'kept', 'stay') + (('note',) if note else ()))
             and all(a.get(x, MISSING) == b.get(x, MISSING) for x in ('by', 'by_in')))
 
 def unreadable_scans(pdf, digest):
@@ -396,7 +396,7 @@ def build_items(wo, digest, order=None, ro=None, contexts=None):
     listed = {'retype', 'rolemap', 'actual_text', 'merges', 'document', 'alt', 'page_figures', 'tables', 'flatten', 'keep_lists',
               'artifacts', 'ocr_words', 'page_readings', 'deferrals', 'notes_for_reviewer', 'schema', keeplines.KEY, morenumbers.KEY, *READING} | workorder_check.META
     if langreq.has_forms(lp): listed.add('language_parts')
-    if figures_card(ro): listed.add('fix_figure_order')            # the Figures Moved card is that decision
+    if figures_card(ro): listed.add('fix_figure_order')            # the "Figures and Tables Moved" card is that decision
     for k, v in wo.items():
         if k not in listed:
             add(f'key:{k}', k, 'Reading order' if k in MOVES_CONTENT else 'Other decisions', [k], v, k)
@@ -663,9 +663,9 @@ def keep_trial(R, A, pdf_name, inp, from_record=False):
     return f'{KEEP_WORDS} kept for a later review ({n} figure move{"" if n == 1 else "s"}, {m} section move{"" if m == 1 else "s"})'
 
 def section_moves(log):
-    """What became of each section move in an apply.py log, in order: [{made: where it went} or {refused: why}]."""
+    """What became of each section move in an apply.py log, in order: [{made: where it went} or {refused: why, in plain words}]."""
     whys = [x.get('why') for x in log.get('rejected') or [] if isinstance(x, dict) and x.get('op') == 'move_section']
-    return [{'made': m} if m else {'refused': whys.pop(0) if whys else 'refused'} for m in log.get('section_moves') or []]
+    return [{'made': m} if m else {'refused': plainwhy.refused(whys.pop(0) if whys else None)} for m in log.get('section_moves') or []]
 
 def sha256_file(path):
     import hashlib
@@ -805,12 +805,13 @@ def _order_findings(ro, add, items, wo=None):
             page=ps[0], pages=[ps[0], ps[-1]], show_pages=ps[:3])
     if figures_card(ro):                                            # the figures fix_figure_order moves: also its decision
         dr = ro['dryrun']; fm = dr.get('figure_moves')
+        if figure_rows(fm): fm = sorted(fm, key=lambda m: m['page'])     # a caption or note is moved after the figures: beside its figure here
         ps = sorted({m['page'] for m in fm or [] if isinstance(m.get('page'), int)})
         add('reading_order:figures', 'reading_order', 'Reading order check', None,
             {'finding': 'figures', 'count': len(fm) if fm is not None else None, 'pages': ps},
-            f'{len(fm)} figures moved to read on their page' if fm is not None else 'Figure moves not worked out',
+            'Figures and Tables Moved' + (' (not worked out)' if fm is None else ''),
             page=ps[0] if ps else None, pages=[ps[0], ps[-1]] if ps else None, count_moves=len(fm) if fm is not None else None,
-            moves=(fm or [])[:LATE_LISTED], not_worked_out=dr.get('why'), show_pages=ps[:3],
+            moves=fm or [], not_worked_out=dr.get('why'), show_pages=[] if figure_rows(fm) else ps[:3],     # each row has its own picture
             ai_off=(wo or {}).get('fix_figure_order') is False)
     alls = ro.get('late') or []
     late = [x for x in alls if not settled(x)]
@@ -821,8 +822,31 @@ def _order_findings(ro, add, items, wo=None):
             removed=sum(1 for x in alls if x.get('hidden_by_rules')), tied=sum(1 for x in alls if x.get('tied_by')),
             late=[{'page': x['first'], 'after': x['after'], 'text': short(es[x['i']])} for x in late[:LATE_LISTED]])
 
+def figure_rows(moves):
+    """#227: whether each figure on the card can be chosen on its own: every move names its tag (a trial run before 2026-12 names none)."""
+    return bool(moves) and all(isinstance(m, dict) and m.get('obj') for m in moves)
+
+def figures_that_stay(it, d):
+    """#227: the figures and tables (rows of context.moves) a choice on the "Figures and Tables Moved" card leaves where they are read now
+    (`stay`: their tags); None for a choice about all of them at once, as every choice was before each had a row."""
+    ms = it['context'].get('moves') or []; st = (d or {}).get('stay')
+    if not isinstance(st, list) or (d or {}).get('status') not in ('approved', 'rejected') or not figure_rows(ms): return None
+    return [m for m in ms if m['obj'] in st]
+
+def decide_figures(wo, it, d, by, session):
+    """The card's choice in the work order: fix_figure_order (on unless false) and figures_stay, the ones a person leaves with that person's name."""
+    c = it['context']; stay = figures_that_stay(it, d)
+    if stay is None:                                     # reject flips the AI's choice for the whole step
+        if (d or {}).get('status') == 'rejected':
+            if c.get('ai_off'): wo.pop('fix_figure_order', None)
+            else: wo['fix_figure_order'] = False
+        return
+    if len(stay) == len(c['moves']): wo['fix_figure_order'] = False
+    elif c.get('ai_off'): wo.pop('fix_figure_order', None)
+    if stay: wo['figures_stay'] = [{'obj': m['obj'], 'page': m['page'], **({'name': m['name']} if m.get('name') else {}), 'by': by, **({'session': session} if session else {})} for m in stay]
+
 def figures_card(ro):
-    """True when the review has a Figures Moved card: a trial run that found figures to move, or could not run (an
+    """True when the review has a "Figures and Tables Moved" card: a trial run that found figures to move, or could not run (an
     older run has no trial run, and so no card)."""
     dr = (ro or {}).get('dryrun')
     return dr is not None and dr.get('figure_moves') != []
@@ -1572,11 +1596,9 @@ def apply_decisions(ai_wo, items, decisions, reviewer='', earlier=None):
     for it in items:
         d = decisions.get(it['id']) or {}
         st = d.get('status')
-        if it['id'] == 'reading_order:figures':          # the figures card decides fix_figure_order: reject flips the AI's choice
-            if st == 'rejected':
-                if it['context'].get('ai_off'): wo.pop('fix_figure_order', None)      # on again (the default)
-                else: wo['fix_figure_order'] = False
-            continue
+        was = (earlier or {}).get(it['id'])
+        by, in_ = (was['by'], was['session']) if was else (press_name(d) or str(reviewer or '').strip(), None)
+        if it['id'] == 'reading_order:figures': decide_figures(wo, it, d, by, in_); continue      # this card is the fix_figure_order decision
         if it['key'] == 'fix_figure_order' and st == 'rejected': wo['fix_figure_order'] = False; continue   # on unless false
         if it['key'] == 'language_parts':                # a form's tag, for all its places at once: never removed from the list
             f = wo['language_parts']['forms'][it['loc'][2]]
@@ -1615,8 +1637,6 @@ def apply_decisions(ai_wo, items, decisions, reviewer='', earlier=None):
             continue
         if it['loc'] is None: continue                   # a reading-order finding: not in the work order
         how = alt_quote_choice(it, d)
-        was = (earlier or {}).get(it['id'])
-        by, in_ = (was['by'], was['session']) if was else (press_name(d) or str(reviewer or '').strip(), None)
         if how:                                          # #227: the words stay the AI's, so no changed_by
             e = wo['alt'][it['loc'][1]]
             if (by or in_) and (how == 'kept' or quote_seen(was)): e['quote_decision'] = keptscans.decided(how, by, e['alt'], in_)
@@ -2763,6 +2783,9 @@ def diff(ai, final, where=''):
             w = f'{where}.{k}' if where else k
             if not where and k in approvals.KEYS: out += [{'where': k, 'change': 'added', 'person': approvals.short(k, x)} for x in final.get(k) or [] if x not in (ai.get(k) or [])]; continue   # #227: without the book's words
             if not where and k == ruleheads.KEY: out += [{'where': k, 'change': 'added', 'person': ruleheads.short(x)} for x in final.get(k) or []]; continue
+            if not where and k == 'figures_stay':         # #227: one row for each figure a person leaves; none when the whole step is off
+                if final.get('fix_figure_order') is not False: out += [{'where': k, 'change': 'added', 'person': {f: x[f] for f in ('page', 'name') if x.get(f)}} for x in final[k]]
+                continue
             if not where and k == keeplines.KEY: out += [{'where': k, 'change': 'added', 'person': keeplines.short(x)} for x in final.get(k) or [] if x not in (ai.get(k) or [])]; continue
             if not where and k == morenumbers.KEY: out += [{'where': k, 'change': 'added', 'person': morenumbers.short(x)} for x in final.get(k) or [] if x not in (ai.get(k) or [])]; continue
             if not where and k == headgroups.KEY: out += [{'where': k, 'change': 'added', 'person': headgroups.short(x)} for x in final.get(k) or [] if x not in (ai.get(k) or [])]; continue

@@ -1029,7 +1029,18 @@ The executor (`apply.py`):
 ### Captions and figure order
 
 - **A caption is grouped with the element just before it** when that element holds nothing but figures, on the caption's page and above it. The element becomes a Div, whether or not the work order names a wrapper style. A paragraph left behind when a figure moves out to join its caption is removed only when proven empty (the same proof as Note shells).
-- **Every figure group goes back on its own page in reading order** (`fix_figure_order`), unless the work order turns it off for the PDF with `"fix_figure_order": false` (for a plates section the text refers to by number, say). Each move is listed in `review.md`, and so is a PDF where the step was turned off, by the AI or by the reviewer rejecting the Figures Moved card.
+- **Every figure or table that is read more than a page away goes back to its own page in reading order** (`fix_figure_order`), unless the work order turns it off for the PDF with `"fix_figure_order": false` (for a plates section the text refers to by number, say). Each move is listed in `review.md`, and so is a PDF where the step was turned off, by the AI or by a person.
+
+The rule for the place (`lib/latefig.py`, #227):
+
+- **The section.** The figure goes into the one section of text that covers its page and runs over three pages or more. When none or more than one does, the figure stays where it is and the log names the reason (`figures_left`).
+- **Between two whole paragraphs.** The last paragraph that begins on or before the figure's page is tried first, then up to two blocks after it, no later than the next page. A paragraph is whole when it ends with a closing mark (`.`, `?`, `。`, `।`, `؟`, `۔` and others) and the next one doesn't begin with a small letter. An abbreviation ("Dr.") or a single initial ("J.") at the end does not count as an ending. In a list, the place must come before a new item.
+- **Not inside a quotation or a poem.** Two paragraphs in a style other than the running text's, or two that begin at the same place to the right of the page's normal left edge, are taken as one quotation. Only the page's text says where that edge is, not a caption beside it or a running head. The next place is tried, then the page's earlier text. A place inside a quotation is used only when there is no other, and never one between two lines of a poem.
+- **What comes along.** The caption beside the figure, and a "Note:" or "Source:" line when it is printed directly above or below the figure. A sentence such as "Table 3 shows …" is not a caption: a small letter follows the number.
+- **A cover** is read first when no text stands on or before its page.
+- **A section the AI moves** (`move_section`) lands by the same rule when it is a small section read late. When there is no place between two whole paragraphs, the move is refused and `review.md` says so.
+
+**`figures_stay`** holds the figures a person left where they are, written by the review page: `obj`, `page`, `name`, `by` and, for a choice from an earlier session, `session`. The step skips them (`figures_kept` in the log). The AI can't give this key: it is dropped from its answer.
 
 ## How it carries out the AI's decisions
 

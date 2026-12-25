@@ -288,6 +288,9 @@ def carry(parent_wo, base, child, pm=None):
     n = len(headgroups.retypes(parent_wo))
     if n:                                              # the edited PDF's own lines are grouped anew
         skip('heading_groups', None, 'a person chose them in the earlier version of this PDF: check these headings in the edited PDF, and choose again if "Lines That Look Like Headings" lists them', label=f'{n} {"line" if n == 1 else "lines"} made a heading')
+    for it in parent_wo.get('figures_stay') or []:     # the trial run on the edited PDF finds the moves anew
+        it = it if isinstance(it, dict) else {}
+        skip('figures_stay', None, 'a person chose it for the earlier version of this PDF only: untick the figure again under "Figures and Tables Moved" if it is listed there', page=it.get('page'), label='a figure or table left where it is read', by=it.get('by'))
     out = []                                         # #227 (287): what a person chose for a line that a hiding rule named goes with its page
     for it in parent_wo.get(keeplines.KEY) or []:
         n, how, why = (None, None, keeplines.faulty(it)) if keeplines.faulty(it) else pagemap.shift(pm, it['page'])

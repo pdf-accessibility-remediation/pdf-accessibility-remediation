@@ -211,6 +211,21 @@ def test_a_kept_alt_text_stays_kept_from_session_to_session(tmp_path):
         s = S.finish_session(R, {'id': sid, 'from': '001', 'status': 'open', 'start': start, 'start_additions': []}, rec)
         assert s['decisions'][k]['set_in'] == by and s['decisions'][k].get('kept') is (True if not n else None) and len(s['since_start']) == n
 
+def test_the_figures_left_and_the_name_go_on_into_the_next_session(tmp_path):
+    """#227: which figures stay is part of the choice; a note in a later session changes neither the name nor the session of the press."""
+    R, rec, ai, dg = run_folder(tmp_path); S.check_basis(R, rec); p = S.P(R); k = 'reading_order:figures'; os.makedirs(p['sessions'], exist_ok=True)
+    moves = [{'page': 3, 'was_after_page': 60, 'now_after_page': 3, 'obj': '90 0', 'name': 'Figure 1'}, {'page': 4, 'was_after_page': 60, 'now_after_page': 4, 'obj': '91 0'}]
+    items = core.build_items(ai, dg, None, {'dryrun': {'figure_moves': moves}}); assert k in {i['id'] for i in items}
+    def finish(sid, start, d):
+        now = dict(ALL, **{k: d}); S.save(p['items'], {'items': items}); S.save(p['draft'], {'reviewer': 'Lee', 'decisions': S.page_decisions(now), 'additions': []})
+        wo = core.apply_decisions(ai, items, now); S.save(os.path.join(p['dir'], 'workorder.json'), wo)
+        S.save(os.path.join(p['dir'], 'review.json'), {'reviewer': 'Lee', 'date': '2026-12-24', 'method': 'page', 'changes': core.diff(ai, wo)})
+        return S.finish_session(R, {'id': sid, 'from': 'ai', 'status': 'open', 'start': start, 'start_additions': []}, rec)['decisions'][k]
+    one = finish('001', {}, {'status': 'approved', 'stay': ['91 0'], 'by': 'Kim'}); assert (one['stay'], one['by'], one['by_in']) == (['91 0'], 'Kim', '001')
+    on = S.preloaded({k: one})[k]; assert on['stay'] == ['91 0']
+    two = finish('002', {k: one}, dict(on, note='a plate')); assert (two['stay'], two['by'], two['by_in'], two['set_in']) == (['91 0'], 'Kim', '001', '002')
+    three = finish('003', {k: two}, {'status': 'approved', 'stay': [], 'by': 'Lee', 'note': 'a plate'}); assert (three['by'], three['by_in']) == ('Lee', '003')
+
 @pytest.mark.parametrize('choice', ['kept', 'approved'])
 def test_a_choice_on_an_alt_text_keeps_the_name_of_who_pressed_it(tmp_path, choice):
     """#227: Kim presses and Lee finishes: Kim's. Lee's later note changes no name. Lee takes it back and presses again: Lee's. A session

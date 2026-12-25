@@ -246,7 +246,7 @@ def test_the_whole_page_opens_at_a_size_that_shows_small_print(page):
             if call(port, '/draft')[0] == 200: break
         except OSError: time.sleep(.1)
     code, body, head = call(port, '/whole_page/1'); text = body.decode(); assert code == 200 and head['Content-Type'].startswith('text/html') and "frame-ancestors 'none'" in head['Content-Security-Policy']
-    assert '<title>PDF 1, the Whole Page</title>' in text and 'alt="PDF 1, the page as scanned"' in text and 'lang="en"' in text and 'src="/review_pages/large_001.png"' in text and '<script' not in text
+    assert '<title>PDF 1, the Whole Page</title>' in text and 'alt="PDF 1, the page as printed"' in text and 'scanned' not in text and 'lang="en"' in text and 'src="/review_pages/large_001.png"' in text and '<script' not in text
     big = Image.open(io.BytesIO(call(port, '/review_pages/large_001.png')[1])); small = Image.open(io.BytesIO(call(port, '/review_pages/page_001.png')[1])); assert abs(big.width - sp.W * 200 / 72) < 2 and big.width > 2.5 * small.width
     assert [call(port, p)[0] for p in ('/whole_page/0', '/whole_page/2', '/whole_page/1/../2', '/whole_page/x', '/review_pages/large_002.png', '/review_pages/large_1.png')] == [404] * 6
     c = http.client.HTTPConnection('127.0.0.1', port); c.request('GET', '/whole_page/1', headers={'Host': 'example.org'}); assert c.getresponse().status == 403
