@@ -480,8 +480,8 @@ def _cut(p, word, end, rest):
     """The place p without the English word at its start (or end), or None when its characters don't hold it there. A form broken by a
     hyphen has a place for each part: the part away from the word, a piece of rest (the form without the word, no spaces), stays."""
     segs = [list(s) for s in p.get('segments') or [[p['mcid'], p['first'], p['last']]]]; brk = list(p.get('breaks') or []); t = p.get('text') or ''
+    if t.strip() and (rest.startswith if end else rest.endswith)(re.sub(r'\s+', '', t)): return p      # before the search: a part can end in the same letters ("Hernand")
     m = re.search(rf'[\s,;]*{word}$' if end else rf'^{word}[\s,;]*', t, re.I)
-    if not m and t.strip() and (rest.startswith if end else rest.endswith)(re.sub(r'\s+', '', t)): return p
     if not m or len(m[0]) >= len(t) or len(t) != sum(b - a + 1 for _, a, b in segs): return None
     n = len(m[0])
     while n:

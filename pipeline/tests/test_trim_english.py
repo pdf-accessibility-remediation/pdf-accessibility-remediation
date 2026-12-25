@@ -33,6 +33,10 @@ def test_a_form_broken_by_a_hyphen_has_a_place_for_each_part():
     assert cut(fs, {'1': ES})[0] == [('corazón árbol', [(0, 4, 14), (1, 0, 2)], 'es')]
     fs = [form('1', 'corazón árbol and', place('corazón', m=2), place('árbol and', m=3))]
     assert cut(fs, {'1': ES})[0] == [('corazón árbol', [(2, 0, 6), (3, 0, 4)], 'es')]
+    fs = [form('1', 'comandante and', place('comand', m=2), place('ante and', m=3))]                                  # a part that ends (or starts) in the same letters
+    assert cut(fs, {'1': ES})[0] == [('comandante', [(2, 0, 5), (3, 0, 3)], 'es')]
+    fs = [form('1', 'the Eutheoria', place('the Eu'), place('theoria', m=1))]
+    assert cut(fs, {'1': {**ES, 'lang': 'sa-Latn'}})[0] == [('Eutheoria', [(0, 4, 5), (1, 0, 6)], 'sa-Latn')]
 
 def test_a_trimmed_form_joins_the_same_one():
     fs = [form('1', 'buen pan'), form('2', 'the buen pan', place('the buen pan', m=3)), form('3', 'buen pan and', place('buen pan and', m=4))]

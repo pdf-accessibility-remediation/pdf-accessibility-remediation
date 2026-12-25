@@ -53,13 +53,15 @@ def _turned(intake):
 def _marks(intake, skip=()):
     """([page], how many sample pages were compared): sample pages whose print seems to have marks (ā, ō) that the PDF's own OCR text lacks (#227). Not the
     pages read by OCR since, and nothing when intake flagged the whole text for it. An intake made before the field saved the counts of each page, but not
-    whether the marks stand in ordinary words (`marks_in_words`), so its pages come from the counts, less the pages in `skip`."""
+    whether the marks stand in ordinary words (`marks_in_words`), so its pages come from the counts, less the pages in `skip` and those where the marks
+    made no difference (`cer_with_marks` no higher than `cer`): there the new reading saw them in a drawing, not in a word of the text."""
     layer = _dict(intake.get('ocr_layer_test')); m = _dict(layer.get('marks_on_pages'))
     again = set(_ints(_dict(intake.get('reread')).get('read'))) | set(_ints(_dict(intake.get('ocr')).get('pages_with_ocr_text')))
     ps, of = _ints(m.get('pages')), m.get('compared')
     counted = [r for r in layer.get('pages') or [] if isinstance(r, dict) and r.get('marked_vowels_ocr') is not None]
     if not m and not any('marks_in_words' in r for r in counted):
-        ps, of = [p for p in _ints(r.get('page') for r in counted if r['marked_vowels_ocr'] >= MARKED_VOWELS and (r.get('marked_vowels_layer') or 0) < MARKS_LAYER_SHARE * r['marked_vowels_ocr'])
+        ps, of = [p for p in _ints(r.get('page') for r in counted if r['marked_vowels_ocr'] >= MARKED_VOWELS and (r.get('marked_vowels_layer') or 0) < MARKS_LAYER_SHARE * r['marked_vowels_ocr']
+                               and not ((r.get('chars') or 0) <= 5000 and r.get('cer_with_marks', 1) <= r.get('cer', 0)))      # on a longer page the rounding hides 5 marks
                   if p not in set(skip)], len(counted)
     return ([] if layer.get('diacritics') else [p for p in ps if p not in again]), of
 
@@ -231,7 +233,8 @@ def findings(intake, pages, skip=()):
     mk, of = _marks(intake, skip)
     if mk: add(MARKS, 'marks', f'{n_of(len(mk), "page")} ({pages(mk)})', 'Marks That the OCR Text May Lack',
                f'on {len(mk):,} of the {of or len(mk):,} sample pages compared, the printed page seems to show marks such as ā or ō that its OCR text lacks. Only sample pages were compared, '
-               'so other pages may lack them too. Compare the names and the words in other languages with the page.', [(pages([p]), [p]) for p in mk])
+               'so other pages may lack them too. Signs in a formula or a drawing can look like such marks, and words corrected since may have theirs already. '
+               'Compare the names and the words in other languages with the page.', [(pages([p]), [p]) for p in mk])
     cover = _cover(intake)
     if cover: add(COVER, 'cover', cover[0][0].format(pages=pages(cover[0][1])) + (f' (and {len(cover) - 1} more)' if len(cover) > 1 else ''), 'What the Checks Did Not Cover', 'nothing is known to be wrong here, but errors of this kind may not have been found.',
                   [(s.format(pages=pages(ps)) if ps else s, ps) for s, ps in cover])

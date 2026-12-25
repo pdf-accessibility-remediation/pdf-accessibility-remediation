@@ -100,6 +100,12 @@ def test_an_older_intake_gives_the_row_from_the_counts_it_saved():
     it['reread'] = {'read': [12, 42]}; assert I.MARKS not in rows(it)
     it = older([(12, 50, 0)]); it['ocr_layer_test']['diacritics'] = {'pages': [12]}; assert I.MARKS not in rows(it)
 
+def test_marks_that_made_no_difference_to_the_reading_name_no_page():
+    """#227 (273r): 5 marks read inside a drawing, on a page that prints none in its text."""
+    it = older([(12, 5, 0), (40, 5, 0), (41, 5, 0)])
+    for r, d, n in zip(it['ocr_layer_test']['pages'], (0, 0.003, 0), (1850, 1850, 9000)): r.update(cer=0.091, cer_with_marks=round(0.091 + d, 3), chars=n)
+    assert [ps for _, ps in rows(it)[I.MARKS]['lines']] == [[40], [41]] and 'a drawing can look like such marks' in rows(it)[I.MARKS]['intro']
+
 def test_an_intake_that_made_the_check_and_found_nothing_stays_without_the_row():
     it = older([(12, 50, 0), (40, 4, 0)])
     for r in it['ocr_layer_test']['pages'][:2]: r['marks_in_words'] = 1
