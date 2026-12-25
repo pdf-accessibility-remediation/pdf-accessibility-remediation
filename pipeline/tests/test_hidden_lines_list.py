@@ -3,15 +3,18 @@ as odd. The list needs no choice. Made-up pages, no book content.
 
     python -m pytest tests/test_hidden_lines_list.py -q
 """
-import copy, json, os, re, subprocess
+import copy, hashlib, inspect, json, os, re, subprocess
 import pikepdf, pytest
-from lib import keeplines as K
+from lib import keeplines as K, morenumbers as M
 from review import core
 from test_band_rules import BODY, apply, artifacts, book
 from test_carryover import BOOK, book_sides
 from test_dates import js_file_cmd
+from test_page_numbers_still_read import row
 from test_oddlines import EVERY, NUM, TOWN as SOME, numbers, odd, tags
+from test_review_draft import FINISH, call, start
 from test_rule_lists import made
+from test_synthetic import figure_pdf, run
 
 PAGE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'review', 'page.html')
 HEADS = [f'The Old Town {20 + p}' for p in range(1, 13)]
@@ -132,3 +135,71 @@ def test_the_card_has_the_list_and_its_lines_never_wait_for_a_choice():
     part = s[s.index('const HL_ALL = {}'):s.index('function renderHlAll')]
     assert 'longList(' in part and 'You rejected this rule, so it hides no lines.' in part and 'Chosen by' not in part
     for w in ('Keep this line readable', 'Undo my choice', 'it can only be made readable by hand', 'Lines whose words appear only once or twice come first.'): assert w in part, w
+
+
+# ------------------------------------------------------------------ the whole page
+# A stand-in for the browser: every element answers every question with another such element, empty text or an empty list, and keeps what the
+# script writes into it. So the page's own script runs from its first line to its last, and what it wrote into #cards can be read.
+BROWSER = """
+const any = own => new Proxy(function () {}, {
+  get: (_, k) => k in own ? own[k] : k === Symbol.toPrimitive ? () => '' : k === Symbol.iterator ? () => [][Symbol.iterator]() : k === 'then' ? undefined
+    : k === 'length' ? 0 : ['innerHTML', 'textContent', 'value', 'id', 'className'].includes(k) ? '' : ['hidden', 'checked', 'disabled'].includes(k) ? false
+    : k === 'querySelectorAll' ? () => [] : k === 'children' || k === 'childNodes' ? []
+    : k === 'closest' ? () => null : ['firstChild', 'parentElement'].includes(k) ? null : (own[k] = any({})),
+  set: (_, k, v) => { own[k] = v; return true; }, has: () => true, apply: () => any({}), construct: () => any({}) });
+const els = {}, kept = { 'review:view': 'all' };
+const put = (k, v) => Object.defineProperty(globalThis, k, { value: v, writable: true, configurable: true });
+put('window', any({})); put('location', { hash: '', href: '', search: '' }); put('navigator', any({}));
+put('document', any({ getElementById: id => els[id] = els[id] || any({ id, dataset: {} }), createElement: () => any({ dataset: {} }), activeElement: null, body: any({ dataset: {} }) }));
+put('localStorage', { getItem: k => kept[k] || null, setItem: () => {}, removeItem: () => {} }); put('sessionStorage', localStorage);
+for (const k of ['fetch', 'setTimeout', 'setInterval', 'requestAnimationFrame']) put(k, () => new Promise(() => {}));
+for (const k of ['clearTimeout', 'clearInterval', 'addEventListener', 'scrollTo', 'alert']) put(k, () => {});
+for (const k of ['IntersectionObserver', 'ResizeObserver', 'MutationObserver']) put(k, function () { return any({}); });
+put('CSS', { escape: s => s }); put('getComputedStyle', () => any({})); put('matchMedia', () => any({ matches: false }));
+"""
+
+# one entry of every kind an order can hold, and an audit and a reading order that they fit: made up
+FULL = {'document': {'title': 'A Made-Up Book', 'lang': 'en'}, 'retype': [{'obj': '5 0', 'type': 'H2', 'why': 'x', 'confidence': 0.6}], 'rolemap': {'Head_A': 'H1'},
+        'actual_text': [{'obj': '5 0', 'text': 'A Title'}], 'merges': [{'style': 'Head_A', 'direction': 'next', 'with': ['H1']}],
+        'alt': [{'obj': '9 0', 'alt': 'A box', 'confidence': 0.5}], 'page_figures': [{'page': 2, 'alt': 'A map'}],
+        'tables': [{'obj': '7 0', 'header_rows': 1, 'header_cols': 0}], 'flatten': [{'obj': '7 0'}], 'keep_lists': [{'obj': '8 0'}],
+        'artifacts': {'elements': [{'obj': '9 0', 'label': 'a line'}], 'text_rules': [TOWN], 'untagged': [{'where': 'in_figure', 'pages': [1, 3]}]},
+        'ocr_words': [{'id': 'w1', 'text': 'tbe', 'reads': 'the', 'count': 3}], 'page_readings': [{'page': 1, 'text': 'Words'}],
+        'deferrals': [{'what': 'A table', 'why': 'unclear', 'pages': [2]}], 'move_section': {'pages': [2, 2], 'before_page': 1, 'why': 'x'},
+        'move_to_document_start': ['9 0'], 'adopt_orphans': [{'label': 'notes', 'pages': [1, 1]}], 'notes_for_reviewer': 'See PDF p. 2.',
+        'captions': {'style': 'Caption'}, 'another_decision': True}
+AUDIT = {'source': {'pages': 3}, 'document': {'title': '', 'lang': ''}, 'headings': [{'obj': '5 0', 'style': 'Head_A', 'level': 'P', 'text': 'A Title', 'page': 1}],
+         'styles': [{'style': 'Head_A', 'maps_to': 'P', 'count': 4, 'pages': [1, 3], 'samples': ['A Title']}], 'figures': [{'obj': '9 0', 'page': 1, 'image': 'figures/9_0.png'}],
+         'tables': [{'obj': '7 0', 'page': 2, 'rows': 2, 'cols': 2, 'header_cells': 0, 'first_rows': ['a b', 'c d']}], 'lists': [{'obj': '8 0', 'page': 2, 'first_items': ['one']}],
+         'unowned_content': [{'page': 1, 'orphan_runs': 1, 'runs': [{'kind': 'orphan', 'text': '1. A note'}]}]}
+PARTS = [dict(id=i, parent=None, style='Sect', first=a, last=b, depth=1, text=i, skip=False, group=True, top=True, under=None, firsts=[a]) for i, a, b in (('front', 1, 1), ('body', 2, 3))]
+FOUND = {'entries': PARTS, 'flagged': [{'i': 1, 'first': 2, 'last': 3, 'prev': 3, 'next': 1}], 'late': [{'i': 0, 'first': 1, 'last': 1, 'after': 3}],
+         'page_jumps': [{'page': 2, 'jumps_up': 3}], 'read_across': [{'page': 3}], 'dryrun': {'figure_moves': [{'page': 1, 'obj': '9 0'}]}}
+
+
+def drawn(tmp_path, monkeypatch, **own):
+    """The ids of the cards the page draws, in the view that shows them all: the page as the server sends it, with these entries, its script run whole."""
+    monkeypatch.setenv('REVIEW_DRYRUN', 'off'); monkeypatch.setenv('VERAPDF', 'off')
+    R = tmp_path / 'run'; R.mkdir(); src = figure_pdf(tmp_path / 'book.pdf'); run('audit.py', src, R / '_audit')
+    core.save(str(R / 'workorder.ai.json'), {'schema': 'workorder/0.1', 'source': {'sha256': hashlib.sha256(open(src, 'rb').read()).hexdigest()}, 'alt': [{'obj': '16 0', 'alt': 'A box'}]})
+    core.prepare(str(R), str(src)); port, t = start(R)
+    try: page = call(port, '/')[1].decode('utf-8')
+    finally: call(port, '/finish', FINISH); t.join(5)
+    code = max(re.findall(r'<script[^>]*>(.*?)</script>', page, re.S), key=len); said = re.search(r'const DATA = (\{.*?\});\n', code, re.S).group(1)
+    code = code.replace(said, json.dumps({**json.loads(said), **own}), 1)
+    out = ran(tmp_path, BROWSER + code + '\nbootReview(); (typeof print === "undefined" ? console.log : print)(JSON.stringify(els.cards.innerHTML));')
+    html = json.loads(out[-1]); return re.findall(r'<article class="card(?: added)?" id="card-([^"]+)"', html), html
+
+
+def test_the_page_draws_a_card_for_every_kind_of_entry(tmp_path, monkeypatch):
+    """One card that cannot be drawn leaves the page with none at all. A "Reading Order" entry isn't in the work order, so it has no place there."""
+    items = core.build_items(FULL, AUDIT, PARTS, FOUND); ids = [it['id'] for it in items]
+    made_by = set(re.findall(r"add\((?:f?'[^']*'(?: if k == 0 else f'[^']*')?), '(\w+)'", inspect.getsource(core.build_items) + inspect.getsource(core._order_findings)))
+    assert made_by - {it['key'] for it in items} == {'language_parts'}      # a new kind of entry has to be added above; word forms are rows, not cards
+    assert {it['ai']['finding'] for it in items if it['loc'] is None} == {'away', 'jump', 'across', 'figures', 'late'}
+    adds = core.addable({}, AUDIT, dict(FOUND, dryrun=None)); own = [{'kind': k, 'target': ts[0]['target'], 'value': ts[0]['default']} for k, ts in adds.items()]
+    lines = [{'page': p, 'text': t, 'card': 1, 'as': 'text', 'edge': 'top', 'at': [1, 2]} for p, t in enumerate(HEADS[:3], 1)]
+    adds = {**adds, K.KIND: K.addable(K.offers([], None, lines)), M.KIND: M.addable({'offered': [row(1, group='sure', rule=0)], 'added': [dict(row(p), rule=1) for p in (2, 3)]}, FULL, {})}
+    got, html = drawn(tmp_path, monkeypatch, items=items, addable=adds, saved={'additions': own})
+    assert sorted(got) == sorted(ids + [f'add:{a["kind"]}:{a["target"]}' for a in own]) and len(own) == 5
+    assert html.count('data-hlall') == 1 and len(adds[M.KIND]) > 1 and html.count(' data-more') == 1      # the rule's lines and page numbers stand on its card alone
