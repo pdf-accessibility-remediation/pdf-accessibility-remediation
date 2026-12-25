@@ -182,7 +182,8 @@ def test_a_lone_number(text, value): assert N.alone(text) == value
     ({'label': 'page number', 'band': 'top', 'regex': r'\d{1,3}'}, True), ({'label': 'Folio', 'band': 'bottom', 'regex': '[ivxl]+'}, True),
     ({'label': 'chapter number', 'band': 'top', 'regex': r'\d+'}, False), ({'label': 'chapter number, not a page number', 'band': 'top', 'regex': r'\d+'}, False),
     ({'label': 'running head', 'band': 'top', 'regex': r'\d+'}, False), ({'label': 'page number', 'band': 'top', 'regex': '.*'}, False),
-    ({'label': 'page number', 'regex': r'\d+'}, False), ({'label': 'page number', 'band': 'top', 'regex': '('}, False)])
+    ({'label': 'page number', 'regex': r'\d+'}, False), ({'label': 'page number', 'band': 'top', 'regex': '('}, False),
+    ({'label': 'page number', 'band': 'top', 'regex': r'\d{1,3} '}, True)])       # read as apply.py reads it: spaces are optional
 def test_a_rule_meant_for_page_numbers(rule, meant): assert N.page_number_rule(rule) is meant
 
 

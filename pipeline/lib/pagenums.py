@@ -21,7 +21,7 @@ candidate as it is; just outside the band only when number lines (of any state) 
     probable    it equals its page's printed label: probably a page number
 A line whose characters mix digits and letters (an OCR misreading such as "I34") is no bare number and is never a candidate."""
 import re, statistics, collections
-from lib import runheads, bands
+from lib import runheads, bands, gaptext
 
 ZONE, SAME_HEIGHT, RECUR = 100, 1.0, 3                     # 137b: the band itself is lib/bands.py's, shared with apply.py
 CHAPTER_START, CHAPTER_PAGES, CHAPTER_MIN = 3, 3, 4        # chapters(): the first number at most, pages apart for each step, numbers at least
@@ -160,9 +160,10 @@ def page_number_rule(rule):
     label = str(rule.get('label', '')).lower()
     if rule.get('band') not in ('top', 'bottom') or not re.search(r'page[- ]?num|folio|page no|pagination', label) or \
             re.search(r'(chapter|section|part|verse|line|hymn|entry) num', label): return False
-    try: rx = re.compile(rule.get('regex') or '.*')
+    try: rxs = gaptext.rule_patterns(rule.get('regex') or '.*')
     except (re.error, TypeError): return False
-    return any(rx.fullmatch(t) for t in ('7', '45', '123', 'xii', 'XII')) and not any(rx.fullmatch(t) for t in ('Chapter One', 'The History of', 'Introduction 12', 'and'))
+    takes = lambda *ts: any(rx.fullmatch(t) for rx in rxs for t in ts)
+    return takes('7', '45', '123', 'xii', 'XII') and not takes('Chapter One', 'The History of', 'Introduction 12', 'and')
 
 
 def edge_lines(page, p, chain_of):
