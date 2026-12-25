@@ -97,11 +97,20 @@ def test_a_caption_between_rows_that_no_side_fits_stays_a_caption(tmp_path):
     (r,) = log['rejected']; assert r['op'].startswith('retype ') and 'whether it is read before the table or after it' in r['why'] and r['page'] == 1
 
 
-def test_the_captions_own_page_decides_for_a_table_over_several_pages(tmp_path):
-    for i, (cap, want) in enumerate((((1, 700, 72), 'Table(TR a row, TR b row, TR c row), P cap'), ((2, 60, 72), 'P cap, Table(TR a row, TR b row, TR c row)'), ((3, 60, 72), 'Table(TR a row, TR b row, TR c row), P cap'))):
-        d = tmp_path / str(i); d.mkdir()
-        got, log, _ = case(d, [table(row('a', 640), E('Caption', 'cap', at=cap), row('b', 660), row('c', 100, page=2))], to(cap='P'))
-        assert got == want and moved(log)[0][2] == 'page', cap
+def test_a_table_over_several_pages_sends_nothing_past_its_rows_on_another_page(tmp_path):
+    """Its own page decides when no row is passed; a line between the rows of two pages stays, and one that is last or first keeps that side."""
+    a, b, c = row('a', 640), row('b', 660), row('c', 100, page=2); cap = lambda p, y: E('Caption', 'cap', at=(p, y, 72)); rows = 'TR a row, TR b row, TR c row'
+    for i, (kids, want, how) in enumerate((([a, cap(1, 600), b, c], f'P cap, Table({rows})', 'page'), ([a, cap(2, 160), b, c], f'Table({rows}), P cap', 'page'),
+                                           ([a, cap(3, 60), b, c], f'Table({rows}), P cap', 'page'), ([a, b, c, cap(2, 60)], f'Table({rows}), P cap', 'place'),
+                                           ([a, b, cap(2, 60), c], 'Table(TR a row, TR b row, Caption cap, TR c row)', None), ([a, b, cap(1, 700), c], 'Table(TR a row, TR b row, Caption cap, TR c row)', None))):
+        d = tmp_path / str(i); d.mkdir(); got, log, _ = case(d, [table(*kids)], to(cap='P')); assert got == want, i
+        assert [m[2] for m in moved(log)] == ([how] if how else []) and bool(log['rejected']) is (how is None), i
+
+
+def test_the_heading_of_the_next_column_is_not_read_before_the_table(tmp_path):
+    """It stands higher on the page than the table at the foot of the column before it, and is read after it."""
+    tree = [E('P', 'left', at=(1, 60, 72)), table(row('a', 600), row('b', 620), E('Caption', 'next', at=(1, 60, 330))), E('P', 'right', at=(1, 80, 330))]
+    got, log, _ = case(tmp_path, tree, to(next='H2')); assert got == 'P left, Table(TR a row, TR b row), H2 next, P right' and moved(log) == [('H2', 'after', 'place')]
 
 
 # ------------------------------------------------------------------ what is moved, and what goes with it
@@ -198,6 +207,12 @@ def test_a_remapped_caption_stays_one_at_the_edge_of_its_table(tmp_path):
 def test_a_remapped_caption_between_rows_is_listed(tmp_path):
     got, log, _ = case(tmp_path, [table(row('a', 120), E('Caption', 'cap', at=(1, 130, 72)), row('b', 140))], {}, {'Caption': 'P'})
     assert got == 'Table(TR a row, P cap, TR b row)' and not moved(log) and found(log) == [{'page': 1, 'types': {'P': 1}}]
+
+
+def test_a_listed_fault_names_the_page_of_its_text(tmp_path):
+    """A plain container has no page of its own: the text in it does."""
+    got, log, _ = case(tmp_path, [table(row('a', 60, page=2), E('Div', 'box', E('P', 'note', at=(2, 80, 72))), row('b', 100, page=2))], {})
+    assert 'Div(P note)' in got and not moved(log) and found(log) == [{'page': 2, 'types': {'Div': 1}}]
 
 
 def test_a_remapped_caption_that_was_decided_moves_out(tmp_path):

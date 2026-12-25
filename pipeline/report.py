@@ -1902,6 +1902,10 @@ if _close:
                   'not in one place. They are probably part of the text (for example the name that closes a letter), not running feet, so '
                   'they are listed here and not counted.', '']
     L += [xl(lambda X: f'- {pg(x["page"])}: "{X(x["text"])}"') for x in by_page(_close)] + ['']
+if _tl := log.get('toc_lists'):                    # #227: no word moves, so nobody has to act on it
+    n += 1; L += [f'### {n}. Contents entries that were list items', '',
+                  line(f'On {pgs(_tl)}, the contents entries were tagged as items of a list. They are now tagged as a contents list, with the same words in the same order. '
+                       'These pages are named for information and are not counted.', pages=_tl), '']
 _ct = log.get('contents') or {}                    # #227: a person can find the wrong ones (191r's C6): an item without a page number is a heading, or an entry read wrongly
 if _ct.get('built') or _ct.get('refused'):
     n += 1; L += [f'### {n}. Contents pages read from their printed lines ({len(_ct.get("built") or [])} built, {len(_ct.get("refused") or [])} left as they were)', '',

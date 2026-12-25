@@ -1,10 +1,13 @@
 """#227 (254): when the AI names a list's items as the contents entries, the contents list takes the list's place, whole or around those items
 (PDF/UA 7.2-17 to 7.2-20 and 7.2-26 to 7.2-28). Made-up books, as in test_table_kids.py; a finished entry is TOCI(Reference(its content))."""
+import json
+
 import pikepdf
 import pytest
 
 from lib import plainwhy as W
-from test_table_kids import E, case, elems, ks
+from test_hyphens import run
+from test_table_kids import E, case, elems, ks, make
 
 D = pikepdf.Dictionary
 N = pikepdf.Name
@@ -167,5 +170,16 @@ def test_a_part_of_an_item_or_the_list_itself_stands_for_the_items(tmp_path, sty
 
 
 def test_items_outside_a_list(tmp_path):
-    got, *_ = book(tmp_path, [E('Div', 'box', li('a', 100), li('b', 120)), AFTER], toc())
-    assert got == f'Div box(TOC({entry("a")}, {entry("b")})), P end'
+    got, log, _ = book(tmp_path, [E('Div', 'box', li('a', 100), li('b', 120)), AFTER], toc())
+    assert got == f'Div box(TOC({entry("a")}, {entry("b")})), P end' and 'toc_lists' not in log
+
+
+def test_review_md_names_the_pages_of_the_lists_that_changed(tmp_path):
+    """The pages of the entries only: page 1 holds an item that stays one, and the list on page 3 is refused."""
+    tree = [L('list', li('z', 100), li('a', 60, page=2), li('b', 60, page=3)), L('spoken', li('c', 80, page=3), li('y', 60, page=4), ActualText='all of it')]
+    src, R = str(tmp_path / 'b.pdf'), tmp_path / 'run'; R.mkdir(); make(src, tree, pages=4)
+    (R / 'workorder.json').write_text(json.dumps({'schema': 'workorder/0.1', 'source': {'file': 'b.pdf'}, **toc(pages=(2, 3))}))
+    run('audit.py', src, tmp_path / 'audit'); run('apply.py', src, R / 'workorder.json', R / 'b.pdf'); run('verify.py', src, R / 'b.pdf'); run('report.py', R, tmp_path / 'audit', '--keep')
+    log = json.loads((R / 'b.pdf.log.json').read_text()); assert log['toc_lists'] == [2, 3] and len(log['rejected']) == 1
+    md = (R / 'review.md').read_text(encoding='utf-8'); assert 'Contents Entries That Were List Items' in md
+    assert 'On PDF 2, PDF 3, the contents entries were tagged as items of a list.' in md

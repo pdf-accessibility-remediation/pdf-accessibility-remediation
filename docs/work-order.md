@@ -1020,9 +1020,9 @@ The executor (`apply.py`):
 
 A table may hold only rows, row groups and one caption at its start or end. When a decision turns a table's caption (or a tag of the publisher's own style) into another type, such as a heading, a paragraph or a note, the tag moves out of the table, with its text, its links and its place in the index.
 
-- **The page decides the side.** Text above the table's rows goes just before the table, text below them just after it. On a table that runs over several pages, the rows of the tag's own page decide. When the page can't tell, the tag's place among the table's rows does: first goes before, last goes after.
+- **The page decides the side.** Text above the table's rows goes just before the table, text below them just after it. That counts only when the text stands in the table's own column, and no row of the table stands on a page before it (for before) or after it (for after): a line in the next column, or a "continued" line on the second page, would otherwise be read in the wrong place. When the page can't tell, the tag's place among the table's rows does: first goes before, last goes after.
 - **What can't be placed stays a caption.** That is a tag between two rows whose place on the page doesn't tell the side either, a tag in a table with a spoken text of its own, and a row or row group given another type. The tag keeps the type it had, and the decision is listed for a reviewer with the reason.
-- **Every moved tag is listed** in review.md's "Tags moved out of a table", with its page, its text, its new type and where it is read now.
+- **Every moved tag is listed** in review.md's "Tags Moved Out of a Table", with its page, its text, its new type and where it is read now.
 - **Faults of the original are not moved.** A tag that was already wrong in the table is listed for a reviewer, one item per page.
 
 ### Contents entries that stand in a list
@@ -1035,6 +1035,7 @@ An auto-tagger often makes a contents page a list, and the AI then names the lis
 - **Lists inside lists:** a list of entries inside an entry becomes a contents list inside that entry.
 - **An item's label and body:** the label stays, and the body's text goes straight into the entry. A body with a language, an ID or a spoken text of its own stays as a plain tag (`Span` or `Div`).
 - **Refused:** dividing a list that has one spoken text for all of it. The list stays as it was, and the decision is listed for a reviewer.
+- **The pages are named** in review.md's "Contents Entries That Were List Items". No word moves, so nothing has to be done there.
 
 A contents page whose printed lines can be read is then [built again from them](#contents-pages-built-from-their-printed-lines), as before.
 

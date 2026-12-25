@@ -78,7 +78,7 @@ The tests in `pipeline/tests/` call one function at a time with hand-made inputs
   rows), several from one table, a table inside a cell or over several pages; what stays a caption and why; the language, spoken
   text and index entry that go with it; faults the file came with, which are listed and never moved; review.md and the row.
 - `test_contents_in_lists.py` (#227, contents entries that stand in a list): the whole list, a part of it, lists inside lists,
-  captions; the ID, numbering, language, spoken text and references afterwards; links; the list that is refused. Each result is
+  captions; the ID, numbering, language, spoken text and references afterwards; links; the list that is refused; the pages named in review.md. Each result is
   checked against the rules on what a list and a contents list may hold.
 - `test_rule_lists.py` (#227, a hiding rule with a list of pages): only the listed pages change, which lists are accepted, the pages named in the report, a PDF edited by hand with a listed page gone, and the rule's card on the review page
 - `test_contents_lines.py` (#227, contents pages built from their printed lines): what the reader takes and refuses (an index, a

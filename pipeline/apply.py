@@ -2513,15 +2513,17 @@ def changed_here(e):
 BESIDE = 3                                     # points a caption may reach into its table's box and still stand above or below it
 def beside(table, e, gone):
     """('before' or 'after', how it was told) for child e of a table that the tags `gone` leave, or (None, None). The page decides:
-    above the table or below it. When it can't (side by side, on another page, no text found), e's place among the children does."""
+    above the table or below it, in the same column, with no row on a page before or after. When it can't (side by side, on another
+    page, no text found), e's place among the children does."""
     ks = kids(table); at = next(i for i, k in enumerate(ks) if same(k, e)); stays = [not (is_elem(k) and k.objgen in gone) for k in ks]
     now = live_types(); body = [k for k, s_ in zip(ks, stays) if s_ and is_elem(k) and now(S(k)) != 'Caption']
     own = {p for p, _sk, _m in desc_runs(e, eff_pg.get(e.objgen)) if p}
     if len(own) == 1 and body:
         pg = next(iter(own)); a, b = box_of(e, pg), box_of_all(body, pg)
-        if a and b and a[3] <= b[1] + BESIDE: return 'before', 'page'
-        if a and b and a[1] >= b[3] - BESIDE: return 'after', 'page'
         rows = {p for k in body for p, _sk, _m in desc_runs(k, eff_pg.get(k.objgen)) if p}
+        if a and b and a[0] < b[2] and b[0] < a[2]:        # beside another column's table, higher or lower says nothing of the order
+            if a[3] <= b[1] + BESIDE and min(rows) == pg: return 'before', 'page'
+            if a[1] >= b[3] - BESIDE and max(rows) == pg: return 'after', 'page'
         if rows and min(rows) > pg: return 'before', 'page'
         if rows and max(rows) < pg: return 'after', 'page'
     if not any(stays[:at]): return 'before', 'place'
@@ -2577,13 +2579,13 @@ def fix_table_kids():
         log['empty_tags'] = {k: v if k == 'kept' else (first.get(k) or []) + v for k, v in log['empty_tags'].items()}
         if any(re.fullmatch('H[1-6]?', x['type']) for x in new): fix_outline()
     by_page = collections.defaultdict(list)
-    for _table, e, t in wrong_kids(): by_page[eff_pg.get(e.objgen)].append(t)
+    for _table, e, t in wrong_kids(): by_page[min(pages_of(e, eff_pg.get(e.objgen)) - {None}, default=None)].append(t)
     if by_page: log.setdefault('table_kids', {})['found'] = [{'page': p, 'types': dict(collections.Counter(ts))} for p, ts in by_page.items()]
     for p, ts in sorted(by_page.items(), key=lambda x: x[0] or 0):
         log['deferred'].append({'what': f'{len(ts)} tag{"" if len(ts) == 1 else "s"} directly inside a table, but not a row or a caption', 'why': 'move each out of its table', **({'page': p} if p else {})})
 
 # ================================================================== 3. headings
-STD_HEADINGS ={'H', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'P', 'Span', 'Caption', 'Note', 'Div'}
+STD_HEADINGS = {'H', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'P', 'Span', 'Caption', 'Note', 'Div'}
 # STANDARD_TYPES (lib/workorder_check.py): a RoleMap entry may not remap one of these, so a decision like
 # "H1 → H3" for a publisher style literally named H1 is carried out as a retype of every element with that tag.
 PENDING_STD = {}
@@ -3247,6 +3249,7 @@ def toc_from_list(l, run, items):
     why = split_refusal(l, run) if items else None       # for the lists around l too, so that no list is left half done
     if why: return why
     parts = [p for p in (before, after) if p]; around = parent_of.get(l.objgen)
+    if on := {p for k in items for p in pages_of(k, eff_pg.get(k.objgen)) if p}: log['toc_lists'] = sorted({*log.get('toc_lists', []), *on})     # review.md names them
     for k in items: as_entry(k)
     if not parts:
         no_list(l, 'TOC'); toc = l
