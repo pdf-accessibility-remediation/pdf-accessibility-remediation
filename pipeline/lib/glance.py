@@ -28,7 +28,7 @@ Definitions (docs/output-files.md, docs/release.md, docs/evaluation.md):
   fixed automatically  the executor's own fixes, by kind, with no total (several touch the same links).
 """
 import collections, re
-from lib import auditrows, cjkocr, contrast, dates as D, intakerows, langreq, ocrfix, plainwhy, samerows, structrows, topics
+from lib import auditrows, cjkocr, contrast, dates as D, intakerows, langreq, ocrfix, plainwhy, samerows, structrows, topics, verarules
 from lib.titles import title_case
 
 SCHEMA = 'glance/0.8'                 # 0.7 (#223): failure wording on checks, known pages, plain executor text, reconciled counts
@@ -544,7 +544,19 @@ SHORT = {'7.2-29': 'Text whose language is not a valid language code', '7.1-3': 
          '7.21.7-1': 'Characters a font cannot map to text', '7.1-5': 'Styles with no standard tag',
          '7.2-34': 'Untagged or wrongly nested text', '7.18.5-1': 'Links not tagged as Link',
          '7.5-1': 'Table header cells without a direction', '7.1-10': 'Title not shown in the window',
-         '6.2-1': 'Not marked as tagged', '7.20-2': 'Graphics or text reused in several places that claim one place in the tag tree'}
+         '6.2-1': 'Not marked as tagged', '7.20-2': 'Graphics or text reused in several places that claim one place in the tag tree',
+         # the 28 table, list, contents and heading rules that run since 2026-12-24 (lib/verarules.py ADDED)
+         '7.2-3': 'Tables holding something other than rows', '7.2-4': 'Table rows outside a table', '7.2-5': 'Table header sections outside a table',
+         '7.2-6': 'Table body sections outside a table', '7.2-7': 'Table footer sections outside a table', '7.2-8': 'Table header cells outside a row', '7.2-9': 'Table cells outside a row',
+         '7.2-10': 'Table rows holding something other than cells', '7.2-11': 'Tables with more than one header section', '7.2-12': 'Tables with more than one footer section',
+         '7.2-13': 'Tables with a footer section but no body section', '7.2-14': 'Tables with a header section but no body section',
+         '7.2-16': 'Table captions not first or last in their table', '7.2-17': 'List items outside a list', '7.2-18': 'List item text outside a list item',
+         '7.2-19': 'Lists holding something other than list items', '7.2-20': 'List items holding something other than a label and text',
+         '7.2-26': 'Contents entries outside a table of contents', '7.2-27': 'Tables of contents holding something other than entries',
+         '7.2-28': 'Contents captions not first in their table of contents', '7.2-36': 'Table header sections holding something other than rows',
+         '7.2-37': 'Table body sections holding something other than rows', '7.2-38': 'Table footer sections holding something other than rows',
+         '7.2-39': 'Tables with more than one caption', '7.2-40': 'List captions not first in their list', '7.4.4-1': 'Tags holding more than one unnumbered heading',
+         '7.4.4-2': 'Unnumbered headings in a book that also has numbered ones', '7.4.4-3': 'Numbered headings in a book that also has unnumbered ones'}
 
 # #223 (survey 1 & 2): failure phrasing for Automated Checks rows when they fail, so "Deferred" and "To-Do"
 # state what failed rather than repeating the passing assertion name ("No link...", "Every caption...", "checked").
@@ -913,11 +925,12 @@ def glance(record, md, labels=None, han_pages=None, sections=None, release=None)
     def ran(x): return isinstance(x, dict) and 'not_run' not in x and x.get('rules') is not None
     vrules = {r['id']: r for r in (va or {}).get('rules') or []} if isinstance(va, dict) else {}
     brules = {r['id']: r for r in (vb or {}).get('rules') or []} if isinstance(vb, dict) else {}
-    if ran(vb) and ran(va):                                       # WCAG rules newly failing or failing more often
+    vsame = verarules.comparable(vb, va)                          # never two results made with different sets of rules (#227)
+    if vsame:                                                     # WCAG rules newly failing or failing more often
         wv = {k: x for k, x in vrules.items() if x.get('scope') == 'wcag'}
         newly = sorted([k for k in wv if k not in brules] + [k for k in wv if k in brules and wv[k]['failed'] > brules[k]['failed']])
         vera_safe = {'what': SAFETY_VERA, 'ok': not newly}
-    else: newly, vera_safe = None, {'what': SAFETY_VERA, 'ok': False, 'state': 'not checked', 'detail': 'veraPDF did not run on both files'}
+    else: newly, vera_safe = None, {'what': SAFETY_VERA, 'ok': False, 'state': 'not checked', 'detail': verarules.why_not(vb, va)}
     saf = [untagged_entry({'what': label, 'ok': byname[name]['ok']}, record, labels) for name, label in SAFETY if name in byname]   # the five damage checks only
     saf_ok = safety_line(saf)[0]                                   # the line, the Safety card and summary.html: one rule
     lang_ok, lang_txt = language_line(record)
@@ -1120,7 +1133,7 @@ def glance(record, md, labels=None, han_pages=None, sections=None, release=None)
             wr = [x for x in vrules.values() if x.get('scope') == 'wcag']
             for x in wr or [None]:
                 if x is None: add(2, 'check', f'veraPDF: {det}', [], sec('veraPDF'), topic=topics.for_check(name)); continue
-                tail = f' ({x["failed"]} check{"" if x["failed"] == 1 else "s"})'        # #224: the rule's number is in "Details" (its line in the veraPDF section)
+                tail = f' ({x["failed"]} check{"" if x["failed"] == 1 else "s"}{", " + verarules.in_original(x, brules) if vsame else ""})'        # #224: the rule's number is in "Details" (its line in the veraPDF section)
                 add(2, 'check', (SHORT.get(x['id']) or WCAG_NAMES.get(x['id']) or x.get('description') or x['id']) + tail, x.get('pages') or [], sec('veraPDF'), find=f' {x["id"]}', key=f'vera:{x["id"]}', topic=topics.for_vera(x['id']), src=f'vera:{x["id"]}', failed=x['failed'], all_shown=x['failed'] <= VERA_SHOWN,
                     note=None if x['failed'] <= VERA_SHOWN else f'The pages named hold the first {VERA_SHOWN} of the {x["failed"]:,} places. Others can stand on other pages.')
                 if x['id'] not in SHORT: issues[-1]['text_md'] = (x.get('description') or x['id'])[:70] + tail   # review.md's short form
@@ -1283,10 +1296,11 @@ def glance(record, md, labels=None, han_pages=None, sections=None, release=None)
                 fixed[label] = fixed.get(label, 0) + (c if isinstance(c, int) else 1); break
     if (ap.get('offpage') or {}).get('artifacted'):
         fixed['characters outside the page marked as decoration'] = sum(a.get('chars') or 0 for a in ap['offpage']['artifacted'])
-    vg = {'ran_before': ran(vb), 'ran_after': ran(va)}
-    if ran(vb): vg.update(before_rules=vb['totals']['wcag_failed_rules'], before_checks=vb['totals']['wcag_failed_checks'])
-    if ran(va): vg.update(after_rules=va['totals']['wcag_failed_rules'], after_checks=va['totals']['wcag_failed_checks'])
-    if ran(vb) and ran(va):
+    vg = {'ran_before': ran(vb) and (vsame or not ran(va)), 'ran_after': ran(va)}
+    if ran(vb) and ran(va) and not vsame: vg['not_compared'] = verarules.why_not(vb, va)              # its counts would read as a comparison
+    if vg['ran_before']: vg.update(before_rules=vb['totals']['wcag_failed_rules'], before_checks=vb['totals']['wcag_failed_checks'])
+    if ran(va): vg.update(after_rules=va['totals']['wcag_failed_rules'], after_checks=va['totals']['wcag_failed_checks'], rules_not_run=len(verarules.not_run(va)))
+    if vsame:
         vg['newly_failing'] = newly                                                                 # WCAG only
         who = {}
         for when, rs in (('before', brules), ('after', vrules)):
@@ -1364,9 +1378,10 @@ def glance_md(g, html_name='review.html', top=5):
     if vg.get('ran_after'):
         def rc(r, c): return f'{r} WCAG rule{"" if r == 1 else "s"} failing'
         L.append('**veraPDF (WCAG 2.2 machine checks):** '
-                 + (f'{rc(vg["before_rules"], 0)} before ({_n(vg["before_checks"])} check{"" if vg["before_checks"] == 1 else "s"}) → ' if vg.get('ran_before') else 'not run on the original → ')
+                 + (f'{rc(vg["before_rules"], 0)} before ({_n(vg["before_checks"])} check{"" if vg["before_checks"] == 1 else "s"}) → ' if vg.get('ran_before') else 'original checked with a different set of rules → ' if vg.get('not_compared') else 'not run on the original → ')
                  + f'{vg["after_rules"]} after ({_n(vg["after_checks"])} check{"" if vg["after_checks"] == 1 else "s"})'
-                 + (f' · {len(vg["newly_failing"])} newly failing' if 'newly_failing' in vg else ''))
+                 + (f' · {len(vg["newly_failing"])} newly failing' if 'newly_failing' in vg else '')
+                 + (f' · {vg["rules_not_run"]} rules not checked' if vg.get('rules_not_run') else ''))
     else: L.append(f'**veraPDF (WCAG 2.2 machine checks):** {vg.get("not_run") or "not run"}')
     L += ['', 'Automated checks are evidence, not sign-off.', '']
     iss = g['issues']

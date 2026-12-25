@@ -176,7 +176,7 @@
             </error>
             <references/>
         </rule>
-        <rule object="SATable" tags="major,machine,structure,table">
+        <rule object="SETable" tags="major,machine,structure,table">
             <id specification="ISO_14289_1" clause="7.2" testNumber="3"/>
             <description>Table element may contain only TR, THead, TBody, TFoot and Caption elements</description>
             <test>kidsStandardTypes.split('&amp;').filter(elem =&gt; elem != 'TR' &amp;&amp; elem != 'THead' &amp;&amp; elem != 'TBody' &amp;&amp; elem != 'TFoot' &amp;&amp; elem != 'Caption').length == 0 || kidsStandardTypes == ''</test>
@@ -185,15 +185,13 @@
                 <arguments>
                     <argument>kidsStandardTypes.split('&amp;').filter(elem =&gt; elem != 'TR' &amp;&amp; elem != 'THead'
                         &amp;&amp; elem != 'TBody' &amp;&amp; elem != 'TFoot' &amp;&amp; elem != 'Caption').toString()</argument>
-                    <argument></argument>
-                    <argument name="structureID">structureID</argument>
                 </arguments>
             </error>
             <references>
                 <reference specification="ISO 32000-1:2008" clause="14.8.4.3.4"/>
             </references>
         </rule>
-        <rule object="SATR" tags="major,machine,structure,table">
+        <rule object="SETR" tags="major,machine,structure,table">
             <id specification="ISO_14289_1" clause="7.2" testNumber="4"/>
             <description>TR element should be contained in Table, THead, TBody or TFoot element</description>
             <test>/^(Table|THead|TBody|TFoot)$/.test(parentStandardType)</test>
@@ -201,15 +199,13 @@
                 <message>TR element contained in %1 instead of Table, THead, TBody or TFoot element</message>
                 <arguments>
                     <argument>parentStandardType</argument>
-                    <argument></argument>
-                    <argument name="structureID">structureID</argument>
                 </arguments>
             </error>
             <references>
                 <reference specification="ISO 32000-1:2008" clause="14.8.4.3.4"/>
             </references>
         </rule>
-        <rule object="SATHead" tags="major,machine,structure,table">
+        <rule object="SETHead" tags="major,machine,structure,table">
             <id specification="ISO_14289_1" clause="7.2" testNumber="5"/>
             <description>THead element should be contained in Table element</description>
             <test>parentStandardType == 'Table'</test>
@@ -217,15 +213,13 @@
                 <message>THead element contained in %1 instead of Table element</message>
                 <arguments>
                     <argument>parentStandardType</argument>
-                    <argument></argument>
-                    <argument name="structureID">structureID</argument>
                 </arguments>
             </error>
             <references>
                 <reference specification="ISO 32000-1:2008" clause="14.8.4.3.4"/>
             </references>
         </rule>
-        <rule object="SATBody" tags="major,machine,structure,table">
+        <rule object="SETBody" tags="major,machine,structure,table">
             <id specification="ISO_14289_1" clause="7.2" testNumber="6"/>
             <description>TBody element should be contained in Table element</description>
             <test>parentStandardType == 'Table'</test>
@@ -233,15 +227,13 @@
                 <message>TBody element contained in %1 instead of Table element</message>
                 <arguments>
                     <argument>parentStandardType</argument>
-                    <argument></argument>
-                    <argument name="structureID">structureID</argument>
                 </arguments>
             </error>
             <references>
                 <reference specification="ISO 32000-1:2008" clause="14.8.4.3.4"/>
             </references>
         </rule>
-        <rule object="SATFoot" tags="major,machine,structure,table">
+        <rule object="SETFoot" tags="major,machine,structure,table">
             <id specification="ISO_14289_1" clause="7.2" testNumber="7"/>
             <description>TFoot element should be contained in Table element</description>
             <test>parentStandardType == 'Table'</test>
@@ -249,15 +241,13 @@
                 <message>TFoot element contained in %1 instead of Table element</message>
                 <arguments>
                     <argument>parentStandardType</argument>
-                    <argument></argument>
-                    <argument name="structureID">structureID</argument>
                 </arguments>
             </error>
             <references>
                 <reference specification="ISO 32000-1:2008" clause="14.8.4.3.4"/>
             </references>
         </rule>
-        <rule object="SATH" tags="major,machine,structure,table">
+        <rule object="SETH" tags="major,machine,structure,table">
             <id specification="ISO_14289_1" clause="7.2" testNumber="8"/>
             <description>TH element should be contained in TR element</description>
             <test>parentStandardType == 'TR'</test>
@@ -265,15 +255,13 @@
                 <message>TH element contained in %1 instead of TR element</message>
                 <arguments>
                     <argument>parentStandardType</argument>
-                    <argument></argument>
-                    <argument name="structureID">structureID</argument>
                 </arguments>
             </error>
             <references>
                 <reference specification="ISO 32000-1:2008" clause="14.8.4.3.4"/>
             </references>
         </rule>
-        <rule object="SATD" tags="major,machine,structure,table">
+        <rule object="SETD" tags="major,machine,structure,table">
             <id specification="ISO_14289_1" clause="7.2" testNumber="9"/>
             <description>TD element should be contained in TR element</description>
             <test>parentStandardType == 'TR'</test>
@@ -281,15 +269,13 @@
                 <message>TD element contained in %1 instead of TR element</message>
                 <arguments>
                     <argument>parentStandardType</argument>
-                    <argument></argument>
-                    <argument name="structureID">structureID</argument>
                 </arguments>
             </error>
             <references>
                 <reference specification="ISO 32000-1:2008" clause="14.8.4.3.4"/>
             </references>
         </rule>
-        <rule object="SATR" tags="major,machine,structure,table">
+        <rule object="SETR" tags="major,machine,structure,table">
             <id specification="ISO_14289_1" clause="7.2" testNumber="10"/>
             <description>TR element may contain only TH and TD elements</description>
             <test>/^(TH|TD)(&amp;(TH|TD))*$/.test(kidsStandardTypes) || kidsStandardTypes == ''</test>
@@ -297,73 +283,55 @@
                 <message>TR element contains %1 element(s) instead of TH or TD</message>
                 <arguments>
                     <argument>kidsStandardTypes.split('&amp;').filter(elem =&gt; elem != 'TD' &amp;&amp; elem != 'TH').toString()</argument>
-                    <argument></argument>
-                    <argument name="structureID">structureID</argument>
                 </arguments>
             </error>
             <references>
                 <reference specification="ISO 32000-1:2008" clause="14.8.4.3.4"/>
             </references>
         </rule>
-        <rule object="SATable" tags="major,machine,structure,table">
+        <rule object="SETable" tags="major,machine,structure,table">
             <id specification="ISO_14289_1" clause="7.2" testNumber="11"/>
             <description>Table element should contain zero or one THead kid</description>
             <test>kidsStandardTypes.split('&amp;').filter(elem =&gt; elem == 'THead').length &lt;= 1</test>
             <error>
                 <message>Table element contains more than one THead kid</message>
-                <arguments>
-                    <argument></argument>
-                    <argument></argument>
-                    <argument name="structureID">structureID</argument>
-                </arguments>
+                <arguments/>
             </error>
             <references>
                 <reference specification="ISO 32000-1:2008" clause="14.8.4.3.4"/>
             </references>
         </rule>
-        <rule object="SATable" tags="major,machine,structure,table">
+        <rule object="SETable" tags="major,machine,structure,table">
             <id specification="ISO_14289_1" clause="7.2" testNumber="12"/>
             <description>Table element should contain zero or one TFoot kid</description>
             <test>kidsStandardTypes.split('&amp;').filter(elem =&gt; elem == 'TFoot').length &lt;= 1</test>
             <error>
                 <message>Table element contains more than one TFoot kid</message>
-                <arguments>
-                    <argument></argument>
-                    <argument></argument>
-                    <argument name="structureID">structureID</argument>
-                </arguments>
+                <arguments/>
             </error>
             <references>
                 <reference specification="ISO 32000-1:2008" clause="14.8.4.3.4"/>
             </references>
         </rule>
-        <rule object="SATable" tags="major,machine,structure,table">
+        <rule object="SETable" tags="major,machine,structure,table">
             <id specification="ISO_14289_1" clause="7.2" testNumber="13"/>
             <description>If Table element contains TFoot kid, Table element should contain one or more TBody kids</description>
             <test>kidsStandardTypes.split('&amp;').filter(elem =&gt; elem == 'TFoot').length == 0 || kidsStandardTypes.split('&amp;').filter(elem =&gt; elem == 'TBody').length &gt; 0</test>
             <error>
                 <message>Table element contains TFoot kid, but does not contain TBody kids</message>
-                <arguments>
-                    <argument></argument>
-                    <argument></argument>
-                    <argument name="structureID">structureID</argument>
-                </arguments>
+                <arguments/>
             </error>
             <references>
                 <reference specification="ISO 32000-1:2008" clause="14.8.4.3.4"/>
             </references>
         </rule>
-        <rule object="SATable" tags="major,machine,structure,table">
+        <rule object="SETable" tags="major,machine,structure,table">
             <id specification="ISO_14289_1" clause="7.2" testNumber="14"/>
             <description>If Table element contains THead kid, Table element should contain one or more TBody kids</description>
             <test>kidsStandardTypes.split('&amp;').filter(elem =&gt; elem == 'THead').length == 0 || kidsStandardTypes.split('&amp;').filter(elem =&gt; elem == 'TBody').length &gt; 0</test>
             <error>
                 <message>Table element contains THead kid, but does not contain TBody kids</message>
-                <arguments>
-                    <argument></argument>
-                    <argument></argument>
-                    <argument name="structureID">structureID</argument>
-                </arguments>
+                <arguments/>
             </error>
             <references>
                 <reference specification="ISO 32000-1:2008" clause="14.8.4.3.4"/>
@@ -381,7 +349,7 @@
                 <reference specification="ISO 32000-1:2008" clause="14.8.4.3.4"/>
             </references>
         </rule>
-        <rule object="SATable" tags="major,machine,structure,table">
+        <rule object="SETable" tags="major,machine,structure,table">
             <id specification="ISO_14289_1" clause="7.2" testNumber="16"/>
             <description>Table element may contain a Caption element as its first or last kid</description>
             <test>kidsStandardTypes.indexOf('&amp;Caption&amp;') &lt; 0</test>
@@ -389,15 +357,13 @@
                 <message>Table element contains Caption as its %1 child instead of first or last one</message>
                 <arguments>
                     <argument>kidsStandardTypes.split('&amp;').slice(1).findIndex(elem =&gt; elem == 'Caption') + 2</argument>
-                    <argument></argument>
-                    <argument name="structureID">structureID</argument>
                 </arguments>
             </error>
             <references>
                 <reference specification="ISO 32000-1:2008" clause="14.8.4.3.4"/>
             </references>
         </rule>
-        <rule object="SALI" tags="major,machine,structure,list">
+        <rule object="SELI" tags="major,machine,structure,list">
             <id specification="ISO_14289_1" clause="7.2" testNumber="17"/>
             <description>LI element should be contained in L element</description>
             <test>parentStandardType == 'L'</test>
@@ -405,15 +371,13 @@
                 <message>LI element contained in %1 instead of L element</message>
                 <arguments>
                     <argument>parentStandardType</argument>
-                    <argument></argument>
-                    <argument name="structureID">structureID</argument>
                 </arguments>
             </error>
             <references>
                 <reference specification="ISO 32000-1:2008" clause="14.8.4.3.3"/>
             </references>
         </rule>
-        <rule object="SALBody" tags="major,machine,structure,list">
+        <rule object="SELBody" tags="major,machine,structure,list">
             <id specification="ISO_14289_1" clause="7.2" testNumber="18"/>
             <description>LBody element should be contained in LI element</description>
             <test>parentStandardType == 'LI'</test>
@@ -421,15 +385,13 @@
                 <message>LBody element contained in %1 instead of LI element</message>
                 <arguments>
                     <argument>parentStandardType</argument>
-                    <argument></argument>
-                    <argument name="structureID">structureID</argument>
                 </arguments>
             </error>
             <references>
                 <reference specification="ISO 32000-1:2008" clause="14.8.4.3.3"/>
             </references>
         </rule>
-        <rule object="SAL" tags="major,machine,structure,list">
+        <rule object="SEL" tags="major,machine,structure,list">
             <id specification="ISO_14289_1" clause="7.2" testNumber="19"/>
             <description>L element may contain only L, LI and Caption elements</description>
             <test>kidsStandardTypes.split('&amp;').filter(elem =&gt; elem != 'L' &amp;&amp; elem != 'LI' &amp;&amp; elem != 'Caption').length == 0 || kidsStandardTypes == ''</test>
@@ -438,15 +400,13 @@
                 <arguments>
                     <argument>kidsStandardTypes.split('&amp;').filter(elem =&gt; elem != 'L' &amp;&amp; elem != 'LI'
                         &amp;&amp; elem != 'Caption').toString()</argument>
-                    <argument></argument>
-                    <argument name="structureID">structureID</argument>
                 </arguments>
             </error>
             <references>
                 <reference specification="ISO 32000-1:2008" clause="14.8.4.3.3"/>
             </references>
         </rule>
-        <rule object="SALI" tags="major,machine,structure,list">
+        <rule object="SELI" tags="major,machine,structure,list">
             <id specification="ISO_14289_1" clause="7.2" testNumber="20"/>
             <description>LI element may contain only Lbl and LBody elements</description>
             <test>/^(Lbl|LBody)(&amp;(Lbl|LBody))*$/.test(kidsStandardTypes) || kidsStandardTypes == ''</test>
@@ -454,8 +414,6 @@
                 <message>LI element contains %1 element(s) instead of Lbl or LBody</message>
                 <arguments>
                     <argument>kidsStandardTypes.split('&amp;').filter(elem =&gt; elem != 'LBody' &amp;&amp; elem != 'Lbl').toString()</argument>
-                    <argument></argument>
-                    <argument name="structureID">structureID</argument>
                 </arguments>
             </error>
             <references>
@@ -512,7 +470,7 @@
             </error>
             <references/>
         </rule>
-        <rule object="SATOCI" tags="major,machine,structure,toc">
+        <rule object="SETOCI" tags="major,machine,structure,toc">
             <id specification="ISO_14289_1" clause="7.2" testNumber="26"/>
             <description>TOCI element should be contained in TOC element</description>
             <test>parentStandardType == 'TOC'</test>
@@ -520,15 +478,13 @@
                 <message>TOCI element contained in %1 instead of TOC element</message>
                 <arguments>
                     <argument>parentStandardType</argument>
-                    <argument></argument>
-                    <argument name="structureID">structureID</argument>
                 </arguments>
             </error>
             <references>
                 <reference specification="ISO 32000-1:2008" clause="14.8.4.2"/>
             </references>
         </rule>
-        <rule object="SATOC" tags="major,machine,structure,toc">
+        <rule object="SETOC" tags="major,machine,structure,toc">
             <id specification="ISO_14289_1" clause="7.2" testNumber="27"/>
             <description>TOC element may contain only TOC, TOCI and Caption elements</description>
             <test>kidsStandardTypes.split('&amp;').filter(elem =&gt; elem != 'TOC' &amp;&amp; elem != 'TOCI' &amp;&amp; elem != 'Caption').length == 0 || kidsStandardTypes == ''</test>
@@ -537,15 +493,13 @@
                 <arguments>
                     <argument>kidsStandardTypes.split('&amp;').filter(elem =&gt; elem != 'TOC' &amp;&amp; elem != 'TOCI'
                         &amp;&amp; elem != 'Caption').toString()</argument>
-                    <argument></argument>
-                    <argument name="structureID">structureID</argument>
                 </arguments>
             </error>
             <references>
                 <reference specification="ISO 32000-1:2008" clause="14.8.4.2"/>
             </references>
         </rule>
-        <rule object="SATOC" tags="major,machine,structure,toc">
+        <rule object="SETOC" tags="major,machine,structure,toc">
             <id specification="ISO_14289_1" clause="7.2" testNumber="28"/>
             <description>TOC element may contain a Caption element only as its first kid</description>
             <test>kidsStandardTypes == '' || kidsStandardTypes.split('&amp;').slice(1).findIndex(elem =&gt; elem == 'Caption') &lt; 0</test>
@@ -553,8 +507,6 @@
                 <message>TOC element contains Caption as its %1 child instead of first one</message>
                 <arguments>
                     <argument>kidsStandardTypes.split('&amp;').slice(1).findIndex(elem =&gt; elem == 'Caption') + 2</argument>
-                    <argument></argument>
-                    <argument name="structureID">structureID</argument>
                 </arguments>
             </error>
             <references>
@@ -626,7 +578,7 @@
             </error>
             <references/>
         </rule>
-        <rule object="SATHead" tags="major,machine,structure,table">
+        <rule object="SETHead" tags="major,machine,structure,table">
             <id specification="ISO_14289_1" clause="7.2" testNumber="36"/>
             <description>THead element may contain only TR elements</description>
             <test>kidsStandardTypes.split('&amp;').filter(elem =&gt; elem != 'TR').length == 0 || kidsStandardTypes == ''</test>
@@ -634,15 +586,13 @@
                 <message>THead element contains %1 element(s) instead of TR</message>
                 <arguments>
                     <argument>kidsStandardTypes.split('&amp;').filter(elem =&gt; elem != 'TR').toString()</argument>
-                    <argument></argument>
-                    <argument name="structureID">structureID</argument>
                 </arguments>
             </error>
             <references>
                 <reference specification="ISO 32000-1:2008" clause="14.8.4.3.4"/>
             </references>
         </rule>
-        <rule object="SATBody" tags="major,machine,structure,table">
+        <rule object="SETBody" tags="major,machine,structure,table">
             <id specification="ISO_14289_1" clause="7.2" testNumber="37"/>
             <description>TBody element may contain only TR elements</description>
             <test>kidsStandardTypes.split('&amp;').filter(elem =&gt; elem != 'TR').length == 0 || kidsStandardTypes == ''</test>
@@ -650,15 +600,13 @@
                 <message>TBody element contains %1 element(s) instead of TR</message>
                 <arguments>
                     <argument>kidsStandardTypes.split('&amp;').filter(elem =&gt; elem != 'TR').toString()</argument>
-                    <argument></argument>
-                    <argument name="structureID">structureID</argument>
                 </arguments>
             </error>
             <references>
                 <reference specification="ISO 32000-1:2008" clause="14.8.4.3.4"/>
             </references>
         </rule>
-        <rule object="SATFoot" tags="major,machine,structure,table">
+        <rule object="SETFoot" tags="major,machine,structure,table">
             <id specification="ISO_14289_1" clause="7.2" testNumber="38"/>
             <description>TFoot element may contain only TR elements</description>
             <test>kidsStandardTypes.split('&amp;').filter(elem =&gt; elem != 'TR').length == 0 || kidsStandardTypes == ''</test>
@@ -666,15 +614,13 @@
                 <message>TFoot element contains %1 element(s) instead of TR</message>
                 <arguments>
                     <argument>kidsStandardTypes.split('&amp;').filter(elem =&gt; elem != 'TR').toString()</argument>
-                    <argument></argument>
-                    <argument name="structureID">structureID</argument>
                 </arguments>
             </error>
             <references>
                 <reference specification="ISO 32000-1:2008" clause="14.8.4.3.4"/>
             </references>
         </rule>
-        <rule object="SATable" tags="major,machine,structure,table">
+        <rule object="SETable" tags="major,machine,structure,table">
             <id specification="ISO_14289_1" clause="7.2" testNumber="39"/>
             <description>Table element may contain only one Caption element</description>
             <test>kidsStandardTypes.split('&amp;').filter(elem =&gt; elem == 'Caption').length &lt; 2</test>
@@ -682,15 +628,13 @@
                 <message>Table element contains %1 Caption elements instead of one</message>
                 <arguments>
                     <argument>kidsStandardTypes.split('&amp;').filter(elem =&gt; elem == 'Caption').length</argument>
-                    <argument></argument>
-                    <argument name="structureID">structureID</argument>
                 </arguments>
             </error>
             <references>
                 <reference specification="ISO 32000-1:2008" clause="14.8.4.3.4"/>
             </references>
         </rule>
-        <rule object="SAL" tags="major,machine,structure,list">
+        <rule object="SEL" tags="major,machine,structure,list">
             <id specification="ISO_14289_1" clause="7.2" testNumber="40"/>
             <description>L element may contain a Caption element only as its first kid</description>
             <test>kidsStandardTypes == '' || kidsStandardTypes.split('&amp;').slice(1).findIndex(elem =&gt; elem == 'Caption') &lt; 0</test>
@@ -698,8 +642,6 @@
                 <message>L element contains Caption as its %1 child instead of first one</message>
                 <arguments>
                     <argument>kidsStandardTypes.split('&amp;').slice(1).findIndex(elem =&gt; elem == 'Caption') + 2</argument>
-                    <argument></argument>
-                    <argument name="structureID">structureID</argument>
                 </arguments>
             </error>
             <references>
@@ -762,7 +704,7 @@
                 <reference specification="ISO 32000-1:2008" clause="14.7.2"/>
             </references>
         </rule>
-        <rule object="SAStructElem" tags="major,machine,structure,heading">
+        <rule object="PDStructElem" tags="major,machine,structure,heading">
             <id specification="ISO_14289_1" clause="7.4.4" testNumber="1"/>
             <description>Each node in the tag tree shall contain at most one child H tag</description>
             <test>kidsStandardTypes.split('&amp;').filter(elem =&gt; elem == 'H').length &lt;= 1</test>
@@ -772,7 +714,7 @@
             </error>
             <references/>
         </rule>
-        <rule object="SAH" deferred="true" tags="major,machine,structure,heading">
+        <rule object="SEH" deferred="true" tags="major,machine,structure,heading">
             <id specification="ISO_14289_1" clause="7.4.4" testNumber="2"/>
             <description>All documents shall be either strongly or weakly structured, but not both</description>
             <test>usesHn == false</test>
@@ -782,7 +724,7 @@
             </error>
             <references/>
         </rule>
-        <rule object="SAHn" deferred="true" tags="major,machine,structure,heading">
+        <rule object="SEHn" deferred="true" tags="major,machine,structure,heading">
             <id specification="ISO_14289_1" clause="7.4.4" testNumber="3"/>
             <description>All documents shall be either strongly or weakly structured, but not both</description>
             <test>usesH == false</test>
@@ -1400,11 +1342,11 @@
             <defaultValue>false</defaultValue>
             <value>containsLang</value>
         </variable>
-        <variable name="usesH" object="SAH">
+        <variable name="usesH" object="SEH">
             <defaultValue>false</defaultValue>
             <value>true</value>
         </variable>
-        <variable name="usesHn" object="SAHn">
+        <variable name="usesHn" object="SEHn">
             <defaultValue>false</defaultValue>
             <value>true</value>
         </variable>

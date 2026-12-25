@@ -105,7 +105,7 @@ write_summary() {
   [[ -n ${SUMMARY_ONLY:-} ]] || CREDIT=$(python3 decide.py --credit 2>/dev/null || true)
 python3 - "$B/books.tsv" "$B/todo.tsv" "$B" "$LABEL" "$WALL" "$CREDIT" "$AGAIN" "$STARTED" "${SUMMARY_ONLY:-}" "${SPENT_BEFORE:-}" <<'PY'
 import sys, json, os, collections
-from lib import origin, costs                            # the AI call's real cost per page, also for a reused reply (11.5)
+from lib import origin, costs, verarules                 # the AI call's real cost per page, also for a reused reply (11.5)
 books, todo, B, label, wall, credit, again, started, only, before = sys.argv[1:11]; wall = float(wall)
 rate_limited = False
 def fmt(s): return f'{s:.0f}s' if s < 60 else f'{int(s // 60)}m {s % 60:02.0f}s'
@@ -118,7 +118,7 @@ def intake_of(R):
     return j, (j.get('summary') or ('not run' if not j else j.get('status') or 'not recorded')).replace('|', '/')
 total = wasted = 0.0; done = n = 0; starts = []; failed = []; flagged = []; waiting = []; needs_lang = []
 call_cost = 0.0; call_pages = 0                       # the AI calls' own cost (the original call's for a reused reply)
-models, prompts, runs_at = collections.Counter(), collections.Counter(), []
+models, prompts, runs_at, skipped = collections.Counter(), collections.Counter(), [], []      # skipped: rules veraPDF could not run, per book
 for line in open(books):
     name = line.split('\t')[0]; R = os.path.join(B, name); n += 1
     rec = load(os.path.join(R, 'record.json'))
@@ -163,11 +163,12 @@ for line in open(books):
     ai = origin.summary(rec)
     if ai['cost_usd'] is not None and pages: call_cost += ai['cost_usd']; call_pages += pages
     per_page = origin.money(ai['cost_per_page_usd']) if ai['cost_per_page_usd'] is not None else 'not recorded'
-    vb, va = ((rec.get('verapdf') or {}).get(k) or {} for k in ('before', 'after'))
-    if vb.get('rules') is not None and va.get('rules') is not None:          # WCAG rules only
+    vb, va = ((rec.get('verapdf') or {}).get(k) or {} for k in ('before', 'after')); skipped.append(len(verarules.not_run(va)))
+    if verarules.comparable(vb, va):          # WCAG rules only
         wb, wa = ([r for r in v['rules'] if r.get('scope') == 'wcag'] for v in (vb, va))
         new_ = sum(1 for r in wa if r['id'] not in {x['id'] for x in wb})
         ua = f'{len(wb)} → {len(wa)}' + (f' (**{new_} new**)' if new_ else '')
+    elif verarules.ran(vb) and verarules.ran(va): ua = f'{sum(1 for r in va["rules"] if r.get("scope") == "wcag")} (original not compared)'   # two sets of rules
     else: ua = 'not run'
     dash = f' · [dashboard]({name}/review.html)' if os.path.exists(os.path.join(R, 'review.html')) else ''
     L.append(f'| {name} | done | {intake} | {pages} | {cost} | {per_page} | {fmt(t)} | {checks} | {ua} | `{name}/{rec["document"].get("output") or ""}`{dash} |')
@@ -200,7 +201,8 @@ if failed:
           + (' (wait a few minutes first: the model was rate-limited)' if rate_limited else '') + ':', '', f'    RETRY=1 {jobs}{again}', '']
 L += [f'Results are relative to {B}/', '',
       'Checks flagged = rows marked CHECK in each review.md. Open the review.md of any book with flags before running PAC.',
-      'WCAG rules = veraPDF\'s WCAG 2.2 machine-check rules failing on the original → on the result; "new" = rules the result fails and the original passed.']
+      'WCAG rules = veraPDF\'s WCAG 2.2 machine-check rules failing on the original → on the result; "new" = rules the result fails and the original passed.'
+      + (f' {note_}' if (note_ := verarules.batch_note(skipped)) else '')]
 if flagged:
     L += ['', 'Flagged at intake = stopped before any model call; `<book>/_intake/intake.json` has the measurements. '
           'For an unusable text layer, FORCE_OCR=1 with RETRY=1 OCRs every page instead (page images + OCR text).']

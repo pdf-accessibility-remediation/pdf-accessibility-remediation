@@ -901,6 +901,20 @@ def _run(args, say, what, quiet=False, env=None):
     if r.returncode != 0: raise Refused(f'{what} failed (exit {r.returncode}): the current result is unchanged; the session stays finished (run --apply again)')
     say(f'  ✓ {what}: {d:.1f}s'); return round(d, 1)
 
+def original_again(rec, inp, W, t, say=say_):
+    """#227: the run's veraPDF result on its input was made with another set of rules than today's, so a fault that only
+    today's rules find would read as made by the run. veraPDF then checks the input again; report.py saves the new result
+    with the version, so this happens once per book. Returns its path in W, or None: up to date, never made, or veraPDF
+    can't check the input now (report.py then compares nothing and says so)."""
+    import vera
+    if not vera.outdated(((rec or {}).get('verapdf') or {}).get('before')): return None
+    path = os.path.join(W, 'verapdf_before.json')
+    try: t['4/5 veraPDF on the original again (its set of rules has changed)'] = _run(['vera.py', inp, path], say, 'veraPDF on the original again (its set of rules has changed)', quiet=True)
+    except Refused as e: say(f'  veraPDF could not check the original again: {e}'); return None
+    new = load(path)
+    if vera.verarules.ran(new): return path
+    say(f'  veraPDF could not check the original again: {(new or {}).get("not_run") or "no result"}'); return None
+
 def reapply(R, s, pdf=None, say=say_):
     """Apply session s's reviewed order to the run's input (no AI call), verify, report, and make it the current version.
     The current version is moved to reviews/versions/<its id>/ only after all three succeed."""
@@ -932,6 +946,7 @@ def reapply(R, s, pdf=None, say=say_):
                                      env={'APPLY_CJK_CHECKED': ','.join(checked), **fixes})
     t['4/5 verify (no model)'] = _run(['verify.py', inp, os.path.join(W, out)] + ([f'--role={role}'] if role else []), say,
                                       'verify (no model)', quiet=True)
+    vb = original_again(rec, inp, W, t, say)
     save(os.path.join(W, 'timing.json'), t)
     dg = load(os.path.join(p['audit'], 'digest.json'))
     ro = readable(core.reading_order_for, p['audit'], dg, ai)
@@ -941,7 +956,7 @@ def reapply(R, s, pdf=None, say=say_):
             'decisions': decision_list(items, s.get('decisions') or {}), 'run_id': b['run_id'], 'run': os.path.relpath(R, HERE)}
     save(os.path.join(W, 'review_session.json'), info)
     _run(['report.py', W, p['audit'], '--keep', f'--pdf={out}', f'--from-record={os.path.join(R, "record.json")}',
-          f'--intake={os.path.join(R, "_intake")}'], say, 'report')
+          f'--intake={os.path.join(R, "_intake")}'] + ([f'--vera-before={vb}'] if vb else []), say, 'report')
     for n in os.listdir(W):                              # a version is its outputs only
         if n not in OUT_FILES and n != out: (shutil.rmtree if os.path.isdir(os.path.join(W, n)) else os.remove)(os.path.join(W, n))
     promote(R, s['id'], out, say)

@@ -1,6 +1,9 @@
 """vera.py: run veraPDF (WCAG 2.2 machine profile) on one PDF and sort its failures into WCAG and PDF/UA-only.
 
     python vera.py FILE.pdf OUT.json     validate FILE.pdf, write the summary to OUT.json
+    python vera.py --renew FILE.pdf OUT.json   the same, only when OUT.json is missing or was made with another profile;
+                                         a result that can't be made again is kept as it is
+    python vera.py --outdated OUT.json   exit 0 if OUT.json was made with another profile than today's, else 1
     python vera.py --check               exit 0 if veraPDF runs (or VERAPDF=off), else print why and exit 1
 
 audit.py runs it on the original and verify.py on the result, each in the background while their own checks run:
@@ -9,21 +12,26 @@ audit.py runs it on the original and verify.py on the result, each in the backgr
 veraPDF is found from $VERAPDF (path to the `verapdf` launcher), else `verapdf` on PATH; VERAPDF=off skips it.
 The profile is pinned in verapdf/WCAG-2-2-Machine.xml; verapdf/rules.json says which success criterion each rule
 belongs to, or why it is PDF/UA-only. A rule not listed there counts as WCAG and is listed as unclassified.
-The profile includes the PDF/UA-1 rules, so one run serves both the WCAG count and the PDF/UA view.
+The profile includes the PDF/UA-1 rules, so one run serves both the WCAG count and the PDF/UA view. 28 of its rules name
+their objects as veraPDF's own PDF/UA-1 profile does, because the names in the published file make no checks; 11 others
+still make none and are written into each result as rules_not_run (lib/verarules.py, #227).
 
 Each failed rule also says who can fix it:
 
     executor   apply.py fixes it by itself, whatever the work order says (flags, links, note IDs, the OCR layer's font,
                role-map loops and remaps of standard tags, Lang spelling, header-cell scope)
     model      it needs a decision the work order can carry (alt text, headings, language, untagged content, role map,
-               broken table or list structure); 'key' names the work-order key and 'objs' the tags it failed on
-    person     nothing in the pipeline fixes it (fonts, Formula alt, the PDF/UA claim)
+               a table's rows and columns that don't add up); 'key' names the work-order key and 'objs' the tags it failed on
+    person     nothing in the pipeline fixes it (fonts, Formula alt, the PDF/UA claim), or the AI isn't told about it yet:
+               the 28 rules on tables, lists, contents and headings built from the wrong tags
 
 The full summary goes to verapdf.json (audit) and the verify JSON (verify); report.py compares the two.
-pdfua_check(summary) is the digest's view, in the shape decide.py reads (it sends the model only the 'model' rules).
+pdfua_check(summary) is the digest's view, in the shape decide.py reads (it sends the model only the 'model' rules, and
+the count of the others). The 28 rules are left out of it, so what the AI is sent stays the same.
 """
 import sys, os, re, json, shutil, subprocess, tempfile, time, hashlib
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from lib import verarules
 from lib import peak  # noqa: F401  #167: this step's peak memory, written at exit when run_api.sh asks (PEAK_FILE)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -44,12 +52,12 @@ EXECUTOR = {'6.2-1', '7.1-10', '7.1-11', '7.9-1', '7.9-2', '7.18.1-2', '7.18.3-1
 # key here (other than a language rule, fixed by document.lang) is sent with key null and listed in review.md.
 KEY = {'7.1-1': 'artifacts', '7.1-2': 'artifacts', '7.1-3': 'artifacts', '7.1-5': 'rolemap', '7.1-9': 'document', '7.3-1': 'alt',
        '7.5-1': 'tables', '7.5-2': 'tables',     # fix_th_scope sets the plain cases; header rows the table lacks are a decision
-       '7.4.4-1': 'rolemap', '7.4.4-2': 'rolemap', '7.4.4-3': 'rolemap', '4.1.2-18': 'retype', '4.1.2-19': 'retype',
-       **{f'7.2-{n}': 'flatten' for n in (*range(3, 21), *range(36, 44))},       # broken table or list structure
-       **{f'7.2-{n}': 'toc' for n in (26, 27, 28)}}
+       '4.1.2-18': 'retype', '4.1.2-19': 'retype',
+       **{f'7.2-{n}': 'flatten' for n in (15, 41, 42, 43)}}                      # a table's rows and columns that don't add up
 MODEL = {'7.1-3', '7.1-5', '7.1-9', *KEY}
 PERSON = {'5-1', '7.7-1', '1.4.10-1', '7.18.6.2-2'}   # PDF/UA claim (a person's sign-off); Formula alt, Figure BBox, media alt: no key fixes them
 def who(rule, tags):
+    if rule in verarules.ADDED: return 'person'       # #227: until a repair is agreed; "flatten" would take the table or list apart
     if rule in EXECUTOR: return 'executor'
     if rule in MODEL: return 'model'
     if rule in PERSON: return 'person'
@@ -58,6 +66,10 @@ def who(rule, tags):
     if 'lang' in tags: return 'model'
     return 'person'
 def key_for(rule, tags): return KEY.get(rule) or ('document' if 'lang' in (tags or []) else None)
+
+
+def profile_sha(): return hashlib.sha256(open(PROFILE, 'rb').read()).hexdigest()[:12]
+def outdated(s): return verarules.ran(s) and s.get('profile_sha256') != profile_sha()     # made with another set of rules than today's
 
 
 def find():
@@ -189,7 +201,7 @@ def summarize(rep, pdf, seconds):
     rules.sort(key=lambda r: (r['scope'] != 'wcag', SEVERITY.index(r['severity']) if r['severity'] in SEVERITY else 9, -r['failed']))
     w = [r for r in rules if r['scope'] == 'wcag']; u = [r for r in rules if r['scope'] != 'wcag']
     return {'tool': tool, 'profile': res.get('profileName', os.path.basename(PROFILE)),
-            'profile_sha256': hashlib.sha256(open(PROFILE, 'rb').read()).hexdigest()[:12], 'seconds': seconds,
+            'profile_sha256': profile_sha(), 'rules_not_run': list(verarules.CANT_RUN), 'seconds': seconds,
             'compliant': bool(res.get('compliant')),
             'passed_rules': res['details'].get('passedRules'), 'failed_rules': res['details'].get('failedRules'),
             'totals': {'wcag_failed_rules': len(w), 'wcag_failed_checks': sum(r['failed'] for r in w),
@@ -200,22 +212,27 @@ def summarize(rep, pdf, seconds):
 
 def pdfua_check(s):
     """The digest's view of a summary, or {'skipped': why}: every failed rule with who fixes it. decide.py sends the
-    model only the 'model' rules."""
+    model only the 'model' rules. verarules.ADDED are left out, as if they had not run (#227): the request and the digest
+    of an earlier audit stay the same, byte for byte."""
     if 'not_run' in s: return {'skipped': s['not_run']}
-    return {'tool': s['tool'], 'profile': s['profile'], 'compliant': s['compliant'], 'failed_rules': s['failed_rules'],
+    told = [r for r in s['rules'] if r['id'] not in verarules.ADDED]; left = len(s['rules']) - len(told)
+    failed = s['failed_rules'] - left if left else s['failed_rules']
+    return {'tool': s['tool'], 'profile': s['profile'], 'compliant': s['compliant'] or bool(left and not failed), 'failed_rules': failed,
             'rules': [{'rule': r['id'], 'description': r['description'][:240], 'tags': r['tags'], 'failed': r['failed'],
                        'who': r['who'], 'key': r.get('key'), 'examples': r['examples'],
-                       **({'objs': r.get('objs') or []} if r['who'] == 'model' else {})} for r in s['rules']]}
+                       **({'objs': r.get('objs') or []} if r['who'] == 'model' else {})} for r in told]}
 
 
 def line(s):
     """One line for the terminal."""
     if 'not_run' in s: return s['not_run']
-    if s['compliant']: return f'{s["tool"]}: passes ({s["passed_rules"]} rules)'
+    none = len(verarules.not_run(s))                        # veraPDF counts them as passed
+    if s['compliant']: return f'{s["tool"]}: passes ({s["passed_rules"] - none} rules, {none} not checked)'
     t, by = s['totals'], {}
     for r in s['rules']: by[r['who']] = by.get(r['who'], 0) + 1
     return (f'{s["tool"]}: {t["wcag_failed_rules"]} WCAG rules failed ({t["wcag_failed_checks"]} checks) · '
             f'{t["ua_only_failed_rules"]} PDF/UA-only rules failed · fixed by ' + ' · '.join(f'{k} {by[k]}' for k in ('executor', 'model', 'person') if k in by)
+            + f' · {none} rules not checked'
             + (f' · {s["seconds"]} s' if s['seconds'] is not None else ''))
 
 
@@ -224,7 +241,15 @@ if __name__ == '__main__':
         v, why = version()
         if v: print(v); sys.exit(0)
         print(why); sys.exit(0 if why == 'not run: VERAPDF=off' else 1)
+    if sys.argv[1:2] == ['--outdated']: sys.exit(0 if outdated(json.load(open(sys.argv[2], encoding='utf-8'))) else 1)
+    renew = sys.argv[1:2] == ['--renew']
+    if renew: del sys.argv[1]
     if len(sys.argv) != 3: sys.exit(__doc__)
-    s = run(sys.argv[1])
+    if renew and os.path.exists(sys.argv[2]):
+        old = json.load(open(sys.argv[2], encoding='utf-8'))
+        if not outdated(old): sys.exit(0)
+        s = run(sys.argv[1])
+        if 'not_run' in s: print(f'the earlier result is kept: {s["not_run"]}'); sys.exit(0)
+    else: s = run(sys.argv[1])
     json.dump(s, open(sys.argv[2], 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
     print(line(s))

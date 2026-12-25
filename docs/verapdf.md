@@ -8,7 +8,7 @@ nav_order: 6
 
 This page explains how the pipeline checks a PDF against WCAG: which veraPDF rules count, who fixes each kind of failure, the checks veraPDF can't make, and where PAC 2026 comes in.
 
-The goal is WCAG 2.1 AA. [veraPDF](https://verapdf.org/) checks the original (in `audit.py`) and the result (in `verify.py`) with its **WCAG 2.2 machine** profile, pinned in `pipeline/verapdf/WCAG-2-2-Machine.xml` (from veraPDF-validation-profiles branch `rel/1.30`). That profile holds every machine-checkable PDF/UA-1 rule and 39 rules about how the page looks or reads as a whole. One of these, 1.4.3-1, is about contrast, but the installed veraPDF makes 0 checks for it and still reports it as passed. Contrast is therefore measured separately (see [Text contrast](#text-contrast)). veraPDF's CLI has no flavour for the WCAG 2.2 machine profile, so the profile file is passed with `-p`.
+The goal is WCAG 2.1 AA. [veraPDF](https://verapdf.org/) checks the original (in `audit.py`) and the result (in `verify.py`) with its **WCAG 2.2 machine** profile, pinned in `pipeline/verapdf/WCAG-2-2-Machine.xml` (from veraPDF-validation-profiles branch `rel/1.30`). It holds 107 rules, of which 96 run (see [Rules that can't run](#rules-that-cant-run)). veraPDF's CLI has no flavour for the WCAG 2.2 machine profile, so the profile file is passed with `-p`.
 
 Not every PDF/UA rule matters for WCAG. `pipeline/verapdf/rules.json` sorts every rule in the profile:
 
@@ -17,6 +17,15 @@ Not every PDF/UA rule matters for WCAG. `pipeline/verapdf/rules.json` sorts ever
 
 A rule veraPDF reports that is not in `rules.json` counts as WCAG and is named as unclassified in review.md, so someone adds it. After updating the profile, re-check that every rule is listed.
 
+## Rules that can't run
+
+A rule names the kind of object it checks. veraPDF makes no check for a name it doesn't know, and still counts the rule as passed. The published WCAG 2.2 machine profile has 39 rules that name such objects:
+
+- **28 rules** about tables, lists, contents and headings built from the wrong tags (7.2-3 to 14, 16 to 20, 26 to 28 and 36 to 40, and 7.4.4-1 to 3). In the pinned file they have the object names and tests of veraPDF's own PDF/UA-1 profile, so they run. Until 2026-12-24 they didn't.
+- **11 rules** have no counterpart that veraPDF 1.30 can check: 1.3.1-1, 1.3.1-2, 1.4.3-1 (contrast), 1.4.4-1 (small text), 1.4.10-1, 2.4.9-1, 4.1.2-16 to 19 and 4.1.2-29. A pass says nothing about them. Contrast has its own check (see [Text contrast](#text-contrast)).
+
+Every result lists the rules that didn't run (`rules_not_run`), and the reports say how many there are beside the veraPDF result: 11, or 39 in a report made with the earlier rules. The rule numbers are under "Rules Not Checked" there. A batch says it once, under its table (summary.md, summary.html and the app's batch page). `lib/verarules.py` holds both lists. `tests/test_vera_rules.py` fails when a pinned rule names an object the installed veraPDF doesn't know and isn't on the list of 11, so run it after updating the profile or veraPDF.
+
 ## Who fixes each rule
 
 `vera.py` keeps one entry per failed rule, not one per failure (a scanned PDF can fail 70,000 checks): the rule, what it checks, how many checks failed, its pages, five examples with their object and PDF page, and who can fix it:
@@ -24,10 +33,12 @@ A rule veraPDF reports that is not in `rules.json` counts as WCAG and is named a
 | Who fixes | Rules | How it is used |
 |---|---|---|
 | the pipeline | flags, `DisplayDocTitle`, links tied and described, tab order, note IDs, the OCR layer's undefined glyphs, role-map loops (7.1-6), standard tags remapped (7.1-7), malformed `/Lang` spelling (7.2-29) | not sent to the AI: the executor fixes these whatever the work order says, and review.md says how many it changed |
-| the AI | figure alt text, heading levels, natural language, untagged content, role mapping (including styles with no mapping), document title, table headers (7.5-x), broken table, list and contents structure | sent to the AI in the digest (`pdfua_check`) as rule, count, example objects, the work-order `key` that fixes it and `objs` (up to 20 tags it failed on) |
-| a person | fonts, Formula alt, Figure bounding boxes, media alt text, the PDF/UA claim | not sent; listed in `review.md` as known gaps |
+| the AI | figure alt text, heading levels, natural language, untagged content, role mapping (including styles with no mapping), document title, table headers (7.5-x), tables whose cells overlap or whose rows don't match (7.2-15, 7.2-41 to 43) | sent to the AI in the digest (`pdfua_check`) as rule, count, example objects, the work-order `key` that fixes it and `objs` (up to 20 tags it failed on) |
+| a person | fonts, Formula alt, Figure bounding boxes, media alt text, the PDF/UA claim, and the 28 rules about tables, lists, contents and headings built from the wrong tags | not sent; listed in `review.md` as known gaps |
 
 Which rules belong to whom, and which work-order key fixes each AI rule, is set in `pipeline/vera.py` (`EXECUTOR`, `KEY`, `PERSON`). The AI must address every rule it is sent with its key, or defer it naming the rule (the work-order prompt's step 9, since v8).
+
+The 28 rules are left out of the digest entirely, its totals included, so the AI is sent the same request as before they ran. The one repair its work order has for them, `flatten`, takes a table or list apart, which loses a structure that is mostly right.
 
 **Targeting from the original's results.** The audit uses veraPDF's findings to make the flagged tags reachable: a Figure with no alt and no image of its own (a vector logo or drawing) gets a crop of its whole page (`image_is_whole_page`), so the AI can see it; a table whose cells veraPDF flags is marked with `pdfua_rules` (and kept even past the 100-table cap).
 
@@ -54,6 +65,15 @@ The work order's `tables` key (`op_tables`) marks the header rows and columns th
 veraPDF runs once per step, in the background while the step's own checks run. The audit's run is the "before" (`verapdf.json`, plus its `pdfua_check` view in the digest). It is printed with the audit, so a file that already passes (or fails thousands of checks) shows up before anything is spent. Verify's run is the "after".
 
 review.md gets two rows (no WCAG failures after; no rule newly failing or failing more often) and a "veraPDF" section with each failed rule's before and after counts, who fixes it, its status (newly failing, failing more often, still failing, fixed) and pages. `record.json` keeps both summaries under `verapdf`; `summary.md` shows each PDF's failing rules before → after.
+
+Each failing rule is one item under "Deferred", with its number of failed checks, its pages, and how many of those checks the original failed too: "(7 checks, already in the original)", "(9 checks, 4 in the original)" or "(22 checks, none in the original)". The comparison is by number, not place by place.
+
+**Two results are compared only when they were made with the same rules.** Each result keeps the profile's hash (`profile_sha256`). When a saved "before" has another hash than today's profile, veraPDF runs again on the same input, and the new result is saved, so this happens once per book:
+
+- `run_api.sh` does it when it reuses an audit (`vera.py --renew`).
+- "Review Again" does it before the report is written (`review/sessions.py`).
+
+When the input can't be checked again, for example because the file is gone, the report says so and compares nothing. The rules failing now are still listed, without "newly failing".
 
 ## WCAG checks veraPDF does not make
 

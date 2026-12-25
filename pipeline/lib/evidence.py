@@ -19,7 +19,7 @@ text says why, in one or two sentences. pages: the PDF pages it is about. sectio
 Fail closed: a result the record does not have is never read as zero or as a pass. A sentence says only what its results
 show, "Passed" needs all of them, and a check that cannot be worked out reads "Not Checked" without stopping the others."""
 import re, sys
-from lib import contrast, glance as G, langtag, release as REL, structrows
+from lib import contrast, glance as G, langtag, release as REL, structrows, verarules
 
 PASSED, FOUND, NONE_FOUND, PERSON, NOT_CHECKED = LABELS = ('Passed', 'Found', 'None Found', 'Requires a Person', 'Not Checked')
 DEFERRED = 'other-h'                               # the heading of "Deferred" in the report (report_html.py)
@@ -109,8 +109,9 @@ def nothing_found(rec, kind):
 def _vera(rec, g):
     a, b = (_n(_d(rec, 'verapdf', when, 'totals', 'wcag_failed_rules')) for when in ('after', 'before'))
     if a is None: return NOT_CHECKED, 'veraPDF, the automated WCAG check, has no result for this version.'
-    was = f' {many(b, "rule")} failed in the original.' if b else ''
-    rest = ' veraPDF does not run every rule: contrast is one it leaves out.'          # 39 of the profile's 107 make no checks
+    vb, va = _d(rec, 'verapdf', 'before'), _d(rec, 'verapdf', 'after')
+    was = f' {many(b, "rule")} failed in the original.' if b and verarules.comparable(vb, va) else ''
+    line_ = verarules.not_checked(va, contrast.of(rec) is not None); rest = f' {line_}' if line_ else ''
     if a: return PERSON, f'{many(a, "WCAG rule")} {_be(a, "fails", "fail")} in veraPDF, the automated WCAG check.{was}{rest}'
     return PASSED, f'No WCAG rule fails in veraPDF, the automated WCAG check.{was}{rest}'
 

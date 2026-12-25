@@ -17,6 +17,7 @@ from lib import sections as S  # noqa: E402
 from lib import origin  # noqa: E402
 from lib import samerows  # noqa: E402   (#227: a joined row's sources)
 from lib import todo as TD  # noqa: E402   (#223: the "To-Do" steps)
+from lib import verarules  # noqa: E402   (#227: the rules veraPDF could not run)
 from lib import topics as TP  # noqa: E402   (#223: topic filters and repeating-template folds in "Deferred")
 from lib.titles import title_case as TC  # noqa: E402   (headings, toggles, column headers, card titles: Title Case)
 
@@ -880,18 +881,22 @@ def review_html(R, rec=None, md=None, labels=None, banner=None, out=None):
     if looked and lk.get('result') == 'pass':               # a Pass: green, "Considered during the evaluation" (Patrick, 2026-11-01)
         looked = looked[0].upper() + looked[1:]
     nf = vg.get('newly_failing')
-    vera_sub = ((f'{vg.get("before_checks", 0):,} → {vg["after_checks"]:,} failed checks · ' if vg.get('ran_after') else (E(vg.get('not_run') or '') + ' · '))
+    v_after = (rec.get('verapdf') or {}).get('after')
+    vera_sub = (((f'{vg["before_checks"]:,} → {vg["after_checks"]:,} failed checks · ' if 'before_checks' in vg else f'{vg["after_checks"]:,} failed checks · ') if vg.get('ran_after') else (E(vg.get('not_run') or '') + ' · '))
                 + (f'<span class="newly">{len(nf)} newly failing</span>' if nf else '0 newly failing' if nf is not None
-                   else '<span class="newly">newly failing: not checked</span> (veraPDF did not run on both files)'))
+                   else '<span class="newly">newly failing: not checked</span> (' + E(vg.get('not_compared') or 'veraPDF did not run on both files') + ')'))
+    if (left := verarules.not_checked(v_after, G.contrast.of(rec) is not None)):        # the line for a reader, the rule numbers folded
+        vera_left = f'<p>{E(left)}</p><details><summary>Rules Not Checked</summary><p>{E(", ".join(verarules.not_run(v_after)))}</p></details>'
+    else: vera_left = ''
     # ---- #223 B2: the Record's "Summary" row (was the cards): veraPDF, the AI's decisions, the fixes; the safety checks
     # when not all requirements are met (else they are in the status card's fold)
     cards = [('veraPDF (WCAG Rules)', ('good' if vg.get('after_rules') == 0 else 'warn') if vg.get('ran_after') else 'warn',
-              (f'{vg.get("before_rules", "–")} → {vg["after_rules"]}' if vg.get('ran_after') else 'Not run'), vera_sub),
+              (f'{vg.get("before_rules", "–")} → {vg["after_rules"]}' if vg.get('ran_after') else 'Not run'), vera_sub, vera_left),
              ('Decisions (no AI call)' if ad.get('no_model') else 'AI decisions', 'good' if g['ship'][0]['ok'] else 'warn', f'{ad["count"]:,}',
               E(f'approved by {ad["reviewed"]["reviewer"]} on {D.day(ad["reviewed"]["date"])}' if ad.get('reviewed') and g['ship'][0]['ok']
-               else 'reviewed, not signed off' if ad.get('reviewed') else 'Not reviewed by a person'))]
-    summary_in = ('<div class="cards">' + ''.join(f'<div class="card {cls}"><h3>{E(TC(t))}</h3><div class="big">{E(big)}</div><p>{sub}</p></div>'
-                                                   for t, cls, big, sub in cards) + '</div>'
+               else 'reviewed, not signed off' if ad.get('reviewed') else 'Not reviewed by a person'), '')]
+    summary_in = ('<div class="cards">' + ''.join(f'<div class="card {cls}"><h3>{E(TC(t))}</h3><div class="big">{E(big)}</div><p>{sub}</p>{more}</div>'
+                                                   for t, cls, big, sub, more in cards) + '</div>'
                   + ('<div class="fixed"><h3>Fixed Automatically (no AI)</h3><p>' + ' · '.join(E(f'{x["what"]} {x["count"]:,}') for x in sorted(g['fixed_automatically'], key=lambda x: -x['count'])) + '</p></div>'
                      if g['fixed_automatically'] else '')
                   + ('' if all_met else safety_fold))
@@ -1436,7 +1441,7 @@ def summary_rows(Bdir, build=False):
             rows.append({'name': name, 'done': True, 'ready': g['ready'], 'needs': g['needs_person']['total'], 'np': g['needs_person'],
                          'ai': g['ai_decisions']['count'], 'reviewed': g['ship'][0]['ok'], 'safety': safety_state(g),
                          'status': (g.get('status') or {}).get('text') or ('Ready' if g['ready'] else 'Not Ready'), 'st': (g.get('status') or {}).get('name'),
-                         'vb': vg.get('before_rules'), 'va': vg.get('after_rules'), 'new': len(vg.get('newly_failing') or []),
+                         'vb': vg.get('before_rules'), 'va': vg.get('after_rules'), 'new': len(vg.get('newly_failing') or []), 'skipped': len(verarules.not_run((rec.get('verapdf') or {}).get('after'))),
                          'cost': origin.summary(rec)['cost_usd'], 'pages': (rec.get('document') or {}).get('pages'),   # the AI call's cost (11.5)
                          'edited': [{'label': c['label'], 'state': c['state'], 'href': EL.rel_page(Bdir, c['run']) if c['state'] == 'finished' else None}
                                     for c in EL.copies(R)]})            # #98: a book with an edited copy, so the right one is shipped
@@ -1468,7 +1473,7 @@ def _summary_html(Bdir):
          f'<strong>Safety checks failed:</strong> {sum(1 for r in rows if r["done"] and r["safety"] == "failed")} books'
          + (f' · not met: {nm_} books' if (nm_ := sum(1 for r in rows if r['done'] and r['safety'] == 'not met')) else '')
          + (f' · not checked: {nc_} books' if (nc_ := sum(1 for r in rows if r['done'] and r['safety'] == 'not checked')) else '') + '</p>',
-         '<p class="note">Sorted by "Needs a person", most work first. Automated checks are evidence, not sign-off.</p>',
+         '<p class="note">Sorted by "Needs a person", most work first. Automated checks are evidence, not sign-off.' + (f' veraPDF: {E(vn_)}' if (vn_ := verarules.batch_note(r.get('skipped') for r in rows)) else '') + '</p>',
          '<div class="tw"><table id="books"><thead><tr>' + ''.join(f'<th scope="col"{" class=\"num\"" if n else ""} data-k="{k}"{" aria-sort=\"descending\"" if k == "needs" else ""}>{E(t)}</th>'
                                                   for t, k, n in (('Book', 'name', 0), ('Status', 'status', 0), ('Needs a Person', 'needs', 1), ('AI Decisions', 'ai', 1),
                                                                   ('Safety', 'safety', 0), ('veraPDF WCAG Rules', 'va', 1), ('AI Cost', 'cost', 1), ('Pages', 'pages', 1))) + '</tr></thead><tbody>']

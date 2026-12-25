@@ -23,6 +23,7 @@ run the review is kept as session 001 in reviews/sessions/ and the AI's order as
     --input=PATH         the pipeline input (run_api.sh passes it): recorded in reviews/basis.json
     --from-record=PATH   a re-apply (review_workorder.py): run, validation, reply, attempts and veraPDF "before" come from
                          that record.json instead of the working files, so the AI call's model, prompt and cost carry over
+    --vera-before=FILE   a re-apply: veraPDF on the original, made again because its set of rules has changed (review/sessions.py)
     --intake=DIR         where the run's _intake/ is (a re-apply works in reviews/work/)
     --lang-tags=on|off   the language step's switch (run_api.sh LANG_TAGS): "off" is recorded as turned off
 """
@@ -41,6 +42,7 @@ from lib import origin
 from lib import scripts
 from lib import costs
 from lib import contrast as contrast_
+from lib import verarules
 from lib.lowres import LOW_PPI
 from lib import langresult as langresult_
 from lib import spokenwords as spokenwords_
@@ -108,6 +110,8 @@ if prev is not None:
     run, val, reply, attempts = prev.get('run') or {}, {'dropped': prev.get('validation_dropped') or []}, prev.get('raw_reply'), prev.get('earlier_attempts') or []
     passes = prev.get('raw_reply_passes')
     vera_before = (prev.get('verapdf') or {}).get('before')
+    again = load(opt('vera-before'), base='') if opt('vera-before') else None
+    if verarules.ran(again): vera_before = again
 rv = load('review.json')                              # a person's review of the work order before it was applied (REVIEW=1)
 ri = load('review_items.json') if rv else None        # what the review page showed, e.g. its move_section preview
 # gaps the reviewer left open with no reason given (a hand edit without --note); an explained gap counts as handled
@@ -635,11 +639,12 @@ v_before, v_after = vera_before, ver.get('verapdf')
 def v_ran(v): return bool(v) and 'not_run' not in v
 def v_wcag(v): return {r['id']: r for r in v['rules'] if r['scope'] == 'wcag'} if v_ran(v) else {}
 def v_all(v): return {r['id']: r for r in v['rules']} if v_ran(v) else {}
+v_both = verarules.comparable(v_before, v_after)     # never two results made with different sets of rules (#227)
+v_apart = v_ran(v_before) and v_ran(v_after) and not v_both
 def v_state(v, when):
     if v is None: return f'{when}: not recorded (made before veraPDF was added to the pipeline)'
     if 'not_run' in v: return f'{when}: {v["not_run"]}'
-    t_ = v['totals']; return f'{when}: {t_["wcag_failed_rules"]} WCAG rule{"" if t_["wcag_failed_rules"] == 1 else "s"} failed ({t_["wcag_failed_checks"]} checks)'
-v_both = v_ran(v_before) and v_ran(v_after)
+    t_ = v['totals']; return f'{when}: {t_["wcag_failed_rules"]} WCAG rule{"" if t_["wcag_failed_rules"] == 1 else "s"} failed ({t_["wcag_failed_checks"]} checks)' + (', with a different set of rules' if v_apart and v is v_before else '')
 VB, VA = v_all(v_before), v_all(v_after)
 v_fixed = [k for k in VB if k not in VA] if v_both else []
 v_new = [k for k in VA if k not in VB] if v_both else []
@@ -1008,11 +1013,12 @@ checks = [
      + ' · ' + (doc.get('lang') or 'language not set')),
     ('veraPDF WCAG 2.2 (machine): no WCAG failures', ok(v_ran(v_after) and not v_wcag(v_after)),
      line(v_state(v_before, 'before') + ' → ' + v_state(v_after, 'after'),
+          f' · {len(verarules.not_run(v_after))} of the {verarules.TOTAL} rules not checked' if verarules.not_run(v_after) else '',
           pdfua(f' · {v_after["totals"]["ua_only_failed_rules"]} PDF/UA-only rules not counted' if v_ran(v_after) and v_after['totals']['ua_only_failed_rules'] else ''),
           ' (listed under "veraPDF (WCAG 2.2 machine profile), Before and After")' if v_wcag(v_before) or v_wcag(v_after) else '')),
     ('veraPDF: no rule newly failing or failing more often', ok(v_both and not v_new and not v_worse),
      (f'{len(v_fixed)} fixed · {len(v_still)} still failing · {len(v_new)} newly failing' + (f' · {len(v_worse)} failing more often' if v_worse else '')
-      + (' (' + ', '.join(v_new + v_worse) + ')' if v_new or v_worse else '')) if v_both else 'not compared: veraPDF did not run on both files'),
+      + (' (' + ', '.join(v_new + v_worse) + ')' if v_new or v_worse else '')) if v_both else f'not compared: {verarules.why_not(v_before, v_after)}'),
     ('Alt text: none like a file name or repeated on many figures (1.1.1)', ok(wc is not None and not wc['alt_text']['flagged']),
      f'{wc["alt_text"]["flagged"]} of {wc["alt_text"]["figures"]} figures flagged' if wc else 'not checked'),
     ('Tables: every table has header cells (1.3.1)', ok(wc is not None and not wc['tables_without_header']),
@@ -2018,7 +2024,7 @@ if vw_afterefore or vw_after or v_ua or v_ua_fixed or (v_after and not v_ran(v_a
             grp = collections.Counter(r.get('who') for r in vw_afterefore.values())
             other = sum(v for k, v in grp.items() if k not in ('model', 'executor', 'person'))
             nb = len(vw_afterefore)
-            before = (f'Before: {nb} rule{"" if nb == 1 else "s"} failing (the AI can act on {grp["model"]}, the pipeline on {grp["executor"]}, '
+            before = (f'Before{" (a different set of rules)" if v_apart else ""}: {nb} rule{"" if nb == 1 else "s"} failing (the AI can act on {grp["model"]}, the pipeline on {grp["executor"]}, '
                       f'only a person on {grp["person"]}' + (f', {other} not classified' if other else '') + ').')
         return before + (f' After: {len(vw_after)}.' if v_ran(v_after) else ' After: veraPDF did not run on the result.')
     def who_cell(rid, r):                  # who can fix it, and what the pipeline changed for it in this run
@@ -2034,12 +2040,14 @@ if vw_afterefore or vw_after or v_ua or v_ua_fixed or (v_after and not v_ran(v_a
                  'the AI through the work order, or only a person. **Newly failing** means this run broke something the original passed. '
                  + who_split())
     L.append('')
+    if v_apart: L += ['The two results are not compared: ' + verarules.why_not(v_before, v_after) + '. A rule failing now may have failed in the original too.', '']
+    if verarules.not_run(v_after): L += [f'{verarules.not_checked(v_after, con is not None)} Rules: {", ".join(verarules.not_run(v_after))}.', '']
     if vw_afterefore or vw_after:
         L += ['| Rule | WCAG | What it checks | Who fixes | Before | After | Status | Pages (after, else before) |', '|---|---|---|---|---:|---:|---|---|']
         for rid in sorted(set(vw_afterefore) | set(vw_after), key=lambda r: (r not in vw_after, -(vw_after.get(r) or vw_afterefore.get(r))['failed'],
                                                                  [int(x) for x in re.findall(r'\d+', r)])):   # ties: by rule number, so runs compare
             r = vw_after.get(rid) or vw_afterefore[rid]
-            before = vw_afterefore[rid]['failed'] if rid in vw_afterefore else (0 if v_ran(v_before) else 'not run')
+            before = vw_afterefore[rid]['failed'] if rid in vw_afterefore else ('not run' if not v_ran(v_before) else 'not checked' if rid in verarules.not_run(v_before) else 0)
             desc = r['description'].replace('|', '/')
             L.append(line('| ', pdfua(f'{r["spec"]} '), f'{rid}{" (unclassified)" if r["unclassified"] else ""} | {", ".join(r["wcag"]) or "not mapped"} | ',
                      pdfua(desc, WCAG_NAMES[rid]) if rid in WCAG_NAMES else desc,

@@ -20,7 +20,7 @@ A short name is the book's cleaned file stem, unique in the batch ("-2", "-3"…
 path holding "#" or "|" (the book list's comment and result marks) is refused. Book statuses use the home page's words.
 """
 import os, re, json, hashlib, datetime, urllib.parse
-from lib import costs
+from lib import costs, verarules
 from . import config, jobs, books as BK, newrun as NR, home as HM, logs, lang as LG
 
 def _load(p):
@@ -275,7 +275,7 @@ def dashboard(s, label, out, al):
                     rec = json.load(open(os.path.join(R, 'record.json'), encoding='utf-8'))
                     g = report_html.glance_of(R, rec); vg = g['verapdf']   # #93: page labels only for an older record, read there
                     r = {'needs': g['needs_person']['total'], 'ai': g['ai_decisions']['count'], 'safety': report_html.safety_state(g),
-                         'vb': vg.get('before_rules'), 'va': vg.get('after_rules'), 'new': len(vg.get('newly_failing') or []),
+                         'vb': vg.get('before_rules'), 'va': vg.get('after_rules'), 'new': len(vg.get('newly_failing') or []), 'skipped': len(verarules.not_run((rec.get('verapdf') or {}).get('after'))),
                          'cost': b.get('cost') or 0, 'pages': (rec.get('document') or {}).get('pages'), 'reviewed': bool(g['ship'][0]['ok'])}
                 except (OSError, ValueError, KeyError, TypeError, IndexError): r = None
                 _DASH[k] = r
@@ -364,6 +364,7 @@ def state(s, label, nm=None, with_dashboard=True):
             elif total['credit_usd'] is None: why, code = SP_.credit_words(s), 'no_credit'   # U8: why, and "Check Credit Again"
         spend = {'ok': not why, 'why': why, 'code': code, **({'advice': costs.batch_advice(total['fit_n'])} if code == 'limit' else {})}
     meta = _load(meta_path(s, label)) or {}
+    dash = dashboard(s, label, out, al=jl) if with_dashboard else None
     return {'label': label, 'phase': phase, 'books': out, 'flagged': flagged, 'missing': missing, 'test': test, 'reviewing': reviewing, 'to_review': to_review, 'held': held_n, 'asking': asking,
             'from_app': bool(meta), 'ocr_name': meta.get('ocr_name'),   # a batch made before D4: its one OCR language
             'trashed': {'n': len(trashed(s, label)), 'cost_usd': round(sum(x.get('cost_usd') or 0 for x in trashed(s, label)), 6)},
@@ -371,7 +372,8 @@ def state(s, label, nm=None, with_dashboard=True):
                        'spent_usd': spent, 'cost_words': cost_words, 'books_to_send': len(Rs), 'finished': finished, 'expected': total['expected'], 'requests': total['requests'],
                        'estimated': sum(1 for x in total['books'] if x['adds_usd'] is not None), 'to_estimate': len(Rs) + len(asking),   # R14
                        'shown_ceiling_usd': shown.get('ceiling_usd'), 'left_out': left_out, 'reread_notes': fits, 'held_back': held_back},
-            'fingerprint': fingerprint(total), 'spend': spend, 'summary': summary, 'dashboard': dashboard(s, label, out, al=jl) if with_dashboard else None,
+            'fingerprint': fingerprint(total), 'spend': spend, 'summary': summary, 'dashboard': dash,
+            'vera_note': verarules.batch_note((r['result'] or {}).get('skipped') for r in dash or []),        # #227: the rules veraPDF could not run
             'again': bool(meta) and phase in ('stopped', 'finished') and finished + len(reviewing) < len(out),
             'job': ({k: batch_job.get(k) for k in ('id', 'status', 'exit', 'started', 'ended')} if batch_job else None)}
 
