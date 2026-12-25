@@ -3025,7 +3025,7 @@ function clearChoice(art) {
   moreDecided(byId[art.dataset.id]); persist(); progress(); orderChanged(byId[art.dataset.id]);
 }
 // the reading-order panel follows the section move and the text rules (a rejected rule no longer hides its sections)
-function orderChanged(it) { if (it && (it.key === 'move_section' || it.key === 'captions' || it.id.startsWith('artifacts.text_rules:'))) renderOrder(); }
+function orderChanged(it) { if (it && (it.key === 'move_section' || it.key === 'captions' || it.id.startsWith('artifacts.text_rules:'))) renderOrder(); if (it && it.id.startsWith('artifacts.text_rules:')) { renderHiddenLines(); nav(); } }
 function readValue(box, base) {                          // the value typed in an editor (editor() markup) inside box
   const fs = box.querySelectorAll('[data-act=value][data-f]');
   if (fs.length) {
@@ -3074,7 +3074,7 @@ function onEdit(e) {
   }
   if (act !== 'note') { delete d.kept; pressed(it, d); keptLine(art); if (act === 'value') showCuts(art); }   // #227: another choice, or words of the reviewer's own
   if (d.status) { art.dataset.status = d.status; art.querySelector('.clear').hidden = false; }
-  persist(); progress(); refreshH1(); if (act !== 'note') { orderChanged(it); if (it.id.startsWith('artifacts.text_rules:')) renderHiddenLines(); }
+  persist(); progress(); refreshH1(); if (act !== 'note') orderChanged(it);
 }
 cards.addEventListener('change', onEdit);
 cards.addEventListener('input', e => { if (e.target.tagName === 'TEXTAREA' || e.target.type === 'text') onEdit(e); });
