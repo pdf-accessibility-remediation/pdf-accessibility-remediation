@@ -58,7 +58,7 @@ def test_every_report_check_row_has_a_named_topic():
     def take(t):
         e0 = t.elts[0]
         if isinstance(e0, ast.Constant) and isinstance(e0.value, str): names.append(e0.value)
-        elif isinstance(e0, ast.Attribute) and e0.attr == 'OCR_ROW': names.append(G.OCR_ROW)
+        elif isinstance(e0, ast.Attribute) and e0.attr in ('OCR_ROW', 'LEFT_ROW'): names.append(getattr(G, e0.attr))
         elif isinstance(e0, ast.JoinedStr): names.append(_fill_fstring(e0))
         else: pytest.fail(f'report.py:{t.lineno}: unhandled row name {ast.unparse(e0)}')
     for node in tree.body:
