@@ -24,6 +24,12 @@ CJK = r'　-鿿豈-﫿＀-￯'         # a CJK character is a word of its own
 CJK_ONE = re.compile(f'[{CJK}]')
 TOKEN = re.compile(rf'\s+|\xad|[{CJK}]|[^\s\xad{CJK}]+')
 
+LATIN = 'A-Za-zÀ-ɏḀ-ỿ0-9'
+SIDEWAYS = re.compile(rf"[{LATIN}](?:[{LATIN}\u0300-\u036f'‘’ʻ.,:;&/() \xa0-]*[{LATIN}])?[.,:;)’]*")
+
+def sideways(text):
+    """Whether text lies on its side in a line printed down the page: Latin words and numbers. One letter alone stands upright."""
+    t = text.strip(); return bool(SIDEWAYS.fullmatch(t)) and len(t) > 1
 def width(ch):
     """How wide ch is drawn across, as print does (Times), so a search for part of a word highlights that part."""
     from pdfminer.fontmetrics import FONT_METRICS

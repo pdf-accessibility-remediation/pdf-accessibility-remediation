@@ -5538,7 +5538,17 @@ def _hidden_text(text, adv, tail, vertical, st, whole=False, spaced=1.0):
     if x['tw']: out.append(_ins([x['tw']], 'Tw'))
     if abs(rest) > 0.001 * x['fs']: out.append(_ins([pikepdf.Array([round(-rest / x['fs'] * 1000, 4)])], 'TJ'))
     return out, n
-def _hidden_ops(gl, vertical, st, segs, goes_on=False):
+def _hidden_sideways(text, adv, st, tlm, at, whole):
+    """The instructions that draw Latin words turned a quarter to the right, down a column, over a stretch adv long that begins at down the
+    line from its matrix tlm; the layer's font, the line's matrix and the pen are put back. whole: as _hidden_text (Chrome's engine reads a space in the room left)."""
+    tz, x = st[2], st[4]; fs = x['fs']; m = _hidden_map(False); nm = _hidden_name(x['res']['/Font'], m); c = _encode(m, text); a, b_, c_, d, e, f = tlm
+    dx = -0.35 * fs                                     # the column's middle runs through the words'
+    turn = [-c_, -d, a, b_, e + dx * a + at * c_, f + dx * b_ + at * d]; w = hidfont.units(text) / 1000 * fs
+    out = [_ins([pikepdf.Name(nm), fs], 'Tf'), _ins([0], 'Tc'), _ins([round((-adv / w if whole else min(-adv / w, STRETCH)) * 100, 4)], 'Tz')] + ([_ins([0], 'Tw')] if x['tw'] else [])
+    out += [_ins([round(v, 5) for v in turn], 'Tm'), _ins([pikepdf.String(c)], 'Tj'), _ins([pikepdf.Name(x['name']), fs], 'Tf'), _ins([x['tc']], 'Tc'), _ins([tz], 'Tz')]
+    if x['tw']: out.append(_ins([x['tw']], 'Tw'))
+    return out + [_ins([round(v, 5) for v in tlm], 'Tm'), _ins([pikepdf.Array([pikepdf.String(b''), round(-(at + adv) / fs * 1000, 4)])], 'TJ')], len(c) // 2
+def _hidden_ops(gl, vertical, st, segs, goes_on=False, tlm=None):
     """The instructions that draw segs (hidfont.segments): [(instruction, its source text or None, codes added, the stretch's number)]. Kept
     stretches stay in the layer's font, changed ones go into the hidden font. goes_on: the operator's last word goes on in the next operator."""
     out = []; fs = st[4]['fs']
@@ -5556,7 +5566,8 @@ def _hidden_ops(gl, vertical, st, segs, goes_on=False):
             after = next((x for x in (u if u is not None else ''.join(y[1] for y in gl[c:d]) for c, d, u in segs[j + 1:]) if x), None)
             on = goes_on if after is None else not after[0].isspace() and tail <= fs / 6
             if vertical: tail = 0
-            ops, n = _hidden_text(t, adv, min(tail, 0) if on else tail, vertical, st, whole=on or bool(scripts.CJK.match(t.rstrip()[-1:] or ' ')), spaced=(adv - tail) / (sum(abs(y[4]) for y in g) or adv))
+            if tlm and hidfont.sideways(t): ops, n = _hidden_sideways(t, adv, st, tlm, sum(y[2] for y in gl[:a]), on)
+            else: ops, n = _hidden_text(t, adv, min(tail, 0) if on else tail, vertical, st, whole=on or bool(scripts.CJK.match(t.rstrip()[-1:] or ' ')), spaced=(adv - tail) / (sum(abs(y[4]) for y in g) or adv))
             for x in ops: out.append((x, was if str(x.operator) == 'Tj' else None, n - sum(1 for y in g if y[0]) if str(x.operator) == 'Tj' else 0, j))
     return out
 def _forget_content(pno, c, ckey):
@@ -5754,6 +5765,9 @@ def _write_fixes(page, conts, wrap, state, spans=False, olds=None, adds=None, fi
                 if op in ("'", '"'): out.append(_ins([], 'T*'))
                 segs = hidfont.segments(gl, w[i], fx.get('subs'), fx.get('edges', ()))
                 goes_on = bool(nx) and not (wrap.get(nx[0], {}).get(nx[1], (olds or {}).get(nx, '')) or ' ')[0].isspace()
+                tlm = _ocr_layout(page, conts, ckey, {}).get(i) if vert else None; tlm = tlm['tlm'] if tlm and tlm['moved'] else None      # the pen's place is known only there
+                if tlm and segs[-1][2] and not goes_on and hidfont.sideways(segs[-1][2]):
+                    segs[-1] = (*segs[-1][:2], segs[-1][2].rstrip() + ' ')      # Preview joins a word on its side to the next line's without it
                 texts = [''.join(g[1] for g in gl[a:b]) if t is None else t for a, b, t in segs]; now = ''.join(texts)
                 _REWRITTEN[page.obj.objgen].append(was)
                 # a soft hyphen keeps its own code, which pdfplumber reads as a space: only the stretches that change are listed
@@ -5769,7 +5783,7 @@ def _write_fixes(page, conts, wrap, state, spans=False, olds=None, adds=None, fi
                     n_ = lambda k: at_[i][1] + sum(1 for g in gl[:k] if g[0])
                     for a, b, t in segs:
                         if t is not None and n_(b) > n_(a): edits_[mc].append((n_(a), n_(b), _map_stretch(mp[n_(a):n_(b)], [g[1] or ' ' for g in gl[a:b] if g[0]], t)))
-                for x, s_, d_, j in _hidden_ops(gl, vert, st_, segs, goes_on):
+                for x, s_, d_, j in _hidden_ops(gl, vert, st_, segs, goes_on, tlm):
                     out.append(x)
                     if segs[j][2] is None and not split_: keeps[len(out) - 1] = (pair, all_, texts, j)
                     if s_ is not None: src[len(out) - 1] = prev.get(i, s_) if len(segs) == 1 else s_

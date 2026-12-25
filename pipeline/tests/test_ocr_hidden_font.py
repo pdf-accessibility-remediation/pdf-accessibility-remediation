@@ -9,7 +9,7 @@ real readers' engines (Chrome's, PDFium; and pdfplumber). No model, nothing sent
 What is tested: the corrected word is one word in both readers, whatever the operators, the scaling, the spacing and the direction are; no
 other word moves or joins its neighbour; a font name the page already uses is never written over, also when a finished PDF is the new
 source; words drawn in pieces; words the OCR missed; soft hyphens; text that can't be followed, which gets spoken text with the reason
-logged; Chinese across and down the page, also drawn in pieces; the letters' widths; letters set wide apart; language tags inside a corrected run; two columns the OCR read as one line; the same bytes twice.
+logged; Chinese across and down the page, also drawn in pieces, and a Latin word in it; the letters' widths; letters set wide apart; language tags inside a corrected run; two columns the OCR read as one line; the same bytes twice.
 """
 import collections, hashlib, json, os, shutil, sys
 import pikepdf, pytest
@@ -265,6 +265,15 @@ def test_a_line_drawn_in_pieces_keeps_its_letters_in_place(tmp_path, cuts, old, 
     got = places(out); start = 72 if not vertical else 700 - 12 * 0.88; pos = [(p[1] - start) / 12 if not vertical else (start - p[2]) / 12 for p in got if p[0] in LINE]
     assert not vertical or len({round(p[1]) for p in got}) <= 2                                                 # the line stays in its column
     for c, k in zip([c for c in want if c in LINE], pos): assert abs(k - LINE.index(c)) <= max(0, len(old) - len(new)) + 0.6, (c, k, got)
+
+def test_a_latin_word_down_the_page_lies_on_its_side(tmp_path):
+    """As print sets it. One letter under the other, a reader gave it letter by letter."""
+    zh = ZH + 'Zuvi'; h = lambda s: '<' + ''.join(f'{zh.index(c) + 1:04X}' for c in s) + '>'
+    src, out, r, log = fixed(tmp_path, [('Zuvi', 'Zuvu')], line(f'[{h("圖書")} {h("Zuvi")} {h("開放時間")}] TJ', font='/ZH'), zh=zh, vertical=True)
+    assert (r['rewritten'], r['spans']) == (1, 0) and ''.join(run_texts(out)[0].split()) == '圖書Zuvu開放時間'
+    assert read_by(out)[0] == ['圖書Zuvu開放時間']
+    tm = [[float(v) for v in o] for op, o in content(out) if op == 'Tm']; assert [x[:4] for x in tm] == [[1, 0, 0, 1], [0, -1, 1, 0], [1, 0, 0, 1]] and tm[-1] == tm[0]      # a quarter turn, then the line's own matrix is put back
+    got = places(out); y = [p[2] for p in got if p[0] in ZH]; assert len({round(p[1]) for p in got if p[0] in ZH}) == 1 and y == sorted(y, reverse=True)      # what comes after it stands in the column
 
 def test_two_columns_read_as_one_line_in_another_programs_layer(tmp_path):
     """#227's column cutting, where the readings go into the hidden font: the second column's words take their own lines."""
