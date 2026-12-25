@@ -1,6 +1,6 @@
 """test_ocr_corrections.py: a person's corrections of a page's OCR text (#210), typed beside the page image on the review
-page and written by apply.py into the OCR text (#215), or attached as spoken text (/ActualText) where the layer can't take
-them. Synthetic PDFs (test_cjk_page_readings.cjk_layer's OCRmyPDF-shaped layer, here with Latin words) and synthetic run
+page and written by apply.py into the OCR text (#215, #224), or attached as spoken text (/ActualText) where the text can't
+take them. Synthetic PDFs (test_cjk_page_readings.cjk_layer's OCRmyPDF-shaped layer, here with Latin words) and synthetic run
 folders; no model, nothing sent.
 
     python -m pytest tests/test_ocr_corrections.py -q
@@ -9,8 +9,8 @@ What is tested: lib/ocrfix (the editor's text in drawing order, each OCR word's 
 base); review/ocr.py's writer (saved, reloaded and shown with the reviewer and the date; replaced and removed with the
 history kept; record.json's copy for a finished run; each refusal in the page's words, nothing written); apply.py (each
 OCR word the person changed is rewritten with the person's words at the same width; verify.py finds no change to the page
-image and no text change beyond the logged rewrites, the fonts readable; a font that can't be rewritten, and a share much
-longer than its word, get spoken text instead; a removed and an added word; a Review Again correction is not stale; a
+image and no text change beyond the logged rewrites, the fonts readable; another program's font, and a share much longer
+than its word, are written too (#224), text the page shows gets spoken text instead; a removed and an added word; a Review Again correction is not stale; a
 stale correction is left out and deferred; the AI's page reading of a corrected page is not attached); review.md's row
 and section; Ready to Ship waiting for a correction the PDF does not carry; Review Again naming the intake to apply.py;
 the review page's routes (/ocr/text's flow, /ocr-correction). The language tags, headings, bookmarks, the verdict reset
@@ -251,7 +251,8 @@ def test_the_corrected_words_are_written_into_the_ocr_text_and_nothing_else_chan
     assert log['applied']['OCR text corrected by a person: written into the OCR text'] == 2
 
 def bfrange_layer(path, lines=LINES, spaced=False):
-    """The synthetic layer with its ToUnicode written as ranges (bfrange): a font _ocr_font_map does not rewrite."""
+    """The synthetic layer with its ToUnicode written as ranges (bfrange): a font _ocr_font_map does not write in, as in another
+    program's layer, so its corrected words go into the hidden font (lib/hidfont)."""
     import re as _re
     cjk_layer(path, lines=lines, spaced=spaced)
     with pikepdf.open(path, allow_overwriting_input=True) as p:
@@ -263,12 +264,25 @@ def bfrange_layer(path, lines=LINES, spaced=False):
         p.save(path)
     return path
 
-def test_a_word_in_a_font_that_cannot_be_rewritten_gets_spoken_text(tmp_path):
+def test_a_word_in_another_programs_font_is_written_in_the_hidden_font(tmp_path):
+    """#224: whichever program made the layer, the corrected word is in the OCR text itself, and no other word changes."""
     bfrange_layer(str(tmp_path / 'src.pdf'))
     src, out, log, v = corrected(tmp_path)
+    r, = log['ocr_corrections']['pages']; t, was = run_texts(out), run_texts(src)
+    assert (r['rewritten'], r['spans']) == (2, 0) and form_ops(out)[1] == [] and log['ocr_text_rewritten'] == {'1': [['qnick ', 'quick '], ['jumpd ', 'jumped ']]}
+    assert {k: x for k, x in t.items() if x != was[k]} == {1: 'quick ', 4: 'jumped '}
+    assert v['pixel_pages_differing'] == [] and v['text_pages_changed'] == [] and v['actual_text_spans'] == {'original': 0, 'result': 0}
+
+def test_a_word_the_page_shows_gets_spoken_text(tmp_path):
+    """Text the page draws is never rewritten: its correction is spoken text."""
+    bfrange_layer(str(tmp_path / 'src.pdf'))
+    with pikepdf.open(tmp_path / 'src.pdf', allow_overwriting_input=True) as p:
+        xo = next(x for x in p.pages[0].Resources.XObject.values() if x.get('/Subtype') == '/Form')
+        xo.write(xo.read_bytes().replace(b'3 Tr', b'0 Tr')); p.save(tmp_path / 'src.pdf')
+    src, out, log, v = corrected(tmp_path)
     r, = log['ocr_corrections']['pages']
-    assert (r['rewritten'], r['spans']) == (0, 2) and form_ops(out)[1] == ['quick ', 'jumped ']
-    assert log['ocr_text_rewritten'] == {} and run_texts(out) == run_texts(src)    # the OCR text as it was
+    assert (r['rewritten'], r['spans'], r['spans_why']) == (0, 2, {'visible': 2}) and form_ops(out)[1] == ['quick ', 'jumped ']
+    assert log['ocr_text_rewritten'] == {} and run_texts(out) == run_texts(src)    # the text as it was
     assert v['pixel_pages_differing'] == [] and v['text_pages_changed'] == [] and v['actual_text_spans'] == {'original': 0, 'result': 2}
     assert log['applied']['OCR text corrected by a person: attached as spoken text'] == 2
 
@@ -282,25 +296,17 @@ def test_a_removed_word_and_an_added_word_are_both_rewritten(tmp_path):
     assert t[4] == 'big jumped ' and t[7].strip() == '' and ' '.join(''.join(t[k] for k in sorted(t)).split()) == 'The quick brown fox big jumped over the dog.'
     assert v['pixel_pages_differing'] == [] and v['text_pages_changed'] == [] and v['ocr_text_rewritten']['words'] == 3
 
-def test_a_share_much_longer_than_its_word_gets_spoken_text_not_a_rewrite(tmp_path):
-    """A line the OCR missed, typed in by the person: lib/ocrfix.plan gives it to the word before it ("dog."), and one
-    word's width can't hold it: that word gets spoken text; the other changed words are still rewritten."""
+@pytest.mark.parametrize('another', [False, True], ids=['OCRmyPDF', 'another program'])
+def test_a_share_much_longer_than_its_word_is_written_too(tmp_path, another):
+    """A line the OCR missed, typed in by the person: lib/ocrfix.plan gives it to the word before it ("dog."), however long it is
+    (#224: a share over 4 times its word's letters used to be spoken text)."""
+    if another: bfrange_layer(str(tmp_path / 'src.pdf'))
     missed = ' A line the OCR missed altogether.'
     src, out, log, v = corrected(tmp_path, text=FIXED + missed)
     r, = log['ocr_corrections']['pages']
-    assert (r['rewritten'], r['spans'], r['long_shares']) == (2, 1, 1)
-    assert form_ops(out)[1] == ['dog.' + missed + ' ']
-    assert run_texts(out)[8] == 'dog. ' and log['ocr_text_rewritten'] == {'1': [['qnick ', 'quick '], ['jumpd ', 'jumped ']]}
+    assert (r['rewritten'], r['spans']) == (3, 0) and form_ops(out)[1] == [] and r['off_print_words'] == [['dog.', 'dog.' + missed]]
+    t = run_texts(out); assert t[8] == 'dog.' + missed + ' ' and ''.join(t[k] for k in sorted(t)).split() == (FIXED + missed).split()
     assert v['pixel_pages_differing'] == [] and v['text_pages_changed'] == []
-
-def test_share_fits_the_measured_limit():
-    """tools/share_measure.py: up to 4 times the word's letters (docs/review-ocr.md)."""
-    src = open(os.path.join(PIPE, 'apply.py'), encoding='utf-8').read()
-    ns = {}; exec(src[src.index('SHARE_RATIO, SHARE_EXTRA = '):src.index('def _ocr_corrections')], ns)   # the rule alone
-    fits = ns['share_fits']
-    assert fits('jumpd', 'jumped') and fits('a', 'ʻao') and fits('rnalarna', 'mālama') and fits('fox', 'fox big')
-    assert fits('to', 'to the') and fits('a', 'ʻaʻa') and not fits('a', 'ʻaʻao') and fits('the', 'the big house')
-    assert not fits('dog.', 'dog. A line the OCR missed altogether.') and not fits('to', 'to the house')
 
 # ------------------------------------------------------------------ #215 part 1: words the OCR missed, in the gap it left
 GAP_LINES = [['The', 'quick', 'brown'], ['fox', 'jumped', 'over'], ['the', 'lazy', 'dog.']]
@@ -370,13 +376,13 @@ def test_with_no_gap_a_missed_word_stays_with_the_word_before_and_its_highlight_
     t = run_texts(out); assert t[2] == 'brown big ' and t[3] == 'fox big ' and 'ocr_text_added' not in log
     assert v['text_pages_changed'] == [] and v['pixel_pages_differing'] == []
 
-def test_a_missed_word_in_a_font_that_cannot_be_written_gets_spoken_text(tmp_path):
+def test_a_missed_word_in_another_programs_layer_goes_in_its_gap(tmp_path):
     bfrange_layer(str(tmp_path / 'src.pdf'))
     src, out, log, v = corrected(tmp_path, text=BASE.replace('fox ', 'fox big '))
     r, = log['ocr_corrections']['pages']
-    assert 'missed_in_gaps' not in r and 'missed_off_print' not in r          # spoken text: no search highlight to place
-    assert form_ops(out)[1] == ['fox big '] and run_texts(out) == run_texts(src)
-    assert v['text_pages_changed'] == [] and 'ocr_text_added' not in log
+    assert r['missed_in_gaps'] == 1 and 'missed_off_print' not in r and form_ops(out)[1] == []
+    assert run_texts(out) == {**run_texts(src), 3: 'fox big '} and log['ocr_text_added'] == {'1': [['fox', 'big']]}
+    assert v['text_pages_changed'] == [] and v['pixel_pages_differing'] == []
 
 def test_verify_refuses_an_added_word_the_log_does_not_carry(tmp_path):
     """Tamper: fox's pair without the added word; verify then finds the page's text changed."""

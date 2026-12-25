@@ -106,6 +106,10 @@ def test_same_run_reverse_log_order_and_word_edge_guard():
     # longer-word guard: "the" -> "thé" must not match inside "therapist" (placed or unplaced)
     assert not c([(0, 'therapist '), (1, 'x'), (None, '1')], [(5, 'thérapist '), (6, 'x'), (None, '1')], [['the', 'thé']])
     assert not c([(0, 'therapist '), (1, 'x'), (None, '1')], [(0, 'thérapist '), (1, 'x'), (None, '1')], [['the', 'thé']], at=[[None, 0]])
+    # #224: a word the OCR drew in pieces inside one run: apply.py notes that the pair is part of a longer word, and only then
+    assert c([(0, 'the qnick fox ')], [(0, 'the quick fox ')], [['qn', 'qu']], at=[[None, 0, True]])
+    assert not c([(0, 'the qnick fox ')], [(0, 'the quick fox ')], [['qn', 'qu']], at=[[None, 0]])
+    assert not c([(0, 'the qnick fox ')], [(0, 'thé quick fox ')], [['qn', 'qu']], at=[[None, 0, True]])
     # touching OCR runs with no space between them still match at run boundaries
     assert c([(0, 'MEE'), (1, 'XY'), (None, '1')], [(5, '博'), (6, '物'), (None, '1')], [['MEE', '博'], ['XY', '物']])
     # artifact or unmarked text changed still fails

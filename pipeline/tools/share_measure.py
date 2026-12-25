@@ -12,14 +12,11 @@ printed word's box known) and on the regression books' OCR layers (tests/baselin
    the OCR found it), and whether pdfplumber and PDFium read it in its place; verify.py on each result. Also, on the
    layers as they are (nothing taken out), how many gaps between two words of a line would hold a three-letter word: the
    room the OCR leaves anyway.
-2. The share limit (apply.share_fits) for a word rewritten into its own width, longer than the OCR's word: each word of
-   the page lengthened to r times its letters (r = 1.5, 2, 3, 4, 6), apply.py run with the limit lifted (in its own
-   process: SHARE_RATIO and SHARE_EXTRA raised in the source it runs, nothing else), and per r: (a) how far the word's end
-   and the next word's start move (pdfplumber character boxes, points), (b) whether pdfplumber and PDFium read every
-   word whole, (c) verify.py's text and pixel checks.
+2. A word rewritten into its own width, longer than the OCR's word (#224: no limit on how much longer): each word of the
+   page lengthened to r times its letters (r = 1.5, 2, 3, 4, 6), and per r: (a) how far the word's end and the next word's
+   start move (pdfplumber character boxes, points), (b) whether pdfplumber and PDFium read every word whole, (c)
+   verify.py's text and pixel checks.
 
-A layer whose font apply.py can't write (lib/... _ocr_font_map: not OCRmyPDF's Type0 shape) takes neither a rewrite nor a
-gap: such a book is named with its font, and its missed words always get spoken text.
 Output: OUT_DIR/measure.json and OUT_DIR/measure.md (the table for docs/review-ocr.md).
 """
 import os, sys, json, subprocess, argparse, statistics, collections, re
@@ -33,16 +30,10 @@ RATIOS = (1.5, 2, 3, 4, 6)
 SYN_LINES = [['The', 'quick', 'brown', 'fox', 'jumps'], ['over', 'the', 'lazy', 'dog', 'and'], ['runs', 'far', 'away', 'from', 'home'],
              ['while', 'a', 'small', 'bird', 'sings'], ['in', 'the', 'old', 'green', 'tree']]
 
-def run_apply(src, out, corr_json, lift=False):
+def run_apply(src, out, corr_json):
     env = dict(os.environ, VERAPDF='off', APPLY_OCR_CORRECTIONS=corr_json)
     wo = out + '.wo.json'; json.dump({}, open(wo, 'w'))
-    if lift:                                             # the limit lifted, in this run's own copy of the source only
-        code = ("import sys; p=sys.argv[1]; s=open(p, encoding='utf-8').read(); "
-                "assert 'SHARE_RATIO, SHARE_EXTRA = ' in s; s=s.replace('SHARE_RATIO, SHARE_EXTRA = ', 'SHARE_RATIO, SHARE_EXTRA = 99, 99 #', 1); "
-                "sys.argv=sys.argv[1:]; exec(compile(s, p, 'exec'), {'__name__': '__main__', '__file__': p})")
-        cmd = [PY, '-c', code, os.path.join(PIPE, 'apply.py'), src, wo, out]
-    else: cmd = [PY, os.path.join(PIPE, 'apply.py'), src, wo, out]
-    r = subprocess.run(cmd, cwd=PIPE, env=env, capture_output=True, text=True)
+    r = subprocess.run([PY, os.path.join(PIPE, 'apply.py'), src, wo, out], cwd=PIPE, env=env, capture_output=True, text=True)
     if r.returncode: raise RuntimeError(r.stdout[-1500:] + r.stderr[-1500:])
     r = subprocess.run([PY, os.path.join(PIPE, 'verify.py'), src, out], cwd=PIPE, env=env, capture_output=True, text=True)
     if r.returncode: raise RuntimeError(r.stdout[-1500:] + r.stderr[-1500:])
@@ -136,7 +127,7 @@ def measure_missed(name, src, out_dir, rounds, truth=None):
                         'verify_pixel_pages': v['pixel_pages_differing'], 'added': v.get('ocr_text_added'),
                         'in_gaps': sum(pg.get('missed_in_gaps', 0) for pg in log['ocr_corrections']['pages']),
                         'off_print': sum(pg.get('missed_off_print', 0) for pg in log['ocr_corrections']['pages']),
-                        'spoken': sum(pg.get('long_shares', 0) for pg in log['ocr_corrections']['pages']), 'no_gap': dict(no_gap)})
+                        'spoken': sum(pg.get('spans', 0) for pg in log['ocr_corrections']['pages']), 'no_gap': dict(no_gap)})
         gapped = collections.Counter((pg['page'], a_, w_) for pg in log['ocr_corrections']['pages'] for a_, w_ in pg.get('missed_words') or [])
         for n, fk, i, anchor, miss, after in picks:
             key, akey = (n, 'form', miss), (n, 'form', anchor)
@@ -197,7 +188,8 @@ def natural_gaps(src):
     return fit, total
 
 def font_shape(src):
-    """Whether apply.py can write the layer's fonts: the OCR text's fonts and their shape."""
+    """The OCR text's fonts, and whether they have OCRmyPDF's shape: the only layers whose font widths this tool reads
+    (apply.py corrects the others too, in the hidden font: lib/hidfont.py)."""
     shapes = collections.Counter()
     with pikepdf.open(src) as p:
         for pg in p.pages:
@@ -224,7 +216,7 @@ def far_end(cs, letters=True):
     return max(c['x1'] for c in cs) if cs[0].get('upright', True) else max(c['bottom'] for c in cs)
 
 def measure_ratio(name, src, out_dir):
-    """The first word of each line lengthened to r times, the limit lifted; (a) (b) (c) per r."""
+    """The first word of each line lengthened to r times; (a) (b) (c) per r."""
     lines = [(n, k, L) for n, k, L in words_of_layer(src) if len(L) >= 2]
     full = page_words(src); orig = chars_by_mcid(src)
     key_of = {(kk[0], kk[2]): kk for kk in orig if kk[1] == 'form'}
@@ -240,7 +232,7 @@ def measure_ratio(name, src, out_dir):
         new_text = page_words(src, swap)
         items = [{'page': p, 'text': new_text[p], 'base': full[p]} for p in sorted(full) if new_text[p] != full[p]]
         o = os.path.join(out_dir, f'{name}_r{r}.pdf')
-        log, v = run_apply(src, o, corr_file(o + '.corr.json', items), lift=True)
+        log, v = run_apply(src, o, corr_file(o + '.corr.json', items))
         res = chars_by_mcid(o); txt = [re.sub(r'\s', '', t) for t in pdfium_text(o)]
         end, box, nxt, plumber_ok, pdfium_ok = [], [], [], 0, 0
         for n, key, nk, w, longer in changed:
@@ -357,7 +349,7 @@ def main():
         shapes = font_shape(src)
         entry = {'fonts': [{'font': k[1], 'type': k[0], 'writable': k[2], 'count': v} for k, v in shapes.items()]}
         if not any(k[2] for k in shapes):
-            entry['writable'] = False; report['layers'][name] = entry; print(name, 'not writable'); continue
+            entry['writable'] = False; report['layers'][name] = entry; print(name, 'not measured: another program\'s layer'); continue
         entry['writable'] = True
         fit, total = natural_gaps(src); entry['natural_gaps'] = {'gaps': total, 'hold_a_3_letter_word': fit}
         rows, rounds = measure_missed(name, src, a.out, rounds=6, truth=[w for L in SCAN_LINES for w in L] if src == scan else None)
@@ -368,7 +360,7 @@ def main():
     md = ['| layer | missed words | placed in a gap | read in place (pdfplumber / PDFium) | centre to print, median / max (pt) | no gap: why |',
           '|---|---|---|---|---|---|']
     for name, e in report['layers'].items():
-        if not e.get('writable'): md.append(f'| {name} | (fonts not writable: {", ".join(sorted({f["type"] + " " + f["font"] for f in e["fonts"]}))}) | | | | |'); continue
+        if not e.get('writable'): md.append(f'| {name} | (not measured, a layer from another program: {", ".join(sorted({f["type"] + " " + f["font"] for f in e["fonts"]}))}) | | | | |'); continue
         beside = [w for w in e['missed']['words'] if w.get('beside_a_real_miss')]
         ws = [w for w in e['missed']['words'] if not w.get('beside_a_real_miss')]; placed = [w for w in ws if w['placed']]
         if beside: md.append(f'| {name}, beside a word the OCR really missed (its gap holds both) | {len(beside)} | {sum(w["placed"] for w in beside)} | | '

@@ -23,7 +23,9 @@ def places(chars, ops):
     out, bad = {}, []
     for key, os_ in by_o.items():
         cs = [(c, ch) for c in by_c.get(key, ()) for ch in c['text'] if not ch.isspace()]      # a ligature is one character and two letters
-        if ''.join(ch for _, ch in cs) != ''.join(ch for *_, ch in os_): bad.append(key); continue
+        same = lambda: ''.join(ch for _, ch in cs) == ''.join(ch for *_, ch in os_)
+        if not same(): os_ = [o for o in os_ if o[2] != '\xad']      # pdfplumber gives a simple font's soft hyphen as a space (#224)
+        if not same(): bad.append(key); continue
         for (c, _), (k, i, _ch) in zip(cs, os_): out.setdefault(id(c), []).append((k, i))
     return out, bad
 

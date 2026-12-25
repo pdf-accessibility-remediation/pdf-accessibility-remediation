@@ -68,7 +68,7 @@ from lib.glance import READ_OK, READ_LEFT, READ_HISTORY, SINCE, UNSURE, ended_ap
 COVERS, NOTE, REPLACED, TEXT_CHANGED, LEFT_OUT = 'covers', 'covers_note', 'replaced_since', 'text changed', 'left out'
 HERE = core.HERE
 # the code that decides and writes OCR text; a change in any of it can place the same reading differently
-CODE_FILES = ('apply.py',) + tuple(f'lib/{n}.py' for n in ('cjkocr', 'gaptext', 'ocrfix', 'ocrgap', 'ocrwords', 'opwords', 'pagereads', 'langcands', 'tagfix'))
+CODE_FILES = ('apply.py',) + tuple(f'lib/{n}.py' for n in ('cjkocr', 'gaptext', 'hidfont', 'ocrfix', 'ocrgap', 'ocrwords', 'opwords', 'pagereads', 'langcands', 'tagfix'))
 
 def _sha(x): return hashlib.sha256(x.encode('utf-8') if isinstance(x, str) else x).hexdigest()
 def file_sha(path):

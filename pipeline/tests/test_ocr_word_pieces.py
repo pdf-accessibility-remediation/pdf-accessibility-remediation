@@ -18,9 +18,10 @@ from test_cjk_page_readings import cjk_layer  # noqa: E402
 from test_ocr_corrections import bfrange_layer, corrected, form_ops, run, run_texts, tree, word  # noqa: E402
 
 # ------------------------------------------------------------------ the layer
-def layer(path, lines, rewritable=False):
+def layer(path, lines, rewritable=False, visible=False):
     """cjk_layer's page, its words given as "nib|bii|na" (each piece its own operator in its own marked content, side by side) and "of~" (no
-    space character after it, only the gap). rewritable: a font apply.py writes into (_ocr_font_map), else words get spans."""
+    space character after it, only the gap). rewritable: a font apply.py writes into (_ocr_font_map), else words go into the hidden font
+    (lib/hidfont). visible: the page draws the text, so a changed word gets spoken text instead."""
     flat = [[p for w in line for p in w.strip('~').split('|')] for line in lines]
     (cjk_layer if rewritable else bfrange_layer)(path, lines=flat, spaced=True)
     ends = [e for line in lines for w in line for e in [''] * w.count('|') + ['~' if w.endswith('~') else ' ']]
@@ -30,24 +31,33 @@ def layer(path, lines, rewritable=False):
         return m.group(0) if e == ' ' else f'<{m.group(1)[:-4]}> Tj EMC {int(m.group(2)) - (0 if e else 11)} 0 Td'       # the last code is the space
     with pikepdf.open(path, allow_overwriting_input=True) as p:
         xo = next(x for x in p.pages[0].Resources.XObject.values() if x.get('/Subtype') == '/Form')
-        xo.write(re.sub(r'<([0-9A-F]+)> Tj EMC (\d+) 0 Td', cut, xo.read_bytes().decode('latin-1')).encode('latin-1')); p.save(path)
+        body = re.sub(r'<([0-9A-F]+)> Tj EMC (\d+) 0 Td', cut, xo.read_bytes().decode('latin-1'))
+        xo.write((body.replace('3 Tr', '0 Tr') if visible else body).encode('latin-1')); p.save(path)
     return path
 
 def heard(path):
-    """The page as a reader gives it: each run's ActualText, or its own text. Two neighbours in spans are one word unless one has a space."""
+    """The page as a reader gives it: each run's ActualText, or its own text (once, however many operators draw it). Two neighbours in spans
+    are one word unless one has a space."""
     ops, own, out, mcid, act, k = form_ops(path)[0], run_texts(path), [], None, None, 0
     acts = form_ops(path)[1]
     for op, args in ops:
         if op == 'BDC' and 'MCID' in args[1]: mcid = int(re.search(r'MCID["\']?: (\d+)', args[1]).group(1)); act = None
         elif op == 'BDC': act = acts[k]; k += 1
-        elif op == 'Tj': out.append(act if act is not None else own.get(mcid, ''))
+        elif op == 'Tj': out.append(act if act is not None else own.pop(mcid, ''))
     return ''.join(out)
 
 LINES_P = [['The', 'qn|ick', 'bro|wn', 'fox'], ['ju|mpd', 'over', 'the', 'la|zy', 'dog.']]
 FIXED_P = 'The quick brown fox\njumped over the lazy dog.'
 
-def pieces_run(tmp_path, text, lines=LINES_P, rewritable=False, **k):
-    layer(str(tmp_path / 'src.pdf'), lines, rewritable); return corrected(tmp_path, text=text, **k)
+def pieces_run(tmp_path, text, lines=LINES_P, rewritable=False, visible=False, **k):
+    layer(str(tmp_path / 'src.pdf'), lines, rewritable, visible); return corrected(tmp_path, text=text, **k)
+
+def read_by(path):
+    """The page's words as Chrome's engine and pdfplumber give them."""
+    import pypdfium2, pdfplumber
+    from lib import plumb_fix  # noqa: F401
+    pd = pypdfium2.PdfDocument(path); a = pd[0].get_textpage().get_text_range().split(); pd.close()
+    with pdfplumber.open(path) as p: return a, [w['text'] for w in p.pages[0].extract_words(use_text_flow=True)]
 
 def unharmed(v):
     assert v['pixel_pages_differing'] == [] and v['text_pages_changed'] == [] and v['untagged_chars'] == 0 and v['index']['dangling'] == 0
@@ -94,21 +104,32 @@ def test_a_correction_reaches_words_drawn_in_pieces(tmp_path):
     src, out, log, v = pieces_run(tmp_path, FIXED_P); r, = log['ocr_corrections']['pages']
     assert r['attached'] and r['changes'] == [['qnick', 'quick'], ['jumpd', 'jumped']]
     assert heard(src).split() != FIXED_P.split() and heard(out).split() == FIXED_P.split()
+    assert form_ops(out)[1] == [] and (r['rewritten'], r['spans']) == (2, 0)      # in the hidden font: "qu" and "mped ", the pieces that changed
+    assert read_by(out) == (FIXED_P.split(),) * 2 and log['ocr_text_rewritten'] == {'1': [['qn', 'qu'], ['mpd ', 'mped ']]}
+    unharmed(v); assert tree(out) == tree(src) and v['actual_text_spans']['result'] == 0
+
+def test_a_correction_of_visible_text_in_pieces_gets_spoken_text(tmp_path):
+    src, out, log, v = pieces_run(tmp_path, FIXED_P, visible=True); r, = log['ocr_corrections']['pages']
+    assert heard(out).split() == FIXED_P.split() and r['spans_why'] == {'visible': 4}
     assert form_ops(out)[1] == ['qu', 'ick ', 'ju', 'mped ']                      # every piece of a changed word, and no other word
     unharmed(v); assert tree(out) == tree(src) and run_texts(out) == run_texts(src) and v['actual_text_spans']['result'] == 4
 
 @pytest.mark.parametrize('cut', ['jum|pd', 'j|u|m|pd', 'jumpd'])
 def test_every_piece_is_wrapped_also_one_that_did_not_change(tmp_path, cut):
-    """ISO 32000-1, 14.9.4: neighbours with ActualText are one word only when each has it."""
-    src, out, log, v = pieces_run(tmp_path, 'fox jumped over', lines=[['fox', cut, 'over']])
+    """ISO 32000-1, 14.9.4: neighbours with ActualText are one word only when each has it. The hidden font needs no such thing."""
+    src, out, log, v = pieces_run(tmp_path, 'fox jumped over', lines=[['fox', cut, 'over']], visible=True)
     acts = form_ops(out)[1]; assert len(acts) == cut.count('|') + 1 and ''.join(acts) == 'jumped ' and heard(out) == 'fox jumped over '; unharmed(v)
+    os.remove(src); src, out, log, v = pieces_run(tmp_path, 'fox jumped over', lines=[['fox', cut, 'over']])
+    assert form_ops(out)[1] == [] and heard(out) == 'fox jumped over ' and read_by(out) == (['fox', 'jumped', 'over'],) * 2; unharmed(v)
 
 def test_a_piece_two_words_share_brings_in_the_second_words_other_pieces(tmp_path):
     """One piece ends "jumpd" and begins "over": its span makes "over" a word in pieces too, so the rest of "over" gets one."""
-    src, out, log, v = pieces_run(tmp_path, 'fox jumped over it', lines=[['fox', 'ju|mpd ov|er', 'it']])
+    k = {'lines': [['fox', 'ju|mpd ov|er', 'it']]}; src, out, log, v = pieces_run(tmp_path, 'fox jumped over it', visible=True, **k)
     assert form_ops(out)[1] == ['ju', 'mped ov', 'er '] and heard(out).split() == ['fox', 'jumped', 'over', 'it']; unharmed(v)
+    os.remove(src); src, out, log, v = pieces_run(tmp_path, 'fox jumped over it', **k)
+    assert form_ops(out)[1] == [] and read_by(out) == (['fox', 'jumped', 'over', 'it'],) * 2; unharmed(v)
 
-@pytest.mark.parametrize('rewritable', [False, True], ids=['spans', 'rewritten'])
+@pytest.mark.parametrize('rewritable', [False, True], ids=['hidden font', 'rewritten'])
 def test_a_piece_that_begins_with_its_own_space_keeps_it(tmp_path, rewritable):
     """161r: some OCR layers draw " Period" in one piece. Without its space the corrected word was read as one with the word before it."""
     src, out, log, v = pieces_run(tmp_path, 'The Period ends', lines=[['The~', ' Peri0d', 'ends']], rewritable=rewritable)
@@ -121,10 +142,12 @@ def test_a_word_changed_one_added_and_one_removed_on_one_page(tmp_path):
 
 def test_words_side_by_side_without_a_space_character_stay_two_words(tmp_path):
     """Both are corrected and only a gap stands between them: next to each other in spans they would be read as one word."""
-    src, out, log, v = pieces_run(tmp_path, 'fox jumped over it', lines=[['fox', 'ju|mpd~', 'ov|cr~', 'it']])
+    k = {'lines': [['fox', 'ju|mpd~', 'ov|cr~', 'it']]}; src, out, log, v = pieces_run(tmp_path, 'fox jumped over it', visible=True, **k)
     assert form_ops(out)[1][:3] == ['ju', 'mped ', 'ov'] and 'jumped over' in heard(out); unharmed(v)
+    os.remove(src); src, out, log, v = pieces_run(tmp_path, 'fox jumped over it', **k)
+    assert form_ops(out)[1] == [] and read_by(out) == (['fox', 'jumped', 'over', 'it'],) * 2; unharmed(v)
 
-@pytest.mark.parametrize('rewritable', [False, True], ids=['spans', 'rewritten'])
+@pytest.mark.parametrize('rewritable', [False, True], ids=['hidden font', 'rewritten'])
 @pytest.mark.parametrize('ocr, text', [(['the', 'end', 'ofthe', 'day'], 'the end of the day'), (['the', 'end', 'o', 'f', 'the', 'day'], 'the end of the day'),
                                        (['the', 'end', 'of|the', 'day'], 'the end of the day')])
 def test_a_correction_of_spacing_alone_changes_the_pdf(tmp_path, rewritable, ocr, text):
@@ -157,7 +180,7 @@ def test_a_word_is_corrected_at_each_place_however_it_is_drawn(tmp_path):
     src, out, log, by, v = words_run(tmp_path, [['nibbiina', 'nib|biina', 'x'], ['ni|bb|ii|na', 'nibbiinas']], NIB, counts={'nibbiina': 3})
     assert by['nibbiina'] == {'text': 'nibbiina', 'reads': 'nibbāna', 'found': 3, 'expected': 3} and log['ocr_words']['words_in_pieces'] == 2
     assert heard(out).split() == ['nibbāna', 'nibbāna', 'x', 'nibbāna', 'nibbiinas']                        # never inside a longer word
-    assert form_ops(out)[1] == ['nibbāna ', 'nib', 'bāna ', 'ni', 'bb', 'ā', 'na ']; unharmed(v)
+    assert form_ops(out)[1] == [] and read_by(out) == (heard(out).split(),) * 2; unharmed(v)
 
 def test_a_split_word_in_a_font_that_can_be_written_in(tmp_path):
     src, out, log, by, v = words_run(tmp_path, [['the', 'nib|bii|na', 'text']], NIB, rewritable=True)

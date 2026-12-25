@@ -16,9 +16,9 @@ APPLY_DRAFT=1 (set by the review page's Build a Draft PDF, review/core.py draft_
 /RemediationDraft entry in its document information, which says it is not final. Screen readers never read it (the
 title, the XMP and the tags are the same as without it); Acrobat shows it under Properties > Custom.
 """
-import sys, os, json, re, collections, hashlib, itertools, statistics, unicodedata, difflib
+import sys, os, json, re, bisect, collections, hashlib, itertools, statistics, unicodedata, difflib
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from lib import plumb_fix, listrule, gaptext, langtag, support, plpages, readorder, scripts, fontname, tablegrid, pagereads, mcsplit, langreq, keptscans, strays, tagfix, langjoin, hyphens, ocrwords, spokenwords, tablecells, glyphtext, backmatter, ocrfix, ocrgap, opwords  # plumb_fix first: it patches pdfplumber
+from lib import plumb_fix, listrule, gaptext, langtag, support, plpages, readorder, scripts, fontname, tablegrid, pagereads, mcsplit, langreq, keptscans, strays, tagfix, langjoin, hyphens, ocrwords, spokenwords, tablecells, glyphtext, backmatter, ocrfix, ocrgap, opwords, hidfont  # plumb_fix first: it patches pdfplumber
 from lib import peak  # noqa: F401  #167: this step's peak memory, written at exit when run_api.sh asks (PEAK_FILE)
 from lib import tablereview, textpages, scantables  # #227: what a person approved beside the page
 from lib import pagefig, inputrole, bands, topics, runheads  # #223: the one page-figure test; the input's role, band rule, and running-head labels
@@ -3311,7 +3311,7 @@ def language_parts(parts):
         if not re.search(r'[^\W_]', rest): tag_run(pno, m, lang, ''.join(c['text'] for c in cs), part=p); continue
         why = unspoken_owner(o)
         if why: lang_refuse(pno, m, why, p); continue
-        if (pno, m) in _RUN_REWRITTEN: lang_refuse(pno, m, 'text rewritten from OCR: whole pieces of text only', p); continue   # #215: that run only
+        if (pno, m) in _RUN_REWRITTEN and not _RUN_MAP.get((pno, m)): lang_refuse(pno, m, 'text rewritten from OCR: whole pieces of text only', p); continue   # #215: that run only
         if any(c.get('upright') is False for c in cs):        # rotated or vertical text: not covered yet (#118 stress run, sands)
             lang_refuse(pno, m, 'rotated or vertical text: whole pieces of text only', p); continue
         _LANG_SPLITS[(pno, m)].append({**p, 'text': text, **crossing(p)})
@@ -3438,7 +3438,7 @@ def plan_phrase(p, explicit, doc_lang, spec):
     for n_, (m, a, b) in enumerate(segs):
         cs = run_chars(pno, m)
         if b >= len(cs): return no(misfit(pno, m))
-        if (pno, m) in _RUN_REWRITTEN and ((n_ == 0 and re.search(r'[^\W_]', ''.join(c['text'] for c in cs[:a])))
+        if (pno, m) in _RUN_REWRITTEN and not _RUN_MAP.get((pno, m)) and ((n_ == 0 and re.search(r'[^\W_]', ''.join(c['text'] for c in cs[:a])))
                                           or (n_ == len(segs) - 1 and re.search(r'[^\W_]', ''.join(c['text'] for c in cs[b + 1:])))):
             return no('text rewritten from OCR: whole pieces of text only')        # #215: only a part of a rewritten run
         if any(c.get('upright') is False for c in cs): return no('rotated or vertical text: whole pieces of text only')
@@ -3501,7 +3501,7 @@ def plan_phrase(p, explicit, doc_lang, spec):
         # title ending "isshu." covers its run, period and all, with no split (review 02 §4: teika PDF 216's render refusal)
         whole = not re.search(r'[^\W_]', before) and not re.search(r'[^\W_]', after)
         if m in in_child and not whole: return no('the child tag holds more than this word')   # #170: the child is covered whole
-        plan.append((m, a, b, whole)); texts.append(''.join(c['text'] for c in (cs if whole else cs[a:b + 1])))
+        plan.append((m, a, b, whole)); texts.append(text_now(pno, m, *((0, len(cs) - 1) if whole else (a, b))))
     ph = {'gid': len(_LANG_PHRASES), 'page': pno, 'owner': o, 'segs': plan, 'blank': blank, 'lang': lang, 'form': p.get('form'),
           'text': ''.join(texts), 'stream': sk, 'fx': fx, 'place': p,
           'children': {og_: ms_ for og_, (_e, ms_) in children.items()}}
@@ -5010,7 +5010,7 @@ def _page_words(pno, words, cand, conts, st, sp=()):
     numbered through cand, then sp. loose: those of a run whose characters aren't its operators' text (lib/opwords), so no letter
     has a place there. done: {operator: its source text} for those a step before rewrote or added; an offset there is in that text."""
     ops = cand + list(sp); gen = pages[pno - 1].obj.objgen
-    done = {k: _SOURCE[(gen, ck)][i] for k, (ck, i, _t) in enumerate(ops) if i in _SOURCE.get((gen, ck), ())}
+    done = {k: _SOURCE[(gen, ck)][i] for k, (ck, i, t) in enumerate(ops) if _SOURCE.get((gen, ck), {}).get(i, t) != t}
     runs_ = [(None if ck == 'page' else skey(conts[ck][0]), st[(ck, i)][3]) for ck, i, _t in ops]
     order = sorted(range(len(ops)), key=lambda k: (str(ops[k][0]), ops[k][1]))       # spanned operators back among the others
     at, bad = opwords.places(PL.pages[pno - 1].chars, [(*runs_[k], done.get(k, ops[k][2])) for k in order])
@@ -5021,14 +5021,14 @@ def _put(t, xs):
     """t with each (start, end, new text) of xs put in, from the end, so earlier offsets hold."""
     for a, b, r in sorted(xs, reverse=True): t = t[:a] + r + t[b:]
     return t
-def _respelled(cand, conts, st, subs, words, loose=(), keep_span=()):
+def _respelled(cand, conts, st, subs, words, loose=()):
     """subs: {operator: [(start, end, new text)]} -> _write_fixes' wrap. A reader takes neighbouring pieces for one word only when each has
     ActualText (ISO 32000-1, 14.9.4), so a word with one piece in a span has them all in spans, the unchanged ones with their own
     text. For the same reason two neighbours in spans that are different words get a space between them where the text has none."""
     new, hy = {}, '-‐­'
     def rewrites(k):                                     # _write_fixes gives it new text in place: no span
         ck, i, _t = cand[k]; f, tr = st[(ck, i)][:2]
-        return tr == 3 and str(conts[ck][1][i].operator) == 'Tj' and (ck, i) not in keep_span and _ocr_font_map(f) is not None
+        return tr == 3 and str(conts[ck][1][i].operator) == 'Tj' and _ocr_font_map(f) is not None or _hidden(conts[ck][1][i], st[(ck, i)]) is not None
     for k, xs in subs.items():
         t = _put(cand[k][2], xs)
         if t != cand[k][2] or not rewrites(k): new[k] = t
@@ -5048,6 +5048,19 @@ def _respelled(cand, conts, st, subs, words, loose=(), keep_span=()):
     wrap = collections.defaultdict(dict)
     for k, t in new.items(): wrap[cand[k][0]][cand[k][1]] = t or ' '
     return wrap
+def _fit(cand, subs, words):
+    """#224: what _write_fixes needs to change only the words that differ: {(container key, instruction index): {'subs': its [(start, end, new
+    text)], 'edges': the offsets where the page's words begin and end in it, 'next': the operator its last word goes on in, or None}}.
+    words: [(word, [(operator, start, end), …])]; a word given no place adds no edge."""
+    out = {cand[k][:2]: {'subs': xs, 'edges': set(), 'next': None} for k, xs in subs.items()}
+    for _w, rs in words:
+        rs = [r for r in rs if r[0] < len(cand)]
+        for k, x in [(rs[0][0], rs[0][1]), (rs[-1][0], rs[-1][2])] if rs else ():
+            if k in subs: out[cand[k][:2]]['edges'].add(x)
+        for (k, *_), (n, *_) in zip(rs, rs[1:]):
+            if k != n and k in subs: out[cand[k][:2]]['next'] = cand[n][:2]
+    return out
+_drawn = lambda words: [(w, opwords.runs(p)) for w, p in words if p]
 COMMON = 20                                              # a word the OCR ran together with a form must stand alone this often in the book
 GLUE, GLUED = ('the', 'of', 'and'), 5                    # split only after one of these words, and only from a form of this many letters (161r)
 def op_ocr_words(spec):
@@ -5143,7 +5156,7 @@ def op_ocr_words(spec):
             if n: missed[c][pno] = n
         wrap = _respelled(cand, conts, st, subs, words, loose)
         if wrap:
-            rw, _ = _write_fixes(page, conts, wrap, st, olds={(ck, i): t for ck, i, t in cand}); per_page[pno] = sum(len(w) for w in wrap.values()); n_rewritten += rw
+            rw, _ = _write_fixes(page, conts, wrap, st, olds={(ck, i): t for ck, i, t in cand}, fit=_fit(cand, subs, _drawn(words))); per_page[pno] = sum(len(w) for w in wrap.values()); n_rewritten += rw
     def row(t, r):
         gone = min(hidden[t], max(0, (expected.get(t) or 0) - exact[t]))      # on running heads and other text this run hid
         return {'text': t, 'reads': r, 'found': found[t], 'expected': expected.get(t), **({'in_page_readings': covered[t]} if covered[t] else {}),
@@ -5182,11 +5195,12 @@ def _page_text_ops(page, no_decoder=None, spanned=None, state=None, other=None):
     instructions)}. A form XObject drawn from only this one place is followed (OCRmyPDF 17 draws each page's OCR layer
     in its own form, with its own MCIDs); a shared form is not, since a change there would show wherever it is drawn.
     spanned: a list that gets the operators already inside an ActualText span, in the same shape (to count, not change).
-    state: a dict that gets {(container key, instruction index): (font, text render mode, horizontal scaling, MCID of its run)}
-    per candidate.
+    state: a dict that gets {(container key, instruction index): (font, text render mode, horizontal scaling, MCID of its run,
+    {fs, tc, tw: the font size, letter and word spacing; name: the font's resource name; res: the resources it is in})} per candidate.
     other: a list that gets the page's remaining text operators (decoration, untagged, already in a span), in the same shape."""
     conts, cand, decs = {}, [], {}
-    def walk(c, ckey, res, depth, tr=0, tz=100.0):
+    def walk(c, ckey, res, depth, tr=0, tz=100.0, more=(0.0, 0.0, 0.0, None)):
+        fs, tc, tw, fname = more
         fonts = (res.get('/Font') or {}) if res is not None else {}
         xobjs = (res.get('/XObject') or {}) if res is not None else {}
         ins_list = list(pikepdf.parse_content_stream(c)); conts[ckey] = (c, ins_list)
@@ -5195,6 +5209,9 @@ def _page_text_ops(page, no_decoder=None, spanned=None, state=None, other=None):
             op, ops = str(ins.operator), ins.operands
             if op == 'Tr' and ops: tr = int(ops[0])
             elif op == 'Tz' and ops: tz = float(ops[0])
+            elif op == 'Tc' and ops: tc = float(ops[0])
+            elif op == 'Tw' and ops: tw = float(ops[0])
+            elif op == '"' and len(ops) > 2: tw, tc = float(ops[0]), float(ops[1])
             if op in ('BDC', 'BMC'):
                 props = tagfix.bdc_props(ops, res) if op == 'BDC' else None        # a named property list too (review 04 H1)
                 stack.append('art' if str(ops[0]) == '/Artifact' else 'at' if props is not None and '/ActualText' in props
@@ -5203,14 +5220,14 @@ def _page_text_ops(page, no_decoder=None, spanned=None, state=None, other=None):
             elif op == 'EMC':
                 if stack: stack.pop()
                 if mcs: mcs.pop()
-            elif op == 'q': gs.append((cur, tr, tz))
+            elif op == 'q': gs.append((cur, tr, tz, fs, tc, tw, fname))
             elif op == 'Q':
-                if gs: cur, tr, tz = gs.pop()
-            elif op == 'Tf': cur = fonts.get(ops[0])
+                if gs: cur, tr, tz, fs, tc, tw, fname = gs.pop()
+            elif op == 'Tf': cur = fonts.get(ops[0]); fs, fname = float(ops[1]), str(ops[0])
             elif op == 'Do' and depth < 3 and 'art' not in stack and 'at' not in stack:
                 x = xobjs.get(ops[0])
                 if isinstance(x, pikepdf.Stream) and str(x.get('/Subtype')) == '/Form' and _form_uses()[x.objgen] == 1 and x.objgen not in conts:
-                    walk(x, x.objgen, x.get('/Resources') or res, depth + 1, tr, tz)
+                    walk(x, x.objgen, x.get('/Resources') or res, depth + 1, tr, tz, (fs, tc, tw, fname))
             elif op in TEXT_OPS and cur is not None and 'mc' in stack and 'art' not in stack and ('at' not in stack or spanned is not None):
                 key = cur.objgen if cur.objgen != (0, 0) else id(cur)
                 if key not in decs: decs[key] = _decoder(cur)
@@ -5219,7 +5236,8 @@ def _page_text_ops(page, no_decoder=None, spanned=None, state=None, other=None):
                     continue
                 strs = [ops[-1]] if op != 'TJ' else [y for y in ops[0] if isinstance(y, pikepdf.String)]
                 (spanned if 'at' in stack else cand).append((ckey, i, ''.join(decs[key](bytes(s)) for s in strs)))
-                if state is not None: state[(ckey, i)] = (cur, tr, tz, next((m for m in reversed(mcs) if m is not None), None))
+                if state is not None:
+                    state[(ckey, i)] = (cur, tr, tz, next((m for m in reversed(mcs) if m is not None), None), {'fs': fs, 'tc': tc, 'tw': tw, 'name': fname, 'res': res})
             elif other is not None and op in TEXT_OPS and cur is not None:
                 key = cur.objgen if cur.objgen != (0, 0) else id(cur)
                 if key not in decs: decs[key] = _decoder(cur)
@@ -5302,11 +5320,50 @@ def _finish_font_maps():
         m['added'] = {}
 _REWRITTEN = collections.defaultdict(list)             # page objgen -> the original text of each operator rewritten in place
 _REWRITES = collections.defaultdict(list)              # page objgen -> [old text, new text] per operator rewritten, in drawing order
-_REWRITE_AT = collections.defaultdict(list)            # page objgen -> [stream, MCID] of each of those operators' runs (review 10 F10)
+_REWRITE_AT = collections.defaultdict(list)            # page objgen -> [stream, MCID] of each of those operators' runs (review 10 F10), and
+                                                       # True after them where the text is part of a longer word of its run (#224: a word in pieces)
 # #215: per run (page, MCID), what the OCR rewrites and spoken-text fixes changed there, for the steps that read the run later
 _RUN_DELTA = collections.Counter()                     # (page, MCID) -> character codes added (+) or taken out (-) by a rewrite in place
 _RUN_REWRITTEN = set()                                 # (page, MCID) runs whose OCR text was rewritten in place
 _RUN_SUBS = collections.defaultdict(list)              # (page, MCID) -> [(old text, new text)] per operator changed (rewritten or spoken text)
+# #224: which of the source's characters each code of a run stands for, so that the language step still finds its places in a run
+# with corrected words: (page, MCID) -> [(first source character, last, the character now, or None where it is the source's own)],
+# or None: not known. A word the OCR missed stands for none: '\0' before its character
+_RUN_MAP = {}
+def _map_stretch(was, codes, new):
+    """The codes of a changed stretch: word by word when both hold as many words, else the whole stretch. was: their entries before;
+    codes: their text; new: the text now."""
+    old = ''.join(codes); at = [k for k, c in enumerate(codes) for _ in c]
+    a, b = [x.span() for x in re.finditer(r'\S+', old)], [x.span() for x in re.finditer(r'\S+', new)]
+    lo, hi = was[0][0], was[-1][1]
+    if len(a) != len(b) or not a: return [(lo, hi, ch) for ch in new]
+    out = []
+    for j, ch in enumerate(new):
+        k = next((k for k, (x, y) in enumerate(b) if x <= j < y), None)
+        if k is not None: g = was[at[a[k][0]]:at[a[k][1] - 1] + 1]
+        else:
+            n = sum(1 for x, y in b if y <= j)
+            g = was[at[a[n - 1][1] - 1] + 1 if n else 0:at[a[n][0]] if n < len(a) else len(was)] or [was[-1] if n else was[0]]
+        out.append((g[0][0], g[-1][1], ch))
+    return out
+def now_cut(pno, m, f, l):
+    """(first, last) of the run's codes now for the source's characters f to l, a word cut in the middle taken whole, or None."""
+    mp, rc = _RUN_MAP[(pno, m)], run_chars(pno, m); f0, l0 = f, l
+    while True:
+        cut = [(lo, hi) for lo, hi, ch in mp if hi < len(rc) and (lo < f <= hi or lo <= l < hi) and not (ch or '').startswith('\0')]
+        if not cut: break
+        f, l = min(f, *(x for x, _ in cut)), max(l, *(y for _, y in cut))
+    for g in (''.join(c['text'] for c in rc[f:f0]).lstrip(), ''.join(c['text'] for c in rc[l0 + 1:l + 1]).rstrip()):
+        if any(ch.isalnum() for ch in g) and any(ch.isspace() for ch in g): return None
+    us = [k for k, (lo, hi, _ch) in enumerate(mp) if lo >= f and hi <= l]
+    return (us[0], us[-1]) if us and us[-1] - us[0] + 1 == len(us) else None
+def now_chars(pno, m):
+    rc = run_chars(pno, m)
+    return [rc[lo]['text'] if c is None else c.lstrip('\0') for lo, _hi, c in _RUN_MAP[(pno, m)]]
+def text_now(pno, m, a, b):
+    """The source's characters a to b of a run as the output has them."""
+    g = now_cut(pno, m, a, b) if _RUN_MAP.get((pno, m)) else None
+    return ''.join(now_chars(pno, m)[g[0]:g[1] + 1]) if g else ''.join(c['text'] for c in run_chars(pno, m)[a:b + 1])
 def run_text_now(pno, m, text):
     """The run's text as a reader now gets it: text (its characters as read from the source) with each operator's change
     made (#215: bookmarks follow a person's correction and the AI's page reading)."""
@@ -5319,6 +5376,71 @@ def run_text_now(pno, m, text):
             text = text[:j] + n + text[j + len(o):]; at = j + len(n)
         elif not o or len(_RUN_SUBS[(pno, m)]) == 1: text = new; at = 0
     return text
+# #224: the hidden font (lib/hidfont.py). An OCR layer not in OCRmyPDF's shape has no room in its own font for new letters, and
+# spoken text reaches few readers there: a corrected word is written in a blank font of the pipeline's own, at the old word's place
+_HID, _HID_DEC = {}, {}                                 # vertical? -> the font's map; layer font -> its decoder
+STRETCH = 1.5                                           # a short word is stretched no further over the old word's room: the rest stays empty
+def _hidden_map(vertical):
+    if vertical not in _HID:
+        f = hidfont.blank_font(pdf, vertical); w = 1000.0 if vertical else float(hidfont.CELL)
+        _HID[vertical] = _FONT_MAPS[f.objgen] = {'font': f, 'cmap': {1: ' '}, 'rev': {' ': 1}, 'added': {1: ' '}, 'widths': {1: w}, 'dw': w}
+    return _HID[vertical]
+def _hidden(ins, st):
+    """(the operator's codes, does its text run down the page) when its words can be written in the hidden font, or None: visible text, a
+    font whose letters or widths can't be followed, text that runs backwards."""
+    if not st or len(st) < 5 or st[0] is None or st[1] != 3 or st[2] <= 0 or st[4]['fs'] <= 0: return None
+    f = st[0]; key = f.objgen if f.objgen != (0, 0) else id(f)
+    if key not in _HID_DEC: _HID_DEC[key] = (_decoder(f), hidfont.widths(f), f)
+    dec, wd, _f = _HID_DEC[key]
+    g = hidfont.glyphs(ins, dec, wd, st[4]) if dec else None
+    if not g or not g[0]: return None
+    way = -1 if g[1] else 1
+    if any(x[2] * way < -0.5 * st[4]['fs'] for x in g[0]) or sum(x[2] for x in g[0]) * way <= 0.001 * st[4]['fs']: return None
+    return g
+def _hidden_name(fonts, m):
+    """The name m's font has in these resources: never one the page already uses for another font (a remediated PDF used as a source has /HC0)."""
+    nm = 'HCV' if str(m['font'].Encoding) == '/Identity-V' else 'HC'
+    k = next(k for k in itertools.count() if f'/{nm}{k}' not in fonts or fonts[f'/{nm}{k}'].objgen == m['font'].objgen)
+    fonts[f'/{nm}{k}'] = m['font']
+    return f'/{nm}{k}'
+_ins = lambda ops, op: pikepdf.ContentStreamInstruction(ops, pikepdf.Operator(op))
+def _hidden_text(text, adv, tail, vertical, st, whole=False):
+    """The instructions that draw text in the hidden font over a stretch adv wide (before Tz; tail of it is the spacing after its last letter),
+    the layer's font and spacing put back, the pen at the stretch's end. whole: the text goes on at once after it, so it fills the stretch."""
+    tz, x = st[2], st[4]; m = _hidden_map(vertical); nm = _hidden_name(x['res']['/Font'], m); c = _encode(m, text); n = len(c) // 2; rest = 0
+    fs = min(x['fs'], round(-adv / n, 4)) if vertical else x['fs']      # down the page Tz does nothing: smaller letters where more must fit
+    out = [_ins([pikepdf.Name(nm), fs], 'Tf')]
+    if vertical: out.append(_ins([round((adv + n * fs) / n, 5)], 'Tc'))
+    else:
+        w = n * hidfont.CELL / 1000 * x['fs']; inner = adv - tail; z = inner / w if whole else min(inner / w, STRETCH); rest = adv - z * w
+        out += [_ins([0], 'Tc'), _ins([round(z * tz, 4)], 'Tz')]
+    if x['tw']: out.append(_ins([0], 'Tw'))
+    out += [_ins([pikepdf.String(c)], 'Tj'), _ins([pikepdf.Name(x['name']), x['fs']], 'Tf'), _ins([x['tc']], 'Tc')]
+    if not vertical: out.append(_ins([tz], 'Tz'))
+    if x['tw']: out.append(_ins([x['tw']], 'Tw'))
+    if abs(rest) > 0.001 * x['fs']: out.append(_ins([pikepdf.Array([round(-rest / x['fs'] * 1000, 4)])], 'TJ'))
+    return out, n
+def _hidden_ops(gl, vertical, st, segs, goes_on=False):
+    """The instructions that draw segs (hidfont.segments): [(instruction, its source text or None, codes added)]. Kept stretches stay in the
+    layer's font, changed ones go into the hidden font. goes_on: the operator's last word goes on in the next operator."""
+    out = []; fs = st[4]['fs']
+    for j, (a, b, t) in enumerate(segs):
+        g = gl[a:b]; was = ''.join(y[1] for y in g); adv, tail = hidfont.room(g)
+        if t is None:
+            arr, buf = [], b''
+            for y in g:
+                buf += y[0]
+                if y[3]: arr += ([pikepdf.String(buf)] if buf else []) + [round(y[3], 4)]; buf = b''
+            if buf: arr.append(pikepdf.String(buf))
+            out.append((_ins([pikepdf.Array(arr)], 'TJ') if any(y[3] for y in g) else _ins([pikepdf.String(buf)], 'Tj'), was, 0))
+        elif not t: out.append((_ins([pikepdf.Array([round(-adv / fs * 1000, 4)])], 'TJ'), was, -sum(1 for y in g if y[0])))      # taken out: only its room
+        else:
+            after = next((x for x in (u if u is not None else ''.join(y[1] for y in gl[c:d]) for c, d, u in segs[j + 1:]) if x), None)
+            on = goes_on if after is None else not after[0].isspace() and tail <= fs / 6
+            if vertical: tail = 0
+            ops, n = _hidden_text(t, adv, 0 if on else tail, vertical, st, whole=on or bool(scripts.CJK.match(t.rstrip()[-1:] or ' ')))
+            for x in ops: out.append((x, was if str(x.operator) == 'Tj' else None, n - sum(1 for y in g if y[0]) if str(x.operator) == 'Tj' else 0))
+    return out
 def _forget_content(pno, c, ckey):
     """A container's text was written: the counts and reads kept for the language step are read again from it (#215)."""
     _REWRITTEN_PAGES.clear()
@@ -5330,6 +5452,7 @@ def _forget_content(pno, c, ckey):
         _SPOKEN.pop((pno, c.objgen), None)
 _ADDED = collections.defaultdict(list)                 # #215: page objgen -> [OCR word, words written in the gap after it]
 _RW_KEYS = set()                                       # (container key, instruction index) rewritten in place by the last _write_fixes
+_SPAN_WHY = collections.Counter()                       # why the last _write_fixes wrapped an operator in spoken text: 'draft', 'visible', 'font'
 _SOURCE = {}                                           # #224: (page objgen, container key) -> {instruction index: the source's text of an operator rewritten or added}
 def _log_rewrites():
     """log['ocr_text_rewritten']: {page: [[old, new], …]}, what verify.py allows to differ in the page text. A word the OCR
@@ -5349,16 +5472,17 @@ def _text_units(m, text):
     return out
 def _gap_after(page, conts, cand, ci, st, text, lays):
     """#215: the gap the OCR left after candidate ci's word on its line, wide enough for text (lib/ocrgap), or (None, why).
-    The word must be a Tj in an OCR font apply.py can write (_ocr_font_map) in invisible text; lays caches each
-    container's layout."""
+    The word must be invisible text apply.py can write: in its own OCR font (_ocr_font_map) or in the hidden font (_hidden, #224: across
+    the page only); lays caches each container's layout."""
     ckey, i, _t = cand[ci]
     f, tr, _tz = (tuple(st.get((ckey, i)) or (None, 0, 100.0)))[:3]
-    m = _ocr_font_map(f) if tr == 3 else None
-    if m is None or str(conts[ckey][1][i].operator) != 'Tj': return None, 'its font can\'t be written'
+    m = _ocr_font_map(f) if tr == 3 and str(conts[ckey][1][i].operator) == 'Tj' else None
+    hid = _hidden(conts[ckey][1][i], st.get((ckey, i))) if m is None else None
+    if m is None and (hid is None or hid[1]): return None, 'its font can\'t be written'
     j = next((cand[k][1] for k in range(ci + 1, len(cand)) if cand[k][0] == ckey and cand[k][2].strip()), None)
     if j is None: return None, 'no word after it on the line'
     lay = _ocr_layout(page, conts, ckey, lays)
-    g, why = ocrgap.gap(lay, i, j, _text_units(m, text))
+    g, why = ocrgap.gap(lay, i, j, _text_units(m, text) if m else hidfont.CELL * len(text))
     if g: g.update(a=lay[i]['tlm'][0], fs=lay[i]['fs'], tc=lay[i]['tc'])
     return g, why
 def _ocr_layout(page, conts, ckey, lays):
@@ -5368,7 +5492,12 @@ def _ocr_layout(page, conts, ckey, lays):
         res = (_inherited(page, '/Resources') or {}) if ckey == 'page' else (c.get('/Resources') or _inherited(page, '/Resources') or {})
         def width(font, b):
             fm = _ocr_font_map(font)
-            if fm is None or len(b) % 2: return None
+            if fm is None:                                # #224: another program's layer, by its font's own widths
+                wd = hidfont.widths(font) if font is not None else None
+                if wd is None or wd[2] or len(b) % wd[0]: return None
+                cs = [int.from_bytes(b[k:k + wd[0]], 'big') for k in range(0, len(b), wd[0])]
+                return sum(map(wd[1], cs)), len(cs), cs.count(32) if wd[0] == 1 else 0
+            if len(b) % 2: return None
             cs = [int.from_bytes(b[k:k + 2], 'big') for k in range(0, len(b), 2)]
             return _width(fm, cs), len(cs)
         lays[ckey] = ocrgap.layout(conts[ckey][1], {str(k): v for k, v in (res.get('/Font') or {}).items()}, width)
@@ -5381,54 +5510,82 @@ def _ocr_places(L, cand, page, conts, lays):
         ckey, i, t = cand[ci]; g = _ocr_layout(page, conts, ckey, lays).get(i)
         out.append((t.strip(), g['x0'], g['x1'], g['fs'] * g['tlm'][0]) if g and not g['skew'] else (t.strip(), None, None, None))
     return out
-def _write_fixes(page, conts, wrap, state, spans=False, keep_span=(), olds=None, adds=None):
+def _run_map(pno, m, ins_list, res, at):
+    """Read the run m for _RUN_MAP as its codes stand now; at gets {instruction index: [m, its first code's number in the run, codes]}."""
+    try:
+        a, z = mcsplit.find_run(ins_list, m, res); s = mcsplit._scan_state(ins_list, 0, a, [0, None, []], res.get('/Font'))
+        us = mcsplit._run_segs_units(ins_list, res.get('/Font'), a, z, s, s[0] > 0)[1]
+    except (mcsplit.Refuse, TypeError): _RUN_MAP[(pno, m)] = None; return
+    mp = _RUN_MAP.setdefault((pno, m), [(k, k, None) for k in range(len(us))])
+    if mp is not None and len(mp) != len(us): _RUN_MAP[(pno, m)] = None
+    for k, u in enumerate(us): at.setdefault(u['i'], [m, k, 0])[2] += 1
+def _write_fixes(page, conts, wrap, state, spans=False, olds=None, adds=None, fit=None):
     """wrap: {container key: {instruction index: printed spelling}}. An operator of an invisible OCR layer (render mode 3)
     in a font _ocr_font_map can rewrite gets the printed spelling as its own text, at the same width (Tz around it):
     every reader then has it (Acrobat's Read Out Loud and selection skip a word whose ActualText span sits inside its
-    marked content in this layer, issue #49). Any other operator is wrapped in /Span <</ActualText (…)>> BDC … EMC.
+    marked content in this layer, issue #49). In another program's OCR layer the words that change go into the hidden font
+    (_hidden_ops, #224), the rest of the operator stays as it was. Any other operator is wrapped in /Span <</ActualText (…)>> BDC … EMC,
+    and _SPAN_WHY counts why: 'draft', 'visible' text, a 'font' whose letters can't be followed.
     spans: every operator is wrapped, none rewritten (#119 4b: a person's approved draft is spoken text only).
-    keep_span: {(container key, instruction index)} wrapped even where a rewrite could be made (#215: a share of a person's
-    correction much longer than its OCR word). olds: {(container key, instruction index): the operator's text}, for the
-    run's text as read later (bookmarks). Each changed operator's run is noted (_RUN_SUBS; a rewrite also in _RUN_DELTA and
-    _RUN_REWRITTEN), and what the language step read from the container is read again.
+    olds: {(container key, instruction index): the operator's text}, for the
+    run's text as read later (bookmarks). fit: _fit's places, for the hidden font. Each changed operator's run is noted (_RUN_SUBS; a rewrite also in _RUN_DELTA and
+    _RUN_REWRITTEN; one in the hidden font in _RUN_MAP), and what the language step read from the container is read again.
     adds: {(container key, instruction index): {text, tx, width, a, fs, tc}} (#215): words the OCR missed, written after
     that operator (inside its marked content) as a Tj of their own in its OCR font, moved by tx to the gap's start and
-    scaled (Tz) to fill its width (lib/ocrgap), the line matrix and Tz then put back; the operator's run notes them as part
-    of its text (_RUN_SUBS, _RUN_DELTA, _REWRITES' pair for it) and _ADDED lists them.
+    scaled (Tz) to fill its width (lib/ocrgap), the line matrix and Tz then put back; in the hidden font, from where the pen stands and
+    back. The operator's run notes them as part of its text (_RUN_SUBS, _RUN_DELTA, _REWRITES' pair for it) and _ADDED lists them.
     -> (operators rewritten, operators wrapped)."""
     n_rw = n_sp = 0
     pno = pidx.get(page.obj.objgen)
-    adds = adds or {}; _RW_KEYS.clear()
-    def put_added(out, ckey, i, ins, f, tz, mc, rewritten):
+    adds = adds or {}; _RW_KEYS.clear(); _SPAN_WHY.clear()
+    def put_added(out, ckey, i, st_, mc, rewritten):
         ad = adds.get((ckey, i))
-        m = _ocr_font_map(f) if ad else None
-        codes_ = _encode(m, ad['text']) if m else None
-        if not codes_: return
-        cs = [int.from_bytes(codes_[k:k + 2], 'big') for k in range(0, len(codes_), 2)]
-        adv = (_width(m, cs) / 1000.0 * ad['fs'] + ad['tc'] * len(cs)) * ad['a']
-        if adv <= 0: return
-        out += [pikepdf.ContentStreamInstruction([round(ad['tx'], 4), 0], pikepdf.Operator('Td')),
-                pikepdf.ContentStreamInstruction([round(100.0 * ad['width'] / adv, 4)], pikepdf.Operator('Tz')),
-                pikepdf.ContentStreamInstruction([pikepdf.String(codes_)], pikepdf.Operator('Tj')),
-                pikepdf.ContentStreamInstruction([tz], pikepdf.Operator('Tz')),
-                pikepdf.ContentStreamInstruction([round(-ad['tx'], 4), 0], pikepdf.Operator('Td'))]
-        src[len(out) - 3] = ''                           # words the source doesn't have
-        before = (olds or {}).get((ckey, i), '')
-        if rewritten: _REWRITES[page.obj.objgen][-1][1] += ad['text']
+        if not ad: return
+        m = _ocr_font_map(st_[0]); tz = st_[2]; before = (olds or {}).get((ckey, i), ''); text = ad['text']
+        if m is None:
+            # a space on both sides, whatever the layer has there: the next word may stand in the same run
+            text = ('' if wrap.get(ckey, {}).get(i, before)[-1:].isspace() else ' ') + text.strip() + ' '
+            W = ad['width'] / ad['a'] / (tz / 100.0); ops, n = _hidden_text(text, W, 0, False, st_, whole=True)
+            k = next(k for k, x in enumerate(ops) if str(x.operator) == 'Tj'); src[len(out) + k] = ''
+            out += ops + [_ins([pikepdf.Array([round(W / st_[4]['fs'] * 1000, 4)])], 'TJ')]
         else:
-            _REWRITES[page.obj.objgen].append([before, before + ad['text']])
+            codes_ = _encode(m, text)
+            if not codes_: return
+            cs = [int.from_bytes(codes_[k:k + 2], 'big') for k in range(0, len(codes_), 2)]; n = len(cs)
+            adv = (_width(m, cs) / 1000.0 * ad['fs'] + ad['tc'] * n) * ad['a']
+            if adv <= 0: return
+            out += [_ins([round(ad['tx'], 4), 0], 'Td'), _ins([round(100.0 * ad['width'] / adv, 4)], 'Tz'), _ins([pikepdf.String(codes_)], 'Tj'),
+                    _ins([tz], 'Tz'), _ins([round(-ad['tx'], 4), 0], 'Td')]
+            src[len(out) - 3] = ''                       # words the source doesn't have
+        mp = _RUN_MAP.get((pno, mc))
+        if mp and i in at_:
+            if m: _RUN_MAP[(pno, mc)] = None
+            else: k = at_[i][1] + at_[i][2]; h = mp[k - 1][1]; edits_[mc].append((k, k, [(h, h + 1, '\0' + ch) for ch in text]))
+        if rewritten: _REWRITES[page.obj.objgen][-1][1] += text
+        else:
+            _REWRITES[page.obj.objgen].append([before, before + text])
             _REWRITE_AT[page.obj.objgen].append([None if ckey == 'page' else skey(conts[ckey][0]), mc])   # #215 review 03 L4: keep len(at) == len(pairs)
-        _ADDED[page.obj.objgen].append([before.strip(), ad['text'].strip()])
+        _ADDED[page.obj.objgen].append([before.strip(), text.strip()])
         if mc is not None and pno:
-            if i in wrap.get(ckey, {}): _RUN_SUBS[(pno, mc)][-1] = (_RUN_SUBS[(pno, mc)][-1][0], _RUN_SUBS[(pno, mc)][-1][1] + ad['text'])
-            else: _RUN_SUBS[(pno, mc)].append((before, before + ad['text']))
-            _RUN_DELTA[(pno, mc)] += len(cs); _RUN_REWRITTEN.add((pno, mc))
+            if i in wrap.get(ckey, {}): _RUN_SUBS[(pno, mc)][-1] = (_RUN_SUBS[(pno, mc)][-1][0], _RUN_SUBS[(pno, mc)][-1][1] + text)
+            else: _RUN_SUBS[(pno, mc)].append((before, before + text))
+            _RUN_DELTA[(pno, mc)] += n; _RUN_REWRITTEN.add((pno, mc))
     for ckey in list(wrap) + [k for k in dict.fromkeys(ck for ck, _ in adds) if k not in wrap]:
         w = wrap.get(ckey, {})
         c, ins_list = conts[ckey]; out = []; src, prev = {}, _SOURCE.get((page.obj.objgen, ckey), {})
         run_ = lambda i: (tuple(state.get((ckey, i)) or ()) + (None,) * 4)[3]
         hit = {run_(i) for i in [*w, *(k for ck, k in adds if ck == ckey)]} - {None} if pno else set()      # the runs changed here
+        at_, edits_ = {}, collections.defaultdict(list)
+        seq_ = sorted(i for ck, i in olds or {} if ck == ckey and olds[(ck, i)])
+        def place(i, mc, was, l='', r=''):
+            """verify.py's note of where a text was written: its run, and whether letters touch it there (l, r: its neighbours in its own operator)."""
+            k = bisect.bisect_left(seq_, i); before = seq_[k - 1:k]; after = [j for j in seq_[k:k + 2] if j != i][:1]
+            l = l or ''.join(olds[(ckey, j)][-1] for j in before if run_(j) == mc); r = r or ''.join(olds[(ckey, j)][0] for j in after if run_(j) == mc)
+            inside = bool(l and was[:1].isalpha() and l[-1].isalpha() or r and was[-1:].isalpha() and r[0].isalpha())
+            return [None if ckey == 'page' else skey(c), mc, *([True] if inside else [])]
+        res_ = (_inherited(page, '/Resources') or {}) if ckey == 'page' else (c.get('/Resources') or _inherited(page, '/Resources') or {})
         for m_ in hit:
+            _run_map(pno, m_, ins_list, res_, at_)
             if _RUN_SUBS.get((pno, m_)): _RUN_SUBS[(pno, m_)].append(None)       # changed before: run_text_now starts from the run's beginning again
         for i, ins in enumerate(ins_list):
             if i not in w:
@@ -5438,18 +5595,20 @@ def _write_fixes(page, conts, wrap, state, spans=False, keep_span=(), olds=None,
                     _RUN_SUBS[(pno, run_(i))].append((olds[(ckey, i)],) * 2)     # unchanged: run_text_now steps past it
                 if (ckey, i) in adds:
                     st_ = tuple(state.get((ckey, i)) or (None, 0, 100.0))
-                    put_added(out, ckey, i, ins, st_[0], st_[2], st_[3] if len(st_) > 3 else None, False)
+                    put_added(out, ckey, i, st_, st_[3] if len(st_) > 3 else None, False)
                 continue
             st_ = tuple(state.get((ckey, i)) or (None, 0, 100.0)); f, tr, tz = st_[:3]; mc = st_[3] if len(st_) > 3 else None
-            m = _ocr_font_map(f) if tr == 3 and str(ins.operator) == 'Tj' and not spans and (ckey, i) not in keep_span else None
+            m = _ocr_font_map(f) if tr == 3 and str(ins.operator) == 'Tj' and not spans else None
             old = bytes(ins.operands[0]) if m else b''
             new = _encode(m, w[i]) if m and len(old) % 2 == 0 and old else None
+            hid = _hidden(ins, st_) if m is None and not spans else None
             if mc is not None and pno: _RUN_SUBS[(pno, mc)].append(((olds or {}).get((ckey, i), ''), w[i]))
             if new:
                 was = ''.join(m['cmap'].get(int.from_bytes(old[k:k + 2], 'big'), '') for k in range(0, len(old), 2))
                 _REWRITTEN[page.obj.objgen].append(was); _REWRITES[page.obj.objgen].append([was, w[i]])
-                _REWRITE_AT[page.obj.objgen].append([None if ckey == 'page' else skey(c), mc])   # verify finds the pair at its own run
+                _REWRITE_AT[page.obj.objgen].append(place(i, mc, was))   # verify finds the pair at its own run
                 if mc is not None and pno:
+                    _RUN_MAP[(pno, mc)] = None
                     _RUN_DELTA[(pno, mc)] += len(new) // 2 - len(old) // 2; _RUN_REWRITTEN.add((pno, mc))
                     if not (olds or {}).get((ckey, i)): _RUN_SUBS[(pno, mc)][-1] = (was, w[i])
                 codes = lambda b: [int.from_bytes(b[k:k + 2], 'big') for k in range(0, len(b), 2)]
@@ -5458,13 +5617,40 @@ def _write_fixes(page, conts, wrap, state, spans=False, keep_span=(), olds=None,
                         pikepdf.ContentStreamInstruction([pikepdf.String(new)], pikepdf.Operator('Tj')),
                         pikepdf.ContentStreamInstruction([tz], pikepdf.Operator('Tz'))]
                 src[len(out) - 2] = prev.get(i, was); n_rw += 1; _RW_KEYS.add((ckey, i))
-                put_added(out, ckey, i, ins, f, tz, mc, True)
+                put_added(out, ckey, i, st_, mc, True)
+            elif hid:
+                gl, vert = hid; op = str(ins.operator); was = ''.join(g[1] for g in gl); fx = (fit or {}).get((ckey, i)) or {}; nx = fx.get('next')
+                if op == '"': out += [_ins([ins.operands[0]], 'Tw'), _ins([ins.operands[1]], 'Tc')]
+                if op in ("'", '"'): out.append(_ins([], 'T*'))
+                segs = hidfont.segments(gl, w[i], fx.get('subs'), fx.get('edges', ()))
+                goes_on = bool(nx) and not (wrap.get(nx[0], {}).get(nx[1], (olds or {}).get(nx, '')) or ' ')[0].isspace()
+                texts = [''.join(g[1] for g in gl[a:b]) if t is None else t for a, b, t in segs]; now = ''.join(texts)
+                _REWRITTEN[page.obj.objgen].append(was)
+                # a soft hyphen keeps its own code, which pdfplumber reads as a space: only the stretches that change are listed
+                for a, b, t in [(0, len(gl), now)] if '\xad' not in was else [x for x in segs if x[2] is not None]:
+                    x = ''.join(g[1] for g in gl[a:b]); _REWRITES[page.obj.objgen].append([x, t])
+                    _REWRITE_AT[page.obj.objgen].append(place(i, mc, x, ''.join(g[1] for g in gl[:a])[-1:], ''.join(g[1] for g in gl[b:])[:1]))
+                if mc is not None and pno: _RUN_SUBS[(pno, mc)][-1] = (_RUN_SUBS[(pno, mc)][-1][0] or was, now)
+                mp = _RUN_MAP.get((pno, mc))
+                if mp and i in at_:
+                    n_ = lambda k: at_[i][1] + sum(1 for g in gl[:k] if g[0])
+                    for a, b, t in segs:
+                        if t is not None and n_(b) > n_(a): edits_[mc].append((n_(a), n_(b), _map_stretch(mp[n_(a):n_(b)], [g[1] or ' ' for g in gl[a:b] if g[0]], t)))
+                for x, s_, d_ in _hidden_ops(gl, vert, st_, segs, goes_on):
+                    out.append(x)
+                    if s_ is not None: src[len(out) - 1] = prev.get(i, s_) if len(segs) == 1 else s_
+                    if mc is not None and pno: _RUN_DELTA[(pno, mc)] += d_
+                if mc is not None and pno: _RUN_REWRITTEN.add((pno, mc))
+                n_rw += 1; _RW_KEYS.add((ckey, i)); put_added(out, ckey, i, st_, mc, True)
             else:
                 out += [pikepdf.ContentStreamInstruction([pikepdf.Name('/Span'), pikepdf.Dictionary(ActualText=pikepdf.String(w[i]))], pikepdf.Operator('BDC')),
                         ins, pikepdf.ContentStreamInstruction([], pikepdf.Operator('EMC'))]
                 if i in prev: src[len(out) - 2] = prev[i]
-                n_sp += 1
-                put_added(out, ckey, i, ins, f, tz, mc, False)
+                n_sp += 1; _SPAN_WHY['draft' if spans else 'visible' if tr != 3 else 'font'] += 1
+                put_added(out, ckey, i, st_, mc, False)
+        for m_, es in edits_.items():
+            if _RUN_MAP.get((pno, m_)):
+                for a, b, xs in sorted(es, key=lambda e: e[:2], reverse=True): _RUN_MAP[(pno, m_)][a:b] = xs
         _SOURCE[(page.obj.objgen, ckey)] = src
         data = pikepdf.unparse_content_stream(out)
         if ckey == 'page': c.obj.Contents = pdf.make_stream(data)
@@ -5506,7 +5692,6 @@ def haw_elements(pnos, readings=None):
 def _ocr_lines(cand, conts):
     """The page's OCR text operators grouped into lines: OCRmyPDF writes each line as its own text object (BT … ET), so a
     line is the candidates between one BT and the next, in drawing order. -> [[candidate index, …], …]."""
-    import bisect
     bts = {ck: [i for i, x in enumerate(ins) if str(x.operator) == 'BT'] for ck, (_, ins) in conts.items()}
     lines = collections.OrderedDict()
     for ci, (ckey, idx, _t) in enumerate(cand):
@@ -5631,7 +5816,7 @@ def cjk_page_reading(it, page):
     lost = missing(pieces, now)
     recovered = [[li, n, ix] for li, xs in sorted(parts.items()) for ix, n in xs]
     whole = lambda li, ix, read_as: ' '.join(''.join(read_as(lines[li][k]) for k in ix).split())
-    n_rw, n_sp = _write_fixes(page, conts, wrap, st) if wrap else (0, 0)
+    n_rw, n_sp = _write_fixes(page, conts, wrap, st, olds={(ck, i): t for ck, i, t in cand}) if wrap else (0, 0)
     if changes: ok('CJK page readings: printed text written into the OCR text', len(changes))
     return {**r, 'changed': len(changes), 'chars_changed': n_chars, 'furigana_lines': ruby, 'operators': n_rw + n_sp, 'rewritten': n_rw, 'spans': n_sp,
             'latin_kept': skipped_latin, **({'cjk_words_kept': len(kept_mixed), 'cjk_words_kept_list': kept_mixed} if kept_mixed else {}),
@@ -5643,20 +5828,8 @@ def cjk_page_reading(it, page):
 # ================================================================== #210: a person's corrections of a page's OCR text
 # Typed beside the page image on the review page (review/ocr.py record_correction) and named by APPLY_OCR_CORRECTIONS:
 # the run's _intake/intake.json (its review.ocr_corrections), or a list of {page, text, base}. Not part of the work order.
-OCR_CORRECTED = set()                                   # pages whose correction was attached: the AI's page readings leave them alone
+OCR_CORRECTED = set()                                   # pages whose correction was attached
 CORR_RUNS = set()                                       # #215: (page, MCID) runs whose words a person's correction changed
-# #215: a share of the corrected words is rewritten into its OCR word only when it is close in length: at most SHARE_RATIO
-# times the word's characters (SHARE_EXTRA more for a short word). Measured (tools/share_measure.py, docs/review-ocr.md):
-# a rewrite keeps the word's width (Tz), so its box's end and the next word never move, and pdfplumber, PDFium and
-# verify.py read every word whole up to 6 times; what moves is the word's last letter, inside its box, as its trailing
-# space is squeezed with it: under 2 points up to 4 times on an OCRmyPDF Latin layer (1.99 at 4, 2.25 at 6). A longer
-# share gets spoken text instead. Words the OCR missed go in the gap it left for them where there is one (lib/ocrgap);
-# with none they stay in the word before's share, under this same limit.
-SHARE_RATIO, SHARE_EXTRA = 4.0, 0
-def share_fits(old, new):
-    o, n = len(''.join(old.split())), len(''.join(new.split()))
-    return n <= max(SHARE_RATIO * o, o + SHARE_EXTRA)
-
 def _ocr_corrections():
     p = os.environ.get('APPLY_OCR_CORRECTIONS')
     if not p: return []
@@ -5668,23 +5841,28 @@ def _ocr_corrections():
 CORR_WHY = {                                            # why a page's correction was not attached (log `reason`): each page is told its own
     'no_text': 'the page has no tagged OCR text',
     'other_text': 'the page\'s OCR text is not the text the correction was made from',
-    'not_ocr_text': 'a change falls on text that is no OCR word here, such as a running head or a page number that is hidden from screen readers'}
+    'not_ocr_text': 'a change falls on text that is no OCR word here, such as a running head or a page number that is hidden from screen readers',
+    'not_followed': 'the letters of the page\'s OCR text can\'t be followed to the text operators that draw them'}
+CORR_DO = {                                             # and what can help (#224: "corrects it again" can't, when the page is refused each time)
+    'no_text': 'the correction is removed on the review page: the page has nothing it can be attached to',
+    'other_text': 'a person checks the page against the scan and corrects it again from the text it has now',
+    'not_ocr_text': 'a person corrects the page again and leaves the text that is hidden as it was',
+    'not_followed': 'correcting it again does not help: the correction is removed on the review page, and the page listed as one to repair outside the pipeline'}
 def op_ocr_corrections(_spec=None):
     """Each correction is a page's text as a person typed it from the scan. The page's OCR words (its characters' words as
     the review page's editor has them, each followed to the operators that draw it, one or several: _page_words, #224) are
     aligned with the corrected words (lib/ocrfix.plan): a word both have is left alone, and each text operator whose words
-    changed gets its share of the corrected words (a word taken out: a single space, so it is not read). #215: written into the OCR text itself where the layer allows (_write_fixes: an OCRmyPDF layer's word, at the
-    same width), as the AI's page readings are (#49), so search, selection, copying, Acrobat's Read Out Loud and Preview
-    give the person's words too; any other operator, and a share much longer than its word (share_fits), is wrapped in
-    /Span <</ActualText (…)>> BDC … EMC instead. The page image and the tag tree stay as they were. Runs before the
+    changed gets its share of the corrected words (a word taken out: a single space, so it is not read). #215: written into the OCR text itself (_write_fixes: an OCRmyPDF layer's word at the
+    same width; #224: any other layer's in the hidden font, in the old word's place), however long it is, as the AI's page readings are (#49), so search, selection, copying, Acrobat's Read Out Loud and Preview
+    give the person's words too. Only visible text, and a font whose letters can't be followed, is wrapped in
+    /Span <</ActualText (…)>> BDC … EMC instead (log spans_why). The page image and the tag tree stay as they were. Runs before the
     headings' spoken text (op_actual_text corrects it from these words), the page readings and OCR words: the person's
     text wins on its page (the AI's page reading of that page is not attached), and ocr_words leaves the words alone. A
     page whose OCR words are not the text the correction was made from (lib/ocrfix.stale) is left as it was, and deferred.
     Words the OCR missed (lib/ocrfix.parts: added after an OCR word, Patrick's answer 2 to 01-builder-proposal): where the
     OCR left a gap for them on the line (lib/ocrgap), they are written in it as hidden text of their own, inside the word
     before's marked content, so search highlights them where they are printed (log missed_in_gaps); with no such gap they
-    stay in the word before's share, rewritten into its width when it fits (log missed_off_print: their highlight is that
-    word's), else spoken text."""
+    stay in the word before's share, written into its width (log missed_off_print: their highlight is that word's)."""
     items = _ocr_corrections()
     if not items: return
     res = []
@@ -5701,19 +5879,23 @@ def op_ocr_corrections(_spec=None):
                     + [([(k, m.start(), m.end())], m.group(0)) for k in sorted(loose) if k < len(cand) for m in re.finditer(r'\S+', cand[k][2])], key=lambda x: x[0][0][:2])
         old = [w for _, w in at]
         if not old: res.append({**r, 'attached': False, 'reason': 'no_text', 'why': CORR_WHY['no_text']}); continue
-        if ocrfix.stale(old, ocrfix.words(it.get('base'))): res.append({**r, 'attached': False, 'reason': 'other_text', 'why': CORR_WHY['other_text']}); continue
+        if ocrfix.stale(old, ocrfix.words(it.get('base'))):
+            c = 'not_followed' if any(k < len(cand) for k in loose) else 'other_text'
+            res.append({**r, 'attached': False, 'reason': c, 'why': CORR_WHY[c]}); continue
         planned = ocrfix.parts_change(old, ocrfix.words(it.get('base')), ocrfix.words(it['text']))
         if planned is None: res.append({**r, 'attached': False, 'reason': 'not_ocr_text', 'why': CORR_WHY['not_ocr_text']}); continue      # a change on words apply meets as no OCR word
         whole = collections.Counter()
         for rs, w in at: whole[rs[0][0]] += len(w) if len(rs) == 1 else 0
         in_pieces = {k for rs, _w in at for k, *_ in rs if whole[k] != len(''.join(cand[k][2].split()))}      # operators holding more than whole words
         per, own, added, last = collections.defaultdict(list), collections.defaultdict(list), {}, {}
+        missed = collections.Counter(); of = collections.defaultdict(list)
         for n, ((rs, w), (share, add)) in enumerate(zip(at, planned)):
             # an operator of whole words takes its words' shares together; one that holds a piece, word by word
             u = rs[0][0] if rs[0][0] not in in_pieces else (n,)
-            per[u].extend(share); own[u].append(w); last[u] = n
+            per[u].extend(share); own[u].append(w); last[u] = n; missed[u] += len(add); of[u].append([*rs[0][1:], w, share])
             if add: added[u] = (n, add)
-        subs, changes, long_, adds, lays = collections.defaultdict(list), [], set(), {}, {}
+        # subs: each operator's new text; fine: the same word by word, so the hidden font takes only the words that change (_fit)
+        subs, fine, changes, adds, lays = collections.defaultdict(list), collections.defaultdict(list), [], {}, {}
         in_gap, off_print, no_gap = [], [], collections.Counter()
         for u in sorted(per, key=lambda u: last[u]):
             rs = at[u[0]][0] if isinstance(u, tuple) else [(u, 0, len(cand[u][2]))]
@@ -5725,6 +5907,7 @@ def op_ocr_corrections(_spec=None):
                 if g:
                     adds[(ckey, i)] = {**g, 'text': ' '.join(ad[1]) + sep}
                     share = share[:len(share) - len(ad[1])]; in_gap.append([was, ' '.join(ad[1])])
+                    missed[u] -= len(ad[1]); of[u][-1][3] = of[u][-1][3][:len(of[u][-1][3]) - len(ad[1])]
                 else: no_gap[why] += 1
             new = ' '.join(share)
             if full == was: continue
@@ -5733,18 +5916,22 @@ def op_ocr_corrections(_spec=None):
             if new == was: continue                                          # only words added after it, in the gap
             if isinstance(u, tuple):
                 parts = (opwords.share_out([cand[k][2][a:b] for k, a, b in rs], new) if new else None) or [new] + [''] * (len(rs) - 1)
-                for (k, a, b), s_ in zip(rs, parts): subs[k].append((a, b, s_))
-            else: subs[u].append((len(t) - len(t.lstrip()), end, new + (' ' if t[-1:].isspace() else '')) if new else (0, end, ' '))      # " Period": its own space before the word stays (161r)
-            if len(share) > len(own[u]): off_print.append(((ckey, i), [was, new]))   # more words than it read
-        for k, xs in subs.items():
-            if not share_fits(cand[k][2], _put(cand[k][2], xs)): long_.add(cand[k][:2])
-        wrap = _respelled(cand, conts, st, subs, words, loose, long_)
+                # #224: letters shared over pieces of very different size read with a space inside: the whole word in its first piece
+                if any(not 1 / 1.5 <= len(s_) / (b - a) <= 1.5 for (k, a, b), s_ in zip(rs, parts)): parts = [new] + [''] * (len(rs) - 1)
+                for (k, a, b), s_ in zip(rs, parts): subs[k].append((a, b, s_)); fine[k].append((a, b, s_))
+            else:
+                subs[u].append((len(t) - len(t.lstrip()), end, new + (' ' if t[-1:].isspace() else '')) if new else (0, end, ' '))      # " Period": its own space before the word stays (161r)
+                fine[u] = [(a, b if s_ else b + (t[b:b + 1].isspace()), ' '.join(s_)) for a, b, w, s_ in of[u] if s_ != [w]] if new else [(0, end, ' ')]
+            # more words than it read: words the OCR missed, or a run of them it read as fewer. One word it ran together, split again, is neither (#224)
+            if missed[u] or len(share) > len(own[u]) and difflib.SequenceMatcher(None, ''.join(own[u]), ''.join(share), autojunk=False).ratio() < 0.75:
+                off_print.append(((ckey, i), [was, new]))
+        wrap = _respelled(cand, conts, st, subs, words, loose)
         olds = {(ckey, i): t for ckey, i, t in cand}
-        n_rw, n_sp = _write_fixes(page, conts, wrap, st, keep_span=long_, olds=olds, adds=adds) if (wrap or adds) else (0, 0)
+        n_rw, n_sp = _write_fixes(page, conts, wrap, st, olds=olds, adds=adds, fit=_fit(cand, fine, _drawn(words))) if (wrap or adds) else (0, 0)
         off_print = [x for k, x in off_print if k in _RW_KEYS]     # rewritten into the word's width: its highlight is the word's
         OCR_CORRECTED.add(it['page'])
         res.append({**r, 'attached': True, 'changed': len(changes), 'operators': n_rw + n_sp, 'rewritten': n_rw, 'spans': n_sp,
-                    **({'long_shares': len(long_)} if long_ else {}),
+                    **({'spans_why': dict(_SPAN_WHY)} if n_sp else {}),
                     **({'missed_in_gaps': len(in_gap), 'missed_words': in_gap} if in_gap else {}),
                     **({'missed_off_print': len(off_print), 'off_print_words': off_print, 'no_gap': dict(no_gap)} if off_print else {}),
                     'changes': changes})
@@ -5754,10 +5941,9 @@ def op_ocr_corrections(_spec=None):
     log['ocr_corrections'] = {'pages': res}
     left = [x['page'] for x in res if not x['attached']]
     if left:
-        why = [(w, [x['page'] for x in res if not x['attached'] and x['reason'] == c]) for c, w in CORR_WHY.items()]
+        why = [(f'{w} (PDF {{}}): {CORR_DO[c]}', [x['page'] for x in res if not x['attached'] and x['reason'] == c]) for c, w in CORR_WHY.items()]
         log['deferred'].append({'what': f'{len(left)} correction{"" if len(left) == 1 else "s"} of the OCR text by a person not attached',
-                                'why': '; '.join(f'{w} (PDF {", ".join(map(str, ps))})' for w, ps in why if ps)
-                                       + ': a person checks the page against the scan and corrects it again', 'pages': left})
+                                'why': '; '.join(w.format(', '.join(map(str, ps))) for w, ps in why if ps), 'pages': left})
 
 def op_page_readings(spec):
     """Each item is a whole-page AI reading of a scanned page (read_pages.py, issue #49): {page, text}. The page's OCR
@@ -5800,9 +5986,12 @@ def op_page_readings(spec):
         # by operator, the operators are not known to be in the words' order: each is written on its own
         drawn = [] if by_op else [(w, [(None, ci, a) for ci, a, _b in ps]) for w, ps in words]
         wrap = _respelled(cand, conts, st, by_cand, drawn, range(len(cand)) if by_op else ())      # container key -> {instruction index: ActualText}
-        n_rw, n_sp = _write_fixes(page, conts, wrap, st, olds={(ck, i): t for ck, i, t in cand})
+        # its words here are without their punctuation: where they begin and end is left to the spaces
+        fit = _fit(cand, by_cand, [] if by_op else [(w, ps) for w, ps in words])
+        for x in fit.values(): x['edges'] = set()
+        n_rw, n_sp = _write_fixes(page, conts, wrap, st, olds={(ck, i): t for ck, i, t in cand}, fit=fit)
         examples = [[words[wi][0], r] for wi, r in sorted(changes.items())]
-        res.append({'page': it['page'], **n, 'operators': n_rw + n_sp, 'rewritten': n_rw, 'spans': n_sp, 'changes': examples, **({'okina_slip': slip} if slip else {}), **({'by_operator': True} if by_op else {})})
+        res.append({'page': it['page'], **n, 'operators': n_rw + n_sp, 'rewritten': n_rw, 'spans': n_sp, **({'spans_why': dict(_SPAN_WHY)} if n_sp else {}), 'changes': examples, **({'okina_slip': slip} if slip else {}), **({'by_operator': True} if by_op else {})})
         read_as[it['page']] = {words[wi][0]: r for wi, r in changes.items()}
         if n['changed']: ok('page readings: printed spelling written into the OCR text', n['changed'])
     log['page_readings'] = res
@@ -7435,6 +7624,16 @@ def _fix_language_pass():
                     return m_
                 fonts = res.get('/Font') if k is None else (fobj[k].get('/Resources') or res).get('/Font')
                 rc_texts = [c['text'] for c in run_chars(pno, m)]
+                if _RUN_MAP.get((pno, m)):                # #224: the run holds words in the hidden font: its places by the characters it has now
+                    rc_texts = now_chars(pno, m); now_, bad = [], None
+                    for p in parts:
+                        g = now_cut(pno, m, p['first'], p['last'])
+                        if g: now_.append(dict(p, first=g[0], last=g[1], text=''.join(rc_texts[g[0]:g[1] + 1])))
+                        elif 'phrase' in p or p.get('hyphen') is not None: bad = 'a boundary falls inside a corrected word'
+                        else: skipped.setdefault(unit(job, m), []).append((m, p, 'a boundary falls inside a corrected word'))
+                    if bad: refused[unit(job, m)] = bad; continue
+                    parts = now_
+                    if not parts: continue
                 skip_w = {i for i, p in enumerate(parts) if 'phrase' in p or p.get('hyphen') is not None}
                 wid_cuts = mcsplit.widen_cuts(streams[k], fonts, m, [(p['first'], p['last']) for p in parts],
                                               rc_texts, res=sres(k), hint=hint(k, m), state=sstate.setdefault(k, {}),

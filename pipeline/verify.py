@@ -50,15 +50,15 @@ def _rewritten_word_edge(s, start, end, run_ids=None):
     if end < len(s) and (run_ids is None or run_ids[end] == run_ids[end - 1]) and _aw(s[end - 1]) and _aw(s[end]):
         return False
     return True
-def _rewritten_find(txt, pos, o, start, subs):
-    """Find o in txt starting at `start`, at character boundaries and non-CJK word edges, not overlapping `subs`."""
+def _rewritten_find(txt, pos, o, start, subs, edges=True):
+    """Find o in txt starting at `start`, at character boundaries and non-CJK word edges (edges), not overlapping `subs`."""
     k = start
     while True:
         k = txt.find(o, k)
         if k < 0: return -1
         first, last = pos[k], pos[k + len(o) - 1]
         char_ok = not ((k and pos[k - 1] == first) or (k + len(o) < len(pos) and pos[k + len(o)] == last))
-        if char_ok and _rewritten_word_edge(txt, k, k + len(o)) and not any(i in subs for i in range(first, last + 1)):
+        if char_ok and (not edges or _rewritten_word_edge(txt, k, k + len(o))) and not any(i in subs for i in range(first, last + 1)):
             return k
         k += 1
 def _rewritten_fits(a, b, left, run_ids=None, max_steps=200000):
@@ -125,6 +125,7 @@ def _rewritten_in_order(pno, ca, cb):
         txt, pos = runs[key]
         k = _rewritten_find(txt, pos, o, after[key], subs)
         if k < 0 and after[key]: k = _rewritten_find(txt, pos, o, 0, subs)
+        if k < 0 and place[2:]: k = _rewritten_find(txt, pos, o, 0, subs, edges=False)      # #224: part of a longer word, as apply.py noted
         if k < 0: return False
         first, last = pos[k], pos[k + len(o) - 1]
         subs[first] = n; subs.update({i: '' for i in range(first + 1, last + 1)})

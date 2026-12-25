@@ -2,9 +2,9 @@
 
 A person's correction may hold words the OCR missed (lib/ocrfix.parts: words added after an OCR word). Where the OCR left
 a gap on the line for them, between the word before and the word after, apply.py writes them as their own hidden text in
-that gap, in the layer's OCR font, at a width that fills the gap, inside the word before's marked content (so inside its
-tag). Search highlights them where they are printed. Where there is no such gap, they stay with the word before (rewritten
-into its width when the share fits, apply.share_fits; else spoken text).
+that gap, in the layer's OCR font or the hidden font (lib/hidfont.py), at a width that fills the gap, inside the word before's
+marked content (so inside its tag). Search highlights them where they are printed. Where there is no such gap, they stay
+with the word before, written into its width.
 
     layout(ins, fonts, width)   each text-showing operator's place on its line, in its text object's space
     gap(lay, i, j, natural)     the gap between operator i and the next word j, or None with why
@@ -28,7 +28,7 @@ def _f(x, d=0.0):
 
 def layout(ins, fonts, width):
     """ins: a content stream's instructions (pikepdf). fonts: {resource name: font}. width(font, bytes) -> (glyph widths
-    in 1/1000 em, number of codes), or None when the font's widths can't be read. -> {instruction index: {'bt': the index
+    in 1/1000 em, number of codes, codes that take word spacing if any), or None when the font's widths can't be read. -> {instruction index: {'bt': the index
     of its BT, 'x0', 'x1' (x1 None when its width is unknown), 'y', 'tlm': the line matrix [a, b, c, d, e, f], 'fs', 'tz',
     'tc', 'font', 'moved': a positioning operator came since the text object's previous text-showing operator}}, in the
     text object's space (the CTM left out: one text object has one)."""
@@ -60,15 +60,15 @@ def layout(ins, fonts, width):
             tm = list(tlm); moved = True
         if op in SHOW:
             strs = [a[-1]] if op != 'TJ' else list(a[0])
-            units, n, ok = 0.0, 0, st['font'] is not None
+            units, n, sp, ok = 0.0, 0, 0, st['font'] is not None
             adj = 0.0
             for s in strs:
                 if isinstance(s, (int, float)) or type(s).__name__ == 'Decimal': adj += _f(s); continue
                 w = width(st['font'], bytes(s)) if ok else None
                 if w is None: ok = False; continue
-                units += w[0]; n += w[1]
+                units += w[0]; n += w[1]; sp += w[2] if len(w) > 2 else 0
             th = st['tz'] / 100.0
-            adv = ((units / 1000.0) * st['fs'] + st['tc'] * n - adj / 1000.0 * st['fs']) * th if ok else None
+            adv = ((units / 1000.0) * st['fs'] + st['tc'] * n + st['tw'] * sp - adj / 1000.0 * st['fs']) * th if ok else None
             x0, y = tm[4], tm[5]
             x1 = x0 + adv * tm[0] if adv is not None else None
             out[i] = {'bt': bt, 'x0': x0, 'x1': x1, 'y': y, 'tlm': list(tlm), 'fs': st['fs'], 'tz': st['tz'], 'tc': st['tc'],
