@@ -112,19 +112,20 @@ def figure_notes(f):
         out.append(f'A caption follows {n} figure{"" if n == 1 else "s"} further on and may belong to any of them: "{c["text"]}"')
     return out
 
-ALT_QUOTES_NOTE = ('This alt text quotes a short phrase that the page prints, such as a caption, a name or a title, so a screen reader '
-                   'reads it twice. Check that it describes the picture and does not copy lines of the page.')
+ALT_QUOTES_NOTE = ('This alt text quotes words printed on the page, such as a caption, a name or a title: {n} characters, spaces not '
+                   'counted. A screen reader reads them twice. Check that the alt text describes the picture and does not copy lines of the page.')
 
 def alt_quote_notes(R, items, digest):
-    """102c: the cards of the AI's alt texts on kept page scans that quote a short phrase of the page's printed text get a
-    note to check (keptscans.alt_verdict 'check', as apply.py logs it). The page's text is fulltext.json's kept_page_text."""
+    """102c: the cards of the AI's alt texts on kept page scans that quote words of the page's printed text get a note to
+    check (keptscans.alt_verdict 'check', as apply.py logs it), with how many characters. The page's text is fulltext.json's kept_page_text."""
     kt = (load(os.path.join(R, '_audit', 'fulltext.json')) or {}).get('kept_page_text') or {}
     if not kt: return
     kf = {f['obj']: f for f in digest.get('figures') or [] if f.get('kept_by_picture_test')}
     for it in items:
         f = kf.get(it.get('context', {}).get('obj')) if it.get('key') == 'alt' else None
-        if f and isinstance(it.get('ai'), str) and keptscans.alt_verdict(it['ai'], kt.get(str(f.get('page')), ''))[0] == 'check':
-            it['context']['notes'] = list(it['context'].get('notes') or []) + [ALT_QUOTES_NOTE]
+        t = kt.get(str(f.get('page')), '') if f and isinstance(it.get('ai'), str) else ''
+        if t and keptscans.alt_verdict(it['ai'], t)[0] == 'check':
+            it['context']['notes'] = list(it['context'].get('notes') or []) + [ALT_QUOTES_NOTE.format(n=keptscans.copied_runs(it['ai'], t)[2])]
 
 def unreadable_scans(pdf, digest):
     """#227 (231b): {figure obj: 'sideways', 'upside_down' or 'pieces'} of the page scans apply.py doesn't hide on the AI's decision alone: the page's text can't

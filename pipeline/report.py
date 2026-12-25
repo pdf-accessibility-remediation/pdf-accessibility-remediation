@@ -935,7 +935,7 @@ checks = [
     ('Figures: none with empty or placeholder alt', ok(fg.get('generic_or_empty') == 0), f'{nc(fg.get("count"))} figures, {nc(fg.get("generic_or_empty"))} placeholder'),
     *([('Figures: no AI alt text on a page scan quotes the printed page', ok(False),     # 102c: only in a book that has one
         f'{len(log["alt_quotes_page_text"])} alt text{"" if len(log["alt_quotes_page_text"]) == 1 else "s"} '
-        f'quote{"s" if len(log["alt_quotes_page_text"]) == 1 else ""} a short phrase the page prints '
+        f'quote{"s" if len(log["alt_quotes_page_text"]) == 1 else ""} words the page prints '
         '(listed under "AI Alt Text That Quotes the Page\'s Printed Text")')] if log.get('alt_quotes_page_text') else []),
     ('Every Note has a unique ID', ok(not nt or (nt.get('without_ID') == 0 and nt.get('duplicate_ID') == 0 and nt.get('not_in_IDTree') == 0)),
      f'{nt.get("count", 0)} notes · {nt.get("without_ID", 0)} without ID · {nt.get("duplicate_ID", 0)} duplicate · {nt.get("not_in_IDTree", 0)} not in the ID tree'
@@ -1768,18 +1768,18 @@ arc = log.get('alt_refused_copied_text') or []
 if arc:                                                # review 06 H2: a kept page scan's alt text that copied the page's text
     n += 1; L += [f'### {n}. Alt text refused on page scans kept as pictures ({len(arc)})', '',
                   'These whole-page scans were kept as figures because the image holds more than text (a plate, a map, a photo page). '
-                  'Their alt text transcribed the page\'s OCR text (half of it or more copied, or one copied run of 50 characters or more), '
+                  'Their alt text transcribed the page\'s OCR text (half of it or more copied, or one copied run of 80 characters or more), '
                   'or held Chinese, Japanese or Korean text the OCR text lacks, so it was not written (the AI must not write the book\'s '
                   'text; sponsor rule 1). Each figure is left without alt text: a person writes it, or marks the figure as decoration '
                   'when the image is only text.', '']
     L += [xl(lambda X: f'- **Refused**, {pg(x["page"])}, Figure {x["obj"]}: {x["why"]}; the alt text was "{X(x["alt"])}"') for x in by_page(arc)] + ['']
 aqt = log.get('alt_quotes_page_text') or []
-if aqt:                                                # 102c: written, but it quotes a short phrase the page prints
+if aqt:                                                # 102c: written, but it quotes words the page prints
     n += 1; L += [f'### {n}. AI alt text that quotes the page\'s printed text ({len(aqt)})', '',
                   'These whole-page scans were kept as figures because the image holds more than text (a plate, a map, a photo page). '
-                  'Their alt text was written: it describes the picture and quotes a short phrase that the page prints, such as a '
-                  'caption, a name or a title. A screen reader reads that phrase twice, once in the alt text and once in the page\'s '
-                  'text. A person checks that the alt text describes the picture and does not copy lines of the page.', '']
+                  'Their alt text was written: it describes the picture and quotes words that the page prints, such as a '
+                  'caption, a name or a title. A screen reader reads those words twice, once in the alt text and once in the page\'s '
+                  'text.A person checks that the alt text describes the picture and does not copy lines of the page.', '']
     L += [xl(lambda X: f'- **Check**, {pg(x["page"])}, Figure {x["obj"]}: {x["why"]}; the alt text is "{X(x["alt"])}"') for x in by_page(aqt)] + ['']
 arg = log.get('artifact_refused_glyph_in_text') or []
 if arg:                                                # #125: tiny glyph images inside running text refused as AI decoration

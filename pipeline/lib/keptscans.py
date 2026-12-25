@@ -12,9 +12,10 @@ removed, letter case ignored) that are also in the page's OCR text:
     alt would repeat text a screen reader already reads, and text the AI must never write (sponsor rule 1);
   - refused: a run of ALT_CJK_RUN or more Chinese, Japanese or Korean characters that the page's OCR text lacks: on a page
     whose CJK a person kept out of the layer (KEEP_CJK_PAGES), the alt would be the only copy of that text, transcribed by the AI;
-  - written, and listed for a person to check: any shorter copied run. A description quotes a short printed phrase (a caption,
+  - written, and listed for a person to check: any shorter copied run. A description quotes a printed phrase (a caption,
     a name, a place) that the OCR text holds (Patrick, 2026-12-20; on 30 scanned books 386 of 391 alt texts the old any-run
-    rule refused were descriptions that quoted their caption: handoff/227-deferrals/102c).
+    rule refused were descriptions that quoted their caption: handoff/227-deferrals/102c). The limit for one run was 50
+    characters until 2026-12-24 (#227): 33 of the 48 texts it refused on 107 books were descriptions with one longer quote.
 
 Refused alt text is not replaced (apply.py never invents alt text): the figure is left without alt and listed for a person.
 
@@ -26,7 +27,7 @@ from lib import sideways
 
 ALT_SHARED_RUN = 20               # a copied run this long counts (and alone is listed to check)
 ALT_COPY_SHARE = 0.5              # refused when this share of the alt text, or more, is copied
-ALT_COPY_RUN = 50                 # refused when one copied run is this long or more (a sentence)
+ALT_COPY_RUN = 80                 # refused when one copied run is this long or more (a long sentence)
 ALT_CJK_RUN = 6
 PAGE_SCAN_AREA = 0.8              # a Figure covering this share of the visible page or more is the page scan (audit.py marks it)
 

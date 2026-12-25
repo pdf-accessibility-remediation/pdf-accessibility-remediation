@@ -284,18 +284,20 @@ def test_an_ai_alt_copying_a_kept_page_lands_on_its_card(tmp_path):
     R2, ai2, items2, adds2 = kept_run(tmp_path / 'b', 'A crowded square with long tables of food.')
     assert core.problems(R2, ai2, items2, {}, [], adds2, 'Kim')[0]['fields'] == []   # a description: nothing to fix
 
-def test_an_ai_alt_quoting_a_short_phrase_is_a_note_not_a_fix(tmp_path):
-    """102c (Patrick, 2026-12-20): a description that quotes a short phrase of the kept page does not stop "Finish Review";
-    its card says to check it. A description with no quote gets no note."""
+def test_an_ai_alt_quoting_the_page_is_a_note_not_a_fix(tmp_path):
+    """102c (Patrick, 2026-12-20): a description that quotes words of the kept page does not stop "Finish Review"; its card
+    says to check it, and how many characters it quotes (#227). A description with no quote gets no note."""
     a = 'Photograph of families at long tables under paper lanterns, captioned: held each autumn in the village square.'
     R, ai, items, adds = kept_run(tmp_path, a)
     assert core.problems(R, ai, items, {}, [], adds, 'Kim')[0]['fields'] == []
     core.alt_quote_notes(R, items, json.load(open(os.path.join(R, '_audit', 'digest.json'))))
     card = next(it for it in items if it['id'] == 'alt:20 0')
-    assert card['context']['notes'][-1] == core.ALT_QUOTES_NOTE and 'Finish Review' not in core.ALT_QUOTES_NOTE
+    n = len(re.sub(r'\s', '', 'held each autumn in the village square.'))
+    assert card['context']['notes'][-1] == core.ALT_QUOTES_NOTE.format(n=n) and f': {n} characters, spaces not counted' in card['context']['notes'][-1]
+    assert 'Finish Review' not in core.ALT_QUOTES_NOTE
     R2, ai2, items2, adds2 = kept_run(tmp_path / 'd', 'A crowded square with long tables of food.')
     core.alt_quote_notes(R2, items2, json.load(open(os.path.join(R2, '_audit', 'digest.json'))))
-    assert core.ALT_QUOTES_NOTE not in (next(it for it in items2 if it['id'] == 'alt:20 0')['context'].get('notes') or [])
+    assert not any('quotes words printed on the page' in x for x in next(it for it in items2 if it['id'] == 'alt:20 0')['context'].get('notes') or [])
 
 def test_each_alt_finding_gets_its_own_text(tmp_path):
     """Review 11 M2: the copied-text and the CJK findings each get a text that opens with what was found, and neither

@@ -32,11 +32,13 @@ def test_the_limits_white_space_and_case():
     assert kind('x abcdefghijklmnopqrs y', page) is None                       # 19: under the run that counts
     assert kind('ABCDEFGHIJKLMNOPQRST', page) == 'refused'                      # letter case ignored by default
     assert kind('ABCDEFGHIJKLMNOPQRST', page, fold=False) is None               # as written: the copy in capitals passes
-    run = 'abcdefghijklmnopqrstuvwxyz0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ'        # 62 different characters, so each run is one piece
+    run = ''.join(chr(0x100 + i) for i in range(90))                           # 90 different letters, so each run is one piece
     pad = 'x' * 200                                                            # a long description around the copy
-    assert kind(pad + run[:50], run, fold=False) == 'refused' and kind(pad + run[:49], run, fold=False) == 'check'   # one run of 50
+    assert [kind(pad + run[:k], run, fold=False) for k in (49, 50, 79, 80)] == ['check', 'check', 'check', 'refused']   # one run of 80 (50 until 2026-12-24)
     assert kind('x' * 20 + run[:20], run, fold=False) == 'refused'             # half the alt copied
     assert kind('x' * 21 + run[:20], run, fold=False) == 'check'               # just under half
+    assert [kind('x' * n + run[:79], run, fold=False) for n in (79, 80)] == ['refused', 'check']   # the longest run that is written, at half and just under
+    assert K.alt_verdict(pad + run[:79], run, fold=False)[1].startswith('it quotes 79 characters')              # the note says how many
 
 
 def test_a_caption_quoted_in_a_description_is_written_to_check():
@@ -62,20 +64,20 @@ def pieces(k):
 
 
 @pytest.mark.parametrize('k', [55, 80, 150])
-def test_every_transcription_of_55_characters_or_more_is_refused(k):
-    """102c: the synthetic transcriptions built from the page's own text: alone, after a real description, and four pieces
-    making up a page."""
+def test_every_transcription_is_refused(k):
+    """102c: the synthetic transcriptions built from the page's own text: alone and four pieces making up a page, and after
+    a real description when they have 80 characters or more."""
     ps = pieces(k); assert ps
     for p in ps:
         assert kind('Page of text: ' + p, PAGE) == 'refused', p
-        assert kind(DESC + ' ' + p, PAGE) == 'refused', p
+        if k >= K.ALT_COPY_RUN: assert kind(DESC + ' ' + p, PAGE) == 'refused', p
     assert kind(' '.join(pieces(100)[::8][:4]), PAGE) == 'refused'
 
 
 def test_a_shorter_copy_inside_a_description_is_listed_to_check():
-    """102c: what the guard lets through (a 20 to 49 character copy in a longer description) is never silent."""
-    short = [p for p in pieces(30) + pieces(40) if len(re.sub(r'\s', '', p)) < K.ALT_COPY_RUN]; assert len(short) > 20
-    for p in short:
+    """102c: what the guard lets through (a 20 to 79 character copy in a longer description) is never silent."""
+    short = [p for p in pieces(30) + pieces(40) + pieces(55) + pieces(65) if len(re.sub(r'\s', '', p)) < K.ALT_COPY_RUN - 1]; assert len(short) > 60
+    for p in short:                                        # (- 1: the period that ends DESC can be copied too)
         assert kind(DESC + ' ' + p, PAGE) == 'check', p
 
 
@@ -165,8 +167,16 @@ def test_apply_writes_a_quoted_caption_and_lists_it(tmp_path, monkeypatch):
     assert [(x['page'], x['alt']) for x in log['alt_quotes_page_text']] == [(1, a)] and log['alt_quotes_page_text'][0]['why'].startswith('it quotes 32')
 
 
+def test_apply_writes_a_longer_quote_and_lists_it(tmp_path, monkeypatch):
+    """#227 (Patrick, 2026-12-24): one run of 50 to 79 characters in a text less than half copied is written and listed."""
+    a = DESC + ' The caption: ' + LINE[:70]
+    log, alt = run_apply(tmp_path, monkeypatch, a)
+    n = len(re.sub(r'\s', '', LINE[:70])); assert 50 <= n < 80
+    assert alt == a and not log.get('alt_refused_copied_text') and log['alt_quotes_page_text'][0]['why'].startswith(f'it quotes {n} ')
+
+
 def test_apply_refuses_a_sentence_copied_into_a_description(tmp_path, monkeypatch):
-    a = 'Photograph of families at long tables under paper lanterns. ' + LINE[:70]
+    a = DESC + ' Families sit at long tables under paper lanterns, and children play between them. ' + LINE
     log, alt = run_apply(tmp_path, monkeypatch, a)
     assert alt is None and log['alt_refused_copied_text'][0]['why'].startswith('it repeats') and not log.get('alt_quotes_page_text')
 
@@ -359,7 +369,7 @@ def test_review_md_lists_quoted_alts_and_rejections_as_text(tmp_path):
     list of decisions not applied reads as text, not JSON."""
     q = [{'obj': f'{n} 0', 'page': 1, 'why': 'it quotes 25 characters of the page\'s OCR text ("x")', 'alt': 'A photograph.'} for n in (12, 13)]
     md = report_md(tmp_path, {'alt_quotes_page_text': q, 'rejected': [{'op': '/S 308 0', 'why': 'not in the structure tree'}]})
-    assert ('| Figures: no AI alt text on a page scan quotes the printed page | **CHECK** | 2 alt texts quote a short phrase the page prints '
+    assert ('| Figures: no AI alt text on a page scan quotes the printed page | **CHECK** | 2 alt texts quote words the page prints '
             '(listed under "AI Alt Text That Quotes the Page\'s Printed Text") |') in md
     assert re.search(r'^### \d+\. AI Alt Text That Quotes the Page\'s Printed Text \(2\)$', md, re.M)
     assert '(listed under "Decisions Not Applied")' in md and re.search(r'^### \d+\. Decisions Not Applied \(2\)$', md, re.M)
@@ -367,4 +377,4 @@ def test_review_md_lists_quoted_alts_and_rejections_as_text(tmp_path):
     assert '{"op"' not in md and '{"where"' not in md
     assert '"For a Person to Check"' in md and '"For a person to check"' not in md
     md1 = report_md(tmp_path / 'one', {'alt_quotes_page_text': q[:1], 'rejected': []})
-    assert '| 1 alt text quotes a short phrase the page prints' in md1
+    assert '| 1 alt text quotes words the page prints' in md1
