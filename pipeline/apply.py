@@ -4452,6 +4452,34 @@ def fix_flags():
 
 # ================================================================== flatten: false lists and false tables become plain paragraphs
 BLOCK = {'P', 'H', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'L', 'Table', 'Div', 'BlockQuote', 'Figure', 'Note', 'TOC'}
+def flatten_refusals(spec):
+    """{objgen: why} for the lists of spec that can't be taken apart while the list around them stays one (#227): no item of that list would
+    be left with anything of its own, or the inner list stands in it without an item, so plain paragraphs would stand between its items."""
+    reindex(); flat, tables_, why = {}, set(), {}
+    for it in spec:
+        try: o = obj(it['obj'])
+        except Exception: continue                       # op_flatten reports it
+        if o.objgen not in parent_of: continue
+        if mapped(S(o)) == 'L': flat[o.objgen] = o
+        elif mapped(S(o)) == 'Table': tables_.add(o.objgen)
+    def around(o):
+        p = parent_of.get(o.objgen)
+        while p is not None and mapped(S(p)) != 'L' and p.objgen not in tables_: p = parent_of.get(p.objgen)
+        return p
+    def own(n, depth=0): return depth < 40 and any(not is_elem(k) or k.objgen not in flat and own(k, depth + 1) for k in kids(n))
+    while True:
+        now, left = {}, {}
+        for g, o in flat.items():
+            outer = around(o)
+            if outer is None or outer.objgen in flat or outer.objgen in tables_: continue
+            if outer.objgen not in left: left[outer.objgen] = any(own(k) for k in kids(outer) if is_elem(k) and mapped(S(k)) == 'LI')
+            if parent_of[g].objgen == outer.objgen: now[g] = WHY_BETWEEN_ITEMS
+            elif not left[outer.objgen]: now[g] = WHY_NO_ITEM_LEFT
+        if not now: return why
+        why.update(now)
+        for g in now: del flat[g]                    # it stays a list, so a list inside it is judged by it, and it is content of the list around it
+WHY_NO_ITEM_LEFT = 'the list around it would have no item left; flatten the outer list instead, which takes this one with it'
+WHY_BETWEEN_ITEMS = 'it stands between the items of another list, not inside one; flatten the outer list instead, which takes this one with it'
 def op_flatten(spec):
     def convert(n, depth=0):
         if depth > 40: return
@@ -4465,7 +4493,7 @@ def op_flatten(spec):
         FLAT_ORIG[n.objgen] = t                      # the back-matter rebuild reads a flattened list as the list it was
         n.S = pikepdf.Name('/' + new)
         if '/A' in n: del n['/A']                    # list / table attributes no longer apply
-    done = set()
+    done = set(); refused = flatten_refusals(spec)
     def mark(n, depth=0):
         done.add(n.objgen)
         if depth < 40:
@@ -4479,6 +4507,7 @@ def op_flatten(spec):
             if not superseded('flatten', o): reject(f'flatten {it["obj"]}', 'not in the structure tree')
             continue
         if mapped(S(o)) not in ('L', 'Table'): reject(f'flatten {it["obj"]}', f'{S(o)} is not a list or table'); continue
+        if o.objgen in refused: reject(f'flatten {it["obj"]}', refused[o.objgen]); continue
         mark(o)
         kind = mapped(S(o)); convert(o); ok(f'flatten: false {"list" if kind == "L" else "table"} → paragraphs')
     FLATTENED.update(done)
@@ -4541,6 +4570,7 @@ def op_list_rule(_spec=None):
     for it in wo.get('flatten') or []:
         try: asked.add(obj(it['obj']).objgen)
         except Exception: pass                            # op_flatten reports it
+    asked -= set(flatten_refusals(wo.get('flatten') or []))   # one that can't be taken apart is still the rule's
     def by_work_order(n):
         while n is not None and n.objgen not in asked: n = parent_of.get(n.objgen)
         return n is not None

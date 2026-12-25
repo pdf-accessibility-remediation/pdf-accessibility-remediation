@@ -8,7 +8,7 @@ import pikepdf, pytest
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import langpdf  # noqa: E402
 from test_review_group_approval import HERE, run_api  # noqa: E402
-from lib import auditrows as A, glance, topics  # noqa: E402
+from lib import auditrows as A, digestfit, glance, topics  # noqa: E402
 from review import core  # noqa: E402
 
 pages = lambda ps: ', '.join(f'PDF {p}' for p in sorted({p for p in ps if p}))
@@ -126,19 +126,30 @@ def test_lists_inside_the_left_out_lists_are_told_apart(shown, n, said):
     assert f['detail'].startswith(f'446 lists, {shown} shown to the AI; ')
 
 def test_a_saved_answer_that_flattens_a_list_not_shown_is_quoted_with_its_page(tmp_path):
-    """150r L1: the list stands in fulltext.json only (lists_not_shown), not in the digest."""
+    """150r L1: the digest that was sent leaves the list out (lists_not_shown): its page and words are known all the same."""
     objs = S.nested_lists_pdf(tmp_path / 'book.pdf')
     order = {'document': {'lang': 'en', 'title': 'Synthetic test'}, 'flatten': [{'obj': objs['inner'], 'why': 'a sentence'}]}
     (tmp_path / 'reply.txt').write_text(json.dumps({'model': 'm', 'choices': [{'message': {'content': json.dumps(order)}, 'finish_reason': 'stop'}],
                                                     'usage': {'prompt_tokens': 1000, 'completion_tokens': 100, 'cost': 0.3}}))
-    R = tmp_path / 'run'; run_api(tmp_path, R, LANG_TAGS='off', KEEP='1'); dg = json.loads(next(R.rglob('digest.json')).read_text())
+    R = tmp_path / 'run'; run_api(tmp_path, R, LANG_TAGS='off', KEEP='1'); A_ = next(R.rglob('digest.json')).parent
+    digestfit.save(str(A_), digestfit.split(json.loads((A_ / 'digest.json').read_text()), 2)[0]); dg = json.loads((A_ / 'digest.json').read_text())
     assert objs['inner'] not in [x['obj'] for x in dg['lists']]
+    r = subprocess.run([sys.executable, 'report.py', str(R), str(A_), f'--pdf={next(R.glob("*.pdf"))}', f'--input={tmp_path / "book.pdf"}', '--lang-tags=off', '--keep'], cwd=HERE, capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr; assert '2 lists inside other lists. The AI was shown the outer list, not these, on PDF 1' in (R / 'review.md').read_text()
     line, = [x for x in (R / 'review.md').read_text().splitlines() if x.startswith('- Flattened ')]
     assert line.startswith('- Flattened list on PDF 1') and 'First inner item.' in line and line.endswith('(a sentence)')
 
 # ---- the column names a table prints again (Pearl), and a table that prints none (Virtual)
 on2 = lambda *ts: [{'text': t, 'page': 2} for t in ts]
 AGAIN = [['Name', 'Job'], ['Ann', 'diver'], ['Bo', 'cook'], on2('Name', 'Job'), on2('Cy', 'pilot')]
+
+def test_the_lists_not_shown_are_named_with_their_own_pages():
+    """282r M1: the note's stretch runs over every page between two of them. A list inside another one isn't counted; an older record, which didn't tell them apart, keeps the stretch."""
+    dg = {'left_out': {'lists': {'total': 302, 'shown': 300, 'pages_not_shown': [[4, 60]]}}}; at = [{'obj': '1 0', 'page': 4}, {'obj': '2 0', 'page': 9, 'inside': '1 0'}, {'obj': '3 0', 'page': 60}]
+    said = lambda full: A.findings(dg, {}, {}, lambda ps: f'{len(ps)} pages', full)[0]['lines'][0]
+    assert said({'lists_not_shown': at, 'lists_inside_not_shown': 1})[1] == [4, 60]
+    assert len(said({'lists_not_shown': [{k: v for k, v in x.items() if k != 'inside'} for x in at]})[1]) == 57
+
 
 def test_column_names_printed_again_on_the_next_page_stay_headers(tmp_path):
     pdf, log = S.apply_tables(tmp_path, [AGAIN], [{'header_rows': 1}], npages=2); _, top = S.top_tags(pdf)

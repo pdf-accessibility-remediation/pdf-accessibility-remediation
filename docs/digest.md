@@ -12,15 +12,21 @@ The digest is the only thing the AI reads about a book, apart from the images. A
 
 None of these fields changes the PDF. They are evidence for the AI and for a person.
 
-## Lists that are too long to show
+## Long books: everything is shown when it fits
 
-The digest shows at most 400 headings, 200 heading candidates, 200 lists and 100 tables. It used to show the first ones, so nothing in the second half of a long book reached the AI, and nothing said so. Now (`lib/digestcover.py`):
+There is no fixed number for headings, likely headings, lists that need a decision, OCR word forms, pages with text outside the tags, or bookmarks: the AI gets all of them (#227). Only tables still have one: the first 100 are described, chosen as below. Two limits remain, and a book never stops because of them:
 
-- A list within its limit is shown whole, in the same order as before.
-- A longer list shows its first fifth, its last third (notes, bibliography, index) and groups of five neighbors spread over the pages between. Heading candidates are chosen in their own way (see below).
-- `left_out` gives, for each shortened list, the total, the number shown, and the PDF pages whose items are not shown. For heading candidates, `unlikely` counts those that are most likely not headings, by kind.
-- A one-item list that the executor's rule settles by itself (`flattened_by_rule`) is counted in `lists_format`, not shown. It doesn't use up the limit.
-- A list inside another list is not shown when the AI decides about the outer one, because flattening the outer list flattens it too. `lists_format` gives how many there are. It doesn't use up the limit, and `left_out` doesn't count it. A list inside a one-item list that the executor's rule settles or leaves alone is still shown, because it stays a list and is decided by itself.
+- **What the model can write.** Each heading, likely heading and list past the first 400, 200 and 200 adds 60 tokens of room for the answer (`lib/costs.py`), up to what the model can write in one reply.
+- **What the request may cost** (`MAX_USD`, `BOOK_MAX_USD` and the credit, see [Options](options.md)).
+
+When the request goes over one of them, `decide.py` leaves out as few items as possible (`lib/digestfit.py`), in this order: bookmarks past 120, pages with text outside the tags past 300, lists inside other lists, likely headings past 200, lists past 200, headings past 400. The digest is written again without them, `cut_to_fit` in it says how many, and the whole one is kept beside it as `digest_whole.json`, until the report is written, so the next attempt starts from all of them. `decide.py` says what it left out and how to raise the limit, and `run.rows_left_out` in `record.json` keeps the number.
+
+What a shortened kind shows and says (`lib/digestcover.py`):
+
+- It shows its first fifth, its last third (notes, bibliography, index) and groups of five neighbors spread over the pages between. Likely headings are chosen in their own way (see below). The deepest bookmarks go first.
+- `left_out` gives, for each shortened list, the total, the number shown, and the PDF pages whose items are not shown. For heading candidates, `unlikely` counts those that are most likely not headings, by kind. The report and the review page name the same pages. Bookmarks are only evidence, so `bookmarks_format` alone says how many of them are shown and why.
+- A one-item list that the executor's rule settles by itself (`flattened_by_rule`) is counted in `lists_format`, not shown.
+- A list inside another list carries `inside`, the number of that list, when the AI decides about the outer one too. Flattening the outer list flattens the inner one too. An inner list is never shown without its outer one. When some are left out, `lists_format` gives how many, and `left_out` doesn't count them. A list inside a one-item list that the executor's rule settles or leaves alone is still shown, because it stays a list and is decided by itself.
 
 A list also says what can be seen in its own words (`lib/listrule.py`), so a real list can be told from rows or entries that only look like one:
 
@@ -32,9 +38,9 @@ These are facts, not decisions: nothing is changed because of them.
 
 The object numbers of everything not shown are in `not_shown_objects`. That key stays on the machine: it lets `lib/workorder_check.py` accept an answer saved from an earlier digest. Their texts are in `fulltext.json` (`lists_not_shown`, `headings_not_shown`). `lists_inside_not_shown` there counts the lists inside a list that `left_out` leaves out, so review.md and the review page can name them too ("The AI was not shown the other 90, and 169 lists inside them").
 
-### Which 200 lines that look like headings are shown
+### Which lines that look like headings are shown
 
-Most lines in a very long list are captions, running heads, page numbers or parts of sentences, and they took the places of real headings. With more than 200 lines, `lib/headfilter.py` first judges each line by the PDF's own text and layout. A list of 200 or fewer is not judged, and its digest stays the same.
+Most lines in a very long list are captions, running heads, page numbers or parts of sentences. With more than 200 lines, `lib/headfilter.py` first judges each line by the PDF's own text and layout. A list of 200 or fewer is not judged, and its digest stays the same.
 
 | Judged as most likely not a heading (`unlikely`) | When |
 |---|---|
@@ -55,10 +61,11 @@ Most lines in a very long list are captions, running heads, page numbers or part
 - Large or bold years and ranges of years, large single letters (an index's A, B, C) and words with a space after each letter.
 - Letters of every script count as letters. Chinese, Japanese and Korean lines are judged only by place, caption and contents page.
 
-**Then the 200 are chosen:**
+**All the others are shown, however many there are:**
 
-1. When fewer than 200 lines are left, all of them are shown. The free places go to the other lines, the largest and boldest first.
-2. When more than 200 are left, the 100 largest are shown, and 100 of the others from the whole document. No line judged unlikely is shown then.
+1. When fewer than 200 lines are left, the places up to 200 go to the unlikely ones, the largest and boldest first.
+2. When 200 or more are left, all of them are shown, and no line judged unlikely.
+3. When they don't all fit into the request, half of the places go to the largest and half to others from the whole document, never fewer than 200 in all.
 
 **Nothing is lost without a word.** `not_shown_lines` gives the page, the text and, for a line judged unlikely, the reason of each line left out. Like `not_shown_objects`, it stays on the machine. review.md and the review page say how many of the lines not shown are most likely not headings, and on which pages the others are, so a person can check those first. When an earlier answer makes such a line a heading, its card on the review page says what the line looks like. The unlikely lines that fill free places are in `fulltext.json` (`heading_candidates_unlikely_shown`).
 
@@ -155,7 +162,7 @@ The same words in the middle of a page, not tagged as headers, can be ordinary d
 
 ## The PDF's own bookmarks
 
-When the bookmarks nest (parts with chapters under them, chapters with sections), `bookmarks` lists them as level, title and page, at most 120. A book whose parts and chapters look alike in print often tells them apart only there and in its contents. The deepest levels are left out first when there are too many.
+When the bookmarks nest (parts with chapters under them, chapters with sections), `bookmarks` lists them as level, title and page. A book whose parts and chapters look alike in print often tells them apart only there and in its contents. When the request has no room for all of them, the deepest levels are left out first, and 120 stay.
 
 The printed contents are shown whole, up to 2,500 characters a page (`front_matter`, "contents page"). A page counts when it opens with "Contents" in any usual form ("Table of Contents", "viii Contents"), and so do the pages after it while most of their lines end with a page number.
 

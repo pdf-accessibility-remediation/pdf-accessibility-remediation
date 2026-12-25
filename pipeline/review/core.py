@@ -350,7 +350,7 @@ def build_items(wo, digest, order=None, ro=None):
         ps = r.get('pages') if isinstance(r, dict) else None
         ps = ps if isinstance(ps, list) and len(ps) == 2 and all(isinstance(p, int) for p in ps) else None
         runs = [{'page': u['page'], 'runs': [x['text'] for x in u.get('runs') or [] if x.get('kind') == 'orphan' and (x.get('text') or '').strip()], 'count': u.get('orphan_runs')}
-                for u in digest.get('unowned_content') or [] if ps and ps[0] <= u.get('page', 0) <= ps[1] and u.get('orphan_runs')]
+                for u in (digest.get('unowned_content') or []) + (digest.get('unowned_not_shown') or []) if ps and ps[0] <= u.get('page', 0) <= ps[1] and u.get('orphan_runs')]
         add(f'adopt_orphans:{i}', 'adopt_orphans', 'Reading order', ['adopt_orphans', i], r, (r or {}).get('label') or 'Orphan text',
             page=ps[0] if ps else None, pages=ps, orphans=runs[:6])
     lp = wo.get('language_parts') or {}

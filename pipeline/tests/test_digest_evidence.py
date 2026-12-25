@@ -211,8 +211,9 @@ def test_bookmarks_are_shown_only_when_they_nest():
 
 def test_the_deepest_bookmarks_give_way_first():
     deep = [b for p in range(8) for b in [(1, f'Part {p}', p), (2, f'Chapter {p}', p)] + [(3, f'Section {p}.{s}', p) for s in range(30)]]
-    shown, total = digestcover.bookmarks(deep)
+    assert digestcover.bookmarks(deep) == (deep, 256)                                    # no number stops them: only a request without room does
+    shown, total = digestcover.bookmarks(deep, 120)
     assert total == 256 and len(shown) == 16 and {b[0] for b in shown} == {1, 2}
     many = [b for p in range(60) for b in [(1, f'Letter {p}', p)] + [(2, f'Entry {p}.{s}', p) for s in range(9)]]
-    shown, total = digestcover.bookmarks(many)
-    assert total == 600 and len(shown) == digestcover.BOOKMARKS_MAX and {b[0] for b in shown} == {1, 2}
+    shown, total = digestcover.bookmarks(many, 120)
+    assert total == 600 and len(shown) == 120 and {b[0] for b in shown} == {1, 2}

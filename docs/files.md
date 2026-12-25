@@ -46,7 +46,7 @@ Words and passages that may be in another language go to `lang_candidates.json` 
 
 Options: `--dry-run`, `--response-file`, `--no-model` (no AI request: an empty work order for a reviewer, `DECIDE=none`), `--check-key`, `--credit` (credit left), `--max-images` (default 100), `--model ID`, `--prompt FILE`, `--max-usd`, `--book-max-usd`, `--figure-requests on|off`, `--no-images`. The figure settings for development are in [Options](options.md#settings-for-development-only).
 
-Each request's output room comes from `lib/costs.py`: 48,000 for a work order, or 16,000 plus 45 per OCR word form sent when that is more; 32,000 for a figure request. The AI's reasoning counts against it.
+Each request's output room comes from `lib/costs.py`: 48,000 for a work order, or 16,000 plus 45 per OCR word form sent when that is more, plus 60 for each heading past 400 and each likely heading and each list past 200 (#227); 32,000 for a figure request. The AI's reasoning counts against it.
 
 ### read_pages.py
 
@@ -298,8 +298,9 @@ It takes the result of a run from its saved reply, replaces one figure's image i
 | `lib/pagenums.py` | Lines that hold only a number where page numbers stand and are still read as text, in groups, for verify.py's report (#227, 70c). A report only: nothing is hidden by it |
 | `lib/structrows.py` | The pipeline's own checks of problems the AI reports only sometimes: text a screen reader can't reach, running heads still read, and the "Structure to check" row (contents, contents items that hold several entries, notes, index, bibliography, chapter labels), for verify.py and report.py (#227, 124b); what is left for a person of the endnotes built from their printed lines, and notes marked with a star; and what stands on each page (tagged text, a picture, nothing), said beside an AI deferral about pages with no tagged text; and which AI deferrals the built contents pages answer. A report only: nothing is changed by it |
 | `lib/equations.py` | The pages with numbered equations and the pages that use a math font, for verify.py's report and the evaluation's "Formulas" item (#227). A report only: nothing is described or changed, and equations without a number at the right are missed |
-| `lib/digestcover.py` | What a long book's digest shows when a list is longer than its limit: entries from the whole book, the total, and the pages left out; and the PDF's own bookmarks when they nest (#227) |
-| `lib/headfilter.py` | Which 200 lines that look like headings a long book's digest shows: captions, running heads, page numbers and the like go last, and each line left out keeps its reason (#227) |
+| `lib/digestcover.py` | What the digest shows of a kind that can't be shown whole: entries from the whole book, the total, and the pages left out; and the PDF's own bookmarks when they nest (#227) |
+| `lib/digestfit.py` | What a long book's request leaves out when it doesn't fit the cost or the model: one function gives the digest to send and what is left over (#227). See [What the audit tells the AI](digest.md#long-books-everything-is-shown-when-it-fits) |
+| `lib/headfilter.py` | Which lines that look like headings the digest of a book with more than 200 of them shows: captions, running heads, page numbers and the like go last, and each line left out keeps its reason (#227) |
 | `lib/captions.py` | The whole caption beside a figure, and a caption that stands later (#227) |
 | `lib/scanpics.py` | How many separate photographs a page scan holds and where, and whether it looks like a page of plain text (#227) |
 | `lib/tablereview.py` | Reads the cells of a printed table on a scan and offers them to a person beside the page (#227). `check()` and `sha()` guard the approval, and `build()` tags an approved table, all or nothing (see [Tables offered for approval](digest.md#tables-offered-for-approval)) |

@@ -12,7 +12,7 @@ This page explains how the pipeline finds such misread words in a scanned PDF, h
 
 ## How misread words are fixed
 
-1. **The audit lists suspect words.** In a scanned PDF (the producer says OCR, or most pages are full-page images), `audit.py` lists every distinct word form that looks misread, most frequent first, up to 700. A form looks misread when it has `ii` inside a word, `;` `¢` `£` between letters, or a quote mark standing for an ʻokina (see [Hawaiian](#hawaiian)).
+1. **The audit lists suspect words.** In a scanned PDF (the producer says OCR, or most pages are full-page images), `audit.py` lists every distinct word form that looks misread, most frequent first, with no limit on how many. A form looks misread when it has `ii` inside a word, `;` `¢` `£` between letters, or a quote mark standing for an ʻokina (see [Hawaiian](#hawaiian)).
 2. **The AI reads them from the scan.** Each form is cropped once from the page image, and placed on numbered **word sheets** sent with the work-order request. The AI returns the word exactly as printed, for the forms whose letters differ. Forms the OCR read correctly (`Hawaii`) are left out.
 3. **Unlikely readings are dropped.** A reading that isn't one word, is the same as the OCR text, adds punctuation the OCR text doesn't have, or is too different from it to be a misreading is not used.
 4. **Each place the form appears gets the printed spelling**, also where the OCR program drew the word in several pieces. The hidden OCR text is rewritten where it can be (see [Rewriting the OCR text](#rewriting-the-ocr-text)), so search, copying and every screen reader get the printed spelling. The page image is unchanged. Places on running heads and other text hidden from screen readers are left as they are.
@@ -20,9 +20,9 @@ This page explains how the pipeline finds such misread words in a scanned PDF, h
 
 **Cost:** about 1,400 input tokens per sheet (31 words), and about 37 output tokens per word, reasoning included. One earlier test book (648 forms, 21 sheets) cost $0.51 in all, against $0.19–0.24 for PDFs with no OCR words.
 
-**When sheets don't fit.** Word sheets share the first request's 100 images and 20 MB with the figure images (see [Files](files.md)). When the figures and sheets together don't fit, the sheets are reserved first and the figures that don't fit go to figure requests, so every sheet is read (at most 700 forms, about 23 sheets and 1.5 MB).
+**When sheets don't fit.** Word sheets share the first request's 100 images and 20 MB with the figure images (see [Files](files.md)). When the figures and sheets together don't fit, the sheets are reserved first and the figures that don't fit go to figure requests, so every sheet is read.
 
-Only with `FIGURE_PASSES=off`, or when the sheets alone leave no room, do sheets go unsent. The words on them are then not read by the AI, and a deferral and `review.md` list them for a reviewer.
+Sheets go unsent only with `FIGURE_PASSES=off`, or when the sheets alone don't fit into the request: its 100 images, its size, or what it may cost (`MAX_USD`). Those of the first 700 forms, the most frequent, always stay (#227). The rarest forms go first. The words on them are then not read by the AI, and a deferral and `review.md` list them for a reviewer.
 
 ## What OCR words fix, and what they only report
 

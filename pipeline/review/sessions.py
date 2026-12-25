@@ -24,7 +24,7 @@ they were written for). A choice is carried into a new session only onto the ite
 """
 import os, re, sys, copy, json, uuid, fcntl, shutil, hashlib, datetime, subprocess, tempfile, threading, time
 from . import core, approvals
-from lib import headlist, ruleheads, keeplines, tablereview, textpages
+from lib import digestfit, headlist, ruleheads, keeplines, tablereview, textpages
 
 HERE = core.HERE                                           # pipeline/
 SINCE = '2026-10-27'                                       # per-decision choices are recorded from this date (branch review-loop)
@@ -145,6 +145,11 @@ def reaudit(inp, out):
     if r.returncode != 0 or not os.path.exists(os.path.join(out, 'digest.json')):
         raise Refused(f'the re-audit failed (exit {r.returncode}): ' + (r.stdout or '').strip()[-400:])
 
+def cut_like(out, rows):
+    """rows: how many the AI's request had no room for (lib/digestfit.py). The new audit's digest is cut the same way, so the two can be compared."""
+    if rows: digestfit.save(out, digestfit.split(digestfit.load(out, restore=False), rows)[0])
+def cut_of(p): return (load(os.path.join(p['audit'], 'digest.json')) or {}).get('cut_to_fit')
+
 def top_up(R, pdf=None, say=say_):
     """A run pinned before --pin kept fulltext.json: add it, only when today's audit reproduces the kept digest byte for
     byte. A kept fulltext.json from before #82 has no table_layout (each table's cells, which the review page's check
@@ -160,7 +165,7 @@ def top_up(R, pdf=None, say=say_):
     what = 'fulltext.json' if kept is None else 'the table layout'
     try:
         say(f'  already pinned, without {what}: re-auditing {os.path.relpath(inp, R) if inp.startswith(R) else inp} (no model)…')
-        reaudit(inp, tmp)
+        reaudit(inp, tmp); cut_like(tmp, cut_of(p))
         if sha_file(os.path.join(tmp, 'digest.json')) != sha_file(os.path.join(p['audit'], 'digest.json')):
             return f'already pinned; {what} not kept: today\'s audit does not reproduce the kept digest'
         if not os.path.exists(os.path.join(tmp, 'fulltext.json')): return 'already pinned; the audit wrote no fulltext.json'
@@ -192,7 +197,7 @@ def pin(R, pdf=None, say=say_):
     tmp = tempfile.mkdtemp(prefix='pin-')
     try:
         say(f'  re-auditing {os.path.relpath(inp, R) if inp.startswith(R) else inp} (no model)…')
-        reaudit(inp, tmp)
+        reaudit(inp, tmp); cut_like(tmp, (rec.get('run') or {}).get('rows_left_out'))
         got = sha_file(os.path.join(tmp, 'digest.json'))[:16]
         if got != want:
             raise Refused(f'the audit changed since the AI decided: digest {got}, the record says {want} (audit code, veraPDF or '
@@ -989,7 +994,7 @@ def fulltext_for(R, inp, say=say_):
     tmp = tempfile.mkdtemp(prefix='fulltext-')
     try:
         say('  fulltext.json not kept with this run: re-auditing the input for it (no model)…')
-        try: reaudit(inp, tmp)
+        try: reaudit(inp, tmp); cut_like(tmp, cut_of(p))
         except Refused as e: say(f'  note: {e}'); return False
         if sha_file(os.path.join(tmp, 'digest.json')) != sha_file(os.path.join(p['audit'], 'digest.json')):
             say('  note: today\'s audit differs from the kept one: review.md quotes the digest\'s shortened texts'); return False

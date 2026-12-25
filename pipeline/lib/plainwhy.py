@@ -65,6 +65,7 @@ KINDS = (  # the kinds of decision apply.py refuses: (its line in the log, what 
     (re.compile(r'^alt '), ('alt text', 'alt texts')), (re.compile(r'^actual_text '), ('spoken text', 'spoken texts')),
     (re.compile(r'^/Lang '), ('language', 'languages')), (re.compile(r'^off-page text'), ('text outside the page', 'texts outside the page')),
     (re.compile(r'^merge'), ('joining of two tags', 'joinings of two tags')), (re.compile(r'^table'), ('table change', 'table changes')),
+    (re.compile(r'^flatten '), ('list to turn into paragraphs', 'lists to turn into paragraphs')),
     (re.compile(r'^toc'), ('contents page', 'contents pages')), (re.compile(r'^rolemap'), ('tag name', 'tag names')),
     (re.compile(r'^move_section'), ('section move', 'section moves')))
 def section_why(n, host):
@@ -91,6 +92,8 @@ REFUSED = [(re.compile(p, re.S), t) for p, t in (
     (r'^unknown style', 'the document has no such style'),
     (r'^\S+ has no place inside a table', "a table can't hold a tag of that type, and the tag could not be moved out of it safely"),
     (r'^only some of the items of a list with a spoken text', "only a part of the list is contents entries, and the list can't be divided because one spoken text covers all of it"),
+    (r'^the list around it would have no item left', 'the list around it would be left without an item, so it was kept as a list. If the outer list is no real list either, turn that one into paragraphs: it takes this one with it'),
+    (r'^it stands between the items of another list', "it stands between the items of another list, where plain paragraphs aren't allowed, so it was kept as a list. If the outer list is no real list either, turn that one into paragraphs: it takes this one with it"),
 )]
 BAD_PAGES = re.compile(r'^(?:toc.*)?bad page range|^the first page is after the last')      # lib/workorder_check.py range_why, apply.py op_toc
 def bad_pages(r, item=None, n=None):

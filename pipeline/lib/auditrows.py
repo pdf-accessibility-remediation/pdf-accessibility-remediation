@@ -21,7 +21,7 @@ NAMES = (LISTS, TABLES, HEADS, NOTES, COLUMNS, PHOTOS, TEXT_PAGES, SYMBOLS, HIDD
 SECTION = 'Pages the Audit Marked for a Person'
 TEXT_PAGE = 'This page looks like plain text, not a picture. Nothing was hidden because of it.'
 KINDS = {'lists': ('list', 'lists'), 'headings': ('heading', 'headings'), 'heading_candidates': ('line that looks like a heading', 'lines that look like headings'),
-         'tables': ('table', 'tables')}
+         'tables': ('table', 'tables'), 'unowned_content': ('page with text outside the tag tree', 'pages with text outside the tag tree')}
 
 def n_of(n, one, many=None): return f'{n:,} {one if n == 1 else many or one + "s"}'
 def _and(xs): return ', '.join(xs[:-1]) + ' and ' + xs[-1] if len(xs) > 1 else ''.join(xs)
@@ -76,16 +76,22 @@ def findings(digest, wo, log, pages, full=None, hidden=None):
     out = []
     def add(name, slug, detail, title, intro, lines): out.append({'name': name, 'slug': slug, 'detail': detail, 'title': title, 'intro': intro, 'lines': lines})
     span = lambda r: list(range(r[0], r[1] + 1))
+    kept = lambda k: digest.get(k) or (full or {}).get(k)      # decide.py's cut writes them into the digest; an older run has them in fulltext.json
     left = {k: v for k, v in (digest.get('left_out') or {}).items() if isinstance(v, dict)}
-    if left:
+    within = [] if 'lists' in left else [l for l in digest.get('lists_not_shown') or [] if l.get('inside')]        # every outer list was shown, so left_out has no lists
+    if left or within:
         lines = []
         for k, v in left.items():
             ps = sorted({p for r in v.get('pages_not_shown') or [] for p in span(r)}); one, many = KINDS.get(k, (k, k))
-            unseen = (digest.get('not_shown_lines') if k == 'heading_candidates' else (full or {}).get('headings_not_shown') if k == 'headings' else None) or []
+            unseen = (digest.get('not_shown_lines') if k == 'heading_candidates' else kept('headings_not_shown') if k == 'headings' else
+                      [l for l in kept('lists_not_shown') or [] if not l.get('inside')] if k == 'lists' else None) or []
             if len(unseen) == v['total'] - v['shown']: ps = sorted({x['page'] for x in unseen if x.get('page')})        # the lines' own pages: the note's stretches run across pages between them
-            rest = v['total'] - v['shown']; inside = ((full or {}).get('lists_inside_not_shown') or 0) if k == 'lists' else 0        # 150r L2: lists inside those
+            rest = v['total'] - v['shown']; inside = (kept('lists_inside_not_shown') or 0) if k == 'lists' else 0        # 150r L2: lists inside those
             lines.append((f'{n_of(v["total"], one, many)}, {v["shown"]:,} shown to the AI. The AI was not shown the other {rest:,}'
                           + (f', and {n_of(inside, one, many)} inside {"it" if rest == 1 else "them"}' if inside else '') + (f', on {pages(ps)}' if ps else '') + _unlikely(v.get('unlikely'), rest, digest, pages), ps))
+        if within:
+            ps = sorted({l['page'] for l in within if l.get('page')})
+            lines.append((f'{n_of(len(within), "list")} inside other lists. The AI was shown the outer list, not {"this one" if len(within) == 1 else "these"}' + (f', on {pages(ps)}' if ps else ''), ps))
         add(LISTS, 'lists', '; '.join(t.split('. The AI')[0] for t, _ in lines), 'Not shown to the AI',
             'the book has more of these than one request shows, so nothing was decided about the rest. They keep the tags they had; check them on these pages.', lines)
     st = list(digest.get('scan_tables') or [])

@@ -7,7 +7,7 @@ page, the run page, the batch page) and, later, for run_api.sh and batch_api.sh.
     batch_spent(B)                              → every book folder of a batch plus its PDFs moved to the Trash: the one definition of "spent"
     bound(x, limit)                             → a dollar cap for the step: the worst case rounded up to the cent, never above
                                                   the limit (02 M2)
-    allowance(kind, forms)                      → a request's normal max tokens (decide.py; every kind has one line here)
+    allowance(kind, forms, rows)                → a request's normal max tokens (decide.py; every kind has one line here)
     cost_words(a), after_line(R)                → "AI Cost: …" after a run, one wording for the pages and the terminal
     estimate(R, 'handedit_check')               → the AI's check of a hand edit (#100): handedit_check.py's estimate file, in the same shape
     estimate(R, 'ocr_lang')                     → "Suggest Language with AI" (#211): suggest_ocr_lang.py's estimate file, in the same shape
@@ -43,10 +43,11 @@ LIMIT_CEILINGS = {k: v * 10 for k, v in DEFAULT_LIMITS.items()}
 DEFAULT_LANGUAGE_USD = DEFAULT_LIMITS['language_usd']   # an alias for older readers; DEFAULT_LIMITS['language_usd'] is the one to read
 OFFLINE = 'ASSUMED'                                      # decide.py's price_source when OpenRouter could not be reached
 
-def allowance(kind, forms=0):
+def allowance(kind, forms=0, rows=0):
     """A request's normal max tokens. The cap only checks it: it is never lowered to fit (the run stops before spending).
-    The work order has room for the reasoning and a reading per OCR word form (Buddhist used ~37 each)."""
-    if kind == 'workorder': return max(48000, 16000 + 45 * forms)
+    The work order has room for the reasoning and a reading per OCR word form (Buddhist used ~37 each), and for each row past the numbers one
+    request showed before (#227, lib/digestfit.py): a decision took about 59 tokens for a heading and 55 for a list, reasoning included (155 paid answers)."""
+    if kind == 'workorder': return max(48000, 16000 + 45 * forms) + 60 * rows
     if kind == 'figure': return 32000
     if kind == 'language':                                # name_languages.py (#118; raised in round 17, Patrick's decision)
         # 58 of 1,040 replies in round 15's experiment hit 300 + 100 x forms. Finished replies: a fixed overhead up to

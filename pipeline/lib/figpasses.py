@@ -116,7 +116,7 @@ def context(digest, pc, items, wo1, examples):
                       ('kept_page_scans_format', lambda f: (f.get('kept_by_picture_test') or {}).get('text_unusable'))):
         if digest.get(k) and any(marked(f) for f in figs): data[k] = digest[k]
     if pfs: data.update(page_figures_format=digest.get('page_figures_format'), page_figures=pfs)
-    un = [u for u in digest.get('unowned_content') or [] if u.get('page') in pages]
+    un = [u for u in (digest.get('unowned_content') or []) + (digest.get('unowned_not_shown') or []) if u.get('page') in pages]
     if un: data.update(unowned_content_format=digest.get('unowned_content_format'), unowned_content=un)
     pu = restrict_pdfua(pc, objs)
     if pu: data.update(pdfua_check_format=digest.get('pdfua_check_format'), pdfua_check=pu)

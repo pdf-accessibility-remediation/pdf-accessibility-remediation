@@ -871,7 +871,7 @@ The rule leaves the list as it is, for the AI and a person, when:
 - the label is a number whose period stands in the text ("3", then ". Smith …"), so it is likely a real numbered note or entry. A number on a page with a tagged picture is a caption's number, and the caption becomes a paragraph. When blocks follow the text, a letter counts as well as a number
 - the text is drawn inside a form and can't move (see "Moving" under "Text drawn inside a form")
 
-The audit and the executor ask the same function (`listrule.plan`). The digest marks the lists the rule handles `flattened_by_rule` and shows the others. The AI can keep one as a list with `keep_lists`, and a `flatten` of a list that is already a paragraph is logged as already done. A `flatten` of a list that holds blocks, or of a list around it, comes first: everything inside is flattened, as before. review.md lists every list changed, and each one left alone with its reason.
+The audit and the executor ask the same function (`listrule.plan`). The digest marks the lists the rule handles `flattened_by_rule` and shows the others. The AI can keep one as a list with `keep_lists`, and a `flatten` of a list that is already a paragraph is logged as already done. A `flatten` of a list that holds blocks, or of a list around it, comes first: everything inside is flattened, as before. An inner list is not flattened by itself when the list around it would have no item left, or when it stands between that list's items instead of inside one: it stays a list, and the refusal says to flatten the outer list instead. review.md lists every list changed, and each one left alone with its reason.
 
 ### Large first letters
 

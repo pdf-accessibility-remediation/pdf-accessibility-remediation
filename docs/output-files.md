@@ -368,7 +368,7 @@ Every run keeps `reviews/`, so the run can be reviewed again after code changes:
 - `basis.json`: the run id, the input PDF's path and sha256, the digest's fingerprint, and the AI order's sha256
 - `heading_list.json`: the current result's headings in reading order, for the check of the levels while it is reviewed again (#227)
 - `_audit/`, which holds:
-  - `digest.json` (46–355 KB in the 19 test books). Its `low_resolution` list (figures under 150 ppi) is for the report and the review page only; the AI never sees it (see [Editing the PDF by hand](hand-edits.md#for-developers))
+  - `digest.json` (46–355 KB in the 19 test books). When a very long book's request had no room for all of it, this is what was sent, with the headings, lists, likely headings and pages left out named under keys the AI doesn't get (see [Long books](digest.md#long-books-everything-is-shown-when-it-fits)). Its `low_resolution` list (figures under 150 ppi) is for the report and the review page only; the AI never sees it (see [Editing the PDF by hand](hand-edits.md#for-developers))
   - `fulltext.json`: the whole texts review.md quotes, the reading order and each table's cell layout for the review page, local only, 4–186 KB
   - the OCR word sheets of a scanned PDF
   - for some scanned PDFs, `table_offers.json` and `text_pages.json`: tables and text pages a person can approve, local only (see [The digest](digest.md#tables-offered-for-approval)). Runs audited earlier don't have them, and nothing is offered there

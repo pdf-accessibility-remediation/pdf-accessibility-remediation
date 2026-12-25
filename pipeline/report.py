@@ -254,9 +254,9 @@ if (ver.get('page_numbers') or {}).get('lines') and not any(str(d.get('what', ''
             'pages': _ps, 'page_numbers': True})
 
 figs = {f['obj']: f for f in digest.get('figures', [])}
-elems = {e['obj']: e for e in [*digest.get('not_shown_lines', []), *(fulltext.get('headings_not_shown') or []), *digest.get('elements', []), *digest.get('headings', []),
+elems = {e['obj']: e for e in [*digest.get('not_shown_lines', []), *(digest.get('headings_not_shown') or fulltext.get('headings_not_shown') or []), *digest.get('elements', []), *digest.get('headings', []),
                                *digest.get('heading_candidates', [])]}      # #227: a saved answer may name a line not shown now
-lists_ = {x['obj']: x for x in [*(fulltext.get('lists_not_shown') or []), *digest.get('lists', [])]}   # #227: a saved answer may name a list not shown now
+lists_ = {x['obj']: x for x in [*(digest.get('lists_not_shown') or fulltext.get('lists_not_shown') or []), *digest.get('lists', [])]}   # #227: a saved answer may name a list not shown now
 tables_ = {x['obj']: x for x in digest.get('tables', [])}
 src = digest.get('source', run.get('source', {}))
 intake = load('intake.json', base=INTAKE_DIR or os.path.join(R, '_intake'))   # intake.py: OCR and auto-tagging of an untagged original
@@ -1414,7 +1414,8 @@ if _ch.get('made') or _ch.get('level') or ch_:
               '"Review Again" shows them in the same place, where a person sets the level.', '']
         L += [xl(lambda X: f'- {pg(x["page"])}: "{X(x["text"])}"', pages=[x['page']], **({} if i_ or _ch.get('made') else {'key': 'rule:contents_heads'})) for i_, x in enumerate(_ch['level'])] + ['']
     L += ch_
-fl = wo.get('flatten', []); flat_ = {f['obj'] for f in fl}
+no_ = {str(b.get('op')) for b in log.get('rejected') or []}; fl = [f for f in wo.get('flatten', []) if f'flatten {f["obj"]}' not in no_]    # a refused one is under "Decisions not applied"
+flat_ = {f['obj'] for f in fl}
 kept_tables = [t for o, t in tables_.items() if o not in flat_]
 if fl or kept_tables:
     n += 1; L += [f'### {n}. Lists and tables', '']
@@ -1589,7 +1590,7 @@ if ocx_on:                                             # #210: each page a perso
     L += [f'| {pg(x["page"])} | {x.get("reviewer")} on {DT.day(x.get("date"))} | {x.get("changed", 0)} | '
           + ', '.join(f'{cellx(a)} → {cellx(b) if b else "(not read)"}' for a, b in (x.get('changes') or [])[:6]) + more_words(x) + ' |' for x in ocx_on]
     L.append('')
-uc = digest.get('unowned_content', [])
+uc = digest.get('unowned_content', []) + digest.get('unowned_not_shown', [])
 if uc:
     n += 1; tot = digest.get('unowned_content_totals', {})
     L += [f'### {n}. Text a screen reader could not reach (before this run)', '',

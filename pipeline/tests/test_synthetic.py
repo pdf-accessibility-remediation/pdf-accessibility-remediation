@@ -115,7 +115,7 @@ def test_one_item_list_kept_when_the_work_order_says_so(tmp_path):
     run('apply.py', src, wo, out)
     assert doc_kids(out) == ['P', 'L', 'L']
 
-# ---- lists inside lists (#227): one inside a list the AI decides about is not shown, one inside a list the rule settles is
+# ---- lists inside lists (#227): one inside a list the AI decides about names it, one inside a list the rule settles is decided by itself
 def nested_lists_pdf(path, more=0, within=False):
     """An open list whose second item holds a list, whose second item holds another; a list the rule settles ("as"), whose text holds a
     list; then `more` plain lists, each with a list in its second item when `within`. Returns the obj of each: {'outer', 'inner',
@@ -147,6 +147,9 @@ def nested_lists_pdf(path, more=0, within=False):
             for i, (s, t) in enumerate(texts)).encode('latin-1'))
         pdf.Root.StructTreeRoot = root; pdf.Root.MarkInfo = pikepdf.Dictionary(Marked=True); pdf.Root.Lang = pikepdf.String('en')
     one_page('', path, tagged)
+    return list_objs(path)
+
+def list_objs(path):
     with pikepdf.open(path) as p:                            # the objects as the saved file numbers them, in tree order
         order = []
         def walk(e):
@@ -160,25 +163,54 @@ def audited(src, tmp_path):
     run('audit.py', src, tmp_path / 'audit')
     return [json.load(open(tmp_path / 'audit' / f, encoding='utf-8')) for f in ('digest.json', 'fulltext.json')]
 
-def test_a_list_inside_an_open_list_is_not_shown(tmp_path):
+def test_a_list_inside_an_open_list_is_shown_with_the_list_around_it(tmp_path):
     objs = nested_lists_pdf(tmp_path / 'nested.pdf'); digest, full = audited(tmp_path / 'nested.pdf', tmp_path)
-    assert [x['obj'] for x in digest['lists']] == [objs['outer'], objs['child']]          # the settled list's own list is still shown
-    assert digest['not_shown_objects'] == {'settled_lists': [objs['settled']], 'lists': [objs['inner'], objs['deepest']]}
-    assert 'left_out' not in digest and 'not shown either (2 here)' in digest['lists_format']
-    assert [x['obj'] for x in full['lists_not_shown']] == [objs['inner'], objs['deepest']]
+    assert [(x['obj'], x.get('inside')) for x in digest['lists']] == [(objs['outer'], None), (objs['inner'], objs['outer']), (objs['deepest'], objs['inner']),
+                                                                      (objs['child'], None)]          # the settled list's own list is decided by itself
+    assert digest['not_shown_objects'] == {'settled_lists': [objs['settled']]} and 'lists_not_shown' not in {k for k, v in full.items() if v}
+    assert 'left_out' not in digest and 'inside: the list this one stands in' in digest['lists_format'] and 'not shown either' not in digest['lists_format']
 
-def test_lists_inside_lists_take_no_place_and_are_not_counted_as_left_out(tmp_path):
-    objs = nested_lists_pdf(tmp_path / 'long.pdf', more=201); digest, full = audited(tmp_path / 'long.pdf', tmp_path)
-    assert len(digest['lists']) == 200 and (digest['left_out']['lists']['total'], digest['left_out']['lists']['shown']) == (203, 200)
-    hid = digest['not_shown_objects']['lists']
-    assert hid[-2:] == [objs['inner'], objs['deepest']] and len(hid) == 5 and set(hid[:3]) <= set(objs['more'])
-    assert 'lists_inside_not_shown' not in full                                            # both stand inside a list that is shown
+def test_every_open_list_is_shown_with_the_lists_inside_it(tmp_path):
+    objs = nested_lists_pdf(tmp_path / 'long.pdf', more=301, within=True); digest, full = audited(tmp_path / 'long.pdf', tmp_path)
+    sent = [x['obj'] for x in digest['lists']]; inner = [x for x in digest['lists'] if 'inside' in x]
+    assert len(sent) == 2 * 301 + 4 and len(inner) == 301 + 2 and all(sent.index(x['inside']) < sent.index(x['obj']) for x in inner)
+    assert set(objs['more']) <= set(sent) and 'left_out' not in digest and digest['not_shown_objects'] == {'settled_lists': [objs['settled']]}
+    assert 'lists_inside_not_shown' not in full
 
-def test_lists_inside_a_left_out_list_are_counted_for_the_report(tmp_path):
-    objs = nested_lists_pdf(tmp_path / 'long.pdf', more=201, within=True); digest, full = audited(tmp_path / 'long.pdf', tmp_path)
-    assert (digest['left_out']['lists']['total'], digest['left_out']['lists']['shown']) == (203, 200)
-    hid = digest['not_shown_objects']['lists']; assert set(hid[:3]) <= set(objs['more'][::2]) and len(hid) == 3 + 2 + 201
-    assert full['lists_inside_not_shown'] == 3 and 'lists_inside_not_shown' not in digest  # one inside each of the 3 left out; not sent
+def flattened(src, order, tmp_path, name, change=None):
+    """apply.py with these lists to flatten -> the tags of the result, and what was refused as [(the list, why)]."""
+    if change:
+        with pikepdf.open(src, allow_overwriting_input=True) as p: change(p); p.save(src)
+    objs = list_objs(src); names = {f'flatten {o}': k for k, o in objs.items() if k != 'more'}
+    wo = tmp_path / f'{name}.json'; wo.write_text(json.dumps({'schema': 'workorder/0.1', 'flatten': [{'obj': objs[k]} for k in order]})); out = tmp_path / f'{name}.pdf'
+    run('apply.py', src, wo, out)
+    with pikepdf.open(out) as p: tags = [str(o.S)[1:] for o in p.objects if isinstance(o, pikepdf.Dictionary) and o.get('/Type') == '/StructElem']
+    return tags, [(names[x['op']], x['why']) for x in json.load(open(str(out) + '.log.json', encoding='utf-8'))['rejected']]
+
+def only_inner(n):
+    """A change of nested_lists_pdf's file: the outer list keeps its last n items, and the text of the second one is gone, so only the inner list is left in it."""
+    def change(p):
+        L = next(o for o in p.Root.StructTreeRoot.K.K if o.S == '/L'); L.K = pikepdf.Array(list(L.K)[-n:]); li = L.K[-1]
+        li.K = pikepdf.Array([k for k in li.K if k.S == '/LBody']); li.K[0].K = pikepdf.Array([k for k in li.K[0].K if isinstance(k, pikepdf.Dictionary)])
+    return change
+
+def test_an_inner_list_is_not_flattened_when_the_outer_one_would_have_no_item_left(tmp_path):
+    src = tmp_path / 'nested.pdf'; nested_lists_pdf(src)
+    assert flattened(src, ['inner'], tmp_path, 'plain')[1] == []                    # the outer list has text of its own in both items
+    assert flattened(src, ['inner'], tmp_path, 'one_left', only_inner(2))[1] == []  # its first item is still one
+    for name, order, no in (('inner', ['inner'], ['inner']), ('both', ['inner', 'deepest'], ['inner']), ('outer', ['outer', 'inner'], []), ('deepest', ['deepest'], [])):
+        tags, refused = flattened(src, order, tmp_path, name, only_inner(1) if name == 'inner' else None)
+        assert [k for k, _ in refused] == no and all('would have no item left' in w for _, w in refused)
+        assert tags.count('L') == {'inner': 3 + 1, 'both': 2 + 1, 'outer': 1, 'deepest': 2 + 1}[name]      # and the list inside the settled one
+
+def test_an_inner_list_that_stands_between_items_is_not_flattened(tmp_path):
+    src = tmp_path / 'nested.pdf'; nested_lists_pdf(src)
+    def out_of_its_item(p):
+        L = next(o for o in p.Root.StructTreeRoot.K.K if o.S == '/L'); body = L.K[1].K[1]; inner = body.K[1]; body.K = pikepdf.Array([body.K[0]]); inner.P = L; L.K.append(inner)
+    (which, why), = flattened(src, ['inner'], tmp_path, 'between', out_of_its_item)[1]
+    assert which == 'inner' and 'between the items of another list' in why
+    from lib import plainwhy
+    said = plainwhy.refused_counts([{'op': 'flatten 31 0', 'why': why}]); assert said.startswith('1 list to turn into paragraphs (it stands between')
 
 def test_a_saved_answer_may_still_flatten_a_list_inside_a_list(tmp_path):
     src = tmp_path / 'nested.pdf'; objs = nested_lists_pdf(src); digest, _ = audited(src, tmp_path)
