@@ -1003,7 +1003,16 @@ The executor (`apply.py`):
 - **Text rules** (running heads, page numbers) match the run's text with spacing normalized (double spaces, leading and trailing spaces). A running head split into several runs is hidden as a whole when all its runs sit in the rule's band. A rule that matches nothing is reported, not silently dropped.
 - **Decoration drawn by a shared Form XObject** (for example a junk text grid repeated on many pages) is hidden inside the form when a text rule matches every run in it, and its tags leave the tree.
 - **Captions** on a page with several figures are tied to the figure right next to them: above or below, at most 40 pt, overlapping horizontally. Two equally close figures, or a caption inside a figure's area (a panel letter such as "a"), stay with the reviewer. Position-paired captions are listed in the review.
-- **Tables** (below).
+- **Tags that leave a table** and **Tables** (below).
+
+### Tags that leave a table
+
+A table may hold only rows, row groups and one caption at its start or end. When a decision turns a table's caption (or a tag of the publisher's own style) into another type, such as a heading, a paragraph or a note, the tag moves out of the table, with its text, its links and its place in the index.
+
+- **The page decides the side.** Text above the table's rows goes just before the table, text below them just after it. On a table that runs over several pages, the rows of the tag's own page decide. When the page can't tell, the tag's place among the table's rows does: first goes before, last goes after.
+- **What can't be placed stays a caption.** That is a tag between two rows whose place on the page doesn't tell the side either, a tag in a table with a spoken text of its own, and a row or row group given another type. The tag keeps the type it had, and the decision is listed for a reviewer with the reason.
+- **Every moved tag is listed** in review.md's "Tags moved out of a table", with its page, its text, its new type and where it is read now.
+- **Faults of the original are not moved.** A tag that was already wrong in the table is listed for a reviewer, one item per page.
 
 ### Tables
 

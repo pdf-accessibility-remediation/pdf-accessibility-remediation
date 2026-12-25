@@ -1376,6 +1376,10 @@ if rt:
         t_ = (fulltext.get('elements') or {}).get(r['obj']) or e.get('text')
         L.append(xl(lambda X: f'| {pg(e.get("page"))} | {X(t_) if t_ else "(no text)"} | {e.get("level") or e.get("style") or "(no style)"} | {r["type"]} |'))
     L.append('')
+if tk := (log.get('table_kids') or {}).get('moved'):       # #227: a caption that became another type leaves its table
+    n += 1; L += [f'### {n}. Tags moved out of a table ({len(tk)})', '', 'Each was directly inside a table, and is no longer its caption. '
+                  'It is now read just before the table or just after it, as it stands on the page.', '', '| Page | Text | Type | Read |', '|---|---|---|---|']
+    L += [xl(lambda X: f'| {pg(x["page"])} | {X(x["text"]) if x.get("text") else "(no text)"} | {x["type"]} | {x["side"]} the table |') for x in by_page(tk, key=lambda x: x['page'])] + ['']
 # #227: headings from a rule are not in the work order, so the first review didn't show them. "Review Again" does (lib/ruleheads.py),
 # and a heading that a person decided there leaves the open list
 _rh = log.get('rule_headings') or {}

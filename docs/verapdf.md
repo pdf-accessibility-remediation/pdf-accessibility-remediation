@@ -49,10 +49,12 @@ The 28 rules are left out of the digest entirely, its totals included, so the AI
 | Rule | Fix |
 |---|---|
 | 7.1-6 | A RoleMap chain that loops is cut where it closes (that style → P) and listed for a reviewer |
-| 7.1-7 | A standard tag remapped in the RoleMap (for example `Caption → P`): its elements are retyped to what the RoleMap made them, and the entry removed |
+| 7.1-7 | A standard tag remapped in the RoleMap (for example `Caption → P`): its elements are retyped to what the RoleMap made them, and the entry removed. A table's first or last child stays a Caption, because a table has no place for a paragraph (7.2-3) |
 | 7.2-29 | `/Lang` spelling tidied (`en_US` → `en-US`, case, spaces; `lib/langtag.py`); an empty `/Lang` on a tag removed; a language name written as a tag replaced by its code (see below the table); three-letter codes shortened where a two-letter one exists (`jpn-Latn` → `ja-Latn`); anything else listed |
 | 7.5-1/2 | A header cell (TH) with no direction gets one where the table makes it plain: a row of only TH → Column, a row whose only TH is its first cell → Row; others are listed |
 | 7.20-2 | A graphic reused in several places that holds nothing tagged loses its unused claim on the tag-tree index (see [Tag-tree index cleanup](work-order.md#tag-tree-index-cleanup) for every condition). This one runs just after the index cleanup |
+
+**A table that a retype would break (7.2-3)** is kept right by the executor: a caption the AI makes a heading leaves its table (see [Tags that leave a table](work-order.md#tags-that-leave-a-table)). Only what the pipeline itself changed is moved. A tag that was already wrong in the original stays where it is, and is listed for a reviewer.
 
 **A pass on 7.20-2 doesn't prove that no text is tagged twice.** The rule fails a form XObject that is drawn more than once and claims a place in the index (`/StructParents`), whatever it holds. Text inside a reused form that two tags name passes the rule when the form makes no such claim. `verify.py` finds that text itself and reports it on the "Tag tree consistent" row as "named by two tags", with every page that draws it.
 

@@ -74,6 +74,9 @@ The tests in `pipeline/tests/` call one function at a time with hand-made inputs
 - `test_toc_item_entries.py` (#227, contents items that hold several entries): two entries in rising order are enough, also with one
   out of order; roman before arabic page numbers; lines that are no entry; an item over two pages; the known false alarm and miss;
   the row, and the AI's deferral about the same pages counted once, back in the row when a person took it out.
+- `test_table_kids.py` (#227, tags that leave a table): the side each one is read on (from the page, or from its place among the
+  rows), several from one table, a table inside a cell or over several pages; what stays a caption and why; the language, spoken
+  text and index entry that go with it; faults the file came with, which are listed and never moved; review.md and the row.
 - `test_rule_lists.py` (#227, a hiding rule with a list of pages): only the listed pages change, which lists are accepted, the pages named in the report, a PDF edited by hand with a listed page gone, and the rule's card on the review page
 - `test_contents_lines.py` (#227, contents pages built from their printed lines): what the reader takes and refuses (an index, a
   bibliography, notes, prose with numbers, columns), headings joined to the entry below, misread page numbers; then `apply.py`,

@@ -60,7 +60,7 @@ def said_once(s):
 
 KINDS = (  # the kinds of decision apply.py refuses: (its line in the log, what staff read)
     (re.compile(r'^artifact '), ('text to hide as a running head, page number or other decoration', 'texts to hide as running heads, page numbers or other decoration')),
-    (re.compile(r'^/S '), ('change of tag type', 'changes of tag type')),
+    (re.compile(r'^(?:/S|retype) '), ('change of tag type', 'changes of tag type')),
     (re.compile(r'^alt '), ('alt text', 'alt texts')), (re.compile(r'^actual_text '), ('spoken text', 'spoken texts')),
     (re.compile(r'^/Lang '), ('language', 'languages')), (re.compile(r'^off-page text'), ('text outside the page', 'texts outside the page')),
     (re.compile(r'^merge'), ('joining of two tags', 'joinings of two tags')), (re.compile(r'^table'), ('table change', 'table changes')),
@@ -88,6 +88,7 @@ REFUSED = [(re.compile(p, re.S), t) for p, t in (
     (r'^the reply predates', 'its readings were made for an earlier version of the OCR text'),
     (r'^the audit finds no section read out of place', 'no section was found out of place there'),
     (r'^unknown style', 'the document has no such style'),
+    (r'^\S+ has no place inside a table', "a table can't hold a tag of that type, and the tag could not be moved out of it safely"),
 )]
 BAD_PAGES = re.compile(r'^(?:toc.*)?bad page range|^the first page is after the last')      # lib/workorder_check.py range_why, apply.py op_toc
 def bad_pages(r, item=None, n=None):

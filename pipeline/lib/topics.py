@@ -339,6 +339,7 @@ EXEC_PATTERNS = (
     (re.compile(r'^\d+ more (?:/Lang values|language tags) that are not (?:valid )?language tags'), 'Languages'),
     (re.compile(r'^\d+ more invalid language tags'), 'Languages'),
     (re.compile(r'^\d+ (?:table )?header cell\(s\)(?: \(TH\))? whose direction is unclear'), 'Tables and Lists'),
+    (re.compile(r'^\d+ tags? directly inside a table, but not a row or a caption'), 'Tables and Lists'),   # #227
     (re.compile(r'^the role map looped \('), 'Tags and Structure'),
     (re.compile(r'^\d+ OCR word forms with a reading were not found in the page text'), 'OCR and Text'),
     (re.compile(r'^OCR word forms not corrected in every place'), 'OCR and Text'),
@@ -462,6 +463,7 @@ FOLD_TEMPLATES = (
     ('text_rule_hid', re.compile(r'^(?:(?:(?:text rule|[Rr]unning (?:head|foot)) )?".+" (?:hid nothing|could not be hidden|left visible)|[Rr]unning heads (?:could not be hidden|left visible)) on ')),
     ('orphan_unmatched', re.compile(r'^\d+ orphan runs in the .+ band were not matched by rule "')),
     ('th_unclear', re.compile(r'^\d+ (?:table )?header cell\(s\)(?: \(TH\))? whose direction is unclear')),
+    ('table_kids', re.compile(r'^\d+ tags? directly inside a table, but not a row or a caption')),
     ('lang_misfit', re.compile(r'^(?:/Lang|Language tag) ".*"(?: on .+)? names .+, but ')),
     ('lang_misfit', _MORE_LANG_MISFIT),
     ('lang_bad', re.compile(r'^(?:/Lang|Language tag) ".*"(?: on .+)? is not a (?:valid )?language tag')),
@@ -521,6 +523,9 @@ def fold_sentence(tid, items, pages):
     if tid == 'th_unclear':
         np = len(pages) if pages else n
         return f'{np} page{"" if np == 1 else "s"} with table header cells whose direction is unclear'
+    if tid == 'table_kids':
+        np = len(pages) if pages else n
+        return f'{np} page{"" if np == 1 else "s"} with tags directly inside a table that are not a row or a caption'
     if tid == 'lang_misfit':
         more = sum(int(m.group(1)) for it in items if (m := _MORE_LANG_MISFIT.match(str(it.get('text') or ''))))
         named = sum(1 for it in items if not _MORE_LANG_MISFIT.match(str(it.get('text') or '')))

@@ -2360,8 +2360,116 @@ def op_text_pages(spec):
         if n.objgen in parent_of: no('its picture could not be taken out'); continue
         res['as_text'].append({'page': pno, 'obj': o['obj'], **it['approved']})
 
+# ================================================================== a table's own children
+# A table holds rows, groups of rows and a caption (PDF/UA 7.2-3). When a decision makes its caption something else (a heading, a
+# paragraph, a note), that tag leaves the table and is read beside it. Every step that changes types calls settle_tables() at its
+# end, and fix_table_kids() looks at the finished tree once more. Only what this run changed is moved.
+IN_A_TABLE = {'TR', 'THead', 'TBody', 'TFoot', 'Caption'}
+KIDS_WERE = {}                                 # {a table's child in the input: (its tag, what the role map made of it)}
+KEPT_CAPTIONS = set()                          # captions that no place beside the table could be found for: they stay captions
+REMAPPED_KIDS = set()                          # captions the publisher's role map called something else, and no decision named
+LEFT_TABLE = {}                                # {table: {'at': {child: its place}, 'before': [...], 'after': [...]}}: what left it
+def live_types():
+    """A function: tag → its type through the role map as it stands now (mapped() keeps the input's for a style a decision maps anew)."""
+    rm, kept = _rm(), {}
+    def to(t):
+        if t not in kept:
+            seen, x = set(), t
+            while x in rm and x not in seen: seen.add(x); x = rm[x]
+            kept[t] = x
+        return kept[t]
+    return to
+def wrong_kids():
+    """[(table, child, its type now)] for each child of a table that has no place in one."""
+    now, is_table, out = live_types(), {}, []
+    for e, par in all_elems():
+        if par.objgen not in is_table: is_table[par.objgen] = now(S(par)) == 'Table'
+        if is_table[par.objgen] and now(S(e)) not in IN_A_TABLE: out.append((par, e, now(S(e))))
+    return out
+def tables_as_they_were():
+    now = live_types()
+    for e, par in all_elems():
+        if now(S(par)) == 'Table': KIDS_WERE[e.objgen] = (S(e), now(S(e)))
+def changed_here(e):
+    """Whether this run gave a table's child the type that has no place there (else it came that way with the file)."""
+    if e.objgen not in KIDS_WERE: return True
+    if e.objgen in REMAPPED_KIDS or e.objgen in KEPT_CAPTIONS and S(e) in IN_A_TABLE: return False
+    tag, was = KIDS_WERE[e.objgen]
+    return was in IN_A_TABLE or tag in IN_A_TABLE and (S(e) != tag or tag in log['rolemap'])
+BESIDE = 3                                     # points a caption may reach into its table's box and still stand above or below it
+def beside(table, e, gone):
+    """('before' or 'after', how it was told) for child e of a table that the tags `gone` leave, or (None, None). The page decides:
+    above the table or below it. When it can't (side by side, on another page, no text found), e's place among the children does."""
+    ks = kids(table); at = next(i for i, k in enumerate(ks) if same(k, e)); stays = [not (is_elem(k) and k.objgen in gone) for k in ks]
+    now = live_types(); body = [k for k, s_ in zip(ks, stays) if s_ and is_elem(k) and now(S(k)) != 'Caption']
+    own = {p for p, _sk, _m in desc_runs(e, eff_pg.get(e.objgen)) if p}
+    if len(own) == 1 and body:
+        pg = next(iter(own)); a, b = box_of(e, pg), box_of_all(body, pg)
+        if a and b and a[3] <= b[1] + BESIDE: return 'before', 'page'
+        if a and b and a[1] >= b[3] - BESIDE: return 'after', 'page'
+        rows = {p for k in body for p, _sk, _m in desc_runs(k, eff_pg.get(k.objgen)) if p}
+        if rows and min(rows) > pg: return 'before', 'page'
+        if rows and max(rows) < pg: return 'after', 'page'
+    if not any(stays[:at]): return 'before', 'place'
+    return ('after', 'place') if not any(stays[at + 1:]) else (None, None)
+def leave_table(table, e, side):
+    """Moves child e of a table to stand beside it, whole: its content, spoken text and index entries stay its own, and what it took
+    from the table (page, language) is written on it. Two that leave one table on the same side keep their order."""
+    par = parent_of[table.objgen]; left = LEFT_TABLE.setdefault(table.objgen, {'at': {}, 'before': [], 'after': []}); at = left['at']
+    for i, k in enumerate(kids(table)):
+        if is_elem(k): at.setdefault(k.objgen, i)
+    if '/Lang' in table and '/Lang' not in e:
+        up = par
+        while up is not None and '/Lang' not in up and up.objgen in parent_of: up = parent_of[up.objgen]
+        if str(up.Lang if up is not None and '/Lang' in up else pdf.Root.get('/Lang', '')) != str(table.Lang): e.Lang = table.Lang
+    pg = eff_pg.get(e.objgen)
+    _kept['index'] = None; _index_drop(e)
+    if '/Pg' not in e and pg is not None and pg != eff_pg.get(par.objgen): tree_set(e, '/Pg', pages[pg - 1].obj)
+    detach_from(table, e); tree_set(e, '/P', par); ks = kids(par)
+    where = {k.objgen: i for i, k in enumerate(ks) if is_elem(k)}; i = where[table.objgen]
+    if side == 'before': i = min([i] + [where[o] for o in left['before'] if o in where and at[o] > at[e.objgen]])
+    else: i = max([i] + [where[o] for o in left['after'] if o in where and at[o] < at[e.objgen]]) + 1
+    set_kids(par, ks[:i] + [e] + ks[i:]); left[side].append(e.objgen)
+    _index_add(e, par); index_fresh()
+def settle_tables(step, wait=()):
+    """After a step that changed types: each child that no longer has a place in its table leaves it. One that can't be placed is
+    a caption again. Returns those, as [(tag, why, the type it had been given)]. wait: tags that a later decision names, which decides."""
+    reindex(); todo, back = {}, []
+    for table, e, t in wrong_kids():
+        if e.objgen not in wait and changed_here(e): todo.setdefault(table.objgen, (table, []))[1].append((e, t))
+    for table, es in todo.values():
+        gone = {e.objgen for e, _ in es}; sides = [(e, t, *beside(table, e, gone)) for e, t in es]
+        for e, t, side, how in sides:
+            tag, was = KIDS_WERE.get(e.objgen, (None, None)); row = {'obj': f'{e.objgen[0]} {e.objgen[1]}', 'page': min(pages_of(e, eff_pg.get(e.objgen)) - {None}, default=None), 'type': t, 'step': step}
+            why = ('it is a part of the table, not its caption' if was in TABLE_PARTS else 'the table has a spoken text of its own' if '/ActualText' in table
+                   else 'the page and the tags do not say whether it is read before the table or after it' if side is None else '')
+            if not why:
+                row['text'] = excerpt(elem_gaptext(e)); leave_table(table, e, side)
+                log.setdefault('table_kids', {}).setdefault('moved', []).append({**row, 'side': side, 'by': how}); ok('table: tag that is no longer its caption read beside it'); continue
+            if tag is None: continue                      # made by this run, so there is nothing to go back to: fix_table_kids() lists it
+            e.S = pikepdf.Name('/' + (was if was in TABLE_PARTS else 'Caption')); KEPT_CAPTIONS.add(e.objgen); back.append((e, why, t))
+            log.setdefault('table_kids', {}).setdefault('kept', []).append({**row, 'why': why})
+    return back
+def later_retypes(): return {obj(it['obj']).objgen for it in wo.get('retype') or []}
+def kept_caption(what, back):
+    for e, why, t in back: reject(f'{what} {e.objgen[0]} {e.objgen[1]}', f'{t} has no place inside a table, and the tag was not moved out: {why}')
+def fix_table_kids():
+    """The finished tree, after the last step that changes types: what this run left inside a table leaves it, and what came that way
+    with the file is listed for a person."""
+    n = len((log.get('table_kids') or {}).get('moved', [])); kept_caption('table', settle_tables('check'))
+    new = (log.get('table_kids') or {}).get('moved', [])[n:]
+    if new:
+        first = log.get('empty_tags') or {}; fix_empty_tags()             # a table may have nothing left in it now
+        log['empty_tags'] = {k: v if k == 'kept' else (first.get(k) or []) + v for k, v in log['empty_tags'].items()}
+        if any(re.fullmatch('H[1-6]?', x['type']) for x in new): fix_outline()
+    by_page = collections.defaultdict(list)
+    for _table, e, t in wrong_kids(): by_page[eff_pg.get(e.objgen)].append(t)
+    if by_page: log.setdefault('table_kids', {})['found'] = [{'page': p, 'types': dict(collections.Counter(ts))} for p, ts in by_page.items()]
+    for p, ts in sorted(by_page.items(), key=lambda x: x[0] or 0):
+        log['deferred'].append({'what': f'{len(ts)} tag{"" if len(ts) == 1 else "s"} directly inside a table, but not a row or a caption', 'why': 'move each out of its table', **({'page': p} if p else {})})
+
 # ================================================================== 3. headings
-STD_HEADINGS = {'H', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'P', 'Span', 'Caption', 'Note', 'Div'}
+STD_HEADINGS ={'H', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'P', 'Span', 'Caption', 'Note', 'Div'}
 # STANDARD_TYPES (lib/workorder_check.py): a RoleMap entry may not remap one of these, so a decision like
 # "H1 → H3" for a publisher style literally named H1 is carried out as a retype of every element with that tag.
 PENDING_STD = {}
@@ -2380,6 +2488,7 @@ def op_rolemap(spec):
         n = sum(1 for e, _ in all_elems() if S(e) == k)
         if str(RM['/' + k]) != '/' + v: RM['/' + k] = pikepdf.Name('/' + v); ok('heading: RoleMap level')
         log['rolemap'][k] = {'to': v, 'how': 'RoleMap', 'elements': n}
+    kept_caption('rolemap', settle_tables('rolemap', later_retypes()))
 def op_rolemap_standard(_spec):
     """Carry out RoleMap decisions on standard tags (e.g. H1 → H3) as retypes. All targets are collected first, so
     H1 → H2 and H2 → H3 in the same work order do not chain."""
@@ -2391,6 +2500,7 @@ def op_rolemap_standard(_spec):
         n = cnt.get((k, v), 0); log['rolemap'][k] = {'to': v, 'how': 'retype (standard tag)', 'elements': n}
         if n: ok(f'heading: standard tag {k} → {v} (retyped)', n)
         else: reject(f'rolemap {k}', 'no element carries this tag')
+    kept_caption('rolemap', settle_tables('rolemap', later_retypes()))
     reindex()
 
 @guarded('merge')
@@ -2636,6 +2746,9 @@ def op_retype(spec):
         if IN_TABLE and obj(it['obj']).objgen in IN_TABLE: reject(f'retype {it["obj"]}', 'its text is now in a table a person approved'); continue   # #227
         if it['type'] not in STD_HEADINGS | {'Figure'}: reject(f'retype {it["obj"]}', 'type not allowed'); continue
         if set_attr(it, '/S', pikepdf.Name('/' + it['type'])): ok(f'retype → {it["type"]}')   # 137b: counted only when written
+    back = settle_tables('retype'); kept_caption('retype', back)
+    for _e, _why, t in back: log['applied'][f'retype → {t}'] -= 1       # set back to a caption, so not one that was written
+    log['applied'] += collections.Counter()                             # no line with a 0
 # 212b L3: an auto-tagger makes most headings H1, and the AI moves each to its level: one it missed stays a second title. When the
 # same page holds headings with the same tag, font and size that all took one level, the missed one takes it too. A heading the AI or
 # a person decided is never changed: one they named, one whose style they set, or one whose change a person turned down.
@@ -2737,9 +2850,10 @@ def desc_mcids(n, pg=None, acc=None):
     out = [(p_, m) for p_, _sk, m in desc_runs(n, pg)]
     if acc is not None: acc += out; return acc
     return out
-def box_of(el, pno):
-    """Bounding box (x0, top, x1, bottom) of an element's text and images on one page, or None."""
-    rs = {(sk, m) for p, sk, m in desc_runs(el, eff_pg.get(el.objgen)) if p == pno}     # #166: by stream
+def box_of(el, pno): return box_of_all([el], pno)
+def box_of_all(els, pno):
+    """Bounding box (x0, top, x1, bottom) of the elements' text and images on one page, or None."""
+    rs = {(sk, m) for el in els for p, sk, m in desc_runs(el, eff_pg.get(el.objgen)) if p == pno}     # #166: by stream
     ids = {id(c) for sk, m in rs for c in RI.chars_at(pno, sk, m)}
     pts = [c for c in PL.pages[pno - 1].chars if id(c) in ids] + [i for i in PL.pages[pno - 1].images if (i.get('mcs'), i.get('mcid')) in rs]
     if not pts: return None
@@ -2864,6 +2978,7 @@ def detach_from(par, el): set_kids(par, without(kids(par), el))
 def op_captions(spec):
     reindex(); FIGS.build()
     for cap in [e for e, _ in all_elems() if S(e) == spec['style']]: tie_caption(cap, spec.get('wrapper_style'))
+    kept_caption('caption', settle_tables('captions'))
 
 # ================================================================== 5. lists, contents, notes
 @guarded('list')
@@ -2888,6 +3003,7 @@ def op_lists(spec):
     for rule in spec:
         reindex()
         for el in [e for e, _ in all_elems() if S(e) == rule['first_style']]: build_list(el, rule)
+    kept_caption('list', settle_tables('lists'))
 
 TOC_MADE = set()                              # the contents lists op_toc makes: fix_contents() may write these again, never another tool's
 @guarded('toc')
@@ -2927,7 +3043,7 @@ def op_toc(spec):
         for k in run: k.S = pikepdf.Name('/TOCI'); tree_set(k, '/P', toc); done.add(k.objgen)
         set_kids(toc, run); set_kids(par, ks[:i] + [toc] + ks[i + len(run):]); reindex(); built += 1
         ok('contents: TOC entries', len(run))
-    ok('contents: TOC built', built)
+    ok('contents: TOC built', built); kept_caption('toc', settle_tables('toc'))
 
 # ------------------------------------------------------------------ Note tags: proof of emptiness, unique IDs
 def struct_refs():
@@ -2983,6 +3099,7 @@ def op_notes(spec):
         pairs.sort(key=lambda x: x[0]); flat = []
         for k, v in pairs: flat += [pikepdf.String(k), v]
         st.IDTree.Names = pikepdf.Array(flat)
+    kept_caption('notes', settle_tables('notes'))
 
 # ------------------------------------------------------------------ a paragraph's large first letter in a tag of its own (always)
 def op_drop_caps(_spec=None):
@@ -4413,9 +4530,16 @@ def fix_standard_remaps():
         while t in RMAP and t not in seen: seen.add(t); t = RMAP[t]
         if t in STANDARD_TYPES and t != k: todo[k] = t
     if not todo: return
-    cnt = collections.Counter()
-    for e, _ in all_elems():
-        if S(e) in todo: cnt[S(e)] += 1; e.S = pikepdf.Name('/' + todo[S(e)])
+    cnt = collections.Counter(); now = live_types(); caption_of = collections.Counter()
+    for e, par in all_elems():
+        if S(e) not in todo: continue
+        if now(S(par)) == 'Table' and todo[S(e)] not in IN_A_TABLE:       # a table has no place for the new type
+            ends = [k for k in kids(par) if is_elem(k)]
+            if S(e) == 'Caption' and (e.objgen in KEPT_CAPTIONS or not caption_of[par.objgen] and (same(e, ends[0]) or same(e, ends[-1]))):
+                caption_of[par.objgen] += 1; continue                     # it stands where a caption stands, so it stays one
+            REMAPPED_KIDS.add(e.objgen)
+        cnt[S(e)] += 1; e.S = pikepdf.Name('/' + todo[S(e)])
+    if caption_of: ok("role map: a table's caption stays a caption", sum(caption_of.values()))
     for k, t in todo.items():
         del st.RoleMap['/' + k]; RMAP.pop(k, None)
         ok(f'role map: standard tag {k} was remapped to {t}; retyped', cnt[k]); rule_fix('7.1-7', cnt[k] or 1, f'{k} → {t} ({cnt[k]} tags)')
@@ -9585,6 +9709,7 @@ STEPS = [('leftover_text', op_leftover_text), ('artifacts', op_artifacts), ('off
          ('toc', op_toc_finalize), ('remove_empty_containers', op_remove_empty_containers)]
 wo.setdefault('links', {})                 # links are always tied to their text and described
 PICTURE_PAGES = {eff_pg.get(el.objgen) for el, _ in all_elems() if mapped(S(el)) == 'Figure'} - {None}   # as audit.py read them: a step may hide a picture before op_list_rule asks
+tables_as_they_were()                      # before any step changes a type (settle_tables)
 for fn in (fix_root, fix_flags):
     try: fn()
     except Exception as e: log['failed'].append({'op': fn.__name__, 'error': f'{type(e).__name__}: {e}'[:300]})
@@ -9640,6 +9765,8 @@ try: fix_note_lines()                      # #227: after the contents pages, whi
 except Exception as e: log['failed'].append({'op': 'fix_note_lines', 'error': f'{type(e).__name__}: {e}'[:300]})
 try: fix_backmatter()                     # #209: after every Span is written (review 02 H1), before the tag-tree index is rebuilt
 except Exception as e: log['failed'].append({'op': 'fix_backmatter', 'error': f'{type(e).__name__}: {e}'[:300]})
+try: fix_table_kids()                     # #227: after the last step that changes a tag's type
+except Exception as e: log['failed'].append({'op': 'fix_table_kids', 'error': f'{type(e).__name__}: {e}'[:300]})
 if TREE_CHECK and BM_KEPT:                 # #220: what the check compared, for the tests and regression.py (stderr, check mode only)
     print('tree check: back-matter kept answers compared: ' + ', '.join(f'{k} {v}' for k, v in sorted(BM_KEPT.items())), file=sys.stderr, flush=True)
 try: fix_parenttree()
