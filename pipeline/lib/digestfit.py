@@ -58,13 +58,22 @@ def rows_over(d): return sum(max(0, len(d.get(k) or []) - FLOORS[k]) for k in DE
 def most(d): return sum(max(0, len(v) - FLOORS.get(k, 0)) for k, v in _parts(d).items())
 
 
+def _lines(xs, cap):
+    """The lines that look like headings when there is room for cap of them. Those in the body text's size (lib/plainheads.py) stay: the largest are chosen, and they never are."""
+    plain = [x for x in xs if x.get('plain')]
+    if not plain or len(xs) <= cap: return headfilter.choose(xs, {}, cap)
+    keep = headfilter.choose(plain, {}, cap); keep = keep + headfilter.choose([x for x in xs if not x.get('plain')], {}, cap - len(keep)) if len(keep) < cap else keep
+    kept = {id(x) for x in keep}
+    return [x for x in xs if id(x) in kept]
+
+
 def split(d, n):
     if n <= 0: return d, {}
     have, room, cut = _parts(d), {}, n
     for k, v in have.items(): go = min(n, max(0, len(v) - FLOORS.get(k, 0))); n -= go; room[k] = len(v) - go
     shown = {k: digestcover.cover(have[k], room[k]) for k in ('unowned_content', 'lists', 'headings')}
     shown['bookmarks'] = digestcover.bookmarks(have['bookmarks'], room['bookmarks'])[0] if room['bookmarks'] < len(have['bookmarks']) else have['bookmarks']
-    shown['heading_candidates'] = headfilter.choose(have['heading_candidates'], {}, room['heading_candidates'])
+    shown['heading_candidates'] = _lines(have['heading_candidates'], room['heading_candidates'])
     shown['inside'] = digestcover.inside(have['inside'], {l['obj']: l['inside'] for l in have['inside']}, shown['lists'], room['inside'])
     gone = {}
     for k, v in shown.items(): at = {id(x) for x in v}; gone[k] = [x for x in have[k] if id(x) not in at]

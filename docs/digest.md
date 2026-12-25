@@ -101,6 +101,21 @@ A heading can be the first line of its page, where running heads and page number
 - **These lines take no other line's place** in a list that is cut to its length.
 - **A hiding rule doesn't take the heading away.** When the AI makes such a line a heading and a rule of its own matches the line too, the line stays readable. Running heads and page numbers stay hidden, also when they share a tag with the heading and stand apart from it ([Text rules](work-order.md#text-rules)).
 
+### Headings in the body text's own size
+
+Some books print their headings in the size and weight of the text. No test of size or weight finds them. `lib/plainheads.py` adds two kinds of such lines, marked with `plain`:
+
+| `plain` | Which lines |
+|---|---|
+| `capitals` | The lines of the groups under "Lines That Look Like Headings" on the review page: ten or more lines in one look, in capitals, with a number in front or in italics, each alone on its line, over eight pages or more |
+| `label` | "Lesson 12" or "Chapter 3" in a paragraph of its own, alone or with its title on the next line, when the same word comes back with rising numbers on three pages or more. The numbers 1 and 2 alone are enough |
+
+- **These labels stay out:** on a contents page, in a table, a list or a picture, two on one page, the same label at the same height on pages close together, and a label whose paragraph goes on as a sentence.
+- **A label within 70 points of the top of the page or 60 of the bottom stays out too,** because running heads stand there. A person can make it a heading with "Find lines that look like this one" on the review page.
+- **They take no other line's place.** They are added after the list is chosen, count as shown, and stay when a very long list is cut to what fits into one request.
+- **For a person nothing changes.** The groups on the review page are the same.
+- A digest without such lines has no `plain`, and stays as it was.
+
 On a scan, every OCR word is tagged separately, and the auto-tagger often tags the line at the top of each page as a heading. `lib/runheads.py` puts the words back into printed lines and compares the top lines of nearby pages.
 
 - A page number is taken off a line only when at least two nearby pages are numbered in step with it. "Chapter 7" keeps its 7, and so does "Part II".

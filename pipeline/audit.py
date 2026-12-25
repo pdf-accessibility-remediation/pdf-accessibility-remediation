@@ -27,7 +27,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import vera
 from lib import plumb_fix, listrule, gaptext, support, plpages, readorder, scripts, ocrwords, tablegrid, pagereads, langcands, cjkocr, keptscans, langboxes, lowres, tagfix, tablecells, glyphtext  # plumb_fix first: it patches pdfplumber
 from lib import peak  # noqa: F401  #167: this step's peak memory, written at exit when run_api.sh asks (PEAK_FILE)
 from lib import pagefig  # #223 A2: the one test of whether a page with no tags is a drawing
-from lib import captions, colorder, digestcover, digestfit, edgelines, hanreading, headfilter, headgroups, runheads, scanpics, scantables, topheads  # #227: whole captions, what a long list leaves out, page numbers, back matter, headings at the top of a page; on scans: running heads, tables, photographs
+from lib import captions, colorder, digestcover, digestfit, edgelines, hanreading, headfilter, headgroups, oddlines, plainheads, runheads, scanpics, scantables, topheads  # #227: whole captions, what a long list leaves out, page numbers, back matter, headings at the top of a page; on scans: running heads, tables, photographs
 from lib import tablereview, textpages  # #227: what a person may approve beside the page: a table read from a scan, a page picture that is only text
 import pikepdf, pdfplumber, pypdfium2 as pdfium
 from PIL import Image
@@ -480,8 +480,8 @@ def lines_alike():
         if within(e, ('Table',)): x['table'] = True
         if within(e, ('Figure',)) or any(b[0] <= cx <= b[2] and b[1] <= cy <= b[3] for b in picture_areas(p)): x['picture'] = True
         yield {**x, 'box': [round(v, 1) for v in x['box']]}
-json.dump({'source': hashlib.sha256(open(SRC, 'rb').read()).hexdigest(), 'pages': len(pages), 'body': BODY, 'contents': list(contents_pages), 'lines': list(lines_alike())},
-          open(os.path.join(OUT, headgroups.FILE), 'w', encoding='utf-8'), ensure_ascii=False)
+look_alikes = {'source': hashlib.sha256(open(SRC, 'rb').read()).hexdigest(), 'pages': len(pages), 'body': BODY, 'contents': list(contents_pages), 'lines': list(lines_alike())}
+json.dump(look_alikes, open(os.path.join(OUT, headgroups.FILE), 'w', encoding='utf-8'), ensure_ascii=False)
 if ONLY_LINES: sys.exit(0)
 
 # ---- lists and tables, one by one, so false ones can be flattened
@@ -760,6 +760,28 @@ def own_bookmarks():                                           # #227: the PDF's
         if title: out.append((b.level + 1, title, None if pg is None else pg + 1))
     return out
 bookmarks_sent, bookmarks_all = digestcover.bookmarks(own_bookmarks())
+# #227: headings printed in the body text's own size (lib/plainheads.py). They join the list here, after the 200 are chosen, so they take no other line's place
+def label_lines():
+    listed = {x['obj'] for x in headings + every_candidate}
+    for e in elems:
+        o, t = ref(e['el']), text_of(e).strip()
+        if mapped(e['style']) != 'P' and o not in listed or not oddlines.LABEL.match(t): continue
+        p = first_page(e) or 1; cs = printed_on(e, p)
+        if not cs: continue
+        x0, y0, x1, y1 = min(c['x0'] for c in cs), min(c['top'] for c in cs), max(c['x1'] for c in cs), max(c['bottom'] for c in cs); after = siblings(e)[1]
+        yield {'obj': o, 'page': p, 'text': t, 'printed': [' '.join(GT(r).split()) for r in headgroups.rows(cs)], 'y': y0 - PL.pages[p - 1].vis[1], 'listed': o in listed,
+               'contents': p in contents_pages, 'edge': o in edge_left or o not in listed and band(p, y0) != 'body',
+               'inside': within(e, ('Table', 'L', 'TOC', 'Figure')) or any(b[0] <= (x0 + x1) / 2 <= b[2] and b[1] <= (y0 + y1) / 2 <= b[3] for b in picture_areas(p)),
+               'next': None if after is None else (mapped(after['style']), text_of(after).strip()[:80])}
+plain_ = {**dict.fromkeys(plainheads.grouped(look_alikes), 'capitals'), **dict.fromkeys(plainheads.labels(list(label_lines())), 'label')}
+for c in every_candidate: plain_.pop(c['obj'], None)      # it has its place in the list, or its reason for being left out
+if plain_:
+    place_ = {ref(e['el']): i for i, e in enumerate(elems)}; more_ = []
+    for e in elems:
+        if (o := ref(e['el'])) not in plain_: continue
+        size, bold = font_of(e); FULL['elements'][o] = full(text_of(e).strip())
+        more_.append({'obj': o, 'style': e['style'], 'page': first_page(e), 'label': labels.get(first_page(e)), 'text': clip(text_of(e).strip(), 90), 'size': size, 'bold': bold, 'plain': plain_[o]})
+    candidates, every_candidate = (sorted(xs + more_, key=lambda c: (c['page'] or 0, place_[c['obj']])) for xs in (candidates, every_candidate))
 left_out = {k: n for k, n in (('heading_candidates', digestcover.note(every_candidate, candidates)), ('tables', digestcover.note(tables, tables_sent))) if n}
 shown_lines = {c['obj'] for c in candidates}; lines_left = [c for c in every_candidate if c['obj'] not in shown_lines]; why_left = {**not_likely, **edge_left}
 not_shown = {'settled_lists': [l['obj'] for l in settled], 'heading_candidates': [c['obj'] for c in lines_left]}      # so lib/workorder_check.py knows an older answer's objects
@@ -797,7 +819,8 @@ digest = {
                                 'running_head "likely" is such a line, not a heading of the text; "unclear" may be the real heading that the running '
                                 'head repeats. Nothing was changed because of the marks: decide each one from its page, its size and its neighbors',
         'running_heads': running_heads} if running_heads else {}),
-    'heading_candidates_format': 'body-tagged lines whose size or weight looks like a heading' + (topheads.FORMAT if any('edge' in c for c in candidates) else ''),
+    'heading_candidates_format': 'body-tagged lines whose size or weight looks like a heading' + (topheads.FORMAT if any('edge' in c for c in candidates) else '')
+                                 + (plainheads.FORMAT if plain_ else ''),
     'heading_candidates': candidates,
     'lists_format': (f'the lists that need a decision. {len(settled)} more lists of one item whose label is not a list marker (a paragraph\'s first '
                      'word or a year taken for a label) are not shown: the executor makes the text of each a paragraph by itself, and a list inside one stays a list, shown here if it needs a decision' if settled else
