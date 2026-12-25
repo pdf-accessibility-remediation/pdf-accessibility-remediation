@@ -959,6 +959,8 @@ def glance(record, md, labels=None, han_pages=None, sections=None, release=None)
         """Plain failure wording + known pages from verify/apply/sections for a failing Automated Checks row."""
         clean = re.sub(r'[*`]', '', det)
         pgs_ = list(found)
+        head = plainwhy.headline(name, clean)                                       # #227: where the fixed headline would say something else than the detail
+        if head and plainwhy.NOT_RUN.fullmatch(clean): return head, pgs_
         if name.startswith('Figures: none below '):
             return _group_low_res_det(clean), sorted({p for p in (record.get('low_resolution') or {}).get('pages') or [] if isinstance(p, int)}) or pgs_
         if name == 'No link whose only text is a URL':
@@ -1014,7 +1016,8 @@ def glance(record, md, labels=None, han_pages=None, sections=None, release=None)
             return f'{FAIL_LABEL.get(name, name)}: {clean}', pgs_
         if name.startswith('Text layer agrees with OCR') and re.search(r'^only \d+ scanned sample pages? could be compared', clean):      # the pages tried, beside the one in front the sentence names
             tried_ = {x['page'] for x in ((record.get('intake') or {}).get('ocr_layer_test') or {}).get('pages') or [] if isinstance(x, dict) and isinstance(x.get('page'), int)}
-            return f'{FAIL_LABEL[name]}: {clean}', sorted(tried_ | set(pgs_))
+            return head or f'{FAIL_LABEL[name]}: {clean}', sorted(tried_ | set(pgs_))
+        if head: return head, pgs_
         if name == 'Every caption grouped with its figure':
             cng = stc.get('captions_not_grouped') or []
             if not pgs_ and cng: pgs_ = sorted({x['page'] for x in cng if isinstance(x.get('page'), int)})

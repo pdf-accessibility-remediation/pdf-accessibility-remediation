@@ -25,8 +25,12 @@ WHY = [(re.compile(p, re.S), t) for p, t in (
 NONE = [(re.compile(p), t) for p, t in (                 # the log gives no reason for these
     (r'^CJK mixed with Latin in one run$', 'The languages stand in one piece of text, so each could not be tagged alone. Set the language of each part in the PDF.'),
     (r'^elements still outside the Document$', "These tags stand outside the document's main tag, so a screen reader may leave them out. Move them inside it."),
-    (r'^\d+ more language names whose words look like another language$', 'Choose the right language for these words, or remove the language.'),
 )]
+MORE_NAMES = re.compile(r'^(\d+) more language names? whose words look like another language$')
+def more_names(n):
+    """The row for the language names after the first 20 (apply.py): where the words stand. The report lists the first 50 of all."""
+    listed = 'The report lists these words' if n <= 30 else 'The report lists the first 30 of these words'
+    return f'{listed} at the end of "Language names left for a person", in its "Language Tags" section. Choose the right language for each, or remove the language.'
 
 RULE = re.compile(r'\brule \d+ \(("[^"]*"), (PDF [\d–]+(?: \(printed [^)]*\))?)\) on (PDF .+?)(?=; |: |\.$|$)')
 def rule_words(t):
@@ -36,16 +40,23 @@ def rule_words(t):
 def why(what, reason):
     """One reason of the log in plain words; the same reason is said once however many lines it stands for."""
     r = rule_words(re.sub(r' \(\d+[a-z]\)', '', str(reason or '').strip()))       # a build round's number, "(124b)", says nothing to staff
+    if (m := MORE_NAMES.match(str(what or ''))): return more_names(int(m[1]))
     if not r: return next((t for p, t in NONE if p.match(str(what or ''))), '')
     whole = next((m.expand(t) for p, t in WHY if (m := p.match(r))), None)
     if whole and not re.match(r'^(?:its |the line |the rule |part of |a tag owns)', r): return whole
     out = []                                             # a hiding rule's reasons, one per group of lines: "a (3 lines); b (1 line)"
     for x in re.split(r'(?<=line\)|ines\)); ', r):
         s = next((m.expand(t) for p, t in WHY if (m := p.match(x))), x)
-        if out and out[-1].endswith('.'): s = s[:1].upper() + s[1:]
-        if s not in out: out.append(s)
+        if out: s = s[:1].upper() + s[1:]
+        if s.rstrip('.') not in [o.rstrip('.') for o in out]:
+            if out and not out[-1].endswith(('.', '…')): out[-1] += '.'       # each reason a sentence of its own
+            out.append(s)
     s = ' '.join(out)
-    return s[:1].upper() + s[1:] + ('' if s.endswith(('.', '…')) or re.search(r': [^.]*$', s) else '.')
+    return said_once(s[:1].upper() + s[1:] + ('' if s.endswith(('.', '…')) or re.search(r': [^.]*$', s) else '.'))
+AGAIN = re.compile(r' (?:Check them on the page and mark them as decoration|Mark (?:it|the line) as decoration in the PDF)\.')
+def said_once(s):
+    """"Mark … as decoration" once in a note, however many reasons end with it (#227)."""
+    return AGAIN.sub(lambda m: '' if 'as decoration' in s[:m.start()] else m[0], s)
 
 KINDS = (  # the kinds of decision apply.py refuses: (its line in the log, what staff read)
     (re.compile(r'^artifact '), ('text to hide as a running head, page number or other decoration', 'texts to hide as running heads, page numbers or other decoration')),
@@ -53,7 +64,15 @@ KINDS = (  # the kinds of decision apply.py refuses: (its line in the log, what 
     (re.compile(r'^alt '), ('alt text', 'alt texts')), (re.compile(r'^actual_text '), ('spoken text', 'spoken texts')),
     (re.compile(r'^/Lang '), ('language', 'languages')), (re.compile(r'^off-page text'), ('text outside the page', 'texts outside the page')),
     (re.compile(r'^merge'), ('joining of two tags', 'joinings of two tags')), (re.compile(r'^table'), ('table change', 'table changes')),
-    (re.compile(r'^toc'), ('contents page', 'contents pages')), (re.compile(r'^rolemap'), ('tag name', 'tag names')))
+    (re.compile(r'^toc'), ('contents page', 'contents pages')), (re.compile(r'^rolemap'), ('tag name', 'tag names')),
+    (re.compile(r'^move_section'), ('section move', 'section moves')))
+def section_why(n, host):
+    """Why apply.py did not move a section. n: how many sections stand on the pages the move names; host: a place for it was found."""
+    if not n: return 'no section was found on the pages the move names'
+    if n > 1: return f'{n} sections were found on the pages the move names, so the right one is not certain'
+    return 'the place to move this section to was not found' if not host else 'the section was not moved'
+OLD_MOVE = re.compile(r'^(\d+) candidate sections, host found: (True|False)$')      # logs before 2026-12-24
+MOVE_TAG = re.compile(r'^move \d+ \(PDF [^)]*\): ')                                 # which of several moves, in the log
 REFUSED = [(re.compile(p, re.S), t) for p, t in (
     (r'^element is not a single marked-content run', 'the tag holds more than that one piece of text'),
     (r'^not in the structure tree', 'the tag is no longer in the document'),
@@ -86,6 +105,8 @@ def refused(r, late=None, item=None, n=None):
     """One refusal in plain words. late: pages of a refused section move that the pipeline itself lists as read far after their place."""
     if BAD_PAGES.match(str(r or '').strip()): return bad_pages(str(r), item, n)
     if late and str(r or '').startswith('the audit finds no section read out of place'): return "the pipeline's check for moves doesn't cover short sections like this one, although these pages are read far after their place"
+    if r: r = MOVE_TAG.sub('', str(r).strip())
+    if r and (m := OLD_MOVE.match(r)): return section_why(int(m[1]), m[2] == 'True')
     return next((t for p, t in REFUSED if p.match(str(r or '').strip())), str(r or 'no reason was recorded').strip().rstrip('.'))
 def refused_counts(items):
     """"12 texts to hide as … (the tag holds …) · 3 alt texts (…)" of apply.py's rejected and failed decisions, most first; the pages the log names."""
@@ -138,7 +159,7 @@ def whys(what, reasons, n_pages=0):
     out = list(dict.fromkeys(x for r in reasons or [None] if (x := why(what, r))))
     if str(what).startswith('Endnotes built from'): out.append('The pages listed are the ones to check.')
     if n_pages > 100 and any(x == MISS for x in out): out.append(f'The rule covers {n_pages:,} pages, so look at a few of them first.')
-    return ' '.join(out)
+    return said_once(' '.join(out))
 
 def no_unplaced(t):
     """The CJK readings row without the count of characters not placed: "Characters of AI readings not placed" says it."""
@@ -180,11 +201,42 @@ def tidy(t):
     t = re.sub(r'\b1 word given their\b', '1 word given its', t)
     t = re.sub(r'^1 OCR word forms with a reading were not found', '1 OCR word form with a reading was not found', t)
     t = t.replace(' (page: not on this tag)', ' (the page is not known)').replace('they carry an attribute', 'they carry settings of their own')
+    t = re.sub(r'\b1 characters left as they are', '1 character left as it is', t); t = re.sub(r'\b1 read-aloud characters\b', '1 read-aloud character', t)
     t = re.sub(r'\b(\d+) H1\b', r'\1 headings at level 1', t).replace('several H1s usually mean', 'several usually mean')
     t = re.sub(r'^(\d+ figures?) below (\d+) ppi', r'\1 below \2 pixels per inch (ppi)', t)
     t = re.sub(r'cjk ocr: needs a person', 'some pages hold Chinese, Japanese or Korean text', t, flags=re.I); t = re.sub(r'ocr text looks like junk', 'some of the text looks unreadable', t, flags=re.I)
     t = t.replace('; Low-resolution scans', '; low-resolution scans').replace("the saved reply's readings were not used", "the AI's saved readings were not used")
     return old_list(t.replace(' (listed)', ''))
+
+NOT_RUN = re.compile(r'(?:not checked|not run)\.?')
+def headline(name, d):
+    """An "Automated Checks" row whose fixed headline (lib/glance.py FAIL_LABEL) would say something else than its detail d: the finding
+    first, in words that fit it. None for every other row."""
+    if NOT_RUN.fullmatch(d): return f'{re.sub(r" [(](?:checklist )?[0-9][^()]*[)]$", "", name)}: {d}'                      # nothing was found, so nothing is said to be wrong
+    if name.startswith('Existing OCR layer agrees'):
+        if d.startswith('not checked: '): return f'Existing OCR text layer not compared with a fresh OCR reading: {d[13:]}'
+        m = re.match(r'(closely matches a second machine reading|usable)(.*?)(?:; diacritics missing from the layer \((.*)\))?$', d, re.S)
+        if m and m[3]:                                                       # the letters match, the marks are the finding
+            return f'Existing OCR text layer lacks marks such as ā or ō: {m[3].replace("in the layer: ", "in the layer, on ")}. Apart from that it closely matches a second machine reading{m[2]}'
+    if name.startswith('Text layer agrees with OCR'):
+        few = 'Text layer not compared with OCR on enough pages: '
+        if d == 'not enough pages scored': return few + 'fewer than 5 sample pages could be compared'                      # intake.py MIN_SCORED
+        if d.startswith('not scored'): return 'Text layer not compared with OCR of the page: ' + d[10:].strip(' ()')
+        if re.match(r'only \d+ scanned sample pages? could be compared', d): return few + d
+    if name.startswith('Work order reviewed by a person'):
+        n = lambda p: int(m[1].replace(',', '')) if (m := re.search(rf'([\d,]+) {p}', d)) else 0
+        a, b, c = n('accepted without review'), n('edits not accepted by the check'), n('without a reason')
+        said = [t for k, t in ((a, f'{a:,} decision{"s" * (a != 1)} not reviewed'), (b, f'{b} edit{"s" * (b != 1)} dropped by the check'), (c, f'{c} gap{"s" * (c != 1)} left without a reason')) if k]
+        if said: return f'Work order not approved: {", ".join(said)} (reviewed by {d.split(" · ")[0]})'
+    if name == 'Empty tags removed when proven empty':
+        g = lambda p: int(m[1]) if (m := re.search(rf'(?:^| · )(\d+) {p}', d)) else 0
+        gone, kept, lost = g('removed'), g('kept'), g(r'empty heading\(s\) with no heading text')
+        where = re.search(r'they carry (?:an attribute|settings of their own)( \([^·]*\))?', d)
+        said = ([f'{kept} empty tag{"s" * (kept != 1)} kept ({gone} removed): something refers to {"it" if kept == 1 else "them"}, or {"it carries settings of its" if kept == 1 else "they carry settings of their"} own'
+                 + ((where[1] or '') if where else '')] if kept else []) \
+            + ([f'{lost} empty heading{"s" * (lost != 1)} removed, with no text for {"it" if lost == 1 else "them"} found on the page'] if lost else [])
+        if said: return ' · '.join(said)
+    return None
 
 OLD_LIST = 'the AI read these words in an earlier version of the OCR text'
 def old_list(t):
@@ -210,7 +262,7 @@ DO = (  # what a person does about each kind of row, by the start of its `src` (
      'Do not ship this result. Keep the record: "Download the Record (ZIP)" on this book\'s run page holds the evidence for a fix.'),
     (('Work order reviewed by a person',), 'Review the AI\'s decisions on the review page, from this book\'s run page.'),
     (('OCR text reviewed by a person', 'OCR text added where pages had none', 'Existing OCR layer agrees'), SCAN),
-    (('Text layer agrees with OCR',), 'Compare a few of these pages with what a screen reader reads there, and note wrong words in the accessibility evaluation.'),
+    (('Text layer agrees with OCR',), 'Compare a few pages with what a screen reader reads there, and note wrong words in the accessibility evaluation.'),
     (('Page readings: a person who reads Hawaiian',), 'Compare each page with the scan, then record it under "Pages in Hawaiian" on the review page.'),
     (('CJK page readings: ',), 'Compare each page with the scan, then record a verdict in the review page\'s "OCR Text" section.'),
     # the OCR text
@@ -241,6 +293,7 @@ DO = (  # what a person does about each kind of row, by the start of its `src` (
     (('Text contrast: ',), 'The pipeline does not change a book\'s colors. Look at the text, and note in the accessibility evaluation what is hard to read.'),
     # headings, tables, lists, notes, links
     (('Headings: none that looks like a running head',), 'Compare each with the page. Change the ones that are not headings in "Review Again".'),
+    (('Headings: none empty',), f'Compare each with the page, and change the ones that are not headings in "Review Again". A heading that repeats may be right. Remove an empty one in the PDF\'s tags, {BACK}.'),
     (('Headings: ', 'vera:7.4'), LEVELS),
     (('Printed tables have table tags',), 'Look at each page. Where it holds a table, tag it as one in the PDF, with its header cells. The likely ones on scanned pages can also be approved under "Tables on Scanned Pages" in "Review Again".'),
     (('Tables: ', 'vera:7.5'), 'Compare the header cells of these tables with the page, and correct them in "Review Again".'),
@@ -251,7 +304,8 @@ DO = (  # what a person does about each kind of row, by the start of its `src` (
     (('Every caption grouped',), _tags('Put each caption with its figure')),
     (('No paragraph holding only figures',), _tags('Take these figures out of their paragraph tag')),
     (('Notes: ', 'Every Note has a unique ID'), _tags('Compare these notes with the printed page and correct them')),
-    (('Empty tags removed', 'No empty tags'), _tags('Remove the empty tags that nothing requires')),
+    (('Empty tags removed',), f'Look at the place of each in Adobe Acrobat\'s "Tags" panel. Remove it only when nothing on the page belongs to it, {BACK}.'),
+    (('No empty tags',), _tags('Remove the empty tags that nothing requires')),
     (('No link whose only text is a URL', 'Link text: '), _tags('Give each link words that say where it leads')),
     (('Every link tied', 'No link nested', 'vera:7.18.5', 'vera:2.4.9'), _tags('Tie each link to its own words, with a description,')),
     (('vera:7.18.4', 'vera:4.1.2-'), 'Give each form field a name that says what to fill in, in Adobe Acrobat.'),
@@ -275,6 +329,8 @@ DO = (  # what a person does about each kind of row, by the start of its `src` (
 )
 SAYS = re.compile(r'(?:^|[.!?:)"] )(?:Add|Ask|Change|Check|Choose|Compare|Correct|Give|Group|Listen|Look|Mark|Move|Open|Put|Record|Remove|Review|Set|Tag|Tick|Write)\b|(?:requires?|compares|decides?) ')      # a note that says what to do already
 NO_ALT = "it repeats the page's own text"
+IN_PDF = re.compile(r"\b[Mm]ark [^.]*\bas decoration\b|\b(?:[Cc]orrect|[Mm]ove|[Ss]et) [^.]*\bPDF\b|\bMove them inside it\b|\bTag (?:it|them) as a note\b")      # work done in the PDF itself, outside the app: the note then says how it comes back
+AI_PART = re.compile(r"(?<=\.) (?:The AI(?:'s)?|A section the AI|\d+ sections the AI) ")
 def _fits(k, s): return k.startswith(s) and not (s.startswith('vera:') and s[-1].isdigit() and k[len(s):len(s) + 1].isdigit())      # 7.2-3 is not 7.2-30
 def to_do(x, ocr=True):
     """What a person does about one row: a fixed sentence for its kind (DO), or '' where the row's own note says it. The AI's rows are its own words.
@@ -289,12 +345,25 @@ def to_do(x, ocr=True):
         if 'waiting for a language reader' in text: return 'A person who reads the language records the verdict in the review page\'s "OCR Text" section.'
         if 'is not in this PDF' in text: return '"To-Do" says how to put it in.'
     t = next((t for ks, t in DO if any(_fits(k, s) for s in ks)), '')
+    if k.startswith('One printed page per PDF page') and 'right half first' in text: t = t.replace('The left page must be read before the right one', 'The right page must be read before the left one')      # a vertical book
     return NO_OCR if not ocr and '"OCR Text"' in t else t
+STRUCTURE = (('contents page not tagged as contents', 'tag the contents page as a table of contents, with one item for each entry'), ('contents entries that appear to hold several', 'give each contents entry an item of its own'),
+             ('notes tagged as lists', 'tag each note as a note'), ('index pages', 'tag the index as an index'), ('bibliography pages', 'tag each work in the bibliography as a bibliography entry'),
+             ('chapter labels read apart', 'put each chapter label and its title in one heading'))
+def structure_to_do(text):
+    """What to do about a "Structure to check" row: one action for each of its parts (lib/structrows.py), then how the PDF comes back."""
+    did = [t for w, t in STRUCTURE if w in text]
+    return '' if not did else 'Compare these pages with the PDF\'s tags in Adobe Acrobat: ' + '; '.join(did) + f'. {BACK[0].upper()}{BACK[1:]}.'
 def advised(x, ocr=True):
     """The row's note with what to do at its end, once."""
     note, t = x.get('note') or '', to_do(x, ocr)
+    if x['text'].startswith('Structure to check: ') and (s := structure_to_do(x['text'])): note = note.replace('Correct the tags in the PDF.', s)
     if NO_ALT in x['text'] and x['text'].startswith('Work-order decisions'):
         note = f'{note} {"The figure has no alt text from this decision" if re.search(r"1 alt text .{0,3}" + re.escape(NO_ALT), x["text"]) else "The figures have no alt text from these decisions"}.'.strip()
     for long, short in (('Compare each page with the scan, then', 'Compare each page with the scan.'), ('Compare these words with the scan, and', DROPPED['ocr_words'][2])):     # the row's own shorter sentence for the same work
         if t.startswith(long) and note.endswith(short): note = note[:-len(short)].strip()
-    return ' '.join(p for p in (note, '' if t in note else t) if p) or None
+    s = ' '.join(p for p in (note, '' if t in note else t) if p)
+    if str(x.get('src') or '').startswith(('exec:', 'dropped:', 'lang:', 'wcag:')) and 'Bring Back an Edited PDF' not in s:
+        n = m.start() if (m := AI_PART.search(s)) else len(s)      # before what the AI said of it
+        if IN_PDF.search(s[:n]): s = f'{s[:n]} {BACK[0].upper()}{BACK[1:]}.{s[n:]}'
+    return s or None

@@ -185,7 +185,25 @@ def count_pages(t, pages):
     def ppi(m):
         ps = page_refs(m[0]); at = sorted({int(x) for x in re.findall(r'(\d+) ppi on', m[0])}); named.update(ps)
         return f'{at[0]}{f" to {at[-1]}" if len(at) > 1 else ""} ppi on {len(ps):,} pages'
+    t = re.sub(r'(ppi on PDF [^;]*; and \d+ more)(?= · |$)', r'\1 figures', t)              # the figures not listed, never pages
     return PAGE_LIST.sub(one, PPI_LIST.sub(ppi, t)), named
+def page_lists(t):
+    """#227: the page lists of a row that names several, [(what the list belongs to, its pages, "4 more pages" it counts without naming them)]:
+    "9 likely (PDF 2, …) · 5 unclear (PDF 7, …)". [] when fewer than two of its parts name pages."""
+    parts, depth, at = [], 0, 0
+    for m in re.finditer(r'[()]|; | · ', t):
+        if m[0] in '()': depth = max(0, depth + (1 if m[0] == '(' else -1))
+        elif not depth: parts.append(t[at:m.start()]); at = m.end()
+    parts.append(t[at:]); out = []
+    for i, x in enumerate(parts):
+        m = PAGE_REF.search(x)
+        if not m: continue
+        what = re.sub(r'(?: \((?:[\d,]+: )?|: | on | at )$', '', x[:m.start()])
+        if i == 0: what = what.split(': ', 1)[-1]                                          # the row's own headline
+        if what.count('(') > what.count(')'): what = what[:what.rindex(' (')]              # "missing (222 vowels read" says it before the parenthesis
+        more = re.search(r' and (\d+ more(?: pages?)?)\)?$', x)
+        out.append((what[:1].upper() + what[1:], page_refs(x), more[1] if more else ''))
+    return out if len(out) > 1 and all(w for w, _, _ in out) else []
 
 DATED = re.compile(r'(.{1,80}?) on (?:' + '|'.join(D.MONTHS) + r') \d{1,2}, \d{4}')
 def why_line(why):
@@ -493,7 +511,7 @@ def _plain(t): return re.sub(r'[*`]', '', t)
 
 SEARCH_MIN = 20                       # a section with this many items or more gets a search box
 KIND = {'check': 'Automated Check', 'executor': G.LEFT_TITLE, 'ai': 'Deferred by the AI', 'ship': 'Ship Condition', 'safety': 'Safety'}      # in the order of the "Show" list and of the "i" beside it
-ABOUT = {'check': 'An automated test identified an issue that requires human attention.',      # #227: what the "i" says of each source (Patrick's words, 2026-12-24)
+ABOUT = {'check': 'An automated test identified an issue that requires human attention. Tests that could not be completed are also listed here.',    # #227: what the "i" says of each source (Patrick's words, 2026-12-24)
          'executor': 'A repair or decision was left unresolved because it could not be safely carried out without human judgment.',
          'ai': 'The AI could not confidently make a decision and provides its reason for deferring.',
          'ship': 'A requirement under "Ready to Ship?" remains incomplete, such as the OCR text review.',
@@ -927,7 +945,7 @@ def review_html(R, rec=None, md=None, labels=None, banner=None, out=None):
         t = x['text']
         if x['kind'] == 'safety' or any(t.startswith(n + ':') for n, _ in G.SAFETY) or t.startswith(_SAFETY_FAIL): return 'Safety Checks'
         if t.startswith('OCR text'): return 'OCR Text Approval'
-        if t.startswith(('Work order reviewed by a person', 'Work order not approved by a person')): return 'Work Order Approval'
+        if t.startswith(('Work order reviewed by a person', 'Work order not approved')): return 'Work Order Approval'
         return None
     open_reqs = {s_['name'] for s_ in steps}
     tied = {}
@@ -1012,13 +1030,21 @@ def review_html(R, rec=None, md=None, labels=None, banner=None, out=None):
         B.append('<div class="tw" id="isswrap"><table id="issues"><colgroup><col class="col-iss"><col class="col-src"><col class="col-pg"><col class="col-det"></colgroup>'
                  '<tr><th scope="col">Issue</th><th scope="col">Category</th><th scope="col">Pages</th><th scope="col">Details</th></tr>')
         def note(t): return f'<br><span class="note">{E(t)}</span>' if t else ''
-        def all_pages(ps, more=''):                              # "28 pages, PDF 45 to PDF 245" names two of them: the whole list behind a toggle
-            if len(ps) <= 4: return ''
+        def runs_of(ps):
             runs = []
             for p in sorted(ps):
                 if runs and p == runs[-1][1] + 1: runs[-1][1] = p
                 else: runs.append([p, p])
-            return '' if len(runs) == 1 else f'<details class="allpg"><summary>All Pages</summary>{page_links(E(", ".join(G.page_range_text(a_, b_, labels) if b_ > a_ else G.pages_text([a_], labels) for a_, b_ in runs) + (f", and {more}" if more else "")))}</details>'
+            return runs
+        def named(ps, more=''): return page_links(E(", ".join(G.page_range_text(a_, b_, labels) if b_ > a_ else G.pages_text([a_], labels) for a_, b_ in runs_of(ps)) + (f", and {more}" if more else "")))
+        def all_pages(ps, more='', lists=()):                    # "28 pages, PDF 45 to PDF 245" names two of them: the whole list behind a toggle, one line for each list the row's words hold
+            if len(ps) <= 4 or (len(runs_of(ps)) == 1 and not lists): return ''
+            if not lists: return f'<details class="allpg"><summary>All Pages</summary>{named(ps, more)}</details>'
+            left = set(ps) - set().union(*(p for _, p, _ in lists)); open_ = [i for i, x in enumerate(lists) if x[2]]
+            if left and len(open_) == 1 and lists[open_[0]][2] == f'{len(left)} more page{"s" * (len(left) != 1)}':      # the pages it counted without naming them are known
+                i = open_[0]; lists = [*lists[:i], (lists[i][0], lists[i][1] | left, ''), *lists[i + 1:]]; left = set()
+            lines = [f'{E(w)}: {named(p, m)}' for w, p, m in lists] + ([f'Other pages: {named(left, more)}'] if left else [])
+            return f'<details class="allpg"><summary>All Pages</summary><ul>{"".join(f"<li>{x}</li>" for x in lines)}</ul></details>'
         def short_pages(t, ps):                           # the page list a row ends with, when the "Pages" column holds the very same pages
             m = re.search(r'(?:: | on | \()(PDF \d(?:[^;:]|(?<=printed ).)*?)\)?$', t)
             cut = t[:m.start()] if m else t
@@ -1049,7 +1075,7 @@ def review_html(R, rec=None, md=None, labels=None, banner=None, out=None):
             srcs = samerows.sources(r['first'])               # each on its own line, the row that stays first
             B.append(f'<tr data-kind="{" ".join(srcs)}" data-topic="{slug}" data-count="{r["count"]}">'
                      f'<td>{cell}</td><td><span class="tag">{E(TP.display(r["topic"]))}</span>' + ''.join(f'<span class="src {k}">{E(KIND[k])}</span>' for k in srcs) + '</td>'
-                     f'<td>{page_links(E(ptxt)) or "see the details"}{all_pages(ps, "" if r["folded"] else r["first"].get("more_places", ""))}</td><td class="nw">{lnk}</td></tr>')
+                     f'<td>{page_links(E(ptxt)) or "see the details"}{all_pages(ps, "" if r["folded"] else r["first"].get("more_places", ""), page_lists(r["text"]) if not r["folded"] and counted[0][1] else ())}</td><td class="nw">{lnk}</td></tr>')
         B.append('</table></div><p id="defempty" class="defempty" hidden></p>')
     else: B.append('<p>Nothing is deferred.</p>')
     done = g.get('answered') or []                            # #227: said by the AI, answered in full by the pipeline since: shown, not counted

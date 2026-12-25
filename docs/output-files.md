@@ -110,12 +110,14 @@ The page has five parts, in this order (#223 (Report page: make the page cleaner
    A row says what is wrong, where and, unless the finding says it already, what to do, in gray under it. "All Pages" opens
    the whole list of pages when a row names only the first and the last; "and N more" says that more places follow in the details.
    Inside the sentence, a list of more than three pages is given as its number ("compare 48 pages against the scan"): "All Pages" names them, on
-   paper too, and "Details" says what was found on each. `review.md` has no such fold, so its rows keep every page.
+   paper too, and "Details" says what was found on each. When a sentence holds more than one list, "All Pages" has a line for
+   each, with its own words ("5 areas tabular in part, unclear: …"). `review.md` has no such fold, so its rows keep every page.
    Two findings that say the same thing about the same pages are one row (#227, `lib/samerows.py`). It has a link to each
    ("Details" and, when both would read the same, "More Details").
    The source of a finding is one of five. An "i" beside "Show" explains the ones the PDF has (on hover, a click, a tap or
    from the keyboard; it needs JavaScript, so this list says the same):
-   - **Automated Check:** an automated test identified an issue that requires human attention. A test that could not be done is listed here too.
+   - **Automated Check:** an automated test identified an issue that requires human attention. Tests that could
+     not be completed are also listed here.
    - **Deferred by the pipeline:** a repair or decision was left unresolved because it could not be safely carried out without
      human judgment. This includes words or running heads that were not found on their page.
    - **Deferred by the AI:** the AI could not confidently make a decision and provides its reason for deferring.

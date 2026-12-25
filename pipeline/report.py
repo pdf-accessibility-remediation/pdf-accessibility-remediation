@@ -816,8 +816,8 @@ t_kept = auditrows.title_kept(wo, wo_ai, doc.get('title'))
 audit_rows = auditrows.findings(digest, wo, log, page_ranges, fulltext)         # #227: what the audit marked for a person
 text_rows = intakerows.findings(intake, page_ranges) if intake and intake.get('status') == 'done' else []   # #227: what intake found about the OCR text
 checks = [
-    ('Every page looks the same as the original', ok(ver.get('pixel_pages_differing') == []), f'{len(ver.get("pixel_pages_differing") or [])} pages differ'),
-    ('Published text unchanged', ok(ver.get('text_pages_changed') == []), f'{len(ver.get("text_pages_changed") or [])} pages changed'),
+    ('Every page looks the same as the original', ok(ver.get('pixel_pages_differing') == []), f'{len(ver["pixel_pages_differing"])} pages differ' if ver.get('pixel_pages_differing') is not None else 'not checked'),
+    ('Published text unchanged', ok(ver.get('text_pages_changed') == []), f'{len(ver["text_pages_changed"])} pages changed' if ver.get('text_pages_changed') is not None else 'not checked'),
     ('All content tagged or marked as decoration', ok(UST == 'ok'),
      untagged_detail(f'{ver["untagged_chars"] if ver.get("untagged_chars") is not None else "not counted"} untagged characters · {uo["total"] if uo.get("total") is not None else "not counted"} untagged object{"" if uo.get("total") == 1 else "s"}'
      + (' (' + ', '.join(f'{v} {k}{"s" if v != 1 and k in ("image", "path") else ""}' for k, v in (uo.get('by_kind') or {}).items()) + ')' if uo.get('total') else '')   # "2 images", never "2 image"

@@ -261,6 +261,7 @@ body:has(#pdfrem-panel) .filebit {display:none}
 #main ul.links>li+li {margin-top:4px}
 @media(min-width:1081px){#main #issues a.pg {white-space:nowrap}}   /* wide enough: a page link stays on one line */
 #main .band ul.grouped {margin:4px 0 0;padding-left:18px;font-size:13px;color:var(--ink)}
+#main #issues .allpg ul {margin:4px 0 0;padding-left:16px}   /* one line for each page list of the row (#227) */
 #main .band ul.grouped li[hidden],#main .band .more-link[hidden] {display:none}
 #main .band .more-link {margin:4px 0 0;font-size:13px;color:var(--muted)}
 #main .band .defempty {margin:6px 0 4px;font-size:14px;color:var(--muted)}

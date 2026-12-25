@@ -365,9 +365,9 @@ def test_removed_siblings_are_left_out_of_the_preview_lists():
 
 def test_the_move_card_carries_the_trial_run():
     es, wo = stray_case()
-    ro = dict(core.reading_order({}, {'reading_order': es}, wo), dryrun={'figure_moves': [], 'section_move': {'refused': '1 candidate sections, host found: False'}})
+    ro = dict(core.reading_order({}, {'reading_order': es}, wo), dryrun={'figure_moves': [], 'section_move': {'refused': 'the place to move this section to was not found'}})
     c = {it['id']: it for it in core.build_items(wo, {'source': {'pages': 257}}, es, ro)}['move_section']['context']
-    assert c['trial'] == {'refused': '1 candidate sections, host found: False'}
+    assert c['trial'] == {'refused': 'the place to move this section to was not found'}
 
 # ------------------------------------------------------------------ several moves; the figures card decides fix_figure_order
 def two_away():

@@ -13,7 +13,7 @@ def inside(keep, drop): return bool(_set(drop)) and _set(drop) <= _set(keep)
 def same_pages(keep, drop): return bool(_set(drop)) and _set(drop) == _set(keep)
 def always(keep, drop): return True
 def same_empty(keep, drop):                              # one of the two rows often has no page: the number decides, and pages that disagree keep both
-    k = re.search(r'(\d[\d,]*) kept', keep['text']); return bool(k) and int(k.group(1).replace(',', '')) == _n(drop) and (not _set(keep) or not _set(drop) or _set(keep) == _set(drop))
+    k = re.search(r'(\d[\d,]*) (?:empty tags? )?kept', keep['text']); return bool(k) and int(k.group(1).replace(',', '')) == _n(drop) and (not _set(keep) or not _set(drop) or _set(keep) == _set(drop))
 def same_count(keep, drop):                              # veraPDF names the pages of its first failed checks only: with more, the pages can't be compared
     return same_pages(keep, drop) and drop.get('all_shown', True) and drop.get('failed') is not None and drop['failed'] == _n(keep)
 def same_fonts(keep, drop):                              # the characters without a text value are those of the fonts without a map; a font that is not embedded is other work

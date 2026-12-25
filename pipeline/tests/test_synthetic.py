@@ -313,7 +313,9 @@ def test_the_trial_run_reports_the_executors_figure_moves(tmp_path):
     res = core.dry_run(str(tmp_path), str(src))
     assert res['section_move']['made']['before_page'] == 3 and res['section_moves'] == [res['section_move']]   # what the move card shows
     (tmp_path / 'workorder.ai.json').write_text(json.dumps({'schema': 'workorder/0.1', 'move_section': {'pages': [2, 2], 'before_page': 99}}))
-    assert 'host found: False' in core.dry_run(str(tmp_path), str(src))['section_move']['refused']
+    assert core.dry_run(str(tmp_path), str(src))['section_move']['refused'] == 'the place to move this section to was not found'
+    (tmp_path / 'workorder.ai.json').write_text(json.dumps({'schema': 'workorder/0.1', 'move_section': {'pages': [90, 91], 'before_page': 3}}))
+    assert core.dry_run(str(tmp_path), str(src))['section_move']['refused'] == 'no section was found on the pages the move names'
     bad = core.dry_run(str(tmp_path), str(tmp_path / 'missing.pdf'))
     assert bad['figure_moves'] is None and 'stopped' in bad['why']             # the card then says they were not worked out
 

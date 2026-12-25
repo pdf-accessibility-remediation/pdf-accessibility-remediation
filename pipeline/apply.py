@@ -26,6 +26,7 @@ from lib import bandlines, structrows  # #227: a running head's whole line, and 
 from lib import contents, contentsheads  # #227: a contents page read from its printed lines (fix_contents), and the headings it names
 from lib import ruleheads              # #227: what a person chose for the headings that a rule added or changed (fix_rule_headings)
 from lib import notelines              # #227: endnotes read from their printed lines (fix_note_lines)
+from lib import plainwhy  # #227: why a section was not moved, in words
 from lib import dropcaps  # #227: a paragraph's large first letter in a tag of its own
 from lib.sections import excerpt
 from lib.workorder_check import STANDARD_TYPES, pages_named
@@ -3937,7 +3938,7 @@ def op_move_section(_spec):
                                            lambda c: [min(pp(k)) for k in kids(c) if is_elem(k) and pp(k)],
                                            lambda c: (min(pp(c)), max(pp(c))) if pp(c) else None, a, b, before)
         if len(sec) != 1 or host is None:
-            reject('move_section', f'{tag}{len(sec)} candidate sections, host found: {host is not None}')
+            reject('move_section', tag + plainwhy.section_why(len(sec), host is not None))
             log.setdefault('section_moves', []).append(None); continue
         s, spar = sec[0]; set_kids(spar, without(kids(spar), s))
         hk = kids(host); j = next(i for i, k in enumerate(hk) if is_elem(k) and pp(k) and min(pp(k)) >= before)
@@ -4459,7 +4460,8 @@ def fix_lang_values():
         where_w = ' on the document' if where == 'document' else ''
         log['deferred'].append({'what': f'Language tag "{raw[:40]}"{where_w} names {langtag.name(code) or code}, but {why}: "{text.strip()[:40]}"',
                                 'why': 'set the right tag (e.g. haw, en), or remove it', **({'page': page} if page else {})})
-    if len(misfit) > 20: log['deferred'].append({'what': f'{len(misfit) - 20} more language names whose words look like another language'})
+    if len(misfit) > 20: log['deferred'].append({'what': f'{len(misfit) - 20} more language names whose words look like another language',
+                                                    **({'pages': ps} if (ps := sorted({x[5] for x in misfit[20:] if x[5]})) else {})})
     rule_fix('7.2-29', n)
     for where, raw, page in bad[:20]:
         where_w = ' on the document' if where == 'document' else ''

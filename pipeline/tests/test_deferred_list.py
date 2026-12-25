@@ -157,7 +157,7 @@ def test_two_items_give_two_links_in_details(tmp_path):
 def test_two_plain_details_read_details_and_more_details(tmp_path):
     """Both rows stand in "Automated Checks", which has no number to tell them apart."""
     r = record([('Empty tags removed when proven empty', '2 removed · 3 kept: they carry an attribute (PDF 5)'), ('No empty tags', '3 empty tags')])
-    _, h = page(tmp_path, r); tr = cells(h, 'Empty tags kept'); ids = re.findall(r'data-item="([^"]+)"', tr[4])
+    _, h = page(tmp_path, r); tr = cells(h, '3 empty tags kept (2 removed)'); ids = re.findall(r'data-item="([^"]+)"', tr[4])
     assert re.findall(r'>(More Details|Details)<', tr[4]) == ['Details', 'More Details'] and len(set(ids)) == 2 and all(f'id="{i}"' in h for i in ids)
 
 def test_two_links_to_one_item_are_one_link(tmp_path):
@@ -364,7 +364,7 @@ def pdf(*ps): return ', '.join(f'PDF {p} (printed {p - 1})' if isinstance(p, int
     (f'4 PDF pages hold two printed pages ({pdf(2, 5, 7, 9)}); more', '4 PDF pages hold two printed pages; more'), (f'Notes marked * on 4 pages are not tagged as notes: {pdf(2, 5, 7, 9)}', 'Notes marked * on 4 pages are not tagged as notes'),
     (f'14 notes ({pdf(2, 5, 7, 9)})', '14 notes (4 pages)'), (f'Doubtful: 8% on 8 sample pages; pages over 5%: {pdf(2, 5, 7, 9)}', 'Doubtful: 8% on 8 sample pages; pages over 5%: 4'),
     (f'Lists ({pdf(2, 5, 7, 9)} and 3 more)', 'Lists (more than 4 pages)'), (f'Lists ({pdf(2, 5, 7, 9)} and 2 more pages)', 'Lists (6 pages)'),                       # "3 more" are places: their pages are not known
-    ('Low: 96 ppi on PDF 2; 2 figures at 96 ppi on PDF 5; 96 ppi on PDF 7 (printed 6); 96 ppi on PDF 9; and 10 more', 'Low: 96 ppi on 4 pages; and 10 more'),
+    ('Low: 96 ppi on PDF 2; 2 figures at 96 ppi on PDF 5; 96 ppi on PDF 7 (printed 6); 96 ppi on PDF 9; and 10 more', 'Low: 96 ppi on 4 pages; and 10 more figures'),
     ('Low: 99 ppi on PDF 2; 96 ppi on PDF 5; 144 ppi on PDF 7; 101 ppi on PDF 9', 'Low: 96 to 144 ppi on 4 pages'),
 ])
 def test_more_than_three_pages_in_a_row_s_sentence_become_their_number(raw, says):
@@ -384,6 +384,29 @@ def test_every_page_a_sentence_no_longer_names_stands_in_all_pages(tmp_path):
         n += 1; assert not re.search(r'PDF \d', plain(tds[0]) + plain(tds[3])) and '<summary>All Pages</summary>' in tds[2] and all(f'href="#pg-{p}"' in tds[2] for p in ps), tr
     assert n == 2
     ai = cells(h, 'Look at'); assert all(f'PDF {p} (printed {p - 1})' in plain(ai[1]).replace('&nbsp;', ' ') for p in ps)                                                                    # the AI's own sentence stays as written
+
+STRUCT = (f'Structure to check: contents page not tagged as contents ({pdf(8, 10)}); notes tagged as lists, not as notes ({pdf(92, 97, "100–101", 119)} and 1 more); '
+          f'chapter labels read apart from their titles (6: {pdf(16, 19, 32, 45)} and 2 more pages)')
+@pytest.mark.parametrize('raw, says', [
+    (f'Printed tables with no table tag: 9 likely printed tables with no table tag ({pdf(2, 5)}) · 6 areas tabular in part, unclear ({pdf(7, "9–12", 14, 20)})',
+     [('9 likely printed tables with no table tag', {2, 5}, ''), ('6 areas tabular in part, unclear', {7, 9, 10, 11, 12, 14, 20}, '')]),
+    (f'Existing OCR text layer may not match: doubtful: 11.7% on 9 sample pages; pages over 5%: {pdf(26, 35)}; diacritics missing from the layer (222 marked vowels read, 0 in the layer: {pdf(12, 17)})',
+     [('Pages over 5%', {26, 35}, ''), ('Diacritics missing from the layer', {12, 17}, '')]),
+    (STRUCT, [('Contents page not tagged as contents', {8, 10}, ''), ('Notes tagged as lists, not as notes', {92, 97, 100, 101, 119}, '1 more'), ('Chapter labels read apart from their titles', {16, 19, 32, 45}, '2 more pages')]),
+    (f'Notes left on {pdf(2, 5, 7, 9)}', []), ('Nothing here; or here', []),
+])
+def test_each_page_list_of_a_sentence_keeps_its_own_words(raw, says): assert H.page_lists(raw) == says
+
+def all_pages(h, start): return [plain(x).replace('&nbsp;', ' ') for x in re.findall(r'<li>(.*?)</li>', re.search(r'<details class="allpg">.*?</details>', cells(h, start)[3], re.S)[0], re.S)]
+def test_all_pages_has_a_line_for_each_list_and_says_what_belongs_to_none(tmp_path):
+    ps = [8, 10, 16, 19, 32, 45, 92, 97, 100, 101, 119]
+    def rows_of(name, extra): return all_pages(page(tmp_path, record((), [(G.LEFT_TITLE, [f'- {STRUCT}: z'])], pages=200, apply={'deferred': [{'what': STRUCT, 'pages': ps + extra, 'why': 'z'}]}), name)[1], 'Structure')
+    got = rows_of('a', [50, 60, 61])                                          # three pages more than the lists name, and two lists count some: whose they are is not known
+    assert [x.split(':')[0] for x in got] == ['Contents page not tagged as contents', 'Notes tagged as lists, not as notes', 'Chapter labels read apart from their titles', 'Other pages']
+    assert got[1].endswith(', and 1 more') and got[2].endswith(', and 2 more pages') and got[3] == 'Other pages: PDF 50 , PDF 60 – 61'
+    r = record([('Printed tables have table tags', f'2 likely ({pdf(2, 5)}) · 7 unclear ({pdf(7, 9, 14, 20, 22)} and 2 more pages)')], verify={'x': 1}); h = page(tmp_path, r, 'b')[1]
+    assert [x.split(' :')[0].split(':')[0] for x in all_pages(h, 'Printed tables')] == ['2 likely', '7 unclear'] and '7 unclear (7 pages)' in plain(cells(h, 'Printed tables')[1])
+    one = page(tmp_path, record([(CJK, f'compare {pdf(2, 5, 7, 9, 14)} against the scan')]), 'c')[1]; t = cells(one, 'Chinese')[3]; assert '<ul>' not in t and '<summary>All Pages</summary>' in t
 
 def test_a_printed_report_opens_all_pages():
     css = open(os.path.join(os.path.dirname(H.__file__), 'review', 'report-page.css'), encoding='utf-8').read(); assert re.search(r'@media print \{.*?\.allpg::details-content \{content-visibility:visible;display:block;height:auto\}', css, re.S)
@@ -455,6 +478,40 @@ def test_a_row_s_own_note_is_not_said_twice_and_the_ai_s_rows_keep_their_words()
 def test_a_row_about_misread_words_says_once_to_compare_them():
     n = W.advised(it('check:OCR words: every printed spelling attached', 'x', note=f'The AI read "a". {W.DROPPED["ocr_words"][2]}')); assert n.count('Compare these words') == 1 and n.startswith('The AI read "a". Compare') and '"OCR Text" section' in n
 
+LAYER = 'Existing OCR layer agrees with a fresh OCR reading (checklist 1.2, 3.1)'; TEXT = 'Text layer agrees with OCR of the page (checklist 1.2)'; WORK = 'Work order reviewed by a person before it was applied'; EMPTY = 'Empty tags removed when proven empty'
+@pytest.mark.parametrize('name, detail, says', [
+    (LAYER, 'closely matches a second machine reading: about 1 in 100 characters differ on a typical page (10 sample pages). No person has read it; diacritics missing from the layer (60 marked vowels read, 4 in the layer: PDF 2, PDF 5)',
+     'Existing OCR text layer lacks marks such as ā or ō: 60 marked vowels read, 4 in the layer, on PDF 2, PDF 5. Apart from that it closely matches a second machine reading: about 1 in 100 characters differ on a typical page (10 sample pages). No person has read it'),
+    (LAYER, 'usable: median character error 0.9% on 10 sample pages; diacritics missing from the layer (82 marked vowels read, 0 in the layer: PDF 5)',
+     'Existing OCR text layer lacks marks such as ā or ō: 82 marked vowels read, 0 in the layer, on PDF 5. Apart from that it closely matches a second machine reading: median character error 0.9% on 10 sample pages'),
+    (LAYER, 'not checked: no sample page could be scored', 'Existing OCR text layer not compared with a fresh OCR reading: no sample page could be scored'),
+    (LAYER, 'doubtful: about 7 in 100 characters differ on a typical page (9 sample pages)', 'Existing OCR text layer may not match a fresh OCR reading: doubtful: about 7 in 100 characters differ on a typical page (9 sample pages)'),
+    (TEXT, 'not enough pages scored', 'Text layer not compared with OCR on enough pages: fewer than 5 sample pages could be compared'),
+    (TEXT, 'not scored (too little text, or mostly CJK, on the sample pages)', 'Text layer not compared with OCR of the page: too little text, or mostly CJK, on the sample pages'),
+    (TEXT, 'doubtful: compare a few pages by eye', 'Text layer may not match the scanned page: doubtful: compare a few pages by eye'),
+    (WORK, 'Kim on May 1, 2026 · 3 changes · 1 accepted without review · 2 edits not accepted by the check · 3 gaps left open, 1 without a reason (see "x")',
+     'Work order not approved: 1 decision not reviewed, 2 edits dropped by the check, 1 gap left without a reason (reviewed by Kim on May 1, 2026)'),
+    (EMPTY, '69 removed · 1 kept: something refers to them or they carry an attribute (PDF 5)', '1 empty tag kept (69 removed): something refers to it, or it carries settings of its own (PDF 5)'),
+    (EMPTY, '5 removed · 1 empty heading(s) with no heading text on their page', '1 empty heading removed, with no text for it found on the page'),
+    ('No empty tables', 'not checked', 'No empty tables: not checked'), ('Every page looks the same as the original', 'not checked', 'Every page looks the same as the original: not checked'),
+    ('No link whose only text is a URL', 'not checked', 'No link whose only text is a URL: not checked')])
+def test_a_headline_never_says_something_else_than_its_detail(name, detail, says):
+    """269r: a fixed headline ("may not match", "not approved by a person") stood before a detail that said the opposite."""
+    assert says in texts(glance(record([(name, detail)])))
+
+def test_a_work_order_not_approved_stands_with_its_step(tmp_path):
+    r = record([(WORK, 'Kim on May 1, 2026 · 1 accepted without review')], review={'workorder': {'method': 'page', 'reviewer': 'Kim', 'date': '2026-05-01', 'counts': {'accepted_unreviewed': 1}}})
+    _, h = page(tmp_path, r); assert 'Work order not approved: 1 decision not reviewed' in plain(h)
+    with pytest.raises(AssertionError): cells(h, 'Work order not approved')                                          # under "To-Do", not in the table
+
+def test_what_to_do_fits_the_case():
+    """269r: a vertical book is read right page first; the kept empty tags and the headings that repeat have work of their own; "Structure to check" names it."""
+    s = 'check:One printed page per PDF page (checklist 4.1, 6.1–6.4)'
+    assert 'The right page must be read before the left one' in W.to_do(it(s, 'x, right half first (vertical CJK), on 2 of them')) and 'The left page must be read before the right one' in W.to_do(it(s, 'x, left half first, on 2 of them'))
+    assert 'only when nothing on the page belongs to it' in W.to_do(it(f'check:{EMPTY}', 'x')) and 'may be right' in W.to_do(it('check:Headings: none empty, very long or repeated in a row (2.4.6)', 'x'))
+    n = W.advised(it('exec:Structure to check: x', 'Structure to check: contents page not tagged as contents (PDF 8); bibliography pages with no entry tags (PDF 9)', note=W.why('Structure to check', 'the same result on the same PDF every time; each')))
+    assert 'as a table of contents' in n and 'bibliography entry' in n and 'tag each note' not in n and n.count('Bring Back an Edited PDF') == 1
+
 def test_a_check_that_did_not_run_says_how_to_run_it():
     assert W.to_do(it('check:No empty tables', 'No empty tables: not checked')) == W.RUN and 'veraPDF has to be installed' in W.to_do(it('check:veraPDF WCAG 2.2 (machine): no WCAG failures', 'veraPDF: not run'))
 
@@ -490,6 +547,34 @@ def test_the_log_s_own_words_for_an_older_word_list_stay_in_the_log():       # H
     assert W.old_list(a) == f'{W.OLD_LIST} (12 words then, 9 now)' and W.old_list(b) == W.OLD_LIST == W.old_list('the word list changed since') and not re.search('fingerprint|predates|ids', W.old_list(b))
     x = glance(record([(G.OCRW_ROW, f'0 of 4 · {b}; 4 suspect forms not read by the AI')]))['issues'][0]; assert 'fingerprint' not in x['text'] + (x['note'] or '')
 
+@pytest.mark.parametrize('n, host, says', [(1, False, 'the place to move this section to was not found'), (0, True, 'no section was found on the pages the move names'),
+                                           (3, True, '3 sections were found on the pages the move names, so the right one is not certain')])
+def test_a_section_move_refused_says_why_in_words_in_new_and_older_logs(n, host, says):      # 269r F9
+    for w in (W.section_why(n, host), f'{n} candidate sections, host found: {host}', f'move 2 (PDF 5–9): {n} candidate sections, host found: {host}'):
+        x = row(glance(record([(G.APPLIED_ROWS[0], '1 rejected · 0 failed')], apply={'rejected': [{'op': 'move_section', 'why': w}]})), 'Work-order decisions not applied')
+        assert x['text'].endswith(f': 1 section move ({says})') and 'candidate' not in x['text'] + (x['note'] or '')
+
+BACK = 'Then bring the PDF back with "Bring Back an Edited PDF" on this book\'s run page.'
+def left(what, why=None, **k): return row(glance(record(secs=[(G.LEFT_TITLE, [f'- {what}: {why or "z"}'])], apply={'deferred': [{'what': what, 'pages': [4], **({'why': why} if why else {}), **k}]})), what[:12])
+@pytest.mark.parametrize('why', ['the rule matched it, but it was not hidden', 'its tag holds other text too', 'nothing was hidden by this rule on these pages', 'the same result on the same PDF every time'])
+def test_a_note_that_sends_a_person_to_the_pdf_says_how_it_comes_back(why):  # 269r F10
+    n = left('Running foot "x" left visible on PDF 4', why)['note']; assert n.endswith('PDF. ' + BACK) or n.endswith('as decoration. ' + BACK), n
+    assert n.count('Bring Back an Edited PDF') == 1
+def test_how_the_pdf_comes_back_stands_before_what_the_ai_said():
+    x = lambda n: W.advised({'src': 'wcag:1.3.2-late', 'text': 'Text read late', 'kind': 'check', 'note': n})
+    assert x('Move each back in the PDF\'s tags. The AI also names it: a figure stands apart.') == f'Move each back in the PDF\'s tags. {BACK} The AI also names it: a figure stands apart.'
+    assert 'Bring' not in x('Choose what fits. The AI said: correct the PDF\'s order.')          # the AI's words are no instruction
+
+def test_decoration_is_said_once_however_many_reasons_ask_for_it():          # 269r F10: also in a log written before
+    n = left('Running head "x" still read near the top', 'the line guard kept it: body text shares its tag (3 lines); check them on the page and mark them as decoration')['note']
+    assert n == f'{W.KEPT} {BACK}'
+    n = left('Running foot "x" left visible on PDF 4', 'its tag holds other text too (2 lines); the rule matched it, but it was not hidden (1 line)')['note']; assert n.count('as decoration') == 1 and 'it was not hidden' in n
+    n = left('Lines near the top', 'the rule names it, but it was not matched on this page (2 lines); check them on the page and mark them as decoration')['note']; assert n.endswith(f'mark them as decoration. {BACK}')      # its only instruction stays
+
+@pytest.mark.parametrize('k, says', [(8, 'The report lists these words at the end'), (40, 'The report lists the first 30 of these words at the end')])
+def test_the_language_names_after_the_first_say_where_their_words_are(k, says):              # 269r F10
+    x = left(f'{k} more language names whose words look like another language'); assert x['note'].startswith(says) and '"Language names left for a person"' in x['note'] and x['pages'] == [4]
+
 # ------------------------------------------------------------------ the sources: one name, and the "i" that explains them
 @pytest.mark.parametrize('title', [G.LEFT_TITLE, *G.OLD_TITLES])
 def test_the_pipeline_s_list_is_read_and_counted_once_under_each_of_its_names(tmp_path, title):
@@ -522,6 +607,7 @@ def test_every_source_has_a_name_and_a_sentence_in_one_order(tmp_path):      # t
 def test_the_docs_page_gives_the_same_sentences():                           # a reader without JavaScript has only these
     d = ' '.join(open(os.path.join(os.path.dirname(H.__file__), '..', 'docs', 'output-files.md'), encoding='utf-8').read().split())
     assert [k for k, t in H.ABOUT.items() if f'**{H.KIND[k]}:** {t if t.startswith("AI ") else t[0].lower() + t[1:]}' not in d] == []
+    assert H.ABOUT['check'] == 'An automated test identified an issue that requires human attention. Tests that could not be completed are also listed here.'
     assert H.ABOUT['safety'] == ('The remediated PDF contains unintended changes from the source PDF, such as text or a picture that has moved, changed or disappeared on a page, '
                                  'or words lost or altered by mistake in the text read by screen readers.')
 
