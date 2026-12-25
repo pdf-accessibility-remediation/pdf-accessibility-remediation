@@ -16,7 +16,7 @@ NAMES = {'Trash', 'Adobe', 'Acrobat', 'Session', 'Section', 'Hawaiian', 'Pidgin'
 SHOWN = ('Not Applicable', 'Not Reviewed', 'Deferred', 'Text Contrast', 'Run Actions', 'Session Notes', 'Small Sections Read Late', 'Sections',
          'Compare First', 'Quick View', 'Figures and Tables Moved', 'Add a word form')       # statuses, sections, cards and boxes a button names
 TITLES = {                                                                                   # titles that open with a verb: dialogs, headings, folds, labels, statuses
-    'Add a Book', 'Add a Decision', 'Bring Back an Edited PDF', 'Change Language', 'Clean Up Space', 'Download Not Available',
+    'Add a Book', 'Add a Decision', 'Bring Back an Edited PDF', 'Change Language', 'Clean Up Space', 'Clear This PDF', 'Download Not Available',
     'Finish Review', 'Go to Page', 'Keep the Existing OCR Text', 'Mark as Shipped', 'Move These PDFs to Trash', 'Move This Batch to Trash',
     'Move This PDF to Trash', 'Move This Run to Trash', 'Move the Selected PDFs to Trash', 'Put Back', 'Record Again', 'Record New Results',
     'Record a Verdict', 'Record the Results', 'Reset Every Setting to Its Default', 'Review Again', 'Review Copy', 'Review First', 'Review OCR Text',
@@ -72,6 +72,23 @@ def wrong(t):
 @pytest.mark.parametrize('path', SOURCES, ids=lambda p: str(p.relative_to(HERE)))
 def test_buttons_links_and_ticks_are_written_like_sentences(path):
     assert wrong(without_left_list(path.read_text(encoding='utf8'))) == []
+
+
+SMALL = set('a an the and or of to in on for by from with as'.split())
+
+
+def sentence_headings(t):
+    """The headings of plain text in `t` with a word that Title Case would capitalize: a dialog's title keeps its capitals beside a button of the same name."""
+    return [m[1] for m in re.finditer(r'<h[1-6]\b[^<>]*>((?:[^<>{}\'\\]|\\\')+)</h[1-6]>', t.replace("\\'s", '’s'))
+            if any(w[0].islower() and w not in SMALL for w in re.findall(WORD, re.sub(r'\(.*?\)', '', m[1])))]
+
+
+@pytest.mark.parametrize('path', SOURCES, ids=lambda p: str(p.relative_to(HERE)))
+def test_headings_and_dialog_titles_stay_in_title_case(path): assert sentence_headings(path.read_text(encoding='utf8')) == []
+
+
+def test_a_dialog_title_like_a_sentence_is_found():
+    assert sentence_headings(r"""'<h2 id="d">Clear this PDF\'s files</h2><h2>Mark as Shipped</h2><h3>Pages (optional)</h3>'""") == ['Clear this PDF’s files']
 
 
 @pytest.mark.parametrize('new', [

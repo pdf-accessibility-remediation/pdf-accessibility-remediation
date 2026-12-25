@@ -165,7 +165,7 @@ def test_a_run_page_shows_the_results_in_one_place(tmp_path):
     R = make_run(tmp_path, True); record(R, 'pac', PAC); record(R, 'screen_reader', SR)
     page = W.with_panel(_read(os.path.join(R, 'review.html')), 'r', None)
     assert page.count('id="mc-h"') == 1 and page.count('class="sc"') == 1 and 'data-scorecard="1"' in page
-    pj = src('webapp', 'panel.js'); assert 'View the Full Evaluation' not in pj
+    pj = src('webapp', 'panel.js'); assert 'view the full evaluation' not in pj.lower()
     r = {'parts': [{'key': 'pac', 'name': 'PAC 2026', 'words': 'Completed by Kim on November 1, 2026', 'full': ''}], 'ships': ['Shipment 1 by Lee']}
     code = 'const esc = s => String(s);\n' + part(pj, 'function resultsBlock(r, card) {', '\nlet mcMsg') + f'\nconst r = {json.dumps(r)};'
     with_card, without = js(tmp_path, code, '[resultsBlock(r, true), resultsBlock(r, false)]')

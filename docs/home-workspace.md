@@ -31,7 +31,7 @@ A switch between **Single Runs** and **Batches**, a search (by PDF or run name; 
 
 There is no AI Cost column: a run's cost is in its run page's header, a batch's on the batch page. Rows come 25 at a time (**Show more runs** / **Show more batches**). Listing a run never changes it.
 
-The switch, a filter (**Trash (N)** too), a search and **Show More** swap the table in place, with no reload and no jump to the top. The address keeps the choice, so refreshing keeps it. Focus stays on the control used, and the new count ("3 batches · In Progress") is announced. Enter in the search box keeps the view shown, and after the table is swapped the caret is at the end of the search text, so typing goes on where it stopped (#93).
+The switch, a filter (**Trash (N)** too), a search and **Show more** swap the table in place, with no reload and no jump to the top. The address keeps the choice, so refreshing keeps it. Focus stays on the control used, and the new count ("3 batches · In Progress") is announced. Enter in the search box keeps the view shown, and after the table is swapped the caret is at the end of the search text, so typing goes on where it stopped (#93).
 
 ### The "⋯" menus
 

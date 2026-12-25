@@ -952,7 +952,7 @@ def test_ocr_page_and_notes_box_wording():
     js, page = src('webapp/panel.js'), src('review/page.html')
     assert "'Finish OCR review' : 'Record verdict'" in page and "location.assign(RETURN_TO.split('?')[0] + '?after=ocr')" in page
     assert "q.get('after') === 'ocr' ? 'ocr'" in js and 'Close without a verdict' in js and 'Close without a verdict' in page
-    assert 'Close the OCR Review' not in js + page and 'Name and Notes' not in page and 'placeholder="Where you stopped' not in page
+    assert 'close the ocr review' not in (js + page).lower() and 'Name and Notes' not in page and 'placeholder="Where you stopped' not in page
     assert 'Session Notes (optional)' in page and 'resize: vertical' in page and 'Sent to (optional)' in page and 'Current Verdict:' in page
     assert 'Ready to ship? ' not in page and "' OCR text approved: '" in page
     assert 'data-act="notes"' in js and '<details id="pp-notes-' not in js
@@ -1335,7 +1335,7 @@ def test_each_state_has_one_main_button():
 def test_the_batch_page_hides_move_to_trash_while_it_runs():
     js = src('webapp/batch.js')
     assert "const BUSY = new Set(['estimating', 'running']);" in js and "(BUSY.has(s.phase) ?" in js
-    assert 'Get new estimates for the unfinished PDFs' in js and 'Run the Unfinished PDFs Again' not in js
+    assert 'Get new estimates for the unfinished PDFs' in js and 'run the unfinished pdfs again' not in js.lower()
     assert "missing: 'Stopped: An Estimate Is Missing'" in js
 
 

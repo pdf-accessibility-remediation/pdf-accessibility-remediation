@@ -459,7 +459,7 @@ def test_ai_lang_sampled_pages_served_and_part_b_ui_polish(app):
     assert 'html { scrollbar-gutter: stable; }' in css
     for js in (panel, batch):
         assert "'Re-run OCR?'" in js and "'Re-run OCR'" in js
-        assert 'Read the Pages Again' not in js
+        assert 'read the pages again' not in js.lower()
     # Item 15: CJK pages + no Counted Toward This PDF
     assert "' CJK'" in panel and "' Hawaiian and CJK'" in panel
     assert 'Counted Toward This PDF' not in panel

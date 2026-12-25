@@ -184,7 +184,7 @@ def test_the_languages_introduction_is_patricks_paragraph():
     page = open(os.path.join(HERE, 'review', 'page.html'), encoding='utf-8').read()
     assert f"const LANG_INTRO = '{LANG_INTRO}';" in page and "'<p class=\"lang-intro\">' + LANG_INTRO + '</p>'" in page
     assert page.count('LANG_INTRO') == 2                                              # defined once, drawn once, on every PDF
-    assert 'Show More' not in page and 'data-lang="more"' not in page                   # review 31: pages replace "Show More"
+    assert 'show more' not in page.lower() and 'data-lang="more"' not in page           # review 31: pages replace "Show more"
 
 def test_group_approval_is_on_with_its_two_buttons():
     """#124: group approval is on again. "Approve all on this page" keeps its rules (the shown rows with `bulk`); "Approve

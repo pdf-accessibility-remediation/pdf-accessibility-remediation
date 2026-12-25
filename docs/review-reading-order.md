@@ -86,7 +86,7 @@ One card, **Small Sections Read Late**, lists the first 12 and the count of thos
 
 Below the findings is the list of sections in the order a screen reader meets them, indented by nesting, with their pages and first words. By default it shows only the sections named in the findings, the section the AI moves and the place it lands.
 
-**Show Every Section in the Book** shows all of them, each finding written out ("Read out of place: it is read between PDF 3 and PDF 22."), with a link to the rule that removes it where one does. Select a row to see its first page.
+**Show every section in the book** shows all of them, each finding written out ("Read out of place: it is read between PDF 3 and PDF 22."), with a link to the rule that removes it where one does. Select a row to see its first page.
 
 This is the order before any change. Figure moves and added orphan text happen in `apply.py`, after the review, and the final order is checked in `review.md` (WCAG 1.3.2). When the AI moves a section, its row and the place it lands are marked, and the marks follow the section move card (approved, rejected, changed, not reviewed).
 

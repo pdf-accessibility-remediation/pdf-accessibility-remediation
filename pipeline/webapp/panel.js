@@ -471,7 +471,7 @@ function clearBlock(s) {
 function clearDlg(c, opener) {
   return new Promise(res => {
     const d = $('pp-dlg');
-    d.innerHTML = '<h2 id="pp-dlg-h">Clear this PDF\'s files</h2>' + (c.resume ? '<p>Clearing stopped partway; this finishes it.</p>' : '') +
+    d.innerHTML = '<h2 id="pp-dlg-h">Clear This PDF\'s Files</h2>' + (c.resume ? '<p>Clearing stopped partway; this finishes it.</p>' : '') +
       '<p>Deletes the working files this PDF no longer needs now that it has shipped' + (c.shipment ? ' (Shipment ' + esc(c.shipment) + ')' : '') + ', to free up space:</p><ul>' +
       c.goes.map(g => '<li>' + esc(g.what) + ' · ' + esc(g.size) + '</li>').join('') + '</ul><p>Kept: every record (the decisions, the reviews, the evaluation, ' +
       'the reports), the shipped copy with its report, and the original PDF. Afterwards this PDF can\'t be reviewed or changed here; a new run of it can.</p>' +

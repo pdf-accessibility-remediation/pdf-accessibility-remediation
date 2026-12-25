@@ -670,7 +670,7 @@ def test_the_messages_offer_undo_while_it_can_be_done(setup):
 def test_trash_js_puts_back_and_says_how(setup):
     t = open(os.path.join(HERE, 'webapp', 'trash.js'), encoding='utf-8').read()
     assert "post('/api/trash/put-back', { id: b.dataset.putback })" in t and 'cannot be restored' not in t
-    assert ' under Trash in My Workspace on the home page.' in t and "undo(r)" in t and 'select "Recover" for' in t and 'Put Back' not in t
+    assert ' under Trash in My Workspace on the home page.' in t and "undo(r)" in t and 'select "Recover" for' in t and 'put back' not in t.lower()
     for f in ('home.js', 'batch.js'):
         assert 'data-putback="\' + esc(undo) + \'">Undo</button>' in open(os.path.join(HERE, 'webapp', f), encoding='utf-8').read(), f
 
@@ -707,7 +707,7 @@ def test_the_ticked_pdfs_through_the_app(trash_app):
     assert st == 200 and r['moved'] == ['x.pdf', 'y.pdf'] and not (t / 'uploads' / 'x.pdf').exists()
     assert f'data-undo="{r["id"]}">Moved to the Trash: Book x and Book y.</p>' in get(port, '/?trashed=Book+x&trashed=Book+y&undo=' + r['id'])[1].decode()
     tv = get(port, '/?group=trash')[1].decode()
-    assert '2 Uploaded PDFs' in tv and re.search(rf'data-putback="{r["id"]}"[^>]*>Recover</button>', tv) and 'Put Back' not in tv
+    assert '2 Uploaded PDFs' in tv and re.search(rf'data-putback="{r["id"]}"[^>]*>Recover</button>', tv) and 'put back' not in tv.lower()
     st, b = post(port, '/api/trash/put-back', {'id': r['id']})
     assert st == 200 and b['names'] == ['Book x', 'Book y'] and (t / 'uploads' / 'y.pdf').exists()
     assert '>Recovered: A, B, C and 1 more.</p>' in get(port, '/?restored=A&restored=B&restored=C&restored_more=1')[1].decode()
