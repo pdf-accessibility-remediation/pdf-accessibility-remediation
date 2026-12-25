@@ -165,9 +165,9 @@ def carry(parent_wo, base, child, pm=None):
     B, C = Side(base), Side(child)
     pm = pm or pagemap.align(base['fps'], child['fps'])
     wo, items, not_carried, keys, unsure = {}, {}, [], [], set()
-    def skip(key, obj, why, page=None, label=None):
+    def skip(key, obj, why, page=None, label=None, by=None):      # by: who chose it, for review.md only: the review page names no person
         not_carried.append({'key': key, 'obj': obj, 'page': page if page is not None else (B.page(obj) if obj else None),
-                            'label': label or (B.label(obj) if obj else WORDS.get(key, key)), 'why': why})
+                            'label': label or (B.label(obj) if obj else WORDS.get(key, key)), 'why': why, **({'by': by} if by else {})})
     def move(key, obj):
         if not isinstance(obj, str): skip(key, None, 'it names no tag'); return None
         r = target(obj, key, B, C, pm)
@@ -283,8 +283,8 @@ def carry(parent_wo, base, child, pm=None):
             skip(k, None, 'a person approved it for the earlier version of this PDF only: check whether the edited PDF still has it, and approve it again if it is offered', page=it.get('page') if isinstance(it, dict) else None, label=what)
     for it in parent_wo.get('rule_headings') or []:    # the rules look at the edited PDF anew
         it = it if isinstance(it, dict) else {}; v = str(it.get('type') or '')
-        skip('rule_headings', None, f'{it.get("by") or "a person"} chose {"not a heading" if v == "P" else f"level {v[1:]} ({v})" if v else "its level"} for it in the earlier version of this PDF: check it in the edited PDF, and choose again if "Headings Set by a Rule" lists it',
-             page=it.get('page'), label=f'heading “{it["text"]}”' if it.get('text') else 'a choice for a heading set by a rule')
+        skip('rule_headings', None, f'a person chose {"not a heading" if v == "P" else f"level {v[1:]} ({v})" if v else "its level"} for it in the earlier version of this PDF: check it in the edited PDF, and choose again if "Headings Set by a Rule" lists it',
+             page=it.get('page'), label=f'heading “{it["text"]}”' if it.get('text') else 'a choice for a heading set by a rule', by=it.get('by'))
     out = []                                         # #227 (287): what a person chose for a line that a hiding rule named goes with its page
     for it in parent_wo.get(keeplines.KEY) or []:
         n, how, why = (None, None, keeplines.faulty(it)) if keeplines.faulty(it) else pagemap.shift(pm, it['page'])

@@ -2,6 +2,7 @@
 
     entry(...)                    apply.py: one heading of the list it writes to its log (record.json's `apply.headings`)
     basis(ap, wo, offered)        what a reopened review keeps of the current result: its list, and the order that made it
+    places(pdf, objs)             where the tags stand in the document, kept with that list for a line that a choice makes a heading
     after(basis, wo, digest...)   the list with a reviewed order's choices put in: [{page, text, level, card?, touched?, ...}]
     second(heads), skipped(heads) the H1s, and the pairs of headings between which a level is skipped (those a choice touched first)
     notes(heads)                  {card: [{say, links}]}: what the page says beside a choice
@@ -41,10 +42,27 @@ def basis(ap, wo, offered=()):
     return {'rows': _l(rows), 'types': {o: t for o, (t, _) in decided(wo).items()}, 'roles': _d(_d(wo).get('rolemap')), 'offers': {o.get('row') or o['id']: o['id'] for o in offered}}
 
 
-def after(b, wo, by_obj, styles, place=None):
-    """by_obj, styles: review/core.py _index(). place: {obj: its place in the document}, for a heading that the result doesn't have yet."""
+def places(path, objs):
+    """{obj: its place in the tag tree} for the tags named by objs, or {} when the PDF can't be read: a new heading then goes last on its page."""
+    import pikepdf
+    left, out, n = set(objs), {}, 0
+    try:
+        with pikepdf.open(path) as pdf:
+            seen, stack = set(), [pdf.Root.StructTreeRoot]
+            while stack and left:
+                e = stack.pop(); og = e.objgen; o = f'{og[0]} {og[1]}'
+                if og != (0, 0) and og in seen: continue
+                seen.add(og); n += 1
+                if o in left: out[o] = n; left.discard(o)
+                k = e.get('/K'); stack += [x for x in reversed(list(k) if isinstance(k, pikepdf.Array) else [k]) if isinstance(x, pikepdf.Dictionary)]
+    except (pikepdf.PdfError, OSError, AttributeError): return {}
+    return out
+
+
+def after(b, wo, by_obj, styles):
+    """by_obj, styles: review/core.py _index(). b's `place` ({obj: its place in the document}) is for a heading that the result doesn't have yet."""
     if not b: return None
-    new, old, roles, was = decided(wo), b['types'], _d(_d(wo).get('rolemap')), b['roles']; place = place or {}
+    new, old, roles, was = decided(wo), b['types'], _d(_d(wo).get('rolemap')), b['roles']; place = _d(b.get('place'))
     rules = {r.get('id'): r for r in _l(_d(wo).get('rule_headings'))}; out, seen = [], set()
     def own(o, st):                                      # the tag's level when no decision names the tag itself
         x = by_obj.get(o) or {}; st = x.get('style') or st

@@ -2308,8 +2308,7 @@ const wasBy = (t, same) => t.earlier && same ? ' Approved in a previous session.
 // an approval for something that has changed since (a saved draft's, an earlier session's) counts no longer, and the card says so
 const outdated = new Set(SCANT.concat(TEXTP).filter(t => { const a = added(t); return a && (a.value || {}).sha !== t.sha; }).map(t => t.id));
 state.additions = state.additions.filter(a => !outdated.has(aid(a)));
-const changedSince = (t, what) => outdated.has(t.id) || t.earlier && t.earlier.sha !== t.sha ? (t.earlier ? ' ' + esc(t.earlier.approved.by) + ' approved it on ' + esc(t.earlier.approved.on) + ', but what' : ' It was approved before, but what') +
-  ' is shown for ' + what + ' has changed since. That approval no longer counts: compare it with the page again.' : '';
+const changedSince = (t, what) => outdated.has(t.id) || t.earlier && t.earlier.sha !== t.sha ? ' It was approved ' + (t.earlier ? 'in a previous session' : 'before') + ', but what is shown for ' + what + ' has changed since. That approval no longer counts: compare it with the page again.' : '';
 function stStatus(t) {
   const a = added(t), v = a && a.value, e = t.earlier || {};
   return a ? 'Approved: this table is built when the review is finished.' + wasBy(t, e.sha === v.sha && e.header_rows === v.header_rows && e.header_cols === v.header_cols) : 'Left as it is.' + changedSince(t, 'this table');

@@ -1169,7 +1169,7 @@ if he:                                                # handedit.py import: what
         L += [f'- Carried from that run\'s work order by matching what each decision is about (the same picture, text or place), not its object number: '
               f'{len(set(mine))} decision{"s" if len(set(mine)) != 1 else ""} came back as review cards, of which {seen} {"was" if seen == 1 else "were"} reviewed.'
               + (f' {len(cy["not_carried"])} did not match and were left to the reviewer: '
-                 + '; '.join(f'{excerpt(x.get("label") or "a decision", n=50)}' + (f' ({pg(x["page"])})' if x.get('page') else '') + f', {x.get("why") or "no reason recorded"}'
+                 + '; '.join(f'{excerpt(x.get("label") or "a decision", n=50)}' + (f' ({pg(x["page"])})' if x.get('page') else '') + f', {x.get("why") or "no reason recorded"}' + (f' (chosen by {x["by"]})' if x.get('by') else '')
                              for x in cy['not_carried'][:12]) + ('; and more' if len(cy['not_carried']) > 12 else '') + '.' if cy.get('not_carried') else '')]
     if not cy.get('why') and pagemap.words(cy.get('pages')):          # #195: the edit added or removed pages
         L += [f'- The edit changed the pages: {pagemap.words(cy["pages"])}. Decisions tied to a page were moved with their pages; one whose page the edit took out is listed as not matched.']

@@ -2,12 +2,15 @@
 leaves a skipped level, a second H1 or smaller headings behind. Made-up books, no book content."""
 import json, os
 
+import pikepdf
 import pytest
 
 import test_contents_headings as tc
 import test_missed_h1 as tm
 from lib import headlist, ruleheads
 from review import core
+from test_backmatter import book as made
+from test_contents_lines import doc, walk
 from test_hyphens import run
 from test_ruleheads import NAME, PIPE, ROAD, WELL, chosen
 
@@ -100,6 +103,16 @@ def test_a_style_and_a_line_that_become_headings():
     assert [(h['level'], h['text']) for h in got] == [(1, 'A Title'), (2, 'Of a Style'), (2, 'Later'), (3, 'A Line')] and got[1]['card'] == 'rolemap:sub' and got[3]['card'] == 'retype:8 0'
 
 
+def test_a_line_made_a_heading_above_another_on_its_page(tmp_path):
+    """The missing chapter title above a section on the same page closes the skipped level, and one level too deep there opens one."""
+    src = str(tmp_path / 'b.pdf'); made(src, 2, [{'S': 'H1', 'text': 'A Title', 'page': 1}, {'S': 'P', 'text': 'The Chapter', 'page': 2}, {'S': 'H3', 'text': 'A Section', 'page': 2}])
+    with pikepdf.open(src) as pdf: title, line, section = (f'{e.objgen[0]} {e.objgen[1]}' for e in walk(doc(pdf)) if e.S in ('/H1', '/P', '/H3'))
+    place = headlist.places(src, [title, line, section]); assert place[title] < place[line] < place[section] and headlist.places(str(tmp_path / 'none.pdf'), [line]) == {}
+    b = {**basis([entry(1, 'A Title', 'H1', obj=title), entry(2, 'A Section', 'H3', obj=section)]), 'place': place}; dg = {line: {'style': 'P', 'page': 2, 'text': 'The Chapter'}}
+    def heads(lv): return headlist.after(b, {'retype': [{'obj': line, 'type': lv}]}, dg, {})
+    assert [h['level'] for h in heads('H2')] == [1, 2, 3] and headlist.skipped(heads('H2')) == [] and headlist.notes(heads('H4'))[f'retype:{line}']
+
+
 # ------------------------------------------------------------------ what names a heading, and who chose
 def test_a_choice_is_not_put_on_another_line():
     row = {'step': 'contents_heads', 'page': 3, 'text': 'A', 'y': 100.0, 'of': 2}; spec = [{**row, 'at': 0}]
@@ -119,4 +132,4 @@ def test_the_name_goes_with_the_press(book):
 def test_the_page_shows_what_the_check_says():
     page = open(os.path.join(PIPE, 'review', 'page.html'), encoding='utf-8').read()
     for w in ('hgStrip({ page: t.page', 'class="rh-note"', 'headNotes(); repeatLines()', '>None of these are headings<', 'Undo it, or it is listed as not applied in every new result.', 'const RH_MANY = 10'): assert w in page, w
-    assert 'Added by Rule' not in page
+    assert 'Added by Rule' not in page and 'earlier.approved.by' not in page      # the status of a choice names no person

@@ -109,8 +109,9 @@ def test_a_choice_for_a_rule_s_heading_is_listed_with_its_title_level_and_name(t
     b, e = book_sides(tmp_path, BOOK)
     wo, c = carryover.carry({'rule_headings': [{'page': 4, 'text': 'Notes', 'type': 'P', 'by': 'Pat'}, {'page': 6, 'text': 'Boats', 'type': 'H3', 'by': 'Kim'}, {'page': 7}]}, b, e)
     said = [(x['page'], x['label'], x['why'].split(' in the earlier')[0]) for x in c['not_carried']]
-    assert 'rule_headings' not in wo and said == [(4, 'heading “Notes”', 'Pat chose not a heading for it'), (6, 'heading “Boats”', 'Kim chose level 3 (H3) for it'),
+    assert 'rule_headings' not in wo and said == [(4, 'heading “Notes”', 'a person chose not a heading for it'), (6, 'heading “Boats”', 'a person chose level 3 (H3) for it'),
                                                   (7, 'a choice for a heading set by a rule', 'a person chose its level for it')]
+    assert [x.get('by') for x in c['not_carried']] == ['Pat', 'Kim', None]         # for review.md: the review page names no person
 
 def test_a_cover_page_added_shifts_every_page_key_by_one_and_keeps_sections_and_links_quiet(tmp_path):
     b, e = book_sides(tmp_path, ['A new cover'] + BOOK)
