@@ -224,7 +224,7 @@ def test_a_list_that_turns_out_different_is_said(tmp_path):
 
 COLUMNS = [['The', 'library', 'opens', '|', '圖書館', '開放'], ['Books', 'are', 'lent', '|', '櫃檯'], ['Please', 'be', 'quiet']]; DOWN = 'The library opens\nBooks are lent\nPlease be quiet\n圖書館開放\n請歸還書籍至服務櫃檯'
 CHAPTER = [['The', 'library', 'opens', '|', '圖書館', '開放'], ['Books', 'are', 'lent', '|', '第三章', '圖書館之將來']]; LIKE = 'The library opens\nBooks are lent\n圖書館開放\n第四章 圖書館之歷史'
-page_row = lambda rec: next(x for x in rec['glance']['issues'] if x['text'].startswith('CJK page readings:'))
+page_row = lambda rec: next(x for x in rec['glance']['issues'] if x['text'].startswith('Chinese, Japanese or Korean pages:'))
 def test_lines_across_columns_are_in_the_preview_the_result_and_what_a_verdict_covers(tmp_path):
     """#227: no word is replaced on the page, and it is listed all the same, before "Finish Review" and after."""
     b = Book(tmp_path, [COLUMNS, GOOD], {1: DOWN, 2: READ}); s = O.section(b.R); row, = s['cjk_removed']; assert s['cjk_removed_from'] == 'preview' and (row['page'], row['total'], row['words']) == (1, 0, [])
@@ -234,19 +234,19 @@ def test_lines_across_columns_are_in_the_preview_the_result_and_what_a_verdict_c
     md = open(os.path.join(b.R, 'review.md'), encoding='utf-8').read(); assert '**OCR lines that run across columns: 2 entries to compare with the page.**' in md and 'Every one is listed for PDF 1 in the' in md and 'OCR words no longer read' not in md
 
 def test_the_review_page_the_report_and_review_md_say_the_same_numbers(tmp_path):
-    """#227: the row "CJK page readings" gets a grey note, and nothing more is counted for it. An older result, or one without such lines, has none."""
+    """#227: the row on the pages the AI read gets a grey note, and nothing more is counted for it. An older result, or one without such lines, has none."""
     b = Book(tmp_path, [COLUMNS, CHAPTER, GOOD], {1: DOWN, 2: LIKE, 3: READ}); b.first(); n = O.section(b.R)['cjk_across']; rec = b.rec; note = page_row(rec)['note']
     assert n == {'all': 4, 'parts': 3, 'stayed': 1, 'first': 1, 'pages': [1, 2], 'first_pages': [2]}
     assert note == ('OCR lines that run across columns: 4 entries to compare with the page (PDF 1, PDF 2). Start with 1 where the OCR and the AI differ most (PDF 2). '
-                    'They are listed in the review page\'s "OCR Text" section, under "Lines That Run Across Columns".')
+                    'They are listed in the review page\'s "OCR Text" section, under "Lines That Run Across Columns". The text the AI read is a draft.')
     md, page = (open(os.path.join(b.R, f), encoding='utf-8').read() for f in ('review.md', 'review.html'))
     assert '**OCR lines that run across columns: 4 entries to compare with the page.**' in md and "line of the AI's reading: 3." in md and 'could not be placed: 1.' in md and 'In 1 of the parts' in md and 'listed for PDF 1, PDF 2 in the' in md
     assert '| PDF 2 | 第三章 圖書館之將來 (第四章 圖書館之歷史) |' in md and 'They are listed in' not in md and page.count('<br><span class="note">OCR lines that run across columns: 4 entries to compare') == 1
     def without(*keys):
         old = json.loads(json.dumps(rec)); [x.pop(k, None) for x in old['apply']['page_readings'] for k in keys]
-        g = G.glance(old, None, sections=old['sections']); return next(x for x in g['issues'] if x['text'].startswith('CJK page readings:')).get('note'), len(g['issues']), g['needs_person']
+        g = G.glance(old, None, sections=old['sections']); return next(x for x in g['issues'] if x['text'].startswith('Chinese, Japanese or Korean pages:')).get('note'), len(g['issues']), g['needs_person']
     (same, *count), (older, *a), (none, *c) = without(), without('parts_text'), without('parts', 'parts_text', 'kept_elsewhere', 'kept_elsewhere_list')
-    assert same == note and older.startswith('OCR lines that run across columns: 1 entry to compare with the page (PDF 1). They are') and none is None and count == a == c
+    assert same == note and older.startswith('OCR lines that run across columns: 1 entry to compare with the page (PDF 1). They are') and none == 'The text the AI read is a draft.' and count == a == c
 
 def test_the_mark_of_a_list_changes_with_its_lines_across_columns_only():
     row = {'page': 1, 'reading': '', 'total': 1, 'words': [{'word': 'zz', 'by': '山', 'why': 'replaced', 'line': 'zz', 'name': False}]}

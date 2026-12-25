@@ -93,7 +93,7 @@ The page has five parts, in this order (#223 (Report page: make the page cleaner
    its value ("Safety Checks: Not Met"), the reason in gray, and what to do. The findings that belong to that
    requirement are listed under it, each with a "Details" link that opens the folded section at that very item. The
    intro states how many steps remain and how many findings need a person, naming each place that has any ("3 steps to
-   complete before shipping; 10 findings need a person: 1 linked below, 7 under "Deferred", 2 under "Language Tags"."). When the shipped PDF itself no longer
+   complete before shipping; 10 findings need a person: 1 linked below, 9 under "Deferred"."). When the shipped PDF itself no longer
    meets a requirement, a warning takes the place of the steps' count (see [After shipping](shipping.md#after-shipping)). A failed safety step reads "Failed check: …" (the checks'
    names) and folds "The 5 Safety Checks" under it. Without JavaScript a link lands
    on the section. The steps are worked out when the page is built (lib/todo.py), never stored. Opened as a file, a step
@@ -107,7 +107,13 @@ The page has five parts, in this order (#223 (Report page: make the page cleaner
 4. **"Deferred (N)"**: every other finding, in full, with its category, its source (below the category) and its pages.
    The rows are grouped by category, in the order of the category buttons; within a category, the automated checks come
    before what the AI deferred. (The code and the work order call a category a "topic".)
-   Repeating executor findings (such as running heads that were not hidden, unmatched orphan rules, unclear header cells, or flagged language tags) group
+   A row says what is wrong, where and, unless the finding says it already, what to do, in gray under it. "All Pages" opens
+   the whole list of pages when a row names only the first and the last; "and N more" says that more places follow in the details.
+   Two findings that say the same thing about the same pages are one row (#227, `lib/samerows.py`). It has a link to each
+   ("Details" and, when both would read the same, "More Details").
+   A row can have two sources, for example "Automated check" and "Deferred by the AI"; it then counts under each of them,
+   so the counts by source can add up to more than the total, and the last line says how many rows do.
+   Repeating pipeline findings (such as running heads that were not hidden, unmatched orphan rules, unclear header cells, or flagged language tags) group
    into one row that lists up to 5 items directly (with "and N more" linked to the section when there are more); the
    section heading, the "All (N)" button, the category counts, the by-source line and the screen-reader announcement all
    count listed findings, agreeing with `review.md` and `summary.html`. Above the table are a filter by source (whose
@@ -128,7 +134,7 @@ The page has five parts, in this order (#223 (Report page: make the page cleaner
    All three filters work together (ANDed); one visually hidden polite live region announces the count shown
    (debounced while typing). Its title has a green line beside it once this version's evaluation marks "What Needs a Person" as Pass
    ("Considered during the evaluation"), or an amber one on a Fail. The last line counts the deferred findings by source (and notes any findings
-   under "To-Do" or "Language Tags"). Below the table, "Deferred by the AI and since answered by the pipeline, not
+   under "To-Do"). Below the table, "Deferred by the AI and since answered by the pipeline, not
    counted (N)" lists the AI's items about contents pages that were built since, large first letters that were joined since
    and running heads that the pipeline's own rows list too, when nothing else is left in them for a person ([the rule](work-order.md#the-pipelines-own-structure-checks)). record.json keeps them in `glance.answered`,
    and the pages built or left in `apply.contents`. The endnotes built from their printed lines, or why they were left, are in
@@ -170,7 +176,7 @@ Section badges count real entries only (table rows and list items), not notes su
 - an amber dot on each item, read out as "Needs a person". In a list it takes the bullet's place; in a table it comes before the first cell's text.
 - a key above the sections: "● needs a person"
 
-These follow the Overview's definition exactly, so the numbers add up to the Overview's count: automated checks marked CHECK (other than "Nothing left for a person by the pipeline"), every deferral by the AI, and the executor's deferrals by kind and page.
+These follow the Overview's definition exactly, so the numbers add up to the Overview's count: automated checks marked CHECK (other than "Nothing left for a person by the pipeline"), every deferral by the AI, and what the pipeline left, by kind and page. Findings that are one row on the "Deferred" list count once, in the section the row's first link opens; the item in the other section keeps its dot.
 
 The veraPDF section says, in one sentence, how many WCAG rules failed before, by who can act on them (the AI, the pipeline, only a person), and how many after. review.md has it too.
 
@@ -179,7 +185,7 @@ The veraPDF section says, in one sentence, how many WCAG rules failed before, by
 - **The look:** each section is a card with a thin outline, and rounded corners. In light mode its title has a thin line under it; in dark mode it has a gray title bar. Links and the keyboard's outline are blue. The other colors are kept for meaning. Every color has words beside it.
 - **Amber**, the page strip's "needs a person" color, marks what waits on a person (also "Pending Evaluation" and an evaluation's Fail), what veraPDF newly fails, and warnings: at least 4.5:1 as text and 3:1 as a dot, in light and dark mode.
 - **Green** is for a requirement met, Ready and Shipped, and red for Not Ready and a failed safety check.
-- **Category tags** in "Deferred" are soft gray pills like the item badges, and so is summary.html's "No". The source under each (Ship condition, Automated check, Deferred by the AI, Left by the pipeline) is in muted italics.
+- **Category tags** in "Deferred" are soft gray pills like the item badges, and so is summary.html's "No". The source under each (Ship condition, Automated check, Deferred by the AI, Left for a Person by the Pipeline) is in muted italics.
 - **The "Safety" source** (and summary.html's failed safety tag) is in the page strip's red, because a failed safety check means the PDF may have been damaged. It is at least 4.5:1 in light and dark mode.
 - **Tables:** status, number, rule-ID, page and header cells don't wrap; other text wraps between words only. On a narrow screen a table scrolls sideways in its box, which is then a Tab stop.
 - **Search:** a section with 20 items or more has a search box. It hides the rows and list items without the words typed, and says how many are shown.
@@ -206,13 +212,13 @@ review.md keeps them all as the record.
 - **Status:** Not Ready, Pending Evaluation, Ready or Shipped. Each is followed by "· N issues noted" when its version's evaluation has Fails. See [The status](release.md#the-status).
 - **Ready to ship?** Four requirements: **Work Order Approval**, **OCR Text Approval**, **Safety Checks** and **Accessibility Evaluation** (see [The four requirements](#the-four-requirements)).
 - **Safety checks:** pages look the same, text unchanged, all content tagged or decoration, the tag-tree index points into the tree, every font readable. Each reads "OK ✔" or "FAILED ✘", never color alone; "all content tagged or decoration" can also read "NOT MET" (what is untagged is the input's own) or "NOT CHECKED" (a run made before the check compared the result with its input; see [Untagged content](work-order.md#untagged-content)).
-- **Needs a person:** the AI's deferrals, plus the executor's deferrals, plus CHECK rows (see [What "needs a person" counts](#what-needs-a-person-counts)).
+- **Needs a person:** the AI's deferrals, plus what the pipeline left, plus CHECK rows (see [What "needs a person" counts](#what-needs-a-person-counts)).
 - **AI decisions:** every entry in the work order. Deferrals and the note to the reviewer are not decisions.
   - The language step's word forms are not in this count: they are decided under "Languages" on the review page and counted by the **Language Tags** requirement, and the line adds them after the count ("67 in the work order · 2,190 word forms under "Languages"").
   - The "N changed" figure leaves them out too.
   - The line reads "approved by NAME on DATE" once the review page has approved it. A run reported before this rule keeps its stored count until it is reported again.
 - **Fixed automatically (no AI):** the executor's own fixes, by kind: links tied and described, note IDs, tag-tree index entries, standard tags un-remapped, empty tags, decorative lines, tab order, font maps, and others. There is no total, because several touch the same link.
-- **Top issues:** safety failures first, then the ship conditions (OCR text, the review), CHECK rows, the executor's deferrals and the AI's. review.md shows five and "… and N more"; the dashboard shows all of them. Each points to its review.md section.
+- **Top issues:** safety failures first, then the ship conditions (OCR text, the review), CHECK rows, what the pipeline left and the AI's deferrals. review.md shows five and "… and N more"; the dashboard shows all of them. Each points to its review.md section.
 
 **intake.md's Overview** gives the result, what needs a person, the OCR verdict, and "Is the existing text trustworthy?". That last part says how many sample pages were read by OCR and compared with the PDF's own text, the typical (median) match, the best and worst pages, and the pages over 5% and 15%, with how to read the numbers.
 
@@ -228,7 +234,10 @@ Each line reads "- ✓ Name: Value (details)" when satisfied, else "- Name: Valu
 ### What "needs a person" counts
 
 - the AI's deferrals
-- the executor's deferrals, counted as listed (one per grouped executor finding, and all Han-only runs count 1)
+- what the pipeline left, counted as listed (one per grouped finding, and all Han-only runs count 1)
+  - the places whose language tag the pipeline did not place are one row on the "Deferred" list (#227). It counts each
+    place, and the Overview says how many of the pipeline's findings they are ("1 left by the pipeline, including 1 language tag not placed")
+  - a decision of the AI that was left out or not applied, and pages that are read out of their order or far after their place, each have a row (#227)
   - the Han-only item (text only in Han characters, which are used in Chinese and as kanji in Japanese and hanja in Korean, with no language tag) counts the runs still to decide on the review
     page's "Languages" section, or says the language step was not run. Its pages come from record.json's
     `apply.han_only_pages`: a dashboard rebuilt for a run made before that part of #176 shows the item with no pages.
@@ -237,8 +246,13 @@ Each line reads "- ✓ Name: Value (details)" when satisfied, else "- Name: Valu
     (#227). It stays a failing row and ends in 'listed and counted under "Left for a Person by the Pipeline"'. When it also failed for forms the AI never read, or a saved reply's readings weren't used, it counts, since nothing else lists those.
   - A row that reads "Not Checked" is not counted: the check could not say anything about this PDF, as for the contrast of a scanned book. Any result other than "OK" and "Not Checked" is counted (`needs_look` in `lib/glance.py`).
   - Text contrast adds one item at most, however many text styles its section lists (see [Text contrast](verapdf.md#text-contrast)).
+  - A CHECK row whose work is reading the OCR text against the scan leaves the list once "OCR Text Approval" is approved for every page it names. An approval that names
+    some pages closes only the rows whose pages are all among them, and a row on Hawaiian pages needs a person who reads Hawaiian
+    ([Pages in Hawaiian](review-ocr.md#pages-in-hawaiian)). The row stays in review.md as CHECK.
+- Findings that are one row on the "Deferred" list count once. When some have more than one source, the Overview says so ("2 findings have more than one
+  source and are counted under each"), because the counts by source then add up to more than the total.
 
-This gives `review.md`, `summary.html` and `review.html` the same "What Needs a Person" total. A finished run made before the OCR words row was counted once keeps its higher total in all three until it is refreshed or run again.
+This gives `review.md`, `summary.html` and `review.html` the same "What Needs a Person" total. For a run made before a change in the counting, see [Older runs](#older-runs).
 
 ### When the Overview changes
 
@@ -246,6 +260,7 @@ An OCR text verdict or an evaluation result refreshes all of it, since "Ready to
 
 ### Older runs
 
+- When the way findings are counted changes, as when findings that say the same became one row (#227), the app counts an older run as today: on its report page, on its batch's page and in the "Overview" of its `review.md`. The files on disk keep their numbers until something is recorded for the run, or `manual_checks.py <run> --refresh` is used. "Ready to ship?", the status and the safety checks stay as they were.
 - From 2026-11, review.md's headings are in Title Case ("## Automated Checks", "## For a Person to Check", "### 1. Intake: OCR and Auto-tagging"). Runs made before keep theirs, and every reader accepts both. Section anchors are lower case, so links do not change.
 - The work-order row says "accepted without review" (the stored count is still `accepted_unreviewed`), and the OCR row names the review page's OCR Text section as well as `review_ocr.py`.
 - From 2026-11, "**Ready to ship?**" stands alone, because the status carries the answer. It comes as `**Status:** …` above "**Ready to ship?**", never between it and its lines. Older runs keep "**Ready to ship?** Yes/No".

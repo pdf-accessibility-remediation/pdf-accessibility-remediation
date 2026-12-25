@@ -341,7 +341,7 @@ def test_deferred_topic_buttons_search_and_folds_markup(tmp_path):
         assert f'data-topic="{TP.SLUGS[t_]}"' in h and f'>{TP.display(t_)} (' in h
     assert '>Running Heads and Page Numbers (3)</button>' in h and '>Headings and Contents (1)</button>' in h and '>Links (0)</button>' in h
     assert '>Other (1)</button>' in h                                # shown because 1 legacy deferral landed there
-    assert '3 running heads were not hidden:<ul class="grouped">' in h
+    assert '3 running heads or feet not found:<ul class="grouped">' in h
     assert 'details class="folded"' not in h                         # round 20 item 5: no fold-out
     assert 'data-count="3"' in h and 'disabled' not in h.split('<select id="kind">')[1].split('</select>')[0]
     assert 'class="found' not in h.split('id="other-h"')[1].split('id="rec-h"')[0]   # P7: one live region (#shown) only
@@ -349,7 +349,7 @@ def test_deferred_topic_buttons_search_and_folds_markup(tmp_path):
     t = h[h.index('<table id="issues">'):]; t = t[:t.index('</table>')]
     assert '<th scope="col">Category</th>' in t and '>Source</th>' not in t
     assert re.findall(r'<td><span class="tag">([^<]+)</span><span class="src (\w+)">([^<]+)</span></td>', t) == [
-        ('Headings and Contents', 'ai', 'Deferred by the AI'), ('Running Heads and Page Numbers', 'executor', 'Left by the pipeline'),
+        ('Headings and Contents', 'ai', 'Deferred by the AI'), ('Running Heads and Page Numbers', 'executor', 'Left for a Person by the Pipeline'),
         ('Other', 'ai', 'Deferred by the AI')]
     pill = re.search(r'#main #issues \.tag \{([^}]*)\}', H._css('report-page.css')).group(1)      # a long category wraps, its lines joined
     assert all(x in pill.split(';') for x in ('display:inline', 'white-space:normal', 'box-decoration-break:clone', '-webkit-box-decoration-break:clone', 'padding:2.5px 6px'))
@@ -674,7 +674,7 @@ def test_failing_checks_use_failure_wording_pages_grouping_and_dedupe(tmp_path):
         hits = [x for x in g['issues'] if sub in x['text']]
         assert hits, f'{sub!r} not found in {[x["text"] for x in g["issues"]]}'
         return hits[0]
-    assert '2 figures at 96 ppi on PDF 71' in find_iss('below 150 ppi')['text']
+    assert '2 figures at 96 ppi on PDF 71' in find_iss('below 150 pixels per inch (ppi)')['text']         # the abbreviation is explained where it first stands
     assert find_iss('web address')['text'] == '1 link whose only text is a web address (PDF 4)'
     assert find_iss('1 heading repeated in a row')['pages'] == [65]
     assert find_iss('H2 to H4 on PDF 12')['pages'] == [12]
@@ -685,7 +685,7 @@ def test_failing_checks_use_failure_wording_pages_grouping_and_dedupe(tmp_path):
     cap = find_iss('PDF 75 (printed 62): 2 captions')
     assert 'caption inside' not in cap['text']
     assert '1 figure in CAP' in find_iss('Paragraphs holding only figures')['text']
-    cjk = find_iss('CJK page readings: not yet checked')
+    cjk = find_iss('Chinese, Japanese or Korean pages: a person who reads the language has not checked them yet')
     assert cjk['pages'] == [1, 2]
     assert find_iss('Text outside the visible page area')['pages'] == [14]
     assert find_iss('Private-use characters')['pages'] == [9, 10]
@@ -721,12 +721,12 @@ def test_round22_wording_fixes_l1_l2_l5_and_7202():
     got = G._group_low_res_det(raw)
     assert got == '2 figures below 150 ppi, likely to look blurry: 2 figures at 96 ppi on PDF 71 · a person checks the scans'
     # L2: leading 'running head' stripped in _plain_exec and short_item; empty label drops quotes
-    assert G._plain_exec('text rule "running head, acknowledgments" matched no text on PDF 8–17') == 'running head "acknowledgments" was not hidden on PDF 8–17'
-    assert G._plain_exec('running head "running head: preface" was not hidden on PDF 2–4') == 'running head "preface" was not hidden on PDF 2–4'
-    assert G._plain_exec('text rule "running head" matched no text on PDF 8–17') == 'running heads were not hidden on PDF 8–17'
-    assert G._plain_exec('text rule "running head" hid nothing on PDF 8–17') == 'running heads could not be hidden on PDF 8–17'
-    assert TP.for_exec('running heads were not hidden on PDF 8–17', strict=True) == 'Page Furniture'
-    assert TP.for_exec('running heads could not be hidden on PDF 8–17', strict=True) == 'Page Furniture'
+    assert G._plain_exec('text rule "running head, acknowledgments" matched no text on PDF 8–17') == 'Running head "acknowledgments" not found on PDF 8–17'
+    assert G._plain_exec('running head "running head: preface" was not hidden on PDF 2–4') == 'Running head "preface" not found on PDF 2–4'
+    assert G._plain_exec('text rule "running head" matched no text on PDF 8–17') == 'Running heads not found on PDF 8–17'
+    assert G._plain_exec('text rule "running head" hid nothing on PDF 8–17') == 'Running heads left visible on PDF 8–17'
+    for t in ('Running heads not found', 'Running heads left visible', 'running heads were not hidden', 'running heads could not be hidden'):      # the page's words (#227) and the log's
+        assert TP.for_exec(f'{t} on PDF 8–17', strict=True) == 'Page Furniture'
     assert TP.short_item('text_rule_none', 'running head "running head, acknowledgments" was not hidden on PDF 8–17') == '"acknowledgments" on PDF 8–17'
     assert TP.short_item('text_rule_none', 'running heads were not hidden on PDF 8–17') == 'running heads on PDF 8–17'
     # L5 & 7.20-2
@@ -794,7 +794,7 @@ def test_survey23_items_1_to_5(tmp_path):
         assert '0 rejected' not in iss[0]['text']
         assert iss[0]['where']['title'] == 'Language Tags'
     iss_both = G.glance(base_rec, md_both)['issues']
-    assert iss_both[0]['text'].startswith('Work-order decisions not applied: 2 rejected · 0 failed')
+    assert iss_both[0]['text'].startswith('Work-order decisions not applied: 2 rejected · 1 language tag not placed')          # no zero counts (#227)
     # Verify report.py itself emits the omitted wording when rejected==0, failed==0, lang_refused>0
     ad = tmp_path / 'a'; ad.mkdir(); rd = tmp_path / 'r'; rd.mkdir()
     (ad / 'digest.json').write_text(json.dumps({'source': {'file': 'b.pdf', 'sha256': '0' * 64, 'pages': 2}, 'document': {'title': 'T', 'lang': 'en'}, 'figures': [], 'headings': [], 'styles': [], 'page_map': ['1|1|hi'], 'tables': [], 'lists': []}), encoding='utf-8')
@@ -806,7 +806,18 @@ def test_survey23_items_1_to_5(tmp_path):
     (rd / 'b.pdf').write_bytes(b'%PDF-1.7\n')
     subprocess.run([sys.executable, os.path.join(os.path.dirname(HERE), 'report.py'), str(rd), str(ad), '--keep'], check=True, capture_output=True, text=True)
     rmd = (rd / 'review.md').read_text(encoding='utf-8')
-    assert '| Executor applied every decision | **CHECK** | 3 language tags not placed (listed under "Language Tags") |' in rmd
+    assert '| The pipeline applied every decision | **CHECK** | 3 language tags not placed (listed under "Language Tags") |' in rmd
+    # #227: pages the run knows are kept in the record: every low-resolution figure's (the row names the first 20), and where forms not found were read
+    dg = json.loads((ad / 'digest.json').read_text(encoding='utf-8'))
+    dg['low_resolution'] = [{'obj': n, 'page': 1 + n % 2, 'ppi': 96} for n in range(25)]; dg['ocr_words'] = [{'text': 'moana', 'pages': [2, 1]}, {'text': 'kai', 'pages': [1]}]
+    (ad / 'digest.json').write_text(json.dumps(dg), encoding='utf-8')
+    lg = json.loads((rd / 'b.pdf.log.json').read_text(encoding='utf-8'))
+    lg['deferred'] = [{'what': '1 OCR word forms with a reading were not found in the page text', 'why': 'drawn in a way the pipeline can\'t follow'}]
+    lg['ocr_words'] = {'by_form': [{'text': 'moana', 'reads': 'Moana'}, {'text': 'kai', 'reads': 'Kai', 'found': 1}]}
+    (rd / 'b.pdf.log.json').write_text(json.dumps(lg), encoding='utf-8')
+    subprocess.run([sys.executable, os.path.join(os.path.dirname(HERE), 'report.py'), str(rd), str(ad), '--keep'], check=True, capture_output=True, text=True)
+    rec_ = json.loads((rd / 'record.json').read_text(encoding='utf-8'))
+    assert rec_['low_resolution'] == {'figures': 25, 'pages': [1, 2]} and rec_['apply']['deferred'][0]['pages'] == [1, 2]
 
     # Item 3: running-head outer parens & mid/end "running head" without doubling, plus folding
     assert TP.clean_rh_label('running head (book title)') == 'book title'
@@ -816,8 +827,8 @@ def test_survey23_items_1_to_5(tmp_path):
     assert TP.rh_deferred_what('page numbers in running head band', 'was not hidden', 'PDF 7–234') == '"page numbers in running head band" was not hidden on PDF 7–234'
     assert TP.rh_deferred_what('Acknowledgments running head', 'was not hidden', 'PDF 9') == '"Acknowledgments running head" was not hidden on PDF 9'
     assert TP.rh_deferred_what('running head (book title)', 'was not hidden', 'PDF 2–4') == 'running head "book title" was not hidden on PDF 2–4'
-    assert G._plain_exec('running head "page numbers in running head band" was not hidden on PDF 7–234') == '"page numbers in running head band" was not hidden on PDF 7–234'
-    assert G._plain_exec('text rule "Glossary running head (with page number)" matched no text on PDF 383–386') == '"Glossary running head (with page number)" was not hidden on PDF 383–386'
+    assert G._plain_exec('running head "page numbers in running head band" was not hidden on PDF 7–234') == '"page numbers in running head band" not found on PDF 7–234'
+    assert G._plain_exec('text rule "Glossary running head (with page number)" matched no text on PDF 383–386') == '"Glossary running head (with page number)" not found on PDF 383–386'
     assert TP.for_exec('"page numbers in running head band" was not hidden on PDF 7–234', strict=True) == 'Page Furniture'
     assert TP.for_exec('"front matter running head" could not be hidden on PDF 9', strict=True) == 'Page Furniture'
     folded = TP.fold_issues([

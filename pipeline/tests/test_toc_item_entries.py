@@ -56,9 +56,11 @@ def row(found, deferrals=()):
 ALONE = [('Structure to check: contents entries that appear to hold several entries (3 on PDF 6, PDF 7)', [6, 7])]
 
 def test_the_row_and_its_topic():
-    assert row(F) == ALONE and topics.for_exec(ALONE[0][0]) == 'Tags and Structure'
-    assert row(dict(F, contents=[5])) == [('Structure to check: contents page not tagged as contents (PDF 5); contents entries that appear to '
-                                           'hold several entries (3 on PDF 6, PDF 7)', [5, 6, 7])]          # one row for both
+    assert row(F) == ALONE and topics.for_exec(ALONE[0][0]) == 'Headings and Contents'
+    both = row(dict(F, contents=[5]))
+    assert both == [('Structure to check: contents page not tagged as contents (PDF 5); contents entries that appear to '
+                     'hold several entries (3 on PDF 6, PDF 7)', [5, 6, 7])] and topics.for_exec(both[0][0]) == 'Headings and Contents'   # one row for both
+    assert topics.for_exec(ALONE[0][0] + '; possible heading tagged as a paragraph (PDF 9)') == 'Tags and Structure'                      # not only the contents
     assert row({'heads': []}) == []                                                                      # a run verified before this check
 
 def test_a_deferral_about_the_contents_pages_takes_its_pages():

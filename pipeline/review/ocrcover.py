@@ -642,11 +642,11 @@ def settle(intake, wo, new_pdf, R, digest=None, session=None, now=None, log=None
     puts it into the run's own). R: the run folder, with the result before this one still in it. log: apply.py's log. Returns what happened:
     None (no approval to look at), 'kept', 'ended', or 'added' (one that ended before: more pages changed). Never raises: text that can't be
     compared is said to be so."""
-    from . import ocr as O
+    from . import ocr as O, hawaiian
     rv = (intake or {}).get('review')
     if not isinstance(rv, dict): return None
     intake[SEEN] = state_sha(rv); when = now or datetime.datetime.now().isoformat(timespec='seconds'); by = {'session': session} if session else {}
-    recover(R, rv); expire(rv, wo, when, {c['page'] for c in O.corrections(intake)}, **by)
+    recover(R, rv); expire(rv, wo, when, {c['page'] for c in O.corrections(intake)}, **by); hawaiian.settle(rv, new_pdf, when, **by)
     v = rv.get('ocr_text_approved'); over = None
     if not isinstance(v, dict) and isinstance(rv.get(O.RESET), dict): over = approval_of(rv)
     if not isinstance(over or v, dict) or (over or v).get('verdict') != O.APPROVED: return None

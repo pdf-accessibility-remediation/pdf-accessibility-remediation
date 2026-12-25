@@ -2399,7 +2399,7 @@ def main():
                          'with the page image. The layer is kept as it is (it may be the library\'s record)', worst[:20])
                 elif worst:
                     flag('OCR layer', f'on these sample pages the existing OCR layer and a fresh OCR reading partly disagree (over '
-                         f'{CER_OK:.0%}): compare them by eye', worst[:20])
+                         f'{CER_OK:.0%}); on a typical page they agree', worst[:20])
                 n_lat = sum(1 for r in scored if 'marked_vowels_ocr' in r)
                 if n_lat and mv_ocr / n_lat >= MARKED_VOWELS and mv_layer < MARKS_LAYER_SHARE * mv_ocr:
                     ol['diacritics'] = {'marked_vowels_ocr': mv_ocr, 'marked_vowels_layer': mv_layer, 'pages': mark_pages}
@@ -2522,8 +2522,8 @@ def main():
                  'a person should compare a few pages' + (', starting with the doubtful ones listed' if dpages else '')
                  + (f' ({why_ocr}: OCR may not read this text well)' if written else '; FORCE_OCR=1 would replace the text with OCR text'), dpages)
         elif dpages and tt['verdict'] != 'unusable':
-            flag('Text layer', f'OCR and the text layer partly disagree ({CER_OK:.0%}–{CER_BAD:.0%}) on these sample pages: '
-                 'compare them by eye', dpages)
+            flag('Text layer', f'OCR and the text layer partly disagree ({CER_OK:.0%}–{CER_BAD:.0%}) on these sample pages'
+                 + ('; on a typical page they agree' if tt['verdict'] == 'usable' else ''), dpages)
         if force:
             plan['ocr_mode'] = 'force'; plan['ocr_pages'] = list(range(1, len(inv) + 1))
             flag('Force OCR', 'FORCE_OCR=1: every page is now a page image with OCR text over it; the original text layer '

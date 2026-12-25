@@ -195,6 +195,17 @@ There Chrome's reader gives the new words, but Preview gives the OCR's. In Acrob
 
 Whether a correction by a person meets the rule that a person approves OCR output before it ships is for the sponsors to confirm.
 
+### Pages in Hawaiian
+
+OCR often misreads Hawaiian, so the AI reads those pages ([Hawaiian](ocr-words.md#hawaiian)), and a person who reads Hawaiian compares them with the scan (#227). A finished book with such pages has a **Pages in Hawaiian** section below **OCR Text**, on the review page and on the OCR-only page. It is there also when the book's "OCR Text Approval" is "Not Applicable", as for a publisher's own OCR text that the test did not flag.
+
+- Each page opens on selection, with its image, "The Text in the Finished PDF" and the words the AI changed. A page the check names but the AI did not read says "Not read by the AI".
+- **"I can read Hawaiian, and the text of these pages matches the scan"** is optional. It is recorded at once, with the reviewer's name, the date and the text it was given for. Clearing the box takes it back. Both are kept.
+- **What it changes:** the rows about these pages leave the "Deferred" list. "Ready to Ship?" stays as it is, and so does the check's row in review.md.
+- **When it ends:** when a later Finish or a correction changes the text of one of these pages. The section then says who had checked the pages, and asks for the check again.
+- **During a first review** (before anything is applied) the section isn't there, because there is no finished text to compare yet. Open the review again after the book is finished.
+- An OCR approval that names Hawaiian in **I can read …** closes the same rows, when it covers all of these pages.
+
 ### Testing on Windows
 
 NVDA, JAWS and Adobe Acrobat on Windows have not been tested on corrected OCR text yet (#224). This section has what a tester needs: the test PDF, the steps and the list of words. The pipeline itself isn't needed.
@@ -286,6 +297,8 @@ OCR text verdicts are kept in one record, `intake.review.ocr_text_approved`, in 
 - the verdict (`approved`, `not approved` or `sent to a language reader`), reviewer, date, reason and pages
 - when given, `reads` (the languages the reviewer reads) and `to` (who it was sent to)
 - `via` (`page` or `review_ocr.py`), `session` (the session open when it was recorded on the page) and `recorded`
+
+The check of the pages in Hawaiian (`review/hawaiian.py`) is beside it, in `hawaiian_checked`: `reviewer`, `date`, `recorded`, `via`, `session`, and `pages`, each with the fingerprint of the text it was given for. One that ended or was taken back goes to `hawaiian_history`, with `why` and `ended`.
 
 An earlier one under `history` that ended by a correction and came back (#224, `ocrcover.give_back`) has `returned`: `ended` (when it ended), `page` (the correction's), `date` and `reviewer` (who removed the correction, and when). Times are kept in seconds, so a correction saved in the same second as the result was made counts as one the result may hold, and the approval stays ended. Every apply still compares the new PDF with the approved text, so an approval that came back ends again if the text differs.
 

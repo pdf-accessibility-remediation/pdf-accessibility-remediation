@@ -64,7 +64,7 @@ def test_the_same_drawing_adds_nothing_and_the_input_walk_leaves_the_results_cou
     assert v['untagged_chars'] == 5 and v['untagged_input']['chars'] == 5
     assert v['untagged_input']['objects_on_pages_read'] == {'text': 1, 'image': 1}
     assert v['untagged_added'] == {'chars': 0, 'objects': 0, 'orphan_runs': 0, 'pages': []}
-    assert v['fonts']['not_embedded'] == ['Helvetica']
+    assert v['fonts']['not_embedded'] == ['Helvetica'] and v['fonts']['not_embedded_pages'] == [1]          # the pages for the report (#227)
     # the input draws one more untagged line in a font the result doesn't use: none of it reaches the result's counts
     a2 = book(str(tmp_path / 'in2.pdf'), INPUT + '\nBT /F2 11 Tf 72 500 Td (Extra) Tj ET', fonts={'F2': 'Courier'})
     v2 = verify(a2, b, '--role=original')

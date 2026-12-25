@@ -368,11 +368,12 @@ def n_pages_of(R, intake, rec=None):
     return ((intake.get('original') or {}).get('pages') or ((rec or {}).get('document') or {}).get('pages')
             or ((intake.get('checks') or {}).get('original') or {}).get('pages') or 0)
 
-def _locked(R, held, wait, what, fn):
+def _locked(R, held, wait, what, fn, always=False):
     """fn(intake, record.json or None) under the locks every writer of the OCR review takes (the module's note): for a
     finished run reviews/.lock (unless held: the caller's), then the verdict flock in every mode, then for a finished run
     the record lock (lib/runlock.py), from before record.json is read until every file is written; `wait`: how long to
-    wait for it (a request thread passes runlock.REQUEST_WAIT). Raises ValueError or sessions.Refused (a lock)."""
+    wait for it (a request thread passes runlock.REQUEST_WAIT). always: also for a book whose OCR text needs no approval
+    (review/hawaiian.py). Raises ValueError or sessions.Refused (a lock)."""
     from .sessions import not_cleared; not_cleared(R)
     from . import sessions as S
     from lib import runlock
@@ -384,7 +385,7 @@ def _locked(R, held, wait, what, fn):
     try:
         with verdict_lock(R):
             intake = json.load(open(ij, encoding='utf-8'))
-            if not needed(intake):
+            if not always and not needed(intake):
                 raise ValueError('this book has no OCR text to review (intake added none, and its existing OCR layer was checked and not flagged)')
             with (runlock.record_lock(R, runlock.COMMAND_WAIT if wait is None else wait) if finished else contextlib.nullcontext()):
                 return fn(intake, json.load(open(rj, encoding='utf-8')) if finished else None)
@@ -429,7 +430,7 @@ def record(R, fields, via, held=False, session=None, date=None, say=print, wait=
 def mirror(intake, r):
     """The review's state in record.json's copy of the intake (r), as intake.json has it now."""
     rv = r.setdefault('review', {})
-    for k in ('ocr_text_approved', 'history', RESET, CORRECTIONS, CORR_HISTORY, G.READ_OK, G.READ_LEFT, G.READ_HISTORY):
+    for k in ('ocr_text_approved', 'history', RESET, CORRECTIONS, CORR_HISTORY, G.READ_OK, G.READ_LEFT, G.READ_HISTORY, G.HAW_OK, G.HAW_HISTORY):
         if k in intake['review']: rv[k] = json.loads(json.dumps(intake['review'][k]))
         else: rv.pop(k, None)
 
@@ -571,6 +572,7 @@ def record_correction(R, fields, base, via, held=False, session=None, date=None,
     back; refused when it is another one now). A saved text always counts, whatever the window showed: the latest wins and
     the history keeps the other. The same locks as record(). Returns (the correction recorded
     or taken back, record.json or None). Raises ValueError (the fields) or sessions.Refused (a lock)."""
+    from . import hawaiian
     R = os.path.abspath(R)
     now = datetime.datetime.now().isoformat(timespec='seconds')
     def go(intake, rec):
@@ -594,6 +596,7 @@ def record_correction(R, fields, base, via, held=False, session=None, date=None,
         reset = ocrcover.note_change(rv, {'date': now, 'page': page, 'reviewer': cur['reviewer'] if cur else gone['removed_by'],
                                           'action': 'removed' if not cur else 'edited' if gone else 'saved'}, [page])
         ocrcover.close_readings(rv, [page], 'correction', now, ended_by=cur['reviewer'] if cur else gone['removed_by'])
+        if str(page) in ((rv.get(G.HAW_OK) or {}).get('pages') or {}): hawaiian.end(rv, 'correction', now, ended_by=cur['reviewer'] if cur else gone['removed_by'])
         if gone: rv.setdefault(CORR_HISTORY, []).append(gone)
         rv[CORRECTIONS] = sorted([x for x in corrections(intake) if x['page'] != page] + ([cur] if cur else []), key=lambda x: x['page'])
         if not rv[CORRECTIONS]: rv.pop(CORRECTIONS)

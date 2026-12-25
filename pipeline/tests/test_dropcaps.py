@@ -253,7 +253,7 @@ def test_one_row_names_every_page():
     got, = row({'moved': [cap(8), cap(20)], 'left': [cap(12, why='a tag there has its own language')]})
     assert got['what'] == 'Paragraphs that open with a large first letter: 3 on PDF 8, PDF 12, PDF 20' and got['pages'] == [8, 12, 20]
     assert 'so listen to these paragraphs. It was left there on PDF 12 (a tag there has its own language): join it' in got['why']
-    assert topics.for_exec(got['what']) == 'Tags and Structure' and got['what'].startswith(structrows.PREFIXES)
+    assert topics.for_exec(got['what']) == 'OCR and Text' and got['what'].startswith(structrows.PREFIXES)       # where the AI's rows on them stand
     got, = row({'moved': [], 'left': [cap(12, why='a tag there has its own language')]})
     assert got['why'] == 'the letter stood in a tag of its own. It was left there on PDF 12 (a tag there has its own language): join it to its paragraph in the PDF'
     assert row({'moved': [], 'left': []}) == [] == row(None)

@@ -71,7 +71,7 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 | Every Note has a unique ID | OK | 0 notes · 0 without ID · 0 duplicate · 0 not in the ID tree |
 | Bookmarks present (documents over 9 pages) | OK | 1 bookmarks (built from 1 heading tags) |
 | Model reply held one work order | OK | one |
-| Executor applied every decision | OK | 0 rejected · 0 failed (listed under "Decisions Not Applied") |
+| The pipeline applied every decision | OK | 0 rejected · 0 failed (listed under "Decisions Not Applied") |
 | Nothing left for a person by the pipeline | **CHECK** | 2 left (listed under "Left for a Person by the Pipeline") |
 | Fonts: every glyph defined (no .notdef) | OK | none found |
 | Fonts: every embedded font program could be read | OK | all read |
@@ -151,7 +151,7 @@ Reviewer note from the AI: A scanned two-page Korean text with a very poor OCR l
 ### 7. Left for a Person by the Pipeline
 
 - 2 CJK pages read by the AI: AI text is a draft: a person who reads the language checks each page against the scan before the book ships
-- Characters of AI readings not placed (2 pages): part of the AI's reading could not be placed in these pages' OCR text, so a screen reader doesn't read it: PDF 1, 17 of 184 Chinese, Japanese or Korean characters; PDF 2, 25 of 251 Chinese, Japanese or Korean characters. A person who reads the language compares the reading with the page
+- Characters of AI readings not placed (2 pages): part of the AI's reading could not be placed in these pages' OCR text, so a screen reader doesn't read it: PDF 1, 17 of 184 Chinese, Japanese or Korean characters; PDF 2, 25 of 251 Chinese, Japanese or Korean characters
 
 ## What Was Changed
 

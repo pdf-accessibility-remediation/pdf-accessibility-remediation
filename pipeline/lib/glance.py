@@ -28,11 +28,11 @@ Definitions (docs/output-files.md, docs/release.md, docs/evaluation.md):
   fixed automatically  the executor's own fixes, by kind, with no total (several touch the same links).
 """
 import collections, re
-from lib import auditrows, cjkocr, contrast, dates as D, intakerows, langreq, ocrfix, structrows, topics
+from lib import auditrows, cjkocr, contrast, dates as D, intakerows, langreq, ocrfix, plainwhy, samerows, structrows, topics
 from lib.titles import title_case
 
-SCHEMA = 'glance/0.7'                 # 0.7 (#223): failure wording on checks, known pages, plain executor text, reconciled counts
-READY_SCHEMAS = ('glance/0.4', 'glance/0.5', 'glance/0.6', 'glance/0.7')   # written under every current base rule; 0.3 predates three of them (review 14 H1)
+SCHEMA = 'glance/0.8'                 # 0.7 (#223): failure wording on checks, known pages, plain executor text, reconciled counts
+READY_SCHEMAS = ('glance/0.4', 'glance/0.5', 'glance/0.6', 'glance/0.7', 'glance/0.8')   # written under every current base rule; 0.3 predates three of them (review 14 H1)
 def with_spread_labels(labels, intake):
     """The page-label table with intake's spread labels ("210–211": two printed pages on one PDF page) on the pages that have no
     label of their own. The one place report.py and report_html.py (a rebuilt dashboard, summary.html) take them from."""
@@ -80,6 +80,16 @@ def ocr_replaced_notice(intake):
 
 # ---- #227: the AI's whole-page readings of draft pages, each approved by its exact wording (review/ocr.py), apart from the verdict on the text
 READ_OK, READ_LEFT, READ_HISTORY = 'cjk_readings_approved', 'cjk_readings_left_out', 'cjk_readings_history'
+HAW_OK, HAW_HISTORY = 'hawaiian_checked', 'hawaiian_history'        # #227: "I can read Hawaiian" on the review page (review/hawaiian.py)
+HAW_ROW = 'Page readings: a person who reads Hawaiian checked each page read by the AI'
+def hawaiian_pages(record):
+    """The pages a person who reads Hawaiian is asked to check: read by the AI, or named by that check's row (a page the AI could not read)."""
+    row = next((r for r in from_sections(record.get('sections') or [])[0] if r['name'] == HAW_ROW), None)
+    return sorted({*(_extract_pages(row['detail']) if row else ()), *(x['page'] for x in (record.get('apply') or {}).get('page_readings') or [] if isinstance(x, dict) and x.get('kind') != 'cjk' and isinstance(x.get('page'), int))})
+def hawaiian_checked(intake, pages):
+    """The tick stands and was given for every one of these pages' text."""
+    v = ((intake or {}).get('review') or {}).get(HAW_OK)
+    return isinstance(v, dict) and bool(pages) and {str(p) for p in pages} <= set(v.get('pages') or {})
 def drafts_attached(record):
     """{page: fingerprint} of the draft readings the PDF on disk holds as approved by a person (apply.py checked_draft), by the wording
     its record shows."""
@@ -309,12 +319,14 @@ def marks_sentence(m):
             'Correct the text before approving it (the AI can be asked to read these pages whole; see the OCR documentation).')   # review 25 I: no setting or file name
 
 NO_PAGE = 'page: not on this tag'
+VERA_SHOWN = 20                         # vera.py SHOWN: the failed checks veraPDF lists for a rule, so the pages named are theirs only
 SAFETY = [('Every page looks the same as the original', 'pages look the same'),
           ('Published text unchanged', 'text unchanged'),
           ('All content tagged or marked as decoration', 'all content tagged or decoration'),
           ('Tag-tree index points only into the tree', 'tag-tree index points into the tree'),
           ('Fonts: every embedded font program could be read', 'every font readable')]
 LEFT_TITLE = 'Left for a person by the pipeline'       # #224; records before it: "Deferred by the executor" (LEFT_KEYS: both sections' keys)
+APPLIED_ROWS = ('The pipeline applied every decision', 'Executor applied every decision')   # #227; the second in records before it
 LEFT_KEYS = ('left-for-a-person-by-the-pipeline', 'deferred-by-the-executor')
 LEFT_ROW = 'Nothing left for a person by the pipeline'
 POINTER_ROWS = {LEFT_ROW, 'Nothing deferred by the executor'}   # a CHECK row that only points at a list counted separately
@@ -514,7 +526,7 @@ EXECUTOR = [('links: /Contents set', 'links tied and described'), ('links: URL-o
             ('figure: moved into Document', 'Document root')]
 # WCAG rules whose veraPDF description is worded for PDF/UA: the name review.html shows (review.md keeps veraPDF's wording)
 WCAG_NAMES = {'7.21.8-1': 'Text drawn with a glyph the font does not define (.notdef)'}
-SHORT = {'7.1-3': 'Content neither tagged nor marked as decoration', '7.3-1': 'Figures without alt text',
+SHORT = {'7.2-29': 'Text whose language is not a valid language code', '7.1-3': 'Content neither tagged nor marked as decoration', '7.3-1': 'Figures without alt text',
          '7.21.7-1': 'Characters a font cannot map to text', '7.1-5': 'Styles with no standard tag',
          '7.2-34': 'Untagged or wrongly nested text', '7.18.5-1': 'Links not tagged as Link',
          '7.5-1': 'Table header cells without a direction', '7.1-10': 'Title not shown in the window',
@@ -529,9 +541,10 @@ FAIL_LABEL = {
     'Untagged paths: none left': 'Untagged paths left',
     'Invisible OCR text: every glyph defined': 'Invisible OCR text has undefined glyphs',
     'OCR words: every printed spelling attached': 'Misread OCR words not all attached',
-    'Page readings: a person who reads Hawaiian checked each page read by the AI': 'Hawaiian page readings: not yet checked by a person who reads Hawaiian',
-    'CJK page readings: a person who reads the language checked each page read by the AI': 'CJK page readings: not yet checked by a person who reads the language',
+    'Page readings: a person who reads Hawaiian checked each page read by the AI': 'Hawaiian pages: a person who reads Hawaiian has not checked them yet',
+    'CJK page readings: a person who reads the language checked each page read by the AI': 'Chinese, Japanese or Korean pages: a person who reads the language has not checked them yet',
     'OCR text corrected by a person': 'OCR text corrections not all attached',
+    'Figures: no AI alt text on a page scan quotes the printed page': 'AI alt text that quotes the printed page',
     'Figure requests: every figure seen by the AI': 'Figure requests did not finish for every figure',
     'Page-level figure wrap': 'Full-page figure wrap needs attention',
     'Empty tags removed when proven empty': 'Empty tags kept in the tag tree',
@@ -552,7 +565,7 @@ FAIL_LABEL = {
     'Bookmarks present (documents over 9 pages)': 'Bookmarks missing',
     'Work order reviewed by a person before it was applied': 'Work order not approved by a person',
     'Model reply held one work order': 'AI reply held more than one work order',
-    'Executor applied every decision': 'Work-order decisions not applied',
+    'The pipeline applied every decision': 'Work-order decisions not applied', 'Executor applied every decision': 'Work-order decisions not applied',
     'Language tags hold their words': 'Language tags do not match their words',
     'Language codes agree with the AI\'s explanations': 'Language codes the AI\'s explanations contradict',   # #227
     'Printed tables have table tags': 'Printed tables with no table tag',           # #227: lib/auditrows.py
@@ -633,15 +646,27 @@ def _clean_caption_det(det):
         counts[pg_only] = counts.get(pg_only, 0) + 1
     return '; '.join(f'{pg}: {counts[pg]} captions' if counts[pg] > 1 else pg for pg in order)
 
+def _cap(s): return s[:1].upper() + s[1:]
 def _plain_exec(what):
     """Plain-language wording for an executor deferral (rebuilds old and new records cleanly; survey 2 & 5)."""
     s = str(what or '')
     if s == 'CJK mixed with Latin in one run':
         return 'Chinese, Japanese or Korean text mixed with Latin letters in one passage'
-    m = re.match(r'^(?:(?:text rule|running head) )?"(.+)" (?:matched no text|was not hidden) on (.+)$', s)
-    if m: return topics.rh_deferred_what(m.group(1), 'was not hidden', m.group(2))
-    m = re.match(r'^(?:(?:text rule|running head) )?"(.+)" (?:hid nothing|could not be hidden) on (.+)$', s)
-    if m: return topics.rh_deferred_what(m.group(1), 'could not be hidden', m.group(2))
+    # #227: no such line there, or a line that was found and kept. "hid nothing" without a rule's number (logs before 70c) is a line drawn in a form
+    m = re.match(r'^(?:(text rule|[Rr]unning head|[Rr]unning foot) )?"(.+?)"( \(rule \d+\))? (matched no text|was not hidden|left visible|hid nothing|could not be hidden) on (.+)$', s)
+    if m: return _cap(topics.rh_deferred_what(m.group(2), 'not found' if m.group(4) in ('matched no text', 'was not hidden') or m.group(3) and m.group(4) == 'hid nothing' else 'left visible',
+                                              m.group(5), foot=str(m.group(1)).lower() == 'running foot'))
+    m = re.match(r'^[Rr]unning heads (were not hidden|could not be hidden) on (.+)$', s)
+    if m: return _cap(topics.rh_deferred_what('', 'not found' if m.group(1) == 'were not hidden' else 'left visible', m.group(2)))
+    s = re.sub(r'^Lines to check on pages', 'Lines that may be running heads on pages', s)
+    s = re.sub(r'^Possible running heads still read aloud: ', 'Text that may be a running head, still read aloud: ', s)
+    s = re.sub(r'^(running (?:head|foot) ".*") \(rule \d+\) still read near', r'\1 still read near', s)
+    if s.startswith(('Running heads still read aloud on pages', 'Lines that may be running heads')):       # rule 7 ("X", PDF 3–9) on PDF 11 → "X" on PDF 11 (its rule covers PDF 3–9)
+        s = plainwhy.rule_words(s)
+    s = re.sub(r'^link on a page with no tagged text$', 'Link on a page with no tagged text', s)
+    s = re.sub(r'^elements still outside the Document$', "Tags still outside the document's main tag", s)
+    s = re.sub(r'^(\d+) CJK pages? read by the AI', lambda m: f'{m.group(1)} Chinese, Japanese or Korean page{"" if m.group(1) == "1" else "s"} read by the AI', s)
+    s = re.sub(r'^CJK OCR: needs a person \((\d+) pages?\)$', r'Chinese, Japanese or Korean pages whose AI reading was not placed (\1)', s)
     s = re.sub(r'^/Lang ("[^"]*") on document\b', r'Language tag \1 on the document', s)
     s = re.sub(r'^/Lang ("[^"]*") on \S+\s+', r'Language tag \1 ', s)
     s = s.replace(' is not a language tag', ' is not a valid language tag')
@@ -649,7 +674,7 @@ def _plain_exec(what):
     s = s.replace(' (page readings, #119)', '').replace(' (page readings)', '')
     s = s.replace('header cell(s) (TH) whose direction is unclear: give each a Scope or Headers',
                   'table header cell(s) whose direction is unclear (row or column)')
-    return s
+    return _cap(plainwhy.tidy(s))
 
 def slug(title):
     """The anchor GitHub and VS Code give a heading: "### 18. WCAG checks" → "18-wcag-checks"."""
@@ -887,23 +912,27 @@ def glance(record, md, labels=None, han_pages=None, sections=None, release=None)
             {'what': 'Safety checks', 'ok': safety_line(saf)[0], 'text': safety_line(saf)[1]},
             {'what': SHIP_LANG, 'ok': lang_ok, 'text': lang_txt}]
 
+    unplaced = [it for s_ in sections or [] for it in s_['items'] if (it.get('key') or '').startswith('lang:refused:')]
     # ---- issues: everything that needs a person, ranked (0 safety, 1 ship conditions, 2 CHECK rows, 3 executor, 4 AI)
     issues = []
-    def add(rank, kind, text, pages, s, count=1, find=None, key=None, topic=None):
+    def add(rank, kind, text, pages, s, count=1, find=None, key=None, topic=None, src=None, **more):
         x = {'rank': rank, 'kind': kind, 'text': text, 'pages': sorted({int(p) for p in pages or [] if str(p).lstrip('-').isdigit()}),
              'where': where(s), 'count': count, 'find': find, 'topic': topic or topics.OTHER}       # find: the start of its own line (for runs made before `sections`)
         if keymap.get(key): x['item'] = keymap[key]                 # item: the id of its own line in record.json `sections`
         elif kind in ('check', 'safety', 'ship') and keymap.get(f'check:{rowname}'): x['item'] = keymap[f'check:{rowname}']   # else: its checks row
+        x['src'] = src or f'check:{rowname}'               # what it was made from (lib/samerows.py)
+        x.update({k: v for k, v in more.items() if v is not None})
         issues.append(x)
     wc = ve.get('wcag') or {}; stc = ve.get('structure') or {}
     rowname = None
     has_doc_root_issue = False
+    NEVER_READ = re.compile(r'\b(?:it was|they were) not read by the AI')       # no page of the row was: there is no reading to check yet
     def _fail_text_and_pages(name, det, found):
         """Plain failure wording + known pages from verify/apply/sections for a failing Automated Checks row."""
         clean = re.sub(r'[*`]', '', det)
         pgs_ = list(found)
         if name.startswith('Figures: none below '):
-            return _group_low_res_det(clean), pgs_
+            return _group_low_res_det(clean), sorted({p for p in (record.get('low_resolution') or {}).get('pages') or [] if isinstance(p, int)}) or pgs_
         if name == 'No link whose only text is a URL':
             lu = stc.get('links_url_only') or []
             if not pgs_ and lu: pgs_ = sorted({x['page'] for x in lu if isinstance(x.get('page'), int)})
@@ -949,7 +978,15 @@ def glance(record, md, labels=None, han_pages=None, sections=None, release=None)
                 return f"Elements outside the document's main container: {n_out:,} element{'' if n_out == 1 else 's'} sitting at the top level", pgs_
             return f"Elements outside the document's main container: {clean}", pgs_
         if name == 'Fonts: embedded and mapped to Unicode':
+            fo_ = ve.get('fonts') or {}                  # recorded since #227
+            if not pgs_: pgs_ = sorted({p for k_ in ('no_ToUnicode_pages', 'not_embedded_pages') for p in fo_.get(k_) or [] if isinstance(p, int)})
             return f'{FAIL_LABEL[name]}: {clean.replace("without ToUnicode", "without a character-to-text map")}', pgs_
+        if name.startswith('Figures: no AI alt text on a page scan'):
+            if not pgs_: pgs_ = sorted({x['page'] for x in ap.get('alt_quotes_page_text') or [] if isinstance(x, dict) and isinstance(x.get('page'), int)})
+            return f'{FAIL_LABEL.get(name, name)}: {clean}', pgs_
+        if name.startswith('Text layer agrees with OCR') and re.search(r'^only \d+ scanned sample pages? could be compared', clean):      # the pages tried, beside the one in front the sentence names
+            tried_ = {x['page'] for x in ((record.get('intake') or {}).get('ocr_layer_test') or {}).get('pages') or [] if isinstance(x, dict) and isinstance(x.get('page'), int)}
+            return f'{FAIL_LABEL[name]}: {clean}', sorted(tried_ | set(pgs_))
         if name == 'Every caption grouped with its figure':
             cng = stc.get('captions_not_grouped') or []
             if not pgs_ and cng: pgs_ = sorted({x['page'] for x in cng if isinstance(x.get('page'), int)})
@@ -967,11 +1004,12 @@ def glance(record, md, labels=None, han_pages=None, sections=None, release=None)
         if name.startswith('CJK page readings:'):
             if not pgs_:
                 pgs_ = sorted({x['page'] for x in (ap.get('page_readings') or []) if isinstance(x, dict) and x.get('kind') == 'cjk' and isinstance(x.get('page'), int)})
-            return f'{FAIL_LABEL[name]} ({clean})', pgs_
+            if NEVER_READ.search(clean): return f'OCR text to check: {clean}', pgs_
+            return f'{FAIL_LABEL[name]} ({plainwhy.no_unplaced(clean) if any(str(d.get('what') or '').startswith('Characters of AI readings not placed') for d in ap.get('deferred') or []) else clean})', pgs_
         if name.startswith('Page readings:'):
             if not pgs_:
                 pgs_ = sorted({x['page'] for x in (ap.get('page_readings') or []) if isinstance(x, dict) and x.get('kind') != 'cjk' and isinstance(x.get('page'), int)})
-            return f'{FAIL_LABEL[name]} ({clean})', pgs_
+            return f'OCR text to check: {clean}' if NEVER_READ.search(clean) else f'{FAIL_LABEL[name]} ({clean})', pgs_
         if name == 'Text outside the visible page area marked as decoration':
             ofp_ = ap.get('offpage') or {}
             if not pgs_:
@@ -993,17 +1031,31 @@ def glance(record, md, labels=None, han_pages=None, sections=None, release=None)
         if name == 'Tables: every table has header cells (1.3.1)':
             if not pgs_: pgs_ = sorted({x['page'] for x in (wc.get('tables_without_header') or []) if isinstance(x, dict) and isinstance(x.get('page'), int)})
             return f'{FAIL_LABEL[name]}: {clean}', pgs_
-        if name == 'Executor applied every decision':
+        if name in APPLIED_ROWS:
             m_only = re.match(r'^(?:0 rejected · 0 failed \(listed under "Decisions (?:not applied|Not Applied)"\) · )?(\d+ language tags? not placed.*)$', clean)   # 108r L1: the name as shown, older runs as written
-            if m_only:
-                return f'Language tags not placed: {m_only.group(1)}', pgs_
+            if m_only and not unplaced: return f'Language tags not placed: {m_only.group(1)}', pgs_
+            refused = [x for x in (ap.get('rejected') or []) + (ap.get('failed') or []) if isinstance(x, dict)]
+            if refused: return f'{FAIL_LABEL[name]}: {plainwhy.refused_counts(refused)}', sorted({x['page'] for x in refused if isinstance(x.get('page'), int)} | set(pgs_))
+            clean = re.sub(r' · \d+ language tags? not placed.*$', '', clean) if unplaced else clean
+        if name == OCRW_ROW:                                                 # the forms not found have a row of their own under "Left by the pipeline"
+            left = [c for c in clean.split(' · ')[1:] if c != COUNTED_BELOW and not any(rc.match(c) and any(ri.match(str(w or '')) for w in left_whats) for rc, ri in OCRW_CAUSES)]
+            if left: return f'{FAIL_LABEL[name]}: {" · ".join(left)}', pgs_
         if name == 'Title and language set' and auditrows.KEPT in clean and not clean.endswith('language not set'):
+            clean = re.sub(r' · [A-Za-z]{2,3}(?:-[A-Za-z0-9]+)*$', '', clean)
             return f'Document title to confirm: {clean}', pgs_
         lbl = FAIL_LABEL.get(name, name)
         return f'{lbl}: {clean}', pgs_
     left_whats = [d.get('what') for d in ap.get('deferred') or [] if d.get('scope') != 'pdfua']
+    text_ok = ocr_ok and isinstance(v, dict) and v.get('verdict') == 'approved' and not ocr_not_covered(intake, record)
+    def ocr_work(name, named=()):                        # every page such a row is about: a long row's words name only some
+        kind = 'cjk' if name.startswith('CJK') else 'haw' if name.startswith('Page readings') else None
+        if kind is None: return sorted({*named, *ocr_pages}) if name.startswith('OCR text added') else list(range(1, ((record.get('document') or {}).get('pages') or 0) + 1))
+        return sorted({*named, *(x['page'] for x in ap.get('page_readings') or [] if isinstance(x, dict) and (x.get('kind') == 'cjk') == (kind == 'cjk') and isinstance(x.get('page'), int))})
     for r in rows:
+        if r['name'] == HAW_ROW and hawaiian_checked(intake, ocr_work(r['name'], _extract_pages(r['detail']))): continue                # the review page's box, for the text it was given for
+        if text_ok and plainwhy.closed_by(r['name'], v) and plainwhy.covers(v, ocr_work(r['name'], _extract_pages(r['detail']))): continue   # the approval of the OCR text is that check, for the pages it names
         if not needs_look(r['result'], r['name']) or counted_below(r['name'], r['detail'], left_whats): continue
+        if r['name'] in APPLIED_ROWS and unplaced and not (ap.get('rejected') or ap.get('failed')): continue   # nothing but the language tags, which have a row of their own
         name, det = r['name'], r['detail']; rowname = name
         found = _extract_pages(det)
         if name == 'One Document root': has_doc_root_issue = True
@@ -1055,7 +1107,8 @@ def glance(record, md, labels=None, han_pages=None, sections=None, release=None)
             for x in wr or [None]:
                 if x is None: add(2, 'check', f'veraPDF: {det}', [], sec('veraPDF'), topic=topics.for_check(name)); continue
                 tail = f' ({x["failed"]} check{"" if x["failed"] == 1 else "s"})'        # #224: the rule's number is in "Details" (its line in the veraPDF section)
-                add(2, 'check', (SHORT.get(x['id']) or WCAG_NAMES.get(x['id']) or x.get('description') or x['id']) + tail, x.get('pages') or [], sec('veraPDF'), find=f' {x["id"]}', key=f'vera:{x["id"]}', topic=topics.for_vera(x['id']))
+                add(2, 'check', (SHORT.get(x['id']) or WCAG_NAMES.get(x['id']) or x.get('description') or x['id']) + tail, x.get('pages') or [], sec('veraPDF'), find=f' {x["id"]}', key=f'vera:{x["id"]}', topic=topics.for_vera(x['id']), src=f'vera:{x["id"]}', failed=x['failed'], all_shown=x['failed'] <= VERA_SHOWN,
+                    note=None if x['failed'] <= VERA_SHOWN else f'The pages named hold the first {VERA_SHOWN} of the {x["failed"]:,} places. Others can stand on other pages.')
                 if x['id'] not in SHORT: issues[-1]['text_md'] = (x.get('description') or x['id'])[:70] + tail   # review.md's short form
         elif name.startswith('Reading order: no section'):
             fl = [x for x in (wc.get('section_order') or {}).get('flagged') or [] if x.get('new')]
@@ -1086,7 +1139,7 @@ def glance(record, md, labels=None, han_pages=None, sections=None, release=None)
             s = (sec('Fonts') if name.startswith(('Fonts', 'Characters with no Unicode', 'Private-use')) else
                  sec('Headings') if name.startswith('Headings: no skipped') or name.startswith('Headings: exactly') else
                  sec('WCAG checks veraPDF') if re.search(r'\((1\.1\.1|1\.3\.1|2\.4\.\d)\)$', name) else
-                 (sec('Decisions not applied') or sec('Language Tags')) if name.startswith('Executor applied') else
+                 (sec('Decisions not applied') or sec('Language Tags')) if name in APPLIED_ROWS else
                  sec('AI alt text that quotes') if name.startswith('Figures: no AI alt text') else   # 102c: the To-Do links to its section
                  sec('OCR words') if name.startswith('OCR words') else
                  sec('Intake') if name.startswith(('Text layer', 'Words separated', 'OCR text added', 'Auto-tagging', 'Existing OCR layer',
@@ -1104,6 +1157,8 @@ def glance(record, md, labels=None, han_pages=None, sections=None, release=None)
                      else 'intake:ocr' if name.startswith('OCR text added') else f'check:{name}'),
                 topic=topics.for_check(name))
             if name.startswith('CJK page readings:') and (note := across_note(ap, labels)): issues[-1]['note'] = note
+            if name.startswith('Figures: none below ') and not record.get('low_resolution') and (m := re.search(r'; and (\d+) more\b', det)) and fpgs:     # an older result names the pages of its first figures only
+                issues[-1]['more_places'] = f'{m[1]} more figure{"" if m[1] == "1" else "s"} on {pages_text(fpgs[-1:], labels)} or later'
     han_n = (ap.get('han_only_open') if 'han_only_open' in ap and ap['han_only_open'] is not None else ap.get('han_only_runs')) or 0   # review 19 M1: still open
     han_ran = 'han_only_open' not in ap or ap.get('han_only_open') is not None                          # a record before it: as before
     groups = {}
@@ -1114,19 +1169,24 @@ def glance(record, md, labels=None, han_pages=None, sections=None, release=None)
         dps = [p for p in (d.get('pages') or []) if isinstance(p, int)]
         if isinstance(d.get('page'), int): dps.append(d['page'])
         if not dps: dps = _extract_pages(w_)
-        g_ = groups.setdefault(w_, {'n': 0, 'pages': []})
+        g_ = groups.setdefault(w_, {'n': 0, 'pages': [], 'why': []})
+        if d.get('why') and d['why'] not in g_['why']: g_['why'].append(d['why'])
         g_['n'] += 1
         g_['pages'].extend(dps)
     s_ex = sec(LEFT_TITLE, 'Deferred by the executor')
     if han_n:
         hp = han_pages or []
         add(3, 'executor', f'{han_words(han_n, explain=True)} {han_need(han_n, han_ran)}', hp, s_ex, han_n,
-            find=HAN_FIND, key='exec:han', topic=topics.for_exec('Han-only runs (ja vs zh)'))   # round 18 (Patrick): the spreadsheet is gone; the review page is where they are decided
+            find=HAN_FIND, key='exec:han', topic=topics.for_exec('Han-only runs (ja vs zh)'), src='exec:han')   # round 18 (Patrick): the spreadsheet is gone; the review page is where they are decided
     for what, info in groups.items():
+        read_ = re.match(r'^(?:\d+ (CJK )?pages? read by the AI|(CJK) OCR: needs a person)', what)
+        if read_ and not (read_[1] or read_[2]) and hawaiian_checked(intake, sorted(set(info['pages']))): continue
+        if text_ok and read_ and (read_[1] or read_[2] or plainwhy.closed_by('Page readings: a person who reads Hawaiian', v)) and plainwhy.covers(v, sorted(set(info['pages']))): continue
         cnt_ = info['n']; real = sorted(set(info['pages']))
         pw = _plain_exec(what)
-        txt = f'{cnt_} captions not grouped: several figures on the page' if what == 'caption' else (pw if cnt_ == 1 else f'{pw} ({cnt_})')
-        add(3, 'executor', txt, real, s_ex, cnt_, find='- caption (' if what == 'caption' else f'- {what}', key=f'exec:{what}', topic=topics.for_exec(what))
+        txt = f'{cnt_} caption{"" if cnt_ == 1 else "s"} not grouped: several figures on the page' if what == 'caption' else (pw if cnt_ == 1 else f'{pw} ({cnt_})')
+        add(3, 'executor', txt, real, s_ex, cnt_, find='- caption (' if what == 'caption' else f'- {what}', key=f'exec:{what}', topic=topics.for_exec(what), src=f'exec:{what}',
+            note=plainwhy.whys(what, info['why'], len(real)) or None)
     d_ai = wo.get('deferrals') or []
     s_ai = sec('Deferred by the AI')
     log_ = ap if ap.get('rows_answer') else None                                   # 212b L4: as its report said it
@@ -1140,7 +1200,7 @@ def glance(record, md, labels=None, han_pages=None, sections=None, release=None)
                     and all(isinstance(p, int) and not isinstance(p, bool) and p > 0 for p in pr_)
                     and pr_[0] <= pr_[1])
         all_ps = sorted(set(ps_) | (set(range(pr_[0], pr_[1] + 1)) if valid_pr and pr_[1] - pr_[0] <= 2000 else set()))
-        add(4, 'ai', t, all_ps, s_ai, find='- ' + t[:60], key=f'{"answered" if i_ in done else "ai"}:{i_}', topic=topics.ai_topic(d.get('topic')))
+        add(4, 'ai', t, all_ps, s_ai, find='- ' + t[:60], key=f'{"answered" if i_ in done else "ai"}:{i_}', topic=topics.ai_topic(d.get('topic')), src=f'ai:{i_}')
         if i_ in page_said: issues[-1]['note'] = page_said[i_]
         if valid_pr:
             issues[-1]['page_range'] = [pr_[0], pr_[1]]
@@ -1150,7 +1210,42 @@ def glance(record, md, labels=None, han_pages=None, sections=None, release=None)
     # #223 (Patrick): a word form the executor could not tag needs a person, one per place review.md lists (its own line
     # under "Not placed by the executor", keyed lang:refused:…): the count and the page's dots are the same lines. Listed
     # under "Language Tags", never in `issues`; a run whose sections carry no such keys counts none
-    unplaced = [it for s_ in sections or [] for it in s_['items'] if (it.get('key') or '').startswith('lang:refused:')]
+    if unplaced:
+        n_ = len(unplaced); all_ = next((int(m.group(1).replace(',', '')) for r in rows if r['name'] in APPLIED_ROWS
+                                         if (m := re.search(r'(\d[\d,]*) language tags? not placed', r['detail']))), n_)
+        issues.append({'rank': 3, 'kind': 'executor', 'text': f'{all_:,} language tag{"" if all_ == 1 else "s"} not placed' + (f' ({n_} listed)' if all_ > n_ else ''), 'n': n_,
+                       'pages': sorted({p for it in unplaced for p in it.get('pages') or [] if isinstance(p, int)}), 'where': where(sec('Language Tags')), 'count': n_, 'find': None,
+                       'topic': 'Languages', 'item': unplaced[0].get('id'), 'src': 'lang:unplaced',
+                       'note': 'The words were not found where the language belongs, or stand in one piece of text with others. Set the language of these words in the PDF.'})
+    # the check "no section moved away … by this run" counts only this run's, so these too have no other row
+    own_ = [x for x in (wc.get('section_order') or {}).get('flagged') or [] if isinstance(x, dict) and not x.get('new')]
+    if own_:
+        k_ = 'wcag:1.3.2-sections-' + ('original' if any(x.get('state', 'original') == 'original' for x in own_) else 'moved')
+        add(2, 'check', f'Sections read away from their printed place already in the original ({len(own_)})', [x.get('page') for x in own_], sec('WCAG checks veraPDF'),
+            find='- 1.3.2 ', key=k_, topic='Reading Order', src='wcag:1.3.2-sections-own',
+            note='The pipeline did not put these out of place. Move each to its printed place in the PDF\'s tags, or confirm that it reads well where it is.')
+    late_ = [x for x in (wc.get('section_order') or {}).get('late') or [] if isinstance(x, dict) and isinstance(x.get('page'), int)]
+    if late_:                                          # no check fails for these, so no other row names them
+        nf_ = sum(1 for x in late_ if x.get('figure')); far_ = collections.defaultdict(list)
+        for x in late_: far_[x.get('after')].append(x['page'])
+        add(2, 'check', f'Text or figures read far after their printed page ({len(late_)} place{"" if len(late_) == 1 else "s"}' + (f', {nf_} with figures' if nf_ else '') + ')', [x['page'] for x in late_],
+            sec('WCAG checks veraPDF'), find='- 1.3.2 ', key='wcag:1.3.2-late', topic='Reading Order', src='wcag:1.3.2-late',
+            note=plainwhy.late(far_, lambda p: pages_text([p], labels)))
+    drops = collections.defaultdict(list)
+    for d in record.get('validation_dropped') or []:
+        if isinstance(d, dict): drops[str(d.get('where') or '').split('[')[0]].append(d)
+    built_ = {x.get('page') for x in (ap.get('contents') or {}).get('built') or [] if isinstance(x, dict)}
+    for w_, ds in drops.items():
+        ds = [d for d in ds if not (w_ == 'toc' and plainwhy.item_pages(d) and set(plainwhy.item_pages(d)) <= built_)]     # the contents page was built since
+        if not ds: continue
+        one, many, act = plainwhy.dropped(w_); names_ = [str((d.get('item') or {}).get('label')) for d in ds if isinstance(d.get('item'), dict) and d['item'].get('label')]
+        rs = list(dict.fromkeys(plainwhy.refused(d.get('why'), set(plainwhy.item_pages(d)) & {x['page'] for x in late_} if w_ == 'move_section' else None) for d in ds))
+        issues.append({'rank': 3, 'kind': 'executor', 'text': (one if len(ds) == 1 else many.format(n=len(ds))) + (': ' + '; '.join(f'"{x}"' for x in names_) if names_ else ''),
+                       'pages': sorted({p for d in ds for p in plainwhy.item_pages(d)}), 'where': where(None), 'count': len(ds), 'find': None, 'topic': plainwhy.TOPIC.get(w_, topics.OTHER),
+                       'src': f'dropped:{w_}', 'whys': [str(d.get('why') or '') for d in ds], 'note': ' '.join(x for x in (plainwhy.left_out(w_, ds), f'The reason: {"; ".join(rs)}.', act) if x)})
+    for x in issues:
+        if x['kind'] != 'ai': x['text'] = plainwhy.tidy(x['text'])
+    issues, joined = samerows.join(issues)
     issues.sort(key=lambda x: (x['rank'], x.pop('lead', 9)))   # stable: the veraPDF finding first among rank 1 (H7), text named twice second
     for x in issues + answered:
         if x.get('page_range'):
@@ -1159,7 +1254,7 @@ def glance(record, md, labels=None, han_pages=None, sections=None, release=None)
             if x.get('extra_pages'): pts_.append(pages_text(x['extra_pages'], labels))
             x['pages_text'] = '; '.join(pts_)
         elif 'pages_text' not in x:
-            x['pages_text'] = pages_text(x['pages'], labels) if x['pages'] else ''
+            x['pages_text'] = (pages_text(x['pages'], labels) if x['pages'] else '') + (f', and {x["more_places"]}' if x.get('more_places') else '')
 
     # ---- the other headline numbers
     fixed = {}
@@ -1191,27 +1286,22 @@ def glance(record, md, labels=None, han_pages=None, sections=None, release=None)
         notes = x.pop('notes', {})                     # what the strip says about a page, when the item's own words are not true of it
         for p in x['pages']:
             page_level.setdefault(p, 'safety' if x['rank'] == 0 else 'person'); page_notes.setdefault(p, []).append(notes.get(p, x['text']))
-    for it in unplaced:
-        for p in it.get('pages') or []:
-            if not isinstance(p, int): continue
-            page_level.setdefault(p, 'person')
-            page_notes.setdefault(p, []).append('Language tag not placed: ' + it['text'].strip().removeprefix('- ').split(' · ')[0])
     reviewed = None
     if rv: reviewed = {'reviewer': rv.get('reviewer'), 'date': rv.get('date'), 'method': rv.get('method'), 'changed': len(rv.get('changes') or []),
                        **({'session': record['review']['session']} if (record.get('review') or {}).get('session') else {})}
     # #223 (survey 4): count needs_person directly from the listed findings + unplaced language forms,
     # so review.md, summary.html and review.html always agree.
-    n_ai_iss = sum(1 for x in issues if x['kind'] == 'ai')
-    n_exec_iss = sum(1 for x in issues if x['kind'] == 'executor')
-    n_chk_iss = sum(1 for x in issues if x['kind'] in ('check', 'safety', 'ship'))
+    # A finding from two sources (lib/samerows.py) counts under each, and once in the total.
+    froms = [({k if k in ('ai', 'executor') else 'check' for k in samerows.sources(x)}, x.get('n', 1)) for x in issues]
+    n_ai_iss, n_exec_iss, n_chk_iss = (sum(n for s, n in froms if k in s) for k in ('ai', 'executor', 'check'))
+    n_several = sum(n for s, n in froms if len(s) > 1)
     return with_release({'schema': SCHEMA, 'ready': None, 'ship': ship, 'safety': saf, 'safety_ok': saf_ok,
-            'needs_person': {'total': len(issues) + len(unplaced), 'ai_deferrals': n_ai_iss, 'executor_deferrals': n_exec_iss, 'check_rows': n_chk_iss,
-                             **({'language_unplaced': len(unplaced)} if unplaced else {})},
+            'needs_person': {'total': sum(x.get('n', 1) for x in issues), 'ai_deferrals': n_ai_iss, 'executor_deferrals': n_exec_iss, 'check_rows': n_chk_iss, **({'language_unplaced': len(unplaced)} if unplaced else {}), **({'several_sources': n_several} if n_several else {})},
             'ai_decisions': {'count': n_decisions(wo), 'reviewed': reviewed,
                              **({'word_forms': n_forms(wo)} if n_forms(wo) else {}),
                              **({'no_model': True} if (record.get('run') or {}).get('no_model') else {})},   # a PDF edited by hand: no AI call
             'fixed_automatically': [{'what': k, 'count': c} for k, c in fixed.items()],
-            'verapdf': vg, 'issues': issues, **({'answered': answered} if answered else {}), 'sections': secs, 'checks': rows,
+            'verapdf': vg, 'issues': issues, **({'answered': answered} if answered else {}), **({'joined': [{'text': d['text'], 'into': k['text'], 'src': d['src'], 'into_src': k['src']} for k, d in joined]} if joined else {}), 'sections': secs, 'checks': rows,
             'pages': (record.get('document') or {}).get('pages'),
             'page_level': {str(k): v for k, v in sorted(page_level.items())}, 'page_notes': {str(k): v for k, v in sorted(page_notes.items())}},
                         record, release)
@@ -1242,10 +1332,9 @@ def glance_md(g, html_name='review.html', top=5):
         mark = lambda x: 'OK ✔' if x['ok'] else {'input': 'NOT MET', 'not checked': 'NOT CHECKED'}.get(x.get('state'), 'FAILED ✘')
         L.append('**Safety checks:** ' + ' · '.join(f'{mark(x)} {x["what"]}' for x in g['safety']) + '  ')
     np_ = g['needs_person']
-    L.append(f'**Needs a person:** {np_["total"]} ({np_["ai_deferrals"]} deferred by the AI · {np_["executor_deferrals"]} left by the pipeline · '
-             f'{np_["check_rows"]} CHECK row{"" if np_["check_rows"] == 1 else "s"}'
-             + (f' · {np_["language_unplaced"]} language tag{"" if np_["language_unplaced"] == 1 else "s"} not placed by the executor' if np_.get('language_unplaced') else '')
-             + ')' + (f' · {answered_text(g)}' if answered_text(g) else '') + (f' · {needs_looked_text(g)}' if needs_looked_text(g) else '') + '  ')
+    L.append(f'**Needs a person:** {np_["total"]} ({np_["ai_deferrals"]} deferred by the AI · {np_["executor_deferrals"]} left by the pipeline'
+             + (f', including {np_["language_unplaced"]} language tag{"" if np_["language_unplaced"] == 1 else "s"} not placed' if np_.get('language_unplaced') else '')
+             + f' · {np_["check_rows"]} CHECK row{"" if np_["check_rows"] == 1 else "s"})' + (f' · {t_}' if (t_ := samerows.several_text(np_.get('several_sources'))) else '') + (f' · {len(g["joined"])} more say{"s" if len(g["joined"]) == 1 else ""} the same as one counted here' if g.get('joined') else '') + (f' · {answered_text(g)}' if answered_text(g) else '') + (f' · {needs_looked_text(g)}' if needs_looked_text(g) else '') + '  ')
     ad = g['ai_decisions']; r = ad.get('reviewed')
     L.append(f'**{"Decisions (no AI call)" if ad.get("no_model") else "AI decisions"}:** {_n(ad["count"])} in the work order'
              + (f' · {forms_text(ad["word_forms"])}' if ad.get('word_forms') else '') + ', ' + (

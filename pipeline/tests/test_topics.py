@@ -206,7 +206,7 @@ def test_fold_text_rules_merges_pages_and_counts_findings():
     out = TP.fold_issues(iss)
     assert len(out) == 2
     assert out[0]['folded'] is True and out[0]['count'] == 18
-    assert out[0]['text'] == '18 running heads were not hidden'
+    assert out[0]['text'] == '18 running heads or feet not found'
     assert len(out[0]['originals']) == 18 and out[0]['pages'] == list(range(9, 27))
     assert TP.short_item('text_rule_none', out[0]['originals'][0]) == '"Ch 0" on PDF 9'
     assert out[1]['folded'] is False and out[1]['count'] == 1
@@ -240,8 +240,8 @@ def test_fold_all_p3_templates():
     out = TP.fold_issues(iss)
     assert sum(r['count'] for r in out) == len(iss)
     by_txt = {r['text']: r for r in out}
-    assert by_txt['2 running heads could not be hidden']['count'] == 2
-    assert by_txt['2 running heads could not be hidden']['pages'] == [2, 5]     # union extracted from text even if pages=[]
+    assert by_txt['2 running heads or feet left visible']['count'] == 2
+    assert by_txt['2 running heads or feet left visible']['pages'] == [2, 5]    # union extracted from text even if pages=[]
     assert by_txt['2 running-head rules missed unmarked text']['count'] == 2
     assert by_txt['3 pages with table header cells whose direction is unclear']['count'] == 3
     assert by_txt['7 language tags whose words look like another language (2 listed, 5 more)']['count'] == 3
@@ -254,11 +254,11 @@ def test_single_repeatable_item_does_not_fold():
     out = TP.fold_issues(iss)
     assert len(out) == 1 and out[0]['folded'] is False and out[0]['count'] == 1
 
-# ------------------------------------------------------------------ Glance 0.7 and manual_checks.py (P8)
-def test_glance_schema_07_and_manual_checks_quiet_on_05_and_06(tmp_path, capsys):
+# ------------------------------------------------------------------ Glance 0.8 and manual_checks.py (P8)
+def test_glance_schema_08_and_manual_checks_quiet_on_05_and_06(tmp_path, capsys):
     import manual_checks as MC, report_html as H
     from test_evaluation import make_run
-    assert G.SCHEMA == 'glance/0.7' and {'glance/0.5', 'glance/0.6', 'glance/0.7'} <= set(G.READY_SCHEMAS)
+    assert G.SCHEMA == 'glance/0.8' and {'glance/0.5', 'glance/0.6', 'glance/0.7', 'glance/0.8'} <= set(G.READY_SCHEMAS)
     R = make_run(tmp_path, True)
     rec_p = os.path.join(R, 'record.json')
     rec = json.loads(_read(rec_p))
@@ -268,7 +268,7 @@ def test_glance_schema_07_and_manual_checks_quiet_on_05_and_06(tmp_path, capsys)
     with open(rec_p, 'w', encoding='utf-8') as f: json.dump(rec, f)
     # report_html.glance_of rebuilds 0.6 runs so they get updated wording/counts with no rerun
     g = H.glance_of(R, rec)
-    assert g['schema'] == 'glance/0.7'
+    assert g['schema'] == 'glance/0.8'
     ai_topics = {x['text']: x['topic'] for x in g['issues'] if x['kind'] == 'ai'}
     assert ai_topics == {'Check table headers': 'Tables and Lists', 'Legacy deferral without topic': TP.OTHER}
     assert all(x.get('topic') in TP.SLUGS for x in g['issues'])

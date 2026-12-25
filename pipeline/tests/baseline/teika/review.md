@@ -70,7 +70,7 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 | Every Note has a unique ID | OK | 411 notes · 0 without ID · 0 duplicate · 0 not in the ID tree |
 | Bookmarks present (documents over 9 pages) | OK | 36 bookmarks |
 | Model reply held one work order | OK | one |
-| Executor applied every decision | OK | 0 rejected · 0 failed (listed under "Decisions Not Applied") |
+| The pipeline applied every decision | OK | 0 rejected · 0 failed (listed under "Decisions Not Applied") |
 | Nothing left for a person by the pipeline | **CHECK** | 1 left (listed under "Left for a Person by the Pipeline") |
 | Fonts: every glyph defined (no .notdef) | OK | none found |
 | Fonts: every embedded font program could be read | OK | all read |
@@ -286,7 +286,7 @@ Reviewer note from the AI: Chapter number lines (Chapter One … Five) are merge
 
 ### 18. Decisions Not Applied (3)
 
-Rejected by validation or by the executor; nothing was half-applied.
+Rejected by validation or by the pipeline; nothing was half-applied.
 
 - **move_section (pages: [94, 94], before_page: 95, why: Table 1 is read after the whole main text; it belongs with page 94)**: the audit finds no section read out of place in these pages or where it lands
 - **move_section (pages: [95, 95], before_page: 96, why: Table 2 is read after the whole main text; it belongs with page 95)**: the audit finds no section read out of place in these pages or where it lands

@@ -277,7 +277,7 @@ def with_version(page, run, sid, first=None):
 def md_page(text, run, sid, base):
     """review.md inside a page: "Home Page" and right below it the way back to the run (as on the evaluation page), beside
     the title and its links: for a previous result, that result's dashboard, and the plain file. The text is shown as
-    written, escaped."""
+    written, escaped (an older run's Overview counted as today: pages.py overview)."""
     which = TC(f'a previous result ({S.label(sid).capitalize()})' if sid else 'the current result')   # TC leaves parentheses as written
     links = ([f'<a href="review.html">This Previous Result\'s Dashboard</a>'] if sid else []) + ['<a href="review.md?raw=1">The Plain File</a>']
     return (f'<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
@@ -763,7 +763,7 @@ def make(s, setup, code=None):
                     if name == 'review.html':                                              # a previous result: its bar
                         t = PG.page(d, J, applog) or t                                     # the current code's page (#223 07)
                         return self.send(200, with_version(REL.no_statement(t), run, sid, first=self.panel_first(run, R)), 'text/html; charset=utf-8')
-                    return self.send(200, md_page(t, run, sid, base), 'text/html; charset=utf-8')   # review.md with a way back
+                    return self.send(200, md_page(PG.overview(d, t, applog), run, sid, base), 'text/html; charset=utf-8')   # review.md with a way back
                 return self.file(f)
             if p in ('/new', '/new-batch'): return self.redirect('/')   # T4: New Run and New Batch are pop-ups on the home page
             if p == '/api/form':                                  # T4: a pop-up's contents (webapp/shared.js puts them in a dialog)

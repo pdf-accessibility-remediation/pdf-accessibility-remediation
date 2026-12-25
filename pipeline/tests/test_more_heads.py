@@ -159,7 +159,7 @@ def test_the_report_names_every_added_line(tmp_path):
     log = {'heads_added': [{'page': 1, 'text': 'The Old Town 1', 'why': 'number'}, {'page': 2, 'text': 'The Old Town', 'why': 'before', 'heading': True}, *many,
                            {'page': 2, 'text': 'The Old Mill', 'why': 'number', 'read': True}]}
     md, rec = report(tmp_path, [dict(TOWN, pages=[1, 2])], log)
-    assert '- Running heads on pages no rule covers: 22 more lines were hidden by the executor.' in md and rec['apply']['heads_added'] == log['heads_added']
+    assert '- Running heads on pages no rule covers: 22 more lines were hidden by the pipeline.' in md and rec['apply']['heads_added'] == log['heads_added']
     assert 'with the page\'s own number (1): PDF 1 "The Old Town 1".' in md and 'without a page number (1): PDF 2 "The Old Town".' in md
     assert 'No rule in the work order names these words.' in md and all(f'"The Garden {i}"' in md for i in range(20))
     assert '1 of these lines was part of a heading' in md and 'could touch other text (1): PDF 2 "The Old Mill".' in md

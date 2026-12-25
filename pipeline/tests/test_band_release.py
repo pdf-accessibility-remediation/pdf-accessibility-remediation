@@ -4,7 +4,7 @@ a line in a heading must look like other pages' running heads, a lone number mus
 
     python -m pytest tests/test_band_release.py -q
 """
-import ast, os, pathlib, sys
+import ast, os, pathlib, re, sys
 import pikepdf, pytest
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from test_band_rules import book, apply, artifacts  # noqa: E402
@@ -199,6 +199,7 @@ def test_a_line_that_stays_keeps_its_refusal_and_says_its_tag_is_shared(tmp_path
     """154r F1 and F3: one tag owns the whole line, so the line isn't "split across tags"."""
     log, out = go(tmp_path, monkeypatch, [*BODY, (0, '1848', 300, 40, None)], [('P', 1, [*IDS, 0])], [FOLIO])
     assert hid(out) == [0] and len(log['rejected']) == 1
+    x = log['rejected'][0]; assert x['op'].startswith('artifact page number (') and x['page'] == 1        # the page of the tag it names (#227)
     assert left(log) == [(1, 'its tag holds other text too (the number does not fit the page numbers around it)')]
 
 
@@ -213,11 +214,11 @@ def test_a_refusal_of_one_tag_is_recorded_once_for_each_rule_name(tmp_path, monk
 
 
 def rejecter():
-    """(apply.py's reject, the list it writes), taken from its source (apply.py is a script: importing it would run it)."""
+    """(apply.py's reject, the list it writes), taken from its source (apply.py is a script: importing it would run it). No tag is on a page."""
     src = pathlib.Path(__file__).resolve().parent.parent.joinpath('apply.py').read_text(encoding='utf-8')
-    fn = next(n for n in ast.parse(src).body if isinstance(n, ast.FunctionDef) and n.name == 'reject')
-    ns = {'log': {'rejected': []}}
-    exec(compile(ast.Module(body=[fn], type_ignores=[]), 'apply.py', 'exec'), ns)
+    fns = [n for n in ast.parse(src).body if isinstance(n, ast.FunctionDef) and n.name in ('reject', 'op_page')]
+    ns = {'log': {'rejected': []}, 're': re, 'eff_pg': {}}
+    exec(compile(ast.Module(body=fns, type_ignores=[]), 'apply.py', 'exec'), ns)
     return ns['reject'], ns['log']['rejected']
 
 
@@ -226,6 +227,12 @@ def test_the_same_refusal_of_two_decisions_stays_two():
     reject, rows = rejecter()
     a, b = reject('list', 'items do not all start with a number'), reject('list', 'items do not all start with a number')
     assert len(rows) == 2 and rows[0] is a and rows[1] is b
+
+
+@pytest.mark.parametrize('op, page', [('untagged PDF 7 "x"', 7), ('off-page text PDF 12', 12), ('lang PDF 3 mcid 4', 3), ('alt 512 0', None), ('list', None), ('move_section "About PDF 9"', None)])
+def test_a_refused_decision_says_its_page(op, page):
+    """#227: the page the decision's own words name, never one inside the book's text; a tag on no page gives none."""
+    reject, _ = rejecter(); assert reject(op, 'why').get('page') == page
 
 
 def test_a_repeated_refusal_of_one_tag_returns_its_own_record():

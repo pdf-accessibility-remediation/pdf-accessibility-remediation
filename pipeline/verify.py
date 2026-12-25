@@ -778,13 +778,15 @@ def _unicode_from_encoding(f):
     else: return False                                  # missing: the font program's own (possibly custom) encoding
     d = f.get('/FontDescriptor')
     return std and d is not None and not (int(d.get('/Flags', 0)) & 4)     # bit 3: symbolic
+font_pages = {k: collections.defaultdict(set) for k in ('no_ToUnicode', 'not_embedded')}      # of these font objects only: another of the same name may be sound
 fonts_out = {'no_ToUnicode': [], 'not_embedded': [], 'only_notdef': [], 'no_ToUnicode_not_needed': [], 'unreadable': []}
 for og, f in font_obj.items():
     name = fontname.short(f); u = font_use[og]
     d = f.DescendantFonts[0].get('/FontDescriptor') if str(f.get('/Subtype')) == '/Type0' else f.get('/FontDescriptor')
     embedded = d is not None and any(k in d for k in ('/FontFile', '/FontFile2', '/FontFile3'))
     if '/ToUnicode' not in f: fonts_out['no_ToUnicode_not_needed' if _unicode_from_encoding(f) else 'no_ToUnicode'].append(name)
-    if not embedded: fonts_out['not_embedded'].append(name)
+    if '/ToUnicode' not in f: font_pages['no_ToUnicode'][name] |= u['pages']
+    if not embedded: fonts_out['not_embedded'].append(name); font_pages['not_embedded'][name] |= u['pages']
     elif (gc := _glyph_count(f)) == 'unreadable':
         fonts_out['unreadable'].append({'font': name, 'render_modes': sorted(u['modes']), 'pages': len(u['pages'])})
     elif gc == 1:                           # the program holds nothing but .notdef: every glyph it is asked for is undefined
@@ -798,6 +800,7 @@ pages_by_font = collections.defaultdict(set)
 for og, f in font_obj.items(): pages_by_font[fontname.short(f)] |= font_use[og]['pages']
 out['fonts'] = {'no_ToUnicode': sorted(set(fonts_out['no_ToUnicode'])), 'not_embedded': sorted(set(fonts_out['not_embedded'])),
                 'no_ToUnicode_not_needed': sorted(set(fonts_out['no_ToUnicode_not_needed'])),
+                **{f'{k}_pages': ps for k in ('no_ToUnicode', 'not_embedded') if (ps := sorted({p for n in fonts_out[k] for p in font_pages[k][n]}))},      # #227: for the row a person reads
                 'unreadable': fonts_out['unreadable'],
                 'only_notdef': [{**{k: v for k, v in a.items() if k not in ('pages', 'render_modes')}, 'pages': len(pages_by_font[a['font']]),
                                  'first_pages': sorted(pages_by_font[a['font']])[:8], 'render_modes': dict(a['render_modes'])} for a in agg.values()]}

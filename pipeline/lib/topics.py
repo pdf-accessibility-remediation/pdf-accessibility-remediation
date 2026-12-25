@@ -157,7 +157,8 @@ CHECK_ROWS = {
     'Auto-tagging kept every page as it was': 'Checks',
     'Work order reviewed by a person before it was applied': 'Checks',
     'Model reply held one work order': 'Checks',
-    'Executor applied every decision': 'Checks',
+    'The pipeline applied every decision': 'Checks',
+    'Executor applied every decision': 'Checks',             # records before #227's wording
     'Nothing left for a person by the pipeline': 'Checks',
     'Nothing deferred by the executor': 'Checks',            # records before #224's wording
     'Title and language set': 'Checks',
@@ -300,25 +301,28 @@ EXEC_PATTERNS = (
     # 70c A-report: a band rule's own result, anchored on its 1-based rule number (never an AI deferral's wording)
     (re.compile(r'^running (?:head|foot) ".*" \(rule \d+\) (?:left visible|hid nothing) on '), 'Page Furniture'),
     # #227 (169d Gap 6): the lines a band rule names on pages outside its range, one item per book
-    (re.compile(r'^(?:Running heads still read aloud|Lines to check) on pages (?:their|a) hiding rule leaves out: '), 'Page Furniture'),
+    (re.compile(r'^(?:Running heads still read aloud|Lines (?:to check|that may be running heads)) on pages (?:their|a) hiding rule leaves out: '), 'Page Furniture'),
     # 70c B-report: the grouped page-number item
     (re.compile(r'^Possible page numbers still read as text: '), 'Page Furniture'),
     # 124b: the pipeline's own structure checks (lib/structrows.py), and a band rule's lines outside its band
     (re.compile(r"^Pages with text a screen reader can't reach: "), 'Tags and Structure'),
-    (re.compile(r'^(?:Running heads still read aloud near the top or bottom of the page|Possible running heads still read aloud): '), 'Page Furniture'),
+    (re.compile(r'^(?:Running heads still read aloud near the top or bottom of the page|Possible running heads still read aloud|Text that may be a running head, still read aloud): '), 'Page Furniture'),
     (re.compile(r'^Running heads still read aloud although a hiding rule names them: '), 'Page Furniture'),   # 140r L1
+    (re.compile(r'^Structure to check: contents (?:page|entries)[^;]*(?:; contents entries[^;]*)?$'), 'Headings and Contents'),  # #227: only contents pages; with other findings beside them, the next line
     (re.compile(r'^Structure to check: '), 'Tags and Structure'),
     (re.compile(r'^Numbered equations on at least '), 'OCR and Text'),   # #227 (181c)
-    (re.compile(r'^Paragraphs that open with a large first letter: '), 'Tags and Structure'),   # #227
+    (re.compile(r'^Paragraphs that open with a large first letter: '), 'OCR and Text'),   # #227
     (re.compile(r'^(?:Endnotes built from their printed lines: |Notes marked \* on )'), 'Tags and Structure'),   # #227
-    (re.compile(r'^running (?:head|foot) ".*" \(rule \d+\) still read near the (?:top|bottom) of the page'), 'Page Furniture'),
+    (re.compile(r'^[Rr]unning (?:head|foot) ".*"(?: \(rule \d+\))? still read near the (?:top|bottom) of the page'), 'Page Furniture'),
     (re.compile(r'^text rule ".+" matched no text on '), 'Page Furniture'),
     (re.compile(r'^text rule ".+" hid nothing on '), 'Page Furniture'),
-    (re.compile(r'^running head ".+" was not hidden on '), 'Page Furniture'),
+    (re.compile(r'^[Rr]unning (?:head|foot) ".+" was not hidden on '), 'Page Furniture'),
     (re.compile(r'^running head ".+" could not be hidden on '), 'Page Furniture'),
+    (re.compile(r'^(?:[Rr]unning (?:head|foot) )?".+" (?:not found|left visible) on '), 'Page Furniture'),   # #227: the page's words (glance._plain_exec)
+    (re.compile(r'^[Rr]unning heads (?:not found|left visible) on '), 'Page Furniture'),
     (re.compile(r'^".+" was not hidden on '), 'Page Furniture'),
     (re.compile(r'^".+" could not be hidden on '), 'Page Furniture'),
-    (re.compile(r'^running heads were not hidden on '), 'Page Furniture'),
+    (re.compile(r'^[Rr]unning heads were not hidden on '), 'Page Furniture'),
     (re.compile(r'^running heads could not be hidden on '), 'Page Furniture'),
     (re.compile(r'^\d+ orphan runs in the .+ band were not matched by rule "'), 'Page Furniture'),
     (re.compile(r'^\d+ captions not grouped: several figures on the page'), 'Figures and Alt Text'),
@@ -429,39 +433,40 @@ def has_rh_words(label):
     """True when `label` already contains 'running head(s)' so we do not prepend 'running head ' again."""
     return bool(_RH_WORD.search(str(label or '')))
 
-def rh_deferred_what(label, verb, where):
-    """Plain-language executor deferral wording for a running-head rule that hid nothing (verb: 'was not hidden' or 'could not be hidden')."""
+def rh_deferred_what(label, verb, where, foot=False):
+    """Plain-language executor deferral wording for a running-head rule that hid nothing (verb: 'was not hidden' or 'could not be hidden' in the
+    log, 'not found' or 'left visible' on the page)."""
     clean = clean_rh_label(label)
     if not clean:
-        plural = 'were not hidden' if verb == 'was not hidden' else 'could not be hidden'
+        plural = 'were not hidden' if verb == 'was not hidden' else verb
         return f'running heads {plural} on {where}'
     if has_rh_words(clean):
         return f'"{clean}" {verb} on {where}'
-    return f'running head "{clean}" {verb} on {where}'
+    return f'running {"foot" if foot else "head"} "{clean}" {verb} on {where}'
 
 _MORE_LANG_MISFIT = re.compile(r'^(\d+) more language (?:names|tags) whose words look like another language(?: \(\d+\))?$')
 _MORE_LANG_BAD = re.compile(r'^(\d+) more (?:/Lang values|language tags) that are not (?:valid )?language tags(?: \(\d+\))?$')
-_TEXT_RULE_NONE = re.compile(r'^(?:(?:text rule|running head) )?"(.+)" (?:matched no text|was not hidden) on (.+)$')
-_TEXT_RULE_NONE_EMPTY = re.compile(r'^running heads were not hidden on (.+)$')
-_TEXT_RULE_HID = re.compile(r'^(?:(?:text rule|running head) )?"(.+)" (?:hid nothing|could not be hidden) on (.+)$')
-_TEXT_RULE_HID_EMPTY = re.compile(r'^running heads could not be hidden on (.+)$')
+_TEXT_RULE_NONE = re.compile(r'^(?:(?:text rule|[Rr]unning (?:head|foot)) )?"(.+)" (?:matched no text|was not hidden|not found) on (.+)$')
+_TEXT_RULE_NONE_EMPTY = re.compile(r'^[Rr]unning heads (?:were not hidden|not found) on (.+)$')
+_TEXT_RULE_HID = re.compile(r'^(?:(?:text rule|[Rr]unning (?:head|foot)) )?"(.+)" (?:hid nothing|could not be hidden|left visible) on (.+)$')
+_TEXT_RULE_HID_EMPTY = re.compile(r'^[Rr]unning heads (?:could not be hidden|left visible) on (.+)$')
 _ORPHAN_UNMATCHED = re.compile(r'^(\d+) orphan runs in the (.+) band were not matched by rule "(.+)"(.*)$')
 _PDF_REF = re.compile(r'\bPDF (\d+)(?:[–-](\d+))?')
 
 FOLD_TEMPLATES = (
-    ('text_rule_none', re.compile(r'^(?:(?:(?:text rule|running head) )?".+" (?:matched no text|was not hidden)|running heads were not hidden) on ')),
-    ('text_rule_hid', re.compile(r'^(?:(?:(?:text rule|running head) )?".+" (?:hid nothing|could not be hidden)|running heads could not be hidden) on ')),
+    ('text_rule_none', re.compile(r'^(?:(?:(?:text rule|[Rr]unning (?:head|foot)) )?".+" (?:matched no text|was not hidden|not found)|[Rr]unning heads (?:were not hidden|not found)) on ')),
+    ('text_rule_hid', re.compile(r'^(?:(?:(?:text rule|[Rr]unning (?:head|foot)) )?".+" (?:hid nothing|could not be hidden|left visible)|[Rr]unning heads (?:could not be hidden|left visible)) on ')),
     ('orphan_unmatched', re.compile(r'^\d+ orphan runs in the .+ band were not matched by rule "')),
     ('th_unclear', re.compile(r'^\d+ (?:table )?header cell\(s\)(?: \(TH\))? whose direction is unclear')),
-    ('lang_misfit', re.compile(r'^(?:/Lang|Language tag) ".*" on .+ names .+, but ')),
+    ('lang_misfit', re.compile(r'^(?:/Lang|Language tag) ".*"(?: on .+)? names .+, but ')),
     ('lang_misfit', _MORE_LANG_MISFIT),
-    ('lang_bad', re.compile(r'^(?:/Lang|Language tag) ".*" on .+ is not a (?:valid )?language tag')),
+    ('lang_bad', re.compile(r'^(?:/Lang|Language tag) ".*"(?: on .+)? is not a (?:valid )?language tag')),
     ('lang_bad', _MORE_LANG_BAD),
 )
 
 def fold_key(issue):
     """Template id for a repeating executor finding, else None. AI deferrals and check rows never fold."""
-    if not isinstance(issue, dict) or issue.get('kind') != 'executor': return None
+    if not isinstance(issue, dict) or issue.get('kind') != 'executor' or issue.get('sources'): return None   # a finding from two sources keeps a row of its own
     text = str(issue.get('text') or '')
     for tid, pat in FOLD_TEMPLATES:
         if pat.match(text): return tid
@@ -506,8 +511,8 @@ def short_item(tid, text):
 def fold_sentence(tid, items, pages):
     """The plain-language heading for a grouped row of repeating executor findings."""
     n = len(items)
-    if tid == 'text_rule_none': return f'{n} running heads were not hidden'
-    if tid == 'text_rule_hid': return f'{n} running heads could not be hidden'
+    if tid == 'text_rule_none': return f'{n} running heads or feet not found'
+    if tid == 'text_rule_hid': return f'{n} running heads or feet left visible'
     if tid == 'orphan_unmatched': return f'{n} running-head rules missed unmarked text'
     if tid == 'th_unclear':
         np = len(pages) if pages else n
@@ -541,10 +546,10 @@ def fold_issues(issues):
             items = groups[gk]
             pages = sorted({p for it in items for p in (it.get('pages') or _pages_in_text(it.get('text'))) if isinstance(p, int)})
             out.append({'kind': x['kind'], 'topic': x.get('topic') or topic_of(x), 'text': fold_sentence(k, items, pages),
-                        'pages': pages, 'count': len(items), 'originals': [short_item(k, it['text']) for it in items],
+                        'pages': pages, 'count': sum(it.get('n', 1) for it in items), 'originals': [short_item(k, it['text']) for it in items], 'notes': [it.get('note') or '' for it in items],
                         'where': x.get('where'), 'first': items[0], 'folded': True})
         else:
             out.append({'kind': x['kind'], 'topic': x.get('topic') or topic_of(x), 'text': x['text'],
-                        'pages': list(x.get('pages') or _pages_in_text(x.get('text'))), 'count': 1, 'originals': None,
+                        'pages': list(x.get('pages') or _pages_in_text(x.get('text'))), 'count': x.get('n', 1), 'originals': None,
                         'where': x.get('where'), 'first': x, 'folded': False})
     return out

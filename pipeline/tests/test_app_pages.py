@@ -75,6 +75,23 @@ def test_the_app_serves_the_built_page_on_the_run_page_and_a_previous_result():
     with open(os.path.join(HERE, '..', 'webapp', 'server.py'), encoding='utf-8') as f: src = f.read()
     assert 't = PG.page(os.path.realpath(R), J, applog) or t' in src and 't = PG.page(d, J, applog) or t' in src
 
+def test_review_md_in_the_app_counts_what_the_page_counts(tmp_path):
+    """#227: an older run's review.md keeps its stored numbers on disk; in the app its Overview says today's, as the page does."""
+    import re, report_html as H
+    R, J = old_run(tmp_path); p = os.path.join(R, 'record.json')
+    with open(p, encoding='utf-8') as f: r = json.load(f)
+    now = H.glance_of(R, r)['needs_person']['total']
+    text = '# Review\n\n## Overview\n\n**Needs a person:** 99 (0 deferred by the AI)\n\nAutomated checks are evidence, not legal sign-off.\n\n## Automated Checks\n\n| kept |\n'
+    r['glance'] = {'schema': 'glance/0.7', 'needs_person': {'total': 99}}; core.save(p, r)
+    before = shas(R); t = PG.overview(R, text)
+    assert re.search(r'\*\*Needs a person:\*\* (\d+)', t).group(1) == str(now) != '99'
+    assert t.count('## Overview') == 1 and t.endswith('## Automated Checks\n\n| kept |\n') and shas(R) == before
+    r['glance'] = H.glance_of(R, r); core.save(p, r)
+    assert PG.overview(R, text) == text                          # current already: as it is
+    r['glance'] = {}; r.pop('sections_version'); core.save(p, r)
+    assert PG.overview(R, text) == text                          # a record with no sections: as stored
+    with open(os.path.join(HERE, '..', 'webapp', 'server.py'), encoding='utf-8') as f: assert 'md_page(PG.overview(d, t, applog)' in f.read()
+
 R220 = sorted(glob.glob(os.path.join(HERE, '..', '..', 'runs', 'batches', 'r220fin-a', 'bringing')))
 @pytest.mark.skipif(not R220, reason='the r220fin runs are local only (never committed)')
 def test_a_copy_of_an_r220fin_run(tmp_path):

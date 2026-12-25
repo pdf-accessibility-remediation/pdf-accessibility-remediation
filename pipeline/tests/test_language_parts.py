@@ -447,11 +447,11 @@ def test_refused_places_listed_under_their_reason(tmp_path):
     lines = md.splitlines(); i = lines.index('- A tag here would change how the page looks: 2')
     assert f'- {why}: 2' not in lines                          # apply.py's own words stay in the record only
     assert lines[i + 1:i + 3] == ['  - "mono no aware" (Japanese (Romanized)) · PDF 1', '  - "kōan" (Japanese (Romanized)) · PDF 1']
-    assert '**Not placed by the executor (2):**' in md and 'more, in' not in md
+    assert '**Not placed by the pipeline (2):**' in md and 'more, in' not in md
     dot = r'<span class="dot" aria-hidden="true"></span><span class="vh">Needs a person: </span>'
     assert re.search(r'<li[^>]*>A tag here would change how the page looks: 2<ul><li[^>]*class="need"[^>]*>' + dot + r'"mono no aware" \(Japanese \(Romanized\)\) · <a [^>]*>PDF&nbsp;1</a></li>'
                      r'<li[^>]*class="need"[^>]*>' + dot + r'"kōan" \(Japanese \(Romanized\)\) · <a [^>]*>PDF&nbsp;1</a></li></ul></li>', html), 'a nested list in review.html'
-    assert '**Needs a person:** ' in md and '· 2 language tags not placed by the executor)' in md   # counted in the Overview
+    assert '**Needs a person:** ' in md and ' left by the pipeline, including 2 language tags not placed · ' in md   # counted in the Overview
 
 def test_refused_places_past_twenty_point_to_the_record(tmp_path):
     why = 'the page would look different'

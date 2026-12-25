@@ -103,3 +103,15 @@ def page(R, J, log=lambda m: None):
     except Exception as e:                               # never an error on the page: the stored file, and a note
         log(f'{R}: report page not built with the current code ({type(e).__name__}: {e}); the stored page is shown')
         return None
+
+def overview(R, text, log=lambda m: None):
+    """review.md's text as the app shows it: an older run's "Overview" counted as its report page counts today (#227), so the
+    two agree. The file is not changed; a run whose stored numbers are current, or that the current code can't draw, is shown as it is."""
+    import report_html as H
+    from lib import glance as G, sections as SEC
+    try:
+        with open(os.path.join(R, 'record.json'), encoding='utf-8') as f: rec = json.load(f)
+        if (rec.get('glance') or {}).get('schema') == G.SCHEMA or rec.get('sections_version') != SEC.VERSION: return text
+        return G.replace_block(text, G.glance_md(H.glance_of(R, rec)))
+    except Exception as e:
+        log(f'{R}: review.md shown as stored ({type(e).__name__}: {e})'); return text

@@ -215,6 +215,8 @@ The tests in `pipeline/tests/` call one function at a time with hand-made inputs
   - `run_api.sh` stops a locked PDF before the cost estimate, with and without intake.
   - The damaged file is the first 20 bytes of a PDF. A file cut in half is not enough, because qpdf rebuilds it and it opens.
 - `test_sections.py`: `review.md` turned into sections and back gives the same lines, and the WCAG-only view leaves out the PDF/UA-only parts.
+- `test_deferred_list.py` (#227, the "Deferred" list): each pair of findings that is one row, and close cases that stay two; a row with two sources under both of them, with its links; what an approval of the OCR text closes, for all pages and for some; the findings that had no row; the plain sentences; the sections' numbers against the total; and an older result, on the page and in review.md
+- `test_hawaiian_box.py` (#227, "Pages in Hawaiian" on the review page): what the section shows, the record of the check, taking it back, what ends it, and a book without such pages
 - `test_tablegrid.py`: where cells sit with spans counted, who heads what (plain grids, title, note, group and repeated rows, two-level headers, row headers spanning rows, empty cells, false header cells), each reading that is refused, with its code and row, and the rows that can't leave the table (`check_leaving`). `test_tablecells.py` pins what makes a cell empty and a row unable to leave its table, and that `apply.py` and `audit.py` use that one rule (#82).
 - `test_pagereads.py`: whole-page readings of Hawaiian pages (#49):
   - which pages are read (the share of longer words with Hawaiian shape)

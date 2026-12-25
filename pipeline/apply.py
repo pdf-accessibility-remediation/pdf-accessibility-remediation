@@ -122,7 +122,16 @@ def reject(op, why, one_tag=False):
     if one_tag:
         for x in log['rejected']:
             if x['op'] == op and x['why'] == why: return x
-    log['rejected'].append({'op': op, 'why': why}); return log['rejected'][-1]
+    pg = op_page(op)
+    log['rejected'].append({'op': op, 'why': why, **({'page': pg} if pg else {})}); return log['rejected'][-1]
+def op_page(op):
+    """The PDF page a refused decision is about, for the page a person opens (#227): the one its words name, else the first page of
+    the tag they name ("alt 512 0", "artifact running head (512, 0)"), as the tag tree is now. None when neither says."""
+    if m := re.match(r'^(?:off-page text|untagged|artifact|lang|figure order|page_figures) PDF (\d+)\b', op): return int(m[1])
+    m = re.search(r'(?:^| )\(?(\d+),? (\d+)\)?$', op)
+    if not m or (og := (int(m[1]), int(m[2]))) not in eff_pg: return None
+    try: return min((p for p in pages_of(pdf.get_object(og), eff_pg[og]) if p), default=eff_pg[og])
+    except Exception: return eff_pg[og]                  # a record must never stop the step that refuses
 def rule_fix(rule, n, example=None):            # what the executor changed for a veraPDF rule (review.md: "Who fixes")
     if not n: return
     r = log['rule_fixes'].setdefault(rule, {'changed': 0, 'examples': []}); r['changed'] += n
@@ -6081,8 +6090,7 @@ def op_page_readings(spec):
     if part:
         log['deferred'].append({'what': f'Characters of AI readings not placed ({len(part)} page{"" if len(part) == 1 else "s"})',
                                 'why': 'part of the AI\'s reading could not be placed in these pages\' OCR text, so a screen reader doesn\'t read it: '
-                                       + '; '.join(f'PDF {r["page"]}, {r["unplaced"]} of {r["reading_chars"]} Chinese, Japanese or Korean characters' for r in part)
-                                       + '. A person who reads the language compares the reading with the page', 'pages': [r['page'] for r in part]})
+                                       + '; '.join(f'PDF {r["page"]}, {r["unplaced"]} of {r["reading_chars"]} Chinese, Japanese or Korean characters' for r in part), 'pages': [r['page'] for r in part]})
     if drafts:
         log['deferred'].append({'what': f'CJK OCR: needs a person ({len(drafts)} pages)',
                                 'why': "the AI's reading of these pages did not match the OCR's lines (a map, a newspaper, lines the OCR missed): "

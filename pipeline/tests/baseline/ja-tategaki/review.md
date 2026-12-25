@@ -24,7 +24,7 @@ Time: intake 0.1s · audit 1.2s · reuse saved reply 1.5s · language tags: save
 - Accessibility Evaluation: Not Completed
 
 **Safety checks:** OK ✔ pages look the same · OK ✔ text unchanged · OK ✔ all content tagged or decoration · OK ✔ tag-tree index points into the tree · OK ✔ every font readable  
-**Needs a person:** 3 (0 deferred by the AI · 0 left by the pipeline · 2 CHECK rows · 1 language tag not placed by the executor)  
+**Needs a person:** 3 (0 deferred by the AI · 0 left by the pipeline · 2 CHECK rows · 1 language tag not placed by the pipeline)  
 **AI decisions:** 3 in the work order · 1 word form under "Languages", applied without review by a person  
 **Fixed automatically (no AI):** bookmarks built 4 · title shown in the window 1  
 **veraPDF (WCAG 2.2 machine checks):** 0 WCAG rules failing before (0 checks) → 0 after (0 checks) · 0 newly failing
@@ -66,7 +66,7 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 | Every Note has a unique ID | OK | 0 notes · 0 without ID · 0 duplicate · 0 not in the ID tree |
 | Bookmarks present (documents over 9 pages) | OK | 4 bookmarks (built from 4 heading tags) |
 | Model reply held one work order | OK | one |
-| Executor applied every decision | **CHECK** | 1 language tag not placed (listed under "Language Tags") |
+| The pipeline applied every decision | **CHECK** | 1 language tag not placed (listed under "Language Tags") |
 | Language tags hold their words | OK | 1 tags checked · 0 not matching their words or language |
 | Nothing left for a person by the pipeline | OK | 0 left (listed under "Left for a Person by the Pipeline") |
 | Fonts: every glyph defined (no .notdef) | OK | none found |
@@ -114,7 +114,7 @@ Words and passages in another language get a language tag, so a screen reader sw
 
 Runs of Hangul tagged Korean by the fixed rule: 1
 
-**Not placed by the executor (1):** the page and its text stay as they were; the words are read in the book's language.
+**Not placed by the pipeline (1):** the page and its text stay as they were; the words are read in the book's language.
 
 - In rotated or vertical text: 1
   - "moss" (English) · PDF 2

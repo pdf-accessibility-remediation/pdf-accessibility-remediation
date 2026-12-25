@@ -152,7 +152,7 @@ def check(wo, digest, not_sent, words_sent, order=None, tables=None, check_topic
                    else ocrwords.ADDS_MARK if ocrwords.added_marks(words[i]['text'], reads)      # #224
                    else ocrwords.TOO_DIFFERENT
                    if distance(words[i]['text'], reads) > max(2, 0.34 * len(skeleton(reads))) else None)
-            if why: drop('ocr_words', it, why); continue
+            if why: drop('ocr_words', it, why, **({'text': words[i]['text'], 'pages': words[i].get('pages') or []} if i in words else {})); continue
             out.append({'id': i, 'text': words[i]['text'], 'reads': reads, 'count': words[i]['count']})
         if out: wo['ocr_words'] = out
     if 'page_readings' in wo:                   # whole-page readings of scanned pages (read_pages.py): [{page, text, kind?}], kind cjk for #119

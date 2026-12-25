@@ -23,16 +23,16 @@ def record(*items):
     return {'document': {'pages': 5}, 'sections_version': S.VERSION, 'sections': [checks(*FIVE), lang_section(*items)]}
 
 def test_a_word_form_the_executor_could_not_tag_needs_a_person():
-    """Each place listed under "Not placed by the executor" counts once and gets a dot; the finder's own "words not
+    """Each place listed under "Not placed by the pipeline" counts once and gets a dot; the finder's own "words not
     tagged" (language_status.unplaced) are another list and stay out."""
     rec = record(REFUSED, FINDER)
     g = G.glance(rec, None, sections=rec['sections'])
-    assert g['needs_person'] == {'total': 1, 'ai_deferrals': 0, 'executor_deferrals': 0, 'check_rows': 0, 'language_unplaced': 1}
+    assert g['needs_person'] == {'total': 1, 'ai_deferrals': 0, 'executor_deferrals': 1, 'check_rows': 0, 'language_unplaced': 1}
     assert H.need_items(rec['sections']) == {'16-language-tags': ['16-language-tags-2']}   # the dots: the same line
-    assert g['page_level'] == {'3': 'person'} and g['page_notes']['3'] == ['Language tag not placed: "engi emaki" (Japanese (Romanized))']
-    assert g['issues'] == []                                   # listed under "Language Tags", not with the findings
+    assert g['page_level'] == {'3': 'person'} and g['page_notes']['3'] == ['1 language tag not placed']
+    assert [(x['text'], x['pages'], x['topic'], x['src']) for x in g['issues']] == [('1 language tag not placed', [3], 'Languages', 'lang:unplaced')]   # #227: open work has a row in the list
     line = next(l for l in G.glance_md(g) if l.startswith('**Needs a person:**'))
-    assert line.startswith('**Needs a person:** 1 (0 deferred by the AI · 0 left by the pipeline · 0 CHECK rows · 1 language tag not placed by the executor)')
+    assert line.startswith('**Needs a person:** 1 (0 deferred by the AI · 1 left by the pipeline, including 1 language tag not placed · 0 CHECK rows)')
 
 def test_a_run_with_no_refusals_reads_as_before():
     rec = record(FINDER)

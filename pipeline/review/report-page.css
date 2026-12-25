@@ -46,7 +46,7 @@ body:has(#pdfrem-panel) .filebit {display:none}
 #main ul.group-issue {list-style:none;padding:0;margin:0}
 .refs {display:flex;gap:3px 18px;flex-wrap:wrap;align-items:baseline;margin-top:3px}
 .refs a {text-underline-offset:3px}
-.refs>a {font-weight:550}
+.refs>a,.refs>ul.links a {font-weight:550}
 .needs h3 span {color:var(--muted);font-weight:400}
 .considered,.flagged {font-weight:600}
 .stats .metric {font-variant-numeric:tabular-nums;font-weight:650}
@@ -246,6 +246,9 @@ body:has(#pdfrem-panel) .filebit {display:none}
 #main #issues .src {display:block;margin-top:4px;font-size:13px;font-style:italic;color:var(--muted)}   /* the source, under the category's pill */
 #main #issues .src.safety {color:var(--reject)}
 #main #issues td.nw,#main #issues a.pg {white-space:normal}
+#main ul.links {list-style:none;margin:0;padding:0}   /* a joined row's links, one per line */
+#main ul.links>li {margin:0;padding:0}
+#main ul.links>li+li {margin-top:4px}
 @media(min-width:1081px){#main #issues a.pg {white-space:nowrap}}   /* wide enough: a page link stays on one line */
 #main .band ul.grouped {margin:4px 0 0;padding-left:18px;font-size:13px;color:var(--ink)}
 #main .band ul.grouped li[hidden],#main .band .more-link[hidden] {display:none}

@@ -71,7 +71,7 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 | Every Note has a unique ID | OK | 0 notes · 0 without ID · 0 duplicate · 0 not in the ID tree |
 | Bookmarks present (documents over 9 pages) | OK | 22 bookmarks (built from 22 heading tags) |
 | Model reply held one work order | OK | one |
-| Executor applied every decision | OK | 0 rejected · 0 failed (listed under "Decisions Not Applied") |
+| The pipeline applied every decision | OK | 0 rejected · 0 failed (listed under "Decisions Not Applied") |
 | Printed tables have table tags | **CHECK** | 1 likely printed table with no table tag (PDF 21) · 14 areas tabular in part, unclear (PDF 12–13, PDF 20, PDF 22–23, PDF 25–26, PDF 33, PDF 38, PDF 41–42, PDF 47, PDF 49) |
 | Nothing left for a person by the pipeline | **CHECK** | 4 left (listed under "Left for a Person by the Pipeline") |
 | Fonts: every glyph defined (no .notdef) | OK | none found |

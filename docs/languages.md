@@ -318,9 +318,10 @@ approved.
      `record.json` (`apply.language_parts.refused_places`, every place). review.html shows the same list,
      nested under each reason, right after the section's opening paragraph.
    - **Each place not placed needs a person** (#223 (Report page: make the page cleaner and easier to read)): it
-     counts once in "What Needs a Person" (review.md's Overview adds "N language tags not placed by the executor"),
-     gets the yellow dot and its page is yellow in the page strip. The report page lists them under "Language Tags",
-     not under "Deferred". The language finder's own "words not tagged" are another list and are not counted.
+     counts once in "What Needs a Person" (review.md's Overview says "including N language tags not placed"),
+     gets the yellow dot and its page is yellow in the page strip. The report page names them in one row on the
+     "Deferred" list (#227), with their pages and a link to "Language Tags", where every place is listed. The
+     language finder's own "words not tagged" are another list and are not counted.
    - **A place across several runs** gets one Span over its runs, written in the executor's last step, after every
      check: all its runs under one element, next to each other, none tagged by a fixed rule (kana, hangul), and the
      page looking the same after the splits.
@@ -375,7 +376,7 @@ Japanese or Chinese, in the review page's "Languages" section"). The reviewer ch
 **Vertical text (tategaki, #74).** Words are read down a column: a Latin word set sideways in it ("moss" in Japanese
 text) is one word, and a candidate like any other (before #74 each of its letters was a word of its own, so it never
 was). The executor tags rotated or vertical text in whole pieces only, so a word inside a longer run is named but not
-placed: it is listed under "Not placed by the executor" for the reviewer. The regression book ja-tategaki keeps both
+placed: it is listed under "Not placed by the pipeline" for the reviewer. The regression book ja-tategaki keeps both
 tested (its replay applies the saved language decisions, `lang_reply.json`).
 
 **Decided by the reading printed beside them (#123).** Before any request, `lib/hanreading.py` decides a Han-only word
@@ -608,7 +609,7 @@ switches once, not mid-title. `LANG_GROW=off` turns it off.
     - **A place drawn in two text objects** (#227) is tagged whole: the PDF may draw one line of a title in several text
       objects, so the place is cut once in each and one Span holds the pieces in reading order. The one exception is a
       place whose language code is in question (see [Language codes in question](#language-codes-in-question)): it was never
-      tagged before, so it waits for a person ("Not placed by the executor").
+      tagged before, so it waits for a person ("Not placed by the pipeline").
     - **A cut that changes the page is left out alone** (#227). Every place cut out of a run is checked by drawing the page
       before and after. When a run, or a linked group of runs, looks different, its places are tried again from the page's
       original content: each alone, then those that pass together, or one at a time in reading order when together they
@@ -785,7 +786,7 @@ language; the list gives their pages." The review page shows the same under "Lan
 
 The count is in the Language Tags line's details ("Approved (… · 12 words not tagged)"). It is not a
 condition of Ready. A place the executor refuses late (the page would look different, …) is not
-counted here: it is in "Not placed by the executor".
+counted here: it is in "Not placed by the pipeline".
 
 **A letter in its own child tag is no longer a reason** (#170). A publisher's export may put one letter of a word (an
 accented "ô" drawn in another font) in its own Span inside the paragraph: P [ "… Ky" ‖ Span [ "ô" ] ‖ "nggi …" ]. Such a

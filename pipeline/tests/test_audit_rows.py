@@ -108,8 +108,8 @@ def test_the_title_row_and_its_label(tmp_path):
     (tmp_path / 'reply.txt').write_text(json.dumps({'model': 'm', 'choices': [{'message': {'content': json.dumps({'document': {'lang': 'en'}})}, 'finish_reason': 'stop'}],
                                                     'usage': {'prompt_tokens': 1000, 'completion_tokens': 100, 'cost': 0.3}}))
     R = tmp_path / 'run'; run_api(tmp_path, R, LANG_TAGS='off', KEEP='1')
-    said = '"Synthetic language test" (kept from the source PDF: the AI set no title, so a person confirms this one against the title page) · en'
-    assert f'| {TITLE_ROW} | **CHECK** | {said} |' in (R / 'review.md').read_text()
+    said = '"Synthetic language test" (kept from the source PDF: the AI set no title, so a person confirms this one against the title page)'
+    assert f'| {TITLE_ROW} | **CHECK** | {said} · en |' in (R / 'review.md').read_text()                 # the list of open problems leaves the language out: it is set
     assert f'Document title to confirm: {said}' in [i['text'] for i in json.loads((R / 'record.json').read_text())['glance']['issues']]
     def label(detail):
         g = glance.glance({'document': {'pages': 3}}, f'# b\n\n## Automated Checks\n\n| Check | Result | Detail |\n|---|---|---|\n| {TITLE_ROW} | **CHECK** | {detail} |\n')

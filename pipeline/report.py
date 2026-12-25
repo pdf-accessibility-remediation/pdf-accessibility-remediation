@@ -387,6 +387,7 @@ record = {
                                         'sha256': in_src.get('sha256')}} if src != in_src else {})},
     'intake': intake, **({'hand_edit': he} if he else {}),
     'run': run, 'workorder': wo, 'validation_dropped': val.get('dropped', []),
+    **({'low_resolution': {'figures': len(digest['low_resolution']), 'pages': sorted({x['page'] for x in digest['low_resolution']})}} if digest.get('low_resolution') else {}),   # the row below names the first 20 figures only
     'apply': {'applied': log.get('applied'), 'rejected': log.get('rejected'), 'failed': log.get('failed'),
               'deferred': log.get('deferred'), 'han_only_runs': len(han), 'han_only_open': None if han_left is None else len(han_left),   # review 19 M1: None: the language step was not run
               'han_only_pages': sorted({h['page'] for h in han_shown if isinstance(h.get('page'), int)}), 'empty_notes_removed': log.get('empty_notes_removed', []),
@@ -672,6 +673,10 @@ ocx = (log.get('ocr_corrections') or {}).get('pages') or []      # #210: pages a
 ocx_on = [x for x in ocx if x.get('attached')]; ocx_off = [x for x in ocx if not x.get('attached')]
 def _by(xs): return '; '.join(f'{pgs([x["page"] for x in g])} by {w} on {DT.day(d)}' for (w, d), g in
                               itertools.groupby(sorted(xs, key=lambda x: (str(x.get('reviewer')), str(x.get('date')), x['page'])), key=lambda x: (x.get('reviewer'), x.get('date'))))
+for d_ in log.get('deferred') or []:                   # #227: apply.py didn't meet these words, so the audit's list says where they were read
+    if re.match(r'\d+ OCR word forms? with a reading', str(d_.get('what') or '')) and 'pages' not in d_:
+        mine_ = [w for w in digest.get('ocr_words') or [] if w.get('text') in {x['text'] for x in ow_missing}]
+        if any(w.get('pages') for w in mine_): d_['pages'] = sorted({p for w in mine_ for p in w.get('pages') or []})
 SPAN_WHY = {'visible': 'where the page itself shows that text', 'font': 'where the PDF doesn\'t say which letter is which', 'draft': 'in an AI reading a person approved'}
 def spans_why(xs):
     """Why some words got spoken text, each reason with its count (apply.py spans_why, #224); '' for a record that doesn't say."""
@@ -946,7 +951,7 @@ checks = [
         + ' (see "Work Order Reviewed by a Person")')] if rv else []),
     ('Model reply held one work order', ok(not rb),
      f'{rb["count"]} work orders; the last one (the model\'s final answer) was used, as written (see "The model\'s reply held {rb["count"]} work orders")' if rb else 'one'),
-    ('Executor applied every decision', ok(not log.get('rejected') and not log.get('failed') and not lang_refused),
+    ('The pipeline applied every decision', ok(not log.get('rejected') and not log.get('failed') and not lang_refused),
      (f'{lang_refused} language tag{"" if lang_refused == 1 else "s"} not placed (listed under "Language Tags")'
       if lang_refused and not log.get('rejected') and not log.get('failed') else
       f'{len(log.get("rejected") or [])} rejected · {len(log.get("failed") or [])} failed (listed under "Decisions Not Applied")'
@@ -1361,7 +1366,7 @@ _ch = log.get('contents_heads') or {}
 if _ch.get('made') or _ch.get('level'):            # #227: not in the work order, so the review page didn't show them
     n += 1; L += [f'### {n}. Headings added from the contents page ({len(_ch["made"])})', '']
     if _ch['made']:
-        L += ['The contents page names each of these titles and its page. The line there was tagged as a paragraph, and was made a heading by the executor, '
+        L += ['The contents page names each of these titles and its page. The line there was tagged as a paragraph, and was made a heading by the pipeline, '
               'for a person to check. These are not decisions of the AI, and the review page did not show them. Check that each is a heading and that its level is right.', '']
         L += [xl(lambda X: f'- {pg(x["page"])}: "{X(x["text"])}" is now {x["to"]}', pages=[x['page']]) for x in _ch['made']] + ['']
     if _ch['level']:
@@ -1622,7 +1627,7 @@ if art.get('elements') or art.get('text_rules') or art.get('untagged'):
         elif b_['nothing'] and len(b_['nothing']) < (b_['pages'][1] - b_['pages'][0] + 1):
             L.append(f'  - Matched nothing on {page_ranges(b_["nothing"])} (not counted).')
     ha_ = [x for x in log.get('heads_added') or [] if not x.get('read')]        # #227: hidden after the review, so every line is named, none cut off
-    if ha_: L.append(f'- Running heads on pages no rule covers: {len(ha_)} more line{" was" if len(ha_) == 1 else "s were"} hidden by the executor. '
+    if ha_: L.append(f'- Running heads on pages no rule covers: {len(ha_)} more line{" was" if len(ha_) == 1 else "s were"} hidden by the pipeline. '
                      'The work order doesn\'t ask for this, so the review page didn\'t show it. Each line requires a look on its page:')
     for why_, say_ in (('number', 'Same words and height as a running head that a rule hides, with the page\'s own number'),
                        ('before', 'Same words, size and height as a running head hidden on a page shortly before, without a page number'),
@@ -1655,7 +1660,7 @@ for k, m in enumerate(mlist):
         moves.append(f'{tag}Section on {pgr(*sm["pages"])} moved to read before {pg(sm["before_page"])}' + (f', after {pg(sm["after_page"])}' if sm.get('after_page') else '')
                      + f', inside the {sm["host"]} on {pgr(*sm["host_pages"])}')
         if pv.get('moved_pages') and (pv['moved_pages'] != sm['pages'] or pv.get('host_pages') != sm['host_pages']):
-            moves.append(f'{tag}The executor matched differently from the review page\'s preview, which moved {pgr(*pv["moved_pages"])} into the '
+            moves.append(f'{tag}The pipeline matched differently from the review page\'s preview, which moved {pgr(*pv["moved_pages"])} into the '
                          f'{pv.get("host")} on {pgr(*pv["host_pages"])}: earlier steps changed the tag tree. Listen through both places')
     elif pv.get('candidates') == 1 and pv.get('host_found'):
         moves.append(f'{tag}The section move was not made, though the review page\'s preview expected it to work: earlier steps changed the tag tree '
@@ -1779,7 +1784,7 @@ arg = log.get('artifact_refused_glyph_in_text') or []
 if arg:                                                # #125: tiny glyph images inside running text refused as AI decoration
     n += 1; L += [f'### {n}. Tiny glyph images inside running text refused as decoration ({len(arg)})', '',
                   'These tiny images sit inline inside running text (for example a printed character, diacritic or symbol drawn as a bitmap). '
-                  'The AI marked them as decoration, which would drop characters from the text, so the executor left them as figures for a person '
+                  'The AI marked them as decoration, which would drop characters from the text, so the pipeline left them as figures for a person '
                   'to give spoken text (ActualText) in review, or to mark as decoration if an item is truly an ornament.', '']
     L += [f'- **Refused**, {pg(x["page"])}, Figure {x["obj"]}: AI label "{x.get("label") or "glyph"}"' for x in by_page(arg)] + ['']
 aru = log.get('artifact_refused_unreadable_page') or []
@@ -2130,7 +2135,7 @@ if han_shown or d_ex:
     L.append('')
 bad = log.get('rejected', []) + log.get('failed', []) + val.get('dropped', [])
 if bad:
-    n += 1; L += [f'### {n}. Decisions not applied ({len(bad)})', '', 'Rejected by validation or by the executor; nothing was half-applied.', '']
+    n += 1; L += [f'### {n}. Decisions not applied ({len(bad)})', '', 'Rejected by validation or by the pipeline; nothing was half-applied.', '']
     import re as _re
     grp = collections.Counter((_re.sub(r'[\d(][\d, )]*', '#', _re.sub(r'PDF \d+(?:–\d+)?(?: \(printed [^)]*\))?', 'PDF', str(b.get('op') or b.get('where') or '(no operation recorded)'))).split(' #')[0],
                                b.get('why') or b.get('error') or '(no reason recorded)') for b in bad)
@@ -2292,7 +2297,7 @@ if langreq_.has_forms(lp_) or lang_log or haw_el_ or (isinstance(ai_override, di
               + (f'the AI tagged them {LT.name(a_) or a_}; changed to {LT.name(b_) or b_}.' if a_ != b_ else f'the AI\'s {LT.name(a_) or a_} is kept.')
               + f' {str(fs_[0][1]["group_approval"].get("evidence") or "").strip()}.', '']
     if lang_refused:
-        L += [f'**Not placed by the executor ({lang_refused}):** the page and its text stay as they were; the words are read in the book\'s language.', '']
+        L += [f'**Not placed by the pipeline ({lang_refused}):** the page and its text stay as they were; the words are read in the book\'s language.', '']
         places_ = [x for x in lang_log.get('refused_places') or [] if isinstance(x, dict)]
         for w, c in sorted((lang_log.get('refused') or {}).items(), key=lambda x: -x[1]):
             ps_ = by_page([x for x in places_ if x.get('why') == w])          # each place under its reason, as the record keeps it

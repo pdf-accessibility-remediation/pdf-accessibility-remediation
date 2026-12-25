@@ -394,6 +394,7 @@ button.clear { padding: 1px 8px; font-size: 13px; color: var(--muted); }
 /* OCR Text: the book's OCR text, shown as it is, and a person's verdict on it (never an edit of the text) */
 #ocr-text { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; margin: 0 0 16px; }
 #ocr-text > h2 { margin-top: 0; }
+#hawaiian { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; margin: 0 0 16px; } #hawaiian > h2 { margin-top: 0; } #hawaiian summary { cursor: pointer; font-weight: 600; } #hawaiian details { margin: 6px 0; } #hawMsg.err { color: var(--reject); }   /* #227 */
 #ocr-text fieldset { border: 1px solid var(--rule); border-radius: var(--r); margin: 8px 0; padding: 0 10px 6px; }
 #ocr-text legend { font-weight: 600; padding: 0 4px; margin-bottom: -2px; }
 /* each choice: its radio centred on its label, the name semi-bold */
@@ -1107,6 +1108,40 @@ function ocrJump(e) {                                   // links: open the pages
   if (!f.open) { f.open = true; ocrPagesOpen = true; }
   goTo(document.getElementById(a.getAttribute('href').slice(1))); history.replaceState(null, '', a.getAttribute('href'));
 }
+// #227: a person who reads Hawaiian checks the pages the AI read, the text shown as the finished PDF holds it. Optional: it closes those pages' lines
+// on the "Deferred" list and never changes "Ready to Ship?". The tick is recorded at once, for the text shown (HAW.state), and ends when that changes.
+let HAW = DATA.hawaiian || null;
+const HAW_ENDED = { changed: 'the text of these pages changed', unreadable: 'the text of these pages could not be compared with the new PDF', correction: 'the text of one of these pages was corrected' };
+function hawPage(p) {
+  const n = p.changes.length;
+  return '<details data-page="' + p.page + '"><summary>' + pdfPage(p.page, p.label) + ' · ' + (p.read ? n ? plural(n, 'word', 'words') + ' changed by the AI' : 'Read by the AI' : 'Not read by the AI') + '</summary>' +
+    '<div class="ocr-pair"><div><div class="imgs"><img loading="lazy" src="' + png(p.page) + '"' + box(png(p.page).slice(1), 0) + ' alt="PDF ' + p.page + ', the page as scanned"></div>' + wholePage(p.page, p.label) + '</div>' +
+    '<div><div class="edit-label">The Text in the Finished PDF</div><pre class="ocrtext">' + esc(p.text) + '</pre></div></div>' +
+    (n ? '<div class="removed-scroll"><table><thead><tr><th scope="col">OCR Word</th><th scope="col">Read by the AI</th></tr></thead><tbody>' +
+      p.changes.map(c => '<tr><td>' + esc(c[0]) + '</td><td>' + esc(c[1]) + '</td></tr>').join('') + '</tbody></table></div>' : '') + '</details>';
+}
+function renderHaw(say, err) {
+  const el = document.getElementById('hawaiian'); el.hidden = !HAW; if (!HAW) return;
+  const open = new Set([...el.querySelectorAll('details[open]')].map(d => d.dataset.page)), t = HAW.tick, e = HAW.ended;
+  el.innerHTML = '<h2 id="hawTitle" tabindex="-1">Pages in Hawaiian</h2><p class="ctx">OCR often misreads Hawaiian, so the AI read these pages, except where noted. Compare the text of each page with the scan. This check is optional and does not change "Ready to Ship?"</p>' +
+    (e ? '<p class="ctx"><b>To check again:</b> ' + esc(e.reviewer) + ' checked these pages on ' + esc(fmtDay(e.date)) + ', and ' + (HAW_ENDED[e.why] || 'that check ended') + ' since.</p>' : '') +
+    '<p><label><input type="checkbox" id="hawReads" aria-describedby="hawHelp"' + (t ? ' checked' : '') + (finished ? ' disabled' : '') + '> I can read Hawaiian, and the text of these pages matches the scan</label></p>' +
+    '<p class="ctx" id="hawHelp">' + (t ? 'Checked by ' + esc(t.reviewer) + ' on ' + esc(fmtDay(t.date)) + '. The check ends when the text of one of these pages changes.' :
+      'Until this is ticked, the pages in Hawaiian stay on the "Deferred" list.') + '</p><div id="hawMsg" role="status"' + (err ? ' class="err"' : '') + '></div>' + HAW.pages.map(hawPage).join('');
+  el.querySelectorAll('details').forEach(d => { d.open = open.has(d.dataset.page); });
+  if (say) document.getElementById('hawMsg').textContent = say;
+  document.getElementById('hawReads').addEventListener('change', hawTick);
+}
+async function hawTick(e) {
+  const on = e.target.checked, back = m => { renderHaw(m, true); document.getElementById('hawReads').focus(); };
+  if (!state.reviewer.trim()) { e.target.checked = !on; return needName(); }
+  e.target.disabled = true;
+  try {
+    const r = await fetch('/hawaiian', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tick: on, reviewer: state.reviewer, state: HAW.state }) });
+    const b = await r.json(); if (!r.ok) return back(b.error || 'The check was not recorded.');
+    HAW = b.hawaiian; renderHaw(on ? 'Recorded. The pages in Hawaiian are off the "Deferred" list.' : 'Taken back. The pages in Hawaiian are on the "Deferred" list again.'); nav(); document.getElementById('hawReads').focus();
+  } catch (x) { back('Could not reach the review server: is it still running?'); }
+}
 function toReplaced() {                                 // #227: the list of replaced words, its first page open (the notice's link here, and the run page's #ocr-replaced)
   const s = document.getElementById('ocr-replaced'); if (!s) return;
   const f = s.querySelector('details.removed'); if (f) f.open = true;
@@ -1158,7 +1193,7 @@ async function ocrPost(n, body, done) {
     const r = await fetch('/ocr-correction', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
     const b = await r.json();
     if (!r.ok) { ocrBox.querySelectorAll('#ocr-page-' + n + ' button').forEach(x => { x.disabled = false; }); return fixSay(n, esc(b.error || 'The correction was not saved.'), true); }
-    delete ocrEdits[n]; OCR = b.ocr; renderOcr();
+    delete ocrEdits[n]; OCR = b.ocr; HAW = b.hawaiian; renderOcr(); renderHaw();
     if (b.languages && !OCR_ONLY) langAfterCorrection(b.languages);   // #215: the words it holds, as rows, at once
     nav(); ocrStopDone();
     fixSay(n, done(b));
@@ -1315,9 +1350,9 @@ function draftShow(d) {
     .concat((P.conflicts || []).map(c => '<li>' + c.cards.map(probLink).join(' and ') + ': ' + esc(c.fix) + (NOT_YOURS[c.origin] || '') + '</li>'))
     .concat((P.unplaced || []).map(u => '<li>' + esc(u.fix) + '</li>'));
   h += list(left.length, 'choice left out of this draft', 'choices left out of this draft', left);
-  h += list(mv.length, 'section move the executor could not make', 'section moves the executor could not make', mv.map(m =>
+  h += list(mv.length, 'section move the pipeline could not make', 'section moves the pipeline could not make', mv.map(m =>
     '<li>' + (m.card ? probLink(m.card) : 'A section move') + ': not made as given; the report after Finish says why.' + why(m.refused) + '</li>'));
-  h += list(rj.length, 'other step the executor could not make', 'other steps the executor could not make', rj.map(x =>
+  h += list(rj.length, 'other step the pipeline could not make', 'other steps the pipeline could not make', rj.map(x =>
     '<li>' + esc(x.op) + ': not made; the report after Finish lists it.' + why(x.why) + '</li>'));
   const cx = r.corrections || [];                       // #224: the corrections of the OCR text the draft doesn't have, worded as on their cards
   h += list(cx.length, 'page whose correction of the OCR text could not be attached', 'pages whose corrections of the OCR text could not be attached', cx.map(c =>
@@ -1567,7 +1602,7 @@ function artifactWord(type, sub) {
            'Pagination/Watermark': 'watermark' }[k] || [type, sub].filter(Boolean).join(' / ').toLowerCase() || 'decoration';
 }
 const KEY_WORDS = {
-  sections: 'Tells the executor where the contents, notes and index sections are, so their pages are structured to match. It does not move anything in the reading order.',
+  sections: 'Tells the pipeline where the contents, notes and index sections are, so their pages are structured to match. It does not move anything in the reading order.',
   links: 'Fixes the text of links in the table of contents.',
   language: 'Marks passages in another language, so screen readers switch voice and pronunciation for them.',
   toc: 'Structures the table of contents as a list of entries.',
@@ -1592,7 +1627,7 @@ function explain(it) {
              ' instead of ' + article(b) + '. One wrong element in the style means one wrong heading.' + h1Note(a, b, it);
     case 'actual_text': return c.glyph_in_text
       ? 'Sets the printed letter or symbol screen readers speak for this tiny inline glyph image (ActualText). The page does not change. Enter only the exact character(s) printed here; if it is really a decorative ornament with no meaning, mark it as decoration instead.'
-      : 'Sets the words screen readers speak for this element in place of the printed characters. The page does not change. For text elements, the executor only accepts words that are printed under the element (for a merged heading such as “Chapter Two”, that merge must be approved); for tiny glyph images inside running text, a reviewer enters the printed character(s) directly.';
+      : 'Sets the words screen readers speak for this element in place of the printed characters. The page does not change. For text elements, the pipeline only accepts words that are printed under the element (for a merged heading such as “Chapter Two”, that merge must be approved); for tiny glyph images inside running text, a reviewer enters the printed character(s) directly.';
     case 'decoration': return c.unreadable
       ? 'Marks this picture of the whole page as decoration, so screen readers skip it. Use only if the page\'s text reads well without it, or the page holds nothing to read.'
       : 'Marks this inline ornament as decoration, so screen readers skip it. Use only if the tiny image carries no letter, diacritic or symbol.';
@@ -1606,12 +1641,12 @@ function explain(it) {
     case 'tables': return 'Marks ' + a.header_rows + ' row(s) and the first ' + a.header_cols + ' column(s) as headers, so screen readers announce them with each cell. Other cells tagged as headers become data cells.';
     case 'flatten': return 'Removes the list or table structure; its contents are read as plain paragraphs, in the same order.';
     case 'keep_lists': return 'Keeps this one-item list as a list (an automatic rule would otherwise turn it into a paragraph).';
-    case 'merges': return 'Joins two pieces into one heading, for example a chapter number and its title, so they are read together. Nothing moves in the reading order. If you reject it, spoken text the AI wrote for those headings (for example “Chapter Two …”) no longer matches the print, and the executor will refuse it too.';
+    case 'merges': return 'Joins two pieces into one heading, for example a chapter number and its title, so they are read together. Nothing moves in the reading order. If you reject it, spoken text the AI wrote for those headings (for example “Chapter Two …”) no longer matches the print, and the pipeline will refuse it too.';
     case 'artifacts':
       return it.loc[1] === 'elements' ? 'Marks this figure as decoration, so screen readers skip it. Right for ornaments and backgrounds with no information.'
         : 'Marks matching text as decoration, so screen readers skip it. Right for running heads and page numbers; if the pattern also matches real content, that content is hidden too.';
     case 'ocr_words': return 'Tells screen readers to read this OCR word with the corrected spelling. The page does not change.';
-    case 'move_section': return 'Moves the section on these pages so a screen reader reaches it just before the page named, inside the section that holds the pages around it. Nothing on the page changes. The executor makes the move only when exactly one section holds exactly these pages.';
+    case 'move_section': return 'Moves the section on these pages so a screen reader reaches it just before the page named, inside the section that holds the pages around it. Nothing on the page changes. The pipeline makes the move only when exactly one section holds exactly these pages.';
     case 'move_to_document_start': return 'Moves this element to the start of the reading order, so a screen reader reaches it first (for a cover figure read at the end). Nothing on the page changes.';
     case 'adopt_orphans': return 'Adds the text on these pages that no tag owns to the tags, as paragraphs in the order it is drawn, after the last tagged block on each page, so screen readers can reach it. Right for notes, references or body text; running heads and page numbers should be decoration instead. Listen through these pages in the finished file: this changes the reading order.';
     case 'language': return Object.entries(a || {}).every(([k, v]) => k === 'kana_runs' || k === 'runs' && !(v || []).length) && (a || {}).kana_runs === 'ja'   // apply.py op_language tags kana ja without it
@@ -1620,7 +1655,7 @@ function explain(it) {
     case 'deferrals': return 'The AI did not decide this and left it to a person. Nothing is applied; mark it Seen once you have looked.';
     case 'notes_for_reviewer': return 'The AI\'s general note to the reviewer. Nothing is applied; mark it Seen once you have read it.';
   }
-  return KEY_WORDS[it.key] || 'Another instruction to the executor (“' + it.key + '”). Approve or reject it as a whole.';
+  return KEY_WORDS[it.key] || 'Another instruction to the pipeline (“' + it.key + '”). Approve or reject it as a whole.';
 }
 function entryWords(it) {
   const a = it.ai;
@@ -1755,7 +1790,7 @@ function findingRows(it, row) {                        // a reading-order findin
       : added ? 'You added a section move for it: see its card under Added by You, which shows where it lands.'
       : n >= MAX_MOVES && addById[tid] ? 'A work order holds at most ' + MAX_MOVES + ' section moves, and this one has ' + n + ': reject or change one of them to move this section instead, or say in a note what should happen.'
       : addById[tid] ? '<button type="button" data-addmove="' + esc(a.entry) + '">Add a Section Move</button> puts it back in its printed place, with a preview of where it lands; or say in a note what should happen.'
-      : 'A section move cannot put this one back: the executor moves a section only within the section around it, at a page another section starts on, and the preview finds no such place. Say in a note what should happen, for example “move it by hand in Acrobat” or “fine as it is.”') +
+      : 'A section move cannot put this one back: the pipeline moves a section only within the section around it, at a page another section starts on, and the preview finds no such place. Say in a note what should happen, for example “move it by hand in Acrobat” or “fine as it is.”') +
       ' Mark this seen; your note is recorded in the report. ' + HANDFIX);
   } else if (a.finding === 'jump') {
     row('What was found', 'In reading order, the text on this page jumps back up the same column ' + plural(a.jumps_up, 'time', 'times') + '. A screen reader may read lines or entries on this page out of order.');
@@ -1766,17 +1801,17 @@ function findingRows(it, row) {                        // a reading-order findin
     row('What you can do', 'Changes made here cannot reorder the text within a page. Look at the pages, then mark this seen and say in a note what should happen, for example “put the columns in order in Acrobat.” The report checks these pages again after the changes. ' + HANDFIX);
   } else if (a.finding === 'figures') {
     if (c.count_moves == null) {
-      row('What was found', 'The figure moves were not worked out for this run (' + esc(c.not_worked_out || 'no trial run') + '). The report lists the figures the executor moves.');
+      row('What was found', 'The figure moves were not worked out for this run (' + esc(c.not_worked_out || 'no trial run') + '). The report lists the figures the pipeline moves.');
     } else {
       row('What was found', esc(plural(c.count_moves, 'figure is', 'figures are')) + ' read pages away from ' + (c.count_moves === 1 ? 'its' : 'their') + ' own page in the original. ' +
-        'Unless this step is turned off for the book, the executor moves such a figure back, to be read just after the text on its page.');
+        'Unless this step is turned off for the book, the pipeline moves such a figure back, to be read just after the text on its page.');
       row('Figures', (c.moves || []).map(m => 'Figure on ' + esc(pg(m.page, m.label)) + ': read after PDF ' + esc(m.was_after_page) + ' now; after PDF ' + esc(m.now_after_page) + ' after the changes').join('<br>') +
         (c.count_moves > (c.moves || []).length ? '<br>and ' + (c.count_moves - c.moves.length) + ' more.' : ''));
-      row('Worked out', 'With the AI\'s decisions as written, in a trial run of the executor on a copy (no model). A change you make here, for example rejecting the captions decision, can change them; the report lists the moves the executor actually makes.');
+      row('Worked out', 'With the AI\'s decisions as written, in a trial run of the pipeline on a copy (no model). A change you make here, for example rejecting the captions decision, can change them; the report lists the moves the pipeline actually makes.');
     }
     row('What you can do', c.ai_off
-      ? 'The AI turned this step off for this book, so these figures stay where they are read now (its reason is in its note to the reviewer, if it gave one). Approve to keep it off; Reject to have the executor move them back after all.'
-      : 'The executor does this unless it is turned off for the book. Look at a few of the pages: Approve to have them moved back; Reject to leave every figure where it is read now, for example in a plates section the text refers to by number.');
+      ? 'The AI turned this step off for this book, so these figures stay where they are read now (its reason is in its note to the reviewer, if it gave one). Approve to keep it off; Reject to have the pipeline move them back after all.'
+      : 'The pipeline does this unless it is turned off for the book. Look at a few of the pages: Approve to have them moved back; Reject to leave every figure where it is read now, for example in a plates section the text refers to by number.');
   } else if (a.finding === 'late') {
     row('What was found', esc(plural(c.count_late, 'small section is', 'small sections are')) + ' read more than 5 pages after their printed page, because a longer section before them already reads past it. ' +
       'This is common in InDesign books and is not a failure.');
@@ -1840,14 +1875,14 @@ function moveRows(it, row) {
   const d = state.decisions[it.id] || {}, mine = d.status === 'changed' && d.value, v = mine ? d.value : it.ai;
   // the preview /save worked out with the reviewed rules, once there is one for these pages; before that, the AI's
   const sp = movePvs[it.id], pv = samePv(sp, v) ? sp : mine ? {} : it.context;
-  if (it.context.move_number) row('Order', 'Move ' + esc(it.context.move_number) + ' of the AI\'s ' + moveItems.length + ': the executor makes them in turn, each on the order the earlier ones leave.');
+  if (it.context.move_number) row('Order', 'Move ' + esc(it.context.move_number) + ' of the AI\'s ' + moveItems.length + ': the pipeline makes them in turn, each on the order the earlier ones leave.');
   moveRowsFor(v, pv, mine ? ' <b>(your change)</b>' : '', row);
   const t = it.context.trial;
   if (!t || mine || rulesRejected() || moveItems.some(m => m !== it && (state.decisions[m.id] || {}).status === 'changed' || (state.decisions[m.id] || {}).status === 'rejected')) return;
   const m = t.made, ok = pv.candidates === 1 && pv.host_found;
-  row('Trial run', m ? 'the executor moved PDF ' + esc(m.pages[0]) + '–' + esc(m.pages[1]) + ' to read before PDF ' + esc(m.before_page) +
+  row('Trial run', m ? 'the pipeline moved PDF ' + esc(m.pages[0]) + '–' + esc(m.pages[1]) + ' to read before PDF ' + esc(m.before_page) +
       ', inside the ' + esc(m.host) + ' on PDF ' + esc(m.host_pages[0]) + '–' + esc(m.host_pages[1]) + (ok ? '' : ' <span class="flag">(the preview expected a refusal: the trial run is what will happen)</span>')
-    : '<span class="flag">the executor refused this move: ' + esc(t.refused) + '</span>' + (ok ? ' <span class="flag">(the preview expected it to work: the trial run is what will happen)</span>' : ''));
+    : '<span class="flag">the pipeline refused this move: ' + esc(t.refused) + '</span>' + (ok ? ' <span class="flag">(the preview expected it to work: the trial run is what will happen)</span>' : ''));
 }
 // an added move's preview: the one /save worked out, or the target's own (the suggested pages) while those are unchanged
 const addedPv = (a, t) => samePv(movePvs[aid(a)], a.value) ? movePvs[aid(a)] : samePv(t.default, a.value) ? t.context : {};
@@ -1858,7 +1893,7 @@ function moveRowsFor(v, c, mine, row) {
   if (c.after_moves) row('Worked out', 'after the ' + (c.after_moves === 1 ? 'move' : c.after_moves + ' moves') + ' made before this one: “Now” is the order ' + (c.after_moves === 1 ? 'it leaves' : 'they leave') + '.');
   if (c.candidates == null) { row('Preview', 'not available for this run (audited before the reading order was recorded in full)'); return; }
   if (c.candidates !== 1 || !c.host_found) {
-    row('Preview', '<span class="flag">The executor will refuse this move: ' + (c.candidates !== 1 ? c.candidates + ' sections hold pages inside this range (exactly one is needed)' : '') +
+    row('Preview', '<span class="flag">The pipeline will refuse this move: ' + (c.candidates !== 1 ? c.candidates + ' sections hold pages inside this range (exactly one is needed)' : '') +
       (c.candidates !== 1 && !c.host_found ? ', and ' : '') + (!c.host_found ? 'no section holds both pages before PDF ' + esc(v.pages[0]) + ' and pages from PDF ' + esc(v.before_page) + ' on' : '') +
       ((c.refused_by_rules || []).length ? ', because the text ' + (c.refused_by_rules.length === 1 ? 'rule' : 'rules') + ' “' + c.refused_by_rules.map(esc).join('”, “') +
         '” remove that block first. Reject the rule, or choose other pages' : '') + '.</span>');
@@ -1872,7 +1907,7 @@ function moveRowsFor(v, c, mine, row) {
     es.forEach((e, j) => { if (keep.has(j)) { if (gap) h += '<li class="ctx">… ' + gap + ' more</li>'; gap = 0; h += li(e); } else gap++; });
     return h + (gap ? '<li class="ctx">… ' + gap + ' more</li>' : '');
   };
-  row('Preview', '<div class="ctx">On the original\'s tags; the executor matches again on the file it edits.</div><div class="ro-cmp"><div>Now:<ol>' +
+  row('Preview', '<div class="ctx">On the original\'s tags; the pipeline matches again on the file it edits.</div><div class="ro-cmp"><div>Now:<ol>' +
     around(c.siblings_before) + '</ol></div><div>After the move:<ol>' + around(c.siblings_after) + '</ol></div></div>');
   row('Read away from their place', 'in the whole book: ' + esc(c.flags_before) + ' now, ' + esc(c.flags_after) + ' after this move');
 }
@@ -1907,9 +1942,9 @@ function renderOrder() {
   if (F.across.length) li.push(plural(F.across.length, 'page in columns is', 'pages in columns are') + ' read across the columns: PDF ' + F.across.map(esc).join(', ') + '. ' +
     cardLink('reading_order:across', tc('Go to the pages read across the columns')) + '.');
   const FIG = byId['reading_order:figures'];
-  if (FIG) li.push(FIG.context.count_moves == null ? 'The figures the executor moves back to their page were not worked out for this run. ' + cardLink(FIG.id, 'Go to the Figures Moved card') + '.'
+  if (FIG) li.push(FIG.context.count_moves == null ? 'The figures the pipeline moves back to their page were not worked out for this run. ' + cardLink(FIG.id, 'Go to the Figures Moved card') + '.'
     : plural(FIG.context.count_moves, 'figure is', 'figures are') + ' read pages away from ' + (FIG.context.count_moves === 1 ? 'its' : 'their') +
-      ' own page; ' + (FIG.context.ai_off ? 'the AI turned off moving ' + (FIG.context.count_moves === 1 ? 'it' : 'them') + ' back for this book' : 'the executor moves ' + (FIG.context.count_moves === 1 ? 'it' : 'them') + ' back to be read on ' + (FIG.context.count_moves === 1 ? 'its page' : 'their pages')) +
+      ' own page; ' + (FIG.context.ai_off ? 'the AI turned off moving ' + (FIG.context.count_moves === 1 ? 'it' : 'them') + ' back for this book' : 'the pipeline moves ' + (FIG.context.count_moves === 1 ? 'it' : 'them') + ' back to be read on ' + (FIG.context.count_moves === 1 ? 'its page' : 'their pages')) +
       ' (Approve or Reject on its card). ' + cardLink(FIG.id, 'Go to the Figures Moved card') + '.');
   if (F.late.length) li.push(plural(F.late.length, 'small section is', 'small sections are') +
     ' read more than 5 pages after ' + (F.late.length === 1 ? 'its' : 'their') + ' printed page, because a longer section before ' + (F.late.length === 1 ? 'it' : 'them') +
@@ -2256,8 +2291,9 @@ function nav() {
   for (const it of items) if (it.priority && it.page != null) (pages[it.page] = pages[it.page] || []).push(it.id);
   const ocrNav = !OCR ? ((DATA.ocr_check || []).length ? '<h2>OCR Text</h2><a href="#ocr-text"><span>To Check</span><span>' + DATA.ocr_check.length + '</span></a>' : '') : '<h2>OCR Text</h2><a href="#ocr-text"><span>Verdict</span><span>' + esc(OCR.current && !OCR.not_covered ? (VERDICT_LABEL[OCR.current.verdict] || '') : 'Not Reviewed') + '</span></a>' +
     ocrCardPages().map(p => '<a href="#ocr-page-' + p.page + '"><span>PDF ' + p.page + '</span><span>' + (fixOf(p.page) ? 'Corrected' : '') + '</span></a>').join('');
-  if (OCR_ONLY) { document.getElementById('navList').innerHTML = ocrNav; return; }
-  let h = ocrNav;
+  const hawNav = HAW ? '<h2>Pages in Hawaiian</h2><a href="#hawaiian"><span>Check</span><span>' + (HAW.tick ? 'Checked' : 'Not Checked') + '</span></a>' : '';
+  if (OCR_ONLY) { document.getElementById('navList').innerHTML = ocrNav + hawNav; return; }
+  let h = ocrNav + hawNav;
   const hs = handSections(), todo = DATA.hand_edit ? (DATA.hand_edit.targets || []).filter(t => !added(t)).length : 0;
   if (hs.length) h += '<h2>' + tc('Edited by hand') + '</h2>' + hs.map(s => '<a href="#' + s.id + '" data-view="' + esc(isFilter(view) ? 'priority' : view) + '"><span>' + esc(tc(s.title)) +
     '</span><span>' + (s.hand ? todo : s.count) + '</span></a>').join('');
@@ -2732,6 +2768,7 @@ async function finishNow(go) {
 // the browser's Back to this page as it was left: nothing is under way any more
 addEventListener('pageshow', e => { if (e.persisted && finished && RETURN_TO) msg('This review is finished. Use "Back to the Run Page" to open the run.'); });
 renderOcr();
+renderHaw();
 if (location.hash === '#ocr-replaced') setTimeout(toReplaced, 0);      // #227: the run page's link; after the rest of the page is drawn
 
 // ---------------------------------------------------------------- #118: the Languages section
@@ -4317,6 +4354,7 @@ else if (DATA.mode !== 'ocr') { allSaved(); saveNow(); }   // nothing new: one q
       <div id="fromNotes"></div>
     </section>
     <section id="ocr-text" aria-labelledby="ocrTitle" hidden></section>
+    <section id="hawaiian" aria-labelledby="hawTitle" hidden></section>
     <div id="addPanel" hidden></div><div id="roPark" hidden><div id="readingOrder"></div></div><div id="cards"></div>
     <section id="scan-tables" aria-labelledby="stTitle" hidden></section>
     <section id="text-pages" aria-labelledby="tpTitle" hidden></section>

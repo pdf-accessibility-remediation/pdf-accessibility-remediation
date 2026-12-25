@@ -181,7 +181,9 @@ book, under "Left for a Person by the Pipeline" and on the report page's "To-Do"
 - **"Notes marked \* on N pages are not tagged as notes"**, under **"Tags and Structure"**: footnotes marked with a star that are read
   as ordinary text. Footnotes with numbers aren't checked, so a book without this row can still have footnotes that aren't tagged.
 
-They are not decisions to approve here; they are fixed on the PDF, or noted, like the executor's other items.
+They are not decisions to approve here; they are fixed on the PDF, or noted, like the pipeline's other items. When one of
+them says the same as another item, about the same pages, the "Deferred" list shows one row that names both sources
+([the list](output-files.md#what-it-shows-from-the-top)).
 
 Contents pages and endnotes are built from their printed lines after the decisions are applied, so the previews on this page don't show
 the new entries and notes ([contents pages](work-order.md#contents-pages-built-from-their-printed-lines),

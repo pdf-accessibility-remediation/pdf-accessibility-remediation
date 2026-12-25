@@ -174,7 +174,7 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
     R). lock_held: this process holds the run's reviews/.lock (a reopen, the OCR-only page). data (with wo, the work order
     whose OCR-word readings the OCR section shows): the OCR-only page, which has no decisions. reviewer_default: the name the
     Reviewer box starts with when no name was saved (#87: the app's Settings page, through --reviewer-default)."""
-    from . import ocr as O, sessions as S
+    from . import ocr as O, hawaiian as HW, sessions as S
     R = os.path.abspath(R); run_dir = os.path.abspath(run_dir or R)
     if return_to: check_return_to(return_to)
     ocr_only = data is not None
@@ -609,7 +609,7 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
                                        'dictionary_rule': None if ocr_only else core.dictionary_rule_info(ai, R, run_dir, saved=saved),   # #162
                                        'excluded': None if ocr_only else {'total': int(((flt_info.get('excluded') or {}).get('total')) or 0)},   # #162; #220: its count only (the list is in review.md and the record)
                                        'ocr_misreads': None if ocr_only else core.ocr_misreads_page(R, run_dir, 0, flt_info=flt_info)}}   # #162
-                boot = json.dumps({**light, 'saved': saved, 'date': date, 'return_to': return_to, 'ocr': oc, 'reviewer_default': reviewer_default or '',
+                boot = json.dumps({**light, 'saved': saved, 'date': date, 'return_to': return_to, 'ocr': oc, 'hawaiian': HW.section(run_dir), 'reviewer_default': reviewer_default or '',
                                    'check': first_check(), 'draft': None if ocr_only else draft_state(), 'ocr_text': first_texts(oc),
                                    'img_sizes': img_sizes()},
                                   ensure_ascii=False).replace('<', '\\u003c').replace('>', '\\u003e').replace('&', '\\u0026')
@@ -752,6 +752,17 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
                     self.send(200, {'recorded': v, 'ocr': ocr_section(), 'closed': closing})
                     if closing: done.set()
                 return
+            if self.path == '/hawaiian':                   # #227: a person who reads Hawaiian checked the pages the AI read; on its own, at once
+                with write_lock:
+                    if finishing.is_set() or done.is_set(): return self.send(409, {'error': 'The page is finishing: the check was not recorded.'})
+                    try: HW.record(run_dir, {'tick': body.get('tick') is True, 'reviewer': body.get('reviewer'), 'state': body.get('state')}, via='page', held=lock_held,
+                                   session=None if ocr_only else sid, wait=runlock.REQUEST_WAIT)
+                    except S.Refused as e:
+                        return self.send(400, {'error': runlock.BUSY if str(e) == runlock.BUSY else
+                                               'Another review of this book is open, so the check was not recorded. Close it, then try again.'})
+                    except ValueError as e:
+                        return self.send(400, {'error': getattr(e, 'page', None) or str(e)[:1].upper() + str(e)[1:]})
+                    return self.send(200, {'hawaiian': HW.section(run_dir)})
             if self.path == '/ocr-correction':             # #210: a page's corrected text, or taking it back; on its own, at once
                 if not ocr_section(): return self.send(400, {'error': 'This book has no OCR text to review.'})
                 page = body.get('page')
@@ -775,7 +786,7 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
                     except Exception as e:
                         return self.send(500, {'error': f'The correction was not {"removed" if fields["remove"] else "saved"} ({type(e).__name__}).'})
                     correction_rows()                       # #215: the words it holds as "Languages" rows, at once
-                    return self.send(200, {'recorded': {k: c.get(k) for k in ('page', 'reviewer', 'date')}, 'removed': fields['remove'], 'ocr': ocr_section(),
+                    return self.send(200, {'recorded': {k: c.get(k) for k in ('page', 'reviewer', 'date')}, 'removed': fields['remove'], 'ocr': ocr_section(), 'hawaiian': HW.section(run_dir),
                                            **({} if ocr_only else {'languages': core.language_summary(data['items'], core.language_older(run_dir))})})
             if self.path == '/close':
                 if not ocr_only: return self.send(404, {'error': 'not found'})

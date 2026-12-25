@@ -636,7 +636,7 @@ def draft_pdf(R, pdf, ai_wo, wo, out, items=None, decisions=None, additions=None
         for f in (out, out + '.log.json'):
             if os.path.exists(f): os.remove(f)
         if code is not None and code < 0: raise ValueError('The draft was stopped before it was built.')
-        raise ValueError('The draft could not be built' + (f' ({err}).' if err else f' (the executor stopped, exit {code}).'))
+        raise ValueError('The draft could not be built' + (f' ({err}).' if err else f' (the pipeline stopped, exit {code}).'))
     # each move apply.py was given, back to its card: the reviewed moves in the executor's order, as the check left them
     specs = move_specs(items, decisions or {}, additions)
     moves = []
@@ -2534,7 +2534,7 @@ def _gaps_59(wo, digest, by_obj, styles, figs, ai=None):
             refuse.append((f'PDF {x.get("page")}' if x.get('page') else str(it.get('obj')), f'tables:{it.get("obj")}'))
     if refuse:
         out.append({'id': 'header_cols_refused', 'what': f'{len(refuse)} table{"s" if len(refuse) != 1 else ""} with more header columns '
-                    'than a row has cells, so the executor will refuse the reading: ' + ', '.join(t for t, _c in refuse[:8]) + '. Lower the header columns.',
+                    'than a row has cells, so the pipeline will refuse the reading: ' + ', '.join(t for t, _c in refuse[:8]) + '. Lower the header columns.',
                     'links': [{'text': t, 'card': c} for t, c in refuse[:8]]})
     return out
 
