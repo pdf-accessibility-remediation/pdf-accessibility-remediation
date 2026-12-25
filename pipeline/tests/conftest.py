@@ -2,9 +2,13 @@
 
     cd pipeline && python -m pytest tests -q
 """
-import os, sys
+import os, signal, sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+# A script's background command starts with Ctrl+C ignored, and so would every process the tests start: the Ctrl+C tests then
+# failed, and a test that didn't stop its process left it running for days.
+if signal.getsignal(signal.SIGINT) is signal.SIG_IGN: signal.signal(signal.SIGINT, signal.default_int_handler)
 
 # No test may add to the real cost history (runs/.cost-history.jsonl: lib/costhistory.py). Set here, at import, so it covers a
 # paid call driven in this process against the fake OpenRouter as well as every child process. The check at the end proves it.

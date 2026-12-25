@@ -482,12 +482,15 @@ def test_ctrl_c_during_finish_waits_for_the_record(tmp_path):
     S.save(os.path.join(p['dir'], 'workorder.ai.json'), ai)
     port = free_port(); script = tmp_path / 'c.py'; script.write_text(CTRL_C_AT_FINISH)
     pr = subprocess.Popen([sys.executable, str(script), HERE, p['dir'], str(port)], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
-    assert wait(lambda: get(port, '/')[0] == 200, 20)
-    body = json.dumps({'reviewer': 'Kim', 'decisions': ALL, 'additions': [], 'gaps_ack': {'figures_without_alt': 'later', 'h1': 'later'}})
-    th = threading.Thread(target=lambda: get(port, '/finish', method='POST', headers={'Content-Type': 'application/json'}, body=body), daemon=True); th.start()
-    time.sleep(0.6); pr.send_signal(signal.SIGINT)                                   # Ctrl+C while core.finish is running
-    out = pr.communicate(timeout=30)[0]
-    assert 'finish started' in out and 'review is recorded' in out and 'RESULT recorded' in out, out
+    try:
+        assert wait(lambda: get(port, '/')[0] == 200, 20)
+        body = json.dumps({'reviewer': 'Kim', 'decisions': ALL, 'additions': [], 'gaps_ack': {'figures_without_alt': 'later', 'h1': 'later'}})
+        th = threading.Thread(target=lambda: get(port, '/finish', method='POST', headers={'Content-Type': 'application/json'}, body=body), daemon=True); th.start()
+        time.sleep(0.6); pr.send_signal(signal.SIGINT)                               # Ctrl+C while core.finish is running
+        out = pr.communicate(timeout=30)[0]
+        assert 'finish started' in out and 'review is recorded' in out and 'RESULT recorded' in out, out
+    finally:
+        if pr.poll() is None: pr.kill()
     assert json.load(open(os.path.join(p['dir'], 'review.json')))['reviewer'] == 'Kim'          # whole, not cut short
 
 def test_ctrl_c_before_finish_still_stops(tmp_path):
@@ -499,13 +502,16 @@ def test_ctrl_c_before_finish_still_stops(tmp_path):
     S.save(os.path.join(p['dir'], 'workorder.ai.json'), ai)
     port = free_port(); script = tmp_path / 'c.py'; script.write_text(CTRL_C_AT_FINISH)
     pr = subprocess.Popen([sys.executable, str(script), HERE, p['dir'], str(port)], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
-    assert wait(lambda: get(port, '/')[0] == 200, 20)
-    st, b, _ = get(port, '/finish', method='POST', headers={'Content-Type': 'application/json'}, body=json.dumps({'reviewer': 'Kim', 'decisions': {}, 'additions': []}))
-    b = json.loads(b)
-    assert st == 200 and b['finished'] is False and b['needs'] == 'unreviewed'          # not finished, before core.finish: Ctrl+C must not wait
-    pr.send_signal(signal.SIGINT)
-    out = pr.communicate(timeout=10)[0]
-    assert 'stopped: the review is not finished' in out and 'RESULT none' in out, out
+    try:
+        assert wait(lambda: get(port, '/')[0] == 200, 20)
+        st, b, _ = get(port, '/finish', method='POST', headers={'Content-Type': 'application/json'}, body=json.dumps({'reviewer': 'Kim', 'decisions': {}, 'additions': []}))
+        b = json.loads(b)
+        assert st == 200 and b['finished'] is False and b['needs'] == 'unreviewed'      # not finished, before core.finish: Ctrl+C must not wait
+        pr.send_signal(signal.SIGINT)
+        out = pr.communicate(timeout=10)[0]
+        assert 'stopped: the review is not finished' in out and 'RESULT none' in out, out
+    finally:
+        if pr.poll() is None: pr.kill()
 
 # ------------------------------------------------------------------ Patrick's pass on the run page
 def test_every_stage_label_has_plain_words():
