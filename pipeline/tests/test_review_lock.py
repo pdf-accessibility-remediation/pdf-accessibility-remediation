@@ -77,9 +77,11 @@ def test_the_step_of_a_killed_holder_still_holds_it(tmp_path):
     """The step writes the new result: a start beside it would mix two results."""
     go = tmp_path / 'go'; at = tmp_path / 'at'; step = f'import os, time\nopen({str(at)!r}, "w").close()\nwhile not os.path.exists({str(go)!r}): time.sleep(.05)'
     p = other(tmp_path, then=f'S._run(["-c", {step!r}], lambda *a: None, "step")')
-    until(at.exists); p.kill(); p.wait()
-    with pytest.raises(S.Refused, match='another review'): S.Lock(str(tmp_path), 'apply')
-    go.write_text(''); until(lambda: jobs.lock_holder(str(tmp_path)) is None); S.Lock(str(tmp_path), 'apply').release()
+    try:
+        until(at.exists); p.kill(); p.wait()
+        with pytest.raises(S.Refused, match='another review'): S.Lock(str(tmp_path), 'apply')
+    finally: p.kill(); p.wait(); go.write_text('')            # the step ends, whatever failed above
+    until(lambda: jobs.lock_holder(str(tmp_path)) is None); S.Lock(str(tmp_path), 'apply').release()
 
 def test_the_holder_itself_is_not_told_that_someone_else_holds_it(tmp_path):
     with S.Lock(str(tmp_path), 'clear'): assert jobs.lock_holder(str(tmp_path)) is None
