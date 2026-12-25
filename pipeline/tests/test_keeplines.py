@@ -3,7 +3,7 @@ before it is applied, and carried onto an edited PDF with its page. Made-up line
 
     python -m pytest tests/test_keeplines.py -q
 """
-import copy, datetime, json, os, shutil
+import copy, datetime, json, os, shutil, subprocess
 import pytest
 from lib import carryover, keeplines as K, plainwhy, workorder_check
 from review import core, sessions as S
@@ -114,7 +114,7 @@ def test_a_carried_entry_that_names_no_page_of_the_pdf_or_no_person_is_dropped()
 # ------------------------------------------------------------------ the report
 def test_review_md_names_the_lines_and_who_chose(tmp_path):
     empty = {'part': [], 'left': [], 'nothing': [], 'already': [], 'visible_in_band': [], 'outside': [], 'pages': [1, 7]}
-    log = {'hidden_odd': [ODD[0] | {'page': 6}, ODD[1]], 'lines_kept': [{**kept(5), 'found': True, 'as': 'text'}, {**kept(4), 'choice': 'hide', 'found': True}, {**kept(2), 'found': False}],
+    log = {'hidden_odd': [ODD[0] | {'page': 6}, ODD[1]], 'lines_kept': [{**kept(5), 'found': True, 'as': 'text'}, {**kept(4), 'choice': 'hide', 'found': True}, {**kept(7), 'choice': 'hide', 'found': True, 'read': True}, {**kept(2), 'found': False}],
            'band_rules': [{'rule': 1, 'band': 'bottom', 'hidden': {}, 'kept': [{'page': 5, 'text': '1946', 'by': 'person'}], **empty}, {'rule': 2, 'band': 'top', 'hidden': {'4': 1}, 'kept': [{'page': 3, 'text': 'PART II', 'by': 'label'}], **empty}]}
     md, rec = report(tmp_path, RULES, log)
     part = md[md.lower().index('hidden from screen readers (artifacts)'):].split('\n### ')[0]
@@ -122,6 +122,7 @@ def test_review_md_names_the_lines_and_who_chose(tmp_path):
     assert '  - 1 line on PDF 3 was kept readable as the label of a chapter or part (listed below).' in part
     assert '(counted under "Deferred by the Pipeline")' in part and '  - PDF 6 "1946"' in part and '  - PDF 3 "PART II"' in part
     assert f'  - PDF 5 "1946", read as text (Kim, {DAY})' in part and f'  - PDF 4 "1946" (Kim, {DAY})' in part and 'PDF 2 "1946"' not in part
+    assert f'  - PDF 7 "1946", still readable: no hiding rule names it any more (Kim, {DAY})' in part
     assert rec['apply']['lines_kept'] == log['lines_kept'] and rec['apply']['hidden_odd'] == log['hidden_odd']
 
 
@@ -131,6 +132,16 @@ def test_the_page_offers_the_buttons_and_names_who_chose():
     for w in ('Keep this line readable', 'Hide this line again', 'Leave this line hidden', 'Undo my choice', 'Hidden Lines to Check'): assert w in page, w
     part = page[page.index('const HIDDENL = '):page.index('// end of the hidden lines')]; assert 'needName()' in part and 'localDay()' in part
     assert "'keep_line'" in page[page.index('const OWN_PLACE'):][:260]
+
+
+def test_the_page_counts_a_line_whose_choice_was_taken_back_as_open():
+    """Reviewer F: a choice of an earlier session that was undone counted as made, and a line whose rule is rejected was called hidden."""
+    if not shutil.which('node'): pytest.skip('needs Node.js')
+    page = open(os.path.join(PIPE, 'review', 'page.html'), encoding='utf-8').read(); part = page[page.index('const HIDDENL = '):page.index('function hlLine(')]
+    t = lambda n, **o: {'id': f'l{n}', 'offer': {'text': 'x', 'rule': n}, 'before': 'hide', **o}; e = {'earlier': {'choice': 'keep', 'by': 'Kim', 'on': DAY}}
+    js = 'const ADDABLE = {keep_line: %s}, byId = {"artifacts.text_rules:3": {id: "r4"}}, state = {decisions: {r4: {status: "rejected"}}}, esc = x => x, added = t => t.id === "l1" ? {value: e1} : null, e1 = %s;' % (json.dumps([t(1, **e), t(2, **e), t(3, **e, stands=True), t(4), t(5)]), json.dumps(e['earlier']))
+    out = subprocess.run(['node', '-e', js + part + 'console.log(JSON.stringify([hlLeft(), HIDDENL.map(hlStatus)]))'], capture_output=True, text=True, check=True).stdout; left, said = json.loads(out)
+    assert left == 2 and [x.split('.')[0].split(':')[0] for x in said] == ['Kept readable', 'Hidden', 'Kept readable', 'Kept readable', 'Hidden'] and 'Not decided yet' in said[1]
 
 
 def test_a_choice_is_carried_into_every_later_result(tmp_path, monkeypatch):

@@ -2541,18 +2541,19 @@ document.getElementById('rule-heads').addEventListener('click', e => {
 });
 // #227: lines that a hiding rule names and that may be part of the text (DATA.addable.keep_line, lib/keeplines.py): on the card of their rule, and
 // all of them in one section beside their page. A choice is stored with the name and the day of the press. One without a choice stays as it is.
-const HIDDENL = ADDABLE.keep_line || [], hlLeft = () => HIDDENL.filter(t => !added(t) && !t.earlier).length;
+const HIDDENL = ADDABLE.keep_line || [], hlLeft = () => HIDDENL.filter(t => !hlChoice(t) && !hlOff(t)).length;
 const hlRule = t => t.offer.rule && byId['artifacts.text_rules:' + (t.offer.rule - 1)];
+const hlOff = t => { const r = hlRule(t); return !!r && (state.decisions[r.id] || {}).status === 'rejected'; };      // its rule hides nothing
 const hlChoice = t => { const a = added(t), e = t.earlier; return a ? a.value : e && t.stands ? e : null; };      // stands: it came with an edited PDF
 const HL_WHY = { number: 'It is a number that doesn\'t belong to the page numbers around it.', words: 'Its words don\'t look like a running head of the pages around it.', heading: 'The PDF tags it as a heading.' };
 function hlSaid(t) {
-  const o = t.offer, r = hlRule(t), off = r && (state.decisions[r.id] || {}).status === 'rejected';
+  const o = t.offer, off = hlOff(t);
   return (o.part ? 'Only this part of it is hidden: “' + esc(o.part) + '”. ' : '') + (o.kept ? 'It looks like the label of a chapter or part, so the pipeline kept it readable.' : HL_WHY[o.why] || 'The hiding rules no longer name this line, so the choice has no effect.') +
     (off ? ' You rejected the rule that hides it, so it stays readable.' : '');
 }
 function hlStatus(t) {
   const c = hlChoice(t), as = t.offer.as === 'heading' ? 'read as a heading' : t.offer.as ? 'read as text' : '';
-  return ((c ? c.choice : t.before) === 'keep' ? 'Kept readable' + (as ? ', ' + as : '') : (c ? 'Left hidden' : 'Hidden') + ': a screen reader skips it') + '.' +
+  return (hlOff(t) || (c ? c.choice : t.before) === 'keep' ? 'Kept readable' + (as ? ', ' + as : '') : (c ? 'Left hidden' : 'Hidden') + ': a screen reader skips it') + '.' +
     (c ? (added(t) ? '' : ' This was chosen in the review this edited PDF came from.')      // who chose is in the record and in the report
        : ' Not decided yet.' + (t.before !== 'keep' && as ? ' If you keep it, it is ' + as + '.' : ''));
 }

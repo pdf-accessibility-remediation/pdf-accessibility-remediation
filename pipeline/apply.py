@@ -1438,11 +1438,12 @@ def op_artifacts(spec):
             if set(desc_runs(n, eff_pg.get(n.objgen))) <= set(ks):
                 if type_after(n) in HEADING_TYPES: n.S = pikepdf.Name('/P'); ok('kept line: a number, read as text')
                 KEPT_AS_TEXT.add(n.objgen)
+    asked = []                                        # those lines: (the log's row, the runs, hidden in the PDF already)
     hide_again = set()                                # the runs of the lines a person wants hidden after all: no label among them stays, and none is named
     for it, L, was in chosen_lines(lines_of):
         ks = L['keys'] if L else []; row = {k: v for k, v in it.items() if k in keeplines.FIELDS}; log.setdefault('lines_kept', []).append(row)
         row['found'] = bool(ks)
-        if it.get('choice') == 'hide': hide_again.update(ks); continue
+        if it.get('choice') == 'hide': hide_again.update(ks); asked.append((row, ks, was)); continue
         if was or not ks or any(k in targets for k in ks):
             row['found'] = False
             log['deferred'].append({'what': f'{PG(it["page"])}: line to keep readable not found', 'pages': [it['page']], 'why': f'"{excerpt(it["text"])}" ' + (
@@ -1720,6 +1721,8 @@ def op_artifacts(spec):
     for x in numbers:
         if x.get('L') and not x.get('runs') and set(targets).issuperset(x['L']['keys']): x.update(by_rule=True, why=None)      # hidden by the rule, whatever was chosen
     odd = name_odd_lines()
+    for row, ks, was in asked:                        # no rule names the line any more (rejected, or changed): the choice alone hides nothing
+        if ks and not was and not all(k in targets or k in form_rule for k in ks): row['read'] = True
     settled = targets.keys() | {k for k, r in titles.items() if r < 0}
     drop = {id(x) for k, xs in shared.items() if k in settled for x in xs}     # refused by its tag, then hidden with its line, by whatever rule
     drop -= {id(x) for k, xs in shared.items() if k not in settled for x in xs}      # one record for two runs: kept while one of them is still read

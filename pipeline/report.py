@@ -1686,7 +1686,7 @@ if art.get('elements') or art.get('text_rules') or art.get('untagged'):
         if xs_: L += [f'- {say_} ({len(xs_)}):'] + [xl(lambda X: f'  - {pg(x["page"])} "{X(x["text"])}"' + (f', hidden in part: "{X(x["part"])}"' if x.get('part') else '') + (' (not tagged)' if x.get('untagged') else ''), pages=[x['page']]) for x in xs_]
     for on_, say_ in (('keep', 'Lines that a hiding rule names, kept readable by a person'), ('hide', 'Lines that a person chose to hide')):
         xs_ = [x for x in lk_ if x['choice'] == on_]
-        if xs_: L += [f'- {say_} ({len(xs_)}):'] + [xl(lambda X: f'  - {pg(x["page"])} "{X(x["text"])}"' + (f', read as {as_(x)}' if on_ == 'keep' else '') + f' ({x["by"]}, {x["on"]})', pages=[x['page']]) for x in xs_]
+        if xs_: L += [f'- {say_} ({len(xs_)}):'] + [xl(lambda X: f'  - {pg(x["page"])} "{X(x["text"])}"' + (f', read as {as_(x)}' if on_ == 'keep' else ', still readable: no hiding rule names it any more' if x.get('read') else '') + f' ({x["by"]}, {x["on"]})', pages=[x['page']]) for x in xs_]
     L += [f'- {t_}' for t_ in morenumbers.report(log.get('page_numbers') or {}, pg, page_ranges)]        # 288: each with its page
     ha_ = [x for x in log.get('heads_added') or [] if not x.get('read')]        # #227: hidden after the review, so every line is named, none cut off
     if ha_: L.append(f'- Running heads on pages no rule covers: {len(ha_)} more line{" was" if len(ha_) == 1 else "s were"} hidden by the pipeline. '

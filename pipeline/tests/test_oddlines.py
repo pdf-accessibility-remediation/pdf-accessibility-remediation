@@ -187,3 +187,11 @@ def test_a_line_the_auto_tagger_hid_is_not_named_here_too(tmp_path, monkeypatch)
     for how, want in ((0, [(6, 'NAUTICAL MILES', 'words')]), ('art', [])):
         src = book(str(tmp_path / f'{how}.pdf'), [[(how if p == 6 else 0, t, 290, 750, None), BODY] for p, t in enumerate(tops, 1)], [('P', p, [i]) for p in range(1, 13) for i in (0, 9) if i or p != 6 or how == 0])
         log, _ = apply(tmp_path, src, [dict(TOWN, regex=r'(?i:the old town|nautical miles)( \d+)?')], monkeypatch, f'o{how}'); assert odd(log) == want
+
+
+@pytest.mark.parametrize('rules', [[TOWN], []])
+def test_a_line_chosen_to_be_hidden_that_no_rule_names_any_more_is_said_to_be_read(tmp_path, monkeypatch, rules):
+    """Reviewer F: the rule was rejected later, so the choice alone hides nothing, and the log must not count the line as hidden."""
+    src = made(tmp_path, [f'The Old Town {20 + p}' if p != 6 else 'Chapter 10' for p in range(1, 13)], 750); it = {'page': 6, 'text': 'Chapter 10', 'edge': 'top', 'choice': 'hide', 'by': 'Kim', 'on': '2026-12-24'}
+    log, out = apply(tmp_path, src, rules, monkeypatch, keep_lines=[it]); assert artifacts(out, 6) == 0 and log['lines_kept'] == [{**it, 'found': True, 'read': True}]
+    log, out = apply(tmp_path, src, [dict(TOWN, regex=r'(?i:the old town|chapter)( \d+)?')], monkeypatch, 'named', keep_lines=[it]); assert artifacts(out, 6) == 1 and 'read' not in log['lines_kept'][0]
