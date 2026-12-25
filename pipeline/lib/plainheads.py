@@ -4,7 +4,8 @@ The audit lists a line as a possible heading when it is larger or bolder than th
 of such lines can still be told by what they are, so the AI gets them too:
 
     capitals   a line of headgroups.offers(): many lines in one look, all in capitals, numbered or in italics, each alone, over many pages
-    label      "Lesson 12", "Chapter 3": a division's label with its number, alone in its paragraph or with the title on the next line
+    label      "Lesson 12", "Chapter 3": a division's label with its number, alone in its paragraph or with the title on the next line.
+               "Supplementary Lesson 4" belongs to a series of its own
 
     labels(lines)       the objects of the lines whose label belongs to a series: the same word comes back with rising numbers
     grouped(data)       the objects of the lines headgroups.offers() finds that aren't headings yet
@@ -13,9 +14,10 @@ lines: [{obj, page, text, printed (its printed lines), y (from the visible top),
 contents (on a contents page), inside (in a table, a list, a contents list or a picture), edge (where running heads stand)}, and next (the tag
 and first words after it, or None)]. A heading and a listed line are never named here, but they are part of the series.
 """
-import bisect, collections
+import bisect, collections, re
 from lib import headgroups, oddlines
 
+EXTRA = re.compile(r'(supplementa(?:ry|l)\s+)?(.*)', re.I | re.S)
 LONGEST, PRINTED = 90, 3         # characters and printed lines of a label with its title
 SERIES = 3                       # labels with rising numbers, on as many pages, that make a series; numbers 1 and 2 alone make one too
 NEAR, LEVEL = 6, 12              # pages and pt: the same label again so near and at the same height is a running head
@@ -23,12 +25,16 @@ FORMAT = ('. plain: the line is printed in the size and weight of the body text.
           'label: a division\'s label with its number, one of a series that rises through the book. Decide it from its words, its page and its neighbors')
 
 
+def apart(text):
+    """(True, 'Lesson 4') of "Supplementary Lesson 4", (False, the text) of any other."""
+    m = EXTRA.fullmatch(text.strip()); return bool(m[1]), m[2]
+
+
 def _label(x):
-    """('lesson', 12) of the label the line opens with, or None. A heading may go on after it on the same line; other text may not."""
-    first = x['printed'][0] if x.get('printed') else x['text']
-    if (whole := oddlines.label_of(first)): return whole
-    m = oddlines.LABEL.match(x['text'].strip()) if x.get('listed') else None
-    return oddlines.label_of(m[0]) if m else None
+    """(('lesson', False), 12) of the label the line opens with, or None; True for a supplementary one. A heading may go on after it on the same line; other text may not."""
+    extra, first = apart(x['printed'][0] if x.get('printed') else x['text']); found = oddlines.label_of(first)
+    if not found and x.get('listed') and (m := oddlines.LABEL.match(apart(x['text'])[1])): found = oddlines.label_of(m[0])
+    return ((found[0], extra), found[1]) if found else None
 
 
 def _title_ends(x):
@@ -36,6 +42,12 @@ def _title_ends(x):
     word in small letters there is the end of the title, in a tag of its own."""
     kind, text = x['next'] or ('', '')
     return len(x['printed']) == 1 or not (kind == 'P' and text[:1].islower() and len(text.split()) > 1)
+
+
+def _in_contents(x, label):
+    """The label stands right before a list that opens with a later one of its series: the entry of a contents page whose other entries the auto-tagger made a list."""
+    kind, text = x['next'] or ('', ''); extra, text = apart(text); m = oddlines.LABEL.match(text); then = oddlines.label_of(m[0]) if m else None
+    return kind == 'L' and bool(then) and (then[0], extra) == label[0] and then[1] > label[1]
 
 
 def _through(values, up):
@@ -49,7 +61,7 @@ def _through(values, up):
 def labels(lines):
     series = collections.defaultdict(list)
     for x in lines:
-        if not x.get('contents') and not x.get('inside') and (l := _label(x)): series[l[0]].append((l[1], x))
+        if not x.get('contents') and not x.get('inside') and (l := _label(x)) and not _in_contents(x, l): series[l[0]].append((l[1], x))
     out = set()
     for xs in series.values():
         xs.sort(key=lambda z: (z[1]['page'], z[1]['y']))

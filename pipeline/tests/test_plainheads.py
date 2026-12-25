@@ -32,6 +32,20 @@ def test_a_label_is_listed_alone_or_with_its_title_on_the_next_line(tmp_path):
     assert plain(d) == [(i + 1, f'Lesson {i + 1}' + (' At the Market' if i % 2 else ''), 'label') for i in range(6)]
 
 
+def test_supplementary_labels_are_a_series_of_their_own(tmp_path):
+    names = [f'Lesson {i}' for i in (1, 2, 3)] + [f'Supplementary Lesson {i}' for i in (1, 2, 3)]
+    assert plain(lessons(tmp_path, lambda i: [(names[i], 72, SPOT, 10)])['digest.json']) == [(i + 1, n, 'label') for i, n in enumerate(names)]
+    assert found(line(10, 'Lesson 1'), line(20, 'Lesson 2'), line(30, 'Supplementary Lesson 3')) == [10, 20] and plainheads.apart('Supplements') == (False, 'Supplements')
+
+
+def test_a_contents_entry_before_a_list_of_the_others_stays_out():
+    rest = [line(p, f'Lesson {n}') for p, n in ((30, 1), (40, 2), (50, 3))]
+    assert found(line(10, 'Lesson 1', next=('L', 'Lesson 2 At the Market Lesson 3 At the Sea')), *rest) == [30, 40, 50]
+    for then in (('L', 'Supplementary Lesson 2 At the Market'), ('L', 'buy sell'), ('P', 'Lesson 2 showed how people buy.'), None):
+        assert found(line(10, 'Lesson 1', next=then), *rest) == [10, 30, 40, 50], then
+    assert found(*rest[:2], line(50, 'Lesson 3', next=('L', 'Lesson 1 greetings Lesson 2 numbers'))) == [30, 40, 50]      # a review of the lessons before
+
+
 def test_a_larger_label_is_part_of_the_series_and_keeps_its_place(tmp_path):
     d = lessons(tmp_path, lambda i: [(f'Chapter {i + 1}', 72, SPOT, 10 if i == 1 else 14)], 3)['digest.json']
     assert [(c['text'], c.get('plain')) for c in d['heading_candidates']] == [('Chapter 1', None), ('Chapter 2', 'label'), ('Chapter 3', None)]

@@ -109,10 +109,11 @@ Some books print their headings in the size and weight of the text. No test of s
 | `plain` | Which lines |
 |---|---|
 | `capitals` | The lines of the groups under "Lines That Look Like Headings" on the review page: ten or more lines in one look, in capitals, with a number in front or in italics, each alone on its line, over eight pages or more |
-| `label` | "Lesson 12" or "Chapter 3" in a paragraph of its own, alone or with its title on the next line, when the same word comes back with rising numbers on three pages or more. The numbers 1 and 2 alone are enough |
+| `label` | "Lesson 12", "Chapter 3" or "Supplementary Lesson 4" in a paragraph of its own, alone or with its title on the next line, when the same word comes back with rising numbers on three pages or more. The numbers 1 and 2 alone are enough. Supplementary ones are a series of their own |
 
-- **These labels stay out:** on a contents page, in a table, a list or a picture, two on one page, the same label at the same height on pages close together, and a label whose paragraph goes on as a sentence.
-- **A label within 70 points of the top of the page or 60 of the bottom stays out too,** because running heads stand there. A person can make it a heading with "Find lines that look like this one" on the review page.
+- **These labels stay out:** on a contents page, in a table, a list or a picture, two on one page, right before a list that opens with the next such label, the same label at the same height on pages close together, and a label whose paragraph goes on as a sentence.
+- **A label within 70 points of the top of the page or 60 of the bottom stays out too,** because running heads stand there.
+- **A person can make a label that stayed out a heading** with "Find lines that look like this one" on the review page when it is printed in capitals, bold or italics, or larger than the text. That search doesn't find a label in ordinary letters ("Lesson 10"). Make such a line a heading in Acrobat, then use [Bring back an edited PDF](app-run-page.md#bring-back-an-edited-pdf).
 - **They take no other line's place.** They are added after the list is chosen, count as shown, and stay when a very long list is cut to what fits into one request.
 - **For a person nothing changes.** The groups on the review page are the same.
 - A digest without such lines has no `plain`, and stays as it was.

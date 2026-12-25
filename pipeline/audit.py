@@ -765,7 +765,7 @@ def label_lines():
     listed = {x['obj'] for x in headings + every_candidate}
     for e in elems:
         o, t = ref(e['el']), text_of(e).strip()
-        if mapped(e['style']) != 'P' and o not in listed or not oddlines.LABEL.match(t): continue
+        if mapped(e['style']) != 'P' and o not in listed or not oddlines.LABEL.match(plainheads.apart(t)[1]): continue
         p = first_page(e) or 1; cs = printed_on(e, p)
         if not cs: continue
         x0, y0, x1, y1 = min(c['x0'] for c in cs), min(c['top'] for c in cs), max(c['x1'] for c in cs), max(c['bottom'] for c in cs); after = siblings(e)[1]
