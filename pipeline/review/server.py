@@ -41,7 +41,7 @@ Routes (all call review/core.py; a later front end can replace this file and pag
     POST /ocr-correction {page, text, reviewer, remove}  → review/ocr.py record_correction() (#210): a page's text as the
                                  reviewer typed it from the scan (or, remove: taken back), written at once, on its own, as a
                                  verdict is; the text it was made from is read here (Text.flow; #224: the finished PDF's,
-                                 starting()), never sent by the page, which says only which text it showed (flow_id).
+                                 opening()), never sent by the page, which says only which text it showed (flow_id).
                                  Finish Review's apply writes it into the OCR text (#215)
     POST /close                  OCR-only mode (review_ocr.py --serve): Close Without a Verdict, the server stops
 
@@ -665,8 +665,8 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
                 n = text_urls[path]
                 try:
                     done_ = O.finished_text(run_dir, n)          # #227: the page's text in the finished PDF, only when it isn't the text OCR left
-                    start = O.starting(run_dir, n); flow = start or page_text.flow(n)      # flow: the editor's text, in drawing order (#210); #224: the finished PDF's, when there is one
-                    return self.send(200, {'page': n, 'text': page_text(n), 'flow': flow, 'flow_id': ocrfix.sha(flow), 'flow_finished': bool(start), **({'finished': done_} if done_ is not None else {})})
+                    start, fixed = O.opening(run_dir, n); flow = start or page_text.flow(n)      # flow: the editor's text, in drawing order (#210); #224: the finished PDF's, when there is one; fixed: the correction's, as it stands there
+                    return self.send(200, {'page': n, 'text': page_text(n), 'flow': flow, 'flow_id': ocrfix.sha(flow), 'flow_finished': bool(start), **({} if fixed is None else {'fixed': fixed}), **({'finished': done_} if done_ is not None else {})})
                 except Exception as e: return self.send(500, {'error': f'the text of PDF {n} could not be read ({type(e).__name__})'})
             if path in whole_urls: return self.send(200, whole_page(whole_urls[path]), 'text/html; charset=utf-8')
             if path in page_urls or path in word_urls or path in large_urls:
@@ -774,7 +774,7 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
                     if finishing.is_set() or done.is_set(): return self.send(409, {'error': 'The page is finishing: the correction was not saved.'})
                     try:
                         base = page_text.flow(page); start = None if fields['remove'] else O.starting(run_dir, page)      # the text the editor starts from, read here: never the page's word for it
-                        if not fields['remove'] and body.get('flow_id') and body['flow_id'] != ocrfix.sha(start or base):      # #224: what differs from it would be taken for the person's words
+                        if not fields['remove'] and body.get('flow_id') != ocrfix.sha(start or base):      # #224: what differs from it would be taken for the person's words; a page that doesn't say which text it showed is an older one
                             return self.send(409, {'error': f'The text of PDF {page} in the finished PDF changed since this page was loaded, so the correction was not saved. Copy your text, reload the page, then correct it again.'})
                         c, _ = O.record_correction(run_dir, fields, base, via='page', held=lock_held, session=None if ocr_only else sid,
                                                    wait=runlock.REQUEST_WAIT, start=start)

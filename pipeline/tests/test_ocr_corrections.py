@@ -514,14 +514,14 @@ def test_the_page_reads_the_text_in_drawing_order_and_saves_and_removes_a_correc
     try:
         st, b = call(port, '/ocr/text/1.json')
         assert st == 200 and json.loads(b)['flow'] == BASE
-        st, b = call(port, '/ocr-correction', {'page': 1, 'text': BASE.replace('\n', ' '), 'reviewer': 'Kim'})
+        st, b = call(port, '/ocr-correction', {'page': 1, 'text': BASE.replace('\n', ' '), 'reviewer': 'Kim', 'flow_id': ocrfix.sha(BASE)})
         assert st == 400 and json.loads(b)['error'].startswith('This is the text as OCR read it.')
         for page in (2, '1', None, True):
             st, b = call(port, '/ocr-correction', {'page': page, 'text': FIXED, 'reviewer': 'Kim'})
             assert st == 400 and 'no OCR text to correct here' in json.loads(b)['error'], page
-        st, b = call(port, '/ocr-correction', {'page': 1, 'text': FIXED, 'reviewer': ''})
+        st, b = call(port, '/ocr-correction', {'page': 1, 'text': FIXED, 'reviewer': '', 'flow_id': ocrfix.sha(BASE)})
         assert st == 400 and json.loads(b)['error'] == 'Enter your name as the reviewer first.'
-        st, b = call(port, '/ocr-correction', {'page': 1, 'text': FIXED, 'reviewer': 'Kim', 'base': 'ignored'})
+        st, b = call(port, '/ocr-correction', {'page': 1, 'text': FIXED, 'reviewer': 'Kim', 'flow_id': ocrfix.sha(BASE), 'base': 'ignored'})
         got = json.loads(b)
         assert st == 200 and got['recorded']['page'] == 1 and got['recorded']['reviewer'] == 'Kim' and got['removed'] is False
         c, = got['ocr']['corrections']

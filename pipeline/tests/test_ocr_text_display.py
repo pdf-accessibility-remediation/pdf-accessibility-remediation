@@ -17,7 +17,7 @@ FIN = PAGE[PAGE.index('function ocrFin(n)'):PAGE.index('// the cards: the listed
 def run(ocr, calls, folder):
     if js_runner() is None: pytest.skip('no JavaScript engine (node or jsc) runs here')
     line = lambda s: next(x for x in PAGE.splitlines() if x.startswith(s))
-    code = ('const OCR = ' + json.dumps(ocr) + ', OCR_TEXT = {7: "came with the page"}, OCR_FLOW = {}, OCR_FROM = {}, OCR_FIN = {};\n' + '\n'.join(line(s) for s in ('const esc = ', 'const png = ', 'const plural = ', 'function fmtN(', 'function pdfPage(', 'const ocrLang = ', 'const wholePage = ')) +
+    code = ('const OCR = ' + json.dumps(ocr) + ', OCR_TEXT = {7: "came with the page"}, OCR_FLOW = {}, OCR_FROM = {}, OCR_FIN = {}, OCR_FIXED = {};\n' + '\n'.join(line(s) for s in ('const esc = ', 'const png = ', 'const plural = ', 'function fmtN(', 'function pdfPage(', 'const ocrLang = ', 'const wholePage = ')) +
             "\nconst tc = s => s, box = () => '', fmtDay = v => 'DAY ' + v, verdictText = v => v ? 'VERDICT ' + v.verdict : 'Not Reviewed';\n" + PART + FIN +
             '\n(typeof print === "function" ? print : console.log)(JSON.stringify([' + ', '.join(calls) + ']));')
     out = subprocess.run(js_file_cmd(code, folder), capture_output=True, text=True, timeout=30); assert out.returncode == 0, out.stderr; return json.loads(out.stdout)
@@ -94,7 +94,7 @@ def test_an_approval_ended_by_new_text_says_so_once_and_links_the_pages(tmp_path
 def test_the_finished_text_stands_first_only_where_it_differs(tmp_path):
     a, b, c, d, e = run(OCR(), ["ocrFin(3) + ocrLab(3)", "(ocrGot(3, {text: 'was', flow: 'f', finished: 'is <b>'}), ocrFin(3))", 'ocrLab(3)', "(ocrGot(3, {text: 'was'}), ocrFin(3) + ocrLab(3))", "(ocrGot(4, {text: 'was', finished: ''}), ocrFin(4))"], tmp_path)
     assert a == d == 'Text in the PDF' and 'Text in the Finished PDF' in b and 'is &lt;b&gt;' in b and c == 'Text as OCR Read It' and '(no text on this page)' in e
-    assert PAGE.count('OCR_FLOW[n] = b.flow') == 1 and "ocrEdits[n].text = ocrEdits[n].start = OCR_FLOW[n];" in PAGE      # one place takes the answer; a correction starts from what the server sends as flow (#224: the finished PDF's text, when there is one)
+    assert PAGE.count('OCR_FLOW[n] = b.flow') == 1 and "mine.text = mine.start = !c ? OCR_FLOW[n] : OCR_FIXED[n] == null ? c.text : OCR_FIXED[n]; mine.from = OCR_FROM[n].id;" in PAGE      # one place takes the answer; a correction starts from what the server sends as flow (#224: the finished PDF's text, when there is one)
 
 def test_a_finished_run_asks_for_the_text_of_the_pages_that_came_with_it_too(tmp_path):
     """The first pages' OCR text is in the page from the start (DATA.ocr_text), without the finished PDF's: shown as it is, a person would compare the wrong text."""

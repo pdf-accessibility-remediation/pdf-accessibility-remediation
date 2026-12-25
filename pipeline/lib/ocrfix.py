@@ -11,6 +11,7 @@
     parts_change(old, base, new) plan_change() with each share's added words named ([(share, added)] or None)
     from_start(old, start, new)  parts() of a correction whose box started from the finished PDF's text, the AI's readings in it, and
                           which of the page's words are the person's (#224)
+    moved(start, text, now)      a saved correction carried onto the finished PDF's text as it is now: the AI's words follow it, the person's stay (#224)
     align(old, start)     which OCR words each word of the finished PDF's text came from, and whether that is certain (#224)
     texts(c)              a saved correction's texts: {text, base}, and start when it has one
     stale(old, base)      True when the page's OCR words are not the ones the correction was typed against
@@ -304,6 +305,26 @@ def from_start(old, start, new, why=None):
         o = os_[0] if first else os_[-1]; share, add = out[o]
         out[o] = (words_ + share, add) if first else (share + words_, add + words_); mine.update(os_)
     return out, mine
+
+def moved(start, text, now, held=None):
+    """#224: a saved correction carried onto the finished PDF's text as it is now -> (start, text). Every word the person left alone follows the
+    PDF: an AI reading that was rejected or changed since no longer stands in either text. The person's words stay, and so does a word whose match
+    in the PDF isn't certain. held: the text of this correction the PDF was made with, when it is an earlier one (its words are the person's too)."""
+    a, b, c = words(start), words(text), words(now)
+    if a == c: return start, text
+    got = parts(a, b); also = got if held is None else parts(a, words(held)); at, n, sa, sb = [], 0, {}, {}
+    for share, _add in got: at.append(n); n += len(share)
+    alone = lambda i: got[i][0][:1] == also[i][0][:1] == [a[i]]
+    for js, os_, sure in align(a, c):
+        new = ' '.join(c[j] for j in js)
+        if not sure or not os_ or new == ' '.join(a[i] for i in os_) or not all(map(alone, os_)) or any(len(got[i][0]) > 1 for i in os_[:-1]): continue
+        for k, i in enumerate(os_): sa[i] = sb[at[i]] = '' if k else new
+    return _reword(start, sa), _reword(text, sb)
+def _reword(t, to):
+    """t with some of its words ({word number: the words for it, or nothing}) replaced; its lines stay."""
+    n = iter(range(len(t)))
+    def one(m): w = to.get(next(n), m[2]); return m[1] + w if w else '\n' * ('\n' in m[1])
+    return re.sub(r'\n +', '\n', re.sub(r'(\s*)(\S+)', one, t)) if to else t
 
 def texts(c):
     """A saved correction's texts, as the language finder takes them: {text, base}, and start when it has one."""

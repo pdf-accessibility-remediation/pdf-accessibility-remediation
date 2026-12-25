@@ -795,6 +795,7 @@ const OCR_TEXT = DATA.ocr_text || {};                  // 15: the first pages' t
 const OCR_FIN = {};                                    // #227: {page: the finished PDF's text}, only where it differs from OCR_TEXT
 const OCR_FLOW = {};                                   // #210: each page's text in drawing order, the correction editor's start
 const OCR_FROM = {};                                   // #224: {page: {id, finished}}: that text's mark, sent back with the correction, and whether it is the finished PDF's
+const OCR_FIXED = {};                                  // #224: a corrected page's own text as the finished PDF stands now: an AI reading rejected since is not in it
 const ocrBox = document.getElementById('ocr-text');
 const VERDICT_LABEL = { 'approved': 'Approved', 'not approved': 'Not Approved', 'sent to a language reader': 'Sent to a Language Reader' };
 const png = n => '/review_pages/page_' + String(n).padStart(3, '0') + '.png';
@@ -848,7 +849,7 @@ function fixNote(p) {
 function fixBlock(p) {
   const c = fixOf(p.page), ed = ocrEdits[p.page];
   let h = '';
-  if (c) h += '<div class="ocr-fix"><div class="edit-label">Corrected Text</div><pre class="ocrtext"' + ocrLang() + '>' + esc(c.text) + '</pre>' +
+  if (c) h += '<div class="ocr-fix"><div class="edit-label">Corrected Text</div><pre class="ocrtext ocr-mine"' + ocrLang() + '>' + esc(OCR_FIXED[p.page] == null ? c.text : OCR_FIXED[p.page]) + '</pre>' +
     '<p class="ctx">Corrected by ' + esc(c.reviewer) + ' on ' + esc(fmtDay(c.date)) + '. ' + fixState(c) + '</p></div>';
   if (ed) {
     const id = 'ocrFix-' + p.page;
@@ -880,8 +881,9 @@ function ocrCard(p) {
 function ocrFin(n) { return OCR_FIN[n] == null ? '' : '<div class="edit-label">Text in the Finished PDF</div><pre class="ocrtext"' + ocrLang() + '>' + esc(OCR_FIN[n] || '(no text on this page)') + '</pre>'; }
 const ocrLab = n => OCR_FIN[n] == null ? 'Text in the PDF' : 'Text as OCR Read It';
 const OCR_SEEN = {}, ocrAsk = n => OCR_TEXT[n] == null || !!OCR.finished && !OCR_SEEN[n];      // the first pages' text comes with the page, without the finished PDF's: a finished run asks for them too
-function ocrGot(n, b) { OCR_SEEN[n] = true; OCR_TEXT[n] = b.text || ''; OCR_FLOW[n] = b.flow || ''; OCR_FROM[n] = { id: b.flow_id, finished: !!b.flow_finished }; if (typeof b.finished === 'string') OCR_FIN[n] = b.finished; else delete OCR_FIN[n]; }
-function ocrShow(pre) { const n = pre.dataset.page, at = pre.parentNode; pre.textContent = OCR_TEXT[n] || '(no text on this page)'; at.querySelector('.ocr-fin').innerHTML = ocrFin(n); at.querySelector('.ocr-lab').textContent = ocrLab(n); }
+function ocrGot(n, b) { OCR_SEEN[n] = true; OCR_TEXT[n] = b.text || ''; OCR_FLOW[n] = b.flow || ''; OCR_FROM[n] = { id: b.flow_id, finished: !!b.flow_finished }; if (typeof b.finished === 'string') OCR_FIN[n] = b.finished; else delete OCR_FIN[n]; if (typeof b.fixed === 'string') OCR_FIXED[n] = b.fixed; else delete OCR_FIXED[n]; }
+function ocrShow(pre) { const n = pre.dataset.page, at = pre.parentNode; pre.textContent = OCR_TEXT[n] || '(no text on this page)'; at.querySelector('.ocr-fin').innerHTML = ocrFin(n); at.querySelector('.ocr-lab').textContent = ocrLab(n);
+  const mine = document.querySelector('#ocr-page-' + n + ' .ocr-mine'); if (mine && OCR_FIXED[n] != null) mine.textContent = OCR_FIXED[n]; }
 // the cards: the listed pages, then any other page with a correction or an open editor, or opened with Show Another Page
 const ocrShown = new Set();                            // those opened, until the page is reloaded: a redraw keeps them
 function ocrCardPages() {
@@ -1175,21 +1177,18 @@ function ocrRedraw(n) {
   return now;
 }
 async function ocrOpen(n) {
-  const c = fixOf(n), known = c ? c.text : OCR_FLOW[n];
-  ocrEdits[n] = { text: known == null ? null : known, start: known == null ? null : known };
+  ocrEdits[n] = { text: null, start: null };
   ocrRedraw(n); nav();
-  if (known == null) {                                 // the page's text, in the order it is drawn
-    try {
-      const r = await fetch('/ocr/text/' + n + '.json'), b = await r.json();
-      if (!r.ok) { delete ocrEdits[n]; ocrRedraw(n); nav(); return fixSay(n, esc(b.error || 'The text could not be read.'), true); }
-      ocrGot(n, b);
-    } catch (err) { delete ocrEdits[n]; ocrRedraw(n); nav(); return fixSay(n, 'The text could not be loaded: is the review page still running?', true); }
-    if (!ocrEdits[n]) return;                          // closed meanwhile
-    ocrEdits[n].text = ocrEdits[n].start = OCR_FLOW[n];
-    const pre = document.querySelector('#ocr-page-' + n + ' pre.ocrtext[data-page]'); if (pre) ocrShow(pre);
-    const t = document.getElementById('ocrFix-' + n); if (t) { t.disabled = false; t.value = OCR_FLOW[n]; }
-    const h = document.getElementById('ocrFix-' + n + '-from'), p = ocrCardPages().find(x => x.page === n); if (h && p) h.innerHTML = fixFrom(p);
-  }
+  const mine = ocrEdits[n];
+  try {                                                // the text to start from, read each time: a correction or a new result changes it
+    const r = await fetch('/ocr/text/' + n + '.json'), b = await r.json();
+    if (ocrEdits[n] !== mine) return;                  // closed meanwhile
+    if (!r.ok) { delete ocrEdits[n]; ocrRedraw(n); nav(); return fixSay(n, esc(b.error || 'The text could not be read.'), true); }
+    ocrGot(n, b);
+  } catch (err) { if (ocrEdits[n] !== mine) return; delete ocrEdits[n]; ocrRedraw(n); nav(); return fixSay(n, 'The text could not be loaded: is the review page still running?', true); }
+  const c = fixOf(n); mine.text = mine.start = !c ? OCR_FLOW[n] : OCR_FIXED[n] == null ? c.text : OCR_FIXED[n]; mine.from = OCR_FROM[n].id;
+  ocrRedraw(n); nav();
+  const pre = document.querySelector('#ocr-page-' + n + ' pre.ocrtext[data-page]'); if (pre) ocrShow(pre);
   const t = document.getElementById('ocrFix-' + n); if (t) t.focus();
 }
 async function ocrPost(n, body, done) {
@@ -1200,7 +1199,7 @@ async function ocrPost(n, body, done) {
     const r = await fetch('/ocr-correction', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
     const b = await r.json();
     if (!r.ok) { ocrBox.querySelectorAll('#ocr-page-' + n + ' button').forEach(x => { x.disabled = false; }); return fixSay(n, esc(b.error || 'The correction was not saved.'), true); }
-    delete ocrEdits[n]; OCR = b.ocr; HAW = b.hawaiian; renderOcr(); renderHaw();
+    delete ocrEdits[n]; delete OCR_SEEN[n]; delete OCR_FIXED[n]; OCR = b.ocr; HAW = b.hawaiian; renderOcr(); renderHaw();
     if (b.languages && !OCR_ONLY) langAfterCorrection(b.languages);   // #215: the words it holds, as rows, at once
     nav(); ocrStopDone();
     fixSay(n, done(b));
@@ -1237,8 +1236,8 @@ ocrBox.addEventListener('click', e => {
   const reset = r => was && r.ocr && !r.ocr.current ? ' The OCR text verdict is back to Not Reviewed: record a new verdict for the corrected text.' : '';
   if (b.classList.contains('ocr-save')) {
     const ed = ocrEdits[n]; if (!ed || ed.text == null) return;
-    const from = fixOf(n) ? {} : { flow_id: (OCR_FROM[n] || {}).id };      // #224: the text a first correction started from: the server refuses it if the finished PDF's changed since
-    return ocrPost(n, Object.assign({ text: ed.text }, from), r => 'Saved: corrected by ' + esc(r.recorded.reviewer) + ' on ' + esc(fmtDay(r.recorded.date)) + '. Your words take the place of the PDF\'s on PDF ' + n +
+    return ocrPost(n, { text: ed.text, flow_id: ed.from }, r =>      // flow_id, #224: the text the box started from: the server refuses the save if the finished PDF's changed since
+      'Saved: corrected by ' + esc(r.recorded.reviewer) + ' on ' + esc(fmtDay(r.recorded.date)) + '. Your words take the place of the PDF\'s on PDF ' + n +
       ' once they are written into the PDF, ' + whenAttached() + '.' + reset(r));
   }
   if (!confirm('Remove the correction of PDF ' + n + '? This page then has its text without your correction, ' + (OCR_ONLY ? 'once a review of this book is finished.' : 'once you finish the review.') +

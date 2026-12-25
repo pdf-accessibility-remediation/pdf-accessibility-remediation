@@ -250,7 +250,7 @@ def test_typed_text_still_wins_and_a_removal_leaves_other_approvals(waiting):
 
 def test_two_windows_remove_and_retry(tmp_path, monkeypatch):
     """Through the review page's own server: save and remove in one window, an older window refused, a save that fails and is tried again."""
-    b = Book(tmp_path, [NOISE, GOOD], {2: READ}); t, post = serve(b); t_ = O.Text(b.pdf); base = t_.flow(2); t_.close(); go = lambda **k: post('/ocr-correction', {'page': 2, 'reviewer': 'Kim', **k}); of = lambda r: r['ocr']['corrections'][0]['mark']
+    b = Book(tmp_path, [NOISE, GOOD], {2: READ}); t, post = serve(b); t_ = O.Text(b.pdf); base = t_.flow(2); t_.close(); go = lambda **k: post('/ocr-correction', {'page': 2, 'reviewer': 'Kim', 'flow_id': O.ocrfix.sha(base), **k}); of = lambda r: r['ocr']['corrections'][0]['mark']
     s, r = go(text=base.replace('公園', '公式')); assert s == 200; one = of(r); s, r = go(text=base.replace('公園', '公式')); assert s == 200 and of(r) != one; two = of(r)
     s, r = go(remove=True, mark=one); assert s == 400 and 'Reload the page' in r['error'] and len(review(b)[O.CORRECTIONS]) == 1
     s, r = go(remove=True); assert s == 400

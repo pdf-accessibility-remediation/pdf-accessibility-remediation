@@ -12,11 +12,12 @@ import pytest
 HERE = os.path.dirname(os.path.abspath(__file__)); PIPE = os.path.dirname(HERE)
 sys.path.insert(0, PIPE); sys.path.insert(0, HERE)
 from review import core, addform  # noqa: E402
-from lib import langcands, langreq, plpages  # noqa: E402
+from lib import langcands, langreq, ocrfix, plpages  # noqa: E402
 from test_cjk_page_readings import cjk_layer  # noqa: E402
 
 LINES = [['The', 'temple', 'of', 'Onjoji'], ['and', 'mappō', 'and', 'cane']]
 BASE = 'The temple of Onjoji\nand mappō and cane'
+FLOW_ID = ocrfix.sha(BASE)                       # the text the page's box started from, sent with every save
 FIXED = 'The temple of Onjōji\nand mappō and kāne'          # two words only the correction holds; mappō is the OCR's own
 
 def page(tmp_path):
@@ -111,7 +112,7 @@ def test_a_saved_correction_lists_its_words_at_once_and_finish_tags_the_decided_
     try:
         st, b, _ = call(port, '/ocr/text/1.json')
         assert st == 200 and json.loads(b)['flow'] == BASE
-        st, b, _ = call(port, '/ocr-correction', {'page': 1, 'text': FIXED, 'reviewer': 'Kim'})
+        st, b, _ = call(port, '/ocr-correction', {'page': 1, 'text': FIXED, 'reviewer': 'Kim', 'flow_id': FLOW_ID})
         got = json.loads(b)
         assert st == 200, got
         g = {x['group']: x for x in got['languages']['groups']}
@@ -120,7 +121,7 @@ def test_a_saved_correction_lists_its_words_at_once_and_finish_tags_the_decided_
         st, b, _ = call(port, '/languages.json?group=' + urllib.parse.quote(core.LANG_CORRECTED))
         rs = json.loads(b)['rows']
         assert st == 200 and sorted(r['form'] for r in rs) == ['Onjōji', 'kāne'] and all(r['found_in'] == core.FOUND_IN for r in rs), rs
-        st, b, _ = call(port, '/ocr-correction', {'page': 1, 'text': BASE.replace('cane', 'kāne'), 'reviewer': 'Kim'})
+        st, b, _ = call(port, '/ocr-correction', {'page': 1, 'text': BASE.replace('cane', 'kāne'), 'reviewer': 'Kim', 'flow_id': FLOW_ID})
         assert {x['group']: x for x in json.loads(b)['languages']['groups']}[core.LANG_CORRECTED]['count'] == 1
         st, b, _ = call(port, '/lang-find', {'form': 'kāne'})
         r = json.loads(b)
@@ -147,7 +148,7 @@ def test_the_group_box_keeps_its_earlier_try_marks_after_a_saved_correction(R, m
     try:
         page = call(port, '/')[1].decode(); first = json.JSONDecoder().raw_decode(page, page.index('{"book"'))[0]
         assert marked(first) == [('emeba', True), ('yiraka', False)]
-        st, b, _ = call(port, '/ocr-correction', {'page': 1, 'text': FIXED, 'reviewer': 'Kim'})
+        st, b, _ = call(port, '/ocr-correction', {'page': 1, 'text': FIXED, 'reviewer': 'Kim', 'flow_id': FLOW_ID})
         assert st == 200 and marked(json.loads(b)) == marked(first), b
     finally:
         call(port, '/finish', {'reviewer': 'Kim', 'decisions': {}, 'additions': [], 'accept_unreviewed': True,
@@ -190,7 +191,7 @@ def test_untaggable_found_in_corrections_row_is_marked_after_save_and_at_startup
     # 1. After POST /ocr-correction
     port, t, _ = start(run_dir, monkeypatch, 'mac')
     try:
-        st, b, _ = call(port, '/ocr-correction', {'page': 1, 'text': FIXED, 'reviewer': 'Kim'})
+        st, b, _ = call(port, '/ocr-correction', {'page': 1, 'text': FIXED, 'reviewer': 'Kim', 'flow_id': FLOW_ID})
         assert st == 200, b
         st, b, _ = call(port, '/languages.json?group=' + urllib.parse.quote(core.LANG_CORRECTED))
         by = {r['form']: r for r in json.loads(b)['rows']}

@@ -6,7 +6,7 @@ OCR text (#215; the page image never changes), so a correction saved after an ap
     check(fields, intake, pages)        a verdict as it will be recorded; raises ValueError with what is wrong
     record(R, fields, via, held=False)  writes it: the one writer for the review page and review_ocr.py
     record_correction(R, fields, base, via, held=False, start=None)   #210: a person's corrected text of one page, or taking it back
-    starting(R, n)                      #224: the finished PDF's text a correction starts from, when there is one
+    opening(R, n)                       #224: the finished PDF's text a correction starts from, when there is one (starting), and the correction's text as it stands there
     section(R)                          the page's OCR Text section: the pages, intake's findings, the verdicts, the corrections
     Text(pdf)                           a page's text, read once with pdfplumber (the PDF the run worked on); .flow(n) in drawing order
 
@@ -503,7 +503,7 @@ def row_now(R, rec, text=None, say=print):
 # record.json's copy of the intake. The next apply (Finish Review; apply.py's APPLY_OCR_CORRECTIONS names this intake.json)
 # writes the corrected words into the OCR text, whichever program made it, or gives them as /ActualText spans where that text can't be
 # followed (#215, #224). Before a run finishes the editor starts from the OCR text as intake left it (the run's input); after that, from the
-# finished PDF's text, the AI's readings in it, kept with the correction as `start` (starting(), #224): only what the person changed there
+# finished PDF's text, the AI's readings in it, kept with the correction as `start` (opening(), #224): only what the person changed there
 # is theirs, and the AI's readings keep the page's other words. Written at once, like a verdict, under the same locks; a correction is not a verdict, but saving, changing or removing one after an approval moves the approval to
 # the history and records why (review.ocr_text_reset): OCR Text Approval reads Not Reviewed until a new verdict, or until
 # the correction is removed again before anything carried it (#224, review/ocrcover.py give_back).
@@ -532,22 +532,29 @@ def finished_flow(pdf, n):
         with pdfplumber.open(pdf) as doc: _FLOWS[k] = ocrfix.finished(doc.pages[n - 1].chars) if 1 <= n <= len(doc.pages) else ''
     return _FLOWS[k]
 
-def starting(R, n):
-    """#224: the finished PDF's text a correction of page n starts from, or None: the OCR text as intake left it (Text.flow), with today's
-    meaning that the whole page is the person's. None before a run finishes, and on a page that has an approved whole-page AI reading (it
-    stays apart: a correction takes its place). A page with a correction keeps the text that one started from, or None for one saved
-    without; so does a page whose correction was removed while the PDF still holds it."""
+def opening(R, n):
+    """#224: (the finished PDF's text a correction of page n starts from, the correction's own text), either None. No starting text: the OCR
+    text as intake left it (Text.flow), with today's meaning that the whole page is the person's. So before a run finishes, and on a page that
+    has an approved whole-page AI reading (it stays apart: a correction takes its place). A page with a correction keeps the text that one
+    started from, or None for one saved without; so does a page whose correction was removed while the PDF still holds it. Both texts of a
+    correction follow the PDF where the person left a word alone (lib/ocrfix.moved): an AI reading rejected since is in neither."""
     intake, rec = (core.load(os.path.join(R, *p)) or {} for p in (('_intake', 'intake.json'), ('record.json',)))
-    cur = next((c for c in corrections(intake) if c['page'] == n), None); held = attached(rec).get(n)
-    if cur is None and held: cur = next((c for c in reversed((intake.get('review') or {}).get(CORR_HISTORY) or []) if c.get('page') == n and c.get('text_sha256') == held), {})
-    if cur is not None: return cur.get('start') or None
+    cur = next((c for c in corrections(intake) if c['page'] == n), None); sha = attached(rec).get(n); mine = cur is not None; held = None
+    if sha: held = next((c for c in (cur or {}, *reversed((intake.get('review') or {}).get(CORR_HISTORY) or [])) if c.get('page') == n and c.get('text_sha256') == sha), {})
+    if not mine: cur = held
     pdf = ocrcover._result(R, rec)
-    if not pdf or any(x.get('page') == n and x.get('checked_draft') for x in (rec.get('apply') or {}).get('page_readings') or [] if isinstance(x, dict)): return None
-    return finished_flow(pdf, n) or None
+    if cur is not None:
+        start, text = cur.get('start') or None, cur.get('text') if mine else None
+        if start and pdf and (held is None or held.get('start') == start) and (now := finished_flow(pdf, n)):
+            start, text = (lambda s, t: (s, t if mine else None))(*ocrfix.moved(start, text or start, now, held and held['text']))
+        return start, text
+    if not pdf or any(x.get('page') == n and x.get('checked_draft') for x in (rec.get('apply') or {}).get('page_readings') or [] if isinstance(x, dict)): return None, None
+    return finished_flow(pdf, n) or None, None
+def starting(R, n): return opening(R, n)[0]
 
 def check_correction(fields, intake, base, date=None, start=None):
     """A correction as it will be recorded, from the page's fields ({page, text, reviewer}); base: the page's OCR text (Text.flow), start: the
-    finished PDF's text the editor showed instead (starting()), or None; both read by the server, never sent by the page. Raises ValueError
+    finished PDF's text the editor showed instead (opening()), or None; both read by the server, never sent by the page. Raises ValueError
     with `page`."""
     page = fields.get('page')
     if not isinstance(page, int) or isinstance(page, bool) or page not in set(showable_pages(intake)):

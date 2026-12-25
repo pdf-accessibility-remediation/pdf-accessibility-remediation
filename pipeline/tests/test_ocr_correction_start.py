@@ -269,5 +269,35 @@ def test_the_page_shows_the_finished_text_and_a_text_that_changed_meanwhile_is_n
         mine = {'page': 1, 'text': b['flow'].replace('nui', 'iki'), 'reviewer': 'Kim'}
         s, x = ask('/ocr-correction', {**mine, 'flow_id': ocrfix.sha('another text')}); assert s == 409 and 'Copy your text, reload the page' in x['error'] and held(R) is None
         s, x = ask('/ocr-correction', {**mine, 'flow_id': b['flow_id']}); c, = x['ocr']['corrections']; assert s == 200 and c['from_finished'] is True and held(R)['start'] == b['flow']
-        s, x = ask('/ocr-correction', {**mine, 'text': mine['text'].replace('iki', 'loa')}); assert s == 200 and held(R)['start'] == b['flow']      # edited: the box had the correction's own text
+        s, y = ask('/ocr/text/1.json'); assert y['fixed'] == held(R)['text'] and y['flow_id'] == b['flow_id'] and 'fixed' not in b      # edited: the box has the correction's own text
+        edit = {**mine, 'text': y['fixed'].replace('iki', 'loa')}; s, x = ask('/ocr-correction', edit); assert s == 409 and held(R)['text'] == y['fixed']      # a page that doesn't say which text it showed
+        s, x = ask('/ocr-correction', {**edit, 'flow_id': y['flow_id']}); assert s == 200 and held(R)['start'] == b['flow']
     finally: call(port, '/close', {}); t.join(5)
+
+# ------------------------------------------------------------------ the box after an AI reading was rejected or changed
+START = 'nā mea kahiko\nka ʻāina nui'
+@pytest.mark.parametrize('text, now, held, want', [
+    ('nā mea kahiko\nka ʻāina iki', 'na mea kahiko ka ʻāina nui', None, ('na mea kahiko\nka ʻāina nui', 'na mea kahiko\nka ʻāina iki')),        # rejected: in neither text, and the lines stay
+    ('nā mea hou kahiko\nka ʻāina iki', 'na mea kahikō ka ʻāina nui', None, ('na mea kahikō\nka ʻāina nui', 'na mea hou kahikō\nka ʻāina iki')),
+    ('nū mea kahiko\nka ʻāina nui', 'na mea kahiko ka ʻāina nui', None, (START, 'nū mea kahiko\nka ʻāina nui')),                            # the person's own word stays, and the text it was typed over
+    ('nā mea kahiko\nka ʻāina iki', 'nā mea zuvu ka ʻāina nui', 'nā mea zuvu\nka ʻāina nui', (START, 'nā mea kahiko\nka ʻāina iki')),        # the PDF holds an earlier text of this correction: zuvu was the person's
+    ('nā mea kahiko\nka ʻāina iki', 'nā meakahiko ka ʻāina nui', None, ('nā meakahiko\nka ʻāina nui', 'nā meakahiko\nka ʻāina iki')),        # joined
+    ('nā mea kahiko\nka ʻāina iki', 'nā mea kahi ko ka ʻāina nui', None, ('nā mea kahi ko\nka ʻāina nui', 'nā mea kahi ko\nka ʻāina iki')),   # split
+    ('nā mea kahiko\nka ʻāina iki', 'nā mea kahiko\nka ʻāina nui', None, (START, 'nā mea kahiko\nka ʻāina iki')),
+    ('nā mea kahiko\nka ʻāina iki', 'xq zuvu wb', None, (START, 'nā mea kahiko\nka ʻāina iki'))])                                            # nothing certain: nothing moved
+def test_a_saved_correction_follows_the_ai_words_and_keeps_the_persons(text, now, held, want):
+    assert ocrfix.moved(START, text, now, held) == want
+
+def finish(R, tmp_path, name):
+    """What Finish Review does with the saved correction and other choices about the AI's readings."""
+    got = READ.replace('nā', 'na') if name == 'rejected' else READ; c = held(R)
+    src, out, log, v = corrected(tmp_path, text=c['text'] if c else BASE, attach=bool(c), name=name, wo={'page_readings': [{'page': 1, 'text': got}]}, **({'start': c['start']} if c else {})); unharmed(v)
+    shutil.copy(out, os.path.join(R, 'b_remediated.pdf')); core.save(os.path.join(R, 'record.json'), {'document': {'output': 'b_remediated.pdf'}, 'apply': {k: log[k] for k in ('page_readings', 'ocr_corrections') if log.get(k)}}); return out
+def test_a_rejected_reading_is_not_in_the_box_of_a_corrected_page(tmp_path):
+    out, log = readings_only(tmp_path, 'ocrmypdf'); R = finished_run(tmp_path, 'ocrmypdf', out, log); save(R, O.starting(R, 1).replace('nui', 'iki'))
+    finish(R, tmp_path, 'rejected'); start, text = O.opening(R, 1); assert 'nā' in held(R)['text']
+    assert squeeze(start) == squeeze(READ.replace('nā', 'na')) and squeeze(text) == squeeze(READ.replace('nā', 'na').replace('nui', 'iki'))
+    save(R, text.replace('kahiko', 'hou')); out = finish(R, tmp_path, 'rejected')               # and saved from there, only the person's words are the person's
+    assert ' '.join(' '.join(run_texts(out).values()).split()) == squeeze(text.replace('kahiko', 'hou'))
+    O.record_correction(R, {'page': 1, 'remove': True, 'mark': O.correction_mark(held(R)), 'reviewer': 'Kim'}, None, via='page')
+    assert O.opening(R, 1) == (start, None)                                                     # taken back: the text without the person's words, and without the rejected one

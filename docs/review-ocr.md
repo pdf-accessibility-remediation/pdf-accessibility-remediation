@@ -129,7 +129,11 @@ Beside the button, and in the open box, stands the note "Available for use — s
 - a page with an approved AI reading of the whole page ([CJK OCR](cjk-ocr.md))
 - a page whose correction was saved that way: it keeps that starting text until the correction is removed and a review is finished without it.
 
-In those cases the reviewer's text takes the place of the AI's readings on that page, and the box says so when the AI read the page. When the page's text in the finished PDF changes while the box is open (someone else finished a review), the correction is not saved, and the page says to copy the typed text and reload.
+In those cases the reviewer's text takes the place of the AI's readings on that page, and the box says so when the AI read the page.
+
+When a correction is edited, the box holds the correction as it stands in the finished PDF now: an AI reading that was rejected or changed since the correction was saved is not in it, and the reviewer's own words are.
+
+When the page's text in the finished PDF changes while the box is open (someone else finished a review), the correction is not saved, and the page says to copy the typed text and reload.
 
 A saved correction is recorded at once, on its own, like a verdict: who made it and on what day. It is not a verdict. One correction per page: **Edit the Correction** replaces it, and **Remove Correction** takes it back. The earlier ones are kept. A removal counts only for the correction the page shows: when another was saved since, in another window or by someone else, nothing is removed, even if its text is the same, and the page asks to be reloaded. Text that was typed and saved always counts.
 
@@ -384,7 +388,7 @@ A copied review (`FROM=`) carries no approval. The lock order is the reviews fol
 A page's correction is kept in `intake.review.ocr_corrections` in `_intake/intake.json`, one per page in page order, and copied to `record.json`'s `intake` for a finished run. Each holds:
 - `page`, `text` (as typed, each line's end spaces removed, at most 20,000 characters), `text_sha256` (of its words, spaces folded: `lib/ocrfix.sha`), `reviewer`, `date`
 - `base`: the page's OCR text as intake left it, read by the review server (`Text.flow`: `lib/ocrfix.flow` over pdfplumber's tagged, non-artifact characters, in drawing order), never sent by the page
-- `start` (#224), only when the box started from the finished PDF: that PDF's text (`review/ocr.py`'s `starting()`, `lib/ocrfix.finished`), also read by the server. The page sends back `flow_id`, that text's fingerprint, with a first correction, and the server refuses it (409) when the text is another one by then. A correction without `start` has the older meaning: every word on the page is the reviewer's
+- `start` (#224), only when the box started from the finished PDF: that PDF's text (`review/ocr.py`'s `opening()`, `lib/ocrfix.finished`), also read by the server. The page sends back `flow_id`, the fingerprint of the text the box started from, with every save, and the server refuses the save (409) without it or when the text is another one by then. When a corrected page is opened again, `lib/ocrfix.moved` carries `start` and `text` onto the finished PDF's text: each word the reviewer left alone becomes the PDF's word now, where its match is certain (`align`), and the next save keeps both as carried over. A correction without `start` has the older meaning: every word on the page is the reviewer's
 - `via`, `session` and `recorded`, as for a verdict
 - `rev`: a random value made at each save, so the same text saved again is another correction (#227). The page gets `mark`, a fingerprint of the page, text, reviewer, `recorded` and `rev` (`correction_mark`), and a removal has to send it back
 
