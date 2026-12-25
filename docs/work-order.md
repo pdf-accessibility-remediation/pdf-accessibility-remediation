@@ -1086,7 +1086,7 @@ On every PDF, the executor first removes references in the tag tree that point a
 
 ### A reviewer's corrections of the OCR text
 
-When a reviewer corrected a page's OCR text (#210), the executor writes the corrected words into the OCR text (#215), or gives them as spoken text where the font can't take them or the correction is much longer than its word. A page whose OCR text changed since the correction is deferred. See [Correcting a page's text](review-ocr.md#correcting-a-pages-text).
+When a reviewer corrected a page's OCR text (#210), the executor writes the corrected words into the hidden OCR text (#215), whichever program made it (#224), or gives them as spoken text where the letters can't be followed to what draws them. A page whose OCR text changed since the correction is deferred. See [Correcting a page's text](review-ocr.md#correcting-a-pages-text).
 
 ### Tag-tree index cleanup
 

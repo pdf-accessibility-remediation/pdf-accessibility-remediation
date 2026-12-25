@@ -58,6 +58,16 @@ def test_on_a_corrected_page_the_ais_reading_is_not_read(tmp_path):
     both = found(src, {1: {'text': OCR.replace('mappo', 'mappō'), 'base': OCR}}, pages=reading)
     assert any(k[0] == 'mappō' for k in both) and not any(k[0] == 'mappā' for k in both)
 
+def test_a_correction_that_started_from_the_ais_reading_leaves_its_other_words_to_it(tmp_path):
+    """#224: apply.py attaches the reading there, on the words the person left; a word the person set back to the OCR's
+    spelling is read as the OCR has it."""
+    src = langpdf.build_lines(str(tmp_path / 'b.pdf'), pieces())
+    read = OCR.replace('mappo', 'mappā').replace('Onjoji', 'Onjōji')
+    forms = lambda text: {k[0] for k in found(src, {1: {'text': text, 'base': OCR, 'start': read}}, pages={1: read})}
+    changed = forms(read.replace('wahine', 'kāne'))
+    assert {'mappā', 'Onjōji', 'kāne'} <= changed and 'wahine' not in changed
+    back = forms(read.replace('mappā', 'mappo')); assert {'mappo', 'Onjōji'} <= back and 'mappā' not in back
+
 # ------------------------------------------------------------------ the language step (name_languages.py)
 def folders(tmp_path):
     src = langpdf.build_lines(str(tmp_path / 'b.pdf'), pieces())

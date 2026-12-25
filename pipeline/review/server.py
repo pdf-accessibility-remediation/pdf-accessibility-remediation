@@ -40,7 +40,8 @@ Routes (all call review/core.py; a later front end can replace this file and pag
                                  the server stops once it is written
     POST /ocr-correction {page, text, reviewer, remove}  → review/ocr.py record_correction() (#210): a page's text as the
                                  reviewer typed it from the scan (or, remove: taken back), written at once, on its own, as a
-                                 verdict is; the text it was made from is read here (Text.flow), never sent by the page.
+                                 verdict is; the text it was made from is read here (Text.flow; #224: the finished PDF's,
+                                 starting()), never sent by the page, which says only which text it showed (flow_id).
                                  Finish Review's apply writes it into the OCR text (#215)
     POST /close                  OCR-only mode (review_ocr.py --serve): Close Without a Verdict, the server stops
 
@@ -60,7 +61,7 @@ frame and trick a click on Finish.
 import os, re, html, json, time, shutil, secrets, datetime, tempfile, threading, webbrowser, mimetypes, urllib.parse, collections
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from . import core, acrobat as AC, theme as TH
-from lib import runlock
+from lib import ocrfix, runlock
 
 PAGE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'page.html')
 PALETTE = os.path.join(os.path.dirname(PAGE), 'palette.css')
@@ -664,7 +665,8 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
                 n = text_urls[path]
                 try:
                     done_ = O.finished_text(run_dir, n)          # #227: the page's text in the finished PDF, only when it isn't the text OCR left
-                    return self.send(200, {'page': n, 'text': page_text(n), 'flow': page_text.flow(n), **({'finished': done_} if done_ is not None else {})})   # flow: the editor's text, in drawing order (#210)
+                    start = O.starting(run_dir, n); flow = start or page_text.flow(n)      # flow: the editor's text, in drawing order (#210); #224: the finished PDF's, when there is one
+                    return self.send(200, {'page': n, 'text': page_text(n), 'flow': flow, 'flow_id': ocrfix.sha(flow), 'flow_finished': bool(start), **({'finished': done_} if done_ is not None else {})})
                 except Exception as e: return self.send(500, {'error': f'the text of PDF {n} could not be read ({type(e).__name__})'})
             if path in whole_urls: return self.send(200, whole_page(whole_urls[path]), 'text/html; charset=utf-8')
             if path in page_urls or path in word_urls or path in large_urls:
@@ -760,9 +762,11 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
                 with write_lock:
                     if finishing.is_set() or done.is_set(): return self.send(409, {'error': 'The page is finishing: the correction was not saved.'})
                     try:
-                        base = page_text.flow(page)               # the text the editor starts from, read here: never the page's word for it
+                        base = page_text.flow(page); start = None if fields['remove'] else O.starting(run_dir, page)      # the text the editor starts from, read here: never the page's word for it
+                        if not fields['remove'] and body.get('flow_id') and body['flow_id'] != ocrfix.sha(start or base):      # #224: what differs from it would be taken for the person's words
+                            return self.send(409, {'error': f'The text of PDF {page} in the finished PDF changed since this page was loaded, so the correction was not saved. Copy your text, reload the page, then correct it again.'})
                         c, _ = O.record_correction(run_dir, fields, base, via='page', held=lock_held, session=None if ocr_only else sid,
-                                                   wait=runlock.REQUEST_WAIT)
+                                                   wait=runlock.REQUEST_WAIT, start=start)
                     except S.Refused as e:
                         return self.send(400, {'error': runlock.BUSY if str(e) == runlock.BUSY else
                                                'Another review of this book is open, so the correction was not saved. Close it, then try again.'})

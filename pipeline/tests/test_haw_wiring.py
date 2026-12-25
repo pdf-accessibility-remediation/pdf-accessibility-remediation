@@ -46,6 +46,6 @@ def test_a_word_written_by_two_operators_gets_its_reading(tmp_path, in_form):
     src = T.hawaiian_pdf(str(tmp_path / 'p.pdf'), in_form, 'BT /F1 11 Tf 72 500 Td (ke ain) Tj 29.35 0 Td (a) Tj 6.12 0 Td ( o Hawai\x91) Tj 45.2 0 Td (i n) Tj 11.6 0 Td (a) Tj ET')
     wo = tmp_path / 'wo.json'; out = tmp_path / 'out.pdf'
     wo.write_text(json.dumps({'schema': 'workorder/0.2', 'page_readings': [{'page': 1, 'text': 'ke ʻāina o Hawaiʻi nā'}]})); T.run('apply.py', src, wo, out); T.run('verify.py', src, out)
-    n = json.load(open(str(out) + '.log.json', encoding='utf-8'))['page_readings'][0]; assert n['ocr_words'] == 5 and n['changed'] == 3 and 'by_operator' not in n
+    n = json.load(open(str(out) + '.log.json', encoding='utf-8'))['page_readings'][0]; assert n['ocr_words'] == 5 and n['changed'] == 3
     assert T.spans(out) == ['ke ʻāin', 'a', ' o Hawaiʻ', 'i n', 'ā']      # #224: every piece of a changed word is in a span, so the pieces are read as one word
     v = json.load(open(str(out) + '.verify.json', encoding='utf-8')); assert not v.get('pixel_pages_differing') and not v.get('text_pages_changed')

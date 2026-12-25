@@ -3,19 +3,24 @@
     flow(chars)           the page's tagged text in the order it is drawn (pdfplumber chars, lib/plumb_fix's mcid and tag),
                           one line per printed line: the text the review page's editor starts from, in the order apply.py
                           meets the OCR words (pdfplumber's extract_text sorts by position, so two columns on one line merge)
+    finished(chars)       the same of a finished PDF's page, spoken text included (#224: the text the editor starts from there)
     flow_words(chars)     flow()'s words as lists of characters (#224: a word several operators draw is one word)
     plan(old, new)        each OCR word's share of the corrected words: [[new word, …] per old word], every new word once, in order
     plan_change(old, base, new)  the same from what the person changed (base → new) only; None when a change can't be placed
     parts(old, new)       the same shares, each with the words the person added after its word ([(share, added)], #215)
     parts_change(old, base, new) plan_change() with each share's added words named ([(share, added)] or None)
+    from_start(old, start, new)  parts() of a correction whose box started from the finished PDF's text, the AI's readings in it, and
+                          which of the page's words are the person's (#224)
+    texts(c)              a saved correction's texts: {text, base}, and start when it has one
     stale(old, base)      True when the page's OCR words are not the ones the correction was typed against
     sha(text)             the corrected text's fingerprint, white space folded: what Ready to Ship compares with the apply log
 
-apply.py writes each OCR word's share into the OCR text where the layer allows (op_ocr_corrections, #215), else gives
-that operator an /ActualText span; the page image never changes. The language finder pairs the words the same way
-(lib/langcands.corrected_words). The review page's editor keeps reading the OCR text as intake left it.
+A correction keeps two texts beside its own: `base`, the page's OCR text as intake left it, and `start`, the text the box
+showed when it opened, where a finished PDF had one (#224, review/ocr.py). apply.py writes each OCR word's share into the OCR
+text, whichever program made it (op_ocr_corrections, #215, #224), and gives an operator an /ActualText span only where its
+letters can't be followed; the page image never changes. The language finder pairs the words the same way (lib/langcands.corrected_words).
 """
-import difflib, hashlib
+import collections, difflib, hashlib
 
 STALE_MIN = 0.6                  # the OCR words and the text the correction started from must match at least this well
 
@@ -48,6 +53,17 @@ def flow(chars):
         prev = c
     lines.append(cur)
     return '\n'.join(' '.join(l.split()) for l in lines if l.strip())
+
+def finished(chars):
+    """flow() of a page as a reader gets it (#224): each stretch of spoken text (lib/plumb_fix's `spoken`) in place of the characters under
+    it. A line-end hyphen spoken as a soft hyphen stays the hyphen the page prints: the box holds the words as printed."""
+    out, now = [], None
+    for c in chars:
+        sp = c.get('spoken')
+        if not sp or sp[1] == '\xad': out.append(c); now = None
+        elif sp == now: out[-1] = {**out[-1], 'x1': c['x1'], 'bottom': c['bottom']}
+        else: out.append({**c, 'text': sp[1]}); now = sp
+    return flow(out)
 
 def flow_words(chars):
     """flow()'s words, by the same rules, as lists of their characters: what apply.py follows to the operators that draw them."""
@@ -155,6 +171,38 @@ def plan_change(old, base, new):
     can't be placed, so none of the page's is. With no base (a record without one), plan(old, new)."""
     p = parts_change(old, base, new)
     return None if p is None else [share for share, _added in p]
+
+def from_start(old, start, new):
+    """#224: the shares of a correction whose box started from the finished PDF's text (start: the OCR's words with the AI's readings in
+    them). -> (parts()' list, {the old words that are the person's}), or None as parts_change. Only what differs between start and new is
+    the person's; each such word is carried onto its OCR word, whatever the AI had made of it, so a word the person set back to the OCR's
+    own spelling is the person's too, though its share is the word itself. Every other OCR word keeps itself: the AI's reading of it is
+    the AI's, written by the AI's step and withdrawn with it. A start word with no OCR word under it (a running head hidden since) can be
+    left alone or taken out, not changed."""
+    own = [None] * len(start)
+    for tag, i1, i2, j1, j2 in difflib.SequenceMatcher(None, old, start, autojunk=False).get_opcodes():
+        if tag == 'equal': own[j1:j2] = range(i1, i2)
+        elif tag == 'replace': own[j1:j2] = [i1 + k for k, xs in enumerate(plan(old[i1:i2], start[j1:j2])) for _ in xs]
+    got = parts(start, new); mine = set(); has = collections.defaultdict(list); out = [([w], []) for w in old]; loose = []
+    for k, o in enumerate(own):
+        share, add = got[k]
+        if o is not None:
+            has[o].append(k)
+            if share != [start[k]]: mine.add(o)
+        elif share[:1] == [start[k]]: loose += [(k, share[1:])] if share[1:] else []      # added beside it
+        elif share: return None
+    for o in mine: out[o] = ([w for k in has[o] for w in got[k][0]], list(got[has[o][-1]][1]))
+    for k, words_ in loose:
+        before = [o for o in own[:k] if o is not None]; after = [o for o in own[k:] if o is not None]
+        if not before and not after: return None
+        o = before[-1] if before else after[0]
+        share, add = out[o] if o in mine else ([start[k_] for k_ in has[o]], [])
+        out[o] = (share + words_, add + words_) if before else (words_ + share, add); mine.add(o)
+    return out, mine
+
+def texts(c):
+    """A saved correction's texts, as the language finder takes them: {text, base}, and start when it has one."""
+    return {'text': c['text'], 'base': c.get('base'), **({'start': c['start']} if c.get('start') else {})}
 
 def stale(old, base):
     """The OCR words apply.py found on the page are not the text the person corrected (a new OCR text, another PDF)."""

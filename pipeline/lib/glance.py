@@ -250,14 +250,14 @@ def corrections_waiting(intake, record):
     """#210: the corrections of the OCR text (intake review.ocr_corrections, review/ocr.py) the PDF on disk does not carry,
     as (waiting, left_out): waiting, the pages not in record.json apply.ocr_corrections as attached with the same text
     (lib/ocrfix.sha), which the next apply attaches; left_out, the pages whose correction, this same text made from the
-    same page text (base_sha256, when the log has it), the last apply left out (the log says why), which a person corrects again or removes. Ready to ship waits
+    same page text (base_sha256, when the log has it; start_sha256, #224), the last apply left out (the log says why), which a person corrects again or removes. Ready to ship waits
     for both: a person saw the text was wrong."""
     log = {x.get('page'): x for x in (((record or {}).get('apply') or {}).get('ocr_corrections') or {}).get('pages') or [] if isinstance(x, dict)}
     waiting, left_out = [], []
     for c in ((intake or {}).get('review') or {}).get('ocr_corrections') or []:
         if not isinstance(c, dict) or not isinstance(c.get('page'), int): continue
-        x = log.get(c['page']) or {}
-        if x.get('text_sha256') != c.get('text_sha256') or x.get('base_sha256', ocrfix.sha(c.get('base'))) != ocrfix.sha(c.get('base')):
+        x = log.get(c['page']) or {}; start = ocrfix.sha(c['start']) if c.get('start') else None      # #224: the same words made from another text are another correction: other words are the person's
+        if x.get('text_sha256') != c.get('text_sha256') or x.get('base_sha256', ocrfix.sha(c.get('base'))) != ocrfix.sha(c.get('base')) or x.get('start_sha256') != start:
             waiting.append(c['page'])                  # not this correction (another text, or saved again over a changed page)
         elif not x.get('attached'): left_out.append(c['page'])
     return sorted(waiting), sorted(left_out)
@@ -751,7 +751,7 @@ def ocr_line(intake, record, labels=None):
     waiting, left_out = corrections_waiting(intake, record)   # #210: a person's corrections the PDF on disk doesn't carry
     more = ([f'corrections of the OCR text not in this PDF yet: {pages_text(waiting, labels)} (finish a review of this book to attach them)'] if waiting else []) \
         + ([f'corrections of the OCR text that could not be attached: {pages_text(left_out, labels)} '
-            '(on the review page, edit a correction and save it again, or remove it to keep the OCR text)'] if left_out else []) + still   # #224: the page's card says why
+            '(each page\'s card on the review page says why, and what to do)'] if left_out else []) + still   # #224: saving it again can't help every page
     return ok and not more, '; '.join([txt] + more)
 
 def ocr_line_now(s, record, labels=None):

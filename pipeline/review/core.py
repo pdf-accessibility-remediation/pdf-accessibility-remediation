@@ -25,7 +25,7 @@ import os, re, sys, copy, json, time, shutil, datetime, tempfile, subprocess, th
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, HERE)
-from lib import auditrows, intakerows, workorder_check, readorder, gaptext, langtag, langreq, keptscans, pagemap, tagdiff, spokenwords, ocrwords  # noqa: E402
+from lib import auditrows, intakerows, workorder_check, readorder, gaptext, langtag, langreq, keptscans, pagemap, tagdiff, spokenwords, ocrfix, ocrwords  # noqa: E402
 
 from review import approvals  # noqa: E402  #227
 
@@ -1650,7 +1650,7 @@ def correction_forms(pdf, corrections, lp, doc_lang=None):
                 p = c.get('page')
                 if not isinstance(p, int) or isinstance(p, bool) or not 1 <= p <= len(PL.pages) or not str(c.get('text') or '').strip(): continue
                 before = langcands.book(PL, pages={p}, doc_lang=doc_lang, pdf=pk)
-                after = langcands.book(PL, pages={p}, doc_lang=doc_lang, pdf=pk, spoken={'corrected': {p: {'text': c['text'], 'base': c.get('base')}}})
+                after = langcands.book(PL, pages={p}, doc_lang=doc_lang, pdf=pk, spoken={'corrected': {p: ocrfix.texts(c)}})
                 old = {f'{f["group"]}|{f["form"]}' for f in langreq.forms(before['places'])}
                 for f in langreq.forms(after['places']):
                     k = f'{f["group"]}|{f["form"]}'
@@ -1862,10 +1862,10 @@ def mark_correction_untaggable(items, ai_wo, ut):
     mark_untaggable(items, ut)
 
 def corrections_now(run_dir):
-    """#215: the run's corrections of the OCR text as {page: {text, base}} (run_dir/_intake/intake.json, review/ocr.py),
+    """#215: the run's corrections of the OCR text as {page: {text, base, start}} (run_dir/_intake/intake.json, review/ocr.py),
     the ones apply.py attaches at Finish."""
     from review import ocr as O
-    return {c['page']: {'text': c['text'], 'base': c.get('base')}
+    return {c['page']: ocrfix.texts(c)
             for c in O.corrections(load(os.path.join(run_dir, '_intake', 'intake.json')) or {}) if c['text'].strip()}
 
 def word_form_search(R, run_dir, data, ai_wo, digest, items, untag=None):

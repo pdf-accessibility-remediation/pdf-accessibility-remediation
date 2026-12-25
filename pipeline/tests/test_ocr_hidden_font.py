@@ -154,6 +154,13 @@ def test_a_word_in_pieces_whose_length_changes_much_is_one_word(tmp_path):
         _, out, r, _ = fixed(d, [('HAWAI1I', new)], PIECES.replace("40.7 0 Td", "62 0 Td"))
         assert r['spans'] == 0 and all(x == ['Old', new, 'town'] for x in read_by(out)), read_by(out)
 
+def test_a_shorter_word_keeps_letters_of_a_common_width(tmp_path):
+    """Letters stretched wide make the narrow gap after them look like none to macOS Preview, where the page has no space characters."""
+    import pdfplumber
+    _, out, r, _ = fixed(tmp_path, [('marnalanaia', 'malana')], line('1 0 0 1 72 700 Tm (marnalanaia) Tj 1 0 0 1 142 700 Tm (town) Tj'))
+    with pdfplumber.open(out) as p: w = [c['x1'] - c['x0'] for c in p.pages[0].chars if 'Hidden' in c['fontname']]
+    assert r['spans'] == 0 and all(x == ['malana', 'town'] for x in read_by(out)) and len(w) == 6 and max(w) <= 12 * hidfont.CELL / 1000 * 1.25 + 0.01
+
 # ------------------------------------------------------------------ F4: a word the OCR missed
 @pytest.mark.parametrize('show', [
     '(The) Tj ( ) Tj 70 0 Td (brown) Tj ( ) Tj 45 0 Td (fox) Tj',                       # the space an operator of its own

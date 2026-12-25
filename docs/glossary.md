@@ -51,7 +51,7 @@ These are the words the other pages use without explaining them each time. Each 
 
 **Page alignment.** Working out which page of the earlier PDF each page of an edited PDF is, by comparing the text and pictures of each page. Decisions tied to a page are moved with it, and a page found only by its place comes back as a card to check. See [Editing the PDF by hand](hand-edits.md#when-pages-were-added-or-removed).
 
-**Page reading.** The AI's reading of a whole scanned page that is mostly Hawaiian or holds CJK text (`read_pages.py`, paid). It is attached as spoken text over the OCR words, never in place of them, and a reader of the language checks it. See [Page readings](options.md#page-readings) and [CJK OCR](cjk-ocr.md).
+**Page reading.** The AI's reading of a whole scanned page that is mostly Hawaiian or holds CJK text (`read_pages.py`, paid). Its words are written into the page's hidden OCR text where they match it; the page image never changes, and a reader of the language checks it. An approved CJK reading that doesn't match the OCR text is attached as spoken text over it. See [Page readings](options.md#page-readings) and [CJK OCR](cjk-ocr.md).
 
 **Ready to Ship?** The line at the top of the report's Overview that says whether the PDF can be released, or what is still open. See [Accessibility evaluation and release](release.md).
 

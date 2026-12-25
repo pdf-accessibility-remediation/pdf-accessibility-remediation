@@ -11,7 +11,8 @@ history kept; record.json's copy for a finished run; each refusal in the page's 
 OCR word the person changed is rewritten with the person's words at the same width; verify.py finds no change to the page
 image and no text change beyond the logged rewrites, the fonts readable; another program's font, and a share much longer
 than its word, are written too (#224), text the page shows gets spoken text instead; a removed and an added word; a Review Again correction is not stale; a
-stale correction is left out and deferred; the AI's page reading of a corrected page is not attached); review.md's row
+stale correction is left out and deferred; the AI's page reading of a corrected page is not attached
+when the correction started from the OCR's text; test_ocr_correction_start.py has the others); review.md's row
 and section; Ready to Ship waiting for a correction the PDF does not carry; Review Again naming the intake to apply.py;
 the review page's routes (/ocr/text's flow, /ocr-correction). The language tags, headings, bookmarks, the verdict reset
 and the language step: test_ocr_correction_lang.py, _heading.py, _reset.py, _languages.py.
@@ -81,7 +82,7 @@ def test_a_correction_is_saved_reloaded_and_shown_with_who_and_when(tmp_path):
     assert O.corrections(it) == [c] and it['review']['ocr_text_approved'] is None             # not a verdict
     sec = O.section(R)
     assert sec['corrections'] == [{'page': 1, 'text': FIXED, 'reviewer': 'Kim', 'date': '2026-12-03', 'session': '002',
-                                   'attached': False, 'left_out': False, 'ai_reading': False, 'mark': O.correction_mark(c)}] and len(c['rev']) == 16
+                                   'attached': False, 'left_out': False, 'ai_reading': False, 'from_finished': False, 'mark': O.correction_mark(c)}] and len(c['rev']) == 16
     assert sec['limits']['text'] == O.TEXT_MAX
     left = [n for d in (R, os.path.join(R, '_intake')) for n in os.listdir(d) if n.endswith('.tmp')]
     assert not left and not os.path.exists(os.path.join(R, 'reviews'))
@@ -144,7 +145,7 @@ def test_ready_to_ship_waits_for_a_correction_the_pdf_does_not_carry():
     assert ocr_line([{'page': 1, 'attached': True, 'text_sha256': ocrfix.sha('an older correction')}])['ok'] is False   # changed since
     s = ocr_line([{'page': 1, 'attached': False, 'text_sha256': fix['text_sha256']}])                             # left out (stale):
     assert s['ok'] is False and 'could not be attached: ' in s['text'] and 'not in this PDF yet' not in s['text']   # corrected again,
-    assert 'edit a correction and save it again, or remove it to keep the OCR text' in s['text']                 # not finished again
+    assert 'card on the review page says why, and what to do' in s['text']                                       # not finished again
     base = {'base_sha256': ocrfix.sha(BASE)}                                     # the correction saved again over the changed page:
     fix['base'] = 'The qnick brown fox, read again'                              # waiting for the next apply
     assert 'not in this PDF yet' in ocr_line([{'page': 1, 'attached': False, 'text_sha256': fix['text_sha256'], **base}])['text']
@@ -158,16 +159,17 @@ def run(script, *args, **env):
     assert r.returncode == 0, r.stdout[-2000:] + r.stderr[-2000:]
     return r
 
-def corrected(tmp_path, text=FIXED, base=None, wo=None, attach=True, name='out'):
+def corrected(tmp_path, text=FIXED, base=None, wo=None, attach=True, name='out', start=None):
     """The synthetic page through apply.py (with APPLY_OCR_CORRECTIONS naming an intake.json that holds the correction,
-    or set empty) and verify.py; base: the editor's text, by default as the review server reads it (Text.flow)."""
+    or set empty) and verify.py; base: the page's OCR text, by default as the review server reads it (Text.flow); start: the text the box
+    started from (#224), which an older correction doesn't have."""
     src = str(tmp_path / 'src.pdf')
     if not os.path.exists(src): cjk_layer(src, lines=LINES)
     if base is None:
         t = O.Text(src); base = t.flow(1); t.close()
     j = tmp_path / 'intake.json'
     j.write_text(json.dumps({'review': {'ocr_corrections': [{'page': 1, 'text': text, 'base': base, 'reviewer': 'Kim', 'date': '2026-12-03',
-                                                             'text_sha256': ocrfix.sha(text)}]}}))
+                                                             'text_sha256': ocrfix.sha(text), **({'start': start} if start else {})}]}}))
     w = tmp_path / f'{name}.wo.json'; w.write_text(json.dumps(wo or {}))
     out = str(tmp_path / f'{name}.pdf')
     run('apply.py', src, w, out, APPLY_OCR_CORRECTIONS=str(j) if attach else '')

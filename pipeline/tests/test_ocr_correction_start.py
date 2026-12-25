@@ -1,0 +1,226 @@
+"""test_ocr_correction_start.py: a correction whose box started from the finished PDF's text, the AI's readings in it (#224). Only what the
+person changed there is the person's; the AI's reading keeps the page's other words. Made-up words, synthetic pages, no model.
+
+    python -m pytest tests/test_ocr_correction_start.py -q
+"""
+import json, os, random, re, shutil, sys, threading
+import pytest
+HERE = os.path.dirname(os.path.abspath(__file__)); sys.path[:0] = [os.path.dirname(HERE), HERE]
+from lib import ocrfix, glance as G  # noqa: E402
+from review import core, ocr as O  # noqa: E402
+from test_ocr_verdict import intake, run_folder, free_port, call, ocr_data  # noqa: E402
+from test_review_sessions import up  # noqa: E402
+from test_cjk_page_readings import cjk_layer  # noqa: E402
+from test_ocr_corrections import corrected, run_texts  # noqa: E402
+from test_ocr_hidden_font import page  # noqa: E402
+from test_ocr_word_pieces import read_by, unharmed  # noqa: E402
+
+W = str.split
+def shares(old, start, new):
+    """({OCR word: its share} for the words that are the person's, {OCR word: words added after it})"""
+    got, mine = ocrfix.from_start(W(old), W(start), W(new)); o = W(old)
+    assert all(got[n][0] == [o[n]] for n in range(len(o)) if n not in mine)                # every other word keeps itself: the AI's step has it
+    return {o[n]: ' '.join(got[n][0]) for n in sorted(mine)}, {o[n]: ' '.join(got[n][1]) for n in sorted(mine) if got[n][1]}
+
+# ------------------------------------------------------------------ lib/ocrfix.from_start
+@pytest.mark.parametrize('old, start, new, theirs, added', [
+    ('na mea kahiko', 'nā mea kahiko', 'nā mea kahiki', {'kahiko': 'kahiki'}, {}),                 # the AI's nā stays the AI's
+    ('na mea kahiko', 'nā mea kahiko', 'na mea kahiko', {'na': 'na'}, {}),                         # the OCR's word put back: the person's, though the OCR has it
+    ('na mea kahiko', 'nā mea kahiko', 'nā mea kahiko', {}, {}),
+    ('na mea kahiko', 'nā mea kahiko', 'nā mea hou kahiko', {'mea': 'mea hou'}, {'mea': 'hou'}),    # a word added
+    ('na mea kahiko', 'nā mea kahiko', 'nā kahiko', {'mea': ''}, {}),                              # taken out
+    ('na mea kahiko', 'nā mea kahiko', 'ua hiki mea kahiko', {'na': 'ua hiki'}, {}),               # the AI's word split in two
+    ('na mea ka hiko', 'nā mea kahiko', 'nā mea kahiki', {'ka': 'kahiki'}, {}),                    # the AI joined two: the word is on the first, the second is empty already
+    ('na mea kahiko', '12 na mea kahiko', 'na mea kahiki', {'kahiko': 'kahiki'}, {}),              # a page number the OCR words lack, taken out
+])
+def test_only_what_differs_from_the_starting_text_is_the_persons(old, start, new, theirs, added):
+    got = shares(old, start, new)
+    if old == 'na mea ka hiko': assert {k: v for k, v in got[0].items() if v} == theirs
+    else: assert got == (theirs, added)
+
+def test_a_word_changed_where_the_page_has_no_ocr_word_is_refused():
+    assert ocrfix.from_start(W('na mea kahiko'), W('CHAPTER na mea kahiko'), W('CHAPTERS na mea kahiko')) is None
+
+def test_one_change_among_the_ais_readings_is_one_word_whatever_the_ai_changed():
+    """The reviewer's trial (243r section 9), with made-up words: the AI changed a third of the words, the person one more."""
+    rnd = random.Random(224)
+    for _ in range(300):
+        old = [''.join(rnd.choice('aeiouhklmnp') for _ in range(rnd.randint(2, 7))) for _ in range(30)]
+        start = [w + 'ʻ' if rnd.random() < .34 else w for w in old]; k = rnd.randrange(30); new = [*start]; new[k] = 'zuvu'
+        got, mine = ocrfix.from_start(old, start, new)
+        assert len(mine) == 1 and got[next(iter(mine))][0] == ['zuvu'] and old[next(iter(mine))] == old[k]
+
+# ------------------------------------------------------------------ apply.py: the person's words, and the AI's on the rest of the page
+LINES = [['na', 'mea', 'kahiko'], ['ka', 'aina', 'nui'], ['o', 'Hawaii', 'nei']]
+BASE = 'na mea kahiko\nka aina nui\no Hawaii nei'
+READ = 'nā mea kahiko\nka ʻāina nui\no Hawaiʻi nei'                                          # the AI's reading, in the finished PDF when the box opened
+WO = {'page_readings': [{'page': 1, 'text': READ}]}
+def layer(tmp_path, kind):
+    """The same page as OCRmyPDF writes it, one word an operator; as another program does; and with a whole line in one operator."""
+    src = str(tmp_path / 'src.pdf')
+    if kind == 'ocrmypdf': cjk_layer(src, lines=LINES, spaced=True)
+    elif kind == 'ocrmypdf, a line in one': cjk_layer(src, lines=[[' '.join(x)] for x in LINES])
+    else: page(src, ' '.join(f'BT /F1 12 Tf 3 Tr 1 0 0 1 72 {700 - 30 * n} Tm {{{n}}}({" ".join(x)}) Tj~ET' for n, x in enumerate(LINES)))
+KINDS = pytest.mark.parametrize('kind', ['ocrmypdf', 'ocrmypdf, a line in one', 'another program'])
+def heard(out): return [' '.join(ws) for ws in read_by(out)]                              # Chrome's engine, pdfplumber
+def go(tmp_path, kind, text, wo=WO, start=READ, name='out'):
+    layer(tmp_path, kind); src, out, log, v = corrected(tmp_path, text=text, wo=wo, start=start, name=name); unharmed(v)
+    assert not log.get('rejected') and log['ocr_corrections']['pages'][0]['attached'], log.get('rejected')
+    return ' '.join(' '.join(run_texts(out).values()).split()), out, log
+
+@KINDS
+def test_a_persons_word_and_the_ais_readings_are_both_in_the_text(tmp_path, kind):
+    got, out, log = go(tmp_path, kind, READ.replace('nui', 'iki'))
+    want = ' '.join(READ.replace('nui', 'iki').split()); assert sorted(got.split()) == sorted(want.split())
+    r, = log['ocr_corrections']['pages']; assert r['ai_kept'] and 'kept_ocr' not in r and 'page_readings_not_attached' not in log['ocr_corrections']
+    assert log['page_readings'][0]['changed'] == 3
+    for t in heard(out): assert t == want
+
+@KINDS
+def test_the_ocrs_own_word_put_back_wins_over_the_ais_reading(tmp_path, kind):
+    got, out, log = go(tmp_path, kind, READ.replace('ʻāina', 'aina'))
+    want = 'nā mea kahiko ka aina nui o Hawaiʻi nei'
+    assert log['ocr_corrections']['pages'][0]['kept_ocr'] == ['aina'] and log['page_readings'][0]['corrected_by_person'] == 1
+    for t in heard(out): assert t == want
+
+@KINDS
+def test_the_ocrs_own_word_put_back_wins_over_a_word_reading_too(tmp_path, kind):
+    """ocr_words: one reading for a word form everywhere in the book."""
+    wo = {'schema': 'workorder/0.2', 'ocr_words': [{'id': 1, 'text': 'Hawaii', 'reads': 'Hawaiʻi', 'count': 1}, {'id': 2, 'text': 'aina', 'reads': 'ʻāina', 'count': 1}]}
+    start = BASE.replace('Hawaii', 'Hawaiʻi').replace('aina', 'ʻāina')
+    got, out, log = go(tmp_path, kind, start.replace('ʻāina', 'aina').replace('nui', 'iki'), wo=wo, start=start)
+    for t in heard(out): assert t == 'na mea kahiko ka aina iki o Hawaiʻi nei', t
+
+@KINDS
+def test_an_ai_reading_rejected_later_goes_and_the_persons_word_stays(tmp_path, kind):
+    """Review Again: the same correction, and the AI's reading taken out of the work order. Its words are the OCR's again."""
+    got, out, log = go(tmp_path, kind, READ.replace('nui', 'iki'), wo={})
+    for t in heard(out): assert t == ' '.join(BASE.replace('nui', 'iki').split())
+
+@KINDS
+def test_a_correction_with_no_starting_text_is_the_persons_whole_page_as_before(tmp_path, kind):
+    got, out, log = go(tmp_path, kind, BASE.replace('nui', 'iki'), start=None)
+    assert log['ocr_corrections']['page_readings_not_attached'] == [1] and log['page_readings'] == []
+    for t in heard(out): assert t == ' '.join(BASE.replace('nui', 'iki').split())
+
+@KINDS
+@pytest.mark.parametrize('was, now', [('nui', 'nui loa'), ('nei', ''), ('ʻāina', 'ʻāina hou'), ('mea', 'mau mea'), ('kahiko', ''), ('nui', 'iki loa')])
+def test_a_word_added_and_one_taken_out_leave_the_readings_alone(tmp_path, kind, was, now):
+    """Often in the same operator as an AI-read word: verify.py must know both changes as one (unharmed)."""
+    got, out, log = go(tmp_path, kind, READ.replace(was, now))
+    for t in heard(out): assert t == ' '.join(READ.replace(was, now).split())
+
+@pytest.mark.parametrize('soft', ['', '\xad'])
+def test_the_reading_reaches_the_same_words_with_a_correction_and_without(tmp_path, soft):
+    """A soft hyphen isn't in the page's words. Such a page was read operator by operator, a word of two operators was missed, and a correction
+    anywhere on the page then changed that word too."""
+    page(str(tmp_path / 'src.pdf'), f'BT /F1 12 Tf 3 Tr 1 0 0 1 72 700 Tm {{0}}(ka ain) Tj (a nui lo{soft}) Tj~ET BT /F1 12 Tf 3 Tr 1 0 0 1 72 670 Tm {{1}}(i na mea) Tj~ET')
+    wo = {'page_readings': [{'page': 1, 'text': 'ka ʻāina nui loi nā mea'}]}; start = 'ka ʻāina nui lo i nā mea'
+    for text, name in ((start, 'none'), (start.replace('mea', 'zuvu'), 'out')):
+        src, out, log, v = corrected(tmp_path, text=text, wo=wo, start=start, attach=name == 'out', name=name); unharmed(v)
+        assert log['page_readings'][0]['changed'] == 2
+        for t in heard(out): assert re.sub('[\xad￾]', '', t).replace('lo i ', 'loi ') == text.replace('lo i ', 'loi '), (name, t)      # ￾: the soft hyphen in Chrome's engine
+
+# ------------------------------------------------------------------ Chinese, Japanese and Korean readings
+CJK = [['圖書館', '每日', '開放'], ['時間', '早上', '九黠'], ['請勿', '喧嘩', '飮食']]
+CJK_READ = '圖書館 毎日 開放\n時間 早上 九點\n請勿 喧嘩 飲食'                                      # 每 read as 毎, 黠 as 點, 飮 as 飲
+def cjk(tmp_path, text, **k):
+    cjk_layer(str(tmp_path / 'src.pdf'), lines=CJK, spaced=True)
+    src, out, log, v = corrected(tmp_path, text=text, wo={'page_readings': [{'page': 1, 'kind': 'cjk', 'text': CJK_READ}]}, **k); unharmed(v)
+    return ''.join(''.join(run_texts(out).values()).split()), log
+def test_a_chinese_reading_leaves_the_persons_words_and_has_the_others(tmp_path):
+    got, log = cjk(tmp_path, CJK_READ.replace('早上', '晚上'), start=CJK_READ)
+    assert got == ''.join(CJK_READ.replace('早上', '晚上').split()), log
+def test_a_chinese_word_put_back_wins_over_the_reading(tmp_path):
+    got, log = cjk(tmp_path, CJK_READ.replace('毎日', '每日'), start=CJK_READ)
+    assert got == ''.join(CJK_READ.replace('毎日', '每日').split()) and log['page_readings'][0]['corrected_by_person'] == 1
+    assert not log['page_readings'][0].get('unplaced')                                       # a word a person settled isn't one the reading is short of
+@pytest.mark.parametrize('was, now', [('구름처럼흐르는강물', 'Zuvu'), ('구름처럼흐르는강물', ''), ('구름처럼흐르는강물', '강'), ('구름처럼흐르는강물', '구름처럼흐르는강물 Zuvu'), ('바다', '바다 Zuvu')])
+def test_a_persons_word_doesnt_take_the_reading_of_the_word_beside_it(tmp_path, was, now):
+    """The reading is paired with the OCR's own words. Paired with "Zuvu", most of what it reads for 빼 went to the person's word, and was lost."""
+    cjk_layer(str(tmp_path / 'src.pdf'), lines=[['바다', '빼', '구름처럼흐르는강물'], ['나무', '아래', '앉았다']], spaced=True)
+    start = '바다 山川을넘어 구름처럼흐르는강물\n나무 아래 앉았다'
+    wo = {'page_readings': [{'page': 1, 'kind': 'cjk', 'text': '바다 山川을 넘어 구름처럼 흐르는 강물\n나무 아래 앉았다'}]}
+    for text, name in ((start, 'none'), (start.replace(was, now), 'out')):                 # without a correction, and with one
+        src, out, log, v = corrected(tmp_path, text=text, wo=wo, start=start, attach=name == 'out', name=name); unharmed(v)
+        assert ''.join(''.join(run_texts(out).values()).split()) == ''.join(text.split()), log
+        assert not log['page_readings'][0].get('unplaced')
+
+# ------------------------------------------------------------------ the box: the finished PDF's text, saved beside the OCR's
+def finished_run(tmp_path, kind, out, log, **record):
+    """A run folder as a finished book leaves it: the OCR's PDF, the finished one and its record. No correction saved yet."""
+    R = run_folder(tmp_path, it=intake(pages=1), pdf=False); shutil.copy(str(tmp_path / 'src.pdf'), os.path.join(R, '_intake', 'intake.pdf'))
+    shutil.copy(out, os.path.join(R, 'b_remediated.pdf')); core.save(os.path.join(R, 'record.json'), {'document': {'output': 'b_remediated.pdf'}, 'apply': {k: log[k] for k in ('page_readings', 'ocr_corrections') if log.get(k)}, **record})
+    return R
+def readings_only(tmp_path, kind, wo=WO):
+    layer(tmp_path, kind); src, out, log, v = corrected(tmp_path, attach=False, wo=wo); unharmed(v); return out, log
+squeeze = lambda t: ' '.join(t.split())
+
+@KINDS
+def test_the_box_starts_from_the_finished_pdfs_text(tmp_path, kind):
+    out, log = readings_only(tmp_path, kind); R = finished_run(tmp_path, kind, out, log)
+    assert squeeze(O.starting(R, 1)) == squeeze(READ)
+
+def test_spoken_text_is_in_the_box_and_a_word_emptied_is_not(tmp_path):
+    """Visible text, or a font that can't be followed, keeps its letters under spoken text: the box has what is spoken."""
+    ch = lambda t, x, sp=None: {'text': t, 'x0': x, 'x1': x + 5, 'top': 0, 'bottom': 10, 'size': 10, 'mcid': 0, 'tag': 'P', **({'spoken': sp} if sp else {})}
+    line = [ch('n', 0, (1, 'nā')), ch('a', 5, (1, 'nā')), ch('m', 20), ch('a', 25), ch('x', 40, (2, ''))]
+    assert ocrfix.finished(line) == 'nā ma'
+    assert ocrfix.finished([ch('a', 0), ch('-', 5, (3, '\xad'))]) == 'a-'                    # a line-end hyphen stays as the page prints it
+    assert ocrfix.finished([ch('a', 0, (4, 'x')), ch('b', 20, (5, 'x'))]) == 'x x'           # two stretches with the same words are two
+
+def test_before_a_book_is_finished_the_box_has_the_ocrs_text(tmp_path):
+    out, log = readings_only(tmp_path, 'ocrmypdf'); R = finished_run(tmp_path, 'ocrmypdf', out, log)
+    os.remove(os.path.join(R, 'b_remediated.pdf')); assert O.starting(R, 1) is None
+    os.remove(os.path.join(R, 'record.json')); assert O.starting(R, 1) is None
+
+def test_a_page_with_an_approved_chinese_reading_keeps_the_ocrs_text_in_the_box(tmp_path):
+    out, log = readings_only(tmp_path, 'ocrmypdf'); log['page_readings'][0]['checked_draft'] = True
+    assert O.starting(finished_run(tmp_path, 'ocrmypdf', out, log), 1) is None
+
+def save(R, text, start='ask'): return O.record_correction(R, {'page': 1, 'text': text, 'reviewer': 'Kim'}, BASE, via='page', start=O.starting(R, 1) if start == 'ask' else start)
+def held(R): return next(iter(O.corrections(core.load(os.path.join(R, '_intake', 'intake.json')))), None)
+
+def test_a_correction_keeps_the_text_it_started_from_however_often_it_is_edited(tmp_path):
+    out, log = readings_only(tmp_path, 'ocrmypdf'); R = finished_run(tmp_path, 'ocrmypdf', out, log); first = O.starting(R, 1)
+    save(R, READ.replace('nui', 'iki')); assert held(R)['start'] == first and held(R)['base'] == BASE
+    save(R, READ.replace('nui', 'loa')); assert held(R)['start'] == first
+    # taken back while the finished PDF holds it: the text the PDF had before it, never its own words as another's
+    core.save(os.path.join(R, 'record.json'), {**core.load(os.path.join(R, 'record.json')), 'apply': {'ocr_corrections': {'pages': [{'page': 1, 'attached': True, 'text_sha256': held(R)['text_sha256']}]}}})
+    O.record_correction(R, {'page': 1, 'remove': True, 'mark': O.correction_mark(held(R)), 'reviewer': 'Kim'}, None, via='page')
+    assert held(R) is None and O.starting(R, 1) == first
+
+def test_an_older_correction_with_no_starting_text_keeps_its_meaning_when_edited(tmp_path):
+    out, log = readings_only(tmp_path, 'ocrmypdf'); R = finished_run(tmp_path, 'ocrmypdf', out, log)
+    save(R, BASE.replace('nui', 'iki'), start=None); assert 'start' not in held(R) and O.starting(R, 1) is None
+
+def test_the_same_text_as_the_box_had_is_refused_in_its_own_words(tmp_path):
+    out, log = readings_only(tmp_path, 'ocrmypdf'); R = finished_run(tmp_path, 'ocrmypdf', out, log); start = O.starting(R, 1)
+    with pytest.raises(ValueError) as e: save(R, READ)
+    assert e.value.page.startswith('This is the text the finished PDF has now.') and 'Remove Correction' not in e.value.page
+    save(R, BASE); assert squeeze(held(R)['text']) == squeeze(BASE)                          # the OCR's own words put back: a correction
+    with pytest.raises(ValueError) as e: save(R, start)
+    assert e.value.page.startswith('This is the page\'s text without a correction.') and 'select Remove Correction.' in e.value.page
+
+def test_a_correction_from_another_starting_text_waits_for_the_next_finish(tmp_path):
+    """The same words typed over another text: other words are the person's, so the PDF is out of date."""
+    fix = {'page': 1, 'text': READ, 'text_sha256': ocrfix.sha(READ), 'base': BASE}; row = {'page': 1, 'attached': True, 'text_sha256': fix['text_sha256'], 'base_sha256': ocrfix.sha(BASE)}
+    ask = lambda c, r: G.corrections_waiting({'review': {'ocr_corrections': [c]}}, {'apply': {'ocr_corrections': {'pages': [r]}}})
+    assert ask(fix, row) == ([], []) and ask({**fix, 'start': 'a'}, {**row, 'start_sha256': ocrfix.sha('a')}) == ([], [])
+    assert ask({**fix, 'start': 'a'}, row) == ask({**fix, 'start': 'a'}, {**row, 'start_sha256': ocrfix.sha('b')}) == ask(fix, {**row, 'start_sha256': ocrfix.sha('a')}) == ([1], [])
+
+def test_the_executors_row_says_which_text_a_correction_started_from(tmp_path):
+    assert go(tmp_path, 'ocrmypdf', READ.replace('nui', 'iki'))[2]['ocr_corrections']['pages'][0]['start_sha256'] == ocrfix.sha(READ)
+
+def test_the_page_shows_the_finished_text_and_a_text_that_changed_meanwhile_is_not_guessed_at(tmp_path):
+    from review import server
+    out, log = readings_only(tmp_path, 'ocrmypdf'); R = finished_run(tmp_path, 'ocrmypdf', out, log); (tmp_path / 'img').mkdir(); port = free_port()
+    t = threading.Thread(target=lambda: server.serve(str(tmp_path / 'img'), '2026-12-24', port, open_browser=False, run_dir=R, lock_held=True, data=dict(ocr_data(R), pages=1)), daemon=True); t.start(); up(port)
+    ask = lambda path, *a: (lambda s, b: (s, json.loads(b)))(*call(port, path, *a))
+    try:
+        s, b = ask('/ocr/text/1.json'); assert s == 200 and squeeze(b['flow']) == squeeze(READ) and b['flow_finished'] is True and b['flow_id'] == ocrfix.sha(b['flow'])
+        mine = {'page': 1, 'text': b['flow'].replace('nui', 'iki'), 'reviewer': 'Kim'}
+        s, x = ask('/ocr-correction', {**mine, 'flow_id': ocrfix.sha('another text')}); assert s == 409 and 'Copy your text, reload the page' in x['error'] and held(R) is None
+        s, x = ask('/ocr-correction', {**mine, 'flow_id': b['flow_id']}); c, = x['ocr']['corrections']; assert s == 200 and c['from_finished'] is True and held(R)['start'] == b['flow']
+        s, x = ask('/ocr-correction', {**mine, 'text': mine['text'].replace('iki', 'loa')}); assert s == 200 and held(R)['start'] == b['flow']      # edited: the box had the correction's own text
+    finally: call(port, '/close', {}); t.join(5)

@@ -5,7 +5,8 @@ OCR text (#215; the page image never changes), so a correction saved after an ap
     needed(intake)                      the gate's condition: intake added OCR text, or flagged the existing OCR layer
     check(fields, intake, pages)        a verdict as it will be recorded; raises ValueError with what is wrong
     record(R, fields, via, held=False)  writes it: the one writer for the review page and review_ocr.py
-    record_correction(R, fields, base, via, held=False)   #210: a person's corrected text of one page, or taking it back
+    record_correction(R, fields, base, via, held=False, start=None)   #210: a person's corrected text of one page, or taking it back
+    starting(R, n)                      #224: the finished PDF's text a correction starts from, when there is one
     section(R)                          the page's OCR Text section: the pages, intake's findings, the verdicts, the corrections
     Text(pdf)                           a page's text, read once with pdfplumber (the PDF the run worked on); .flow(n) in drawing order
 
@@ -499,9 +500,10 @@ def row_now(R, rec, text=None, say=print):
 # wins, kept in intake.json (review.ocr_corrections, in page order; a replaced or removed one goes to
 # review.ocr_corrections_history) with who, when and the text it was made from (`base`: lib/ocrfix.flow), and in
 # record.json's copy of the intake. The next apply (Finish Review; apply.py's APPLY_OCR_CORRECTIONS names this intake.json)
-# writes the corrected words into the OCR text, or gives them as /ActualText spans where the OCR font can't take them
-# (#215). The editor keeps reading the OCR text as intake left it (the run's input). Written at once, like a verdict, under
-# the same locks; a correction is not a verdict, but saving, changing or removing one after an approval moves the approval to
+# writes the corrected words into the OCR text, whichever program made it, or gives them as /ActualText spans where that text can't be
+# followed (#215, #224). Before a run finishes the editor starts from the OCR text as intake left it (the run's input); after that, from the
+# finished PDF's text, the AI's readings in it, kept with the correction as `start` (starting(), #224): only what the person changed there
+# is theirs, and the AI's readings keep the page's other words. Written at once, like a verdict, under the same locks; a correction is not a verdict, but saving, changing or removing one after an approval moves the approval to
 # the history and records why (review.ocr_text_reset): OCR Text Approval reads Not Reviewed until a new verdict, or until
 # the correction is removed again before anything carried it (#224, review/ocrcover.py give_back).
 CORRECTIONS, CORR_HISTORY, RESET = 'ocr_corrections', 'ocr_corrections_history', 'ocr_text_reset'
@@ -519,9 +521,33 @@ def correction_mark(c):
     didn't show: a newer text, or the same words saved once more."""
     return ocrcover.state_sha([c.get(k) for k in ('page', 'text', 'reviewer', 'recorded', 'rev')])[:16]
 
-def check_correction(fields, intake, base, date=None):
-    """A correction as it will be recorded, from the page's fields ({page, text, reviewer}); base: the page's text as the
-    editor showed it (Text.flow, read by the server, never sent by the page). Raises ValueError with `page`."""
+_FLOWS = {}                                              # {(finished PDF, its time and size, page): its text}: the page and its save ask for the same one
+def finished_flow(pdf, n):
+    """Page n's text in a finished PDF, in drawing order, spoken text included (lib/ocrfix.finished); '' for a page it hasn't."""
+    st = os.stat(pdf); k = (pdf, st.st_mtime_ns, st.st_size, n)
+    if k not in _FLOWS:
+        from lib import plumb_fix  # noqa: F401  (before pdfplumber reads a page)
+        import pdfplumber
+        with pdfplumber.open(pdf) as doc: _FLOWS[k] = ocrfix.finished(doc.pages[n - 1].chars) if 1 <= n <= len(doc.pages) else ''
+    return _FLOWS[k]
+
+def starting(R, n):
+    """#224: the finished PDF's text a correction of page n starts from, or None: the OCR text as intake left it (Text.flow), with today's
+    meaning that the whole page is the person's. None before a run finishes, and on a page that has an approved whole-page AI reading (it
+    stays apart: a correction takes its place). A page with a correction keeps the text that one started from, or None for one saved
+    without; so does a page whose correction was removed while the PDF still holds it."""
+    intake, rec = (core.load(os.path.join(R, *p)) or {} for p in (('_intake', 'intake.json'), ('record.json',)))
+    cur = next((c for c in corrections(intake) if c['page'] == n), None); held = attached(rec).get(n)
+    if cur is None and held: cur = next((c for c in reversed((intake.get('review') or {}).get(CORR_HISTORY) or []) if c.get('page') == n and c.get('text_sha256') == held), {})
+    if cur is not None: return cur.get('start') or None
+    pdf = ocrcover._result(R, rec)
+    if not pdf or any(x.get('page') == n and x.get('checked_draft') for x in (rec.get('apply') or {}).get('page_readings') or [] if isinstance(x, dict)): return None
+    return finished_flow(pdf, n) or None
+
+def check_correction(fields, intake, base, date=None, start=None):
+    """A correction as it will be recorded, from the page's fields ({page, text, reviewer}); base: the page's OCR text (Text.flow), start: the
+    finished PDF's text the editor showed instead (starting()), or None; both read by the server, never sent by the page. Raises ValueError
+    with `page`."""
     page = fields.get('page')
     if not isinstance(page, int) or isinstance(page, bool) or page not in set(showable_pages(intake)):
         raise refusal(f'PDF {page}: not a page of the OCR Text section', 'That page has no OCR text to correct here. Reload the page.')
@@ -531,12 +557,15 @@ def check_correction(fields, intake, base, date=None):
     if len(text) > TEXT_MAX: raise refusal(f'the corrected text is {len(text)} characters long; at most {TEXT_MAX}',
                                            f'The corrected text is too long: {len(text):,} characters, at most {TEXT_MAX:,}.')
     if not str(base or '').strip(): raise refusal(f'PDF {page} has no tagged OCR text to correct', f'PDF {page} has no OCR text a correction can be attached to.')
-    if ocrfix.words(text) == ocrfix.words(base):
-        raise refusal('the corrected text is the same as the OCR text', 'This is the text as OCR read it. Change the words that differ from the page image, then save.')
+    if ocrfix.words(text) == ocrfix.words(start or base):
+        had = any(c['page'] == page for c in corrections(intake))
+        raise refusal(f'the corrected text is the same as the {"text the correction started from" if start else "OCR text"}',
+                      ('This is the page\'s text without a correction.' if start and had else 'This is the text the finished PDF has now.' if start else 'This is the text as OCR read it.')
+                      + ' Change the words that differ from the page image, then save.' + (' To take the correction back, select Remove Correction.' if had else ''))
     date = date or datetime.date.today().isoformat()
-    return {'page': page, 'text': text, 'text_sha256': ocrfix.sha(text), 'base': base, 'reviewer': who, 'date': date}
+    return {'page': page, 'text': text, 'text_sha256': ocrfix.sha(text), 'base': base, **({'start': start} if start else {}), 'reviewer': who, 'date': date}
 
-def record_correction(R, fields, base, via, held=False, session=None, date=None, say=print, wait=None):
+def record_correction(R, fields, base, via, held=False, session=None, date=None, say=print, wait=None, start=None):
     """Check and record a correction of one page's OCR text, or take it back (fields['remove'], with fields['mark'], the
     correction_mark of the one the person saw: the page's current correction goes to the history, with who took it
     back; refused when it is another one now). A saved text always counts, whatever the window showed: the latest wins and
@@ -555,7 +584,7 @@ def record_correction(R, fields, base, via, held=False, session=None, date=None,
             who = one_line('the reviewer\'s name', fields.get('reviewer'), WHO_MAX, required=True)
             cur, gone = None, {**old, 'removed': now, 'removed_by': who, **({'removed_in': session} if session else {})}
         else:
-            cur = check_correction(fields, intake, base, date)
+            cur = check_correction(fields, intake, base, date, start)
             cur.update(via=via, **({'session': session} if session else {}), recorded=now, rev=secrets.token_hex(8))
             old = next((x for x in corrections(intake) if x['page'] == cur['page']), None)
             gone = {**old, 'replaced': now} if old else None
@@ -584,10 +613,19 @@ def attached(rec):
 # why the last apply didn't attach a correction, for the page (apply.py CORR_WHY has the log's wording)
 LEFT_WHY = {'no_text': 'this page has no OCR text a correction can be attached to',
             'other_text': 'this page\'s OCR text is not the text the correction was made from',
-            'not_ocr_text': 'it changes text that is not OCR text in this PDF, such as a running head or a page number that is hidden from screen readers'}
+            'not_ocr_text': 'it changes text that is not OCR text in this PDF, such as a running head or a page number that is hidden from screen readers',
+            'not_followed': 'this page\'s OCR text is stored in a way that does not allow single words to be changed safely'}
+# and what can help, each its own (#224; apply.py CORR_DO): saving it again changes nothing on a page that is refused every time
+LEFT_DO = {'no_text': 'Correcting it again does not help. Select <b>Remove Correction</b>.',
+           'not_ocr_text': 'Select <b>Edit the Correction</b>, put that text back as it was and save the rest again, or select <b>Remove Correction</b> to leave the page as it is.',
+           'not_followed': 'Correcting it again does not help. Select <b>Remove Correction</b>, and list the page as one to repair outside this app.'}
+LEFT_DO_ANY = 'Compare it with the page image, then select <b>Edit the Correction</b> to save it again, or <b>Remove Correction</b> to leave the page as it is.'
 def left_why(rec, page):
+    """(why, what to do) for a correction the last apply left out."""
     x = next((x for x in (((rec or {}).get('apply') or {}).get('ocr_corrections') or {}).get('pages') or [] if isinstance(x, dict) and x.get('page') == page), {})
-    return LEFT_WHY.get(x.get('reason'), 'the correction did not fit this page\'s OCR text')
+    return left_words(x.get('reason'))
+def left_words(reason):
+    return LEFT_WHY.get(reason, 'the correction did not fit this page\'s OCR text'), LEFT_DO.get(reason, LEFT_DO_ANY)
 
 # ------------------------------------------------------------------ the page's OCR Text section
 def differ(cer, other=''):
@@ -754,9 +792,10 @@ def section(R, digest=None, wo=None):
     marks = {'text': marks_words(mm, linked), 'pages': linked} if mm else None
     done = attached(rec)                                       # #210: what the current result carries
     read = {x.get('page') for x in (wo or {}).get('page_readings') or [] if isinstance(x, dict)}
-    left_out = set(G.corrections_waiting(intake, rec)[1]) if rec else set()   # the last apply left these out: corrected again
-    fixes = [{k: c.get(k) for k in ('page', 'text', 'reviewer', 'date', 'session')} | {'attached': done.get(c['page']) == c.get('text_sha256'),
-              'left_out': c['page'] in left_out, **({'why': left_why(rec, c['page'])} if c['page'] in left_out else {}), 'ai_reading': c['page'] in read, 'mark': correction_mark(c)} for c in corrections(intake)]
+    waiting, left_out = map(set, G.corrections_waiting(intake, rec) if rec else ((), ()))   # left_out: the last apply left these out: corrected again
+    fixes = [{k: c.get(k) for k in ('page', 'text', 'reviewer', 'date', 'session')} | {'attached': done.get(c['page']) == c.get('text_sha256') and c['page'] not in waiting,
+              'left_out': c['page'] in left_out, **(dict(zip(('why', 'do'), left_why(rec, c['page']))) if c['page'] in left_out else {}), 'ai_reading': c['page'] in read,
+              'from_finished': bool(c.get('start')), 'mark': correction_mark(c)} for c in corrections(intake)]      # from_finished: only what differs from the finished PDF's text is the person's (#224)
     now = ocrcover.current(R, rec, intake) if rec else None     # #227: the record as the approval in it stands now
     past = G.ocr_not_covered(now['intake'], rec) if rec else None; note = None if past else G.ocr_note_words(((now['intake'].get('review') or {}) if rec else {}).get('ocr_text_approved') or av)
     return {'what': what, 'pages': [{'page': p, 'source': 'intake OCR' if p in added else 'existing OCR layer', 'findings': findings(p),
@@ -778,7 +817,7 @@ def section(R, digest=None, wo=None):
 class Text:
     """Page texts of the PDF the run worked on (its input: _intake/intake.pdf for intake runs; the OCR text as intake left it,
     which apply.py rewrites only by the logged corrections and readings, #215), read with pdfplumber, one open document, one page at a time, each read once: as the
-    section shows it (extract_text), and in drawing order for a correction (flow: lib/ocrfix.flow, #210)."""
+    section shows it (extract_text), and in drawing order for a correction (flow: lib/ocrfix.flow, #210; its `base`)."""
     def __init__(self, pdf):
         self.pdf, self.doc, self.cache, self.flows, self.lock = pdf, None, {}, {}, threading.Lock()
     def _read(self, n):

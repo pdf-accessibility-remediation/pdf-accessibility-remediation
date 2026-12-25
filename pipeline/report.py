@@ -391,7 +391,7 @@ record = {
               'deferred': log.get('deferred'), 'han_only_runs': len(han), 'han_only_open': None if han_left is None else len(han_left),   # review 19 M1: None: the language step was not run
               'han_only_pages': sorted({h['page'] for h in han_shown if isinstance(h.get('page'), int)}), 'empty_notes_removed': log.get('empty_notes_removed', []),
               'ocr_words': log.get('ocr_words'), **({'page_readings': log['page_readings']} if log.get('page_readings') else {}),
-              **({'ocr_corrections': log['ocr_corrections']} if log.get('ocr_corrections') else {}),                    # #210: a person's, as spoken text
+              **({'ocr_corrections': log['ocr_corrections']} if log.get('ocr_corrections') else {}),                    # #210: a person's
               **{k: log[k] for k in ('tables_from_scans', 'text_pages', 'cjk_checked') if log.get(k)},                   # #227: what a person approved, done or refused
               **({'leftover_text': log['leftover_text']} if (log.get('leftover_text') or {}).get('tagged') or (log.get('leftover_text') or {}).get('left') else {}),   # #223
               **({'offpage': log['offpage']} if any((log.get('offpage') or {}).get(k) for k in ('artifacted', 'left', 'rejected', 'already')) else {}),
@@ -672,6 +672,17 @@ ocx = (log.get('ocr_corrections') or {}).get('pages') or []      # #210: pages a
 ocx_on = [x for x in ocx if x.get('attached')]; ocx_off = [x for x in ocx if not x.get('attached')]
 def _by(xs): return '; '.join(f'{pgs([x["page"] for x in g])} by {w} on {DT.day(d)}' for (w, d), g in
                               itertools.groupby(sorted(xs, key=lambda x: (str(x.get('reviewer')), str(x.get('date')), x['page'])), key=lambda x: (x.get('reviewer'), x.get('date'))))
+SPAN_WHY = {'visible': 'where the page itself shows that text', 'font': 'where the PDF doesn\'t say which letter is which', 'draft': 'in an AI reading a person approved'}
+def spans_why(xs):
+    """Why some words got spoken text, each reason with its count (apply.py spans_why, #224); '' for a record that doesn't say."""
+    c = collections.Counter()
+    for x in xs: c.update(x.get('spans_why') or {})
+    return ', '.join(f'{c[k]} {w}' for k, w in SPAN_WHY.items() if c.get(k))
+def spans_note(xs):
+    """The sentence on the OCR text pieces that got spoken text; '' when every one was rewritten."""
+    k = sum(x.get('spans') or 0 for x in xs); w = spans_why(xs)
+    return (f'{k} OCR text piece{" keeps its" if k == 1 else "s keep their"} OCR text underneath and got spoken text (ActualText) instead' + (f': {w}' if w else '')
+            + '. Search finds the OCR text there, and some reading programs ignore spoken text. ') if k else ''
 ow_run = run.get('ocr_words') or {}
 # a reused reply written for another OCR-word list (decide.py: list changed, or no fingerprint): none of today's forms was read by it
 ow_stale = bool(run.get('response_from')) and ow_run.get('reply_check') not in (None, 'same list')
@@ -840,8 +851,11 @@ checks = [
     *([('OCR text corrected by a person', ok(not ocx_off),                                                         # #210
         (f'{len(ocx_on)} page{"" if len(ocx_on) == 1 else "s"} corrected beside the page image and written into the OCR text, '
          f'{sum(x.get("changed") or 0 for x in ocx_on)} OCR text pieces given the corrected words ({_by(ocx_on)})'
-         + (lambda n_sp: f', {n_sp} of them as spoken text (the OCR text\'s font can\'t take the letters, or the words are much longer than OCR\'s)'
-            if n_sp else '')(sum(x.get('spans') or 0 for x in ocx_on))                                      # #215
+         + (lambda n_sp, w: f', {n_sp} of them as spoken text' + (f' ({w})' if w else '')
+            if n_sp else '')(sum(x.get('spans') or 0 for x in ocx_on), spans_why(ocx_on))                   # #215, #224
+         + (lambda pp: f', the AI\'s readings kept on the words the reviewer left as they were: {pgs(pp)}' if pp else '')(
+             [x['page'] for x in ocx_on if x.get('ai_kept')])                                               # #224
+         + (lambda ws: f', {len(ws)} word{"" if len(ws) == 1 else "s"} set back to what the OCR read' if ws else '')([w for x in ocx_on for w in x.get('kept_ocr') or []])
          + (lambda n_g: f', {n_g} word{"" if n_g == 1 else "s"} the OCR missed written in the gap it left, where '
             f'{"it is" if n_g == 1 else "they are"} printed' if n_g else '')(
              sum(len(str(w[1]).split()) for x in ocx_on for w in x.get('missed_words') or []))              # #215 part 1
@@ -850,7 +864,7 @@ checks = [
          + '; the page image is unchanged'
          if ocx_on else 'no correction was attached')
         + (' · not attached: ' + '; '.join(f'{pgs([x["page"] for x in ocx_off if x.get("why") == w])} ({w})' for w in dict.fromkeys(x.get('why') for x in ocx_off))
-           + ': correct them again on the review page' if ocx_off else '')                                       # #224: each page its own reason
+           + ': the page\'s card on the review page says what to do' if ocx_off else '')                         # #224: each page its own reason
         + (f' · the AI\'s reading of {pgs(log["ocr_corrections"]["page_readings_not_attached"])} was not attached: the person\'s text replaces it'
            if (log.get('ocr_corrections') or {}).get('page_readings_not_attached') else ''))]
       if ocx else []),
@@ -1399,9 +1413,10 @@ if ow_forms or digest.get('ocr_words'):
     n += 1; checked = ow_run.get('sent', len(dw))
     L += [f'### {n}. OCR words given their printed spelling ({len(ow_forms)} forms, {sum(x.get("found") or 0 for x in ow_forms)} places)', '',
           'The OCR misread these words, mostly letters with diacritics (ā or ū read as "ii"). The AI read them from crops of the scan'
-          + (', and a person changed or added some of the readings in review' if any(ow_by(x) != 'AI' for x in ow_forms) else '') + '. ' + ('The OCR text itself now has the printed spelling (where the OCR layer is OCRmyPDF\'s), so screen readers, copying and search all give it'
+          + (', and a person changed or added some of the readings in review' if any(ow_by(x) != 'AI' for x in ow_forms) else '') + '. ' + ('The OCR text itself now has the printed spelling, so screen readers, copying and search all give it. ' + spans_note([ow]) if ow.get('rewritten') else
+             'The OCR text itself now has the printed spelling (where the OCR layer is OCRmyPDF\'s), so screen readers, copying and search all give it'
              + ('; elsewhere it is given as ActualText, which Preview and other PDFKit readers ignore' if ow_spans else '') + '. '
-             if ow_rewritten else
+             if ow_rewritten and 'rewritten' not in ow else                                                                    # a record from before #224
              'Screen readers now speak the printed spelling, and copying gives it (ActualText); the OCR text underneath is unchanged, '
              'so a text search still finds the OCR spelling. Apps that ignore ActualText (Preview and other PDFKit readers, some checkers) '
              'still show the OCR spelling. ') + 'Check each reading against the scan on its first page.', '']
@@ -1461,7 +1476,7 @@ if prd:
     L += [f'### {n}. Pages read by the AI ({len(prd)} pages, {sum(x.get("changed") or 0 for x in prd)} words)', '',
           'Tesseract has no Hawaiian model, so the OCR of these pages lost the ʻokina and kahakō. The AI transcribed each page image exactly as printed, '
           + ('and each OCR word was rewritten to its reading at its own place: na and nā are each right where the page prints them. '
-             'The page image is unchanged; screen readers, copying and search now give the printed spelling. '
+             'The page image is unchanged; screen readers, copying and search now give the printed spelling. ' + spans_note(prd)
              if sum(x.get('rewritten') or 0 for x in prd) else
              'and each OCR word was given its reading at its own place (ActualText): na and nā are each right where the page prints them. '
              'The OCR text underneath and the page are unchanged. ') + 'Readings too different from the OCR word to be a misreading of it, and words '
@@ -1479,7 +1494,7 @@ if prd_cjk:                                            # #119: the lines the AI 
           'Tesseract misreads and drops Chinese, Japanese and Korean characters, most of all in vertical text, Hanja and small print. The AI '
           'transcribed each page image exactly as printed; its lines were matched to the OCR\'s lines in order, and each matched line\'s reading '
           'was written into the line\'s OCR words at their own place. The page image is unchanged; screen readers, copying and search now give '
-          'the printed text. Lines the reading did not match keep the OCR\'s text. A page whose lines mostly did not match (a map, a newspaper, '
+          'the printed text. ' + spans_note(cjk_applied) + 'Lines the reading did not match keep the OCR\'s text. A page whose lines mostly did not match (a map, a newspaper, '
           'lines the OCR missed) is left as it was: its reading is a draft for a person. **AI text is a draft: a person who reads the language '
           'checks each page against the scan.**', '']
     counted = any('unplaced' in x for x in prd_cjk)    # #227
@@ -1517,9 +1532,11 @@ if prd_cjk:                                            # #119: the lines the AI 
 if ocx_on:                                             # #210: each page a person corrected, and what changed
     n += 1
     L += [f'### {n}. OCR text corrected by a person ({len(ocx_on)} page{"" if len(ocx_on) == 1 else "s"})', '',
-          'A reviewer typed these pages\' text as the scan prints it, beside the page image on the review page. Each piece of the OCR text whose '
-          'words differ was given the corrected words as spoken text (ActualText): screen readers read the person\'s text there. The OCR text '
-          'underneath, the page image and the tags are unchanged.', '',
+          'A reviewer typed these pages\' text as the scan prints it, beside the page image on the review page. '
+          + ('The corrected words are written into the page\'s hidden OCR text, so screen readers, copying and search give the person\'s words. '
+             if any(x.get('rewritten') for x in ocx_on) else '') + spans_note(ocx_on)
+          + ('On ' + pgs([x['page'] for x in ocx_on if x.get('ai_kept')]) + ' the AI\'s readings stay on the words the reviewer left as they were. ' if any(x.get('ai_kept') for x in ocx_on) else '')
+          + 'The page image and the tags are unchanged.', '',
           '| Page | Corrected by | OCR text pieces changed | Examples (OCR → corrected) |', '|---|---|---:|---|']
     cellx = lambda t: excerpt(t).replace('|', '/').replace('](', '] (')   # OCR text and typed words: '|' would end the cell, '](' make a link
     L += [f'| {pg(x["page"])} | {x.get("reviewer")} on {DT.day(x.get("date"))} | {x.get("changed", 0)} | '

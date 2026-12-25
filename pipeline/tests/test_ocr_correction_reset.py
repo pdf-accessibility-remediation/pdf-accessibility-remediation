@@ -213,6 +213,10 @@ def test_the_code_that_shares_a_word_over_its_pieces_is_part_of_the_check():
 
 def test_a_correction_left_out_says_its_real_reason():
     rec = lambda why: {'apply': {'ocr_corrections': {'pages': [{'page': 1, 'attached': False, 'reason': why}]}}}
-    assert O.left_why(rec('no_text'), 1) == 'this page has no OCR text a correction can be attached to'
-    assert 'is not the text the correction was made from' in O.left_why(rec('other_text'), 1) and 'hidden from screen readers' in O.left_why(rec('not_ocr_text'), 1)
-    assert O.left_why(rec('something new'), 1) == O.left_why({}, 1) == O.left_why(None, 1) == 'the correction did not fit this page\'s OCR text'
+    why = lambda r: O.left_why(rec(r), 1)[0]; do = lambda r: O.left_why(rec(r), 1)[1]
+    assert why('no_text') == 'this page has no OCR text a correction can be attached to'
+    assert 'is not the text the correction was made from' in why('other_text') and 'hidden from screen readers' in why('not_ocr_text') and 'does not allow single words to be changed' in why('not_followed')
+    assert O.left_why(rec('something new'), 1) == O.left_why({}, 1) == O.left_why(None, 1) and why('something new') == 'the correction did not fit this page\'s OCR text'
+    # what to do (#224): saving it again is advised only where that can help
+    assert all('Correcting it again does not help' in do(r) and 'Remove Correction' in do(r) and 'Edit the Correction' not in do(r) for r in ('no_text', 'not_followed'))
+    assert 'put that text back as it was' in do('not_ocr_text') and 'Compare it with the page image' in do('other_text') == O.LEFT_DO_ANY

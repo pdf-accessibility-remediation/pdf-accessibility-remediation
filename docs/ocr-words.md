@@ -90,10 +90,10 @@ On 5 pages of one Hawaiian book, the readings got 1,256 of 1,258 words with mark
 
 ## Rewriting the OCR text
 
-The project leads agreed that the hidden OCR text may be rewritten where it is misspelled (#49). Where the OCR layer was written by OCRmyPDF, the word's own text is rewritten. Search, copying, selection and every screen reader then get the printed spelling, Acrobat and Preview included. A reviewer's correction of a page's OCR text ([OCR text review](review-ocr.md), #215) is written the same way, with the same checks, except that a correction much longer than its word is given as spoken text instead, and a page whose OCR text changed since the correction is deferred; a word the OCR missed is written into the gap OCR left for it on the line, where there is one. For corrections, Chrome's reader (PDFium), macOS Preview (VoiceOver, search highlight on print, select and copy), and Adobe Acrobat on macOS (Read Out Loud, search highlight on print, VoiceOver) are tested and passing; NVDA and JAWS (Windows) are not yet tested.
+The project leads agreed that the hidden OCR text may be rewritten where it is misspelled (#49). The word's own hidden text is rewritten, whichever program made the OCR layer (#224): in an OCRmyPDF layer with its own font, in any other with a blank font that carries the new letters and draws nothing. Search, copying, selection and screen readers that read the PDF's text then get the printed spelling. A reviewer's correction of a page's OCR text ([OCR text review](review-ocr.md), #215) is written the same way, with the same checks, and a page whose OCR text changed since the correction is deferred; a word the OCR missed is written into the gap OCR left for it on the line, where there is one. Chrome's reader (PDFium), macOS Preview and Adobe Acrobat on macOS are tested; NVDA, JAWS and Adobe Acrobat on Windows are not yet tested ([Tested so far](review-ocr.md#tested-so-far)).
 
-Any other text (another OCR program's layer, a visible font) is wrapped in ActualText instead. ActualText is read by Chrome and by screen readers that use it (NVDA, JAWS), but not reliably in this OCR layer:
-- Acrobat's Read Out Loud skipped, and its selection jumped over, every word wrapped this way on an OCRmyPDF page (#49).
+Text the page shows, and the few places whose letters can't be followed to what draws them, are wrapped in ActualText instead. Chrome reads ActualText, but it isn't reliable over an OCR layer:
+- Acrobat's Read Out Loud skipped, and its selection jumped over, every word wrapped this way on an OCRmyPDF page (#49). On another program's layer, where the OCR had drawn a word in two pieces, at most its last sound was heard (#224).
 - Apple's PDFKit ignores ActualText, so Preview, and VoiceOver reading a PDF in Preview, give the OCR spelling.
 
 That is why the OCR text itself is rewritten where it can be.
@@ -181,7 +181,7 @@ The 50% limit for a whole page stays as it was. Single Hawaiian words and names 
 
 ### Pairing a page with its reading
 
-`apply.py` pairs the page's OCR words with the reading's words in order, by their letters without marks.
+`apply.py` pairs the page's OCR words with the reading's words in order, by their letters without marks. The words are the page's own, followed letter by letter to the operators that draw them, also on a page whose OCR text has soft hyphens (#224: until then such a page was read operator by operator, and a word drawn in pieces mostly kept its OCR text).
 
 - **Marks only:** an OCR word whose reading differs only by its marks gets the reading at that place, whatever its length.
 - **Longer words:** its letters may differ too, when both words have 4+ letters, by a misreading an `ocr_words` reading would also be allowed (`p6haku` → *pōhaku*, `hallow` → *shallows* at a curled page edge).

@@ -41,7 +41,7 @@ under `options`.
 """
 import sys, os, re, json, time, hashlib, argparse, urllib.request, urllib.error, collections
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
-from lib import aistatus, plumb_fix, plpages, langcands, langreq, langtag, costhistory, costs, workorder_check, hanreading, aisend, langfilter, ocrwords  # noqa: F401
+from lib import aistatus, plumb_fix, plpages, langcands, langreq, langtag, costhistory, costs, workorder_check, hanreading, aisend, langfilter, ocrfix, ocrwords  # noqa: F401
 from lib import peak  # noqa: F401  #167: this step's peak memory, written at exit when run_api.sh asks (PEAK_FILE)
 
 RULE_NAME = hanreading.RULE
@@ -130,21 +130,21 @@ def marks_for(x, folder, prompt_sha):
 
 def spoken_of(wo, digest, corrected=None):
     """What a screen reader speaks on a scanned book: {'forms': {OCR form: reading}, 'pages': {page: reading},
-    'corrected': {page: {text, base}}}, or None. corrected: a person's corrections of the OCR text (corrections_of)."""
+    'corrected': {page: {text, base, start}}}, or None. corrected: a person's corrections of the OCR text (corrections_of)."""
     forms = {it['text']: it['reads'] for it in wo.get('ocr_words') or [] if isinstance(it, dict) and it.get('text') and it.get('reads')}
     pages = {it['page']: {k: it[k] for k in ('text', 'passages') if k in it} for it in wo.get('page_readings') or [] if isinstance(it, dict) and isinstance(it.get('page'), int) and it.get('text')}
     return {'forms': forms, 'pages': pages, 'corrected': corrected or {}} if (forms or pages or corrected) else None
 
 def corrections_of(R):
     """#215: the corrections of the OCR text a person saved on the review page (RUN_DIR/_intake/intake.json, review/ocr.py),
-    {page: {text, base}}: apply.py writes them into the OCR text, so the finder reads the words they hold (a word OCR
+    {page: {text, base, start}}: apply.py writes them into the OCR text, so the finder reads the words they hold (a word OCR
     missed or garbled). Words only a correction holds are found the next time this step runs over the book; with --reuse
     or --response-file the forms decided before keep their decisions and new ones are listed as not decided."""
     if not R: return {}
     try: it = json.load(open(os.path.join(R, '_intake', 'intake.json'), encoding='utf-8'))
     except (OSError, ValueError): return {}
     xs = ((it.get('review') or {}).get('ocr_corrections') or []) if isinstance(it, dict) else []
-    return {x['page']: {'text': x['text'], 'base': x.get('base')} for x in xs if isinstance(x, dict) and isinstance(x.get('page'), int)
+    return {x['page']: ocrfix.texts(x) for x in xs if isinstance(x, dict) and isinstance(x.get('page'), int)
             and not isinstance(x.get('page'), bool) and isinstance(x.get('text'), str) and x['text'].strip()}
 
 def reviewed_decisions(wo):

@@ -317,7 +317,7 @@ def word_changes(ocr_words, item):
 def op_words(texts, words):
     """texts: the page's text operators' strings, in order; words: its words as the audit has them (ocrwords.words, as strings). ->
     [(core, [(operator, start, end), …])], each word's letters between its outer punctuation and where they stand, or None when the two
-    don't hold the same characters in the same order (then the caller reads operator by operator, as before)."""
+    don't hold the same characters in the same order (then apply.py follows them letter by letter, _left_words)."""
     at = [(k, i) for k, t in enumerate(texts) for i, c in enumerate(t) if not c.isspace()]; words = list(words)
     if ''.join(texts[k][i] for k, i in at) != ''.join(c for w in words for c in w if not c.isspace()): return None
     out, n = [], 0

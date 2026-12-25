@@ -110,7 +110,7 @@ It goes through `review/ocr.py`, the same code as the review page's OCR Text sec
 
 For a finished run, it is refused while a review page of the run is open or an apply runs. `--serve` opens the OCR-only review page.
 
-A page's OCR text is corrected on that page (or on the review page), not from the terminal: **Correct the Text** beside the page image. The corrections are kept in `_intake/intake.json` (`review.ocr_corrections`) and written into the OCR text by the next Review Again (#215; spoken text only where the font can't take them). See [Correcting a page's text](review-ocr.md#correcting-a-pages-text).
+A page's OCR text is corrected on that page (or on the review page), not from the terminal: **Correct the Text** beside the page image. The corrections are kept in `_intake/intake.json` (`review.ocr_corrections`) and written into the OCR text by the next Review Again (#215, #224; spoken text only where the letters can't be followed to what draws them). See [Correcting a page's text](review-ocr.md#correcting-a-pages-text).
 
 ### handedit.py
 
@@ -370,6 +370,7 @@ It takes the result of a run from its saved reply, replaces one figure's image i
 | `lib/lowres.py` | Figures whose images are drawn at a low resolution (#97) |
 | `lib/ocrtext.py` | A page's text as a screen reader gets it, read from the PDF with its spoken text: what an approval of the OCR text is compared with (#227). Local |
 | `lib/ocrfix.py` | A reviewer's correction of a page's OCR text (#210, #215): what the review page and `apply.py` share |
+| `lib/hidfont.py` | The blank font a corrected or AI-read word is written in where another program made the OCR layer (#224) |
 | `lib/opwords.py` | Which text operators draw each letter of a word, and a new spelling shared over them, for OCR text drawn in pieces (#224) |
 | `lib/tagfix.py` | Two checks around intake's auto-tagger (#127), and what a form XObject holds and where it is drawn, for the audit and the executor |
 | `lib/fontname.py` | A font's name as text, whatever bytes it holds |

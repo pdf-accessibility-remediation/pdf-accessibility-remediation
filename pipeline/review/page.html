@@ -781,15 +781,17 @@ if (SESSION && /^\d+$/.test(String(SESSION.from || ''))) {   // the session this
 // ---------------------------------------------------------------- OCR Text: the book's OCR text and a person's verdict on it
 // The text is shown as it is in the PDF (checklist note 3.1). The verdict is recorded at once, on its own (POST
 // /ocr-verdict), not with Finish: one per run, the latest wins. #210: a page whose text is wrong can be corrected beside its
-// image (POST /ocr-correction, at once, on its own); the next Finish writes the person's words into the OCR text (#215; as
-// spoken text where the OCR font can't take them), the page image never changes, and the editor keeps showing the OCR text
-// as intake left it. Saving, changing or removing a correction after an approval sets the verdict back to Not Reviewed
-// (OCR.reset says why). OCR-only mode (review_ocr.py --serve) is this section alone.
+// image (POST /ocr-correction, at once, on its own); the next Finish writes the person's words into the OCR text (#215, #224)
+// and the page image never changes. The editor starts from the text the finished PDF has now, the AI's readings included,
+// and only what the person changes there is theirs (#224); before there is a finished PDF, from the OCR text as intake left
+// it. Saving, changing or removing a correction after an approval sets the verdict back to Not Reviewed (OCR.reset says
+// why). OCR-only mode (review_ocr.py --serve) is this section alone.
 const OCR_ONLY = DATA.mode === 'ocr';
 let OCR = DATA.ocr || null, ocrPagesOpen = null;
 const OCR_TEXT = DATA.ocr_text || {};                  // 15: the first pages' text, with the page ({page: text}); the rest asked for
 const OCR_FIN = {};                                    // #227: {page: the finished PDF's text}, only where it differs from OCR_TEXT
 const OCR_FLOW = {};                                   // #210: each page's text in drawing order, the correction editor's start
+const OCR_FROM = {};                                   // #224: {page: {id, finished}}: that text's mark, sent back with the correction, and whether it is the finished PDF's
 const ocrBox = document.getElementById('ocr-text');
 const VERDICT_LABEL = { 'approved': 'Approved', 'not approved': 'Not Approved', 'sent to a language reader': 'Sent to a Language Reader' };
 const png = n => '/review_pages/page_' + String(n).padStart(3, '0') + '.png';
@@ -822,8 +824,14 @@ const ocrLang = () => OCR.lang ? ' lang="' + esc(OCR.lang) + '"' : '';
 const ocrDirty = () => Object.keys(ocrEdits).map(Number).filter(n => ocrEdits[n].text !== ocrEdits[n].start);
 function fixState(c) {                                 // where a saved correction stands, in words
   if (c.attached) return 'In the current result: search and copied text use these words, and so do screen readers that read the PDF\'s text (tested in Chrome\'s reader, macOS Preview and Adobe Acrobat on macOS; NVDA, JAWS and Adobe Acrobat on Windows not yet tested).';
-  if (c.left_out) return 'Not attached: ' + esc(c.why || 'the correction didn\'t fit this page\'s OCR text') + '. Compare it with the page image, then select <b>Edit the Correction</b> to save it again, or <b>Remove Correction</b> to keep the OCR text.';
+  if (c.left_out) return 'Not attached: ' + esc(c.why || 'the correction didn\'t fit this page\'s OCR text') + '. ' + (c.do || 'Compare it with the page image, then select <b>Edit the Correction</b> to save it again, or <b>Remove Correction</b> to leave the page as it is.');   // do: the server's own words, one per reason (#224)
   return OCR_ONLY ? 'Saved. It is attached the next time a review of this book is finished.' : 'Saved. <b>Finish Review</b> attaches it.';
+}
+// #224: what the box starts from, and so whose words are whose; known once the page's text is here (ocrOpen fills it in then)
+function fixFrom(p) {
+  const c = fixOf(p.page), from = OCR_FROM[p.page];
+  if (c ? c.from_finished : from && from.finished) return ' The box starts with the text the finished PDF has now, including the words the AI read from the scan. Only the words you change are recorded as your correction.';
+  return (c || from) && (p.ai_reading || (c && c.ai_reading)) ? ' The AI also read this page: your correction takes the place of its reading here.' : '';
 }
 function fixBlock(p) {
   const c = fixOf(p.page), ed = ocrEdits[p.page];
@@ -842,7 +850,7 @@ function fixBlock(p) {
       (OCR.current && OCR.current.verdict === 'approved' ? ' Saving a correction sets the verdict back to Not Reviewed: the approval was of the text before it.' : '') +
       (OCR_ONLY ? ' Words in another language that only your correction holds are not under "Languages" yet: the next run of the language step finds them, and they appear there as not decided.'
                 : ' Words in another language that only your correction holds appear under "Languages", in "Found in Corrections", when you save it, for you to choose their language.') +
-      (p.ai_reading || (c && c.ai_reading) ? ' The AI also read this page: your correction takes the place of its reading here.' : '') + '</div>' +
+      '<span id="' + id + '-from">' + fixFrom(p) + '</span></div>' +
       '<div class="acts"><button type="button" class="primary ocr-save" data-page="' + p.page + '">Save Correction</button>' +
       '<button type="button" class="ocr-cancel" data-page="' + p.page + '">Cancel</button></div></div>';
   } else {
@@ -865,7 +873,7 @@ function ocrCard(p) {
 function ocrFin(n) { return OCR_FIN[n] == null ? '' : '<div class="edit-label">Text in the Finished PDF</div><pre class="ocrtext"' + ocrLang() + '>' + esc(OCR_FIN[n] || '(no text on this page)') + '</pre>'; }
 const ocrLab = n => OCR_FIN[n] == null ? 'Text in the PDF' : 'Text as OCR Read It';
 const OCR_SEEN = {}, ocrAsk = n => OCR_TEXT[n] == null || !!OCR.finished && !OCR_SEEN[n];      // the first pages' text comes with the page, without the finished PDF's: a finished run asks for them too
-function ocrGot(n, b) { OCR_SEEN[n] = true; OCR_TEXT[n] = b.text || ''; OCR_FLOW[n] = b.flow || ''; if (typeof b.finished === 'string') OCR_FIN[n] = b.finished; else delete OCR_FIN[n]; }
+function ocrGot(n, b) { OCR_SEEN[n] = true; OCR_TEXT[n] = b.text || ''; OCR_FLOW[n] = b.flow || ''; OCR_FROM[n] = { id: b.flow_id, finished: !!b.flow_finished }; if (typeof b.finished === 'string') OCR_FIN[n] = b.finished; else delete OCR_FIN[n]; }
 function ocrShow(pre) { const n = pre.dataset.page, at = pre.parentNode; pre.textContent = OCR_TEXT[n] || '(no text on this page)'; at.querySelector('.ocr-fin').innerHTML = ocrFin(n); at.querySelector('.ocr-lab').textContent = ocrLab(n); }
 // the cards: the listed pages, then any other page with a correction or an open editor, or opened with Show Another Page
 const ocrShown = new Set();                            // those opened, until the page is reloaded: a redraw keeps them
@@ -1137,6 +1145,7 @@ async function ocrOpen(n) {
     ocrEdits[n].text = ocrEdits[n].start = OCR_FLOW[n];
     const pre = document.querySelector('#ocr-page-' + n + ' pre.ocrtext[data-page]'); if (pre) ocrShow(pre);
     const t = document.getElementById('ocrFix-' + n); if (t) { t.disabled = false; t.value = OCR_FLOW[n]; }
+    const h = document.getElementById('ocrFix-' + n + '-from'), p = ocrCardPages().find(x => x.page === n); if (h && p) h.innerHTML = fixFrom(p);
   }
   const t = document.getElementById('ocrFix-' + n); if (t) t.focus();
 }
@@ -1185,12 +1194,13 @@ ocrBox.addEventListener('click', e => {
   const reset = r => was && r.ocr && !r.ocr.current ? ' The OCR text verdict is back to Not Reviewed: record a new verdict for the corrected text.' : '';
   if (b.classList.contains('ocr-save')) {
     const ed = ocrEdits[n]; if (!ed || ed.text == null) return;
-    return ocrPost(n, { text: ed.text }, r => 'Saved: corrected by ' + esc(r.recorded.reviewer) + ' on ' + esc(fmtDay(r.recorded.date)) + '. Your words take the place of the OCR\'s on PDF ' + n +
+    const from = fixOf(n) ? {} : { flow_id: (OCR_FROM[n] || {}).id };      // #224: the text a first correction started from: the server refuses it if the finished PDF's changed since
+    return ocrPost(n, Object.assign({ text: ed.text }, from), r => 'Saved: corrected by ' + esc(r.recorded.reviewer) + ' on ' + esc(fmtDay(r.recorded.date)) + '. Your words take the place of the PDF\'s on PDF ' + n +
       ' once they are written into the PDF, ' + whenAttached() + '.' + reset(r));
   }
-  if (!confirm('Remove the correction of PDF ' + n + '? The PDF then keeps the OCR text on this page, ' + (OCR_ONLY ? 'once a review of this book is finished.' : 'once you finish the review.') +
+  if (!confirm('Remove the correction of PDF ' + n + '? This page then has its text without your correction, ' + (OCR_ONLY ? 'once a review of this book is finished.' : 'once you finish the review.') +
       (was ? ' The OCR text verdict goes back to Not Reviewed.' : ''))) return;
-  ocrPost(n, { remove: true, mark: (fixOf(n) || {}).mark }, r => 'Correction removed from PDF ' + n + '. The PDF keeps the OCR text on this page ' + whenAttached() + '.' + reset(r) + backNow(r));
+  ocrPost(n, { remove: true, mark: (fixOf(n) || {}).mark }, r => 'Correction removed from PDF ' + n + '. This page has its text without your correction ' + whenAttached() + '.' + reset(r) + backNow(r));
 });
 // an editor with text not saved: Finish, Finish OCR Review and leaving the page ask first
 function ocrUnsavedStop() {

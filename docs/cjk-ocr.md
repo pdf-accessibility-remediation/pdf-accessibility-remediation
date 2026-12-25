@@ -203,8 +203,9 @@ nothing in the answer key) and **CER** (edit distance over the answer key's leng
 ## What it doesn't do yet
 
 - **Approved drafts in Acrobat:** they are ActualText, as #119 asks. #49 found that Acrobat's Read Out Loud and
-  selection can skip an ActualText span inside this layer's marked content, which is why matched pages are rewritten in
-  place instead. Not yet checked in Acrobat on an approved draft; pdfium and other readers read it.
+  selection can skip an ActualText span inside this layer's marked content, and #224 that Read Out Loud on macOS loses a
+  word drawn in several pieces that has one, which is why matched pages are written into the OCR text instead. Not yet
+  checked in Acrobat on an approved draft; Chrome's reader reads it, Preview gives the OCR text underneath.
 - **A PDF with no OCR approval** (an existing OCR layer intake didn't flag) has no place to approve its drafts: they
   stay drafts.
 - **The free local OCR improvements** measured above (a second pass, the furigana filter at intake) are not in intake.
