@@ -129,7 +129,7 @@ def test_the_review_page_links_home():
     assert "stack.append(house(o + '/', 'home'), runPage(back, 'backTop'));" in p and "getElementById('title').parentNode.insertAdjacentElement('beforebegin', stack)" in p
     line = p[p.index('<div class="hd-line">'):]; line = line[:line.index('</div>')]
     assert '<h1 id="title"' in line and 'id="hideHdr"' not in line and p.count('id="hideHdr"') == 1
-    assert re.search(r'<button type="button" id="hideHdr"[^\n]*</button>\s*</header>', p) and re.search(r'\.top > \.hdr-toggle \{[^}]*position: absolute;[^}]*right: 16px; bottom: 10px;', p)
+    assert re.search(r'<button type="button" id="hideHdr"[^\n]*</button>\s*</header>', p) and re.search(r'\.top > \.hdr-toggle \{[^}]*position: absolute;[^}]*right: 8px; bottom: 10px;', p)
     assert "document.getElementById('miniLinks').append(house(o + '/'), runPage(back));" in p
     assert '<div class="hdr-mini" id="hdrMini" hidden><span id="miniLinks"' in p and "document.getElementById('hdrMini').hidden = shown;" in p
     assert '<p id="back" hidden>This review stays open when you go back to the run page; continue it from there.</p>' in p

@@ -342,9 +342,10 @@ def test_when_the_ai_tagged_nothing_a_person_confirms_each_form():
 
 
 def test_no_check_line_when_nothing_is_wrong():
-    """Patrick, 2026-11-14: the line beside "Finish review" says nothing when there is no problem."""
+    """Patrick, 2026-11-14: the line beside "Finish review" says nothing when there is no problem, or "No gaps open" when the gaps of
+    this session are settled (docs/review-page.md)."""
     page = open(os.path.join(HERE, 'review', 'page.html'), encoding='utf-8').read()
-    assert "parts.length ? parts.join(' · ') : '';" in page and 'All choices can be applied' not in page
+    assert "parts.length ? parts.join(' · ') : gapKept() ? 'No gaps open' : '';" in page and 'All choices can be applied' not in page
 
 
 def test_codes_only_in_the_status_and_the_list():
