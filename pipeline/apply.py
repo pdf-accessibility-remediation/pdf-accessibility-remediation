@@ -9481,14 +9481,15 @@ def _bm_collect():
     return blocks, belem, rheads, text
 BM_LIST_PARTS = ('Lbl', 'LBody')
 BM_HDR = None                                        # the IDs table cells name in /Headers (_bm_lists), read once
-def _bm_lists(E, belem):
+def _bm_lists(E, belem, apart=()):
     """Review 08 §3 A (T3's and Sample T14's author-date layout): the lists an auto-tagger made inside a section (years as
     Lbl, the rest in LBody, items cutting across the printed entries). A list is dissolved by the rebuild only when its
     items hold only Lbl and LBody (an LBody only runs, Spans, Links, paragraphs of those, or a list of the same shape
     (Sample T15, T1: one nested list), taken apart with it), nothing in the chain carries spoken text, alt text, an ID or
     a language of its own, and every item lies inside the section, or after its last paragraph (Sample T1: a numbered
     list whose last item the section's trim left out; the rebuilt book must then take those entries too, or nothing is
-    written). Returns ({outermost L objgen: {'L', 'first': its first paragraph, 'blocks', 'lang'}}, paragraphs after the
+    written). apart: the paragraphs plan() set apart as prose or names (#227): one that is an item of such a list goes with
+    it, since the auto-tagger's item may be a piece of an entry. Returns ({outermost L objgen: {'L', 'first': its first paragraph, 'blocks', 'lang'}}, paragraphs after the
     section to take in, None) or (None, None, why)."""
     bidx, Es = {e.objgen: i for i, e in enumerate(belem)}, set(E)
     lists, extra, plain = {}, set(), set()
@@ -9545,7 +9546,7 @@ def _bm_lists(E, belem):
         bl = {bidx[x.objgen] for x in inside if x.objgen in bidx}
         out_ = bl - Es
         if why is None and len(langs - {''}) > 1: why = 'list_languages'   # two languages in one list's chain
-        if why is None and any(x < last for x in out_): why = 'list_outside_section'   # an item of it lies before or among others
+        if why is None and any(x < last and x not in apart for x in out_): why = 'list_outside_section'   # an item of it lies before or among others
         if why and L.objgen in FLAT_ORIG:            # a list the work order flattened that can't be taken apart: its
             plain.add(L.objgen); continue            #   paragraphs are rebuilt as paragraphs, as before (nothing refused for it)
         if why: return None, None, why
@@ -9665,14 +9666,17 @@ def _bm_rebuild(cands, blocks, belem, text, rheads):
                     if _par_idx[par_.objgen] != _par_has_index(par_): _stale('a kept back-matter parent answer differs')
                 return _par_idx[par_.objgen]
             if any(_in_idx(belem[m]) for m in E): continue
-        lists, extra, why_ = _bm_lists(E, belem)
+        apart = cd.get('apart') or {}
+        lists, extra, why_ = _bm_lists(E, belem, apart)
         if why_: fail(why_); continue
+        back = {m for m in extra if m in apart and m < max(E)}   # #227: set apart by plan(), but an item of a list of entries:
+                                                     #   read with them, and judged again below as part of what it belongs to
         if extra: E = sorted(set(E) | extra)         # a list's last items past the section's trim: taken in, judged by the re-plan
         if any(blocks[m].get('spoken') for m in E): fail('spoken_text'); continue
         units = _bm_units(belem, E, lists)
         ah = cd['kind'] == 'bib' and any(blocks[m]['kind'] == 'head' and backmatter.AUTHOR_NAME.match(backmatter.norm(text(m)))
                                          for m in cd['members'])   # authors' names tagged as headings (Sample T3)
-        rec.update({**({'author_heads': True} if ah else {}), **_bm_left_out(cd.get('apart'), blocks, text)})
+        rec.update({**({'author_heads': True} if ah else {}), **_bm_left_out({m: w for m, w in apart.items() if m not in back}, blocks, text)})
         r = backmatter.read_entries(cd['kind'], [u['chars'] for u in units], GT, author_heads=ah)
         ents = r['entries']
         if not ents: fail('no_lines'); continue
@@ -9717,6 +9721,13 @@ def _bm_rebuild(cands, blocks, belem, text, rheads):
         def grp(u): o = own[u]; return ('old', units[u]['block']) if o == 'old' or o in stay else ('new', o)
         xonly = {ei for ei in range(len(ents)) if extra and all(units[u].get('orig') in extra for u, es_ in uent.items() if ei in es_)}
         #   ^ entries made only of a list's items taken in from past the section: plain paragraphs if the re-plan leaves them out
+        for ei in sorted(xonly) if back else ():     # one made of items set apart by plan(): prose or names once its lines are read
+            was = {apart[units[u]['orig']] for u, es_ in uent.items() if ei in es_ and units[u]['orig'] in back}   #   together too,
+            if not was: continue                     #   a plain paragraph, recorded for verify; else an entry like any other
+            cs = [units[u]['chars'][k] for u, f, l in ents[ei]['parts'] for k in range(f, l + 1)]; t_ = GT(cs)
+            why = 'prose' if backmatter.prose_paragraph(t_) else 'names' if 'names' in was and backmatter.names_only(t_) else None
+            if why is None: xonly.discard(ei); continue
+            rec.setdefault('left_out', []).append({'page': next((c['pg'] for c in cs if c.get('pg')), None), 'starts': t_[:40], 'why': why})
         if any(un.get('anchor') is not None and grp(u)[0] == 'old' for u, un in enumerate(units)):
             fail('list_cannot_move', entries=n_ent); continue   # a dissolved list leaves nothing behind
         groups, seen_ = [], set()

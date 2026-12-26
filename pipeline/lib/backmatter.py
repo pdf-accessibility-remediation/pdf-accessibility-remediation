@@ -363,8 +363,9 @@ def closes_list(text, before=None):
     if not t.endswith('.'): return True
     return bool(LABEL_ALONE.match(t)) and (before is None or bool(re.search(r'[.!?)\]"”’]$', norm(before))))
 
-SET_YEAR = re.compile(rf'(?:^|[.,;(\[]\s*|\d\s?[-–—]\s?){_YR}[a-z]?(?=\s*(?:[-–—.,;:)\]]|$))')   # a year set as a citation sets it: between
-                                                 #   marks or in a range ("Honolulu, 1902.", "1933-1968"), never "In 1902 the …"
+SET_YEAR = re.compile(rf'(?:^|[.,;(\[]\s*|\d\s?[-–—]\s?|{_CAP}\s?:\s*){_YR}[a-z]?(?=\s*(?:[-–—.,;:)\]]|$))')   # a year set as a citation sets
+                                                 #   it: between marks, after its place and a colon or in a range ("Honolulu, 1902.",
+                                                 #   "(Hilo: 1933)", "1933-1968"), never "In 1902 the …" or "Chapter 1: 1902 was …"
 def prose_paragraph(text):
     """A full paragraph of running prose inside a bibliography (the note at the head of a part of it: #227), never an entry:
     longer than a line or two (PIECE_MAX), it opens as a sentence does and holds a prose verb or an in-text citation, and

@@ -2034,6 +2034,56 @@ def test_verify_still_finds_an_entry_that_the_record_calls_left_out(tmp_path):
     json.dump(log, open(bad + '.log.json', 'w')); run('verify.py', src, bad)
     assert json.load(open(bad + '.verify.json'))['backmatter']['problems'] >= 1
 
+TALK = ['Read to the harbor society at its yearly meeting by the author, who had moved', 'there from the coast, and printed with the talks of the other members when the',
+        'meeting was over, with a map of the wall that nobody has found since then']
+
+def _list_part(items, nested=False, last=()):
+    """The bibliography of MISALIGNED, whose second page is one list of the auto-tagger's: each item its body's lines. nested: the
+    second item's body stands in a list of its own, inside the first item's. last: plain paragraphs after the list."""
+    bl = BODY + [{'S': 'H1', 'text': 'Bibliography', 'page': 4}] + [{'S': 'P', 'lines': ls, 'page': 4} for ls in MISALIGNED] + [{'S': 'L', 'key': 'L1', 'page': 5}]
+    for k, ls in enumerate(items):
+        inner = nested and k == 1
+        if inner: bl += [{'S': 'L', 'key': 'L2', 'in': 'B0', 'page': 5}]
+        bl += [{'S': 'LI', 'key': f'I{k}', 'in': 'L2' if inner else 'L1', 'page': 5}]
+        if nested and k == 0: bl += [{'S': 'LBody', 'key': 'B0', 'in': 'I0', 'page': 5}, {'S': 'P', 'in': 'B0', 'lines': ls, 'page': 5}]
+        else: bl += [{'S': 'LBody', 'in': f'I{k}', 'lines': ls, 'page': 5}]
+    return bl + [{'S': 'P', 'lines': ls, 'page': 5} for ls in last]
+
+ITEMS = [[(0, 'Evans, R. 1975. The Sea Wall.')], [(18, t) for t in TALK], [(0, 'Fox, A. 1980. Rivers.')], [(18, 'Hilo: Bay Press.'), (0, 'Gray, T. 1981. Boats.')], [(18, 'Hilo: Bay Press.')]]
+
+@pytest.mark.parametrize('nested', [False, True])
+def test_a_list_item_that_reads_as_prose_is_read_with_the_entry_it_is_a_piece_of(tmp_path, nested):
+    """The auto-tagger gave the last lines of an entry a list item of their own. Read alone they are prose, so plan() sets them apart;
+    left out of the list's items they refused the whole rebuild (list_outside_section), and no entry got its tag."""
+    assert BM.prose_paragraph(' '.join(TALK))
+    out, log, ver = go(tmp_path, book(str(tmp_path / 'a.pdf'), 5, _list_part(ITEMS, nested))); bm = log['backmatter']
+    assert not bm['refused'] and bm['bib_entries'] == 7 and bm['rebuilt'][0]['lists_dissolved'] == 1, json.dumps(bm)
+    assert 'left_out' not in bm['rebuilt'][0] and 'left_out' not in bm['sections'][0]
+    assert shape(out)[1][4:] == [('H1', []), *[('P', [('BibEntry', [])])] * 7]
+    assert ver['backmatter']['problems'] == 0 and ver['backmatter']['matches_apply'] is True
+
+def test_a_note_of_prose_in_such_a_list_or_after_it_stays_a_plain_paragraph(tmp_path):
+    """A note that is a list item, its lines read together, is prose still: no BibEntry, and recorded, so verify takes it as it is. So is
+    one that is a paragraph of its own between the entries, which is never read with them."""
+    cut = PARA[:100].rsplit(' ', 1)[0]; note = [(0, cut), (18, PARA[len(cut) + 1:])]
+    more = [note, [(0, 'Hall, M. 1982. Nets.')], [(18, 'Hilo: Bay Press.'), (0, 'Ives, C. 1983. Sails.')], [(18, 'Hilo: Bay Press.')]]
+    out, log, ver = go(tmp_path, book(str(tmp_path / 'a.pdf'), 5, _list_part(ITEMS[:1] + [note] + ITEMS[2:], last=more))); bm = log['backmatter']; (r,) = bm['rebuilt']
+    assert not bm['refused'] and bm['bib_entries'] == 9, json.dumps(bm)
+    assert [(x['page'], x['why'], x['starts'][:10]) for x in r['left_out']] == [(5, 'prose', 'The harbor')] * 2 == [(x['page'], x['why'], x['starts'][:10]) for x in bm['sections'][0]['left_out']]
+    entry, plain = ('P', [('BibEntry', [])]), ('P', [])
+    assert shape(out)[1][4:] == [('H1', []), *[entry] * 5, plain, *[entry] * 2, plain, *[entry] * 2]
+    assert ver['backmatter']['problems'] == 0 and ver['backmatter']['matches_apply'] is True
+
+def test_a_year_after_its_place_and_a_colon_is_a_citations():
+    """An entry with no publisher's name ("Shanghai: 1933") and a remark on the work is no prose; a colon after anything but a place says
+    nothing about a citation."""
+    rest = ' appears as the second part of a longer work on the towns of the coast, which was never finished by its author and has been out of print since the war, though several libraries still have copies of it on their shelves.'
+    for t in ('Lin Ta-wen. The Harbor (Shanghai: 1933)', 'Lin Ta-wen. The Harbor. Shanghai : 1933,', 'Lin Ta-wen. The Harbor. New Haven: 1933a.'):
+        assert len(t + rest) > BM.PIECE_MAX and not BM.prose_paragraph(t + rest), t
+    for t in ('In 1902 the church was moved inland and', 'Chapter 1: 1902 was a cold year, and the book', 'There were floods in three years: 1902, 1905 and 1911, and the record',
+              'Two dates are certain: 1902, when the wall was built, and the day it fell, which'):
+        assert BM.prose_paragraph(t + rest), t
+
 # ------------------------------------------------------------------ #227: rebuilt from a scanned book's column pages
 def test_a_page_number_between_an_index_entrys_lines_joins_nothing():
     """An index entry's list of places goes on over the page: the page number at the top, read before or after the first of

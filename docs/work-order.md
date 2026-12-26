@@ -268,7 +268,8 @@ and Bibliography structure by shape and tag Index / BibEntry); checklist 7.x str
   are never taken into this list, and three full paragraphs of prose in a row. One or two full paragraphs of prose
   inside the list (an introduction to one of its parts), and paragraphs that only list people (three names or
   more, with nothing else up to the next subheading), stay paragraphs: they are left out of the `BibEntry` tags and of the rebuild below, and recorded (`left_out`, with the
-  page, the opening text and `prose` or `names`). An entry reads as
+  page, the opening text and `prose` or `names`). A paragraph that sets a year as a citation does is no such prose: between marks, in a range, or after its place and a
+  colon ("Honolulu, 1902.", "1933-1968", "(Hilo: 1933)", #227). An entry reads as
   one when it opens as an entry does: its author, a name in Unicode letters (with an optional ʻokina or particle such as
   "de", "von", "al-") then an initial or a given name ("Smith, J.", "ʻĪʻī, John Papa.", "Ōta, Kenji.", "de Certeau,
   Michel.", "Hawaii State Archives, Honolulu."; never "However, the …" or "Thus, Hawaii was …"), two names ("Smith and
@@ -351,7 +352,8 @@ and Bibliography structure by shape and tag Index / BibEntry); checklist 7.x str
   set flush left stay with theirs. A list the auto-tagger made inside the section (years as labels, items cutting across
   the entries) is taken apart into the rebuilt paragraphs, with any list nested in it, and its emptied list, item, label
   and body tags removed, only when every item lies inside the section (or after its last paragraph: those entries are
-  then taken in, and must be in the section planned again), the items hold only labels and bodies, nothing in it carries
+  then taken in, and must be in the section planned again; an item set apart as prose or names is read with the others, since it may be a piece of an entry, and
+  what still reads so once its lines are together stays a plain paragraph, recorded in `left_out`, #227), the items hold only labels and bodies, nothing in it carries
   spoken text, alt text, an ID a table's header cells name, or a second language, and every part of it moves (else the section stays as it was, the
   reason recorded: `list_items`, `list_shape`, `list_spoken_text`, `list_languages`, `list_outside_section`,
   `list_cannot_move`). A list the work order flattened (its list and item tags made `Div`, its labels `Span`) is read
