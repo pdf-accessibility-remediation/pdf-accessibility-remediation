@@ -134,7 +134,45 @@ def test_the_card_has_the_list_and_its_lines_never_wait_for_a_choice():
     assert '(ADDABLE.keep_line || []).filter(t => t.offer.why || !t.offer.card)' in s      # what "Hidden Lines to Check" and the count of undecided lines read
     part = s[s.index('const HL_ALL = {}'):s.index('function renderHlAll')]
     assert 'longList(' in part and 'You rejected this rule, so it hides no lines.' in part and 'Chosen by' not in part
-    for w in ('HL_READ', 'Undo my choice', 'there is no button for it', "Lines whose words don\\'t repeat come first"): assert w in part, w
+    for w in ('HL_READ', 'there is no button for it', "Lines whose words don\\'t repeat come ' + (first ? 'next' : 'first')"): assert w in part, w
+    assert 'Undo my choice' not in part      # one button, which changes what is so now
+
+RULE = {'artifacts': {'text_rules': [{'label': 'heads', 'regex': 'x', 'pages': [1, 9]}]}}
+LINES = [{'page': p, 'text': t, 'card': 1, 'as': 'text', 'edge': 'top', 'at': 40} for p, t in enumerate(('The Old Town', 'A Title', 'The Old Town', 'The Old Town', 'Chapter Name'), 1)]
+
+
+def folded(tmp_path, monkeypatch, *presses, listed=True):
+    """The row "Hides", the fold's words and its rows, each as (its line, its buttons, its words)."""
+    named = {**LINES[4], 'why': 'words', 'rule': 1}; adds = K.addable(K.offers([[named]], None, [*LINES[:4], named] if listed else None))
+    items = core.build_items(RULE, AUDIT, PARTS, FOUND); saved = {'reviewer': 'Kim', 'additions': [press(next(t for t in adds if t['page'] == p), c) for p, c in presses]}
+    say = '(() => { const it = DATA.items[0]; return [hidesWords(it), hlAll(it), hlRows(it).map(hlRow), card(it), state.additions.length]; })()'
+    hides, fold, rows, card, n = drawn(tmp_path, monkeypatch, say=say, items=items, addable={K.KIND: adds}, hidden_lines=LINES if listed else None, saved=saved)
+    return hides, fold, [(re.search('<h5>[^“]*“(.*?)”</h5>', r).group(1), re.findall(r'data-hlact="(\w+)"[^>]*>([^<]*)<', r), r) for r in rows], card
+
+
+def test_every_line_in_the_fold_has_the_one_button_that_changes_it(tmp_path, monkeypatch):
+    READ, SKIP = ('keep', 'Let screen readers read this line'), ('hide', 'Let screen readers skip this line')
+    hides, fold, rows, card = folded(tmp_path, monkeypatch); assert [(t, b) for t, b, _ in rows] == [(t, [READ]) for t in ('Chapter Name', 'A Title', 'The Old Town', 'The Old Town', 'The Old Town')]
+    assert hides == '5 lines, listed below. The line to check comes first.' and 'The line to check comes first, with its reason.' in fold and 'don\'t repeat come next' in fold
+    assert "The words don't look like a running head" in rows[0][2] and not any("don't look like" in r for _, _, r in rows[1:]) and 'Lines to Check' not in card      # no row of its own on the card
+    (tmp_path / 'b').mkdir(); hides, fold, rows, _ = folded(tmp_path / 'b', monkeypatch, (2, 'keep'), (5, 'hide')); assert [b for _, b, _ in rows] == [[READ], [SKIP], [READ], [READ], [READ]]
+    assert hides.startswith('4 lines, listed below') and 'All Lines This Rule Hides (4 of 5)' in fold
+
+
+def test_an_older_run_still_shows_the_lines_to_check_on_the_card(tmp_path, monkeypatch):
+    hides, fold, rows, _ = folded(tmp_path, monkeypatch, listed=False)
+    assert [t for t, _, _ in rows] == ['Chapter Name'] and '<summary>Lines to Check (1)</summary>' in fold and 'could not be listed for this review' in fold and 'listed below' not in hides
+
+
+def test_a_press_on_the_card_that_puts_a_line_back_is_no_choice(tmp_path):
+    """The same press in "Hidden Lines to Check", or on a line named there, records that a person looked at it."""
+    s = script(); a = s.index("const b = e.target.closest('button[data-hlact]')"); part = s[a:s.index('pnSync();', a)]
+    def left(what, *was, section=False, why=False):
+        t = {'id': 'l', 'target': 'x', 'before': 'hide', 'offer': {'why': 'words'} if why else {}}
+        return ran(tmp_path, f'''const finished = false, t = {json.dumps(t)}, addById = {{ l: t }}, state = {{ reviewer: 'Kim', additions: {json.dumps([{'choice': c} for c in was])} }}, drop = () => {{ state.additions = []; }},
+          hlKept = () => ((state.additions[0] || {{}}).choice || t.before) === 'keep', localDay = () => 'd', needName = () => 0, b0 = {{ dataset: {{ hlact: '{what}' }}, closest: q => q === '#hidden-lines' ? {json.dumps(section)} : q === 'li' ? {{ dataset: {{ aid: 'l' }} }} : {{}} }};
+          (e => {{ {part} }})({{ target: {{ closest: () => b0 }} }}); (typeof print === "undefined" ? console.log : print)(JSON.stringify(state.additions.map(a => a.value.choice)));''')[-1]
+    assert left('keep') == '["keep"]' and left('hide', 'keep') == '[]' and left('hide', 'keep', why=True) == '["hide"]' and left('hide', section=True) == '["hide"]' and left('undo', 'keep', section=True) == '[]'
 
 
 # ------------------------------------------------------------------ the whole page

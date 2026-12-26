@@ -815,9 +815,8 @@ choice ordinary text. One press takes that back, but only for the lines that thi
 A rule that hides running heads or page numbers can also name a line of the text: a chapter's label above its title, a list's title, a
 label in a drawing. The pipeline compares every hidden line with the lines hidden on nearby pages and names the ones that look like
 neither a running head nor a page number (#227). "Hidden Lines to Check" shows each beside the image of its page, on which the line is
-outlined, with the reason. The card of the rule lists its own lines too, under "Lines to Check", each beside the half of the page that
-holds it. Hidden lines stay on the page. Only screen readers skip them. The outline spans the page's width, because only the height of a
-line is recorded.
+outlined, with the reason. They also come first in the list on the card of their rule (next section). Hidden lines stay on the page. Only
+screen readers skip them. The outline spans the page's width, because only the height of a line is recorded.
 A card with a list of lines shows no picture of the first page of the rule's range. A card without one (an older run) still does.
 
 - **"Let screen readers read this line"** takes a line out of the rule. The rule still hides its other lines, so no rule has to be rejected
@@ -838,14 +837,20 @@ A hidden line that isn't named here can be chosen on the card of its rule (next 
 
 The comparison can miss a line: a title in a scan with exactly the running head's words, place and size looks like any other running
 head. So the card of each rule that hides text lists every line it hides, in "All Lines This Rule Hides (62)" (#227), which is closed at
-first. When screen readers read one of them, the heading counts the others: "All Lines This Rule Hides (61 of 62)".
+first. When screen readers read one of them, the heading counts the others: "All Lines This Rule Hides (61 of 62)". The row "Hides" says
+how many there are, also when the list is closed, and whether some of them have to be checked: "110 lines, listed below. The 9 lines to
+check come first."
 
-- **Each line** stands beside the half of its page that holds it, outlined on the picture. A click on the picture opens the whole page. "Let
-  screen readers read this line" takes it out of the rule, which still hides the others. "Undo my choice" takes the choice back.
-- **The order:** running heads repeat from page to page. Lines whose words, without the page number, don't repeat come first, because they
-  are the most likely to belong to the text. Lines that are only a number come last. Ten lines are shown at a time.
+- **Each line** stands beside the half of its page that holds it, outlined on the picture. A click on the picture opens the whole page.
+- **One button** changes what screen readers do with the line. "Let screen readers read this line" takes it out of the rule, which still
+  hides the others. The button then says "Let screen readers skip this line", which hides the line again. In "Hidden Lines to Check" a line
+  without a choice has both buttons, because "Let screen readers skip this line" records there that a person looked at it.
+- **The order:** the lines named under "Hidden Lines to Check" come first, each with its reason. Running heads repeat from page to page, so
+  lines whose words, without the page number, don't repeat come next, because they are the most likely to belong to the text. Lines that
+  are only a number come last. Ten lines are shown at a time.
 - **No line needs a choice here.** The list never holds up "Ready to Ship?", adds nothing to "Deferred", and isn't counted as undecided.
-- **A line named under "Lines to Check"** stands in the list too. It is one choice, and both places show it.
+- **A line named under "Hidden Lines to Check"** is one choice, and both places show it. An older run may have no list of every line. Its
+  cards then list these lines alone, in "Lines to Check (9)".
 - **A running head on a page the rule doesn't cover,** which the pipeline hid because it is the same head, stands on the card of that rule,
   with a line that says so.
 - **A line that is not fully tagged** has no button. Screen readers read it only after a tag for it is added to the PDF by hand.

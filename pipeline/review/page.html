@@ -365,7 +365,7 @@ pre { font-size: 12px; background: var(--bg); padding: 6px; border-radius: 6px; 
 .imgs img { max-height: 220px; max-width: 100%; border: 1px solid var(--rule); background: #fff; display: block; }
 /* #227: half a page, with a line of it outlined, beside what is said of the line */
 .imgs .hg-strip { flex: 0 1 560px; max-width: 100%; margin: 0; } .imgs .hg-strip[style^=width] { flex: 0 1 auto; } .imgs .hg-strip img { max-width: none; max-height: none; border: 0; }
-.ln-two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; align-items: start; } .ln-two .imgs { margin: 0 0 6px; } .pg-two { grid-template-columns: fit-content(50%) minmax(0, 1fr); } .pg-two .imgs img { max-height: none; } @media (max-width: 900px) { .ln-two { grid-template-columns: 1fr; } }
+.ln-two { display: grid; grid-template-columns: minmax(0, 560px) minmax(50%, 1fr); gap: 14px; align-items: start; } .ln-two .imgs { margin: 0 0 6px; } .pg-two { grid-template-columns: fit-content(50%) minmax(0, 1fr); } .pg-two .imgs img { max-height: none; } @media (max-width: 900px) { .ln-two { grid-template-columns: 1fr; } }
 .fig-list { list-style: none; margin: 8px 0; padding: 0; border: 1px solid var(--line); border-radius: 6px; }   /* #227: the figures and tables moved, one row each */
 .fig-list > li { display: grid; grid-template-columns: 24px 90px minmax(0, 1fr); gap: 10px; align-items: start; padding: 10px; border-top: 1px solid var(--line); } .fig-list > li:first-child { border-top: 0; }
 .fig-list input { width: 20px; height: 20px; margin: 2px 0 0; } .fig-list .imgs { margin: 0; } .fig-list .imgs img { width: 90px; } .fig-list p { margin: 3px 0; overflow-wrap: anywhere; } .fig-list i { color: var(--muted); font-style: normal; }
@@ -2572,9 +2572,6 @@ function card(it) {
     if (r.band) row('Where on the page', esc({ top: 'Top of the page (running-head area)', bottom: 'Bottom of the page (footer area)', any: 'Anywhere on the page' }[r.band] || upper(String(r.band))));
     if (r.type || r.subtype) row('Marked as', esc(artifactWord(r.type, r.subtype)));
     if (c.hides) row('Reading order', settlesWords(c.hides));
-    const hl = it.loc[1] === 'text_rules' ? HIDDENL.filter(t => hlRule(t) === it) : [];
-    if (hl.length) row('Lines to check', '<p>' + (hl.length === 1 ? 'This rule names a line' : 'This rule names ' + hl.length + ' lines') + ' that may be part of the text. Compare ' + (hl.length === 1 ? 'it' : 'each line') + ' with the page. If it belongs to the text, select "' + HL_READ + '" beside it.</p>' +
-      '<ul class="rh-list" data-hl="card" data-ids="' + esc(hl.map(t => t.id).join(' ')) + '">' + hl.map(t => hlLine(t, true)).join('') + '</ul>');
   } else if (it.key !== 'flatten' && it.key !== 'keep_lists') row('AI\'s choice', linesHtml('entry:' + it.id, entryLines(it), 'All Entries'));
   const more = moreOf(it); if (more) moreRows(more, row);
   if (c.ties) row('Reading order', settlesWords(c.ties, true));
@@ -2903,27 +2900,28 @@ function linesPage(n, ts, half) {
     tops.map(y => '<i style="left:.6%;top:' + pc(100 * (y - from - 3) / H) + ';width:98.8%;height:' + pc(1700 / H) + '"></i>').join('') + '</div></div>';
 }
 const lineBeside = (t, words) => '<div class="ln-two"><div>' + linesPage(t.page, [t], true) + '</div><div>' + words + '</div></div>';
-function hlLine(t, onCard, level) {
-  const c = hlChoice(t), id = esc(t.id), o = t.offer, r = hlRule(t), h = level || (onCard ? 'h4' : 'h3'), beside = onCard ? w => lineBeside(t, w) : w => w;
+function hlLine(t) {
+  const c = hlChoice(t), id = esc(t.id), o = t.offer, r = hlRule(t);
   const b = (v, w) => '<button type="button" data-hlact="' + v + '" aria-label="' + w + ': “' + esc(o.text) + '”">' + w + '</button>';
-  return '<li' + (onCard ? '' : ' id="card-' + id + '"') + ' data-aid="' + id + '"' + (c ? ' class="yes"' : '') + ' tabindex="-1">' + beside('<' + h + '>“' + esc(o.text) + '”' + (onCard ? ' on ' + pdfPage(t.page, t.page_label) : '') + '</' + h + '>' +
-    '<p>' + hlSaid(t) + (onCard ? '' : r ? ' ' + cardLink(r.id, 'Go to the card of its rule') : o.added ? ' The pipeline hid it, not a rule of the AI.' : '') + '</p>' +
+  return '<li id="card-' + id + '" data-aid="' + id + '"' + (c ? ' class="yes"' : '') + ' tabindex="-1"><h3>“' + esc(o.text) + '”</h3>' +
+    '<p>' + hlSaid(t) + (r ? ' ' + cardLink(r.id, 'Go to the card of its rule') : o.added ? ' The pipeline hid it, not a rule of the AI.' : '') + '</p>' +
     '<p class="st-status' + (c ? ' yes' : '') + '" role="status">' + hlStatus(t) + '</p>' +
     (finished ? '' : '<div class="st-acts">' + (c && c.choice === 'keep' ? '' : b('keep', HL_READ)) +
       (c && c.choice === 'hide' ? '' : b('hide', hlSkip(o))) +
-      (added(t) ? b('undo', 'Undo my choice') : '') + '</div>')) + '</li>';
+      (added(t) ? b('undo', 'Undo my choice') : '') + '</div>') + '</li>';
 }
-// every line that a rule hides (296: offer.card), in a fold on its card. None of them needs a choice, so none counts as undecided
-const HL_ALL = {}; (ADDABLE.keep_line || []).forEach(t => { if (t.offer.card) (HL_ALL[t.offer.card] = HL_ALL[t.offer.card] || []).push(t); });
+// every line that a rule hides (296: offer.card), in a fold on its card. None of them needs a choice here, so none counts as undecided. An older run knows only those to check
+const HL_ALL = {}; (ADDABLE.keep_line || []).forEach(t => { const k = t.offer.card || t.offer.rule; if (k) (HL_ALL[k] = HL_ALL[k] || []).push(t); });
 const HL_NUM = /^[^\p{L}\d]*(\d+|(?=[ivxlcdm])m{0,3}(cm|cd|d?c{0,3})(xc|xl|l?x{0,3})(ix|iv|v?i{0,3}))[^\p{L}\d]*$/iu, hlWords = s => s.split(/\s+/).filter(w => !HL_NUM.test(w)).join('').toLowerCase().replace(/[^\p{L}]/gu, '');
-for (const ts of Object.values(HL_ALL)) {              // the words that occur least often come first, and lines that are only a number last
-  const by = new Map(), w = new Map(ts.map(t => [t, hlWords(t.offer.text)])), often = t => w.get(t) ? by.get(w.get(t)) : Infinity;
-  w.forEach(x => by.set(x, (by.get(x) || 0) + 1)); const at = new Map(ts.map(t => [t, often(t)])); ts.rareFirst = ts.some(t => at.get(t) < 3) && ts.some(t => at.get(t) > 2); ts.sort((a, b) => at.get(a) === at.get(b) ? a.page - b.page || (a.offer.edge === 'bottom') - (b.offer.edge === 'bottom') : at.get(a) - at.get(b));
+for (const ts of Object.values(HL_ALL)) {              // the lines to check come first, then the words that occur least often, and lines that are only a number last
+  const by = new Map(), w = new Map(ts.map(t => [t, hlWords(t.offer.text)])), often = t => t.offer.why ? 0 : w.get(t) ? by.get(w.get(t)) : Infinity;
+  w.forEach(x => by.set(x, (by.get(x) || 0) + 1)); const at = new Map(ts.map(t => [t, often(t)])), rest = ts.filter(t => !t.offer.why); ts.rareFirst = rest.some(t => at.get(t) < 3) && rest.some(t => at.get(t) > 2); ts.sort((a, b) => at.get(a) === at.get(b) ? a.page - b.page || (a.offer.edge === 'bottom') - (b.offer.edge === 'bottom') : at.get(a) - at.get(b));
 }
+const hlFirst = ts => { const n = ts.filter(t => t.offer.why).length; return !n ? '' : n === ts.length ? '' : n === 1 ? 'The line to check comes first' : 'The ' + fmtN(n) + ' lines to check come first'; };
 const hlRows = it => HL_ALL[+it.id.split(':')[1] + 1] || [], hlKept = t => ((hlChoice(t) || {}).choice || t.before) === 'keep';
 function hlTitle(it) {
   const ts = hlRows(it), n = ts.filter(hlKept).length;
-  return 'All Lines This Rule Hides (' + (n ? fmtN(ts.length - n) + ' of ' : '') + fmtN(ts.length) + ')';
+  return !DATA.hidden_lines ? 'Lines to Check (' + fmtN(ts.length) + ')' : 'All Lines This Rule Hides (' + (n ? fmtN(ts.length - n) + ' of ' : '') + fmtN(ts.length) + ')';
 }
 function hidesWords(it) {                              // what a rule hides, on its card: its list of lines, or else its texts. A pattern shows only when it isn't plain words
   const r = it.ai || {}, at = it.loc[1], loose = at === 'untagged' || r.orphans === true;
@@ -2931,7 +2929,7 @@ function hidesWords(it) {                              // what a rule hides, on 
   if (r.where === 'in_figure') return 'Untagged text inside figures';
   if (at === 'text_rules' && (state.decisions[it.id] || {}).status === 'rejected') return 'Nothing, because you rejected this rule';
   const ts = at === 'text_rules' ? hlRows(it) : [], n = ts.filter(t => !hlKept(t)).length;
-  if (ts.length) return n ? plural(n, 'line', 'lines') + ', listed below' : 'Nothing, because screen readers read every line listed below';
+  if (ts.length && DATA.hidden_lines) return (n ? plural(n, 'line', 'lines') + ', listed below' : 'Nothing, because screen readers read every line listed below') + (hlFirst(ts) ? '. ' + hlFirst(ts) + '.' : '');
   if (at === 'text_rules' && DATA.hidden_lines && !loose) {
     const ps = it.pages || [], on = p => ps.length === 2 ? ps[0] <= p && p <= ps[1] : ps.includes(p);
     return Object.entries(HL_ALL).some(([k, xs]) => k !== String(+it.id.split(':')[1] + 1) && xs.some(t => on(t.page))) ? 'No line of its own. A line that another rule hides too is listed on the card of that rule.' : 'No line in this book';
@@ -2943,16 +2941,17 @@ function hidesWords(it) {                              // what a rule hides, on 
 function hlAll(it) {
   const ts = hlRows(it); if (!ts.length) return DATA.hidden_lines || OCR_ONLY ? '' : '<p class="ctx">The lines this rule hides could not be listed for this review. The report still names those that may be part of the text.</p>';
   if ((state.decisions[it.id] || {}).status === 'rejected') return '<p class="ctx">You rejected this rule, so it hides no lines.</p>';
-  return longList('hl:' + it.id, hlTitle(it), HL_MEANS + ' If one of them belongs to the text, select "' + HL_READ + '" beside it. The rule still hides the others.' +
-    (ts.rareFirst ? ' Running heads repeat from page to page. Lines whose words don\'t repeat come first, because they are the most likely to belong to the text.' : ''), ts, hlRow, 'rh-list hl-all');
+  const first = hlFirst(ts);
+  return longList('hl:' + it.id, hlTitle(it), HL_MEANS + ' If one of them belongs to the text, select "' + HL_READ + '" beside it. The rule still hides the others.' + (first ? ' ' + first + (ts.filter(t => t.offer.why).length === 1 ? ', with its reason.' : ', each with its reason.') : '') +
+    (ts.rareFirst ? ' Running heads repeat from page to page. Lines whose words don\'t repeat come ' + (first ? 'next' : 'first') + ', because they are the most likely to belong to the text.' : '') +
+    (DATA.hidden_lines ? '' : ' The other lines this rule hides could not be listed for this review.'), ts, hlRow, 'rh-list hl-all');
 }
-function hlRow(t) {
-  if (t.offer.why) return hlLine(t, true, 'h5');       // named under "Lines to Check" too: the same choice
-  const c = hlChoice(t), o = t.offer, b = (v, w) => '<button type="button" data-hlact="' + v + '" aria-label="' + w + ': “' + esc(o.text) + '” on PDF ' + esc(t.page) + '">' + w + '</button>';
+function hlRow(t) {                                    // one button, for the state the line isn't in. Pressed, it becomes the other one
+  const c = hlChoice(t), o = t.offer, kept = hlKept(t), w = kept ? hlSkip(o) : HL_READ;
   return '<li data-aid="' + esc(t.id) + '"' + (c ? ' class="yes"' : '') + ' tabindex="-1">' + lineBeside(t, '<h5>' + pdfPage(t.page, t.page_label) + ': “' + esc(o.text) + '”</h5>' +
-    (o.part ? '<p>' + hlPart(o) + '</p>' : '') + (o.added ? '<p>The rule doesn\'t cover this page. The pipeline hid the line because it is the same running head.</p>' : '') +
-    (o.untagged ? '<p>This line is not fully tagged, so there is no button for it. If it belongs to the text, add a tag for it in the PDF by hand, so that screen readers read it.</p>' : '') + (c ? '<p class="st-status yes">' + hlStatus(t) + '</p>' : '') +
-    (finished || o.untagged ? '' : '<div class="st-acts">' + (added(t) ? b('undo', 'Undo my choice') : c && c.choice === 'keep' ? b('hide', hlSkip(o)) : b('keep', HL_READ)) + '</div>')) + '</li>';
+    (o.why ? '<p>' + hlSaid(t) + '</p>' : o.part ? '<p>' + hlPart(o) + '</p>' : '') + (o.added ? '<p>The rule doesn\'t cover this page. The pipeline hid the line because it is the same running head.</p>' : '') +
+    (o.untagged ? '<p>This line is not fully tagged, so there is no button for it. If it belongs to the text, add a tag for it in the PDF by hand, so that screen readers read it.</p>' : '') + (c || o.why ? '<p class="st-status' + (c ? ' yes' : '') + '">' + hlStatus(t) + '</p>' : '') +
+    (finished || o.untagged ? '' : '<div class="st-acts"><button type="button" data-hlact="' + (kept ? 'hide' : 'keep') + '" aria-label="' + w + ': “' + esc(o.text) + '” on PDF ' + esc(t.page) + '">' + w + '</button></div>')) + '</li>';
 }
 function renderHlAll() {                               // after a choice, on a line or on its rule
   document.querySelectorAll('[data-hlall]').forEach(x => {
@@ -2972,15 +2971,15 @@ function renderHiddenLines() {
       'A line with a choice is no longer listed for checking in the next result. The others stay as they are.</p>' +
       [...by].map(([n, ts]) => '<div class="st-two rh-page"><div><h3>' + pdfPage(n, ts[0].page_label) + '</h3>' + linesPage(n, ts) + '</div><ul class="rh-list" data-hl="all" data-ids="' + esc(ts.map(t => t.id).join(' ')) + '"></ul></div>').join('');
   }
-  document.querySelectorAll('ul[data-hl]').forEach(u => redraw(u, u.dataset.ids.split(' ').map(id => hlLine(addById[id], u.dataset.hl === 'card')).join('')));
+  part.querySelectorAll('ul[data-hl]').forEach(u => redraw(u, u.dataset.ids.split(' ').map(id => hlLine(addById[id])).join('')));
   HIDDENL.forEach(t => { if (marks[t.id]) markCard(document.getElementById('card-' + t.id)); });
 }
 document.addEventListener('click', e => {
   const b = e.target.closest('button[data-hlact]'); if (!b || finished) return;
   const t = addById[b.closest('li').dataset.aid], what = b.dataset.hlact, where = b.closest('ul').parentNode;
   if (what !== 'undo' && !state.reviewer.trim()) return needName();      // the record says who chose
-  drop(t.id);
-  if (what !== 'undo') state.additions.push({ kind: 'keep_line', target: t.target, value: { choice: what, by: state.reviewer.trim(), on: localDay() } });
+  drop(t.id);                                          // on a rule's card, a line that was never in doubt and is back as it was needs no choice of its own
+  if (what !== 'undo' && (b.closest('#hidden-lines') || t.offer.why || hlKept(t) !== (what === 'keep'))) state.additions.push({ kind: 'keep_line',target: t.target, value: { choice: what, by: state.reviewer.trim(), on: localDay() } });
   pnSync(); persist(); renderPageNumbers(); renderHiddenLines(); nav(); progress();
   where.querySelector('li[data-aid="' + CSS.escape(t.id) + '"]').focus({ preventScroll: true });
 });
