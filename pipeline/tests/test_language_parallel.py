@@ -4,8 +4,7 @@ No network, no key, no cost: the fake OpenRouter of tests/fakeor for the run, ma
 - the rule: LANGUAGE_PARALLEL read as a whole number of at least 1, past 16 only within 96 // BOOKS_AT_ONCE; when only
   AI_PARALLEL is set, the language step follows it as on main; LANGUAGE_PARALLEL never touches the other two steps;
 - name_languages.py sends with it, the other two steps with AI_PARALLEL;
-- batch_api.sh and the app set BOOKS_AT_ONCE themselves, whatever the caller's environment says (TESSERACT_JOBS, set
-  beside it: test_tesseract_jobs.py);
+- batch_api.sh and the app set BOOKS_AT_ONCE themselves, whatever the caller's environment says;
 - the requests a run sends are byte-identical one at a time and at 32.
 """
 import ast, os, sys, json, subprocess, pytest
@@ -93,7 +92,7 @@ def test_the_app_sets_books_at_once_at_a_jobs_start_from_the_settings_then():
     assert env['PATH'] == '/bin' and env['BOOKS_AT_ONCE'] == '4'
     assert jobs.start_env({}, {'max_jobs': 3})['BOOKS_AT_ONCE'] == '3'
     src = text('webapp', 'jobs.py')
-    assert "j['env'] = start_env(j['env'], s, " in src and src.index("j['env'] = start_env(j['env'], s, ") < src.index("_start(J, j); busy_runs")
+    assert "j['env'] = start_env(j['env'], s)" in src and src.index("j['env'] = start_env(j['env'], s)") < src.index("_start(J, j); busy_runs")
 
 def test_a_childs_environment_keeps_language_parallel_and_never_inherits_books_at_once():
     assert 'LANGUAGE_PARALLEL' in config.BASE_ENV and 'BOOKS_AT_ONCE' not in config.BASE_ENV + config.JOB_ENV

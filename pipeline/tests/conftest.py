@@ -17,6 +17,9 @@ _REAL_LEDGER = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.p
 _LEDGER_DIR = tempfile.mkdtemp(prefix='cost-history-')
 os.environ['COST_HISTORY'] = os.path.join(_LEDGER_DIR, '.cost-history.jsonl')
 
+# The tests have places for page work of their own (lib/places.py): they never wait for a run on this computer, and no run waits for them.
+os.environ['PAGE_PLACES'] = os.path.join(_LEDGER_DIR, 'page-places')
+
 # apply.py's check mode (#93 (improve performance: home and batch pages, first-time "Review Again", and PDF pipeline step
 # timing), Part 3, C2) for the whole suite, every child process included: wherever apply.py would use its kept tag-tree
 # index, it walks again and compares, and stops with the line "TREE INDEX STALE: …" on any difference. Each stop is also

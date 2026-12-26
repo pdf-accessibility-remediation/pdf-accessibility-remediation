@@ -7516,7 +7516,8 @@ def _render_glyph(font, codes, size=200):
 def _read_digits(img):
     """Tesseract's reading of a one-line image, digits only: (text, mean word confidence)."""
     import subprocess, tempfile, csv, io
-    with tempfile.TemporaryDirectory() as d:
+    from lib.places import place                                 # #227: one of the computer's places, as for every page that Tesseract reads
+    with tempfile.TemporaryDirectory() as d, place():
         pth = os.path.join(d, 'g.png'); img.save(pth)
         r = subprocess.run(['tesseract', pth, 'stdout', '--psm', '7', '-c', 'tessedit_char_whitelist=0123456789', 'tsv'], capture_output=True, text=True)
     rows = [w for w in csv.DictReader(io.StringIO(r.stdout), delimiter='\t', quoting=csv.QUOTE_NONE) if (w.get('text') or '').strip()]

@@ -83,7 +83,8 @@ def test_scan_sample_order_sizes_trim_and_spread():
 def test_scripts_seen_counts_only_readable_and_caps_picture_books(tmp_path, monkeypatch):
     """#91 + review 02 M1: picture/unreadable pages don't count toward the readable target and never feed osd/found_;
     all-picture books stop at max_tries (no Tesseract needed: CI-safe)."""
-    monkeypatch.setattr(intake, 'render', lambda doc, idx, dpi, path: None)
+    monkeypatch.setattr(intake, 'render', lambda doc, idx, dpi, path: open(path, 'wb').close())
+    monkeypatch.setenv('TESSERACT_JOBS', '1')        # the exact number of tries; several at once read ahead (test_tesseract_jobs.py)
     # 12 scanned pages: first pass has 2 unreadable noise hits (low-conf Japanese & Cyrillic) + 3 readable Latin,
     # fallback fills the remaining 2 readable Latin pages -> stops at 5 readable (7 tried total).
     noise = {5: {'script': 'Japanese', 'orient_conf': 0.5, 'script_conf': 0.1},   # under OSD_CJK_CONF (1.5)

@@ -51,11 +51,11 @@ Needs, only when used: Tesseract and OCRmyPDF 17 (brew install ocrmypdf tesserac
 and the opendataloader-pdf package for auto-tagging. Exit codes: 0 done or nothing to do · 3 flagged (stopped, see
 intake.json) · 1 error.
 """
-import sys, os, re, json, time, shutil, hashlib, subprocess, tempfile, unicodedata, difflib, collections, datetime, statistics, math, contextlib
+import sys, os, re, json, time, shutil, hashlib, subprocess, tempfile, unicodedata, difflib, collections, datetime, statistics, math, contextlib, threading
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from lib import support
 from lib import peak  # noqa: F401  #167: this step's peak memory, written at exit when run_api.sh asks (PEAK_FILE)
-from lib import tagfix, strays, ocrlang, cjkpages, reread, sideways, pagereads, colorder, hiddenlines, plpages, ocrpages, formcopies
+from lib import tagfix, strays, ocrlang, cjkpages, reread, sideways, pagereads, colorder, hiddenlines, plpages, ocrpages, formcopies, places
 from lib.glance import differ_words, intake_words, ocr_finding, ocr_layer_flagged
 import pikepdf, pypdfium2 as pdfium, pypdfium2.raw as pdfium_raw
 
@@ -171,9 +171,9 @@ PAGE_FIGURE_COVER = 0.85                   # #122: a Figure drawing an image ove
 PAGE_FIGURE_TREE, PAGE_FIGURE_TEXT = 0.5, 0.1   # such Figures on half its pages or more and text elements on 10% or less is a
                                            #   placeholder. Set on the sponsors' 18 such trees (figures on 99.2-99.9% of pages, text on
                                            #   0-0.8%) against every tagged sample (figures on 0-4.2%, text on 89-99%; 03-builder-report.md)
-TESSERACT_JOBS = 3                          # #220: intake's CJK probe reads up to this many pages at once (each Tesseract on one
-                                           #   thread, OMP_THREAD_LIMIT=1); the same TSV, byte for byte (report 08 §4). TESSERACT_JOBS
-                                           #   in the environment: batch_api.sh with JOBS above 1, and the app, set 1 (one page at a time)
+TESSERACT_JOBS = places.count()             # #220, #227: Tesseract reads up to this many pages at once, as many as there are places (lib/places.py:
+                                           #   6 with 8 cores), which the PDFs processed at the same time share. Each on one thread
+                                           #   (OMP_THREAD_LIMIT=1): the same words, byte for byte. TESSERACT_JOBS in the environment sets another number
 LAYER_CJK_SAMPLE = 3                       # #121: existing Latin OCR layer: up to 3 sample page images probed for CJK
 LAYER_FIGURE_CJK_SAMPLE = 8                # #121 with #128 (review 04 H2): and up to 8 spread pages whose scan looks like a picture
                                            #   (more than SCAN_TEXT_INK ink outside the layer's text); both samples read in full (review 08 M2)
@@ -784,13 +784,16 @@ def layer_scan(doc, text_pages):
 # ------------------------------------------------------------------ OCR helpers (Tesseract directly for the 1.2 test)
 def render(doc, i, dpi, path):
     doc[i].render(scale=dpi / 72, grayscale=True).to_pil().save(path)
-def tesseract_text(img, lang):
-    r = run(['tesseract', img, 'stdout', '-l', lang, '--psm', '3'])
+def tesseract(args, env=None):
+    """Runs Tesseract. env: its environment when several pages are read at once (read_each); None keeps intake's own."""
+    return run(['tesseract', *args], **({'env': env} if env is not None else {}))
+def tesseract_text(img, lang, env=None):
+    r = tesseract([img, 'stdout', '-l', lang, '--psm', '3'], env)
     if r.returncode: raise RuntimeError(f'tesseract failed: {r.stderr.strip()[:200]}')
     return r.stdout
-def osd_detail(img):
+def osd_detail(img, env=None):
     """Tesseract's script detection on a page image: {script, orient_conf, script_conf} (None where it printed none)."""
-    r = run(['tesseract', img, 'stdout', '--psm', '0'])
+    r = tesseract([img, 'stdout', '--psm', '0'], env)
     num = lambda k: (lambda m: float(m.group(1)) if m else None)(re.search(k + r':\s*([-\d.]+)', r.stdout))
     m = re.search(r'Script:\s*(\S+)', r.stdout)
     return {'script': m.group(1) if m else None, 'orient_conf': num('Orientation confidence'), 'script_conf': num('Script confidence')}
@@ -830,10 +833,10 @@ def norm_cjk(t):
     t = unicodedata.normalize('NFKC', t).translate(QUOTES)
     t = re.sub(r'-\s*\n\s*', '', t)
     return ''.join(ch for ch in t.lower() if not ch.isspace() and ch != '_')
-def tesseract_words(img, lang):
+def tesseract_words(img, lang, env=None):
     """Tesseract's words with their confidence, and the text they make (one line per Tesseract line)."""
     import csv, io
-    r = run(['tesseract', img, 'stdout', '-l', lang, '--psm', '3', 'tsv'])
+    r = tesseract([img, 'stdout', '-l', lang, '--psm', '3', 'tsv'], env)
     if r.returncode: raise RuntimeError(f'tesseract failed: {r.stderr.strip()[:200]}')
     words, lines = [], collections.OrderedDict()
     for w in csv.DictReader(io.StringIO(r.stdout), delimiter='\t', quoting=csv.QUOTE_NONE):
@@ -921,8 +924,8 @@ def cjk_script(p):
 def cjk_probe(img, langs, distinct=False, detail=False, env=None):
     """CJK characters Tesseract reads on a page image rendered at OCR_DPI (300 dpi: h >= 14 px assumes 300 dpi), with the
     CJK packs only. detail=True returns the full cjk_probe_tsv() dict; distinct=True returns (n60, d60); default returns cn.
-    env: the Tesseract process's environment (probe_each's parallel path); None keeps intake's own, as before."""
-    r = run(['tesseract', img, 'stdout', '-l', langs, '--psm', '3', 'tsv'], **({'env': env} if env is not None else {}))
+    env: as in tesseract()."""
+    r = tesseract([img, 'stdout', '-l', langs, '--psm', '3', 'tsv'], env)
     p = cjk_probe_tsv(r.stdout)
     if detail: return p
     return (p['n60'], p['d60']) if distinct else p['cn']
@@ -933,43 +936,53 @@ def four_ways(doc, n, tmp, jobs):
     im = doc[n - 1].render(scale=sideways.DPI / 72).to_pil().convert('L'); env = dict(os.environ, OMP_THREAD_LIMIT='1')
     def one(a):
         png = os.path.join(tmp, f'side{n}_{a}.png'); im.rotate(-a, expand=True).save(png)
-        try: r = run(['tesseract', png, 'stdout', '-l', 'eng', '--dpi', str(sideways.DPI), '--psm', '6', 'tsv'], env=env)
+        try:
+            with places.place(): r = tesseract([png, 'stdout', '-l', 'eng', '--dpi', str(sideways.DPI), '--psm', '6', 'tsv'], env)
         finally: os.remove(png)
         if r.returncode: raise RuntimeError(f'tesseract failed: {r.stderr.strip()[:200]}')
         return r.stdout
     with ThreadPoolExecutor(max_workers=min(4, jobs)) as po: return dict(zip((0, 90, 180, 270), po.map(one, (0, 90, 180, 270))))
 def tesseract_jobs(environ=None):
-    """TESSERACT_JOBS as a whole number of at least 1 (TESSERACT_JOBS, 3, when it is not set or not a number): how many
-    pages intake's CJK probe reads at once (#220)."""
+    """TESSERACT_JOBS as a whole number of at least 1 (as many as there are places when it is not set or not a number): how many
+    pages Tesseract reads at once here (#220). Never more than the places that are free, whatever the number."""
     v = (os.environ if environ is None else environ).get('TESSERACT_JOBS')
     try: n = int(str(v).strip()) if v not in (None, '') else TESSERACT_JOBS
     except ValueError: n = TESSERACT_JOBS
     return max(1, n)
-def probe_each(pages, img_of, langs, n):
-    """(page, cjk_probe(img, langs, detail=True)) for each page, in page order. img_of(page) renders the page and returns
+def read_each(pages, img_of, read, n):
+    """(page, read(page, its image, env=…)) for each page, in page order. img_of(page) renders the page and returns
     its image's path; it always runs in the calling thread (pdfium is not thread-safe), and the image is removed once read.
     n == 1: one page after another, as before #220 (no thread, intake's own environment). n > 1: up to n Tesseract processes
     at once, each with OMP_THREAD_LIMIT=1 (one thread each, so n processes use n cores); the results still come back in page
-    order. A caller that stops early (break) never sees a later page's result: the pages already sent finish, their images
-    are removed, and nothing else is rendered."""
+    order, and so does an error, whether a page couldn't be rendered or read: the pages before it are handed over first. A caller that
+    stops early (break) never sees a later page's result: the pages being read finish, their images are removed, and nothing else is
+    rendered or read. pages may work out the next page while the ones before it are read (it runs in the calling thread too)."""
     if n <= 1:
         for p in pages:
             img = img_of(p)
-            try: r = cjk_probe(img, langs, detail=True)
+            try:
+                with places.place(): r = read(p, img)
             finally: os.remove(img)
             yield p, r
         return
-    from concurrent.futures import ThreadPoolExecutor
-    env = dict(os.environ, OMP_THREAD_LIMIT='1')
-    def read(img):
-        try: return cjk_probe(img, langs, detail=True, env=env)
+    from concurrent.futures import Future, ThreadPoolExecutor
+    env = dict(os.environ, OMP_THREAD_LIMIT='1'); over = threading.Event()
+    def one(p, img):
+        try:
+            with places.place(): return None if over.is_set() else read(p, img, env=env)
         finally: os.remove(img)
     pool = ThreadPoolExecutor(max_workers=n, thread_name_prefix='tesseract')
-    it, pend = iter(pages), collections.deque()
+    it, pend, done = iter(pages), collections.deque(), False
     def send():
-        for p in it:
-            pend.append((p, pool.submit(read, img_of(p)))); return True
-        return False
+        nonlocal done
+        if done: return False
+        p = None
+        try:
+            p = next(it, it)
+            if p is it: done = True; return False
+            f = pool.submit(one, p, img_of(p))
+        except Exception as e: f = Future(); f.set_exception(e); done = True      # its turn comes after the pages before it
+        pend.append((p, f)); return True
     try:
         while len(pend) < n and send(): pass
         while pend:
@@ -978,7 +991,10 @@ def probe_each(pages, img_of, langs, n):
             send()
             yield p, r
     finally:
-        pool.shutdown(wait=True)
+        over.set(); pool.shutdown(wait=True)
+def probe_each(pages, img_of, langs, n):
+    """(page, cjk_probe(img, langs, detail=True)) for each page, in page order (read_each)."""
+    return read_each(pages, img_of, lambda p, img, **kw: cjk_probe(img, langs, detail=True, **kw), n)
 def cjk_page_strong(p):
     """Strong CJK page signal (#154, #120), used to stop both existing-OCR-layer and image-only scans."""
     cn, cd, med, ln2 = p['cn'], p['cd'], p['med60'], p['ln2']
@@ -1292,7 +1308,7 @@ def tagger_java_options(pages=0):
 def run_tagger(src, out_dir, hidden, pages, tv):
     """OpenDataLoader on src (pages: the book's length), in a tagger slot. hidden: keep invisible OCR text. Returns (the tagged file's
     path, the step's record for intake.json, ran out of memory?); an error is in the record, never raised."""
-    import opendataloader_pdf, threading
+    import opendataloader_pdf
     os.makedirs(out_dir, exist_ok=True); kw = dict(input_path=[src], output_dir=out_dir, format='tagged-pdf', quiet=True)
     if hidden: kw['content_safety_off'] = 'hidden-text'
     err = oom = None
@@ -1962,14 +1978,15 @@ def scripts_seen(doc, text_pages, scan_pages, tmp, detail=None, others=None):
     osd = collections.Counter()
     target, max_tries, order = scan_sample_order(scan_pages)
     readable, tried = 0, 0
-    for i in order:
-        if readable >= target or tried >= max_tries: break
-        img = os.path.join(tmp, f'osd{i}.png'); render(doc, i - 1, OCR_DPI, img)
-        d = osd_detail(img); s = d['script']; tried += 1
-        if detail is not None: detail.append({'page': i, **d})          # --languages: each sampled page's reading
-        if osd_readable(d):                                             # review 02 M1: low-conf noise never feeds main()'s found_/cjk_seen
-            readable += 1
-            if s: osd[s] += 1
+    def osd_img(i): img = os.path.join(tmp, f'osd{i}.png'); render(doc, i - 1, OCR_DPI, img); return img
+    with contextlib.closing(read_each(order[:max_tries], osd_img, lambda i, img, **kw: osd_detail(img, **kw), tesseract_jobs())) as each:
+        for i, d in each:
+            s = d['script']; tried += 1
+            if detail is not None: detail.append({'page': i, **d})          # --languages: each sampled page's reading
+            if osd_readable(d):                                             # review 02 M1: low-conf noise never feeds main()'s found_/cjk_seen
+                readable += 1
+                if s: osd[s] += 1
+            if readable >= target: break
     found_ = collections.Counter()
     for s, n in osd.items(): found_[OSD_SCRIPTS.get(s, s)] += n         # "Korean" and "Hangul" alike
     return sc, viet, osd, found_
@@ -2308,10 +2325,9 @@ def main():
             for i in sus:
                 if why_not[i]: rows.append({'page': i, 'verdict': 'not scored', 'reason': why_not[i][1], 'suspicious': True})
             t1 = time.time()
-            for i in sorted(chosen + [i for i in sus if not why_not[i]]):
+            def tt_img(i): img = os.path.join(tmp, f'p{i}.png'); render(doc, i - 1, OCR_DPI, img); return img
+            for i, ocr in read_each(sorted(chosen + [i for i in sus if not why_not[i]]), tt_img, lambda i, img, **kw: tesseract_text(img, score_lang, **kw), tesseract_jobs()):
                 layer = visible_text[i]; s = scripts(layer)
-                img = os.path.join(tmp, f'p{i}.png'); render(doc, i - 1, OCR_DPI, img)
-                ocr = tesseract_text(img, score_lang); os.remove(img)
                 a, b = norm(ocr), norm(layer)
                 ci, ca = cer(a, b), bag_diff(a, b); c = min(ci, ca)
                 ma, mb = marked_letters(a), marked_letters(b)
@@ -2372,7 +2388,10 @@ def main():
             from lib import plumb_fix  # noqa: F401
             import pdfplumber
             t1 = time.time(); mv_ocr = mv_layer = 0; mark_pages = []; word_pages = []
-            with pdfplumber.open(SRC) as pl:
+            rows, how = {}, {}                           # page -> its row; page -> (its layer's text, read with, script, Tesseract model, how it is compared)
+            def ol_img(i): img = os.path.join(tmp, f'ol{i}.png'); render(doc, i - 1, OCR_DPI, img); return img
+            def ol_pages(pl):
+                """The sample pages to read again; a page that can't be scored gets its row here."""
                 for i in pick:
                     page = doc[i - 1]; layer = page.get_textpage().get_text_bounded(*page.get_cropbox())
                     alt = ''.join(c['text'] for c in pl.pages[i - 1].chars)
@@ -2385,15 +2404,17 @@ def main():
                     model = '+'.join(m if m in tv['tesseract_langs'] or m.split('/')[-1] not in tv['tesseract_langs'] else m.split('/')[-1]
                                      for m in SCRIPT_MODELS[script].split('+'))   # Debian/Ubuntu packages list script/Latin as "Latin"
                     if any(m not in tv['tesseract_langs'] for m in model.split('+')):
-                        ol['pages'].append({'page': i, 'verdict': 'not scored', 'reason': f'Tesseract model {model} is not installed'}); continue
+                        rows[i] = {'page': i, 'verdict': 'not scored', 'reason': f'Tesseract model {model} is not installed'}; continue
                     f = norm if script == 'latin' else norm_cjk
                     if len(f(layer)) < SCORE_MIN_CHARS:
-                        ol['pages'].append({'page': i, 'verdict': 'not scored', 'reason': f'only {len(f(layer))} characters in the OCR layer'}); continue
-                    img = os.path.join(tmp, f'ol{i}.png'); render(doc, i - 1, OCR_DPI, img)
-                    words, ocr = tesseract_words(img, model); os.remove(img)
+                        rows[i] = {'page': i, 'verdict': 'not scored', 'reason': f'only {len(f(layer))} characters in the OCR layer'}; continue
+                    how[i] = layer, src_, script, model, f; yield i
+            with pdfplumber.open(SRC) as pl:
+                for i, (words, ocr) in read_each(ol_pages(pl), ol_img, lambda i, img, **kw: tesseract_words(img, how[i][3], **kw), tesseract_jobs()):
+                    layer, src_, script, model, f = how[i]
                     m = max(math_symbols(ocr), math_symbols(layer))
                     if script == 'latin' and m >= MATH_SYMBOLS:            # (CJK text uses ～ and stray Greek: not math)
-                        ol['pages'].append({'page': i, 'verdict': 'not scored', 'reason': f'math on the page ({m} math symbols or Greek letters)'}); continue
+                        rows[i] = {'page': i, 'verdict': 'not scored', 'reason': f'math on the page ({m} math symbols or Greek letters)'}; continue
                     a, b = f(ocr), f(layer); c = min(cer(a, b), bag_diff(a, b))
                     a2, b2 = strip_marks(a), strip_marks(b); c2 = min(cer(a2, b2), bag_diff(a2, b2))   # the letters alone
                     mo, ml_ = (marked_vowels(ocr), marked_vowels(layer)) if script == 'latin' and c2 <= CER_BAD else (None, None)
@@ -2410,7 +2431,8 @@ def main():
                         if lacks: mark_pages.append(i); row['cer_with_marks'] = round(c_marks, 3)
                         row['marks_in_words'] = word_vowels(ocr)      # kept for every page: a record without it is from before this check (lib/intakerows.py)
                         if lacks and row['marks_in_words'] >= MARKED_IN_WORDS: word_pages.append(i)
-                    ol['pages'].append(row)
+                    rows[i] = row
+            ol['pages'] = [rows[i] for i in pick]
             scored = [r for r in ol['pages'] if 'cer' in r]; ol['scored'] = len(scored); ol['seconds'] = round(time.time() - t1, 1)
             if any(r.get('layer_read_with') == 'pdfplumber' for r in scored): ol['note'] = 'PDFium reads little of this OCR layer; read with pdfplumber'
             if scored:
@@ -2597,6 +2619,8 @@ def main():
                 checked = 0
                 def cjk_img(p):
                     img = os.path.join(tmp, f'cjk{p}.png'); render(doc, p - 1, OCR_DPI, img); return img
+                def vert_img(p):
+                    img = os.path.join(tmp, f'vert{p}.png'); render(doc, p - 1, OCR_DPI, img); return img
                 with contextlib.closing(probe_each(todo, cjk_img, '+'.join(have), tesseract_jobs())) as each:   # TESSERACT_JOBS at once (#220)
                     for p, pr_ in each:
                         checked += 1
@@ -2613,10 +2637,8 @@ def main():
                 weak = [p for p in plan['ocr_pages'] if p not in strong_h and p in details
                         and (details[p]['cd'] >= CJK_PROBE_WEAK_DISTINCT or details[p]['n60'] >= CJK_PROBE_WEAK_N60)]
                 if weak and vhave and '_vert' not in ocr_lang:   # pages where the horizontal packs found a weak clean CJK signal
-                    for p in weak[:: max(1, len(weak) // VERT_SAMPLE)][:VERT_SAMPLE]:   # (vertical text reads poorly with
-                        img = os.path.join(tmp, f'vert{p}.png'); render(doc, p - 1, OCR_DPI, img)   # them), spread
-                        vp_ = cjk_probe(img, '+'.join(vhave), detail=True); os.remove(img)
-                        vt_det[p] = vp_; vt[p] = vp_['cn']
+                    for p, vp_ in probe_each(weak[:: max(1, len(weak) // VERT_SAMPLE)][:VERT_SAMPLE], vert_img, '+'.join(vhave), tesseract_jobs()):   # (vertical
+                        vt_det[p] = vp_; vt[p] = vp_['cn']                                      # text reads poorly with them), spread
                 weak_cjk = any(cjk_page_strong(vp_) and vp_['med60'] >= VERT_PROBE_MED_CONF for vp_ in vt_det.values())
                 cjk_pages = sorted(p for p in plan['ocr_pages'] if p in strong_h or weak_cjk and p in weak)
                 rec['cjk_probe'] = {'langs': '+'.join(have), 'min_chars': CJK_PROBE_MIN, 'min_conf': CJK_PROBE_CONF, 'mode': mode,
@@ -2626,9 +2648,8 @@ def main():
                 part = f' ({checked} of {len(ps)} pages to OCR checked)' if checked < len(ps) else ''
                 vert = []
                 if cjk_pages and vhave and '_vert' not in ocr_lang:
-                    for p in sorted([p for p in cjk_pages if p not in vt], key=lambda p: -found.get(p, 0))[:max(0, VERT_SAMPLE - len(vt))]:
-                        img = os.path.join(tmp, f'vert{p}.png'); render(doc, p - 1, OCR_DPI, img)
-                        vp_ = cjk_probe(img, '+'.join(vhave), detail=True); os.remove(img)
+                    for p, vp_ in probe_each(sorted([p for p in cjk_pages if p not in vt], key=lambda p: -found.get(p, 0))[:max(0, VERT_SAMPLE - len(vt))],
+                                             vert_img, '+'.join(vhave), tesseract_jobs()):
                         vt_det[p] = vp_; vt[p] = vp_['cn']
                     trial = sorted(p for p in vt if p in cjk_pages)
                     vert = [p for p in trial if cjk_page_strong(vt_det[p]) and vt_det[p]['med60'] >= VERT_PROBE_MED_CONF

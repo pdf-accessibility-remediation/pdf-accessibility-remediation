@@ -78,7 +78,8 @@ def cjk_prober(pdf):
             import pypdfium2 as pdfium
             st['doc'] = pdfium.PdfDocument(pdf); st['tmp'] = tempfile.mkdtemp(prefix='ai_lang_search_')
         img = os.path.join(st['tmp'], f'p{pg}.png'); intake.render(st['doc'], pg - 1, intake.OCR_DPI, img)
-        try: r = intake.cjk_probe(img, '+'.join(have), detail=True)
+        try:
+            with intake.places.place(): r = intake.cjk_probe(img, '+'.join(have), detail=True)   # one of the computer's places for page work (#227)
         finally: os.remove(img)
         return {'strong': intake.cjk_page_strong(r), **{k: r[k] for k in ('cn', 'cd', 'med60', 'ln2')}}
     def close():

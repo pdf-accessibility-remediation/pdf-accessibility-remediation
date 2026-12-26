@@ -140,7 +140,7 @@ def test_weak_vertical_trigger_catches_low_conf_horizontal_cjk_and_rejects_engli
     all_langs = set(intake.CJK_PROBE_LANGS.split('+') + intake.VERT_PROBE_LANGS.split('+') + ['eng'])
     monkeypatch.setattr(intake, 'tool_versions', lambda: {'tesseract': '5.5.3', 'tesseract_langs': sorted(all_langs)})
     monkeypatch.setattr(intake, 'render', lambda doc, idx, dpi, out: open(out, 'wb').write(b'PNG'))
-    monkeypatch.setattr(intake, 'osd_detail', lambda img: {'script': None, 'conf': 0.0})
+    monkeypatch.setattr(intake, 'osd_detail', lambda img, env=None: {'script': None, 'conf': 0.0})
 
     # Case 1: vertical Japanese page (cd < 3, n60 >= 5) -> triggers _vert, stops, suggests _vert
     def fake_probe_vert(img, langs, detail=False, env=None):   # env: TESSERACT_JOBS above 1 (#220)
