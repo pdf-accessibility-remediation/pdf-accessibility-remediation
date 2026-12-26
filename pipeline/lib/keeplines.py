@@ -1,7 +1,7 @@
-"""keeplines.py (#227, 287): what a person chose for a line that a hiding rule names: keep it readable, or hide it again.
+"""keeplines.py (#227, 287): what a person chose for a line that a hiding rule names: screen readers read it, or skip it.
 
 apply.py lists the hidden lines that look like neither a running head nor a page number (log['hidden_odd'], lib/oddlines.py), and the labels of
-chapters and parts that it keeps readable by itself (`kept`). It also lists every line that a rule hides (log['hidden_lines'], 296), each with the rule's
+chapters and parts that it doesn't hide (`kept`). It also lists every line that a rule hides (log['hidden_lines'], 296), each with the rule's
 number (`card`): these need no choice, and any of them can be kept. A choice is an entry of the work order's `keep_lines`:
 {id, page, text, edge, at, choice, by, on}: the whole line, the edge of the page it is nearest to, how far it stands from it (pt), 'keep' or 'hide'.
 
@@ -25,7 +25,7 @@ SPEC = ('id', 'page', 'text', 'edge', 'at')                       # what names a
 FIELDS = (*SPEC, 'choice', 'by', 'on')
 NOBODY = 'no name is given for who chose this line'
 UNKNOWN = 'not a line that this review offered'
-UNTAGGED = 'the line is not fully tagged, so it can only be made readable by hand'
+UNTAGGED = 'the line is not fully tagged, so screen readers read it only when a tag is added by hand'
 
 def _l(x): return [r for r in x if isinstance(r, dict)] if isinstance(x, list) else []
 def _bare(t): return re.sub(r'\s+', '', t)

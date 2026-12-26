@@ -181,7 +181,7 @@ def test_the_report_says_why_the_line_stays(tmp_path, monkeypatch):
     for band in ('top', 'any'):
         r = [rule([1, 1], PLANTS[0], band)]; log, _ = apply(tmp_path, src, r, monkeypatch, band, retype=up); assert not log['deferred']
         sub = tmp_path / ('r' + band); sub.mkdir(); md, _ = report(sub, r, {k: v for k, v in log.items() if k in ('band_rules', 'rules_kept')}, order={'retype': up})
-        assert (f'1 line was kept readable, because the work order makes it a heading (not counted): PDF 1 "{PLANTS[0]}".' if band == 'top' else 'were kept readable because the work order makes them headings.') in re.sub(r' \(printed [^)]*\)', '', md)
+        assert (f'1 line was not hidden, because the work order makes it a heading (not counted): PDF 1 "{PLANTS[0]}".' if band == 'top' else 'because the work order makes them headings.') in re.sub(r' \(printed [^)]*\)', '', md)
         assert 'Matched nothing' not in md
 
 

@@ -113,12 +113,12 @@ def test_the_report_says_who_hid_them_and_where_they_are_offered():
 
 def test_the_page_asks_twice_when_nothing_confirms_the_numbers():
     page = open(os.path.join(PIPE, 'review', 'page.html'), encoding='utf-8').read(); part = page[page.index('const PNG = '):page.index('// end of the page numbers still read aloud')]
-    for w in ('Page Numbers Still Read Aloud', 'Nothing in this book confirms that ', "'They are page numbers: hide them'", "'Hide these '", "what === 'hide' && t.offer.group === 'unsure') pnAsk = t.id", 'Not decided: ', 'Hiding does not change how the page looks.'): assert w in part, w
+    for w in ('Page Numbers Still Read Aloud', 'Nothing in this book confirms that ', "'They are page numbers: let screen readers skip them'", "'Let screen readers skip ' + these(n)", "what === 'hide' && t.offer.group === 'unsure') pnAsk = t.id", 'Not decided: ', 'Hidden numbers stay on the page. Only screen readers skip them.'): assert w in part, w
     assert 'Chosen by' not in part and 'further' not in part and '<section id="page-numbers"' in page
 
 
 def test_the_page_keeps_what_was_taken_out_and_gives_each_line_one_choice(tmp_path):
-    """The group of a rejected rule: a page taken out of it before "Hide these ..." is still out after a reload, and a line kept with "Keep this line readable" is out too, also
+    """The group of a rejected rule: a page taken out of it before "Let screen readers skip these ..." is still out after a reload, and a line kept with "Let screen readers read this line" is out too, also
     when it is kept after its group was hidden. The two lists give the line's height at different sides of it (38 and 28 pt here)."""
     from test_hidden_lines_list import ran                                          # here, since that file imports this one
     page = open(os.path.join(PIPE, 'review', 'page.html'), encoding='utf-8').read(); part = page[page.index('const PNG = '):page.index('const pnList = ')]

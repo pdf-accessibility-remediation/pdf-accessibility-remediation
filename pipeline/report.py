@@ -241,7 +241,7 @@ if (ver.get('page_numbers') or {}).get('lines') and not any(str(d.get('what', ''
     _left = {(x['page'], re.sub(r'\s+', '', x['text'])): b['rule'] for b in log.get('band_rules') or [] for x in b['left']}
     _asked = {(x['page'], re.sub(r'\s+', '', str(x['text'])), x['edge']): x.get('by') for x in (log.get('page_numbers') or {}).get('offered') or []}      # 288: a person's to hide or to leave
     for x in ver['page_numbers']['lines']:
-        if _asked.get((x['page'], x['text'], x['zone'])): continue       # a person chose to leave it readable: listed with their choice, not to check again
+        if _asked.get((x['page'], x['text'], x['zone'])): continue       # a person chose to let screen readers read it: listed with their choice, not to check again
         r_ = _left.get((x['page'], x['text']))
         if r_ is not None: PN_RULES.setdefault(r_, []).append(x['page']); continue
         x = dict(x, rules=sorted(b['rule'] for b in log.get('band_rules') or [] if b['band'] == x['zone'] and x['page'] in b['nothing']
@@ -531,7 +531,7 @@ if ver.get('structure_rules') and not any(str(d.get('what', '')).startswith(stru
     _any = frozenset(d['rule'] for d in log.get('deferred') or [] if isinstance(d.get('rule'), int) and 0 < d['rule'] <= len(_tr)
                      and (_tr[d['rule'] - 1].get('band') or 'any') == 'any')
     _kept = [{'band': x['edge'], 'titles': [x]} for x in (log.get('lines_kept') or []) + (log.get('hidden_odd') or []) if x.get('edge') and (x.get('kept') or x.get('found') and x.get('choice') == 'keep')]
-    _br = (log.get('band_rules') or []) + _kept                     # 287: a line kept readable isn't a running head that is still read
+    _br = (log.get('band_rules') or []) + _kept                     # 287: a line kept on purpose isn't a running head that is still read
     _sr_rows, SR_BY_RULE = structrows.rows(ver['structure_rules'], _tr, _br, pg, pgr, _any, SR_SAID, SR_ITEMS, SR_MATH, log.get('drop_caps'),
                                            structrows.reference_pages(wo.get('sections'), log.get('backmatter')),
                                            structrows.possible_heads(ver['structure_rules'], digest.get('repeated_lines') if digest.get('repeated_lines_format') else None, _br))
@@ -1676,7 +1676,7 @@ if art.get('elements') or art.get('text_rules') or art.get('untagged'):
         L.append(f'- Rule {i_}, "{r.get("label") or "(no label given)"}": ' + (f'text matching `{r["regex"]}`' if r.get('regex') else f'every {"orphan " if r.get("orphans") else ""}run in the {r.get("band") or "any"} band')
                  + f' on {pgr(*r["pages"]) if len(r["pages"]) == 2 else pgs(r["pages"])}' + (f' ({r["band"]} band)' if r.get('band') in ('top', 'bottom') else ''))
         for x in log.get('rules_kept') or [] if r.get('band') not in ('top', 'bottom') else []:       # 249r: it did match
-            if x['rule'] == i_: L.append(f'  - Hid nothing: its only lines, on {page_ranges(x["pages"])}, were kept readable {"because the work order makes them headings" if x.get("made") else "by a person"}.')
+            if x['rule'] == i_: L.append(f'  - Hid nothing: screen readers read its only lines, on {page_ranges(x["pages"])}, because {"the work order makes them headings" if x.get("made") else "a person chose that"}.')
         if r.get('band') not in ('top', 'bottom'): continue
         b_ = br_.get(i_)
         if b_ is None: L.append('  - Asked; the result isn\'t recorded in this older run.'); continue
@@ -1714,7 +1714,7 @@ if art.get('elements') or art.get('text_rules') or art.get('untagged'):
                          f'usual {"top" if b_["band"] == "top" else "bottom"} band (not counted; check them on the page): '
                          + '; '.join(f'{pg(x["page"])} "{x["text"]}"' for x in zn_[:12]) + ('; …' if len(zn_) > 12 else '') + '.')
         md_ = [x for x in b_.get('titles') or [] if x.get('made')]      # #227 (320): two decisions about one line: the heading keeps its text
-        if md_: L.append(f'  - {len(md_)} line{" was" if len(md_) == 1 else "s were"} kept readable, because the work order makes {"it a heading" if len(md_) == 1 else "them headings"} '
+        if md_: L.append(f'  - {len(md_)} line{" was" if len(md_) == 1 else "s were"} not hidden, because the work order makes {"it a heading" if len(md_) == 1 else "them headings"} '
                          '(not counted): ' + '; '.join(f'{pg(x["page"])} "{x["text"]}"' for x in md_) + '.')
         ti_ = [x for x in b_.get('titles') or [] if not x.get('made')]      # #227: far larger type than the rule's other lines and the text
         if ti_: L.append(f'  - {len(ti_)} line{"" if len(ti_) == 1 else "s"} kept visible: set in much larger type than the running heads and the text, so '
@@ -1736,9 +1736,9 @@ if art.get('elements') or art.get('text_rules') or art.get('untagged'):
         kp_ = b_.get('kept') or []                  # 287: named again below, each with its page
         if kp_:
             by_ = {x['by'] for x in kp_}; many_ = len(kp_) > 1
-            L.append('  - ' + ('' if hid_ or alr_ or b_.get('part') else f'Hid nothing: its only line{"s" if many_ else ""}, on {page_ranges(sorted({x["page"] for x in kp_}))}, ')
-                     + ('' if not (hid_ or alr_ or b_.get('part')) else f'{len(kp_)} line{"s" if many_ else ""} on {page_ranges(sorted({x["page"] for x in kp_}))} ')
-                     + ('were' if many_ else 'was') + ' kept readable ' + {('person',): 'by a person', ('label',): 'as the label of a chapter or part' if not many_ else 'as labels of chapters or parts'}.get(tuple(by_), 'by a person or as the label of a chapter or part') + ' (listed below).')
+            on_ = f'on {page_ranges(sorted({x["page"] for x in kp_}))}'
+            L.append('  - ' + (f'Hid nothing: screen readers read its only line{"s" if many_ else ""}, {on_},' if not (hid_ or alr_ or b_.get('part')) else f'Screen readers read {len(kp_)} line{"s" if many_ else ""} {on_},')
+                     + ' because ' + {('person',): 'a person chose that', ('label',): 'they are labels of chapters or parts' if many_ else 'it is the label of a chapter or part'}.get(tuple(by_), 'a person chose that or they are labels of chapters or parts') + ' (listed below).')
         if not (hid_ or alr_ or b_['left'] or b_.get('part') or ti_ or md_ or kp_):
             L.append('  - Matched nothing in its band' + (f'; other text stands visible in its band on {page_ranges(b_["visible_in_band"])} (counted under "{G0.LEFT_NAME}").'
                                                            if b_['visible_in_band'] else '; no text stands visible there (not counted).'))
@@ -1746,13 +1746,13 @@ if art.get('elements') or art.get('text_rules') or art.get('untagged'):
             L.append(f'  - Matched nothing on {page_ranges(b_["nothing"])} (not counted).')
     od_ = log.get('hidden_odd') or []; lk_ = [x for x in log.get('lines_kept') or [] if x.get('found')]     # 287: every line named, none cut off
     as_ = lambda x: 'a heading' if x.get('as') == 'heading' else 'text'
-    for on_, say_ in ((False, f'Hidden lines that look like neither a running head nor a page number (counted under "{G0.LEFT_NAME}"). Compare each line with the page. If it belongs to the text, select "Keep this line readable" beside it in "Review again". If it doesn\'t, select "Leave this line hidden", and it is no longer listed'),
-                      (True, 'Labels of chapters or parts that a hiding rule names. The pipeline kept them readable. If one is a running head, select "Hide this line again" beside it in "Review again"')):
+    for on_, say_ in ((False, f'Hidden lines that look like neither a running head nor a page number (counted under "{G0.LEFT_NAME}"). Compare each line with the page. If it belongs to the text, select "Let screen readers read this line" beside it in "Review again". If it doesn\'t, select "Let screen readers skip this line", and it is no longer listed'),
+                      (True, 'Labels of chapters or parts that a hiding rule names. The pipeline did not hide them. If one is a running head, select "Let screen readers skip this line" beside it in "Review again"')):
         xs_ = [x for x in od_ if bool(x.get('kept')) == on_]
         if xs_: L += [f'- {say_} ({len(xs_)}):'] + [xl(lambda X: f'  - {pg(x["page"])} "{X(x["text"])}"' + (f', hidden in part: "{X(x["part"])}"' if x.get('part') else '') + (' (not tagged)' if x.get('untagged') else ''), pages=[x['page']]) for x in xs_]
-    for on_, say_ in (('keep', 'Lines that a hiding rule names, kept readable by a person'), ('hide', 'Lines that a person chose to hide')):
+    for on_, say_ in (('keep', 'Lines that a hiding rule names, and that a person chose to let screen readers read'), ('hide', 'Lines that a person chose to hide')):
         xs_ = [x for x in lk_ if x['choice'] == on_]
-        if xs_: L += [f'- {say_} ({len(xs_)}):'] + [xl(lambda X: f'  - {pg(x["page"])} "{X(x["text"])}"' + (f', read as {as_(x)}' if on_ == 'keep' else ', still readable: no hiding rule names it any more' if x.get('read') else '') + f' ({x["by"]}, {x["on"]})', pages=[x['page']]) for x in xs_]
+        if xs_: L += [f'- {say_} ({len(xs_)}):'] + [xl(lambda X: f'  - {pg(x["page"])} "{X(x["text"])}"' + (f', read as {as_(x)}' if on_ == 'keep' else ', but screen readers read it: no hiding rule names it any more' if x.get('read') else '') + f' ({x["by"]}, {x["on"]})', pages=[x['page']]) for x in xs_]
     L += [f'- {t_}' for t_ in morenumbers.report(log.get('page_numbers') or {}, pg, page_ranges)]        # 288: each with its page
     ha_ = [x for x in log.get('heads_added') or [] if not x.get('read')]        # #227: hidden after the review, so every line is named, none cut off
     if ha_: L.append(f'- Running heads on pages no rule covers: {len(ha_)} more line{" was" if len(ha_) == 1 else "s were"} hidden by the pipeline. '

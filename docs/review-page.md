@@ -810,37 +810,37 @@ choice ordinary text. One press takes that back, but only for the lines that thi
 A rule that hides running heads or page numbers can also name a line of the text: a chapter's label above its title, a list's title, a
 label in a drawing. The pipeline compares every hidden line with the lines hidden on nearby pages and names the ones that look like
 neither a running head nor a page number (#227). "Hidden Lines to Check" shows each beside the image of its page, with the reason. The
-card of the rule lists its own lines too, under "Lines to Check".
+card of the rule lists its own lines too, under "Lines to Check". Hidden lines stay on the page. Only screen readers skip them.
 
-- **"Keep this line readable"** makes a hidden line readable. The rule still hides its other lines, so no rule has to be rejected
+- **"Let screen readers read this line"** takes a line out of the rule. The rule still hides its other lines, so no rule has to be rejected
   for the sake of one line. The page says whether the line will be read as text or as a heading.
-- **"Leave this line hidden"** confirms that a line is a running head or a page number.
-- **"Hide this line again"** hides a line that is kept readable. The labels of chapters and parts ("Chapter 10", "PART II") are kept
-  readable without a choice, and are shown here so that a wrong one can be hidden.
+- **"Let screen readers skip this line"** confirms that a line is a running head or a page number, or hides a line that screen readers
+  read now. They read the labels of chapters and parts ("Chapter 10", "PART II") without a choice, and these are shown here so that a
+  wrong one can be hidden. When a rule hides only a part of a line, the button names "this part of the line".
 - **"Undo my choice"** takes the choice back.
 
 Every other line stays hidden until a person decides. A name has to be entered in the "Reviewer" field first: the choice keeps it, with the
 day. The next result carries the choices out, and a line with a choice is no longer listed under "Deferred". The status on the page says
-what was chosen ("Kept readable", "Left hidden"), and `review.md` names who chose and when. Reviewing again keeps the choice with the
-earlier name and date, and a PDF edited by hand brings it back with its page.
+what was chosen ("Screen readers read this line as a heading.", "Screen readers skip this line."), and `review.md` names who chose and
+when. Reviewing again keeps the choice with the earlier name and date, and a PDF edited by hand brings it back with its page.
 
-A hidden line that isn't named here can be kept on the card of its rule (next section).
+A hidden line that isn't named here can be chosen on the card of its rule (next section).
 
 ### All lines a rule hides
 
 The comparison can miss a line: a title in a scan with exactly the running head's words, place and size looks like any other running
 head. So the card of each rule that hides text lists every line it hides, in "All Lines This Rule Hides (62)" (#227), which is closed at
-first. The heading also says how many of them are kept readable.
+first. When screen readers read one of them, the heading counts the others: "All Lines This Rule Hides (61 of 62)".
 
-- **Each line** has its page, its words, "Open the whole page" and "Keep this line readable". The rule still hides the others. "Undo my
-  choice" takes the choice back.
-- **The order:** lines whose words, without the page number, appear least often in the list come first, then by page. A wrong line is most
-  likely among them. Lines that are only a number come last. Ten lines are shown at a time.
+- **Each line** has its page, its words, "Open the whole page" and "Let screen readers read this line". The rule still hides the others.
+  "Undo my choice" takes the choice back.
+- **The order:** running heads repeat from page to page. Lines whose words, without the page number, don't repeat come first, because they
+  are the most likely to belong to the text. Lines that are only a number come last. Ten lines are shown at a time.
 - **No line needs a choice here.** The list never holds up "Ready to Ship?", adds nothing to "Deferred", and isn't counted as undecided.
 - **A line named under "Lines to Check"** stands in the list too. It is one choice, and both places show it.
 - **A running head on a page the rule doesn't cover,** which the pipeline hid because it is the same head, stands on the card of that rule,
   with a line that says so.
-- **A line that is not fully tagged** has no button. It can only be made readable by hand, with a tag in the PDF.
+- **A line that is not fully tagged** has no button. Screen readers read it only after a tag for it is added to the PDF by hand.
 - **When the rule is rejected,** the card says that it hides no lines. The choices made before come back with "Approve".
 
 The additional page numbers (next section) have a list of their own, and no line stands in both.
@@ -860,10 +860,10 @@ the card of the rule that missed them.
   of the two holds.
 - **"Reject"** hides none of them. The rule's numbers then stand under "Page Numbers Still Read Aloud" (next section).
 - **A list that has changed:** the choice covers exactly the numbers that were shown. When a later review finds other numbers, the tick
-  is empty again and the card asks for a new comparison. A number whose page has changed since stays readable, and `review.md` names it.
+  is empty again and the card asks for a new comparison. Screen readers still read a number whose page has changed since, and `review.md` names it.
 
 The choice is stored with the name and the day, and `review.md` names both. Without a review the numbers are hidden with the rule, and
-`review.md` says that no person has approved them. A line that a person kept readable is never among these numbers.
+`review.md` says that no person has approved them. A line that a person lets screen readers read is never among these numbers.
 
 ### Page numbers still read aloud
 
@@ -872,16 +872,16 @@ then offers the numbers that a screen reader still reads (#227). Nothing is hidd
 without a choice.
 
 - **What a group shows:** how many numbers, on which pages, what confirms them, what stands at the other end of these pages, and the edges
-  of three pages. "Show All 62 Pages" opens the full list. "Leave readable" beside a page takes that number out of the group.
-  A page taken out before the group is decided is saved with the draft. When it was taken out in another window, it stays out in both.
-- **"Hide these 62 page numbers"** hides the group when the review is finished. **"Leave them readable"** records that they stay. "Undo my
-  choice" takes either back.
+  of three pages. "Show All 62 Pages" opens the full list. "Let screen readers read it" beside a page takes that number out
+  of the group, and "Still read" then stands there. A page taken out before the group is decided is saved with the draft. When it was taken out in another window, it stays out in both.
+- **"Let screen readers skip these 62 page numbers"** hides the group when the review is finished. **"Let screen readers read these 62 page
+  numbers"** records that screen readers still read them. "Undo my choice" takes either back.
 - **A group that nothing confirms** has a colored edge and says so. Its numbers may belong to hymns, entries or plates, which a listener
   needs. The page asks a second time and names the pages before it hides them.
 - **The numbers of a rule** appear here only while that rule is rejected. When the book confirms only some of them, the
   others stand in a second group with the caution above. Approving the rule again removes the groups and their choices.
-- **A line kept with "Keep this line readable"** is not hidden with its group, whichever choice was made first. "Hide it with the others"
-  takes that choice back.
+- **A line with the choice "Let screen readers read this line"** is not hidden with its group, whichever choice was made first. "Let screen
+  readers skip it with the others" takes that choice back.
 
 A number in a heading, a table or a list isn't offered. Compare the list in `review.md` under
 "Possible Page Numbers Still Read as Text", which names every line that is only a number.

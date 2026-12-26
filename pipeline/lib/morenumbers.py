@@ -37,7 +37,7 @@ UNKNOWN = 'not the page numbers that this review offered'
 GROUPS = ('sure', 'unsure')                      # part 2: confirmed by the book, or by nothing in it
 WAYS = ('unsure', 'front', 'place', 'label', 'hidden')      # how a number is confirmed (pagenums.proof), the weakest proof first
 CHANGED = 'the page no longer matches what was approved'
-KEPT = 'a person keeps this line readable'
+KEPT = 'a person chose to let screen readers read this line'
 
 def _l(x): return [r for r in x if isinstance(r, dict)] if isinstance(x, list) else []
 def _bare(t): return re.sub(r'\s+', '', str(t))
@@ -171,7 +171,7 @@ def report(said, pg, ranges):
     left = {}
     for x in _l(said.get('offered')): left.setdefault((x.get('by'), x.get('group') if not x.get('by') else None), []).append(x)
     for (who, group), xs in left.items():
-        out.append(f'{count(len(xs), False)} still read aloud: ' + (f'{who} chose to leave {"it" if len(xs) == 1 else "them"} readable' if who else f'offered under "{PLACE}" in "Review again", not hidden' if group else 'offered, not hidden') + f', on {on(xs)}.')
+        out.append(f'{count(len(xs), False)} still read aloud: ' + (f'{who} chose to let screen readers read {"it" if len(xs) == 1 else "them"}' if who else f'offered under "{PLACE}" in "Review again", not hidden' if group else 'offered, not hidden') + f', on {on(xs)}.')
     whys = {}
     for x in _l(said.get('left')): whys.setdefault(x.get('why') or 'no reason was recorded', []).append(x)
     for why, xs in whys.items(): out.append(f'{count(len(xs), False)} not hidden: {why} ({each(xs)}).')

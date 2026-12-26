@@ -217,5 +217,5 @@ def test_the_report_names_each_number_once(tmp_path):
     assert first.startswith(f'2 additional page numbers hidden, approved by Kim on {DAY}: PDF 12, 13. ')
     assert say(added=n(12))[0].startswith('1 additional page number hidden, not yet approved by a person: PDF 12. ')
     assert say(offered=n(20)) == ['1 page number still read aloud: offered, not hidden, on PDF 20.']
-    assert say(offered=n(20, 21, **kim)) == ['2 page numbers still read aloud: Kim chose to leave them readable, on PDF 20, 21.']
+    assert say(offered=n(20, 21, **kim)) == ['2 page numbers still read aloud: Kim chose to let screen readers read them, on PDF 20, 21.']
     assert say(left=n(5, 6, why=M.CHANGED, **kim)) == [f'2 page numbers not hidden: {M.CHANGED} (PDF 5 "45"; PDF 6 "46").'] and say() == [] and M.report({}, None, None) == []

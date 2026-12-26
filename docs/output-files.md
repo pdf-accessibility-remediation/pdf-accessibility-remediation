@@ -255,7 +255,7 @@ Each line reads "- ✓ Name: Value (details)" when satisfied, else "- Name: Valu
     place, and the Overview says how many of the pipeline's findings they are ("1 deferred by the pipeline, including 1 language tag not placed")
   - a decision of the AI that was left out or not applied, and pages that are read out of their order or far after their place, each have a row (#227)
   - lines hidden by the AI's rules that may be part of the text are one row (#227): "Lines hidden by the AI's rules that may be part of the text: 3 lines on 3 pages". When every
-    such line is the label of a chapter or part, which stays readable by itself, the row reads "Chapter and part labels kept readable" instead. `hidden_odd` in
+    such line is the label of a chapter or part, which the pipeline doesn't hide, the row reads "Chapter and part labels that screen readers read" instead (in older results "Chapter and part labels kept readable"). `hidden_odd` in
     the record holds the lines, `lines_kept` what a person chose. `hidden_lines` in the log of `apply.py` holds every line the rules hide, for the lists on the review page, and isn't copied to the record. Lines that intake hid are a row of their own ("Lines hidden by the automatic tagging that may be part of the text")
   - the Han-only item (text only in Han characters, which are used in Chinese and as kanji in Japanese and hanja in Korean, with no language tag) counts the runs still to decide on the review
     page's "Languages" section, or says the language step was not run. Its pages come from record.json's

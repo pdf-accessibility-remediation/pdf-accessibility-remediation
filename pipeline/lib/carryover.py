@@ -294,12 +294,12 @@ def carry(parent_wo, base, child, pm=None):
     out = []                                         # #227 (287): what a person chose for a line that a hiding rule named goes with its page
     for it in parent_wo.get(keeplines.KEY) or []:
         n, how, why = (None, None, keeplines.faulty(it)) if keeplines.faulty(it) else pagemap.shift(pm, it['page'])
-        if n is None: skip(keeplines.KEY, None, why, page=it.get('page') if isinstance(it, dict) else None, label=f'a hidden line that a person {"kept readable" if it.get("choice", "keep") == "keep" else "hid again"}: "{it.get("text")}"' if isinstance(it, dict) else None); continue
+        if n is None: skip(keeplines.KEY, None, why, page=it.get('page') if isinstance(it, dict) else None, label=f'a line that a person chose to {"let screen readers read" if it.get("choice", "keep") == "keep" else "hide"}: "{it.get("text")}"' if isinstance(it, dict) else None); continue
         out.append({**it, 'page': n, **({'id': keeplines.name_of({**it, 'page': n})} if it.get('edge') and isinstance(it.get('at'), (int, float)) else {})})
     if out: wo[keeplines.KEY] = out; keys.append(keeplines.KEY)
     out, lost = morenumbers.carry(parent_wo.get(morenumbers.KEY), lambda p: pagemap.shift(pm, p))      # #227 (288): the same for the page numbers they saw
     for why, ps, choice in lost:
-        skip(morenumbers.KEY, None, why, page=ps[0] if ps else None, label=f'{len(ps)} additional page number{"" if len(ps) == 1 else "s"} that a person chose to {"hide" if choice == "hide" else "leave readable"}, on PDF {", ".join(map(str, ps[:12]))}{", …" if len(ps) > 12 else ""}' if ps else None)
+        skip(morenumbers.KEY, None, why, page=ps[0] if ps else None, label=f'{len(ps)} additional page number{"" if len(ps) == 1 else "s"} that a person chose to {"hide" if choice == "hide" else "let screen readers read"}, on PDF {", ".join(map(str, ps[:12]))}{", …" if len(ps) > 12 else ""}' if ps else None)
     if out: wo[morenumbers.KEY] = out; keys.append(morenumbers.KEY)
     for k in unsure: items[f'key:{k}'] = {'how': 'page_place', 'page_before': None, 'page': None}     # their cards say why they are to check
     return wo, {'items': items, 'keys': sorted(set(keys)), 'unsure_keys': sorted(unsure), 'pages': pagemap.summary(pm), 'not_carried': not_carried}

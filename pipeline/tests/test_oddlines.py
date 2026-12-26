@@ -106,8 +106,8 @@ def test_a_chapter_label_is_not_repeated_by_the_next_chapters(tmp_path, monkeypa
     log, out = apply(tmp_path, made(tmp_path, tops, 750), [rule], monkeypatch)
     assert [x[1] for x in odd(log)] == ['Chapter 10', 'Chapter 11', 'Chapter 12']
     assert [x.get('kept') for x in log['hidden_odd']] == [True] * 3 and [artifacts(out, p) for p in (5, 6, 14, 22)] == [1, 0, 0, 0]      # and they stay readable by themselves
-    d, = [d for d in log['deferred'] if d['pages'] == [6, 14, 22]]; assert d['what'] == 'Chapter and part labels kept readable: 3 lines on 3 pages'
-    assert '"Hide this line again"' in d['why'] and 'Keep this line' not in d['why'] and topics.for_exec(d['what'], strict=True) == 'Page Furniture'
+    d, = [d for d in log['deferred'] if d['pages'] == [6, 14, 22]]; assert d['what'] == 'Chapter and part labels that screen readers read: 3 lines on 3 pages'
+    assert '"Let screen readers skip this line"' in d['why'] and 'read this line' not in d['why'] and topics.for_exec(d['what'], strict=True) == 'Page Furniture'
     at = {k: log['hidden_odd'][1][k] for k in ('page', 'text', 'edge', 'at')}
     log, out = apply(tmp_path, made(tmp_path, tops, 750), [rule], monkeypatch, 'again', keep_lines=[{**at, 'choice': 'hide', 'by': 'Kim', 'on': '2026-12-24'}])
     assert [x[0] for x in odd(log)] == [6, 22] and [artifacts(out, p) for p in (6, 14, 22)] == [0, 1, 0]

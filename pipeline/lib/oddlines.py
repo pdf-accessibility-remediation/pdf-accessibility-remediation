@@ -1,10 +1,10 @@
 """lib/oddlines.py: the lines a hiding rule hides that look like neither a page number nor a running head (#227). A hiding rule matches
 the words of a line, so a table cell "34", a verse number or a picture's label goes with the page numbers when it stands where they do. The
-reviewer's list names it, with its page, and a person can keep it readable (lib/keeplines.py). No PDF library: apply.py's hidden_lines()
+reviewer's list names it, with its page, and a person can let screen readers read it (lib/keeplines.py). No PDF library: apply.py's hidden_lines()
 gives plain lines.
 
     strangers(hidden, others, labels)   the hidden lines that fit neither, each with the reason ('number', 'words' or 'heading')
-    stays(line, lines)                  such a line is a chapter's or part's label, which stays readable by itself
+    stays(line, lines)                  such a line is a chapter's or part's label, which isn't hidden
     named(odd, pg)                      the words of the finding that names them, for the "Deferred" list
 
 A line fits when any of these holds:
@@ -131,7 +131,7 @@ NAMED = 12           # lines named in the finding; review.md names every one
 WHY = {'number': 'its number doesn\'t follow the page numbers on the pages around it', 'words': 'its words don\'t look like a running head of the pages around it',
        'heading': 'the PDF tags it as a heading'}
 LISTED = "Lines hidden by the AI's rules that may be part of the text: "          # the finding's first words (lib/topics.py, lib/plainwhy.py)
-KEPT = 'Chapter and part labels kept readable: '                # the same when every line named is one
+KEPT = 'Chapter and part labels that screen readers read: '     # the same when every line named is one ("… kept readable" in results saved before 2026-12-25)
 
 
 def named(odd, pg):
@@ -143,10 +143,11 @@ def named(odd, pg):
     if lines:
         bare = [x for x in lines if x.get('untagged')]
         out.append(f'{said(lines)}. {"It was" if one else "Each was"} hidden as a running head or page number, but {whys}. Compare {"the" if one else "each"} line with the page.'
-                   + (' If it belongs to the text, select "Keep this line readable" beside it in "Review again". If it doesn\'t, select "Leave this line hidden", and it is no longer listed.' if len(bare) < len(lines) else '')
-                   + (' A line that is not fully tagged can only be made readable by hand: if it belongs to the text, add a tag for it in the PDF.' if bare else ''))
+                   + (' If it belongs to the text, select "Let screen readers read this line" beside it in "Review again". If it doesn\'t, select "Let screen readers skip this line", and it is no longer listed.' if len(bare) < len(lines) else '')
+                   + (' A line that is not fully tagged has no button there: if it belongs to the text, add a tag for it in the PDF by hand.' if 0 < len(bare) < len(lines) else
+                      ' If it belongs to the text, add a tag for it in the PDF by hand, because it is not fully tagged.' if bare else ''))
     if labels:
         one = len(labels) == 1
-        out.append(f'{"Kept readable" if lines else "A hiding rule names " + ("this line" if one else "these lines") + ", kept readable"} because {"it looks" if one else "they look"} like the label of a chapter or part: '
-                   f'{said(labels)}. If {"it" if one else "one"} is a running head, select "Hide this line again" beside it in "Review again".')
+        out.append(f'{"Another" if lines and one else "Other" if lines else "A" if one else "Some"} line{"" if one else "s"} that a hiding rule names {"is" if one else "are"} not hidden, because {"it looks" if one else "they look"} like the label of a chapter or part: '
+                   f'{said(labels)}. If {"it" if one else "one"} is a running head, select "Let screen readers skip this line" beside it in "Review again".')
     return (LISTED + count(lines) if lines else KEPT + count(labels)), ' '.join(out)

@@ -118,18 +118,18 @@ def test_review_md_names_the_lines_and_who_chose(tmp_path):
            'band_rules': [{'rule': 1, 'band': 'bottom', 'hidden': {}, 'kept': [{'page': 5, 'text': '1946', 'by': 'person'}], **empty}, {'rule': 2, 'band': 'top', 'hidden': {'4': 1}, 'kept': [{'page': 3, 'text': 'PART II', 'by': 'label'}], **empty}]}
     md, rec = report(tmp_path, RULES, log)
     part = md[md.lower().index('hidden from screen readers (artifacts)'):].split('\n### ')[0]
-    assert '  - Hid nothing: its only line, on PDF 5, was kept readable by a person (listed below).' in part and 'Matched nothing' not in part
-    assert '  - 1 line on PDF 3 was kept readable as the label of a chapter or part (listed below).' in part
+    assert '  - Hid nothing: screen readers read its only line, on PDF 5, because a person chose that (listed below).' in part and 'Matched nothing' not in part
+    assert '  - Screen readers read 1 line on PDF 3, because it is the label of a chapter or part (listed below).' in part
     assert '(counted under "Deferred by the Pipeline")' in part and '  - PDF 6 "1946"' in part and '  - PDF 3 "PART II"' in part
     assert f'  - PDF 5 "1946", read as text (Kim, {DAY})' in part and f'  - PDF 4 "1946" (Kim, {DAY})' in part and 'PDF 2 "1946"' not in part
-    assert f'  - PDF 7 "1946", still readable: no hiding rule names it any more (Kim, {DAY})' in part
+    assert f'  - PDF 7 "1946", but screen readers read it: no hiding rule names it any more (Kim, {DAY})' in part
     assert rec['apply']['lines_kept'] == log['lines_kept'] and rec['apply']['hidden_odd'] == log['hidden_odd']
 
 
 # ------------------------------------------------------------------ the page
 def test_the_page_offers_the_buttons_and_names_who_chose():
     page = open(os.path.join(PIPE, 'review', 'page.html'), encoding='utf-8').read()
-    for w in ('Keep this line readable', 'Hide this line again', 'Leave this line hidden', 'Undo my choice', 'Hidden Lines to Check'): assert w in page, w
+    for w in ('Let screen readers read this line', "'Let screen readers skip ' + hlThis(o)", 'Undo my choice', 'Hidden Lines to Check'): assert w in page, w
     part = page[page.index('const HIDDENL = '):page.index('// end of the hidden lines')]; assert 'needName()' in part and 'localDay()' in part
     assert "'keep_line'" in page[page.index('const OWN_PLACE'):][:260]
 
@@ -141,7 +141,7 @@ def test_the_page_counts_a_line_whose_choice_was_taken_back_as_open():
     t = lambda n, **o: {'id': f'l{n}', 'offer': {'text': 'x', 'rule': n}, 'before': 'hide', **o}; e = {'earlier': {'choice': 'keep', 'by': 'Kim', 'on': DAY}}
     js = 'const ADDABLE = {keep_line: %s}, byId = {"artifacts.text_rules:3": {id: "r4"}}, state = {decisions: {r4: {status: "rejected"}}}, esc = x => x, pnHides = () => false, added = t => t.id === "l1" ? {value: e1} : null, e1 = %s;' %(json.dumps([t(1, **e), t(2, **e), t(3, **e, stands=True), t(4), t(5)]), json.dumps(e['earlier']))
     out = subprocess.run(['node', '-e', js + part + 'console.log(JSON.stringify([hlLeft(), HIDDENL.map(hlStatus)]))'], capture_output=True, text=True, check=True).stdout; left, said = json.loads(out)
-    assert left == 2 and [x.split('.')[0].split(':')[0] for x in said] == ['Kept readable', 'Hidden', 'Kept readable', 'Kept readable', 'Hidden'] and 'Not decided yet' in said[1]
+    assert left == 2 and [x.split('.')[0] for x in said] == ['Screen readers ' + ('read' if r else 'skip') + ' this line' for r in (1, 0, 1, 1, 0)] and 'Not decided yet' in said[1]
 
 
 def test_a_choice_is_carried_into_every_later_result(tmp_path, monkeypatch):

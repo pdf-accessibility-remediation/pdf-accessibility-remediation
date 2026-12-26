@@ -194,7 +194,7 @@ def test_the_status_of_a_choice_names_no_person():
     """Who chose stays in the record and in review.md; the page says what was chosen, for a rule's heading and for a hidden line."""
     page = open(os.path.join(PIPE, 'review', 'page.html'), encoding='utf-8').read()
     for f, said in (('rhStatus', ("'Choice from a previous session: '", "'not a heading.'", "'a heading at level '")),
-                    ('hlStatus', ("'Kept readable'", "'Left hidden'", 'This was chosen in the review this edited PDF came from.'))):
+                    ('hlStatus', ('hlReads(t)', 'hlSkips(t)', 'This was chosen in the review this edited PDF came from.'))):
         code = page[page.index(f'function {f}('):].split('\n}\n')[0]; assert all(w in code for w in said) and 'hosen by' not in code and '.by)' not in code.replace('=== e.by)', ''), f
 
 

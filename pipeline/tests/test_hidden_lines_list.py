@@ -130,11 +130,11 @@ def test_rare_words_come_first_and_bare_numbers_last(tmp_path):
 
 
 def test_the_card_has_the_list_and_its_lines_never_wait_for_a_choice():
-    s = script(); assert "'All Lines This Rule Hides (' + fmtN(ts.length) + (n ? ', ' + fmtN(n) + ' kept readable'" in s
+    s = script(); assert "'All Lines This Rule Hides (' + (n ? fmtN(ts.length - n) + ' of ' : '') + fmtN(ts.length)" in s
     assert '(ADDABLE.keep_line || []).filter(t => t.offer.why || !t.offer.card)' in s      # what "Hidden Lines to Check" and the count of undecided lines read
     part = s[s.index('const HL_ALL = {}'):s.index('function renderHlAll')]
     assert 'longList(' in part and 'You rejected this rule, so it hides no lines.' in part and 'Chosen by' not in part
-    for w in ('Keep this line readable', 'Undo my choice', 'it can only be made readable by hand', 'Lines whose words appear only once or twice come first.'): assert w in part, w
+    for w in ('HL_READ', 'Undo my choice', 'there is no button for it', "Lines whose words don\\'t repeat come first"): assert w in part, w
 
 
 # ------------------------------------------------------------------ the whole page
@@ -198,7 +198,7 @@ def test_the_page_draws_a_card_for_every_kind_of_entry(tmp_path, monkeypatch):
     assert made_by - {it['key'] for it in items} == {'language_parts'}      # a new kind of entry has to be added above; word forms are rows, not cards
     assert {it['ai']['finding'] for it in items if it['loc'] is None} == {'away', 'jump', 'across', 'figures', 'late'}
     adds = core.addable({}, AUDIT, dict(FOUND, dryrun=None)); own = [{'kind': k, 'target': ts[0]['target'], 'value': ts[0]['default']} for k, ts in adds.items()]
-    lines = [{'page': p, 'text': t, 'card': 1, 'as': 'text', 'edge': 'top', 'at': [1, 2]} for p, t in enumerate(HEADS[:3], 1)]
+    lines = [{'page': p, 'text': t, 'card': 1, 'as': 'text', 'edge': 'top', 'at': 40} for p, t in enumerate(HEADS[:3], 1)]
     adds = {**adds, K.KIND: K.addable(K.offers([], None, lines)), M.KIND: M.addable({'offered': [row(1, group='sure', rule=0)], 'added': [dict(row(p), rule=1) for p in (2, 3)]}, FULL, {})}
     got, html = drawn(tmp_path, monkeypatch, items=items, addable=adds, saved={'additions': own})
     assert sorted(got) == sorted(ids + [f'add:{a["kind"]}:{a["target"]}' for a in own]) and len(own) == 5

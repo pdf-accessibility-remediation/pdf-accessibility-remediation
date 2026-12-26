@@ -13,7 +13,7 @@ This page is for the end of a review: checking a draft of the PDF before finishi
 
 **Build a draft PDF**, in the page's header next to **Finish review**, makes a PDF from the choices you have made so far. You can check them in Adobe Acrobat or with a screen reader (NVDA, VoiceOver, PAC's screen reader preview), then carry on with the same review. The session stays open; nothing is recorded.
 
-**What it builds:** the choices so far, through the same check as Finish, then the same executor. A choice the check doesn't accept is left out of the draft, so you can check everything else while a card still needs fixing; **Finish review** waits until it is fixed or rejected (see [Checks as you go](review-page.md#checks-as-you-go)). Decisions not reviewed yet are built as the AI wrote them. Additional page numbers, which the AI's rule missed, stay readable in the draft until you approve them.
+**What it builds:** the choices so far, through the same check as Finish, then the same executor. A choice the check doesn't accept is left out of the draft, so you can check everything else while a card still needs fixing; **Finish review** waits until it is fixed or rejected (see [Checks as you go](review-page.md#checks-as-you-go)). Decisions not reviewed yet are built as the AI wrote them. Additional page numbers, which the AI's rule missed, are not hidden in the draft until you approve them.
 
 It takes about as long as the apply step: seconds for a short PDF, up to about 2 minutes for a long one. The page shows the time while it builds (ticking each second; the server's time is taken again every 2 seconds), and your changes are still saved as you make them. One draft is built at a time.
 

@@ -5,7 +5,7 @@ Made-up entries, no book content.
 """
 import copy, json, os, re
 import pytest
-from lib import keeplines as K
+from lib import keeplines as K, plainwhy, topics
 from review import core
 from test_hidden_lines_list import AUDIT, FOUND, FULL, PAGE, PARTS, drawn, ran
 
@@ -101,6 +101,27 @@ def test_what_a_hiding_rule_does_is_said_in_full(tmp_path, monkeypatch):
 @pytest.mark.parametrize('name, said', [('running heads', 'Running heads'), ('vii', 'vii'), ('xii to xx', 'xii to xx'), ('“the old town”', '“the old town”'), ('index heads', 'Index heads'), ('left heads', 'Left heads'), ('éditions', 'Éditions')])
 def test_the_name_of_a_rule_begins_with_a_capital(tmp_path, name, said):
     assert block(tmp_path, f'ruleName({json.dumps(name)})') == said
+
+
+def test_no_text_says_that_a_hidden_line_is_readable():
+    """"Readable" can mean the eye. The page, the report and its advice say what screen readers do instead."""
+    apart = re.compile(r"machine-readable|'No readable text'|kept readable\" in results saved before")      # other senses, and the name of older results
+    root = os.path.dirname(os.path.dirname(PAGE)); files = [PAGE, os.path.join(root, 'report.py'), *(os.path.join(root, 'lib', f + '.py') for f in ('carryover', 'keeplines', 'morenumbers', 'oddlines'))]
+    for path in files:
+        found = [ln.strip()[:160] for ln in open(path, encoding='utf-8') if re.search(r'\breadable\b|(?:Hide|Leave) this line|Hide these', apart.sub('', ln))]
+        assert found == [], (os.path.basename(path), found)
+    for name, act in (('Chapter and part labels kept readable: 1 line on 1 page', 'skip'), ('Chapter and part labels that screen readers read: 1 line on 1 page', 'skip'), ('Hidden lines that may be part of the text: 1 line on 1 page', 'read')):
+        assert f'"Let screen readers {act} this line"' in plainwhy.to_do({'src': 'exec:' + name, 'text': name, 'kind': 'exec'}) and topics.for_exec(name, strict=True) == 'Page Furniture'
+
+
+def test_the_buttons_of_a_hidden_line_say_what_screen_readers_do(tmp_path, monkeypatch):
+    lines = [{'page': 1, 'text': 'A Title', 'card': 1, 'rule': 1, 'as': 'heading', 'edge': 'top', 'at': 40, 'why': 'words'}, {'page': 2, 'text': '1. A note', 'card': 1, 'as': 'text', 'edge': 'top', 'at': 40, 'part': 'note'}]
+    adds = K.addable(K.offers([lines[:1]], None, lines)); own = {'addable': {K.KIND: adds}, 'hidden_lines': lines}; order = {'artifacts': {'text_rules': [{'label': 'heads', 'regex': 'x', 'pages': [1, 3]}]}}
+    _, html = cards(tmp_path, monkeypatch, order, **own); acts = lambda h: re.findall(r'data-hlact="(\w+)"[^>]*>([^<]*)<', h)
+    assert {('keep', 'Let screen readers read this line'), ('hide', 'Let screen readers skip this line')} == set(acts(html)) and 'All Lines This Rule Hides (2)' in html
+    assert 'Screen readers skip this line. Not decided yet. If you let them read it, it is read as a heading.' in html and 'Hidden lines stay on the page. Only screen readers skip them.' in html
+    (tmp_path / 'b').mkdir(); kept = {'additions': [{'kind': K.KIND, 'target': t['target'], 'value': {'choice': 'keep'}} for t in adds]}; _, html = cards(tmp_path / 'b', monkeypatch, order, saved=kept, **own)
+    assert 'All Lines This Rule Hides (0 of 2)' in html and 'Screen readers read this line as a heading.' in html
 
 
 def test_every_value_of_a_card_begins_with_a_capital(tmp_path, monkeypatch):
