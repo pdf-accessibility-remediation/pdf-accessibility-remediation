@@ -95,6 +95,13 @@ def after(b, wo, by_obj, styles):
 def say(h): return f'H{h["level"]} "{h["text"][:50]}" (PDF {h.get("page")})' if h.get('page') else f'H{h["level"]} "{h["text"][:50]}"'
 def link(h): return {'text': say(h), **({'card': h['card']} if h.get('card') else {}), **({'page': h['page']} if h.get('page') else {})}
 def second(heads): return [h for h in heads if h['level'] == 1]
+def keys(heads):
+    """{id(h): a name for the heading that stays the same from one check to the next}, so that a page can tell which ones are settled"""
+    out, seen = {}, {}
+    for h in heads:
+        k = h.get('obj') or h.get('row') or f'{h.get("page")}|{h["text"]}'; seen[k] = seen.get(k, 0) + 1
+        out[id(h)] = k if seen[k] == 1 else f'{k}#{seen[k]}'
+    return out
 def skipped(heads):
     """[(a, b, the lines between them that a choice made ordinary text)]"""
     out, a, between = [], None, []

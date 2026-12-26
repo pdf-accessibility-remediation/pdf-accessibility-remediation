@@ -182,6 +182,19 @@ dialog::backdrop { background: rgb(0 0 0 / .6); }
 dialog h2 { font-size: 16px; margin: 0 0 6px; }
 dialog .gap { border-top: 1px solid var(--rule); padding: 8px 0; } dialog .gap textarea { margin-top: 2px; }
 dialog .buttons { display: flex; flex-wrap: wrap; gap: 10px; justify-content: flex-end; margin-top: 8px; }
+/* #227: "What the Check Finds": as high as its list, up to 88 % of the window. The title and "Close" stay, and the list between them scrolls */
+#checkDialog { width: min(680px, 94vw); max-height: 88vh; padding: 0; } #checkDialog[open] { display: flex; flex-direction: column; }
+#checkDialog .ck-head { padding: 14px 18px 10px; border-bottom: 1px solid var(--line); } #checkDialog .ck-head h2 { margin: 0; } #checkDialog .ck-head p { margin: 2px 0 0; color: var(--muted); font-size: 14px; }
+#checkDialog .ck-body { flex: 1 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 0 18px 12px; }
+#checkDialog > .buttons { margin: 0; padding: 10px 18px; border-top: 1px solid var(--line); }
+.ck-gap { border: 1px solid var(--line); border-left: 4px solid var(--change); border-radius: 8px; background: var(--bg); margin-top: 12px; padding: 10px 12px; font-size: 14px; } .ck-gap.full { border-left-color: var(--ok); }
+.ck-gap h3 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 15px; } .ck-gap p { margin: 2px 0 6px; color: var(--muted); } .ck-gap ul { list-style: none; margin: 0; padding: 0; }
+.ck-badge { flex: none; font-size: 13px; font-weight: 600; line-height: 20px; padding: 0 8px; border-radius: 99px; background: var(--change-t); color: var(--change); font-variant-numeric: tabular-nums; }
+.ck-gap.full .ck-badge { background: none; box-shadow: inset 0 0 0 1px var(--ok); color: var(--ok); }
+.ck-row { display: grid; grid-template-columns: 58px minmax(0, 1fr) auto; gap: 8px; margin: 0 -8px; padding: 4px 8px; border-radius: 6px; color: inherit; text-decoration: none; overflow-wrap: anywhere; }
+button.ck-row { width: calc(100% + 16px); border: 0; background: none; font: inherit; text-align: left; } :is(a, button).ck-row:hover { background: var(--btn-hover); } :is(a, button).ck-row:hover .ck-t { text-decoration: underline; } .ck-p { color: var(--muted); font-variant-numeric: tabular-nums; }
+.ck-pair { margin: 6px 0; padding: 3px 8px 3px 10px; border-left: 2px solid var(--change); border-radius: 0 6px 6px 0; background: var(--panel); } .ck-mid { padding-left: 66px; color: var(--muted); font-size: 13px; }
+.ck-done, .ck-done :is(.ck-p, .ck-mid) { color: var(--ok); } .ck-pair.ck-done { border-left-color: var(--ok); } .ck-n { font-weight: 600; white-space: nowrap; } .ck-gap > button { margin-top: 6px; }
 #msg a, #twLine a { color: var(--accent); }
 #gapErr { color: var(--reject); }
 section > h2, #ftBody > h2, #hgBody > h2 { font-size: 21px; line-height: 1.3; margin: 32px 0 10px; padding-bottom: 5px; overflow-wrap: anywhere; border-bottom: 1px solid var(--rule); }
@@ -812,9 +825,74 @@ const NOT_YOURS = { ai: ' This is the AI\'s choice: reject it to continue, or ch
 const tailOf = p => p.tail === false ? '' : (NOT_YOURS[p.origin] || '');   // review 11 M2: a text that says it already has no tail
 function gotCheck(b, at) {
   if (!b || at !== state.saved_at) return;
-  if (Array.isArray(b.gaps)) { GAPS = b.gaps; gapsSaid(); }
+  if (Array.isArray(b.gaps)) { GAPS = b.gaps; gapsSaid(); gapsLogged(); }
   if (b.problems) { PROBS = b.problems; if (!(PROBS.fields || []).length && !(PROBS.conflicts || []).length) solved('invalid'); }
   settle();
+  if (document.getElementById('checkDialog').open) checkDraw();
+}
+// #227: what "What the Check Finds" lists: every place of every gap since the review was opened, {gap id: {title, rule, rows: [{key, links, done?}]}}.
+// A place that no check names any more stays where it was, in green. A reload keeps the list, and Finish ends it.
+const GAP_KEY = KEY + ':gaps', gapAll = new Set();     // gapAll: the ones whose long list is open
+let gapLog = {};
+try { const was = JSON.parse(localStorage.getItem(GAP_KEY)); if (was && typeof was === 'object') gapLog = was; } catch (e) {}
+function gapRows(links) {                              // two links with one key are one place: a skipped level, the heading before it and the one after
+  const rows = [];
+  for (const l of links || []) { const r = rows[rows.length - 1]; if (r && r.key === l.key) r.links.push(l); else rows.push({ key: l.key, links: [l] }); }
+  return rows;
+}
+function gapsLogged() {
+  const open = new Set(GAPS.map(g => g.id));
+  for (const id of Object.keys(gapLog)) if (!open.has(id)) gapLog[id].rows.forEach(r => { r.done = true; });
+  for (const g of GAPS) {
+    const now = gapRows(g.links), keys = new Set(now.map(r => r.key));
+    const rows = (gapLog[g.id] || { rows: [] }).rows.map(r => ({ ...r, done: !keys.has(r.key) }));
+    let at = 0;                                        // a new place goes after the one before it
+    for (const r of now) { const i = rows.findIndex(x => x.key === r.key); if (i < 0) rows.splice(at++, 0, r); else { rows[i] = r; at = i + 1; } }
+    gapLog[g.id] = { title: g.title || 'Gap', rule: g.rule || g.what || '', rows };
+  }
+  try { localStorage.setItem(GAP_KEY, JSON.stringify(gapLog)); } catch (e) {}
+}
+const gapKept = () => Object.values(gapLog).some(g => g.rows.length);
+function gapNote(id, r) {                              // what became of a place that is settled
+  if (id === 'h1' && r.key !== 'none' && PROBS && PROBS.heads) return PROBS.h1 === r.key ? 'The only H1 now' : 'No longer an H1';
+  return r.links.some(l => l.card && (state.decisions[l.card] || {}).status === 'rejected') ? 'Rejected' : 'Fixed';
+}
+function gapRow(id, r, l, i) {                         // one link: the page, the words, and what became of it
+  const made = l.add && l.add.target != null ? 'add:' + l.add.kind + ':' + l.add.target : '';
+  const card = l.card || (state.additions.some(a => aid(a) === made) ? made : ''), last = i === r.links.length - 1;
+  const inner = '<span class="ck-p">' + (l.page ? 'PDF ' + esc(l.page) : '') + '</span><span class="ck-t">' + (l.level ? '<b>H' + esc(l.level) + '</b> ' : '') + esc(l.say) + '</span>' +
+    '<span class="ck-n">' + (r.done && last ? '<span aria-hidden="true">✓</span> ' + gapNote(id, r) : '') + '</span>';
+  const at = ' class="ck-row" data-at="' + esc(id + '|' + r.key + '|' + i) + '"';
+  if (card && (byId[card] || addById[card])) return '<a href="#" data-card="' + esc(card) + '"' + at + '>' + inner + '</a>';
+  if (l.add && !r.done && (!made || addById[made])) return '<a href="#" data-add-kind="' + esc(l.add.kind) + '"' + (l.add.target != null ? ' data-add-target="' + esc(l.add.target) + '"' : '') + at + '>' + inner + '</a>';
+  if (l.page) return '<button type="button" data-opens="' + esc(l.page) + '"' + (PAGE_LABELS[l.page] ? ' data-lab="' + esc(PAGE_LABELS[l.page]) + '"' : '') + at + '>' + inner + '</button>';   // nothing to choose for it: its page
+  return '<div class="ck-row">' + inner + '</div>';
+}
+const GAP_FEW = 7, GAP_FIRST = 6;                      // up to seven places all show. Of a longer list the first six do, and a button brings the others
+function gapCard(id, g) {
+  const n = g.rows.length, done = g.rows.filter(r => r.done).length, long = n > GAP_FEW, all = !long || gapAll.has(id);
+  const later = g.rows.slice(GAP_FIRST), open = later.filter(r => !r.done).length;
+  const row = r => '<li' + (r.links.length > 1 || r.done ? ' class="' + [r.links.length > 1 && 'ck-pair', r.done && 'ck-done'].filter(Boolean).join(' ') + '"' : '') + '>' +
+    r.links.map((l, i) => (i && l.mid ? '<div class="ck-mid">' + esc(l.mid) + '</div>' : '') + gapRow(id, r, l, i)).join('') + '</li>';
+  return '<section class="ck-gap' + (done === n ? ' full' : '') + '"><h3>' + esc(g.title) +
+    ' <span class="ck-badge"><span aria-hidden="true">' + (done === n ? '✓ ' : '') + done + '/' + n + '</span><span class="sr-only">' + done + ' of ' + n + ' fulfilled</span></span></h3>' +
+    '<p>' + esc(g.rule) + '</p><ul>' + (all ? g.rows : g.rows.slice(0, GAP_FIRST)).map(row).join('') + '</ul>' +
+    (long ? '<button type="button" data-more="' + esc(id) + '" data-at="' + esc('more|' + id) + '" aria-expanded="' + all + '">' +
+      (all ? 'Show less' : 'Show ' + later.length + ' more' + (open < later.length ? ' (' + open + ' still open)' : '')) + '</button>' : '') + '</section>';
+}
+function checkBody() {
+  const P = PROBS || {}, other = ['fields', 'conflicts', 'unplaced'].some(k => (P[k] || []).length), n = GAPS.length;
+  return '<div class="ck-head"><h2 id="chkTitle" tabindex="-1" data-at="title">What the Check Finds</h2>' +
+    (n ? '<p>' + n + (n === 1 ? ' gap is' : ' gaps are') + ' still open. "Finish review" asks for a reason for ' + (n === 1 ? 'it' : 'each') + '.</p>' : gapKept() ? '<p>No gap is open.</p>' : '') + '</div>' +
+    '<div class="ck-body">' + (other || !n ? checkHtml({ problems: PROBS, gaps: [] }) : '') + Object.entries(gapLog).filter(([, g]) => g.rows.length).map(([id, g]) => gapCard(id, g)).join('') + '</div>' +
+    '<div class="buttons"><button type="button" data-c="close" data-at="close">Close</button></div>';
+}
+function checkDraw() {                                 // drawn again after a save or "Show more": the place in the list and the focus stay
+  const dlg = document.getElementById('checkDialog'), was = dlg.querySelector('.ck-body'), top = was ? was.scrollTop : 0, f = document.activeElement;
+  const at = f && dlg.contains(f) ? f.dataset.at : '';
+  dlg.innerHTML = checkBody();
+  const now = dlg.querySelector('.ck-body'), to = at && [...dlg.querySelectorAll('[data-at]')].find(x => x.dataset.at === at);
+  now.scrollTop = top; if (to) { to.focus({ preventScroll: true }); to.scrollIntoView({ block: 'nearest' }); }
 }
 function wanted() {                                    // card id → {html, parts, whole} the latest problems ask for
   const w = {}, P = PROBS || {};
@@ -882,10 +960,10 @@ function checkLine() {
   const n = (k, one, many) => k + ' ' + (k === 1 ? one : many);
   const parts = [f && n(f, 'choice needs fixing', 'choices need fixing'), c && n(c, 'conflict', 'conflicts'),
                  g && n(g, 'gap open', 'gaps open'), u && n(u, 'choice left out', 'choices left out')].filter(Boolean);
-  const t = parts.length ? parts.join(' · ') : '';                   // nothing to say when nothing needs a person (2026-11-14)
+  const t = parts.length ? parts.join(' · ') : gapKept() ? 'No gaps open' : '';   // nothing to say when nothing needs a person (2026-11-14), unless there is a list of settled gaps (#227)
   if (t !== lineText) { lineText = t; el.textContent = t; }   // the same words again: not announced again
   el.classList.toggle('bad', f + c > 0);
-  document.getElementById('checkBtn').hidden = !parts.length;
+  document.getElementById('checkBtn').hidden = !t;
 }
 // #227: the cards stand in two places: #cards, and #cardsEnd for the sections without a choice that changes the PDF (render())
 const CARD_BOXES = ['cards', 'cardsEnd'].map(id => document.getElementById(id)), onCards = (type, f) => CARD_BOXES.forEach(b => b.addEventListener(type, f));
@@ -900,12 +978,14 @@ document.addEventListener('input', e => {
 // "Show details": everything the line counts, each with a link to its card (or the Add form, for a gap)
 document.getElementById('checkBtn').addEventListener('click', () => {
   const dlg = document.getElementById('checkDialog'), btn = document.getElementById('checkBtn');
-  dlg.innerHTML = '<h2 id="chkTitle" tabindex="-1">What the Check Finds</h2>' + checkHtml({ problems: PROBS, gaps: GAPS }) +
-    '<div class="buttons"><button type="button" data-c="close">Close</button></div>';
+  dlg.innerHTML = ''; checkDraw();
   let go = null;
   dlg.onclick = e => {
+    const m = e.target.closest('button[data-more]');
+    if (m) { const id = m.dataset.more; if (!gapAll.delete(id)) gapAll.add(id); return checkDraw(); }
     const a = e.target.closest('a[data-card], a[data-add-kind]');
-    if (a) { e.preventDefault(); go = a.dataset.card ? () => goCard('card-' + a.dataset.card) : () => openAdd(a.dataset.addKind, a.dataset.addTarget); dlg.close(); }
+    if (a) { e.preventDefault(); go = a.dataset.card ? () => goCard('card-' + a.dataset.card) :
+      () => { openAdd(a.dataset.addKind, a.dataset.addTarget); const s = panel.querySelector('[data-add=target]'); if (s && !panel.hidden) s.focus({ preventScroll: true }); }; dlg.close(); }
     else if (e.target.dataset.c === 'close') dlg.close();
   };
   dlg.onclose = () => { dlg.onclick = dlg.onclose = null; if (go) go(); else btn.focus(); };
@@ -2472,6 +2552,7 @@ function goCard(id) {                                  // a card from the panel:
     if (t) break;
     setView(v); render(); turnTo(id); t = document.getElementById(id);
   }
+  for (let d = t && t.parentElement && t.parentElement.closest('details'); d; d = d.parentElement && d.parentElement.closest('details')) d.open = true;   // #227: a card in a closed fold
   goTo(t);
 }
 const turnTo = id => { tpTurnTo(id); ftTurnTo(id); };  // a card that stands on another page of a list
@@ -4090,7 +4171,7 @@ function showUnreviewed(b) {
 function withLinks(words, links, card) {                // review 07 L1: each search starts past the last link, never inside one
   let t = esc(words), pos = 0;
   for (const l of links || []) {
-    const e = esc(l.text), i = t.indexOf(e, pos); if (i < 0) continue;
+    const e = esc(l.text || ''), i = e ? t.indexOf(e, pos) : -1; if (i < 0) continue;      // a place that the words don't name
     const a = l.card && (byId[l.card] || addById[l.card]) || !l.page ? card(l.card, l.text)
       : pageLink(l.page, PAGE_LABELS[l.page], e);      // #227: a heading that no card decides
     t = t.slice(0, i) + a + t.slice(i + e.length); pos = i + a.length;
@@ -4227,7 +4308,7 @@ async function finishNow(go) {
     clearTimeout(draftPoll); draftLine.hidden = true;  // the server stops now, and the draft with it
     if (!RETURN_TO) msg('Review finished · ' + b.changes + ' changes recorded' + dropText(b.dropped) + (b.gaps.length ? ' · ' + b.gaps.length + ' gaps left open, with your reasons' : '') +
         (SESSION && SESSION.reopened ? '. The terminal is re-applying it now (no AI request); the current result is replaced when that finishes.' : '. Go back to the terminal to continue the run.'), b.dropped.length > 0);
-    try { localStorage.removeItem(KEY); localStorage.removeItem(TW_KEY); } catch (e) {}
+    try { localStorage.removeItem(KEY); localStorage.removeItem(TW_KEY); localStorage.removeItem(GAP_KEY); } catch (e) {}
     render();
     if (RETURN_TO) location.assign(RETURN_TO);         // the person's own Finish opens the run page, with what was dropped and the re-apply's progress
   } catch (e) { msg('This page can\'t reach its server: the review was finished in another window or closed, or the app stopped. Open the run page to see which. Your choices are kept in this browser.', true); }

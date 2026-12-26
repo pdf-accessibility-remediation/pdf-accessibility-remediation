@@ -2646,12 +2646,28 @@ def heads_of(R, wo, digest):
         if b and need & rank.keys() - (b.get('place') or {}).keys(): b = {**b, 'place': rank}
     return headlist.after(b, wo, by_obj, styles)
 
-def gaps(wo, digest, ai=None, heads=None):
-    """What is still missing once the order is applied: [{id, what, add?}]. A warning, not a block: the reviewer can
-    add what is missing, or finish and say why. add is {kind, target} for the add form. ai: the AI's own order, for what
-    a person rejected. heads: heads_of(), which knows the headings that a rule made too."""
-    labels, by_obj, styles, figs, pfigs, words, sheet_of = _index(digest)
+H1_RULE = 'A book should have a single H1 heading for its title.'
+def _place(key, say, text='', **at): return {'key': key, 'say': say, 'text': text, **{k: v for k, v in at.items() if v is not None}}
+def _quoted(text): return f'"{text}"' if str(text or '').strip() else '(no text)'
+def _head_place(h):
+    """A heading of the result: its card, or the Add form for one that no choice decides"""
+    return {'say': _quoted(h['text']), **headlist.link(h), **({'add': {'kind': 'retype', 'target': h['obj']}} if h.get('obj') and not h.get('card') else {})}
+def _skip_links(skips):
+    """Two places for each skipped level, the heading before and the one after, with one key. skips: [(key, [(level, place), (level, place)])]"""
     out = []
+    for key, ((a, one), (b, two)) in skips:
+        no = [f'H{n}' for n in range(a + 1, b)]
+        out += [{**one, 'key': key, 'level': a}, {**two, 'key': key, 'level': b, 'mid': f'then, with no {", ".join(no[:-1]) + " or " if no[1:] else ""}{no[-1]} between them:'}]
+    return out
+
+def gaps(wo, digest, ai=None, heads=None):
+    """What is still missing once the order is applied: [{id, what, title, rule, links, add?}]. A warning, not a block: the reviewer can
+    add what is missing, or finish and say why. add is {kind, target} for the add form. ai: the AI's own order, for what
+    a person rejected. heads: heads_of(), which knows the headings that a rule made too.
+    `what` is a sentence, which names the first few places. links has every place: {key (the same from one check to the next), say (its row), text (its
+    words in `what`, or ''), card?, page?, level?, add?}. A skipped level has two, with one key; the second has `mid`, the words between them."""
+    labels, by_obj, styles, figs, pfigs, words, sheet_of = _index(digest)
+    out, key = [], headlist.keys(heads or [])
     # H1s: every element of a style at H1, then the retypes moving single elements on or off H1
     h1 = {s: st.get('count') or 0 for s, st in styles.items() if _level(s, wo, styles) == 'H1'}
     n, moved = sum(h1.values()), []
@@ -2659,17 +2675,20 @@ def gaps(wo, digest, ai=None, heads=None):
         x = by_obj.get(it.get('obj')) or {}
         was = _level(x.get('style'), wo, styles) if x.get('style') else None
         if was == 'H1' and it.get('type') != 'H1': n -= 1
-        if was != 'H1' and it.get('type') == 'H1': n += 1; moved.append(f'"{(x.get("text") or it.get("obj"))[:60]}" (PDF p. {x.get("page")})')
-    where = [f'every "{s}" element ({c})' for s, c in h1.items() if c] + moved; ones = headlist.second(heads or [])
+        if was != 'H1' and it.get('type') == 'H1':
+            t = str(x.get('text') or it.get('obj')); n += 1
+            moved.append(_place(it.get('obj'), _quoted(t), f'"{t[:60]}" (PDF p. {x.get("page")})', page=x.get('page'), card=it.get('_card') or f'retype:{it.get("obj")}'))
+    where = [_place(f'style:{s}', f'Every "{s}" element ({c})', f'every "{s}" element ({c})', card=f'rolemap:{s}' if s in (wo.get('rolemap') or {}) else None) for s, c in h1.items() if c] + moved
+    ones = headlist.second(heads or []); one = {'id': 'h1', 'title': 'H1 Headings', 'rule': H1_RULE}
     if heads is not None: n = len(ones)
     if n > 1 and ones:
-        out.append({'id': 'h1', 'what': f'{n} H1s: ' + '; '.join(headlist.say(h) for h in ones[:6]) + (f'; and {n - 6} more' if n > 6 else '') + '. A book should have one, the title.',
-                    'links': [headlist.link(h) for h in ones[:6]]})
+        out.append({**one, 'what': f'{n} H1s: ' + '; '.join(headlist.say(h) for h in ones[:6]) + (f'; and {n - 6} more' if n > 6 else '') + f'. {H1_RULE}',
+                    'links': [{'key': key[id(h)], **_head_place(h)} for h in ones]})
     elif n < 1:
-        out.append({'id': 'h1', 'what': 'No H1: once this review is applied, no element is a level-1 heading (the book title). '
-                    'Add one under Heading or tag change.', 'add': {'kind': 'retype'}})
+        out.append({**one, 'what': 'No H1: once this review is applied, no element is a level-1 heading (the book title). '
+                    'Add one under Heading or tag change.', 'add': {'kind': 'retype'}, 'links': [_place('none', 'No heading is an H1 yet', add={'kind': 'retype'})]})
     elif n > 1:
-        out.append({'id': 'h1', 'what': f'About {n} H1s: ' + '; '.join(where) + '. A book should have one, the title.'})
+        out.append({**one, 'what': f'About {n} H1s: ' + '; '.join(x['text'] for x in where) + f'. {H1_RULE}', 'links': where})
     # figures that end up with no alt or ActualText and are not marked as decoration (#125 M3)
     alt = {it.get('obj') for it in wo.get('alt') or [] if str(it.get('alt') or '').strip()}
     at_objs = {it.get('obj') for it in wo.get('actual_text') or [] if str(it.get('text') or '').strip()}
@@ -2683,19 +2702,24 @@ def gaps(wo, digest, ai=None, heads=None):
         pages = sorted({figs[o].get('page') for o in bare_glyphs if isinstance(figs[o].get('page'), int)})
         on = (', on PDF ' + ', '.join(map(str, pages[:12])) + (f' and {len(pages) - 12} more pages' if len(pages) > 12 else '')) if pages else ''
         out.append({'id': 'glyphs_without_text', 'what': f'{len(bare_glyphs)} tiny glyph image{"s" if len(bare_glyphs) != 1 else ""} inside running text '
-                    'with no spoken text (ActualText)' + on, 'add': {'kind': 'actual_text', 'target': bare_glyphs[0]}, 'objs': bare_glyphs})
+                    'with no spoken text (ActualText)' + on, 'add': {'kind': 'actual_text', 'target': bare_glyphs[0]}, 'objs': bare_glyphs,
+                    'title': 'Symbols Without Spoken Text', 'rule': 'A small picture of a character inside the text requires the words that a screen reader says for it.',
+                    'links': [_place(o, 'No spoken text', page=figs[o].get('page'), add={'kind': 'actual_text', 'target': o}) for o in bare_glyphs]})
     if bare:
         # pages, not object numbers (round 24): a person finds a figure by its page; the objects stay in 'objs' for the add form
         pages = sorted({figs[o].get('page') for o in bare if isinstance(figs[o].get('page'), int)})
         on = (', on PDF ' + ', '.join(map(str, pages[:12])) + (f' and {len(pages) - 12} more pages' if len(pages) > 12 else '')) if pages else ''
         out.append({'id': 'figures_without_alt', 'what': f'{len(bare)} figure{"s" if len(bare) != 1 else ""} with no alt text '
-                    'and not marked as decoration' + on, 'add': {'kind': 'alt', 'target': bare[0]}, 'objs': bare})
+                    'and not marked as decoration' + on, 'add': {'kind': 'alt', 'target': bare[0]}, 'objs': bare,
+                    'title': 'Figures Without Alt Text', 'rule': 'A figure requires alt text, unless it is only decoration.',
+                    'links': [_place(o, 'No alt text', page=figs[o].get('page'), add={'kind': 'alt', 'target': o}) for o in bare]})
     done = {it.get('page') for it in wo.get('page_figures') or [] if str(it.get('alt') or '').strip()}
     left = [p for p in pfigs if p not in done]
     if left:
         out.append({'id': 'page_figures_without_alt', 'what': f'{len(left)} whole-page figure{"s" if len(left) != 1 else ""} '
                     'with no alt text, on PDF ' + ', '.join(map(str, left[:12])) + (f' and {len(left) - 12} more pages' if len(left) > 12 else ''),
-                    'add': {'kind': 'page_figures', 'target': left[0]}})
+                    'add': {'kind': 'page_figures', 'target': left[0]}, 'title': 'Whole-Page Figures Without Alt Text', 'rule': 'A page that is one picture requires alt text.',
+                    'links': [_place(p, 'No alt text', page=p, add={'kind': 'page_figures', 'target': p}) for p in left]})
     out += _gaps_59(wo, digest, by_obj, styles, figs, ai, heads)
     return out
 
@@ -2721,14 +2745,16 @@ def _gaps_59(wo, digest, by_obj, styles, figs, ai=None, heads=None):
     doc = digest.get('document') or {}
     own = str(doc.get('title') or doc.get('xmp_title') or '').strip()
     t = (wo.get('document') or {}).get('title') if isinstance(wo.get('document'), dict) else None
+    title, on_card = {'title': 'Document Title', 'rule': 'A screen reader says the title when the PDF is opened. It should be the one on the title page.'}, {'card': 'document.title'}
+    add = {'add': {'kind': 'document', 'target': 'title'}}
     if not (str(t or '').strip() or own):
         out.append({'id': 'no_title', 'what': 'No document title: once this review is applied, the PDF has no title for a screen reader to '
-                    'announce (WCAG 2.4.2). Add one under Document.', **({} if t is not None else {'add': {'kind': 'document', 'target': 'title'}})})
+                    'announce (WCAG 2.4.2). Add one under Document.', **({} if t is not None else add), **title, 'links': [_place('title', 'No title', **(add if t is None else on_card))]})
     elif auditrows.title_kept(wo, ai, own):            # #227: it may be right, but no one has said so
         ais = 'title' in ((ai or {}).get('document') or {})   # rejected: the title is set on the AI's own card, not added
         out.append({'id': 'title_kept', 'what': ("The AI's title was rejected" if ais else 'The AI set no title') + f', so the PDF keeps its own: “{own}”. '
                     'Compare it with the title page. To confirm or change it, set the title under Document.',
-                    **({'links': [{'text': 'set the title under Document', 'card': 'document.title'}]} if ais else {'add': {'kind': 'document', 'target': 'title'}})})
+                    **({} if ais else add), **title, 'links': [_place('title', f'The PDF keeps its own title: “{own}”', 'set the title under Document' if ais else '', **(on_card if ais else add))]})
     bad = []                                           # alt text that says nothing a reader can use
     for it in wo.get('alt') or []:
         if not isinstance(it, dict): continue
@@ -2740,10 +2766,11 @@ def _gaps_59(wo, digest, by_obj, styles, figs, ai=None, heads=None):
             why = alt_problem(it.get('alt'))
             if why: bad.append((it.get('page'), why, f'page_figures:{it.get("page")}'))
     if bad:                                            # each part links to its card on the page (Patrick, 6l)
-        txt = [f'PDF {p}: {w}' if p else w for p, w, _c in bad[:6]]
+        txt = [f'PDF {p}: {w}' if p else w for p, w, _c in bad]
         out.append({'id': 'weak_alt', 'what': f'{len(bad)} alt text{"s" if len(bad) != 1 else ""} a reader can\'t use: '
-                    + '; '.join(txt) + (f'; and {len(bad) - 6} more' if len(bad) > 6 else '') + '. Say what the figure shows.',
-                    'links': [{'text': t, 'card': c} for t, (_p, _w, c) in zip(txt, bad[:6])]})
+                    + '; '.join(txt[:6]) + (f'; and {len(bad) - 6} more' if len(bad) > 6 else '') + '. Say what the figure shows.',
+                    'title': "Alt Texts a Reader Can't Use", 'rule': 'Say what the figure shows. A longer description belongs in the text or a caption.',
+                    'links': [_place(c, w[0].upper() + w[1:].split(' long (')[0], t, page=p, card=c) for t, (p, w, c) in zip(txt, bad)]})
     # heading levels that skip (an H2 followed by an H4), in page order, once the order's retypes and style mappings apply
     retype = {it.get('obj'): it.get('type') for it in wo.get('retype') or [] if isinstance(it, dict)}
     hs, seen = [], set()
@@ -2757,19 +2784,20 @@ def _gaps_59(wo, digest, by_obj, styles, figs, ai=None, heads=None):
                 seen.add(o); hs.append((x['page'], k != 'headings', i, int(lv[1]), x))
     hs.sort(key=lambda h: h[:3])
     skips = [(a, b) for a, b in zip(hs, hs[1:]) if b[3] > a[3] + 1]
+    skip = {'id': 'heading_skips', 'title': 'Heading Levels Skipped', 'rule': 'A screen reader user moves by level, so a skipped level reads as a missing section.'}
     if heads is not None:                              # #227: from the result's own list. A place that a choice touched comes first
-        skips = headlist.skipped(heads); near = skips[:headlist.NAMED]
+        skips = headlist.skipped(heads); near = skips[:headlist.NAMED]; key = headlist.keys(heads)
         if skips:
-            out.append({'id': 'heading_skips', 'what': f'{len(skips)} heading level{"s" if len(skips) != 1 else ""} skipped: '
+            out.append({**skip, 'what': f'{len(skips)} heading level{"s" if len(skips) != 1 else ""} skipped: '
                         + '; '.join(f'{headlist.say(a)} then {headlist.say(b)}' for a, b, _t in near) + (f'; and {len(skips) - len(near)} more' if len(skips) > len(near) else '')
-                        + '. A screen reader user moves by level, so a skipped level reads as a missing section.', 'links': [headlist.link(h) for a, b, _t in near for h in (a, b)]})
+                        + '. ' + skip['rule'],
+                        'links': _skip_links([(f'{key[id(a)]}>{key[id(b)]}', [(h['level'], _head_place(h)) for h in (a, b)]) for a, b, _t in skips])})
     elif skips:
         say = lambda h: f'H{h[3]} "{str(h[4].get("text") or "")[:50]}" (PDF {h[0]})'
-        out.append({'id': 'heading_skips', 'what': f'{len(skips)} heading level{"s" if len(skips) != 1 else ""} skipped: '
+        place = lambda h: (h[3], {'say': _quoted(h[4].get('text')), 'text': say(h), 'page': h[0], **({'card': f'retype:{h[4].get("obj")}'} if h[4].get('obj') in retype else {})})
+        out.append({**skip, 'what': f'{len(skips)} heading level{"s" if len(skips) != 1 else ""} skipped: '
                     + '; '.join(f'{say(a)} then {say(b)}' for a, b in skips[:4]) + (f'; and {len(skips) - 4} more' if len(skips) > 4 else '')
-                    + '. A screen reader user moves by level, so a skipped level reads as a missing section.',
-                    'links': list({f'retype:{h[4].get("obj")}': {'text': say(h), 'card': f'retype:{h[4].get("obj")}'}   # review 07 L1: a
-                                   for a, b in skips[:4] for h in (a, b) if h[4].get('obj') in retype}.values())})   # heading in two skips, linked once
+                    + '. ' + skip['rule'], 'links': _skip_links([(f'{a[4].get("obj")}>{b[4].get("obj")}', [place(a), place(b)]) for a, b in skips])})
     # header columns the executor will refuse (lib/tablegrid.py: a data row with that many cells or fewer)
     tabs = {x['obj']: x for x in tablegroups.all_tables(digest)}
     refuse = []
@@ -2779,11 +2807,12 @@ def _gaps_59(wo, digest, by_obj, styles, figs, ai=None, heads=None):
         first = int(it.get('title_rows') or 0) + int(it.get('header_rows') or 0) if all(isinstance(it.get(k, 0), int) for k in ('title_rows', 'header_rows')) else 0
         rows = [r for r in (x.get('first_rows') or [])[first:] if isinstance(r, str) and not r.endswith('…')]   # a row the audit clipped (audit.py clip, 100 characters) may hide cells
         if (isinstance(x.get('cols'), int) and x['cols'] <= hc) or any(len(r.split(' | ')) <= hc for r in rows):
-            refuse.append((f'PDF {x.get("page")}' if x.get('page') else str(it.get('obj')), f'tables:{it.get("obj")}'))
+            refuse.append((f'PDF {x.get("page")}' if x.get('page') else str(it.get('obj')), f'tables:{it.get("obj")}', x.get('page'), hc))
     if refuse:
         out.append({'id': 'header_cols_refused', 'what': f'{len(refuse)} table{"s" if len(refuse) != 1 else ""} with more header columns '
-                    'than a row has cells, so the pipeline will refuse the reading: ' + ', '.join(t for t, _c in refuse[:8]) + '. Lower the header columns.',
-                    'links': [{'text': t, 'card': c} for t, c in refuse[:8]]})
+                    'than a row has cells, so the pipeline will refuse the reading: ' + ', '.join(r[0] for r in refuse[:8]) + '. Lower the header columns.',
+                    'title': 'Header Columns', 'rule': 'A table can\'t have more header columns than a row has cells. Lower the header columns.',
+                    'links': [_place(c, f'{n} header column{"s" if n != 1 else ""}', t, page=p, card=c) for t, c, p, n in refuse]})
     return out
 
 # ------------------------------------------------------------------ diff
@@ -3160,7 +3189,9 @@ def problems(R, ai_wo, items, decisions, additions, adds, reviewer='', set_in=No
     heads = heads_of(R, wo, digest)
     for h in heads or []:                              # a level that the reviewer added to a style has its own card
         if h.get('card') not in ids and f'add:{h.get("card")}' in ids: h['card'] = f'add:{h["card"]}'
-    if heads is not None: out['heads'] = headlist.notes(heads)
+    if heads is not None:
+        out['heads'] = headlist.notes(heads); ones = headlist.second(heads)
+        if len(ones) == 1: out['h1'] = headlist.keys(heads)[id(ones[0])]      # the only H1: "What the Check Finds" says so where it was one of several
     return out, gaps(wo, digest, ai_wo, heads)
 
 def held_back_info(R, run_dir=None):
