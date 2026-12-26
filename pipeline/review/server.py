@@ -202,6 +202,7 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
     core.pages_to_render(items, data.get('pages', 0))        # also for runs prepared before every card had page images
     if not ocr_only and 'addable' not in data: data['addable'] = core.addable(ai, digest); data['add_kinds'] = core.ADD_KINDS
     if not ocr_only:
+        data['groups'] = {str(n): name for n, name in core.GROUPS.items()}     # #227 (326): a review prepared earlier shows today's section names
         core.unreadable_scans_again(data, ai, digest)     # #227 (234r F1): also for reviews prepared before these notes
         core.alt_quote_notes(R, items, digest)            # #227: and before a quoting alt text could be kept
         S.add_names(run_dir, data)                        # who made the choices carried on, and when

@@ -236,16 +236,17 @@ def test_a_new_warning_ends_an_approval_given_before_it(table):
 
 def test_a_page_enlarges_to_a_size_that_shows_small_print(page):
     """GET /review_pages/large_<nnn>.png: the page at 200 dpi, for "Enlarge the page". Only this PDF's pages, and only from the review page's own address.
-    The page no longer opens in a tab of its own."""
+    The page no longer opens in a tab of its own. This review was prepared when a section still had its older name: the page shows today's."""
     import http.client, io, threading, time
     from PIL import Image
     from test_review_draft import call, free_port
     from review import server
-    R, path, _ = page; port = free_port(); th = threading.Thread(target=lambda: server.serve(str(R), '2026-12-18', port, open_browser=False), daemon=True); th.start()
+    R, path, _ = page; data = data_of(R)[0]; data['groups']['4'] = 'Rules that can hide text'; core.save(str(R / 'review_items.json'), data); port = free_port(); th = threading.Thread(target=lambda: server.serve(str(R), '2026-12-18', port, open_browser=False), daemon=True); th.start()
     for _ in range(100):
         try:
             if call(port, '/draft')[0] == 200: break
         except OSError: time.sleep(.1)
+    shown = str(call(port, '/')[1]); assert 'Screen reader exclusions' in shown and 'Rules that can hide text' not in shown
     big = Image.open(io.BytesIO(call(port, '/review_pages/large_001.png')[1])); small = Image.open(io.BytesIO(call(port, '/review_pages/page_001.png')[1])); assert abs(big.width - sp.W * 200 / 72) < 2 and big.width > 2.5 * small.width
     assert [call(port, p)[0] for p in ('/whole_page/1', '/review_pages/large_000.png', '/review_pages/large_001.png/../2', '/review_pages/large_002.png', '/review_pages/large_1.png')] == [404] * 5
     c = http.client.HTTPConnection('127.0.0.1', port); c.request('GET', '/review_pages/large_001.png', headers={'Host': 'example.org'}); assert c.getresponse().status == 403
