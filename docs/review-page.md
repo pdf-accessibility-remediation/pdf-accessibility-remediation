@@ -138,7 +138,7 @@ Choosing a view keeps the focus on it, and a screen reader says how many cards a
 
 The views after All list cards only: the **Edited by Hand** and **Record: Earlier Review** sections and the reading-order panel are in Check First and All (Not Reviewed keeps the figures still without alt text). Word forms are listed under **Languages** in every view.
 
-The **side list** links to every section, and beside a section with choices it says how many are decided ("3/17", which screen readers hear as "3 of 17"), updated as you work. Choosing "Leave as it is" or "Seen" counts as decided. Its last part, the **page index**, lists the pages of the "check first" items. On a narrow screen the side list folds away behind a **Sections** button. The side list's scrollbar runs flush from the header's bottom line (the window's top when the header is hidden) to the window's bottom, with its text kept 8 px from the top and 16 px from the bottom inside it.
+The **side list** links to every section, by category, with a line above each category, and beside a section with choices it says how many are decided ("3/17", which screen readers hear as "3 of 17"), updated as you work. Choosing "Leave as it is" or "Seen" counts as decided. Its last part, the **page index**, lists the pages of the "check first" items. On a narrow screen the side list folds away behind a **Sections** button. The side list's scrollbar runs flush from the header's bottom line (the window's top when the header is hidden) to the window's bottom, with its text kept 8 px from the top and 16 px from the bottom inside it.
 
 ### Check these first
 

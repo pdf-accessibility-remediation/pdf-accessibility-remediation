@@ -158,7 +158,8 @@ nav { flex: 0 0 232px; padding: 8px 12px 16px 0; margin-top: -16px; scrollbar-gu
 /* round 38 (Patrick): the list's box, and so its scrollbar, runs from the header's line (the window's top with the header
    hidden) to the window's bottom; -16px cancels main's padding, so at the very top of the page too. Its text keeps its
    place: 8px above (was top + 8px) and 16px below (was max-height - 24px) are padding inside it */
-nav h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin: 14px 0 4px; }
+nav h2 { font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--ink); margin: 12px 0 4px; padding-top: 8px; border-top: 1px solid var(--rule); }   /* a line above each category */
+nav h2:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
 nav a { display: flex; justify-content: space-between; gap: 8px; color: var(--ink); text-decoration: none; padding: 2px 4px; border-radius: var(--r); }
 nav a > span { min-width: 0; overflow-wrap: anywhere; } nav a > span:last-child { flex: none; max-width: 60%; text-align: right; }   /* a long value wraps: no sideways scrollbar */
 nav a:hover { background: var(--btn-hover); }
