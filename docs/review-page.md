@@ -789,8 +789,8 @@ approval that stays the same. `review.md` lists what was built or treated as tex
 
 Two rules of the pipeline work on headings after the AI's decisions: one makes a title that the contents page names a heading, the other
 gives a second title (H1) the level of the same kind of heading on its page. "Headings Set by a Rule" (#227) shows these headings in
-"Review again", because they exist only once there is a result. Each stands beside the image of its page, with what the rule did. A
-title whose level the rule could not tell is shown too, as ordinary text.
+"Review again", because they exist only once there is a result. Each page has one card: its image on the left, its headings directly
+beside it, one under the other, each with what the rule did and its choices. A title whose level the rule could not tell is shown too, as ordinary text.
 
 - **"Not a heading"** makes the line ordinary text again.
 - **"Use this level"** gives it the level shown in the list. The list starts at the rule's own level, so one press confirms that level.
@@ -814,8 +814,8 @@ choice ordinary text. One press takes that back, but only for the lines that thi
 
 A rule that hides running heads or page numbers can also name a line of the text: a chapter's label above its title, a list's title, a
 label in a drawing. The pipeline compares every hidden line with the lines hidden on nearby pages and names the ones that look like
-neither a running head nor a page number (#227). "Hidden Lines to Check" shows each beside the image of its page, on which the line is
-outlined, with the reason. They also come first in the list on the card of their rule (next section). Hidden lines stay on the page. Only
+neither a running head nor a page number (#227). "Hidden Lines to Check" has one card for each page: the image of the page on the left,
+on which the lines are outlined, and the lines directly beside it, each with the reason and its choices. They also come first in the list on the card of their rule (next section). Hidden lines stay on the page. Only
 screen readers skip them. The outline spans the page's width, because only the height of a line is recorded.
 A card with a list of lines shows no picture of the first page of the rule's range. A card without one (an older run) still does.
 
@@ -908,10 +908,10 @@ A group is offered when it has 10 lines or more in capitals, with a number in fr
 At least 80% of them stand alone on their line, they are spread over 8 pages or more, and fewer than 30% have more numbers in them. Captions,
 running heads, map labels, lines in a table and lines of the contents pages are left out (`lib/headgroups.py`).
 
-- **The pictures** show the first and the last line of the group in the book, and the unusual ones: another size, the top of a page, a
-  first letter that text recognition may have damaged, a part or chapter label among other headings, a number written in another way than
-  most of the others ("A." among "I.", "II."), a line already decided to be ordinary text (often a label in a graph).
-- **The list** has every line with its page, ten at a time, each with a checkbox. Unusual lines come first and are not selected. When more
+- **The list** has every line, ten at a time: its picture on the left, its words, its page and a checkbox beside it. Unusual lines come
+  first, each with what is unusual: another size, the top of a page, a first letter that text recognition may have damaged, a part or
+  chapter label among other headings, a number written in another way than most of the others ("A." among "I.", "II."), a line already
+  decided to be ordinary text (often a label in a graph). They are not selected. When more
   than a few are unusual, no line is selected (part labels, or lines already decided to be text, count for this only when they are a
   tenth of the group or more). A line that is a heading already says so. A heading in the same paragraph as its text can't be selected:
   it stands after the others with that reason, under a line of its own, and isn't counted in the group's heading. The list stands open

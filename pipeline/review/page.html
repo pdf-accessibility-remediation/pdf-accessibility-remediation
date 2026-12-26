@@ -258,7 +258,7 @@ section > h2 { font-size: 16px; margin: 18px 0 8px; padding-bottom: 4px; border-
 .dict-ov-list li { padding: 4px 0; border-top: 1px solid var(--border); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; }
 .dict-rule-sample li, .misread-list li { padding: 6px 0; border-top: 1px solid var(--border); display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
 .sym-list { list-style: none; padding: 0; } .sym-list > li { display: flex; align-items: flex-start; gap: 14px; padding: 10px 0; border-top: 1px solid var(--border); }   /* #227 */
-.sym-list > li > img { width: 48px; height: 48px; object-fit: contain; background: #fff; border: 1px solid var(--border); } .sym-list > li > div { flex: 1; min-width: 0; } .sym-places { list-style: none; margin: 4px 0; padding: 0; } .sym-places > li { margin: 0 0 10px; } .sym-places .imgs { margin: 2px 0 0; } .sym-places .imgs .hg-strip { flex-basis: 900px; } .sym-places .hg-strip i { background: none; }
+.sym-list > li > img { width: 48px; height: 48px; object-fit: contain; background: #fff; border: 1px solid var(--border); } .sym-list > li > div { flex: 1; min-width: 0; } .sym-places { list-style: none; margin: 4px 0; padding: 0; } .sym-places > li { margin: 0 0 10px; } .sym-places .imgs { margin: 2px 0 0; } .sym-places .imgs .hg-strip { flex-basis: 900px; } .sym-places .ln-two { grid-template-columns: minmax(0, 900px) minmax(220px, 1fr); } .sym-places .hg-strip i { background: none; }
 .sym-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 6px; } .sym-acts input { width: 8em; }
 /* #227: tables read from a scan, one at a time beside the page; pages treated as text, as one group */
 #scan-tables > details { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 8px 14px; margin: 8px 0; } #scan-tables > details > summary { cursor: pointer; font-weight: 600; }
@@ -284,7 +284,10 @@ section > h2 { font-size: 16px; margin: 18px 0 8px; padding-bottom: 4px; border-
 .rh-list { list-style: none; margin: 0; padding: 0; } .rh-list h4, .rh-list h5 { margin: 0 0 6px; font-size: 15px; } .hl-all .st-acts, .hl-all p { margin: 4px 0; } .rh-list li { border: 1px solid var(--line); border-left-width: 4px; border-radius: 6px; padding: 10px 12px; margin: 0 0 10px; } .rh-list li.yes { border-left-color: var(--ok); }
 /* #227: lines that look alike, made headings in one step: strips cut out of the page pictures, ten lines at a time */
 .hg-card { background: var(--panel); border: 1px solid var(--line); border-left-width: 4px; border-radius: 8px; padding: 10px 14px; margin: 0 0 14px; } .hg-card.yes { border-left-color: var(--ok); } .hg-card h3, .hg-card h4 { margin: 4px 0 8px; font-size: 15px; }
-.hg-pics { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 10px; } .hg-pics figure { margin: 0; } .hg-card input[type=text] { width: 5em; }
+.hg-card input[type=text] { width: 5em; }
+/* #227: one card for a page or a group: the picture on the left, its lines and their choices directly beside it, a thin line between them */
+.pg-card { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; margin: 0 0 14px; } .pg-card h3 { margin: 4px 0 8px; font-size: 15px; } .rh-group > ul { list-style: none; margin: 0; padding: 0; }
+.pg-card .rh-list li, .hg-card .rh-list li, .rh-group > ul > li { border: 0; border-top: 1px solid var(--line); border-radius: 0; padding: 10px 0; margin: 0; } .pg-card .rh-list li:first-child, .hg-card .rh-list li:first-child, .rh-group > ul > li:first-child { border-top: 0; padding-top: 0; }
 /* #227: tables and lists made ordinary text: the place on the page beside the words in reading order */
 .ft-top { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 14px; } .rh-list .ft-top h5 { margin: 0; } .ft-look { min-height: 120px; } .ft-two { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 14px; align-items: start; margin: 6px 0; }
 .ft-two ol { margin: 4px 0; padding-left: 30px; } .rh-list .ft-two li { border: 0; border-radius: 0; padding: 0; margin: 2px 0; overflow-wrap: anywhere; } .ft-two li::marker { color: var(--accent); font-weight: 700; } .ft-two .many { columns: 150px 2; column-gap: 34px; } .ft-two .many li { break-inside: avoid; }
@@ -365,7 +368,7 @@ pre { font-size: 12px; background: var(--bg); padding: 6px; border-radius: 6px; 
 .imgs img { max-height: 220px; max-width: 100%; border: 1px solid var(--rule); background: #fff; display: block; }
 /* #227: half a page, with a line of it outlined, beside what is said of the line */
 .imgs .hg-strip { flex: 0 1 560px; max-width: 100%; margin: 0; } .imgs .hg-strip[style^=width] { flex: 0 1 auto; } .imgs .hg-strip img { max-width: none; max-height: none; border: 0; }
-.ln-two { display: grid; grid-template-columns: minmax(0, 560px) minmax(50%, 1fr); gap: 14px; align-items: start; } .ln-two .imgs { margin: 0 0 6px; } .pg-two { grid-template-columns: fit-content(50%) minmax(0, 1fr); } .pg-two .imgs img { max-height: none; } @media (max-width: 900px) { .ln-two { grid-template-columns: 1fr; } }
+.ln-two { display: grid; grid-template-columns: minmax(0, 560px) minmax(50%, 1fr); gap: 14px; align-items: start; } .ln-two > * { min-width: 0; } .ln-two .imgs { margin: 0 0 6px; } .pg-two { grid-template-columns: fit-content(50%) minmax(0, 1fr); } .pg-two .imgs img { max-height: none; } @media (max-width: 900px) { .ln-two { grid-template-columns: 1fr; } } @media (max-width: 900px) { .sym-places .ln-two { grid-template-columns: 1fr; } }
 .fig-list { list-style: none; margin: 8px 0; padding: 0; border: 1px solid var(--line); border-radius: 6px; }   /* #227: the figures and tables moved, one row each */
 .fig-list > li { display: grid; grid-template-columns: 24px 90px minmax(0, 1fr); gap: 10px; align-items: start; padding: 10px; border-top: 1px solid var(--line); } .fig-list > li:first-child { border-top: 0; }
 .fig-list input { width: 20px; height: 20px; margin: 2px 0 0; } .fig-list .imgs { margin: 0; } .fig-list .imgs img { width: 90px; } .fig-list p { margin: 3px 0; overflow-wrap: anywhere; } .fig-list i { color: var(--muted); font-style: normal; }
@@ -2776,6 +2779,9 @@ function hgStrip(r) {
   return '<div class="hg-strip" style="aspect-ratio:' + Math.round(w) + ' / ' + Math.round(H) + '"><img loading="lazy" src="' + (r.sharp ? large : png)(r.page) + '" style="top:' + pc(-100 * top / H) + ';height:' + pc(100 * h / H) + '"' + (r.label ? ' data-lab="' + esc(r.label) + '"' : '') + opens(r.alt ? esc(r.alt) : 'PDF ' + esc(r.page) + ', the line “' + esc(r.text) + '” as printed', r.again) + '>' +
     at.map(([x, n]) => '<i style="left:' + pc(100 * (x[0] - l) / w) + ';top:' + pc(100 * (x[1] - t - top) / H) + ';width:' + pc(100 * (x[2] - x[0]) / w) + ';height:' + pc(100 * (x[3] - x[1]) / H) + '">' + (n ? '<b aria-hidden="true">' + n + '</b>' : '') + '</i>').join('') + '</div>';
 }
+// #227: a picture on the left and its words and choices directly beside it, in one card. pageCard: a page with the list of its lines
+const picBeside = (pic, words) => '<div class="ln-two"><div>' + pic + '</div><div>' + words + '</div></div>';
+const pageCard = (n, label, pic, list) => '<div class="pg-card"><h3>' + pdfPage(n, label) + '</h3><div class="ln-two pg-two"><div>' + pic + '</div><ul class="rh-list"' + list + '></ul></div></div>';
 // #227: headings that a rule added or changed after the AI's decisions (DATA.addable.rule_heading, "Review again" only), beside their page.
 // A choice is written into the next result. One without a choice stays as the rule made it.
 const RULEH = ADDABLE.rule_heading || [], rhPick = {}, rhLeft = () => RULEH.filter(t => !added(t)).length;
@@ -2821,7 +2827,7 @@ if (RULEH.length > RH_MANY) {
 }
 const rhNot = t => { const a = added(t) || {}; return a.value === 'P' && a.group === true; };      // set by the button of its group: a line decided on its own keeps its choice
 function rhGroup(g, i) {
-  const open = g.ts.filter(t => !added(t)).length, not = g.ts.filter(rhNot).length, all = g.ts.filter(t => (added(t) || {}).value === 'P').length, li = t => '<li><a href="#card-' + esc(t.id) + '" data-card="card-' + esc(t.id) + '">“' + esc(t.offer.text) + '”</a>, ' + pdfPage(t.page, t.page_label) + (t.offer.pic ? hgStrip({ page: t.page, text: t.offer.text, again: true, ...t.offer.pic }) : '') + '</li>';
+  const open = g.ts.filter(t => !added(t)).length, not = g.ts.filter(rhNot).length, all = g.ts.filter(t => (added(t) || {}).value === 'P').length, li = t => { const w = '<a href="#card-' + esc(t.id) + '" data-card="card-' + esc(t.id) + '">“' + esc(t.offer.text) + '”</a>, ' + pdfPage(t.page, t.page_label); return '<li>' + (t.offer.pic ? picBeside(hgStrip({ page: t.page, text: t.offer.text, again: true, ...t.offer.pic }), w) : w) + '</li>'; };
   return '<section class="rh-group" data-group="' + i + '" tabindex="-1" aria-labelledby="rhg-' + i + '"><h4 id="rhg-' + i + '">' + fmtN(g.ts.length) + ' ' + esc(g.what) + ', ' + (g.now === 'P' ? 'left as ordinary text' : rhName(g.now)) + '</h4>' +
     '<ul>' + g.ts.map(li).join('') + '</ul>' +
     '<p class="st-status" id="rhgs-' + i + '">' + (all ? plural(all, 'line is', 'lines are') + ' chosen as not a heading' + (not && all > not ? ', ' + fmtN(all - not) + ' of them on ' + (all - not === 1 ? 'its' : 'their') + ' own' : '') + '. ' : '') + (open ? plural(open, 'line has', 'lines have') + ' no choice.' : 'Every line has a choice.') + '</p>' +
@@ -2837,8 +2843,8 @@ function renderRuleHeads() {
       'Select "Not a heading" for a line that is ordinary text. If it is a heading, choose its level in the list, or keep the level shown, and select "Use this level". ' +
       'A heading with a choice is no longer listed for checking in the next result. The others stay as they are.' + (DATA.heading_levels ? '' : ' The heading levels are checked in the next result.') + '</p><p id="rhLive" class="sr-only" aria-live="polite"></p>' +
       (RHG.length ? '<h3>Lines That Look Alike</h3><p>Look at the lines of a group first. "None of these are headings" applies to the lines of the group that have no choice yet. Each line can also be decided on its own below.</p><div id="rhGroups"></div>' : '') +
-      [...by].map(([n, ts]) => '<div class="st-two rh-page"><div><h3>' + pdfPage(n, ts[0].page_label) + '</h3><div class="imgs"><img loading="lazy" src="' + png(n) + '"' + box(png(n).slice(1), 0) + (ts[0].page_label ? ' data-lab="' + esc(ts[0].page_label) + '"' : '') + opens(pdfPage(n, ts[0].page_label) + ', the printed page') + '></div>' +
-        '</div><ul class="rh-list" data-page="' + esc(n) + '"></ul></div>').join('');
+      [...by].map(([n, ts]) => pageCard(n, ts[0].page_label, '<div class="imgs"><img loading="lazy" src="' + png(n) + '"' + box(png(n).slice(1), 640) + (ts[0].page_label ? ' data-lab="' + esc(ts[0].page_label) + '"' : '') + opens(pdfPage(n, ts[0].page_label) + ', the printed page') + '></div>',
+        ' data-page="' + esc(n) + '"')).join('');
   }
   part.querySelectorAll('.rh-list').forEach(u => { u.innerHTML = RULEH.filter(t => String(t.page) === u.dataset.page).map(rhHead).join(''); });
   if (RHG.length) document.getElementById('rhGroups').innerHTML = RHG.map(rhGroup).join('');
@@ -2899,7 +2905,7 @@ function linesPage(n, ts, half) {
   return '<div class="imgs"><div class="hg-strip" style="' + (half ? '' : 'width:' + Math.round(w * Math.min(1, 440 / h)) + 'px;') + 'aspect-ratio:' + Math.round(w) + ' / ' + Math.round(H) + '"><img loading="lazy" src="' + png(n) + '" style="top:' + pc(-100 * from / H) + ';height:' + pc(100 * h / H) + '"' + alt + '>' +
     tops.map(y => '<i style="left:.6%;top:' + pc(100 * (y - from - 3) / H) + ';width:98.8%;height:' + pc(1700 / H) + '"></i>').join('') + '</div></div>';
 }
-const lineBeside = (t, words) => '<div class="ln-two"><div>' + linesPage(t.page, [t], true) + '</div><div>' + words + '</div></div>';
+const lineBeside = (t, words) => picBeside(linesPage(t.page, [t], true), words);
 function hlLine(t) {
   const c = hlChoice(t), id = esc(t.id), o = t.offer, r = hlRule(t);
   const b = (v, w) => '<button type="button" data-hlact="' + v + '" aria-label="' + w + ': “' + esc(o.text) + '”">' + w + '</button>';
@@ -2969,7 +2975,7 @@ function renderHiddenLines() {
       '<p>The rules that hide running heads and page numbers also name these lines, and they may be part of the text. ' + HL_MEANS + ' Compare each line with the page. If it belongs to the text, select "' + HL_READ + '" beside it. The rule still hides its other lines. ' +
       'If it is a running head or a page number, select "Let screen readers skip this line". Labels of chapters and parts are not hidden unless you choose that. ' +
       'A line with a choice is no longer listed for checking in the next result. The others stay as they are.</p>' +
-      [...by].map(([n, ts]) => '<div class="st-two rh-page"><div><h3>' + pdfPage(n, ts[0].page_label) + '</h3>' + linesPage(n, ts) + '</div><ul class="rh-list" data-hl="all" data-ids="' + esc(ts.map(t => t.id).join(' ')) + '"></ul></div>').join('');
+      [...by].map(([n, ts]) => pageCard(n, ts[0].page_label, linesPage(n, ts), ' data-hl="all" data-ids="' + esc(ts.map(t => t.id).join(' ')) + '"')).join('');
   }
   part.querySelectorAll('ul[data-hl]').forEach(u => redraw(u, u.dataset.ids.split(' ').map(id => hlLine(addById[id])).join('')));
   HIDDENL.forEach(t => { if (marks[t.id]) markCard(document.getElementById('card-' + t.id)); });
@@ -3156,7 +3162,7 @@ document.getElementById('page-numbers').addEventListener('click', e => {
 // end of the page numbers still read aloud
 // #227: lines that look alike and like headings (GET /heading-groups, lib/headgroups.py): a person makes a whole group headings in one step, or
 // starts from one line of a page. Nothing changes without a choice. A tick changed after the choice changes the choice at once.
-const HG = ADDABLE.heading_group = ADDABLE.heading_group || [], hgDraft = {}, hgPage = {}, HG_ROWS = 10, HG_PICS = 6;
+const HG = ADDABLE.heading_group = ADDABLE.heading_group || [], hgDraft = {}, hgPage = {}, HG_ROWS = 10;
 let hgState = 'waiting', hgFrom = { page: '', lines: null, say: '' };
 const hgFree = (t, lv) => t.offer.lines.filter(r => !r.why && r.level !== lv);      // the lines that this level would change
 function hgNow(t) {                                     // the level and the ticks as they stand: the choice, or what is set before it
@@ -3186,17 +3192,11 @@ function hgStatus(t) {
   return (same ? 'Choice from a previous session: ' : 'Choice: ') + plural(n, 'line', 'lines') + ' made ' + (n === 1 ? 'a heading' : 'headings') + ' (' + hgLevel(v.level) + ')' +
     (rest.length ? ', ' + fmtN(rest.length) + ' left as ' + (rest.some(r => r.level) ? (rest.length === 1 ? 'it is' : 'they are') : 'text') : '') + '.';      // who chose is in the record and in the report
 }
-function hgPictures(t) {                                // the first and the last place, and the unusual ones
-  const free = t.offer.lines.filter(r => !r.why), odd = free.filter(r => r.odd), usual = free.filter(r => !r.odd), ends = usual.length ? [usual[0], ...(usual.length > 1 ? [usual[usual.length - 1]] : [])] : [];
-  const pic = (r, say) => '<figure>' + hgStrip(r) + '<figcaption>' + say + ', ' + pdfPage(r.page, r.label) + (r.odd ? ': ' + esc(r.odd) : '') + '</figcaption></figure>';
-  return '<div class="hg-pics">' + ends.map((r, i) => pic(r, i ? 'Last line' : ends.length > 1 ? 'First line' : 'The line')).join('') + odd.slice(0, HG_PICS).map(r => pic(r, 'Unusual line')).join('') + '</div>' +
-    (odd.length > HG_PICS ? '<p>' + plural(odd.length - HG_PICS, 'additional unusual line stands', 'additional unusual lines stand') + ' at the top of the list below.</p>' : '');
-}
 function hgRow(t, r, i) {
   const v = hgNow(t), id = 'hg-' + t.id.split(':').pop() + '-' + i, same = !r.why && r.level === v.level;
   const note = [r.why, same ? 'Already a heading at this level.' : r.level ? 'Now a heading at ' + hgLevel(r.level) + '.' : '', r.odd ? 'Unusual: ' + r.odd + '.' : ''].filter(Boolean).map(esc).join(' ');
-  return '<li>' + (r.why || same ? '<div>“' + esc(r.text) + '”</div>' : '<label><input type="checkbox" data-hg="tick" data-obj="' + esc(r.obj) + '"' + (v.on.has(r.obj) ? ' checked' : '') + (finished ? ' disabled' : '') + (note ? ' aria-describedby="' + esc(id) + '"' : '') + '> “' + esc(r.text) + '”</label>') +
-    (note ? '<div class="ctx" id="' + esc(id) + '">' + note + '</div>' : '') + '<div>' + pdfPage(r.page, r.label) + '</div>' + hgStrip(r) + '</li>';
+  return '<li>' + picBeside(hgStrip(r), (r.why || same ? '<div>“' + esc(r.text) + '”</div>' : '<label><input type="checkbox" data-hg="tick" data-obj="' + esc(r.obj) + '"' + (v.on.has(r.obj) ? ' checked' : '') + (finished ? ' disabled' : '') + (note ? ' aria-describedby="' + esc(id) + '"' : '') + '> “' + esc(r.text) + '”</label>') +
+    (note ? '<div class="ctx" id="' + esc(id) + '">' + note + '</div>' : '') + '<div>' + pdfPage(r.page, r.label) + '</div>') + '</li>';
 }
 function hgPager(t, pos) {                              // ten lines at a time, as under "Languages"
   const pages = Math.ceil(t.offer.lines.length / HG_ROWS);
@@ -3218,7 +3218,7 @@ function hgActs(t) {                                    // the state is named by
 function hgCard(t) {
   const id = esc(t.id), a = added(t), one = t.offer.lines.filter(r => !r.why).length === 1;
   return '<div class="hg-card' + (a ? ' yes' : '') + '" id="card-' + id + '" data-aid="' + id + '" tabindex="-1" role="group" aria-label="' + esc(hgTitle(t)) + '"><h3>' + esc(hgTitle(t)) + '</h3>' +
-    (one ? '<p>No other line looks like this one.</p>' : '') + hgPictures(t) + '<div class="hg-list">' + hgList(t) + '</div>' +      // the list stands open above the button: what one press decides is seen first
+    (one ? '<p>No other line looks like this one.</p>' : '') + '<div class="hg-list">' + hgList(t) + '</div>' +      // the list stands open above the button: what one press decides is seen first
     '<p class="st-status' + (a ? ' yes' : '') + '" id="hgs-' + HG.indexOf(t) + '">' + hgStatus(t) + '</p><p class="rh-note">' + headHtml(t.id) + '</p><div class="st-acts">' + hgActs(t) + '</div></div>';
 }
 function hgBar(t) {                                     // a tick or a level: the status, the button and the notes change, the pictures stay
@@ -3230,9 +3230,9 @@ function hgFind() {
   const f = hgFrom, seen = f.lines || [];
   return '<h3 id="hgFindTitle">Start from One Line</h3><p>If the headings of the book are not in a group here, open a page that has one of them. The lines that look like it are then shown as a group of their own.</p>' +
     '<div class="st-acts"><label>PDF Page <input type="text" inputmode="numeric" data-hg="pageno" value="' + esc(f.page) + '" autocomplete="off"></label><button type="button" data-hg="show">Show the possible headings on this page</button><span id="hgSay">' + esc(f.say) + '</span></div>' +
-    (seen.length ? '<ul class="rh-list">' + seen.map(r => '<li><div>“' + esc(r.text) + '”' + (r.level ? ' <span class="ctx">Now a heading at ' + hgLevel(r.level) + '.</span>' : '') + '</div>' + hgStrip({ ...r, page: f.shown }) +
+    (seen.length ? '<ul class="rh-list">' + seen.map(r => '<li>' + picBeside(hgStrip({ ...r, page: f.shown }), '<div>“' + esc(r.text) + '”' + (r.level ? ' <span class="ctx">Now a heading at ' + hgLevel(r.level) + '.</span>' : '') + '</div>' +
       (r.why ? '<div class="ctx">' + esc(r.why) + '</div>' : r.card && addById[r.card] ? '<button type="button" data-hg="goto" data-card="' + esc(r.card) + '" aria-label="Show the group with “' + esc(r.text) + '”">Show the group with this line</button>'
-        : '<button type="button" data-hg="find" data-obj="' + esc(r.obj) + '" aria-label="Find lines that look like this one: “' + esc(r.text) + '”">Find lines that look like this one</button>') + '</li>').join('') + '</ul>' : '');
+        : '<button type="button" data-hg="find" data-obj="' + esc(r.obj) + '" aria-label="Find lines that look like this one: “' + esc(r.text) + '”">Find lines that look like this one</button>')) + '</li>').join('') + '</ul>' : '');
 }
 function renderHeadGroups() {
   const part = document.getElementById('head-groups'); part.hidden = OCR_ONLY || hgState === 'none' || hgState === 'waiting' && !HG.length; if (part.hidden) return;
@@ -3491,10 +3491,10 @@ function renderSymbols() {
   box.hidden = !gs.length; if (!gs.length) return;
   const all = gs.reduce((n, [g]) => n + symPlaces(g).length, 0);
   const place = p => { const a = symAdd(p), v = p.vis, b = v && p.box;      // the printed line beside its characters: nothing has to be opened to compare them
-    return '<li><div>' + (b ? pdfPage : pageLink)(p.page, p.label) + ': “' + esc(p.before || '') + '<mark>' + (a ? esc(a.value) : '▯') + '</mark>' + esc(p.after || '') + '”' +
-      (a ? ' <a href="#card-' + esc(aid(a)) + '" data-sym-card="' + esc(aid(a)) + '">Change this place</a>' : '') + '</div>' +
-      (b ? '<div class="imgs">' + hgStrip({ page: p.page, label: p.label, vis: v, sharp: true, boxes: [[[Math.max(v[0], b[0] - 1), b[1] - 1, Math.min(v[2], b[2] + 1), b[3] + 1], '']],
-        alt: 'PDF ' + p.page + ', the printed line with the drawing outlined: “' + (p.before || '') + '▯' + (p.after || '') + '”' }) + '</div>' : '') + '</li>'; };
+    const words = '<div>' + (b ? pdfPage : pageLink)(p.page, p.label) + ': “' + esc(p.before || '') + '<mark>' + (a ? esc(a.value) : '▯') + '</mark>' + esc(p.after || '') + '”' +
+      (a ? ' <a href="#card-' + esc(aid(a)) + '" data-sym-card="' + esc(aid(a)) + '">Change this place</a>' : '') + '</div>';
+    return '<li>' + (b ? picBeside('<div class="imgs">' + hgStrip({ page: p.page, label: p.label, vis: v, sharp: true, boxes: [[[Math.max(v[0], b[0] - 1), b[1] - 1, Math.min(v[2], b[2] + 1), b[3] + 1], '']],
+      alt: 'PDF ' + p.page + ', the printed line with the drawing outlined: “' + (p.before || '') + '▯' + (p.after || '') + '”' }) + '</div>', words) : words) + '</li>'; };
   redraw(box, '<h2 id="symTitle" tabindex="-1">Symbols Inside Words (' + fmtN(all) + ')</h2>' +
     '<p>Each of these is a letter or sound mark that the PDF draws as a tiny picture, so a screen reader skips it in the middle of the word. Compare each drawing with the page, look at ' +
     'every place, and enter the character or characters it stands for. No text is suggested: the AI may not write the document\'s text. ' + plural(symLeft(), 'place has', 'places have') + ' no text yet.</p>' +

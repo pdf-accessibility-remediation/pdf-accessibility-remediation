@@ -41,6 +41,22 @@ def test_a_line_to_check_shows_the_whole_page_with_each_of_its_lines(tmp_path, m
     assert pictures(bare) == [pic(2)] and '<i ' not in bare and 'outlined' not in bare      # a page whose size isn't known says nothing of an outline
 
 
+# ------------------------------------------------------------------ one card: the picture on the left, the words and the choices beside it
+def test_a_page_has_one_card_with_its_picture_before_its_lines(tmp_path, monkeypatch):
+    line = lambda n, w, at: {'id': f'add:keep_line:{w}', 'kind': 'keep_line', 'target': w, 'page': n, 'offer': {'text': w, 'why': 'odd', 'edge': 'top', 'at': at, 'as': 'text'}}
+    head = lambda n, w: {'id': f'add:rule_heading:{w}', 'kind': 'rule_heading', 'target': w, 'page': n, 'offer': {'text': w, 'now': 'H2', 'pic': {'vis': [0, 0, 600, 800], 'boxes': [[[60, 100, 300, 120], '']]}}}
+    hidden, heads = said(tmp_path, monkeypatch, "(renderHiddenLines(), renderRuleHeads(), [els['hidden-lines'].innerHTML, els['rule-heads'].innerHTML])",
+                         addable={K.KIND: [line(1, 'A Head', 43), line(1, 'Another', 83), line(2, 'A Foot', 60)], 'rule_heading': [head(3, 'One'), head(3, 'Two')]})
+    for html, pages, ids in ((hidden, [pic(1), pic(2)], 'data-ids='), (heads, [pic(3)], 'data-page=')):
+        assert html.count('class="pg-card"') == len(pages) and pictures(html) == pages and 'st-two' not in html
+        assert all(c.index('<h3>') < c.index('<img') < c.index('class="rh-list"') < c.index(ids) for c in html.split('class="pg-card"')[1:])
+
+
+def test_a_line_of_a_group_and_a_symbol_have_their_words_after_the_picture():
+    text = open(PAGE, encoding='utf-8').read(); assert 'hgPictures' not in text and 'hg-pics' not in text      # no pictures of a few lines above the list of all of them
+    assert "'<li>' + picBeside(hgStrip(r), " in text and "picBeside(hgStrip({ ...r, page: f.shown }), " in text and 'picBeside(hgStrip({ page: t.page, text: t.offer.text' in text
+
+
 # ------------------------------------------------------------------ a list drawn again
 def test_a_list_drawn_again_keeps_the_pictures_it_still_shows(tmp_path, monkeypatch):
     js = """(() => { const made = []; let now = [];
