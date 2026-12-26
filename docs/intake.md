@@ -581,7 +581,7 @@ Reading every page of a long PDF is most of the time of the local steps, and the
 
 | Step | What is spread over the pages |
 |---|---|
-| Intake | The comparison of the PDF before and after OCR and tagging, the marks that an OCR layer left out, the test whether a page image is a page of text, and the second reading of pages in columns |
+| Intake | The comparison of the PDF before and after OCR and tagging, the marks that an OCR layer left out, the test whether a page image is a page of text, the second reading of pages in columns, and the search for lines hidden by mistake |
 | Audit, apply | The characters and pictures of every page |
 | Verify | Whether every page looks the same, and its text before and after |
 

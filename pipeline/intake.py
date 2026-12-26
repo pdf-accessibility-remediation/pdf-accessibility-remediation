@@ -1561,6 +1561,12 @@ def artifact_page_scans(path, pages, picture_test=(), keep=(), unreadable=None):
                 for kid in nd.get('/Kids', []) if d < 20 else []: nums(kid, d + 1)
             nums(st.ParentTree)
             shared = _form_pages(p); changed_any = False
+            gone = {}                                  # tag -> its Figures that go. Its list is written once, at the end: a book's tags are one long list
+            def rest(k, els): return [x for x in k if not (isinstance(x, pikepdf.Dictionary) and x.objgen in els)]
+            def leave(par, els):
+                pk = par.get('/K')
+                if isinstance(pk, pikepdf.Array): par.K = pikepdf.Array(rest(pk, els))
+                elif isinstance(pk, pikepdf.Dictionary) and pk.objgen in els: del par['/K']
             ask = [n for n in pages if n in picture_test and _shows_image(p.pages[n - 1])]
             inks = pagework.each(_measuring, (path, 'ink'), ask); ask = set(ask)               # measured ahead, while the pages before are read here
             for n in pages:
@@ -1616,23 +1622,21 @@ def artifact_page_scans(path, pages, picture_test=(), keep=(), unreadable=None):
                 for key, bi, mc, arr in hits:
                     el = arr[mc] if mc < len(arr) else None
                     if not isinstance(el, pikepdf.Dictionary) or str(el.get('/S')) != '/Figure': continue
-                    k = el.get('/K'); kids = list(k) if isinstance(k, pikepdf.Array) else [k]
+                    k = el.get('/K'); kids = rest(k, gone.get(el.objgen, ())) if isinstance(k, pikepdf.Array) else [k]
                     if len(kids) != 1: continue                       # the Figure holds more than this image: leave it
                     streams[key][1][bi] = pikepdf.ContentStreamInstruction(
                         [pikepdf.Name('/Artifact'), pikepdf.Dictionary(Type=pikepdf.Name('/Layout'))], pikepdf.Operator('BDC'))
                     arr[mc] = None
                     par = el.get('/P')
-                    if par is not None:
-                        pk = par.get('/K')
-                        if isinstance(pk, pikepdf.Array):
-                            par.K = pikepdf.Array([x for x in pk if not (isinstance(x, pikepdf.Dictionary) and x.objgen == el.objgen)])
-                        elif isinstance(pk, pikepdf.Dictionary) and pk.objgen == el.objgen: del par['/K']
+                    if par is not None and par.is_indirect and el.is_indirect: gone.setdefault(par.objgen, set()).add(el.objgen)
+                    elif par is not None: leave(par, {el.objgen})     # a tag without a number of its own can't be found again: written now
                     changed.add(key)
                 for key in changed:
                     owner, ops = streams[key]; data = pikepdf.unparse_content_stream(ops)
                     if key == ('page',): pg.obj.Contents = p.make_stream(data)
                     else: owner.write(data)
                 if changed: out['pages'].append(n); changed_any = True
+            for og, els in gone.items(): leave(p.get_object(og), els)
             inks.close()                                              # no helper has the file open when it is written
             if changed_any: p.save(path)
     finally:

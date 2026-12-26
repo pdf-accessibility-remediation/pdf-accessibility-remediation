@@ -4,14 +4,14 @@ line taken for one in /Artifact pieces). No Java, no OCR, no book content.
 
     python -m pytest tests/test_hiddenlines.py -q
 """
-import os, shutil, sys
+import os, shutil, subprocess, sys
 PIPE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, PIPE)
 import pikepdf
 import pdfplumber
 import pytest
 import intake
-from lib import auditrows, hiddenlines, plainwhy
+from lib import auditrows, hiddenlines, pagework, places, plainwhy
 
 N, D, A = pikepdf.Name, pikepdf.Dictionary, pikepdf.Array
 W, H = 432, 648
@@ -323,6 +323,16 @@ def test_heads_at_one_height_are_found_by_page_not_by_line():
 
 
 # ------------------------------------------------------------------ the row on the "Deferred" list (lib/auditrows.py HIDDEN)
+def test_several_processes_find_the_same_lines_in_the_same_order(tmp_path, monkeypatch):
+    path = book(str(tmp_path / 'long.pdf'), [BODY + [T('The Harbor Years', 60, tag=None), T(f'Drawn by pilot {n}', 300, tag=None)] * (n % 7 != 3) for n in range(1, 61)])
+    monkeypatch.setenv('PAGE_PLACES', str(tmp_path / 'places')); monkeypatch.setattr(places, 'count', lambda cores=None: 3)
+    started, popen = [], subprocess.Popen
+    monkeypatch.setattr(pagework.subprocess, 'Popen', lambda *a, **k: started.append(a) or popen(*a, **k))
+    monkeypatch.setenv('PAGE_HELPERS', '1'); alone = hiddenlines.hidden(path), hiddenlines.hidden(path, [44, 3, 2]); assert not started
+    monkeypatch.setenv('PAGE_HELPERS', '3'); assert (hiddenlines.hidden(path), hiddenlines.hidden(path, [44, 3, 2])) == alone and started
+    assert alone[0][1] == 60 and [x['page'] for x in alone[0][0]] == [n for n in range(1, 61) if n % 7 != 3 for _ in '12'] and [x['page'] for x in alone[1][0]] == [44, 44, 2, 2]
+
+
 def test_the_record_keeps_what_a_person_should_look_at(tmp_path):
     """Lines left hidden, by their words; a page of labels only by its number of lines; specks and single letters not at all."""
     names = [T(w, 150 + 40 * k, x=100 + 30 * k, tag=None) for k, w in enumerate(('North Harbor', 'Long Beach', 'Stone Hill'))]

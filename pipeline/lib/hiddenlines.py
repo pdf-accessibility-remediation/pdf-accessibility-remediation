@@ -22,12 +22,12 @@ other becomes a paragraph of its own after what stands above it, or, on a page w
 hidden piece of the line gets the next free number of its own stream (the page's or the form's), with its entry in the tag-tree index.
 Nothing that is drawn changes.
 """
-import collections, os, re, tempfile
+import collections, contextlib, os, re, tempfile
 import pikepdf
 from lib import plumb_fix  # noqa: F401  (patches pdfplumber; import before it)
 import pdfplumber
 import pypdfium2 as pdfium
-from lib import bandlines, bands, colorder, pdfium_fix, plpages, reread, strays, tagfix  # noqa: F401
+from lib import bandlines, bands, colorder, pagework, pdfium_fix, plpages, reread, strays, tagfix  # noqa: F401
 
 HEADS = 5                   # lines hidden at one height (within bandlines.HEIGHT) on this many pages may be running heads or feet
 ALONE = 2                   # hidden lines on a page that may be given back; more of them are listed
@@ -80,13 +80,18 @@ def _lines(cs, vis, n):
             if all(cs[i].get('tag') == 'Artifact' for i in ix) and any(cs[i]['text'].isalnum() for i in ix)]
 
 
+@contextlib.contextmanager
+def _hidden_on(path):
+    """For lib/pagework.py: the hidden lines of one page. A helper imports this module, and so plumb_fix, before it opens the PDF."""
+    with pdfplumber.open(path) as pl:
+        def one(n): g = pl.pages[n - 1]; got = _lines(*_seen(g), n); g.close(); return got
+        yield one
+
+
 def hidden(path, pages=None):
     """(every hidden line of these pages, or of all; the number of pages)."""
-    out = []
-    with pdfplumber.open(path) as pl:
-        for n in pages or range(1, len(pl.pages) + 1):
-            g = pl.pages[n - 1]; out += _lines(*_seen(g), n); g.close()
-        return out, len(pl.pages)
+    with pdfplumber.open(path) as pl: count = len(pl.pages)
+    return [x for got in pagework.each(_hidden_on, (path,), pages or range(1, count + 1)) for x in got], count
 
 
 def _at_heads(every, k, among=None):
