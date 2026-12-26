@@ -286,7 +286,7 @@ OpenDataLoader (local mode) adds a tag tree: headings, paragraphs, lists, tables
 
 So both errors happen at any line. A page of text kept as a figure goes to the AI as a picture; a picture decorated is lost without a word, so it never gets alt text.
 
-The first error costs too. The page's text is read twice when the AI's alt text repeats it, because the OCR text stays readable beside the Figure. The AI would also be writing the PDF's text, which the AI never does. And on a page whose CJK text a person kept out of the layer ("Keep the existing OCR text"), alt text would be the only copy of that text.
+The first error costs too. The page's text is read twice when the AI's alt text repeats it, because screen readers still read the OCR text beside the Figure. The AI would also be writing the PDF's text, which the AI never does. And on a page whose CJK text a person kept out of the layer ("Keep the existing OCR text"), alt text would be the only copy of that text.
 
 So the digest marks each kept page scan (`kept_by_picture_test`, with the measure), and the prompts ask for a description of the picture, never the page's text. Copied text is counted in runs of 20 or more characters that the page's OCR text also has (white space removed; letter case, and the form of quotation marks and accents, ignored). The executor refuses alt text on a kept page scan when:
 - half of it or more is copied, or one copied run is 80 characters or more (a transcription), or
