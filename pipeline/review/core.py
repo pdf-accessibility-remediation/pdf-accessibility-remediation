@@ -32,7 +32,7 @@ from review import approvals, leftasis  # noqa: E402  #227
 LEVELS = sorted(workorder_check.ALLOWED - {'Figure'}, key=lambda t: (not t.startswith('H'), t))
 HEADING = {'H1', 'H2', 'H3', 'H4', 'H5', 'H6'}
 GROUPS = {1: 'H1 and title', 2: 'Style-wide mappings', 3: 'Heading-level changes', 4: 'Screen reader exclusions',
-          5: 'Reading order', 6: 'Pages the AI asked about', 7: 'Notes about the whole book', 8: 'Misread OCR words'}
+          5: 'Reading order', 6: 'Page-Specific Notes', 7: 'Book-Wide Notes', 8: 'Misread OCR words'}
 MOST_FIRST = (2, 8)                                    # groups ordered by how much of the book a card changes (page.html has the same)
 READING = ('move_section', 'move_to_document_start', 'adopt_orphans')   # decisions that change the reading order
 MOVES_CONTENT = ('captions',)                         # other keys that move content (a caption into its figure's Div): group 5 too

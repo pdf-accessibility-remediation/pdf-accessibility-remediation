@@ -6,7 +6,7 @@ HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, HERE); sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from test_review_views import PAGE, cut, run_js
 
-GROUPS = {1: 'H1 and title', 3: 'Heading-level changes', 5: 'Reading order', 6: 'Pages the AI asked about', 7: 'Notes about the whole book', 8: 'Misread OCR words'}
+GROUPS = {1: 'H1 and title', 3: 'Heading-level changes', 5: 'Reading order', 6: 'Page-Specific Notes', 7: 'Book-Wide Notes', 8: 'Misread OCR words'}
 FULL = """
   DATA = { groups: %s, symbols: [{}], languages: { total: 3 }, hand_edit: {}, not_offered: {} };
   ADDABLE = { scan_table: [{ id: 't1' }], text_page: [{ id: 'p1' }, { id: 'p2' }] }; OCR = { current: null }; HAW = {}; hand = true;
@@ -23,6 +23,7 @@ const state = { decisions: { h1: { status: 'approved' }, q1: { status: 'seen' } 
 const items = [['h1', 1, 'heading'], ['h2', 1, 'heading'], ['l1', 3, 'heading'], ['o1', 8, 'OCR words'], ['q1', 6, 'deferral'], ['q2', 6, 'deferral'], ['n1', 7, 'deferral'], ['f1', null, 'heading']].map(([id, priority, kind]) => ({ id, priority, kind, page: 4 }));
 const countOf = ts => navOf(0, ts.length), ftCount = () => navOf(0, 9), ftAt = { f1: {} }, roShown = () => hand, hlLeft = () => 1, pnLeft = () => 1, pnShown = () => pns, cardAdds = () => hand ? [1] : [], symPlaces = () => [1], symAll = () => [1, 2];
 const langSectionShown = () => hand, langNavCount = () => navOf(1, 3), handSections = () => hand ? [{ id: 'hand', title: 'Edited by Hand', hand: true }, { id: 'earlier', title: 'Record: Earlier Review', earlier: true, count: 4 }] : [];
+const navNow = '', navMark = () => {};
 const document = { getElementById: id => id === 'navList' ? { set innerHTML(v) { html = v; } } : { id, before(x) { moved.push(x.id); } } };
 """
 
@@ -63,6 +64,31 @@ def test_every_section_with_a_choice_shows_how_many_are_decided(tmp_path):
     assert (seen['grp-1'], seen['grp-6'], seen['kind-heading'], seen['kind-deferral']) == ('1/2', '1/2', '1/3', '1/3')
     assert " of ' +" not in cut('function nav() {'), 'one function makes every count of the list'
     assert "querySelectorAll('#navList [data-done]')" in cut('function progress() {'), 'the counts follow each choice'
+
+def test_a_section_with_every_item_decided_has_a_check_mark(tmp_path):
+    """#227 (340): green, for the eye only. A screen reader hears the count, which says the same."""
+    code = "const P = typeof print === 'function' ? print : console.log, fmtN = String;\n" + cut('const navOf = ', ';\n') + 'P(JSON.stringify([navOf(3, 3), navOf(2, 3), navOf(0, 3), navOf(0, 0)]));'
+    full, some, none, nothing = run_js(code, tmp_path); heard = [re.sub('<[^>]+>', '', re.sub(r'<span aria-hidden="true">.*</span>(?=<span class="vh">)', '', x)) for x in (full, some, none)]
+    assert [('nav-ok' in x, '✓' in x) for x in (full, some, none)] == [(True, True), (False, False), (False, False)] and nothing == ''
+    assert heard == ['3 of 3', '2 of 3', '0 of 3'] and 'nav a > span:has(.nav-ok) { color: var(--ok); }' in PAGE
+
+def test_the_row_of_the_section_in_sight_is_marked(tmp_path):
+    """#227 (340): while the page scrolls, and at once when a row is pressed. A filled row: no bar beside it."""
+    code = """const P = typeof print === 'function' ? print : console.log, narrow = () => true, innerHeight = 800, tops = { 'ocr-text': 10, 'grp-1': 500, 'grp-6': 900, away: null };
+      let scrollY = 0, tall = 3000, at = 0;
+      const rows = ['#ocr-text', '#grp-1', '#away', '#grp-6', '#card-x'].map(h => ({ h, on: null, getAttribute: () => h, setAttribute(k, v) { this.on = k + '=' + v; }, removeAttribute() { this.on = null; } }));
+      const document = { querySelectorAll: () => rows, documentElement: { get scrollHeight() { return tall; }, style: { getPropertyValue: () => '60px' } }, getElementById: id => id in tops ? { getClientRects: () => tops[id] == null ? [] : [1], getBoundingClientRect: () => ({ top: tops[id] - scrollY }) } : {} };
+      """ + cut("let navNow = ''", ';') + ';\n' + cut('function navMark(id) {') + '\n' + cut('function navPlace() {') + """
+      const marked = () => rows.filter(r => r.on).map(r => r.h + ' ' + r.on).join(), went = y => { scrollY = y; navPlace(); return marked(); }, out = [went(0), went(450), went(850)];
+      navMark('card-x'); navHeld = scrollY; out.push(went(860), went(0)); tall = 1300; out.push(went(500)); P(JSON.stringify(out));"""
+    first, second, third, last = ('#%s aria-current=location' % x for x in ('ocr-text', 'grp-1', 'grp-6', 'card-x'))
+    assert run_js(code, tmp_path) == [first, second, third, last, first, third], 'the last section is marked at the end of the page, though its heading cannot reach the top'
+    css = re.search(r'nav a\[aria-current\] \{([^}]*)\}', PAGE).group(1); assert 'background: var(--tint)' in css and 'color: var(--ink)' in css and 'border' not in css and 'shadow' not in css
+    assert 'navMark(id); navHeld = scrollY;' in PAGE and "window.addEventListener('scroll'" in PAGE
+
+def test_the_side_list_is_flat():
+    css = re.search(r'\nnav h2 \{([^}]*)\}', PAGE).group(1)
+    assert 'font-weight: 700' in css and 'letter-spacing: 0' in css and 'border-top: 0' in css and 'uppercase' not in css and 'nav h2:first-child { margin-top: 0; }' in PAGE
 
 def test_a_page_to_check_before_approving_is_a_link_where_the_line_names_it(tmp_path):
     """#227 (332): the pages stood twice, once in the line and once as links after it."""

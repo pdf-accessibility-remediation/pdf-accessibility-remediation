@@ -121,7 +121,7 @@ They are not in `review.md`.
 
 A run made from a PDF edited by hand ([Editing the PDF by hand](hand-edits.md)) has two more sections: **Edited by Hand** (a card for each figure the edit touched, with an **Add alt text** button) before the other decisions, and near the end a read-only **Record: Earlier Review** (the decisions of the run it came from, already in the file).
 
-**The order of the sections** (#227) is the same in the side list and on the page. The scanned pages stand right after "OCR Text". Sections that hold no choice that changes the PDF come last: "Pages the AI Asked About" and "Notes About the Whole Book" (in the side list under "Notes from the AI"), then "Record: Earlier Review" (under "Records"). A section with nothing to choose isn't shown. "Reading Order" keeps its place with the decisions.
+**The order of the sections** (#227) is the same in the side list and on the page. The scanned pages stand right after "OCR Text". Sections that hold no choice that changes the PDF come last: "Page-Specific Notes" and "Book-Wide Notes" (in the side list under "Notes from the AI"), then "Record: Earlier Review" (under "Records"). A section with nothing to choose isn't shown. "Reading Order" keeps its place with the decisions.
 
 **Show** in the header picks a view of the decisions:
 - **Check First:** the decisions most worth checking (below).
@@ -138,7 +138,7 @@ Choosing a view keeps the focus on it, and a screen reader says how many cards a
 
 The views after All list cards only: the **Edited by Hand** and **Record: Earlier Review** sections and the reading-order panel are in Check First and All (Not Reviewed keeps the figures still without alt text). Word forms are listed under **Languages** in every view.
 
-The **side list** links to every section, by category, with a line above each category, and beside a section with choices it says how many are decided ("3/17", which screen readers hear as "3 of 17"), updated as you work. Choosing "Leave as it is" or "Seen" counts as decided. Its last part, the **page index**, lists the pages of the "check first" items. On a narrow screen the side list folds away behind a **Sections** button. The side list's scrollbar runs flush from the header's bottom line (the window's top when the header is hidden) to the window's bottom, with its text kept 8 px from the top and 16 px from the bottom inside it.
+The **side list** links to every section, by topic. The topics stand in bold, with space between them. Beside a section with choices the list says how many are decided ("3/17", which screen readers hear as "3 of 17"), updated as you work. Once all of a section's items are decided, its count turns green with a check mark. The row of the section that the page is at has a blue background, which follows as you scroll. Choosing "Leave as it is" or "Seen" counts as decided. Its last part, the **page index**, lists the pages of the "check first" items. On a narrow screen the side list folds away behind a **Sections** button. The side list's scrollbar runs flush from the header's bottom line (the window's top when the header is hidden) to the window's bottom, with its text kept 8 px from the top and 16 px from the bottom inside it.
 
 ### Check these first
 
@@ -149,8 +149,8 @@ These are decisions in categories where a mistake is likely or affects much of t
 3. **Heading-level changes:** a `retype` that changes a heading level, or turns a heading into body text or the reverse.
 4. **Screen reader exclusions:** artifact text rules and untagged rules, with their pattern and their pages, a range or a list.
 5. **Reading order** (see [The reading-order group](review-reading-order.md#the-reading-order-group)).
-6. **Pages the AI asked about:** deferrals with a specific page range, and the AI's note when it names pages ("PDF 4").
-7. **Notes about the whole book:** deferrals with no pages, or covering more than half the PDF.
+6. **Page-specific notes:** deferrals with a specific page range, and the AI's note when it names pages ("PDF 4").
+7. **Book-wide notes:** deferrals with no pages, or covering more than half the PDF.
 8. **Misread OCR words:** the readings of misread words, the most frequent first, because one reading changes every place the word stands (#224).
 
 ### The pipeline's own structure checks
@@ -843,7 +843,7 @@ A rule that hides running heads or page numbers can also name a line of the text
 label in a drawing. The pipeline compares every hidden line with the lines hidden on nearby pages and names the ones that look like
 neither a running head nor a page number (#227). "Hidden Lines to Check" has one card for each page: the image of the page on the left,
 on which the lines are outlined, and the lines directly beside it, each with the reason, its rule (name,
-place on the page, pages, how many lines it matches, and the present choice for it) and its own choices. A card repeats what it requires from
+place on the page, pages, how many lines it matches, and, once there is one, the choice for it) and its own choices. A card repeats what it requires from
 another card and never sends the reader there. They also come first in the list on the card of their rule (next section). Hidden lines stay on the page. Only
 screen readers skip them. The outline spans the page's width, because only the height of a line is recorded.
 A card with a list of lines shows no picture of the first page of the rule's range. A card without one (an older run) still does.

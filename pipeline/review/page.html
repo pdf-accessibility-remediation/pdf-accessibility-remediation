@@ -50,7 +50,8 @@
    them. On html alone: on body too, body would scroll instead of the window and a sticky header would leave its place */
 html:has(dialog:modal) { overflow: hidden; }
 /* this page's own names: the orange of a note, the word form's pill, and the lines and outcome the dictionary and OCR parts use */
-:root { --warn: #9a4f0a; --pill-bg: var(--line); --pill-line: var(--edge); --border: var(--rule); --accept: var(--ok); }
+:root { --warn: #9a4f0a; --pill-bg: var(--line); --pill-line: var(--edge); --border: var(--rule); --accept: var(--ok);
+  --tint: color-mix(in srgb, var(--accent) 16%, var(--bg)); --soft: color-mix(in srgb, var(--ink) 74%, var(--bg)); }   /* the side list: the row the page is at, and the rows' text */
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --warn: #d98c3f; } }
 @media screen { :root[data-theme="dark"] { --warn: #d98c3f; } }
 * { box-sizing: border-box; }
@@ -154,15 +155,17 @@ mark.copied { background: var(--flag); color: inherit; outline: 1px dashed var(-
 #session { margin-top: 6px; font-size: 14px; color: var(--muted); }
 #session b { color: inherit; } #session a { color: var(--accent); }
 main { display: flex; gap: 16px; padding: 16px 16px 0 12px; }   /* the list 12px from the window's edge, the cards in all the width beside it */
-nav { flex: 0 0 232px; padding: 8px 12px 16px 0; margin-top: -16px; scrollbar-gutter: stable; position: sticky; top: var(--top, 0px); align-self: flex-start; max-height: calc(100vh - var(--top, 0px)); overflow: auto; overscroll-behavior: contain; font-size: 14px; }   /* its scrolling never moves the page */
+nav { flex: 0 0 clamp(240px, 22vw, 300px); padding: 8px 12px 16px 0; margin-top: -16px; scrollbar-gutter: stable; position: sticky; top: var(--top, 0px); align-self: flex-start; max-height: calc(100vh - var(--top, 0px)); overflow: auto; overscroll-behavior: contain; font-size: 14px; }   /* its scrolling never moves the page */
 /* round 38 (Patrick): the list's box, and so its scrollbar, runs from the header's line (the window's top with the header
    hidden) to the window's bottom; -16px cancels main's padding, so at the very top of the page too. Its text keeps its
    place: 8px above (was top + 8px) and 16px below (was max-height - 24px) are padding inside it */
-nav h2 { font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--ink); margin: 12px 0 4px; padding-top: 8px; border-top: 1px solid var(--rule); }   /* a line above each category */
-nav h2:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
-nav a { display: flex; justify-content: space-between; gap: 8px; color: var(--ink); text-decoration: none; padding: 2px 4px; border-radius: var(--r); }
-nav a > span { min-width: 0; overflow-wrap: anywhere; } nav a > span:last-child { flex: none; max-width: 60%; text-align: right; }   /* a long value wraps: no sideways scrollbar */
+nav h2 { font-size: 15.5px; font-weight: 700; line-height: 1.35; letter-spacing: 0; color: var(--ink); margin: 22px 0 3px; padding: 0 0 0 6px; border-top: 0; }   /* #227: a flat list: topics in bold, space between them, no lines */
+nav h2:first-child { margin-top: 0; }
+nav a { display: flex; justify-content: space-between; gap: 8px; color: var(--soft); text-decoration: none; padding: 3px 6px; border-radius: 6px; }
+nav a > span { min-width: 0; overflow-wrap: anywhere; } nav a > span:last-child { flex: none; max-width: 60%; text-align: right; font-size: 13.5px; font-variant-numeric: tabular-nums; }   /* a long value wraps: no sideways scrollbar */
+nav a > span:has(.nav-ok) { color: var(--ok); } .nav-ok { font-weight: 700; }      /* every item of the section is decided */
 nav a:hover { background: var(--btn-hover); }
+nav a[aria-current] { background: var(--tint); color: var(--ink); }                /* where the page is: a filled row, no bar */
 .col { flex: 1; min-width: 0; padding-bottom: 16px; }
 .card.added { border-left-color: var(--accent); }
 .he-sum { margin: 0 0 12px; } .he-sum h3 { font-size: 15px; margin: 10px 0 4px; } .he-sum ul { margin: 0 0 4px 1.2em; padding: 0; }
@@ -789,7 +792,10 @@ const probLink = id => byId[id] || addById[id] ? '<a href="#card-' + esc(id) + '
 const STATE_NAMES = { approved: 'Approved', changed: 'Changed', rejected: 'Rejected', seen: 'Seen' };
 const stateName = id => addById[id] ? (addById[id].kind === 'heading_group' ? hgStatus(addById[id]) : 'Added by You') : STATE_NAMES[(state.decisions[id] || {}).status] || 'Not Reviewed';
 const stateNow = id => '<span data-state="' + esc(id) + '">' + stateName(id) + '</span>';
-function statesSay() { document.querySelectorAll('[data-state]').forEach(el => { const t = stateName(el.dataset.state); if (el.textContent !== t) el.textContent = t; }); }
+function statesSay() {
+  document.querySelectorAll('[data-rule]').forEach(el => { if (!el.querySelector('[data-state]') === (stateName(el.dataset.rule) !== 'Not Reviewed')) el.outerHTML = ruleBlock(el.dataset.rule); });
+  document.querySelectorAll('[data-state]').forEach(el => { const t = stateName(el.dataset.state); if (el.textContent !== t) el.textContent = t; });
+}
 const otherCard = id => { const t = byId[id] || addById[id], n = cardName(id); return '“' + esc(n) + '”' + (!t ? '' : ' (' + (t.page != null && !n.includes('PDF') ? pdfPage(t.page, t.page_label) + ', ' : '') + stateNow(id) + ')'); };
 const BANDS = { top: 'Top of the page (running-head area)', bottom: 'Bottom of the page (footer area)', any: 'Anywhere on the page' };
 function ruleBlock(id) {                                // a rule of the AI, wherever another part of the page speaks of it
@@ -798,8 +804,8 @@ function ruleBlock(id) {                                // a rule of the AI, whe
   if (r.band) row('Where on the Page', esc(BANDS[r.band] || upper(String(r.band))));
   row('Pages', isPages(it.pages) ? esc(pagesFromTo(it.pages)) :'The whole book');
   if (n && DATA.hidden_lines) row('Matches', fmtN(n) + (n === 1 ? ' line' : ' lines'));
-  row('Choice for the Rule', stateNow(id));
-  return '<dl class="fields rule-box">' + rows.join('') + '</dl>';
+  if (stateName(id) !== 'Not Reviewed') row('Choice for the Rule', stateNow(id));      // a row only once there is a choice; statesSay() keeps it so
+  return '<dl class="fields rule-box" data-rule="' + esc(id) + '">' + rows.join('') + '</dl>';
 }
 const NOT_YOURS = { ai: ' This is the AI\'s choice: reject it to continue, or change it.',
                     earlier: ' This choice was carried over from a previous session: reject it to continue, or change it.' };
@@ -1716,7 +1722,7 @@ const added = t => state.additions.find(a => aid(a) === 'add:' + t.kind + ':' + 
 // #227: left as it is (state.left_as_is), for an item of what is shown now (t.sha); decided: that or an addition
 const itemId = t => 'add:' + t.kind + ':' + t.target, leftNow = t => { const l = state.left_as_is[itemId(t)]; return l && l.sha === t.sha && !added(t) ? l : null; };
 // #227: every count of the left list: "0/17" to see, "0 of 17" for screen readers; '' with nothing to decide
-const navOf = (done, all) => all ? '<span aria-hidden="true">' + fmtN(done) + '/' + fmtN(all) + '</span><span class="vh">' + fmtN(done) + ' of ' + fmtN(all) + '</span>' : '';
+const navOf = (done, all) => all ? '<span aria-hidden="true">' + (done >= all ? '<span class="nav-ok">✓ </span>' : '') + fmtN(done) + '/' + fmtN(all) + '</span><span class="vh">' + fmtN(done) + ' of ' + fmtN(all) + '</span>' : '';
 const decided = t => !!(added(t) || leftNow(t)), countOf = ts => navOf(ts.filter(decided).length, ts.length);
 const leftOld = t => { const l = state.left_as_is[itemId(t)]; return !!l && l.sha !== t.sha && !added(t); };      // chosen for something that has changed since
 const LEFT_CHANGED = ' It was left as it is before, but what is shown here has changed since, so a new choice is required.';
@@ -3632,7 +3638,8 @@ function refreshH1() {
 
 // #227: how many cards of a group ("3") or of a kind ("kind:…") have a choice; progress() keeps it up to date
 const navCount = key => { const its = items.filter(it => !ftAt[it.id] && ('kind:' + it.kind === key || String(it.priority) === key)); return navOf(its.filter(it => (state.decisions[it.id] || {}).status).length, its.length); };
-const navDone = key => '<span data-done="' + esc(key) + '">' + navCount(key) + '</span>';
+let navNow = '', navHeld = null, navWait = 0;             // the marked row, where the page stood when it was pressed
+const navDone = key =>'<span data-done="' + esc(key) + '">' + navCount(key) + '</span>';
 function nav() {
   const own = items.filter(it => !ftAt[it.id]), g = Object.keys(DATA.groups).map(Number).filter(n => n === RO_GROUP && roShown() || own.some(it => it.priority === n));
   const kinds = []; for (const it of own) if (!kinds.includes(it.kind)) kinds.push(it.kind);
@@ -3641,7 +3648,7 @@ function nav() {
   const ocrNav = !OCR ? '' : '<h2>OCR Text</h2><a href="#ocr-text"><span>Verdict</span><span>' + esc(verdictName(OCR.current)) + '</span></a>' +
     ocrCardPages().map(p => '<a href="#ocr-page-' + p.page + '"><span>PDF ' + p.page + '</span><span>' + (fixOf(p.page) ? 'Corrected' : '') + '</span></a>').join('');
   const hawNav = HAW ? '<h2>Pages in Hawaiian</h2><a href="#hawaiian"><span>Check</span><span>' + (HAW.tick ? 'Checked' : 'Not Checked') + '</span></a>' : '';
-  if (OCR_ONLY) { document.getElementById('navList').innerHTML = ocrNav + hawNav; return; }
+  if (OCR_ONLY) { document.getElementById('navList').innerHTML = ocrNav + hawNav; navMark(navNow); return; }
   let h = ocrNav;
   if (SCANT.length || TEXTP.length) h += '<h2>Scanned Pages</h2>' + (SCANT.length ? '<a href="#scan-tables"><span>Tables on Scanned Pages</span><span>' + countOf(SCANT) + '</span></a>' : '') +
     (TEXTP.length ? '<a href="#text-pages"><span>Pages That Look Like Plain Text</span><span>' + countOf(TEXTP) + '</span></a>' : '');   // #227: decided of offered
@@ -3670,7 +3677,24 @@ function nav() {
   h += hs.filter(s => s.earlier).map(s => '<h2>Records</h2>' + handLink(s)).join('');
   h += '<h2>Page Index</h2>' + Object.keys(pages).map(Number).sort((a, b) => a - b).map(p =>
     '<a href="#card-' + esc(pages[p][0]) + '" data-view="priority"><span>p. ' + p + '</span><span>' + pages[p].length + '</span></a>').join('');
-  document.getElementById('navList').innerHTML = h;
+  document.getElementById('navList').innerHTML = h; navMark(navNow);
+}
+// #227: the row of the section that the page is at. A row that was pressed keeps its mark until the page moves on
+function navMark(id) {
+  navNow = id; let on = null;
+  document.querySelectorAll('#navList a').forEach(a => { if (!on && id && a.getAttribute('href') === '#' + id) { on = a; a.setAttribute('aria-current', 'location'); } else a.removeAttribute('aria-current'); });
+  return on;
+}
+function navPlace() {
+  if (navHeld != null) { if (Math.abs(scrollY - navHeld) < 40) return; navHeld = null; }
+  const line = (parseFloat(document.documentElement.style.getPropertyValue('--top')) || 0) + 24, end = scrollY + innerHeight >= document.documentElement.scrollHeight - 2; let at = '', near = -Infinity;
+  document.querySelectorAll('#navList a').forEach(a => {
+    const id = a.getAttribute('href').slice(1), el = id.startsWith('card-') ? null : document.getElementById(id); if (!el || !el.getClientRects().length) return;
+    const top = el.getBoundingClientRect().top; if (top <= (end ? innerHeight - 40 : line) && top >= near) { at = id; near = top; }
+  });
+  if (at === navNow) return;
+  const a = navMark(at), box = document.getElementById('nav'); if (!a || narrow()) return;
+  const r = a.getBoundingClientRect(), b = box.getBoundingClientRect(); if (r.top < b.top + 8 || r.bottom > b.bottom - 8) box.scrollTop += r.top - b.top - box.clientHeight / 2;      // the row stays in sight in a long list
 }
 
 function progress() {
@@ -3888,9 +3912,10 @@ document.getElementById('nav').addEventListener('click', e => {
   if (a.dataset.view && a.dataset.view !== view && !(isFilter(view) && shown())) { setView(a.dataset.view); render(); turnTo(id); }
   const t = document.getElementById(id);               // by id: card ids hold ':' and spaces, not a CSS selector
   const fold = t && t.closest('details'); if (fold) fold.open = true;   // an OCR page inside the folded page list
-  goTo(t);
+  goTo(t); navMark(id); navHeld = scrollY;
   history.replaceState(null, '', a.getAttribute('href'));
 });
+window.addEventListener('scroll', () => { if (!navWait) navWait = requestAnimationFrame(() => { navWait = 0; navPlace(); }); }, { passive: true });
 
 // ---------------------------------------------------------------- add a decision the AI did not make
 const panel = document.getElementById('addPanel');

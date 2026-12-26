@@ -222,9 +222,24 @@ def test_a_hidden_line_prints_the_rule_that_hides_it(tmp_path, monkeypatch):
     lines = [{'page': 1, 'text': 'A Title', 'card': 1, 'rule': 1, 'as': 'heading', 'edge': 'top', 'at': 40, 'why': 'words'}, {'page': 2, 'text': 'Heads', 'card': 1, 'as': 'text', 'edge': 'top', 'at': 40}]
     items = core.build_items({'artifacts': {'text_rules': [{'label': 'heads', 'regex': 'x', 'band': 'top', 'pages': [1, 3]}]}}, AUDIT, PARTS, FOUND); saved = {'decisions': {items[0]['id']: {'status': 'approved'}}}
     line = drawn(tmp_path, monkeypatch, items=items, addable={K.KIND: K.addable(K.offers([lines[:1]], None, lines))}, hidden_lines=lines, saved=saved, say='hlLine(HIDDENL[0])')
-    box = re.search(r'<dl class="fields rule-box">(.*?)</dl>', line, re.S).group(1); said = {k: re.sub('<[^>]*>', '', v) for k, v in re.findall(r'<dt>(.*?)</dt><dd>(.*?)</dd>', box)}
+    box = re.search(r'<dl class="fields rule-box"[^>]*>(.*?)</dl>', line, re.S).group(1); said = {k: re.sub('<[^>]*>', '', v) for k, v in re.findall(r'<dt>(.*?)</dt><dd>(.*?)</dd>', box)}
     assert said == {'Rule': '“Heads”', 'Where on the Page': 'Top of the page (running-head area)', 'Pages': said['Pages'], 'Matches': '2 lines', 'Choice for the Rule': 'Approved'} and '1' in said['Pages'] and '3' in said['Pages']
     assert '#card-' not in line
+
+
+def test_a_rules_choice_has_a_row_only_once_there_is_one(tmp_path, monkeypatch):
+    """#227 (340): "Not Reviewed" beside every line said nothing. The row comes with a choice, and goes when the choice is taken back."""
+    lines = [{'page': 1, 'text': 'Heads', 'card': 1, 'rule': 1, 'as': 'text', 'edge': 'top', 'at': 40}]
+    items = core.build_items({'artifacts': {'text_rules': [{'label': 'heads', 'regex': 'x', 'band': 'top', 'pages': [1, 3]}]}}, AUDIT, PARTS, FOUND); i = items[0]['id']
+    say = '''(() => {
+      const id = %s, el = { dataset: { rule: id }, html: ruleBlock(id), querySelector() { return this.html.includes('data-state') || null; }, set outerHTML(v) { this.html = v; } }, out = [el.html];
+      const now = { dataset: { state: id }, set textContent(v) { el.html = el.html.replace(/(<span data-state=[^>]*>)[^<]*/, '$1' + v); } };
+      document.querySelectorAll = q => q === '[data-rule]' ? [el] : q === '[data-state]' ? [now] : [];
+      for (const s of ['approved', 'rejected', 'changed', null]) { state.decisions[id] = s ? { status: s } : {}; statesSay(); out.push(el.html); }
+      return out; })()''' % repr(i)
+    got = drawn(tmp_path, monkeypatch, items=items, hidden_lines=lines, saved={'decisions': {}}, say=say)
+    said = [re.search('Choice for the Rule</dt><dd>(.*?)</dd>', x) for x in got]
+    assert [s and re.sub('<[^>]*>', '', s.group(1)) for s in said] == [None, 'Approved', 'Rejected', 'Changed', None]
 
 
 def test_only_messages_and_lists_lead_to_a_card():
