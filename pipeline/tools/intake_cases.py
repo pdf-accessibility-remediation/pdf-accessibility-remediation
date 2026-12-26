@@ -167,9 +167,11 @@ def build(out):
     def layer_lines(text, n=12, size=44):        # invisible text over text_image's lines, same text, same places
         return '3 Tr\n' + ''.join(f'BT /F1 10.5 Tf 36 {H_IN * 72 - 36 - 10.5 - k * size * 1.8 * 72 / DPI:.1f} Td ({text.replace(chr(39), chr(92) + chr(39))}) Tj ET\n' for k in range(n))
     pdf = pikepdf.new(); new_page(pdf, FULL_IMAGE + layer_lines(RO_PLAIN), [text_image(RO)], font=True); save('ocr-layer-missing-marks', pdf)
-    pdf = pikepdf.new(); new_page(pdf, FULL_IMAGE + layer_lines(RO_PLAIN), [text_image(RO_PLAIN)], font=True); save('ocr-layer-matching', pdf)
-    pdf = pikepdf.new()                          # #227: marks on one line of the second page only, too few for the whole PDF to be flagged
-    for lines in ([RO_PLAIN], [RO] + [RO_PLAIN] * 11, [RO_PLAIN]): new_page(pdf, FULL_IMAGE + layer_lines(RO_PLAIN), [text_image(lines)], font=True)
+    pdf = pikepdf.new(); new_page(pdf, FULL_IMAGE + layer_lines(RO_PLAIN, size=40), [text_image(RO_PLAIN, size=40)], font=True)   # size 40: the whole
+    save('ocr-layer-matching', pdf)                  #   line fits the page in Noto Sans CJK too (at 44 its cut end alone counts as 5% wrong, the limit)
+    pdf = pikepdf.new()                          # #227: marks on two lines of the second page only (18): too few for the whole PDF to be flagged (5 per page)
+    for lines in ([RO_PLAIN], [RO] * 2 + [RO_PLAIN] * 10, [RO_PLAIN], [RO_PLAIN]):
+        new_page(pdf, FULL_IMAGE + layer_lines(RO_PLAIN, size=40), [text_image(lines, size=40)], font=True)
     save('ocr-layer-marks-on-one-page', pdf)
     pdf = pikepdf.new(); new_page(pdf, FULL_IMAGE + layer_lines(RO_PLAIN, n=2), [text_image(RO_PLAIN)], font=True)   # 2 lines of 12:
     save('ocr-layer-too-short', pdf)                 #   under 300 characters, so no page can be scored
@@ -341,7 +343,7 @@ CASES = [  # (case, pdf, OCR_LANG, what is expected, test on intake.json)
     ('OCR layer matching its scan → usable, no CHECK', 'ocr-layer-matching', None, 'OCR layer test: usable, no OCR-layer flag',
      lambda j: (j.get('ocr_layer_test') or {}).get('verdict') == 'usable' and not any(f['what'].startswith('OCR layer') for f in j['flags'])),
     ('one sample page whose OCR layer lacks marks → that page named, no diacritics CHECK (#227)', 'ocr-layer-marks-on-one-page', None, 'usable, page 2 named as a note',
-     lambda j: (j.get('ocr_layer_test') or {}).get('marks_on_pages') == {'pages': [2], 'compared': 3} and not j['ocr_layer_test'].get('diacritics')
+     lambda j: (j.get('ocr_layer_test') or {}).get('marks_on_pages') == {'pages': [2], 'compared': 4} and not j['ocr_layer_test'].get('diacritics')
      and [f['check'] for f in j['flags'] if f['what'].startswith('OCR layer')] == [False]),
     ('two printed pages side by side → spread CHECK', 'spread-two-up', None, 'spreads [1], left half first, CHECK',
      lambda j: (j.get('spreads') or {}).get('pages') == [1] and j['spreads'].get('order') == 'left half first'

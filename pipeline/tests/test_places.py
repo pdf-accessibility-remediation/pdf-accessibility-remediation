@@ -83,7 +83,7 @@ def test_a_process_that_stands_in_line_itself_still_sees_that_another_one_waits(
             fcntl.flock(line, fcntl.LOCK_EX)
             t = threading.Thread(target=lambda: places._take(done.is_set), daemon=True); t.start()
             assert until(places._mine.locked) and places.wanted() and places.shared()
-        assert until(lambda: not places.wanted())                                # now this process is first: the other one is asked, not itself
+        assert until(lambda: places._first) and not places.wanted()              # now this process is first: the other one is asked, not itself
         assert until(places.shared)                                              # but the places are still not its own alone
         done.set(); t.join(20); other.close()
         assert not t.is_alive() and not places.wanted() and not places.shared()
