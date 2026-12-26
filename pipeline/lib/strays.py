@@ -42,13 +42,16 @@ def tree_set(n, key, value):
 
 def _kids(n):
     k = n.get('/K')
-    return [] if k is None else (list(k) if isinstance(k, pikepdf.Array) else [k])
+    return [] if k is None else ([k[i] for i in range(len(k))] if isinstance(k, pikepdf.Array) else [k])      # by index: faster than list(k) (#220)
 
 
-def _is_mcr(k): return isinstance(k, pikepdf.Dictionary) and str(k.get('/Type')) == '/MCR'
+def _type(k): return str(k.get('/Type')) if isinstance(k, pikepdf.Dictionary) else None      # None: no dictionary
 
 
-def _is_elem(k): return isinstance(k, pikepdf.Dictionary) and str(k.get('/Type')) not in ('/MCR', '/OBJR')
+def _is_mcr(k): return _type(k) == '/MCR'
+
+
+def _is_elem(k): return _type(k) not in (None, '/MCR', '/OBJR')
 
 
 def _res(page):
@@ -142,18 +145,19 @@ def find(pdf, reader=None):
     out = {'strays': [], 'claims': collections.defaultdict(list), 'skipped': collections.Counter(), 'claim_page': {}}
     if st is None: return out
     seen = set()
-    stack = [(k, None) for k in reversed(_kids(st))]
+    stack = [(k, None) for k in reversed(_kids(st)) if _is_elem(k)]
     pending = []
     while stack:
         n, pg = stack.pop()
-        if not _is_elem(n): continue
         if n.is_indirect:
             if n.objgen in seen: continue
             seen.add(n.objgen)
         if '/Pg' in n: pg = R.pidx.get(n.Pg.objgen, pg)
-        ks = _kids(n)
-        for k in ks:
-            if isinstance(k, int) or (_is_mcr(k) and '/Stm' not in k and '/StmOwn' not in k):
+        under = []                                    # its kids that are tags: each kid's /Type is read once
+        for k in _kids(n):
+            kind = None if isinstance(k, int) else _type(k); mark = kind == '/MCR'
+            if not mark and kind not in (None, '/OBJR'): under.append((k, pg)); continue
+            if isinstance(k, int) or (mark and '/Stm' not in k and '/StmOwn' not in k):
                 p = pg if isinstance(k, int) else (R.pidx.get(k.Pg.objgen) if '/Pg' in k else pg)
                 m = int(k) if isinstance(k, int) else int(k.get('/MCID', -1))
                 if p is None or m < 0: out['skipped']['a kid with no page'] += 1; continue
@@ -161,8 +165,8 @@ def find(pdf, reader=None):
                 if d is None: out['skipped']["its page's content could not be read"] += 1
                 elif d: out['claims'][(('p', p), m)].append(n.objgen)
                 else: pending.append({'el': n, 'kid': k, 'kind': 'page', 'page': p, 'mcid': m})
-            elif _is_mcr(k) and '/StmOwn' in k: out['skipped']['an /MCR with /StmOwn'] += 1
-            elif _is_mcr(k) and isinstance(k.get('/Stm'), pikepdf.Stream):
+            elif mark and '/StmOwn' in k: out['skipped']['an /MCR with /StmOwn'] += 1
+            elif mark and isinstance(k.get('/Stm'), pikepdf.Stream):
                 f, m = k.Stm, int(k.get('/MCID', -1))
                 p = R.pidx.get(k.Pg.objgen) if '/Pg' in k else pg
                 d = R.draws(f, m) if m >= 0 else None
@@ -171,8 +175,7 @@ def find(pdf, reader=None):
                     out['claims'][(('f', f.objgen), m)].append(n.objgen)
                     if p: out['claim_page'].setdefault((('f', f.objgen), m), p)
                 else: pending.append({'el': n, 'kid': k, 'kind': 'stm', 'page': p, 'mcid': m, 'form': f})
-        for k in reversed(ks):
-            if _is_elem(k): stack.append((k, pg))
+        stack += reversed(under)
     npages = len(R.pages)
     for s in pending:
         if s['kind'] == 'stm':

@@ -16,7 +16,7 @@ APPLY_DRAFT=1 (set by the review page's Build a draft PDF, review/core.py draft_
 /RemediationDraft entry in its document information, which says it is not final. Screen readers never read it (the
 title, the XMP and the tags are the same as without it); Acrobat shows it under Properties > Custom.
 """
-import sys, os, json, re, bisect, collections, hashlib, itertools, statistics, unicodedata, difflib
+import sys, os, gc, json, re, bisect, collections, hashlib, itertools, statistics, unicodedata, difflib
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from lib import plumb_fix, listrule, gaptext, langtag, support, plpages, readorder, scripts, fontname, tablegrid, pagereads, mcsplit, langreq, keptscans, strays, tagfix, langjoin, hyphens, ocrwords, spokenwords, tablecells, glyphtext, backmatter, ocrfix, ocrgap, opwords, hidfont, latefig  # plumb_fix first: it patches pdfplumber
 from lib import peak  # noqa: F401  #167: this step's peak memory, written at exit when run_api.sh asks (PEAK_FILE)
@@ -75,6 +75,7 @@ def PGR(a, b):
     return f'PDF {a}–{b}' + (f' (printed {la}–{lb})' if la and lb and (la != str(a) or lb != str(b)) else '')
 st = pdf.Root.StructTreeRoot
 PL = plpages.Pages(SRC)                         # chars, image boxes and size only (lib/plpages.py)
+gc.freeze()                                     # they stay for the whole run: Python needn't look through them again and again for memory to free
 class RunIndex:
     """#167: a page's characters by MCID, built once per page from PL instead of one scan of the page per run (images, few
     on a page, keep a scan). Each list keeps the page's order (gaptext and the readers depend on it). A step that rewrites a
@@ -258,25 +259,27 @@ eff_pg, parent_of, owner = {}, {}, {}
 fowner = {}            # (page, MCID) -> [(element, form XObject)]: text drawn inside a form, named by /MCR … /Stm (#165). Kept apart
                        # from owner, which every other step reads: only the language path and its checks use it (review 09, R3)
 def _index_into(eff, par_of, own, fown=None):
-    stack = [(k, st, None) for k in kids(st)]
+    stack = [(k, st, None) for k in kids(st) if is_elem(k)]
     while stack:
         n, par, pg = stack.pop()
-        if not is_elem(n): continue
         pg = pidx[n.Pg.objgen] if '/Pg' in n else pg
         eff[n.objgen] = pg; par_of[n.objgen] = par
         for k in kids(n):
-            if isinstance(k, int): own[(pg, k)] = n
-            elif is_pmcr(k): own[(pidx[k.Pg.objgen] if '/Pg' in k else pg, int(k.MCID))] = n
-            elif is_mcr(k) and fown is not None and isinstance(k.get('/Stm'), pikepdf.Stream) and '/MCID' in k:
-                fown.setdefault((pidx[k.Pg.objgen] if '/Pg' in k and k.Pg.objgen in pidx else pg, int(k.MCID)), []).append((n, k.Stm))
-            elif is_elem(k): stack.append((k, n, pg))
+            if isinstance(k, int): own[(pg, k)] = n; continue
+            if not isinstance(k, pikepdf.Dictionary): continue
+            t = str(_type(k))                          # read once: is_pmcr(), is_mcr() and is_elem() would each read it again
+            if t == '/MCR':
+                if '/Stm' not in k: own[(pidx[k.Pg.objgen] if '/Pg' in k else pg, int(k.MCID))] = n
+                elif fown is not None and isinstance(k.get('/Stm'), pikepdf.Stream) and '/MCID' in k:
+                    fown.setdefault((pidx[k.Pg.objgen] if '/Pg' in k and k.Pg.objgen in pidx else pg, int(k.MCID)), []).append((n, k.Stm))
+            elif t != '/OBJR': stack.append((k, n, pg))
 def _elems_walk():
-    out, stack = [], [(k, st) for k in reversed(kids(st))]
+    out, stack = [], [(k, st) for k in reversed(kids(st)) if is_elem(k)]
     while stack:
         n, par = stack.pop()
-        if not is_elem(n): continue
         out.append((n, par))
-        for k in reversed(kids(n)): stack.append((k, n))
+        for k in reversed(kids(n)):
+            if is_elem(k): stack.append((k, n))
     return out
 # The check mode (APPLY_TREE_CHECK=1: always in pytest and tools/regression.py, never in production runs): whenever a kept
 # index is about to be used, walk again anyway and compare by objgen; on any difference, or an element stored as a direct
@@ -294,6 +297,22 @@ def _stale(what):
     if os.environ.get('APPLY_TREE_STALE_LOG'):              # tests/conftest.py: any stop fails the test session
         with open(os.environ['APPLY_TREE_STALE_LOG'], 'a', encoding='utf-8') as f_: f_.write(f'{STALE_MARK} {what}, used by {where}\n')
     raise TreeIndexStale(f'{what}, used by {where}')
+_PARSED = {}
+def _parsed(x):
+    """The instructions of page or form x, as list(pikepdf.parse_content_stream(x)) gives them. Most steps read every page, so the answer is
+    kept with the content's bytes and given again only while the bytes read now are the same. The list is the caller's own; the
+    instructions in it are shared, and no step changes one (each builds new ones). The check mode parses again and compares."""
+    o = x.obj if isinstance(x, pikepdf.Page) else x
+    if o.objgen == (0, 0): return list(pikepdf.parse_content_stream(x))
+    try:
+        c = o if isinstance(o, pikepdf.Stream) else o.get('/Contents')
+        data = tuple(s.read_bytes() for s in (c if isinstance(c, pikepdf.Array) else [c]))
+    except Exception: return list(pikepdf.parse_content_stream(x))      # what can't be read is the parser's to report
+    got = _PARSED.get(o.objgen)
+    if got is None or got[0] != data: got = _PARSED[o.objgen] = (data, list(pikepdf.parse_content_stream(x)))
+    elif TREE_CHECK and pikepdf.unparse_content_stream(got[1]) != pikepdf.unparse_content_stream(pikepdf.parse_content_stream(x)):
+        _stale(f'the kept instructions of object {o.objgen} differ from a new read')
+    return list(got[1])
 def _og(x): return x.objgen if x is not None else None
 def _check_direct(pairs):
     if any(n.objgen == (0, 0) for n, _ in pairs): _stale('a tag-tree element stored as a direct object')
@@ -375,6 +394,16 @@ def _index_add(n, par):
 def index_fresh():
     """The kept index now matches the tree (after _index_drop / _index_add); the element list is walked again when asked."""
     _kept['index'] = TREE_V; _kept['elems'] = None
+def _index_without(was, out):
+    """The kept index and list of tags after the tags `out` left the tree, and nothing else changed: taken out of both instead of a walk of
+    the whole tree. was: all_elems() from just before. A tag that stood in the tree twice, or has no object number, needs the walk."""
+    gone, stack = set(), list(out)
+    while stack:
+        e = stack.pop()
+        if e.objgen not in gone: gone.add(e.objgen); stack += [k for k in kids(e) if is_elem(k)]
+    if (0, 0) in gone or sum(e.objgen in gone for e, _ in was) != len(gone): return reindex()
+    for e in out: _index_drop(e)
+    _elems[:] = [x for x in was if x[0].objgen not in gone]; _kept['index'] = _kept['elems'] = TREE_V
 def last_on_pages():
     """{page: the last element in tree order that owns a page run there}: one walk, for the anchors of a whole step."""
     out = {}
@@ -396,8 +425,9 @@ def run_of(k, pg):
     """(page, stream, MCID) of a content kid k under an element whose page is pg: an integer or a page /MCR (stream
     None), or an /MCR … /Stm (the form's key; its page is its /Pg, else the element's). None for anything else."""
     if isinstance(k, int): return (pg, None, k)
-    if is_pmcr(k): return (pidx[k.Pg.objgen] if '/Pg' in k else pg, None, int(k.MCID))
-    if is_mcr(k) and isinstance(k.get('/Stm'), pikepdf.Stream) and '/MCID' in k and '/StmOwn' not in k:
+    if not is_mcr(k): return None
+    if '/Stm' not in k: return (pidx[k.Pg.objgen] if '/Pg' in k else pg, None, int(k.MCID))
+    if isinstance(k.get('/Stm'), pikepdf.Stream) and '/MCID' in k and '/StmOwn' not in k:
         return (pidx.get(k.Pg.objgen) if '/Pg' in k else pg, skey(k.Stm), int(k.MCID))
     return None
 def own_runs(n, pg):
@@ -672,7 +702,7 @@ def marked_alt(pno):
     """MCIDs of page pno's own content whose marks carry /ActualText, /Alt or /E (a named property list too)."""
     if pno not in _MARK_ALT:
         res = _inherited(pages[pno - 1], '/Resources') or {}; props = res.get('/Properties') or {}; out = set()
-        for ins in pikepdf.parse_content_stream(pages[pno - 1]):
+        for ins in _parsed(pages[pno - 1]):
             if str(ins.operator) != 'BDC' or len(ins.operands) != 2: continue
             m = tagfix.bdc_mcid(ins.operands, res); d = ins.operands[1]
             if isinstance(d, pikepdf.Name): d = props.get(d)
@@ -1840,37 +1870,41 @@ def op_artifacts(spec):
                                     'why': 'still unreachable: ' + '; '.join(f'{PG(p)} "{t}"' for p, t in missed)})
     by_stream = collections.defaultdict(set)          # (page, stream) -> MCIDs: the page's own content, or one form (#166)
     for (pg, sk, m) in targets: by_stream[(pg, sk)].add(m)
-    done = []
-    for (pg, sk), ms in sorted(by_stream.items(), key=lambda kv: (kv[0][0], kv[0][1] is not None, str(kv[0][1]))):
-        if sk is None: owner_, arr = pages[pg - 1], pt_arr(pg)
-        else:
-            owner_ = form_of(pg, sk)
-            why = 'text inside a form that was not read' if owner_ is None else None
-            if why:
-                for m in ms: reject(f'artifact {PG(pg)} mcid {m}', why)
-                continue
-            arr = pt_form_arr(owner_)
-        out, hit = [], set()
-        ores = (_inherited(owner_, '/Resources') or {}) if sk is None else owner_.get('/Resources')
-        for ins in pikepdf.parse_content_stream(owner_):
-            m_ = tagfix.bdc_mcid(ins.operands, ores) if str(ins.operator) == 'BDC' and len(ins.operands) == 2 else None   # named too (H1)
-            if m_ is not None and m_ in ms and m_ not in hit:
-                m = m_
-                out.append(pikepdf.ContentStreamInstruction([pikepdf.Name('/Artifact'), targets[(pg, sk, m)][2]], pikepdf.Operator('BDC')))
-                hit.add(m)
-            else: out.append(ins)
-        for m in ms - hit: reject(f'artifact {PG(pg)} mcid {m}', 'marked content not found in page stream' if sk is None else 'marked content not found in its form')
-        if not hit: continue
-        if sk is None: owner_.obj.Contents = pdf.make_stream(pikepdf.unparse_content_stream(out))
-        else: owner_.write(pikepdf.unparse_content_stream(out)); _FINS.pop(owner_.objgen, None); _FBYTES.pop(owner_.objgen, None)
-        for m in hit:
-            n, par, props, label = targets[(pg, sk, m)]
-            if n is not None: set_kids(par, without(kids(par), n))
-            elif (pg, sk, m) in released:                      # 147b: only this run leaves its tag; the tag keeps its other text
-                n = released[(pg, sk, m)]; set_kids(n, [k for k in kids(n) if is_elem(k) or run_of(k, eff_pg.get(n.objgen)) != (pg, sk, m)])
-            if arr is not None and m < len(arr): arr[m] = None
-            ok(f'artifact: "{label}"' if sk is None else f'artifact: "{label}" (inside a form)'); done.append((pg, sk, m))
-    for pg, sk, m in done:                     # the reader now sees these as artifacts too
+    done, leave_par = [], {}                          # leave_par: parent objgen -> (parent, the tags that leave it): each parent's kids are written once, at the end
+    try:
+        for (pg, sk), ms in sorted(by_stream.items(), key=lambda kv: (kv[0][0], kv[0][1] is not None, str(kv[0][1]))):
+            if sk is None: owner_, arr = pages[pg - 1], pt_arr(pg)
+            else:
+                owner_ = form_of(pg, sk)
+                why = 'text inside a form that was not read' if owner_ is None else None
+                if why:
+                    for m in ms: reject(f'artifact {PG(pg)} mcid {m}', why)
+                    continue
+                arr = pt_form_arr(owner_)
+            out, hit = [], set()
+            ores = (_inherited(owner_, '/Resources') or {}) if sk is None else owner_.get('/Resources')
+            for ins in _parsed(owner_):
+                m_ = tagfix.bdc_mcid(ins.operands, ores) if str(ins.operator) == 'BDC' and len(ins.operands) == 2 else None   # named too (H1)
+                if m_ is not None and m_ in ms and m_ not in hit:
+                    m = m_
+                    out.append(pikepdf.ContentStreamInstruction([pikepdf.Name('/Artifact'), targets[(pg, sk, m)][2]], pikepdf.Operator('BDC')))
+                    hit.add(m)
+                else: out.append(ins)
+            for m in ms - hit: reject(f'artifact {PG(pg)} mcid {m}', 'marked content not found in page stream' if sk is None else 'marked content not found in its form')
+            if not hit: continue
+            if sk is None: owner_.obj.Contents = pdf.make_stream(pikepdf.unparse_content_stream(out))
+            else: owner_.write(pikepdf.unparse_content_stream(out)); _FINS.pop(owner_.objgen, None); _FBYTES.pop(owner_.objgen, None)
+            for m in hit:
+                n, par, props, label = targets[(pg, sk, m)]
+                if n is not None and (0, 0) in (n.objgen, par.objgen): set_kids(par, without(kids(par), n))
+                elif n is not None: leave_par.setdefault(par.objgen, (par, set()))[1].add(n.objgen)
+                elif (pg, sk, m) in released:                      # 147b: only this run leaves its tag; the tag keeps its other text
+                    n = released[(pg, sk, m)]; set_kids(n, [k for k in kids(n) if is_elem(k) or run_of(k, eff_pg.get(n.objgen)) != (pg, sk, m)])
+                if arr is not None and m < len(arr): arr[m] = None
+                ok(f'artifact: "{label}"' if sk is None else f'artifact: "{label}" (inside a form)'); done.append((pg, sk, m))
+    finally:
+        for par, ns in leave_par.values(): set_kids(par, [k for k in kids(par) if getattr(k, 'objgen', None) not in ns])
+    for pg, sk, m in done:                    # the reader now sees these as artifacts too
         for c in RI.chars_at(pg, sk, m): c['mcid'] = None; c['tag'] = 'Artifact'
         if sk is None or not any(c['mcid'] == m for c in RI.chars_at(pg, None, m)): _HIDDEN.add((pg, m))
         RI.touch(pg)
@@ -3746,7 +3780,7 @@ def drawn_here(pno, m, n):
     share a number with a page run: a tag must never land on that other run (#118 stress run, sojourners). Read before
     any language edit (fix_language_parts runs later), so the page's content is the one pdfplumber read."""
     if pno not in _CONTENT:
-        try: _CONTENT[pno] = list(pikepdf.parse_content_stream(pages[pno - 1]))
+        try: _CONTENT[pno] = _parsed(pages[pno - 1])
         except Exception: _CONTENT[pno] = None
     if _CONTENT[pno] is None: return 'page content not readable'
     if pno not in _PCOUNT:                          # #167: every run's count in one pass per page (count_all: count_codes' rules)
@@ -3779,7 +3813,7 @@ def _fbytes(x):
 def _form_ins(f):
     """The form's original instructions, parsed once (mcsplit never changes its input: each edit works on a copy)."""
     if f.objgen not in _FINS:
-        try: _FINS[f.objgen] = list(pikepdf.parse_content_stream(f))
+        try: _FINS[f.objgen] = _parsed(f)
         except Exception: _FINS[f.objgen] = None
     _FORM_OBJ[f.objgen] = f
     return _FINS[f.objgen]
@@ -3795,7 +3829,7 @@ def _page_forms(pno):
     info = {'ok': True, 'page_mcids': set(), 'direct': {}, 'nested': set(), 'sources': collections.Counter()}
     _PF[pno] = info
     if pno not in _CONTENT:
-        try: _CONTENT[pno] = list(pikepdf.parse_content_stream(pages[pno - 1]))
+        try: _CONTENT[pno] = _parsed(pages[pno - 1])
         except Exception: _CONTENT[pno] = None
     if _CONTENT[pno] is None: info['ok'] = False; return info
     res = _inherited(pages[pno - 1], '/Resources') or {}
@@ -3971,7 +4005,7 @@ def _run_ins(pno, f):
     """The instructions of page pno's own content (f None) or of form f, None when they can't be read, and the resources they name."""
     if f is not None: return _form_ins(f), f.get('/Resources') or _inherited(pages[pno - 1], '/Resources') or {}
     if pno not in _CONTENT:
-        try: _CONTENT[pno] = list(pikepdf.parse_content_stream(pages[pno - 1]))
+        try: _CONTENT[pno] = _parsed(pages[pno - 1])
         except Exception: _CONTENT[pno] = None
     return _CONTENT[pno], _inherited(pages[pno - 1], '/Resources') or {}
 _MARKS = {}
@@ -5671,8 +5705,9 @@ def fix_empty_tags():
     changed = True
     while changed:
         changed = False; named.clear()
-        ks = KidSets()                                     # one set per parent for this pass (the tree is walked again after it)
-        for el, par in all_elems():
+        ks = KidSets()                                     # one set per parent for this pass
+        was, out = all_elems(), []                         # the tags before this pass, and those it removes
+        for el, par in was:
             if same(el, DOC) or el.objgen not in parent_of or not ks.has(par, el): continue
             t = mapped(S(el))
             if t in TABLE_PARTS: continue                          # only with their whole table
@@ -5684,16 +5719,16 @@ def fix_empty_tags():
                                             'why': [f'{S(n)} inside it: {w}' if not same(n, el) else w for n, ws in acc['blocked'] for w in ws][:6]}
                     continue
                 n = count_parts(el); record(el, par); res['tables_removed'].append({'page': eff_pg.get(el.objgen), 'parts': n})
-                set_kids(par, without(kids(par), el)); changed = True; ks.drop(par, el)
+                set_kids(par, without(kids(par), el)); changed = True; ks.drop(par, el); out.append(el)
                 ok('structure: empty table removed (every part proven empty)'); continue
             if kids(el): continue
             b = blockers(el)
             if b:
                 kept_seen[el.objgen] = {'tag': S(el), 'type': t, 'page': eff_pg.get(el.objgen), 'why': b}; continue
             record(el, par)
-            set_kids(par, without(kids(par), el)); changed = True; ks.drop(par, el)
+            set_kids(par, without(kids(par), el)); changed = True; ks.drop(par, el); out.append(el)
             ok('structure: empty tag removed (proven empty)')
-        if changed: reindex()
+        if changed: _index_without(was, out)
     res['kept'] = [v for og, v in kept_seen.items() if og not in removed_ids]
     # in the same pass: no ParentTree entry may point at a removed tag. The ones found stale are expected and recorded; any other
     # is an error. An ID-index entry is expected too: fix_index drops and records it
@@ -5899,7 +5934,7 @@ def fix_paths():
     changed only if it qualifies everywhere the form is drawn; the form is edited once."""
     parsed, streams, rec, spans, under = {}, {}, collections.defaultdict(list), {}, collections.defaultdict(int)
     def instrs(key, stream):
-        if key not in parsed: parsed[key] = list(pikepdf.parse_content_stream(stream)); streams[key] = stream
+        if key not in parsed: parsed[key] = _parsed(stream); streams[key] = stream
         return parsed[key]
     def page_ctx(pno):
         page = pages[pno - 1]; mb = [float(v) for v in page.mediabox]
@@ -6236,7 +6271,7 @@ def _form_uses():
     if _FORM_USES is None:
         _FORM_USES = collections.Counter()
         for pg in pages:
-            for ins in pikepdf.parse_content_stream(pg):
+            for ins in _parsed(pg):
                 if str(ins.operator) == 'Do':
                     x = ((pg.obj.get('/Resources') or {}).get('/XObject') or {}).get(ins.operands[0])
                     if isinstance(x, pikepdf.Stream) and str(x.get('/Subtype')) == '/Form': _FORM_USES[x.objgen] += 1
@@ -6255,7 +6290,7 @@ def _page_text_ops(page, no_decoder=None, spanned=None, state=None, other=None):
         fs, tc, tw, fname = more
         fonts = (res.get('/Font') or {}) if res is not None else {}
         xobjs = (res.get('/XObject') or {}) if res is not None else {}
-        ins_list = list(pikepdf.parse_content_stream(c)); conts[ckey] = (c, ins_list)
+        ins_list = _parsed(c); conts[ckey] = (c, ins_list)
         stack, gs, cur, mcs = [], [], None, []
         for i, ins in enumerate(ins_list):
             op, ops = str(ins.operator), ins.operands
@@ -7260,7 +7295,7 @@ def fix_ocr_fonts():
     def walk(stream, pno, res, tr, depth=0):
         if depth > 12: return
         fonts = (res or {}).get('/Font') or {}; xo = (res or {}).get('/XObject') or {}; cur = None; gs = []
-        for ins in pikepdf.parse_content_stream(stream):
+        for ins in _parsed(stream):
             op, ops = str(ins.operator), ins.operands
             if op == 'q': gs.append((tr, cur))
             elif op == 'Q':
@@ -7741,7 +7776,7 @@ def _hy_invisible(pno, f):
     if key not in _HY_INVIS:
         if f is None:
             if pno not in _CONTENT:
-                try: _CONTENT[pno] = list(pikepdf.parse_content_stream(pages[pno - 1]))
+                try: _CONTENT[pno] = _parsed(pages[pno - 1])
                 except Exception: _CONTENT[pno] = None
             ins, res = _CONTENT[pno], _inherited(pages[pno - 1], '/Resources') or {}
         else: ins, res = _form_ins(f), f.get('/Resources') or _inherited(pages[pno - 1], '/Resources') or {}
@@ -8438,7 +8473,7 @@ def op_split_words(spec):
 
 def _sw_page(pno):
     if pno not in _CONTENT:
-        try: _CONTENT[pno] = list(pikepdf.parse_content_stream(pages[pno - 1]))
+        try: _CONTENT[pno] = _parsed(pages[pno - 1])
         except Exception: _CONTENT[pno] = None
     if _CONTENT[pno] is None: return
     res = _inherited(pages[pno - 1], '/Resources') or {}
@@ -8738,7 +8773,7 @@ def _fix_language_pass():
         original content. `skipped` holds single-run places dropped from a run whose remaining places still split cleanly."""
         page, job = pages[pno - 1], jobs[pno]
         act = units(pno) if active is None else set(active)
-        try: pins = list(pikepdf.parse_content_stream(page))
+        try: pins = _parsed(page)
         except Exception: return None, [], 0, {u: 'page content not readable' for u in act}, {}
         res = _inherited(page, '/Resources') or {}
         streams, fobj, changed = {None: pins}, {}, set()
