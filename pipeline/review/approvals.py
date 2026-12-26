@@ -8,7 +8,7 @@ treating a page picture as the text it shows (lib/textpages.py). The audit offer
     clashes(items, …)        a page treated as text whose alt text or decoration the person accepted or wrote on its card
     check_orders(wo, found)  the check's part: drops every entry that isn't exactly a current offer with an approval
     before(wo)               the approvals of an earlier session, from its own reviewed order, so each keeps the name it was given under
-    record(wo, found)        what review.json says: offered, approved (by whom, when), left alone
+    record(wo, found, as_is) what review.json says: offered, approved or left as it is (by whom, when), and those without a choice
     said(rec, log, …)        record()'s answer as review.md's lines, with what apply.py then did
 
 An approval is for one offer and one hash. A changed PDF, picture, word, row, column or caution gives another hash, and the approval is refused.
@@ -120,13 +120,17 @@ def short(key, it):
     if not isinstance(it, dict): return it
     return {k: it.get(k) for k in (('page', 'header_rows', 'header_cols') if key == 'tables_from_scans' else ('page',))}
 
-def record(wo, found):
-    """For review.json, or None when nothing was offered. Left alone = offered and not chosen: no decision, nothing changed."""
+def record(wo, found, as_is=()):
+    """For review.json, or None when nothing was offered. as_is: leftasis.record()'s rows. `kept`: a person chose to leave it as it is; `left`: offered and
+    not chosen, no decision. Neither changes anything."""
     T, P = found['tables'], found['text_pages']
     if not T and not P: return None
     t, p = ({it[KEYS[k][1]]: it for it in wo.get(k) or []} for k in KEYS); out = {}
-    if T: out['tables'] = {'offered': len(T), 'built': [{**short('tables_from_scans', t[i]), **t[i]['approved']} for i in T if i in t], 'left': [o['page'] for i, o in T.items() if i not in t]}
-    if P: out['text_pages'] = {'offered': len(P), 'as_text': [{'page': o['page'], **p[i]['approved']} for i, o in P.items() if i in p], 'left': [o['page'] for i, o in P.items() if i not in p]}
+    def rest(offers, chosen, kind):
+        mine = {x['target']: x for x in as_is or [] if x['kind'] == kind}; kept = [{'page': o['page'], 'by': mine[i]['by'], 'on': mine[i]['on']} for i, o in offers.items() if i in mine and i not in chosen]
+        return {**({'kept': kept} if kept else {}), 'left': [o['page'] for i, o in offers.items() if i not in chosen and i not in mine]}
+    if T: out['tables'] = {'offered': len(T), 'built': [{**short('tables_from_scans', t[i]), **t[i]['approved']} for i in T if i in t], **rest(T, t, 'scan_table')}
+    if P: out['text_pages'] = {'offered': len(P), 'as_text': [{'page': o['page'], **p[i]['approved']} for i, o in P.items() if i in p], **rest(P, p, 'text_page')}
     return out
 
 def said(rec, log, pages, day):
@@ -134,9 +138,9 @@ def said(rec, log, pages, day):
     pages(list of page numbers) -> their words; day(date) -> its words."""
     L = ['Tables and pages on scans that only a person can approve. Each was offered from where the words stand on the scan. The AI decided none of them.', '']
     n = lambda k, one, many: f'{k} {one if k == 1 else many}'
-    for k, key, done, title, verb, left in (
-            ('tables', 'tables_from_scans', 'built', 'Tables on scanned pages', 'built', 'left as ordinary text: not approved'),
-            ('text_pages', 'text_pages', 'as_text', 'Scanned pages that look like plain text', 'treated as text and no longer tagged as a picture', 'kept as a picture')):
+    for k, key, done, title, verb, kept, left in (
+            ('tables', 'tables_from_scans', 'built', 'Tables on scanned pages', 'built', 'left as ordinary text', 'left as ordinary text: not approved'),
+            ('text_pages', 'text_pages', 'as_text', 'Scanned pages that look like plain text', 'treated as text and no longer tagged as a picture', 'kept as a picture', 'kept as a picture: no choice was made')):
         r = rec.get(k)
         if not r: continue
         got, no = ((log.get(key) or {}).get(x) or [] for x in (done, 'refused')); lost = len(r[done]) - len(got) - len(no)
@@ -144,5 +148,7 @@ def said(rec, log, pages, day):
         L += [f'  - {pages([x["page"]])}: approved by {x["by"]} on {day(x["on"])}' + (f', with {n(x["header_rows"], "header row", "header rows")} and {n(x["header_cols"], "header column", "header columns")}' if k == 'tables' else '') + '.' for x in got]
         L += [f'  - {pages([x["page"]])}: approved, but not done: {x["why"].rstrip(".")}.' for x in no]
         if lost > 0: L.append(f'  - {n(lost, "approval", "approvals")} more {"was" if lost == 1 else "were"} given, and the record does not say that {"it was" if lost == 1 else "they were"} carried out.')
+        for by, on in dict.fromkeys((x['by'], x['on']) for x in r.get('kept') or []):
+            L.append(f'  - {pages([x["page"] for x in r["kept"] if (x["by"], x["on"]) == (by, on)])}: {kept} by {by} on {day(on)}.')
         if r['left']: L.append(f'  - {pages(r["left"])}: {left}.')
     return L

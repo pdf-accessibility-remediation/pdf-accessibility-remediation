@@ -71,7 +71,7 @@ frame and trick a click on Finish.
 """
 import os, re, json, hashlib, time, shutil, secrets, datetime, tempfile, threading, webbrowser, mimetypes, urllib.parse, collections
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
-from . import core, acrobat as AC, theme as TH
+from . import core, acrobat as AC, leftasis, theme as TH
 from lib import flatgroups, headgroups, morenumbers, ocrfix, runlock
 
 PAGE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'page.html')
@@ -212,6 +212,7 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
     core.mark_untaggable(items, untag)
     if not ocr_only: core.mark_spoken(items, R, run_dir)           # #180 L5: where each spoken text went, from the result
     adds = data['addable']
+    for t in adds.get(headgroups.KIND) or []: t.setdefault('sha', headgroups.sha(t['offer']['lines']))      # #227: a review prepared before a group could be left as it is
     fg = Foreground()                                 # round 22 (item 10): page images, Acrobat boxes and searches under way
     form_search, form_lock = {}, threading.Lock()      # "Add a word form" (#176 round 08, item 13): the PDF opens at the first search
     def word_search():
@@ -392,7 +393,7 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
         with hg_lock:
             hg['lines'] = lines
             if not adds.get(headgroups.KIND): adds[headgroups.KIND] = headgroups.addable(lines, was=hg_basis.get('was'), **hg_basis['of'])
-            headgroups.widen(adds, lines, saved_now()[0].get('additions'), **hg_basis['of']); hg['state'] = 'ready'
+            kept = saved_now()[0]; headgroups.widen(adds, lines, (kept.get('additions') or []) + leftasis.groups(kept.get(leftasis.KEY)), **hg_basis['of']); hg['state'] = 'ready'
     def heading_work():
         try: made = core.group_lines_file(R, data.get('pdf'), ((ai or {}).get('source') or {}).get('sha256'), os.path.join(draft_dir, 'lines'), on_start=heading_started)
         except Exception: made = False
@@ -452,7 +453,14 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
                 except Exception: areas.update(dict.fromkeys(todo))
         for p in (p for g in gs or [] for p in g['places']):
             if areas.get(p['page']): p['vis'] = areas[p['page']]
+        leftasis.mark((data.get('hand_edit') or {}).get('targets'), gs, (digest.get('source') or {}).get('sha256'))
         return gs
+    def left_now(left, reviewer):
+        """The draft's "leave it as it is" choices that still fit what this page shows, for the record."""
+        if not left: return []
+        gs = symbols(); unread = () if hg['state'] == 'ready' or adds.get(headgroups.KIND) else (headgroups.KIND,)
+        with hg_lock: now = leftasis.offers(adds, gs, (data.get('hand_edit') or {}).get('targets'))
+        return leftasis.record(left, now, reviewer, unread)
 
     sizes = {}; sizes_lock = threading.Lock()
     def img_sizes():
@@ -832,6 +840,7 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
                    and not isinstance(hba.get('count'), bool) and isinstance(hba.get('sha'), str) else None)
             bu = core.bulk_undo_record(body.get('bulk_undo'))   # round 34: each group approval's Undo, kept with the draft
             pn_out = morenumbers.draft(body.get('pn_out'))      # #227: page numbers taken out of a group that has no choice yet
+            as_is = leftasis.draft(body[leftasis.KEY] if leftasis.KEY in body else saved_now()[0].get(leftasis.KEY), additions)   # #227: a page that was open before this choice existed doesn't send it: what is saved stays
             dr_draft = core.dict_rule_record(body.get('dictionary_rule'))   # #162: book-level Dictionary Language Rule state
             if self.path == '/ocr-verdict':                # on its own, at once; never during or after Finish
                 if not ocr_section(): return self.send(400, {'error': 'This book has no OCR text to review.'})
@@ -944,7 +953,7 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
                 core.save(os.path.join(R, 'review_decisions.json'),
                           {'reviewer': reviewer, 'decisions': decisions, 'additions': additions,
                            **({'session_name': name} if name else {}), **({'session_notes': notes} if notes else {}),
-                           **({'held_back_draft': hba} if hba else {}), **({'bulk_undo': bu} if bu else {}), **({'pn_out': pn_out} if pn_out else {}),
+                           **({'held_back_draft': hba} if hba else {}), **({'bulk_undo': bu} if bu else {}), **({'pn_out': pn_out} if pn_out else {}), **({leftasis.KEY: as_is} if as_is else {}),
                            **({'dictionary_rule': dr_draft} if dr_draft else {}), 'saved_at': saved_at})
                 if not writes or writes[-1][0] != before: writes.append((before, None))   # where the first write started, or a file changed elsewhere
                 writes.append((saved_now()[1], win))
@@ -952,7 +961,7 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
             def version(wrote=True): return {'base': writes[-1][0]} if wrote and base else {}   # under write_lock, after keep()
             was = core.still_earlier(data.get('session'), decisions)
             if hg['state'] == 'ready':                      # #227: a group that a person started from one line, kept in the browser or in an earlier draft
-                with hg_lock: headgroups.widen(adds, hg['lines'], additions, **hg_basis['of'])
+                with hg_lock: headgroups.widen(adds, hg['lines'], additions + leftasis.groups(as_is), **hg_basis['of'])
             def build():
                 wo = core.apply_decisions(ai, items, decisions, reviewer, was)
                 if dr_draft is not None or ((ai.get('language_parts') or {}).get('dictionary_rule') is not None):
@@ -1041,7 +1050,8 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
                     try:
                         keep(last_word=True)                 # the last word of the page, with the Finish dialog's name and notes
                         try: v = core.finish(R, ai, wo, reviewer, date, 'page', decisions=decisions, items=items, additions=additions, gaps_ack=ack,
-                                             figures=core.figure_review(data, decisions, additions, reviewer), held_back=core.held_back_info(R, run_dir), accept_held_back=bool(body.get('held_back_accepted')))   # #159
+                                             figures=core.figure_review(data, decisions, additions, reviewer), held_back=core.held_back_info(R, run_dir), accept_held_back=bool(body.get('held_back_accepted')),   # #159
+                                             left=left_now(as_is, reviewer))
                         except ValueError as e: return self.send(400, {'error': str(e)})
                         result.update(v); ok = True
                         self.send(200, {'finished': True, 'changes': len(v['changes']), 'dropped': v['dropped_on_check'], 'counts': v.get('counts'),

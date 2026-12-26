@@ -49,7 +49,7 @@ def symbols(full, digest):
     figs = digest.get('figures') or []; at = {f['obj']: {'box': f['bbox_pt']} for f in figs if f.get('bbox_pt')}
     has = {f['obj'] for f in figs if str(f.get('alt') or '').strip() or str(f.get('actual_text') or '').strip()}; by = {}
     for g in full.get('glyphs_in_text') or []:
-        if g.get('obj') not in has: by.setdefault(g.get('same_drawing') or ('alone', g.get('obj')), []).append({**{k: g.get(k) for k in ('obj', 'page', 'label', 'image', 'before', 'after')}, **at.get(g.get('obj'), {})})
+        if g.get('obj') not in has: by.setdefault(g.get('same_drawing') or ('alone', g.get('obj')), []).append({**{k: g.get(k) for k in ('obj', 'page', 'label', 'image', 'before', 'after')}, **at.get(g.get('obj'), {}), **({'drawing': g['same_drawing']} if g.get('same_drawing') else {})})
     return [{'image': next((x['image'] for x in ps if x['image']), None), 'places': ps} for ps in sorted(by.values(), key=lambda ps: (-len(ps), ps[0]['page'] or 0))]
 
 def still_heading(h, wo, log):
@@ -82,9 +82,10 @@ def _headers(k):
     said = [n_of(n, one) for n, one in zip(k, ('header row', 'header column')) if n]
     return 'with ' + (' and '.join(said) or 'no headers')
 
-def findings(digest, wo, log, pages, full=None, hidden=None, run=None):
-    """pages(list of page numbers) -> their words ("PDF 9 (printed 3), PDF 12"). hidden: hiddenlines.to_check() of an untagged original."""
-    out = []
+def findings(digest, wo, log, pages, full=None, hidden=None, run=None, left=None):
+    """pages(list of page numbers) -> their words ("PDF 9 (printed 3), PDF 12"). hidden: hiddenlines.to_check() of an untagged original.
+    left(kinds, targets=…, page=…) -> (how many of them a person chose to leave as they are, "by … on …"): review/leftasis.py's who(). They stay findings."""
+    out = []; left_by = left or (lambda *a, **k: (0, ''))
     def add(name, slug, detail, title, intro, lines): out.append({'name': name, 'slug': slug, 'detail': detail, 'title': title, 'intro': intro, 'lines': lines})
     span = lambda r: list(range(r[0], r[1] + 1))
     kept = lambda k: digest.get(k) or (full or {}).get(k)      # decide.py's cut writes them into the digest; an older run has them in fulltext.json
@@ -124,10 +125,10 @@ def findings(digest, wo, log, pages, full=None, hidden=None, run=None):
     if st:
         sure, unsure = [x for x in st if x.get('kind') == 'table'], [x for x in st if x.get('kind') != 'table']
         def one(x):
-            c = x.get('continues') or {}
+            c = x.get('continues') or {}; k, who = left_by(('scan_table',), page=x['page']); who = who if k == sum(1 for y in st if y.get('page') == x['page']) else ''
             return (f'{pages([x["page"]])}: {"likely a table" if x.get("kind") == "table" else "tabular in part, unclear"}, about {x.get("rows")} rows × {x.get("cols")} columns'
                     + (f', "{x["caption"]}"' if x.get('caption') else '') + (f' ({", ".join(x.get("why") or [])})' if x.get('why') else '')
-                    + (f'; may carry on from {pages([c["page"]])} ({c.get("why")})' if c.get('page') else ''), [x['page']])
+                    + (f'; may carry on from {pages([c["page"]])} ({c.get("why")})' if c.get('page') else '') + (f'. Left as ordinary text {who}' if who else ''), [x['page']])
         add(TABLES, 'tables', ' · '.join(([f'{n_of(len(sure), "likely printed table")} with no table tag ({pages([x["page"] for x in sure])})'] if sure else [])
                                           + ([f'{n_of(len(unsure), "area")} tabular in part, unclear ({pages([x["page"] for x in unsure])})'] if unsure else [])),
             'Printed tables with no table tag', 'their words stand in rows and columns on the scan, but a screen reader reads them as ordinary text. '
@@ -170,16 +171,19 @@ def findings(digest, wo, log, pages, full=None, hidden=None, run=None):
                'the page is one picture in the PDF, so one description must cover all of them.', [(f'{pages([f.get("page")])}: {photo_words(f["photographs"])}', [f.get('page')]) for f in ph])
     if tx: add(TEXT_PAGES, 'text-pages', f'{n_of(len(tx), "page")} ({pages([f.get("page") for f in tx])})', 'Pictures that look like pages of plain text',
                'almost nothing is printed on them besides lines of text. Nothing was hidden because of it. A page without this mark can still be plain text.',
-               [(pages([f.get('page')]), [f.get('page')]) for f in tx])
+               [(pages([f.get('page')]) + (f': kept as a picture {w}' if (w := left_by(('text_page',), targets=(f.get('obj'),))[1]) else ''), [f.get('page')]) for f in tx])
     done = {x.get('obj') for x in wo.get('actual_text') or [] if str(x.get('text') or '').strip()} | {x.get('obj') for x in wo.get('alt') or [] if str(x.get('alt') or '').strip()} \
         | {x.get('obj') for x in (wo.get('artifacts') or {}).get('elements') or [] if glyphtext.is_person_decision(wo, x)}
     gs = [(i, [p for p in g['places'] if p['obj'] not in done]) for i, g in enumerate(symbols(full or {}, digest), 1)]; gs = [(i, ps) for i, ps in gs if ps]
     if gs:
         ps = [p for _, g in gs for p in g]
+        def without(g):
+            k, who = left_by(('actual_text',), targets={p['obj'] for p in g})
+            return '' if not k else f'. Left without text {who}' if k == len(g) else f'. {n_of(k, "place")} of these {len(g):,} left without text {who}'
         add(SYMBOLS, 'symbols', f'{n_of(len(ps), "symbol")} inside words on {n_of(len({p["page"] for p in ps}), "page")}, {n_of(len(gs), "different drawing")}: {pages([p["page"] for p in ps])}',
             'Symbols inside words with no text', 'each is a letter or sound mark drawn as a tiny picture, so a screen reader skips it in the middle of the word. No text is suggested, because no AI may '
             'write the document\'s text. On the review page, "Symbols Inside Words" shows each drawing: a person enters what it stands for. ▯ marks its place.',
-            [(f'Drawing {i}, {n_of(len(g), "place")}: ' + ' · '.join(f'{pages([p["page"]])} "{p["before"] or ""}▯{p["after"] or ""}"' for p in g), sorted({p['page'] for p in g if p['page']})) for i, g in gs])
+            [(f'Drawing {i}, {n_of(len(g), "place")}: ' + ' · '.join(f'{pages([p["page"]])} "{p["before"] or ""}▯{p["after"] or ""}"' for p in g) + without(g), sorted({p['page'] for p in g if p['page']})) for i, g in gs])
     groups, many = plainwhy.hidden_groups(hidden or {}), {int(p): n for p, n in ((hidden or {}).get('many') or {}).items()}
     if groups or many:
         add(HIDDEN, 'hidden', n_of(len({p for _, ps in groups for p in ps} | set(many)), 'page'), HIDDEN_ROW,

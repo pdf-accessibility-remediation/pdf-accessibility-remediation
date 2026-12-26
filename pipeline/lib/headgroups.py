@@ -18,7 +18,7 @@ A choice is an entry of the work order's `heading_groups`: {id, level, lines: [{
 the name and the day of the person who decided it, so a later review that changes one line doesn't sign the others again. `y` (the height on the page, in
 points) and `of` (how often its words stand on the page) must still be the same when the choice is applied: a tag's number alone could name another line.
 """
-import collections, datetime, re, statistics
+import collections, datetime, hashlib, re, statistics
 from lib import headfilter, ruleheads
 
 KEY, KIND, FILE = 'heading_groups', 'heading_group', 'heading_lines.json'
@@ -283,6 +283,11 @@ def addable(data, wo=None, ap=None, was=None, labels=None):
     return out
 
 
+def sha(rows):
+    """What a group shows, for a choice to leave it as it is (review/leftasis.py): the same lines with the same words, in any order."""
+    return hashlib.sha256('\x1f'.join(sorted(f'{r["obj"]}|{r["page"]}|{r["text"]}' for r in rows)).encode()).hexdigest()[:16]
+
+
 def _item(g, data, level_of, labels=None, earlier=None):
     lab = lambda p: (labels or {}).get(str(p)) or (labels or {}).get(p); p = g['lines'][0]['page']
     rows = [{'obj': x['obj'], 'page': x['page'], 'label': lab(x['page']), 'text': x['text'].strip(), 'box': x['box'], 'vis': x['vis'], **{k: x[k] for k in ('y', 'of') if k in x}, **({'odd': o} if o else {}), 'on': on,
@@ -290,7 +295,7 @@ def _item(g, data, level_of, labels=None, earlier=None):
     rows += [{'obj': x['obj'], 'page': x['page'], 'label': lab(x['page']), 'text': x['text'].strip(), 'box': x['box'], 'vis': x['vis'], 'on': False, 'why': JOINED} for x in with_text(data, g)]
     e = None if not earlier else {'level': earlier.get('level'), **{k: {r['obj']: {'by': r.get('by'), 'on': r.get('on')} for r in _l(earlier.get(k))} for k in ('lines', 'left')}}
     return {'id': f'add:{KIND}:{g["id"]}', 'kind': KIND, 'key': KIND, 'target': g['id'], 'label': f'Lines that look alike, from PDF {p}', 'page': p, 'page_label': lab(p), 'before': None, 'default': None,
-            'edit': KIND, 'options': list(LEVELS), 'context': {}, 'images': [], 'offer': {'kind': g['kind'], 'level': suggested(data, g['lines'], level_of), 'lines': rows, **({'start': g['start']} if g.get('start') else {})},
+            'edit': KIND, 'options': list(LEVELS), 'context': {}, 'images': [], 'sha': sha(rows), 'offer': {'kind': g['kind'], 'level': suggested(data, g['lines'], level_of), 'lines': rows, **({'start': g['start']} if g.get('start') else {})},
             **({'earlier': e} if e else {})}
 
 

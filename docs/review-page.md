@@ -745,7 +745,29 @@ capitals look like ordinary ones. They come from the audit: a run audited earlie
 - Each place is then an ordinary card under "Added by You". "Change this place" opens it, for a place that differs.
 - **Clear** takes the text of that drawing back.
 - Two drawings are grouped only when their picture data is identical, so one letter can have more than one row.
+- **Leave without text** records for a drawing that its places stay as they are ([Leaving an item as it is](#leaving-an-item-as-it-is)).
 - A symbol left without text stays in `review.md` and in "What Needs a Person". Runs whose audit came before this list don't show the section.
+
+### Leaving an item as it is
+
+In five sections nothing changes in the PDF until a person chooses something: "Tables on Scanned Pages", "Pages That Look Like Plain Text",
+"Lines That Look Like Headings", "Symbols Inside Words" and "Edited by Hand". There, leaving an item as it is is a choice of its own (#227).
+
+| Section | The button | The status afterwards |
+|---|---|---|
+| Tables on Scanned Pages | "Leave as it is" | Left as ordinary text. |
+| Pages That Look Like Plain Text | "Keep as a picture" | Kept as a picture. |
+| Lines That Look Like Headings | "Leave these lines as text", or "… as they are" | Left as text., or Left as they are. |
+| Symbols Inside Words | "Leave without text" | Left without text. |
+| Edited by Hand | "Leave without alt text" | Left without alt text. |
+
+- **It counts.** The section list says "3 of 17": the items with a choice of either kind. An item without a choice says "Not decided yet".
+- **It requires a name** under "Reviewer". The name and the day are recorded; the page doesn't show them.
+- **It changes nothing in the PDF** and is not an approval. It isn't in the work order, and what it leaves open stays a finding in the report, with "left as ordinary
+  text by … on …" beside it.
+- **A later review shows it again.** When the item has changed since (another reading of the table, a line more in the group, another PDF after an edit by hand),
+  the page asks about it again and says why.
+- "Undo my choice" takes it back. An item holds one choice: choosing the other one replaces it.
 
 ### Tables on scanned pages
 
@@ -759,8 +781,8 @@ no button approves more than one.
 - A number is marked when it is written differently from most others in its column: no decimal point where the others have one, a missing or misplaced comma, a hyphen, colon, gap or letter inside. Columns with fewer than four numbers, year ranges and rows in another unit are left unmarked. Where a column holds a second number in brackets, as in 120 (45%), only the first one is compared. The value itself is never changed.
 - **A number without a mark can be wrong too.** A misread digit (37 for 31) looks like any other number, and no mark finds it.
 - **A lost minus sign is never marked** (4.2 for -4.2). Compare the sign of every number with the page.
-- **Header Rows** and **Header Columns** start at the numbers that were read. Changing one takes an approval back.
-- **Leave as it is** takes an approval back too.
+- **Header Rows** and **Header Columns** start at the numbers that were read. Changing one takes an approval back, and the card says so. A choice to leave the table stays.
+- **Leave as it is** is a choice too, and counts as one ([Leaving an item as it is](#leaving-an-item-as-it-is)). **Undo my choice** takes either choice back.
 - A word the OCR misread is not corrected here. A value that is not the one printed in that place is a reason to leave the table.
 - "Suspected Tables That Can't Be Built Here" lists the others, each page beside its reason. They are still work for a person in a PDF editor.
 
@@ -772,7 +794,8 @@ project has tested yet how often a person misses such an error in this view. Lis
 Some page scans are tagged as one picture although only text is printed on them. "Scanned Pages That Look Like Plain Text" (#227)
 shows these pages small, none selected. A click on a page opens it large on top of the review page, where handwriting,
 formulas and small drawings can be seen. The person selects the pages that hold only text, one by one, then "Treat selected pages as text",
-and confirms once for the pages named there. No button selects all of them. Each page can be taken back with "Keep as a picture".
+and confirms once for the pages named there. "Keep selected pages as pictures" records the other choice for them. No button selects all of the pages.
+Each page has its own "Keep as a picture" and, once chosen, "Undo my choice" ([Leaving an item as it is](#leaving-an-item-as-it-is)).
 A page on which two or more lines look like formulas isn't offered and stays a picture: formulas go to a person. A single or badly
 read formula isn't noticed this way, so each page still has to be looked at.
 
@@ -923,6 +946,8 @@ running heads, map labels, lines in a table and lines of the contents pages are 
   for nothing until the button is pressed.
 - **"Make these 437 lines headings (level 3)"** makes the choice. The number and the level follow the selection and the list. A line selected or
   deselected later changes the choice at once, and "Undo this choice for these 437 lines" takes all of it back.
+- **"Leave these lines as text"** records that none of them is a heading ("Leave these lines as they are" when some of them are headings already).
+  See [Leaving an item as it is](#leaving-an-item-as-it-is).
 - **"Find lines that look like this one"** starts from one line. Enter a page, and each possible heading on it has this button. It finds
   the lines that look alike in the whole book, also when they are too few or too close together to be offered.
 

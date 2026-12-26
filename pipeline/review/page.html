@@ -268,7 +268,9 @@ section > h2 { font-size: 16px; margin: 18px 0 8px; padding-bottom: 4px; border-
 .st-cells table { border-collapse: collapse; width: 100%; font-size: 14px; } .st-cells td, .st-cells th { border: 1px solid var(--rule); padding: 4px 7px; text-align: left; vertical-align: top; font-weight: 400; overflow-wrap: anywhere; }
 .st-cells th, .st-cells .hd { font-weight: 700; background: color-mix(in srgb, var(--ink) 9%, var(--panel)); } .st-cells .lit { background: color-mix(in srgb, var(--accent) 16%, var(--panel)); }
 .st-cells .here, .st-cells :focus { outline: 3px solid var(--accent); outline-offset: -3px; } .st-cells .ask { border: 2px dashed var(--warn); background: var(--flag); }
-.st-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: 8px 0; } .st-acts input { width: 5em; } .st-status { font-weight: 600; } .st-status.yes { color: var(--ok); }
+.st-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: 8px 0; } .st-acts input { width: 5em; } .st-acts [hidden] { display: none; }
+.st-acts button[aria-pressed="true"] { border-color: var(--ok); box-shadow: inset 0 0 0 1px var(--ok); } .st-acts button[aria-pressed="true"]::before { content: "✓ " / ""; }   /* #227: the choice that stands */
+ .st-status { font-weight: 600; } .st-status.yes { color: var(--ok); }
 .tp-grid { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); gap: 12px; } .tp-grid .imgs img { max-height: 320px; } .tp-grid > li { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px; }
 .st-why:empty { display: none; } .st-checks ul { margin: 4px 0; padding-left: 20px; } .st-checks li li { margin: 0; } .st-checks button.aslink { min-height: 24px; text-align: left; }
 .ocrtext mark { background: var(--flag); color: inherit; outline: 1px dashed var(--warn); }
@@ -521,6 +523,7 @@ function twParts(st) {                                 // every piece of the rev
   const m = new Map(), put = (k, v) => { if (twText(v) !== '') m.set(k, v); };
   for (const [id, d] of Object.entries(st.decisions || {})) { const { note, ...rest } = d || {}; put('decision:' + id, rest); put('note:' + id, note); }
   for (const a of st.additions || []) put('added:' + aid(a), a);
+  for (const [id, l] of Object.entries(st.left_as_is || {})) if (!m.has('added:' + id)) put('added:' + id, { left_as_is: l.sha, by: l.by, on: l.on });      // an item holds one choice or the other: one piece
   if (st.reviewer !== TW_DEFAULTS.reviewer) put('reviewer', st.reviewer);            // the name and "Session 1" the page starts with are nobody's change
   if (st.session_name !== TW_DEFAULTS.session_name) put('session_name', st.session_name);
   put('session_notes', st.session_notes); put('held', st.held_back_draft);
@@ -546,7 +549,11 @@ function twPut(st, key, v) {                           // one piece into a state
   if (kind === 'decision' || kind === 'note') {
     const d = st.decisions[id] || {}, nu = kind === 'note' ? { ...d, note: v || '' } : { ...(v || {}), ...('note' in d ? { note: d.note } : {}) };
     if (twText(nu)) st.decisions[id] = nu; else delete st.decisions[id];
-  } else if (kind === 'added') { const at = st.additions.findIndex(a => aid(a) === id); st.additions.splice(at < 0 ? st.additions.length : at, at < 0 ? 0 : 1, ...(v ? [v] : [])); }
+  } else if (kind === 'added') {
+    const at = st.additions.findIndex(a => aid(a) === id), left = v && v.left_as_is, all = st.left_as_is || (st.left_as_is = {});
+    st.additions.splice(at < 0 ? st.additions.length : at, at < 0 ? 0 : 1, ...(v && !left ? [v] : []));
+    if (left) all[id] = { sha: left, by: v.by, on: v.on }; else delete all[id];
+  }
   else if (kind === 'held') { if (v) st.held_back_draft = v; else delete st.held_back_draft; }
   else if (kind === 'pnout') { const all = st.pn_out || (st.pn_out = {}); if (v) all[id] = v; else delete all[id]; }
   else if (kind === 'undo') {
@@ -561,8 +568,8 @@ function twPut(st, key, v) {                           // one piece into a state
 const twCopy = v => JSON.parse(JSON.stringify(v));
 function twState(sv) {                                 // the saved file's content as the page's state
   return twCopy({ reviewer: sv.reviewer || '', decisions: sv.decisions || {}, additions: sv.additions || [], session_name: sv.session_name || '',
-    session_notes: sv.session_notes || '', saved_at: sv.saved_at || '', ...(sv.held_back_draft ? { held_back_draft: sv.held_back_draft } : {}),
-    ...(sv.bulk_undo ? { bulk_undo: sv.bulk_undo } : {}), ...(sv.pn_out ? { pn_out: sv.pn_out } : {}), ...(sv.dictionary_rule ? { dictionary_rule: sv.dictionary_rule } : {}) });
+    session_notes: sv.session_notes || '', saved_at: sv.saved_at || '', left_as_is: sv.left_as_is || {},
+    ...(sv.held_back_draft ? { held_back_draft: sv.held_back_draft } : {}), ...(sv.bulk_undo ? { bulk_undo: sv.bulk_undo } : {}), ...(sv.pn_out ? { pn_out: sv.pn_out } : {}), ...(sv.dictionary_rule ? { dictionary_rule: sv.dictionary_rule } : {}) });
 }
 function twChanges(known, st, open) {                  // what this window holds and the saved version doesn't: its changes, then the open differences
   const have = twTexts(st), keys = [], out = [];
@@ -592,15 +599,19 @@ function twJoin(saved, changes) {                      // the saved state with t
 // the server's saved choices, or this browser's when they are newer (both stamped with the browser's clock)
 let state = { reviewer: srv.reviewer || '', decisions: srv.decisions || {}, additions: srv.additions || [],
               session_name: srv.session_name || '', session_notes: srv.session_notes || '', saved_at: srv.saved_at || '',
+              left_as_is: srv.left_as_is || {},                                          // #227: what a person chose to leave as it is
               ...(srv.held_back_draft ? { held_back_draft: srv.held_back_draft } : {}),   // review 31 L3
               ...(srv.bulk_undo ? { bulk_undo: srv.bulk_undo } : {}),                    // round 34: each group approval's Undo
               ...(srv.pn_out ? { pn_out: srv.pn_out } : {}),                             // #227: page numbers taken out of a group that has no choice yet
               ...(srv.dictionary_rule ? { dictionary_rule: srv.dictionary_rule } : {}) };   // #162: dictionary language rule draft
 try {
   const s = JSON.parse(localStorage.getItem(KEY) || 'null');
-  if (s && s.decisions && (!state.saved_at || (s.saved_at && new Date(s.saved_at) >= new Date(state.saved_at)))) state = Object.assign({ additions: [] }, s);
+  if (s && s.decisions && (!state.saved_at || (s.saved_at && new Date(s.saved_at) >= new Date(state.saved_at)))) state = Object.assign({ additions: [], left_as_is: state.left_as_is }, s);
 } catch (e) {}
-const twTidy = () => { state.additions = (state.additions || []).filter(a => addById[aid(a)] || (a.kind === 'language_form' && DATA.word_forms_addable) || a.kind === 'heading_group'); };   // item 13: a word form has no addable target; #227: hgLoad() looks after the groups
+// #227: "leave it as it is", chosen by a person: {id: {sha, by, on}}, the id as its addition would have it. It is no addition, so it changes nothing in
+// the PDF: the server keeps it with the draft and in the record. sha: what was shown. When that has changed since, the item is asked about again.
+const leftTidy = () => { const all = state.left_as_is = state.left_as_is || {}; for (const a of state.additions) { delete all[aid(a)]; if (a.kind === 'decoration') delete all['add:alt:' + a.target]; } };
+const twTidy = () => { state.additions = (state.additions || []).filter(a => addById[aid(a)] || (a.kind === 'language_form' && DATA.word_forms_addable) || a.kind === 'heading_group'); leftTidy(); };   // item 13: a word form has no addable target; #227: hgLoad() looks after the groups
 twTidy();
 // 302: the version the page started from; this window; its copy in the browser, beside the other windows' (the copy above, one
 // for all windows, is from an earlier version of this page)
@@ -692,7 +703,7 @@ function tc(s) {
 }
 const pg = (p, lab) => p == null ? '' : 'PDF p. ' + p + (lab && String(lab) !== String(p) ? ' (printed ' + lab + ')' : '');
 const show = v => v == null || v === '' ? '—' : typeof v === 'string' ? v : valueWords(v, '');
-function persist() { state.saved_at = new Date().toISOString(); if (twBase) twStore(); else try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} saveSoon(); draftCheckStale(); }
+function persist() { leftTidy(); state.saved_at = new Date().toISOString(); if (twBase) twStore(); else try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} saveSoon(); draftCheckStale(); }
 
 // ---------------------------------------------------------------- saving: automatic (there is no Save button)
 // Every change goes to the run about half a second after it is made, and at once when the focus leaves its card (POST
@@ -1687,9 +1698,19 @@ if (OCR_ONLY) {                                        // the OCR section alone:
 // a PDF edited by hand (DATA.hand_edit): its touched figures, each with an Add alt text button (not decisions: the alt text
 // is added through "Added by You"), and the review it came from, read-only (already in the file, never applied again)
 const added = t => state.additions.find(a => aid(a) === 'add:' + t.kind + ':' + t.target);
+// #227: left as it is (state.left_as_is), for an item of what is shown now (t.sha); decided: that or an addition
+const itemId = t => 'add:' + t.kind + ':' + t.target, leftNow = t => { const l = state.left_as_is[itemId(t)]; return l && l.sha === t.sha && !added(t) ? l : null; };
+const decided = t => !!(added(t) || leftNow(t)), countOf = ts => fmtN(ts.filter(decided).length) + ' of ' + fmtN(ts.length);
+const leftOld = t => { const l = state.left_as_is[itemId(t)]; return !!l && l.sha !== t.sha && !added(t); };      // chosen for something that has changed since
+const LEFT_CHANGED = ' It was left as it is before, but what is shown here has changed since, so a new choice is required.';
+const leave = t => { drop(itemId(t)); state.left_as_is[itemId(t)] = { sha: t.sha, by: state.reviewer.trim(), on: localDay() }; };      // under a name: needName() comes first
+const undoChoice = t => { drop(itemId(t)); delete state.left_as_is[itemId(t)]; };
+const undoBtn = attr => '<button type="button" ' + attr + '>Undo my choice</button>';
+const handDeco = t => t.kind === 'alt' && addById['add:decoration:' + t.target], handIs = t => added(t) || handDeco(t) && added(handDeco(t));      // its alt text, or its mark as decoration where that is offered
+const handDone = t => !!(handIs(t) || leftNow(t));
 function handSections() {
   const he = DATA.hand_edit; if (!he || (isFilter(view) && view !== 'left')) return [];   // #58: the choice views list cards only
-  const ts = (he.targets || []).filter(t => view !== 'left' || !added(t));
+  const ts = (he.targets || []).filter(t => view !== 'left' || !handDone(t));
   // the summary first (what the edit changed, and what to do), then a card per touched figure; the heading counts the cards
   const out = ts.length || view !== 'left' ? [{ id: 'edited', title: 'Edited by hand', hand: true, items: [{ summary: true }].concat(ts), count: ts.length }] : [];
   const er = he.earlier;
@@ -1759,9 +1780,9 @@ function handSummary() {
 // an addition, the Check First cards not reviewed (by group), and the other decisions not reviewed
 function todoHtml() {
   const he = DATA.hand_edit || {}, ts = he.targets || [], open = it => !(state.decisions[it.id] || {}).status, li = [];
-  const alt = ts.filter(t => !added(t)).length;
-  li.push(alt ? '<li>Add alt text: ' + alt + ' of ' + ts.length + ' ' + (ts.length === 1 ? 'figure' : 'figures') + ' under "' + esc(tc('Edited by hand')) + '" (<a href="#edited" data-view="priority">go</a>)</li>'
-              : ts.length ? '<li>✓ Alt text added for every figure the edit touched</li>' : '');
+  const alt = ts.filter(t => !handDone(t)).length;
+  li.push(alt ? '<li>Alt text to decide: ' + alt + ' of ' + ts.length + ' ' + (ts.length === 1 ? 'figure' : 'figures') + ' under "' + esc(tc('Edited by hand')) + '" (<a href="#edited" data-view="priority">go</a>)</li>'
+              : ts.length ? '<li>✓ Every figure the edit touched has a choice</li>' : '');
   const byG = {};
   for (const it of items) if (it.priority && open(it)) (byG[it.priority] = byG[it.priority] || []).push(it);
   for (const g of Object.keys(byG)) li.push('<li>Check: ' + byG[g].length + ' under "' + esc(tc(g + '. ' + DATA.groups[g])) + '" (<a href="#grp-' + g + '" data-view="priority">go</a>)</li>');
@@ -1771,7 +1792,7 @@ function todoHtml() {
 }
 function handCard(t) {
   if (t.summary) return handSummary();
-  const it = addById['add:' + t.kind + ':' + t.target], a = added(t), rows = [];
+  const it = addById['add:' + t.kind + ':' + t.target], a = handIs(t), left = leftNow(t), rows = [], id = esc(t.kind + '-' + t.target);
   const row = (k, v) => rows.push('<dt>' + tc(k) + '</dt><dd>' + v + '</dd>');
   row('Page', esc(pg(t.page, it && it.page_label) || 'PDF ' + t.page));
   row('What happened', t.why === 'lost_tag'
@@ -1783,11 +1804,13 @@ function handCard(t) {
   else if (t.ai_decoration) row('Suggested by the AI', 'This looks like decoration (' + esc(t.ai_decoration) + '). Add alt text only if it shows something a reader needs.');
   else if (t.ai_deferral) row('Left to You by the AI', esc(t.ai_deferral) + ' To ask the AI about this figure, close this page and select Ask the AI for More on the run page.');
   if (t.ai && t.ai_concern) row('Concern from the AI', esc(t.ai_concern));
-  row('Now', a ? 'Added: “' + esc(String(a.value).slice(0, 160)) + '” · <a href="#card-' + esc(aid(a)) + '" data-card="card-' + esc(aid(a)) + '">' + esc('Go to your addition') + '</a>'
-               : 'No alt text yet.');
-  return '<article class="card hand"' + (a ? ' data-done="1"' : '') + ' id="hand-' + esc(t.kind + '-' + t.target) + '"><dl class="fields">' + rows.join('') + '</dl>' +
+  row('Now', a ? (a.kind === 'decoration' ? 'Marked as decoration, so screen readers skip it' : 'Added: “' + esc(String(a.value).slice(0, 160)) + '”') + ' · <a href="#card-' + esc(aid(a)) + '" data-card="card-' + esc(aid(a)) + '">' + esc('Go to your addition') + '</a>'
+               : left ? 'Left without alt text.' : 'No alt text yet.' + (leftOld(t) ? LEFT_CHANGED : ''));
+  const add = (kind, target, w, cls) => '<button type="button"' + cls + ' data-add-kind="' + esc(kind) + '" data-add-target="' + esc(target) + '">' + w + '</button>';
+  return '<article class="card hand"' + (a || left ? ' data-done="1"' : '') + ' id="hand-' + id + '" tabindex="-1"><dl class="fields">' + rows.join('') + '</dl>' +
     (it ? imagesHtml(it) : '') +
-    (a ? '' : '<div class="controls"><button type="button" class="primary" data-add-kind="' + esc(t.kind) + '" data-add-target="' + esc(t.target) + '">' + esc('Add alt text') + '</button></div>') + '</article>';
+    (a || finished ? '' : '<div class="controls">' + add(t.kind, t.target, 'Add alt text', ' class="primary"') + (handDeco(t) ? add('decoration', t.target, 'Mark as decoration', '') : '') +
+      (left ? undoBtn('data-hand="undo"') : '<button type="button" data-hand="leave" aria-describedby="leave-' + id + '">Leave without alt text</button><span class="ctx" id="leave-' + id + '">Screen readers announce a figure without a description.</span>') + '</div>') + '</article>';
 }
 function earlierList(er) {
   const by = {};
@@ -2641,8 +2664,10 @@ state.additions = state.additions.filter(a => !outdated.has(aid(a)));
 const changedSince = (t, what) => outdated.has(t.id) || t.earlier && t.earlier.sha !== t.sha ? ' It was approved ' + (t.earlier ? 'in a previous session' : 'before') + ', but what is shown for ' + what + ' has changed since. That approval no longer counts: compare it with the page again.' : '';
 function stStatus(t) {
   const a = added(t), v = a && a.value, e = t.earlier || {};
-  return a ? 'Approved: this table is built when the review is finished.' + wasBy(t, e.sha === v.sha && e.header_rows === v.header_rows && e.header_cols === v.header_cols) : 'Left as it is.' + changedSince(t, 'this table');
+  return a ? 'Approved: this table is built when the review is finished.' + wasBy(t, e.sha === v.sha && e.header_rows === v.header_rows && e.header_cols === v.header_cols) : leftNow(t) ? 'Left as ordinary text.'
+    : stBack.has(t.id) ? 'The headers changed, so the approval was taken back. Select "Build this table" to approve it again.' : 'Not decided yet: this table stays as ordinary text.' + (leftOld(t) ? LEFT_CHANGED : changedSince(t, 'this table'));
 }
+const stBack = new Set();                               // tables whose approval other headers took back: their status says so until the next choice
 function leftOut(xs, title) {                          // what can't be decided here: each page beside its reason
   return !(xs || []).length ? '' : longList('left:' + title, title + ' (' + fmtN(xs.length) + ')', '', xs, x => pageBeside(x.page, '<p>' + esc(upper(x.why)) + '</p>'), 'rh-list', false);
 }
@@ -2653,7 +2678,7 @@ function renderScanTables() {
     box.dataset.drawn = '1';
     box.innerHTML = '<h2 id="stTitle" tabindex="-1">Tables on Scanned Pages (' + fmtN(SCANT.length) + ')</h2>' + (SCANT.length ?
       '<p>A screen reader reads these printed tables as ordinary text. Each one was read into rows and columns from where its words stand on the scan, and that reading can be wrong. Compare every row, ' +
-      'column name and value with the page. Select "Build this table" only when every word stands in the right cell and the headers are right. Until then nothing changes: in any doubt, leave the table as it is.</p>' +
+      'column name and value with the page. Select "Build this table" only when every word stands in the right cell and the headers are right. Until then nothing changes. In any doubt, select "Leave as it is": the table stays ordinary text, and the choice is recorded.</p>' +
       '<p class="ctx">A word misread by the OCR is not corrected here. A value that is not the one printed in that place is a reason to leave the table. ' +
       'Cells marked "check" are doubtful. A cell without the mark can be wrong too: a misread digit often looks like any other number. ' +
       '<b>A lost minus sign is never marked.</b> Compare the sign of every number with the page.</p>' : '') +
@@ -2661,7 +2686,7 @@ function renderScanTables() {
         ' · ' + t.offer.rows.length + ' rows, ' + t.offer.cols.length + ' columns · <span class="st-sum"></span></summary><div class="st-body"></div></details>').join('') +
       leftOut(no, 'Suspected Tables That Can\'t Be Built Here');
   }
-  SCANT.forEach(t => { const d = document.getElementById('card-' + t.id); d.querySelector('.st-sum').textContent = added(t) ? 'Approved' : 'Left as it is' + (changedSince(t, '') ? ' (changed since it was approved)' : ''); if (d.open) stDraw(t, d); });
+  SCANT.forEach(t => { const d = document.getElementById('card-' + t.id); d.querySelector('.st-sum').textContent = added(t) ? 'Approved' : leftNow(t) ? 'Left as ordinary text' : 'Not decided yet' + (leftOld(t) ? ' (changed since it was left as it is)' : changedSince(t, '') ? ' (changed since it was approved)' : ''); if (d.open) stDraw(t, d); });
 }
 function stDraw(t, d) {
   const o = t.offer, body = d.querySelector('.st-body'), hr = Math.min(5, o.rows.length - 1);
@@ -2670,7 +2695,7 @@ function stDraw(t, d) {
       '<div class="st-two"><div><h3>The Printed Page</h3><div class="st-scroll"><div class="st-pic"><img src="/_audit/' + esc(o.crop) + '" data-page="' + esc(t.page) + '"' + (t.page_label ? ' data-lab="' + esc(t.page_label) + '"' : '') + ' data-part="' + esc(o.crop_box.join(' ')) + '"' + opens('The printed table on ' + pdfPage(t.page, t.page_label)) + '><i hidden></i></div></div></div><div><h3 id="sth-' + esc(t.target) + '">What Was Read</h3><div class="st-scroll st-cells"></div><p class="st-why" role="status"></p>' +
       '<p class="ctx">Select a cell to see its place on the page; the arrow keys move between cells. Header cells are bold. A dashed cell marked "check" is doubtful.</p></div></div>' +
       (finished ? '' : '<div class="st-acts"><label>Header Rows <input type="number" data-st="rows" min="0" max="' + hr + '"></label><label>Header Columns <input type="number" data-st="cols" min="0" max="' + (o.cols.length - 1) + '"></label>' +
-        '<button type="button" class="primary" data-st="build">Build this table</button><button type="button" data-st="leave">Leave as it is</button></div>') + '<p class="st-status" role="status"></p>';
+        '<button type="button" class="primary" data-st="build">Build this table</button><button type="button" data-st="leave">Leave as it is</button>' + undoBtn('data-st="undo"') + '</div>') + '<p class="st-status" role="status"></p>';
     const h = headNow(t), r = body.querySelector('[data-st=rows]'); if (r) { r.value = h[0]; body.querySelector('[data-st=cols]').value = h[1]; }
   }
   const [rows, cols] = headNow(t);
@@ -2678,7 +2703,9 @@ function stDraw(t, d) {
     return '<' + (th ? 'th scope="' + (j < rows ? 'col' : 'row') + '"' : 'td') + ' data-r="' + j + '" data-i="' + i + '" tabindex="' + (j || i ? -1 : 0) + '"' + (c.colspan > 1 ? ' colspan="' + c.colspan + '"' : '') + (c.rowspan > 1 ? ' rowspan="' + c.rowspan + '"' : '') +
       (c.uncertain || hd && !th ? ' class="' + (c.uncertain ? 'ask' : '') + (hd && !th ? ' hd' : '') + '"' : '') + (c.uncertain ? ' title="' + esc(c.uncertain) + '"' : '') + '>' + (c.text ? esc(c.text) : '<span class="ctx">(empty)</span>') + (c.uncertain ? ' <span class="ctx">(check)</span>' : '') + '</' + (th ? 'th' : 'td') + '>'; }).join('') + '</tr>').join('') + '</table>';
   body.querySelector('.st-pic i').hidden = true;
-  const s = body.querySelector('.st-status'); if (s.innerHTML !== stStatus(t)) s.innerHTML = stStatus(t); s.classList.toggle('yes', !!added(t));
+  const s = body.querySelector('.st-status'); if (s.innerHTML !== stStatus(t)) s.innerHTML = stStatus(t); s.classList.toggle('yes', decided(t));
+  const is = { build: !!added(t), leave: !!leftNow(t) };
+  body.querySelectorAll('.st-acts button').forEach(b => { if (b.dataset.st === 'undo') b.hidden = !decided(t); else b.setAttribute('aria-pressed', is[b.dataset.st]); });
 }
 function stChecks(o) {                                  // every doubtful cell under its reason; a link goes to the cell
   const by = new Map(); o.rows.forEach((r, j) => r.forEach((c, i) => { if (c.uncertain) by.set(c.uncertain, (by.get(c.uncertain) || []).concat([[j, i, c]])); }));
@@ -2702,20 +2729,22 @@ stBox.addEventListener('click', e => {
   if (b.dataset.st === 'cell') { const [j, i] = b.dataset.to.split(' '); b.closest('details').querySelector('.st-cells [data-r="' + j + '"][data-i="' + i + '"]').focus(); return; }
   if (finished) return;
   const d = b.closest('details'), t = addById[d.dataset.aid], o = t.offer;
+  if (b.dataset.st !== 'undo' && !state.reviewer.trim()) return needName();      // a choice carries a name from the start
+  stBack.delete(t.id);
   if (b.dataset.st === 'build') {
-    if (!state.reviewer.trim()) return needName();      // an approval carries a name from the start
     const [rows, cols] = ['rows', 'cols'].map(k => { const v = d.querySelector('[data-st=' + k + ']').value.trim(); return /^\d+$/.test(v) ? Number(v) : NaN; });
     if (!(rows <= Math.min(5, o.rows.length - 1) && cols < o.cols.length)) return msg('Header Rows can be 0 to ' + Math.min(5, o.rows.length - 1) + ', and Header Columns 0 to ' + (o.cols.length - 1) + '.', true);
     if (!(rows + cols)) return msg('A table requires at least one header row or header column.', true);
     drop(t.id); state.additions.push({ kind: 'scan_table', target: t.target, value: { sha: t.sha, header_rows: rows, header_cols: cols }, by: state.reviewer.trim() }); delete headDraft[t.id];
-  } else { drop(t.id); delete headDraft[t.id]; const h = headNow(t); d.querySelector('[data-st=rows]').value = h[0]; d.querySelector('[data-st=cols]').value = h[1]; }
-  persist(); renderScanTables(); nav(); progress();
+  } else if (b.dataset.st === 'leave') leave(t);
+  else { undoChoice(t); delete headDraft[t.id]; const h = headNow(t); d.querySelector('[data-st=rows]').value = h[0]; d.querySelector('[data-st=cols]').value = h[1]; }
+  persist(); renderScanTables(); nav(); progress(); if (b.hidden) d.querySelector('[data-st=build]').focus({ preventScroll: true });
 });
 stBox.addEventListener('input', e => {                  // other headers are another table: an approval given for the old ones is taken back
   const d = e.target.closest('details'); if (!e.target.dataset.st || !d) return; const t = addById[d.dataset.aid], n = k => Math.max(0, Number(d.querySelector('[data-st=' + k + ']').value) || 0);
   headDraft[t.id] = [n('rows'), n('cols')]; const a = added(t), gone = a && (a.value.header_rows !== n('rows') || a.value.header_cols !== n('cols'));
-  if (gone) { drop(t.id); persist(); nav(); progress(); }
-  renderScanTables(); if (gone) d.querySelector('.st-status').textContent = 'The headers changed, so the approval was taken back. Select "Build this table" to approve it again.';
+  if (gone) { drop(t.id); stBack.add(t.id); persist(); nav(); progress(); }
+  renderScanTables();
 });
 stBox.addEventListener('keydown', e => {
   const c = e.target.closest('[data-r]'); const go = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] }[e.key]; if (!c || !go) return;
@@ -2727,23 +2756,24 @@ stBox.addEventListener('keydown', e => {
 let tpPicked = new Set(), tpAsking = false;
 function renderTextPages() {
   const part = document.getElementById('text-pages'), no = (DATA.not_offered || {}).text_pages || []; part.hidden = OCR_ONLY || !(TEXTP.length || no.length); if (part.hidden) return;
-  const open = TEXTP.filter(t => !added(t)); tpPicked = new Set([...tpPicked].filter(id => open.some(t => t.id === id)));
+  const open = TEXTP.filter(t => !decided(t)); tpPicked = new Set([...tpPicked].filter(id => open.some(t => t.id === id)));
   redraw(part, '<h2 id="tpTitle" tabindex="-1">Scanned Pages That Look Like Plain Text (' + fmtN(TEXTP.length) + ')</h2>' + (TEXTP.length ?
     '<p>Each of these pages is tagged as one picture, although almost nothing but lines of text is printed on it. A screen reader can already read its words. Open each page larger by clicking it, or with Enter, and select it only if it holds nothing but text: its picture tag is then taken out, ' +
-    'so it requires no description. Keep a page as a picture when it holds a drawing, a map, a formula, handwriting or anything else that matters. In any doubt, keep it.</p>' +
+    'so it requires no description. Keep a page as a picture when it holds a drawing, a map, a formula, handwriting or anything else that matters. In any doubt, keep it. A page without a choice stays a picture too.</p>' +
     '<ul class="tp-grid">' + TEXTP.map(t => { const a = added(t), p = pdfPage(t.page, t.page_label), e = t.earlier || {};
       return '<li id="card-' + esc(t.id) + '" data-aid="' + esc(t.id) + '"' + (a ? ' class="yes"' : '') + '><div class="imgs"><img loading="lazy" src="/_audit/' + esc(t.offer.crop) + '"' + box('_audit/' + t.offer.crop, 320) + ' data-page="' + esc(t.page) + '"' + (t.page_label ? ' data-lab="' + esc(t.page_label) + '"' : '') + opens(p + ', the page as scanned') + '></div>' +
-        (a ? '<b>' + p + '</b><div class="st-status yes">Treated as text.' + wasBy(t, e.sha === a.value.sha) + '</div>' + (finished ? '' : '<button type="button" data-tp="back" aria-label="Keep as a picture: PDF ' + esc(t.page) + '">Keep as a picture</button>')
-           : finished ? '<b>' + p + '</b><div class="st-status">Kept as a picture</div>' : '<label><input type="checkbox" data-tp="pick"' + (tpPicked.has(t.id) ? ' checked' : '') + '> ' + p + '</label>' +
-             (changedSince(t, 'this page') ? '<div class="st-status">' + changedSince(t, 'this page').trim() + '</div>' : '')) + '</li>'; }).join('') + '</ul>' +
-    (finished || !open.length ? '' : '<div class="st-acts"><button type="button" data-tp="none">Clear selection</button>' +
+        (decided(t) ? '<b>' + p + '</b><div class="st-status yes">' + (a ? 'Treated as text.' + wasBy(t, e.sha === a.value.sha) : 'Kept as a picture.') + '</div>' + (finished ? '' : undoBtn('data-tp="undo" aria-label="Undo my choice: PDF ' + esc(t.page) + '"'))
+           : finished ? '<b>' + p + '</b><div class="st-status">Not decided. It stays a picture.</div>' : '<label><input type="checkbox" data-tp="pick"' + (tpPicked.has(t.id) ? ' checked' : '') + '> ' + p + '</label>' +
+             (leftOld(t) || changedSince(t, 'this page') ? '<div class="st-status">' + (leftOld(t) ? LEFT_CHANGED : changedSince(t, 'this page')).trim() + '</div>' : '') +
+             '<button type="button" data-tp="keep" aria-label="Keep as a picture: PDF ' + esc(t.page) + '">Keep as a picture</button>') + '</li>'; }).join('') + '</ul>' +
+    (finished || !open.length ? '' : '<div class="st-acts"><button type="button" data-tp="none">Clear selection</button><button type="button" data-tp="keepall">Keep selected pages as pictures</button>' +
       '<button type="button" class="primary" data-tp="ask">Treat selected pages as text</button><span role="status" id="tpCount"></span></div><div id="tpAsk"></div>') : '') + leftOut(no, 'Pages That Stay Pictures'));
   TEXTP.forEach(t => { if (marks[t.id]) markCard(document.getElementById('card-' + t.id)); }); tpBar();
 }
 function tpBar() {                                      // the count, the buttons and the question: a tick draws no picture again
   const count = document.getElementById('tpCount'), n = tpPicked.size; if (!n) tpAsking = false; if (!count) return;
   const names = TEXTP.filter(t => tpPicked.has(t.id)).map(t => pdfPage(t.page, t.page_label)).join(', ');
-  count.textContent = plural(n, 'page', 'pages') + ' selected'; document.querySelectorAll('[data-tp=none], [data-tp=ask]').forEach(b => { b.disabled = !n; });
+  count.textContent = plural(n, 'page', 'pages') + ' selected'; document.querySelectorAll('[data-tp=none], [data-tp=keepall], [data-tp=ask]').forEach(b => { b.disabled = !n; });
   document.querySelectorAll('#text-pages [data-tp=pick]').forEach(x => { x.checked = tpPicked.has(x.closest('li').dataset.aid); });
   document.getElementById('tpAsk').innerHTML = !tpAsking ? '' : '<div class="tp-sure" role="group" aria-labelledby="tpSure"><p id="tpSure" tabindex="-1"><b>Treat ' + plural(n, 'page', 'pages') + ' as text?</b> ' + names + '. When the review is finished, ' + (n === 1 ? 'this page is' : 'these pages are') +
       ' no longer tagged as ' + (n === 1 ? 'a picture' : 'pictures') + ', and a screen reader reads only ' + (n === 1 ? 'its' : 'their') + ' words. The ' + (n === 1 ? 'page' : 'pages') + ' will look the same. Anything on ' + (n === 1 ? 'it' : 'them') + ' that is not text will not be read or described.</p><div class="st-acts">' +
@@ -2753,21 +2783,30 @@ document.getElementById('text-pages').addEventListener('click', e => {
   const el = e.target.closest('[data-tp]'); if (!el || finished) return; const what = el.dataset.tp, li = el.closest('li'), id = li && li.dataset.aid;
   if (what === 'pick') { el.checked ? tpPicked.add(id) : tpPicked.delete(id); tpAsking = false; }
   if (what === 'none') tpPicked.clear();
-  if (what === 'ask') { if (!state.reviewer.trim()) return needName(); tpAsking = true; }
+  if (['ask', 'keep', 'keepall'].includes(what) && !state.reviewer.trim()) return needName();
+  if (what === 'ask') tpAsking = true;
   if (what === 'no') tpAsking = false;
   if (what === 'yes') { TEXTP.filter(t => tpPicked.has(t.id) && !added(t)).forEach(t => state.additions.push({ kind: 'text_page', target: t.target, value: { sha: t.sha }, by: state.reviewer.trim() })); tpPicked.clear(); tpAsking = false; }
-  if (what === 'back') drop(id);
-  if (what === 'yes' || what === 'back') { persist(); nav(); progress(); renderTextPages(); } else tpBar();
-  const f = what === 'ask' ? document.getElementById('tpSure') : what === 'no' ? document.querySelector('[data-tp=ask]') : what === 'yes' ? document.getElementById('tpTitle') : id ? document.getElementById('card-' + id).querySelector('input, button') : document.querySelector('#text-pages [data-tp=pick]') || document.getElementById('tpTitle');     // Clear selection is disabled now: the first page to select
+  if (what === 'keep') leave(addById[id]);
+  if (what === 'keepall') { TEXTP.filter(t => tpPicked.has(t.id) && !decided(t)).forEach(leave); tpPicked.clear(); tpAsking = false; }
+  if (what === 'undo') undoChoice(addById[id]);
+  if (['yes', 'keep', 'keepall', 'undo'].includes(what)) { persist(); nav(); progress(); renderTextPages(); } else tpBar();
+  const f = what === 'ask' ? document.getElementById('tpSure') : what === 'no' ? document.querySelector('[data-tp=ask]') : what === 'yes' || what === 'keepall' ? document.getElementById('tpTitle') : id ? document.getElementById('card-' + id).querySelector('input, button') : document.querySelector('#text-pages [data-tp=pick]') || document.getElementById('tpTitle');     // Clear selection is disabled now: the first page to select
   if (f) f.focus({ preventScroll: true });
 });
 function approvalsLine() {                              // for the Finish dialog
-  const b = SCANT.filter(added).length, p = TEXTP.filter(added).length, g = HG.filter(added);
-  return (SCANT.length ? ' ' + plural(b, 'table', 'tables') + ' on scanned pages will be built, and ' + (SCANT.length - b) + ' left as ' + (SCANT.length - b === 1 ? 'it is' : 'they are') + '.' : '') +
-    (p ? ' ' + plural(p, 'scanned page', 'scanned pages') + ' will be treated as text.' : '') +
+  const b = SCANT.filter(added).length, p = TEXTP.filter(added).length, g = HG.filter(added), open = ts => ts.filter(t => !decided(t)).length;
+  const none = (n, one, many, where, stays, stay) => n ? ' ' + plural(n, one, many) + ' under "' + where + '" ' + (n === 1 ? 'has no choice' + stays : 'have no choice' + stay) + '.' : '';
+  const syms = symAll(), left = [[SCANT, 'table', 'tables', 'left as ordinary text'], [TEXTP, 'scanned page', 'scanned pages', 'kept as a picture', 'kept as pictures'], [HG, 'group of lines', 'groups of lines', 'left as it is', 'left as they are'],
+    [syms, 'symbol', 'symbols', 'left without text'], [(DATA.hand_edit || {}).targets || [], 'figure', 'figures', 'left without alt text']].map(([ts, one, many, w, ws]) => { const n = ts.filter(leftNow).length; return n ? plural(n, one, many) + ' ' + (n === 1 ? w : ws || w) : ''; }).filter(Boolean);
+  return (b ? ' ' + plural(b, 'table', 'tables') + ' on scanned pages will be built.' : '') + (p ? ' ' + plural(p, 'scanned page', 'scanned pages') + ' will be treated as text.' : '') +
+    (left.length ? ' By choice: ' + left.join(', ') + '.' : '') +
+    none(open(SCANT), 'table', 'tables', 'Tables on Scanned Pages', ' and stays as ordinary text', ' and stay as ordinary text') +
+    none(open(TEXTP), 'page', 'pages', 'Pages That Look Like Plain Text', ' and stays a picture', ' and stay pictures') +
+    none(open(syms), 'place', 'places', 'Symbols Inside Words', ' and stays without text', ' and stay without text') +
     (rhLeft() ? ' ' + plural(rhLeft(), 'heading', 'headings') + ' under "Headings Set by a Rule" ' + (rhLeft() === 1 ? 'has no choice and stays as it is' : 'have no choice and stay as they are') + '.' : '') +
     (g.length ? ' ' + plural(g.reduce((s, t) => s + hgCount(t), 0), 'line', 'lines') + ' under "Lines That Look Like Headings" will be made headings.' : '') +
-    (HG.length > g.length ? ' ' + plural(HG.length - g.length, 'group', 'groups') + ' under "Lines That Look Like Headings" ' + (HG.length - g.length === 1 ? 'has no choice and stays as it is' : 'have no choice and stay as they are') + '.' : '') +
+    none(open(HG), 'group', 'groups', 'Lines That Look Like Headings', ' and stays as it is', ' and stay as they are') +
     (hlLeft() ? ' ' + plural(hlLeft(), 'line', 'lines') + ' under "Hidden Lines to Check" ' + (hlLeft() === 1 ? 'has no choice and stays as it is' : 'have no choice and stay as they are') + '.' : '') +
     (pnLeft() ? ' ' + plural(pnLeft(), 'group', 'groups') + ' under "Page Numbers Still Read Aloud" ' + (pnLeft() === 1 ? 'has no choice, so screen readers still read its numbers' : 'have no choice, so screen readers still read their numbers') + '.' : '');
 }
@@ -3185,9 +3224,10 @@ function hgTitle(t) {
   const n = t.offer.lines.filter(r => !r.why), p = n.map(r => r.page), a = Math.min(...p), b = Math.max(...p), kind = hgKind[t.offer.kind];
   return fmtN(n.length) + ' ' + (kind || '') + (n.length === 1 ? 'Line' : kind ? 'Lines' : 'Lines That Look Alike') + ', PDF ' + a + (b > a ? ' to ' + b : '');
 }
+const hgAsText = t => !t.offer.lines.some(r => !r.why && r.level);                 // none of its lines is a heading now
 function hgStatus(t) {
   const a = added(t), e = t.earlier || {}, v = hgNow(t), rest = hgFree(t, v.level).filter(r => !v.on.has(r.obj)), n = hgCount(t);
-  if (!a) return 'Not decided yet. These lines stay as they are.';
+  if (!a) return leftNow(t) ? (hgAsText(t) ? 'Left as text.' : 'Left as they are.') : 'Not decided yet. These lines stay as they are.' + (leftOld(t) ? LEFT_CHANGED : '');
   const on = hgFree(t, v.level).filter(r => v.on.has(r.obj)).map(r => r.obj), old = Object.keys(e.lines || {}), same = e.level === v.level && old.length === on.length && on.every(o => old.includes(o));
   return (same ? 'Choice from a previous session: ' : 'Choice: ') + plural(n, 'line', 'lines') + ' made ' + (n === 1 ? 'a heading' : 'headings') + ' (' + hgLevel(v.level) + ')' +
     (rest.length ? ', ' + fmtN(rest.length) + ' left as ' + (rest.some(r => r.level) ? (rest.length === 1 ? 'it is' : 'they are') : 'text') : '') + '.';      // who chose is in the record and in the report
@@ -3211,18 +3251,19 @@ function hgList(t) {                                    // the lines that can't 
 function hgActs(t) {                                    // the state is named by every button (aria-describedby)
   const a = added(t), v = hgNow(t), n = hgCount(t), free = hgFree(t, v.level).length, said = ' aria-describedby="hgs-' + HG.indexOf(t) + '"';
   return finished ? '' : '<label>Level <select data-hg="level"' + said + '>' + t.options.map(h => '<option value="' + h + '"' + (h === v.level ? ' selected' : '') + '>Level ' + h[1] + '</option>').join('') + '</select></label>' +
-    (a ? '<button type="button" data-hg="undo"' + said + '>Undo this choice for ' + hgThese(n) + '</button>' : '<button type="button" class="primary" data-hg="make"' + said + (n ? '' : ' disabled') + '>' + hgMake(n, v.level) + '</button>') +
+    (a ? '<button type="button" data-hg="undo"' + said + '>Undo this choice for ' + hgThese(n) + '</button>' : '<button type="button" class="primary" data-hg="make"' + said + (n ? '' : ' disabled') + '>' + hgMake(n, v.level) + '</button>' +
+      (leftNow(t) ? undoBtn('data-hg="unleave"' + said) : '<button type="button" data-hg="leave"' + said + '>Leave these lines as ' + (hgAsText(t) ? 'text' : 'they are') + '</button>')) +
     '<button type="button" data-hg="all"' + said + (n === free ? ' disabled' : '') + '>Select all lines</button>' + (a ? '' : '<button type="button" data-hg="none"' + said + (n ? '' : ' disabled') + '>Clear selection</button>') +
     (a || n || !free ? '' : '<span>No line is selected. ' + (t.offer.lines.filter(r => r.odd).length > 3 ? 'Many of these lines are unusual, so look at them in the list first.' : 'Select at least one line in the list.') + '</span>');
 }
 function hgCard(t) {
-  const id = esc(t.id), a = added(t), one = t.offer.lines.filter(r => !r.why).length === 1;
+  const id = esc(t.id), a = decided(t), one = t.offer.lines.filter(r => !r.why).length === 1;
   return '<div class="hg-card' + (a ? ' yes' : '') + '" id="card-' + id + '" data-aid="' + id + '" tabindex="-1" role="group" aria-label="' + esc(hgTitle(t)) + '"><h3>' + esc(hgTitle(t)) + '</h3>' +
     (one ? '<p>No other line looks like this one.</p>' : '') + '<div class="hg-list">' + hgList(t) + '</div>' +      // the list stands open above the button: what one press decides is seen first
     '<p class="st-status' + (a ? ' yes' : '') + '" id="hgs-' + HG.indexOf(t) + '">' + hgStatus(t) + '</p><p class="rh-note">' + headHtml(t.id) + '</p><div class="st-acts">' + hgActs(t) + '</div></div>';
 }
 function hgBar(t) {                                     // a tick or a level: the status, the button and the notes change, the pictures stay
-  const el = document.getElementById('card-' + t.id), a = added(t); el.classList.toggle('yes', !!a);
+  const el = document.getElementById('card-' + t.id), a = decided(t); el.classList.toggle('yes', !!a);
   const s = el.querySelector('.st-status'); s.classList.toggle('yes', !!a); s.innerHTML = hgStatus(t); el.querySelector('.st-acts').innerHTML = hgActs(t);
   hgSays(s.textContent);
 }
@@ -3240,20 +3281,21 @@ function renderHeadGroups() {
   document.getElementById('hgBody').innerHTML = '<h2 id="hgTitle" tabindex="-1">Lines That Look Like Headings' + (ready ? ' (' + plural(HG.length, 'group', 'groups') + ')' : '') + '</h2>' + (hgState === 'failed' ? '<p>The lines of this book could not be read, so no group is shown. The rest of the review is not affected. Close the review page and open it again to repeat the attempt.</p>'
     : !ready ? '<p>The lines of this book are being read. This takes a minute or more for a long book. The groups appear here when they are ready, and the rest of the review can be done in the meantime.</p>'
     : '<p>The lines in each group look alike and are possible headings that the AI did not decide on. Compare the pictures with the book: are these lines headings, and does the level match the headings around them? Confirm all selected lines as headings with a single button, ' +
-      'and deselect any lines that are ordinary text. Unusual lines appear first and are unselected by default. No changes are made until you confirm your selection.</p>' + (HG.length ? HG.map(hgCard).join('') : '<p>No group of possible headings was found in this book.</p>') +
+      'and deselect any lines that are ordinary text. Unusual lines appear first and are unselected by default. No changes are made until you confirm your selection. When none of the lines is a heading, "Leave these lines as text" records that.</p>' + (HG.length ? HG.map(hgCard).join('') : '<p>No group of possible headings was found in this book.</p>') +
       (finished || hgState !== 'ready' ? '' : '<div class="hg-card" id="hgFind">' + hgFind() + '</div>'));
   HG.forEach(t => { if (marks[t.id]) markCard(document.getElementById('card-' + t.id)); });
 }
 function hgShow(id) { const el = document.getElementById('card-' + id); if (el) { el.scrollIntoView({ block: 'start' }); el.focus({ preventScroll: true }); } }
 function hgAdd(t) { if (!addById[t.id]) { HG.push(t); addById[t.id] = t; } }
-async function hgLoad() {                               // the groups, as soon as the server has read the lines
+const HG_ID = 'add:heading_group:', hgLost = () => [...state.additions.map(aid), ...Object.keys(state.left_as_is)].filter(id => id.startsWith(HG_ID) && !addById[id]);      // choices whose group isn't here
+async function hgLoad() {                              // the groups, as soon as the server has read the lines
   let v; try { v = await (await fetch('/heading-groups')).json(); } catch (e) { return; }
   if (v.state === 'preparing') { if (hgState !== 'preparing') { hgState = 'preparing'; renderHeadGroups(); nav(); } return void setTimeout(hgLoad, 5000); }
   hgState = v.state; (v.groups || []).forEach(hgAdd);
-  for (const a of state.additions.filter(a => a.kind === 'heading_group' && !addById[aid(a)])) {      // kept in this browser only: its group is found again, or the choice is taken out
-    let c = null; if (a.target.startsWith('like-')) try { c = (await post('/heading-find', { obj: a.target.slice(5).replace(/-/g, ' ') }))[1].card; } catch (e) {}
+  for (const id of hgLost()) {                          // kept in this browser only: its group is found again, or the choice is taken out
+    const at = id.slice(HG_ID.length); let c = null; if (at.startsWith('like-')) try { c = (await post('/heading-find', { obj: at.slice(5).replace(/-/g, ' ') }))[1].card; } catch (e) {}
     if (c) hgAdd(c);
-    if (!addById[aid(a)] && v.state === 'ready') { drop(aid(a)); persist(); msg('A choice under "Lines That Look Like Headings" no longer matches the lines of this book and was taken back.', true); }
+    if (!addById[id] && v.state === 'ready') { drop(id); delete state.left_as_is[id]; persist(); msg('A choice under "Lines That Look Like Headings" no longer matches the lines of this book and was taken back.', true); }
   }
   const here = document.activeElement && document.activeElement.closest('#head-groups [data-aid]');
   renderHeadGroups(); nav(); progress(); if (here) document.getElementById(here.id).focus({ preventScroll: true });
@@ -3293,14 +3335,15 @@ hgPart.addEventListener('click', async e => {
     hgAdd(r.card); (hgFrom.lines || []).forEach(x => { if (r.card.offer.lines.some(y => y.obj === x.obj && !y.why)) x.card = r.card.id; }); renderHeadGroups(); nav(); return hgShow(r.card.id);
   }
   const v = hgNow(t), card = b.closest('.hg-card');
-  if ((what === 'make' || what !== 'undo' && added(t)) && !state.reviewer.trim()) return needName();      // the record says who chose
+  if ((what === 'make' || what === 'leave' || what !== 'undo' && added(t)) && !state.reviewer.trim()) return needName();      // the record says who chose
   if (what === 'make' || what === 'undo') headLast = [t.id, headSays(t.id).map(x => x.say).join(' '), 'hgLive'];
   if (what === 'make') { state.additions.push({ kind: 'heading_group', target: t.target, value: { level: v.level, on: [...v.on] }, by: state.reviewer.trim() }); persist(); nav(); progress(); hgBar(t); }
   if (what === 'undo') { hgDraft[t.id] = v; hgKeep(t, v); drop(t.id); persist(); nav(); progress(); hgBar(t); }
+  if (what === 'leave' || what === 'unleave') { if (what === 'leave') leave(t); else undoChoice(t); persist(); nav(); progress(); hgBar(t); }
   if (what === 'all') { hgFree(t, v.level).forEach(r => v.on.add(r.obj)); hgSet(t, v); }
   if (what === 'none') { v.on.clear(); hgSet(t, v); }
   card.querySelector('.hg-list').innerHTML = hgList(t);
-  (card.querySelector({ make: '[data-hg=undo]', undo: '[data-hg=make]:not(:disabled)', all: '[data-hg=make], [data-hg=undo]', none: '[data-hg=all]' }[what]) || card).focus({ preventScroll: true });
+  (card.querySelector({ make: '[data-hg=undo]', undo: '[data-hg=make]:not(:disabled)', leave: '[data-hg=unleave]', unleave: '[data-hg=leave]', all: '[data-hg=make], [data-hg=undo]', none: '[data-hg=all]' }[what]) || card).focus({ preventScroll: true });
 });
 if (!OCR_ONLY) hgLoad();
 // #227 (319): tables and lists that the AI made ordinary text (DATA.flat_groups, lib/flatgroups.py), ten at a time with their place on the page and
@@ -3485,27 +3528,31 @@ ftPart.addEventListener('click', e => {
 // Each place becomes an ordinary addition ("Added by You"), where one place can be changed or removed on its own. No text is suggested.
 const symPlaces = g => g.places.filter(p => addById['add:actual_text:' + p.obj]);
 const symAdd = p => state.additions.find(a => a.kind === 'actual_text' && a.target === p.obj);
-const symLeft = () => (DATA.symbols || []).reduce((n, g) => n + symPlaces(g).filter(p => !symAdd(p)).length, 0);
+const symItem = p => ({ kind: 'actual_text', target: p.obj, sha: p.sha }), symAll = () => (DATA.symbols || []).flatMap(symPlaces).map(symItem);
 function renderSymbols() {
   const box = document.getElementById('symbols'), gs = (OCR_ONLY ? [] : DATA.symbols || []).map((g, i) => [g, i]).filter(([g]) => symPlaces(g).length);
   box.hidden = !gs.length; if (!gs.length) return;
-  const all = gs.reduce((n, [g]) => n + symPlaces(g).length, 0);
+  const all = symAll(), none = all.filter(t => !decided(t)).length;
   const place = p => { const a = symAdd(p), v = p.vis, b = v && p.box;      // the printed line beside its characters: nothing has to be opened to compare them
     const words = '<div>' + (b ? pdfPage : pageLink)(p.page, p.label) + ': “' + esc(p.before || '') + '<mark>' + (a ? esc(a.value) : '▯') + '</mark>' + esc(p.after || '') + '”' +
       (a ? ' <a href="#card-' + esc(aid(a)) + '" data-sym-card="' + esc(aid(a)) + '">Change this place</a>' : '') + '</div>';
     return '<li>' + (b ? picBeside('<div class="imgs">' + hgStrip({ page: p.page, label: p.label, vis: v, sharp: true, boxes: [[[Math.max(v[0], b[0] - 1), b[1] - 1, Math.min(v[2], b[2] + 1), b[3] + 1], '']],
       alt: 'PDF ' + p.page + ', the printed line with the drawing outlined: “' + (p.before || '') + '▯' + (p.after || '') + '”' }) + '</div>', words) : words) + '</li>'; };
-  redraw(box, '<h2 id="symTitle" tabindex="-1">Symbols Inside Words (' + fmtN(all) + ')</h2>' +
+  redraw(box, '<h2 id="symTitle" tabindex="-1">Symbols Inside Words (' + fmtN(all.length) + ')</h2>' +
     '<p>Each of these is a letter or sound mark that the PDF draws as a tiny picture, so a screen reader skips it in the middle of the word. Compare each drawing with the page, look at ' +
-    'every place, and enter the character or characters it stands for. No text is suggested: the AI may not write the document\'s text. ' + plural(symLeft(), 'place has', 'places have') + ' no text yet.</p>' +
+    'every place, and enter the character or characters it stands for. No text is suggested: the AI may not write the document\'s text. A place that is left without text is still skipped. ' + (none ? plural(none, 'place has', 'places have') + ' no choice yet.' : 'Every place has a choice.') + '</p>' +
     '<p>The text beside each drawing shows the characters stored in the PDF, without their size or height, so raised numbers and small capitals look like ordinary ones.</p>' +
     '<ul class="sym-list">' + gs.map(([g, i]) => {
-      const ps = symPlaces(g), left = ps.filter(p => !symAdd(p)), n = i + 1;
+      const ps = symPlaces(g), left = ps.filter(p => !symAdd(p)), as = left.filter(p => leftNow(symItem(p))).length, old = left.some(p => leftOld(symItem(p))), n = i + 1;
       const what = left.length < ps.length ? 'the ' + plural(left.length, 'place', 'places') + ' without text' : ps.length === 1 ? 'this place' : 'all ' + ps.length + ' places';
       return '<li data-sym="' + i + '">' + (g.image ? '<img loading="lazy" src="_audit/' + esc(g.image) + '" alt="Drawing ' + n + '">' : '') +
         '<div><strong>Drawing ' + n + '</strong> · ' + plural(ps.length, 'place', 'places') + (ps.length > LONG_ROWS ? longList('sym:' + i, 'Places (' + ps.length + ')', '', ps, place, 'sym-places', true) : '<ul class="sym-places">' + ps.map(place).join('') + '</ul>') +
+        (left.length ? '<p class="st-status' + (as === left.length ? ' yes' : '') + '" id="syms-' + i + '">' + [as ? (as === ps.length ? 'Left without text.' : plural(as, 'place', 'places') + ' left without text.') : '',
+          as < left.length ? (left.length === ps.length && !as ? 'Not decided yet.' : plural(left.length - as, 'place', 'places') + ' not decided yet.') + (old ? LEFT_CHANGED : '') : ''].filter(Boolean).join(' ') + '</p>' : '') +
         (finished ? '' : '<div class="sym-acts">' + (left.length ? '<label>Text for ' + what + ': <input type="text" maxlength="20" data-sym-text aria-label="Drawing ' + n + ': text for ' + what + '"></label> ' +
           '<button type="button" data-sym-use aria-label="Use this text: Drawing ' + n + '">Use this text</button>' : '') +
+          (as < left.length ? ' <button type="button" data-sym-leave aria-label="Leave without text: Drawing ' + n + '">Leave without text</button>' : '') +
+          (as ? ' ' + undoBtn('data-sym-undo aria-label="Undo my choice: Drawing ' + n + ', left without text"') : '') +
           (left.length < ps.length ? ' <button type="button" data-sym-clear aria-label="Clear the text of drawing ' + n + '">Clear</button>' : '') + '</div>') + '</div></li>'; }).join('') + '</ul>');
 }
 function symClick(e) {
@@ -3516,7 +3563,11 @@ function symClick(e) {
   if (e.target.closest('[data-sym-use]')) {
     const v = li.querySelector('[data-sym-text]').value.trim(); if (!v) return msg('Enter the text first.', true);
     ps.filter(p => !symAdd(p)).forEach(p => state.additions.push({ kind: 'actual_text', target: p.obj, value: v }));
-  } else if (e.target.closest('[data-sym-clear]')) { const t = new Set(ps.map(p => p.obj)); state.additions = state.additions.filter(a => !(a.kind === 'actual_text' && t.has(a.target))); }
+  } else if (e.target.closest('[data-sym-leave]')) {
+    if (!state.reviewer.trim()) return needName();
+    ps.filter(p => !symAdd(p)).map(symItem).filter(t => !decided(t)).forEach(leave);
+  } else if (e.target.closest('[data-sym-undo]')) ps.map(symItem).filter(leftNow).forEach(undoChoice);
+  else if (e.target.closest('[data-sym-clear]')) { const t = new Set(ps.map(p => p.obj)); state.additions = state.additions.filter(a => !(a.kind === 'actual_text' && t.has(a.target))); }
   else return;
   persist(); render();
   const h = document.querySelector('li[data-sym="' + k + '"]'); if (h) { h.tabIndex = -1; h.focus({ preventScroll: true }); h.scrollIntoView({ block: 'nearest' }); }
@@ -3559,17 +3610,17 @@ function nav() {
   const hawNav = HAW ? '<h2>Pages in Hawaiian</h2><a href="#hawaiian"><span>Check</span><span>' + (HAW.tick ? 'Checked' : 'Not Checked') + '</span></a>' : '';
   if (OCR_ONLY) { document.getElementById('navList').innerHTML = ocrNav + hawNav; return; }
   let h = ocrNav + hawNav;
-  const hs = handSections(), todo = DATA.hand_edit ? (DATA.hand_edit.targets || []).filter(t => !added(t)).length : 0;
+  const hs = handSections(), touched = (DATA.hand_edit || {}).targets || [];
   if (hs.length) h += '<h2>' + tc('Edited by hand') + '</h2>' + hs.map(s => '<a href="#' + s.id + '" data-view="' + esc(isFilter(view) ? 'priority' : view) + '"><span>' + esc(tc(s.title)) +
-    '</span><span>' + (s.hand ? todo : s.count) + '</span></a>').join('');
+    '</span><span>' + (s.hand ? (touched.length ? touched.filter(handDone).length + ' of ' + touched.length : '') : s.count) + '</span></a>').join('');
   h += cardAdds().length ? '<h2>Your Additions</h2><a href="#added" data-view="' + esc(isFilter(view) ? 'priority' : view) + '"><span>Added by You</span><span>' + cardAdds().length + '</span></a>' : '';
   h += '<h2>Check First</h2>' + g.map(([n, c]) => '<a href="#grp-' + n + '" data-view="priority"><span>' + esc(tc(DATA.groups[n])) + '</span><span>' + c + '</span></a>').join('');
-  if (!OCR_ONLY && (DATA.symbols || []).some(g => symPlaces(g).length)) h += '<h2>Symbols</h2><a href="#symbols"><span>Symbols Inside Words</span><span>' + fmtN(symLeft()) + '</span></a>';   // #227
-  if (SCANT.length || TEXTP.length) h += '<h2>Scanned Pages</h2>' + (SCANT.length ? '<a href="#scan-tables"><span>Tables on Scanned Pages</span><span>' + SCANT.filter(added).length + ' of ' + SCANT.length + '</span></a>' : '') +
-    (TEXTP.length ? '<a href="#text-pages"><span>Pages That Look Like Plain Text</span><span>' + TEXTP.filter(added).length + ' of ' + TEXTP.length + '</span></a>' : '');   // #227: approved of offered
+  if (!OCR_ONLY && (DATA.symbols || []).some(g => symPlaces(g).length)) h += '<h2>Symbols</h2><a href="#symbols"><span>Symbols Inside Words</span><span>' + countOf(symAll()) + '</span></a>';   // #227: decided of all, as in the sections below
+  if (SCANT.length || TEXTP.length) h += '<h2>Scanned Pages</h2>' + (SCANT.length ? '<a href="#scan-tables"><span>Tables on Scanned Pages</span><span>' + countOf(SCANT) + '</span></a>' : '') +
+    (TEXTP.length ? '<a href="#text-pages"><span>Pages That Look Like Plain Text</span><span>' + countOf(TEXTP) + '</span></a>' : '');   // #227: decided of offered
   if (FT.length) h += '<h2>Tables and Lists</h2><a href="#flat-groups"><span>Made Ordinary Text</span><span id="navFlat">' + ftCount() + '</span></a>';   // #227: decided of all in the groups
   if ((RULEH.length || HG.length) && !OCR_ONLY) h += '<h2>Headings</h2>' + (RULEH.length ? '<a href="#rule-heads"><span>Headings Set by a Rule</span><span>' + RULEH.filter(added).length + ' of ' + RULEH.length + '</span></a>' : '') +
-    (HG.length ? '<a href="#head-groups"><span>Lines That Look Like Headings</span><span>' + HG.filter(added).length + ' of ' + HG.length + '</span></a>' : '');   // #227: decided of offered
+    (HG.length ? '<a href="#head-groups"><span>Lines That Look Like Headings</span><span>' + countOf(HG) + '</span></a>' : '');   // #227: decided of offered
   const pns = OCR_ONLY ? 0 : pnShown().length; if (HIDDENL.length && !OCR_ONLY || pns) h += '<h2>Running Heads and Page Numbers</h2>';
   if (HIDDENL.length && !OCR_ONLY) h += '<a href="#hidden-lines"><span>Hidden Lines to Check</span><span>' + (HIDDENL.length - hlLeft()) + ' of ' + HIDDENL.length + '</span></a>';   // #227: decided of offered
   if (pns) h += '<a href="#page-numbers"><span>Page Numbers Still Read Aloud</span><span>' + (pns - pnLeft()) + ' of ' + pns + '</span></a>';
@@ -3672,6 +3723,11 @@ cards.addEventListener('click', e => {
   const ln = t.closest('a[data-card]'); if (ln) { e.preventDefault(); goCard(ln.dataset.card); return; }
   if (t.dataset && t.dataset.addmove != null) { openAdd('move_section', t.dataset.addmove); return; }
   if (t.dataset && t.dataset.addKind) { openAdd(t.dataset.addKind, t.dataset.addTarget); return; }   // an Edited by Hand card
+  if (t.dataset && t.dataset.hand) {                   // #227: its figure is left without alt text, or that choice is taken back
+    const at = t.closest('.card').id, x = ((DATA.hand_edit || {}).targets || []).find(y => 'hand-' + y.kind + '-' + y.target === at); if (!x) return;
+    if (t.dataset.hand === 'leave') { if (!state.reviewer.trim()) return needName(); leave(x); } else undoChoice(x);
+    persist(); render(); const c = document.getElementById(at); if (c) c.focus({ preventScroll: true }); return;
+  }
   const va = t.closest('#heTodo a[data-view]');                  // "Still to Review": to that group or card, in its view
   if (va) {
     e.preventDefault();
@@ -3919,7 +3975,7 @@ async function postOnce(path, extra) {
   const r = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(Object.assign({ reviewer: state.reviewer, decisions: state.decisions, additions: state.additions,
       session_name: state.session_name, session_notes: state.session_notes, saved_at: state.saved_at,
-      held_back_draft: state.held_back_draft || null, bulk_undo: state.bulk_undo || null, pn_out: state.pn_out || null,
+      held_back_draft: state.held_back_draft || null, bulk_undo: state.bulk_undo || null, pn_out: state.pn_out || null, left_as_is: state.left_as_is || {},
       dictionary_rule: state.dictionary_rule || null }, extra || {})) });
   return [r.status, await r.json()];
 }
@@ -5739,7 +5795,7 @@ function twDraw(keys) {                                // the page again from th
   nameChoices(); rv.value = state.reviewer; sName.value = state.session_name || NAME_DEFAULT; sNotes.value = padNotes.value = state.session_notes || '';
   HELD_ACCEPT = heldDraftOk((DATA.languages || {}).held_back);
   const folds = twFolds(); render(); renderLanguages(); progressLang(); draftCheckStale(); twSay(); folds();
-  if (state.additions.some(a => a.kind === 'heading_group' && !addById[aid(a)])) hgLoad().then(twSay);      // a group that the other window started from one line
+  if (hgLost().length) hgLoad().then(twSay);      // a group that the other window started from one line
   const now = box && (document.contains(box) ? box : document.getElementById(box.id)); if (!now) return;
   scrollBy(0, now.getBoundingClientRect().top - y);
   const f = tag ? now.querySelectorAll(tag)[at] : now;
@@ -5770,7 +5826,9 @@ function twWords(key, v, w) {                          // what was chosen, in wo
   if (kind === 'held') return v ? 'Accepted' : 'Not accepted';
   if (kind === 'rule') { const r = v || TW_DEFAULTS.rule; return (r.confirmed ? 'Confirmed' : r.declined ? 'Declined' : 'Not reviewed') + (r.lang ? ': ' + esc(langNameOf(r.lang)) : ''); }
   if (kind === 'override') return !v ? 'Follows the rule' : v.action === 'untag' ? 'Left untagged' : 'Tagged: ' + esc(langNameOf(v.lang));
-  const own = kind === 'added' && TW_OWN[(v || w || {}).kind]; if (own) return v ? own(v.value, (w || {}).value, id) : 'Not decided';
+  const what = kind === 'added' && id.split(':')[1];
+  if (v && v.left_as_is) return ({ scan_table: 'Left as ordinary text', text_page: 'Kept as a picture', heading_group: 'Left as it is', actual_text: 'Left without text' })[what] || 'Left without alt text';
+  const own = kind === 'added' && TW_OWN[what]; if (own) return v ? own(v.value, w && w.left_as_is ? undefined : (w || {}).value, id) : 'Not decided';
   if (kind === 'added') return !v ? 'Not added' : 'Added' + (v.kind === 'language_form' ? ': ' + esc(langNameOf((v.value || {}).lang)) : twPlain(v.value) ? ': ' + q(twPlain(v.value)) : '') + (v.note ? ' · Note: ' + q(v.note) : '');
   if (kind !== 'decision') return v ? q(String(v)) : 'Empty';
   if (!v || !v.status) return 'Not reviewed';

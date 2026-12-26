@@ -23,7 +23,7 @@ sha256 must all be the ones the run was made with (handoff/fix-ocr-word-replay: 
 they were written for). A choice is carried into a new session only onto the item with the same id and the same AI value.
 """
 import os, re, sys, copy, json, uuid, fcntl, shutil, hashlib, datetime, subprocess, tempfile, threading, time
-from . import core, approvals
+from . import core, approvals, leftasis
 from lib import digestfit, headgroups, headlist, ruleheads, keeplines, tablereview, textpages, morenumbers
 
 HERE = core.HERE                                           # pipeline/
@@ -321,7 +321,7 @@ def check_basis(R, rec, pdf=None):
 # ------------------------------------------------------------------ sessions
 # the fields of a session's record whose shape every reader relies on; each may be absent (older records) or null, never another type
 SHAPES = {'from': str, 'status': str, 'version': dict, 'decisions': dict, 'start': dict, 'since_start': list, 'additions': list, 'start_additions': list,
-          'not_carried': list, 'ocr_corrections': list, 'review': dict, 'basis': dict}
+          'not_carried': list, 'ocr_corrections': list, 'review': dict, 'basis': dict, leftasis.KEY: dict}
 ENTRIES = ('decisions', 'start', 'since_start')                         # and their entries: a choice is an object
 STATUSES = ('open', 'finished', 'applied', 'abandoned')                 # every record has one (73a: a record reduced to its id is no record of a review)
 SID = re.compile(r'[0-9]{3}', re.ASCII)                                 # a session's number: three ASCII digits; 999 is the last (next_id)
@@ -772,7 +772,7 @@ def open_session(R, rec, src=None, pdf=None, discard_open=False, say=say_):
              'input_sha256': b['input']['sha256']}
         data = readable(core.prepare, p['dir'], inp)
         items = data['items']; s['items_sha256'] = sha_obj([[it['id'], it['ai']] for it in items])
-        start, additions, gaps_ack, missed = {}, [], {}, []
+        start, additions, gaps_ack, missed, left = {}, [], {}, [], {}
         dict_rule_draft = None
         if src != 'ai':
             sv = session(R, src)
@@ -780,6 +780,7 @@ def open_session(R, rec, src=None, pdf=None, discard_open=False, say=say_):
             for k, ps in ticked_before(items, start, load(os.path.join(p['sessions'], f'{src}.workorder.json'))).items(): start[k] = {**start[k], 'places': ps}
             additions = copy.deepcopy(sv.get('additions') or [])
             forms_signed(additions, sv.get('reviewer'))
+            left = leftasis.draft(sv.get(leftasis.KEY) or {}, additions)       # with the name and the day of the person who chose; the page asks again about a changed item
             gaps_ack = {g['id']: g['reason'] for g in (sv.get('review') or {}).get('gaps') or [] if g.get('reason')}
             s['approved_before'] = approvals.before(load(os.path.join(p['sessions'], f'{src}.workorder.json')))   # #227: an approval carried over keeps its own approver and date
             dict_rule_draft = copy.deepcopy(sv.get('dictionary_rule')) if isinstance(sv.get('dictionary_rule'), dict) else None
@@ -796,10 +797,10 @@ def open_session(R, rec, src=None, pdf=None, discard_open=False, say=say_):
                     dict_rule_draft = {'confirmed': bool(pdr.get('confirmed')), 'declined': bool(pdr.get('declined')),
                                        'lang': pdr.get('lang'), 'overrides': ovs,
                                        **({'sample_shown': pdr['sample_shown']} if pdr.get('sample_shown') else {})}
-        s.update(start=start, start_additions=additions, carried=len(start), not_carried=missed, gaps_ack=gaps_ack)
+        s.update(start=start, start_additions=additions, carried=len(start), not_carried=missed, gaps_ack=gaps_ack, **({leftasis.KEY: left} if left else {}))
         save_session(R, s)
         save(p['draft'], {'reviewer': '', 'decisions': page_decisions(start), 'additions': additions,
-                          **({'dictionary_rule': dict_rule_draft} if dict_rule_draft else {}),
+                          **({'dictionary_rule': dict_rule_draft} if dict_rule_draft else {}), **({leftasis.KEY: left} if left else {}),
                           'saved_at': datetime.datetime.now(datetime.timezone.utc).isoformat(timespec='seconds')})
     data = load(p['items'])
     if data is None: data = readable(core.prepare, p['dir'], inp)
@@ -852,10 +853,12 @@ def finish_session(R, s, rec):
         if not same: since.append({'id': it['id'], 'was': page_decisions({0: st})[0] if st else None, 'now': page_decisions({0: d})[0]})
     adds = draft.get('additions') or []
     if norm(adds) != norm(s.get('start_additions') or []): since.append({'id': 'additions', 'was': len(s.get('start_additions') or []), 'now': len(adds)})
+    left, was = leftasis.again(v.get(leftasis.KEY)), s.pop(leftasis.KEY, None) or {}
+    if left != was: since.append({'id': leftasis.KEY, 'was': len(was), 'now': len(left)})
     intake = load(os.path.join(R, '_intake', 'intake.json'))
     for k in ('name', 'notes'): s.pop(k, None)
     s.update(name_notes(draft, s['id']))
-    s.update(status='finished', finished=now(), reviewer=v.get('reviewer'), method=v.get('method'), review=v, decisions=dec, additions=adds,
+    s.update(status='finished', finished=now(), reviewer=v.get('reviewer'), method=v.get('method'), review=v, decisions=dec, additions=adds, **({leftasis.KEY: left} if left else {}),
              **({'dictionary_rule': draft['dictionary_rule']} if isinstance(draft.get('dictionary_rule'), dict) else {}),
              since_start=since, carried=sum(1 for d in dec.values() if d['set_in'] != s['id']),
              ocr_verdict=((intake or {}).get('review') or {}).get('ocr_text_approved') if intake else None,
@@ -898,7 +901,7 @@ def first_session(R, A, PDF):
     intake = load(os.path.join(R, '_intake', 'intake.json'))
     s.update(name_notes(draft, sid))
     s.update(status='applied', finished=v.get('recorded'), applied=now(), reviewer=v.get('reviewer'), method=v.get('method'), review=v,
-             decisions=dec, additions=draft.get('additions') or [], carried=0, since_start=[],
+             decisions=dec, additions=draft.get('additions') or [], **({leftasis.KEY: leftasis.again(v[leftasis.KEY])} if v.get(leftasis.KEY) else {}), carried=0, since_start=[],
              ocr_verdict=((intake or {}).get('review') or {}).get('ocr_text_approved') if intake else None, **ocr_corrections_at(intake),
              version={'id': sid, 'pdf_sha256': sha_file(os.path.join(R, PDF)) if os.path.exists(os.path.join(R, PDF)) else None},
              basis={k: (basis(R) or {}).get(k) for k in ('run_id', 'digest_sha256', 'workorder_ai_sha256')})

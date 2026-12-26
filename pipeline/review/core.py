@@ -27,7 +27,7 @@ HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, HERE)
 from lib import auditrows, headfilter, intakerows, workorder_check, readorder, gaptext, langtag, langreq, keptscans, pagemap, tagdiff, spokenwords, ocrfix, ocrwords, ruleheads, headlist, headgroups, keeplines, morenumbers, tablegroups, plainwhy  # noqa: E402
 
-from review import approvals  # noqa: E402  #227
+from review import approvals, leftasis  # noqa: E402  #227
 
 LEVELS = sorted(workorder_check.ALLOWED - {'Figure'}, key=lambda t: (not t.startswith('H'), t))
 HEADING = {'H1', 'H2', 'H3', 'H4', 'H5', 'H6'}
@@ -3255,8 +3255,9 @@ def _status(it, d):
     return st
 
 def finish(R, ai_wo, wo, reviewer, date, method, decisions=None, items=None, note=None, additions=None, gaps_ack=None, gap_default=None,
-           held_back=None, accept_held_back=False, figures=None):
-    """gaps_ack: {gap id: the reviewer's reason for leaving it open}; gap_default: the reason for any gap not in it. figures: figure_review()'s answer (#227)."""
+           held_back=None, accept_held_back=False, figures=None, left=None):
+    """gaps_ack: {gap id: the reviewer's reason for leaving it open}; gap_default: the reason for any gap not in it. figures: figure_review()'s answer (#227).
+    left: what the person chose to leave as it is (leftasis.record()): for the record and the report, never in the work order."""
     if not (reviewer or '').strip(): raise ValueError('a reviewer name is needed')
     if not re.fullmatch(r'\d{4}-\d{2}-\d{2}', date or ''): raise ValueError('the date must be YYYY-MM-DD')
     if (wo.get('source') or {}).get('sha256') != (ai_wo.get('source') or {}).get('sha256'):
@@ -3276,7 +3277,7 @@ def finish(R, ai_wo, wo, reviewer, date, method, decisions=None, items=None, not
     notes = {k: d['note'] for k, d in decisions.items() if (d or {}).get('note')}
     notes.update({f'add:{a["kind"]}:{a["target"]}': a['note'] for a in additions or [] if a.get('note')})
     changes = diff(ai_wo, wo)
-    appr = approvals.record(wo, approvals.load(R))     # #227: the tables and pages offered, approved and left alone
+    appr = approvals.record(wo, approvals.load(R), left)     # #227: the tables and pages offered, approved and left alone
     lang = language_review(items, decisions) if items else None
     added_forms = sum(1 for a in additions or [] if isinstance(a, dict) and a.get('kind') == 'language_form')
     if added_forms:                                    # "Add a word form" (#176 round 08, item 13): decided by the person who added it
@@ -3297,6 +3298,7 @@ def finish(R, ai_wo, wo, reviewer, date, method, decisions=None, items=None, not
          **({'language': {**lang, 'reviewer': reviewer.strip(), 'date': date}} if lang else {}),
          'changes': changes, 'dropped_on_check': dropped,
          **({'approvals': appr} if appr else {}),
+         **({leftasis.KEY: left} if left else {}),
          **({'counts': counts} if counts else {}),
          **({'gaps': open_gaps} if open_gaps else {}),
          **({'notes': notes} if notes else {}),

@@ -441,6 +441,7 @@ def _start(s):
         for e in s['since_start']:
             if not isinstance(e, dict): continue
             if e.get('id') == 'additions': return None                     # only the counts are kept: the earlier additions aren't known
+            if e.get('id') == 'left_as_is': continue                       # #227 (leftasis.KEY): a count too, and no decision on the AI's order
             if e.get('was') is None: decs.pop(e.get('id'), None)
             else: decs[e.get('id')] = e['was']
         return decs, adds

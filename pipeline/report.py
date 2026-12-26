@@ -830,7 +830,10 @@ def untagged_detail(counts):
     return counts
 from lib import auditrows, intakerows
 t_kept = auditrows.title_kept(wo, wo_ai, doc.get('title'))
-audit_rows = auditrows.findings(digest, wo, log, page_ranges, fulltext, ((intake or {}).get('hidden_lines') or {}).get('to_check'), run)        # #227: what the audit marked for a person
+from review import leftasis
+left_as_is = (rv or {}).get(leftasis.KEY) or []         # #227: what a person chose to leave as it is; it stays a finding, with the name and the day beside it
+left_by = lambda kinds, **k: leftasis.who(left_as_is, kinds, DT.day, **k)
+audit_rows = auditrows.findings(digest, wo, log, page_ranges, fulltext, ((intake or {}).get('hidden_lines') or {}).get('to_check'), run, left_by)      # #227: what the audit marked for a person
 text_rows = intakerows.findings(intake, page_ranges, (ver.get('structure_rules') or {}).get('math_fonts') or ()) if intake and intake.get('status') == 'done' else []   # #227: what intake found about the OCR text
 checks = [
     ('Every page looks the same as the original', ok(ver.get('pixel_pages_differing') == []), f'{len(ver["pixel_pages_differing"])} pages differ' if ver.get('pixel_pages_differing') is not None else 'not checked'),
@@ -1210,6 +1213,9 @@ if he:                                                # handedit.py import: what
     def drafted(it):
         """An alt text the AI drafted (hand_edit.ai_check) and the reviewer approved or changed, in words; '' for any other."""
         return {'approved': f' (drafted by the AI, approved by {who_})', 'changed': f' (drafted by the AI, changed by {who_})'}.get(it.get('ai_draft'), '')
+    def not_written(f, word):
+        k_, w_ = left_by(('alt', 'page_figures'), page=f.get('page'))
+        return f'**none written**: left without alt text {w_}' if k_ else f'**{word}**'
     if fc:
         new_alt = collections.defaultdict(list)
         for it in wo.get('alt') or []:
@@ -1217,7 +1223,7 @@ if he:                                                # handedit.py import: what
         L += [f'- {len(fc)} figure{"s hold" if len(fc) != 1 else " holds"} a new image, so the alt text written for the old one was removed before this run:', '',
               '| Page | Alt text removed | Alt text on that page in this run |', '|---|---|---|']
         L += [f'| {pg(f.get("page"))} | ' + (f'"{excerpt(f["alt"], n=120)}"' if f.get('alt') else 'none') + ' | '
-              + ('; '.join(f'"{excerpt(a.get("alt"), n=120)}"{drafted(a)}' for a in new_alt.get(f.get('page'), [])) or '**none written: write it**') + ' |' for f in fc]
+              + ('; '.join(f'"{excerpt(a.get("alt"), n=120)}"{drafted(a)}' for a in new_alt.get(f.get('page'), [])) or not_written(f, 'none written: write it')) + ' |' for f in fc]
     fl = he.get('figures_lost') or []
     if fl:                                            # Acrobat's Edit PDF can rewrite a page nobody touched and drop its tags
         on_page = collections.defaultdict(list)
@@ -1229,7 +1235,7 @@ if he:                                                # handedit.py import: what
                        key='hand_edit:figures_lost', pages=[f.get('page') for f in fl]), '',
               '| Page | Alt text it had | Alt text on that page in this run |', '|---|---|---|']
         L += [f'| {pg(f.get("page"))} | ' + (f'"{excerpt(f["alt"], n=120)}"' if f.get('alt') else 'none') + ' | '
-              + ('; '.join(f'"{excerpt(a.get("alt"), n=120)}"{drafted(a)}' for a in on_page.get(f.get('page'), []) if a.get('alt')) or '**none written**') + ' |' for f in fl]
+              + ('; '.join(f'"{excerpt(a.get("alt"), n=120)}"{drafted(a)}' for a in on_page.get(f.get('page'), []) if a.get('alt')) or not_written(f, 'none written')) + ' |' for f in fl]
     if he.get('outside_figures'):
         L += ['', f'- New images that no figure holds, on {pgs([x["page"] for x in he["outside_figures"]])}: check whether each needs to be a figure or decoration.']
     tp = he.get('text_pages') or []
@@ -1380,6 +1386,8 @@ if bare:
         said = ('Marked as decoration by the AI, not applied (see "Decisions Not Applied")' if f['obj'] in fig_unhid else
                 'Deferred to a person by the AI (see "Deferred by the AI")' if f.get('page') in fig_def or f.get('glyph_in_text') and glyph_def else
                 'No decision was made')
+        k_, who_ = left_by(('alt', 'actual_text'), targets=(f['obj'],))
+        if k_: said = f'Left without alt text {who_}'
         return f'| {pg(f.get("page"))} | {said}{". A tiny image inside a line of text" if f.get("glyph_in_text") else ""} |'
     n += 1; L += [f'### {n}. Figures without alt text ({len(bare)})', '',
                   'Each of these figures requires alt text, or a mark as decoration.'
@@ -1478,6 +1486,12 @@ if _hg.get('done') or _hg.get('left'):
     if _hg.get('left'):
         L += ['Decided by a person, but not applied:', '']
         L += [xl(lambda X: f'- {pg(x["page"])}: "{X(x["text"])}": {x["why"]}', pages=[x['page']]) for x in _hg['left']] + ['']
+_hl = [x for x in left_as_is if x['kind'] == headgroups.KIND]
+if _hl:                                              # #227 (327): and those a person looked at and left as they are
+    k_ = sum(x.get('lines') or 0 for x in _hl)
+    n += 1; L += [f'### {n}. Lines that look like headings, left as they are ({k_:,})', '', 'These lines look alike, and the AI did not decide on them. A person chose to leave them as they are. Nothing was changed.', '']
+    L += [line(f'- {x.get("lines") or 0:,} {"line" if x.get("lines") == 1 else "lines"} on {page_ranges(x.get("pages") or [x.get("page")])}: {"left as they are" if x.get("headings") else "left as text"} by {x["by"]} on {DT.day(x["on"])}.',
+               key=f'left:heads:{i}', pages=x.get('pages') or []) for i, x in enumerate(_hl)] + ['']
 no_ = {str(b.get('op')) for b in log.get('rejected') or []}; fl = [f for f in wo.get('flatten', []) if f'flatten {f["obj"]}' not in no_]    # a refused one is under "Decisions not applied"
 flat_ = {f['obj'] for f in fl}
 kept_tables = [t for o, t in tables_.items() if o not in flat_]
