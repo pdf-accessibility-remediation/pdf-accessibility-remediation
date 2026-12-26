@@ -135,7 +135,7 @@ ZOOM = """(() => { const log = [], view = any({ clientWidth: 1000, clientHeight:
 def test_a_page_opens_on_top_of_the_review_page_and_the_focus_returns_to_its_picture(tmp_path, monkeypatch):
     log, html, src, behind = said(tmp_path, monkeypatch, ZOOM % 'openZoom(page(), KEY); const html = dlg.innerHTML; press("close"); return [log, html, big.src, pic.style.backgroundImage];')
     assert log == ['opens on top', 'the page has the focus', 'the picture has the focus'] and src == pic(12, 'large') and behind == f'url("{pic(12)}")'
-    assert '<h2 id="zoomTitle">PDF 12 (printed xi)</h2>' in html and re.findall(r'<button[^>]*aria-label="([^"]*)">([^<]*)</button>', html) == [('Zoom out', '−'), ('Zoom in', '+'), ('Close', '×')] and 'class="zoom-view" tabindex="0" role="region"' in html
+    assert '<h2 id="zoomTitle">PDF 12 (printed xi)</h2>' in html and re.findall(r'<button[^>]*aria-label="([^"]*)">(.*?)</button>', html) == [('Zoom out', '−'), ('Zoom in', '+'), ('Close', '<span aria-hidden="true">×</span>')] and 'class="zoom-view" tabindex="0" role="region"' in html
     text = open(PAGE, encoding='utf-8').read(); part = text[text.index('function openZoom('):text.index("document.addEventListener('keydown', e => { if (e.key === 'Escape'")]
     assert '<dialog id="zoom" aria-labelledby="zoomTitle">' in text and 'cancel' not in part and "'Escape'" not in part      # Escape closes it: the browser does that for a dialog opened with showModal()
 
@@ -188,3 +188,10 @@ def test_no_button_enlarges_and_every_picture_on_a_card_opens(tmp_path, monkeypa
 
 def test_the_two_columns_become_one_on_a_narrow_window():
     css = open(PAGE, encoding='utf-8').read(); assert '@media (max-width: 900px) { .ln-two { grid-template-columns: 1fr; } }' in css
+    assert '@media (max-width: 900px) { .ft-two { grid-template-columns: 1fr; } }' in css and '@media (max-width: 800px) { .ocr-pair { grid-template-columns: 1fr; } }' in css
+
+
+@pytest.mark.parametrize('grid, width', [('ft-two', 560), ('ocr-pair', 440), ('ln-two', 560)])
+def test_the_words_stand_directly_beside_a_picture_in_a_wide_window(grid, width):
+    css = open(PAGE, encoding='utf-8').read()      # the first column is never wider than its picture
+    assert re.search(rf'\.{grid} {{ display: grid; grid-template-columns: minmax\(0, {width}px\) minmax\(\d+%, 1fr\)', css)

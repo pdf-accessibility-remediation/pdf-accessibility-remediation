@@ -291,7 +291,7 @@ section > h2, #ftBody > h2, #hgBody > h2 { font-size: 21px; line-height: 1.3; ma
 .pg-card { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; margin: 0 0 14px; } .pg-card h3 { margin: 4px 0 8px; font-size: 15px; } .rh-group > ul { list-style: none; margin: 0; padding: 0; }
 .pg-card .rh-list li, .hg-card .rh-list li, .rh-group > ul > li { border: 0; border-top: 1px solid var(--line); border-radius: 0; padding: 10px 0; margin: 0; } .pg-card .rh-list li:first-child, .hg-card .rh-list li:first-child, .rh-group > ul > li:first-child { border-top: 0; padding-top: 0; }
 /* #227: tables and lists made ordinary text: the place on the page beside the words in reading order */
-.ft-top { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 14px; } .rh-list .ft-top h5 { margin: 0; } .ft-look { min-height: 120px; } .ft-two { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 14px; align-items: start; margin: 6px 0; }
+.ft-top { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 14px; } .rh-list .ft-top h5 { margin: 0; } .ft-look { min-height: 120px; } .ft-two { display: grid; grid-template-columns: minmax(0, 560px) minmax(40%, 1fr); gap: 14px; align-items: start; margin: 6px 0; }
 .ft-two ol { margin: 4px 0; padding-left: 30px; } .rh-list .ft-two li { border: 0; border-radius: 0; padding: 0; margin: 2px 0; overflow-wrap: anywhere; } .ft-two li::marker { color: var(--accent); font-weight: 700; } .ft-two .many { columns: 150px 2; column-gap: 34px; } .ft-two .many li { break-inside: avoid; }
 .hg-strip i b, .zoom-pic i b { position: absolute; right: 100%; top: 0; padding: 0 3px; font: 600 10px/13px system-ui, sans-serif; color: #fff; background: #1f5fae; } .ft-two .hg-strip i { outline-width: 1px; }
 @media (max-width: 900px) { .ft-two { grid-template-columns: 1fr; } }
@@ -451,7 +451,7 @@ img[data-opens]:focus-visible { outline: 3px solid var(--accent); outline-offset
 #ocr-text #ocrMsg { margin: 8px 0; }
 #ocr-text #ocrMsg.err { color: var(--reject); }
 .ocr-card h3 { font-size: 15px; margin: 0 0 6px; }
-.ocr-pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; align-items: start; }
+.ocr-pair { display: grid; grid-template-columns: minmax(0, 440px) minmax(50%, 1fr); gap: 12px; align-items: start; }
 .ocr-pair img { max-width: 100%; border: 1px solid var(--rule); background: #fff; display: block; }
 .ocr-pair .imgs img { width: auto; height: auto; max-height: none; object-fit: contain; }   /* the whole page beside its text, in its own proportions: never the 220px of a card's pictures */
 .ocr-pair pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 520px; font-size: 13px; margin: 0; }
@@ -2691,7 +2691,7 @@ function renderScanTables() {
     box.dataset.drawn = '1';
     box.innerHTML = '<h2 id="stTitle" tabindex="-1">Tables on Scanned Pages' + (SCANT.length ? ' (' + fmtN(SCANT.length) + ')' : '') + '</h2>' + (SCANT.length ?
       '<p>A screen reader reads these printed tables as ordinary text. Each one was read into rows and columns from where its words stand on the scan, and that reading can be wrong. Compare every row, ' +
-      'column name and value with the page. Select "Build this table" only when every word stands in the right cell and the headers are right. Until then nothing changes. In any doubt, select "Leave as it is": the table stays ordinary text, and the choice is recorded.</p>' +
+      'column name and value with the page. Select "Build this table" only when every word stands in its own cell and the headers are correct. Until then nothing changes. In any doubt, select "Leave as it is": the table stays ordinary text, and the choice is recorded.</p>' +
       '<p class="ctx">A word misread by the OCR is not corrected here. A value that is not the one printed in that place is a reason to leave the table. ' +
       'Cells marked "check" are doubtful. A cell without the mark can be wrong too: a misread digit often looks like any other number. ' +
       '<b>A lost minus sign is never marked.</b> Compare the sign of every number with the page.</p>' : '') +
