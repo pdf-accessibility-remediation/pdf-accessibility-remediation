@@ -924,7 +924,9 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
                 return self.send(200, v)
             if self.path == '/heading-find' and not ocr_only:   # #227: "Find lines that look like this one"
                 if hg['state'] != 'ready' or not isinstance(body.get('obj'), str): return self.send(400, {'error': 'The lines are not ready yet. Try again in a moment.'})
-                with hg_lock: got = headgroups.find(adds, hg['lines'], body['obj'], **hg_basis['of'])
+                with hg_lock:                         # gone: the groups that were removed on the page, so their lines are free
+                    kept = saved_now()[0]; headgroups.forget(adds, body.get('gone'), (kept.get('additions') or []) + leftasis.groups(kept.get(leftasis.KEY)))
+                    got = headgroups.find(adds, hg['lines'], body['obj'], **hg_basis['of'])
                 return self.send(200, {'none': got} if isinstance(got, str) else {'card': got})
             if self.path == '/acrobat' and not ocr_only and copies is not None:   # #143: a review copy, opened at a page
                 return self.send(*acrobat_open(body))

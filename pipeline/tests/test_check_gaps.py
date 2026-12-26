@@ -125,6 +125,20 @@ def test_a_row_goes_to_its_card_or_opens_the_form_or_its_page(tmp_path, monkeypa
     assert re.findall(r'<li><(\w+) [^>]*?data-(\w+)="([^"]*)"', html) == [('a', 'card', 'alt:9 0'), ('button', 'opens', '1')]      # a rejected alt text: its card, where "Change" is
 
 
+def test_an_approved_alt_text_that_stays_open_says_so(tmp_path, monkeypatch):
+    """#227 (347): "Approve" leaves this gap open, so its row says why it is still there. The limit stays at 300 characters."""
+    ls = gap_ids({'alt': [{'obj': 'f1', 'alt': 'A' * 344}, {'obj': 'f2', 'alt': 'image'}, {'obj': 'f3', 'alt': 'A' * 301}]}, gap_digest(figures=[{'obj': f'f{i}', 'page': i, 'alt': 'x'} for i in (1, 2, 3)]))['weak_alt']['links']
+    assert [l['still'] for l in ls] == ['still over 300 characters', 'still needs change', 'still over 300 characters']
+    items = core.build_items({'alt': [{'obj': f'f{i}', 'alt': 'x'} for i in (1, 2, 3)]}, gap_digest(figures=[{'obj': f'f{i}', 'page': i} for i in (1, 2, 3)]))
+    def says(*status):
+        d = tmp_path / '-'.join(map(str, status)); d.mkdir(); take = ''.join(f'dec("alt:f{i}").status = "{s}", ' for i, s in enumerate(status, 1) if s)
+        html = drawn(d, monkeypatch, say=f'({take}gotCheck({json.dumps({"problems": OK, "gaps": [gap("weak_alt", "Alt Texts", *ls)]})}, state.saved_at), checkBody())', items=items, check=None)
+        return re.findall(r'<span class="ck-n([^"]*)">([^<]*)</span>', html)
+    assert says('approved', 'approved', None) == [(' still', 'Approved — still over 300 characters'), (' still', 'Approved — still needs change'), ('', '')]
+    assert says('changed', 'rejected', None) == [('', '')] * 3      # nothing was approved there: the check runs again on them
+    assert re.search(r'\.ck-n\.still \{ font-weight: 400; color: var\(--muted\); \}', open(PAGE, encoding='utf-8').read())
+
+
 def test_the_dialog_keeps_its_title_and_its_button_and_scrolls_between_them():
     css = open(PAGE, encoding='utf-8').read()
     assert re.search(r'#checkDialog \{[^}]*max-height: 88vh;[^}]*overflow: hidden', css) and re.search(r'#checkDialog \.ck-body \{ position: relative;[^}]*min-height: 0; overflow: auto', css)

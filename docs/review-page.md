@@ -48,8 +48,8 @@ Enter your name, then go through the cards. A review page opened from the app ma
 
 **Finish review** opens a dialog first:
 - the session's name and notes, for a last edit
-- how many decisions are not reviewed. Finishing records those as *accepted without review*; **Show "Not Reviewed"** lists them instead, with a message that stays until its × dismisses it.
-- how many word forms under "Languages" are not decided, and whether the Dictionary Language Rule has been confirmed. Neither stops you from finishing; **Show "Languages"** goes there instead, with a message that says what is left.
+- a list of what applies to this review, one line for each fact, with what is left at the top. It says, for example, how many decisions are not reviewed. Finishing records those as *accepted without review*; **Show "Not Reviewed"** lists them instead.
+- in the same list, how many word forms under "Languages" are not decided, and whether the Dictionary Language Rule has been confirmed. Neither stops you from finishing; **Show "Languages"** goes there instead.
 - the check once more, before anything is applied: each choice that needs fixing, with a link to its card (the link closes the dialog and goes there); choices left out because no card holds them; and any **gaps**, things still missing once the review is applied (see [Gaps](#gaps)). If gaps are open, the dialog asks for a reason for each, or you can go back and add what is missing.
 
 While a choice needs fixing, the dialog's **Finish review** button is turned off. The dialog's text puts the names of buttons, views and sections in quotes, as they appear on screen. **Finish review** in the dialog records the review and stops the server. The button is off and the page says "Finishing the review…" until it is recorded. From the app, the run page then opens; from the terminal, the page says "Review finished. Go back to the terminal to continue the run." If finishing is refused, the page says why and the button is back on. A message about a missing name, a gap or a choice that needs fixing goes as soon as that is solved.
@@ -954,8 +954,11 @@ running heads, map labels, lines in a table and lines of the contents pages are 
   deselected later changes the choice at once, and "Undo this choice for these 437 lines" takes all of it back.
 - **"Leave these lines as text"** records that none of them is a heading ("Leave these lines as they are" when some of them are headings already).
   See [Leaving an item as it is](#leaving-an-item-as-it-is).
-- **"Find lines that look like this one"** starts from one line. Enter a page, and each possible heading on it has this button. It finds
-  the lines that look alike in the whole book, also when they are too few or too close together to be offered.
+- **"Find Similar Headings"** starts from one line. Enter a page, and each possible heading on it has the button **"Find lines that look like
+  this one"**. It finds the lines that look alike in the whole book, also when they are too few or too close together to be offered.
+- **"Remove this group"** takes away a group that was started this way, with its selection and its choice, so a start from the wrong line
+  leaves nothing behind. The group stays away when the page is opened again in this browser. Its lines can be found again. The groups that
+  the page offers by itself don't have this button: "Leave these lines as text" settles those.
 
 Nothing changes without a choice. A choice is recorded with the day and the name of the person who pressed the button, also when someone else
 finishes the review. Whoever selects or deselects a line later is recorded for that line, and whoever changes the level for all of them. The page shows no
@@ -1185,7 +1188,7 @@ In the Finish dialog and at **Finish**, the work order as it would be applied is
 - **Whole-page figures without alt text.**
 - **No document title** once the order is applied: neither the order nor the PDF has one (WCAG 2.4.2). Its **Add** link opens the Document form.
 - **The PDF keeps its own title:** the AI set none, or its title was rejected. The gap quotes the kept title, to compare with the title page. Its **Add** link opens the Document form, already filled with that title; after a rejection it links to the title's card instead. Setting the title, changed or not, closes the gap and the report's "Title and language set" check.
-- **Alt text a reader can't use:** a placeholder ("image", "figure 3", "picture"), a file name ("IMG_2041.jpg"), the caption beside the figure repeated word for word, or more than 300 characters (a longer description belongs in the text or a caption). "What the Check Finds" says: An alt text should say what the figure shows in 300 characters or fewer. Fixing it with "Change" or choosing "Reject" closes the gap; "Approve" leaves it open. A rejected figure still requires a new alt text, unless it is only decoration.
+- **Alt text a reader can't use:** a placeholder ("image", "figure 3", "picture"), a file name ("IMG_2041.jpg"), the caption beside the figure repeated word for word, or more than 300 characters (a longer description belongs in the text or a caption). "What the Check Finds" says: An alt text should say what the figure shows in 300 characters or fewer. Fixing it with "Change" or choosing "Reject" closes the gap; "Approve" leaves it open. A rejected figure still requires a new alt text, unless it is only decoration. The row of an approved alt text says why it is still open: "Approved — still over 300 characters" or, for the other kinds, "Approved — still needs change".
 - **Heading levels that skip** (an H2 followed by an H4), in page order, with the order's retypes and style mappings applied. The order within a page is approximate.
 - **Header columns that don't fit:** a table with as many header columns as a row has cells, or more, from the audit's first rows and column count. This guess is for a PDF whose table cells were not kept; otherwise the table card shows the exact problem (above).
 

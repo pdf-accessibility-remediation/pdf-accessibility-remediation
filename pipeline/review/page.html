@@ -49,6 +49,9 @@
 /* the page behind a modal pop-up doesn't scroll. Never for the notes boxes, which are not modal: the page stays usable beside
    them. On html alone: on body too, body would scroll instead of the window and a sticky header would leave its place */
 html:has(dialog:modal) { overflow: hidden; }
+/* a scroll bar that takes room goes with the scrolling: its room (--sb, openModal()) is kept while the pop-up is open, so nothing
+   behind it moves. No room is kept otherwise, so the header's line reaches the window's right edge */
+html:has(dialog:modal) body { padding-right: var(--sb, 0px); } html:has(dialog:modal) :is(.hdr-mini, .npad-restore) { margin-right: var(--sb, 0px); }
 /* this page's own names: the orange of a note, the word form's pill, and the lines and outcome the dictionary and OCR parts use */
 :root { --warn: #9a4f0a; --pill-bg: var(--line); --pill-line: var(--edge); --border: var(--rule); --accept: var(--ok);
   --tint: color-mix(in srgb, var(--accent) 16%, var(--bg)); --soft: color-mix(in srgb, var(--ink) 90%, var(--bg)); }   /* the side list: the row the page is at, and the rows' text, darker in the light colours */
@@ -60,7 +63,6 @@ html:has(dialog:modal) { overflow: hidden; }
 main [id] { scroll-margin-top: calc(var(--top, 0px) + 8px); }
 main .hg-at { scroll-margin-top: calc(var(--top, 0px) + 8px); }     /* the heading of a list whose page was turned */
 html { background: var(--bg); }
-html { scrollbar-gutter: stable; }
 body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
 a { color: var(--accent); }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -105,7 +107,7 @@ button.primary:hover:not(:disabled) { background: var(--primary-hover); border-c
 /* Hide header (an up arrow) at the header's bottom right, over room kept at the end of its last lines, so it never takes a line
    of its own; while hidden, Show header (a down arrow) at the window's top right, placed by .hdr-mini (#203): squares the house's size */
 .hd-line h1 { overflow-wrap: anywhere; }
-.top > .hdr-toggle { position: absolute; grid-column: auto; right: 16px; bottom: 10px; }
+.top > .hdr-toggle { position: absolute; grid-column: auto; right: 8px; bottom: 10px; }
 .top :is(.actions, .save-alert, .draft-line, #msg, #twLine, #session, #back) { padding-right: 46px; }
 .hdr-toggle { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 34px; height: 34px; padding: 0; line-height: 0; }
 .hdr-toggle svg { display: block; flex: none; } .hdr-mini .hdr-toggle { width: 28px; height: 28px; }
@@ -140,6 +142,7 @@ mark.copied { background: var(--flag); color: inherit; outline: 1px dashed var(-
 .save-alert:empty { display: none; } .save-alert { margin-top: 6px; font-size: 14px; color: var(--reject); font-weight: 600; }
 .fin-check { border-left: 4px solid var(--change); background: var(--bg); padding: 6px 10px; margin: 8px 0; font-size: 14px; }
 .fin-check ul { margin: 4px 0 0; padding-left: 20px; } .fin-check.err { border-left-color: var(--reject); } .fin-check.ok { border-left-color: var(--ok); }
+.fin-list { margin: 10px 0; padding-left: 20px; font-size: 14px; } .fin-list li { margin: 4px 0; } .fin-note { margin: 8px 0; font-size: 14px; color: var(--muted); }
 #msg, #twLine:not(:empty) { margin-top: 6px; font-size: 14px; }
 #two-windows ul { margin: 8px 0; padding: 0; list-style: none; } #two-windows li { margin: 8px 0; padding: 8px 12px; border: 1px solid var(--line); border-left: 4px solid var(--warn); } #two-windows li div { margin: 4px 0; white-space: pre-wrap; }
 .draft-line { margin-top: 6px; font-size: 14px; } .draft-line[hidden] { display: none; }
@@ -194,7 +197,7 @@ dialog .buttons { display: flex; flex-wrap: wrap; gap: 10px; justify-content: fl
 .ck-row { display: grid; grid-template-columns: 58px minmax(0, 1fr) auto; gap: 8px; margin: 0 -8px; padding: 4px 8px; border-radius: 6px; color: var(--accent); text-decoration: none; overflow-wrap: anywhere; } div.ck-row { color: var(--ink); }
 button.ck-row { width: calc(100% + 16px); border: 0; background: none; font: inherit; text-align: left; } :is(a, button).ck-row:hover { background: var(--btn-hover); } :is(a, button).ck-row:hover .ck-t { text-decoration: underline; } .ck-p { color: var(--muted); font-variant-numeric: tabular-nums; }
 .ck-pair { margin: 6px 0; padding: 3px 8px 3px 10px; border-left: 2px solid var(--change); border-radius: 0 6px 6px 0; background: var(--panel); } .ck-mid { padding-left: 66px; color: var(--muted); font-size: 13px; }
-.ck-done, .ck-done :is(.ck-row, .ck-p, .ck-mid) { color: var(--ok); } .ck-pair.ck-done { border-left-color: var(--ok); } .ck-n { font-weight: 600; white-space: nowrap; } .ck-gap > button { margin-top: 6px; }
+.ck-done, .ck-done :is(.ck-row, .ck-p, .ck-mid) { color: var(--ok); } .ck-pair.ck-done { border-left-color: var(--ok); } .ck-n { font-weight: 600; white-space: nowrap; } .ck-n.still { font-weight: 400; color: var(--muted); } @media (max-width: 700px) { .ck-n.still { grid-column: 2; white-space: normal; } } .ck-gap > button { margin-top: 6px; }
 #msg a, #twLine a { color: var(--accent); }
 #gapErr { color: var(--reject); }
 section > h2, #ftBody > h2, #hgBody > h2 { font-size: 21px; line-height: 1.3; margin: 32px 0 10px; padding-bottom: 5px; overflow-wrap: anywhere; border-bottom: 1px solid var(--rule); }
@@ -861,8 +864,9 @@ function gapRow(id, r, l, i) {                         // one link: the page, th
   const made = l.add && l.add.target != null ? 'add:' + l.add.kind + ':' + l.add.target : '';
   const own = made && !addById[made] ? made.slice(4) : '';      // the AI's own card decides it: a rejected alt text
   const card = l.card || (state.additions.some(a => aid(a) === made) ? made : byId[own] ? own : ''), last = i === r.links.length - 1;
+  const still = !r.done && l.still && (state.decisions[l.card] || {}).status === 'approved' ? 'Approved — ' + l.still : '';      // an approval that leaves the gap open
   const inner = '<span class="ck-p">' + (l.page ? 'PDF ' + esc(l.page) : '') + '</span><span class="ck-t">' + (l.level ? '<b>H' + esc(l.level) + '</b> ' : '') + esc(l.say) + '</span>' +
-    '<span class="ck-n">' + (r.done && last ? '<span aria-hidden="true">✓</span> ' + gapNote(id, r) : '') + '</span>';
+    '<span class="ck-n' + (still ? ' still' : '') + '">' + (r.done && last ? '<span aria-hidden="true">✓</span> ' + gapNote(id, r) : esc(still)) + '</span>';
   const at = ' class="ck-row" data-at="' + esc(id + '|' + r.key + '|' + i) + '"';
   if (card && (byId[card] || addById[card])) return '<a href="#" data-card="' + esc(card) + '"' + at + '>' + inner + '</a>';
   if (l.add && !r.done && (!made || addById[made])) return '<a href="#" data-add-kind="' + esc(l.add.kind) + '"' + (l.add.target != null ? ' data-add-target="' + esc(l.add.target) + '"' : '') + at + '>' + inner + '</a>';
@@ -990,8 +994,13 @@ document.getElementById('checkBtn').addEventListener('click', () => {
     else if (e.target.dataset.c === 'close') dlg.close();
   };
   dlg.onclose = () => { dlg.onclick = dlg.onclose = null; if (go) go(); else btn.focus(); };
-  dlg.showModal(); document.getElementById('chkTitle').focus();
+  openModal(dlg); document.getElementById('chkTitle').focus();
 });
+function openModal(dlg) {                              // every modal pop-up opens here: the room of the page's scroll bar (0 for one that lies over the page) is kept behind it
+  const root = document.documentElement;
+  if (!document.querySelector('dialog:modal')) root.style.setProperty('--sb', window.innerWidth - root.clientWidth + 'px');      // a second pop-up: the bar is gone already
+  dlg.showModal();
+}
 function dec(id) { return state.decisions[id] || (state.decisions[id] = {}); }
 // #227: the page shows what a decision needs. What is kept only as a record is closed, has "Record" in its title and begins with this line
 const RECORD = '<p class="ctx">This is a record. Nothing has to be decided here.</p>';
@@ -2890,21 +2899,21 @@ document.getElementById('text-pages').addEventListener('click', e => {
   const f = what === 'ask' ? document.getElementById('tpSure') : what === 'no' ? document.querySelector('[data-tp=ask]') : what === 'yes' || what === 'keepall' ? document.getElementById('tpTitle') : id ? document.getElementById('card-' + id).querySelector('input, button') : document.querySelector('#text-pages [data-tp=pick]') || document.getElementById('tpTitle');     // Clear selection is disabled now: the first page to select
   if (f) f.focus({ preventScroll: true });
 });
-function approvalsLine() {                              // for the Finish dialog
+function approvalsLine() {                              // for the Finish dialog's list, one line each
   const b = SCANT.filter(added).length, p = TEXTP.filter(added).length, g = HG.filter(added), open = ts => ts.filter(t => !decided(t)).length;
-  const none = (n, one, many, where, stays, stay) => n ? ' ' + plural(n, one, many) + ' under "' + where + '" ' + (n === 1 ? 'has no choice' + stays : 'have no choice' + stay) + '.' : '';
+  const none = (n, one, many, where, stays, stay) => n ? '<b>' + plural(n, one, many) + ' under "' + where + '" ' + (n === 1 ? 'has' : 'have') + ' no choice</b>' + (n === 1 ? stays : stay) + '.' : '';
   const syms = symAll(), left = [[SCANT, 'table', 'tables', 'left as ordinary text'], [TEXTP, 'scanned page', 'scanned pages', 'kept as a picture', 'kept as pictures'], [HG, 'group of lines', 'groups of lines', 'left as it is', 'left as they are'],
     [syms, 'symbol', 'symbols', 'left without text'], [(DATA.hand_edit || {}).targets || [], 'figure', 'figures', 'left without alt text']].map(([ts, one, many, w, ws]) => { const n = ts.filter(leftNow).length; return n ? plural(n, one, many) + ' ' + (n === 1 ? w : ws || w) : ''; }).filter(Boolean);
-  return (b ? ' ' + plural(b, 'table', 'tables') + ' on scanned pages will be built.' : '') + (p ? ' ' + plural(p, 'scanned page', 'scanned pages') + ' will be treated as text.' : '') +
-    (left.length ? ' By choice: ' + left.join(', ') + '.' : '') +
-    none(open(SCANT), 'table', 'tables', 'Tables on Scanned Pages', ' and stays as ordinary text', ' and stay as ordinary text') +
-    none(open(TEXTP), 'page', 'pages', 'Pages That Look Like Plain Text', ' and stays a picture', ' and stay pictures') +
-    none(open(syms), 'place', 'places', 'Symbols Inside Words', ' and stays without text', ' and stay without text') +
-    (rhLeft() ? ' ' + plural(rhLeft(), 'heading', 'headings') + ' under "Headings Set by a Rule" ' + (rhLeft() === 1 ? 'has no choice and stays as it is' : 'have no choice and stay as they are') + '.' : '') +
-    (g.length ? ' ' + plural(g.reduce((s, t) => s + hgCount(t), 0), 'line', 'lines') + ' under "Lines That Look Like Headings" will be made headings.' : '') +
-    none(open(HG), 'group', 'groups', 'Lines That Look Like Headings', ' and stays as it is', ' and stay as they are') +
-    (hlLeft() ? ' ' + plural(hlLeft(), 'line', 'lines') + ' under "Hidden Lines to Check" ' + (hlLeft() === 1 ? 'has no choice and stays as it is' : 'have no choice and stay as they are') + '.' : '') +
-    (pnLeft() ? ' ' + plural(pnLeft(), 'group', 'groups') + ' under "Page Numbers Still Read Aloud" ' + (pnLeft() === 1 ? 'has no choice, so screen readers still read its numbers' : 'have no choice, so screen readers still read their numbers') + '.' : '');
+  return [none(open(SCANT), 'table', 'tables', 'Tables on Scanned Pages', ' and stays as ordinary text', ' and stay as ordinary text'),
+    none(open(TEXTP), 'page', 'pages', 'Pages That Look Like Plain Text', ' and stays a picture', ' and stay pictures'),
+    none(open(syms), 'place', 'places', 'Symbols Inside Words', ' and stays without text', ' and stay without text'),
+    none(rhLeft(), 'heading', 'headings', 'Headings Set by a Rule', ' and stays as it is', ' and stay as they are'),
+    none(open(HG), 'group', 'groups', 'Lines That Look Like Headings', ' and stays as it is', ' and stay as they are'),
+    none(hlLeft(), 'line', 'lines', 'Hidden Lines to Check', ' and stays as it is', ' and stay as they are'),
+    none(pnLeft(), 'group', 'groups', 'Page Numbers Still Read Aloud', ', so screen readers still read its numbers', ', so screen readers still read their numbers'),
+    b ? plural(b, 'table', 'tables') + ' on scanned pages will be built.' : '', p ? plural(p, 'scanned page', 'scanned pages') + ' will be treated as text.' : '',
+    g.length ? plural(g.reduce((s, t) => s + hgCount(t), 0), 'line', 'lines') + ' under "Lines That Look Like Headings" will be made headings.' : '',
+    left.length ? 'By choice: ' + left.join(', ') + '.' : ''];
 }
 // #227: the strip of the page around a line, as wide as the page, with the line marked: cut out here, so no picture is made for it.
 // A table (r.boxes: [[box, number]], r.alt) has each of its parts marked, with the number at which it is read. r.sharp: from the large picture, for tiny marks. r.again: opens()
@@ -3318,7 +3327,9 @@ function hgNow(t) {                                     // the level and the tic
 }
 // ticks and a level set before the button is pressed are no choice yet: they stay in this browser, so that leaving the page doesn't lose them
 const HG_KEY = KEY + ':hg'; let hgKept = {}; const hgRead = () => { try { hgKept = JSON.parse(localStorage.getItem(HG_KEY)) || {}; } catch (e) {} }; hgRead();
-function hgKeep(t, v) { hgRead(); hgKept[t.id] = { level: v.level, on: [...v.on] }; try { localStorage.setItem(HG_KEY, JSON.stringify(hgKept)); } catch (e) {} }      // read again first: another window may have set ticks in another group
+// a group that was started from one line and removed again (gone) stays away when the page is opened again, unless a choice stands for it
+const hgChosen = id => !!state.left_as_is[id] || state.additions.some(a => aid(a) === id), hgGone = id => !!(hgKept[id] || {}).gone && !hgChosen(id);
+function hgKeep(t, v) { hgRead(); hgKept[t.id] = v.gone ? { gone: true } : { level: v.level, on: [...v.on] }; try { localStorage.setItem(HG_KEY, JSON.stringify(hgKept)); } catch (e) {} }      // read again first: another window may have set ticks in another group
 const hgCount = t => { const v = hgNow(t); return hgFree(t, v.level).filter(r => v.on.has(r.obj)).length; };
 const hgLevel = l => 'level ' + String(l).slice(1), hgThese = n => n === 1 ? 'this line' : 'these ' + fmtN(n) + ' lines';
 const hgMake = (n, lv) => n ? 'Make ' + hgThese(n) + (n === 1 ? ' a heading (' : ' headings (') + hgLevel(lv) + ')' : 'Make these lines headings (' + hgLevel(lv) + ')';
@@ -3358,7 +3369,8 @@ function hgActs(t) {                                    // the state is named by
     (a ? '<button type="button" data-hg="undo"' + said + '>Undo this choice for ' + hgThese(n) + '</button>' : '<button type="button" class="primary" data-hg="make"' + said + (n ? '' : ' disabled') + '>' + hgMake(n, v.level) + '</button>' +
       (leftNow(t) ? undoBtn('data-hg="unleave"' + said, hgTitle(t)) : '<button type="button" data-hg="leave"' + said + '>Leave these lines as ' + (hgAsText(t) ? 'text' : 'they are') + '</button>')) +
     '<button type="button" data-hg="all"' + said + (n === free ? ' disabled' : '') + '>Select all lines</button>' + (a ? '' : '<button type="button" data-hg="none"' + said + (n ? '' : ' disabled') + '>Clear selection</button>') +
-    (a || n || !free ? '' : '<span>No line is selected. ' + (t.offer.lines.filter(r => r.odd).length > 3 ? 'Many of these lines are unusual, so look at them in the list first.' : 'Select at least one line in the list.') + '</span>');
+    (a || n || !free ? '' : '<span>No line is selected. ' + (t.offer.lines.filter(r => r.odd).length > 3 ? 'Many of these lines are unusual, so look at them in the list first.' : 'Select at least one line in the list.') + '</span>') +
+    (t.target.startsWith('like-') ? '<button type="button" data-hg="remove"' + said + ' aria-label="Remove this group: ' + esc(hgTitle(t)) + '">Remove this group</button>' : '');      // a person started it: the groups offered to everyone stay
 }
 function hgCard(t) {
   const id = esc(t.id), a = decided(t), one = t.offer.lines.filter(r => !r.why).length === 1;
@@ -3373,7 +3385,7 @@ function hgBar(t) {                                     // a tick or a level: th
 }
 function hgFind() {
   const f = hgFrom, seen = f.lines || [];
-  return '<h3 id="hgFindTitle">Start from One Line</h3><p>If the headings of the book are not in a group here, open a page that has one of them. The lines that look like it are then shown as a group of their own.</p>' +
+  return '<h3 id="hgFindTitle" tabindex="-1">Find Similar Headings</h3><p>If the headings of the book are not in a group here, open a page that has one of them. The lines that look like it are then shown as a group of their own.</p>' +
     '<div class="st-acts"><label>PDF Page <input type="text" inputmode="numeric" data-hg="pageno" value="' + esc(f.page) + '" autocomplete="off"></label><button type="button" data-hg="show">Show the possible headings on this page</button><span id="hgSay">' + esc(f.say) + '</span></div>' +
     (seen.length ? '<ul class="rh-list">' + seen.map(r => '<li>' + picBeside(hgStrip({ ...r, page: f.shown }), '<div>“' + esc(r.text) + '”' + (r.level ? ' <span class="ctx">Now a heading at ' + hgLevel(r.level) + '.</span>' : '') + '</div>' +
       (r.why ? '<div class="ctx">' + esc(r.why) + '</div>' : r.card && addById[r.card] ? '<div class="ctx">It is in the group “' + esc(hgTitle(addById[r.card])) + '” above. ' + stateNow(r.card) + '</div>'
@@ -3391,11 +3403,20 @@ function renderHeadGroups() {
 }
 function hgShow(id) { const el = document.getElementById('card-' + id); if (el) { el.scrollIntoView({ block: 'start' }); el.focus({ preventScroll: true }); } }
 function hgAdd(t) { if (!addById[t.id]) { HG.push(t); addById[t.id] = t; } }
+function hgTake(t) { const i = HG.indexOf(t); if (i >= 0) HG.splice(i, 1); delete addById[t.id]; }
+HG.filter(t => hgGone(t.id)).forEach(hgTake);
+function hgRemove(t) {                                  // only a group that was started from one line: its choice goes with it, and its lines can be found again
+  const name = hgTitle(t), had = decided(t);
+  hgTake(t); undoChoice(t); delete hgDraft[t.id]; delete hgPage[t.id]; hgKeep(t, { gone: true }); if (headLast && headLast[0] === t.id) headLast = null;
+  (hgFrom.lines || []).forEach(x => { if (x.card === t.id) delete x.card; });
+  persist(); renderHeadGroups(); nav(); progress(); hgSays('The group “' + name + '” was removed' + (had ? ', and its choice was taken back.' : '.'));
+  goTo(document.getElementById('hgFindTitle') || document.getElementById('hgTitle'));
+}
 const HG_ID = 'add:heading_group:', hgLost = () => [...state.additions.map(aid), ...Object.keys(state.left_as_is)].filter(id => id.startsWith(HG_ID) && !addById[id]);      // choices whose group isn't here
 async function hgLoad() {                              // the groups, as soon as the server has read the lines
   let v; try { v = await (await fetch('/heading-groups')).json(); } catch (e) { return; }
   if (v.state === 'preparing') { if (hgState !== 'preparing') { hgState = 'preparing'; renderHeadGroups(); nav(); } return void setTimeout(hgLoad, 5000); }
-  hgState = v.state; (v.groups || []).forEach(hgAdd);
+  hgState = v.state; (v.groups || []).filter(t => !hgGone(t.id)).forEach(hgAdd);
   for (const id of hgLost()) {                          // kept in this browser only: its group is found again, or the choice is taken out
     const at = id.slice(HG_ID.length); let c = null; if (at.startsWith('like-')) try { c = (await post('/heading-find', { obj: at.slice(5).replace(/-/g, ' ') }))[1].card; } catch (e) {}
     if (c) hgAdd(c);
@@ -3433,10 +3454,12 @@ hgPart.addEventListener('click', async e => {
   if (finished) return;
   if (what === 'show') return hgShowLines();
   if (what === 'find') {
-    let r; try { [, r] = await post('/heading-find', { obj: b.dataset.obj }); } catch (x) { r = { error: 'The lines could not be read. Try again.' }; }
+    hgRead(); const gone = Object.keys(hgKept).filter(id => hgGone(id) && !addById[id]);
+    let r; try { [, r] = await post('/heading-find', { obj: b.dataset.obj, gone }); } catch (x) { r = { error: 'The lines could not be read. Try again.' }; }
     if (!r.card) { hgFrom.say = r.none || r.error || ''; document.getElementById('hgSay').textContent = hgFrom.say; hgSays(hgFrom.say); return; }
-    hgAdd(r.card); (hgFrom.lines || []).forEach(x => { if (r.card.offer.lines.some(y => y.obj === x.obj && !y.why)) x.card = r.card.id; }); renderHeadGroups(); nav(); return hgShow(r.card.id);
+    hgAdd(r.card); if (hgGone(r.card.id)) hgKeep(r.card, hgNow(r.card)); (hgFrom.lines || []).forEach(x => { if (r.card.offer.lines.some(y => y.obj === x.obj && !y.why)) x.card = r.card.id; }); renderHeadGroups(); nav(); return hgShow(r.card.id);
   }
+  if (what === 'remove') return hgRemove(t);
   const v = hgNow(t), card = b.closest('.hg-card');
   if ((what === 'make' || what === 'leave' || what !== 'undo' && added(t)) && !state.reviewer.trim()) return needName();      // the record says who chose
   if (what === 'make' || what === 'undo') headLast = [t.id, headSays(t.id).map(x => x.say).join(' '), 'hgLive'];
@@ -3744,7 +3767,7 @@ function nav() {
   h += '<h2>Check First</h2>' + g.filter(n => !notes.includes(n)).map(grpLink).join('');
   if (!OCR_ONLY && (DATA.symbols || []).some(g => symPlaces(g).length)) h += '<h2>Symbols</h2><a href="#symbols"><span>Symbols Inside Words</span><span>' + countOf(symAll()) + '</span></a>';   // #227: decided of all, as in the sections below
   if (FT.length) h += '<h2>Tables and Lists</h2><a href="#flat-groups" data-view="' + esc(isFilter(view) ? 'priority' : view) + '"><span>Converted to Text</span><span id="navFlat">' + ftCount() + '</span></a>';   // #227: decided of all in the groups
-  const hgs = HG.length || hgState === 'ready';           // with no group, the section still offers "Start from One Line"
+  const hgs = HG.length || hgState === 'ready';           // with no group, the section still offers "Find Similar Headings"
   if ((RULEH.length || hgs) && !OCR_ONLY) h += '<h2>Headings</h2>' + (RULEH.length ? '<a href="#rule-heads"><span>Headings Set by a Rule</span><span>' + navOf(RULEH.filter(added).length, RULEH.length) + '</span></a>' : '') +
     (hgs ? '<a href="#head-groups"><span>Lines That Look Like Headings</span><span>' + (HG.length ? countOf(HG) : '') + '</span></a>' : '');   // #227: decided of offered
   const pns = OCR_ONLY ? 0 : pnShown().length; if (HIDDENL.length && !OCR_ONLY || pns) h += '<h2>Running Heads and Page Numbers</h2>';
@@ -3923,7 +3946,7 @@ function openZoom(el, e) {                              // el: a picture, or the
     e.preventDefault(); view.scrollBy(d[0] * 60, d[1] * 60);
   };
   dlg.onclose = () => { dlg.onpointerdown = dlg.onclick = dlg.onkeydown = dlg.onclose = null; dlg.innerHTML = ''; if (el.isConnected) el.focus({ preventScroll: true }); };
-  dlg.showModal(); view.focus();
+  openModal(dlg); view.focus();
   const known = n ? zoomAt(n) : [];
   if (known.length) { start(known); pic.style.backgroundImage = 'url("' + png(n) + '")'; }
   big.onload = () => { if (!fit) start([big.naturalWidth, big.naturalHeight]); };
@@ -3939,15 +3962,17 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape' && document.b
 // of cards shown is said once (cleared first, so the same number after another view is said again)
 document.querySelectorAll('input[name=view]').forEach(r => r.addEventListener('change', () => {
   view = r.value; try { localStorage.setItem('review:view', view); } catch (e) {}
-  render();
+  render(); sayView();
+}));
+function sayView() {
   const live = document.getElementById('viewLive'), n = document.querySelectorAll('#cards .card, #cardsEnd .card').length + ftTotal();
   live.textContent = '';
   setTimeout(() => { live.textContent = n ? 'Showing ' + fmtN(n) + (n === 1 ? ' card.' : ' cards.') : 'Showing no cards. ' + (EMPTY_WHY[view] || ''); }, 100);
-}));
+}
 const header = document.querySelector('header.top'), navBtn = document.getElementById('navToggle');
 const narrow = () => window.matchMedia('(max-width: 800px)').matches;
-function setTop() {                                    // the sticky header's height, so jumps land below it
-  document.documentElement.style.setProperty('--top', (getComputedStyle(header).position === 'sticky' ? header.getBoundingClientRect().height : 0) + 'px');   // round 38: unrounded, so the side list meets the header's line exactly
+function setTop() {                                    // the height of what stays at the top (the header, or the "Sections" bar in a narrow window), so jumps land below it
+  document.documentElement.style.setProperty('--top', (getComputedStyle(header).position === 'sticky' ? header : document.querySelector('.navbar')).getBoundingClientRect().height + 'px');  // round 38: unrounded, so the side list meets the header's line exactly
 }
 // Hide header / Show header: the choice is kept in this browser; each button says whether the header is shown (aria-expanded)
 const hideHdr = document.getElementById('hideHdr'), showHdr = document.getElementById('showHdr');
@@ -4145,7 +4170,7 @@ function askGaps(gaps) {
       }
     };
     dlg.oncancel = () => done(null);
-    dlg.showModal(); document.getElementById('gapTitle').focus();   // read from the top: the title, then its explanation
+    openModal(dlg); document.getElementById('gapTitle').focus();   // read from the top: the title, then its explanation
   });
 }
 // every Finish: the session's name and notes for a last edit, and what finishing does with decisions not reviewed
@@ -4215,18 +4240,20 @@ async function askFinish() {
   // the server's count too (the check's answer): it leaves out a group approval that doesn't qualify, which looks decided here
   const lg = OCR_ONLY ? 0 : Math.max(langLeft(), ((chk || {}).unreviewed || 0) - n - (drLeft ? 1 : 0));
   const ov = OCR && OCR.current ? (OCR.not_covered || '').replace(/\.$/, '') || verdictText(OCR.current) : 'Not Reviewed', wc = (chk && chk.ocr_words_changed) || { pages: [] };
-  dlg.innerHTML = '<h2 id="finTitle" tabindex="-1">Finish Review</h2>' + checkHtml(chk) + '<div class="ctx" id="finCtx">' +
-    (n ? n + (one ? ' decision is' : ' decisions are') + ' not reviewed: "Finish review" records ' + (one ? 'it' : 'them') + ' as the AI wrote ' + (one ? 'it' : 'them') +
-         ', marked "accepted without review", and "Ready to Ship?" stays No.' : 'Every decision has a choice.') +
-    (drLeft ? ' The Dictionary Language Rule has not been confirmed: "Finish review" leaves dictionary-rule word forms untagged, and "Language Tags" in "Ready to Ship?" stays Not Reviewed.' : '') +
-    ((DATA.languages || {}).total && !OCR_ONLY ? (lg ? ' ' + formsLeft(lg) +
-         ': "Finish review" applies ' + (lg === 1 ? 'it' : 'them') + ' as the AI decided (the PDF\'s own tags stay as they are), and "Language Tags" in "Ready to Ship?" stays Not Reviewed.'
-         : ' Every word form under "Languages" is decided.') : '') +
-    (OCR_ONLY ? '' : approvalsLine()) + (SESSION && SESSION.reopened ? ' "Finish review" re-applies the reviewed order (no AI request).' : '') + ' The name and notes go to "Session History."' +
-    (OCR ? ' "OCR Text": ' + esc(ov) + '. An OCR verdict is recorded on its own under "OCR Text", not with "Finish review."' : '') +
-    (wc.pages.length ? ' Your changes to OCR words change the text of ' + pdfList(wc.pages, wc.more) + '. "OCR Text" will require a new approval.' : '') +   // #224: only while it is approved
-    (OCR && (OCR.corrections || []).length ? ' "Finish review" writes the corrected OCR text of ' + OCR.corrections.map(c => 'PDF ' + c.page).join(', ') + ' into the PDF\'s text; the page images stay as they are.' : '') +
-    (OCR && !OCR.current && OCR.reset ? ' The OCR text needs a new verdict: it was ' + esc(OCR.reset) + '.' : '') + '</div>' +
+  // what applies, one line each: what is left first (its fact in bold), then what "Finish review" writes
+  const says = [
+    n ? '<b>' + fmtN(n) + (one ? ' decision is' : ' decisions are') + ' not reviewed.</b> "Finish review" records ' + (one ? 'it' : 'them') + ' as the AI wrote ' + (one ? 'it' : 'them') +
+      ', marked "accepted without review", and "Ready to Ship?" stays No.' : 'Every decision has a choice.',
+    drLeft ? '<b>The Dictionary Language Rule has not been confirmed.</b> "Finish review" leaves dictionary-rule word forms untagged, and "Language Tags" in "Ready to Ship?" stays Not Reviewed.' : '',
+    (DATA.languages || {}).total && !OCR_ONLY ? (lg ? '<b>' + formsLeft(lg) + '.</b> "Finish review" applies ' + (lg === 1 ? 'it' : 'them') +
+      ' as the AI decided (the PDF\'s own tags stay as they are), and "Language Tags" in "Ready to Ship?" stays Not Reviewed.' : 'Every word form under "Languages" is decided.') : '',
+    ...(OCR_ONLY ? [] : approvalsLine()),
+    OCR ? '"OCR Text": ' + esc(ov) + '. An OCR verdict is recorded on its own under "OCR Text", not with "Finish review."' + (!OCR.current && OCR.reset ? ' The OCR text requires a new verdict: it was ' + esc(OCR.reset) + '.' : '') : '',
+    wc.pages.length ? 'Your changes to OCR words change the text of ' + pdfList(wc.pages, wc.more) + '. "OCR Text" will require a new approval.' : '',      // #224: only while it is approved
+    OCR && (OCR.corrections || []).length ? '"Finish review" writes the corrected OCR text of ' + OCR.corrections.map(c => 'PDF ' + c.page).join(', ') + ' into the PDF\'s text; the page images stay as they are.' : '',
+    SESSION && SESSION.reopened ? '"Finish review" re-applies the reviewed order (no AI request).' : ''].filter(Boolean);
+  dlg.innerHTML = '<h2 id="finTitle" tabindex="-1">Finish Review</h2>' + checkHtml(chk) + '<div id="finCtx"><ul class="fin-list">' + says.map(s => '<li>' + s + '</li>').join('') + '</ul>' +
+    '<p class="fin-note">The session name and notes are saved to "Session History."</p></div>' +
     '<label for="finName">Session Name</label><input type="text" id="finName" maxlength="80">' +
     '<label for="finNotes">Session Notes (optional)</label><textarea id="finNotes" maxlength="4000"></textarea>' +
     '<div class="buttons"><button type="button" data-f="back">Back</button>' + (n ? '<button type="button" data-f="left">Show "Not Reviewed"</button>' : '') +
@@ -4251,14 +4278,16 @@ async function askFinish() {
     };
     dlg.onclose = () => {
       dlg.onclick = dlg.onclose = null;
-      if (answer === 'left') showLeft(n + (one ? ' decision is' : ' decisions are') + ' not reviewed.');
-      else if (answer === 'lang') showLangLeft([lg ? formsLeft(lg) + '.' : '', drLeft ? RULE_LEFT : ''].filter(Boolean).join(' '));
+      if (answer === 'left') {                         // a way there, not an error: no message, only the number of cards said
+        setView('left'); render(); sayView();
+        goTo(document.querySelector('#cards section, #flat-groups:not([hidden]), #cardsEnd section') || document.querySelector('input[name=view]:checked'));
+      } else if (answer === 'lang') goTo(langBox);
       else if (toCard) goCard('card-' + toCard);       // the card of a choice the check doesn't accept, in a view that shows it
       else if (toAdd) openAdd(toAdd[0], toAdd[1]);      // the Add a decision form, at the right kind
       else if (!answer) finBtn.focus();                // Back or Escape: where the person was
       done(answer && answer.unreviewed != null ? answer : null);
     };
-    dlg.showModal(); document.getElementById('finTitle').focus();   // read from the top: the title, then what finishing does
+    openModal(dlg); document.getElementById('finTitle').focus();   // read from the top: the title, then what finishing does
   });
 }
 // One Finish at a time: a second click while the check or the finish runs does nothing. "Finishing the review…" stays until

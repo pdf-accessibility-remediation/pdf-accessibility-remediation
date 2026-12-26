@@ -4,6 +4,7 @@ review/core.py + sessions.py Review again round-trip (H3, M4), Decline rule copy
 import copy
 import json
 import os
+import re
 import subprocess
 import sys
 
@@ -621,7 +622,12 @@ def test_part_a_ui_markup_and_filter_notes_guard():
     ms_blk = page[page.index("if (act === 'more-sample')"):page.index("if (act === 'search')")]
     assert 'window.scrollY' in ms_blk and 'window.scrollTo(0, y)' in ms_blk
     # Sidebar stability & badge spacing
-    assert 'html { background: var(--bg); }' in page and 'html { scrollbar-gutter: stable; }' in page
+    # #227 (347): no room is kept for the scroll bar, so the header's line reaches the window's edge. A pop-up that opens over the page keeps the bar's room instead
+    assert 'html { background: var(--bg); }' in page and not re.search(r'\bhtml \{[^}]*scrollbar-gutter', page)
+    assert 'html:has(dialog:modal) body { padding-right: var(--sb, 0px); }' in page and page.count('.showModal()') == 1
+    opens = page[page.index('function openModal(dlg) {'):page.index('function dec(id)')]; assert "setProperty('--sb'" in opens and '.showModal()' in opens and page.count('openModal(dlg)') == 5
+    assert re.search(r'\.top > \.hdr-toggle \{[^}]*right: 8px;', page)
+    assert "position === 'sticky' ? header : document.querySelector('.navbar')).getBoundingClientRect().height" in page and '<div class="navbar"><button id="navToggle"' in page      # a jump in a narrow window lands below the "Sections" bar
     assert 'main { display: flex; gap: 16px; padding: 16px 16px 0 12px; }' in page
     assert '.col { flex: 1; min-width: 0; padding-bottom: 16px; }' in page
     assert '.dict-badge { display: inline-block; margin-left: -2px;' in page

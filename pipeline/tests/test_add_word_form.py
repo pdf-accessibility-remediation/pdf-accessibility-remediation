@@ -1366,7 +1366,7 @@ def test_round38_side_list_runs_flush():
             "top: var(--top, 0px); align-self: flex-start; max-height: calc(100vh - var(--top, 0px)); overflow: auto;") in p
     assert "position: sticky; top: calc(var(--top, 0px) + 8px)" not in p and "max-height: calc(100vh - var(--top, 0px) - 24px)" not in p
     assert "nav { position: fixed; top: 0; bottom: 0; left: 0; margin-top: 0; align-self: stretch;" in p
-    assert "header.getBoundingClientRect().height : 0) + 'px');" in p and "'sticky' ? header.offsetHeight : 0" not in p
+    assert "'sticky' ? header : document.querySelector('.navbar')).getBoundingClientRect().height + 'px');" in p and "'sticky' ? header.offsetHeight : 0" not in p
 
 def test_round38_gaps_around_added_by_a_person():
     """The gaps above and below "Added by a Person" (and from the button to the first fold when there is none) are the

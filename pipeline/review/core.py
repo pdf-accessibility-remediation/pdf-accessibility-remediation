@@ -2772,7 +2772,8 @@ def _gaps_59(wo, digest, by_obj, styles, figs, ai=None, heads=None):
                     + '; '.join(txt[:6]) + (f'; and {len(bad) - 6} more' if len(bad) > 6 else '') + '. Say what the figure shows.',
                     'title': "Alt Texts a Reader Can't Use", 'rule': 'An alt text should say what the figure shows in 300 characters or fewer. '
                     'Fixing it with "Change" or choosing "Reject" closes the gap; "Approve" leaves it open. A rejected figure still requires a new alt text, unless it is only decoration.',
-                    'links': [_place(c, w[0].upper() + w[1:].split(' long (')[0], t, page=p, card=c) for t, (p, w, c) in zip(txt, bad)]})
+                    'links': [_place(c, w[0].upper() + w[1:].split(' long (')[0], t, page=p, card=c,      # still: said beside an approved one, which stays open
+                                     still=f'still over {ALT_LONG} characters' if ' characters long (' in w else 'still needs change') for t, (p, w, c) in zip(txt, bad)]})
     # heading levels that skip (an H2 followed by an H4), in page order, once the order's retypes and style mappings apply
     retype = {it.get('obj'): it.get('type') for it in wo.get('retype') or [] if isinstance(it, dict)}
     hs, seen = [], set()

@@ -52,6 +52,27 @@ def test_the_finish_dialog_counts_the_word_forms_left():
     assert re.search(r"\(lg \|\| drLeft \? '<button type=\"button\" data-f=\"lang\">Show \"Languages\"</button>'", ask)
     assert "if (s === 200 && b.needs === 'unreviewed') return showUnreviewed(b);" in page
 
+def test_the_finish_dialog_lists_only_what_applies():
+    """#227 (347): a list with one line for each fact, then where the name and notes go. The two "Show …" buttons lead there without a message:
+    only a refused "Finish review" is an error."""
+    page = src('review', 'page.html'); ask = part(page, 'async function askFinish()', 'async function finishNow(')
+    assert '<ul class="fin-list">\' + says.map(s => \'<li>\' + s + \'</li>\').join(\'\') + \'</ul>\'' in ask and '].filter(Boolean);' in ask
+    assert '<p class="fin-note">The session name and notes are saved to "Session History."</p></div>' in ask and 'go to "Session History."' not in page
+    says = part(ask, 'const says = [', '].filter(Boolean);')
+    for w in ('marked "accepted without review", and "Ready to Ship?" stays No.', 'Every decision has a choice.', '"Finish review" leaves dictionary-rule word forms untagged, and "Language Tags" in "Ready to Ship?" stays Not Reviewed.',
+              '(the PDF\\\'s own tags stay as they are), and "Language Tags" in "Ready to Ship?" stays Not Reviewed.', 'Every word form under "Languages" is decided.', '"Finish review" re-applies the reviewed order (no AI request).',
+              'An OCR verdict is recorded on its own under "OCR Text", not with "Finish review."', '"OCR Text" will require a new approval.', 'the page images stay as they are.'): assert w in says, w
+    closed = part(ask, 'dlg.onclose = () => {', 'openModal(dlg)'); assert 'showLeft(' not in closed and 'showLangLeft(' not in closed and 'msg(' not in closed
+    assert "setView('left')" in closed and "answer === 'lang') goTo(langBox)" in closed and page.count('showLeft(') == 2 + page.count('function showLeft(') - 1
+
+def test_what_has_no_choice_stands_first_in_the_finish_dialog(tmp_path, monkeypatch):
+    from test_hidden_lines_list import drawn
+    group = lambda n: {'id': f'add:heading_group:g{n}', 'kind': 'heading_group', 'target': f'g{n}', 'page': 1, 'options': ['H2', 'H3'], 'offer': {'kind': 'capitals', 'level': 'H2', 'lines': [{'obj': f'{n} 0', 'text': 'A LINE', 'page': 1, 'on': True, 'box': [0, 0, 9, 9], 'vis': [0, 0, 99, 99]}]}}
+    one, two = drawn(tmp_path, monkeypatch, say='[approvalsLine().filter(Boolean), (state.additions.push({ kind: "heading_group", target: "g1", value: { level: "H2", on: ["1 0"] } }), leave(HG[1]), approvalsLine().filter(Boolean))]',
+                     addable={'heading_group': [group(1), group(2), group(3)]})
+    assert one == ['<b>3 groups under "Lines That Look Like Headings" have no choice</b> and stay as they are.']
+    assert two == ['<b>1 group under "Lines That Look Like Headings" has no choice</b> and stays as it is.', '1 line under "Lines That Look Like Headings" will be made headings.', 'By choice: 1 group of lines left as it is.']
+
 # ------------------------------------------------------------------ M2: a page beside its OCR text keeps its proportions
 def test_the_ocr_text_pages_keep_their_proportions():
     """A card's pictures are held to 220px high; the page beside its OCR text is not, whatever width its own style gives."""

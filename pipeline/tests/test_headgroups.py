@@ -3,7 +3,7 @@ only a person's choice makes them headings. Made-up books throughout.
 
     python -m pytest tests/test_headgroups.py -q
 """
-import copy, json, os, shutil, subprocess, threading, time
+import copy, json, os, re, shutil, subprocess, threading, time
 
 import pikepdf
 import pytest
@@ -382,6 +382,10 @@ def test_the_page_gets_the_groups_and_finds_others(audited, tmp_path, monkeypatc
     page = json.loads(call(port, '/heading-lines?page=8')[1]); assert [(x['text'], x.get('level'), x.get('card')) for x in page['lines']] == [('Boats of the Deep', 'H2', None), ('TALL CUTTER', None, t['id'])]
     find = lambda obj: json.loads(call(port, '/heading-find', {'obj': obj})[1])
     new = find(page['lines'][0]['obj'])['card']; assert [r['text'] for r in new['offer']['lines']] == ['Boats of the Shore', 'Boats of the Deep'] and find(page['lines'][1]['obj'])['card']['id'] == t['id']
+    again = lambda gone: json.loads(call(port, '/heading-find', {'obj': page['lines'][0]['obj'], 'gone': gone})[1])['card']      # #227 (347): "Remove this group" frees its lines
+    here = lambda: [g['id'] for g in json.loads(call(port, '/heading-groups')[1])['groups']]; assert here() == [t['id'], new['id']]
+    assert again([t['id'], new['id']])['id'] == new['id'] and here() == [t['id'], new['id']], 'a group that is offered to everyone stays'
+    assert again('x')['id'] == again([5])['id'] == new['id'] and len(here()) == 2, 'nothing goes for a list that is none'
     assert 'Reload' in find('99999 0')['none'] and call(port, '/heading-find', {'obj': 5})[0] == 400 and json.loads(call(port, '/heading-lines?page=x')[1])['lines'] == []
     v = {'level': 'H3', 'on': [r['obj'] for r in t['offer']['lines']]}
     code, said, _ = call(port, '/finish', {'reviewer': NAME, 'decisions': {}, 'additions': [{'kind': G.KIND, 'target': t['target'], 'value': v}], 'accept_unreviewed': True, 'gaps_ack': {'title_kept': 'a test'}}); assert code == 200 and 'error' not in json.loads(said), said; th.join(20)
@@ -400,6 +404,7 @@ def test_review_md_names_the_person_and_not_the_ai(tmp_path):
 
 def test_the_words_on_the_page():
     page = open(os.path.join(PIPE, 'review', 'page.html'), encoding='utf-8').read(); part = page[page.index('hgDraft'):page.index('// #227 (319, 331): tables and lists')]
+    assert '<h3 id="hgFindTitle" tabindex="-1">Find Similar Headings</h3>' in part and 'Start from One Line' not in page
     for w in ('Lines That Look Like Headings', 'Find lines that look like this one', 'Select all lines', 'Clear selection', 'Select at least one line in the list.',
               'Unusual lines appear first and are unselected by default. No changes are made until you confirm your selection.'): assert w in page, w
     assert 'candidate' not in part.lower() and 'joined' not in part.lower() and 'needName()' in part
@@ -408,6 +413,36 @@ def test_the_words_on_the_page():
     assert 'id="hgLive" class="sr-only" aria-live="polite"' in page and 'role="status"' not in part
     assert part.count("data-hg=\"") >= 8 and all(f'data-hg="{b}"\' + said' in part for b in ('make', 'undo', 'all', 'none'))
     assert "'heading_group'" in page[page.index('const OWN_PLACE'):][:200]
+
+
+def started():
+    """A group that is offered to everyone and one that a person started from a line, with the page's lists"""
+    d = data(*boats(), *[line(t, 40 + i, size=16) for i, t in enumerate(('Boats of the Deep', 'Boats of the Shore'))]); adds = {G.KIND: G.addable(d)}
+    G.find(adds, d, '40200 0'); return d, adds
+
+
+def test_a_removed_group_gives_its_lines_back():
+    d, adds = started(); big, own = adds[G.KIND]; assert own['target'] == 'like-40200-0'
+    def left(ids, additions=(), **more): a = {G.KIND: [big, {**own, **more}]}; G.forget(a, ids, additions); return [t['id'] for t in a[G.KIND]]
+    assert left([big['id'], own['id']]) == [big['id']], 'only the one a person started'
+    assert left([own['id']], [{'kind': G.KIND, 'target': own['target']}]) == left([own['id']], earlier={'level': 'H2'}) == left([]) == left(None) == left([{}]) == [big['id'], own['id']]
+    G.forget(adds, [own['id']], []); assert G.find(adds, d, '41200 0')['target'] == 'like-41200-0', 'another line of it starts a group of its own'
+
+
+def test_a_group_that_a_person_started_can_be_removed(tmp_path, monkeypatch):
+    """#227 (347): a group started from a wrong line stood on the page until the review was over."""
+    from test_hidden_lines_list import drawn
+    big, own = started()[1][G.KIND]; adds = {'heading_group': [big, own]}
+    def said(name, js): d = tmp_path / name; d.mkdir(); return drawn(d, monkeypatch, say=js, items=[], addable=adds)
+    buttons = said('a', 'HG.map(hgActs)'); one = r'<button type="button" data-hg="remove" aria-describedby="hgs-1" aria-label="Remove this group: [^"]*2 Lines[^"]*">Remove this group</button>'
+    assert 'data-hg="remove"' not in buttons[0] and len(re.findall(one, buttons[1])) == 1 and buttons[1].endswith('</button>')
+    after = '[HG.map(t => t.target), Object.keys(addById).length, state.additions.length, Object.keys(state.left_as_is).length, hgGone(t.id), els.hgLive.textContent, !hgDraft[t.id], hgFrom.lines[0].card || null]'
+    start = '(() => { const t = HG[1]; hgFrom.lines = [{ obj: "40200 0", page: 40, card: t.id, text: "x", box: [0, 0, 1, 1], vis: [0, 0, 1, 1] }]; hgDraft[t.id] = hgNow(t); '
+    kept, known, adds_left, as_is, gone, live, draft, card = said('b', start + f'hgRemove(t); return {after}; }})()')
+    assert (kept, known, adds_left, as_is, gone, draft, card) == ([big['target']], 1, 0, 0, True, True, None) and live.startswith('The group “') and live.endswith('” was removed.')
+    for name, choose in (('c', f'state.additions.push({{ kind: "heading_group", target: t.target, value: {{ level: "H2", on: ["40200 0"] }} }}); '), ('d', 'leave(t); ')):
+        got = said(name, start + choose + f'hgRemove(t); return {after}; }})()'); assert got[:5] == [[big['target']], 1, 0, 0, True] and got[5].endswith('” was removed, and its choice was taken back.')
+    assert said('e', '(() => { const t = HG[1]; hgKeep(t, { gone: true }); const was = hgGone(t.id); leave(t); return [was, hgGone(t.id)]; })()') == [True, False], 'a group with a choice is shown'
 
 
 def test_the_list_counts_the_lines_that_the_heading_of_the_group_counts(tmp_path):

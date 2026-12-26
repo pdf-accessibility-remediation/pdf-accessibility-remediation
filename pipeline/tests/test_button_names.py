@@ -17,11 +17,11 @@ SHOWN = ('Not Applicable', 'Not Reviewed', 'Deferred', 'Text Contrast', 'Run Act
          'Compare First', 'Quick View', 'Figures and Tables Moved', 'Tables and Lists – Converted to Text', 'Add a word form')      # statuses, sections, cards and boxes a button names
 TITLES = {                                                                                   # titles that open with a verb: dialogs, headings, folds, labels, statuses
     'Add a Book', 'Add a Decision', 'Bring Back an Edited PDF', 'Change Language', 'Clean Up Space', 'Clear This PDF', 'Download Not Available',
-    'Finish Review', 'Go to Page', 'Keep the Existing OCR Text', 'Mark as Shipped', 'Move These PDFs to Trash', 'Move This Batch to Trash',
-    'Move This PDF to Trash', 'Move This Run to Trash', 'Move the Selected PDFs to Trash', 'Put Back', 'Record Again', 'Record New Results',
+    'Find Similar Headings', 'Finish Review', 'Go to Page', 'Keep the Existing OCR Text', 'Mark as Shipped', 'Move These PDFs to Trash',
+    'Move This Batch to Trash', 'Move This PDF to Trash', 'Move This Run to Trash', 'Move the Selected PDFs to Trash', 'Put Back', 'Record Again', 'Record New Results',
     'Record a Verdict', 'Record the Results', 'Reset Every Setting to Its Default', 'Review Again', 'Review Copy', 'Review First', 'Review OCR Text',
     'Review Sessions of This Run', 'Review Without the Missing Suggestions', 'Run Date', 'Run Name', 'Run Record',
-    'Set in This Session', 'Set in a Previous Session', 'Ship Condition', 'Show Another Page', 'Show the Page', 'Start from One Line',
+    'Set in This Session', 'Set in a Previous Session', 'Ship Condition', 'Show Another Page', 'Show the Page',
     'Upload Size', 'Use Document Structure', 'Use This Tag', 'View the Accessibility Statement'}
 
 WORD = r"[A-Za-z][A-Za-z'’]*"

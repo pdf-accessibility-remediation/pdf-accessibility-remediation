@@ -10,7 +10,7 @@ The audit writes every line that could belong to such a group to a file of its o
     like(data, obj, level_of)         the lines that look like this one, without those three conditions; or the words why there are none
     marked(lines)                     each line with what is odd about it, odd ones first, and whether it is ticked beforehand
     suggested(data, lines, level_of)  the level that fits the headings around them
-    addable, on_page, find, widen     the groups as the review page shows them, and those a person starts from one line of a page
+    addable, on_page, find, widen     the groups as the review page shows them, and those a person starts from one line of a page (forget: and removes)
     add, settle, check_orders, short  a choice in the work order, as in lib/ruleheads.py
     retypes(wo)                       {obj: (level, group)}: the changes a choice makes, for apply.py and the review page's checks
 
@@ -324,6 +324,13 @@ def widen(adds, data, additions, wo=None, ap=None, labels=None):
     for a in _l(additions):
         t = str(a.get('target') or '')
         if a.get('kind') == KIND and t.startswith('like-') and t not in have and isinstance(data, dict): find(adds, data, t[5:].replace('-', ' '), wo, ap, labels); have.add(t)
+
+
+def forget(adds, ids, additions):
+    """Groups that a person started from one line and removed again (their ids): their lines are free for another group. One with a saved choice, in this
+    draft (additions) or in an earlier session, stays."""
+    kept = {str(a.get('target') or '') for a in _l(additions)}; ids = set(ids) if isinstance(ids, list) and all(isinstance(i, str) for i in ids) else ()
+    adds[KIND] = [t for t in adds.get(KIND) or [] if t['id'] not in ids or not t['target'].startswith('like-') or t['target'] in kept or t.get('earlier')]
 
 
 def add(wo, t, v, reviewer='', tag=None, by='', names=None):
