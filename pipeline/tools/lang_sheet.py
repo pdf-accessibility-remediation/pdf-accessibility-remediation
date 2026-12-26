@@ -10,7 +10,7 @@ another language, or can't tell.
 import sys, os, json, csv, html, collections
 PER_LANG = 14
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from lib import plumb_fix, plpages  # noqa: F401
+from lib import pdfium_fix, plumb_fix, plpages  # noqa: F401
 import pypdfium2 as pdfium
 
 def main(test_dir, books):

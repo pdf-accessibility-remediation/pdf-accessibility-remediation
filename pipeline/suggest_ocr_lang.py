@@ -29,6 +29,7 @@ Exit 1: refused or failed, with the reason.
 import sys, os, json, argparse, datetime, base64, hashlib, urllib.request, urllib.error
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 from lib import ocrlang as OL, costs, aisend
+from lib import pdfium_fix  # noqa: F401  #227: PDFium's pages close in the thread that used them
 
 def load_env():
     d = HERE

@@ -198,6 +198,7 @@ def text_less_pages(pdf):
     """The pages with no text at all (pypdfium2): what a 'first' question's scanned pages are (intake's image-only pages,
     whose list languages.json doesn't keep)."""
     import pypdfium2 as pdfium
+    from lib import pdfium_fix  # noqa: F401
     doc = pdfium.PdfDocument(pdf); out = []
     try:
         for i in range(len(doc)):
@@ -229,6 +230,7 @@ def render(pdf, pages, out_dir):
     """Each page at DPI, its long side at most LONG_SIDE px, as JPEG: [{page, file, sha256, width, height}]. Same input, same bytes."""
     import pypdfium2 as pdfium
     from PIL import Image
+    from lib import pdfium_fix  # noqa: F401
     os.makedirs(out_dir, exist_ok=True)
     for f in os.listdir(out_dir):                       # only this check's pages stay
         if re.fullmatch(r'p\d+\.jpg', f): os.remove(os.path.join(out_dir, f))

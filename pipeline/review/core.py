@@ -1084,6 +1084,7 @@ def suggest_before(es, i, flagged=()):
 def render_pages(pdf, pages, out_dir, scale=1.0, name='page', longest=None):
     """longest: the most pixels a side may have, so a very large page is drawn at a smaller scale."""
     import pypdfium2 as pdfium
+    from lib import pdfium_fix  # noqa: F401
     os.makedirs(out_dir, exist_ok=True)
     doc = pdfium.PdfDocument(pdf)
     try:
@@ -1442,6 +1443,7 @@ def pidgin_contexts(R, pdf, lp):
     clear = {i for i, x in langtag.pidgin_left(forms, ctx, set(langreq.to_decide(forms))).items() if x['clear']} if forms else ()
     if not clear or not pdf or not os.path.isfile(pdf): return ctx
     import pypdfium2 as pdfium
+    from lib import pdfium_fix  # noqa: F401
     pages = collections.defaultdict(set); out = dict(ctx)
     for page, _, i in langreq.rows(lp):
         if i in clear: pages[page].add(i)

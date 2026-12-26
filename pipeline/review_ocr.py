@@ -42,6 +42,7 @@ import sys, os, json, argparse, datetime, tempfile, shutil
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from review import core, editedocr, ocr as O, ocrcover, sessions as S, server  # noqa: E402
 from lib import ocrpages as OP  # noqa: E402
+from lib import pdfium_fix  # noqa: E402,F401  #227: PDFium's pages close in the thread that used them
 from lib.glance import ocr_verdict_row, ocr_open, OCR_ROW  # noqa: E402
 
 ROW = OCR_ROW

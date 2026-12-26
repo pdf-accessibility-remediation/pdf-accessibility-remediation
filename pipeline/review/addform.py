@@ -138,6 +138,7 @@ class Search:
                 if self._closed: raise RuntimeError('closed')
                 if self._texts is not None and self._pdoc is None: return self._texts   # every object closed under it
                 import pypdfium2 as pdfium
+                from lib import pdfium_fix  # noqa: F401
                 if self._pdoc is None:
                     self._pdoc = pdfium.PdfDocument(self.pdf); self._texts = [None] * len(self._pdoc)
                 i = self._texts.index(None)

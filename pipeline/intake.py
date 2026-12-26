@@ -55,6 +55,7 @@ import sys, os, re, json, time, shutil, hashlib, subprocess, tempfile, unicodeda
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from lib import support
 from lib import peak  # noqa: F401  #167: this step's peak memory, written at exit when run_api.sh asks (PEAK_FILE)
+from lib import pdfium_fix  # noqa: F401  #227: PDFium's pages close in the thread that used them
 from lib import tagfix, strays, ocrlang, cjkpages, reread, sideways, pagereads, colorder, hiddenlines, plpages, ocrpages, formcopies, places, pagework
 from lib.glance import differ_words, intake_words, ocr_finding, ocr_layer_flagged
 import pikepdf, pypdfium2 as pdfium, pypdfium2.raw as pdfium_raw

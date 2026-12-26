@@ -27,7 +27,7 @@ import pikepdf
 from lib import plumb_fix  # noqa: F401  (patches pdfplumber; import before it)
 import pdfplumber
 import pypdfium2 as pdfium
-from lib import bandlines, bands, colorder, plpages, reread, strays, tagfix
+from lib import bandlines, bands, colorder, pdfium_fix, plpages, reread, strays, tagfix  # noqa: F401
 
 HEADS = 5                   # lines hidden at one height (within bandlines.HEIGHT) on this many pages may be running heads or feet
 ALONE = 2                   # hidden lines on a page that may be given back; more of them are listed

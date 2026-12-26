@@ -26,6 +26,7 @@ import sys, os, re, json, hashlib, collections, functools
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import vera
 from lib import plumb_fix, listrule, gaptext, support, plpages, readorder, scripts, ocrwords, tablegrid, pagereads, langcands, cjkocr, keptscans, langboxes, lowres, tagfix, tablecells, glyphtext  # plumb_fix first: it patches pdfplumber
 from lib import peak  # noqa: F401  #167: this step's peak memory, written at exit when run_api.sh asks (PEAK_FILE)
+from lib import pdfium_fix  # noqa: F401  #227: PDFium's pages close in the thread that used them
 from lib import pagefig  # #223 A2: the one test of whether a page with no tags is a drawing
 from lib import captions, colorder, digestcover, digestfit, edgelines, hanreading, headfilter, headgroups, oddlines, plainheads, runheads, scanpics, scantables, topheads  # #227: whole captions, what a long list leaves out, page numbers, back matter, headings at the top of a page; on scans: running heads, tables, photographs
 from lib import tablereview, textpages  # #227: what a person may approve beside the page: a table read from a scan, a page picture that is only text

@@ -377,7 +377,7 @@ def render_preview_page(pdf, page, out_path):
     if not (pdf and os.path.isfile(pdf)): return False
     import pypdfium2 as pdfium
     from PIL import Image
-    from lib import ocrlang
+    from lib import ocrlang, pdfium_fix  # noqa: F401
     doc = pdfium.PdfDocument(pdf)
     tmp = None
     try:

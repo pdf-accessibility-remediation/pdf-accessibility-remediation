@@ -69,6 +69,7 @@ from . import pages as PG
 RUNS_MOD = runs                                       # find_run's own `runs` is the runs folder
 from review import manual as M, theme as TH
 from lib import release as REL, runlock
+from lib import pdfium_fix  # noqa: F401  #227: PDFium's pages close in the thread that used them
 
 FILES = ('review.html', 'review.md')
 TYPES = {'.html': 'text/html; charset=utf-8', '.md': 'text/plain; charset=utf-8', '.csv': 'text/csv; charset=utf-8', '.pdf': 'application/pdf',

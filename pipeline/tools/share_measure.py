@@ -22,7 +22,7 @@ Output: OUT_DIR/measure.json and OUT_DIR/measure.md (the table for docs/review-o
 import os, sys, json, subprocess, argparse, statistics, collections, re
 HERE = os.path.dirname(os.path.abspath(__file__)); PIPE = os.path.dirname(HERE)
 sys.path.insert(0, PIPE); sys.path.insert(0, os.path.join(PIPE, 'tests'))
-from lib import pikeloops, plumb_fix, ocrgap  # noqa: F401,E402  plumb_fix before pdfplumber
+from lib import pdfium_fix, pikeloops, plumb_fix, ocrgap  # noqa: F401,E402  plumb_fix before pdfplumber
 import pikepdf, pdfplumber, pypdfium2  # noqa: E402
 
 PY = sys.executable

@@ -18,7 +18,7 @@ or color, and scan noise makes gray print look lower than it is.
 """
 import sys, os, re, json, time, ctypes, collections, unicodedata
 import numpy as np, pypdfium2 as pdfium, pypdfium2.raw as R
-from lib import contrast as C
+from lib import contrast as C, pdfium_fix  # noqa: F401
 
 SCALE, MAXPX, ZOOM = 3.0, 9e6, 14.0           # drawn text: pixels per point, the most pixels per page, the enlarged look
 THIN = 2.5                                    # points: a line this thin is a rule or an underline, not a background

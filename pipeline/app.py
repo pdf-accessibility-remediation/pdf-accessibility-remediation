@@ -14,6 +14,7 @@ it is past Finish (then it is applying, and is left to finish).
 """
 import os, sys, json, signal, argparse, threading, webbrowser, urllib.request, urllib.parse, datetime, traceback
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from lib import pdfium_fix  # noqa: E402,F401  #227: PDFium's pages close in the thread that used them
 from webapp import config, checks, home as HM, jobs, runs, server  # noqa: E402
 
 def ping(port):

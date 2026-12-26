@@ -657,7 +657,7 @@ def ocr_info(R, rec):
 def render_figures(inp, digest, out):
     """The figure crops the review page shows, re-rendered from the input PDF as audit.py makes them (crops are not kept)."""
     import pypdfium2 as pdfium
-    from lib import plpages
+    from lib import pdfium_fix, plpages  # noqa: F401
     want = {}
     for f in (digest.get('figures') or []) + (digest.get('page_figures') or []):
         img = f.get('image')

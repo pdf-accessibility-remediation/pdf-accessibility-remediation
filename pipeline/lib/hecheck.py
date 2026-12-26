@@ -173,6 +173,7 @@ def style_examples(he, p):
 def page_image(pdf, page, scale=1.3, side=SIDE):
     """(base64 JPEG, [w, h]) of one page of `pdf` as it looks now (a sharper one, for a page read again, with a larger scale and side)."""
     import pypdfium2 as pdfium
+    from lib import pdfium_fix  # noqa: F401
     doc = pdfium.PdfDocument(pdf)
     try: return encode(doc[page - 1].render(scale=scale).to_pil(), side)
     finally: doc.close()

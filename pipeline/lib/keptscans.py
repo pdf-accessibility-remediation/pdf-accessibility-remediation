@@ -70,6 +70,7 @@ def unreadable(src):
     doc = []
     def text(p):
         import pypdfium2 as pdfium
+        from lib import pdfium_fix  # noqa: F401
         if not doc: doc.append(pdfium.PdfDocument(src))
         return doc[0][p - 1].get_textpage().get_text_range() if p <= len(doc[0]) else ''
     out = sideways.unreadable(j, text)

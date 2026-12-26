@@ -6,7 +6,7 @@
 Both are for lib/pagework.each, which spreads the pages over several processes: a page's result depends on that page and the
 arguments only. verify.py puts the pages' results together, in page order."""
 import collections, contextlib
-from lib import plumb_fix, bands, equations, ocrfix, pagenums, plpages, readorder, structrows, wordgaps  # noqa: F401  plumb_fix before pdfplumber reads a page
+from lib import plumb_fix, bands, equations, ocrfix, pagenums, pdfium_fix, plpages, readorder, structrows, wordgaps  # noqa: F401  plumb_fix before pdfplumber reads a page
 import pdfplumber, pypdfium2 as pdfium
 from PIL import ImageChops
 

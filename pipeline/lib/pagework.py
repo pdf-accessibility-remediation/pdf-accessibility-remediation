@@ -35,6 +35,7 @@ def _serve():
     """A helper's whole life: what to open, then parts of pages until the input ends. Answers: one byte (1 done, 0 failed), the
     length, and the results, or the error in words. What the code prints goes to the log, never between the answers."""
     import signal
+    from lib import pdfium_fix  # noqa: F401  PDFium's pages close in the thread that used them
     signal.signal(signal.SIGINT, signal.SIG_DFL)
     out = os.fdopen(os.dup(1), 'wb'); os.dup2(2, 1); sys.stdout.reconfigure(line_buffering=True)
     asked = os.fdopen(os.dup(0), 'rb'); null = os.open(os.devnull, os.O_RDONLY); os.dup2(null, 0)

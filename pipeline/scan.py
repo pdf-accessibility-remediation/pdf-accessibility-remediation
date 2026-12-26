@@ -13,7 +13,7 @@ import sys, os, json, time, collections, datetime
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import pikepdf, pypdfium2 as pdfium
 import intake as I
-from lib import support
+from lib import pdfium_fix, support  # noqa: F401  #227: pdfium_fix: PDFium's pages close in the thread that used them
 
 def scan(path):
     r = {'file': os.path.basename(path), 'folder': os.path.dirname(path)}

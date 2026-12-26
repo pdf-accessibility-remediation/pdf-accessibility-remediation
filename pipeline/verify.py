@@ -9,6 +9,7 @@ from lib import structrows  # noqa: E402  124b: the pipeline's own checks of wha
 from lib import contents  # noqa: E402  #227 (193b): the contents pages built from their printed lines, read again
 from lib import pagework, verifypages as VP  # noqa: E402  #227: every page's look and characters, read in several processes
 from lib import peak  # noqa: F401  #167: this step's peak memory, written at exit when run_api.sh asks (PEAK_FILE)
+from lib import pdfium_fix  # noqa: F401  #227: PDFium's pages close in the thread that used them
 import pikepdf, pdfplumber, pypdfium2 as pdfium
 import fontTools.cffLib, fontTools.ttLib  # noqa: F401  required: a font that can't be read must not pass as OK
 from PIL import ImageDraw

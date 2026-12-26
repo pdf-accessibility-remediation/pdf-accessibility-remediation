@@ -73,6 +73,7 @@ import os, re, json, hashlib, time, shutil, secrets, datetime, tempfile, threadi
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from . import core, acrobat as AC, leftasis, theme as TH
 from lib import flatgroups, headgroups, morenumbers, ocrfix, runlock
+from lib import pdfium_fix  # noqa: F401  #227: PDFium's pages close in the thread that used them
 
 PAGE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'page.html')
 PALETTE = os.path.join(os.path.dirname(PAGE), 'palette.css')

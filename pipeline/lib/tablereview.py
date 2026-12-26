@@ -324,7 +324,7 @@ def offers(pdf_path, digest, intake, out_dir, pl=None):
     """Writes <out_dir>/table_offers.json and figures/table_p<page>_<n>.png, and returns the same data. Every entry of the digest's scan_tables is either
     offered or named in not_offered. pl: the audit's open pages (lib/plpages.py), so the file isn't read twice."""
     import pypdfium2 as pdfium
-    from lib import plpages
+    from lib import pdfium_fix, plpages  # noqa: F401
     pl = pl or plpages.Pages(pdf_path); entries = digest.get('scan_tables') or []; out = {'version': VERSION, 'source_sha256': None, 'intake_sha256': None, 'offers': [], 'not_offered': []}
     sha_ = (digest.get('source') or {}).get('sha256') or hashlib.sha256(open(pdf_path, 'rb').read()).hexdigest()
     out['source_sha256'] = ((intake or {}).get('source') or {}).get('sha256') or sha_; out['intake_sha256'] = sha_ if intake else None

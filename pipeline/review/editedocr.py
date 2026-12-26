@@ -207,6 +207,7 @@ def _other_look(a, b, pairs):
     """The pages of b in pairs [(page of a, page of b)] that look different. A picture that was only saved again (an editing program compresses them) looks the same."""
     if not pairs: return set()
     import numpy as np, pypdfium2 as pdfium
+    from lib import pdfium_fix  # noqa: F401
     def tiles(doc, n):
         page = doc[n - 1]; w, h = page.get_size(); bm = page.render(scale=800 / max(w, h, 1), grayscale=True); x = bm.to_numpy().reshape(bm.height, bm.width, -1)[..., 0].astype(np.float32); bm.close(); page.close()
         x = x[:x.shape[0] // TILE * TILE, :x.shape[1] // TILE * TILE]; return x.reshape(x.shape[0] // TILE, TILE, -1, TILE).mean(axis=(1, 3))
