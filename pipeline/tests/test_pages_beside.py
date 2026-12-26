@@ -135,7 +135,9 @@ ZOOM = """(() => { const log = [], view = any({ clientWidth: 1000, clientHeight:
 def test_a_page_opens_on_top_of_the_review_page_and_the_focus_returns_to_its_picture(tmp_path, monkeypatch):
     log, html, src, behind = said(tmp_path, monkeypatch, ZOOM % 'openZoom(page(), KEY); const html = dlg.innerHTML; press("close"); return [log, html, big.src, pic.style.backgroundImage];')
     assert log == ['opens on top', 'the page has the focus', 'the picture has the focus'] and src == pic(12, 'large') and behind == f'url("{pic(12)}")'
-    assert '<h2 id="zoomTitle">PDF 12 (printed xi)</h2>' in html and re.findall(r'<button[^>]*aria-label="([^"]*)">(.*?)</button>', html) == [('Zoom out', '−'), ('Zoom in', '+'), ('Close', '<span aria-hidden="true">×</span>')] and 'class="zoom-view" tabindex="0" role="region"' in html
+    signs = re.findall(r'<button[^>]*aria-label="([^"]*)">(.*?)</button>', html); assert [n for n, _ in signs] == ['Zoom out', 'Zoom in', 'Close'] and all(re.fullmatch(r'<svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="[^"]+"/></svg>', s) for _, s in signs)      # drawn, with no words of their own
+    assert '<div class="buttons"><span id="zoomSize" role="status">100%</span><button' in html                                                                                                      # 100%, −, +, ×
+    assert '<h2 id="zoomTitle">PDF 12 (printed xi)</h2>' in html and'class="zoom-view" tabindex="0" role="region"' in html
     text = open(PAGE, encoding='utf-8').read(); part = text[text.index('function openZoom('):text.index("document.addEventListener('keydown', e => { if (e.key === 'Escape'")]
     assert '<dialog id="zoom" aria-labelledby="zoomTitle">' in text and 'cancel' not in part and "'Escape'" not in part      # Escape closes it: the browser does that for a dialog opened with showModal()
 
