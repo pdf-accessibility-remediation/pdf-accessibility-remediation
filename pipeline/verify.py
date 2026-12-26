@@ -6,15 +6,13 @@ from lib import backmatter  # noqa: E402  review 08 §3 A: verify's own reading 
 from lib import notelines  # noqa: E402  #227: verify's own reading of the endnotes built from their printed lines
 from lib import pagenums  # noqa: E402  70c B-report: number lines still read as text where page numbers stand
 from lib import structrows  # noqa: E402  124b: the pipeline's own checks of what the AI reports only sometimes
-from lib import equations  # noqa: E402  #227 (181c): the pages with numbered equations
 from lib import contents  # noqa: E402  #227 (193b): the contents pages built from their printed lines, read again
-from lib import wordgaps, ocrfix  # noqa: E402  #224: the words of a page whose OCR text was rewritten, before and after
-from lib import bands  # noqa: E402  137b: the one band area the rules, the number lines and the structure checks share
+from lib import pagework, verifypages as VP  # noqa: E402  #227: every page's look and characters, read in several processes
 from lib import peak  # noqa: F401  #167: this step's peak memory, written at exit when run_api.sh asks (PEAK_FILE)
 import pikepdf, pdfplumber, pypdfium2 as pdfium
 import fontTools.cffLib, fontTools.ttLib  # noqa: F401  required: a font that can't be read must not pass as OK
-from PIL import ImageChops, ImageDraw
-from lib import inputrole, plpages
+from PIL import ImageDraw
+from lib import inputrole
 # #223 (review 02 H2): the input's role (`--role=original|intake|handedit`, from run_api.sh and a session's re-apply) is
 # recorded with the input's sha256; without one the role is null, and the report never reads that as the original
 ROLE, _args = inputrole.take(sys.argv[1:], 'verify.py')
@@ -24,9 +22,8 @@ out = {'input': {'role': ROLE, 'sha256': inputrole.sha256_file(A)}}
 VERA = vera.start(B)                        # veraPDF on the result runs alongside these checks; collected in 7
 CON = contrast.start(B)                     # and so does the contrast of its text (1.4.3), measured on the pages as they look
 # 1 pixels, every page
-da, db = pdfium.PdfDocument(A), pdfium.PdfDocument(B)
-out['pixel_pages_differing'] = [i + 1 for i in range(len(da)) if ImageChops.difference(
-    da[i].render(scale=1.2).to_pil().convert('RGB'), db[i].render(scale=1.2).to_pil().convert('RGB')).getbbox()]
+_da = pdfium.PdfDocument(A); _np = len(_da); _da.close()
+out['pixel_pages_differing'] = [n for n, same in enumerate(pagework.each(VP.same_look, (A, B), range(_np)), 1) if not same]
 # 2 text + marking
 tdiff, untag, art, offp = [], 0, 0, {}
 _alog = json.load(open(B + '.log.json')) if os.path.exists(B + '.log.json') else {}   # apply.py's log: font-map corrections
@@ -36,102 +33,6 @@ REWRITES = {int(k): v for k, v in (_alog.get('ocr_text_rewritten') or {}).items(
 REWRITE_AT = {int(k): v for k, v in (_alog.get('ocr_text_rewritten_at') or {}).items()}   # review 10 F10: per pair, [stream, MCID] of the run it was written in
 ADDED = {int(k): v for k, v in (_alog.get('ocr_text_added') or {}).items()}   # #215: words the OCR missed, written in the gap after an OCR word;
                                                    # each is in that word's REWRITES pair (its marked content reads both), checked as one
-def _rewritten(pno, ca, cb):
-    """True when the page's characters cb differ from ca only by the page's logged rewrites (#49, #173, #215): the one
-    check is _rewritten_in_order."""
-    return _rewritten_in_order(pno, ca, cb)
-def _rewritten_word_edge(s, start, end, run_ids=None):
-    """True when s[start:end] does not split a non-CJK alphabetic word inside one run (review 12 §0b: 'the' -> 'thé'
-    must not match inside 'therapist', while touching runs ('MEE' then 'XY') and CJK characters stay allowed)."""
-    def _aw(ch):
-        return ch.isalpha() and not ('\u3000' <= ch <= '\u9fff' or '\uac00' <= ch <= '\ud7af' or '\uf900' <= ch <= '\ufaff'
-                                     or '\U00020000' <= ch <= '\U0003134f')
-    if start > 0 and (run_ids is None or run_ids[start] == run_ids[start - 1]) and _aw(s[start - 1]) and _aw(s[start]):
-        return False
-    if end < len(s) and (run_ids is None or run_ids[end] == run_ids[end - 1]) and _aw(s[end - 1]) and _aw(s[end]):
-        return False
-    return True
-def _rewritten_find(txt, pos, o, start, subs, edges=True):
-    """Find o in txt starting at `start`, at character boundaries and non-CJK word edges (edges), not overlapping `subs`."""
-    k = start
-    while True:
-        k = txt.find(o, k)
-        if k < 0: return -1
-        first, last = pos[k], pos[k + len(o) - 1]
-        char_ok = not ((k and pos[k - 1] == first) or (k + len(o) < len(pos) and pos[k + len(o)] == last))
-        if char_ok and (not edges or _rewritten_word_edge(txt, k, k + len(o))) and not any(i in subs for i in range(first, last + 1)):
-            return k
-        k += 1
-def _rewritten_fits(a, b, left, run_ids=None, max_steps=200000):
-    """b is a with some of the pairs in left ({(old, new): count}) made, each at most its count, at places that don't
-    overlap and respect non-CJK word edges inside a run, in any order; every other character, spaces too, the same."""
-    steps = [0]
-    def go(i, j):
-        while True:
-            if i == len(a): return j == len(b)
-            for (o, n), v in list(left.items()):
-                if v and o and a.startswith(o, i) and b.startswith(n, j) and _rewritten_word_edge(a, i, i + len(o), run_ids):
-                    steps[0] += 1
-                    if steps[0] > max_steps: return False
-                    left[(o, n)] -= 1
-                    if go(i + len(o), j + len(n)): return True
-                    left[(o, n)] += 1
-            if j < len(b) and a[i] == b[j]: i += 1; j += 1; continue
-            return False
-    return go(0, 0)
-def _rewritten_unplaced(pairs, ca, cb):
-    """A log with no places (written before ocr_text_rewritten_at). On a page whose runs are unchanged (the same runs, the
-    same text outside them) each run that changed must be its own text with some of the page's pairs made in it; else
-    the whole page's text must be the original's with some of them made. Each pair once, every space kept, in any order
-    (two steps on one page logged their pairs out of drawing order: Sample T38's old outputs)."""
-    def split(cs, fix):
-        w, rest = collections.defaultdict(str), ''
-        for c in cs:
-            if c.get('mcid') is None: rest += fix(c)
-            else: w[(c.get('mcs'), c['mcid'])] += fix(c)
-        return w, rest
-    left = collections.Counter((o, n) for o, n in pairs)
-    (wa, ra), (wb, rb) = split(ca, _as_fixed), split(cb, lambda c: c['text'])
-    if ra == rb and set(wa) == set(wb) and all(wa[k] == wb[k] or _rewritten_fits(wa[k], wb[k], left) for k in wa): return True
-    left = collections.Counter((o, n) for o, n in pairs)      # run by run takes pairs greedily ("鎮" before "鎮西"): the page backtracks
-    a_txt, rids = '', []
-    for c in ca:
-        t = _as_fixed(c); a_txt += t; rids += [(c.get('mcs'), c.get('mcid'))] * len(t)
-    return _rewritten_fits(a_txt, ''.join(c['text'] for c in cb), left, run_ids=rids)
-def _rewritten_in_order(pno, ca, cb):
-    """The page's text, in content order and with every space kept, is the original's with each logged [old, new] pair
-    made once, at its own place: in the run (stream, MCID) apply.py logged beside the pair, at non-CJK word edges
-    (review 10 F3, F10; review 12 §0b). Within a run, pairs are searched from the last match first and wrap to the run's
-    start when two steps rewrite two operators of the same run out of drawing order. The whole page is compared, marked
-    or not, as on a page with no rewrite: a run split by a language tag or a rebuilt index (new MCIDs) or a page number
-    made an artifact (Sample T27) changes no text, so it passes; a space added or taken out anywhere does not. A log
-    with no places: _rewritten_unplaced."""
-    pairs = REWRITES.get(pno) or []
-    at = REWRITE_AT.get(pno) or []
-    if len(at) != len(pairs) or any(not x or x[1] is None for x in at): return _rewritten_unplaced(pairs, ca, cb)
-    ta = [_as_fixed(c) for c in ca]
-    def seq(idx):
-        """(text, position -> character index) of the characters idx, in order."""
-        txt, pos = '', []
-        for i in idx: txt += ta[i]; pos += [i] * len(ta[i])
-        return txt, pos
-    runs = collections.defaultdict(list)
-    for i, c in enumerate(ca):
-        if c.get('mcid') is not None: runs[(c.get('mcs'), c['mcid'])].append(i)
-    runs = {k: seq(v) for k, v in runs.items()}
-    subs, after = {}, collections.Counter()
-    for (o, n), place in zip(pairs, at):
-        key = (place[0], place[1])
-        if key not in runs or not o: return False
-        txt, pos = runs[key]
-        k = _rewritten_find(txt, pos, o, after[key], subs)
-        if k < 0 and after[key]: k = _rewritten_find(txt, pos, o, 0, subs)
-        if k < 0 and place[2:]: k = _rewritten_find(txt, pos, o, 0, subs, edges=False)      # #224: part of a longer word, as apply.py noted
-        if k < 0: return False
-        first, last = pos[k], pos[k + len(o) - 1]
-        subs[first] = n; subs.update({i: '' for i in range(first + 1, last + 1)})
-        if k >= after[key]: after[key] = k + len(o)
-    return ''.join(subs.get(i, t) for i, t in enumerate(ta)) == ''.join(c['text'] for c in cb)
 def _skey(stm):
     """A form's stream key as lib/plumb_fix writes it on each character (`mcs`): its object number, DIRECT for a form with
     none (review 10 F11); None for anything that is not a stream (the page's own content)."""
@@ -143,17 +44,10 @@ _SAID = [[x['text'], x['reads']] for x in (_alog.get('ocr_words') or {}).get('by
 _SAID_AT = collections.defaultdict(list)
 for x in [*(_alog.get('page_readings') or []), *((_alog.get('ocr_corrections') or {}).get('pages') or [])]: _SAID_AT[x.get('page')] += x.get('changes') or []
 gaps_changed = []                                  # [{page, words: [[before, after], …]}]: words joined or split by a rewrite, which the text check can't see
-def _word_gaps(pno, ca, cb):
-    """In the PDF engine Chrome uses and by the gaps between pdfplumber's characters; artifacts count too, or a hidden running head would be a difference."""
-    flat = lambda cs: ocrfix.words(ocrfix.flow([{**c, 'mcid': 0, 'tag': None} for c in cs])); found = []
-    for x, y in ((flat(ca), flat(cb)), (wordgaps.pdfium_words(da[pno - 1]), wordgaps.pdfium_words(db[pno - 1]))):
-        found += [w for w in wordgaps.changed(x, y, REWRITES[pno], _SAID + _SAID_AT[pno]) if w not in found]
-    if found: gaps_changed.append({'page': pno, 'words': found})
 nouni, pua = collections.Counter(), collections.Counter(); pua_pages = collections.Counter()   # 3.6, read-aloud text only
-def _no_unicode(t): return t.startswith('(cid:') or t == '\ufffd' or (len(t) == 1 and ord(t) < 32 and t not in '\t\n\r')
 _CM = set()
-_TXT, _POS = collections.defaultdict(list), {}     # per (page, MCID) in the result: its text, and where its first character sits
-_ORD = {}                                          # per (page, MCID): its first character's index in the page's content order (#150)
+_TXT = collections.defaultdict(list)               # per (page, MCID) in the result: its text
+_ORD = {}                                         # per (page, MCID): its first character's index in the page's content order (#150)
 _HYW = (_alog.get('hyphens') or {}).get('written') or []   # #176: the pairs apply.py joined, and the runs whose characters their check reads
 _SPL = _alog.get('spoken_text') or {}                       # #180: the work order's spoken text, narrowed to the words that differ
 _SPW = _SPL.get('written') or []
@@ -175,73 +69,30 @@ _TXS, _POSS = collections.defaultdict(list), {}    # #166: the same per (page, s
                                                    #   else the form's object number (lib/plumb_fix's `mcs`)
 _UIN, _UADD, _CMA = {}, {}, set()                  # #223: per page, the input's untagged characters, and those the run added
                                                    #   (count, opening text); the input's marked (page, MCID)s (review 02 L5)
-def _cpos(c): return (c['text'], round(float(c['x0']), 1), round(float(c['top']), 1))
 _NUMLINES = []                                     # 70c B-report: every page's lines that hold only a number, in the zones
 _EQS = []                                          # #227 (181c): (page, numbered equation) on every page (lib/equations.py)
 _MATHF = {}                                        # #227: {page: the MCIDs whose characters are printed with a math font}, decoration left out
 _SRPAGES = []                                      # 124b: every page's first and last lines and runs (lib/structrows.py)
-with pdfplumber.open(A) as pa, pdfplumber.open(B) as pb:
-    for i in range(len(pa.pages)):
-        PA, PB = pa.pages[i], pb.pages[i]
-        ca, cb = PA.chars, PB.chars
-        ta, tb = ''.join(_as_fixed(c) for c in ca), ''.join(c['text'] for c in cb)
-        if ta != tb:
-            if (i + 1) in REWRITES and _rewritten(i + 1, ca, cb): rewritten_ok.append(i + 1)
-            else: tdiff.append(i + 1)
-            if (i + 1) in REWRITES: _word_gaps(i + 1, ca, cb)
-        ub = [j for j, c in enumerate(cb) if c.get('mcid') is None and c.get('tag') != 'Artifact']
-        untag += len(ub)
-        art += sum(1 for c in cb if c.get('tag') == 'Artifact')
-        _CMA.update((i + 1, c['mcid']) for c in ca if c.get('mcid') is not None)
-        n_in = sum(1 for c in ca if c.get('mcid') is None and c.get('tag') != 'Artifact')
-        if n_in: _UIN[i + 1] = n_in
-        if ub:                                        # #223: what the run left untagged that its input had tagged or marked
-            if ta == tb and len(ca) == len(cb):       #   the same characters in the same order: each one by its index
-                add = [j for j in ub if ca[j].get('mcid') is not None or ca[j].get('tag') == 'Artifact']
-            else:                                     #   a changed page: by text and place (that page fails "text" anyway)
-                was = collections.Counter(_cpos(c) for c in ca if c.get('mcid') is None and c.get('tag') != 'Artifact')
-                add = []
-                for j in ub:
-                    k_ = _cpos(cb[j])
-                    if was[k_]: was[k_] -= 1
-                    else: add.append(j)
-            if add: _UADD[i + 1] = (len(add), ''.join(cb[j]['text'] for j in add[:60]))
-        vx0, vt, vx1, vb = plpages.visible(PB)        # text outside the visible page area that is not an artifact
-        n_off = sum(1 for c in cb if c['text'].strip() and c.get('tag') != 'Artifact'
-                    and (c['x1'] <= vx0 or c['x0'] >= vx1 or c['bottom'] <= vt or c['top'] >= vb))
-        if n_off: offp[i + 1] = n_off
-        _ln = []                                      # 70c B-report: this page's printed lines, for its number lines (lib/pagenums.py)
-        for c in sorted((c for c in cb if c['text'].strip()), key=lambda c: (c['top'], c['x0'])):
-            if _ln and min(_ln[-1][1], c['bottom']) - max(_ln[-1][0], c['top']) > 0.05:
-                _ln[-1][2].append(c); _ln[-1][0] = min(_ln[-1][0], c['top']); _ln[-1][1] = max(_ln[-1][1], c['bottom'])
-            else: _ln.append([c['top'], c['bottom'], [c]])
-        _edg = bands.edge_tops(cb, vt, vb)            # 137b: the page's first and last line, for lib/bands.py's one band area
-        _NUMLINES.extend(x for x in (pagenums.zone_line(l_[2], i + 1, vt, vb - vt, _edg) for l_ in _ln) if x)
-        _SRPAGES.append(structrows.page_entry(_ln, i + 1, vt, vb - vt, _edg, vx0))   # 124b: the same lines, for the structure checks
-        _EQS.extend((i + 1, x) for x in equations.numbered(_ln))      # #227 (181c)
-        _mf = {n_ for n_ in {c['fontname'] for c in cb} if equations.math_font(n_)}      # #227: fonts in reused drawings too, and only those the page prints with
-        _mf = {c.get('mcid') for c in cb if c['fontname'] in _mf and c.get('tag') != 'Artifact' and c['text'].strip()} if _mf else None
-        if _mf: _MATHF[i + 1] = _mf
-        for c in cb:
-            if c.get('tag') == 'Artifact': continue
-            t = c['text']
-            if _no_unicode(t): nouni[i + 1] += 1
-            elif len(t) == 1 and 0xE000 <= ord(t) <= 0xF8FF: pua[ord(t)] += 1; pua_pages[i + 1] += 1
-        content_mcids_page = {(i + 1, c['mcid']) for c in cb if c.get('mcid') is not None}
-        if (i + 1) in _BMP:
-            _BMPG[i + 1] = [dict(c, pg=i + 1) for c in cb]
-            for c in _BMPG[i + 1]:
-                if c.get('mcid') is not None: _BMC[(i + 1, c.get('mcs'), c['mcid'])].append(c)   # form content too (OCR layers)
-        for n_c, c in enumerate(cb):
-            if c.get('mcid') is None: continue
-            k = (i + 1, c['mcid']); _TXT[k].append(c['text'])
-            if k in _HYK: _HYC[k].append({'text': c['text'], 'top': c['top'], 'size': c.get('size')})
-            if (i + 1, c.get('mcs'), c['mcid']) in _SPK: _SPC[(i + 1, c.get('mcs'), c['mcid'])].append(c)
-            if k not in _POS: _POS[k] = (c['top'], c['x0'], c['size']); _ORD[k] = n_c
-            ks_ = (i + 1, c.get('mcs'), c['mcid']); _TXS[ks_].append(c['text'])
-            if ks_ not in _POSS: _POSS[ks_] = readorder.Run()
-            _POSS[ks_].add(c)
-        _CM.update(content_mcids_page); PA.close(); PB.close()
+with pdfplumber.open(A) as pa: _np = len(pa.pages)
+# every page's characters, read by lib/verifypages.py in several processes; here the pages' results are put together, in page order
+_LOG = VP.Log(FONTMAP, REWRITES, REWRITE_AT, _SAID, dict(_SAID_AT), _BMP, _HYK, _SPK)
+for pno, r in enumerate(pagework.each(VP.characters, (A, B, _LOG), range(_np)), 1):
+    if not r.same: (rewritten_ok if r.rewritten else tdiff).append(pno)
+    if r.gaps: gaps_changed.append({'page': pno, 'words': r.gaps})
+    untag += r.untagged; art += r.artifacts
+    _CMA.update((pno, m) for m in r.marked_in)
+    if r.untagged_in: _UIN[pno] = r.untagged_in
+    if r.added: _UADD[pno] = r.added
+    if r.off: offp[pno] = r.off
+    _NUMLINES.extend(r.numlines); _SRPAGES.append(r.entry); _EQS.extend((pno, x) for x in r.equations)
+    if r.math: _MATHF[pno] = r.math
+    if r.nouni: nouni[pno] += r.nouni
+    if r.pua: pua.update(r.pua); pua_pages[pno] += sum(r.pua.values())
+    if r.chars is not None: _BMPG[pno] = r.chars; _BMC.update({(pno, *k): v for k, v in r.by_run.items()})
+    _TXT.update({(pno, m): v for m, v in r.text.items()}); _ORD.update({(pno, m): v for m, v in r.first.items()})
+    _HYC.update({(pno, m): v for m, v in r.joined.items()}); _SPC.update({(pno, *k): v for k, v in r.spoken.items()})
+    _TXS.update({(pno, *k): v for k, v in r.runs_text.items()}); _POSS.update({(pno, *k): v for k, v in r.runs.items()})
+    _CM.update({(pno, m) for m in r.marked})
 out['text_pages_changed'] = tdiff; out['untagged_chars'] = untag; out['artifact_chars'] = art
 if REWRITES: out['ocr_text_rewritten'] = {'pages': rewritten_ok, 'words': sum(len(v) for v in REWRITES.values())}   # the only text changes allowed
 if gaps_changed: out['ocr_words_joined_or_split'] = gaps_changed

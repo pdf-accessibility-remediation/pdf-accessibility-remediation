@@ -6,7 +6,8 @@ Keeps the characters (only KEEP_KEYS), image boxes (with each image's stored pix
 page is released after reading, so a long book does not hold its full layout in memory. Import plumb_fix first, so
 each character carries the nearest enclosing MCID.
 """
-import hashlib
+import contextlib, hashlib
+from lib import plumb_fix, pagework  # plumb_fix first: a helper process has nobody else to import it
 import pdfplumber
 
 KEEP_KEYS = ('text', 'x0', 'x1', 'top', 'bottom', 'size', 'fontname', 'mcid', 'tag', 'upright', 'mcs')   # mcs: the run's stream (#166)
@@ -46,13 +47,22 @@ class Page:
         self.vis = visible(p)
         self.chars = [{k: c.get(k) for k in KEEP_KEYS} for c in p.chars]
         self.images = [{**{k: i.get(k) for k in ('x0', 'x1', 'top', 'bottom', 'mcid', 'tag', 'srcsize', 'mcs')}, 'print': _print_of(i)} for i in p.images]
+    def __getstate__(self): return {**self.__dict__, 'chars': [tuple([c[k] for k in SENT_KEYS]) for c in self.chars]}      # from a helper process (lib/pagework.py):
+    def __setstate__(self, s): self.__dict__.update(s, chars=[dict(zip(SENT_KEYS, c)) for c in s['chars']])               # the values, without the names every time
+SENT_KEYS = (*KEEP_KEYS, 'pg')
+@contextlib.contextmanager
+def reading(path):
+    """For lib/pagework.py: a page number's Page."""
+    with pdfplumber.open(path) as pl:
+        def one(n):
+            p = pl.pages[n - 1]; page = Page(p); p.close()
+            for c in page.chars: c['pg'] = n                        # gaptext: a gap filled by another glyph is no space
+            return page
+        yield one
 class Pages:
     def __init__(self, path):
-        self.pages = []
-        with pdfplumber.open(path) as pl:
-            for n, p in enumerate(pl.pages, 1):
-                self.pages.append(Page(p)); p.close()
-                for c in self.pages[-1].chars: c['pg'] = n          # gaptext: a gap filled by another glyph is no space
+        with pdfplumber.open(path) as pl: count = len(pl.pages)
+        self.pages = list(pagework.each(reading, (path,), range(1, count + 1)))
 
 class _OnePage:
     """A page of Lazy, read when one of its attributes (chars, images, width, height, vis) is first used."""

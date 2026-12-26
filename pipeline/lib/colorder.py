@@ -16,11 +16,11 @@ A page is changed only when every tag on it is found in the second reading by it
 tags spans its columns, and the new order is read across the columns less than the old one (readorder.across). Where the second
 reading cut the columns at a blank line they share, their parts are put together again (join).
 """
-import collections, re, statistics
+import collections, contextlib, re, statistics
 import pikepdf
 from lib import pikeloops, plumb_fix  # noqa: F401  (patches pdfplumber; import before it)
 import pdfplumber
-from lib import edgelines, readorder, reread, scantables
+from lib import edgelines, pagework, readorder, reread, scantables
 
 NEAR = 2.0                  # the same tag stands within this many points in both readings
 SAME = 0.01                 # two tags of one reading this close are drawn over each other
@@ -132,32 +132,41 @@ def _below(cs, line):
     return [c for c in cs if line is None or c['top'] > line] or cs
 
 
+@contextlib.contextmanager
+def _looking(path, own, at):
+    """For lib/pagework.py: a page number's Page. own: {page: {(stream, MCID): slot}}; at: {page: [(slot, tag type, whether all of it is on the page)]}."""
+    with pdfplumber.open(path) as pl:
+        def one(n):
+            g = pl.pages[n - 1]; w, h = float(g.width), float(g.height); got, drawn, runs = (collections.defaultdict(list) for _ in range(3)); of = own.get(n, {})
+            for c in g.chars:
+                if c.get('mcid') is None or not c['text'].strip(): continue
+                k = (c.get('mcs'), c['mcid']); got[of.get(k)].append(c); runs[k].append(c)
+            for o in (*g.images, *g.rects, *g.curves, *g.lines):
+                if o.get('mcid') is not None: drawn[of.get((o.get('mcs'), o['mcid']))].append(o)
+            tags = []; line = _head(g.chars)
+            for s, type_, whole in at.get(n, ()):
+                cs = got.get(s); b = _box(_below(cs, line) if cs else drawn[s]) if cs or s in drawn else None
+                tags.append(Tag(s, type_, ''.join(c['text'] for c in cs or ()), b, whole,
+                                not cs and b is not None and (min(b[2], w) - max(b[0], 0)) * (min(b[3], h) - max(b[1], 0)) >= SCAN * w * h))
+            steps = [readorder.of_chars(cs) for cs in runs.values()]
+            t = readorder.turned(sum(r.across for r in steps), sum(r.down for r in steps))
+            tables = [r['bbox'] for r in scantables.find(scantables.page_words(g.chars), w, h) if r['kind'] in ('table', 'unclear')] if readorder.columns(blocks(tags)) else ()
+            g.flush_cache()
+            return Page(w, h, t, tags, tables)
+        yield one
+
+
 def look(path, pages):
     """{page: Page} for these pages of a tagged file; {} when its tree is not one flat list."""
-    out = {}
+    pages = list(pages); own, at, on = {n: {} for n in pages}, collections.defaultdict(set), collections.defaultdict(set)
     with pikepdf.open(path) as pdf:
         doc = document(pdf)
-        if doc is None: return out
-        own = owners(pdf, doc); at, on = collections.defaultdict(set), collections.defaultdict(set)
-        for (p, _, _), s in own.items(): at[p].add(s); on[s].add(p)
-        with pdfplumber.open(path) as pl:
-            for n in pages:
-                g = pl.pages[n - 1]; w, h = float(g.width), float(g.height); got, drawn, runs = (collections.defaultdict(list) for _ in range(3))
-                for c in g.chars:
-                    if c.get('mcid') is None or not c['text'].strip(): continue
-                    k = (n, c.get('mcs'), c['mcid']); got[own.get(k)].append(c); runs[k].append(c)
-                for o in (*g.images, *g.rects, *g.curves, *g.lines):
-                    if o.get('mcid') is not None: drawn[own.get((n, o.get('mcs'), o['mcid']))].append(o)
-                tags = []; line = _head(g.chars)
-                for s in sorted(at[n]):
-                    cs = got.get(s); b = _box(_below(cs, line) if cs else drawn[s]) if cs or s in drawn else None
-                    tags.append(Tag(s, str(doc.K[s].get('/S')).lstrip('/'), ''.join(c['text'] for c in cs or ()), b, on[s] == {n},
-                                    not cs and b is not None and (min(b[2], w) - max(b[0], 0)) * (min(b[3], h) - max(b[1], 0)) >= SCAN * w * h))
-                steps = [readorder.of_chars(cs) for cs in runs.values()]
-                t = readorder.turned(sum(r.across for r in steps), sum(r.down for r in steps))
-                tables = [r['bbox'] for r in scantables.find(scantables.page_words(g.chars), w, h) if r['kind'] in ('table', 'unclear')] if readorder.columns(blocks(tags)) else ()
-                out[n] = Page(w, h, t, tags, tables); g.flush_cache()
-    return out
+        if doc is None: return {}
+        for (p, stream, m), s in owners(pdf, doc).items():
+            at[p].add(s); on[s].add(p)
+            if p in own: own[p][stream, m] = s
+        at = {n: [(s, str(doc.K[s].get('/S')).lstrip('/'), on[s] == {n}) for s in sorted(at[n])] for n in own}
+    return dict(zip(pages, pagework.each(_looking, (path, own, at), pages)))
 
 
 def blocks(tags):

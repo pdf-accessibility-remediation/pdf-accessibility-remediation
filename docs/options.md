@@ -26,6 +26,7 @@ These settings change what one run or batch does. Put them before the command, f
 | `RUN_DIR=/path` | Names the run folder itself, instead of `runs/<short name>/<run label>`. A relative path is taken from the folder you run the command in |
 | `VERAPDF=off` | Runs without veraPDF; review.md says its rows were not run (see [veraPDF settings](#verapdf-settings)) |
 | `CONTRAST=off` | Skips the text contrast check; review.md says it was turned off (see [Text contrast](verapdf.md#text-contrast)). `CONTRAST_TIMEOUT` (whole seconds) limits it; the default is 900, or 2 per page in a book of over 450 pages |
+| `PAGE_HELPERS=1` | Reads the pages of a long PDF in one process instead of several (#227): slower, with less memory in use and the same result. Another number asks for that many, up to the computer's six places (see [Page work in several processes](intake.md#page-work-in-several-processes)) |
 
 To apply a reviewed work order, rerun the same label without `REVIEW=1`.
 

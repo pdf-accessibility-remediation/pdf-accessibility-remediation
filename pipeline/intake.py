@@ -55,7 +55,7 @@ import sys, os, re, json, time, shutil, hashlib, subprocess, tempfile, unicodeda
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from lib import support
 from lib import peak  # noqa: F401  #167: this step's peak memory, written at exit when run_api.sh asks (PEAK_FILE)
-from lib import tagfix, strays, ocrlang, cjkpages, reread, sideways, pagereads, colorder, hiddenlines, plpages, ocrpages, formcopies, places
+from lib import tagfix, strays, ocrlang, cjkpages, reread, sideways, pagereads, colorder, hiddenlines, plpages, ocrpages, formcopies, places, pagework
 from lib.glance import differ_words, intake_words, ocr_finding, ocr_layer_flagged
 import pikepdf, pypdfium2 as pdfium, pypdfium2.raw as pdfium_raw
 
@@ -1144,34 +1144,43 @@ def compare(a_path, b_path, redrawn=(), near=False, only=None):
     #   the same (lib/tagfix.same_drawing: operators to four decimals, fonts by fingerprint, marked content aside),
     #   (b) its /ActualText values are the same, in order, and (c) pdfplumber's text (no merging rules) is identical,
     #   ignoring white space. The pixel check above still applies to it. What PDFium reads differently is listed.
+    with contextlib.closing(pdfium.PdfDocument(a_path)) as a, contextlib.closing(pdfium.PdfDocument(b_path)) as b: na, nb = len(a), len(b)
+    if na != nb: return {'page_count': [na, nb], 'pixels': [], 'text': []}
+    out = {'page_count': None, 'pixels': [], 'text': [], 'tile_passed': [], 'reordered': [], 'read_differently': []}
+    pages = [n for n in range(1, na + 1) if only is None or n in only]
+    for got in pagework.each(_comparing, (a_path, b_path, set(redrawn), near), pages):
+        for k, v in got.items(): out[k].append(v)
+    return out
+@contextlib.contextmanager
+def _comparing(a_path, b_path, redrawn, near):
+    """For lib/pagework.py: compare()'s check of one page, {what it is listed under: the entry}."""
     a, b = pdfium.PdfDocument(a_path), pdfium.PdfDocument(b_path)
-    if len(a) != len(b): return {'page_count': [len(a), len(b)], 'pixels': [], 'text': []}
-    px, tx, tiles, reord, rdiff = [], [], [], [], []
     second = {}                                     # opened on the first page that needs them
-    for i in range(len(a)):
-        if only is not None and (i + 1) not in only: continue
-        if (i + 1) in redrawn:
-            if _blurred_diff(a, b, i) > REDRAWN: px.append(i + 1)
-            continue
+    def one(n):
+        i, got = n - 1, {}
+        if n in redrawn:
+            if _blurred_diff(a, b, i) > REDRAWN: got['pixels'] = n
+            return got
         if near:
             if _blurred_diff(a, b, i) > NEAR:
                 worst = _worst_tile(a, b, i)
-                if worst > TILE_MAX: px.append(i + 1)
-                else: tiles.append({'page': i + 1, 'worst_tile': worst})
-        elif page_pixels(a, i).tobytes() != page_pixels(b, i).tobytes(): px.append(i + 1)
+                if worst > TILE_MAX: got['pixels'] = n
+                else: got['tile_passed'] = {'page': n, 'worst_tile': worst}
+        elif page_pixels(a, i).tobytes() != page_pixels(b, i).tobytes(): got['pixels'] = n
         ta = re.sub(r'\s+', '', a[i].get_textpage().get_text_range()); tb = re.sub(r'\s+', '', b[i].get_textpage().get_text_range())
         if ta != tb:
             if near:                            # PDFium marks a hyphen it sees at a line end as U+FFFE or U+0002: the same glyph
                 ha, hb = ta.translate(HYPHEN_MARKS), tb.translate(HYPHEN_MARKS)
-                if ha == hb: continue
-                if collections.Counter(ha) == collections.Counter(hb): reord.append({'page': i + 1, 'moved': moved_fragments(ha, hb)}); continue
-                rd = read_differently(a_path, b_path, i + 1, ha, hb, second)
-                if rd: rdiff.append(rd); continue
-            tx.append(i + 1)
+                if ha == hb: return got
+                if collections.Counter(ha) == collections.Counter(hb): got['reordered'] = {'page': n, 'moved': moved_fragments(ha, hb)}; return got
+                rd = read_differently(a_path, b_path, n, ha, hb, second)
+                if rd: got['read_differently'] = rd; return got
+            got['text'] = n
+        return got
+    yield one
     a.close(); b.close()
     for k in ('pk_a', 'pk_b', 'pl_a', 'pl_b'):
         if k in second: second[k].close()
-    return {'page_count': None, 'pixels': px, 'text': tx, 'tile_passed': tiles, 'reordered': reord, 'read_differently': rdiff}
 def read_differently(a_path, b_path, n, ta, tb, opened):
     """#127: page n's PDFium text differs, but the page draws exactly the same: the record of what PDFium reads
     differently, or None when any of (a), (b), (c) fails (see compare())."""
@@ -1497,6 +1506,23 @@ def scan_page_is_text(doc, n):
     ink = img.point(lambda v: 255 if v < SCAN_INK_GRAY else 0)
     share = ImageChops.subtract(ink, mask).histogram()[255] / max(img.width * img.height, 1)
     return share <= SCAN_TEXT_INK, round(share, 4)
+@contextlib.contextmanager
+def _measuring(path, what):
+    """For lib/pagework.py: one of the measures of a page image. 'ink': scan_page_is_text(), None when it fails; 'marks': cjkpages.unread_marks()."""
+    with contextlib.closing(pdfium.PdfDocument(path)) as doc:
+        def ink(n):
+            try: return scan_page_is_text(doc, n)
+            except Exception: return None              # whoever needs this page asks again and gets the error
+        yield {'ink': ink, 'marks': lambda n: cjkpages.unread_marks(doc[n - 1])}[what]
+def _shows_image(page):
+    """Whether the page's resources reach an image, through its forms too."""
+    todo, seen = [page.obj.get('/Resources')], set()
+    while todo:
+        for x in ((todo.pop() or {}).get('/XObject') or {}).values():
+            if not isinstance(x, pikepdf.Stream): continue
+            if x.get('/Subtype') == '/Image': return True
+            if x.get('/Subtype') == '/Form' and x.objgen not in seen: seen.add(x.objgen); todo.append(x.get('/Resources'))
+    return False
 def _form_pages(pdf):
     """{form objgen: pages whose resources reach it}: a form reached from more than one page is shared."""
     use = collections.defaultdict(set)
@@ -1534,7 +1560,10 @@ def artifact_page_scans(path, pages, picture_test=(), keep=(), unreadable=None):
                 for kid in nd.get('/Kids', []) if d < 20 else []: nums(kid, d + 1)
             nums(st.ParentTree)
             shared = _form_pages(p); changed_any = False
+            ask = [n for n in pages if n in picture_test and _shows_image(p.pages[n - 1])]
+            inks = pagework.each(_measuring, (path, 'ink'), ask); ask = set(ask)               # measured ahead, while the pages before are read here
             for n in pages:
+                ink = next(inks) if n in ask else None
                 pg = p.pages[n - 1]; vr = visible_rect(pg)
                 parr = pt.get(int(pg.obj.StructParents)) if '/StructParents' in pg.obj else None
                 hits, streams, bad = [], {}, None            # hits: (stream key, op index, mcid, ParentTree array)
@@ -1573,7 +1602,7 @@ def artifact_page_scans(path, pages, picture_test=(), keep=(), unreadable=None):
                 hits = [h for h in hits if isinstance(h[3], pikepdf.Array)]
                 if not hits: continue
                 if n in picture_test:
-                    is_text, share = scan_page_is_text(doc, n); out['measured'][n] = share
+                    is_text, share = ink or scan_page_is_text(doc, n); out['measured'][n] = share
                     if not is_text or n in keep or n in unreadable:
                         out['kept'][n] = share
                         if is_text and n in keep: out['kept_by_person'].append(n)
@@ -1603,6 +1632,7 @@ def artifact_page_scans(path, pages, picture_test=(), keep=(), unreadable=None):
                     if key == ('page',): pg.obj.Contents = p.make_stream(data)
                     else: owner.write(data)
                 if changed: out['pages'].append(n); changed_any = True
+            inks.close()                                              # no helper has the file open when it is written
             if changed_any: p.save(path)
     finally:
         if doc is not None: doc.close()
@@ -2478,15 +2508,22 @@ def main():
                 def olc_img(i):
                     img = os.path.join(tmp, f'olc{i}.png'); render(doc, i - 1, OCR_DPI, img); return img
                 is_text = {}                         # page -> its scan is a page of text (scan_page_is_text), worked out once
-                def pics(): is_text.update((i, scan_page_is_text(doc, i)[0]) for i in kinds['ocr-layer']); return [i for i in kinds['ocr-layer'] if not is_text[i]]
+                def pics():
+                    pages = kinds['ocr-layer']
+                    is_text.update((i, (got or scan_page_is_text(doc, i))[0]) for i, got in zip(pages, pagework.each(_measuring, (SRC, 'ink'), pages)))
+                    return [i for i in pages if not is_text[i]]
                 unread = {}                          # page -> marks outside the layer's boxes (lib/cjkpages.py), worked out once
                 def marks_of(i):
                     if i not in unread: unread[i] = cjkpages.unread_marks(doc[i - 1])
                     return unread[i]
+                def marks_of_text():
+                    pages = [i for i in kinds['ocr-layer'] if is_text[i]]; todo = [i for i in pages if i not in unread]
+                    unread.update(zip(todo, pagework.each(_measuring, (SRC, 'marks'), todo)))
+                    return {i: unread[i] for i in pages}
                 hit, by_, ol['cjk_probe'] = layer_cjk_hits(pick, pics if not settings['REOCR'] else None, keep_ | only_, None,   # REOCR_PAGES: the rest keeps its text, so it gets the full check
                                                            lambda pages: probe_each(pages, olc_img, '+'.join(have), tesseract_jobs()),
                                                            glossary=lambda: cjkpages.glossary_pages(visible_text, kinds['ocr-layer'], marks_of),
-                                                           marks=lambda: cjkpages.marks_pages({i: marks_of(i) for i in kinds['ocr-layer'] if is_text[i]}, len(inv)),
+                                                           marks=lambda: cjkpages.marks_pages(marks_of_text(), len(inv)),
                                                            layer=kinds['ocr-layer'])
                 ol['cjk_probe']['langs'] = '+'.join(have)
                 poss = ol['cjk_probe'].pop('possible', None)

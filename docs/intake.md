@@ -237,7 +237,7 @@ When no CJK is found, every page is still read, so a CJK glossary in an English 
 
 **Up to six pages at a time** (#220, #227): intake's own Tesseract checks (this one, the script detection, the text-layer test and the check of an existing OCR layer's sample pages) read up to 6 pages at once, each Tesseract on one thread (`OMP_THREAD_LIMIT=1`). They read the same as one at a time: every page's result, and the intake record, are byte-identical. The answers still come in page order, so a check stops at the same page and counts the same pages; pages read ahead past a stop are finished and dropped.
 
-The six are places that all PDFs processed on the computer at the same time share, whether the app, a batch or the terminal started them. A PDF that runs alone uses all of them; several take turns, so a short PDF never waits behind all the pages of a long one, and there are never more than six at work. A computer with fewer than 8 cores has fewer places (three quarters of its cores). A place is a file lock that the system frees when its process ends, so a run that was stopped never blocks the others. `TESSERACT_JOBS=1` asks for one at a time (see [Options](options.md#untagged-pdfs-intake)). OCRmyPDF, which writes new OCR text, manages its own pages and doesn't take these places.
+The six are places that all PDFs processed on the computer at the same time share, whether the app, a batch or the terminal started them. A PDF that runs alone uses all of them; several take turns, so a short PDF never waits behind all the pages of a long one, and there are never more than six at work. A computer with fewer than 8 cores has fewer places (three quarters of its cores). A place is a file lock that the system frees when its process ends, so a run that was stopped never blocks the others. `TESSERACT_JOBS=1` asks for one at a time (see [Options](options.md#untagged-pdfs-intake)). OCRmyPDF, which writes new OCR text, manages its own pages and doesn't take these places. The helpers for other page work take them too (see [Page work in several processes](#page-work-in-several-processes)).
 
 ### Vertical text
 
@@ -574,6 +574,22 @@ On synthetic test files, OCRmyPDF redrew each page at 400 dpi: as a 1-bit black-
 After auto-tagging, "looks the same" allows a tolerance of 0.05% of a softened 72-dpi page, for sub-pixel glyph shifts where the tagger splits a text run. A page over it gets a second look at 300 dpi, and passes when no quarter-inch tile has more than 50 changed pixels, which a missing character exceeds. The moved fragments of a "reordered" page are listed in `intake.json` and review.md.
 
 The OCR verdict is recorded in `record.json` → `intake.review.ocr_text_approved`: verdict, reviewer, date, reason, pages. The review page's OCR Text section writes the same record, through the same code.
+
+### Page work in several processes
+
+Reading every page of a long PDF is most of the time of the local steps, and the programs that read it (PDFium and pdfplumber) can't work on two pages at once in one process. So `lib/pagework.py` starts helper processes that each open the file and work on a few pages at a time (#227). The results are the same and come back in page order. These parts use it:
+
+| Step | What is spread over the pages |
+|---|---|
+| Intake | The comparison of the PDF before and after OCR and tagging, the marks that an OCR layer left out, the test whether a page image is a page of text, and the second reading of pages in columns |
+| Audit, apply | The characters and pictures of every page |
+| Verify | Whether every page looks the same, and its text before and after |
+
+- **How many:** a helper takes one of the six places above, so there are never more than six at work on the computer, whatever runs at the same time. It gives its place back after about 10 seconds when somebody waits for one.
+- **Short PDFs** (fewer than 40 pages) are read by the step itself, since starting helpers takes as long as they save.
+- **When a helper fails,** the step works on its pages again and the log says so. An error that a page itself causes stops the step with the same message as before.
+- **When a run is stopped,** its helpers end with it.
+- **Memory:** a helper needs about 0.1 to 0.4 GB. `PAGE_HELPERS=1` reads with no helpers, for a computer that is short of memory (see [Options](options.md#running-and-reviewing)).
 
 ### The language question
 
