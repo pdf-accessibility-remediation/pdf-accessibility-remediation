@@ -811,6 +811,7 @@ A rule that hides running heads or page numbers can also name a line of the text
 label in a drawing. The pipeline compares every hidden line with the lines hidden on nearby pages and names the ones that look like
 neither a running head nor a page number (#227). "Hidden Lines to Check" shows each beside the image of its page, with the reason. The
 card of the rule lists its own lines too, under "Lines to Check". Hidden lines stay on the page. Only screen readers skip them.
+A card with a list of lines shows no picture of the first page of the rule's range. A card without one (an older run) still does.
 
 - **"Let screen readers read this line"** takes a line out of the rule. The rule still hides its other lines, so no rule has to be rejected
   for the sake of one line. The page says whether the line will be read as text or as a heading.

@@ -351,7 +351,7 @@ button:disabled { opacity: .65; cursor: not-allowed; }   /* review 31: a disable
 .fields { display: grid; grid-template-columns: max-content 1fr; gap: 3px 14px; margin: 0 0 4px; }
 .fields dt { color: var(--muted); font-size: 13px; padding-top: 1px; }
 .fields dd { margin: 0; overflow-wrap: anywhere; min-width: 0; }
-.fields pre { margin: 0; }
+.fields pre { margin: 0; } .fields dd > p:first-child { margin-top: 0; }   /* a row's label and its first line stand at one height */
 .edit-label { font-size: 13px; color: var(--muted); margin-bottom: 2px; }
 .entry-list { margin: 4px 0; padding-left: 18px; } .fields .long-list { margin: 4px 0; }
 .card .id { font-size: 11px; color: var(--muted); margin-top: 6px; }
@@ -2568,7 +2568,7 @@ function card(it) {
   const was = SESSION && SESSION.set_in && SESSION.set_in[it.id];
   if (was) row('Previous review', 'Preloaded from Session ' + Number(was) + (SESSION.inferred && SESSION.inferred[it.id] ? ': ' + esc(SESSION.inferred[it.id]) + ' (inferred from that session\'s recorded changes and counts)' : ''));
   h += '<dl class="fields">' + rows.join('') + '</dl>';
-  h += (it.key === 'artifacts' && it.loc[1] === 'text_rules' ? '<div data-hlall="' + esc(it.id) + '">' + hlAll(it) + '</div>' : '') + imagesHtml(it) + (more ? morePics(more) : '') + (figEach(it) ? figBox(it, d) : '');
+  h += (it.key === 'artifacts' && it.loc[1] === 'text_rules' ? '<div data-hlall="' + esc(it.id) + '">' + hlAll(it) + '</div>' : '') + (it.key === 'artifacts' && it.loc[1] === 'text_rules' && hlRows(it).length ? '' : imagesHtml(it)) + (more ? morePics(more) : '') + (figEach(it) ? figBox(it, d) : '');
   if (it.key === 'retype' || it.key === 'rolemap') h += '<div class="h1flag" hidden></div>';
   const opts = SEEN_ONLY.has(it.key) && it.id !== 'reading_order:figures' ? [['seen', 'Seen']] : [['approved', 'Approve'], ...(it.edit ? [['changed', 'Change']] : []), ['rejected', 'Reject']];
   h += '<div class="controls" role="radiogroup" aria-label="Decision">' + opts.map(([v, l]) =>

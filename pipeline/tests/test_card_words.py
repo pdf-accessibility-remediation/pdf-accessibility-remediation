@@ -124,6 +124,19 @@ def test_the_buttons_of_a_hidden_line_say_what_screen_readers_do(tmp_path, monke
     assert 'All Lines This Rule Hides (0 of 2)' in html and 'Screen readers read this line as a heading.' in html
 
 
+def hiding(tmp_path, monkeypatch, lines, **own):
+    """A rule's card with its page's picture, as prepare() names it, and with these hidden lines (None: a run without that list)."""
+    items = core.build_items({'artifacts': {'text_rules': [{'label': 'heads', 'regex': 'x', 'pages': [1, 3]}]}}, AUDIT, PARTS, FOUND); items[0]['images'] = ['review_pages/page_001.png']
+    if lines is not None: own = {'addable': {K.KIND: K.addable(K.offers([[x for x in lines if x.get('why')]], None, lines))}, 'hidden_lines': lines, **own}
+    return drawn(tmp_path, monkeypatch, items=items, **own)[1]
+
+
+def test_a_rule_with_its_list_of_lines_shows_no_picture_of_its_first_page(tmp_path, monkeypatch):
+    old = hiding(tmp_path, monkeypatch, None); assert '<figcaption>p. 1</figcaption>' in old
+    (tmp_path / 'b').mkdir(); new = hiding(tmp_path / 'b', monkeypatch, [{'page': 2, 'text': 'A Title', 'card': 1, 'as': 'text', 'edge': 'top', 'at': 40}]); assert '<figcaption>' not in new and 'All Lines This Rule Hides (1)' in new
+    assert '.fields dd > p:first-child { margin-top: 0; }' in open(PAGE, encoding='utf-8').read()
+
+
 def test_every_value_of_a_card_begins_with_a_capital(tmp_path, monkeypatch):
     """The page's own words. Quoted text, codes and what the AI or a person wrote stay as they are."""
     by, _ = cards(tmp_path, monkeypatch, {**FULL, **ENTRIES}); own = {"AI's Reason", 'Why'}
