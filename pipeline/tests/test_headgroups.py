@@ -399,7 +399,7 @@ def test_review_md_names_the_person_and_not_the_ai(tmp_path):
 
 
 def test_the_words_on_the_page():
-    page = open(os.path.join(PIPE, 'review', 'page.html'), encoding='utf-8').read(); part = page[page.index('hgDraft'):page.index('// #227 (319): tables and lists')]
+    page = open(os.path.join(PIPE, 'review', 'page.html'), encoding='utf-8').read(); part = page[page.index('hgDraft'):page.index('// #227 (319, 331): tables and lists')]
     for w in ('Lines That Look Like Headings', 'Find lines that look like this one', 'Select all lines', 'Clear selection', 'Select at least one line in the list.',
               'Unusual lines appear first and are unselected by default. No changes are made until you confirm your selection.'): assert w in page, w
     assert 'candidate' not in part.lower() and 'joined' not in part.lower() and 'needName()' in part

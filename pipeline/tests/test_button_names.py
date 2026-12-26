@@ -14,7 +14,7 @@ SOURCES = sorted([p for d in ('lib', 'review', 'webapp') for p in (HERE / d).glo
 
 NAMES = {'Trash', 'Adobe', 'Acrobat', 'Session', 'Section', 'Hawaiian', 'Pidgin'}            # words with a capital of their own (AI, OCR, PDF have no lowercase letters: never found)
 SHOWN = ('Not Applicable', 'Not Reviewed', 'Deferred', 'Text Contrast', 'Run Actions', 'Session Notes', 'Small Sections Read Late', 'Sections',
-         'Compare First', 'Quick View', 'Figures and Tables Moved', 'Tables and Lists Made Ordinary Text', 'Add a word form')      # statuses, sections, cards and boxes a button names
+         'Compare First', 'Quick View', 'Figures and Tables Moved', 'Tables and Lists – Converted to Text', 'Add a word form')      # statuses, sections, cards and boxes a button names
 TITLES = {                                                                                   # titles that open with a verb: dialogs, headings, folds, labels, statuses
     'Add a Book', 'Add a Decision', 'Bring Back an Edited PDF', 'Change Language', 'Clean Up Space', 'Clear This PDF', 'Download Not Available',
     'Finish Review', 'Go to Page', 'Keep the Existing OCR Text', 'Mark as Shipped', 'Move These PDFs to Trash', 'Move This Batch to Trash',

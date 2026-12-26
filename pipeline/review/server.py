@@ -51,8 +51,8 @@ Routes (all call review/core.py; a later front end can replace this file and pag
     GET  /heading-groups         "Lines That Look Like Headings" (lib/headgroups.py): {state: ready | preparing | failed | none, groups}. A run that
                                  was finished before the audit kept its lines is read again in the background, once
     GET  /heading-lines?page=n   the lines of PDF page n that a person may start a group from, each with the reason when it can't be one
-    GET  /read-parts?id=…&id=…   "Tables Made Ordinary Text" (#227, lib/flatgroups.py): what is read of these tables and lists, in order, and where
-                                 it stands: {id: {parts, vis}}, only for those that stand in a group
+    GET  /read-parts?id=…&id=…   "Tables and Lists – Converted to Text" (#227, lib/flatgroups.py): what is read of these tables and lists, in
+                                 order, and where it stands: {id: {parts, vis}}, only for those that stand in a group
     POST /heading-find {obj}     "Find lines that look like this one": {card} (one of the groups, or a new one), or {none: why}. Nothing is written
     POST /close                  OCR-only mode (review_ocr.py --serve): Close without a verdict, the server stops
 
@@ -225,7 +225,7 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
     class Forms:                                      # what add_entries checks an added word form against: asked only when there is one
         def find(self, form): return word_search().find(form)
     forms = None if ocr_only else Forms()
-    flat_groups = [] if ocr_only else flatgroups.groups(items, digest)      # #227 (319): the page shows each table's card as well
+    flat_groups = [] if ocr_only else flatgroups.groups(items, digest)      # #227 (319, 331): decided in their rows, without a card of their own
     flat_ids = {r[0] for g in flat_groups for r in g['rows']}; in_group = {it['id']: it['ai']['obj'] for it in items if it['id'] in flat_ids}
     if not ocr_only: data['word_forms_addable'] = bool(data.get('pdf')) and os.path.isfile(data.get('pdf') or '')
     # one review in several windows (302): each save names the version of review_decisions.json it started from. A version is

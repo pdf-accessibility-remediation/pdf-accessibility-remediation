@@ -1,7 +1,7 @@
-"""flatgroups.py (#227, 319): the tables and lists that the AI made ordinary text, in groups for the review page. Local code, no AI.
+"""flatgroups.py (#227, 319): the tables and lists that the AI converted to text, in groups for the review page. Local code, no AI.
 
 A textbook can hold a thousand tables that are only a way of setting its dialogues, and each is a decision of its own. A person looks at ten at a time
-and approves those looked at together. Each approval is the one its own card gives, so nothing here is written into the work order.
+and approves those looked at together. Each approval is the one that a card of its own would give, so nothing here is written into the work order.
 
     groups(items, digest)       the groups of ten or more: tables with as many columns, and the lists. [{id, kind, cols, rows: [[item, size, reason]]}]
     like_table(table)           why this looks like a real table, in words, or None

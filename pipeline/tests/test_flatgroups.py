@@ -1,5 +1,5 @@
-"""#227 (319): "Tables and Lists Made Ordinary Text" (lib/flatgroups.py). The AI's choice for many tables of one kind is checked ten at a time and approved
-together. Each approval is the one the table's own card gives, and none covers a table that wasn't on the screen. Made-up books throughout.
+"""#227 (319, 331): "Tables and Lists – Converted to Text" (lib/flatgroups.py). The AI's choice for many tables of one kind is checked ten at a time and
+approved together. Each approval is the one a card would give, and none covers a table that wasn't on the screen. Made-up books throughout.
 
     python -m pytest tests/test_flatgroups.py -q
 """
@@ -16,7 +16,7 @@ from test_review_draft import call, free_port
 
 PIPE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PAGE = open(os.path.join(PIPE, 'review', 'page.html'), encoding='utf-8').read()
-NAME = 'Test Reviewer'
+NAME, END = 'Test Reviewer', '// end of the tables and lists converted to text'
 
 
 # ------------------------------------------------------------------ the groups
@@ -32,7 +32,7 @@ def test_ten_alike_decisions_make_a_group_and_nine_do_not():
     got = grouped(two + three, lists); assert [(g['kind'], g['cols'], len(g['rows'])) for g in got] == [('table', 2, 12), ('list', 0, 10)], 'nine tables with three columns keep their own cards only'
     assert got[0]['rows'][0] == ['flatten:1 0', 2, None] and got[1]['rows'][-1] == ['flatten:49 0', 2, None]
     assert grouped(two[:9], lists[:9]) == [] and F.groups([], {}) == []
-    assert F.groups([{**c, 'key': 'keep_lists'} for c in cards(*lists)], {'lists': lists}) == [], 'only what the AI made ordinary text'
+    assert F.groups([{**c, 'key': 'keep_lists'} for c in cards(*lists)], {'lists': lists}) == [], 'only what the AI converted to text'
 
 
 REAL = {'column names': (F.NAMES, table(1, 3, ('Boat | Length | Built', 'Red | 12 m | 1901'))), 'names under a title': (F.NAMES, table(1, 3, ('Boats of the bay |  | ', 'Boat | Length | Built', 'Red | 12 m | 1901'))),
@@ -133,9 +133,9 @@ def test_the_words_are_shown_in_the_order_they_are_read(audited, tmp_path, monke
 JS = r'''
 const D = %s, saved = {}, localStorage = { getItem: k => k in saved ? saved[k] : null, setItem: (k, v) => { saved[k] = String(v); } }, OCR_ONLY = false, finished = false, KEY = 'review:x', DATA = { flat_groups: D.groups };
 const asked = [], window = { addEventListener: (k, f) => { on[k] = f; } }, hgStrip = () => '', pagePic = n => '<img data-page="' + n + '">', fetched = [], fetch = async url => { fetched.push(url); throw new Error('no connection'); };
-const document = { getElementById: id => { asked.push(id); return id === 'flat-groups' ? window : id === 'ftLive' ? live : null; } }, on = {}, live = {}, byId = {}, marks = {}; let writes = 0;
-D.groups.forEach(g => g.rows.forEach(r => { byId[r[0]] = { id: r[0], key: 'flatten', page: 1, ai: {} }; }));
-const nothing = () => {}, persist = () => { writes++; }, progress = nothing, figEach = () => false, figPress = nothing, markCard = nothing, moreDecided = nothing, keptLine = nothing, figShow = nothing, refreshH1 = nothing, renderOrder = nothing, nav = nothing;
+const document = { getElementById: id => { asked.push(id); return id === 'flat-groups' ? window : id === 'ftLive' ? live : null; } }, on = {}, live = {}, byId = {}, marks = {}, items = [], SESSION = null; let writes = 0, view = 'priority';
+D.groups.forEach(g => g.rows.forEach(r => { items.push(byId[r[0]] = { id: r[0], key: 'flatten', kind: 'Lists and tables', page: 1, ai: {}, context: { why: 'a dialogue' } }); }));
+const nothing = () => {}, typed = nothing, stateName = id => state.decisions[id].status, undoBtn = (attr, what) => '<button ' + attr + '>Undo</button>', tc = x => x, pageButtons = nothing, persist = () => { writes++; }, progress = nothing, figEach = () => false, figPress = nothing, markCard = nothing, moreDecided = nothing, keptLine = nothing, figShow = nothing, refreshH1 = nothing, renderOrder = nothing, nav = nothing;
 const esc = x => String(x), fmtN = n => String(n), plural = (n, a, b) => n + ' ' + (n === 1 ? a : b), pdfPage = n => 'PDF ' + n, state = { decisions: {}, additions: [], reviewer: 'Kim' };
 %s
 const g = D.groups[0], ids = g.rows.map(r => r[0]), out = {}, show = () => JSON.stringify(Object.keys(state.decisions).sort().filter(k => Object.keys(state.decisions[k]).length).map(k => [k, state.decisions[k]]));
@@ -149,7 +149,8 @@ const fresh = () => { state.decisions = {}; ftSeen.clear(); ftKept.ticks = {}; f
 def js(tmp_path, groups, body):
     """What the page's own code does with these groups: the choices of a card and those of a group, without a browser."""
     cut = lambda a, b: PAGE[PAGE.index(a):PAGE.index(b, PAGE.index(a))]
-    code = '\n'.join((cut('function dec(id)', '\n'), cut('const pressed = ', '\n'), cut('function clearChoice(art)', '\nfunction readValue'), cut('function onEdit(e)', "\nonCards("), cut('const FT = ', '// end of the tables and lists made ordinary text')))
+    code = '\n'.join((cut('function dec(id)', '\n'), cut('const pressed = ', '\n'), cut('function clearChoice(art)', '\nfunction readValue'), cut('function onEdit(e)', "\nonCards("), cut('// ---- views (#58)', '// ---- end of views'),
+                      cut('const viewCtx = ', '\n'), cut('const cardUnsure = ', '\nfunction card(it)'), cut('const navCount = ', '\n'), cut('const FT = ', END)))
     cmd = js_file_cmd(JS % (json.dumps({'groups': groups}), code) + body + '\n(typeof print === "function" ? print : console.log)(JSON.stringify(out));\n', tmp_path)
     if cmd is None: pytest.skip('no JavaScript engine (node or jsc) runs here')
     r = subprocess.run(cmd, capture_output=True, text=True, timeout=30); assert r.returncode == 0, r.stderr; return json.loads(r.stdout)
@@ -172,13 +173,13 @@ def test_one_press_and_the_single_cards_write_the_same(audited, tmp_path, monkey
 
 
 def test_a_press_covers_only_ticked_rows_that_were_on_the_screen(tmp_path):
-    out = js(tmp_path, some(), "ids.slice(0, 5).forEach(id => ftSeen.add(id)); card(ids[1], 'rejected'); tick(ids[2], false); out.ready = ftReady(g); out.acts = ftActs(g); press('approve'); out.one = show();\n"
-                               "press('undo'); out.two = show(); press('approve'); card(ids[4], 'rejected'); press('undo'); out.three = show();")
+    out = js(tmp_path, some(), "ids.slice(0, 5).forEach(id => ftSeen.add(id)); press('keep', ids[1]); tick(ids[2], false); out.ready = ftReady(g); out.acts = ftActs(g); press('approve'); out.one = show();\n"
+                               "press('undo'); out.two = show(); press('approve'); press('clear', ids[4]); press('keep', ids[4]); press('undo'); out.three = show();")
     assert out['ready'] == ['flatten:4 0', 'flatten:5 0'], 'not the one that may be a real table, the rejected one, the one whose tick was cleared, or the seven not seen'
-    assert 'Approve these 2 tables as ordinary text' in out['acts'] and '6 selected tables in the list above have not been on the screen in full yet' not in out['acts'] and '5 selected tables in the list above have not' in out['acts']
+    assert 'Approve these 2 tables as converted to text' in out['acts'] and '6 selected tables in the list above have not been on the screen in full yet' not in out['acts'] and '5 selected tables in the list above have not' in out['acts']
     assert json.loads(out['one']) == [['flatten:2 0', {'status': 'rejected'}], ['flatten:4 0', {'status': 'approved'}], ['flatten:5 0', {'status': 'approved'}]]
     assert json.loads(out['two']) == [['flatten:2 0', {'status': 'rejected'}]], '"Undo" takes back what the press wrote and nothing else'
-    assert json.loads(out['three']) == [['flatten:2 0', {'status': 'rejected'}], ['flatten:5 0', {'status': 'rejected'}]], 'a choice made on the card afterwards stays'
+    assert json.loads(out['three']) == [['flatten:2 0', {'status': 'rejected'}], ['flatten:5 0', {'status': 'rejected'}]], 'a choice made in the row afterwards stays'
 
 
 def test_a_row_whose_words_cannot_be_shown_is_never_covered(tmp_path):
@@ -223,13 +224,38 @@ def test_a_picture_that_loads_later_is_no_longer_said_to_be_missing(tmp_path):
 def test_a_tick_changed_in_another_window_shows_here(tmp_path):
     """The ticks are the browser's: a press covers what they say now, so that is what the row has to show."""
     out = js(tmp_path, some(), "ids.forEach(id => ftSeen.add(id)); out.before = ftReady(g).length; saved[FT_KEY] = JSON.stringify({ ticks: { [ids[0]]: true, [ids[4]]: false } });\n"
-                               "asked.length = 0; on.storage({ key: 'review:other:ft' }); out.other = asked.slice(); on.storage({ key: FT_KEY }); out.drawn = asked.filter(x => x.startsWith('ft-')); out.bar = asked.includes('ftg-0'); out.ready = ftReady(g);")
-    assert out['before'] == 11 and out['other'] == [] and out['drawn'] == ['ft-0-0', 'ft-0-4'] and out['bar'] and 'flatten:1 0' in out['ready'] and 'flatten:5 0' not in out['ready']
+                               "asked.length = 0; on.storage({ key: 'review:other:ft' }); out.other = asked.slice(); on.storage({ key: FT_KEY }); out.drawn = asked.filter(x => x.startsWith('card-')); out.bar = asked.includes('ftg-0'); out.ready = ftReady(g);")
+    assert out['before'] == 11 and out['other'] == [] and out['drawn'] == ['card-flatten:1 0', 'card-flatten:5 0'] and out['bar'] and 'flatten:1 0' in out['ready'] and 'flatten:5 0' not in out['ready']
+
+
+def test_a_row_is_the_card_of_its_decision(tmp_path):
+    """What only the card had: its place for links and messages, the AI's reason, the note, and both choices where the words can't be shown."""
+    out = js(tmp_path, some(), "ftWords[ids[4]] = { parts: [], vis: {} }; out.row = ftRow(ids[1]); out.none = ftRow(ids[4]); press('yes', ids[4]); out.said = ftRow(ids[4]); out.live = live.textContent;\n"
+                               "on.input({ target: { dataset: { ft: 'note' }, value: 'a note', closest: () => row(ids[1]) } }); out.state = show(); out.noted = ftRow(ids[1]);")
+    assert 'id="card-flatten:2 0" data-id="flatten:2 0"' in out['row'] and "<b>AI's Reason:</b> a dialogue" in out['row'] and 'type="checkbox"' in out['row'] and 'data-ft="yes"' not in out['row']
+    assert 'type="checkbox"' not in out['none'] and 'The whole page is shown instead.' in out['none'] and 'data-ft="yes"' in out['none'] and 'data-ft="keep"' in out['none']
+    assert 'Approved: converted to text.' in out['said'] and 'data-ft="clear"' in out['said'] and 'data-ft="keep"' not in out['said'] and 'Converted to text.' in out['live']
+    assert json.loads(out['state']) == [['flatten:2 0', {'note': 'a note'}], ['flatten:5 0', {'status': 'approved'}]], 'a note is no choice'
+    assert '>a note</textarea>' in out['noted'] and 'type="checkbox"' in out['noted']
+
+
+def test_the_views_and_the_counts_take_each_decision_once(tmp_path):
+    """The rows of the chosen view, the counts of the left list, and a jump to a row on another page of the list."""
+    out = js(tmp_path, some(25, 0), r'''items.push(byId.other = { id: 'other', key: 'flatten', kind: 'Lists and tables', page: 1, ai: {}, context: {} }); const look = v => { view = v; ftSelect(); return ftRows(g).map(id => ids.indexOf(id)); };
+press('keep', ids[3]); press('yes', ids[20]); marks[ids[7]] = {}; for (const v of VIEWS) out[v] = look(v).length > 5 ? look(v).length : look(v);
+out.count = ftCount(); out.kind = navCount('kind:Lists and tables'); look('left'); press('keep', ids[0]); out.stays = ftRows(g).includes(ids[0]); out.head = ftList(g);
+look('all'); const box = { querySelector: () => ({ querySelectorAll: () => [], set innerHTML(h) { out.drawn = h; } }) }; document.getElementById = id => id === 'ftg-0' ? { ...box, querySelector: s => s === '.ft-list' ? box.querySelector() : { contains: () => false } } : null;
+ftTurnTo('card-' + ids[23]); out.page = ftPage[g.id];''')
+    assert {v: out[v] for v in ('priority', 'all', 'left', 'rejected', 'approved', 'changed', 'added', 'fixing', 'earlier')} == {
+        'priority': 25, 'all': 25, 'left': 23, 'rejected': [3], 'approved': [20], 'changed': [], 'added': [], 'fixing': [7], 'earlier': []}
+    assert out['kind'].replace('/', ' of ').startswith('0 of 1') and out['count'].startswith('2') and '25' in out['count'], '"Lists and Tables" counts only what still stands there'
+    assert out['stays'] and 'Tables 1 to 10 of 23 in "Not Reviewed"' in out['head'], 'a row whose choice changes stays until the view is chosen again'
+    assert out['page'] == 3 and 'id="card-flatten:24 0"' in out['drawn']
 
 
 def test_the_words_on_the_page():
     assert 'main .hg-at { scroll-margin-top: calc(var(--top, 0px) + 8px); }' in PAGE, 'a list whose page was turned starts below the header'
-    part = PAGE[PAGE.index('const FT = '):PAGE.index('// end of the tables and lists made ordinary text')]
-    for w in ('Tables and Lists Made Ordinary Text', 'In Reading Order', 'undoBtn(', 'Keep as a '): assert w in part, w
-    assert 'flatten' not in part.lower() and ' we ' not in part and 'further' not in part and '.by_in + ' not in part, 'no code word and no name on the page'
+    part = PAGE[PAGE.index('const FT = '):PAGE.index(END)]
+    for w in ('Tables and Lists – Converted to Text (', 'as converted to text</button>', 'That is appropriate where', 'It is not appropriate for', 'In Reading Order', 'undoBtn(', 'Keep as a '): assert w in part, w
+    assert 'ordinary text' not in part.lower() and ' its card' not in part and 'flatten' not in part.lower() and ' we ' not in part and 'further' not in part and '.by_in + ' not in part, 'no code word and no name on the page'
     assert 'id="ftLive" class="sr-only" aria-live="polite"' in PAGE and 'localStorage.removeItem(FT_KEY)' in PAGE

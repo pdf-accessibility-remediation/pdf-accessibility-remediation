@@ -77,7 +77,7 @@ def _unlikely(why, rest, digest, pages):
             + (f'. Check the other {rest - n:,} first, on {pages(others)}' if others else ''))
 
 def _headers(k):
-    if k == 'flatten': return 'read as ordinary text'
+    if k == 'flatten': return 'converted to text'
     if k is None: return 'without a decision'
     said = [n_of(n, one) for n, one in zip(k, ('header row', 'header column')) if n]
     return 'with ' + (' and '.join(said) or 'no headers')

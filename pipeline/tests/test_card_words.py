@@ -227,7 +227,7 @@ def test_a_hidden_line_prints_the_rule_that_hides_it(tmp_path, monkeypatch):
 def test_only_messages_and_lists_lead_to_a_card():
     """#227 (331): a card repeats what it requires from another one. A link to a card stands in a message that names what to settle, in the lists at the side, and nowhere else."""
     s = open(PAGE, encoding='utf-8').read(); links = [ln.strip() for ln in s.splitlines() if 'href="#card-' in ln]
-    assert [x.split('=')[0].strip() for x in links if 'data-view="priority"' not in x and 'data-ft="card"' not in x] == ['const probLink', 'const link'] and 'data-goto' not in s and 'data-sym-card' not in s
+    assert [x.split('=')[0].strip() for x in links if 'data-view="priority"' not in x] == ['const probLink', 'const link'] and 'data-goto' not in s and 'data-sym-card' not in s
 
 
 def test_tags_without_sections_offer_no_list(tmp_path, monkeypatch):

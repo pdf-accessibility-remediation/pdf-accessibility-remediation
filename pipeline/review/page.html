@@ -290,11 +290,11 @@ section > h2, #ftBody > h2, #hgBody > h2 { font-size: 21px; line-height: 1.3; ma
 /* #227: one card for a page or a group: the picture on the left, its lines and their choices directly beside it, a thin line between them */
 .pg-card { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; margin: 0 0 14px; } .pg-card h3 { margin: 4px 0 8px; font-size: 15px; } .rh-group > ul { list-style: none; margin: 0; padding: 0; }
 .pg-card .rh-list li, .hg-card .rh-list li, .rh-group > ul > li { border: 0; border-top: 1px solid var(--line); border-radius: 0; padding: 10px 0; margin: 0; } .pg-card .rh-list li:first-child, .hg-card .rh-list li:first-child, .rh-group > ul > li:first-child { border-top: 0; padding-top: 0; }
-/* #227: tables and lists made ordinary text: the place on the page beside the words in reading order */
-.ft-top { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 14px; } .rh-list .ft-top h5 { margin: 0; } .ft-look { min-height: 120px; } .ft-two { display: grid; grid-template-columns: minmax(0, 560px) minmax(40%, 1fr); gap: 14px; align-items: start; margin: 6px 0; }
+/* #227: tables and lists converted to text: the place on the page beside the words in reading order; the note beside the row's buttons */
+.rh-list li[data-ft-id] { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 14px; } li[data-ft-id] > * { grid-column: 1 / -1; } li[data-ft-id] > .ft-end { grid-column: 1; align-self: start; } li[data-ft-id] > .note { grid-column: 2; } .rh-list li[data-ft-id] > h5 { margin: 0; } .ft-look { min-height: 120px; } .ft-two { display: grid; grid-template-columns: minmax(0, 560px) minmax(40%, 1fr); gap: 14px; align-items: start; margin: 6px 0; }
 .ft-two ol { margin: 4px 0; padding-left: 30px; } .rh-list .ft-two li { border: 0; border-radius: 0; padding: 0; margin: 2px 0; overflow-wrap: anywhere; } .ft-two li::marker { color: var(--accent); font-weight: 700; } .ft-two .many { columns: 150px 2; column-gap: 34px; } .ft-two .many li { break-inside: avoid; }
 .hg-strip i b, .zoom-pic i b { position: absolute; right: 100%; top: 0; padding: 0 3px; font: 600 10px/13px system-ui, sans-serif; color: #fff; background: #1f5fae; } .ft-two .hg-strip i { outline-width: 1px; }
-@media (max-width: 900px) { .ft-two { grid-template-columns: 1fr; } }
+@media (max-width: 900px) { .ft-two { grid-template-columns: 1fr; } li[data-ft-id] > .ft-end, li[data-ft-id] > .note { grid-column: 1 / -1; } }
 .unplaced-list li { padding: 3px 0; border-top: 1px solid var(--border); }
 .dict-rule-sample li:first-child, .dict-ov-list li:first-child, .misread-list li:first-child, .unplaced-list li:first-child { border-top: 0; }
 .dict-badge { display: inline-block; margin-left: -2px; padding: 1px 6px; border: 1px solid var(--border); border-radius: 3px; font-size: .88em; color: var(--muted); }
@@ -861,7 +861,7 @@ function markCard(el) {
   if (!m) return;
   const ed = el.querySelector(':scope > .edit');
   const fields = ed && !ed.hidden ? [...ed.querySelectorAll('[data-act=value], [data-act=langpick]')].filter(f => !f.hidden) : [];
-  if (!fields.length) { const c = el.querySelector(':scope > .controls'); if (c) c.setAttribute('aria-describedby', eid); return; }   // no value shown: the choice itself
+  if (!fields.length) { const c = el.querySelector(':scope > .controls, :scope > .ft-end'); if (c) c.setAttribute('aria-describedby', eid); return; }   // no value shown: the choice itself
   for (const f of fields) {
     if (!m.whole && f.dataset.f && !m.parts.includes(f.dataset.f)) continue;   // a move's page box that is fine
     f.setAttribute('aria-invalid', 'true');
@@ -884,7 +884,8 @@ function checkLine() {
 }
 // #227: the cards stand in two places: #cards, and #cardsEnd for the sections without a choice that changes the PDF (render())
 const CARD_BOXES = ['cards', 'cardsEnd'].map(id => document.getElementById(id)), onCards = (type, f) => CARD_BOXES.forEach(b => b.addEventListener(type, f));
-onCards('input', () => { lastInput = Date.now(); clearTimeout(settleTimer); settleTimer = setTimeout(settle, 1100); });   // just past typing()'s second
+const typed = () => { lastInput = Date.now(); clearTimeout(settleTimer); settleTimer = setTimeout(settle, 1100); };   // just past typing()'s second
+onCards('input', typed);
 onCards('focusout', e => { const c = e.target.closest('.card'); if (c && !c.contains(e.relatedTarget)) { if (dirty && saveTimer) saveNow(); setTimeout(settle, 0); } });   // a change still waiting: saved now
 // the page boxes take digits only, as they are typed
 document.addEventListener('input', e => {
@@ -1803,9 +1804,9 @@ function todoHtml() {
   li.push(alt ? '<li>Alt text to decide: ' + alt + ' of ' + ts.length + ' ' + (ts.length === 1 ? 'figure' : 'figures') + ' under "' + esc(tc('Edited by hand')) + '"</li>'
               : ts.length ? '<li>✓ Every figure the edit touched has a choice</li>' : '');
   const byG = {};
-  for (const it of items) if (it.priority && open(it)) (byG[it.priority] = byG[it.priority] || []).push(it);
+  for (const it of items) if (it.priority && !ftAt[it.id] && open(it)) (byG[it.priority] = byG[it.priority] || []).push(it);
   for (const g of Object.keys(byG)) li.push('<li>Check: ' + byG[g].length + ' under "' + esc(tc(DATA.groups[g])) + '"</li>');
-  const other = items.filter(it => !it.priority && open(it));
+  const other = items.filter(it => (!it.priority || ftAt[it.id]) && open(it));
   if (other.length) li.push('<li>Other decisions: ' + other.length + ' not reviewed. "Not Reviewed" under "Show" lists them.</li>');
   return li.join('') + (alt || Object.keys(byG).length || other.length ? '' : '<li>Nothing left: select "Finish review."</li>');
 }
@@ -1889,20 +1890,21 @@ function updateCounts() {                              // the counts in the "Sho
   statesSay();
 }
 const MOST_FIRST = new Set([2, 8]);                    // the groups with the most frequent first (review/core.py order())
-function aiSections() {
+function aiSections() {                                // without the tables and lists converted to text: their section is the only place for them
+  const own = items.filter(it => !ftAt[it.id]);
   if (view === 'priority') {
     const out = [];
     for (const g of Object.keys(DATA.groups).map(Number)) {
-      let its = items.filter(it => it.priority === g);
+      let its = own.filter(it => it.priority === g);
       its.sort((a, b) => MOST_FIRST.has(g) ? (b.context.count || 0) - (a.context.count || 0) : (a.page ?? 1e9) - (b.page ?? 1e9));
       if (its.length || g === RO_GROUP) out.push({ id: 'grp-' + g, title: DATA.groups[g], items: its });   // the reading-order group holds the panel
     }
     return out;
   }
   const kinds = [], c = viewCtx();
-  for (const it of items) if (!kinds.includes(it.kind)) kinds.push(it.kind);
+  for (const it of own) if (!kinds.includes(it.kind)) kinds.push(it.kind);
   return kinds.map(k => ({ id: 'kind-' + k.replace(/\W+/g, '-'), title: k,
-    items: items.filter(it => it.kind === k && (!isFilter(view) || inView(view, it.id, c)))
+    items: own.filter(it => it.kind === k && (!isFilter(view) || inView(view, it.id, c)))
       .sort((a, b) => (a.page ?? 1e9) - (b.page ?? 1e9)) })).filter(s => s.items.length);
 }
 
@@ -2495,14 +2497,15 @@ function renderOrder() {
 }
 let roAll = false;
 function goCard(id) {                                  // a card from the panel: the view that shows it (a decision with no group is only in All)
-  tpTurnTo(id);
+  turnTo(id);
   let t = document.getElementById(id);
   for (const v of ['priority', 'all']) {
     if (t) break;
-    setView(v); render(); t = document.getElementById(id);
+    setView(v); render(); turnTo(id); t = document.getElementById(id);
   }
   goTo(t);
 }
+const turnTo = id => { tpTurnTo(id); ftTurnTo(id); };  // a card that stands on another page of a list
 document.getElementById('readingOrder').addEventListener('change', e => { if (e.target.id === 'roAll') { roAll = e.target.checked; renderOrder(); document.getElementById('roAll').focus(); } });      // the tick was drawn again
 document.getElementById('readingOrder').addEventListener('click', e => {             // a row shows its first page under it
   const b = e.target.closest('.ro-row'); if (!b) return;
@@ -2586,6 +2589,21 @@ function keepText(art) {
   keptLine(art); settle(); persist(); progress(); art.querySelector('.kept-line').focus();
 }
 
+// what a card says of the AI's certainty and of earlier reviews; a table or list converted to text says it in its row (cardSays)
+const cardUnsure = c => c.confidence != null && c.confidence < 1 ? ' <span class="flag">AI confidence ' + esc(c.confidence) + ' (below 1: the AI was unsure)</span>' : '';
+function cardBefore(it) {
+  const was = SESSION && SESSION.set_in && SESSION.set_in[it.id];
+  return was ? 'Preloaded from Session ' + Number(was) + (SESSION.inferred && SESSION.inferred[it.id] ? ': ' + esc(SESSION.inferred[it.id]) + ' (inferred from that session\'s recorded changes and counts)' : '') : '';
+}
+function cardCarried(c) {
+  const cf = c.carried_from_parent;
+  return (cf ? '<div class="ctx"><b>' + esc(tc('Carried from the earlier run')) + '</b>' + (cf.how ? ': matched by ' + esc(cf.how) : '') + (cf.page_before && cf.page && cf.page_before !== cf.page ? ' (PDF ' + esc(cf.page_before) + ', now PDF ' + esc(cf.page) + ')' : '') + '. The edit may have changed what it was about: check it still fits.</div>' : '') +
+    (c.earlier_note ? '<div class="ctx">' + esc(tc('Earlier note')) + ': “' + esc(c.earlier_note) + '” (' + esc(c.earlier_status || 'from the earlier review') + ', in the review this edited PDF came from)</div>' : '');
+}
+function cardSays(it) {
+  const c = it.context, was = cardBefore(it), line = (k, v) => v ? '<div class="ctx"><b>' + k + ':</b> ' + v + '</div>' : '';
+  return line('AI\'s Reason', esc(c.why || '') + cardUnsure(c)) + line('To Check', (c.notes || []).map(esc).join('<br>')) + line('Previous Review', was) + cardCarried(c);
+}
 function card(it) {
   const d = state.decisions[it.id] || {}, c = it.context, st = d.status || '';
   let h = '<article class="card" id="card-' + esc(it.id) + '" data-id="' + esc(it.id) + '"' + (st ? ' data-status="' + st + '"' : '') + '>';
@@ -2595,7 +2613,7 @@ function card(it) {
   const span = !it.pages || it.pages[0] == null ? '' : it.pages.length > 2 ? 'PDF pp. ' + it.pages.join(', ')      // a hiding rule's list of pages
     : it.pages[1] !== it.pages[0] ? 'PDF pp. ' + it.pages[0] + '–' + it.pages[1] : '';
   row('Page', esc(span || where || 'Not on one page'));
-  row('Decision type', esc(it.kind) + (c.confidence != null && c.confidence < 1 ? ' <span class="flag">AI confidence ' + esc(c.confidence) + ' (below 1: the AI was unsure)</span>' : ''));
+  row('Decision type', esc(it.kind) + cardUnsure(c));
   row((it.key === 'reading_order' ? FINDING_WHAT[it.ai.finding] : WHAT[it.key]) || 'Decision', '<b>' + esc(itemName(it)) + '</b>');
   if (it.key !== 'reading_order') row('What this does', esc(explain(it)));
   if (it.key === 'retype' || it.key === 'rolemap')
@@ -2633,8 +2651,7 @@ function card(it) {
   if (c.page_refs) row('Pages named', esc(c.page_refs.join(', ')));
   if (c.low_ppi != null) row('Image resolution', lowPpiWords(c.low_ppi));
   if (c.notes) row('To check', c.notes.map(esc).join('<br>'));
-  const was = SESSION && SESSION.set_in && SESSION.set_in[it.id];
-  if (was) row('Previous review', 'Preloaded from Session ' + Number(was) + (SESSION.inferred && SESSION.inferred[it.id] ? ': ' + esc(SESSION.inferred[it.id]) + ' (inferred from that session\'s recorded changes and counts)' : ''));
+  const was = cardBefore(it); if (was) row('Previous review', was);
   h += '<dl class="fields">' + rows.join('') + '</dl>';
   h += (it.key === 'artifacts' && it.loc[1] === 'text_rules' ? '<div data-hlall="' + esc(it.id) + '">' + hlAll(it) + '</div>' : '') + (it.key === 'artifacts' && it.loc[1] === 'text_rules' && hlRows(it).length ? '' : imagesHtml(it)) + (more ? morePics(more) : '') + (figEach(it) ? figBox(it, d) : '');
   if (it.key === 'retype' || it.key === 'rolemap') h += '<div class="h1flag" hidden></div>';
@@ -2648,8 +2665,7 @@ function card(it) {
   if (c.quote && c.quote.keep === true) { const kept = isKept(it); h += '<div class="ctx kept-line" tabindex="-1"' + (kept ? '' : ' hidden') + '>' + (kept ? keptWords : '') + '</div>'; }
   if (it.key === 'alt' && c.kept_scan) h += '<div class="ctx repeat-line" aria-live="polite"></div>';
   if (SESSION && (SESSION.quote_unseen || []).includes(it.id)) h += '<div class="ctx unseen-line"' + (unseen(it) ? '' : ' hidden') + '>This text was approved before the words copied from the page were marked here, so the report still lists it as one to check. To confirm it, select "Clear", then "Approve".</div>';
-  if (c.carried_from_parent) { const cf = c.carried_from_parent; h += '<div class="ctx"><b>' + esc(tc('Carried from the earlier run')) + '</b>' + (cf.how ? ': matched by ' + esc(cf.how) : '') + (cf.page_before && cf.page && cf.page_before !== cf.page ? ' (PDF ' + esc(cf.page_before) + ', now PDF ' + esc(cf.page) + ')' : '') + '. The edit may have changed what it was about: check it still fits.</div>'; }
-  if (c.earlier_note) h += '<div class="ctx">' + esc(tc('Earlier note')) + ': “' + esc(c.earlier_note) + '” (' + esc(c.earlier_status || 'from the earlier review') + ', in the review this edited PDF came from)</div>';
+  h += cardCarried(c);
   h += '<div class="note"><textarea data-act="note" placeholder="Note (optional)" aria-label="Note">' + esc(d.note || '') + '</textarea></div>';
   h += '<div class="id">ID <code>' + esc(it.id) + '</code></div>';
   return h + '</article>';
@@ -2665,11 +2681,11 @@ FINDINGS.forEach(f => document.getElementById('to-check').before(document.getEle
 
 function render() {
   document.getElementById('roPark').appendChild(RO_BOX);   // out of #cards before it is replaced, so the panel survives
-  const secs = sections(), last = secs.filter(noChange), top = secs.filter(s => !last.includes(s)), n = last.reduce((k, s) => k + (s.earlier ? 0 : s.items.length), 0);
-  const draw = s => '<section id="' + s.id + '"><h2>' + esc(tc(s.title)) + ' (' + (s.count ?? s.items.length) + ')</h2>' + ftPoint(s.items) +
+  const rows = ftSelect(), secs = sections(), last = secs.filter(noChange), top = secs.filter(s => !last.includes(s)), n = last.reduce((k, s) => k + (s.earlier ? 0 : s.items.length), 0);
+  const draw = s => '<section id="' + s.id + '"><h2>' + esc(tc(s.title)) + ' (' + (s.count ?? s.items.length) + ')</h2>' +
     s.items.map(s.adds ? addCard : s.hand ? handCard : s.earlier ? earlierList : card).join('') + '</section>';
   redraw(CARD_BOXES[0], (finished && !RETURN_TO ? '<div class="done">Review finished. Go back to the terminal to continue the run.</div>' : '') +
-    (secs.length ? top.map(draw).join('') : '<p>Nothing to show here. ' + esc(EMPTY_WHY[view] || '') + '</p>') +
+    (secs.length || rows ? top.map(draw).join('') : '<p>Nothing to show here. ' + esc(EMPTY_WHY[view] || '') + '</p>') +
     (n && view !== 'priority' ? '<p class="ctx at-end"><a href="#' + last[0].id + '" data-view="' + esc(view) + '">' + plural(n, top.length ? 'additional card' : 'card', top.length ? 'additional cards' : 'cards') + '</a> of this view ' + (n === 1 ? 'stands' : 'stand') + ' at the end of the page.</p>' : ''));
   redraw(CARD_BOXES[1], last.map(draw).join(''));
   placeOrder(); nav(); progress(); refreshH1(); renderOrder(); markAll(); renderSymbols(); renderToCheck(); renderScanTables(); renderTextPages(); renderFlat(); renderRuleHeads(); renderHeadGroups(); renderHiddenLines(); renderPageNumbers();
@@ -3397,8 +3413,9 @@ hgPart.addEventListener('click', async e => {
   (card.querySelector({ make: '[data-hg=undo]', undo: '[data-hg=make]:not(:disabled)', leave: '[data-hg=unleave]', unleave: '[data-hg=leave]', all: '[data-hg=make], [data-hg=undo]', none: '[data-hg=all]' }[what]) || card).focus({ preventScroll: true });
 });
 if (!OCR_ONLY) hgLoad();
-// #227 (319): tables and lists that the AI made ordinary text (DATA.flat_groups, lib/flatgroups.py), ten at a time with their place on the page and
-// their words in reading order (GET /read-parts). One button approves the ticked ones that were on the screen, exactly as their own cards would.
+// #227 (319, 331): tables and lists that the AI converted to text (DATA.flat_groups, lib/flatgroups.py), ten at a time with their place on the page and
+// their words in reading order (GET /read-parts). A row is the only card of its decision (card-<id>). One button approves the ticked ones that were on
+// the screen, and writes for each what a card's "Approve" would.
 const FT = OCR_ONLY ? [] : DATA.flat_groups || [], FT_ROWS = 10, ftAt = {}, ftPage = {}, ftWords = {}, ftFailed = new Set(), ftSeen = new Set(), ftLooks = {}, ftIn = new Set();
 FT.forEach((g, n) => g.rows.forEach(([id, size, odd], i) => { ftAt[id] = { g, n, i, size, odd }; }));
 // ticks that were changed and the presses that can be undone are no choice: they stay in this browser only
@@ -3406,10 +3423,20 @@ const FT_KEY = KEY + ':ft'; let ftKept = {};
 const ftRead = () => { try { ftKept = JSON.parse(localStorage.getItem(FT_KEY)) || ftKept; } catch (e) {} ftKept.ticks = ftKept.ticks || {}; ftKept.undo = ftKept.undo || {}; }; ftRead();
 const ftWrite = () => { try { localStorage.setItem(FT_KEY, JSON.stringify(ftKept)); } catch (e) {} };
 const ftStatus = id => (state.decisions[id] || {}).status, ftWord = (g, n) => g.kind === 'list' ? (n === 1 ? 'list' : 'lists') : (n === 1 ? 'table' : 'tables');
-const ftNone = id => !!ftWords[id] && !ftWords[id].parts.length;                           // its words can't be shown: only its own card decides it
+const ftNone = id => !!ftWords[id] && !ftWords[id].parts.length;                           // its words can't be shown: it is decided on its own, beside the whole page
 const ftTicked = id => !ftStatus(id) && !ftNone(id) && (id in ftKept.ticks ? ftKept.ticks[id] : !ftAt[id].odd);
-const ftReady = g => g.rows.map(r => r[0]).filter(id => ftTicked(id) && ftSeen.has(id));    // what the button approves
-const ftShown = g => { const at = ((ftPage[g.id] || 1) - 1) * FT_ROWS; return g.rows.slice(at, at + FT_ROWS).map(r => r[0]); };
+// the rows that the chosen view shows. As with the cards, a row whose choice changes stays until the view is chosen again
+const FT_VIEWS = { left: 'Not Reviewed', changed: 'Changed', rejected: 'Rejected', approved: 'Approved', fixing: 'Needs Fixing', earlier: 'Set in a Previous Session' }, ftHere = {};
+let ftView = null, ftJump = null;                       // ftJump: the row a jump went to, until its page of the list has its words
+const ftRows = g => ftHere[g.id] || g.rows.map(r => r[0]);
+function ftSelect() {                                   // render(): the rows of the view, and how many there are
+  const c = viewCtx(), all = !isFilter(view);
+  FT.forEach(g => { ftHere[g.id] = g.rows.map(r => r[0]).filter(id => all || inView(view, id, c)); ftPage[g.id] = ftView === view ? Math.max(1, Math.min(ftPage[g.id] || 1, Math.ceil(ftHere[g.id].length / FT_ROWS))) : 1; });
+  ftView = view; return ftTotal();
+}
+const ftTotal = () => FT.reduce((s, g) => s + ftRows(g).length, 0);
+const ftReady = g => ftRows(g).filter(id => ftTicked(id) && ftSeen.has(id));                // what the button approves
+const ftShown = g => { const at = ((ftPage[g.id] || 1) - 1) * FT_ROWS; return ftRows(g).slice(at, at + FT_ROWS); };
 const ftLeft = g => ftShown(g).filter(id => ftTicked(id) && !ftSeen.has(id));               // what it leaves out of those shown
 const ftUndo = g => { const all = ftKept.undo[g.id] || []; while (all.length && !all[all.length - 1].some(id => ftStatus(id) === 'approved')) all.pop(); return (all[all.length - 1] || []).filter(id => ftStatus(id) === 'approved'); };
 const ftCount = () => fmtN(FT.reduce((s, g) => s + g.rows.filter(r => ftStatus(r[0])).length, 0)) + ' of ' + fmtN(FT.reduce((s, g) => s + g.rows.length, 0));
@@ -3421,37 +3448,39 @@ function ftName(id) {
 function ftLook(id) {                                   // the place on the page and the words, numbered alike
   const w = ftWords[id], n = byId[id].page, whole = n == null ? '' : pagePic(n, 440);
   if (!w) return ftFailed.has(id) ? '<p class="ctx">The words could not be loaded. "Load again" below the list repeats the attempt.</p>' + whole : '<p class="ctx">The words are being read.</p>';
-  if (!w.parts.length) return '<p>The words can\'t be shown here. Compare the whole page, and decide on the card.</p>' + whole;
+  if (!w.parts.length) return '<p>The words of this ' + ftWord(ftAt[id].g, 1) + ' can\'t be shown separately.' + (whole ? ' The whole page is shown instead.' : '') + '</p>' + whole;
   const pics = [...new Set(w.parts.map(p => p.page))].map(n => hgStrip({ page: n, vis: w.vis[n], boxes: w.parts.map((p, i) => [p.box, i + 1, p.page]).filter(x => x[2] === n), alt: 'PDF ' + n + ', this ' + ftWord(ftAt[id].g, 1) + ' as printed' }));
   return '<div class="ft-two"><div>' + pics.join('') + '</div><div><b>In Reading Order</b><ol' + (w.parts.length > 12 ? ' class="many"' : '') + '>' +      // all of them: a fold could hide a wrong order
     w.parts.map((p, i) => '<li value="' + (i + 1) + '">' + esc(p.text) + '</li>').join('') + '</ol></div></div>';
 }
 function ftRow(id) {
-  const a = ftAt[id], st = ftStatus(id), key = a.n + '-' + a.i, name = ftName(id), one = ftWord(a.g, 1);
+  const a = ftAt[id], st = ftStatus(id), key = a.n + '-' + a.i, name = ftName(id), one = ftWord(a.g, 1), alone = ftNone(id) || ftFailed.has(id) && !ftWords[id];
   const why = a.odd && !st ? '<p class="ctx" id="ft-why-' + key + '">This may be a real ' + one + ': ' + esc(a.odd) + '.</p>' : '';
-  return '<li id="ft-' + key + '" data-ft-id="' + esc(id) + '"' + (st ? ' class="yes"' : '') + ' tabindex="-1"><div class="ft-top"><h5>' +
+  return '<li id="card-' + esc(id) + '" data-id="' + esc(id) + '" data-ft-id="' + esc(id) + '"' + (st ? ' class="yes"' : '') + ' tabindex="-1"><h5>' +
     (st || ftNone(id) || finished ? name : '<label><input type="checkbox" data-ft="tick"' + (ftTicked(id) ? ' checked' : '') + (why ? ' aria-describedby="ft-why-' + key + '"' : '') + '> ' + name + '</label>') + '</h5>' +
-    '<span><a href="#card-' + esc(id) + '" data-ft="card" aria-label="Go to the card of ' + name + '">Go to its card</a></span></div>' + why + '<div class="ft-look">' + ftLook(id) + '</div>' +
-    '<div class="st-acts ft-end">' + (st ? '<span class="st-status' + (st === 'approved' ? ' yes' : '') + '" id="ft-said-' + key + '">' + (st === 'approved' ? 'Approved: ordinary text.' : st === 'rejected' ? 'Rejected: it stays a ' + one + '.' : 'Decided on its card.') + '</span>' : '') +
+    why + cardSays(byId[id]) + '<div class="ft-look">' + ftLook(id) + '</div>' +
+    '<div class="st-acts ft-end" role="group" aria-label="Decision on ' + name + '">' + (st ? '<span class="st-status' + (st === 'approved' ? ' yes' : '') + '" id="ft-said-' + key + '">' + (st === 'approved' ? 'Approved: converted to text.' : st === 'rejected' ? 'Rejected: it stays a ' + one + '.' : stateName(id) + '.') + '</span>' : '') +
     (finished ? '' : st ? undoBtn('data-ft="clear" aria-describedby="ft-said-' + key + '"', name)
-      : '<button type="button" data-ft="keep" aria-label="Keep as a ' + one + ': ' + name + '">Keep as a ' + one + '</button>') + '</div></li>';
+      : (alone ? '<button type="button" data-ft="yes" aria-label="Approve as converted to text: ' + name + '">Approve as converted to text</button>' : '') +
+        '<button type="button" data-ft="keep" aria-label="Keep as a ' + one + ': ' + name + '">Keep as a ' + one + '</button>') + '</div>' +
+    '<div class="note"><textarea data-ft="note" placeholder="Note (optional)" aria-label="Note on ' + name + '"' + (finished ? ' readonly' : '') + '>' + esc((state.decisions[id] || {}).note || '') + '</textarea></div></li>';
 }
 function ftPager(g, pos) {
-  const pages = Math.ceil(g.rows.length / FT_ROWS);
+  const pages = Math.ceil(ftRows(g).length / FT_ROWS);
   return pages < 2 ? '' : '<div class="lang-pager" role="group" aria-label="Pages of the ' + (g.kind === 'list' ? 'Lists' : 'Tables') + (pos === 'b' ? ', Below the List' : '') + '">' + pageButtons(ftPage[g.id] || 1, pages, 'data-ft="page"') + '</div>';
 }
 function ftList(g) {
-  const at = ((ftPage[g.id] || 1) - 1) * FT_ROWS, ids = ftShown(g);
-  return ftPager(g, 't') + '<h4 class="hg-at" tabindex="-1">' + (g.kind === 'list' ? 'Lists ' : 'Tables ') + fmtN(at + 1) + ' to ' + fmtN(at + ids.length) + ' of ' + fmtN(g.rows.length) + '</h4><ul class="rh-list">' + ids.map(ftRow).join('') + '</ul>' + ftPager(g, 'b');
+  const at = ((ftPage[g.id] || 1) - 1) * FT_ROWS, ids = ftShown(g), all = ftRows(g).length;
+  return ftPager(g, 't') + '<h4 class="hg-at" tabindex="-1">' + (g.kind === 'list' ? 'Lists ' : 'Tables ') + fmtN(at + 1) + ' to ' + fmtN(at + ids.length) + ' of ' + fmtN(all) + (all < g.rows.length ? ' in "' + FT_VIEWS[ftView] + '"' : '') + '</h4><ul class="rh-list">' + ids.map(ftRow).join('') + '</ul>' + ftPager(g, 'b');
 }
 function ftSaid(g) {
   const all = g.rows.map(r => ftStatus(r[0])).filter(Boolean), yes = all.filter(s => s === 'approved').length, no = all.length - yes;
-  return !all.length ? 'Not decided yet.' : fmtN(all.length) + ' of ' + fmtN(g.rows.length) + ' decided: ' + fmtN(yes) + ' approved as ordinary text' + (no ? ', ' + fmtN(no) + ' kept as ' + (no === 1 ? 'a ' : '') + ftWord(g, no) : '') + '.';
+  return !all.length ? 'Not decided yet.' : fmtN(all.length) + ' of ' + fmtN(g.rows.length) + ' decided: ' + fmtN(yes) + ' approved as converted to text' + (no ? ', ' + fmtN(no) + ' kept as ' + (no === 1 ? 'a ' : '') + ftWord(g, no) : '') + '.';
 }
 function ftActs(g) {                                    // the state is named by every button (aria-describedby)
   const ready = ftReady(g), n = ready.length, here = ftShown(g), away = ready.filter(id => !here.includes(id)).length, back = ftUndo(g).length, left = ftLeft(g), bad = here.filter(id => ftFailed.has(id)).length, wait = left.filter(id => !ftFailed.has(id)).length, said = ' aria-describedby="fts-' + FT.indexOf(g) + '"';
-  const these = k => k === 1 ? 'this ' + ftWord(g, 1) : 'these ' + fmtN(k) + ' ' + ftWord(g, k), rest = g.rows.length - (ftPage[g.id] || 1) * FT_ROWS;
-  return finished ? '' : '<button type="button" class="primary" data-ft="approve"' + said + (n ? '' : ' disabled') + '>Approve ' + (n ? these(n) : 'the selected ' + ftWord(g, 2)) + ' as ordinary text</button>' +
+  const these = k => k === 1 ? 'this ' + ftWord(g, 1) : 'these ' + fmtN(k) + ' ' + ftWord(g, k), rest = ftRows(g).length - (ftPage[g.id] || 1) * FT_ROWS;
+  return finished ? '' : '<button type="button" class="primary" data-ft="approve"' + said + (n ? '' : ' disabled') + '>Approve ' + (n ? these(n) : 'the selected ' + ftWord(g, 2)) + ' as converted to text</button>' +
     (back ? '<button type="button" data-ft="undo"' + said + '>Undo the approval of ' + these(back) + '</button>' : '') + (rest > 0 ? '<button type="button" data-ft="next">Show the next ' + (rest >= FT_ROWS ? 'ten' : rest) + '</button>' : '') +
     (away ? '<span>' + (away === n ? (n === 1 ? 'It is' : 'They are') : fmtN(away) + ' of them ' + (away === 1 ? 'is' : 'are')) + ' on other pages of this list that were looked at.</span>' : '') +
     (wait ? '<span>' + fmtN(wait) + ' selected ' + ftWord(g, wait) + ' in the list above ' + (wait === 1 ? 'has' : 'have') + ' not been on the screen in full yet, so the button leaves ' + (wait === 1 ? 'it' : 'them') + ' out.</span><button type="button" data-ft="left">Go to ' + (wait === 1 ? 'it' : 'the first of them') + '</button>' : '') +
@@ -3463,16 +3492,19 @@ function ftGroup(g, n) {
 }
 const ftBox = g => document.getElementById('ftg-' + FT.indexOf(g)), ftSays = s => { document.getElementById('ftLive').textContent = s; };      // one fixed place, never drawn anew
 function ftBar(g) {                                     // the status and the buttons, without the list; the focus stays on its button
+  const nl = document.getElementById('navFlat'); if (nl) nl.textContent = ftCount();
   const box = ftBox(g); if (!box) return;
   const acts = box.querySelector('.ft-acts'), f = acts.contains(document.activeElement) && document.activeElement.dataset.ft;
   box.querySelector(':scope > .st-status').textContent = ftSaid(g); acts.innerHTML = ftActs(g);
   if (f) (acts.querySelector('[data-ft=' + f + ']:not(:disabled)') || box).focus({ preventScroll: true });
-  const nl = document.getElementById('navFlat'); if (nl) nl.textContent = ftCount();
 }
+const ftEl = id => document.getElementById('card-' + id);
 function ftDraw(id) {                                   // one row anew, if it is on the page
-  const a = ftAt[id], el = document.getElementById('ft-' + a.n + '-' + a.i); if (!el) return;
-  const f = el.contains(document.activeElement) && (document.activeElement.dataset.ft || 'row'); el.outerHTML = ftRow(id); const now = document.getElementById(el.id);
-  if (f) (now.querySelector('[data-ft=' + f + ']') || now.querySelector('.ft-end button') || now).focus({ preventScroll: true });
+  const el = ftEl(id); if (!el) return;
+  const at = document.activeElement, f = el.contains(at) && (at.dataset.ft || 'row'), sel = f === 'note' && [at.selectionStart, at.selectionEnd]; el.outerHTML = ftRow(id); const now = ftEl(id);
+  if (f) (f !== 'row' && now.querySelector('[data-ft=' + f + ']') || f !== 'row' && now.querySelector('.ft-end button') || now).focus({ preventScroll: true });
+  if (sel) document.activeElement.setSelectionRange(...sel);
+  if (marks[id]) markCard(now);
   ftWatch(now);
 }
 // a row counts as looked at when every piece of it, about a line high and a quarter of its width, has been on the screen for a moment (three looks
@@ -3500,7 +3532,7 @@ function ftLookAt() {                                   // every 150 ms while a 
   }, 150);
 }
 function ftGoLeft(g) {                                  // to the first piece that hasn't been on the screen, a third down the window
-  const id = ftLeft(g).find(x => !ftFailed.has(x)); if (!id) return; const li = document.getElementById('ft-' + ftAt[id].n + '-' + ftAt[id].i), all = (ftLooks[id] || {}).looks || [0], r = li.getBoundingClientRect();
+  const id = ftLeft(g).find(x => !ftFailed.has(x)); if (!id) return; const li = ftEl(id), all = (ftLooks[id] || {}).looks || [0], r = li.getBoundingClientRect();
   window.scrollBy(0, r.top + r.height * Math.max(0, all.findIndex(k => k < 3)) / all.length - Math.max(innerHeight / 3, header.getBoundingClientRect().bottom + 20)); li.focus({ preventScroll: true });
 }
 async function ftLoad(g, ids) {                         // the words of these rows
@@ -3508,38 +3540,36 @@ async function ftLoad(g, ids) {                         // the words of these ro
   ask.forEach(id => { ftWords[id] = null; ftFailed.delete(id); }); let got = {};
   try { const r = await fetch('/read-parts?' + ask.map(id => 'id=' + encodeURIComponent(id)).join('&')); if (r.ok) got = await r.json(); } catch (e) {}
   ask.forEach(id => { if (got[id]) ftWords[id] = got[id]; else { delete ftWords[id]; ftFailed.add(id); } ftDraw(id); });
+  if (ids.includes(ftJump)) { const li = ftEl(ftJump); ftJump = null; if (li && li.contains(document.activeElement)) li.scrollIntoView(); }      // the words above it took their place
   ftBar(g);
 }
 async function ftFill(g) {                              // the ten shown, and afterwards the next ten, so that they are there at once
-  const at = (ftPage[g.id] || 1) * FT_ROWS; await ftLoad(g, ftShown(g)); await ftLoad(g, g.rows.slice(at, at + FT_ROWS).map(r => r[0]));
+  const at = (ftPage[g.id] || 1) * FT_ROWS; await ftLoad(g, ftShown(g)); await ftLoad(g, ftRows(g).slice(at, at + FT_ROWS));
 }
-function ftTurn(g, page) {
-  ftPage[g.id] = page; const l = ftBox(g).querySelector('.ft-list'); l.innerHTML = ftList(g); l.querySelectorAll('[data-ft-id]').forEach(ftWatch); ftFill(g); ftBar(g);
-  const h = l.querySelector('.hg-at'); h.scrollIntoView(); h.focus({ preventScroll: true });
+function ftOpen(g, page) {                              // a page of the group's list
+  ftPage[g.id] = page; const l = ftBox(g).querySelector('.ft-list'); l.innerHTML = ftList(g);
+  l.querySelectorAll('[data-ft-id]').forEach(li => { ftWatch(li); if (marks[li.dataset.ftId]) markCard(li); }); ftFill(g); ftBar(g); return l;
 }
-function ftPoint(list) {                                // above the cards themselves: that they can be decided in groups
-  const n = list.filter(it => ftAt[it.id]).length;
-  return n < FT_ROWS ? '' : '<p>' + fmtN(n) + ' of these can be decided ten at a time under <a href="#flat-groups">"Tables and Lists Made Ordinary Text"</a>.</p>';
+function ftTurn(g, page) { const h = ftOpen(g, page).querySelector('.hg-at'); h.scrollIntoView(); h.focus({ preventScroll: true }); }
+function ftTurnTo(card) {                               // a jump to a row (card-<id>) that may stand on another page of its list
+  const id = card.slice(5), a = card.startsWith('card-') && ftAt[id], i = a ? ftRows(a.g).indexOf(id) : -1; if (i < 0 || !ftBox(a.g)) return;
+  const p = Math.floor(i / FT_ROWS) + 1; ftJump = id; if (p !== (ftPage[a.g.id] || 1)) ftOpen(a.g, p);
 }
+['wheel', 'touchmove', 'pointerdown', 'keydown'].forEach(k => window.addEventListener(k, () => { ftJump = null; }, { capture: true, passive: true }));      // whoever moves on is not taken back
 function renderFlat() {
-  const part = document.getElementById('flat-groups'); part.hidden = !FT.length; if (part.hidden) return;
-  document.getElementById('ftBody').innerHTML = '<h2 id="ftTitle" tabindex="-1">Tables and Lists Made Ordinary Text (' + plural(FT.length, 'group', 'groups') + ')</h2>' +
-    '<p>The AI found that these are not real tables or lists. A screen reader then reads their words as ordinary paragraphs. That is right where a table only sets text in columns, such as a dialogue. It is wrong for a real table, whose entries belong to a row and a column.</p>' +
-    '<p>The numbers in each picture show the order in which the words are read. Deselect any that is a real table or list, or that is read in the wrong order. One button approves all selected ones of the group that were on the screen. Those that may be real tables or lists come first and are not selected.</p>' + FT.map(ftGroup).join('');
+  const part = document.getElementById('flat-groups'), gs = FT.filter(g => ftRows(g).length); part.hidden = !gs.length; if (part.hidden) return document.getElementById('ftBody').replaceChildren();
+  document.getElementById('ftBody').innerHTML = '<h2 id="ftTitle" tabindex="-1">Tables and Lists – Converted to Text (' + plural(gs.length, 'group', 'groups') + ')</h2>' +
+    '<p>The AI found that these are not real tables or lists. A screen reader then reads their words as ordinary paragraphs. That is appropriate where a table only sets text in columns, such as a dialogue. It is not appropriate for a real table, whose entries belong to a row and a column.</p>' +
+    '<p>The numbers in each picture show the order in which the words are read. Deselect any that is a real table or list, or that is read in the wrong order. One button approves all selected ones of the group that were on the screen. Those that may be real tables or lists come first and are not selected.</p>' + gs.map(g => ftGroup(g, FT.indexOf(g))).join('');
   if (ftEye) { ftEye.disconnect(); ftNear.disconnect(); }
   ftIn.clear(); ftEye = new IntersectionObserver(es => { es.forEach(e => e.isIntersecting ? ftIn.add(e.target) : ftIn.delete(e.target)); ftLookAt(); });
   ftNear = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { ftNear.unobserve(e.target); ftFill(FT[e.target.dataset.ftGroup]); } }), { rootMargin: '600px 0px' });
-  part.querySelectorAll('[data-ft-id]').forEach(ftWatch); part.querySelectorAll('[data-ft-group]').forEach(x => ftNear.observe(x));
+  part.querySelectorAll('[data-ft-id]').forEach(li => { ftWatch(li); if (marks[li.dataset.ftId]) markCard(li); }); part.querySelectorAll('[data-ft-group]').forEach(x => ftNear.observe(x));
 }
-function ftCard(id) {                                   // the table's own card shows the same choice
-  const art = document.getElementById('card-' + id), st = ftStatus(id); if (!art) return;
-  if (st) art.dataset.status = st; else art.removeAttribute('data-status');
-  art.querySelectorAll('input[data-act=status]').forEach(r => { r.checked = r.value === st; }); art.querySelector('.clear').hidden = !st;
-}
-function ftSet(id, st) {                                // what the card's own "Approve", "Reject" and "Clear" write
+function ftSet(id, st) {                                // what a card's "Approve", "Reject" and "Clear" write
   const d = dec(id); delete d.kept;
   if (st) { d.status = st; pressed(byId[id], d); } else { delete d.status; delete d.stay; delete d.by; delete d.by_in; }
-  ftCard(id); ftDraw(id);
+  ftDraw(id);
 }
 function ftAlone(id) { ftRead(); Object.values(ftKept.undo).forEach(all => all.forEach(p => { const i = p.indexOf(id); if (i >= 0) p.splice(i, 1); })); ftWrite(); }      // decided on its own: the group's "Undo" leaves it as it is
 function ftOther() {                                    // another window of this browser changed a tick or pressed a button: what is shown here has to be what a press here covers
@@ -3547,8 +3577,11 @@ function ftOther() {                                    // another window of thi
   FT.flatMap(ftShown).forEach(id => { if (was.includes(id) !== now.includes(id)) ftDraw(id); }); FT.forEach(ftBar);
 }
 window.addEventListener('storage', e => { if (e.key === FT_KEY) ftOther(); });
-function ftFollow(id) { if (!ftAt[id]) return; ftAlone(id); ftDraw(id); ftBar(ftAt[id].g); }                                  // a choice made on the table's own card
 const ftPart = document.getElementById('flat-groups');
+ftPart.addEventListener('input', e => {                 // the note, kept with every letter and saved when the row is left, as on a card
+  if (e.target.dataset.ft !== 'note' || finished) return; dec(e.target.closest('[data-ft-id]').dataset.ftId).note = e.target.value; persist(); typed();
+});
+ftPart.addEventListener('focusout', e => { const li = e.target.closest('[data-ft-id]'); if (li && !li.contains(e.relatedTarget) && dirty && saveTimer) saveNow(); });
 ftPart.addEventListener('change', e => {
   if (e.target.dataset.ft !== 'tick' || finished) return; const id = e.target.closest('[data-ft-id]').dataset.ftId;
   ftRead(); ftKept.ticks[id] = e.target.checked; ftWrite(); ftBar(ftAt[id].g);
@@ -3560,21 +3593,20 @@ ftPart.addEventListener('load', e => {                  // and one that loads af
   const li = e.target.closest('[data-ft-id]'), id = li && li.dataset.ftId; if (id && ftWords[id] && ftPictures(li) && ftFailed.delete(id)) ftBar(ftAt[id].g);
 }, true);
 ftPart.addEventListener('click', e => {
-  const b = e.target.closest('a[data-ft], button[data-ft]'); if (!b) return;
+  const b = e.target.closest('button[data-ft]'); if (!b) return;
   const what = b.dataset.ft, box = b.closest('[data-ft-group]'), g = FT[box.dataset.ftGroup], row = b.closest('[data-ft-id]'), id = row && row.dataset.ftId;
-  if (what === 'card') { e.preventDefault(); return goCard('card-' + id); }
   if (what === 'page') return ftTurn(g, Number(b.dataset.page));
   if (what === 'next') return ftTurn(g, (ftPage[g.id] || 1) + 1);
   if (what === 'left') return ftGoLeft(g);
   if (what === 'again') { const ids = ftShown(g).filter(x => ftFailed.has(x)); ids.forEach(x => { delete ftWords[x]; }); ftSays('The words and pictures are being loaded.'); return ftLoad(g, ids); }
   if (finished) return; ftRead();
-  if (what === 'keep' || what === 'clear') { ftAlone(id); ftSet(id, what === 'keep' ? 'rejected' : null); }
+  if (id) { ftAlone(id); ftSet(id, { yes: 'approved', keep: 'rejected' }[what] || null); }
   if (what === 'approve') { const ids = ftReady(g); ids.forEach(x => ftSet(x, 'approved')); (ftKept.undo[g.id] = ftKept.undo[g.id] || []).push(ids); ftWrite(); }
   if (what === 'undo') { const ids = ftUndo(g); (ftKept.undo[g.id] || []).pop(); ids.forEach(x => ftSet(x, null)); ftWrite(); }
-  persist(); progress(); ftBar(g); ftSays((id ? ftName(id) + '. ' + (what === 'keep' ? 'It stays a ' + ftWord(g, 1) + '. ' : 'Not decided. ') : '') + ftSaid(g));
+  persist(); progress(); ftBar(g); ftSays((id ? ftName(id) + '. ' + ({ yes: 'Converted to text. ', keep: 'It stays a ' + ftWord(g, 1) + '. ' }[what] || 'Not decided. ') : '') + ftSaid(g));
   if (!id) (box.querySelector(what === 'approve' ? '[data-ft=next]' : '[data-ft=approve]:not(:disabled)') || box.querySelector('[data-ft=undo]') || box).focus({ preventScroll: true });
 });
-// end of the tables and lists made ordinary text
+// end of the tables and lists converted to text
 // #227: symbols drawn as tiny pictures inside words (DATA.symbols), one row per drawing: a person enters its text once for every place.
 // Each place becomes an ordinary addition ("Added by You"). "Undo" beside a place takes back its text alone. No text is suggested.
 const symPlaces = g => g.places.filter(p => addById['add:actual_text:' + p.obj]);
@@ -3651,11 +3683,11 @@ function refreshH1() {
 }
 
 // #227: how many cards of a group ("3") or of a kind ("kind:…") have a choice, "N of M"; progress() keeps it up to date
-const navCount = key => { const its = items.filter(it => 'kind:' + it.kind === key || String(it.priority) === key); return its.length ? fmtN(its.filter(it => (state.decisions[it.id] || {}).status).length) + ' of ' + fmtN(its.length) : ''; };
+const navCount = key => { const its = items.filter(it => !ftAt[it.id] && ('kind:' + it.kind === key || String(it.priority) === key)); return its.length ? fmtN(its.filter(it => (state.decisions[it.id] || {}).status).length) + ' of ' + fmtN(its.length) : ''; };
 const navDone = key => '<span data-done="' + esc(key) + '">' + navCount(key) + '</span>';
 function nav() {
-  const g = Object.keys(DATA.groups).map(Number).filter(n => n === RO_GROUP || items.some(it => it.priority === n));
-  const kinds = []; for (const it of items) if (!kinds.includes(it.kind)) kinds.push(it.kind);
+  const own = items.filter(it => !ftAt[it.id]), g = Object.keys(DATA.groups).map(Number).filter(n => n === RO_GROUP || own.some(it => it.priority === n));
+  const kinds = []; for (const it of own) if (!kinds.includes(it.kind)) kinds.push(it.kind);
   const pages = {};
   for (const it of items) if (it.priority && it.page != null) (pages[it.page] = pages[it.page] || []).push(it.id);
   const ocrNav = !OCR ? '' : '<h2>OCR Text</h2><a href="#ocr-text"><span>Verdict</span><span>' + esc(verdictName(OCR.current)) + '</span></a>' +
@@ -3674,7 +3706,7 @@ function nav() {
   h += cardAdds().length ? '<h2>Your Additions</h2><a href="#added" data-view="' + esc(isFilter(view) ? 'priority' : view) + '"><span>Added by You</span><span>' + cardAdds().length + '</span></a>' : '';
   h += '<h2>Check First</h2>' + g.filter(n => !notes.includes(n)).map(grpLink).join('');
   if (!OCR_ONLY && (DATA.symbols || []).some(g => symPlaces(g).length)) h += '<h2>Symbols</h2><a href="#symbols"><span>Symbols Inside Words</span><span>' + countOf(symAll()) + '</span></a>';   // #227: decided of all, as in the sections below
-  if (FT.length) h += '<h2>Tables and Lists</h2><a href="#flat-groups"><span>Made Ordinary Text</span><span id="navFlat">' + ftCount() + '</span></a>';   // #227: decided of all in the groups
+  if (FT.length) h += '<h2>Tables and Lists</h2><a href="#flat-groups" data-view="' + esc(isFilter(view) ? 'priority' : view) + '"><span>Converted to Text</span><span id="navFlat">' + ftCount() + '</span></a>';   // #227: decided of all in the groups
   const hgs = HG.length || hgState === 'ready';           // with no group, the section still offers "Start from One Line"
   if ((RULEH.length || hgs) && !OCR_ONLY) h += '<h2>Headings</h2>' + (RULEH.length ? '<a href="#rule-heads"><span>Headings Set by a Rule</span><span>' + RULEH.filter(added).length + ' of ' + RULEH.length + '</span></a>' : '') +
     (hgs ? '<a href="#head-groups"><span>Lines That Look Like Headings</span><span>' + (HG.length ? countOf(HG) : '') + '</span></a>' : '');   // #227: decided of offered
@@ -3717,7 +3749,7 @@ function clearChoice(art) {
   moreDecided(it); persist(); progress(); orderChanged(it);
 }
 // the reading-order panel follows the section move and the text rules (a rejected rule no longer hides its sections)
-function orderChanged(it) { if (it && (it.key === 'move_section' || it.key === 'captions' || it.id.startsWith('artifacts.text_rules:'))) renderOrder(); if (it && it.id.startsWith('artifacts.text_rules:')) { renderHiddenLines(); nav(); } if (it && it.key === 'flatten') ftFollow(it.id); }
+function orderChanged(it) { if (it && (it.key === 'move_section' || it.key === 'captions' || it.id.startsWith('artifacts.text_rules:'))) renderOrder(); if (it && it.id.startsWith('artifacts.text_rules:')) { renderHiddenLines(); nav(); } }
 function readValue(box, base) {                          // the value typed in an editor (editor() markup) inside box
   const fs = box.querySelectorAll('[data-act=value][data-f]');
   if (fs.length) {
@@ -3858,7 +3890,7 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape' && document.b
 document.querySelectorAll('input[name=view]').forEach(r => r.addEventListener('change', () => {
   view = r.value; try { localStorage.setItem('review:view', view); } catch (e) {}
   render();
-  const live = document.getElementById('viewLive'), n = document.querySelectorAll('#cards .card, #cardsEnd .card').length;
+  const live = document.getElementById('viewLive'), n = document.querySelectorAll('#cards .card, #cardsEnd .card').length + ftTotal();
   live.textContent = '';
   setTimeout(() => { live.textContent = n ? 'Showing ' + fmtN(n) + (n === 1 ? ' card.' : ' cards.') : 'Showing no cards. ' + (EMPTY_WHY[view] || ''); }, 100);
 }));
@@ -3904,10 +3936,11 @@ document.getElementById('nav').addEventListener('click', e => {
   const a = e.target.closest('a'); if (!a) return;
   e.preventDefault();
   if (narrow()) setNav(false);
-  const id = a.getAttribute('href').slice(1);
+  const id = a.getAttribute('href').slice(1); turnTo(id);
   // a choice view (#58) stays while it shows the target; otherwise the link's own view (the page index: Check First)
-  if (a.dataset.view && a.dataset.view !== view && !(isFilter(view) && document.getElementById(id))) { setView(a.dataset.view); render(); }
-  tpTurnTo(a.getAttribute('href').slice(1)); const t = document.getElementById(a.getAttribute('href').slice(1));   // by id: card ids hold ':' and spaces, not a CSS selector
+  const shown = () => { const el = document.getElementById(id); return el && !el.closest('[hidden]'); };
+  if (a.dataset.view && a.dataset.view !== view && !(isFilter(view) && shown())) { setView(a.dataset.view); render(); turnTo(id); }
+  const t = document.getElementById(id);               // by id: card ids hold ':' and spaces, not a CSS selector
   const fold = t && t.closest('details'); if (fold) fold.open = true;   // an OCR page inside the folded page list
   goTo(t);
   history.replaceState(null, '', a.getAttribute('href'));

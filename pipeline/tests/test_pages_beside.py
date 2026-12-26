@@ -190,7 +190,7 @@ def test_no_button_enlarges_and_every_picture_on_a_card_opens(tmp_path, monkeypa
 
 def test_the_two_columns_become_one_on_a_narrow_window():
     css = open(PAGE, encoding='utf-8').read(); assert '@media (max-width: 900px) { .ln-two { grid-template-columns: 1fr; } }' in css
-    assert '@media (max-width: 900px) { .ft-two { grid-template-columns: 1fr; } }' in css and '@media (max-width: 800px) { .ocr-pair { grid-template-columns: 1fr; } }' in css
+    assert '@media (max-width: 900px) { .ft-two { grid-template-columns: 1fr; } li[data-ft-id] > .ft-end, li[data-ft-id] > .note { grid-column: 1 / -1; } }' in css and '@media (max-width: 800px) { .ocr-pair { grid-template-columns: 1fr; } }' in css
 
 
 @pytest.mark.parametrize('grid, width', [('ft-two', 560), ('ocr-pair', 440), ('ln-two', 560)])

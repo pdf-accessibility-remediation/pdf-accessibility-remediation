@@ -966,23 +966,24 @@ carried over, because the edit may have changed the tags. The same groups are of
 A run that finished before this part existed has its lines read when the page is opened. That takes a minute or more for a long book. The rest
 of the page can be used in the meantime, and the lines are kept for the next review.
 
-### Tables and lists made ordinary text
+### Tables and lists converted to text
 
 A textbook can set its dialogues in hundreds of small tables. The AI then decides for each one that it isn't a real table, and its words
-become ordinary paragraphs. "Tables and Lists Made Ordinary Text" (#227) shows these decisions in groups, so that they can be checked ten at a
-time and approved together.
+become ordinary paragraphs. "Tables and Lists – Converted to Text" (#227) shows these decisions in groups, so that they can be checked ten at a
+time and approved together. In the list at the side it is "Converted to Text", under "Tables and Lists".
 
-A group is made from 10 decisions on: tables with the same number of columns, and all lists as one group. With fewer, the decisions
-have their own cards only (`lib/flatgroups.py`).
+A group is made from 10 decisions on: tables with the same number of columns, and all lists as one group. These decisions stand in this
+section only: a row is the card of its decision. With fewer than 10, each decision has a card under "All Decisions", in "Lists and Tables"
+(`lib/flatgroups.py`).
 
 - **Each row** has the page, the number of rows or entries, a picture of the place on the page, and the words beside it in the order in which
   a screen reader will read them. The numbers in the picture are those of the words. All parts are listed, in two columns when there are more
   than 12.
 - **What may be a real table or list comes first**, with the reason, and isn't selected: a first column whose entries begin with the same word
   ("Lesson 1", "Lesson 2"), a first row that looks like column names, a column of numbers or of very short entries, a list whose entries are
-  numbered one after the other. In the books measured, this found 59 of the 70 tables that the AI kept, and marked 7 of the 1,016 that it made
-  ordinary text. A row without the mark can still be a real table.
-- **"Approve these 10 tables as ordinary text"** approves the selected rows that were on the screen in full and that have no choice yet. A
+  numbered one after the other. In the books measured, this found 59 of the 70 tables that the AI kept, and marked 7 of the 1,016 that it
+  converted to text. A row without the mark can still be a real table.
+- **"Approve these 10 tables as converted to text"** approves the selected rows that were on the screen in full and that have no choice yet. A
   row counts when every part of it, its words and its picture, was in view for about half a second, also when that took several steps. What the
   header, a dialog or the edge of a zoomed page covered doesn't count. The line beside the button says how many of the ten were left out, and "Go
   to the first of them" leads to the place that is missing. Rows looked at on other pages of the list count too, so several pages can be checked
@@ -990,14 +991,16 @@ have their own cards only (`lib/flatgroups.py`).
 - **"Load again"** appears when the words or the picture of a row could not be loaded. The button leaves such a row out.
 - **"Keep as a table"** (or "Keep as a list") rejects the AI's decision for one row. "Undo" opens a row again, and "Undo the approval
   of these 10 tables" takes back the last press.
-- **"Go to its card"** opens the decision's own card. The card and the row always show the same choice, and either one can be used. The choices
-  saved are the same as those of the cards.
+- **The note** beside the buttons is optional and is saved with the decision, as on a card. Above the picture, the row gives the AI's reason
+  and what an earlier review said, when there is any.
+- **The views** at the top ("Not Reviewed", "Approved", "Rejected", …) show the rows with that choice. A row stays where it is when its choice
+  changes, until the view is chosen again. A message about a decision, or a link to it, opens the page of the list that holds its row.
 
 Deselecting a row is no choice. Such a row stays "Not Reviewed" until it is approved or kept. When words are read in the wrong order, neither
 choice corrects them: see [fixing the reading order by hand](review-reading-order.md#fixing-the-reading-order-by-hand). The selection and the presses
 that can be undone stay in this browser until "Finish review", and a second window of the same browser shows them too. After the page is
-loaded again, a row has to be on the screen once more before the button covers it. When the words of a row can't be read, the row has no checkbox,
-and its own card decides it.
+loaded again, a row has to be on the screen once more before the button covers it. When the words of a row can't be shown separately, the row has no checkbox.
+The whole page stands there instead, with both choices beside it: "Approve as converted to text" and "Keep as a table".
 
 ### Marked for a person
 

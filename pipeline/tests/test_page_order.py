@@ -20,8 +20,8 @@ STUBS = """
 const P = typeof print === 'function' ? print : console.log, esc = String, tc = String, fmtN = String, view = 'priority', isFilter = () => false, OCR_ONLY = false, RO_GROUP = 5;
 let DATA, ADDABLE, OCR, HAW, hand, FT, RULEH, HG, HIDDENL, pns, hgState = 'none', html = '', moved = [];
 const state = { decisions: { h1: { status: 'approved' }, q1: { status: 'seen' } } }, handDone = () => false, added = () => null, verdictName = () => 'Not Reviewed', fixOf = () => null, ocrCardPages = () => [];
-const items = [['h1', 1, 'heading'], ['h2', 1, 'heading'], ['l1', 3, 'heading'], ['o1', 8, 'OCR words'], ['q1', 6, 'deferral'], ['q2', 6, 'deferral'], ['n1', 7, 'deferral']].map(([id, priority, kind]) => ({ id, priority, kind, page: 4 }));
-const countOf = ts => '0 of ' + ts.length, ftCount = () => '0 of 9', hlLeft = () => 1, pnLeft = () => 1, pnShown = () => pns, cardAdds = () => hand ? [1] : [], symPlaces = () => [1], symAll = () => [1, 2];
+const items = [['h1', 1, 'heading'], ['h2', 1, 'heading'], ['l1', 3, 'heading'], ['o1', 8, 'OCR words'], ['q1', 6, 'deferral'], ['q2', 6, 'deferral'], ['n1', 7, 'deferral'], ['f1', null, 'heading']].map(([id, priority, kind]) => ({ id, priority, kind, page: 4 }));
+const countOf = ts => '0 of ' + ts.length, ftCount = () => '0 of 9', ftAt = { f1: {} },hlLeft = () => 1, pnLeft = () => 1, pnShown = () => pns, cardAdds = () => hand ? [1] : [], symPlaces = () => [1], symAll = () => [1, 2];
 const langSectionShown = () => hand, langNavCount = () => '1 of 3', handSections = () => hand ? [{ id: 'hand', title: 'Edited by Hand', hand: true }, { id: 'earlier', title: 'Earlier Review', earlier: true, count: 4 }] : [];
 const document = { getElementById: id => id === 'navList' ? { set innerHTML(v) { html = v; } } : { id, before(x) { moved.push(x.id); } } };
 """
@@ -74,8 +74,8 @@ def test_pages_that_look_like_text_stand_twelve_at_a_time_and_a_jump_turns_the_l
       const first = tpShown().length, pager = tpPager(); tpTurnTo('card-add:text_page:29'); const last = [tpPage, tpShown().length, drawn]; tpTurnTo('card-add:text_page:25'); tpTurnTo('card-heading:1');
       P(JSON.stringify([first, (pager.match(/data-tp="page"/g) || []).length, last, tpPage, drawn]));"""
     assert run_js(code, tmp_path) == [12, 3, [3, 6, 1], 3, 1]
-    assert 'tpTurnTo(id);' in cut('function goCard(id) {')
-    a = PAGE.index("tpTurnTo(a.getAttribute('href')"); assert a < PAGE.index('goTo(t);', a), 'a link of the left list turns the list too'
+    assert 'const turnTo = id => { tpTurnTo(id); ftTurnTo(id); };' in PAGE and 'turnTo(id);' in cut('function goCard(id) {')
+    a = PAGE.index("const id = a.getAttribute('href').slice(1); turnTo(id);"); assert a < PAGE.index('goTo(t);', a), 'a link of the left list turns the list too'
 
 def test_the_section_titles_are_one_size_and_larger_than_the_cards_headings():
     css = PAGE[:PAGE.index('</style>')]

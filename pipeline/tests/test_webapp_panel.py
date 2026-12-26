@@ -826,7 +826,7 @@ def test_in_page_link_targets_take_focus():
     assert "if (!t.hasAttribute('tabindex')) t.setAttribute('tabindex', '-1');\n  t.scrollIntoView(); t.focus({ preventScroll: true });" in js
     assert 'if (e.defaultPrevented || e.button) return;' in js                            # review.html's own handler goes first
     # by id, not querySelector: card ids hold ':' and spaces ("#card-retype:1154 0" is not a valid selector)
-    assert "const t = document.getElementById(a.getAttribute('href').slice(1));" in page and 'goTo(t);' in page
+    assert "const id = a.getAttribute('href').slice(1); turnTo(id);" in page and "const t = document.getElementById(id);" in page and 'goTo(t);' in page
     assert "goTo(document.getElementById('card-' + t.id));" in page
     assert '[tabindex="-1"]:focus, [tabindex="-1"]:focus-visible { outline: none; }' in page
     assert srv.count('<main id="main" tabindex="-1">') == 5 and "{PANEL_HEAD}" in srv and "PANEL_HEAD = '<link rel=\"stylesheet\" href=\"/app/panel.css\">\\n<script src=\"/app/panel.js\"></script>\\n'" in srv   # 15: in the head
