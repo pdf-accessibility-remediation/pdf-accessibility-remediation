@@ -2988,9 +2988,21 @@ for (const ts of Object.values(HL_ALL)) {              // the lines to check com
 }
 const hlFirst = ts => { const n = ts.filter(t => t.offer.why).length; return !n ? '' : n === ts.length ? '' : n === 1 ? 'The line to check comes first' : 'The ' + fmtN(n) + ' lines to check come first'; };
 const hlRows = it => HL_ALL[+it.id.split(':')[1] + 1] || [], hlKept = t => ((hlChoice(t) || {}).choice || t.before) === 'keep';
-function hlTitle(it) {
-  const ts = hlRows(it), n = ts.filter(hlKept).length;
-  return !DATA.hidden_lines ? 'Lines to Check (' + fmtN(ts.length) + ')' : 'All Lines This Rule Hides (' + (n ? fmtN(ts.length - n) + ' of ' : '') + fmtN(ts.length) + ')';
+const hlTitle = it => (DATA.hidden_lines ? 'All Lines This Rule Matches (' : 'Lines to Check (') + fmtN(hlRows(it).length) + ')';
+function hlSum(ts) {                                   // what screen readers do with the lines a rule matches now, and why they read some of them
+  const read = ts.filter(hlKept), n = read.length, skip = ts.length - n; if (!n) return ts.length === 1 ? 'Screen readers skip it.' : 'Screen readers skip all of them.';
+  const labels = read.filter(t => t.offer.kept).length, own = read.filter(t => !t.offer.kept && added(t)).length, before = n - labels - own, one = n === 1;
+  const why = [[labels, one ? 'it looks like the label of a chapter or part' : 'these look like labels of chapters or parts', labels === 1 ? 'looks like the label of a chapter or part' : 'look like labels of chapters or parts'],
+    [own, 'that was your choice', own === 1 ? 'was your choice' : 'were your choice'], [before, 'that was chosen in an earlier review', before === 1 ? 'was chosen in an earlier review' : 'were chosen in an earlier review']].filter(x => x[0]);
+  return 'Screen readers skip ' + (skip ? fmtN(skip) : 'none') + ' of them. They read ' + (skip ? 'the other ' + (one ? 'one' : fmtN(n)) : one ? 'it' : 'all ' + fmtN(n)) +
+    (why.length === 1 ? ', because ' + why[0][1] : ': ' + why.slice(0, -1).map(x => fmtN(x[0]) + ' ' + x[2]).join(', ') + ', and ' + fmtN(why[why.length - 1][0]) + ' ' + why[why.length - 1][2]) + '.';
+}
+function hlIntro(it) {                                 // drawn again after each choice, so that its numbers are those of now
+  const ts = hlRows(it), first = hlFirst(ts), check = ts.filter(t => t.offer.why), read = check.filter(hlKept).length, skip = check.length - read;
+  return (DATA.hidden_lines ? hlSum(ts) + ' ' : '') + HL_MEANS + ' If one of them belongs to the text, select "' + HL_READ + '" beside it. The rule still hides the others.' +
+    (first ? ' ' + first + (check.length === 1 ? ', with its reason.' : ', each with its reason' + (read && skip ? ': ' + fmtN(read) + ' that screen readers read, and ' + fmtN(skip) + ' that they skip.' : '.')) : '') +
+    (ts.rareFirst ? ' Running heads repeat from page to page. Lines whose words don\'t repeat come ' + (first ? 'next' : 'first') + ', because they are the most likely to belong to the text.' : '') +
+    (DATA.hidden_lines ? '' : ' The other lines this rule hides could not be listed for this review.');
 }
 function hidesWords(it) {                              // what a rule hides, on its card: its list of lines, or else its texts. A pattern shows only when it isn't plain words
   const r = it.ai || {}, at = it.loc[1], loose = at === 'untagged' || r.orphans === true;
@@ -2998,7 +3010,7 @@ function hidesWords(it) {                              // what a rule hides, on 
   if (r.where === 'in_figure') return 'Untagged text inside figures';
   if (at === 'text_rules' && (state.decisions[it.id] || {}).status === 'rejected') return 'Nothing, because you rejected this rule';
   const ts = at === 'text_rules' ? hlRows(it) : [], n = ts.filter(t => !hlKept(t)).length;
-  if (ts.length && DATA.hidden_lines) return (n ? plural(n, 'line', 'lines') + ', listed below' : 'Nothing, because screen readers read every line listed below') + (hlFirst(ts) ? '. ' + hlFirst(ts) + '.' : '');
+  if (ts.length && DATA.hidden_lines) return (n && n < ts.length ? fmtN(n) + ' of the ' + fmtN(ts.length) + ' lines that the rule matches. All ' + fmtN(ts.length) + ' are listed below' : n ? plural(n, 'line', 'lines') + ', listed below' : 'Nothing, because screen readers read every line listed below') + (hlFirst(ts) ? '. ' + hlFirst(ts) + '.' : '');
   if (at === 'text_rules' && DATA.hidden_lines && !loose) {
     const ps = it.pages || [], on = p => ps.length === 2 ? ps[0] <= p && p <= ps[1] : ps.includes(p);
     return Object.entries(HL_ALL).some(([k, xs]) => k !== String(+it.id.split(':')[1] + 1) && xs.some(t => on(t.page))) ? 'No line of its own. A line that another rule hides too is listed on the card of that rule.' : 'No line in this book';
@@ -3010,10 +3022,7 @@ function hidesWords(it) {                              // what a rule hides, on 
 function hlAll(it) {
   const ts = hlRows(it); if (!ts.length) return DATA.hidden_lines || OCR_ONLY ? '' : '<p class="ctx">The lines this rule hides could not be listed for this review. The report still names those that may be part of the text.</p>';
   if ((state.decisions[it.id] || {}).status === 'rejected') return '<p class="ctx">You rejected this rule, so it hides no lines.</p>';
-  const first = hlFirst(ts);
-  return longList('hl:' + it.id, hlTitle(it), HL_MEANS + ' If one of them belongs to the text, select "' + HL_READ + '" beside it. The rule still hides the others.' + (first ? ' ' + first + (ts.filter(t => t.offer.why).length === 1 ? ', with its reason.' : ', each with its reason.') : '') +
-    (ts.rareFirst ? ' Running heads repeat from page to page. Lines whose words don\'t repeat come ' + (first ? 'next' : 'first') + ', because they are the most likely to belong to the text.' : '') +
-    (DATA.hidden_lines ? '' : ' The other lines this rule hides could not be listed for this review.'), ts, hlRow, 'rh-list hl-all');
+  return longList('hl:' + it.id, hlTitle(it), hlIntro(it), ts, hlRow, 'rh-list hl-all');
 }
 function hlRow(t) {                                    // one button, for the state the line isn't in. Pressed, it becomes the other one
   const c = hlChoice(t), o = t.offer, kept = hlKept(t), w = kept ? hlSkip(o) : HL_READ;
@@ -3025,7 +3034,7 @@ function hlRow(t) {                                    // one button, for the st
 function renderHlAll() {                               // after a choice, on a line or on its rule
   document.querySelectorAll('[data-hlall]').forEach(x => {
     const it = byId[x.dataset.hlall], d = x.querySelector('details'), off = (state.decisions[it.id] || {}).status === 'rejected'; if (!hlRows(it).length) return;
-    if (!d || off) { x.innerHTML = hlAll(it); return; } d.querySelector('summary').textContent = hlTitle(it); if (d.open) longDraw(d);
+    if (!d || off) { x.innerHTML = hlAll(it); return; } d.querySelector('p.ctx').innerHTML = hlIntro(it); if (d.open) longDraw(d);
   });
   document.querySelectorAll('[data-hlhides]').forEach(x => { const w = hidesWords(byId[x.dataset.hlhides]); if (!(x.querySelector('details') && w.includes('<details')) && x.innerHTML !== w) x.innerHTML = w; });
 }
@@ -3174,7 +3183,7 @@ function pnFoot(t) {
   if (pnAsk === t.id) return '<div class="tp-sure" tabindex="-1" data-pnsure><p><b>Let screen readers skip ' + plural(n, 'number', 'numbers') + '?</b> ' + pnList(ns.filter((_x, i) => !out.has(i))) +
     '. If ' + (one ? 'it is the number of a hymn or entry' : 'they are the numbers of hymns or entries') + ', a listener can no longer tell which one is being read.</p><div class="st-acts">' + b('yes', one ? 'It is a page number: let screen readers skip it' : 'They are page numbers: let screen readers skip them', 'primary') + b('no', 'Cancel') + '</div></div>';
   return '<p class="st-status' + (v ? ' yes' : '') + '" role="status">' + (v === 'hide' ? 'Hidden when the review is finished.' + stay : v === 'leave' ? 'Screen readers still read ' + all + '.' :
-    (moreOld.has(t.id) || t.was ? 'These page numbers have changed since they were decided. Compare them with the pages again. ' : '') + 'Not decided: screen readers still read ' + all + '.') + '</p>' +
+    (moreOld.has(t.id) || t.was ? 'These page numbers have changed since they were decided. Compare them with the pages again. ' : '') + 'Not decided: screen readers still read ' + all + '.' + (!out.size ? '' : ' You took out ' + (out.size === 1 ? 'the number' : 'the numbers') + ' on ' + pnList(ns.filter((_x, i) => out.has(i))) + (n ? ', so the button to skip them covers the other ' + (one ? 'one' : fmtN(n)) : '') + '.')) + '</p>' +
     (finished ? '' : '<div class="st-acts">' + (v === 'hide' ? '' : hide) + (v === 'leave' ? '' : b('leave', 'Let screen readers read ' + these(ns.length))) + (added(t) ? undoBtn('data-pn="undo"', (ns.length === 1 ? 'the page number on PDF ' + ns[0].page : 'the page numbers on PDF ' + ns[0].page + ' to ' + ns[ns.length - 1].page)) : '') + '</div>');
 }
 const PN_READ = 'Let screen readers read it';

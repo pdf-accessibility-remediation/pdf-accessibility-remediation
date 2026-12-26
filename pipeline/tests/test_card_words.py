@@ -69,7 +69,7 @@ def rules(tmp_path, monkeypatch, *rs, lines=None, kept=(), at='text_rules', **ow
 
 def test_a_rule_names_its_lines_and_no_pattern(tmp_path, monkeypatch):
     said, by, html = rules(tmp_path, monkeypatch, {'regex': r'The Old Town \d+', 'band': 'top', 'subtype': 'Header', 'type': 'Pagination'}, {'regex': r'\d+', 'band': 'bottom', 'pages': [1, 1]}, lines=[1, 1, 1], kept=[2])
-    assert said == ['2 lines, listed below', 'No line of its own. A line that another rule hides too is listed on the card of that rule.'] and r'\d+' not in html
+    assert said == ['2 of the 3 lines that the rule matches. All 3 are listed below', 'No line of its own. A line that another rule hides too is listed on the card of that rule.'] and r'\d+' not in html
     assert (by[RULE + '0']['Where on the Page'], by[RULE + '0']['Marked As'], by[RULE + '1']['Where on the Page']) == ('Top of the page (running-head area)', 'Page header (running head)', 'Bottom of the page (footer area)')
 
 
@@ -131,10 +131,10 @@ def test_the_buttons_of_a_hidden_line_say_what_screen_readers_do(tmp_path, monke
     adds = K.addable(K.offers([lines[:1]], None, lines)); own = {'addable': {K.KIND: adds}, 'hidden_lines': lines}; order = {'artifacts': {'text_rules': [{'label': 'heads', 'regex': 'x', 'pages': [1, 3]}]}}
     acts = lambda h: re.findall(r'data-hlact="(\w+)"[^>]*>([^<]*)<', h); opened = dict(items=core.build_items(order, AUDIT, PARTS, FOUND), say="els.cards.innerHTML + hlRows(DATA.items[0]).map(hlRow).join('')", **own)      # the fold's rows are drawn when it is opened
     html = drawn(tmp_path, monkeypatch, **opened)
-    assert {('keep', 'Let screen readers read this line')} == set(acts(html)) and 'All Lines This Rule Hides (2)' in html
+    assert {('keep', 'Let screen readers read this line')} == set(acts(html)) and 'All Lines This Rule Matches (2)' in html and 'Screen readers skip all of them.' in html
     assert 'Screen readers skip this line. If you let them read it, it is read as a heading.' in html and 'Hidden lines stay on the page. Only screen readers skip them.' in html
     (tmp_path / 'b').mkdir(); kept = {'additions': [{'kind': K.KIND, 'target': t['target'], 'value': {'choice': 'keep'}} for t in adds]}; html = drawn(tmp_path / 'b', monkeypatch, saved=kept, **opened)
-    assert {('hide', 'Let screen readers skip this line'), ('hide', 'Let screen readers skip this part of the line')} == set(acts(html)) and 'All Lines This Rule Hides (0 of 2)' in html and 'Screen readers read this line as a heading.' in html
+    assert {('hide', 'Let screen readers skip this line'), ('hide', 'Let screen readers skip this part of the line')} == set(acts(html)) and 'All Lines This Rule Matches (2)' in html and 'Screen readers skip none of them. They read all 2, because that was your choice.' in html and 'Screen readers read this line as a heading.' in html
 
 
 def hiding(tmp_path, monkeypatch, lines, **own):
@@ -146,7 +146,7 @@ def hiding(tmp_path, monkeypatch, lines, **own):
 
 def test_a_rule_with_its_list_of_lines_shows_no_picture_of_its_first_page(tmp_path, monkeypatch):
     old = hiding(tmp_path, monkeypatch, None); assert '<figcaption>PDF 1</figcaption>' in old and 'aria-label="PDF 1: open larger"' in old
-    (tmp_path / 'b').mkdir(); new = hiding(tmp_path / 'b', monkeypatch, [{'page': 2, 'text': 'A Title', 'card': 1, 'as': 'text', 'edge': 'top', 'at': 40}]); assert '<figcaption>' not in new and 'All Lines This Rule Hides (1)' in new
+    (tmp_path / 'b').mkdir(); new = hiding(tmp_path / 'b', monkeypatch, [{'page': 2, 'text': 'A Title', 'card': 1, 'as': 'text', 'edge': 'top', 'at': 40}]); assert '<figcaption>' not in new and 'All Lines This Rule Matches (1)' in new and 'Screen readers skip it.' in new
     assert '.fields dd > p:first-child { margin-top: 0; }' in open(PAGE, encoding='utf-8').read()
 
 

@@ -130,7 +130,7 @@ def test_rare_words_come_first_and_bare_numbers_last(tmp_path):
 
 
 def test_the_card_has_the_list_and_its_lines_never_wait_for_a_choice():
-    s = script(); assert "'All Lines This Rule Hides (' + (n ? fmtN(ts.length - n) + ' of ' : '') + fmtN(ts.length)" in s
+    s = script(); assert "'All Lines This Rule Matches ('" in s and 'All Lines This Rule Hides' not in s
     assert '(ADDABLE.keep_line || []).filter(t => t.offer.why || !t.offer.card)' in s      # what "Hidden Lines to Check" and the count of undecided lines read
     part = s[s.index('const HL_ALL = {}'):s.index('function renderHlAll')]
     assert 'longList(' in part and 'You rejected this rule, so it hides no lines.' in part and 'Chosen by' not in part
@@ -156,7 +156,21 @@ def test_every_line_in_the_fold_has_the_one_button_that_changes_it(tmp_path, mon
     assert hides == '5 lines, listed below. The line to check comes first.' and 'The line to check comes first, with its reason.' in fold and 'don\'t repeat come next' in fold
     assert "The words don't look like a running head" in rows[0][2] and not any("don't look like" in r for _, _, r in rows[1:]) and 'Lines to Check' not in card      # no row of its own on the card
     (tmp_path / 'b').mkdir(); hides, fold, rows, _ = folded(tmp_path / 'b', monkeypatch, (2, 'keep'), (5, 'hide')); assert [b for _, b, _ in rows] == [[READ], [SKIP], [READ], [READ], [READ]]
-    assert hides.startswith('4 lines, listed below') and 'All Lines This Rule Hides (4 of 5)' in fold
+    assert hides.startswith('4 of the 5 lines that the rule matches. All 5 are listed below. The line to check') and 'All Lines This Rule Matches (5)' in fold
+    assert 'Screen readers skip 4 of them. They read the other one, because that was your choice.' in fold
+
+
+def test_the_list_says_why_screen_readers_read_some_of_its_lines(tmp_path, monkeypatch):
+    """Patrick (331): "102 of 110" beside "9 lines to check" looked like a mistake. The heading has one number, and the words explain the others."""
+    lines = [*({**LINES[4], 'page': p, 'text': f'CHAPTER {p}', 'why': 'words', 'rule': 1, 'kept': True} for p in (6, 7)), {**LINES[4], 'page': 8, 'text': 'PARTI', 'why': 'words', 'rule': 1}]
+    adds = K.addable(K.offers([lines], None, [*LINES[:4], *lines])); items = core.build_items(RULE, AUDIT, PARTS, FOUND)
+    def said(d, *presses):
+        d.mkdir(); saved = {'reviewer': 'Kim', 'additions': [press(next(t for t in adds if t['page'] == p), c) for p, c in presses]}
+        return drawn(d, monkeypatch, say='hlTitle(DATA.items[0]) + ": " + hlIntro(DATA.items[0])', items=items, addable={K.KIND: adds}, hidden_lines=LINES, saved=saved)
+    html = said(tmp_path / 'a'); assert html.startswith('All Lines This Rule Matches (7): Screen readers skip 5 of them. They read the other 2, because these look like labels of chapters or parts. ')
+    assert 'The 3 lines to check come first, each with its reason: 2 that screen readers read, and 1 that they skip.' in html
+    assert 'skip 4 of them. They read the other 3: 2 look like labels of chapters or parts, and 1 was your choice.' in said(tmp_path / 'b', (8, 'keep')) and '—' not in html
+    assert 'Screen readers skip all of them.' in said(tmp_path / 'c', (6, 'hide'), (7, 'hide'))
 
 
 def test_an_older_run_still_shows_the_lines_to_check_on_the_card(tmp_path, monkeypatch):

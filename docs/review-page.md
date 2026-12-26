@@ -210,7 +210,7 @@ Each card has labeled lines:
   - A result from before #180 reads "Applied to all of its text"
 - **AI's reason:** the AI's own short `why`
 
-Decoration rules are described in words (**Hides**, **Where on the page**, **Marked as**). **Hides** counts the lines the rule hides, which are [listed on the same card](#all-lines-a-rule-hides). A result from before that list quotes the rule's texts instead, and shows its pattern only when the pattern isn't plain words. For any other kind of decision, **AI's choice** says what the AI's entry holds, with its pages and texts; more than six lines stand in a closed fold, "All Entries". An element without text of its own is named by its page or counted. The entry itself is kept in the run's record. An **AI confidence** below 1 is flagged on any kind of decision. The decision's ID (for example `retype:1154 0`: the kind of decision and the element's object number in the original PDF) is in small print at the bottom.
+Decoration rules are described in words (**Hides**, **Where on the page**, **Marked as**). **Hides** counts the lines the rule hides, and how many it matches when some of them are read. All of them are [listed on the same card](#all-lines-a-rule-matches). A result from before that list quotes the rule's texts instead, and shows its pattern only when the pattern isn't plain words. For any other kind of decision, **AI's choice** says what the AI's entry holds, with its pages and texts; more than six lines stand in a closed fold, "All Entries". An element without text of its own is named by its page or counted. The entry itself is kept in the run's record. An **AI confidence** below 1 is flagged on any kind of decision. The decision's ID (for example `retype:1154 0`: the kind of decision and the element's object number in the original PDF) is in small print at the bottom.
 
 **Images:** every card with a page shows that page; heading decisions also show the pages either side. A card that names several pages, such as a deferral, shows up to six of them. More stand in a closed fold, "Pages Named (15)", as small pictures, ten at a time. A range over more than half of the PDF names no page in particular and adds no pictures. Alt text shows the figure crop. An OCR word shows the word cut from the scan, the same image the AI read. Page images are made the first time you scroll to them, so there is no limit on how many a PDF can have.
 
@@ -859,13 +859,13 @@ when. Reviewing again keeps the choice with the earlier name and date, and a PDF
 
 A hidden line that isn't named here can be chosen on the card of its rule (next section).
 
-### All lines a rule hides
+### All lines a rule matches
 
 The comparison can miss a line: a title in a scan with exactly the running head's words, place and size looks like any other running
-head. So the card of each rule that hides text lists every line it hides, in "All Lines This Rule Hides (62)" (#227), which is closed at
-first. When screen readers read one of them, the heading counts the others: "All Lines This Rule Hides (61 of 62)". The row "Hides" says
-how many there are, also when the list is closed, and whether some of them have to be checked: "110 lines, listed below. The 9 lines to
-check come first."
+head. So the card of each rule that hides text lists every line it matches, in "All Lines This Rule Matches (110)" (#227), which is
+closed at first. Its first sentence says what screen readers do with these lines, and changes with each choice: "Screen readers skip 102
+of them. They read the other 8, because these look like labels of chapters or parts." The row "Hides" gives the same numbers while the
+list is closed: "102 of the 110 lines that the rule matches. All 110 are listed below. The 9 lines to check come first."
 
 - **Each line** stands beside the half of its page that holds it, outlined on the picture. A click on the picture opens the whole page.
 - **One button** changes what screen readers do with the line. "Let screen readers read this line" takes it out of the rule, which still
