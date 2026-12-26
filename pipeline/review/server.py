@@ -5,7 +5,7 @@ Routes (all call review/core.py; a later front end can replace this file and pag
     GET  /review_pages/…  /_audit/figures/…  /_audit/ocr_words/…   page images, figure crops, OCR word sheets
                                  (nothing else in the run folder is served: the files are listed when the server starts, and a
                                  request path is only looked up in that list, never joined onto a folder). A page image is
-                                 rendered the first time it is asked for; large_<nnn>.png is PDF page n at 200 dpi, for "Enlarge the page".
+                                 rendered the first time it is asked for; large_<nnn>.png is PDF page n at 200 dpi, for a page opened larger.
     GET  /word/<id>.png          one OCR word cut from its word sheet (the image the AI read)
     GET  /result/review.html …   files the caller lists (files=): a reopened review links the run's current result
     POST /save    {reviewer, decisions, additions, session_name, session_notes, saved_at}  → saved to review_decisions.json;
@@ -568,7 +568,7 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
     large_urls = {f'/review_pages/large_{n:03d}.png': n for n in page_urls.values()}
 
     def page_image(n, large=False):
-        """Path of PDF page n's image, rendered now if this is the first time it is asked for. None if it can't be made. large: 200 dpi, for "Enlarge the page"."""
+        """Path of PDF page n's image, rendered now if this is the first time it is asked for. None if it can't be made. large: 200 dpi, for a page opened larger."""
         path = os.path.join(R, 'review_pages', f'{"large" if large else "page"}_{n:03d}.png')
         if os.path.exists(path): return path
         if not (1 <= n <= data.get('pages', 0)) or not os.path.isfile(data.get('pdf') or ''): return None

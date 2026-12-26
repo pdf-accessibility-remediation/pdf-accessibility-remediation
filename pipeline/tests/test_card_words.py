@@ -144,7 +144,7 @@ def hiding(tmp_path, monkeypatch, lines, **own):
 
 
 def test_a_rule_with_its_list_of_lines_shows_no_picture_of_its_first_page(tmp_path, monkeypatch):
-    old = hiding(tmp_path, monkeypatch, None); assert re.search(r'<figcaption><button [^>]*>Enlarge PDF 1</button></figcaption>', old)
+    old = hiding(tmp_path, monkeypatch, None); assert '<figcaption>PDF 1</figcaption>' in old and 'aria-label="PDF 1: open larger"' in old
     (tmp_path / 'b').mkdir(); new = hiding(tmp_path / 'b', monkeypatch, [{'page': 2, 'text': 'A Title', 'card': 1, 'as': 'text', 'edge': 'top', 'at': 40}]); assert '<figcaption>' not in new and 'All Lines This Rule Hides (1)' in new
     assert '.fields dd > p:first-child { margin-top: 0; }' in open(PAGE, encoding='utf-8').read()
 

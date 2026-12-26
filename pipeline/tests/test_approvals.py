@@ -234,8 +234,8 @@ def test_a_new_warning_ends_an_approval_given_before_it(table):
     new = {}; assert approvals.add(new, now, old['value'], NAME) == approvals.AGAIN and new == {}
     assert approvals.add(new, now, {**old['value'], 'sha': now['sha']}, 'Lei Example') is None and new['tables_from_scans'][0]['approved']['by'] == 'Lei Example'
 
-def test_a_page_enlarges_to_a_size_that_shows_small_print(page):
-    """GET /review_pages/large_<nnn>.png: the page at 200 dpi, for "Enlarge the page". Only this PDF's pages, and only from the review page's own address.
+def test_a_page_opens_at_a_size_that_shows_small_print(page):
+    """GET /review_pages/large_<nnn>.png: the page at 200 dpi, for a page opened larger. Only this PDF's pages, and only from the review page's own address.
     The page no longer opens in a tab of its own. This review was prepared when a section still had its older name: the page shows today's."""
     import http.client, io, threading, time
     from PIL import Image
@@ -257,10 +257,10 @@ def test_a_very_large_page_is_drawn_smaller(tmp_path):
     with pikepdf.new() as p: p.add_blank_page(page_size=(3600, 2400)); p.save(tmp_path / 'map.pdf')
     core.render_pages(str(tmp_path / 'map.pdf'), [1], str(tmp_path / 'r'), scale=200 / 72, name='large', longest=4500); assert Image.open(tmp_path / 'r' / 'large_001.png').size == (4500, 3000)
 
-def test_pages_are_selected_one_by_one_and_each_enlarges():
+def test_pages_are_selected_one_by_one_and_each_opens_larger():
     page = open(os.path.join(PIPE, 'review', 'page.html'), encoding='utf-8').read(); part = page[page.index('function renderTextPages()'):page.index('function approvalsLine()')]
-    assert 'data-tp="all"' not in page and "'all'" not in part and 'Select all' not in part and part.count('tpPicked.add(') == 1 and part.count('wholePage(t.page') == 3      # waiting, approved and finished
-    assert '/whole_page/' not in page and "'Enlarge the page:'" in page and page.count('data-tp="none"') == 1 and 'Clear selection' in part and "'Keep as a picture" in page.replace('"', "'")
+    assert 'data-tp="all"' not in page and "'all'" not in part and 'Select all' not in part and part.count('tpPicked.add(') == 1 and part.count("opens(p + ', the page as scanned')") == 1      # waiting, approved and finished
+    assert '/whole_page/' not in page and page.count('data-tp="none"') == 1 and 'Clear selection' in part and "'Keep as a picture" in page.replace('"', "'")
 
 def test_parts_of_a_reading_that_were_not_attached_are_only_shown():
     page = open(os.path.join(PIPE, 'review', 'page.html'), encoding='utf-8').read(); part = page[page.index('function unplacedBlock()'):page.index('// #227: findings for a person, every page listed')]

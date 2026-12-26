@@ -58,7 +58,7 @@ These get no card of their own. Each rule's card says which sections it removes 
 
 `apply.py` runs a step that moves figures back to their page (`fix_figure_order`), unless the work order turns it off for the PDF. The figures it would move are worked out at the review stop by a trial run of `apply.py` on a copy (see [The trial run](#the-trial-run)).
 
-One card, **Figures and Tables Moved**, has one row for each figure, table, caption or note that would move, ten to a page. A row shows the page, where the figure is read now ("after PDF 356, 154 pages late"), the words it would be read between, and the heading it is then read under. **Enlarge the page** opens the page large on top of the review page.
+One card, **Figures and Tables Moved**, has one row for each figure, table, caption or note that would move, ten to a page. A row shows the page, where the figure is read now ("after PDF 356, 154 pages late"), the words it would be read between, and the heading it is then read under. A click on the picture opens the page large on top of the review page.
 
 Each row has a tick, set beforehand. The choices:
 - **Approve** moves the ticked figures. The others stay where they are read now.

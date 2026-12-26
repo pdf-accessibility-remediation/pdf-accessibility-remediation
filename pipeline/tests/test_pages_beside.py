@@ -105,48 +105,68 @@ def test_the_server_adds_the_printed_area_of_each_symbol_s_page(tmp_path, monkey
     assert areas(tmp_path / 'b', place(1)) == [None] and areas(tmp_path / 'c', place(99, **box)) == [None]      # nothing to outline, or no such page: the words alone
 
 
-# ------------------------------------------------------------------ a page enlarged
-# The dialog with its parts, a button of page 12 and what happened, in order. The view is 1000 x 500, page 12 is 600 x 800 points
-ZOOM = """(() => { const log = [], view = any({ clientWidth: 1000, clientHeight: 500, scrollLeft: 0, scrollTop: 0, focus: () => log.push('the page has the focus'), scrollBy: (x, y) => log.push([x, y]) });
-  const shape = { style: {}, get offsetWidth() { return parseFloat(this.style.width) || 0; }, get offsetHeight() { return this.offsetWidth * 4 / 3; } }, pic = any(shape), big = any({ naturalWidth: 300, naturalHeight: 100 });
-  const dlg = any({ dataset: {}, querySelector: s => ({ '.zoom-view': view, '.zoom-pic': pic, img: big })[s], showModal: () => log.push('opens on top'), close: () => dlg.onclose() }); els.zoom = dlg;
-  const button = any({ dataset: { enlarge: '12', lab: 'xi' }, isConnected: true, focus: () => log.push('the button has the focus') }), press = v => dlg.onclick({ target: { dataset: { zoom: v } } });
-  button.closest = s => s === '[data-enlarge]' ? button : null; const img = (src, o) => any({ src, alt: 'A “box”', dataset: {}, tagName: 'IMG', closest: s => s.startsWith('figure') ? any({ querySelector: () => button }) : null, ...o });
+# ------------------------------------------------------------------ a page, larger
+# The dialog with its parts, a picture of page 12 (300 x 400 on the screen, from 100, 50) and what happened, in order. The view is 1000 x 500 in a
+# dialog from 50, 50 to 950, 650, page 12 is 600 x 800 points
+ZOOM = """(() => { const log = [], view = any({ clientWidth: 1000, clientHeight: 500, left: 0, top: 0, get scrollLeft() { return this.left; }, set scrollLeft(v) { this.left = Math.max(0, v); }, get scrollTop() { return this.top; }, set scrollTop(v) { this.top = Math.max(0, v); }, focus: () => log.push('the page has the focus'), scrollBy: (x, y) => log.push([x, y]) });
+  const shape = { style: {}, get offsetWidth() { return parseFloat(this.style.width) || 0; }, get offsetHeight() { return this.offsetWidth * 4 / 3; } }, pic = any(shape), big = any({ naturalWidth: 300, naturalHeight: 100 }), ends = {}, end = k => any({ setAttribute: (_, v) => { ends[k] = v; } }), plus = end('+'), minus = end('-');
+  const dlg = any({ dataset: {}, querySelector: s => ({ '.zoom-view': view, '.zoom-pic': pic, img: big, '[data-zoom="1.25"]': plus, '[data-zoom="0.8"]': minus })[s], getBoundingClientRect: () => ({ left: 50, top: 50, right: 950, bottom: 650 }), showModal: () => log.push('opens on top'), close: () => dlg.onclose() }); els.zoom = dlg;
+  const press = v => dlg.onclick({ target: { dataset: { zoom: v } } }), KEY = { detail: 0 }, now = () => [Math.round(shape.offsetWidth), Math.round(view.scrollLeft), Math.round(view.scrollTop), els.zoomSize.innerHTML.replace(/<[^>]*>/g, '')];
+  const img = (src, o) => any({ src, alt: 'A “box”', dataset: {}, tagName: 'IMG', isConnected: true, focus: () => log.push('the picture has the focus'), closest: () => null, getBoundingClientRect: () => ({ left: 100, top: 50, width: 300, height: 400 }), ...o }), page = o => img('/review_pages/page_012.png', { dataset: { lab: 'xi' }, ...o });
   %s })()"""
 
 
-def test_a_page_is_enlarged_on_top_of_the_review_page_and_the_focus_returns(tmp_path, monkeypatch):
-    log, html, src, behind = said(tmp_path, monkeypatch, ZOOM % 'openZoom(button); const html = dlg.innerHTML; press("close"); return [log, html, big.src, pic.style.backgroundImage];')
-    assert log == ['opens on top', 'the page has the focus', 'the button has the focus'] and src == pic(12, 'large') and behind == f'url("{pic(12)}")'
-    assert '<h2 id="zoomTitle">PDF 12 (printed xi)</h2>' in html and re.findall(r'<button[^>]*>([^<]*)</button>', html) == ['Larger', 'Smaller', 'Close'] and 'class="zoom-view" tabindex="0" role="region"' in html
+def test_a_page_opens_on_top_of_the_review_page_and_the_focus_returns_to_its_picture(tmp_path, monkeypatch):
+    log, html, src, behind = said(tmp_path, monkeypatch, ZOOM % 'openZoom(page(), KEY); const html = dlg.innerHTML; press("close"); return [log, html, big.src, pic.style.backgroundImage];')
+    assert log == ['opens on top', 'the page has the focus', 'the picture has the focus'] and src == pic(12, 'large') and behind == f'url("{pic(12)}")'
+    assert '<h2 id="zoomTitle">PDF 12 (printed xi)</h2>' in html and re.findall(r'<button[^>]*aria-label="([^"]*)">([^<]*)</button>', html) == [('Zoom out', '−'), ('Zoom in', '+'), ('Close', '×')] and 'class="zoom-view" tabindex="0" role="region"' in html
     text = open(PAGE, encoding='utf-8').read(); part = text[text.index('function openZoom('):text.index("document.addEventListener('keydown', e => { if (e.key === 'Escape'")]
     assert '<dialog id="zoom" aria-labelledby="zoomTitle">' in text and 'cancel' not in part and "'Escape'" not in part      # Escape closes it: the browser does that for a dialog opened with showModal()
 
 
-def test_an_enlarged_page_grows_and_shrinks_around_its_middle(tmp_path, monkeypatch):
-    now = 'at.push([Math.round(shape.offsetWidth), Math.round(view.scrollLeft), Math.round(view.scrollTop), document.getElementById("zoomSize").textContent]);'
-    at = said(tmp_path, monkeypatch, ZOOM % f'const at = []; openZoom(button); {now} view.scrollTop = 250; press("1.25"); {now} press("0.8"); {now} for (let i = 0; i < 20; i++) press("1.25"); {now} for (let i = 0; i < 40; i++) press("0.8"); {now} return at;')
-    assert at[0] == [1000, 0, 0, ''] and at[1] == [1250, 125, 375, 'Size: 125%'] and at[2] == [1000, 0, 250, 'Size: 100%']      # the middle was at 500 of 1333, and stays there
-    assert at[3][0] == 3333 and at[3][3] == 'Size: 333%, the largest' and at[4][0] == 200 and at[4][3] == 'Size: 20%, the smallest'      # twice its 200 dpi
+def test_only_a_click_beside_the_page_closes_it(tmp_path, monkeypatch):
+    js = """const at = (x, y, target) => ({ clientX: x, clientY: y, target: target || dlg }), tried = (down, up) => { openZoom(page(), KEY); log.length = 0; dlg.onpointerdown(down); dlg.onclick(up); return log.length > 0; };
+      return [tried(at(10, 10), at(10, 10)), tried(at(500, 700), at(20, 700)), tried(at(60, 60), at(60, 60)), tried(at(500, 300, big), at(10, 10)), tried(at(10, 10), at(500, 300, view)), tried(at(10, 10, big), at(10, 10, big))];"""
+    js = js.replace('big)', "any({ dataset: {} }))").replace('view)', "any({ dataset: {} }))")
+    assert said(tmp_path, monkeypatch, ZOOM % js) == [True, True, False, False, False, False]      # not on its edge, not a drag that starts or ends inside
+
+
+def test_the_page_grows_and_shrinks_around_its_middle(tmp_path, monkeypatch):
+    at, ends = said(tmp_path, monkeypatch, ZOOM % """const at = [], see = () => at.push(now()), key = (k, o) => dlg.onkeydown({ key: k, target: view, preventDefault() {}, ...o }); openZoom(page(), KEY); see(); view.scrollTop = 250; press("1.25"); see(); press("0.8"); see();
+      key('+'); see(); key('-'); see(); key('+', { metaKey: true }); see(); for (let i = 0; i < 20; i++) press("1.25"); see(); const most = { ...ends }; for (let i = 0; i < 40; i++) press("0.8"); see(); return [at, [most, ends]];""")
+    assert at[0] == [1000, 0, 0, '100%'] and at[1] == [1250, 125, 375, '125%'] and at[2] == [1000, 0, 250, '100%'] and at[3:6] == [at[1], at[2], at[2]]      # the middle was at 500 of 1333, and stays there
+    assert at[6][0] == 3333 and at[6][3] == '333%, the largest size' and at[7][0] == 200 and at[7][3] == '20%, the smallest size' and ends == [{'+': True, '-': False}, {'+': False, '-': True}]      # twice its 200 dpi
 
 
 def test_arrow_keys_scroll_the_page_from_the_buttons_too(tmp_path, monkeypatch):
-    log = said(tmp_path, monkeypatch, ZOOM % 'openZoom(button); log.length = 0; const key = (k, t) => dlg.onkeydown({ key: k, target: t, preventDefault: () => log.push("mine") }); key("ArrowDown", button); key("ArrowRight", button); key("ArrowDown", view); key("Escape", button); key("Tab", button); return log;')
+    log = said(tmp_path, monkeypatch, ZOOM % 'openZoom(page(), KEY); log.length = 0; const key = (k, t) => dlg.onkeydown({ key: k, target: t, preventDefault: () => log.push("mine") }); key("ArrowDown", plus); key("ArrowRight", plus); key("ArrowDown", view); key("Escape", plus); key("Tab", plus); return log;')
     assert log == ['mine', [0, 60], 'mine', [60, 0]]      # on the page itself the browser scrolls
 
 
-def test_a_click_on_any_picture_enlarges_it(tmp_path, monkeypatch):
-    js = """const seen = [], open = i => { openZoom(i); seen.push([big.src, dlg.innerHTML.match(/<h2[^>]*>(.*?)<\\/h2>/)[1], shape.style.width || '']); press('close'); shape.style = {}; };
-      open(img('http://127.0.0.1:1/review_pages/page_012.png')); open(img('http://127.0.0.1:1/review_pages/large_012.png')); open(img('/_audit/figures/crop.png', { dataset: { page: '12' } }));
-      const crop = img('/_audit/figures/a.png'); openZoom(crop); big.onload(); seen.push([big.src, dlg.innerHTML.match(/<h2[^>]*>(.*?)<\\/h2>/)[1], pic.style.width]); return seen;"""
-    page = [pic(12, 'large'), 'PDF 12 (printed xi)', '1000px']; got = said(tmp_path, monkeypatch, ZOOM % js)
-    assert got == [page, page, page, ['/_audit/figures/a.png', 'A “box”', '600px']]      # a figure is no page: twice its size, or as large as the window holds
+def test_any_picture_opens_larger(tmp_path, monkeypatch):
+    js = """const seen = [], open = (i, two) => { openZoom(i, KEY); if (two) big.onload(); seen.push([big.src, dlg.innerHTML.match(/<h2[^>]*>(.*?)<\\/h2>/)[1], shape.style.width || '']); press('close'); shape.style = {}; };
+      open(page()); open(img('http://127.0.0.1:1/review_pages/large_012.png', { dataset: { lab: 'xi' } })); open(img('/_audit/figures/crop.png', { dataset: { page: '12', lab: 'xi' } })); open(any({ tagName: 'BUTTON', dataset: { opens: '12', lab: 'xi' } })); open(img('/_audit/figures/a.png'), true); return seen;"""
+    one = [pic(12, 'large'), 'PDF 12 (printed xi)', '1000px']; got = said(tmp_path, monkeypatch, ZOOM % js)
+    assert got == [one, one, one, one, ['/_audit/figures/a.png', 'A “box”', '600px']]      # a figure is no page: twice its size, or as large as the window holds
 
 
-def test_every_picture_on_a_card_has_a_button_and_no_page_opens_in_a_new_tab(tmp_path, monkeypatch):
+def test_the_page_opens_at_the_place_clicked_or_at_the_outlined_line(tmp_path, monkeypatch):
+    js = """const seen = [], open = (i, e) => { openZoom(i, e); seen.push(now()[2]); const h = dlg.innerHTML; press('close'); return h; }, mark = any({ innerHTML: '<b>2</b>', getBoundingClientRect: () => ({ left: 130, top: 250, width: 240, height: 40 }) });
+      open(page(), { detail: 1, clientX: 250, clientY: 250 }); const strip = any({ querySelectorAll: () => [mark] }), h = open(page({ closest: s => s === '.hg-strip' ? strip : null }), KEY);
+      const cut = { dataset: { page: '12', part: '60 400 540 800' } }; open(img('/_audit/figures/crop.png', cut), { detail: 1, clientX: 250, clientY: 250 }); return [seen, h.match(/<i .*<\\/i>/)[0]];"""
+    seen, mark = said(tmp_path, monkeypatch, ZOOM % js); assert seen == [417, 483, 750]      # 1/2, 0.55 and 3/4 of 1333, less half the view
+    assert [round(float(x), 6) for x in re.findall(r':([\d.]+)%', mark)] == [10, 50, 80, 10] and '<b>2</b></i>' in mark      # the outline goes with it
+
+
+def test_enter_and_the_space_bar_press_a_picture():
+    text = open(PAGE, encoding='utf-8').read(); assert "(e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('img[data-opens]')) { e.preventDefault(); if (!e.repeat) openZoom(e.target, e); }" in text
+    made = re.search(r'^function opens\(.*$', text, re.M).group(0); assert all(w in made for w in ('role="button"', 'tabindex="', 'title="Open larger"', ': open larger"'))
+
+
+def test_no_button_enlarges_and_every_picture_on_a_card_opens(tmp_path, monkeypatch):
     items = core.build_items(FULL, AUDIT, PARTS, FOUND); figs = re.findall(r'<figure.*?</figure>', drawn(tmp_path, monkeypatch, items=items, img_sizes=SIZES)[1], re.S)
-    assert len(figs) > 5 and all(f.count('data-enlarge="') == 1 for f in figs) and any('>Enlarge the figure</button>' in f for f in figs)
-    text = open(PAGE, encoding='utf-8').read(); assert 'whole_page/' not in text and 'the whole page: ' not in text
+    assert len(figs) > 5 and all(f.count(' data-opens role="button"') == 1 and '<button' not in f for f in figs)
+    text = open(PAGE, encoding='utf-8').read(); assert not re.search(r'enlarge|>larger<|show the page larger', text, re.I) and 'whole_page/' not in text and 'the whole page: ' not in text
     assert all('documentation' in l or 'review copy' in l for l in text.splitlines() if 'target="_blank"' in l)
 
 

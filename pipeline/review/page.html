@@ -207,8 +207,8 @@ section > h2 { font-size: 16px; margin: 18px 0 8px; padding-bottom: 4px; border-
 .lang-ctx, .lang-meta { color: var(--muted, #555); font-size: .92em; overflow-wrap: anywhere; }
 .lang-code { color: var(--muted, #555); font-weight: 400; font-size: .92em; }
 .lang-btns { grid-column: 1; grid-row: 2; display: flex; gap: 6px; align-self: center; }
-.lang-pdf { background: none; border: 0; border-radius: 2px; padding: 0; font: inherit; color: var(--accent); text-decoration: underline; cursor: pointer; }   /* #143: a page link that opens Acrobat, in the page's accent color (Patrick, 6d) */
-.lang-pdf:hover:not(:disabled) { background: none; }
+.lang-pdf, button.aslink { background: none; border: 0; border-radius: 2px; padding: 0; font: inherit; color: var(--accent); text-decoration: underline; cursor: pointer; }   /* #143: a page link that opens Acrobat, in the page's accent color (Patrick, 6d) */
+.lang-pdf:hover:not(:disabled), button.aslink:hover:not(:disabled) { background: none; }
 .lang-flag { color: var(--warn); }
 .lang-flag a { color: inherit; text-decoration: underline; }   /* round 12: "listed" links to the row, in the flag's own color */
 /* "Add a word form" (#176 round 08, item 13): its rows are not in a fold's grid, so they lay out on their own */
@@ -262,7 +262,7 @@ section > h2 { font-size: 16px; margin: 18px 0 8px; padding-bottom: 4px; border-
 .sym-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 6px; } .sym-acts input { width: 8em; }
 /* #227: tables read from a scan, one at a time beside the page; pages treated as text, as one group */
 #scan-tables > details { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 8px 14px; margin: 8px 0; } #scan-tables > details > summary { cursor: pointer; font-weight: 600; }
-.st-two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; margin: 10px 0; align-items: start; } .st-two.wide { grid-template-columns: 1fr; } .st-two h3 { margin: 0 0 6px; font-size: 15px; }
+.st-two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; margin: 10px 0; align-items: start; } .st-two h3 { margin: 0 0 6px; font-size: 15px; }
 .st-scroll { overflow: auto; max-height: 74vh; border: 1px solid var(--line); } .st-pic { position: relative; line-height: 0; } .st-pic img { width: 100%; background: #fff; }
 .st-pic i { position: absolute; outline: 2px solid #1f5fae; background: rgba(31, 95, 174, .22); pointer-events: none; }
 .st-cells table { border-collapse: collapse; width: 100%; font-size: 14px; } .st-cells td, .st-cells th { border: 1px solid var(--rule); padding: 4px 7px; text-align: left; vertical-align: top; font-weight: 400; overflow-wrap: anywhere; }
@@ -270,9 +270,9 @@ section > h2 { font-size: 16px; margin: 18px 0 8px; padding-bottom: 4px; border-
 .st-cells .here, .st-cells :focus { outline: 3px solid var(--accent); outline-offset: -3px; } .st-cells .ask { border: 2px dashed var(--warn); background: var(--flag); }
 .st-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: 8px 0; } .st-acts input { width: 5em; } .st-status { font-weight: 600; } .st-status.yes { color: var(--ok); }
 .tp-grid { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); gap: 12px; } .tp-grid .imgs img { max-height: 320px; } .tp-grid > li { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px; }
-.st-why:empty { display: none; } .st-checks ul { margin: 4px 0; padding-left: 20px; } .st-checks button { margin: 2px 4px 2px 0; padding: 3px 8px; }
+.st-why:empty { display: none; } .st-checks ul { margin: 4px 0; padding-left: 20px; } .st-checks li li { margin: 0; } .st-checks button.aslink { min-height: 24px; text-align: left; }
 .ocrtext mark { background: var(--flag); color: inherit; outline: 1px dashed var(--warn); }
-.tp-grid > li.yes { border-color: var(--ok); } .tp-grid > li > .enlarge { margin-top: 6px; } .tp-grid .imgs { margin: 0 0 6px; } .tp-sure { background: var(--flag); border-radius: 8px; padding: 10px 14px; margin: 8px 0; }
+.tp-grid > li.yes { border-color: var(--ok); } .tp-grid > li { text-align: center; } .tp-grid .imgs { margin: 0 0 6px; justify-content: center; } .tp-sure { background: var(--flag); border-radius: 8px; padding: 10px 14px; margin: 8px 0; }
 #navList a span + span { white-space: nowrap; }
 @media (max-width: 900px) { .st-two { grid-template-columns: 1fr; } }
 .pn-strip { position: relative; overflow: hidden; width: 100%; border: 1px solid var(--rule); } .tp-grid .pn-strip img { position: absolute; width: 200%; max-width: none; max-height: none; border: 0; } .pn-strip.bottom img { bottom: 0; } .pn-strip.top img { top: 0; }
@@ -288,7 +288,7 @@ section > h2 { font-size: 16px; margin: 18px 0 8px; padding-bottom: 4px; border-
 /* #227: tables and lists made ordinary text: the place on the page beside the words in reading order */
 .ft-top { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 14px; } .rh-list .ft-top h5 { margin: 0; } .ft-look { min-height: 120px; } .ft-two { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 14px; align-items: start; margin: 6px 0; }
 .ft-two ol { margin: 4px 0; padding-left: 30px; } .rh-list .ft-two li { border: 0; border-radius: 0; padding: 0; margin: 2px 0; overflow-wrap: anywhere; } .ft-two li::marker { color: var(--accent); font-weight: 700; } .ft-two .many { columns: 150px 2; column-gap: 34px; } .ft-two .many li { break-inside: avoid; }
-.hg-strip i b { position: absolute; right: 100%; top: 0; padding: 0 3px; font: 600 10px/13px system-ui, sans-serif; color: #fff; background: #1f5fae; } .ft-two .hg-strip i { outline-width: 1px; }
+.hg-strip i b, .zoom-pic i b { position: absolute; right: 100%; top: 0; padding: 0 3px; font: 600 10px/13px system-ui, sans-serif; color: #fff; background: #1f5fae; } .ft-two .hg-strip i { outline-width: 1px; }
 @media (max-width: 900px) { .ft-two { grid-template-columns: 1fr; } }
 .unplaced-list li { padding: 3px 0; border-top: 1px solid var(--border); }
 .dict-rule-sample li:first-child, .dict-ov-list li:first-child, .misread-list li:first-child, .unplaced-list li:first-child { border-top: 0; }
@@ -362,7 +362,7 @@ ul.rowlist { margin: 0; padding-left: 18px; font-size: 14px; overflow-wrap: anyw
 pre { font-size: 12px; background: var(--bg); padding: 6px; border-radius: 6px; overflow: auto; max-height: 220px; }
 .imgs { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0; }
 .imgs figure { margin: 0; text-align: center; font-size: 12px; color: var(--muted); }
-.imgs img { max-height: 220px; max-width: 100%; border: 1px solid var(--rule); background: #fff; cursor: zoom-in; display: block; }
+.imgs img { max-height: 220px; max-width: 100%; border: 1px solid var(--rule); background: #fff; display: block; }
 /* #227: half a page, with a line of it outlined, beside what is said of the line */
 .imgs .hg-strip { flex: 0 1 560px; max-width: 100%; margin: 0; } .imgs .hg-strip[style^=width] { flex: 0 1 auto; } .imgs .hg-strip img { max-width: none; max-height: none; border: 0; }
 .ln-two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; align-items: start; } .ln-two .imgs { margin: 0 0 6px; } .pg-two { grid-template-columns: fit-content(50%) minmax(0, 1fr); } .pg-two .imgs img { max-height: none; } @media (max-width: 900px) { .ln-two { grid-template-columns: 1fr; } }
@@ -391,12 +391,14 @@ button.clear { padding: 1px 8px; font-size: 13px; color: var(--muted); }
 .edit textarea { min-height: 4.5em; }
 .note { margin-top: 6px; }
 .note textarea { min-height: 2.2em; font-size: 14px; }
-/* #227: a page or a picture enlarged. At a high browser zoom the dialog scrolls too, so the picture keeps most of the window */
-#zoom { width: 96vw; max-width: 1600px; height: 96vh; max-height: 96vh; overflow: auto; } #zoom[open] { display: flex; flex-direction: column; gap: 8px; }
-.zoom-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 14px; } .zoom-top h2 { margin: 0; overflow-wrap: anywhere; } #zoom .buttons { margin: 0; align-items: center; } #zoomSize { font-size: 14px; color: var(--muted); }
-.zoom-view { flex: 1 0 60vh; overflow: auto; scrollbar-gutter: stable; border: 1px solid var(--rule); background: var(--bg); } .zoom-pic { position: relative; margin: 0 auto; background: #fff 0 0 / 100% 100% no-repeat; } .zoom-pic img { position: absolute; inset: 0; width: 100%; height: 100%; }
-button.enlarge { font-size: 13px; padding: 2px 8px; min-height: 24px; } .imgs figcaption button.enlarge { margin-top: 4px; }
-.done { padding: 12px 16px; background: var(--flag); border-radius: 8px; margin: 10px 0; }
+/* #227: a picture is its own control (opens): it says so under the pointer, and shows the focus on the frame that cuts it out */
+img[data-opens] { cursor: zoom-in; } .imgs > img[data-opens]:hover, figure > img[data-opens]:hover, .hg-strip:has(img[data-opens]:hover), .pn-strip:has(img[data-opens]:hover), .st-scroll:has(img[data-opens]:hover) { box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 45%, transparent); }
+img[data-opens]:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; } :is(.hg-strip, .pn-strip, .st-scroll):has(img[data-opens]:focus-visible) { outline: 3px solid var(--accent); outline-offset: 2px; } :is(.hg-strip, .pn-strip, .st-scroll) img[data-opens]:focus-visible { outline: none; }
+/* #227: a page or a picture on top of this page. At a high browser zoom the dialog scrolls too, so the picture keeps most of the window */
+#zoom { width: 92vw; max-width: 1600px; height: 92vh; max-height: 92vh; overflow: auto; } #zoom[open] { display: flex; flex-direction: column; gap: 8px; }
+.zoom-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 14px; } .zoom-top h2 { margin: 0; flex: 1 1 0; min-width: 10em; overflow-wrap: anywhere; } #zoom .buttons { margin: 0; align-items: center; } #zoom .buttons button { min-width: 36px; height: 36px; padding: 0; font-size: 22px; line-height: 1; } #zoom button[aria-disabled=true] { opacity: .65; cursor: not-allowed; } #zoomSize { font-size: 14px; color: var(--muted); min-width: 3.2em; text-align: center; }
+.zoom-pic i { position: absolute; outline: 2px solid #1f5fae; background: rgba(31, 95, 174, .16); pointer-events: none; }
+.zoom-view { flex: 1 0 60vh; overflow: auto; scrollbar-gutter: stable; border: 1px solid var(--rule); background: var(--bg); } .zoom-pic { position: relative; margin: 0 auto; background: #fff 0 0 / 100% 100% no-repeat; } .zoom-pic img { position: absolute; inset: 0; width: 100%; height: 100%; }.done { padding: 12px 16px; background: var(--flag); border-radius: 8px; margin: 10px 0; }
 #readingOrder { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 8px 14px; margin: 0 0 16px; }
 #readingOrder summary { cursor: pointer; font-weight: 600; }
 #readingOrder ol { list-style: none; margin: 6px 0 0; padding: 0; font-size: 14px; }
@@ -445,7 +447,7 @@ button.enlarge { font-size: 13px; padding: 2px 8px; min-height: 24px; } .imgs fi
 #ocr-text #ocrMsg.err { color: var(--reject); }
 .ocr-card h3 { font-size: 15px; margin: 0 0 6px; }
 .ocr-pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; align-items: start; }
-.ocr-pair img { max-width: 100%; border: 1px solid var(--rule); background: #fff; cursor: zoom-in; display: block; }
+.ocr-pair img { max-width: 100%; border: 1px solid var(--rule); background: #fff; display: block; }
 .ocr-pair .imgs img { width: auto; height: auto; max-height: none; object-fit: contain; }   /* the whole page beside its text, in its own proportions: never the 220px of a card's pictures */
 .ocr-pair pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 520px; font-size: 13px; margin: 0; }
 .ocr-fin:not(:empty) { margin-bottom: 10px; } .cjk-removed > details { margin: 6px 0; } .cjk-removed summary { cursor: pointer; font-weight: 600; } .removed-scroll { overflow: auto; max-height: 60vh; margin: 6px 0 10px; }   /* #227 */
@@ -1083,7 +1085,7 @@ function fixBlock(p) {
 function ocrCard(p) {
   return '<article class="card ocr-card" id="ocr-page-' + p.page + '"><h3 id="ocr-page-' + p.page + '-h">PDF ' + p.page + ' · ' + esc(p.source === 'intake OCR' ? 'OCR Text Added during Intake' : 'The Book\'s Existing OCR Text') +
     (fixOf(p.page) ? ' · Corrected' : '') + '</h3>' +
-    '<div class="ocr-pair"><div><div class="imgs"><img loading="lazy" src="' + png(p.page) + '"' + box(png(p.page).slice(1), 0) + ' alt="PDF ' + p.page + ', the page as scanned"></div>' + wholePage(p.page, p.label) + '</div>' +
+    '<div class="ocr-pair"><div>' + scanned(p.page, p.label) + '</div>' +
     '<div><div class="ocr-fin">' + ocrFin(p.page) + '</div><div class="edit-label ocr-lab">' + ocrLab(p.page) + '</div><pre class="ocrtext" data-page="' + p.page + '"' + ocrLang() + '>' + (OCR_TEXT[p.page] != null ? esc(OCR_TEXT[p.page]) : 'Loading the text…') + '</pre></div></div>' +
     '<div class="ocr-since">' + ocrSince(p.page) + '</div>' + fixBlock(p) +
     ((p.findings || []).length ? '<ul>' + p.findings.map(f => '<li>' + esc(upper(f)) + '</li>').join('') + '</ul>' : '') +
@@ -1148,7 +1150,7 @@ function draftState(d) {
 function draftCard(d) {
   const k = draftKey(d), opt = (v, t) => '<label><input type="radio" class="draft-pick" name="draft-' + k + '" data-key="' + k + '" value="' + v + '"' + (draftPick[k] === v ? ' checked' : '') + ' aria-describedby="draft-' + k + '-state"> <span>' + t + '</span></label>';
   return '<article class="card ocr-card" id="cjk-draft-' + k + '"><h3>PDF ' + d.page + ' · ' + (d.attached ? 'AI Reading in This PDF' : d.newer ? 'AI Reading, Changed in This Review' : 'AI Reading, Not in This PDF') + '</h3>' +
-    '<div class="ocr-pair"><div><div class="imgs"><img loading="lazy" src="' + png(d.page) + '"' + box(png(d.page).slice(1), 0) + ' alt="PDF ' + d.page + ', the page as scanned"></div>' + wholePage(d.page, d.label) + '</div>' +
+    '<div class="ocr-pair"><div>' + scanned(d.page, d.label) + '</div>' +
     '<div><div class="edit-label">The AI\'s Reading</div><pre class="ocrtext"' + (OCR.lang ? ' lang="' + esc(OCR.lang) + '"' : '') + '>' + esc(d.reading) + '</pre></div></div>' +
     '<p class="ctx" id="draft-' + k + '-state">' + draftState(d) + '</p>' +
     (d.corrected ? '' : '<fieldset class="draft-choice"><legend>The AI\'s Reading of PDF ' + d.page + (d.newer ? ' (changed)' : '') + '</legend>' + (d.stuck ? '' : opt('use', 'Use this reading')) + opt('leave', 'Leave it out') + '</fieldset>') + '</article>';
@@ -1186,8 +1188,11 @@ const draftPicks = () => DRAFTS().filter(d => !d.corrected && inForm(d) && draft
 // a reading in the PDF needs a choice of its own; a page whose approved reading has to be chosen again (d.again) needs one on any of its readings
 const draftsMissing = () => { const picked = new Set(draftPicks().map(d => d.page)), seen = new Set(), ds = DRAFTS().filter(d => !d.corrected && inForm(d));
   return ds.filter(d => d.attached ? !draftPick[draftKey(d)] : d.again && !picked.has(d.page) && !ds.some(x => x.attached && x.page === d.page) && !seen.has(d.page) && seen.add(d.page)); };
-// #227: opens the page large on top of this one (openZoom), for the keyboard. words: what the button says instead, when the picture stands above it
-const wholePage = (n, lab, words) => '<button type="button" class="enlarge" data-enlarge="' + n + '"' + (lab ? ' data-lab="' + esc(lab) + '"' : '') + ' aria-label="' + (words || 'Enlarge the page:') + ' ' + pdfPage(n, lab) + '">' + (words ? words + ' PDF ' + n : 'Enlarge the page') + '</button>';
+// #227: a picture opens larger by itself (openZoom): a click, or Enter and the space bar. alt: its alt text, escaped. again: the same picture stands
+// elsewhere for the same line, where Tab reaches it. pageLink: for a page whose picture isn't shown, its name (or other words, escaped) opens it
+function opens(alt, again) { return ' alt="' + alt + '" data-opens role="button" tabindex="' + (again ? -1 : 0) + '" title="Open larger" aria-label="' + alt + ': open larger"'; }
+function pageLink(n, lab, words) { return '<button type="button" class="aslink" data-opens="' + esc(n) + '"' + (lab ? ' data-lab="' + esc(lab) + '"' : '') + (words ? ' aria-label="' + words + ': open ' + pdfPage(n, lab) + '"' : ' title="Open this page"') + '>' + (words || pdfPage(n, lab)) + '</button>'; }
+const scanned = (n, lab) => '<div class="imgs"><img loading="lazy" src="' + png(n) + '"' + box(png(n).slice(1), 0) + (lab ? ' data-lab="' + esc(lab) + '"' : '') + opens(pdfPage(n, lab) + ', the page as scanned') + '></div>';
 // #227: readings attached in part (OCR.cjk_unplaced): what could not be placed in the OCR text. For inspection only: no choice, and nothing is sent
 function unplacedBlock() {
   const us = (OCR && OCR.cjk_unplaced) || []; if (!us.length) return '';
@@ -1198,7 +1203,7 @@ function unplacedBlock() {
       const text = String(u.reading || '').split('\n').map((t, i) => { const l = at.size ? at.get(i) : (left[t] || []).shift();
         return l ? '<mark>' + esc(t) + '</mark><span lang="en"> [not attached: ' + esc(l.chars) + ']</span>' : esc(t); }).join('\n');
       return '<article class="card ocr-card" id="cjk-part-' + u.page + '"><h4>' + pdfPage(u.page, u.label) + ' · ' + (u.of ? fmtN(u.chars) + ' of ' + plural(u.of, 'character', 'characters') : plural(u.chars, 'character', 'characters')) + ' not attached</h4>' +
-        '<div class="ocr-pair"><div><div class="imgs"><img loading="lazy" src="' + png(u.page) + '"' + box(png(u.page).slice(1), 0) + ' alt="PDF ' + u.page + ', the page as scanned"></div>' + wholePage(u.page, u.label) + '</div>' +
+        '<div class="ocr-pair"><div>' + scanned(u.page, u.label) + '</div>' +
         '<div><div class="edit-label">The AI\'s Reading</div><pre class="ocrtext"' + (OCR.lang ? ' lang="' + esc(OCR.lang) + '"' : '') + '>' + text + '</pre></div></div></article>'; }).join('') + '</section>';
 }
 // #227: OCR words that the AI's reading replaced or that are no longer read (OCR.cjk_removed), words that may be printed first. For inspection only:
@@ -1230,7 +1235,7 @@ function removedBody(r) {
     (first.length ? '<h4>May Be Printed (' + fmtN(first.length) + ')</h4>' + removedRows(first) : '') +
     (rest.length ? '<details' + (first.length || rest.length > 20 ? '' : ' open') + '><summary>' + (first.length ? 'Other Words' : 'Words') + ' (' + fmtN(rest.length) + ')</summary>' + removedRows(rest) + '</details>' : '') + besideScan(r, esc(r.reading || ''));
 }
-const besideScan = (r, text) => '<div class="ocr-pair"><div><div class="imgs"><img loading="lazy" src="' + png(r.page) + '"' + box(png(r.page).slice(1), 0) + ' alt="PDF ' + r.page + ', the page as scanned"></div>' + wholePage(r.page, r.label) + '</div>' +
+const besideScan = (r, text) => '<div class="ocr-pair"><div>' + scanned(r.page, r.label) + '</div>' +
   '<div><div class="edit-label">The AI\'s Reading</div><pre class="ocrtext"' + ocrLang() + '>' + text + '</pre></div></div>';
 // #227: OCR lines that run across columns (a row's parts and stayed: lib/cjkocr.py across), every one listed: the parts that got another line of the
 // AI's reading, the least alike first, and the OCR words left as they were. Whether one is wrong can't be told from here. For inspection only, as above.
@@ -1374,7 +1379,7 @@ const HAW_ENDED = { changed: 'the text of these pages changed', unreadable: 'the
 function hawPage(p) {
   const n = p.changes.length;
   return '<details data-page="' + p.page + '"><summary>' + pdfPage(p.page, p.label) + ' · ' + (p.read ? n ? plural(n, 'word', 'words') + ' changed by the AI' : 'Read by the AI' : 'Not read by the AI') + '</summary>' +
-    '<div class="ocr-pair"><div><div class="imgs"><img loading="lazy" src="' + png(p.page) + '"' + box(png(p.page).slice(1), 0) + ' alt="PDF ' + p.page + ', the page as scanned"></div>' + wholePage(p.page, p.label) + '</div>' +
+    '<div class="ocr-pair"><div>' + scanned(p.page, p.label) + '</div>' +
     '<div><div class="edit-label">The Text in the Finished PDF</div><pre class="ocrtext">' + esc(p.text) + '</pre></div></div>' +
     (n ? '<div class="removed-scroll"><table><thead><tr><th scope="col">OCR Word</th><th scope="col">Read by the AI</th></tr></thead><tbody>' +
       p.changes.map(c => '<tr><td>' + esc(c[0]) + '</td><td>' + esc(c[1]) + '</td></tr>').join('') + '</tbody></table></div>' : '') + '</details>';
@@ -1546,7 +1551,7 @@ ocrBox.addEventListener('submit', async e => {
       '. <b>The OCR text is not approved yet</b>: record the verdict after that, on the text without it.');
     const said ='Recorded: ' + esc(verdictText(b.recorded)) + '.' + (ocrShip() ? ' OCR text approved: ' + esc(ocrShip()) + '.' : '');
     if (b.closed) {                                    // back to the run page, which loads the updated report; else the terminal
-      ocrBox.querySelectorAll('input, button:not([data-enlarge])').forEach(x => { x.disabled = true; }); document.getElementById('closeOcr').disabled = true;
+      ocrBox.querySelectorAll('input, button').forEach(x => { x.disabled = true; }); document.getElementById('closeOcr').disabled = true;
       if (RETURN_TO) return location.assign(RETURN_TO.split('?')[0] + '?after=ocr');
       return ocrSay(said + ' The OCR Text Review page is closed: go back to the terminal.');
     }
@@ -2070,15 +2075,14 @@ function namedPages(it) {
     : it.key === 'adopt_orphans' ? it.pages : it.key === 'toc' ? run(a.pages) : it.key === 'sections' ? a.toc_pages : null;
   return Array.isArray(ps) ? [...new Set(ps)].filter(p => p >= 1 && p <= DATA.pages).sort((x, y) => x - y) : [];
 }
-const larger = words => '<br><button type="button" class="enlarge" data-enlarge="">' + words + '</button>';      // the picture beside it isn't a page
 function imagesHtml(it) {
   const c = it.context, imgs = [], named = namedPages(it), few = named.length <= 6, pics = it.images || [];
-  if (c.word) imgs.push('<figure class="word"><img loading="lazy" src="' + esc(c.word) + '" alt="The word in the scan"><figcaption>The word in the scan (as the AI saw it)' + larger('Enlarge the word') + '</figcaption></figure>');
-  else if (c.sheet) imgs.push('<figure><img loading="lazy" src="_audit/' + esc(c.sheet) + '"' + box('_audit/' + c.sheet, 220) + ' alt="OCR word sheet"><figcaption>Word sheet: find word ' + esc(c.word_id) + larger('Enlarge the word sheet') + '</figcaption></figure>');
-  if (c.figure) imgs.push('<figure><img loading="lazy" src="_audit/' + esc(c.figure) + '"' + box('_audit/' + c.figure, 220) + ' alt="The figure"><figcaption>Figure' + larger('Enlarge the figure') + '</figcaption></figure>');
+  if (c.word) imgs.push('<figure class="word"><img loading="lazy" src="' + esc(c.word) + '"' + opens('The word in the scan') + '><figcaption>The word in the scan (as the AI saw it)</figcaption></figure>');
+  else if (c.sheet) imgs.push('<figure><img loading="lazy" src="_audit/' + esc(c.sheet) + '"' + box('_audit/' + c.sheet, 220) + opens('OCR word sheet') + '><figcaption>Word sheet: find word ' + esc(c.word_id) + '</figcaption></figure>');
+  if (c.figure) imgs.push('<figure><img loading="lazy" src="_audit/' + esc(c.figure) + '"' + box('_audit/' + c.figure, 220) + opens('The figure') + '><figcaption>Figure</figcaption></figure>');
   for (const src of few ? pics.concat(named.map(p => png(p).slice(1)).filter(x => !pics.includes(x))) : pics) {
     const p = +src.match(/(\d+)\.png$/)[1];
-    imgs.push('<figure' + (p === it.page ? ' class="here"' : '') + '><img loading="lazy" src="' + esc(src) + '"' + box(src, 220) + ' alt="PDF page ' + p + '"><figcaption>' + wholePage(p, PAGE_LABELS[p], 'Enlarge') + '</figcaption></figure>');
+    imgs.push('<figure' + (p === it.page ? ' class="here"' : '') + '><img loading="lazy" src="' + esc(src) + '"' + box(src, 220) + opens(pdfPage(p, PAGE_LABELS[p])) + '><figcaption>' + pdfPage(p, PAGE_LABELS[p]) + '</figcaption></figure>');
   }
   return (imgs.length ? '<div class="imgs">' + imgs.join('') + '</div>' : '') + (few ? '' : pageTiles('pages:' + it.id, named));
 }
@@ -2173,9 +2177,9 @@ function figTo(m, stays) {                             // where it is read after
 function figRow(m, stays, k) {
   const src = png(m.page), s = SIZES[src], late = m.was_after_page - m.page;
   return '<li><input type="checkbox" id="fig-' + k + '" data-act="figure" data-obj="' + esc(m.obj) + '"' + (stays ? '' : ' checked') + (finished ? ' disabled' : '') + '>' +
-    '<div class="imgs"><img loading="lazy" src="' + src + '"' + (s && s[0] > 0 && s[1] > 0 ? ' style="aspect-ratio:' + s[0] + ' / ' + s[1] + '"' : '') + ' alt="PDF page ' + esc(m.page) + '"></div>' +
+    '<div class="imgs"><img loading="lazy" src="' + src + '"' + (s && s[0] > 0 && s[1] > 0 ? ' style="aspect-ratio:' + s[0] + ' / ' + s[1] + '"' : '') + opens(pdfPage(m.page, m.label)) + '></div>' +
     '<div><label for="fig-' + k + '"><span class="sr-only">Move </span><b>' + figName(m) + '</b></label>' +
-    '<p><i>Read now:</i> after PDF ' + esc(m.was_after_page) + (late > 0 ? ', ' + plural(late, 'page', 'pages') + ' late' : '') + '</p><div class="fig-to">' + figTo(m, stays) + '</div>' + wholePage(m.page, m.label) + '</div></li>';
+    '<p><i>Read now:</i> after PDF ' + esc(m.was_after_page) + (late > 0 ? ', ' + plural(late, 'page', 'pages') + ' late' : '') + '</p><div class="fig-to">' + figTo(m, stays) + '</div></div></li>';
 }
 function figSay(it, d) {                               // the card's status line, under its buttons
   const n = it.context.moves.length, s = figStay(it, d).length, one = n === 1, st = d.status;
@@ -2455,7 +2459,7 @@ document.getElementById('readingOrder').addEventListener('click', e => {        
   const b = e.target.closest('.ro-row'); if (!b) return;
   const li = b.parentElement, had = li.querySelector('.imgs'); if (had) { had.remove(); return; }
   const p = RO.entries[+b.dataset.ro].first;
-  li.insertAdjacentHTML('beforeend', '<div class="imgs"><figure><img loading="lazy" src="review_pages/page_' + String(p).padStart(3, '0') + '.png"' + box('review_pages/page_' + String(p).padStart(3, '0') + '.png', 220) + ' alt="PDF page ' + p + '"><figcaption>' + wholePage(p, PAGE_LABELS[p], 'Enlarge') + '</figcaption></figure></div>');
+  li.insertAdjacentHTML('beforeend', '<div class="imgs"><figure><img loading="lazy" src="review_pages/page_' + String(p).padStart(3, '0') + '.png"' + box('review_pages/page_' + String(p).padStart(3, '0') + '.png', 220) + opens(pdfPage(p, PAGE_LABELS[p])) + '><figcaption>' + pdfPage(p, PAGE_LABELS[p]) + '</figcaption></figure></div>');
 });
 
 // #227: an alt text that copies words the page prints. The copied words are marked (places counted in characters, as Python counts them),
@@ -2663,8 +2667,7 @@ function stDraw(t, d) {
   const o = t.offer, body = d.querySelector('.st-body'), hr = Math.min(5, o.rows.length - 1);
   if (!body.firstChild) {
     body.innerHTML = (o.uncertain.length ? '<ul>' + o.uncertain.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul>' : '') + stChecks(o) +
-      '<div class="st-two"><div><h3>The Printed Page</h3><div class="st-scroll"><div class="st-pic"><img src="/_audit/' + esc(o.crop) + '" alt="The printed table on PDF ' + esc(t.page) + '"><i hidden></i></div></div>' +
-      '<button type="button" data-st="wide" aria-pressed="false">Show the page larger</button> ' + wholePage(t.page, t.page_label) + '</div><div><h3 id="sth-' + esc(t.target) + '">What Was Read</h3><div class="st-scroll st-cells"></div><p class="st-why" role="status"></p>' +
+      '<div class="st-two"><div><h3>The Printed Page</h3><div class="st-scroll"><div class="st-pic"><img src="/_audit/' + esc(o.crop) + '" data-page="' + esc(t.page) + '"' + (t.page_label ? ' data-lab="' + esc(t.page_label) + '"' : '') + ' data-part="' + esc(o.crop_box.join(' ')) + '"' + opens('The printed table on ' + pdfPage(t.page, t.page_label)) + '><i hidden></i></div></div></div><div><h3 id="sth-' + esc(t.target) + '">What Was Read</h3><div class="st-scroll st-cells"></div><p class="st-why" role="status"></p>' +
       '<p class="ctx">Select a cell to see its place on the page; the arrow keys move between cells. Header cells are bold. A dashed cell marked "check" is doubtful.</p></div></div>' +
       (finished ? '' : '<div class="st-acts"><label>Header Rows <input type="number" data-st="rows" min="0" max="' + hr + '"></label><label>Header Columns <input type="number" data-st="cols" min="0" max="' + (o.cols.length - 1) + '"></label>' +
         '<button type="button" class="primary" data-st="build">Build this table</button><button type="button" data-st="leave">Leave as it is</button></div>') + '<p class="st-status" role="status"></p>';
@@ -2677,10 +2680,10 @@ function stDraw(t, d) {
   body.querySelector('.st-pic i').hidden = true;
   const s = body.querySelector('.st-status'); if (s.innerHTML !== stStatus(t)) s.innerHTML = stStatus(t); s.classList.toggle('yes', !!added(t));
 }
-function stChecks(o) {                                  // every doubtful cell under its reason; a button goes to the cell
+function stChecks(o) {                                  // every doubtful cell under its reason; a link goes to the cell
   const by = new Map(); o.rows.forEach((r, j) => r.forEach((c, i) => { if (c.uncertain) by.set(c.uncertain, (by.get(c.uncertain) || []).concat([[j, i, c]])); }));
-  return !by.size ? '' : '<div class="st-checks"><h3>Cells to Check</h3><ul>' + [...by].map(([why, cs]) => '<li>' + esc(why) + '<br>' + cs.map(([j, i, c]) =>
-    '<button type="button" data-st="cell" data-to="' + j + ' ' + i + '">Row ' + (j + 1) + ', Column ' + (c.col + 1) + ': ' + esc(c.text || 'empty') + '</button>').join('') + '</li>').join('') + '</ul></div>';
+  return !by.size ? '' : '<div class="st-checks"><h3>Cells to Check</h3><ul>' + [...by].map(([why, cs]) => '<li>' + esc(why) + '<ul>' + cs.map(([j, i, c]) =>
+    '<li><button type="button" class="aslink" data-st="cell" data-to="' + j + ' ' + i + '">Row ' + (j + 1) + ', Column ' + (c.col + 1) + ': ' + esc(c.text || 'empty') + '</button></li>').join('') + '</ul></li>').join('') + '</ul></div>';
 }
 function stLight(el) {                                  // the cell, its row and column, its reason to be checked, and its place on the page
   const d = el.closest('details'), o = addById[d.dataset.aid].offer, c = o.rows[+el.dataset.r][+el.dataset.i], m = d.querySelector('.st-pic i'), b = c.bbox, k = o.crop_box;
@@ -2697,7 +2700,6 @@ stBox.addEventListener('focusin', e => { const c = e.target.closest('[data-r]');
 stBox.addEventListener('click', e => {
   const b = e.target.closest('button[data-st]'); if (!b) return;
   if (b.dataset.st === 'cell') { const [j, i] = b.dataset.to.split(' '); b.closest('details').querySelector('.st-cells [data-r="' + j + '"][data-i="' + i + '"]').focus(); return; }
-  if (b.dataset.st === 'wide') { b.setAttribute('aria-pressed', b.closest('.st-two').classList.toggle('wide')); return; }
   if (finished) return;
   const d = b.closest('details'), t = addById[d.dataset.aid], o = t.offer;
   if (b.dataset.st === 'build') {
@@ -2727,12 +2729,12 @@ function renderTextPages() {
   const part = document.getElementById('text-pages'), no = (DATA.not_offered || {}).text_pages || []; part.hidden = OCR_ONLY || !(TEXTP.length || no.length); if (part.hidden) return;
   const open = TEXTP.filter(t => !added(t)); tpPicked = new Set([...tpPicked].filter(id => open.some(t => t.id === id)));
   redraw(part, '<h2 id="tpTitle" tabindex="-1">Scanned Pages That Look Like Plain Text (' + fmtN(TEXTP.length) + ')</h2>' + (TEXTP.length ?
-    '<p>Each of these pages is tagged as one picture, although almost nothing but lines of text is printed on it. A screen reader can already read its words. Enlarge each page and select it only if it holds nothing but text: its picture tag is then taken out, ' +
+    '<p>Each of these pages is tagged as one picture, although almost nothing but lines of text is printed on it. A screen reader can already read its words. Open each page larger by clicking it, or with Enter, and select it only if it holds nothing but text: its picture tag is then taken out, ' +
     'so it requires no description. Keep a page as a picture when it holds a drawing, a map, a formula, handwriting or anything else that matters. In any doubt, keep it.</p>' +
     '<ul class="tp-grid">' + TEXTP.map(t => { const a = added(t), p = pdfPage(t.page, t.page_label), e = t.earlier || {};
-      return '<li id="card-' + esc(t.id) + '" data-aid="' + esc(t.id) + '"' + (a ? ' class="yes"' : '') + '><div class="imgs"><img loading="lazy" src="/_audit/' + esc(t.offer.crop) + '"' + box('_audit/' + t.offer.crop, 320) + ' data-page="' + esc(t.page) + '" alt="PDF ' + esc(t.page) + ', the page as scanned"></div>' +
-        (a ? '<b>' + p + '</b><div class="st-status yes">Treated as text.' + wasBy(t, e.sha === a.value.sha) + '</div>' + wholePage(t.page, t.page_label) + (finished ? '' : '<br><button type="button" data-tp="back" aria-label="Keep as a picture: PDF ' + esc(t.page) + '">Keep as a picture</button>')
-           : finished ? '<b>' + p + '</b><div class="st-status">Kept as a picture</div>' + wholePage(t.page, t.page_label) : '<label><input type="checkbox" data-tp="pick"' + (tpPicked.has(t.id) ? ' checked' : '') + '> ' + p + '</label><br>' + wholePage(t.page, t.page_label) +
+      return '<li id="card-' + esc(t.id) + '" data-aid="' + esc(t.id) + '"' + (a ? ' class="yes"' : '') + '><div class="imgs"><img loading="lazy" src="/_audit/' + esc(t.offer.crop) + '"' + box('_audit/' + t.offer.crop, 320) + ' data-page="' + esc(t.page) + '"' + (t.page_label ? ' data-lab="' + esc(t.page_label) + '"' : '') + opens(p + ', the page as scanned') + '></div>' +
+        (a ? '<b>' + p + '</b><div class="st-status yes">Treated as text.' + wasBy(t, e.sha === a.value.sha) + '</div>' + (finished ? '' : '<button type="button" data-tp="back" aria-label="Keep as a picture: PDF ' + esc(t.page) + '">Keep as a picture</button>')
+           : finished ? '<b>' + p + '</b><div class="st-status">Kept as a picture</div>' : '<label><input type="checkbox" data-tp="pick"' + (tpPicked.has(t.id) ? ' checked' : '') + '> ' + p + '</label>' +
              (changedSince(t, 'this page') ? '<div class="st-status">' + changedSince(t, 'this page').trim() + '</div>' : '')) + '</li>'; }).join('') + '</ul>' +
     (finished || !open.length ? '' : '<div class="st-acts"><button type="button" data-tp="none">Clear selection</button>' +
       '<button type="button" class="primary" data-tp="ask">Treat selected pages as text</button><span role="status" id="tpCount"></span></div><div id="tpAsk"></div>') : '') + leftOut(no, 'Pages That Stay Pictures'));
@@ -2770,11 +2772,11 @@ function approvalsLine() {                              // for the Finish dialog
     (pnLeft() ? ' ' + plural(pnLeft(), 'group', 'groups') + ' under "Page Numbers Still Read Aloud" ' + (pnLeft() === 1 ? 'has no choice, so screen readers still read its numbers' : 'have no choice, so screen readers still read their numbers') + '.' : '');
 }
 // #227: the strip of the page around a line, as wide as the page, with the line marked: cut out here, so no picture is made for it.
-// A table (r.boxes: [[box, number]], r.alt) has each of its parts marked, with the number at which it is read. r.sharp: from the large picture, for tiny marks
+// A table (r.boxes: [[box, number]], r.alt) has each of its parts marked, with the number at which it is read. r.sharp: from the large picture, for tiny marks. r.again: opens()
 function hgStrip(r) {
   const [l, t, R, b] = r.vis, w = R - l, h = b - t, at = r.boxes || [[r.box, '']], pc = x => Math.round(x * 1000) / 1000 + '%';
   const top = Math.max(0, Math.min(...at.map(([x]) => x[1])) - t - 45), bot = Math.min(h, Math.max(...at.map(([x]) => x[3])) - t + 45), H = Math.max(bot - top, 1);
-  return '<div class="hg-strip" style="aspect-ratio:' + Math.round(w) + ' / ' + Math.round(H) + '"><img loading="lazy" src="' + (r.sharp ? large : png)(r.page) + '" style="top:' + pc(-100 * top / H) + ';height:' + pc(100 * h / H) + '" alt="' + (r.alt ? esc(r.alt) : 'PDF ' + esc(r.page) + ', the line “' + esc(r.text) + '” as printed') + '">' +
+  return '<div class="hg-strip" style="aspect-ratio:' + Math.round(w) + ' / ' + Math.round(H) + '"><img loading="lazy" src="' + (r.sharp ? large : png)(r.page) + '" style="top:' + pc(-100 * top / H) + ';height:' + pc(100 * h / H) + '"' + (r.label ? ' data-lab="' + esc(r.label) + '"' : '') + opens(r.alt ? esc(r.alt) : 'PDF ' + esc(r.page) + ', the line “' + esc(r.text) + '” as printed', r.again) + '>' +
     at.map(([x, n]) => '<i style="left:' + pc(100 * (x[0] - l) / w) + ';top:' + pc(100 * (x[1] - t - top) / H) + ';width:' + pc(100 * (x[2] - x[0]) / w) + ';height:' + pc(100 * (x[3] - x[1]) / H) + '">' + (n ? '<b aria-hidden="true">' + n + '</b>' : '') + '</i>').join('') + '</div>';
 }
 // #227: headings that a rule added or changed after the AI's decisions (DATA.addable.rule_heading, "Review again" only), beside their page.
@@ -2822,7 +2824,7 @@ if (RULEH.length > RH_MANY) {
 }
 const rhNot = t => { const a = added(t) || {}; return a.value === 'P' && a.group === true; };      // set by the button of its group: a line decided on its own keeps its choice
 function rhGroup(g, i) {
-  const open = g.ts.filter(t => !added(t)).length, not = g.ts.filter(rhNot).length, all = g.ts.filter(t => (added(t) || {}).value === 'P').length, li = t => '<li><a href="#card-' + esc(t.id) + '" data-card="card-' + esc(t.id) + '">“' + esc(t.offer.text) + '”</a>, ' + pdfPage(t.page, t.page_label) + (t.offer.pic ? hgStrip({ page: t.page, text: t.offer.text, ...t.offer.pic }) + wholePage(t.page, t.page_label) : '') + '</li>';
+  const open = g.ts.filter(t => !added(t)).length, not = g.ts.filter(rhNot).length, all = g.ts.filter(t => (added(t) || {}).value === 'P').length, li = t => '<li><a href="#card-' + esc(t.id) + '" data-card="card-' + esc(t.id) + '">“' + esc(t.offer.text) + '”</a>, ' + pdfPage(t.page, t.page_label) + (t.offer.pic ? hgStrip({ page: t.page, text: t.offer.text, again: true, ...t.offer.pic }) : '') + '</li>';
   return '<section class="rh-group" data-group="' + i + '" tabindex="-1" aria-labelledby="rhg-' + i + '"><h4 id="rhg-' + i + '">' + fmtN(g.ts.length) + ' ' + esc(g.what) + ', ' + (g.now === 'P' ? 'left as ordinary text' : rhName(g.now)) + '</h4>' +
     '<ul>' + g.ts.map(li).join('') + '</ul>' +
     '<p class="st-status" id="rhgs-' + i + '">' + (all ? plural(all, 'line is', 'lines are') + ' chosen as not a heading' + (not && all > not ? ', ' + fmtN(all - not) + ' of them on ' + (all - not === 1 ? 'its' : 'their') + ' own' : '') + '. ' : '') + (open ? plural(open, 'line has', 'lines have') + ' no choice.' : 'Every line has a choice.') + '</p>' +
@@ -2838,8 +2840,8 @@ function renderRuleHeads() {
       'Select "Not a heading" for a line that is ordinary text. If it is a heading, choose its level in the list, or keep the level shown, and select "Use this level". ' +
       'A heading with a choice is no longer listed for checking in the next result. The others stay as they are.' + (DATA.heading_levels ? '' : ' The heading levels are checked in the next result.') + '</p><p id="rhLive" class="sr-only" aria-live="polite"></p>' +
       (RHG.length ? '<h3>Lines That Look Alike</h3><p>Look at the lines of a group first. "None of these are headings" applies to the lines of the group that have no choice yet. Each line can also be decided on its own below.</p><div id="rhGroups"></div>' : '') +
-      [...by].map(([n, ts]) => '<div class="st-two rh-page"><div><h3>' + pdfPage(n, ts[0].page_label) + '</h3><div class="imgs"><img loading="lazy" src="' + png(n) + '"' + box(png(n).slice(1), 0) + ' alt="PDF ' + esc(n) + ', the printed page"></div>' +
-        wholePage(n, ts[0].page_label) + '</div><ul class="rh-list" data-page="' + esc(n) + '"></ul></div>').join('');
+      [...by].map(([n, ts]) => '<div class="st-two rh-page"><div><h3>' + pdfPage(n, ts[0].page_label) + '</h3><div class="imgs"><img loading="lazy" src="' + png(n) + '"' + box(png(n).slice(1), 0) + (ts[0].page_label ? ' data-lab="' + esc(ts[0].page_label) + '"' : '') + opens(pdfPage(n, ts[0].page_label) + ', the printed page') + '></div>' +
+        '</div><ul class="rh-list" data-page="' + esc(n) + '"></ul></div>').join('');
   }
   part.querySelectorAll('.rh-list').forEach(u => { u.innerHTML = RULEH.filter(t => String(t.page) === u.dataset.page).map(rhHead).join(''); });
   if (RHG.length) document.getElementById('rhGroups').innerHTML = RHG.map(rhGroup).join('');
@@ -2894,13 +2896,13 @@ const HL_READ = 'Let screen readers read this line', hlSkip = o => 'Let screen r
 // #227: a page with these lines of it outlined, over its width, since only their height is known (offer.at: from their edge of the page to their top).
 // half: the half of the page around the line. A page whose size isn't known is shown without an outline
 function linesPage(n, ts, half) {
-  const s = SIZES[png(n).slice(1)], alt = ' alt="PDF ' + esc(n) + ', the page with ' + (!s ? '' : ts.length === 1 ? 'the line outlined: ' : 'the lines outlined: ') + ts.map(t => '“' + esc(t.offer.text) + '”').join(', ') + '"';
+  const s = SIZES[png(n).slice(1)], lab = ts[0].page_label, alt = (lab ? ' data-lab="' + esc(lab) + '"' : '') + opens(pdfPage(n, lab) + ', the page with ' + (!s ? '' : ts.length === 1 ? 'the line outlined: ' : 'the lines outlined: ') + ts.map(t => '“' + esc(t.offer.text) + '”').join(', '));
   if (!s) return '<div class="imgs"><img loading="lazy" src="' + png(n) + '"' + alt + '></div>';
   const [w, h] = s, tops = ts.map(t => t.offer.edge === 'bottom' ? h - t.offer.at : t.offer.at), H = half ? h / 2 : h, from = half ? Math.min(h - H, Math.max(0, tops[0] - H / 2)) : 0, pc = x => Math.round(x * 1000) / 1000 + '%';
   return '<div class="imgs"><div class="hg-strip" style="' + (half ? '' : 'width:' + Math.round(w * Math.min(1, 440 / h)) + 'px;') + 'aspect-ratio:' + Math.round(w) + ' / ' + Math.round(H) + '"><img loading="lazy" src="' + png(n) + '" style="top:' + pc(-100 * from / H) + ';height:' + pc(100 * h / H) + '"' + alt + '>' +
     tops.map(y => '<i style="left:.6%;top:' + pc(100 * (y - from - 3) / H) + ';width:98.8%;height:' + pc(1700 / H) + '"></i>').join('') + '</div></div>';
 }
-const lineBeside = (t, words) => '<div class="ln-two"><div>' + linesPage(t.page, [t], true) + wholePage(t.page, t.page_label) + '</div><div>' + words + '</div></div>';
+const lineBeside = (t, words) => '<div class="ln-two"><div>' + linesPage(t.page, [t], true) + '</div><div>' + words + '</div></div>';
 function hlLine(t, onCard, level) {
   const c = hlChoice(t), id = esc(t.id), o = t.offer, r = hlRule(t), h = level || (onCard ? 'h4' : 'h3'), beside = onCard ? w => lineBeside(t, w) : w => w;
   const b = (v, w) => '<button type="button" data-hlact="' + v + '" aria-label="' + w + ': “' + esc(o.text) + '”">' + w + '</button>';
@@ -2968,8 +2970,7 @@ function renderHiddenLines() {
       '<p>The rules that hide running heads and page numbers also name these lines, and they may be part of the text. ' + HL_MEANS + ' Compare each line with the page. If it belongs to the text, select "' + HL_READ + '" beside it. The rule still hides its other lines. ' +
       'If it is a running head or a page number, select "Let screen readers skip this line". Labels of chapters and parts are not hidden unless you choose that. ' +
       'A line with a choice is no longer listed for checking in the next result. The others stay as they are.</p>' +
-      [...by].map(([n, ts]) => '<div class="st-two rh-page"><div><h3>' + pdfPage(n, ts[0].page_label) + '</h3>' + linesPage(n, ts) +
-        wholePage(n, ts[0].page_label) + '</div><ul class="rh-list" data-hl="all" data-ids="' + esc(ts.map(t => t.id).join(' ')) + '"></ul></div>').join('');
+      [...by].map(([n, ts]) => '<div class="st-two rh-page"><div><h3>' + pdfPage(n, ts[0].page_label) + '</h3>' + linesPage(n, ts) + '</div><ul class="rh-list" data-hl="all" data-ids="' + esc(ts.map(t => t.id).join(' ')) + '"></ul></div>').join('');
   }
   document.querySelectorAll('ul[data-hl]').forEach(u => redraw(u, u.dataset.ids.split(' ').map(id => hlLine(addById[id], u.dataset.hl === 'card')).join('')));
   HIDDENL.forEach(t => { if (marks[t.id]) markCard(document.getElementById('card-' + t.id)); });
@@ -3006,9 +3007,9 @@ function longRows(l) {
 }
 // #227: the pages that an entry names, beside its words or as a list of small pictures: a person compares them without looking them up
 const PAGE_LABELS = DATA.page_labels || Object.fromEntries((DATA.items || []).filter(it => it.page && it.page_label).map(it => [it.page, it.page_label]));
-const pagePic = (n, high) => '<div class="imgs"><img loading="lazy" src="' + png(n) + '"' + box(png(n).slice(1), high) + ' alt="PDF ' + esc(n) + ', the printed page"></div>';
-const pageBeside = (n, words) => '<li><div class="ln-two pg-two"><div>' + pagePic(n, 440) + wholePage(n, PAGE_LABELS[n]) + '</div><div><h4>' + pdfPage(n, PAGE_LABELS[n]) + '</h4>' + words + '</div></div></li>';
-const pageTile = n => '<li>' + pagePic(n, 320) + '<b>' + pdfPage(n, PAGE_LABELS[n]) + '</b><br>' + wholePage(n, PAGE_LABELS[n]) + '</li>';
+const pagePic = (n, high) => '<div class="imgs"><img loading="lazy" src="' + png(n) + '"' + box(png(n).slice(1), high) + opens(pdfPage(n, PAGE_LABELS[n]) + ', the printed page') + '></div>';
+const pageBeside = (n, words) => '<li><div class="ln-two pg-two"><div>' + pagePic(n, 440) + '</div><div><h4>' + pdfPage(n, PAGE_LABELS[n]) + '</h4>' + words + '</div></div></li>';
+const pageTile = n => '<li>' + pagePic(n, 320) + '<b>' + pdfPage(n, PAGE_LABELS[n]) + '</b></li>';
 const pageTiles = (id, ps) => longList(id, 'Pages Named (' + fmtN(ps.length) + ')', '', ps, pageTile, 'tp-grid', false);
 document.addEventListener('toggle', e => {               // a list that twFolds has already drawn keeps its rows, and the focus in them
   const d = e.target; if (d.matches && d.matches('details[data-long]') && !(d.open && d.querySelector('.long-body').firstChild)) longDraw(d);
@@ -3050,7 +3051,7 @@ function moreAcross(ns, row) {
 }
 function moreStrip(n, press) {                                 // half the page's width at its edge, with the number in the middle, cut from the page's picture by the browser
   const s = SIZES[png(n.page).slice(1)] || [612, 792], h = Math.min(s[1], Math.max(.1 * s[1], n.at + 30)), left = Math.min(0, Math.max(-100, 50 - 200 * (n.x == null ? s[0] / 2 : n.x) / s[0]));
-  return '<li><div class="imgs"><div class="pn-strip ' + n.edge + '" style="aspect-ratio:' + Math.round(s[0] / 2) + ' / ' + Math.round(h) + '"><img loading="lazy" src="' + png(n.page) + '" style="left:' + left.toFixed(1) + '%" alt="The ' + n.edge + ' of PDF ' + n.page + ', with the page number ' + esc(n.text) + '"></div></div><b>' + pdfPage(n.page, n.text) + '</b><br>' + wholePage(n.page, n.text) + (press || '') + '</li>';
+  return '<li><div class="imgs"><div class="pn-strip ' + n.edge + '" style="aspect-ratio:' + Math.round(s[0] / 2) + ' / ' + Math.round(h) + '"><img loading="lazy" src="' + png(n.page) + '" style="left:' + left.toFixed(1) + '%"' + (n.text ? ' data-lab="' + esc(n.text) + '"' : '') + opens('The ' + n.edge + ' of PDF ' + n.page + ', with the page number ' + esc(n.text)) + '></div></div><b>' + pdfPage(n.page, n.text) + '</b>' + (press || '') + '</li>';
 }
 function morePics(t) {
   const o = t.offer, all = o.numbers.length <= o.first.length;
@@ -3188,7 +3189,7 @@ function hgStatus(t) {
 }
 function hgPictures(t) {                                // the first and the last place, and the unusual ones
   const free = t.offer.lines.filter(r => !r.why), odd = free.filter(r => r.odd), usual = free.filter(r => !r.odd), ends = usual.length ? [usual[0], ...(usual.length > 1 ? [usual[usual.length - 1]] : [])] : [];
-  const pic = (r, say) => '<figure>' + hgStrip(r) + '<figcaption>' + say + ', ' + pdfPage(r.page, r.label) + (r.odd ? ': ' + esc(r.odd) : '') + ' ' + wholePage(r.page, r.label) + '</figcaption></figure>';
+  const pic = (r, say) => '<figure>' + hgStrip(r) + '<figcaption>' + say + ', ' + pdfPage(r.page, r.label) + (r.odd ? ': ' + esc(r.odd) : '') + '</figcaption></figure>';
   return '<div class="hg-pics">' + ends.map((r, i) => pic(r, i ? 'Last line' : ends.length > 1 ? 'First line' : 'The line')).join('') + odd.slice(0, HG_PICS).map(r => pic(r, 'Unusual line')).join('') + '</div>' +
     (odd.length > HG_PICS ? '<p>' + plural(odd.length - HG_PICS, 'additional unusual line stands', 'additional unusual lines stand') + ' at the top of the list below.</p>' : '');
 }
@@ -3196,7 +3197,7 @@ function hgRow(t, r, i) {
   const v = hgNow(t), id = 'hg-' + t.id.split(':').pop() + '-' + i, same = !r.why && r.level === v.level;
   const note = [r.why, same ? 'Already a heading at this level.' : r.level ? 'Now a heading at ' + hgLevel(r.level) + '.' : '', r.odd ? 'Unusual: ' + r.odd + '.' : ''].filter(Boolean).map(esc).join(' ');
   return '<li>' + (r.why || same ? '<div>“' + esc(r.text) + '”</div>' : '<label><input type="checkbox" data-hg="tick" data-obj="' + esc(r.obj) + '"' + (v.on.has(r.obj) ? ' checked' : '') + (finished ? ' disabled' : '') + (note ? ' aria-describedby="' + esc(id) + '"' : '') + '> “' + esc(r.text) + '”</label>') +
-    (note ? '<div class="ctx" id="' + esc(id) + '">' + note + '</div>' : '') + '<div>' + pdfPage(r.page, r.label) + ' · ' + wholePage(r.page, r.label) + '</div>' + hgStrip(r) + '</li>';
+    (note ? '<div class="ctx" id="' + esc(id) + '">' + note + '</div>' : '') + '<div>' + pdfPage(r.page, r.label) + '</div>' + hgStrip(r) + '</li>';
 }
 function hgPager(t, pos) {                              // ten lines at a time, as under "Languages"
   const pages = Math.ceil(t.offer.lines.length / HG_ROWS);
@@ -3228,7 +3229,7 @@ function hgFind() {
   const f = hgFrom, seen = f.lines || [];
   return '<h3 id="hgFindTitle">Start from One Line</h3><p>If the headings of the book are not in a group here, open a page that has one of them. The lines that look like it are then shown as a group of their own.</p>' +
     '<div class="st-acts"><label>PDF Page <input type="text" inputmode="numeric" data-hg="pageno" value="' + esc(f.page) + '" autocomplete="off"></label><button type="button" data-hg="show">Show the possible headings on this page</button><span id="hgSay">' + esc(f.say) + '</span></div>' +
-    (seen.length ? '<ul class="rh-list">' + seen.map(r => '<li><div>“' + esc(r.text) + '”' + (r.level ? ' <span class="ctx">Now a heading at ' + hgLevel(r.level) + '.</span>' : '') + '</div>' + hgStrip({ ...r, page: f.shown }) + wholePage(f.shown, PAGE_LABELS[f.shown]) + ' ' +
+    (seen.length ? '<ul class="rh-list">' + seen.map(r => '<li><div>“' + esc(r.text) + '”' + (r.level ? ' <span class="ctx">Now a heading at ' + hgLevel(r.level) + '.</span>' : '') + '</div>' + hgStrip({ ...r, page: f.shown }) +
       (r.why ? '<div class="ctx">' + esc(r.why) + '</div>' : r.card && addById[r.card] ? '<button type="button" data-hg="goto" data-card="' + esc(r.card) + '" aria-label="Show the group with “' + esc(r.text) + '”">Show the group with this line</button>'
         : '<button type="button" data-hg="find" data-obj="' + esc(r.obj) + '" aria-label="Find lines that look like this one: “' + esc(r.text) + '”">Find lines that look like this one</button>') + '</li>').join('') + '</ul>' : '');
 }
@@ -3323,18 +3324,19 @@ function ftName(id) {
   return (list ? 'List ' : 'Table ') + fmtN(a.i + 1) + ': ' + (it.page == null ? '' : pdfPage(it.page, it.page_label) + ', ') + (list ? plural(a.size, 'entry', 'entries') : plural(a.size, 'row', 'rows'));
 }
 function ftLook(id) {                                   // the place on the page and the words, numbered alike
-  const w = ftWords[id]; if (!w) return '<p class="ctx">' + (ftFailed.has(id) ? 'The words could not be loaded. "Load again" below the list repeats the attempt.' : 'The words are being read.') + '</p>';
-  if (!w.parts.length) return '<p>The words can\'t be shown here. Compare the whole page, and decide on the card.</p>';
+  const w = ftWords[id], n = byId[id].page, whole = n == null ? '' : pagePic(n, 440);
+  if (!w) return ftFailed.has(id) ? '<p class="ctx">The words could not be loaded. "Load again" below the list repeats the attempt.</p>' + whole : '<p class="ctx">The words are being read.</p>';
+  if (!w.parts.length) return '<p>The words can\'t be shown here. Compare the whole page, and decide on the card.</p>' + whole;
   const pics = [...new Set(w.parts.map(p => p.page))].map(n => hgStrip({ page: n, vis: w.vis[n], boxes: w.parts.map((p, i) => [p.box, i + 1, p.page]).filter(x => x[2] === n), alt: 'PDF ' + n + ', this ' + ftWord(ftAt[id].g, 1) + ' as printed' }));
   return '<div class="ft-two"><div>' + pics.join('') + '</div><div><b>In Reading Order</b><ol' + (w.parts.length > 12 ? ' class="many"' : '') + '>' +      // all of them: a fold could hide a wrong order
     w.parts.map((p, i) => '<li value="' + (i + 1) + '">' + esc(p.text) + '</li>').join('') + '</ol></div></div>';
 }
 function ftRow(id) {
-  const a = ftAt[id], st = ftStatus(id), it = byId[id], key = a.n + '-' + a.i, name = ftName(id), one = ftWord(a.g, 1);
+  const a = ftAt[id], st = ftStatus(id), key = a.n + '-' + a.i, name = ftName(id), one = ftWord(a.g, 1);
   const why = a.odd && !st ? '<p class="ctx" id="ft-why-' + key + '">This may be a real ' + one + ': ' + esc(a.odd) + '.</p>' : '';
   return '<li id="ft-' + key + '" data-ft-id="' + esc(id) + '"' + (st ? ' class="yes"' : '') + ' tabindex="-1"><div class="ft-top"><h5>' +
     (st || ftNone(id) || finished ? name : '<label><input type="checkbox" data-ft="tick"' + (ftTicked(id) ? ' checked' : '') + (why ? ' aria-describedby="ft-why-' + key + '"' : '') + '> ' + name + '</label>') + '</h5>' +
-    '<span>' + (it.page == null ? '' : wholePage(it.page, it.page_label) + ' · ') + '<a href="#card-' + esc(id) + '" data-ft="card" aria-label="Go to the card of ' + name + '">Go to its card</a></span></div>' + why + '<div class="ft-look">' + ftLook(id) + '</div>' +
+    '<span><a href="#card-' + esc(id) + '" data-ft="card" aria-label="Go to the card of ' + name + '">Go to its card</a></span></div>' + why + '<div class="ft-look">' + ftLook(id) + '</div>' +
     '<div class="st-acts ft-end">' + (st ? '<span class="st-status' + (st === 'approved' ? ' yes' : '') + '" id="ft-said-' + key + '">' + (st === 'approved' ? 'Approved: ordinary text.' : st === 'rejected' ? 'Rejected: it stays a ' + one + '.' : 'Decided on its card.') + '</span>' : '') +
     (finished ? '' : st ? '<button type="button" data-ft="clear" aria-label="Clear this choice: ' + name + '" aria-describedby="ft-said-' + key + '">Clear this choice</button>'
       : '<button type="button" data-ft="keep" aria-label="Keep as a ' + one + ': ' + name + '">Keep as a ' + one + '</button>') + '</div></li>';
@@ -3488,9 +3490,9 @@ function renderSymbols() {
   box.hidden = !gs.length; if (!gs.length) return;
   const all = gs.reduce((n, [g]) => n + symPlaces(g).length, 0);
   const place = p => { const a = symAdd(p), v = p.vis, b = v && p.box;      // the printed line beside its characters: nothing has to be opened to compare them
-    return '<li><div>' + pdfPage(p.page, p.label) + ': “' + esc(p.before || '') + '<mark>' + (a ? esc(a.value) : '▯') + '</mark>' + esc(p.after || '') + '”' +
-      (a ? ' <a href="#card-' + esc(aid(a)) + '" data-sym-card="' + esc(aid(a)) + '">Change this place</a>' : '') + ' ' + wholePage(p.page, p.label) + '</div>' +
-      (b ? '<div class="imgs">' + hgStrip({ page: p.page, vis: v, sharp: true, boxes: [[[Math.max(v[0], b[0] - 1), b[1] - 1, Math.min(v[2], b[2] + 1), b[3] + 1], '']],
+    return '<li><div>' + (b ? pdfPage : pageLink)(p.page, p.label) + ': “' + esc(p.before || '') + '<mark>' + (a ? esc(a.value) : '▯') + '</mark>' + esc(p.after || '') + '”' +
+      (a ? ' <a href="#card-' + esc(aid(a)) + '" data-sym-card="' + esc(aid(a)) + '">Change this place</a>' : '') + '</div>' +
+      (b ? '<div class="imgs">' + hgStrip({ page: p.page, label: p.label, vis: v, sharp: true, boxes: [[[Math.max(v[0], b[0] - 1), b[1] - 1, Math.min(v[2], b[2] + 1), b[3] + 1], '']],
         alt: 'PDF ' + p.page + ', the printed line with the drawing outlined: “' + (p.before || '') + '▯' + (p.after || '') + '”' }) + '</div>' : '') + '</li>'; };
   redraw(box, '<h2 id="symTitle" tabindex="-1">Symbols Inside Words (' + fmtN(all) + ')</h2>' +
     '<p>Each of these is a letter or sound mark that the PDF draws as a tiny picture, so a screen reader skips it in the middle of the word. Compare each drawing with the page, look at ' +
@@ -3685,43 +3687,53 @@ cards.addEventListener('click', e => {
     const id = t.closest('.card').dataset.aid; state.additions = state.additions.filter(a => aid(a) !== id); persist(); render(); return;
   }
 });
-// #227: a page or a picture enlarged on top of this page. The arrow keys scroll it, "Larger" and "Smaller" change its size around its middle, and Escape
-// closes it: the focus then returns to the button. A page is its 200 dpi picture, with the small one behind it until that is there.
+// #227: a page or a picture, larger, on top of this page: opened by its picture, at the place that was clicked, or at the outlined line. The arrow keys
+// scroll it, + and − change its size around its middle. "×", Escape and a click beside it close it: the focus then returns to the picture. A page is its
+// 200 dpi picture, with the small one behind it until that is there.
 const zoomAt = n => (SIZES[png(n).slice(1)] || []).map(x => x * 200 / 72);      // the small pictures have one pixel for each point
-function openZoom(el) {
-  const press = el.closest('[data-enlarge]'), by = el.closest('figure, li, article, section'), img = press ? press.closest('figure') && press.closest('figure').querySelector('img') : el;
-  const n = +(press ? press.dataset.enlarge : el.dataset.page || (/\/(?:page|large)_(\d+)\.png$/.exec(el.src) || [])[1]), back = press || by && by.querySelector('[data-enlarge="' + (n || '') + '"]');
-  if (!n && !img) return;
-  const dlg = document.getElementById('zoom'), lab = (back && back.dataset.lab) || PAGE_LABELS[n], name = n ? pdfPage(n, lab) : esc(img.alt || 'Picture');
-  dlg.innerHTML = '<div class="zoom-top"><h2 id="zoomTitle">' + name + '</h2><div class="buttons"><span id="zoomSize" role="status"></span>' +
-    '<button type="button" data-zoom="1.25">Larger</button><button type="button" data-zoom="0.8">Smaller</button><button type="button" data-zoom="close">Close</button></div></div>' +
-    '<div class="zoom-view" tabindex="0" role="region" aria-label="' + name + ', enlarged. The arrow keys scroll it."><div class="zoom-pic"><img alt="' + name + (n ? ', the printed page' : '') + '"></div></div>';
-  const view = dlg.querySelector('.zoom-view'), pic = dlg.querySelector('.zoom-pic'), big = dlg.querySelector('img'); let fit = 0, wide = 0, most = 0;
+function zoomPlace(img, e, n) {                         // [where to open, as parts of the page's width and height; the outlines beside the picture]
+  const r = img.getBoundingClientRect(), of = (x, y) => [(x - r.left) / (r.width || 1), (y - r.top) / (r.height || 1)], strip = img.closest('.hg-strip'), part = (img.dataset.part || '').split(' ').map(Number), s = SIZES[png(n).slice(1)];
+  const lines = strip ? [...strip.querySelectorAll('i')].map(i => { const b = i.getBoundingClientRect(); return [...of(b.left, b.top), b.width / (r.width || 1), b.height / (r.height || 1), i.innerHTML]; }) : [], l = lines[0];
+  const at = e.detail ? of(e.clientX, e.clientY) : l ? [l[0] + l[2] / 2, l[1] + l[3] / 2] : [.5, 0];
+  return [part.length < 4 ? at : s ? [0, 1].map(i => (part[i] + at[i] * (part[i + 2] - part[i])) / s[i]) : [.5, 0], lines];      // part: the picture is cut out of its page
+}
+function openZoom(el, e) {                              // el: a picture, or the name of a page whose picture isn't shown
+  const pressed = el.tagName !== 'IMG', n = +(pressed ? el.dataset.opens : el.dataset.page || (/\/(?:page|large)_(\d+)\.png$/.exec(el.src) || [])[1]), [at, lines] = pressed ? [[.5, 0], []] : zoomPlace(el, e, n);
+  const dlg = document.getElementById('zoom'), name = n ? pdfPage(n, el.dataset.lab || PAGE_LABELS[n]) : esc(el.alt || 'Picture'), part = x => 100 * x + '%';
+  dlg.innerHTML = '<div class="zoom-top"><h2 id="zoomTitle">' + name + '</h2><div class="buttons"><button type="button" data-zoom="0.8" aria-label="Zoom out">−</button><span id="zoomSize" role="status">100%</span>' +
+    '<button type="button" data-zoom="1.25" aria-label="Zoom in">+</button><button type="button" data-zoom="close" aria-label="Close">×</button></div></div>' +
+    '<div class="zoom-view" tabindex="0" role="region" aria-label="' + name + '. The arrow keys scroll it."><div class="zoom-pic"><img alt="' + name + (n ? ', the printed page' : '') + '">' +
+    lines.map(l => '<i style="left:' + part(l[0]) + ';top:' + part(l[1]) + ';width:' + part(l[2]) + ';height:' + part(l[3]) + '">' + l[4] + '</i>').join('') + '</div></div>';
+  const view = dlg.querySelector('.zoom-view'), pic = dlg.querySelector('.zoom-pic'), big = dlg.querySelector('img'); let fit = 0, wide = 0, most = 0, beside = false;
+  const middle = (x, y) => { view.scrollLeft = x * pic.offsetWidth - view.clientWidth / 2; view.scrollTop = y * pic.offsetHeight - view.clientHeight / 2; };
   const size = w => {                                   // the middle of what is shown stays in the middle
-    const x = (view.scrollLeft + view.clientWidth / 2) / (pic.offsetWidth || 1), y = (view.scrollTop + view.clientHeight / 2) / (pic.offsetHeight || 1), first = !wide;
-    wide = Math.max(Math.min(fit, 200), Math.min(most, w)); pic.style.width = Math.round(wide) + 'px'; if (first) return;
-    view.scrollLeft = x * pic.offsetWidth - view.clientWidth / 2; view.scrollTop = y * pic.offsetHeight - view.clientHeight / 2;
-    document.getElementById('zoomSize').textContent = 'Size: ' + Math.round(100 * wide / fit) + '%' + (wide >= most ? ', the largest' : wide <= Math.min(fit, 200) ? ', the smallest' : '');
+    const x = (view.scrollLeft + view.clientWidth / 2) / (pic.offsetWidth || 1), y = (view.scrollTop + view.clientHeight / 2) / (pic.offsetHeight || 1), least = Math.min(fit, 200);
+    wide = Math.max(least, Math.min(most, w)); pic.style.width = Math.round(wide) + 'px'; middle(x, y);
+    const end = wide >= most ? 'largest' : wide <= least ? 'smallest' : '', says = Math.round(100 * wide / fit) + '%' + (end ? '<span class="sr-only">, the ' + end + ' size</span>' : ''), out = document.getElementById('zoomSize'); if (out.innerHTML !== says) out.innerHTML = says;
+    dlg.querySelector('[data-zoom="1.25"]').setAttribute('aria-disabled', end === 'largest'); dlg.querySelector('[data-zoom="0.8"]').setAttribute('aria-disabled', end === 'smallest');
   };
   const start = ([w, h]) => {                           // a page as wide as the window allows, any other picture whole
-    pic.style.aspectRatio = w + ' / ' + h; fit = Math.min(view.clientWidth, n ? w : Math.min(2 * w, view.clientHeight * w / h)); most = Math.max(fit, (n ? 2 : 4) * w); size(fit);
+    pic.style.aspectRatio = w + ' / ' + h; fit = Math.min(view.clientWidth, n ? w : Math.min(2 * w, view.clientHeight * w / h)); most = Math.max(fit, (n ? 2 : 4) * w); size(fit); middle(...at);
   };
-  dlg.onclick = e => { const z = e.target.dataset.zoom; if (z === 'close') dlg.close(); else if (z && fit) size(wide * z); };
+  const outside = e => { const b = dlg.getBoundingClientRect(); return e.target === dlg && (e.clientX < b.left || e.clientX > b.right || e.clientY < b.top || e.clientY > b.bottom); };
+  dlg.onpointerdown = e => { beside = outside(e); };    // a drag that starts inside and ends beside the dialog doesn't close it
+  dlg.onclick = e => { const z = e.target.dataset.zoom; if (z === 'close' || beside && outside(e)) dlg.close(); else if (z && fit) size(wide * z); };
   dlg.onkeydown = e => {                                // on a button too
-    const d = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] }[e.key]; if (!d || e.target === view) return;
+    const d = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] }[e.key], z = e.ctrlKey || e.metaKey || e.altKey ? 0 : { '+': 1.25, '=': 1.25, '-': .8, '−': .8 }[e.key];
+    if (z && fit) { e.preventDefault(); return size(wide * z); } if (!d || e.target === view) return;
     e.preventDefault(); view.scrollBy(d[0] * 60, d[1] * 60);
   };
-  dlg.onclose = () => { dlg.onclick = dlg.onkeydown = dlg.onclose = null; dlg.innerHTML = ''; if (back && back.isConnected) back.focus({ preventScroll: true }); };
+  dlg.onclose = () => { dlg.onpointerdown = dlg.onclick = dlg.onkeydown = dlg.onclose = null; dlg.innerHTML = ''; if (el.isConnected) el.focus({ preventScroll: true }); };
   dlg.showModal(); view.focus();
   const known = n ? zoomAt(n) : [];
   if (known.length) { start(known); pic.style.backgroundImage = 'url("' + png(n) + '")'; }
   big.onload = () => { if (!fit) start([big.naturalWidth, big.naturalHeight]); };
   big.onerror = () => { big.onerror = null; if (n) big.src = png(n); };      // the large picture could not be made
-  big.src = n ? large(n) : img.src;
+  big.src = n ? large(n) : el.src;
 }
-document.addEventListener('click', e => {               // a button that enlarges, or any picture of a page, a figure or a word (cards, the add form)
-  const t = e.target; if (!t.closest) return;
-  if (t.closest('[data-enlarge]') || t.tagName === 'IMG' && t.closest('.imgs, .hg-strip')) openZoom(t);
+document.addEventListener('click', e => { const el = e.target.closest && e.target.closest('[data-opens]'); if (el) openZoom(el, e); });
+document.addEventListener('keydown', e => {             // a picture is pressed like a button
+  if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('img[data-opens]')) { e.preventDefault(); if (!e.repeat) openZoom(e.target, e); }
 });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && document.body.classList.contains('nav-open')) setNav(false); });
 // a view chosen by the reviewer (#58): kept in this browser, as Hide header is; focus stays on the radio, and the number
@@ -3959,7 +3971,7 @@ function withLinks(words, links, card) {                // review 07 L1: each se
   for (const l of links || []) {
     const e = esc(l.text), i = t.indexOf(e, pos); if (i < 0) continue;
     const a = l.card && (byId[l.card] || addById[l.card]) || !l.page ? card(l.card, l.text)
-      : '<button type="button" class="enlarge" data-enlarge="' + esc(l.page) + '" aria-label="' + e + ': enlarge the page">' + e + '</button>';      // #227: a heading that no card decides
+      : pageLink(l.page, PAGE_LABELS[l.page], e);      // #227: a heading that no card decides
     t = t.slice(0, i) + a + t.slice(i + e.length); pos = i + a.length;
   }
   return t;

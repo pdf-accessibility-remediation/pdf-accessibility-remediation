@@ -212,7 +212,7 @@ Decoration rules are described in words (**Hides**, **Where on the page**, **Mar
 
 **Images:** every card with a page shows that page; heading decisions also show the pages either side. A card that names several pages, such as a deferral, shows up to six of them. More stand in a closed fold, "Pages Named (15)", as small pictures, ten at a time. A range over more than half of the PDF names no page in particular and adds no pictures. Alt text shows the figure crop. An OCR word shows the word cut from the scan, the same image the AI read. Page images are made the first time you scroll to them, so there is no limit on how many a PDF can have.
 
-**Enlarging a page:** "Enlarge the page", "Enlarge PDF 12" or a click on the picture opens it on top of the review page, at 200 dots per inch, so small print, handwriting and formulas can be read. "Larger" and "Smaller" change its size, the arrow keys scroll it, and "Close" or the Escape key goes back to the same place on the review page. Figures and words cut from the scan open the same way ("Enlarge the figure", "Enlarge the word").
+**A page, larger:** a click on any picture opens it on top of the review page, at 200 dots per inch, so small print, handwriting and formulas can be read. With the keyboard, Tab reaches the picture and Enter or the space bar opens it. It opens at the place that was clicked, or at the outlined line. "+" and "−" change its size (the keys do too), the arrow keys scroll it, and "×", the Escape key or a click beside the page goes back to the same place on the review page. Figures and words cut from the scan open the same way. Where only a page's name is shown, the name is a link that opens the page.
 
 **A figure drawn at a low resolution** (under 150 ppi) has an **Image Resolution** line on its alt text card, or on the card for adding its alt text. Write the alt text as usual: replacing the image is a hand edit, done after the review (see [Finding images that need a better copy](hand-edits.md#finding-images-that-need-a-better-copy)).
 
@@ -753,8 +753,8 @@ On a scan, a printed table is read as ordinary text, with no rows or columns. "T
 to a person, one at a time. A table is built only when the person selects "Build this table" on it. Until then nothing changes, and
 no button approves more than one.
 
-- **The Printed Page** is on the left, **What Was Read** on the right. Selecting a cell lights its row, its column and its place on the page. The arrow keys move between cells. "Show the page larger" gives the picture the whole width.
-- "Enlarge the page" opens the page large on top of the review page, at 200 dots per inch.
+- **The Printed Page** is on the left, **What Was Read** on the right. Selecting a cell lights its row, its column and its place on the page. Moving the pointer over a cell does the same. The arrow keys move between cells.
+- A click on the picture opens the page large on top of the review page, at 200 dots per inch.
 - Compare every word, column name and value with the page. A dashed cell marked "(check)" is doubtful. "Cells to Check" lists these cells under each reason, and selecting one goes to it in the table.
 - A number is marked when it is written differently from most others in its column: no decimal point where the others have one, a missing or misplaced comma, a hyphen, colon, gap or letter inside. Columns with fewer than four numbers, year ranges and rows in another unit are left unmarked. Where a column holds a second number in brackets, as in 120 (45%), only the first one is compared. The value itself is never changed.
 - **A number without a mark can be wrong too.** A misread digit (37 for 31) looks like any other number, and no mark finds it.
@@ -770,7 +770,7 @@ project has tested yet how often a person misses such an error in this view. Lis
 ### Scanned pages that look like plain text
 
 Some page scans are tagged as one picture although only text is printed on them. "Scanned Pages That Look Like Plain Text" (#227)
-shows these pages small, none selected. "Enlarge the page" under each one opens it large on top of the review page, where handwriting,
+shows these pages small, none selected. A click on a page opens it large on top of the review page, where handwriting,
 formulas and small drawings can be seen. The person selects the pages that hold only text, one by one, then "Treat selected pages as text",
 and confirms once for the pages named there. No button selects all of them. Each page can be taken back with "Keep as a picture".
 A page on which two or more lines look like formulas isn't offered and stays a picture: formulas go to a person. A single or badly
@@ -840,7 +840,7 @@ The comparison can miss a line: a title in a scan with exactly the running head'
 head. So the card of each rule that hides text lists every line it hides, in "All Lines This Rule Hides (62)" (#227), which is closed at
 first. When screen readers read one of them, the heading counts the others: "All Lines This Rule Hides (61 of 62)".
 
-- **Each line** stands beside the half of its page that holds it, outlined on the picture, with "Enlarge the page" below it. "Let
+- **Each line** stands beside the half of its page that holds it, outlined on the picture. A click on the picture opens the whole page. "Let
   screen readers read this line" takes it out of the rule, which still hides the others. "Undo my choice" takes the choice back.
 - **The order:** running heads repeat from page to page. Lines whose words, without the page number, don't repeat come first, because they
   are the most likely to belong to the text. Lines that are only a number come last. Ten lines are shown at a time.
@@ -861,8 +861,8 @@ the page labels stored in it (#227; how: "Additional page numbers" under [Work o
 the card of the rule that missed them.
 
 - **What the card shows:** how many numbers, on which pages, what confirms them, and what stands at the other end of these pages. A number
-  there is marked, because a page has only one page number. Below are the edges of three pages, the least certain ones, each with
-  "Enlarge the page". "All 36 Additional Page Numbers" opens the full list, ten at a time.
+  there is marked, because a page has only one page number. Below are the edges of three pages, the least certain ones. A click
+  on one opens the whole page. "All 36 Additional Page Numbers" opens the full list, ten at a time.
 - **"Approve"** hides these numbers together with the rule's own. The tick "Also hide the 36 additional page numbers" stands below it.
   Without the tick the rule is approved alone, and a screen reader still reads the additional numbers. The line below the tick says which
   of the two holds.
