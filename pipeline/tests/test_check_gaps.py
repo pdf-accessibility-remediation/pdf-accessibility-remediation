@@ -41,8 +41,10 @@ def test_a_heading_without_a_choice_opens_the_form_with_it_chosen():
 def test_a_skipped_level_is_two_links_with_one_key():
     g = gaps_of([head(1, 1, 'Title'), head(2, 3, 'Deep'), head(3, 2, 'Part'), head(4, 5, 'Deeper')])['heading_skips']
     assert [(l['key'], l['level'], l['say'], l.get('mid')) for l in g['links']] == [
-        ('1 0>2 0', 1, '"Title"', None), ('1 0>2 0', 3, '"Deep"', 'then, with no H2 between them:'),
-        ('3 0>4 0', 2, '"Part"', None), ('3 0>4 0', 5, '"Deeper"', 'then, with no H3 or H4 between them:')]
+        ('2 0', 1, '"Title"', None), ('2 0', 3, '"Deep"', 'then, with no H2 between them:'),
+        ('4 0', 2, '"Part"', None), ('4 0', 5, '"Deeper"', 'then, with no H3 or H4 between them:')]
+    was, now = (gaps_of([head(1, 1, 'Title'), head(2, n, 'Misread', touched=True), head(3, 3, 'Deep')])['heading_skips']['links'] for n in (1, 0))
+    assert [l['say'] for l in was + now] == ['"Misread"', '"Deep"', '"Title"', '"Deep"'] and {l['key'] for l in was + now} == {'3 0'}      # still skipped: the same place, still open
     many = gaps_of([head(i, 1 if i % 2 else 3, f'H {i}') for i in range(1, 21)])['heading_skips']; assert len(many['links']) == 20 and '; and 6 more' in many['what']
 
 
@@ -118,6 +120,9 @@ def test_a_row_goes_to_its_card_or_opens_the_form_or_its_page(tmp_path, monkeypa
     html = drawn(tmp_path, monkeypatch, say=f'(gotCheck({json.dumps({"problems": OK, "gaps": [g]})}, state.saved_at), checkBody())', items=items, check=None)
     got = re.findall(r'<li><(\w+)([^>]*)>', html)
     assert [t for t, _ in got] == ['a', 'button', 'a', 'div'] and 'data-card="alt:9 0"' in got[0][1] and 'data-opens="1"' in got[1][1] and 'data-add-kind="retype"' in got[2][1]
+    bare = gap('figures_without_alt', 'Figures', link('9 0', 'No alt text', add={'kind': 'alt', 'target': '9 0'}), link('8 0', 'No alt text', add={'kind': 'alt', 'target': '8 0'}))
+    (tmp_path / 'b').mkdir(); html = drawn(tmp_path / 'b', monkeypatch, say=f'(gotCheck({json.dumps({"problems": OK, "gaps": [bare]})}, state.saved_at), checkBody())', items=items, check=None)
+    assert re.findall(r'<li><(\w+) [^>]*?data-(\w+)="([^"]*)"', html) == [('a', 'card', 'alt:9 0'), ('button', 'opens', '1')]      # a rejected alt text: its card, where "Change" is
 
 
 def test_the_dialog_keeps_its_title_and_its_button_and_scrolls_between_them():

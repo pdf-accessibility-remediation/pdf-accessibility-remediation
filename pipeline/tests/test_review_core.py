@@ -522,7 +522,7 @@ def test_two_skips_in_a_row_each_have_both_of_their_headings():
                               {'obj': 'e', 'style': 'H6', 'level': 'H6', 'page': 4, 'text': 'Deeper'}])
     g = gap_ids({'retype': [{'obj': 'b', 'type': 'H2'}, {'obj': 'c', 'type': 'H4'}, {'obj': 'e', 'type': 'H6'}]}, dg)['heading_skips']
     assert g['what'].startswith('2 heading levels skipped') and g['what'].count('H4 "Deep" (PDF 3)') == 2
-    assert [(l['key'], l['card'], l['level']) for l in g['links']] == [('b>c', 'retype:b', 2), ('b>c', 'retype:c', 4), ('c>e', 'retype:c', 4), ('c>e', 'retype:e', 6)]
+    assert [(l['key'], l['card'], l['level']) for l in g['links']] == [('c', 'retype:b', 2), ('c', 'retype:c', 4), ('e', 'retype:c', 4), ('e', 'retype:e', 6)]
     assert [l.get('mid') for l in g['links']] == [None, 'then, with no H3 between them:', None, 'then, with no H5 between them:']
     at = 0
     for l in g['links']: at = g['what'].index(l['text'], at) + len(l['text'])

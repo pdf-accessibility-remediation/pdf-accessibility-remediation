@@ -2653,7 +2653,8 @@ def _head_place(h):
     """A heading of the result: its card, or the Add form for one that no choice decides"""
     return {'say': _quoted(h['text']), **headlist.link(h), **({'add': {'kind': 'retype', 'target': h['obj']}} if h.get('obj') and not h.get('card') else {})}
 def _skip_links(skips):
-    """Two places for each skipped level, the heading before and the one after, with one key. skips: [(key, [(level, place), (level, place)])]"""
+    """Two places for each skipped level, the heading before and the one after, with one key: the one after's, so the place
+    stays the same (and open) when another heading comes to stand before it. skips: [(key, [(level, place), (level, place)])]"""
     out = []
     for key, ((a, one), (b, two)) in skips:
         no = [f'H{n}' for n in range(a + 1, b)]
@@ -2792,13 +2793,13 @@ def _gaps_59(wo, digest, by_obj, styles, figs, ai=None, heads=None):
             out.append({**skip, 'what': f'{len(skips)} heading level{"s" if len(skips) != 1 else ""} skipped: '
                         + '; '.join(f'{headlist.say(a)} then {headlist.say(b)}' for a, b, _t in near) + (f'; and {len(skips) - len(near)} more' if len(skips) > len(near) else '')
                         + '. ' + skip['rule'],
-                        'links': _skip_links([(f'{key[id(a)]}>{key[id(b)]}', [(h['level'], _head_place(h)) for h in (a, b)]) for a, b, _t in skips])})
+                        'links': _skip_links([(key[id(b)], [(h['level'], _head_place(h)) for h in (a, b)]) for a, b, _t in skips])})
     elif skips:
         say = lambda h: f'H{h[3]} "{str(h[4].get("text") or "")[:50]}" (PDF {h[0]})'
         place = lambda h: (h[3], {'say': _quoted(h[4].get('text')), 'text': say(h), 'page': h[0], **({'card': f'retype:{h[4].get("obj")}'} if h[4].get('obj') in retype else {})})
         out.append({**skip, 'what': f'{len(skips)} heading level{"s" if len(skips) != 1 else ""} skipped: '
                     + '; '.join(f'{say(a)} then {say(b)}' for a, b in skips[:4]) + (f'; and {len(skips) - 4} more' if len(skips) > 4 else '')
-                    + '. ' + skip['rule'], 'links': _skip_links([(f'{a[4].get("obj")}>{b[4].get("obj")}', [place(a), place(b)]) for a, b in skips])})
+                    + '. ' + skip['rule'], 'links': _skip_links([(b[4].get('obj'), [place(a), place(b)]) for a, b in skips])})
     # header columns the executor will refuse (lib/tablegrid.py: a data row with that many cells or fewer)
     tabs = {x['obj']: x for x in tablegroups.all_tables(digest)}
     refuse = []

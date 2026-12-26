@@ -859,7 +859,8 @@ function gapNote(id, r) {                              // what became of a place
 }
 function gapRow(id, r, l, i) {                         // one link: the page, the words, and what became of it
   const made = l.add && l.add.target != null ? 'add:' + l.add.kind + ':' + l.add.target : '';
-  const card = l.card || (state.additions.some(a => aid(a) === made) ? made : ''), last = i === r.links.length - 1;
+  const own = made && !addById[made] ? made.slice(4) : '';      // the AI's own card decides it: a rejected alt text
+  const card = l.card || (state.additions.some(a => aid(a) === made) ? made : byId[own] ? own : ''), last = i === r.links.length - 1;
   const inner = '<span class="ck-p">' + (l.page ? 'PDF ' + esc(l.page) : '') + '</span><span class="ck-t">' + (l.level ? '<b>H' + esc(l.level) + '</b> ' : '') + esc(l.say) + '</span>' +
     '<span class="ck-n">' + (r.done && last ? '<span aria-hidden="true">✓</span> ' + gapNote(id, r) : '') + '</span>';
   const at = ' class="ck-row" data-at="' + esc(id + '|' + r.key + '|' + i) + '"';
