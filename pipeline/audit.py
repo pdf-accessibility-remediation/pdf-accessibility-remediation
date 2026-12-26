@@ -114,10 +114,13 @@ def text_of(e):                                 # characters are fixed once read
     h = _TEXT.get(id(e))                        # so its id stays its own
     if h is None: h = _TEXT[id(e)] = (e, GT(_chars(e)))
     return h[1]                                 # what the digest shows: spaces from gaps (gaptext.py)
+_FIRST = {}                                     # the same for its first page (#227: asked for every element, page after page)
 def first_page(e):
-    if e['mcids']: return min(r[0] for r in e['mcids'])
-    ps = [first_page(k) for k in e['kids']]; ps = [p for p in ps if p]
-    return min(ps) if ps else e['page']
+    h = _FIRST.get(id(e))
+    if h is None:
+        ps = [r[0] for r in e['mcids']] or [p for k in e['kids'] if (p := first_page(k))]
+        h = _FIRST[id(e)] = (e, min(ps) if ps else e['page'])
+    return h[1]
 _ROOT = {}
 def siblings(e):
     par = e['par']
@@ -441,13 +444,14 @@ if len(rest_) > 200:
 chosen_ = {c['obj'] for c in headfilter.choose(rest_, not_likely, max(200, sum(c['obj'] not in not_likely for c in rest_)))}
 candidates = [c for c in all_candidates if c['obj'] in chosen_ or c['obj'] in added and c['obj'] not in not_likely]
 # #227: the lines that could be one of many headings in one look, for a person. A file of its own: the AI never sees it
-_pics = {}
+_pics, _figs = {}, collections.defaultdict(list)                       # _figs: page -> its Figures, in the tree's order
+for e in elems:
+    if mapped(e['style']) == 'Figure': _figs[first_page(e)].append(e)
 def picture_areas(p):                           # a page's pictures, not the scan it is printed on nor a thin banner behind a title
     if p not in _pics:
         pl = PL.pages[p - 1]; boxes = [(i['x0'], i['top'], i['x1'], i['bottom']) for i in pl.images]
         if sum(vis_part(p, *b) for b in boxes) > .6 * vis_area(p): boxes = []
-        for e in elems:
-            if first_page(e) != p or mapped(e['style']) != 'Figure': continue
+        for e in _figs.get(p, ()):
             for a in (lambda a: list(a) if isinstance(a, pikepdf.Array) else [a])(e['el'].get('/A')):
                 b = a.get('/BBox') if isinstance(a, pikepdf.Dictionary) else None
                 if b is not None and len(b) == 4:
