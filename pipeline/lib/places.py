@@ -14,6 +14,8 @@ import contextlib, os, sys, threading, time
 MOST = 6                 # more brings nothing: 8 cores, and the calling process renders the pages and compares what was read
 POLL = 0.01              # the first in line looks for a free place this often (seconds)
 _mine, _held = threading.Lock(), []
+_first = False           # this process is first in line now
+_said = threading.Lock() # taken once and never given back: the log says once per process that the folder can't be used
 
 def folder():
     """One folder per user, whatever TMPDIR a process has, as for the auto-tagger's slots."""
@@ -23,6 +25,7 @@ def folder():
 def count(cores=None): return max(1, min(MOST, (cores or os.cpu_count() or 1) * 3 // 4))
 
 def _take(over):
+    global _first
     import fcntl
     d = folder(); os.makedirs(d, exist_ok=True)
     with _mine:                                                # one request per process in the common line
@@ -31,7 +34,7 @@ def _take(over):
         files = [open(os.path.join(d, f'place{k}.lock'), 'a') for k in range(count())]; got = None
         try:
             with open(os.path.join(d, 'turn.lock'), 'a') as turn:
-                fcntl.flock(turn, fcntl.LOCK_EX)
+                fcntl.flock(turn, fcntl.LOCK_EX); _first = True
                 while got is None and not over():
                     for f in files:
                         try: fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB); got = f; break
@@ -40,13 +43,14 @@ def _take(over):
             if got is not None: _held.append(got)
             return got
         finally:
+            _first = False
             for f in files:
                 if f is not got: f.close()
 
 def wanted():
     """Whether another process is first in line for a place now: work that keeps its place for longer than a page asks this."""
     import fcntl
-    if _mine.locked(): return False                            # this process is in line itself; the others' turn shows when it is served
+    if _first and len(_held) < count(): return False           # first in line itself: those that have the other places see it and give one up
     try:
         with open(os.path.join(folder(), 'turn.lock'), 'a') as turn: fcntl.flock(turn, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except BlockingIOError: return True
@@ -55,10 +59,14 @@ def wanted():
 
 @contextlib.contextmanager
 def place(over=lambda: False):
-    """Waits for a place and holds it. Where the folder or its locks can't be used, the work goes on without one. `over` says that
-    the work has been done meanwhile: the wait then ends without a place."""
+    """Waits for a place and holds it. Where the folder or its locks can't be used, the work goes on without one, and the log says so
+    once. `over` says that the work has been done meanwhile: the wait then ends without a place."""
     try: f = _take(over)
-    except (OSError, ImportError): f = None
+    except (OSError, ImportError) as e:
+        f = None
+        if _said.acquire(blocking=False):
+            print(f"the folder for the places that all PDFs on this computer share can't be used ({e}): the pages are worked on without that "
+                  'limit, with the same result', file=sys.stderr, flush=True)
     try: yield
     finally:
         if f is not None: _held.remove(f); f.close()

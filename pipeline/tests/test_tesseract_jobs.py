@@ -86,6 +86,7 @@ def test_one_at_a_time_is_as_before_no_thread_and_intakes_own_environment(tmp_pa
     assert not list(tmp_path.glob('*.png'))
 
 def test_three_at_a_time_never_more_all_three_at_once_one_thread_each_in_page_order(tmp_path, monkeypatch):
+    monkeypatch.setattr(intake.places, 'count', lambda cores=None: 3)      # a computer with two cores has one place, and the barrier waits for three
     fake = FakeTesseract(strong={4, 7}, barrier=threading.Barrier(3)); monkeypatch.setattr(intake, 'run', fake); rendered = []
     out = list(intake.probe_each(list(range(1, 10)), imgs(tmp_path, rendered), 'jpn', 3))
     assert [p for p, _ in out] == list(range(1, 10)) and rendered == list(range(1, 10))

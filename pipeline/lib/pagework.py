@@ -10,8 +10,8 @@ function returns is sent back with pickle, so it holds plain values, and it depe
   time never have more than six between them, in memory as at work. After SLICE seconds a helper ends and gives its place up when
   somebody waits for one.
 - Fewer pages than `least`, or one place only: the work is done in this process, as it always was.
-- When a helper fails, its pages are worked on again in this process and the log says so. An error that a page itself causes is
-  therefore raised here, by the same code as without helpers.
+- When a helper fails, or needs more than LIMIT seconds for a part, its pages are worked on again in this process and the log says so.
+  An error that a page itself causes is therefore raised here, by the same code as without helpers.
 - PAGE_HELPERS=1 in the environment asks for no helpers, another number for that many.
 
 A helper ends when its input ends, so none outlives the process that started it, however that one ended."""
@@ -22,6 +22,7 @@ LEAST = 40               # pages: helpers take about 0.3 s to start; measured, m
 PART = 16                # pages in one part at most, so that a long PDF's helpers come back to the line often
 AHEAD = 3                # parts per helper that are worked on ahead of the page the caller is at: what waits stays small
 SLICE = 10.0             # seconds
+LIMIT = 600.0            # seconds for one part: far more than any took, so a helper that needs longer never answers
 PIPELINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 _CODE = 'import sys; sys.path[0] = {!r}; from lib import pagework; pagework._serve()'
 
@@ -54,7 +55,7 @@ class _Helper:
     def __init__(self, job):
         env = {k: v for k, v in os.environ.items() if k != 'PEAK_FILE'}      # the step's own peak memory (lib/peak.py)
         self.p = subprocess.Popen([sys.executable, '-c', _CODE.format(PIPELINE)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=env)
-        self.job = job
+        self.job, self.since, self.late = job, time.monotonic(), False        # since: when it got the part it works on
     def work(self, part):
         """The answer's bytes for these pages. Raises RuntimeError with the helper's own words when it failed."""
         try:
@@ -65,8 +66,10 @@ class _Helper:
         return data
     def _read(self, n):
         data = self.p.stdout.read(n)
-        if len(data) < n: raise RuntimeError(f'it ended early (exit {self.p.wait()})')
+        if len(data) < n: raise RuntimeError(f'no answer after {LIMIT:.0f} seconds' if self.late else f'it ended early (exit {self.p.wait()})')
         return data
+    def end_if_late(self):
+        if time.monotonic() - self.since > LIMIT: self.late = True; self.p.kill()
     def close(self, now=False):
         if now: self.p.kill()
         for f in (self.p.stdin, self.p.stdout):
@@ -80,6 +83,7 @@ class _Team:
         self.job, self.parts, self.ahead = job, parts, AHEAD * n
         self.lock = threading.Condition(); self.next = self.at = 0; self.over = False
         self.done, self.running = {}, set()                                   # done: part -> its answer, or the error; running: helpers
+        self.busy = {}                                                        # part -> the helper that works on it now
         self.alive = n
         for _ in range(n): threading.Thread(target=self._drive, daemon=True).start()
     def _claim(self, wait):
@@ -113,9 +117,10 @@ class _Team:
                         with self.lock:
                             self.running.add(h)
                             if self.over: return False
+                    with self.lock: self.busy[k] = h; h.since = time.monotonic()
                     got = h.work(self.parts[k])
                 except Exception as e: got = e
-                with self.lock: self.done[k] = got; self.lock.notify_all()
+                with self.lock: self.busy.pop(k, None); self.done[k] = got; self.lock.notify_all()
                 if isinstance(got, Exception): return False
                 if time.monotonic() - t0 > SLICE and places.wanted(): break
             return True
@@ -127,7 +132,9 @@ class _Team:
         """Part k's answer or error; None when every helper is gone before anyone took it."""
         with self.lock:
             self.at = k; self.lock.notify_all()
-            while k not in self.done and self.alive: self.lock.wait()
+            while k not in self.done and self.alive:
+                self.lock.wait(min(5.0, LIMIT))
+                if k in self.busy: self.busy[k].end_if_late()                 # its pages are then worked on in this process, as when it fails
             if k not in self.done: self.next = max(self.next, k + 1)
             return self.done.pop(k, None)
     def end(self):

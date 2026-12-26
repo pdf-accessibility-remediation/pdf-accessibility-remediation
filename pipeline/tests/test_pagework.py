@@ -26,6 +26,7 @@ def squares(folder, mode=''):
         if mode == 'bad page' and n == 50: raise ZeroDivisionError('page 50')
         if mode == 'talks': print('a line from page', n); os.write(1, b'and another\n')
         if mode == 'slow': time.sleep(0.02)
+        if mode == 'stands still' and helper and n == 50: time.sleep(3600)
         return n, n * n, me
     yield one
     open(os.path.join(folder, f'closed-{me}'), 'w').close()
@@ -67,6 +68,14 @@ def test_a_failed_helpers_pages_are_worked_on_again_here(tmp_path, capfd, mode, 
     assert got[50][2] == os.getpid()
     err = capfd.readouterr().err
     assert err.count('a helper process failed') == 1 and said in err and 'pages 50 to 54' in err
+
+def test_a_helper_that_never_answers_is_ended_and_its_pages_are_worked_on_here(tmp_path, monkeypatch, capfd):
+    monkeypatch.setattr(pagework, 'LIMIT', 3)
+    got = run(tmp_path, range(100), 'stands still')
+    assert [(n, s) for n, s, _ in got] == [(n, n * n) for n in range(100)] and got[50][2] == os.getpid()
+    err = capfd.readouterr().err
+    assert 'no answer after 3 seconds' in err                                # on a slow machine another helper may be late too
+    assert gone(opened(tmp_path) - {os.getpid()})
 
 def test_when_no_helper_can_start_everything_is_done_here(tmp_path, capfd):
     got = run(tmp_path, range(100), 'no start')

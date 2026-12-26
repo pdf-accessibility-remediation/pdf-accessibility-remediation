@@ -2,7 +2,8 @@
 - how many there are on 1 to 16 cores;
 - never more at work than there are places, across processes and threads;
 - a process that has no place is served although another one asks for places all the time;
-- a process that is killed gives its places back; a folder that can't be used never stops the work.
+- a process that stands in line itself still sees that another one waits;
+- a process that is killed gives its places back; a folder that can't be used never stops the work, and the log says so once.
 Each process writes down when it got and gave back a place, so nothing here depends on how fast the machine is.
 """
 import os, signal, subprocess, sys, threading, time
@@ -67,6 +68,25 @@ def test_a_second_book_is_served_while_a_first_one_asks_for_places_all_the_time(
     end_short = max(t for n, _, t in ev if n == 'short'); starts = [t for n, s, t in ev if n == 'long' and s == '+']
     assert sum(t > end_short for t in starts) >= 20
 
+def test_a_process_that_stands_in_line_itself_still_sees_that_another_one_waits(monkeypatch):
+    """Two long books that both ask for one more place would otherwise keep theirs to the end, and a third book would wait until then."""
+    import fcntl
+    monkeypatch.setattr(places, 'count', lambda cores=None: 2)
+    def until(true):
+        end = time.monotonic() + 20
+        while not true() and time.monotonic() < end: time.sleep(0.01)
+        return true()
+    done = threading.Event()
+    with places.place():
+        other = open(os.path.join(places.folder(), 'place1.lock'), 'a'); fcntl.flock(other, fcntl.LOCK_EX)
+        with open(os.path.join(places.folder(), 'turn.lock'), 'a') as line:      # another process is first in line
+            fcntl.flock(line, fcntl.LOCK_EX)
+            t = threading.Thread(target=lambda: places._take(done.is_set), daemon=True); t.start()
+            assert until(places._mine.locked) and places.wanted()
+        assert until(lambda: not places.wanted())                                # now this process is first: the other one is asked, not itself
+        done.set(); t.join(20); other.close()
+        assert not t.is_alive() and not places.wanted()
+
 def test_a_killed_process_gives_its_places_back():
     p = start(1, 1, 60, 1, 'killed'); p.stdin.write('\n'); p.stdin.flush()
     held = os.path.join(places.folder(), 'place0.lock')
@@ -90,7 +110,16 @@ def test_an_error_inside_gives_the_place_back(monkeypatch):
     t = threading.Thread(target=lambda: done.append(places.place().__enter__()), daemon=True); t.start(); t.join(10)
     assert len(done) == 1
 
-def test_a_folder_that_cannot_be_used_never_stops_the_work(tmp_path, monkeypatch):
-    (tmp_path / 'file').write_text(''); monkeypatch.setenv('PAGE_PLACES', str(tmp_path / 'file' / 'places'))
-    with places.place(): done = True
-    assert done
+def test_a_folder_that_cannot_be_used_never_stops_the_work_and_the_log_says_so_once(tmp_path, monkeypatch, capfd):
+    monkeypatch.setattr(places, '_said', threading.Lock())                     # as in a new process
+    with places.place(): pass
+    assert capfd.readouterr().err == ''
+    (tmp_path / 'file').write_text(''); monkeypatch.setenv('PAGE_PLACES', str(tmp_path / 'file' / 'places')); done = []
+    def work():
+        for _ in range(3):
+            with places.place(): done.append(1)
+    ts = [threading.Thread(target=work) for _ in range(4)]
+    for t in ts: t.start()
+    for t in ts: t.join(20)
+    err = capfd.readouterr().err
+    assert len(done) == 12 and err.count('\n') == 1 and "can't be used" in err and 'without that limit, with the same result' in err
