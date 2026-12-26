@@ -106,12 +106,24 @@ def test_the_name_of_a_rule_begins_with_a_capital(tmp_path, name, said):
 def test_no_text_says_that_a_hidden_line_is_readable():
     """"Readable" can mean the eye. The page, the report and its advice say what screen readers do instead."""
     apart = re.compile(r"machine-readable|'No readable text'|kept readable\" in results saved before")      # other senses, and the name of older results
-    root = os.path.dirname(os.path.dirname(PAGE)); files = [PAGE, os.path.join(root, 'report.py'), *(os.path.join(root, 'lib', f + '.py') for f in ('carryover', 'keeplines', 'morenumbers', 'oddlines'))]
+    root = os.path.dirname(os.path.dirname(PAGE)); files = [PAGE, os.path.join(root, 'report.py'), core.__file__, *(os.path.join(root, 'lib', f + '.py') for f in ('carryover', 'keeplines', 'morenumbers', 'oddlines'))]
     for path in files:
         found = [ln.strip()[:160] for ln in open(path, encoding='utf-8') if re.search(r'\breadable\b|(?:Hide|Leave) this line|Hide these', apart.sub('', ln))]
         assert found == [], (os.path.basename(path), found)
     for name, act in (('Chapter and part labels kept readable: 1 line on 1 page', 'skip'), ('Chapter and part labels that screen readers read: 1 line on 1 page', 'skip'), ('Hidden lines that may be part of the text: 1 line on 1 page', 'read')):
         assert f'"Let screen readers {act} this line"' in plainwhy.to_do({'src': 'exec:' + name, 'text': name, 'kind': 'exec'}) and topics.for_exec(name, strict=True) == 'Page Furniture'
+
+
+def test_the_section_of_the_hiding_rules_is_named_for_what_it_holds(tmp_path, monkeypatch):
+    items = core.build_items({'artifacts': {'text_rules': [{'label': 'heads', 'regex': 'x', 'pages': [1, 3]}]}}, AUDIT, PARTS, FOUND)
+    html = drawn(tmp_path, monkeypatch, items=items, say="(setView('priority'), render(), document.getElementById('cards').innerHTML)")
+    assert re.search(r'<h2[^>]*>4\. Screen Reader Exclusions', html) and 'Can Hide' not in html
+
+
+@pytest.mark.parametrize('n, said', [(1, '1 small section read late'), (2, '2 small sections read late')])
+def test_the_number_of_sections_read_late_has_its_noun(n, said):
+    ro = {'entries': [{'text': 'A Section', 'first': 5}] * n, 'late': [{'i': i, 'first': 5 + i, 'after': 9} for i in range(n)]}
+    cards_ = []; core._order_findings(ro, lambda i, key, kind, obj, ai, label, **context: cards_.append((i, label)), []); assert cards_ == [('reading_order:late', said)]
 
 
 def test_the_buttons_of_a_hidden_line_say_what_screen_readers_do(tmp_path, monkeypatch):

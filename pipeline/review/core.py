@@ -31,7 +31,7 @@ from review import approvals  # noqa: E402  #227
 
 LEVELS = sorted(workorder_check.ALLOWED - {'Figure'}, key=lambda t: (not t.startswith('H'), t))
 HEADING = {'H1', 'H2', 'H3', 'H4', 'H5', 'H6'}
-GROUPS = {1: 'H1 and title', 2: 'Style-wide mappings', 3: 'Heading-level changes', 4: 'Rules that can hide text',
+GROUPS = {1: 'H1 and title', 2: 'Style-wide mappings', 3: 'Heading-level changes', 4: 'Screen reader exclusions',
           5: 'Reading order', 6: 'Pages the AI asked about', 7: 'General', 8: 'Misread OCR words'}
 MOST_FIRST = (2, 8)                                    # groups ordered by how much of the book a card changes (page.html has the same)
 READING = ('move_section', 'move_to_document_start', 'adopt_orphans')   # decisions that change the reading order
@@ -819,7 +819,7 @@ def _order_findings(ro, add, items, wo=None):
     late = [x for x in alls if not settled(x)]
     if late:
         add('reading_order:late', 'reading_order', 'Reading order check', None,
-            {'finding': 'late', 'count': len(late), 'pages': [x['first'] for x in late]}, f'{len(late)} small sections read late',
+            {'finding': 'late', 'count': len(late), 'pages': [x['first'] for x in late]}, f'{len(late)} small section{"" if len(late) == 1 else "s"} read late',
             page=late[0]['first'], pages=[min(x['first'] for x in late), max(x['first'] for x in late)], count_late=len(late),
             removed=sum(1 for x in alls if x.get('hidden_by_rules')), tied=sum(1 for x in alls if x.get('tied_by')),
             late=[{'page': x['first'], 'after': x['after'], 'text': short(es[x['i']])} for x in late[:LATE_LISTED]])
@@ -1762,11 +1762,11 @@ def add_entries(wo, additions, adds, reviewer='', mark=False, forms=None):
             w_ = ruleheads.add(wo, t, v, reviewer, tag, press_name(a))
             if w_: no(w_)
             continue
-        if k == keeplines.KIND:                           # #227: a line that a hiding rule names, kept readable or hidden again
+        if k == keeplines.KIND:                           # #227: a line that a hiding rule names, read by screen readers after all or hidden again
             w_ = keeplines.add(wo, t, {**v, 'by': press_name(v)} if isinstance(v, dict) else v, reviewer, tag)
             if w_: no(w_)
             continue
-        if k == morenumbers.KIND:                         # #227: the page numbers that a rule missed, hidden with it or left readable
+        if k == morenumbers.KIND:                         # #227: the page numbers that a rule missed, hidden with it or still read by screen readers
             w_ = morenumbers.add(wo, t, {**v, 'by': press_name(v)} if isinstance(v, dict) else v, reviewer, tag)
             if w_: no(w_)
             continue
@@ -2910,7 +2910,7 @@ FIX = {
     ruleheads.NOBODY: 'Enter your name as the reviewer at the top of the page: the record says who chose this.',
     ruleheads.UNKNOWN: 'This heading is no longer among those listed. Select "Undo this choice".',
     keeplines.NOBODY: 'Enter your name as the reviewer at the top of the page: the record says who chose this.',
-    keeplines.UNTAGGED: 'This line is not fully tagged, so it can\'t be kept readable from this page. Select "Undo my choice".',
+    keeplines.UNTAGGED: 'This line is not fully tagged, so this choice can\'t be applied. Select "Undo my choice". If the line belongs to the text, add a tag for it in the PDF by hand.',
     keeplines.UNKNOWN: 'This line is no longer among those listed. Select "Undo my choice".',
     morenumbers.NOBODY: 'Enter your name as the reviewer at the top of the page: the record says who chose this.',
     morenumbers.AGAIN: 'The list of additional page numbers has changed since it was approved. Compare it with the pages again, then decide.',
