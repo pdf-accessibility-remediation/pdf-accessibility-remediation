@@ -1216,8 +1216,12 @@ if he:                                                # handedit.py import: what
         """An alt text the AI drafted (hand_edit.ai_check) and the reviewer approved or changed, in words; '' for any other."""
         return {'approved': f' (drafted by the AI, approved by {who_})', 'changed': f' (drafted by the AI, changed by {who_})'}.get(it.get('ai_draft'), '')
     def not_written(f, word):
-        k_, w_ = left_by(('alt', 'page_figures'), page=f.get('page'))
-        return f'**none written**: left without alt text {w_}' if k_ else f'**{word}**'
+        at = f.get('page'); k_, w_ = left_by(('alt', 'page_figures'), page=at)
+        # a row knows its page, not its figure: it is said to be left only when every figure of the page is (one choice covers a whole-page figure)
+        of = max(sum(1 for x in fc + (he.get('figures_lost') or []) if x.get('page') == at),
+                 sum(1 for t in ((ri or {}).get('hand_edit') or {}).get('targets') or [] if t.get('page') == at))
+        if k_ >= of or left_by(('page_figures',), page=at)[0]: return f'**none written**: left without alt text {w_}'
+        return f'**{word}**' + (f' ({k_} of {of} figures on this page left without alt text {w_})' if k_ else '')
     if fc:
         new_alt = collections.defaultdict(list)
         for it in wo.get('alt') or []:
