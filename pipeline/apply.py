@@ -1488,7 +1488,7 @@ def op_artifacts(spec):
         if it.get('choice') == 'hide': hide_again.update(ks); asked.append((row, ks, was)); continue
         if was or not ks or any(k in targets for k in ks):
             row['found'] = False
-            log['deferred'].append({'what': f'{PG(it["page"])}: line to keep readable not found', 'pages': [it['page']], 'why': f'"{excerpt(it["text"])}" ' + (
+            log['deferred'].append({'what': f'{PG(it["page"])}: line chosen to be read by screen readers not found', 'pages': [it['page']], 'why': f'"{excerpt(it["text"])}" ' + (
                 'is marked as decoration in this PDF already. Tag it by hand if it belongs to the text' if was else
                 'is marked as decoration by a decision of its own. Change that decision if the line belongs to the text' if ks else
                 'stands nowhere on this page. Check that the text of the page is read aloud')})

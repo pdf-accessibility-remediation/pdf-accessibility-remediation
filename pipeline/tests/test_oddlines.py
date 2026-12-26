@@ -88,7 +88,7 @@ def test_a_person_keeps_one_line_and_the_rule_still_hides_the_others(tmp_path, m
         log, out = apply(tmp_path, src, [dict(rule, band=band)], monkeypatch, band, keep_lines=[{'page': 6, 'text': '1946'}, {'page': 7, 'text': 'no such line'}])
         assert [p for p in range(1, 13) if artifacts(out, p)] == [2, 3, 4, 5, 7, 8, 9, 10, 11] and odd(log) == []
         assert [x['found'] for x in log['lines_kept']] == [True, False]
-        assert [d['what'] for d in log['deferred']] == ['PDF 7: line to keep readable not found']
+        assert [d['what'] for d in log['deferred']] == ['PDF 7: line chosen to be read by screen readers not found']
 
 
 def test_the_review_page_is_offered_the_lines_of_the_trial_run_with_the_number_of_their_rule():

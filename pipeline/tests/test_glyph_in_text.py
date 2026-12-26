@@ -98,6 +98,15 @@ def test_audit_flags_glyph_in_text_and_records_existing_actual_text(tmp_path):
     (g,) = full['glyphs_in_text']
     assert g['obj'] == g_ref and g['page'] == 1 and g['before'].endswith('Hawaiian word') and g['after'].startswith(' okina') and len(g['same_drawing']) == 10
     assert 'same_drawing' not in json.dumps(dg)
+    with pikepdf.open(pdf_p) as pdf:                                                 # another small drawing on the line is shown as a box, to a person only
+        pdf.pages[0].contents_add(pdf.make_stream(b'/Artifact BMC q 2 0 0 8 203.5 700 cm /Im0 Do Q EMC'))
+        pdf.save(tmp_path / 'g2.pdf')
+    r = subprocess.run([sys.executable, os.path.join(PIPE, 'audit.py'), str(tmp_path / 'g2.pdf'), str(tmp_path / 'audit2')],
+                       env={**os.environ, 'VERAPDF': 'off'}, capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr[-800:]
+    (g2,) = json.load(open(tmp_path / 'audit2' / 'fulltext.json'))['glyphs_in_text']
+    assert g2['before'] == g['before'] and g2['after'].startswith(' okina▯') and '▯' not in g['after']
+    assert '▯' not in (tmp_path / 'audit2' / 'digest.json').read_text(encoding='utf-8') and '\\u25af' not in (tmp_path / 'audit2' / 'digest.json').read_text(encoding='utf-8')
 
 
 def test_workorder_check_rejects_actual_text_on_artifacted_figure():

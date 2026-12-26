@@ -96,7 +96,7 @@ def test_a_choice_that_no_longer_fits_is_listed_as_not_applied(tmp_path, monkeyp
     src = made(tmp_path, HEADS, 750); log, _ = apply(tmp_path, src, [TOWN], monkeypatch); keep = chosen(offered(log), press(on(offered(log), 6)))[K.KEY]
     for i, rules in enumerate(([], [dict(TOWN, pages=[8, 11])])):
         log, out = apply(tmp_path, src, rules, monkeypatch, f'o{i}', keep_lines=keep); assert artifacts(out, 6) == 0 and not log['failed'] and not any(x['page'] == 6 for x in log.get('hidden_lines') or [])
-    log, _ = apply(tmp_path, src, [TOWN], monkeypatch, 'gone', keep_lines=[{**keep[0], 'text': 'Other Words'}]); assert [d['what'] for d in log['deferred']] == ['PDF 6: line to keep readable not found']
+    log, _ = apply(tmp_path, src, [TOWN], monkeypatch, 'gone', keep_lines=[{**keep[0], 'text': 'Other Words'}]); assert [d['what'] for d in log['deferred']] == ['PDF 6: line chosen to be read by screen readers not found']
 
 
 def test_only_a_line_of_this_list_can_be_chosen(tmp_path, monkeypatch):

@@ -261,7 +261,7 @@ for e in elems:
         f['actual_text'] = at_val
     if box and pg and glyphtext.is_glyph_in_text(box, PL.pages[pg - 1].chars):   # #125: tiny glyph image inside running text
         f['glyph_in_text'] = True
-        before_, after_ = glyphtext.around(box, PL.pages[pg - 1].chars)         # #227: for a person, never sent: the word around it; same_drawing = the same picture, byte for byte
+        before_, after_ = glyphtext.around(box, PL.pages[pg - 1].chars, drawings=PL.pages[pg - 1].images)         # #227: for a person, never sent: the word around it; same_drawing = the same picture, byte for byte
         FULL.setdefault('glyphs_in_text', []).append({'obj': f['obj'], 'page': pg, 'label': f['label'], 'image': f['image'], 'before': before_, 'after': after_,
                                                       'same_drawing': ims[0].get('print') if len(ims) == 1 else None})
     if pg in KEPT and (f.get('area_pct') or 0) >= 100 * keptscans.PAGE_SCAN_AREA:   # review 06: the page scan intake's picture test kept (a plate, a map, a photo page)
