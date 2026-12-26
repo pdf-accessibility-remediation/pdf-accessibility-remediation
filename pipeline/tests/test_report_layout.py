@@ -208,6 +208,11 @@ def test_requirements_share_one_line_height_and_the_downloads_keep_their_gap():
     assert R['#main .toprow #pdfrem-checks .pp-dl .pp-note'].strip() == 'margin:4px 0 6px'   # the gap under the line
     assert not any('allmet summary' in s for s in R)
 
+def test_show_and_search_stand_at_the_middle_of_their_boxes():
+    """#227 (347): measured in Chrome, the weight of the two words was about 1.2 px below the middle of the list and the search box."""
+    R = [(s, r) for s, r in _rules(read(HERE, '..', 'review', 'report-page.css')) if '.filter label' in s]
+    assert [r.strip() for _, r in R] == ['font-size:15px;line-height:1;transform:translateY(-1px)']
+
 def test_the_finish_reviews_accepted_check_is_green():
     """Patrick (10): "The check accepts every choice." has a green edge (var(--ok), as approved cards); "left out" and
     gaps stay yellow, "needs fixing" and "could not run" red."""
