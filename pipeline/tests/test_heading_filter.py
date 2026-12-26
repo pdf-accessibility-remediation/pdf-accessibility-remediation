@@ -133,7 +133,10 @@ def test_a_long_books_digest(tmp_path):
     first = asked('one'); (tmp_path / 'audit' / 'digest.json').write_text(json.dumps({k: v for k, v in dg.items() if k != 'not_shown_lines'}, ensure_ascii=False), encoding='utf-8')
     assert asked('two') == first
     row = next(f for f in auditrows.findings(dg, {}, {}, lambda ps: f'{len(ps)} pages', full) if f['name'] == auditrows.LISTS)
-    assert row['lines'][0][0].endswith('They are most likely not headings (95 captions)') and row['detail'] == '295 lines that look like headings, 200 shown to the AI'
+    assert row['lines'][0][0].startswith('295 lines that look like headings, 200 sent to the AI. The other 95 are on ') and row['detail'] == '95 lines not sent to the AI: the automated checks take them for no headings'
+    assert row['title'] == 'Lines not sent to the AI' and 'take these lines for no headings: 95 are captions. They keep' in row['intro']
+    again = next(f for f in auditrows.findings(dg, {}, {}, lambda ps: f'{len(ps)} pages', full, run={'answer_saved': True}) if f['name'] == auditrows.LISTS)
+    assert again['detail'] == "95 lines left out by today's checks, which take them for no headings" and 'an answer that was saved earlier' in again['intro'] and '200' not in again['lines'][0][0]
 
 def test_a_shorter_books_digest_has_nothing_new(tmp_path):
     dg, full = audited(tmp_path, 13)                                                                                 # 196 lines, 182 of them captions
@@ -146,6 +149,10 @@ def test_the_report_tells_likely_headings_from_the_others():
     row = auditrows.findings(dg, {}, {}, lambda ps: ', '.join(f'PDF {p}' for p in ps) if len(ps) < 9 else 'many pages')[0]
     assert row['lines'][0][0] == ('500 lines that look like headings, 200 shown to the AI. The AI was not shown the other 300, on many pages. Of these, 291 are most likely '
                                   'not headings (250 captions, 40 index entries and 1 running head). Check the other 9 first, on PDF 9, PDF 31')
+
+def test_the_reasons_are_a_sentence_about_the_lines():
+    assert H.they({'caption': 5, 'no_words': 320, 'page_number': 1, 'index': 0}) == '320 have no whole words, 5 are captions and 1 is a page number'
+    assert H.they({'outside': 1}) == '1 stands outside the visible page' and H.they({}) == ''
 
 def test_a_saved_answers_heading_not_shown_now_is_still_made_and_reported(tmp_path):
     gone = audited(tmp_path, 20)[0]['not_shown_lines'][0]; order = {'document': {'lang': 'en', 'title': 'Synthetic test'}, 'retype': [{'obj': gone['obj'], 'type': 'H2'}]}
@@ -179,7 +186,7 @@ def test_the_report_names_only_the_pages_the_lines_stand_on():
     gone = [{'obj': f'{p} 0', 'page': p, 'unlikely': 'caption'} for p in (4, 60)]
     dg = {'left_out': {'heading_candidates': {'total': 202, 'shown': 200, 'pages_not_shown': [[4, 60]], 'unlikely': {'caption': 2}}}, 'not_shown_lines': gone}
     row = auditrows.findings(dg, {}, {}, lambda ps: ', '.join(f'PDF {p}' for p in ps))[0]
-    assert row['lines'][0][1] == [4, 60] and 'the other 2, on PDF 4, PDF 60. They are' in row['lines'][0][0]
+    assert row['lines'][0][1] == [4, 60] and row['lines'][0][0].endswith('The other 2 are on PDF 4, PDF 60')
 
 def test_a_line_not_shown_now_has_its_reason_on_the_card_and_counts_for_the_levels():
     dg = {'source': {'pages': 9}, 'styles': [], 'elements': [], 'figures': [], 'headings': [{'obj': '1 0', 'page': 1, 'style': 'H1', 'level': 'H1', 'text': 'The Valley'},

@@ -8,12 +8,12 @@ from test_review_views import PAGE, cut, run_js
 
 GROUPS = {1: 'H1 and title', 3: 'Heading-level changes', 5: 'Reading order', 6: 'Pages the AI asked about', 7: 'Notes about the whole book', 8: 'Misread OCR words'}
 FULL = """
-  DATA = { groups: %s, symbols: [{}], languages: { total: 3 }, hand_edit: {}, to_check: [{ slug: 'small', title: 'small text', lines: [1, 2] }], not_offered: {}, ocr_check: [] };
+  DATA = { groups: %s, symbols: [{}], languages: { total: 3 }, hand_edit: {}, not_offered: {} };
   ADDABLE = { scan_table: [{ id: 't1' }], text_page: [{ id: 'p1' }, { id: 'p2' }] }; OCR = { current: null }; HAW = {}; hand = true;
   FT = [1]; RULEH = [{ id: 'r1' }]; HG = [{ id: 'g1' }]; HIDDENL = [1, 2]; pns = [1];
 """ % {k: v for k, v in GROUPS.items()}
 BARE = """
-  DATA = { groups: %s, to_check: [], ocr_check: [1, 2], not_offered: { tables: [1], text_pages: [1, 2, 3] } };
+  DATA = { groups: %s, not_offered: { tables: [1], text_pages: [1, 2, 3] } };
   ADDABLE = {}; OCR = null; HAW = null; hand = false; FT = []; RULEH = []; HG = []; HIDDENL = []; pns = [];
 """ % {k: v for k, v in GROUPS.items()}
 STUBS = """
@@ -21,14 +21,13 @@ const P = typeof print === 'function' ? print : console.log, esc = String, tc = 
 let DATA, ADDABLE, OCR, HAW, hand, FT, RULEH, HG, HIDDENL, pns, hgState = 'none', html = '', moved = [];
 const state = { decisions: { h1: { status: 'approved' }, q1: { status: 'seen' } } }, handDone = () => false, added = () => null, verdictName = () => 'Not Reviewed', fixOf = () => null, ocrCardPages = () => [];
 const items = [['h1', 1, 'heading'], ['h2', 1, 'heading'], ['l1', 3, 'heading'], ['o1', 8, 'OCR words'], ['q1', 6, 'deferral'], ['q2', 6, 'deferral'], ['n1', 7, 'deferral'], ['f1', null, 'heading']].map(([id, priority, kind]) => ({ id, priority, kind, page: 4 }));
-const countOf = ts => '0 of ' + ts.length, ftCount = () => '0 of 9', ftAt = { f1: {} },hlLeft = () => 1, pnLeft = () => 1, pnShown = () => pns, cardAdds = () => hand ? [1] : [], symPlaces = () => [1], symAll = () => [1, 2];
-const langSectionShown = () => hand, langNavCount = () => '1 of 3', handSections = () => hand ? [{ id: 'hand', title: 'Edited by Hand', hand: true }, { id: 'earlier', title: 'Earlier Review', earlier: true, count: 4 }] : [];
+const countOf = ts => '0 of ' + ts.length, ftCount = () => '0 of 9', ftAt = { f1: {} }, roShown = () => hand, hlLeft = () => 1, pnLeft = () => 1, pnShown = () => pns, cardAdds = () => hand ? [1] : [], symPlaces = () => [1], symAll = () => [1, 2];
+const langSectionShown = () => hand, langNavCount = () => '1 of 3', handSections = () => hand ? [{ id: 'hand', title: 'Edited by Hand', hand: true }, { id: 'earlier', title: 'Record: Earlier Review', earlier: true, count: 4 }] : [];
 const document = { getElementById: id => id === 'navList' ? { set innerHTML(v) { html = v; } } : { id, before(x) { moved.push(x.id); } } };
 """
 
 def nav(book, folder):
-    a = PAGE.index('const FINDINGS = '); made = PAGE[a:PAGE.index('\n\n', a)]
-    code = STUBS + book + 'const SCANT = ADDABLE.scan_table || [], TEXTP = ADDABLE.text_page || [];\n' + made + '\n' + cut('const navCount = ', ';\n') + cut('const navDone = ', ';\n') + cut('function nav() {') + 'nav(); P(JSON.stringify([html, moved]));'
+    code = STUBS + book + 'const SCANT = ADDABLE.scan_table || [], TEXTP = ADDABLE.text_page || [];\n' + cut('const navCount = ', ';\n') + cut('const navDone = ', ';\n') + cut('function nav() {') + 'nav(); P(JSON.stringify([html, moved]));'
     return run_js(code, folder)
 
 def right():
@@ -41,18 +40,18 @@ def links(html): return [x for x in re.findall(r'href="#([\w-]+)"', html) if not
 
 def test_the_left_list_and_the_page_have_the_same_order(tmp_path):
     html, moved = nav(FULL, tmp_path)
-    left = ['to-check' if x.startswith('check-') else x for x in links(html)]
-    assert left == [x for x in right() if x in left] and moved == [] and len(left) == 21, left
+    left = links(html)
+    assert left == [x for x in right() if x in left] and moved == [] and len(left) == 20, left
     assert left[:3] == ['ocr-text', 'scan-tables', 'text-pages'], 'scanned pages stand right after the OCR text'
-    assert left[-4:] == ['grp-6', 'grp-7', 'earlier', 'to-check']
+    assert left[-3:] == ['grp-6', 'grp-7', 'earlier']
     heads = re.findall(r'<h2>(.*?)</h2>', html)
-    assert heads[-5:] == ['All Decisions', 'Notes from the AI', 'Earlier Review', 'Marked for a Person', 'Page Index']
+    assert heads[-4:] == ['All Decisions', 'Notes from the AI', 'Records', 'Page Index']
 
-def test_a_section_that_holds_findings_only_stands_with_the_last_ones(tmp_path):
-    html, moved = nav(BARE, tmp_path)
-    assert moved == ['ocr-text', 'scan-tables', 'text-pages'], 'each is moved right before "Marked for a Person"'
-    assert links(html)[-5:] == ['grp-6', 'grp-7', 'ocr-text', 'scan-tables', 'text-pages']
-    assert html.count('<h2>Scanned Pages</h2>') == 1 and '<span>To Check</span><span>2</span>' in html
+def test_what_offers_no_choice_isnt_in_the_list_or_on_the_page(tmp_path):
+    """#227 (332): tables and pages that can't be built here, what the audit marked and a reading order without a finding stand in the report only."""
+    html, _ = nav(BARE, tmp_path)
+    assert links(html) == ['grp-1', 'grp-3', 'grp-8', 'grp-6', 'grp-7'] and 'Scanned Pages' not in html
+    assert not any(x in PAGE for x in ('Marked for a Person', 'id="to-check"','DATA.to_check', 'DATA.ocr_check', "Can't Be Built Here", 'Words Not Tagged'))
 
 def test_every_section_with_a_choice_shows_how_many_are_decided(tmp_path):
     html, _ = nav(FULL, tmp_path)

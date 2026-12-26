@@ -193,25 +193,28 @@ def order(tmp_path, monkeypatch, js='', **ro):
     return html, re.sub('<[^>]+>', ' ', html)
 
 
-def test_a_reading_order_with_nothing_to_check_says_so_and_no_more(tmp_path, monkeypatch):
-    html, text = order(tmp_path, monkeypatch)
-    assert ' '.join(text.split()) == ('Reading Order in the Original (before changes): nothing to check The check of the original file found nothing in the reading order that requires a decision. '
-                                      'The list of sections is for reference only and changes nothing in the PDF. Show every section in the book') and 'ro-row' not in html
+SETTLED = [{**AWAY[0], 'hidden_by_rules': [{'id': 'r', 'label': 'Heads'}], 'run_rules': [['r']]}]
+
+
+@pytest.mark.parametrize('own', [{}, {'flagged': SETTLED}, {'entries': [], 'flat': True}])
+def test_a_reading_order_that_requires_nothing_isnt_on_the_page(tmp_path, monkeypatch, own):
+    """#227 (332): no finding, one that the AI's decisions settle, or a book without sections: the list would decide nothing."""
+    assert order(tmp_path, monkeypatch, **own)[0] == ''
 
 
 def test_the_sections_are_listed_in_words(tmp_path, monkeypatch):
-    html, text = order(tmp_path, monkeypatch, 'roAll = true')
+    html, text = order(tmp_path, monkeypatch, 'roAll = true', flagged=AWAY)
     assert 'Select a section to show its first page.' in text and re.findall(r'data-ro="\d+">([^·]+) ·', html) == ['Section', 'Article', 'Part', 'Block', 'ChapterBox']      # the last is the book's own style
 
 
-def test_a_finding_keeps_the_explanation_and_the_list(tmp_path, monkeypatch):
-    _, text = order(tmp_path, monkeypatch, flagged=AWAY)
-    assert '1 finding to check' in text and 'Each finding below has its own card' in text and 'Read out of place' in text and 'Select a row to show its first page.' in text and 'for reference only' not in text
+def test_a_finding_brings_the_list_with_the_section_out_of_place_alone(tmp_path, monkeypatch):
+    html, text = order(tmp_path, monkeypatch, flagged=AWAY)
+    assert '1 section out of place' in text and 'Read out of place' in text and re.findall(r'data-ro="\d+">([^·]+) ·', html) == ['Article'] and 'for reference only' not in text
 
 
-def test_what_a_rejection_would_bring_back_stays_named(tmp_path, monkeypatch):
-    settled = [{**AWAY[0],'hidden_by_rules': [{'id': 'r', 'label': 'Heads'}], 'run_rules': [['r']]}]; _, text = order(tmp_path, monkeypatch, flagged=settled)
-    assert 'nothing to check' in text and 'requires a decision' in text and '1 section is read out of place, but the AI\'s decisions take care of it' in text
+def test_a_rejection_brings_back_what_the_rule_took_care_of(tmp_path, monkeypatch):
+    html, text = order(tmp_path, monkeypatch, "state.decisions['r'] = { status: 'rejected' }", flagged=SETTLED)
+    assert '1 section out of place' in text and re.findall(r'data-ro="\d+">([^·]+) ·', html) == ['Article']
 
 
 def test_a_hidden_line_prints_the_rule_that_hides_it(tmp_path, monkeypatch):
@@ -228,8 +231,3 @@ def test_only_messages_and_lists_lead_to_a_card():
     """#227 (331): a card repeats what it requires from another one. A link to a card stands in a message that names what to settle, in the lists at the side, and nowhere else."""
     s = open(PAGE, encoding='utf-8').read(); links = [ln.strip() for ln in s.splitlines() if 'href="#card-' in ln]
     assert [x.split('=')[0].strip() for x in links if 'data-view="priority"' not in x] == ['const probLink', 'const link'] and 'data-goto' not in s and 'data-sym-card' not in s
-
-
-def test_tags_without_sections_offer_no_list(tmp_path, monkeypatch):
-    html, text = order(tmp_path, monkeypatch, entries=[], flat=True)
-    assert 'requires a decision' in text and 'have no sections' in text and 'list of sections' not in text and 'roAll' not in html and 'needs a look' not in open(PAGE, encoding='utf-8').read()

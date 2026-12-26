@@ -128,10 +128,10 @@ def test_a_label_of_one_word_is_marked_where_the_pages_have_their_own_numbers(tm
 def test_the_report_names_them_and_counts_them_only_when_a_heading_may_be_among_them(tmp_path):
     d = audit(tmp_path, made(tmp_path, [[(f'Useful Plants {i + 11}', 72, TOP, SIZE)] + body(i) for i in range(12)]))['digest.json']
     f, = auditrows.findings(d, {}, {}, lambda ps: ', '.join(f'PDF {p}' for p in ps)); (text, at), = f['lines']
-    assert f['fine'] and at == list(range(1, 13)) and 'most likely not headings (12 running heads)' in text and 'page number' in f['intro'] and 'unless a hiding rule hides the line' in f['intro']
+    assert f['fine'] and at == list(range(1, 13)) and text.startswith('12 lines that look like headings, 0 sent to the AI. The other 12 are on ') and 'no headings: 12 are running heads. These lines' in f['intro'] and 'page number' in f['intro'] and 'unless a hiding rule hides the line' in f['intro']
     more = json.loads(json.dumps(d)); more['left_out']['heading_candidates'].update(total=20); f, = auditrows.findings(more, {}, {}, str); assert 'fine' not in f
     sub = tmp_path / 'r'; sub.mkdir(); md, rec = report(sub, [], {}, digest={k: d[k] for k in ('left_out', 'not_shown_lines')})
-    assert f'| {auditrows.LISTS} | OK |' in md and '12 running heads' in md and not any(auditrows.LISTS in json.dumps(i) for i in rec['glance']['issues'])
+    assert f'| {auditrows.LISTS} | OK |' in md and '12 are running heads' in md and not any(auditrows.LISTS in json.dumps(i) for i in rec['glance']['issues'])
 
 
 # ---- what the AI decides about such a line is carried out

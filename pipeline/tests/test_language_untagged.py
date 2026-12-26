@@ -32,17 +32,7 @@ def test_no_count_no_change():
     assert glance.language_line(rec('off')) == glance._language_line(rec('off'))
 
 
-def test_the_review_page_reads_the_audit_while_the_run_waits(tmp_path):
-    (tmp_path / '_audit').mkdir()
-    json.dump({'unplaced': [{'page': 3, 'form': 'Vélunkata', 'reason': 'drop_cap', 'mcids': [0, 1]},
-                            {'page': 9, 'form': 'Vélunkata', 'reason': 'parent', 'mcids': [4, 5]}]}, open(tmp_path / '_audit' / 'lang_candidates.json', 'w'))
-    assert core.unplaced_info(str(tmp_path)) == {'count': 2, 'forms': [['Vélunkata', [3, 9]]]}
-    json.dump({'language_status': {'candidates': 4, 'state': 'decided', 'unplaced': UP}}, open(tmp_path / 'record.json', 'w'))
-    assert core.unplaced_info(str(tmp_path)) == {'count': 12, 'forms': [['Vélunkata', [3, 9]]]}
-    json.dump({'language_status': {'candidates': 4, 'state': 'decided'}}, open(tmp_path / 'record.json', 'w'))
-    assert core.unplaced_info(str(tmp_path)) is None              # the report ran and found none: the audit isn't read again
-
-
-def test_the_review_page_shows_a_read_only_fold():
+def test_the_words_not_tagged_stand_in_the_report_only():
+    """#227 (332): nothing can be decided about them on the review page."""
     page = open(os.path.join(os.path.dirname(core.__file__), 'page.html'), encoding='utf-8').read()
-    assert "Words Not Tagged (' + fmtN(u.count)" in page and 'langUnplaced(LANGS.unplaced)' in page and 'tag tree' not in page.split('function langUnplaced')[1].split('function renderLanguages')[0]
+    assert 'Words Not Tagged' not in page and 'langUnplaced' not in page and not hasattr(core, 'unplaced_info')

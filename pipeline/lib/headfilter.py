@@ -8,6 +8,7 @@ note and fulltext.json say how many were left out and why. A list within its lim
     unlikely(lines, pages, body, contents)  {obj: reason} for the lines that are most likely no headings (REASONS)
     choose(lines, why, cap)                 the lines to show, in their order
     say(counts)                             {reason: number} in words, for the report
+    they(counts)                            the same as a sentence about those lines
 """
 import re, collections, unicodedata
 from lib import digestcover, scripts
@@ -171,4 +172,18 @@ def choose(lines, why, cap):
 
 def say(counts):
     out = [f'{n:,} {REASONS.get(k, (k, k))[n != 1]}' for k, n in sorted(counts.items(), key=lambda x: (-x[1], x[0]))]
+    return ', '.join(out[:-1]) + ' and ' + out[-1] if len(out) > 1 else ''.join(out)
+
+
+SAID = {'outside': ('stands outside the visible page', 'stand outside the visible page'), 'contents': ('belongs to the contents pages', 'belong to the contents pages'),
+        'no_words': ('has no whole words', 'have no whole words')}          # the others are what they are: 5 are captions
+
+
+def they(counts):
+    """The same as a sentence about the lines: "320 have no whole words, 5 are sentences or parts of one and 1 is a page number"."""
+    def one(k, n):
+        if k in SAID: return f'{n:,} {SAID[k][n != 1]}'
+        what = REASONS.get(k, (k, k))[n != 1]
+        return f'{n:,} are {what}' if n != 1 else f'1 is {"an" if what[0] in "aeiou" else "a"} {what}'
+    out = [one(k, n) for k, n in sorted(counts.items(), key=lambda x: (-x[1], x[0])) if n]
     return ', '.join(out[:-1]) + ' and ' + out[-1] if len(out) > 1 else ''.join(out)

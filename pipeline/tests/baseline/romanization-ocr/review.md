@@ -34,7 +34,7 @@ Automated checks are evidence, not sign-off.
 | Top issues | Pages | Where |
 |---|---|---|
 | OCR text not reviewed | see §1 | [§1](#1-intake-ocr-and-auto-tagging) |
-| Printed tables with no table tag: 1 likely printed table with no table tag (PDF 21) · 14 areas tabular in part, unclear (PDF 12–13, PDF 20, PDF 22–23, PDF 25–26, PDF 33, PDF 38, PDF 41–42, PDF 47, PDF 49) | 14 pages, PDF 12 to PDF 49 | [§5](#5-pages-the-audit-marked-for-a-person) |
+| Printed tables with no table tag: 1 likely printed table with no table tag (PDF 21) · 14 areas tabular in part, unclear (PDF 12–13, PDF 20, PDF 22–23, PDF 25–26, PDF 33, PDF 38, PDF 41–42, PDF 47, PDF 49) · 15 have to be tagged by hand | 14 pages, PDF 12 to PDF 49 | [§5](#5-pages-the-audit-marked-for-a-person) |
 | Fonts not embedded or missing character maps: 8 not embedded · 8 without a character-to-text map | see §9 | [§9](#9-fonts) |
 | Text layer may not match the scanned page: not enough pages scored | see §1 | [§1](#1-intake-ocr-and-auto-tagging) |
 | Existing OCR text layer may not match a fresh OCR reading: doubtful: about 12 in 100 characters differ on a typical page (9 sample pages); pages where more than 5 in 100 differ: PDF 26, PDF 35, PDF 39, PDF 44, PDF 49; diacritics missing from the layer (222 marked vowels read, 0 in the layer: PDF 12, PDF 17, PDF 21, PDF 30, PDF 35, PDF 39) | 9 pages, PDF 12 to PDF 49 | [§1](#1-intake-ocr-and-auto-tagging) |
@@ -72,7 +72,7 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 | Bookmarks present (documents over 9 pages) | OK | 22 bookmarks (built from 22 heading tags) |
 | Model reply held one work order | OK | one |
 | The pipeline applied every decision | OK | 0 rejected · 0 failed (listed under "Decisions Not Applied") |
-| Printed tables have table tags | **CHECK** | 1 likely printed table with no table tag (PDF 21) · 14 areas tabular in part, unclear (PDF 12–13, PDF 20, PDF 22–23, PDF 25–26, PDF 33, PDF 38, PDF 41–42, PDF 47, PDF 49) |
+| Printed tables have table tags | **CHECK** | 1 likely printed table with no table tag (PDF 21) · 14 areas tabular in part, unclear (PDF 12–13, PDF 20, PDF 22–23, PDF 25–26, PDF 33, PDF 38, PDF 41–42, PDF 47, PDF 49) · 15 have to be tagged by hand |
 | Nothing left for a person by the pipeline | **CHECK** | 4 left (listed under "Left for a Person by the Pipeline") |
 | Fonts: every glyph defined (no .notdef) | OK | none found |
 | Fonts: every embedded font program could be read | OK | all read |
@@ -207,25 +207,25 @@ Tables kept as tables (4): check header cells and reading order.
 
 ### 5. Pages the Audit Marked for a Person
 
-These are likely findings from where words and pictures stand on the page. Nothing was changed because of them.
+This is a record of what the automated checks found. Nothing was changed because of it.
 
-**Printed tables with no table tag:** their words stand in rows and columns on the scan, but a screen reader reads them as ordinary text. Read from positions only: look at each page and tag the real tables by hand.
+**Printed tables with no table tag:** their words stand in rows and columns on the scan, but a screen reader reads them as ordinary text. Read from positions only: compare each with its page. The real tables are to be tagged by hand after the review: each line gives the reason.
 
-- PDF 12: tabular in part, unclear, about 12 rows × 5 columns (5 columns, 12 rows, short cells, most cells filled)
-- PDF 13: tabular in part, unclear, about 23 rows × 5 columns (5 columns, 23 rows, short cells, most cells filled); may carry on from PDF 12 (the same columns, no title of its own)
-- PDF 20: tabular in part, unclear, about 8 rows × 3 columns (3 columns, 8 rows, short cells, most cells filled)
-- PDF 20: tabular in part, unclear, about 10 rows × 4 columns (4 columns, 10 rows, short cells, most cells filled)
-- PDF 21: likely a table, about 14 rows × 6 columns (1 column of numbers, 6 columns, 14 rows, short cells, most cells filled)
-- PDF 22: tabular in part, unclear, about 14 rows × 3 columns (3 columns, 14 rows, short cells, most cells filled)
-- PDF 23: tabular in part, unclear, about 15 rows × 3 columns (3 columns, 15 rows, short cells, most cells filled)
-- PDF 25: tabular in part, unclear, about 24 rows × 5 columns (5 columns, 24 rows, short cells, most cells filled)
-- PDF 26: tabular in part, unclear, about 28 rows × 6 columns (6 columns, 28 rows, short cells, most cells filled)
-- PDF 33: tabular in part, unclear, about 15 rows × 5 columns (5 columns, 15 rows, short cells, most cells filled)
-- PDF 38: tabular in part, unclear, about 6 rows × 3 columns (3 columns, 6 rows, short cells, most cells filled)
-- PDF 41: tabular in part, unclear, about 8 rows × 4 columns (4 columns, 8 rows, short cells, most cells filled)
-- PDF 42: tabular in part, unclear, about 10 rows × 5 columns (5 columns, 10 rows, short cells, most cells filled)
-- PDF 47: tabular in part, unclear, about 24 rows × 6 columns (6 columns, 24 rows, short cells, most cells filled)
-- PDF 49: tabular in part, unclear, about 14 rows × 3 columns (1 column of numbers, 3 columns, 14 rows, most cells filled)
+- PDF 12: tabular in part, unclear, about 12 rows × 5 columns (5 columns, 12 rows, short cells, most cells filled). Can't be built on the review page: the direction of its print was not checked
+- PDF 13: tabular in part, unclear, about 23 rows × 5 columns (5 columns, 23 rows, short cells, most cells filled); may carry on from PDF 12 (the same columns, no title of its own). Can't be built on the review page: the direction of its print was not checked
+- PDF 20: tabular in part, unclear, about 8 rows × 3 columns (3 columns, 8 rows, short cells, most cells filled). Can't be built on the review page: the direction of its print was not checked
+- PDF 20: tabular in part, unclear, about 10 rows × 4 columns (4 columns, 10 rows, short cells, most cells filled). Can't be built on the review page: the direction of its print was not checked
+- PDF 21: likely a table, about 14 rows × 6 columns (1 column of numbers, 6 columns, 14 rows, short cells, most cells filled). Can't be built on the review page: the direction of its print was not checked
+- PDF 22: tabular in part, unclear, about 14 rows × 3 columns (3 columns, 14 rows, short cells, most cells filled). Can't be built on the review page: the direction of its print was not checked
+- PDF 23: tabular in part, unclear, about 15 rows × 3 columns (3 columns, 15 rows, short cells, most cells filled). Can't be built on the review page: the direction of its print was not checked
+- PDF 25: tabular in part, unclear, about 24 rows × 5 columns (5 columns, 24 rows, short cells, most cells filled). Can't be built on the review page: the direction of its print was not checked
+- PDF 26: tabular in part, unclear, about 28 rows × 6 columns (6 columns, 28 rows, short cells, most cells filled). Can't be built on the review page: the direction of its print was not checked
+- PDF 33: tabular in part, unclear, about 15 rows × 5 columns (5 columns, 15 rows, short cells, most cells filled). Can't be built on the review page: the direction of its print was not checked
+- PDF 38: tabular in part, unclear, about 6 rows × 3 columns (3 columns, 6 rows, short cells, most cells filled). Can't be built on the review page: the direction of its print was not checked
+- PDF 41: tabular in part, unclear, about 8 rows × 4 columns (4 columns, 8 rows, short cells, most cells filled). Can't be built on the review page: the direction of its print was not checked
+- PDF 42: tabular in part, unclear, about 10 rows × 5 columns (5 columns, 10 rows, short cells, most cells filled). Can't be built on the review page: the direction of its print was not checked
+- PDF 47: tabular in part, unclear, about 24 rows × 6 columns (6 columns, 24 rows, short cells, most cells filled). Can't be built on the review page: the direction of its print was not checked
+- PDF 49: tabular in part, unclear, about 14 rows × 3 columns (1 column of numbers, 3 columns, 14 rows, most cells filled). Can't be built on the review page: the direction of its print was not checked
 
 ### 6. Scanned Book: The Text Layer Comes from OCR
 

@@ -18,13 +18,13 @@ The group "Reading Order" of **Check these first** holds:
 - the captions decision (`captions`), which ties each caption to its figure and so moves it in the reading order
 - the **reading-order checks:** findings in the original's reading order that no decision answers (below). They can only be marked **Seen**, with a note; nothing is applied.
 
-The group opens with the reading-order panel and is always listed, so a PDF with nothing in it says so ("Reading Order (0)").
+The group opens with the reading-order panel while a section is read out of its place or moved. A PDF with neither the panel nor a card shows no "Reading Order".
 
 ### Reading Order in the Original (before changes)
 
 This panel is a fold at the top of "Reading Order" in **Check First**, and at the top of the reading-order decisions in **All** (the first of "Reading order" and "Reading order check"). **Not Reviewed** and the views by choice (**Changed**, **Needs Fixing** and the others) do not show it, because they list cards only; each finding is also a card.
 
-Its heading says how many findings there are to check ("3 findings to check"). Inside are a short explanation, then the findings in sentences, with their pages. Where a decision of the AI takes care of a finding, its present choice stands beside it. When there is nothing to check, the panel says that nothing in the reading order requires a decision and offers only the list of sections. The kinds of finding follow.
+Its heading says how many sections are out of place ("3 sections out of place"). Inside are a short explanation and the list of sections (below). What was found isn't repeated here: each finding has its own card. A section that a decision of the AI takes care of isn't counted, until that decision is rejected; the panel then names it. When no section is out of place and none is moved, the panel isn't shown. The kinds of finding follow.
 
 #### A section read out of its printed place
 
@@ -84,9 +84,9 @@ One card, **Small Sections Read Late**, lists the first 12 and the count of thos
 
 #### The list of sections
 
-Below the findings is the list of sections in the order a screen reader meets them, indented by nesting, with their pages and first words. By default it shows only the sections named in the findings, the section the AI moves and the place it lands. Tag names are written as words ("Section", "Article", "Block"); a style name of the PDF's own stays as it is.
+The list shows the sections in the order a screen reader meets them, indented by nesting, with their pages and first words. By default it shows only the sections out of place, the section the AI moves and the place it lands. Tag names are written as words ("Section", "Article", "Block"); a style name of the PDF's own stays as it is.
 
-**Show every section in the book** shows all of them, each finding written out ("Read out of place: it is read between PDF 3 and PDF 22."), with a link to the rule that removes it where one does. Select a row to see its first page.
+**Show every section in the book** shows all of them, each finding written out ("Read out of place: it is read between PDF 3 and PDF 22."), and which decision takes care of it where one does. Select a row to see its first page.
 
 This is the order before any change. Figure moves and added orphan text happen in `apply.py`, after the review, and the final order is checked in `review.md` (WCAG 1.3.2). When the AI moves a section, its row and the place it lands are marked, and the marks follow the section move card (approved, rejected, changed, not reviewed).
 

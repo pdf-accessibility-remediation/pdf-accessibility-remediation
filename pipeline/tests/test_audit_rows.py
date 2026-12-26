@@ -34,6 +34,17 @@ def test_symbols_are_grouped_by_drawing_and_counted_until_a_person_gives_the_tex
     some = {'actual_text': [{'obj': '41 0', 'text': 'ə'}], 'artifacts': {'elements': [{'obj': '40 0', 'label': 'glyph'}]}}              # the AI's decoration never settles one
     assert rows(some)['detail'].startswith('4 symbols') and rows({'actual_text': [{'obj': f'4{i} 0', 'text': 'x'} for i in range(5)]}) is None
 
+def test_a_printed_table_says_whether_the_review_page_can_build_it_and_if_not_why():
+    """#227 (332): the review page no longer lists the ones it can't build, so the report says how many there are and why."""
+    st = [{'page': p, 'kind': 'table', 'rows': r, 'cols': 2, 'why': ['a table title'], 'caption': c} for p, r, c in ((5, 4, 'Table 1'), (5, 9, 'Table 1'), (6, 3, None), (8, 3, None))]
+    offer = lambda i, p, r, c: {'id': i, 'page': p, 'caption': c, 'cols': ['a', 'b'], 'rows': [[]] * r}
+    offers = {'offers': [offer('t1', 5, 9, 'Table 1'), offer('t2', 6, 3, None)], 'not_offered': [{'page': 5, 'why': 'the reading order runs through it.'}, {'page': 8, 'why': 'a cell is empty.'}]}
+    can = A.buildable(st, offers); assert [can[id(x)] for x in st] == [('', 'the reading order runs through it.'), ('t1', ''), ('t2', ''), ('', 'a cell is empty.')]      # two alike on a page: the rows tell them apart
+    f, = A.findings({'scan_tables': st}, {}, {}, pages, offers=offers); assert f['detail'].endswith(' · 2 can still be built on the review page, 2 have to be tagged by hand')
+    assert "Can't be built on the review page: a cell is empty." in f['lines'][3][0] and f['lines'][2][0].endswith('. Can still be built on the review page') and 'to be tagged by hand after the review' in f['intro']
+    assert A.buildable(st, {**offers, 'not_offered': []}) == {} == A.buildable(st, None)                                # an older run, or one that doesn't fit: nothing is said
+    f, = A.findings({'scan_tables': st}, {}, {}, pages); assert 'built' not in f['detail'] + f['intro'] + f['lines'][0][0]
+
 def test_every_finding_keeps_its_pages_and_reason():
     alike = [{'obj': f'{n} 0', 'page': n - 10, 'cols': 2, 'first_rows': ['Singular | Plural', 'boat | boats']} for n in (23, 24, 25)]                 # #227: the same first row, one without headers
     d = {**DIGEST, 'tables': DIGEST['tables'] + alike[:1], 'tables_not_shown': alike[1:]}; wo = {**WO, 'tables': [{'obj': '23 0', 'header_rows': 1}, {'obj': '25 0', 'header_rows': 1}]}

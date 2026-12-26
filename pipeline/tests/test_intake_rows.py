@@ -228,20 +228,19 @@ def test_heading_cards_say_when_a_heading_looks_like_a_running_head():
     more = {x['target']: x['context'].get('notes') or [] for x in core.addable({}, d)['retype']}
     assert 'may be the real heading' in more['51 0 R'][0] and not more['52 0 R']
 
-def test_the_live_page_lists_untagged_tables_and_omitted_lists_and_old_runs_list_none(tmp_path):
+def test_the_live_page_leaves_untagged_tables_and_omitted_lists_to_the_report(tmp_path):
+    """#227 (332): nothing can be decided about them on the page, so its data doesn't hold them; the report does."""
     R = tmp_path / 'run'; (R / '_audit').mkdir(parents=True); (R / '_intake').mkdir(); dg = digest(); ai = ai_order()
-    core.save(str(R / '_audit/digest.json'), dg); assert core.to_check_info(str(R), None, ai) is None
     dg.update(headings=HEADS, scan_tables=[{'page': 3, 'kind': 'table', 'rows': 4, 'cols': 2, 'why': ['a table title']}], left_out={'lists': {'total': 30, 'shown': 20, 'pages_not_shown': [[4, 5]]}})
     core.save(str(R / '_audit/digest.json'), dg); core.save(str(R / '_intake/intake.json'), small()); core.save(str(R / 'workorder.ai.json'), ai)
-    got = core.to_check_info(str(R), None, ai); assert [r['title'] for r in got] == [f['title'] for f in auditrows.findings(dg, ai, {}, pages)]
-    assert [p for r in got for _, ps in r['lines'] for p in ps if r['slug'] == got[1]['slug']] and all(r['lines'] for r in got)
+    got = auditrows.findings(dg, ai, {}, pages); assert {auditrows.LISTS, auditrows.TABLES} <= {f['name'] for f in got} and all(f['lines'] for f in got)
     S.save(str(R / 'review_items.json'), {'book': 'book.pdf', 'run': 'run', 'pages': 5, 'pdf': '', 'groups': core.GROUPS, 'levels': core.LEVELS, 'add_kinds': core.ADD_KINDS,
                                           'items': core.build_items(ai, dg), 'addable': core.addable(ai, dg)})
     from review.server import serve
     port = free_port(); t = threading.Thread(target=lambda: serve(str(R), '2026-12-18', port, open_browser=False), daemon=True); t.start(); up(port)
     with urllib.request.urlopen(f'http://127.0.0.1:{port}/') as r: html = r.read().decode()
     data = json.JSONDecoder().raw_decode(html, html.index('{"', html.index('const DATA')))[0]
-    assert len(data['to_check']) == len(got) and data['ocr'] is None and data['ocr_check'][0]['title'] == 'Pages Printed Sideways'
+    assert data['ocr'] is None and not {'to_check', 'ocr_check'} & set(data) and O.to_check(str(R))[0]['title'] == 'Pages Printed Sideways'
 
 @pytest.mark.parametrize('scope', ['book', 'pages'])
 @pytest.mark.parametrize('compared, said', [(11, ['Only 11 of the 40 pages read again were compared with the page image for missing characters']),

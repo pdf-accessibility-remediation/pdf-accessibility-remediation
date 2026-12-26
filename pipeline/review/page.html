@@ -409,8 +409,6 @@ img[data-opens]:focus-visible { outline: 3px solid var(--accent); outline-offset
 #readingOrder summary { cursor: pointer; font-weight: 600; }
 #readingOrder ol { list-style: none; margin: 6px 0 0; padding: 0; font-size: 14px; }
 #readingOrder li { border-top: 1px solid var(--rule); padding: 2px 0; }
-#readingOrder ul.ro-find { margin: 6px 0; padding-left: 20px; }
-#readingOrder ul.ro-find li { border-top: 0; padding: 2px 0; }
 .ro-row { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 2px 4px; color: var(--ink); overflow-wrap: anywhere; }
 .ro-row:hover { background: var(--btn-hover); }
 .ro-skip .ro-row { color: var(--muted); }
@@ -431,7 +429,7 @@ img[data-opens]:focus-visible { outline: 3px solid var(--accent); outline-offset
 .from-notes { margin-top: 10px; }
 .from-notes summary { cursor: pointer; }
 .from-notes .pre { background: var(--bg); border-radius: 6px; padding: 6px 8px; margin-top: 4px; }
-.to-check { margin: 10px 0; } .to-check h3 { font-size: 15px; margin: 0 0 6px; } .to-check details, #to-check details { margin: 6px 0; } .to-check summary, #to-check summary { cursor: pointer; font-weight: 600; }   /* #227 */
+.to-check { margin: 10px 0; } .to-check h3 { font-size: 15px; margin: 0 0 6px; } .to-check details { margin: 6px 0; } .to-check summary { cursor: pointer; font-weight: 600; }   /* #227 */
 /* OCR Text: the book's OCR text, shown as it is, and a person's verdict on it (never an edit of the text) */
 #ocr-text { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; margin: 0 0 16px; }
 #ocr-text > h2 { margin-top: 0; }
@@ -907,6 +905,8 @@ document.getElementById('checkBtn').addEventListener('click', () => {
   dlg.showModal(); document.getElementById('chkTitle').focus();
 });
 function dec(id) { return state.decisions[id] || (state.decisions[id] = {}); }
+// #227: the page shows what a decision needs. What is kept only as a record is closed, has "Record" in its title and begins with this line
+const RECORD = '<p class="ctx">This is a record. Nothing has to be decided here.</p>';
 
 document.getElementById('title').textContent = 'Work Order Review · ' + DATA.book + ' · ' + DATA.pages + ' pages';
 if (SESSION && SESSION.reopened) {                    // a finished run reviewed again: where this session started, OCR
@@ -982,9 +982,8 @@ pad.querySelector('.npad-bar').addEventListener('pointerdown', e => {   // drag 
 });
 if (SESSION && /^\d+$/.test(String(SESSION.from || ''))) {   // the session this one started from: its name and notes, read-only
   const k = 'Session ' + Number(SESSION.from), nm = SESSION.from_name ? k + ': ' + SESSION.from_name : k;
-  document.getElementById('fromNotes').innerHTML = SESSION.from_notes
-    ? '<details class="from-notes"><summary>Notes from ' + esc(nm) + '</summary><div class="pre">' + esc(SESSION.from_notes) + '</div></details>'
-    : '<p class="ctx">This session started from ' + esc(nm) + ', which has no notes.</p>';
+  if (SESSION.from_notes) document.getElementById('fromNotes').innerHTML =
+    '<details class="from-notes"><summary>Record: Notes from ' + esc(nm) + '</summary>' + RECORD + '<div class="pre">' + esc(SESSION.from_notes) + '</div></details>';
 }
 
 // ---------------------------------------------------------------- OCR Text: the book's OCR text and a person's verdict on it
@@ -1329,12 +1328,6 @@ function unreadLine() {
   return n ? '<p class="ctx">' + fmtN(n) + (n === 1 ? ' word that looks misread has' : ' words that look misread have') + ' no reading. <a href="#addPanel" data-add-kind="ocr_words">Show ' + (n === 1 ? 'it' : 'them') + '</a></p>' : '';
 }
 function renderOcr() {
-  if (!OCR && (DATA.ocr_check || []).length) {           // #227: no approval is asked for this OCR text, but intake marked pages for a person
-    ocrBox.hidden = false;
-    ocrBox.innerHTML = '<h2 id="ocrTitle" tabindex="-1">OCR Text</h2><p class="ctx">The OCR text of this PDF requires no approval. These findings are for a person to check.</p>' +
-      checkList(DATA.ocr_check, 'To Check');
-    return;
-  }
   if (!OCR) { ocrBox.hidden = true; return; }
   const L = OCR.languages || {}, cur = OCR.current, hist = OCR.history || [];
   const hdr = document.getElementById('hdrOcr'); if (hdr) hdr.innerHTML = '<b>' + esc(verdictName(cur)) + '</b>';
@@ -1357,7 +1350,7 @@ function renderOcr() {
     (fixes.length ? '<p class="ctx" id="ocrFixed"><b>Corrected Pages:</b> ' + fixes.map(c => '<a href="#ocr-page-' + c.page + '" class="ocr-jump">PDF ' + c.page + '</a> (' +
       (c.attached ? 'in the current result' : c.left_out ? 'not attached: edit or remove it' : OCR_ONLY ? 'attached at the next review' : 'attached at <b>Finish review</b>') + ')').join(', ') + '</p>' : '') +
     '<div id="ocrUnread">' + unreadLine() + '</div>' +
-    (hist.length ? '<details class="from-notes prev-verdicts"><summary>Previous Verdicts (' + hist.length + ')</summary><ul>' +
+    (hist.length ? '<details class="from-notes prev-verdicts"><summary>Record: Previous Verdicts (' + hist.length + ')</summary>' + RECORD + '<ul>' +
       hist.slice().reverse().map(v => '<li>' + esc(verdictText(v)) + '</li>').join('') + '</ul></details>' : '') +
     (OCR.ship ? '' : '<p class="ctx">This run has not finished yet: the verdict is kept, and the report shows it once the run finishes.</p>') +
     '<form id="ocrForm" novalidate><fieldset><legend>Record a Verdict</legend>' +
@@ -1734,7 +1727,7 @@ function handSections() {
   // the summary first (what the edit changed, and what to do), then a card per touched figure; the heading counts the cards
   const out = ts.length || view !== 'left' ? [{ id: 'edited', title: 'Edited by hand', hand: true, items: [{ summary: true }].concat(ts), count: ts.length }] : [];
   const er = he.earlier;
-  if (er && er.items && er.items.length && view !== 'left') out.push({ id: 'earlier', title: 'Earlier review (for reference)', earlier: true, items: [er] , count: er.items.length });
+  if (er && er.items && er.items.length && view !== 'left') out.push({ id: 'earlier', title: 'Record: earlier review', earlier: true, items: [er] , count: er.items.length });
   return out;
 }
 function sections() {
@@ -1791,10 +1784,7 @@ function handSummary() {
     (he.carried_cards ? '<p>' + plural(he.carried_cards, 'decision', 'decisions') + ' from the earlier run were matched to this PDF by what they are about and are in Check First. Each is applied unless you change or reject it.</p>' : '') +
     (he.carry_why ? '<p>No earlier decision was matched to this PDF: ' + esc(he.carry_why) + '.</p>' : '') +
     (he.carry_pages ? '<p>The edit changed the pages: ' + esc(he.carry_pages) + '. Decisions tied to a page were moved with their pages; those it could not place are listed below.</p>' : '') +
-    ((he.not_carried || []).length ? '<p>Not carried from the earlier run (decide these yourself):</p><ul>' + he.not_carried.map(x => '<li><b>' + esc(x.label) + '</b>' + (x.page ? ' (PDF ' + esc(x.page) + ')' : '') + ': ' + esc(x.why) + '.</li>').join('') + '</ul>' : '') +
-    ((he.carried || []).length ? '<p>Carried from the earlier run, no action needed: ' + esc(he.carried.map(c => c.what).join('; ')) +
-      ', so the contents links keep their descriptions.</p>' : '') +
-    '<h3>' + esc(tc('Still to review')) + '</h3><ul id="heTodo">' + todoHtml() + '</ul></div>';
+    ((he.not_carried || []).length ? '<p>Not carried from the earlier run (decide these yourself):</p><ul>' + he.not_carried.map(x => '<li><b>' + esc(x.label) + '</b>' + (x.page ? ' (PDF ' + esc(x.page) + ')' : '') + ': ' + esc(x.why) + '.</li>').join('') + '</ul>' : '') +    '<h3>' + esc(tc('Still to review')) + '</h3><ul id="heTodo">' + todoHtml() + '</ul></div>';
 }
 // what an edited PDF's review still asks for, worked out live (progress() redraws it): the Edited by Hand figures without
 // an addition, the Check First cards not reviewed (by group), and the other decisions not reviewed
@@ -1836,7 +1826,7 @@ function earlierList(er) {
   const by = {};
   for (const x of er.items) (by[x.kind] = by[x.kind] || []).push(x);
   const who = er.reviewed_by ? 'reviewed by ' + esc(er.reviewed_by) + (er.reviewed_on ? ' on ' + esc(fmtDay(er.reviewed_on)) : '') : 'not reviewed by a person';
-  return '<div class="earlier"><p class="ctx">The decisions of the review this edited PDF came from (' + who + '). They are already in the file, ' +
+  return '<div class="earlier">' + RECORD + '<p class="ctx">The decisions of the review this edited PDF came from (' + who + '). They are already in the file, ' +
     'so nothing here is applied again. To change one, use "Add a decision."' + (DATA.hand_edit.parent_pages_same ? '' : ' The pages may have shifted since.') + '</p>' +
     Object.keys(by).map(k => '<details><summary>' + esc(tc(k)) + ' (' + by[k].length + ')</summary><table><thead><tr><th scope="col">' + tc('Page') + '</th><th scope="col">' + tc('Decision') +
       '</th><th scope="col">' + tc('Value') + '</th><th scope="col">' + tc('Status') + '</th><th scope="col">' + tc('Note') + '</th></tr></thead><tbody>' +
@@ -1897,7 +1887,7 @@ function aiSections() {                                // without the tables and
     for (const g of Object.keys(DATA.groups).map(Number)) {
       let its = own.filter(it => it.priority === g);
       its.sort((a, b) => MOST_FIRST.has(g) ? (b.context.count || 0) - (a.context.count || 0) : (a.page ?? 1e9) - (b.page ?? 1e9));
-      if (its.length || g === RO_GROUP) out.push({ id: 'grp-' + g, title: DATA.groups[g], items: its });   // the reading-order group holds the panel
+      if (its.length || g === RO_GROUP) out.push({ id: 'grp-' + g, title: DATA.groups[g], items: its });   // the reading-order group holds the list of sections; renderOrder() hides it while it is empty
     }
     return out;
   }
@@ -2422,78 +2412,47 @@ function moveRowsFor(v, c, mine, row) {
     around(c.siblings_before) + '</ol></div><div>After the move:<ol>' + around(c.siblings_after) + '</ol></div></div>');
   row('Read away from their place', 'In the whole book: ' + esc(c.flags_before) + ' now, ' + esc(c.flags_after) + ' after this move');
 }
-// the findings, as the reviewer's current decisions leave them: a rejected rule or captions decision no longer takes care of its sections
-function roFindings() {
-  const fl = RO.flagged || [], late = RO.late || [];
-  return { away: fl.filter(f => !settledBy(f)), hidden: fl.filter(settledBy), late: late.filter(x => !settledBy(x)), lateDone: late.filter(settledBy), jumps: RO.page_jumps || [], across: (RO.read_across || []).map(x => x.page).sort((x, y) => x - y) };
-}
-const roCount = F => F.away.length + F.jumps.length + (F.across.length ? 1 : 0) + (F.late.length ? 1 : 0) + (byId['reading_order:figures'] ? 1 : 0);
+// #227: the book's sections in the order they are read. It is shown while a section is read out of its place, as the current decisions leave it, or
+// while one is moved: the cards of this group name every finding, and the list says where it stands. In any other book nothing here decides anything
+const roAway = () => (RO.flagged || []).filter(f => !settledBy(f)), roMoves = () => state.additions.filter(x => x.kind === 'move_section' && addById[aid(x)]);
+const roShown = () => !RO.flat && !!(roAway().length || moveItems.length || roMoves().length);
 function renderOrder() {
   const box = document.getElementById('readingOrder'), open = (box.querySelector('details') || {}).open;
-  const es = RO.entries || [], F = roFindings(), n = roCount(F);
-  let h = '<details' + (open ? ' open' : '') + '><summary>' + tc('Reading order in the original (before changes)') + ': ' +
-    (n ? plural(n, 'finding', 'findings') + ' to check' : 'nothing to check') + '</summary>';
-  h += n ? '<p>This is the order in which a screen reader reads the book\'s sections in the original file, before any of the AI\'s changes. ' +
-    'Each finding below has its own card in this group, where you mark it seen and can add a note for the report. ' +
-    'Changes made after this review, such as figures moved to their page and orphan text added to the tags, are not shown here; the report checks the final order after the changes are applied.</p>'
-    : '<p>The check of the original file found nothing in the reading order that requires a decision.' + (RO.flat ? '' : ' The list of sections is for reference only and changes nothing in the PDF.') + '</p>';
-  if (!RO.detail && !RO.flat) h += '<p>This run was audited before the full reading order was recorded, so only the main sections are listed and the section-move preview is not available.</p>';
-  const li = [];
-  if (F.away.length) li.push(plural(F.away.length, 'section is', 'sections are') + ' read out of ' + (F.away.length === 1 ? 'its' : 'their') +
-    ' printed place, and none of the AI\'s decisions takes care of ' + (F.away.length === 1 ? 'it' : 'them') + ': ' +
-    F.away.map(f => { const e = es[f.i], t = esc((e.text ? String(e.text).slice(0, 40) : roStyle(e) || 'A section') + ' (PDF ' + f.first + ')');
-      return byId['reading_order:away:' + e.id] ? t
-        : t +' (it has no card of its own, because the AI\'s decision that would take care of it is rejected: add a note on that decision\'s card instead)'; }).join('; ') + '.');
-  if (F.hidden.length) li.push(plural(F.hidden.length, F.away.length ? 'more section is' : 'section is', F.away.length ? 'more sections are' : 'sections are') + ' read out of place, but the AI\'s decisions take care of ' +
-    (F.hidden.length === 1 ? 'it' : 'them') + ': text its decoration rules remove from the reading order, such as page numbers and running heads, captions it ties to their figures, ' +
-    'or a section read in its place once the rules remove the text read around it. ' +
-    'If you reject one of those decisions, its sections are listed here as out of place again.');
-  if (F.jumps.length) li.push('On ' + plural(F.jumps.length, 'page', 'pages') + ', the text jumps back up the same column two or more times in reading order: ' +
-    F.jumps.map(j => 'PDF ' + j.page + ' (' + plural(j.jumps_up, 'time', 'times') + ')').join(', ') +
-    '. A screen reader may read the lines on ' + (F.jumps.length === 1 ? 'that page' : 'those pages') + ' out of order.');
-  if (F.across.length) li.push(plural(F.across.length, 'page in columns is', 'pages in columns are') + ' read across the columns: PDF ' + F.across.map(esc).join(', ') + '.');
-  const FIG = byId['reading_order:figures'];
-  if (FIG) li.push(FIG.context.count_moves == null ? 'The figures and tables the pipeline moves back to their page were not worked out for this run.'
-    : (figEach(FIG) ? figKinds(FIG.context.moves) + (FIG.context.count_moves === 1 ? ' is' : ' are') : plural(FIG.context.count_moves, 'figure is', 'figures are')) + ' read pages away from ' + (FIG.context.count_moves === 1 ? 'its' : 'their') +
-      ' own page; ' + (FIG.context.ai_off ? 'the AI turned off moving ' + (FIG.context.count_moves === 1 ? 'it' : 'them') + ' back for this book' : 'the pipeline moves ' + (FIG.context.count_moves === 1 ? 'it' : 'them') + ' back to be read on ' + (FIG.context.count_moves === 1 ? 'its page' : 'their pages')) +
-      (figEach(FIG) ? ' (the card “Figures and Tables Moved” has a choice for each)' : ' (Approve or Reject on the card “Figures and Tables Moved”)') + '.');
-  if (F.late.length) li.push(plural(F.late.length, 'small section is', 'small sections are') +
-    ' read more than 5 pages after ' + (F.late.length === 1 ? 'its' : 'their') + ' printed page, because a longer section before ' + (F.late.length === 1 ? 'it' : 'them') +
-    ' already reads past it. This is common in InDesign books and is not a failure.' +
-    (F.lateDone.length ? ' ' + plural(F.lateDone.length, 'more is', 'more are') + ' not counted, because the AI\'s decisions take care of ' + (F.lateDone.length === 1 ? 'it' : 'them') +
-      ' (text its decoration rules remove, or captions it ties to their figures).' : ''));
-  if (!RO.flat && li.length) h += '<ul class="ro-find">' + li.map(x => '<li>' + x + '</li>').join('') + '</ul>';
-  if (RO.flat) h += '<p>This book\'s tags have no sections, so there is no section order to show. The report still checks every page for text that jumps back up a column or is read across the columns (1.3.2).</p>' +
-    (li.length ? '<ul class="ro-find">' + li.map(x => '<li>' + x + '</li>').join('') + '</ul>' : '');
-  else {
-    const marks = moveItems.map((m, k) => {            // each move: the section it moves and where it lands, with who decided it
-      const d = (state.decisions[m.id] || {}).status, sp = movePvs[m.id];
-      const pv = d === 'changed' ? (samePv(sp, (state.decisions[m.id] || {}).value) ? sp : {}) : samePv(sp, m.ai) ? sp : m.context;
-      return { pv, rejected: d === 'rejected', who: 'The AI' + (moveItems.length > 1 ? '\'s move ' + (k + 1) : '') + ' moves this section (' +
-        (d === 'rejected' ? 'rejected' : d === 'approved' ? 'approved' : d === 'changed' ? 'your changed pages' : 'not reviewed yet') + ').' };
-    }).concat(state.additions.filter(x => x.kind === 'move_section' && addById[aid(x)]).map(x => ({ pv: addedPv(x, addById[aid(x)]), who: 'Your added move puts this section back.' })));
-    const movedBy = id => marks.find(k => k.pv.moved === id), landsBy = id => marks.find(k => !k.rejected && k.pv.lands_before === id);
-    h += '<label><input type="checkbox" id="roAll"' + (roAll ? ' checked' : '') + '> ' + 'Show every section in the book' + '</label>' +
-      (n ? '<p class="ctx">When this is off, only the sections named in the findings above are listed. Select a row to show its first page.</p>'
-        : roAll ? '<p class="ctx">Select a section to show its first page.</p>' : '') + '<ol>';
-    es.forEach((e, i) => {
-      const f = roFlag[i], lt = roLate[i], fr = f && settledBy(f), lr = lt && settledBy(lt);
-      const mv = movedBy(e.id), ld = landsBy(e.id);
-      if (!roAll && !(f && !fr) && !mv && !ld) return;
-      h += '<li' + (e.skip ? ' class="ro-skip"' : '') + ' style="padding-left:' + Math.min(e.depth || 0, 12) * 12 + 'px">' +
-        '<button type="button" class="ro-row" data-ro="' + i + '"' + (e.first == null ? ' disabled' : '') + '>' + roName(e) +
-        (f ? (fr ? ' <span class="ctx">Read out of place, but ' + settleWords(fr) + '.</span>'
-                 : ' <span class="flag">Read out of place: ' + esc(roWhere(f)) + '.' + unsettled(f) + '</span>') : '') +
-        (lt ? ' <span class="ctx">Read ' + plural(lt.after - lt.first, 'page', 'pages') + ' after its printed page (after PDF ' + lt.after + ').' +
-               (lr ? ' But ' + settleWords(lr) + '.' : unsettled(lt)) + '</span>' : '') +
-        (e.skip ? ' <span class="ctx">Not compared: a figure or note that is placed where the text refers to it.</span>' : '') +
-        (mv ? ' <span class="flag">' + mv.who + '</span>' : '') +
-        (ld ? ' <span class="flag">A moved section is placed just before this one.</span>' : '') + '</button>' +
-        '</li>';
-    });
-    h += '</ol>';
-  }
-  box.innerHTML = h + '</details>';
+  const es = RO.entries || [], away = roAway(), shown = roShown(), sec = box.closest('section');
+  if (sec) sec.hidden = !shown && !sec.querySelector('.card');       // the group holds the list even when none of its cards does
+  box.hidden = !shown; if (!shown) { box.innerHTML = ''; return; }
+  let h = '<details' + (open ? ' open' : '') + '><summary>' + tc('Reading order in the original (before changes)') + (away.length ? ': ' + plural(away.length, 'section', 'sections') + ' out of place' : '') + '</summary>';
+  h += '<p>This is the order in which a screen reader reads the book\'s sections in the original file, before any of the AI\'s changes. ' +
+    'Changes made after this review, such as figures moved to their page and orphan text added to the tags, are not shown here; the report checks the final order after the changes are applied.</p>';
+  if (!RO.detail) h += '<p>This run was audited before the full reading order was recorded, so only the main sections are listed and the section-move preview is not available.</p>';
+  const lost = away.filter(f => !byId['reading_order:away:' + es[f.i].id]);
+  if (lost.length) h += '<p>' + (lost.length === 1 ? 'One of them has' : fmtN(lost.length) + ' of them have') + ' no card, because the AI\'s decision that would take care of ' + (lost.length === 1 ? 'it' : 'them') + ' is rejected: ' +
+    lost.map(f => esc((es[f.i].text ? String(es[f.i].text).slice(0, 40) : roStyle(es[f.i]) || 'A section') + ' (PDF ' + f.first + ')')).join('; ') + '. Add a note on the card of that decision instead.</p>';
+  const marks = moveItems.map((m, k) => {              // each move: the section it moves and where it lands, with who decided it
+    const d = (state.decisions[m.id] || {}).status, sp = movePvs[m.id];
+    const pv = d === 'changed' ? (samePv(sp, (state.decisions[m.id] || {}).value) ? sp : {}) : samePv(sp, m.ai) ? sp : m.context;
+    return { pv, rejected: d === 'rejected', who: 'The AI' + (moveItems.length > 1 ? '\'s move ' + (k + 1) : '') + ' moves this section (' +
+      (d === 'rejected' ? 'rejected' : d === 'approved' ? 'approved' : d === 'changed' ? 'your changed pages' : 'not reviewed yet') + ').' };
+  }).concat(roMoves().map(x => ({ pv: addedPv(x, addById[aid(x)]), who: 'Your added move puts this section back.' })));
+  const movedBy = id => marks.find(k => k.pv.moved === id), landsBy = id => marks.find(k => !k.rejected && k.pv.lands_before === id);
+  h += '<label><input type="checkbox" id="roAll"' + (roAll ? ' checked' : '') + '> ' + 'Show every section in the book' + '</label>' +
+    '<p class="ctx">When this is off, only the sections that are out of place or moved are listed. Select a section to show its first page.</p><ol>';
+  es.forEach((e, i) => {
+    const f = roFlag[i], lt = roLate[i], fr = f && settledBy(f), lr = lt && settledBy(lt);
+    const mv = movedBy(e.id), ld = landsBy(e.id);
+    if (!roAll && !(f && !fr) && !mv && !ld) return;
+    h += '<li' + (e.skip ? ' class="ro-skip"' : '') + ' style="padding-left:' + Math.min(e.depth || 0, 12) * 12 + 'px">' +
+      '<button type="button" class="ro-row" data-ro="' + i + '"' + (e.first == null ? ' disabled' : '') + '>' + roName(e) +
+      (f ? (fr ? ' <span class="ctx">Read out of place, but ' + settleWords(fr) + '.</span>'
+               : ' <span class="flag">Read out of place: ' + esc(roWhere(f)) + '.' + unsettled(f) + '</span>') : '') +
+      (lt ? ' <span class="ctx">Read ' + plural(lt.after - lt.first, 'page', 'pages') + ' after its printed page (after PDF ' + lt.after + ').' +
+             (lr ? ' But ' + settleWords(lr) + '.' : unsettled(lt)) + '</span>' : '') +
+      (e.skip ? ' <span class="ctx">Not compared: a figure or note that is placed where the text refers to it.</span>' : '') +
+      (mv ? ' <span class="flag">' + mv.who + '</span>' : '') +
+      (ld ? ' <span class="flag">A moved section is placed just before this one.</span>' : '') + '</button>' +
+      '</li>';
+  });
+  box.innerHTML = h + '</ol></details>';
 }
 let roAll = false;
 function goCard(id) {                                  // a card from the panel: the view that shows it (a decision with no group is only in All)
@@ -2671,13 +2630,8 @@ function card(it) {
   return h + '</article>';
 }
 
-// #227: what no choice can change in the PDF comes last, on the page and in the left list: the AI's questions and notes, the earlier review, and
-// each section that holds findings only in this book
+// #227: what no choice can change in the PDF comes last, on the page and in the left list: the AI's questions and notes, and the earlier review
 const noChange = s => !!s.earlier || !s.adds && !s.hand && s.items.length > 0 && s.items.every(it => it.priority === 6 || it.priority === 7);
-const FINDINGS = OCR_ONLY ? [] : [!OCR && (DATA.ocr_check || []).length && { id: 'ocr-text', head: 'OCR Text', name: 'To Check', n: DATA.ocr_check.length },
-  !(ADDABLE.scan_table || []).length && ((DATA.not_offered || {}).tables || []).length && { id: 'scan-tables', head: 'Scanned Pages', name: 'Tables on Scanned Pages', n: DATA.not_offered.tables.length },
-  !(ADDABLE.text_page || []).length && ((DATA.not_offered || {}).text_pages || []).length && { id: 'text-pages', head: 'Scanned Pages', name: 'Pages That Look Like Plain Text', n: DATA.not_offered.text_pages.length }].filter(Boolean);
-FINDINGS.forEach(f => document.getElementById('to-check').before(document.getElementById(f.id)));
 
 function render() {
   document.getElementById('roPark').appendChild(RO_BOX);   // out of #cards before it is replaced, so the panel survives
@@ -2685,22 +2639,10 @@ function render() {
   const draw = s => '<section id="' + s.id + '"><h2>' + esc(tc(s.title)) + ' (' + (s.count ?? s.items.length) + ')</h2>' +
     s.items.map(s.adds ? addCard : s.hand ? handCard : s.earlier ? earlierList : card).join('') + '</section>';
   redraw(CARD_BOXES[0], (finished && !RETURN_TO ? '<div class="done">Review finished. Go back to the terminal to continue the run.</div>' : '') +
-    (secs.length || rows ? top.map(draw).join('') : '<p>Nothing to show here. ' + esc(EMPTY_WHY[view] || '') + '</p>') +
+    (secs.some(s => s.items.length) || roShown() || rows ? top.map(draw).join('') : '<p>Nothing to show here. ' + esc(EMPTY_WHY[view] || '') + '</p>') +
     (n && view !== 'priority' ? '<p class="ctx at-end"><a href="#' + last[0].id + '" data-view="' + esc(view) + '">' + plural(n, top.length ? 'additional card' : 'card', top.length ? 'additional cards' : 'cards') + '</a> of this view ' + (n === 1 ? 'stands' : 'stand') + ' at the end of the page.</p>' : ''));
   redraw(CARD_BOXES[1], last.map(draw).join(''));
-  placeOrder(); nav(); progress(); refreshH1(); renderOrder(); markAll(); renderSymbols(); renderToCheck(); renderScanTables(); renderTextPages(); renderFlat(); renderRuleHeads(); renderHeadGroups(); renderHiddenLines(); renderPageNumbers();
-}
-// #227: what the audit marked about the whole book, with every page (DATA.to_check): nothing here is a decision
-function renderToCheck() {
-  const box = document.getElementById('to-check'), rows = OCR_ONLY ? [] : DATA.to_check || [];
-  box.hidden = !rows.length; if (!rows.length || box.innerHTML) return;      // it never changes: an open fold stays open
-  box.innerHTML = '<h2 id="toCheckTitle" tabindex="-1">Marked for a Person</h2><p class="ctx">These findings are likely, not certain, and are for a person to check. Nothing was changed because of them.</p>' +
-    rows.map(r => { const id = 'check-' + r.slug, one = r.lines.length === 1 && (r.lines[0][1] || []).length > 1 ? r.lines[0] : null;      // one finding on many pages: those pages are the list
-      return longList(id, esc(tc(r.title)) + ': ' + esc(r.count), esc(upper(r.intro)) + (one ? '</p><p>' + esc(one[0]) : ''), one ? one[1] : r.lines,
-        one ? pageTile : l => checkRow(id, l, r.lines.indexOf(l)), one ? 'tp-grid' : 'rh-list').replace('<details ', '<details id="' + esc(id) + '" '); }).join('');
-}
-function checkRow(id, l, i) {                          // a finding beside its page, or with a fold of its pages
-  const ps = l[1] || [], at = pdfPage(ps[0], PAGE_LABELS[ps[0]]) + ': '; return ps.length === 1 ? pageBeside(ps[0], '<p>' + esc(l[0].startsWith(at) ? upper(l[0].slice(at.length)) : l[0]) + '</p>') : '<li><p>' + esc(l[0]) + '</p>' + (ps.length ? pageTiles(id + '-' + i, ps) : '') + '</li>';
+  placeOrder(); nav(); progress(); refreshH1(); renderOrder(); markAll(); renderSymbols(); renderScanTables(); renderTextPages(); renderFlat(); renderRuleHeads(); renderHeadGroups(); renderHiddenLines(); renderPageNumbers();
 }
 // #227: tables read from where a scan's words stand (DATA.addable.scan_table), each beside its page. A table is built only when a person selects
 // "Build this table" on that table; there is no button for several. Changing the headers takes an approval back. The server checks every choice again.
@@ -2717,23 +2659,23 @@ function stStatus(t) {
     : stBack.has(t.id) ? 'The headers changed, so the approval was taken back. Select "Build this table" to approve it again.' : 'Not decided yet: this table stays as ordinary text.' + (leftOld(t) ? LEFT_CHANGED : changedSince(t, 'this table'));
 }
 const stBack = new Set();                               // tables whose approval other headers took back: their status says so until the next choice
-function leftOut(xs, title) {                          // what can't be decided here: each page beside its reason
-  return !(xs || []).length ? '' : longList('left:' + title, title + ' (' + fmtN(xs.length) + ')', '', xs, x => pageBeside(x.page, '<p>' + esc(upper(x.why)) + '</p>'), 'rh-list', false);
-}
+// what can't be decided here is work for after the review: how many there are and where the report lists them, each with its reason (lib/auditrows.py)
+const notHere = (n, one, many) => !n ? '' : '<p class="not-here">' + fmtN(n) + ' additional ' + (n === 1 ? one : many) + '</p>';
 function renderScanTables() {
-  const box = document.getElementById('scan-tables'), no = (DATA.not_offered || {}).tables || [];
-  box.hidden = OCR_ONLY || !(SCANT.length || no.length); if (box.hidden) return;
+  const box = document.getElementById('scan-tables'), no = ((DATA.not_offered || {}).tables || []).length;
+  box.hidden = OCR_ONLY || !SCANT.length; if (box.hidden) return;
   if (!box.dataset.drawn) {
     box.dataset.drawn = '1';
-    box.innerHTML = '<h2 id="stTitle" tabindex="-1">Tables on Scanned Pages' + (SCANT.length ? ' (' + fmtN(SCANT.length) + ')' : '') + '</h2>' + (SCANT.length ?
+    box.innerHTML = '<h2 id="stTitle" tabindex="-1">Tables on Scanned Pages (' + fmtN(SCANT.length) + ')</h2>' +
       '<p>A screen reader reads these printed tables as ordinary text. Each one was read into rows and columns from where its words stand on the scan, and that reading can be wrong. Compare every row, ' +
       'column name and value with the page. Select "Build this table" only when every word stands in its own cell and the headers are correct. Until then nothing changes. In any doubt, select "Leave as it is": the table stays ordinary text, and the choice is recorded.</p>' +
       '<p class="ctx">A word misread by the OCR is not corrected here. A value that is not the one printed in that place is a reason to leave the table. ' +
       'Cells marked "check" are doubtful. A cell without the mark can be wrong too: a misread digit often looks like any other number. ' +
-      '<b>A lost minus sign is never marked.</b> Compare the sign of every number with the page.</p>' : '') +
+      '<b>A lost minus sign is never marked.</b> Compare the sign of every number with the page.</p>' +
+      notHere(no, 'printed table can\'t be built here. The report lists it under "Deferred", in "Tables and Lists", to be tagged by hand after the review.',
+        'printed tables can\'t be built here. The report lists them under "Deferred", in "Tables and Lists", to be tagged by hand after the review.') +
       SCANT.map(t => '<details name="scan-table" id="card-' + esc(t.id) + '" data-aid="' + esc(t.id) + '"><summary>' + pdfPage(t.page, t.page_label) + (t.offer.caption ? ' · “' + esc(t.offer.caption) + '”' : '') +
-        ' · ' + t.offer.rows.length + ' rows, ' + t.offer.cols.length + ' columns · <span class="st-sum"></span></summary><div class="st-body"></div></details>').join('') +
-      leftOut(no, 'Suspected Tables That Can\'t Be Built Here');
+        ' · ' + t.offer.rows.length + ' rows, ' + t.offer.cols.length + ' columns · <span class="st-sum"></span></summary><div class="st-body"></div></details>').join('');
   }
   SCANT.forEach(t => { const d = document.getElementById('card-' + t.id); d.querySelector('.st-sum').textContent = added(t) ? 'Approved' : leftNow(t) ? 'Left as ordinary text' : 'Not decided yet' + (leftOld(t) ? ' (changed since it was left as it is)' : changedSince(t, '') ? ' (changed since it was approved)' : ''); if (d.open) stDraw(t, d); });
 }
@@ -2812,11 +2754,13 @@ function tpTurnTo(card) {                               // a jump to a page's ca
   const p = Math.floor(i / TP_ROWS) + 1; if (p !== tpPage) { tpPage = p; renderTextPages(); }
 }
 function renderTextPages() {
-  const part = document.getElementById('text-pages'), no = (DATA.not_offered || {}).text_pages || []; part.hidden = OCR_ONLY || !(TEXTP.length || no.length); if (part.hidden) return;
+  const part = document.getElementById('text-pages'), no = ((DATA.not_offered || {}).text_pages || []).length; part.hidden = OCR_ONLY || !TEXTP.length; if (part.hidden) return;
   const open = TEXTP.filter(t => !decided(t)); tpPicked = new Set([...tpPicked].filter(id => open.some(t => t.id === id)));
-  redraw(part, '<h2 id="tpTitle" tabindex="-1">Pages That Look Like Plain Text' + (TEXTP.length ? ' (' + fmtN(TEXTP.length) + ')' : '') + '</h2>' + (TEXTP.length ?
+  redraw(part, '<h2 id="tpTitle" tabindex="-1">Pages That Look Like Plain Text (' + fmtN(TEXTP.length) + ')</h2>' +
     '<p>Each of these pages is tagged as one picture, although almost nothing but lines of text is printed on it. A screen reader can already read its words. Open each page larger by clicking it, or with Enter, and select it only if it holds nothing but text: its picture tag is then taken out, ' +
     'so it requires no description. Keep a page as a picture when it holds a drawing, a map, a formula, handwriting or anything else that matters. In any doubt, keep it. A page without a choice stays a picture too.</p>' +
+    notHere(no, 'page that looks like plain text can\'t be treated as text here and stays a picture. The report lists it under "Deferred", in "Figures and Alt Text", with the reason.',
+      'pages that look like plain text can\'t be treated as text here and stay pictures. The report lists them under "Deferred", in "Figures and Alt Text", each with its reason.') +
     tpPager() + '<ul class="tp-grid">' + tpShown().map(t => { const a = added(t), p = pdfPage(t.page, t.page_label), e = t.earlier || {};
       return '<li id="card-' + esc(t.id) + '" data-aid="' + esc(t.id) + '"' + (a ? ' class="yes"' : '') + '><div class="imgs"><img loading="lazy" src="/_audit/' + esc(t.offer.crop) + '"' + box('_audit/' + t.offer.crop, 320) + ' data-page="' + esc(t.page) + '"' + (t.page_label ? ' data-lab="' + esc(t.page_label) + '"' : '') + opens(p + ', the page as scanned') + '></div>' +
         (decided(t) ? '<b>' + p + '</b><div class="st-status yes">' + (a ? 'Treated as text.' + wasBy(t, e.sha === a.value.sha) : 'Kept as a picture.') + '</div>' + (finished ? '' : undoBtn('data-tp="undo"', 'PDF ' + t.page))
@@ -2824,8 +2768,8 @@ function renderTextPages() {
              (leftOld(t) || changedSince(t, 'this page') ? '<div class="st-status">' + (leftOld(t) ? LEFT_CHANGED : changedSince(t, 'this page')).trim() + '</div>' : '') +
              '<button type="button" data-tp="keep" aria-label="Keep as a picture: PDF ' + esc(t.page) + '">Keep as a picture</button>') + '</li>'; }).join('') + '</ul>' + tpPager('b') +
     (finished || !open.length ? '' : '<div class="st-acts"><button type="button" data-tp="none">Clear selection</button><button type="button" data-tp="keepall">Keep selected pages as pictures</button>' +
-      '<button type="button" class="primary" data-tp="ask">Treat selected pages as text</button><span role="status" id="tpCount"></span></div><div id="tpAsk"></div>') : '') + leftOut(no, 'Pages That Stay Pictures'));
-  if (TEXTP.length) tpShown().forEach(t => { if (marks[t.id]) markCard(document.getElementById('card-' + t.id)); }); tpBar();
+      '<button type="button" class="primary" data-tp="ask">Treat selected pages as text</button><span role="status" id="tpCount"></span></div><div id="tpAsk"></div>'));
+  tpShown().forEach(t => { if (marks[t.id]) markCard(document.getElementById('card-' + t.id)); }); tpBar();
 }
 function tpBar() {                                      // the count, the buttons and the question: a tick draws no picture again
   const count = document.getElementById('tpCount'), n = tpPicked.size; if (!n) tpAsking = false; if (!count) return;
@@ -3686,7 +3630,7 @@ function refreshH1() {
 const navCount = key => { const its = items.filter(it => !ftAt[it.id] && ('kind:' + it.kind === key || String(it.priority) === key)); return its.length ? fmtN(its.filter(it => (state.decisions[it.id] || {}).status).length) + ' of ' + fmtN(its.length) : ''; };
 const navDone = key => '<span data-done="' + esc(key) + '">' + navCount(key) + '</span>';
 function nav() {
-  const own = items.filter(it => !ftAt[it.id]), g = Object.keys(DATA.groups).map(Number).filter(n => n === RO_GROUP || own.some(it => it.priority === n));
+  const own = items.filter(it => !ftAt[it.id]), g = Object.keys(DATA.groups).map(Number).filter(n => n === RO_GROUP && roShown() || own.some(it => it.priority === n));
   const kinds = []; for (const it of own) if (!kinds.includes(it.kind)) kinds.push(it.kind);
   const pages = {};
   for (const it of items) if (it.priority && it.page != null) (pages[it.page] = pages[it.page] || []).push(it.id);
@@ -3719,9 +3663,7 @@ function nav() {
   h += '<h2>All Decisions</h2>' + kinds.map(k => '<a href="#kind-' + k.replace(/\W+/g, '-') + '" data-view="all"><span>' + esc(tc(k)) + '</span>' + navDone('kind:' + k) + '</a>').join('');
   // #227: last what no choice can change in the PDF, in the order of the page (render())
   if (notes.length) h += '<h2>Notes from the AI</h2>' + notes.map(grpLink).join('');
-  h += hs.filter(s => s.earlier).map(s => '<h2>Earlier Review</h2>' + handLink(s)).join('');
-  h += FINDINGS.map((f, i) => (i && FINDINGS[i - 1].head === f.head ? '' : '<h2>' + f.head + '</h2>') + '<a href="#' + f.id + '"><span>' + f.name + '</span><span>' + fmtN(f.n) + '</span></a>').join('');
-  if ((DATA.to_check || []).length) h += '<h2>Marked for a Person</h2>' + DATA.to_check.map(r => '<a href="#check-' + esc(r.slug) + '"><span>' + esc(tc(r.title)) + '</span><span>' + fmtN(r.lines.length) + '</span></a>').join('');
+  h += hs.filter(s => s.earlier).map(s => '<h2>Records</h2>' + handLink(s)).join('');
   h += '<h2>Page Index</h2>' + Object.keys(pages).map(Number).sort((a, b) => a - b).map(p =>
     '<a href="#card-' + esc(pages[p][0]) + '" data-view="priority"><span>p. ' + p + '</span><span>' + pages[p].length + '</span></a>').join('');
   document.getElementById('navList').innerHTML = h;
@@ -3749,7 +3691,7 @@ function clearChoice(art) {
   moreDecided(it); persist(); progress(); orderChanged(it);
 }
 // the reading-order panel follows the section move and the text rules (a rejected rule no longer hides its sections)
-function orderChanged(it) { if (it && (it.key === 'move_section' || it.key === 'captions' || it.id.startsWith('artifacts.text_rules:'))) renderOrder(); if (it && it.id.startsWith('artifacts.text_rules:')) { renderHiddenLines(); nav(); } }
+function orderChanged(it) { if (it && (it.key === 'move_section' || it.key === 'captions' || it.id.startsWith('artifacts.text_rules:'))) { renderOrder(); if (it.id.startsWith('artifacts.text_rules:')) renderHiddenLines(); nav(); } }
 function readValue(box, base) {                          // the value typed in an editor (editor() markup) inside box
   const fs = box.querySelectorAll('[data-act=value][data-f]');
   if (fs.length) {
@@ -4772,20 +4714,6 @@ function langHeld(h) {
     (acc ? '<p>' + acc + '</p>' : '') +
     (h.accepted && !HELD_ACCEPT ? '' : '<button type="button" id="langHeldAccept">' + (HELD_ACCEPT ? 'Undo the acceptance' : 'Accept without the word forms not sent') + '</button>') + '</div>';   // review 31 L3: a name with its context
 }
-// #161 addition 3: words the finder could not place: read-only, never a condition of Ready (Patrick, 2026-11-19)
-function langUnplaced(u) {
-  if (!u || !u.count) return '';
-  const items = (u.forms || []).length
-    ? '<ul class="unplaced-list">' + u.forms.map(f =>
-        '<li><strong>' + esc(f[0]) + '</strong> <span class="lang-meta">(' +
-        f[1].slice(0, 3).map(p => 'PDF page ' + esc(p)).join(', ') +
-        (f[1].length > 3 ? ' …' : '') + ')</span></li>').join('') + '</ul>'
-    : '';
-  return '<div class="pp-note" id="langUnplaced"><details id="langUnplacedList"><summary>Words Not Tagged (' + fmtN(u.count) + ')</summary>' +
-    '<p>Each is printed as one word, but the PDF stores its letters in separate places, so no language tag can cover it. ' +
-    'They may be in another language; the list gives their pages.</p>' + items +
-    '</details></div>';
-}
 // #227: OCR words the AI was asked to read and gave no reading for, dropped before the language check: every one is listed
 function langNoReading(r) {
   if (!r || !r.count) return '';
@@ -5423,14 +5351,14 @@ function langMisreadsBlock(mr) {
 
 function langSectionShown() {                           // #220: whether "Languages" is shown, for the section and its side-menu entry.
   const L = (DATA || {}).languages || {};               //   DATA.languages, the object LANGS is: nav() runs before LANGS is set
-  return !OCR_ONLY && !!(L.total || (L.groups || []).length || L.held_back || L.unplaced || L.no_reading || L.dictionary_rule || (L.ocr_misreads && (L.ocr_misreads.total || L.ocr_misreads.count)) || (DATA || {}).word_forms_addable);
+  return !OCR_ONLY && !!(L.total || (L.groups || []).length || L.held_back ||L.no_reading || L.dictionary_rule || (L.ocr_misreads && (L.ocr_misreads.total || L.ocr_misreads.count)) || (DATA || {}).word_forms_addable);
 }
 function renderLanguages() {
   if (!langSectionShown()) { langBox.hidden = true; return; }
   const open = new Set([...langBox.querySelectorAll('details[open][data-group]')].map(d => d.dataset.group));   // round 24: language folds only
   langBox.hidden = false;
   langBox.innerHTML = '<h2 id="langTitle">Languages' + (LANGS.total ? ' (' + fmtN(LANGS.total) + ')' : '') + '</h2>' +   // review 31 L3: no "(0)" when every form was held back
-    '<p class="lang-intro">' + LANG_INTRO + '</p>' + acroBlock() + langDictRuleBlock() + langConflicts() + langAddBlock() + langHeld(LANGS.held_back) + langUnplaced(LANGS.unplaced) + langNoReading(LANGS.no_reading) +
+    '<p class="lang-intro">' + LANG_INTRO + '</p>' + acroBlock() + langDictRuleBlock() + langConflicts() + langAddBlock() + langHeld(LANGS.held_back) +langNoReading(LANGS.no_reading) +
     langMisreadsBlock(LANGS.ocr_misreads) +
     LANGS.groups.map(langFold).join('');
   langAddRestore();
@@ -6034,7 +5962,6 @@ else if (DATA.mode !== 'ocr') { allSaved(); saveNow(); }   // nothing new: one q
     <section id="page-numbers" aria-labelledby="pnTitle" hidden></section>
     <section id="languages" aria-labelledby="langTitle" hidden></section>
     <div id="cardsEnd"></div>
-    <section id="to-check" aria-labelledby="toCheckTitle" hidden></section>
     <p id="langLive" class="sr-only" aria-live="polite"></p></div>
 </main>
 <dialog id="zoom" aria-labelledby="zoomTitle"></dialog>

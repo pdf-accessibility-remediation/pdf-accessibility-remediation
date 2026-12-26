@@ -260,6 +260,7 @@ def headline(name, d):
     """An "Automated Checks" row whose fixed headline (lib/glance.py FAIL_LABEL) would say something else than its detail d: the finding
     first, in words that fit it. None for every other row."""
     if NOT_RUN.fullmatch(d): return f'{re.sub(r" [(](?:checklist )?[0-9][^()]*[)]$", "", name)}: {d}'                      # nothing was found, so nothing is said to be wrong
+    if name.startswith('Long lists shown to the AI') and re.match(r'[\d,]+ lines? (?:not sent|left out)', d): return d        # auditrows: every line left out was judged no heading
     if name.startswith('Existing OCR layer agrees'):
         if d.startswith('not checked: '): return f'Existing OCR text layer not compared with a fresh OCR reading: {d[13:]}'
         m = re.match(r'(closely matches a second machine reading|usable)(.*?)(?:; diacritics missing from the layer \((.*)\))?$', d, re.S)
@@ -347,7 +348,7 @@ DO = (  # what a person does about each kind of row, by the start of its `src` (
     (('Headings: none empty',), f'Compare each with the page, and change the ones that are not headings in "Review again". A heading that repeats may be right. Remove an empty one in the PDF\'s tags, {BACK}.'),
     (('vera:7.4.4-2', 'vera:7.4.4-3'), 'Give each unnumbered heading a level in "Review again". "Add a decision" there lists the headings that the AI did not decide on.'),
     (('Headings: ', 'vera:7.4'), LEVELS),
-    (('Printed tables have table tags',), 'Look at each page. Where it holds a table, tag it as one in the PDF, with its header cells. The likely ones on scanned pages can also be approved under "Tables on Scanned Pages" in "Review again".'),
+    (('Printed tables have table tags',), 'Look at each page. Those that can still be built are under "Tables on Scanned Pages" in "Review again". Where another page holds a table, tag it as one in the PDF, with its header cells.'),
     (('Tables that look alike',), 'Compare the tables of each group with their pages. Give those that are the same kind of table the same headers in "Review again".'),
     (('Tables: ', 'vera:7.5'),'Compare the header cells of these tables with the page, and correct them in "Review again".'),
     (('vera:7.2-3',), f'Something other than a row, such as a heading, stands directly in these tables. Move it into a cell or in front of the table in the PDF\'s tags, {BACK}.'),

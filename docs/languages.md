@@ -836,8 +836,7 @@ word is listed. Two pieces of several letters each are read as two words, unless
 
 review.md's Language Tags section says "**Words not tagged (N):** each is printed as one
 word, but the PDF stores its letters in separate places, so no language tag can cover it. They may be in another
-language; the list gives their pages." The review page shows the same under "Languages" in the fold "Words Not Tagged
-(N)", read only.
+language; the list gives their pages." The review page doesn't show them, since nothing can be decided about them there.
 
 The count is in the Language Tags line's details ("Approved (… · 12 words not tagged)"). It is not a
 condition of Ready. A place the executor refuses late (the page would look different, …) is not

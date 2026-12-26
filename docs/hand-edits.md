@@ -187,7 +187,7 @@ The edited PDF already holds every decision of the run it came from: alt text, h
   - gaps across the whole PDF, such as no H1 or a figure with no alt text.
 
   When such a check card was marked seen with a note in the earlier review, the card shows that note ("Earlier Note") if the number of pages is unchanged. You still mark it seen yourself.
-- **Earlier Review (for reference)**, at the end of the page, read-only: the earlier run's decisions by kind, each with its page, value, status (approved, changed, applied as the AI wrote it, …) and the reviewer's note. It is there for reference; nothing in it is applied again.
+- **Record: Earlier Review**, at the end of the page, closed and read-only: the earlier run's decisions by kind, each with its page, value, status (approved, changed, applied as the AI wrote it, …) and the reviewer's note. It is there for reference; nothing in it is applied again.
 
 **To change an earlier decision after the edit**, add it in the edited run with **Add a decision**: none of the earlier decisions is decided again there, so each one can be added.
 

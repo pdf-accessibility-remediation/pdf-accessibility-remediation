@@ -828,12 +828,14 @@ def untagged_detail(counts):
     if UST == 'not checked': return f'Not checked: {counts}. {UWHY[0].upper() + UWHY[1:]}.'
     if UST == 'failed': return f'Failed: {counts}' + (f' on {where}' if where else '') + f' ({UWHY}).'
     return counts
-from lib import auditrows, intakerows
+from lib import auditrows, intakerows, tablereview, textpages
 t_kept = auditrows.title_kept(wo, wo_ai, doc.get('title'))
 from review import leftasis
 left_as_is = (rv or {}).get(leftasis.KEY) or []         # #227: what a person chose to leave as it is; it stays a finding, with the name and the day beside it
 left_by = lambda kinds, **k: leftasis.who(left_as_is, kinds, DT.day, **k)
-audit_rows = auditrows.findings(digest, wo, log, page_ranges, fulltext, ((intake or {}).get('hidden_lines') or {}).get('to_check'), run, left_by)      # #227: what the audit marked for a person
+old_answer = replay.comparing(rp) and not (rp.get('lineage') == 'sealed' and not rp.get('changes'))      # what the AI was shown then isn't known to be today's selection
+audit_rows = auditrows.findings(digest, wo, log, page_ranges, fulltext, ((intake or {}).get('hidden_lines') or {}).get('to_check'), {**run, 'answer_saved': old_answer}, left_by,
+                                load(tablereview.FILE, base=A, default=None), load(textpages.FILE, base=A, default=None))      # #227: what the audit marked for a person
 text_rows = intakerows.findings(intake, page_ranges, (ver.get('structure_rules') or {}).get('math_fonts') or ()) if intake and intake.get('status') == 'done' else []   # #227: what intake found about the OCR text
 checks = [
     ('Every page looks the same as the original', ok(ver.get('pixel_pages_differing') == []), f'{len(ver["pixel_pages_differing"])} pages differ' if ver.get('pixel_pages_differing') is not None else 'not checked'),
@@ -1515,7 +1517,7 @@ if fl or kept_tables:
         L += [xl(lambda X: f'- {pg(t.get("page"))}: {t["rows"]} rows × {t["cols"]} columns, {t["header_cells"]} header cells.' + (f' "{X(first_(t))}"' if first_(t) else '')) for t in by_page(kept_tables)]
     L.append('')
 for rows_, src_, pre_, lead_ in ((text_rows, intakerows, 'intake-text', intakerows.LEAD),
-                                 (audit_rows, auditrows, 'audit', 'These are likely findings from where words and pictures stand on the page. Nothing was changed because of them.')):
+                                 (audit_rows, auditrows, 'audit', 'This is a record of what the automated checks found. Nothing was changed because of it.')):
     if not rows_: continue                            # #227: likelihoods, every page listed
     n += 1; L += [f'### {n}. {src_.SECTION}', '', lead_, '']
     for f_ in rows_:

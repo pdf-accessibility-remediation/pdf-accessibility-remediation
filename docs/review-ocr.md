@@ -38,7 +38,7 @@ person" row says the same. How the text can be corrected: [What OCR words fix, a
 
 **Check Before Approving (#227)** stands above the verdict when intake marked pages: printed sideways, text in pieces, note
 numbers or characters that may be missing, pages whose new text speaks against the language chosen for the reading, and what the checks did not cover. Each page links to its card, which repeats the
-reason. When the OCR text requires no approval, the section shows this list alone, with no verdict to record. The findings
+reason. When the OCR text requires no approval, the section isn't shown, and the report lists these pages. The findings
 are likely, not certain, and never change what "Ready to Ship?" asks for.
 
 **Each page listed** shows the page image, whole and in its own proportions, next to its text, as it is in the PDF the run worked on. Pages listed are every page intake added OCR text to, every page marked as above, and, for a flagged layer, the pages the layer test scored. Under each are intake's findings for that page:
@@ -76,7 +76,7 @@ The percentages can be slightly off from the text the card shows: the check and 
 
 ### The verdict
 
-**Current Verdict** heads the section, with **Previous Verdicts** folded right under it. A verdict keeps its choice's name: "Current Verdict: Approved by Kim on 2026-10-31 …", "Not Approved by …". The header's status line says "OCR Text: Approved". When verdicts name pages, it has a line for each part of the PDF: "PDF 1-5: Approved by Kim on …", "PDF 9: Not Approved by Lee on …: …", "PDF 6-8, 10-16: Not Reviewed" (#227).
+**Current Verdict** heads the section, with **Record: Previous Verdicts** folded right under it. A verdict keeps its choice's name: "Current Verdict: Approved by Kim on 2026-10-31 …", "Not Approved by …". The header's status line says "OCR Text: Approved". When verdicts name pages, it has a line for each part of the PDF: "PDF 1-5: Approved by Kim on …", "PDF 9: Not Approved by Lee on …: …", "PDF 6-8, 10-16: Not Reviewed" (#227).
 
 The OCR verdict is not one of the decisions: it is not counted in "N of M cards reviewed", or in Finish's count of decisions not reviewed.
 

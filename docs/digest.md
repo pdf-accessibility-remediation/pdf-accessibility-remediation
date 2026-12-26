@@ -186,7 +186,7 @@ A table is offered only when:
 - every column has a name and values, and every row has a name;
 - its words can be moved into a table without changing the reading order of the text around them.
 
-All other tables stay in `not_offered` with the page and the reason, for a person to make by hand. An offer keeps every row, whatever its length, and says what is unsure: lines that were joined, letters in a column of numbers, empty cells, a header read from spacing only.
+All other tables stay in `not_offered` with the page and the reason, for a person to make by hand. The report prints that reason beside the table; the review page says only how many there are. An offer keeps every row, whatever its length, and says what is unsure: lines that were joined, letters in a column of numbers, empty cells, a header read from spacing only.
 
 Numbers written differently from most others in their column are marked too (`odd_numbers()`): a lost decimal point, a missing or misplaced comma, a hyphen, colon, gap or letter inside. The mark compares ways of writing only. It needs at least three other numbers in the column, leaves legitimate mixtures alone (year ranges, zero, rows or values in another unit), and names a column whose numbers show no usual way. The value is never changed, and a wrong digit in the usual form isn't found: on invented scans drawn for this test, about one wrong number in six was left unmarked (26 of 163), and 3 of 2,218 right ones were marked.
 

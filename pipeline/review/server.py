@@ -690,14 +690,11 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
                 flt_info = lang_ctx['flt_info']
                 light = {**data, 'items': [it for it in data['items'] if it.get('kind') != core.LANG_KIND],   # #118: the language rows come
                          'symbols': symbols(),                                                                       # #227
-                         'to_check': None if ocr_only else core.to_check_info(R, run_dir, ai),                       # #227
                          'flat_groups': flat_groups,                                                                 # #227
-                         'ocr_check': None if oc else O.to_check(R),                                                 # #227: an OCR text that needs no approval
                          'languages': {**core.language_summary(data['items'], core.language_older(run_dir)),
                                        'added_untag': untag.get('added') or {},                                    # review 25 C9
                                        'added_more': added_more,                                                   # review 29 N1; UI Fix 3
                                        'held_back': None if ocr_only else core.held_back_info(R, run_dir),
-                                       'unplaced': None if ocr_only else core.unplaced_info(R, run_dir),
                                        'no_reading': None if ocr_only else core.no_reading_info(R, run_dir),       # #227
                                        'dictionary_rule': None if ocr_only else core.dictionary_rule_info(ai, R, run_dir, saved=saved),   # #162
                                        'excluded': None if ocr_only else {'total': int(((flt_info.get('excluded') or {}).get('total')) or 0)},   # #162; #220: its count only (the list is in review.md and the record)

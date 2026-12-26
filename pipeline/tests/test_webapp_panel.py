@@ -1022,7 +1022,7 @@ def test_review_10_boxes_and_report_wording():
     assert 'id="notepad"' in page and 'id="npadMin"' in page and 'id="npadRestore"' in page and "(box === sNotes ? padNotes : sNotes).value = box.value" in page
     assert 'id="hideHdr"' in page and 'id="showHdr"' in page and "localStorage.setItem('review:header'" in page and "setAttribute('aria-expanded', String(shown))" in page
     assert 'overscroll-behavior: contain; font-size: 14px' in page and 'Current result (' not in page and 'Show "Not Reviewed"' in page
-    assert 'OCR Text Approved:' not in page and 'Previous Verdicts (' in page and 'I can read ' in page and 'final sign-off' not in rh
+    assert 'OCR Text Approved:' not in page and 'Record: Previous Verdicts (' in page and 'I can read ' in page and 'final sign-off' not in rh
     from lib import glance as G                                                   # one wording from 2026-10-31: glance writes it
     rv = {'reviewer': 'Kim', 'date': '2026-10-30', 'method': 'page', 'counts': {'accepted_unreviewed': 205}}
     g = G.glance({'review': {'workorder': rv}}, None, {}, [], sections=[])

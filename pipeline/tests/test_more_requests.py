@@ -11,6 +11,7 @@ from test_digestfit import long_audit, word_audit
 from test_figure_requests_run import HERE, book, decide, env, reply_for, small_audit  # noqa: F401  (book is a fixture)
 sys.path.insert(0, HERE)
 from lib import digestcover, figpasses, morepasses as M, replies, tablegroups as T  # noqa: E402
+from review import core  # noqa: E402
 
 
 def table(i, cols=3, first=None, **kw):
@@ -266,3 +267,6 @@ def test_examples_follow_the_pattern_of_the_first_two_rows():
 def test_tables_that_look_alike_with_different_headers_are_listed():
     ts = [table(i) for i in range(4)] + [table(9, first=['Other | row | here'])]; wo = {'tables': [{'obj': t['obj'], 'header_rows': 1} for t in ts[:3]] + [{'obj': ts[4]['obj'], 'header_rows': 2}]}
     g, = T.uneven(ts, wo); assert sorted(len(v) for v in g.values()) == [1, 3] and not T.uneven(ts[:3], wo) and not T.uneven(ts, {})
+    said = core.alike_notes(wo, {'tables': ts}, {}); assert set(said) == {t['obj'] for t in ts[:4]} and len(set(said.values())) == 1 and "4 tables of this book" in said[ts[3]['obj']] and "didn't treat them the same way: 3 " in said[ts[3]['obj']]
+    notes = {i['id']: i['context'].get('notes') or [] for i in core.build_items(wo, {'tables': ts, 'source': {'pages': 40}})}          # #227 (332): on the card of each, beside its decision
+    assert all(said[t['obj']] in notes[f'tables:{t["obj"]}'] for t in ts[:3]) and said[ts[0]['obj']] not in notes[f'tables:{ts[4]["obj"]}']

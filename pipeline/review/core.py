@@ -217,23 +217,19 @@ def heading_notes(x, to=''):
     return {'likely': ['The same line comes back at the top of nearby pages, so this is likely a running head and not a heading. Compare it with the page.'],
             'unclear': ['The same line comes back at the top of nearby pages. This may be the real heading that the running head repeats, or the running head itself. Compare it with the page.']}.get(x.get('running_head')) or []
 
-def to_check_info(R, run_dir=None, wo=None):
-    """#227: what the audit marked about the whole book, for the review page's "Marked for a Person": likely tables with no table tag, long lists the AI
-    was shown in part, headings that look like running heads and alike tables with different headers, each with every page. [{slug, title, count, intro,
-    lines: [[text, [pages]]]}] or None."""
-    run = load(os.path.join(run_dir or R, 'run.json')) or (load(os.path.join(R, 'record.json')) or {}).get('run')      # before or after report.py
-    for d in (os.path.join(R, '_audit'), os.path.join(R, 'reviews', '_audit'), os.path.join(run_dir or R, 'reviews', '_audit')):
-        dg = load(os.path.join(d, 'digest.json'))
-        if not dg: continue
-        labels = _index(dg)[0]
-        return [{'slug': f['slug'], 'title': f['title'], 'count': f['detail'], 'intro': f['intro'], 'lines': [[t, sorted({p for p in ps if p})] for t, ps in f['lines']]}
-                for f in auditrows.findings(dg, wo or {}, {}, lambda ps: intakerows.spell(ps, labels), load(os.path.join(d, 'fulltext.json')), run=run)
-                if f['name'] in (auditrows.TABLES, auditrows.LISTS, auditrows.HEADS, auditrows.ALIKE) and not f.get('fine')] or None
-    return None
+def alike_notes(wo, digest, labels):
+    """#227: {obj: a sentence} for every table of a group that looks alike and wasn't treated alike (lib/tablegroups.py): the report lists the same groups."""
+    out = {}
+    for g in tablegroups.uneven(tablegroups.all_tables(digest), wo):
+        ts = [t for x in g.values() for t in x]
+        how = '; '.join(f'{len(x):,} {auditrows.headers_say(k)} ({intakerows.spell([t.get("page") for t in x], labels)})' for k, x in sorted(g.items(), key=lambda kx: -len(kx[1])))
+        for t in ts: out[t['obj']] = f'{len(ts):,} tables of this book have this first row and as many columns, and the AI didn\'t treat them the same way: {how}. Either can be appropriate. Compare them with the pages.'
+    return out
 
-def table_notes(x, it, by_obj, labels):
-    """#227: a table that may carry on the one before it, or that the AI read as printing no column names."""
-    m = x.get('may_continue') or {}; b = by_obj.get(m.get('obj')) or {}; out = []
+def table_notes(x, it, by_obj, labels, alike=None):
+    """#227: a table that looks like others the AI treated in another way, that may carry on the one before it, or that the AI read as printing no
+    column names."""
+    m = x.get('may_continue') or {}; b = by_obj.get(m.get('obj')) or {}; out = [alike[x['obj']]] if x.get('obj') in (alike or {}) else []
     if it.get('no_headers') is True: out.append('The AI found no column names in this table, so every cell is read as data.')
     if m:
         lab = labels.get(b.get('page')); where = f' on PDF {b["page"]}' + (f' (printed {lab})' if lab and str(lab) != str(b['page']) else '') if b.get('page') else ''
@@ -266,14 +262,16 @@ def build_items(wo, digest, order=None, ro=None, contexts=None):
         add(f'retype:{it.get("obj")}', 'retype', 'Heading or tag change', ['retype', i], it.get('type'), x.get('text') or it.get('obj'),
             page=x.get('page'), before=level_of(it.get('obj')), edit='level', field='type', options=sorted(workorder_check.ALLOWED, key=lambda t: (not t.startswith('H'), t)),
             why=it.get('why'), confidence=it.get('confidence'), obj=it.get('obj'), notes=heading_notes(x, it.get('type')))
-    heads = collections.Counter(h.get('style') for h in digest.get('headings') or [] if h.get('running_head'))   # #227
+    heads = collections.defaultdict(list); alike = alike_notes(wo, digest, labels)   # #227
+    for h in digest.get('headings') or []:
+        if h.get('running_head'): heads[h.get('style')].append(h.get('page'))
     for s, t in (wo.get('rolemap') or {}).items():
         st = styles.get(s) or {}
         pr = st.get('pages') or [None, None]
         add(f'rolemap:{s}', 'rolemap', 'Style mapping', ['rolemap', s], t, f'Every "{s}" element',
             page=pr[0], pages=pr, before=st.get('maps_to'), edit='level', options=LEVELS,
             count=st.get('count'), samples=(st.get('samples') or [])[:4], style=s,
-            notes=[f'{heads[s]:,} of these {"looks like a running head" if heads[s] == 1 else "look like running heads"}. They are listed under "Marked for a Person".'] if heads[s] else [])
+            notes=[f'{len(heads[s]):,} of these {"looks like a running head" if len(heads[s]) == 1 else "look like running heads"} ({intakerows.spell(heads[s], labels)}).'] if s in heads else [])
     for i, it in enumerate(wo.get('actual_text') or []):
         x = by_obj.get(it.get('obj')) or {}
         add(f'actual_text:{it.get("obj")}', 'actual_text', 'Spoken text', ['actual_text', i], it.get('text'), x.get('text') or it.get('obj'),
@@ -299,7 +297,7 @@ def build_items(wo, digest, order=None, ro=None, contexts=None):
         add(f'tables:{it.get("obj")}', 'tables', 'Table rows and headers', ['tables', i],
             table_value(it), f'Table {it.get("obj")}', page=x.get('page'),
             before={'header_cells': x.get('header_cells')}, edit='table', first_rows=x.get('first_rows'), rows=x.get('rows'), cols=x.get('cols'),
-            row_shapes=x.get('row_shapes'), notes=table_notes(x, it, by_obj, labels),
+            row_shapes=x.get('row_shapes'), notes=table_notes(x, it, by_obj, labels, alike),
             row_reading={k: it[k] for k in ('title_rows', 'note_rows', 'group_rows', 'repeat_rows') if it.get(k)},
             why=it.get('why'), obj=it.get('obj'))
     for key in ('flatten', 'keep_lists'):
@@ -307,8 +305,8 @@ def build_items(wo, digest, order=None, ro=None, contexts=None):
             x = by_obj.get(it.get('obj')) or {}
             add(f'{key}:{it.get("obj")}', key, 'Lists and tables', [key, i], it,
                 f'{x.get("_from", "elements")[:-1].capitalize()} {it.get("obj")}', page=x.get('page'),
-                first=x.get('first_items') or x.get('first_rows'), why=it.get('why'))
-    a = wo.get('artifacts') or {}
+                first=x.get('first_items') or x.get('first_rows'), why=it.get('why'), notes=[alike[it['obj']]] if it.get('obj') in alike else [])
+    a =wo.get('artifacts') or {}
     for i, it in enumerate(a.get('elements') or []):
         f = figs.get(it.get('obj')) or {}
         add(f'artifacts.elements:{it.get("obj")}', 'artifacts', 'Decoration', ['artifacts', 'elements', i], it,
@@ -1037,11 +1035,12 @@ def addable(wo, digest, ro=None, scans=None):
     for p, pf in pfigs.items():
         if p not in done: add('page_figures', p, f'Whole page {p} as one figure', page=p, default='', edit='text', figure=pf.get('image'))
     done = {it.get('obj') for k in ('tables', 'flatten') for it in wo.get(k) or [] if isinstance(it, dict)}
+    alike = alike_notes(wo, digest, labels)
     for x in tablegroups.all_tables(digest):
         if x['obj'] not in done:
             add('tables', x['obj'], f'Table {x["obj"]}', page=x.get('page'), before={'header_cells': x.get('header_cells')},
                 default=table_value({'header_rows': 1}), edit='table', first_rows=x.get('first_rows'), rows=x.get('rows'), cols=x.get('cols'),
-                row_shapes=x.get('row_shapes'), notes=table_notes(x, {}, by_obj, labels))
+                row_shapes=x.get('row_shapes'), notes=table_notes(x, {}, by_obj, labels, alike))
     rm = wo.get('rolemap') or {}
     for s, st in styles.items():
         if s in rm or (st.get('maps_to') or s) not in MAPPABLE: continue
@@ -3187,24 +3186,6 @@ def held_back_info(R, run_dir=None):
             'forms': hb.get('forms') or [],
             'sentence': AS.held_back_words(est, after=True) or '', 'reason': G.held_back_reason(hb),   # review 31 L3: after the run, in the past tense
             'accepted': acc if acc.get('by') and acc.get('count') == hb['count'] and acc.get('sha') == hb.get('sha') else None}
-
-def unplaced_info(R, run_dir=None):
-    """#161 addition 3: the words the finder could not place (record.json language_status.unplaced once the report ran,
-    else the audit's lang_candidates.json while the run waits for its first review), for the review page's read-only
-    "Words Not Tagged" fold: {count, forms: [[form, [pages]]]}, or None. Never a condition of Ready (Patrick, 2026-11-19)."""
-    run_dir = run_dir or R
-    rec = load(os.path.join(run_dir, 'record.json')) or {}
-    st = rec.get('language_status') if isinstance(rec.get('language_status'), dict) else None
-    up = (st or {}).get('unplaced')
-    if up is None and not st:
-        lc = load(os.path.join(R, '_audit', 'lang_candidates.json')) or load(os.path.join(run_dir, '_audit', 'lang_candidates.json'))
-        rows = (lc or {}).get('unplaced') if isinstance(lc, dict) else None
-        if rows:
-            by = collections.OrderedDict()
-            for u in rows: by.setdefault(u.get('form'), set()).add(u.get('page'))
-            up = {'count': len(rows), 'forms': [{'form': f, 'pages': sorted(p for p in ps if isinstance(p, int))} for f, ps in list(by.items())[:200]]}
-    if not up or not up.get('count'): return None
-    return {'count': up['count'], 'forms': [[u['form'], u.get('pages') or []] for u in up.get('forms') or []]}
 
 def symbols_info(R, run_dir=None):
     """#227: the symbols drawn inside words with no text in the file, grouped by drawing (lib/auditrows.py), for the page's "Symbols Inside

@@ -93,7 +93,7 @@ Text boxes on the page grow taller when dragged, never wider than their place.
 
 **Continue review** (the same open session) brings them back, editable.
 
-**Reviewing again** from a session (**Review again**, or **Review again from Session N**) shows that session's name and notes read-only, folded under **Notes from Session N**. The new session starts as "Session M" with empty notes. **Start over from the AI's decisions** shows none. **Discarded sessions** keep their name and notes.
+**Reviewing again** from a session (**Review again**, or **Review again from Session N**) shows that session's name and notes read-only, folded under **Record: Notes from Session N**. The new session starts as "Session M" with empty notes. **Start over from the AI's decisions** shows none. **Discarded sessions** keep their name and notes.
 
 ### Where they are shown
 
@@ -119,9 +119,9 @@ They are not in `review.md`.
 
 ## What the page shows
 
-A run made from a PDF edited by hand ([Editing the PDF by hand](hand-edits.md)) has two more sections: **Edited by Hand** (a card for each figure the edit touched, with an **Add alt text** button) before the other decisions, and near the end a read-only **Earlier Review** (the decisions of the run it came from, already in the file).
+A run made from a PDF edited by hand ([Editing the PDF by hand](hand-edits.md)) has two more sections: **Edited by Hand** (a card for each figure the edit touched, with an **Add alt text** button) before the other decisions, and near the end a read-only **Record: Earlier Review** (the decisions of the run it came from, already in the file).
 
-**The order of the sections** (#227) is the same in the side list and on the page. The scanned pages stand right after "OCR Text". Sections that hold no choice that changes the PDF come last: "Pages the AI Asked About" and "Notes About the Whole Book" (in the side list under "Notes from the AI"), "Earlier Review" and "Marked for a Person". A section of the scanned pages that has only findings and nothing to choose stands there too. "Reading Order" keeps its place with the decisions.
+**The order of the sections** (#227) is the same in the side list and on the page. The scanned pages stand right after "OCR Text". Sections that hold no choice that changes the PDF come last: "Pages the AI Asked About" and "Notes About the Whole Book" (in the side list under "Notes from the AI"), then "Record: Earlier Review" (under "Records"). A section with nothing to choose isn't shown. "Reading Order" keeps its place with the decisions.
 
 **Show** in the header picks a view of the decisions:
 - **Check First:** the decisions most worth checking (below).
@@ -136,7 +136,7 @@ Each view after All shows its count, for example "Changed (4)", updated as you w
 
 Choosing a view keeps the focus on it, and a screen reader says how many cards are shown. This browser remembers the view, as it does **Hide header**.
 
-The views after All list cards only: the **Edited by Hand** and **Earlier Review** sections and the reading-order panel are in Check First and All (Not Reviewed keeps the figures still without alt text). Word forms are listed under **Languages** in every view.
+The views after All list cards only: the **Edited by Hand** and **Record: Earlier Review** sections and the reading-order panel are in Check First and All (Not Reviewed keeps the figures still without alt text). Word forms are listed under **Languages** in every view.
 
 The **side list** links to every section, and beside a section with choices it says how many are decided ("3 of 17"), updated as you work. Choosing "Leave as it is" or "Seen" counts as decided. Its last part, the **page index**, lists the pages of the "check first" items. On a narrow screen the side list folds away behind a **Sections** button. The side list's scrollbar runs flush from the header's bottom line (the window's top when the header is hidden) to the window's bottom, with its text kept 8 px from the top and 16 px from the bottom inside it.
 
@@ -787,7 +787,7 @@ no button approves more than one.
 - **Header Rows** and **Header Columns** start at the numbers that were read. Changing one takes an approval back, and the card says so. A choice to leave the table stays.
 - **Leave as it is** is a choice too, and counts as one ([Leaving an item as it is](#leaving-an-item-as-it-is)). **Undo** takes either choice back.
 - A word the OCR misread is not corrected here. A value that is not the one printed in that place is a reason to leave the table.
-- "Suspected Tables That Can't Be Built Here" lists the others, each page beside its reason. They are still work for a person in a PDF editor.
+- One sentence at the head of the section says how many other printed tables can't be built on the page. The report lists them under "Deferred", in "Tables and Lists", each with its reason: they are work for a person in a PDF editor after the review. In a PDF where no table can be built, the section isn't shown.
 
 The rows and columns are worked out from where the words stand, so they can be wrong in ways that look right. Nobody outside the
 project has tested yet how often a person misses such an error in this view. Listen to each built table with a screen reader.
@@ -1002,13 +1002,17 @@ that can be undone stay in this browser until "Finish review", and a second wind
 loaded again, a row has to be on the screen once more before the button covers it. When the words of a row can't be shown separately, the row has no checkbox.
 The whole page stands there instead, with both choices beside it: "Approve as converted to text" and "Keep as a table".
 
-### Marked for a person
+### What the page leaves to the report
 
-"Marked for a Person", the last section of the page, holds what the audit noticed about the whole PDF (#227), each with its
-count and, when opened, every page beside its reason, ten at a time: likely printed tables with no table tag, long lists the AI was
-shown only in part, and headings that look like running heads. A finding on several pages has them in a fold, "Pages Named". The side
-list links to each. They are for reading: nothing there is a
-decision, and nothing was changed because of them. `review.md` lists the same pages, less the headings a decision has settled.
+The page shows what a decision requires (#227). What nobody can decide there stands only in the report, on the "To-Do" and "Deferred"
+pages and in `review.md`, with every page and its reason: what the audit noticed about the whole PDF (likely printed tables with no
+table tag, long lists the AI was shown only in part, headings that look like running heads, tables that look alike but got different
+headers), printed tables that can't be built on the page, pages that look like plain text but stay pictures, and words that no
+language tag can cover. Where such a finding belongs to a decision, it stands on that decision's card as well: a table treated
+differently from others that look like it says so, and names the pages of the others.
+
+What is kept as a record has "Record" in its title and starts closed: "Record: Notes from Session N", "Record: Previous Verdicts" and
+"Record: Earlier Review". Nothing has to be decided there.
 
 ### Notes on a card
 

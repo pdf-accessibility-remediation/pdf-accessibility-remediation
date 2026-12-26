@@ -85,14 +85,13 @@ def test_a_card_shows_the_pages_it_names_and_folds_many(tmp_path, monkeypatch):
     assert '<summary>Pages Named (12)</summary>' in by['deferrals:1'] and of('deferrals:1') == [] and of('deferrals:3') == [] and 'Pages Named' not in by['deferrals:3']      # more than half of the book is no page in particular
 
 
-def test_what_was_marked_stands_beside_its_page(tmp_path, monkeypatch):
-    rows = [{'slug': 'a', 'title': 'some tables', 'count': '2', 'intro': 'read them', 'lines': [['PDF 5 (printed v): likely a table', [5]], ['Two pages', [6, 7]]]},
-            {'slug': 'b', 'title': 'many pages', 'count': '1', 'intro': 'read them', 'lines': [['All of these', list(range(1, 13))]]}]
-    js = "(els['to-check'].innerHTML = '', renderToCheck(), [els['to-check'].innerHTML, longRows(LONG['check-a']), longRows(LONG['check-b']), leftOut([{ page: 5, why: 'too small' }], 'Left')])"
-    box, a, b, left = said(tmp_path, monkeypatch, js, to_check=rows, page_labels={5: 'v'})
-    assert 'id="check-a"' in box and '<img' not in box      # nothing loads before its fold is opened
-    assert pictures(a) == [pic(5)] and '<h4>PDF 5 (printed v)</h4><p>Likely a table</p>' in a and 'Pages Named (2)' in a
-    assert len(pictures(b)) == 10 and 'Page 1 of 2' in b and '>Left (1)</summary>' in left
+def test_what_the_audit_marked_isnt_on_the_page_and_the_sentence_about_the_others_names_the_report(tmp_path, monkeypatch):
+    """#227 (332): what offers no choice stands in the report; a section with choices says in one sentence how many others the report lists, and where."""
+    one, many, none = said(tmp_path, monkeypatch, "[notHere(1, 'table stays.', 'tables stay.'), notHere(1200, 'table stays.', 'tables stay.'), notHere(0, 'a', 'b')]")
+    assert one == '<p class="not-here">1 additional table stays.</p>' and many == '<p class="not-here">1,200 additional tables stay.</p>' and none == ''
+    page = open(PAGE, encoding='utf-8').read()
+    assert page.count('lists it under "Deferred", in "Tables and Lists", to be tagged by hand after the review.') == 1 and page.count('lists it under "Deferred", in "Figures and Alt Text"') == 1
+    assert not any(x in page for x in ('renderToCheck', 'Marked for a Person', 'leftOut('))
 
 
 # ------------------------------------------------------------------ symbols inside words
