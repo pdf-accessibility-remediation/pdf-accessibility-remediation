@@ -2280,7 +2280,8 @@ function settlesWords(hs, tie) {                       // a text rule's card, or
         (back.length === 1 ? 'its' : 'their') + ' printed place (' + list(back) + '). ' : '') +
       'If you reject it, the ones no other rule covers stay out of place.';
 }
-const roName = e => esc(e.style || 'line') + ' · ' + esc(roPages(e)) + (e.text ? ' · “' + esc(String(e.text).slice(0, 60)) + '”' : '');
+const RO_TAGS = { Sect: 'Section', Art: 'Article', Part: 'Part', Div: 'Block' }, roStyle = e => RO_TAGS[e.style] || e.style;      // a style of the book's own keeps its name
+const roName = e => esc(roStyle(e) || 'line') + ' · ' + esc(roPages(e)) + (e.text ? ' · “' + esc(String(e.text).slice(0, 60)) + '”' : '');
 const moveItems = items.filter(it => it.key === 'move_section');   // the AI's section moves, in the order they are made
 const MAX_MOVES = 3;                                 // a work order holds at most this many (lib/readorder.py)
 let movePvs = {};                                    // card id → the preview the last auto-save worked out (reviewed rules, earlier moves made)
@@ -2375,17 +2376,18 @@ function renderOrder() {
   const es = RO.entries || [], F = roFindings(), n = roCount(F);
   let h = '<details' + (open ? ' open' : '') + '><summary>' + tc('Reading order in the original (before changes)') + ': ' +
     (n ? plural(n, 'finding', 'findings') + ' to check' : 'nothing to check') + '</summary>';
-  h += '<p>This is the order in which a screen reader reads the book\'s sections in the original file, before any of the AI\'s changes. ' +
+  h += n ? '<p>This is the order in which a screen reader reads the book\'s sections in the original file, before any of the AI\'s changes. ' +
     'Each finding below has its own card in this group, where you mark it seen and can add a note for the report. ' +
-    'Changes made after this review, such as figures moved to their page and orphan text added to the tags, are not shown here; the report checks the final order after the changes are applied.</p>';
+    'Changes made after this review, such as figures moved to their page and orphan text added to the tags, are not shown here; the report checks the final order after the changes are applied.</p>'
+    : '<p>The check of the original file found nothing in the reading order that requires a decision.' + (RO.flat ? '' : ' The list of sections is for reference only and changes nothing in the PDF.') + '</p>';
   if (!RO.detail && !RO.flat) h += '<p>This run was audited before the full reading order was recorded, so only the main sections are listed and the section-move preview is not available.</p>';
   const li = [];
   if (F.away.length) li.push(plural(F.away.length, 'section is', 'sections are') + ' read out of ' + (F.away.length === 1 ? 'its' : 'their') +
     ' printed place, and none of the AI\'s decisions takes care of ' + (F.away.length === 1 ? 'it' : 'them') + ': ' +
-    F.away.map(f => { const e = es[f.i], t = esc((e.text ? String(e.text).slice(0, 40) : e.style || 'A section') + ' (PDF ' + f.first + ')');
+    F.away.map(f => { const e = es[f.i], t = esc((e.text ? String(e.text).slice(0, 40) : roStyle(e) || 'A section') + ' (PDF ' + f.first + ')');
       return byId['reading_order:away:' + e.id] ? cardLink('reading_order:away:' + e.id, t)
         : t + ' (it has no card of its own, because the AI\'s decision that would take care of it is rejected: add a note on that decision\'s card instead)'; }).join('; ') + '.');
-  if (F.hidden.length) li.push(plural(F.hidden.length, 'more section is', 'more sections are') + ' read out of place, but the AI\'s decisions take care of ' +
+  if (F.hidden.length) li.push(plural(F.hidden.length, F.away.length ? 'more section is' : 'section is', F.away.length ? 'more sections are' : 'sections are') + ' read out of place, but the AI\'s decisions take care of ' +
     (F.hidden.length === 1 ? 'it' : 'them') + ': text its decoration rules remove from the reading order, such as page numbers and running heads, captions it ties to their figures, ' +
     'or a section read in its place once the rules remove the text read around it. ' +
     'If you reject one of those decisions, its sections are listed here as out of place again.');
@@ -2404,7 +2406,7 @@ function renderOrder() {
     ' already reads past it. This is common in InDesign books and is not a failure. ' + cardLink('reading_order:late', 'Go to the Small Sections Read Late card') + '.' +
     (F.lateDone.length ? ' ' + plural(F.lateDone.length, 'more is', 'more are') + ' not counted, because the AI\'s decisions take care of ' + (F.lateDone.length === 1 ? 'it' : 'them') +
       ' (text its decoration rules remove, or captions it ties to their figures).' : ''));
-  if (!RO.flat) h += li.length ? '<ul class="ro-find">' + li.map(x => '<li>' + x + '</li>').join('') + '</ul>' : '<p>Nothing in the original\'s reading order needs a look.</p>';
+  if (!RO.flat && li.length) h += '<ul class="ro-find">' + li.map(x => '<li>' + x + '</li>').join('') + '</ul>';
   if (RO.flat) h += '<p>This book\'s tags have no sections, so there is no section order to show. The report still checks every page for text that jumps back up a column or is read across the columns (1.3.2).</p>' +
     (li.length ? '<ul class="ro-find">' + li.map(x => '<li>' + x + '</li>').join('') + '</ul>' : '');
   else {
@@ -2416,7 +2418,8 @@ function renderOrder() {
     }).concat(state.additions.filter(x => x.kind === 'move_section' && addById[aid(x)]).map(x => ({ pv: addedPv(x, addById[aid(x)]), who: 'Your added move puts this section back.' })));
     const movedBy = id => marks.find(k => k.pv.moved === id), landsBy = id => marks.find(k => !k.rejected && k.pv.lands_before === id);
     h += '<label><input type="checkbox" id="roAll"' + (roAll ? ' checked' : '') + '> ' + 'Show every section in the book' + '</label>' +
-      '<p class="ctx">When this is off, only the sections named in the findings above are listed. Select a row to show its first page.</p><ol>';
+      (n ? '<p class="ctx">When this is off, only the sections named in the findings above are listed. Select a row to show its first page.</p>'
+        : roAll ? '<p class="ctx">Select a section to show its first page.</p>' : '') + '<ol>';
     es.forEach((e, i) => {
       const f = roFlag[i], lt = roLate[i], fr = f && settledBy(f), lr = lt && settledBy(lt);
       const mv = movedBy(e.id), ld = landsBy(e.id);
@@ -2445,7 +2448,7 @@ function goCard(id) {                                  // a card from the panel:
   }
   goTo(t);
 }
-document.getElementById('readingOrder').addEventListener('change', e => { if (e.target.id === 'roAll') { roAll = e.target.checked; renderOrder(); } });
+document.getElementById('readingOrder').addEventListener('change', e => { if (e.target.id === 'roAll') { roAll = e.target.checked; renderOrder(); document.getElementById('roAll').focus(); } });      // the tick was drawn again
 document.getElementById('readingOrder').addEventListener('click', e => {             // a row shows its first page under it
   const ln = e.target.closest('a[data-card]');
   if (ln) { e.preventDefault(); goCard(ln.dataset.card); return; }

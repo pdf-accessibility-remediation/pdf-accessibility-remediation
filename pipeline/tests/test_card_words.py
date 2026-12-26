@@ -166,3 +166,41 @@ def test_a_value_of_an_earlier_run_is_in_words_too(tmp_path):
     said = lambda v: block(tmp_path, f'earlierValue({json.dumps(v)})')
     assert said('{"header_rows": 1, "header_cols": 0, "group_rows": []}') == 'Header rows: 1 · Header columns: 0 · Group rows: None' and said('H2') == 'H2' and said('') == '—'
     assert said('{"pages": [3, 4], "why": "cut he') == 'Too long to show here' and said('[A caption] in brackets') == '[A caption] in brackets' and said('["5 0", "6 0"]') == '2 tags'
+
+
+# ------------------------------------------------------------------ "Reading Order in the Original"
+AWAY = [{'i': 1, 'first': 5, 'last': 9, 'prev': 20, 'next': 30}]
+
+
+def order(tmp_path, monkeypatch, js='', **ro):
+    entry = lambda n, style, first, last, text: {'id': str(n), 'parent': None, 'style': style, 'first': first, 'last': last, 'depth': 0, 'text': text, 'skip': False}
+    es = [entry(1, 'Sect', 1, 4, 'One'), entry(2, 'Art', 5, 9, 'Two'), entry(3, 'Part', 10, 11, ''), entry(4, 'Div', 12, 12, ''), entry(5, 'ChapterBox', 13, 14, 'Five')]
+    html = drawn(tmp_path, monkeypatch, items=[], say=f"(() => {{ {js}; renderOrder(); return document.getElementById('readingOrder').innerHTML; }})()",
+                 reading_order={'entries': es, 'flagged': [], 'late': [], 'removed': [], 'removed_by': {}, 'flat': False, 'detail': True, 'page_jumps': [], 'read_across': [], **ro})
+    return html, re.sub('<[^>]+>', ' ', html)
+
+
+def test_a_reading_order_with_nothing_to_check_says_so_and_no_more(tmp_path, monkeypatch):
+    html, text = order(tmp_path, monkeypatch)
+    assert ' '.join(text.split()) == ('Reading Order in the Original (before changes): nothing to check The check of the original file found nothing in the reading order that requires a decision. '
+                                      'The list of sections is for reference only and changes nothing in the PDF. Show every section in the book') and 'ro-row' not in html
+
+
+def test_the_sections_are_listed_in_words(tmp_path, monkeypatch):
+    html, text = order(tmp_path, monkeypatch, 'roAll = true')
+    assert 'Select a section to show its first page.' in text and re.findall(r'data-ro="\d+">([^·]+) ·', html) == ['Section', 'Article', 'Part', 'Block', 'ChapterBox']      # the last is the book's own style
+
+
+def test_a_finding_keeps_the_explanation_and_the_list(tmp_path, monkeypatch):
+    _, text = order(tmp_path, monkeypatch, flagged=AWAY)
+    assert '1 finding to check' in text and 'Each finding below has its own card' in text and 'Read out of place' in text and 'Select a row to show its first page.' in text and 'for reference only' not in text
+
+
+def test_what_a_rejection_would_bring_back_stays_named(tmp_path, monkeypatch):
+    settled = [{**AWAY[0],'hidden_by_rules': [{'id': 'r', 'label': 'Heads'}], 'run_rules': [['r']]}]; _, text = order(tmp_path, monkeypatch, flagged=settled)
+    assert 'nothing to check' in text and 'requires a decision' in text and '1 section is read out of place, but the AI\'s decisions take care of it' in text
+
+
+def test_tags_without_sections_offer_no_list(tmp_path, monkeypatch):
+    html, text = order(tmp_path, monkeypatch, entries=[], flat=True)
+    assert 'requires a decision' in text and 'have no sections' in text and 'list of sections' not in text and 'roAll' not in html and 'needs a look' not in open(PAGE, encoding='utf-8').read()
