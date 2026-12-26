@@ -3,7 +3,7 @@ and what main does with a check that fails. A made-up ocrmypdf stands in for the
 
     python -m pytest tests/test_ocrcheck.py -q
 """
-import json, os, subprocess, sys, time
+import json, os, subprocess, sys, threading, time
 PIPE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, PIPE)
 import pikepdf
@@ -108,6 +108,38 @@ def test_the_check_ends_when_intake_is_killed(tmp_path, fake, monkeypatch):
     p = subprocess.Popen([sys.executable, '-c', code]); assert wait_for(lambda: (tmp_path / 'started').exists() and (tmp_path / 'started').read_text())
     pid = int((tmp_path / 'started').read_text()); assert alive(pid)
     p.kill(); p.wait(); assert wait_for(lambda: not alive(pid))
+
+
+@pytest.mark.parametrize('what', ['clone', 'Popen'])
+def test_a_check_that_cannot_be_started_leaves_it_to_ocrmypdf(tmp_path, fake, monkeypatch, capsys, what):
+    """No room for the copy, or no new process: OCRmyPDF runs once more, writes the file and checks it itself."""
+    real = subprocess.Popen
+    def full(src, dst): open(dst, 'wb').write(b'a part'); raise OSError(28, 'No space left on device')
+    def none(cmd, *a, **k):
+        if intake.OCR_CHECK in cmd: raise BlockingIOError(35, 'Resource temporarily unavailable')
+        return real(cmd, *a, **k)
+    if what == 'clone': monkeypatch.setattr(intake, 'clone', full)
+    else: monkeypatch.setattr(intake.subprocess, 'Popen', none)
+    r, check, out = ocr(tmp_path)
+    assert r.returncode == 0 and check is None and calls(tmp_path) == ['-', str(out)] and out.read_bytes() == b'%PDF-1.7 a scan'
+    assert not (tmp_path / 'tmp' / 'ocr_check.pdf').exists() and 'could not be started' in capsys.readouterr().err
+
+
+def test_the_check_is_never_taken_for_the_auto_tagger(tmp_path, fake, monkeypatch):
+    """The auto-tagger's watcher records intake's child processes in the slot file, and looks less often once it has one: not the check."""
+    monkeypatch.setenv('FAKE_CHECK', 'slow'); monkeypatch.setattr(intake, 'WATCH_SLOW', 60)
+    monkeypatch.setattr(intake, 'TAGGER_LOCKS', str(tmp_path / 'slots')); monkeypatch.setattr(intake, 'TAGGER_SLOTS', 1); _, check, _ = ocr(tmp_path)
+    looks, real, slot = [], intake.subprocess.run, tmp_path / 'slots' / 'slot0.lock'
+    monkeypatch.setattr(intake.subprocess, 'run', lambda cmd, *a, **k: (looks.append(1) if cmd[0] == 'pgrep' else None, real(cmd, *a, **k))[1])
+    with intake.tagger_slot() as s:
+        stop = threading.Event(); w = threading.Thread(target=intake._tagger_children, args=(stop, s), daemon=True); w.start(); kid = None
+        try:
+            assert wait_for(lambda: len(looks) >= 3) and slot.read_text() == ''              # only the check is at work
+            kid = subprocess.Popen(['sleep', '60']); assert wait_for(lambda: slot.read_text() == f'{kid.pid} sleep\n')
+        finally:
+            stop.set(); w.join(3); check.end()
+            if kid: kid.kill(); kid.wait()
+    assert check.p.pid not in intake.NOT_TAGGER
 
 
 # ------------------------------------------------------------------ in intake's main

@@ -232,12 +232,19 @@ def clone(src, dst):
     try: ok = run(['cp', '-c', src, dst]).returncode == 0 and os.path.exists(dst)
     except OSError: ok = False
     if not ok: shutil.copy2(src, dst)
+NOT_TAGGER = set()                              # pids of intake's children that aren't the auto-tagger: its watcher passes over them (_tagger_children)
 class OcrCheck:
     """OCRmyPDF's check of a copy of its PDF (the steps after OCR write in the PDF itself), in a process of its own."""
     def __init__(self, python, pdf, tmp):
-        copy = os.path.abspath(os.path.join(tmp, 'ocr_check.pdf')); clone(pdf, copy); self.log = os.path.join(tmp, 'ocr_check.txt')
-        with open(self.log, 'wb') as f:
-            self.p = subprocess.Popen([python, '-c', OCR_CHECK, copy], cwd='/', stdin=subprocess.PIPE, stdout=f, stderr=f)
+        copy = os.path.abspath(os.path.join(tmp, 'ocr_check.pdf')); self.log = os.path.join(tmp, 'ocr_check.txt')
+        try:
+            clone(pdf, copy)
+            with open(self.log, 'wb') as f:
+                self.p = subprocess.Popen([python, '-c', OCR_CHECK, copy], cwd='/', stdin=subprocess.PIPE, stdout=f, stderr=f)
+        except OSError:
+            with contextlib.suppress(OSError): os.remove(copy)      # a part of a copy can fill the disk
+            raise
+        NOT_TAGGER.add(self.p.pid)
     def failed(self, wait=True):
         """The exit code of a check that failed, 0 when it passed; None while it is at work (wait=False)."""
         return self.p.wait() if wait else self.p.poll()
@@ -249,13 +256,17 @@ class OcrCheck:
             self.p.terminate()
             try: self.p.wait(5)
             except subprocess.TimeoutExpired: self.p.kill()
-        self.p.wait(); self.p.stdin.close()
+        self.p.wait(); self.p.stdin.close(); NOT_TAGGER.discard(self.p.pid)
 def ocr_to(cmd, tmp):
     """Run OCRmyPDF (cmd ends with its output file). Returns (the finished process, its OcrCheck at work, or None: OCRmyPDF failed or checked the PDF itself)."""
     python = ocrmypdf_python()
     if python is None: return run(cmd), None
     with open(cmd[-1], 'wb') as f: r = subprocess.run(cmd[:-1] + ['-'], stdout=f, stderr=subprocess.PIPE, text=True)
-    return r, OcrCheck(python, cmd[-1], tmp) if r.returncode == 0 else None
+    if r.returncode != 0: return r, None
+    try: return r, OcrCheck(python, cmd[-1], tmp)
+    except OSError as e:                        # no room for the copy, or no new process: OCRmyPDF once more, with its own check
+        print(f'intake: the check of OCRmyPDF\'s PDF could not be started ({type(e).__name__}: {e}); OCRmyPDF runs once more and checks it itself', file=sys.stderr, flush=True)
+        return run(cmd), None
 
 # ------------------------------------------------------------------ tools (checked only when the plan needs them)
 def tool_versions():
@@ -1325,7 +1336,7 @@ def _tagger_children(stop, slot, say=None):     #   checked once a second (a fas
     while not stop.wait(WATCH_SLOW if seen else WATCH_FAST):
         try:
             r = subprocess.run(['pgrep', '-P', str(os.getpid())], capture_output=True, text=True)
-            kids = {int(x) for x in r.stdout.split() if x.isdigit()}
+            kids = {int(x) for x in r.stdout.split() if x.isdigit()} - NOT_TAGGER
             if kids and kids != seen: tagger_record(slot, sorted(kids)); seen = kids
         except Exception as e:                 # noqa: BLE001: the watcher must outlive any one pass
             if type(e).__name__ not in told: told.add(type(e).__name__); say(f'intake: the auto-tagger watcher could not check its processes ({type(e).__name__}: {e}); it goes on')
