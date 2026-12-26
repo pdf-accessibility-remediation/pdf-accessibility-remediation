@@ -1311,15 +1311,16 @@ function verdictLine(cur) {
     (OCR.approval_note ? '<p class="ctx" id="ocrNote">' + esc(OCR.approval_note) + '</p>' : '') +
     (OCR.replaced_notice ? '<p class="ocr-notice" id="ocrReplacedNote">' + esc(OCR.replaced_notice.said) + ' <a href="#ocr-replaced" class="ocr-replaced-link">See the replaced words</a>. A new verdict removes this notice.</p>' : '');
 }
-// #227: findings for a person, every page listed; a page that has a card in this section is also a link to it
+// #227: findings for a person, every page listed; a page that has a card in this section is a link to it where the line names it, and after the line if it doesn't
 function checkList(rows, title) {
   if (!(rows || []).length) return '';
-  const link = n => OCR && OCR.pages.some(p => p.page === n) ? '<a href="#ocr-page-' + n + '" class="ocr-jump">PDF ' + n + '</a>' : '';
+  const link = (n, said) => OCR && OCR.pages.some(p => p.page === n) ? '<a href="#ocr-page-' + n + '" class="ocr-jump" aria-label="PDF ' + n + '">' + (said || 'PDF ' + n) + '</a>' : '';
   return '<div class="to-check"><h3>' + esc(title) + '</h3>' + rows.map(r => {
     const n = r.lines.every(l => l[1].length) ? new Set(r.lines.flatMap(l => l[1])).size : 0;       // a limit without pages of its own: no count
     return '<details' + (r.lines.length <= 12 ? ' open' : '') + '><summary>' + esc(r.title) + (n ? ' (' + plural(n, 'page', 'pages') + ')' : '') + '</summary><p class="ctx">' + esc(upper(r.intro)) + '</p><ul>' +
-      r.lines.map(l => { const ls = l[1].map(link).filter(Boolean);
-        return '<li>' + esc(l[0]) + (ls.length ? '. <span class="ctx">Show: ' + ls.join(', ') + '</span>' : '') + '</li>'; }).join('') + '</ul></details>'; }).join('') + '</div>';
+      r.lines.map(l => { const named = new Set(), text = esc(l[0]).replace(/PDF \d+(?:(?:, |–)\d+)*/g, m => 'PDF ' + m.slice(4).replace(/\d+/g, d => { const n = +d, a = l[1].includes(n) && link(n, d); if (a) named.add(n); return a || d; }));
+        const ls = l[1].filter(n => !named.has(n)).map(n => link(n)).filter(Boolean);
+        return '<li>' + text + (ls.length ? '. <span class="ctx">Show: ' + ls.join(', ') + '</span>' : '') + '</li>'; }).join('') + '</ul></details>'; }).join('') + '</div>';
 }
 const upper = s => s.charAt(0).toUpperCase() + s.slice(1);
 let ocrHowOpen = false;                                // the fold on corrections and approval, as the person left it

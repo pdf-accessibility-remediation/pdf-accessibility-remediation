@@ -64,6 +64,15 @@ def test_every_section_with_a_choice_shows_how_many_are_decided(tmp_path):
     assert " of ' +" not in cut('function nav() {'), 'one function makes every count of the list'
     assert "querySelectorAll('#navList [data-done]')" in cut('function progress() {'), 'the counts follow each choice'
 
+def test_a_page_to_check_before_approving_is_a_link_where_the_line_names_it(tmp_path):
+    """#227 (332): the pages stood twice, once in the line and once as links after it."""
+    code = """const P = typeof print === 'function' ? print : console.log, esc = String, plural = (n, a, b) => n + ' ' + b, upper = String, OCR = { pages: [{ page: 30 }, { page: 9 }] };
+      """ + cut('function checkList(rows, title) {') + """
+      P(JSON.stringify(checkList([{ title: 'Sideways', intro: 'i', lines: [['Sideways: PDF 29, 30, 31–33 (printed 9, 30)', [29, 30, 31, 32, 33]], ['Not named here', [9]]] }], 'Check')));"""
+    lines = re.findall('<li>(.*?)</li>', run_js(code, tmp_path)); said = [re.sub('<[^>]+>', '', x) for x in lines]
+    assert said == ['Sideways: PDF 29, 30, 31–33 (printed 9, 30)', 'Not named here. Show: PDF 9'] and [x.count('<a ') for x in lines] == [1, 1]
+    assert 'href="#ocr-page-30" class="ocr-jump" aria-label="PDF 30">30</a>' in lines[0]
+
 def test_the_cards_at_the_end_are_the_notes_and_the_earlier_review(tmp_path):
     code = 'const P = typeof print === "function" ? print : console.log;' + cut('const noChange = ', ';\n') + """
       const s = (items, more) => noChange({ items: items.map(priority => ({ priority })), ...more });
