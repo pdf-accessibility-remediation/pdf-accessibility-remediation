@@ -117,7 +117,7 @@ def test_no_text_says_that_a_hidden_line_is_readable():
 def test_the_section_of_the_hiding_rules_is_named_for_what_it_holds(tmp_path, monkeypatch):
     items = core.build_items({'artifacts': {'text_rules': [{'label': 'heads', 'regex': 'x', 'pages': [1, 3]}]}}, AUDIT, PARTS, FOUND)
     html = drawn(tmp_path, monkeypatch, items=items, say="(setView('priority'), render(), document.getElementById('cards').innerHTML)")
-    assert re.search(r'<h2[^>]*>4\. Screen Reader Exclusions', html) and 'Can Hide' not in html
+    assert re.search(r'<h2[^>]*>Screen Reader Exclusions', html) and 'Can Hide' not in html
 
 
 @pytest.mark.parametrize('n, said', [(1, '1 small section read late'), (2, '2 small sections read late')])

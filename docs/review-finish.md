@@ -60,7 +60,7 @@ The command that reopens the review is not on the page: it is the one in [Review
 
 - **The priority list points at risky kinds of decisions, not at wrong ones.** A confident wrong decision outside those categories is only in **All**.
 - **The AI rarely gives a `confidence`:** 2 items across nine books under prompt v8. Where it does, a value below 1 is marked on the card.
-- **Lists can be long.** A PDF whose AI re-levels 50 headings has 50 cards in group 3.
+- **Lists can be long.** A PDF whose AI re-levels 50 headings has 50 cards under "Heading-Level Changes".
 - **Additions are limited to what the audit listed.** An element the digest does not list cannot be retyped on the page. Artifact rules and the remaining keys need a hand edit (see [Without the page](review-again.md#without-the-page)).
 - **The gap check looks for what is missing, not for what is wrong.** An H1 on the wrong element, or poor alt text, is not a gap.
 - **Page references in the AI's note are found by a pattern** ("PDF 4", "PDF 254–282"). A note that names pages some other way is listed under "Notes About the Whole Book".

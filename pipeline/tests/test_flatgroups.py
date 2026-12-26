@@ -230,6 +230,6 @@ def test_a_tick_changed_in_another_window_shows_here(tmp_path):
 def test_the_words_on_the_page():
     assert 'main .hg-at { scroll-margin-top: calc(var(--top, 0px) + 8px); }' in PAGE, 'a list whose page was turned starts below the header'
     part = PAGE[PAGE.index('const FT = '):PAGE.index('// end of the tables and lists made ordinary text')]
-    for w in ('Tables and Lists Made Ordinary Text', 'In Reading Order', 'Clear this choice', 'Keep as a '): assert w in part, w
+    for w in ('Tables and Lists Made Ordinary Text', 'In Reading Order', 'undoBtn(', 'Keep as a '): assert w in part, w
     assert 'flatten' not in part.lower() and ' we ' not in part and 'further' not in part and '.by_in + ' not in part, 'no code word and no name on the page'
     assert 'id="ftLive" class="sr-only" aria-live="polite"' in PAGE and 'localStorage.removeItem(FT_KEY)' in PAGE

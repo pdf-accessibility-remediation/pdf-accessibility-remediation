@@ -1707,7 +1707,7 @@ const leftOld = t => { const l = state.left_as_is[itemId(t)]; return !!l && l.sh
 const LEFT_CHANGED = ' It was left as it is before, but what is shown here has changed since, so a new choice is required.';
 const leave = t => { drop(itemId(t)); state.left_as_is[itemId(t)] = { sha: t.sha, by: state.reviewer.trim(), on: localDay() }; };      // under a name: needName() comes first
 const undoChoice = t => { drop(itemId(t)); delete state.left_as_is[itemId(t)]; };
-const undoBtn = attr => '<button type="button" ' + attr + '>Undo my choice</button>';
+const undoBtn = (attr, what) => '<button type="button" ' + attr + ' aria-label="Undo: ' + what + '">Undo</button>';      // what: the item, named for screen readers, escaped
 const handDeco = t => t.kind === 'alt' && addById['add:decoration:' + t.target], handIs = t => added(t) || handDeco(t) && added(handDeco(t));      // its alt text, or its mark as decoration where that is offered
 const handDone = t => !!(handIs(t) || leftNow(t));
 function handSections() {
@@ -1787,7 +1787,7 @@ function todoHtml() {
               : ts.length ? '<li>✓ Every figure the edit touched has a choice</li>' : '');
   const byG = {};
   for (const it of items) if (it.priority && open(it)) (byG[it.priority] = byG[it.priority] || []).push(it);
-  for (const g of Object.keys(byG)) li.push('<li>Check: ' + byG[g].length + ' under "' + esc(tc(g + '. ' + DATA.groups[g])) + '" (<a href="#grp-' + g + '" data-view="priority">go</a>)</li>');
+  for (const g of Object.keys(byG)) li.push('<li>Check: ' + byG[g].length + ' under "' + esc(tc(DATA.groups[g])) + '" (<a href="#grp-' + g + '" data-view="priority">go</a>)</li>');
   const other = items.filter(it => !it.priority && open(it));
   if (other.length) li.push('<li>Other decisions: ' + other.length + ' not reviewed (<a href="#card-' + esc(other[0].id) + '" data-view="left">go</a>)</li>');
   return li.join('') + (alt || Object.keys(byG).length || other.length ? '' : '<li>Nothing left: select "Finish review."</li>');
@@ -1812,7 +1812,7 @@ function handCard(t) {
   return '<article class="card hand"' + (a || left ? ' data-done="1"' : '') + ' id="hand-' + id + '" tabindex="-1"><dl class="fields">' + rows.join('') + '</dl>' +
     (it ? imagesHtml(it) : '') +
     (a || finished ? '' : '<div class="controls">' + add(t.kind, t.target, 'Add alt text', ' class="primary"') + (handDeco(t) ? add('decoration', t.target, 'Mark as decoration', '') : '') +
-      (left ? undoBtn('data-hand="undo"') : '<button type="button" data-hand="leave" aria-describedby="leave-' + id + '">Leave without alt text</button><span class="ctx" id="leave-' + id + '">Screen readers announce a figure without a description.</span>') + '</div>') + '</article>';
+      (left ? undoBtn('data-hand="undo"', 'PDF ' + t.page + ', left without alt text') : '<button type="button" data-hand="leave" aria-describedby="leave-' + id + '">Leave without alt text</button><span class="ctx" id="leave-' + id + '">Screen readers announce a figure without a description.</span>') + '</div>') + '</article>';
 }
 function earlierList(er) {
   const by = {};
@@ -1877,7 +1877,7 @@ function aiSections() {
     for (const g of Object.keys(DATA.groups).map(Number)) {
       let its = items.filter(it => it.priority === g);
       its.sort((a, b) => MOST_FIRST.has(g) ? (b.context.count || 0) - (a.context.count || 0) : (a.page ?? 1e9) - (b.page ?? 1e9));
-      if (its.length || g === RO_GROUP) out.push({ id: 'grp-' + g, title: g + '. ' + DATA.groups[g], items: its });   // the reading-order group holds the panel
+      if (its.length || g === RO_GROUP) out.push({ id: 'grp-' + g, title: DATA.groups[g], items: its });   // the reading-order group holds the panel
     }
     return out;
   }
@@ -2708,7 +2708,7 @@ function stDraw(t, d) {
       '<div class="st-two"><div><h3>The Printed Page</h3><div class="st-scroll"><div class="st-pic"><img src="/_audit/' + esc(o.crop) + '" data-page="' + esc(t.page) + '"' + (t.page_label ? ' data-lab="' + esc(t.page_label) + '"' : '') + ' data-part="' + esc(o.crop_box.join(' ')) + '"' + opens('The printed table on ' + pdfPage(t.page, t.page_label)) + '><i hidden></i></div></div></div><div><h3 id="sth-' + esc(t.target) + '">What Was Read</h3><div class="st-scroll st-cells"></div><p class="st-why" role="status"></p>' +
       '<p class="ctx">Select a cell to see its place on the page; the arrow keys move between cells. Header cells are bold. A dashed cell marked "check" is doubtful.</p></div></div>' +
       (finished ? '' : '<div class="st-acts"><label>Header Rows <input type="number" data-st="rows" min="0" max="' + hr + '"></label><label>Header Columns <input type="number" data-st="cols" min="0" max="' + (o.cols.length - 1) + '"></label>' +
-        '<button type="button" class="primary" data-st="build">Build this table</button><button type="button" data-st="leave">Leave as it is</button>' + undoBtn('data-st="undo"') + '</div>') + '<p class="st-status" role="status"></p>';
+        '<button type="button" class="primary" data-st="build">Build this table</button><button type="button" data-st="leave">Leave as it is</button>' + undoBtn('data-st="undo"', 'the table on PDF ' + t.page) + '</div>') + '<p class="st-status" role="status"></p>';
     const h = headNow(t), r = body.querySelector('[data-st=rows]'); if (r) { r.value = h[0]; body.querySelector('[data-st=cols]').value = h[1]; }
   }
   const [rows, cols] = headNow(t);
@@ -2783,7 +2783,7 @@ function renderTextPages() {
     'so it requires no description. Keep a page as a picture when it holds a drawing, a map, a formula, handwriting or anything else that matters. In any doubt, keep it. A page without a choice stays a picture too.</p>' +
     tpPager() + '<ul class="tp-grid">' + tpShown().map(t => { const a = added(t), p = pdfPage(t.page, t.page_label), e = t.earlier || {};
       return '<li id="card-' + esc(t.id) + '" data-aid="' + esc(t.id) + '"' + (a ? ' class="yes"' : '') + '><div class="imgs"><img loading="lazy" src="/_audit/' + esc(t.offer.crop) + '"' + box('_audit/' + t.offer.crop, 320) + ' data-page="' + esc(t.page) + '"' + (t.page_label ? ' data-lab="' + esc(t.page_label) + '"' : '') + opens(p + ', the page as scanned') + '></div>' +
-        (decided(t) ? '<b>' + p + '</b><div class="st-status yes">' + (a ? 'Treated as text.' + wasBy(t, e.sha === a.value.sha) : 'Kept as a picture.') + '</div>' + (finished ? '' : undoBtn('data-tp="undo" aria-label="Undo my choice: PDF ' + esc(t.page) + '"'))
+        (decided(t) ? '<b>' + p + '</b><div class="st-status yes">' + (a ? 'Treated as text.' + wasBy(t, e.sha === a.value.sha) : 'Kept as a picture.') + '</div>' + (finished ? '' : undoBtn('data-tp="undo"', 'PDF ' + t.page))
            : finished ? '<b>' + p + '</b><div class="st-status">Not decided. It stays a picture.</div>' : '<label><input type="checkbox" data-tp="pick"' + (tpPicked.has(t.id) ? ' checked' : '') + '> ' + p + '</label>' +
              (leftOld(t) || changedSince(t, 'this page') ? '<div class="st-status">' + (leftOld(t) ? LEFT_CHANGED : changedSince(t, 'this page')).trim() + '</div>' : '') +
              '<button type="button" data-tp="keep" aria-label="Keep as a picture: PDF ' + esc(t.page) + '">Keep as a picture</button>') + '</li>'; }).join('') + '</ul>' + tpPager('b') +
@@ -2879,7 +2879,7 @@ function rhHead(t) {                                    // the state is named by
         ['H1', 'H2', 'H3', 'H4', 'H5', 'H6'].map(h => '<option value="' + h + '"' + (h === lv ? ' selected' : '') + '>Level ' + h[1] + ' (' + h + ')</option>').join('') + '</select></label>' +
         '<button type="button" data-rh="set"' + (lv ? '' : ' disabled') + ' aria-label="Use this level: “' + what + '”"' + said + '>Use this level</button>' +
         '<button type="button" data-rh="not" aria-label="Not a heading: “' + what + '”"' + said + '>Not a heading</button>' : '') +
-      (a ? '<button type="button" data-rh="undo" aria-label="Undo this choice: “' + what + '”"' + said + '>Undo this choice</button>' : '') + '</div>') + '</li>';
+      (a ? undoBtn('data-rh="undo"' + said, 'PDF ' + t.page + ', “' + what + '”') : '') + '</div>') + '</li>';
 }
 // In a book with more than ten, lines that look alike are also shown together: one press for "None of these are headings", after the lines were seen.
 const RH_MANY = 10, RH_ALIKE = 3, RHG = [];
@@ -2977,7 +2977,7 @@ function hlLine(t) {
     '<p class="st-status' + (c ? ' yes' : '') + '" role="status">' + hlStatus(t) + '</p>' +
     (finished ? '' : '<div class="st-acts">' + (c && c.choice === 'keep' ? '' : b('keep', HL_READ)) +
       (c && c.choice === 'hide' ? '' : b('hide', hlSkip(o))) +
-      (added(t) ? b('undo', 'Undo my choice') : '') + '</div>') + '</li>';
+      (added(t) ? undoBtn('data-hlact="undo"', 'PDF ' + t.page + ', “' + esc(o.text) + '”') : '') + '</div>') + '</li>';
 }
 // every line that a rule hides (296: offer.card), in a fold on its card. None of them needs a choice here, so none counts as undecided. An older run knows only those to check
 const HL_ALL = {}; (ADDABLE.keep_line || []).forEach(t => { const k = t.offer.card || t.offer.rule; if (k) (HL_ALL[k] = HL_ALL[k] || []).push(t); });
@@ -3175,7 +3175,7 @@ function pnFoot(t) {
     '. If ' + (one ? 'it is the number of a hymn or entry' : 'they are the numbers of hymns or entries') + ', a listener can no longer tell which one is being read.</p><div class="st-acts">' + b('yes', one ? 'It is a page number: let screen readers skip it' : 'They are page numbers: let screen readers skip them', 'primary') + b('no', 'Cancel') + '</div></div>';
   return '<p class="st-status' + (v ? ' yes' : '') + '" role="status">' + (v === 'hide' ? 'Hidden when the review is finished.' + stay : v === 'leave' ? 'Screen readers still read ' + all + '.' :
     (moreOld.has(t.id) || t.was ? 'These page numbers have changed since they were decided. Compare them with the pages again. ' : '') + 'Not decided: screen readers still read ' + all + '.') + '</p>' +
-    (finished ? '' : '<div class="st-acts">' + (v === 'hide' ? '' : hide) + (v === 'leave' ? '' : b('leave', 'Let screen readers read ' + these(ns.length))) + (added(t) ? b('undo', 'Undo my choice') : '') + '</div>');
+    (finished ? '' : '<div class="st-acts">' + (v === 'hide' ? '' : hide) + (v === 'leave' ? '' : b('leave', 'Let screen readers read ' + these(ns.length))) + (added(t) ? undoBtn('data-pn="undo"', (ns.length === 1 ? 'the page number on PDF ' + ns[0].page : 'the page numbers on PDF ' + ns[0].page + ' to ' + ns[ns.length - 1].page)) : '') + '</div>');
 }
 const PN_READ = 'Let screen readers read it';
 function pnStrip(t) {
@@ -3276,7 +3276,7 @@ function hgActs(t) {                                    // the state is named by
   const a = added(t), v = hgNow(t), n = hgCount(t), free = hgFree(t, v.level).length, said = ' aria-describedby="hgs-' + HG.indexOf(t) + '"';
   return finished ? '' : '<label>Level <select data-hg="level"' + said + '>' + t.options.map(h => '<option value="' + h + '"' + (h === v.level ? ' selected' : '') + '>Level ' + h[1] + '</option>').join('') + '</select></label>' +
     (a ? '<button type="button" data-hg="undo"' + said + '>Undo this choice for ' + hgThese(n) + '</button>' : '<button type="button" class="primary" data-hg="make"' + said + (n ? '' : ' disabled') + '>' + hgMake(n, v.level) + '</button>' +
-      (leftNow(t) ? undoBtn('data-hg="unleave"' + said) : '<button type="button" data-hg="leave"' + said + '>Leave these lines as ' + (hgAsText(t) ? 'text' : 'they are') + '</button>')) +
+      (leftNow(t) ? undoBtn('data-hg="unleave"' + said, hgTitle(t)) : '<button type="button" data-hg="leave"' + said + '>Leave these lines as ' + (hgAsText(t) ? 'text' : 'they are') + '</button>')) +
     '<button type="button" data-hg="all"' + said + (n === free ? ' disabled' : '') + '>Select all lines</button>' + (a ? '' : '<button type="button" data-hg="none"' + said + (n ? '' : ' disabled') + '>Clear selection</button>') +
     (a || n || !free ? '' : '<span>No line is selected. ' + (t.offer.lines.filter(r => r.odd).length > 3 ? 'Many of these lines are unusual, so look at them in the list first.' : 'Select at least one line in the list.') + '</span>');
 }
@@ -3406,7 +3406,7 @@ function ftRow(id) {
     (st || ftNone(id) || finished ? name : '<label><input type="checkbox" data-ft="tick"' + (ftTicked(id) ? ' checked' : '') + (why ? ' aria-describedby="ft-why-' + key + '"' : '') + '> ' + name + '</label>') + '</h5>' +
     '<span><a href="#card-' + esc(id) + '" data-ft="card" aria-label="Go to the card of ' + name + '">Go to its card</a></span></div>' + why + '<div class="ft-look">' + ftLook(id) + '</div>' +
     '<div class="st-acts ft-end">' + (st ? '<span class="st-status' + (st === 'approved' ? ' yes' : '') + '" id="ft-said-' + key + '">' + (st === 'approved' ? 'Approved: ordinary text.' : st === 'rejected' ? 'Rejected: it stays a ' + one + '.' : 'Decided on its card.') + '</span>' : '') +
-    (finished ? '' : st ? '<button type="button" data-ft="clear" aria-label="Clear this choice: ' + name + '" aria-describedby="ft-said-' + key + '">Clear this choice</button>'
+    (finished ? '' : st ? undoBtn('data-ft="clear" aria-describedby="ft-said-' + key + '"', name)
       : '<button type="button" data-ft="keep" aria-label="Keep as a ' + one + ': ' + name + '">Keep as a ' + one + '</button>') + '</div></li>';
 }
 function ftPager(g, pos) {
@@ -3576,7 +3576,7 @@ function renderSymbols() {
         (finished ? '' : '<div class="sym-acts">' + (left.length ? '<label>Text for ' + what + ': <input type="text" maxlength="20" data-sym-text aria-label="Drawing ' + n + ': text for ' + what + '"></label> ' +
           '<button type="button" data-sym-use aria-label="Use this text: Drawing ' + n + '">Use this text</button>' : '') +
           (as < left.length ? ' <button type="button" data-sym-leave aria-label="Leave without text: Drawing ' + n + '">Leave without text</button>' : '') +
-          (as ? ' ' + undoBtn('data-sym-undo aria-label="Undo my choice: Drawing ' + n + ', left without text"') : '') +
+          (as ? ' ' + undoBtn('data-sym-undo', 'Drawing ' + n + ', left without text') : '') +
           (left.length < ps.length ? ' <button type="button" data-sym-clear aria-label="Clear the text of drawing ' + n + '">Clear</button>' : '') + '</div>') + '</div></li>'; }).join('') + '</ul>');
 }
 function symClick(e) {

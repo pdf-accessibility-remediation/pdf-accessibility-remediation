@@ -135,7 +135,7 @@ def test_the_card_has_the_list_and_its_lines_never_wait_for_a_choice():
     part = s[s.index('const HL_ALL = {}'):s.index('function renderHlAll')]
     assert 'longList(' in part and 'You rejected this rule, so it hides no lines.' in part and 'Chosen by' not in part
     for w in ('HL_READ', 'there is no button for it', "Lines whose words don\\'t repeat come ' + (first ? 'next' : 'first')"): assert w in part, w
-    assert 'Undo my choice' not in part      # one button, which changes what is so now
+    assert 'undoBtn(' not in part      # one button, which changes what is so now
 
 RULE = {'artifacts': {'text_rules': [{'label': 'heads', 'regex': 'x', 'pages': [1, 9]}]}}
 LINES = [{'page': p, 'text': t, 'card': 1, 'as': 'text', 'edge': 'top', 'at': 40} for p, t in enumerate(('The Old Town', 'A Title', 'The Old Town', 'The Old Town', 'Chapter Name'), 1)]

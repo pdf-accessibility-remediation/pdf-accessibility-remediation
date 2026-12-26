@@ -769,7 +769,7 @@ In five sections nothing changes in the PDF until a person chooses something: "T
   text by … on …" beside it.
 - **A later review shows it again.** When the item has changed since (another reading of the table, a line more in the group, another PDF after an edit by hand),
   the page asks about it again and says why.
-- "Undo my choice" takes it back. An item holds one choice: choosing the other one replaces it.
+- "Undo" takes it back. An item holds one choice: choosing the other one replaces it.
 
 ### Tables on scanned pages
 
@@ -784,7 +784,7 @@ no button approves more than one.
 - **A number without a mark can be wrong too.** A misread digit (37 for 31) looks like any other number, and no mark finds it.
 - **A lost minus sign is never marked** (4.2 for -4.2). Compare the sign of every number with the page.
 - **Header Rows** and **Header Columns** start at the numbers that were read. Changing one takes an approval back, and the card says so. A choice to leave the table stays.
-- **Leave as it is** is a choice too, and counts as one ([Leaving an item as it is](#leaving-an-item-as-it-is)). **Undo my choice** takes either choice back.
+- **Leave as it is** is a choice too, and counts as one ([Leaving an item as it is](#leaving-an-item-as-it-is)). **Undo** takes either choice back.
 - A word the OCR misread is not corrected here. A value that is not the one printed in that place is a reason to leave the table.
 - "Suspected Tables That Can't Be Built Here" lists the others, each page beside its reason. They are still work for a person in a PDF editor.
 
@@ -798,7 +798,7 @@ shows these pages small, twelve at a time, none selected. A selected page stays 
 above the buttons says how many of the selected pages are on other pages of the list. A click on a page opens it large on top of the review page, where handwriting,
 formulas and small drawings can be seen. The person selects the pages that hold only text, one by one, then "Treat selected pages as text",
 and confirms once for the pages named there. "Keep selected pages as pictures" records the other choice for them. No button selects all of the pages.
-Each page has its own "Keep as a picture" and, once chosen, "Undo my choice" ([Leaving an item as it is](#leaving-an-item-as-it-is)).
+Each page has its own "Keep as a picture" and, once chosen, "Undo" ([Leaving an item as it is](#leaving-an-item-as-it-is)).
 A page on which two or more lines look like formulas isn't offered and stays a picture: formulas go to a person. A single or badly
 read formula isn't noticed this way, so each page still has to be looked at.
 
@@ -820,7 +820,7 @@ beside it, one under the other, each with what the rule did and its choices. A t
 
 - **"Not a heading"** makes the line ordinary text again.
 - **"Use this level"** gives it the level shown in the list. The list starts at the rule's own level, so one press confirms that level.
-- **"Undo this choice"** takes the choice back.
+- **"Undo"** takes the choice back.
 
 The next result has the choice, and the heading is no longer listed under "Deferred". The status on the page says what was chosen and
 whether that was in a previous session, never by whom. `review.md` names who decided it and when. Reviewing again keeps the choice, with
@@ -850,7 +850,7 @@ A card with a list of lines shows no picture of the first page of the rule's ran
 - **"Let screen readers skip this line"** confirms that a line is a running head or a page number, or hides a line that screen readers
   read now. They read the labels of chapters and parts ("Chapter 10", "PART II") without a choice, and these are shown here so that a
   wrong one can be hidden. When a rule hides only a part of a line, the button names "this part of the line".
-- **"Undo my choice"** takes the choice back.
+- **"Undo"** takes the choice back.
 
 Every other line stays hidden until a person decides. A name has to be entered in the "Reviewer" field first: the choice keeps it, with the
 day. The next result carries the choices out, and a line with a choice is no longer listed under "Deferred". The status on the page says
@@ -914,7 +914,7 @@ without a choice.
   of three pages. "Show All 62 Pages" opens the full list. "Let screen readers read it" beside a page takes that number out
   of the group, and "Still read" then stands there. A page taken out before the group is decided is saved with the draft. When it was taken out in another window, it stays out in both.
 - **"Let screen readers skip these 62 page numbers"** hides the group when the review is finished. **"Let screen readers read these 62 page
-  numbers"** records that screen readers still read them. "Undo my choice" takes either back.
+  numbers"** records that screen readers still read them. "Undo" takes either back.
 - **A group that nothing confirms** has a colored edge and says so. Its numbers may belong to hymns, entries or plates, which a listener
   needs. The page asks a second time and names the pages before it hides them.
 - **The numbers of a rule** appear here only while that rule is rejected. When the book confirms only some of them, the
@@ -985,7 +985,7 @@ have their own cards only (`lib/flatgroups.py`).
   to the first of them" leads to the place that is missing. Rows looked at on other pages of the list count too, so several pages can be checked
   before the button is pressed once.
 - **"Load again"** appears when the words or the picture of a row could not be loaded. The button leaves such a row out.
-- **"Keep as a table"** (or "Keep as a list") rejects the AI's decision for one row. "Clear this choice" opens a row again, and "Undo the approval
+- **"Keep as a table"** (or "Keep as a list") rejects the AI's decision for one row. "Undo" opens a row again, and "Undo the approval
   of these 10 tables" takes back the last press.
 - **"Go to its card"** opens the decision's own card. The card and the row always show the same choice, and either one can be used. The choices
   saved are the same as those of the cards.

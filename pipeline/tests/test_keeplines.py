@@ -129,7 +129,8 @@ def test_review_md_names_the_lines_and_who_chose(tmp_path):
 # ------------------------------------------------------------------ the page
 def test_the_page_offers_the_buttons_and_names_who_chose():
     page = open(os.path.join(PIPE, 'review', 'page.html'), encoding='utf-8').read()
-    for w in ('Let screen readers read this line', "'Let screen readers skip ' + hlThis(o)", 'Undo my choice', 'Hidden Lines to Check'): assert w in page, w
+    for w in ('Let screen readers read this line', "'Let screen readers skip ' + hlThis(o)", """aria-label="Undo: ' + what + '">Undo</button>'""", 'Hidden Lines to Check'): assert w in page, w
+    assert not [w for w in ('Undo my choice', '>Undo this choice<', '>Clear this choice<') if w in page], 'one word takes a choice back, everywhere'
     part = page[page.index('const HIDDENL = '):page.index('// end of the hidden lines')]; assert 'needName()' in part and 'localDay()' in part
     assert "'keep_line'" in page[page.index('const OWN_PLACE'):][:260]
 

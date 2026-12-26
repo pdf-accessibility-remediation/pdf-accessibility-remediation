@@ -185,7 +185,7 @@ def test_a_choice_is_carried_into_every_later_result(tmp_path, monkeypatch):
 
 def test_the_page_offers_only_the_choices_that_matter():
     page = open(os.path.join(PIPE, 'review', 'page.html'), encoding='utf-8').read(); part = page[page.index('const RULEH = '):page.index('// #227: lines that a hiding rule names')]
-    for w in ('Headings Set by a Rule', '>Not a heading<', '>Use this level<', '>Undo this choice<', 'id="rhLive"', "getElementById('rhLive').textContent", 'aria-describedby="said-'): assert w in part, w
+    for w in ('Headings Set by a Rule', '>Not a heading<', '>Use this level<', 'undoBtn(', 'id="rhLive"', "getElementById('rhLive').textContent", 'aria-describedby="said-'): assert w in part, w
     assert 'role="status"' not in part and '"><h4>“' in part          # one place that is read out, and each heading under its page
     assert 'needName()' in part and "'rule_heading'" in page[page.index('const OWN_PLACE'):][:200]
 
