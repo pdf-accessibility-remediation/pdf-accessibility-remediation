@@ -2074,6 +2074,21 @@ def test_a_note_of_prose_in_such_a_list_or_after_it_stays_a_plain_paragraph(tmp_
     assert shape(out)[1][4:] == [('H1', []), *[entry] * 5, plain, *[entry] * 2, plain, *[entry] * 2]
     assert ver['backmatter']['problems'] == 0 and ver['backmatter']['matches_apply'] is True
 
+@pytest.mark.parametrize('first, last', [(0, False), (18, False), (0, True)])
+def test_a_note_set_flush_in_such_a_list_is_never_cut_at_its_lines(tmp_path, first, last):
+    """A note's lines set on the margin where the entries start, or with only its first line set in, would each open an entry. In a
+    long bibliography the few that name no author pass the rebuild's allowance, so every other line of the note got a BibEntry tag."""
+    ws = PARA.split(); lines = [' '.join(ws[i:i + 9]) for i in range(0, len(ws), 9)]; note = [(0 if k else first, t) for k, t in enumerate(lines)]
+    more = [[(0, f'{a}ton, {b}. 19{50 + 2 * i}. {w} of the Coast.'), (18, 'Hilo: Bay Press.')] for i, (a, b, w) in
+            enumerate((a, b, w) for a in ('Hal', 'Mil', 'Nor', 'Pres', 'Ral') for b, w in zip('ABCD', ('Boats', 'Nets', 'Reefs', 'Tides')))]
+    one = [[(0, 'Evans, R. 1975. The Sea Wall. Hilo: Bay Press.')]]; items = one + ITEMS[2:] + more + [note] if last else one + [note] + ITEMS[2:] + more
+    out, log, ver = go(tmp_path, book(str(tmp_path / 'a.pdf'), 5, _list_part(items))); bm = log['backmatter']; (r,) = bm['rebuilt']
+    assert not bm['refused'] and bm['bib_entries'] == 27, json.dumps(bm)
+    assert [(x['page'], x['why'], x['starts'][:10]) for x in r['left_out']] == [(5, 'prose', 'The harbor')], json.dumps(r['left_out'])
+    entry, plain = ('P', [('BibEntry', [])]), ('P', [])
+    assert shape(out)[1][4:] == [('H1', []), *([entry] * 27 + [plain] if last else [*[entry] * 5, plain, *[entry] * 22])]
+    assert ver['backmatter']['problems'] == 0 and ver['backmatter']['matches_apply'] is True
+
 def test_a_year_after_its_place_and_a_colon_is_a_citations():
     """An entry with no publisher's name ("Shanghai: 1933") and a remark on the work is no prose; a colon after anything but a place says
     nothing about a citation."""
@@ -2081,6 +2096,7 @@ def test_a_year_after_its_place_and_a_colon_is_a_citations():
     for t in ('Lin Ta-wen. The Harbor (Shanghai: 1933)', 'Lin Ta-wen. The Harbor. Shanghai : 1933,', 'Lin Ta-wen. The Harbor. New Haven: 1933a.'):
         assert len(t + rest) > BM.PIECE_MAX and not BM.prose_paragraph(t + rest), t
     for t in ('In 1902 the church was moved inland and', 'Chapter 1: 1902 was a cold year, and the book', 'There were floods in three years: 1902, 1905 and 1911, and the record',
+              'Note: 1902, the coldest year on record, when the wall was moved inland, and',
               'Two dates are certain: 1902, when the wall was built, and the day it fell, which'):
         assert BM.prose_paragraph(t + rest), t
 

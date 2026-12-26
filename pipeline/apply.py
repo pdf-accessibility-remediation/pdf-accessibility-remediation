@@ -9625,6 +9625,28 @@ def _bm_left_out(apart, blocks, text):
     """The paragraphs of a bibliography that are no entries (#227: a note of prose at the head of a part, a list of names),
     as plan() told them: each by its page and opening text, for the record and for verify's own reading of the section."""
     return {'left_out': [{'page': blocks[m].get('page'), 'starts': text(m)[:40], 'why': why} for m, why in sorted(apart.items())]} if apart else {}
+def _bm_whole_notes(r, units, notes, belem):
+    """read_entries' answer r, with each paragraph of notes (prose or names inside a list, set apart by plan()) that it cut at its
+    lines put together again as one entry marked 'note' (#227). A note set flush left, or with only its first line set in, has its
+    lines on the margin where entries start, so each line would become an entry of its own. A piece of an entry isn't one: its lines
+    are turnovers, or what starts in it opens as an entry does."""
+    ents, at = r['entries'], {belem[m].objgen: m for m in notes}
+    us_of = collections.defaultdict(list)
+    for u, un in enumerate(units):
+        if un['in'].objgen in at and un['chars']: us_of[at[un['in'].objgen]].append(u)
+    for m, us in us_of.items():
+        mine = set(us); on = [e for e in ents if not mine.isdisjoint(e['order'])]
+        starts = [backmatter.norm(GT([units[u]['chars'][k] for u, f, l in e['parts'] for k in range(f, l + 1)])) for e in on if e['order'][0] in mine]
+        no = sum(not backmatter.opens_entry(t) for t in starts)
+        if 2 * no <= len(starts) or len(starts) == 1 and not starts[0][:1].islower(): continue
+        note = {'kind': 'entry', 'lines': 1, 'note': m, 'parts': [(u, 0, len(units[u]['chars']) - 1) for u in us],     # one line: never too long
+                'order': list(dict.fromkeys(u for e in on for u in e['order'] if u in mine))}
+        before = next(i for i, e in enumerate(ents) if e is on[0]) + (on[0]['order'][0] not in mine)      # its first line may have gone to the entry above it
+        tangled = [ents[i] for i in r['tangled']]
+        for e in on: e['parts'] = [x for x in e['parts'] if x[0] not in mine]; e['order'] = [u for u in e['order'] if u not in mine]
+        ents = [e for e in (*ents[:before], note, *ents[before:]) if e['parts']]
+        r = {**r, 'entries': ents, 'tangled': [i for i, e in enumerate(ents) if any(e is x for x in tangled)]}
+    return r
 def _bm_rebuild(cands, blocks, belem, text, rheads):
     """Review 08 §3 A: the sections whose paragraphs don't follow the printed entries (an auto-tagger's), read again from
     their lines (backmatter.read_entries) and written as one paragraph per printed entry, the marked content moved, never
@@ -9678,6 +9700,7 @@ def _bm_rebuild(cands, blocks, belem, text, rheads):
                                          for m in cd['members'])   # authors' names tagged as headings (Sample T3)
         rec.update({**({'author_heads': True} if ah else {}), **_bm_left_out({m: w for m, w in apart.items() if m not in back}, blocks, text)})
         r = backmatter.read_entries(cd['kind'], [u['chars'] for u in units], GT, author_heads=ah)
+        if apart: r = _bm_whole_notes(r, units, extra & set(apart), belem)
         ents = r['entries']
         if not ents: fail('no_lines'); continue
         uent = collections.defaultdict(set)
@@ -9721,8 +9744,9 @@ def _bm_rebuild(cands, blocks, belem, text, rheads):
         def grp(u): o = own[u]; return ('old', units[u]['block']) if o == 'old' or o in stay else ('new', o)
         xonly = {ei for ei in range(len(ents)) if extra and all(units[u].get('orig') in extra for u, es_ in uent.items() if ei in es_)}
         #   ^ entries made only of a list's items taken in from past the section: plain paragraphs if the re-plan leaves them out
+        xonly |= {ei for ei, e_ in enumerate(ents) if 'note' in e_}
         for ei in sorted(xonly) if back else ():     # one made of items set apart by plan(): prose or names once its lines are read
-            was = {apart[units[u]['orig']] for u, es_ in uent.items() if ei in es_ and units[u]['orig'] in back}   #   together too,
+            was = {apart[m] for m in ([ents[ei]['note']] if 'note' in ents[ei] else [units[u]['orig'] for u, es_ in uent.items() if ei in es_]) if m in back}   #   together too,
             if not was: continue                     #   a plain paragraph, recorded for verify; else an entry like any other
             cs = [units[u]['chars'][k] for u, f, l in ents[ei]['parts'] for k in range(f, l + 1)]; t_ = GT(cs)
             why = 'prose' if backmatter.prose_paragraph(t_) else 'names' if 'names' in was and backmatter.names_only(t_) else None

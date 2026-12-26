@@ -353,7 +353,7 @@ and Bibliography structure by shape and tag Index / BibEntry); checklist 7.x str
   the entries) is taken apart into the rebuilt paragraphs, with any list nested in it, and its emptied list, item, label
   and body tags removed, only when every item lies inside the section (or after its last paragraph: those entries are
   then taken in, and must be in the section planned again; an item set apart as prose or names is read with the others, since it may be a piece of an entry, and
-  what still reads so once its lines are together stays a plain paragraph, recorded in `left_out`, #227), the items hold only labels and bodies, nothing in it carries
+  what still reads so once its lines are together stays a plain paragraph, recorded in `left_out`; a note whose lines stand on the entries' margin is put together again, never cut at them, #227), the items hold only labels and bodies, nothing in it carries
   spoken text, alt text, an ID a table's header cells name, or a second language, and every part of it moves (else the section stays as it was, the
   reason recorded: `list_items`, `list_shape`, `list_spoken_text`, `list_languages`, `list_outside_section`,
   `list_cannot_move`). A list the work order flattened (its list and item tags made `Div`, its labels `Span`) is read
