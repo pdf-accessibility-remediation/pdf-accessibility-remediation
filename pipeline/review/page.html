@@ -51,9 +51,9 @@
 html:has(dialog:modal) { overflow: hidden; }
 /* this page's own names: the orange of a note, the word form's pill, and the lines and outcome the dictionary and OCR parts use */
 :root { --warn: #9a4f0a; --pill-bg: var(--line); --pill-line: var(--edge); --border: var(--rule); --accept: var(--ok);
-  --tint: color-mix(in srgb, var(--accent) 16%, var(--bg)); --soft: color-mix(in srgb, var(--ink) 74%, var(--bg)); }   /* the side list: the row the page is at, and the rows' text */
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --warn: #d98c3f; } }
-@media screen { :root[data-theme="dark"] { --warn: #d98c3f; } }
+  --tint: color-mix(in srgb, var(--accent) 16%, var(--bg)); --soft: color-mix(in srgb, var(--ink) 90%, var(--bg)); }   /* the side list: the row the page is at, and the rows' text, darker in the light colours */
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --warn: #d98c3f; --soft: color-mix(in srgb, var(--ink) 74%, var(--bg)); } }
+@media screen { :root[data-theme="dark"] { --warn: #d98c3f; --soft: color-mix(in srgb, var(--ink) 74%, var(--bg)); } }
 * { box-sizing: border-box; }
 /* a jump to a card or section lands below the sticky header. On the targets, not as html's scroll-padding: that padding
    also covered the header's own reviewer field, so the browser scrolled the list on every key typed there */
@@ -155,13 +155,13 @@ mark.copied { background: var(--flag); color: inherit; outline: 1px dashed var(-
 #session { margin-top: 6px; font-size: 14px; color: var(--muted); }
 #session b { color: inherit; } #session a { color: var(--accent); }
 main { display: flex; gap: 16px; padding: 16px 16px 0 12px; }   /* the list 12px from the window's edge, the cards in all the width beside it */
-nav { flex: 0 0 clamp(240px, 22vw, 300px); padding: 8px 12px 16px 0; margin-top: -16px; scrollbar-gutter: stable; position: sticky; top: var(--top, 0px); align-self: flex-start; max-height: calc(100vh - var(--top, 0px)); overflow: auto; overscroll-behavior: contain; font-size: 14px; }   /* its scrolling never moves the page */
+nav { flex: 0 0 232px; padding: 8px 12px 16px 0; margin-top: -16px; scrollbar-gutter: stable; position: sticky; top: var(--top, 0px); align-self: flex-start; max-height: calc(100vh - var(--top, 0px)); overflow: auto; overscroll-behavior: contain; font-size: 14px; }   /* its scrolling never moves the page */
 /* round 38 (Patrick): the list's box, and so its scrollbar, runs from the header's line (the window's top with the header
    hidden) to the window's bottom; -16px cancels main's padding, so at the very top of the page too. Its text keeps its
    place: 8px above (was top + 8px) and 16px below (was max-height - 24px) are padding inside it */
 nav h2 { font-size: 15.5px; font-weight: 700; line-height: 1.35; letter-spacing: 0; color: var(--ink); margin: 22px 0 3px; padding: 0 0 0 6px; border-top: 0; }   /* #227: a flat list: topics in bold, space between them, no lines */
 nav h2:first-child { margin-top: 0; }
-nav a { display: flex; justify-content: space-between; gap: 8px; color: var(--soft); text-decoration: none; padding: 3px 6px; border-radius: 6px; }
+nav a { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; color: var(--soft); text-decoration: none; padding: 3px 6px; border-radius: 6px; }
 nav a > span { min-width: 0; overflow-wrap: anywhere; } nav a > span:last-child { flex: none; max-width: 60%; text-align: right; font-size: 13.5px; font-variant-numeric: tabular-nums; }   /* a long value wraps: no sideways scrollbar */
 nav a > span:has(.nav-ok) { color: var(--ok); } .nav-ok { font-weight: 700; }      /* every item of the section is decided */
 nav a:hover { background: var(--btn-hover); }
@@ -183,18 +183,18 @@ dialog h2 { font-size: 16px; margin: 0 0 6px; }
 dialog .gap { border-top: 1px solid var(--rule); padding: 8px 0; } dialog .gap textarea { margin-top: 2px; }
 dialog .buttons { display: flex; flex-wrap: wrap; gap: 10px; justify-content: flex-end; margin-top: 8px; }
 /* #227: "What the Check Finds": as high as its list, up to 88 % of the window. The title and "Close" stay, and the list between them scrolls */
-#checkDialog { width: min(680px, 94vw); max-height: 88vh; padding: 0; } #checkDialog[open] { display: flex; flex-direction: column; }
+#checkDialog { width: min(680px, 94vw); max-height: 88vh; padding: 0; overflow: hidden; } #checkDialog[open] { display: flex; flex-direction: column; }
 #checkDialog .ck-head { padding: 14px 18px 10px; border-bottom: 1px solid var(--line); } #checkDialog .ck-head h2 { margin: 0; } #checkDialog .ck-head p { margin: 2px 0 0; color: var(--muted); font-size: 14px; }
-#checkDialog .ck-body { flex: 1 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 0 18px 12px; }
+#checkDialog .ck-body { position: relative; flex: 1 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 0 18px 12px; }   /* relative: the counts' hidden words scroll with their cards, and never make the window itself longer */
 #checkDialog > .buttons { margin: 0; padding: 10px 18px; border-top: 1px solid var(--line); }
 .ck-gap { border: 1px solid var(--line); border-left: 4px solid var(--change); border-radius: 8px; background: var(--bg); margin-top: 12px; padding: 10px 12px; font-size: 14px; } .ck-gap.full { border-left-color: var(--ok); }
 .ck-gap h3 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 15px; } .ck-gap p { margin: 2px 0 6px; color: var(--muted); } .ck-gap ul { list-style: none; margin: 0; padding: 0; }
 .ck-badge { flex: none; font-size: 13px; font-weight: 600; line-height: 20px; padding: 0 8px; border-radius: 99px; background: var(--change-t); color: var(--change); font-variant-numeric: tabular-nums; }
 .ck-gap.full .ck-badge { background: none; box-shadow: inset 0 0 0 1px var(--ok); color: var(--ok); }
-.ck-row { display: grid; grid-template-columns: 58px minmax(0, 1fr) auto; gap: 8px; margin: 0 -8px; padding: 4px 8px; border-radius: 6px; color: inherit; text-decoration: none; overflow-wrap: anywhere; }
+.ck-row { display: grid; grid-template-columns: 58px minmax(0, 1fr) auto; gap: 8px; margin: 0 -8px; padding: 4px 8px; border-radius: 6px; color: var(--accent); text-decoration: none; overflow-wrap: anywhere; } div.ck-row { color: var(--ink); }
 button.ck-row { width: calc(100% + 16px); border: 0; background: none; font: inherit; text-align: left; } :is(a, button).ck-row:hover { background: var(--btn-hover); } :is(a, button).ck-row:hover .ck-t { text-decoration: underline; } .ck-p { color: var(--muted); font-variant-numeric: tabular-nums; }
 .ck-pair { margin: 6px 0; padding: 3px 8px 3px 10px; border-left: 2px solid var(--change); border-radius: 0 6px 6px 0; background: var(--panel); } .ck-mid { padding-left: 66px; color: var(--muted); font-size: 13px; }
-.ck-done, .ck-done :is(.ck-p, .ck-mid) { color: var(--ok); } .ck-pair.ck-done { border-left-color: var(--ok); } .ck-n { font-weight: 600; white-space: nowrap; } .ck-gap > button { margin-top: 6px; }
+.ck-done, .ck-done :is(.ck-row, .ck-p, .ck-mid) { color: var(--ok); } .ck-pair.ck-done { border-left-color: var(--ok); } .ck-n { font-weight: 600; white-space: nowrap; } .ck-gap > button { margin-top: 6px; }
 #msg a, #twLine a { color: var(--accent); }
 #gapErr { color: var(--reject); }
 section > h2, #ftBody > h2, #hgBody > h2 { font-size: 21px; line-height: 1.3; margin: 32px 0 10px; padding-bottom: 5px; overflow-wrap: anywhere; border-bottom: 1px solid var(--rule); }
@@ -985,7 +985,7 @@ document.getElementById('checkBtn').addEventListener('click', () => {
     if (m) { const id = m.dataset.more; if (!gapAll.delete(id)) gapAll.add(id); return checkDraw(); }
     const a = e.target.closest('a[data-card], a[data-add-kind]');
     if (a) { e.preventDefault(); go = a.dataset.card ? () => goCard('card-' + a.dataset.card) :
-      () => { openAdd(a.dataset.addKind, a.dataset.addTarget); const s = panel.querySelector('[data-add=target]'); if (s && !panel.hidden) s.focus({ preventScroll: true }); }; dlg.close(); }
+      () => { const { addKind: k, addTarget: t } = a.dataset; openAdd(k, t, extraH1(k, t) ? 'H2' : null); const s = panel.querySelector('[data-add=target]'); if (s && !panel.hidden) s.focus({ preventScroll: true }); }; dlg.close(); }
     else if (e.target.dataset.c === 'close') dlg.close();
   };
   dlg.onclose = () => { dlg.onclick = dlg.onclose = null; if (go) go(); else btn.focus(); };
@@ -3773,9 +3773,7 @@ function navPlace() {
     const id = a.getAttribute('href').slice(1), el = id.startsWith('card-') ? null : document.getElementById(id); if (!el || !el.getClientRects().length) return;
     const top = el.getBoundingClientRect().top; if (top <= (end ? innerHeight - 40 : line) && top >= near) { at = id; near = top; }
   });
-  if (at === navNow) return;
-  const a = navMark(at), box = document.getElementById('nav'); if (!a || narrow()) return;
-  const r = a.getBoundingClientRect(), b = box.getBoundingClientRect(); if (r.top < b.top + 8 || r.bottom > b.bottom - 8) box.scrollTop += r.top - b.top - box.clientHeight / 2;      // the row stays in sight in a long list
+  if (at !== navNow) navMark(at);                      // the mark alone: the list keeps its own scroll position
 }
 
 function progress() {
@@ -4000,10 +3998,12 @@ window.addEventListener('scroll', () => { if (!navWait) navWait = requestAnimati
 
 // ---------------------------------------------------------------- add a decision the AI did not make
 const panel = document.getElementById('addPanel');
-let addKind = null, addSel = null;
+let addKind = null, addSel = null, addFirst = null;     // addFirst: {id, value}, the value the form opens with for that one target, in place of its own
+const extraH1 = (kind, target) => kind === 'retype' && GAPS.some(g => g.id === 'h1' && (g.links || []).some(l => l.add && l.add.target != null && l.add.target === target));   // one of several H1s, as the check lists them
 const addTargets = k => (ADDABLE[k] || []).filter(t => !state.additions.some(a => aid(a) === t.id));
 const blockedBy = t => t.context.decoration && (state.decisions[t.context.decoration] || {}).status !== 'rejected' ? t.context.decoration : null;
-function openAdd(kind, target) {
+function openAdd(kind, target, value) {
+  addFirst = value != null ? { id: 'add:' + kind + ':' + target, value } : null;
   if (finished) return;
   const kinds = Object.keys(ADDABLE).filter(k => !OWN_PLACE.has(k) && addTargets(k).length);
   if (!kinds.length) { panel.hidden = true; return msg('Nothing left to add: every target the review knows of has a decision.', true); }
@@ -4043,7 +4043,7 @@ function fillDetail() {
   const blk = blockedBy(t);
   let h = '<dl class="fields">' + rows.join('') + '</dl>' + imagesHtml(t);
   if (blk) h += '<div class="flag">The AI marked this figure as decoration, so screen readers skip it. Reject that decision (<code>' + esc(blk) + '</code>) first, then add its alt text.</div>';
-  else h += '<div class="edit"><div class="edit-label">Value</div>' + editor(asItem(t, t.default), {}) + '</div>' +
+  else h += '<div class="edit"><div class="edit-label">Value</div>' + editor(asItem(t, addFirst && addFirst.id === t.id ? addFirst.value : t.default), {}) + '</div>' +
             '<div class="note"><textarea data-add="note" placeholder="Note (optional)" aria-label="Note"></textarea></div>';
   h += '<div class="buttons">' + (blk ? '' : '<button type="button" class="primary" data-add="add">Add</button>') + '<button type="button" data-add="cancel">Cancel</button></div>';
   box.innerHTML = h;

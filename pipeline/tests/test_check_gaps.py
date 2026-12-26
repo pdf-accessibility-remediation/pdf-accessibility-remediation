@@ -21,7 +21,8 @@ def test_every_place_of_a_gap_is_returned_and_the_sentence_names_the_first_few()
     g = gap_ids(alts(27), gap_digest(figures=[{'obj': f'f{i}', 'page': i, 'alt': 'x'} for i in range(1, 28)]))['weak_alt']
     assert [(l['page'], l['say'], l['card']) for l in g['links']] == [(i, f'{300 + i} characters', f'alt:f{i}') for i in range(1, 28)]
     assert '; and 21 more' in g['what'] and [l['text'] in g['what'] for l in g['links']] == [True] * 6 + [False] * 21
-    assert g['rule'] == 'Say what the figure shows. A longer description belongs in the text or a caption.' and len({l['key'] for l in g['links']}) == 27
+    assert g['rule'] == ('An alt text should say what the figure shows in 300 characters or fewer. Fixing it with "Change" or choosing "Reject" closes the gap; "Approve" leaves it open. '
+                         'A rejected figure still requires a new alt text, unless it is only decoration.') and core.ALT_LONG == 300 and len({l['key'] for l in g['links']}) == 27
 
 
 def test_every_h1_is_returned_with_the_rule_in_its_exact_words():
@@ -121,6 +122,19 @@ def test_a_row_goes_to_its_card_or_opens_the_form_or_its_page(tmp_path, monkeypa
 
 def test_the_dialog_keeps_its_title_and_its_button_and_scrolls_between_them():
     css = open(PAGE, encoding='utf-8').read()
-    assert re.search(r'#checkDialog \{[^}]*max-height: 88vh', css) and re.search(r'#checkDialog \.ck-body \{[^}]*min-height: 0; overflow: auto', css)
+    assert re.search(r'#checkDialog \{[^}]*max-height: 88vh;[^}]*overflow: hidden', css) and re.search(r'#checkDialog \.ck-body \{ position: relative;[^}]*min-height: 0; overflow: auto', css)
     for sel in (r'\.ck-gap\.full', r'\.ck-pair\.ck-done'): assert re.search(sel + r' \{ border-left-color: var\(--ok\)', css)
-    assert re.search(r'\.ck-done, [^{]*\{ color: var\(--ok\)', css) and 'localStorage.removeItem(GAP_KEY)' in css
+    assert re.search(r'\.ck-done, [^{]*\.ck-row[^{]*\{ color: var\(--ok\)', css) and 'localStorage.removeItem(GAP_KEY)' in css
+    assert re.search(r'\n\.ck-row \{[^}]*color: var\(--accent\);[^}]*\} div\.ck-row \{ color: var\(--ink\); \}', css)      # a link is blue, and a row that leads nowhere isn't
+
+
+def test_the_form_opens_with_h2_for_one_of_several_h1s(tmp_path, monkeypatch):
+    """#227 (343): with its own level chosen, "Add" would save the H1 again. Only for a heading that the check lists among several H1s."""
+    adds = core.addable({}, {**gap_digest(), 'headings': [{'obj': f'{n} 0', 'page': n, 'level': v, 'text': t} for n, v, t in ((1, 'H1', 'Title'), (2, 'H1', 'Part'), (3, 'H3', 'Deep'))]})
+    many, one = ([gap('h1', 'H1 Headings', *[link(f'{n} 0', 'x', n, add={'kind': 'retype', 'target': f'{n} 0'}) for n in (1, 2)])], [])
+    def level(gaps, n, then=None):
+        d = tmp_path / f'{len(gaps)}{n}{then}'; d.mkdir()
+        js = f'(GAPS = {json.dumps(gaps)}, openAdd("retype", "{n} 0", extraH1("retype", "{n} 0") ? "H2" : null), ' + (f'addSel = "add:retype:{then} 0", fillDetail(), ' if then else '') + 'els.addDetail.innerHTML)'
+        return re.findall(r'<option selected>(\w+)<', drawn(d, monkeypatch, say=js, items=[], addable=adds, check=None))
+    assert level(many, 2) == ['H2'] and level(one, 2) == ['H1'] and level(many, 3) == ['H3']
+    assert level(many, 2, then=1) == ['H1']      # another heading chosen in the form's own list: its own level, as before

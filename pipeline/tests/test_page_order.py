@@ -74,7 +74,7 @@ def test_a_section_with_every_item_decided_has_a_check_mark(tmp_path):
 
 def test_the_row_of_the_section_in_sight_is_marked(tmp_path):
     """#227 (340): while the page scrolls, and at once when a row is pressed. A filled row: no bar beside it."""
-    code = """const P = typeof print === 'function' ? print : console.log, narrow = () => true, innerHeight = 800, tops = { 'ocr-text': 10, 'grp-1': 500, 'grp-6': 900, away: null };
+    code = """const P = typeof print === 'function' ? print : console.log, innerHeight = 800, tops = { 'ocr-text': 10, 'grp-1': 500, 'grp-6': 900, away: null };
       let scrollY = 0, tall = 3000, at = 0;
       const rows = ['#ocr-text', '#grp-1', '#away', '#grp-6', '#card-x'].map(h => ({ h, on: null, getAttribute: () => h, setAttribute(k, v) { this.on = k + '=' + v; }, removeAttribute() { this.on = null; } }));
       const document = { querySelectorAll: () => rows, documentElement: { get scrollHeight() { return tall; }, style: { getPropertyValue: () => '60px' } }, getElementById: id => id in tops ? { getClientRects: () => tops[id] == null ? [] : [1], getBoundingClientRect: () => ({ top: tops[id] - scrollY }) } : {} };
@@ -85,8 +85,16 @@ def test_the_row_of_the_section_in_sight_is_marked(tmp_path):
     assert run_js(code, tmp_path) == [first, second, third, last, first, third], 'the last section is marked at the end of the page, though its heading cannot reach the top'
     css = re.search(r'nav a\[aria-current\] \{([^}]*)\}', PAGE).group(1); assert 'background: var(--tint)' in css and 'color: var(--ink)' in css and 'border' not in css and 'shadow' not in css
     assert 'navMark(id); navHeld = scrollY;' in PAGE and "window.addEventListener('scroll'" in PAGE
+    moves = [w for f in ('function navMark(id) {', 'function navPlace() {') for w in ('scrollTop', 'scrollIntoView', 'scrollBy', 'scrollTo(') if w in cut(f)]
+    assert not moves, 'the mark follows the page, and the list keeps its own scroll position'
+
+def test_the_rows_text_is_darker_in_the_light_colours():
+    """#227 (343): outside the copy of palette.css. Light by default; both ways to the dark colours set the lighter share."""
+    share = lambda sel: re.search(re.escape(sel) + r' \{[^}]*--soft: color-mix\(in srgb, var\(--ink\) (\d+)%', PAGE[PAGE.index("/* this page's own names"):]).group(1)
+    assert [share(x) for x in ('\n:root', ':root:not([data-theme="light"])', ':root[data-theme="dark"]')] == ['90', '74', '74'] and PAGE.count('--soft:') == 3
 
 def test_the_side_list_is_flat():
+    assert re.search(r'\nnav a \{ display: flex; align-items: baseline;', PAGE), 'the count stands beside the first line of a name that wraps'
     css = re.search(r'\nnav h2 \{([^}]*)\}', PAGE).group(1)
     assert 'font-weight: 700' in css and 'letter-spacing: 0' in css and 'border-top: 0' in css and 'uppercase' not in css and 'nav h2:first-child { margin-top: 0; }' in PAGE
 
