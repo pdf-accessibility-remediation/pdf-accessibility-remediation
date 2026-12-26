@@ -272,6 +272,6 @@ def test_the_page_approves_one_table_at_a_time_and_starts_with_nothing_chosen():
     part = page[page.index('const SCANT = '):page.index('let tpPicked')]
     assert part.count("state.additions.push(") == 1 and "kind: 'scan_table', target: t.target" in part and 'SCANT.forEach(t => {' in part      # the one push is for the table whose button was selected
     assert 'data-st="all"' not in page and not any(w in page.lower() for w in ('build all', 'build these tables', 'approve all tables'))
-    assert 'let tpPicked = new Set(), tpAsking = false;' in page and "if (what === 'yes') {" in page                                        # pages: none ticked, and a second step that confirms
+    assert 'let tpPicked = new Set(), tpAsking = false, tpPage = 1;' in page and "if (what === 'yes') {" in page                                        # pages: none ticked, and a second step that confirms
     assert page.count('if (!state.reviewer.trim()) return needName();') >= 2
     assert 'a value that is not the one printed' in page.lower() and 'In any doubt, select "Leave as it is"' in page

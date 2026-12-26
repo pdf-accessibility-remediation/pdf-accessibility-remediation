@@ -149,7 +149,7 @@ const fresh = () => { state.decisions = {}; ftSeen.clear(); ftKept.ticks = {}; f
 def js(tmp_path, groups, body):
     """What the page's own code does with these groups: the choices of a card and those of a group, without a browser."""
     cut = lambda a, b: PAGE[PAGE.index(a):PAGE.index(b, PAGE.index(a))]
-    code = '\n'.join((cut('function dec(id)', '\n'), cut('const pressed = ', '\n'), cut('function clearChoice(art)', '\nfunction readValue'), cut('function onEdit(e)', "\ncards.addEventListener"), cut('const FT = ', '// end of the tables and lists made ordinary text')))
+    code = '\n'.join((cut('function dec(id)', '\n'), cut('const pressed = ', '\n'), cut('function clearChoice(art)', '\nfunction readValue'), cut('function onEdit(e)', "\nonCards("), cut('const FT = ', '// end of the tables and lists made ordinary text')))
     cmd = js_file_cmd(JS % (json.dumps({'groups': groups}), code) + body + '\n(typeof print === "function" ? print : console.log)(JSON.stringify(out));\n', tmp_path)
     if cmd is None: pytest.skip('no JavaScript engine (node or jsc) runs here')
     r = subprocess.run(cmd, capture_output=True, text=True, timeout=30); assert r.returncode == 0, r.stderr; return json.loads(r.stdout)

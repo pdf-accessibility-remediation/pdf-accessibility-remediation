@@ -119,7 +119,9 @@ They are not in `review.md`.
 
 ## What the page shows
 
-A run made from a PDF edited by hand ([Editing the PDF by hand](hand-edits.md)) starts with two more sections: **Edited by Hand** (a card for each figure the edit touched, with an **Add alt text** button) and a read-only **Earlier Review** (the decisions of the run it came from, already in the file).
+A run made from a PDF edited by hand ([Editing the PDF by hand](hand-edits.md)) has two more sections: **Edited by Hand** (a card for each figure the edit touched, with an **Add alt text** button) before the other decisions, and near the end a read-only **Earlier Review** (the decisions of the run it came from, already in the file).
+
+**The order of the sections** (#227) is the same in the side list and on the page. The scanned pages stand right after "OCR Text". Sections that hold no choice that changes the PDF come last: "Pages the AI Asked About" and "Notes About the Whole Book" (in the side list under "Notes from the AI"), "Earlier Review" and "Marked for a Person". A section of the scanned pages that has only findings and nothing to choose stands there too. "Reading Order" keeps its place with the decisions.
 
 **Show** in the header picks a view of the decisions:
 - **Check First:** the decisions most worth checking (below).
@@ -136,7 +138,7 @@ Choosing a view keeps the focus on it, and a screen reader says how many cards a
 
 The views after All list cards only: the **Edited by Hand** and **Earlier Review** sections and the reading-order panel are in Check First and All (Not Reviewed keeps the figures still without alt text). Word forms are listed under **Languages** in every view.
 
-A **page index** at the side lists the pages of the "check first" items. On a narrow screen the side list folds away behind a **Sections** button. The side list's scrollbar runs flush from the header's bottom line (the window's top when the header is hidden) to the window's bottom, with its text kept 8 px from the top and 16 px from the bottom inside it.
+The **side list** links to every section, and beside a section with choices it says how many are decided ("3 of 17"), updated as you work. Choosing "Leave as it is" or "Seen" counts as decided. Its last part, the **page index**, lists the pages of the "check first" items. On a narrow screen the side list folds away behind a **Sections** button. The side list's scrollbar runs flush from the header's bottom line (the window's top when the header is hidden) to the window's bottom, with its text kept 8 px from the top and 16 px from the bottom inside it.
 
 ### Check these first
 
@@ -735,7 +737,7 @@ count. See [Word forms not sent](languages.md#word-forms-not-sent).
 ### Symbols inside words
 
 Some PDFs draw a letter or a sound mark as a tiny picture inside a word, and a screen reader skips it (#227). The section
-"Symbols Inside Words", above "Languages", lists every such symbol that has no text in the PDF, one row for each drawing: its
+"Symbols Inside Words" lists every such symbol that has no text in the PDF, one card for each drawing: its
 picture, and every place with its page, the words around it and the printed line, on which the drawing is outlined. A drawing with
 more than ten places shows them ten at a time. When the audit doesn't know where a drawing stands, its place has the words only.
 The words beside a drawing are the characters stored in the PDF, without their size or height, so raised numbers and small
@@ -789,10 +791,11 @@ no button approves more than one.
 The rows and columns are worked out from where the words stand, so they can be wrong in ways that look right. Nobody outside the
 project has tested yet how often a person misses such an error in this view. Listen to each built table with a screen reader.
 
-### Scanned pages that look like plain text
+### Pages that look like plain text
 
-Some page scans are tagged as one picture although only text is printed on them. "Scanned Pages That Look Like Plain Text" (#227)
-shows these pages small, none selected. A click on a page opens it large on top of the review page, where handwriting,
+Some page scans are tagged as one picture although only text is printed on them. "Pages That Look Like Plain Text" (#227)
+shows these pages small, twelve at a time, none selected. A selected page stays selected when the list is turned, and the line
+above the buttons says how many of the selected pages are on other pages of the list. A click on a page opens it large on top of the review page, where handwriting,
 formulas and small drawings can be seen. The person selects the pages that hold only text, one by one, then "Treat selected pages as text",
 and confirms once for the pages named there. "Keep selected pages as pictures" records the other choice for them. No button selects all of the pages.
 Each page has its own "Keep as a picture" and, once chosen, "Undo my choice" ([Leaving an item as it is](#leaving-an-item-as-it-is)).
@@ -995,7 +998,7 @@ and its own card decides it.
 
 ### Marked for a person
 
-"Marked for a Person", above "Symbols Inside Words", holds what the audit noticed about the whole PDF (#227), each with its
+"Marked for a Person", the last section of the page, holds what the audit noticed about the whole PDF (#227), each with its
 count and, when opened, every page beside its reason, ten at a time: likely printed tables with no table tag, long lists the AI was
 shown only in part, and headings that look like running heads. A finding on several pages has them in a fold, "Pages Named". The side
 list links to each. They are for reading: nothing there is a

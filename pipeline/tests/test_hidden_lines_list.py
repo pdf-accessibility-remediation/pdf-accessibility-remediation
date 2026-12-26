@@ -226,7 +226,7 @@ def drawn(tmp_path, monkeypatch, say=None, **own):
     finally: call(port, '/finish', FINISH); t.join(5)
     code = max(re.findall(r'<script[^>]*>(.*?)</script>', page, re.S), key=len); said = re.search(r'const DATA = (\{.*?\});\n', code, re.S).group(1)
     code = code.replace(said, json.dumps({**json.loads(said), **own}), 1)
-    end = code.rindex('}'); shown = f'\n(typeof print === "undefined" ? console.log : print)(JSON.stringify({say or "els.cards.innerHTML"}));\n'      # at the end of bootReview(), where its names are known
+    end = code.rindex('}'); shown = f'\n(typeof print === "undefined" ? console.log : print)(JSON.stringify({say or "els.cards.innerHTML + els.cardsEnd.innerHTML"}));\n'      # at the end of bootReview(), where its names are known
     out = ran(tmp_path, BROWSER + code[:end] + shown + code[end:] + '\nbootReview();')
     html = json.loads(out[-1]); return html if say else (re.findall(r'<article class="card(?: added)?" id="card-([^"]+)"', html), html)
 
@@ -254,5 +254,5 @@ def test_a_rule_rejected_or_cleared_redraws_its_list_and_the_counter(tmp_path):
             + cut('function clearChoice(art)', '// the reading-order panel follows') + cut('function orderChanged(it)', '\n') +
             '\nfor (const id in byId) { did.length = 0; clearChoice(art(id)); (typeof print === "undefined" ? console.log : print)(did.join(" ")); }')
     assert ran(tmp_path, code) == ['saved progress order list count', 'saved progress', 'fields saved progress order']      # a move's card names the place its choice gives
-    edit = cut('function onEdit', "cards.addEventListener('change', onEdit)")
+    edit = cut('function onEdit', "onCards('change', onEdit)")
     assert "if (act !== 'note') orderChanged(it);" in edit and "if (it.key === 'move_section') moveFields(it, art);" in edit      # "Reject" and "Approve" go the same way

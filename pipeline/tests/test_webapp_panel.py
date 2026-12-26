@@ -1040,7 +1040,7 @@ def test_auto_save_and_the_finish_check():
     assert 'id="save"' not in page and 'id="saveState"' in page and 'All changes saved' in page and 'Saving…' in page
     assert 'id="saveAlert" role="alert"' in page and 'id="saveState" class="save-state"' in page          # the state itself: no live region
     assert 'saveTimer = setTimeout(saveNow, 500)' in page and 'if (saving || finished) return;' in page
-    assert 'if (dirty && saveTimer) saveNow();' in page.split("addEventListener('focusout'")[1][:200]   # #79: leaving a card saves now
+    assert 'if (dirty && saveTimer) saveNow();' in page.split("onCards('focusout'")[1][:200]   # #79: leaving a card saves now
     assert 'Date.now() - lastInput < 1000' in page and 'setTimeout(settle, 1100)' in page   # #79: the typing wait, the two in step
     assert "if (dirty && !finished) { clearTimeout(saveTimer); saveTimer = setTimeout(saveNow, 300); }" in page   # an edit made while saving: next, one timer
     assert "else if (s === 409) ok = true;" in page and "keepalive: true" in page

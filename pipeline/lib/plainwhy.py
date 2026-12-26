@@ -331,7 +331,7 @@ DO = (  # what a person does about each kind of row, by the start of its `src` (
     # figures
     (('Figures: no AI alt text on a page scan quotes',), 'Read each beside its picture. A caption or a name may belong in the description. Change the others in "Review again".'),
     (('Figures: one picture in each page scan',), 'Check that the description covers each photograph in the order they are printed, and add what is left out in "Review again".'),
-    (('Figures: no page of plain text',), 'Tick the pages that hold only text under "Scanned Pages That Look Like Plain Text" in "Review again".'),
+    (('Figures: no page of plain text',), 'Tick the pages that hold only text under "Pages That Look Like Plain Text" in "Review again".'),
     (('Figure requests: ',), 'Write the alt text of these figures in "Review again", or process the book again.'),
     (('Additional requests: ',), 'Decide these in "Review again", or process the book again.'),
     (('Page-level figure wrap',), 'Look at these pages. Each requires a figure tag with alt text when it holds a picture, and none when it holds only text.'),
