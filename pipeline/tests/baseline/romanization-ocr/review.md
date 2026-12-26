@@ -2,13 +2,13 @@
 
 Result: `romanization-ocr_remediated.pdf`
 
-49 pages · run December 23, 2026, at 3:19 AM · model `anthropic/claude-sonnet-5.5` · work-order prompt v17 (64354f59ddd8a805) · AI cost $0.262 ($0.0053 per page), from the original AI request on December 14, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+49 pages · run December 26, 2026, at 5:18 AM · model `anthropic/claude-sonnet-5.5` · work-order prompt v17 (64354f59ddd8a805) · AI cost $0.262 ($0.0053 per page), from the original AI request on December 14, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: 1 picture page without OCR text · auto-tagged · text layer: not enough pages scored · OCR layer doubtful · OCR layer lacks diacritics · tagged by OpenDataLoader 2.5.12 · the pipeline worked on `_intake/intake.pdf`; the original was not changed
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 0.1s · audit 8.0s · reuse saved reply 1.6s · apply 7.6s · verify 18.0s · total 35.3s
+Time: intake 0.3s · audit 15.0s · reuse saved reply 1.8s · apply 5.8s · verify 5.2s · total 28.1s
 
 ## Overview
 
@@ -24,10 +24,10 @@ Time: intake 0.1s · audit 8.0s · reuse saved reply 1.6s · apply 7.6s · verif
 - Accessibility Evaluation: Not Completed
 
 **Safety checks:** OK ✔ pages look the same · OK ✔ text unchanged · OK ✔ all content tagged or decoration · OK ✔ tag-tree index points into the tree · OK ✔ every font readable  
-**Needs a person:** 15 (5 deferred by the AI · 4 left by the pipeline · 6 CHECK rows)  
+**Needs a person:** 14 (5 deferred by the AI · 4 deferred by the pipeline · 5 CHECK rows)  
 **AI decisions:** 113 in the work order, applied without review by a person  
 **Fixed automatically (no AI):** one-item lists turned into paragraphs 41 · bookmarks built 22 · empty tags removed 9 · title shown in the window 2 · OCR fonts given defined glyphs 2 · marked as tagged 1  
-**veraPDF (WCAG 2.2 machine checks):** 4 WCAG rules failing before (67 checks) → 0 after (0 checks) · 0 newly failing
+**veraPDF (WCAG 2.2 machine checks):** 4 WCAG rules failing before (67 places) → 0 after (0 places) · 0 newly failing · 11 rules not checked
 
 Automated checks are evidence, not sign-off.
 
@@ -35,10 +35,10 @@ Automated checks are evidence, not sign-off.
 |---|---|---|
 | OCR text not reviewed | see §1 | [§1](#1-intake-ocr-and-auto-tagging) |
 | Printed tables with no table tag: 1 likely printed table with no table tag (PDF 21) · 14 areas tabular in part, unclear (PDF 12–13, PDF 20, PDF 22–23, PDF 25–26, PDF 33, PDF 38, PDF 41–42, PDF 47, PDF 49) · 15 have to be tagged by hand | 14 pages, PDF 12 to PDF 49 | [§5](#5-pages-the-audit-marked-for-a-person) |
-| Fonts not embedded or missing character maps: 8 not embedded · 8 without a character-to-text map | see §9 | [§9](#9-fonts) |
-| Text layer may not match the scanned page: not enough pages scored | see §1 | [§1](#1-intake-ocr-and-auto-tagging) |
+| Fonts not embedded or missing character maps: 8 not embedded · 8 without a character-to-text map | 48 pages, PDF 1 to PDF 49 | [§9](#9-fonts) |
+| Text layer not compared with OCR on enough pages: fewer than 5 sample pages could be compared | see §1 | [§1](#1-intake-ocr-and-auto-tagging) |
 | Existing OCR text layer may not match a fresh OCR reading: doubtful: about 12 in 100 characters differ on a typical page (9 sample pages); pages where more than 5 in 100 differ: PDF 26, PDF 35, PDF 39, PDF 44, PDF 49; diacritics missing from the layer (222 marked vowels read, 0 in the layer: PDF 12, PDF 17, PDF 21, PDF 30, PDF 35, PDF 39) | 9 pages, PDF 12 to PDF 49 | [§1](#1-intake-ocr-and-auto-tagging) |
-| … and 10 more | | §13, §14, §15 |
+| … and 9 more | | §14, §15 |
 
 Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and everything under "For a Person to Check", need a human.
 
@@ -73,7 +73,7 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 | Model reply held one work order | OK | one |
 | The pipeline applied every decision | OK | 0 rejected · 0 failed (listed under "Decisions Not Applied") |
 | Printed tables have table tags | **CHECK** | 1 likely printed table with no table tag (PDF 21) · 14 areas tabular in part, unclear (PDF 12–13, PDF 20, PDF 22–23, PDF 25–26, PDF 33, PDF 38, PDF 41–42, PDF 47, PDF 49) · 15 have to be tagged by hand |
-| Nothing left for a person by the pipeline | **CHECK** | 4 left (listed under "Left for a Person by the Pipeline") |
+| Nothing deferred by the pipeline | **CHECK** | 4 deferred (listed under "Deferred by the Pipeline") |
 | Fonts: every glyph defined (no .notdef) | OK | none found |
 | Fonts: every embedded font program could be read | OK | all read |
 | Fonts: embedded and mapped to Unicode | **CHECK** | 8 not embedded · 8 without a character-to-text map |
@@ -87,11 +87,12 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 | Characters with no Unicode value (checklist 3.6) | OK | 0 read-aloud characters with no Unicode value |
 | Private-use characters (checklist 3.6) | OK | 0 read-aloud characters with private-use codes |
 | Title and language set | OK | "Chinese Romanization Self-Study Guide: Comparison of Yale and Pinyin Romanizations; Comparison of Pinyin and Wade-Giles Romanizations" · en-US |
-| veraPDF WCAG 2.2 (machine): no WCAG failures | OK | before: 4 WCAG rules failed (67 checks) → after: 0 WCAG rules failed (0 checks) (listed under "veraPDF (WCAG 2.2 machine profile), Before and After") |
+| veraPDF WCAG 2.2 (machine): no WCAG failures | OK | before: 4 WCAG rules failed (67 places) → after: 0 WCAG rules failed (0 places) · 11 of the 107 rules not checked (listed under "veraPDF (WCAG 2.2 machine profile), Before and After") |
 | veraPDF: no rule newly failing or failing more often | OK | 4 fixed · 0 still failing · 0 newly failing |
 | Alt text: none like a file name or repeated on many figures (1.1.1) | OK | 0 of 5 figures flagged |
 | Tables: every table has header cells (1.3.1) | OK | none without |
-| Reading order: no page jumps back up a column (1.3.2) | **CHECK** | 3 of 48 pages flagged |
+| Reading order: no page jumps back up a column (1.3.2) | OK | 0 of 48 pages flagged |
+| Reading order: no page in columns is read across them (1.3.2) | OK | 0 of 48 pages flagged |
 | Reading order: no section moved away from its printed place by this run (1.3.2) | OK | 0 new · 0 already in the original, of 35 sections and blocks |
 | Title is not a file name or placeholder (2.4.2) | OK | "Chinese Romanization Self-Study Guide: Comparison of Yale and Pinyin Romanizations; Comparison of Pinyin and Wade-Giles Romanizations" |
 | Link text: none like "click here" (2.4.4) | OK | 0 generic |
@@ -233,7 +234,7 @@ This is a record of what the automated checks found. Nothing was changed because
 
 ### 7. OCR Words Given Their Printed Spelling (9 forms, 14 places)
 
-The OCR misread these words, mostly letters with diacritics (ā or ū read as "ii"). The AI read them from crops of the scan. Screen readers now speak the printed spelling, and copying gives it (ActualText); the OCR text underneath is unchanged, so a text search still finds the OCR spelling. Apps that ignore ActualText (Preview and other PDFKit readers, some checkers) still show the OCR spelling. Check each reading against the scan on its first page.
+The OCR misread these words, mostly letters with diacritics (ā or ū read as "ii"). The AI read them from crops of the scan. The OCR text itself now has the printed spelling, so screen readers, copying and search all give it. Check each reading against the scan on its first page.
 
 | OCR text | Printed | Read by | Places | First pages |
 |---|---|---|---:|---|
@@ -247,7 +248,7 @@ The OCR misread these words, mostly letters with diacritics (ā or ū read as "i
 | m'i | mǐ | AI | 1 | PDF 46 |
 | liiyezi | lǜyèzi | AI | 1 | PDF 48 |
 
-- 30 suspect forms were checked by the AI; 21 were judged correct as the OCR read them, or unreadable (e.g. "Hawaii"), and left alone.
+- 30 suspect forms were checked by the AI. 21 were given no different reading (the OCR may be right, or the print may be unreadable) and left as the OCR read them.
 - 21 forms have no reading, the most frequent first: "Hawaii" (4 places, first: PDF 3, PDF 5, PDF 6); "k'o" (3 places: PDF 34, PDF 40, PDF 47); "HAWAI'I" (2 places: PDF 1, PDF 6); "k'uei" (2 places: PDF 35, PDF 46); "k'ou" (2 places: PDF 40, PDF 48); "k'ai" (2 places: PDF 44, PDF 48); "p'iao" (2 places: PDF 45, PDF 48); "Hawai'i" (1 place: PDF 6); "YR:wo" (1 place: PDF 19); "YR:yu" (1 place: PDF 19); and 11 more. A person can add a reading on the review page.
 
 ### 8. Hidden from Screen Readers (artifacts)
@@ -256,6 +257,8 @@ The OCR misread these words, mostly letters with diacritics (ā or ū read as "i
 - Rule 1, "running head (Yale/Pinyin part)": text matching `Comparison of Yale and Pinyin Romanizations` on PDF 11–26
 - Rule 2, "running head (book title)": text matching `Chinese Romanization Self-Study Guide` on PDF 12–48
 - Rule 3, "running head (Pinyin/Wade-Giles part)": text matching `Comparison of Pinyin and Wade-Giles Romanizations` on PDF 29–49
+- 20 page numbers still read aloud: offered under "Page Numbers Still Read Aloud" in "Review again", not hidden, on PDF 8–11, PDF 14, PDF 16–17, PDF 26–36, PDF 40, PDF 47.
+- 1 page number still read aloud: offered under "Page Numbers Still Read Aloud" in "Review again", not hidden, on PDF 7.
 
 ### 9. Fonts
 
@@ -266,7 +269,14 @@ The pipeline changes no other font: it never embeds one, replaces a visible one,
 - **Not embedded** (8): Helvetica, Helvetica-Bold, Helvetica-BoldOblique, Helvetica-Oblique, Times-Bold, Times-BoldItalic, Times-Italic, Times-Roman. PDF/UA requires embedded fonts (7.21.4.1); a person must embed them with a PDF tool (e.g. Acrobat Preflight) and check that no page changes.
 - **No ToUnicode map** (8): Helvetica, Helvetica-Bold, Helvetica-BoldOblique, Helvetica-Oblique, Times-Bold, Times-BoldItalic, Times-Italic, Times-Roman. Text in these fonts may not be read correctly; a map can only be added where every character code's meaning is certain.
 
-### 10. One-item Lists Turned Into Paragraphs by Rule (41)
+### 10. Contents Pages Read from Their Printed Lines (1 built, 1 left as they were)
+
+The contents tags on these pages were built from the printed lines, one entry for each title and its page number. The text and the page look the same. An item without a page number can be a heading, such as a part title, or a piece of the entry beside it, such as an author's name or a second line. Compare those items with the page. This list is not counted. A page left as it was that should have contents tags is counted once: under "Deferred by the Pipeline", or in the AI's own item when it names the page.
+
+- PDF 8: 4 entries built, each with a page number that could be read
+- PDF 7: left as it was, because a tag there has spoken text or alt text
+
+### 11. One-item Lists Turned Into Paragraphs by Rule (41)
 
 A list with one item whose label is not a list marker (the auto-tagger took a paragraph's first word or a year for a label) was made one paragraph, label and text together. Listen to a few; a real one-item list can be kept with `keep_lists`.
 
@@ -314,34 +324,30 @@ In 3 of them, the item also held tags of its own, such as a list of chapters. Th
 - PDF 47: label "Exercise 15A": "Exercise 15A. ch'ang4 ke1-erh p'i2-pao1-erh"
 - PDF 48: label "Exercise 15B": "Exercise 15B. xiao tur haomar kour shengr"
 
-### 11. Empty Tags (9 removed, 0 kept)
+### 12. Empty Tags (9 removed, 0 kept)
 
-A tag is removed only when proven empty: nothing under it holds content, it carries no Alt, ActualText, E or ID, and nothing in the file refers to it except its parent. Table cells are never removed one by one; a table goes only when every part is empty.
+A tag is removed only when proven empty: nothing under it holds content, it carries no Alt, ActualText or E, and nothing in the file uses it. An ID keeps it only when something names that ID, and an index entry only when something uses that entry. Spoken text that is white space keeps it only where it may separate two words. Table cells are never removed one by one; a table goes only when every part is empty.
 
 - Removed: 7 LBody, 2 P
 - 2 of them were empty parts of tables or lists the work order flattened (e.g. cells whose content had been hidden as decoration)
 - Empty LBody on PDF 7, LBody on PDF 7, LBody on PDF 7, LBody on PDF 7, LBody on PDF 29, LBody on PDF 29, LBody on PDF 29 removed (no content under them)
 
-### 12. veraPDF (WCAG 2.2 machine profile), Before and After
+### 13. veraPDF (WCAG 2.2 machine profile), Before and After
 
-veraPDF 1.30.3, profile "WCAG 2.2 machine validation profile" (7da399cf5baa). Counts are failed checks; pages are from the first checks veraPDF lists for each rule, so a rule may fail on more pages. Rules that only PDF/UA requires are listed apart and do not count. "Who fixes" is who can act on the rule: the pipeline by itself, the AI through the work order, or only a person. **Newly failing** means this run broke something the original passed. Before: 4 rules failing (the AI can act on 1, the pipeline on 3, only a person on 0). After: 0.
+veraPDF 1.30.3, profile "WCAG 2.2 machine validation profile" (960b1f6878ff). Counts are places where a rule fails; a fault of the whole PDF or of a font counts once. Rules that only PDF/UA requires are listed apart and do not count. "Who fixes" is who can act on the rule: the pipeline by itself, the AI through the work order, or only a person. **Newly failing** means the pipeline broke something that passed before. Before: 4 rules failing (the AI can act on 1, the pipeline on 3, only a person on 0). After: 0.
+
+11 of the 107 rules were not checked, because veraPDF could not run them. Low contrast is one of them and has its own check. Rules: 1.3.1-1, 1.3.1-2, 1.4.3-1, 1.4.4-1, 1.4.10-1, 2.4.9-1, 4.1.2-16, 4.1.2-17, 4.1.2-18, 4.1.2-19, 4.1.2-29.
 
 | Rule | WCAG | What it checks | Who fixes | Before | After | Status | Pages (after, else before) |
 |---|---|---|---|---:|---:|---|---|
-| ISO 14289-1 7.3-1 | 1.1.1 | Figure tags shall include an alternative representation or replacement text that represents the contents marked with the Figure tag as noted in ISO 32000-1:2008, 14.7.2, Table 323 | the AI (`alt`) | 53 | 0 | fixed | PDF 1, PDF 2, PDF 3, PDF 4, PDF 5, PDF 6, PDF 7, PDF 8, PDF 9, PDF 10, PDF 11, PDF 12, PDF 13, PDF 14, PDF 15, PDF 16, PDF 17, PDF 18 |
+| ISO 14289-1 7.3-1 | 1.1.1 | Figure tags shall include an alternative representation or replacement text that represents the contents marked with the Figure tag as noted in ISO 32000-1:2008, 14.7.2, Table 323 | the AI (`alt`) | 53 | 0 | fixed | PDF 1, PDF 2, PDF 3, PDF 4, PDF 5, PDF 6, PDF 7, PDF 8, PDF 9, PDF 10, PDF 11, PDF 12, PDF 13, PDF 14, PDF 15, PDF 16, PDF 17, PDF 18, PDF 19, PDF 20, PDF 21, PDF 22, PDF 23, PDF 24, PDF 25, PDF 26, PDF 27, PDF 28, PDF 29, PDF 30, PDF 31, PDF 32, PDF 33, PDF 34, PDF 35, PDF 36, PDF 37, PDF 38, PDF 39, PDF 40, PDF 41, PDF 42, PDF 43, PDF 44, PDF 45, PDF 46, PDF 47, PDF 48, PDF 49 |
 | ISO 14289-1 7.21.8-1 | 1.3.1 | A PDF/UA compliant document shall not contain a reference to the .notdef glyph from any of the text showing operators, regardless of text rendering mode, in any content stream | the pipeline | 12 | 0 | fixed | PDF 6, PDF 40 |
 | ISO 14289-1 6.2-1 | 1.3.1 | The document catalog dictionary shall include a MarkInfo dictionary containing an entry, Marked, whose value shall be true | the pipeline (1 changed) | 1 | 0 | fixed | page: not on this tag |
 | ISO 14289-1 7.1-10 | 2.4.2 | The document catalog dictionary shall include a ViewerPreferences dictionary containing a DisplayDocTitle key, whose value shall be true | the pipeline (1 changed) | 1 | 0 | fixed | page: not on this tag |
 
-### 13. WCAG Checks veraPDF Does Not Make
-
-Each item is something to look at, not a proven failure.
-
-- 1.3.2 the reading order jumps back up the same column on 3 pages. Listen through them with a screen reader (or the PAC screen-reader preview): PDF 12 (5 jumps), PDF 29 (2 jumps), PDF 31 (2 jumps)
-
 ### 14. Deferred by the AI
 
-- **Contents pages are tagged as nested lists and headings rather than as a table of contents**: Entries, page numbers and indented sub-entries are split across several lists, and the second contents page continues the first. A person should rebuild the contents structure. [PDF 7, PDF 8]
+- **Contents pages are tagged as nested lists and headings rather than as a table of contents**: Entries, page numbers and indented sub-entries are split across several lists, and the second contents page continues the first. A person should rebuild the contents structure. The pipeline's check found the same: no contents tags on PDF 7. The pipeline has since tagged PDF 8 as a table of contents, with 4 entries built from the printed lines. [PDF 7, PDF 8]
 - **Exercise word lists and answer lists are tagged as numbered lists whose items are rows of syllables, with lettered column headings**: They read more like tables than lists and may be split or merged wrongly. A person should check them and decide whether they should be tables. [PDF 12–48]
 - **Syllable tables on this page are tagged with only two cells per row, so a whole row of syllables sits in one cell**: Header rows and columns are marked, but the cells were not split into individual syllables. A person should check the table structure. [PDF 29]
 - **The text layer comes from OCR and is poor on pages with tone marks, superscript tone numbers, umlauts and exercise blanks**: Romanized syllables are often misread (for example, ü and tone-marked vowels). A person should proof the text, especially the exercise pages. [PDF 13, PDF 14, PDF 15, PDF 19, PDF 32, PDF 39, PDF 47, PDF 48]
@@ -349,12 +355,12 @@ Each item is something to look at, not a proven failure.
 
 Reviewer note from the AI: Scanned book (OCR text layer over page images). Every full-page scan Figure is hidden as a layout artifact, since the text layer carries the content; the cover scan on page 1 has alt text instead because it is a designed cover. Headings were retyped one by one: the book title is the only H1, the Contents, Preface and the two main parts are H2, and the roman-numeral sections are H3 with lettered subsections H4. Running heads are hidden by text rules that match the exact running-head wording. OCR word fixes were limited to forms where the scan clearly differs from the OCR text.
 
-### 15. Left for a Person by the Pipeline
+### 15. Deferred by the Pipeline
 
 - running head "Yale/Pinyin part" was not hidden on PDF 11–26: nothing was hidden by this rule; check its pattern against the page (spacing, split runs)
 - running head "book title" was not hidden on PDF 12–48: nothing was hidden by this rule; check its pattern against the page (spacing, split runs)
 - running head "Pinyin/Wade-Giles part" was not hidden on PDF 29–49: nothing was hidden by this rule; check its pattern against the page (spacing, split runs)
-- Structure to check: contents page not tagged as contents (PDF 7, PDF 8): the same result on the same PDF every time; each is structure a person can improve on the review page or in the PDF
+- Notes marked * on 1 page are not tagged as notes: PDF 28: a screen reader reads each one as ordinary text, wherever it stands on the page. Tag each as a note, after the words it belongs to
 
 ## What Was Changed
 
@@ -366,7 +372,7 @@ Reviewer note from the AI: Scanned book (OCR text layer over page images). Every
 | artifact: "blank page scan" | 1 |
 | document: title | 1 |
 | document: /Lang | 1 |
-| OCR words: printed spelling given as ActualText | 14 |
+| OCR words: printed spelling written into the OCR text | 14 |
 | retype → P | 14 |
 | retype → H2 | 3 |
 | retype → H3 | 9 |
@@ -380,9 +386,10 @@ Reviewer note from the AI: Scanned book (OCR text layer over page images). Every
 | figure: alt text | 5 |
 | structure: empty tag removed (proven empty) | 9 |
 | bookmarks: built from heading tags | 22 |
+| contents: entries built from the printed lines | 4 |
 | fonts: invisible OCR-layer font given defined blank glyphs | 2 |
 
-Line-end hyphens (checklist 3.3): 0 of 6 words broken at a line end are given their whole spelling as spoken text, so a screen reader reads them whole; 6 are left as printed (6 sit at a page or column break, or have something between the halves).
+Line-end hyphens (checklist 3.3): 0 of 6 words broken at a line end are given their whole spelling as spoken text, so a screen reader reads them whole; 6 are left as printed (1 sits at a page or column break, or has something between the halves; 5 are in OCR text).
 
 ## Accessibility Evaluation
 

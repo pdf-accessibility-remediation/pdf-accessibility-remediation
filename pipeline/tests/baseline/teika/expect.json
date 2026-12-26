@@ -44,6 +44,8 @@
    "list: built": 2,
    "notes: Note with /ID": 411,
    "order: empty container removed": 42,
+   "order: figure moved to its page": 1,
+   "order: section moved": 3,
    "retype → H1": 1,
    "retype → H4": 3,
    "split words: word joined inside a line (spoken text)": 1654,
@@ -55,16 +57,12 @@
    "table: note row → paragraph after the table": 1,
    "tag tree index: entries repaired": 1
   },
-  "deferred": 1,
+  "deferred": 2,
   "empty_notes_removed": 0,
   "failed": 0,
   "rejected": 0
  },
- "validation_dropped": [
-  "move_section: the audit finds no section read out of place in these pages or where it lands",
-  "move_section: the audit finds no section read out of place in these pages or where it lands",
-  "move_section: the audit finds no section read out of place in these pages or where it lands"
- ],
+ "validation_dropped": [],
  "verapdf": {
   "after": {
    "failed": {

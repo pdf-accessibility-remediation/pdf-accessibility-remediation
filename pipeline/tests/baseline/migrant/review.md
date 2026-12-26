@@ -2,13 +2,13 @@
 
 Result: `migrant_remediated.pdf`
 
-321 pages · run December 23, 2026, at 3:20 AM · model `anthropic/claude-sonnet-5.5` · work-order prompt v17 (64354f59ddd8a805) · AI cost $0.251 ($0.0008 per page), from the original AI request on December 14, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+321 pages · run December 26, 2026, at 5:18 AM · model `anthropic/claude-sonnet-5.5` · work-order prompt v17 (64354f59ddd8a805) · AI cost $0.251 ($0.0008 per page), from the original AI request on December 14, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: none (already tagged)
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 2.7s · audit 63.1s · reuse saved reply 1.7s · apply 111.8s · verify 82.1s · total 261.4s
+Time: intake 1.2s · audit 53.4s · reuse saved reply 1.7s · apply 112.8s · verify 39.4s · total 208.5s
 
 ## Overview
 
@@ -24,21 +24,21 @@ Time: intake 2.7s · audit 63.1s · reuse saved reply 1.7s · apply 111.8s · ve
 - Accessibility Evaluation: Not Completed
 
 **Safety checks:** OK ✔ pages look the same · OK ✔ text unchanged · OK ✔ all content tagged or decoration · OK ✔ tag-tree index points into the tree · OK ✔ every font readable  
-**Needs a person:** 11 (5 deferred by the AI · 2 left by the pipeline · 4 CHECK rows)  
+**Needs a person:** 10 (5 deferred by the AI · 1 deferred by the pipeline · 5 CHECK rows) · 1 finding has more than one source and is counted under each · 1 more says the same as one counted here  
 **AI decisions:** 52 in the work order, applied without review by a person  
-**Fixed automatically (no AI):** links tied and described 6,486 · note IDs 1,013 · tag-tree index entries 43 · link descriptions that were only a URL 5 · Document root 1 · title shown in the window 1  
-**veraPDF (WCAG 2.2 machine checks):** 0 WCAG rules failing before (0 checks) → 0 after (0 checks) · 0 newly failing
+**Fixed automatically (no AI):** links tied and described 6,486 · note IDs 1,013 · tag-tree index entries 43 · link descriptions that were only a URL 5 · Document root 1 · title shown in the window 1 · figures moved to their page 1  
+**veraPDF (WCAG 2.2 machine checks):** 0 WCAG rules failing before (0 places) → 0 after (0 places) · 0 newly failing · 11 rules not checked
 
 Automated checks are evidence, not sign-off.
 
 | Top issues | Pages | Where |
 |---|---|---|
-| 30 figures below 150 ppi, likely to look blurry: 96 ppi on PDF 11 (printed x); 96 ppi on PDF 12 (printed xi); 96 ppi on PDF 29 (printed 12); 96 ppi on PDF 31 (printed 14); 96 ppi on PDF 34 (printed 17); 96 ppi on PDF 50 (printed 33); 96 ppi on PDF 57 (printed 40); 96 ppi on PDF 72 (printed 55); 96 ppi on PDF 75 (printed 58); 96 ppi on PDF 78 (printed 61); 96 ppi on PDF 88 (printed 71); 96 ppi on PDF 89 (printed 72); 96 ppi on PDF 92 (printed 75); 96 ppi on PDF 108 (printed 91); 96 ppi on PDF 110 (printed 93); 96 ppi on PDF 111 (printed 94); 96 ppi on PDF 121 (printed 104); 96 ppi on PDF 126 (printed 109); 96 ppi on PDF 128 (printed 111); 96 ppi on PDF 135 (printed 118); and 10 more · a person puts in a sharper copy by hand, where one exists | 20 pages, PDF 11 (printed x) to PDF 135 (printed 118) | [Automated Checks](#automated-checks) |
-| Reading order jumps back up a column (7 jumps) | PDF 210 (printed 193), PDF 211 (printed 194) | [§9](#9-wcag-checks-verapdf-does-not-make) |
-| 6 headings repeated in a row: "NOTES" (PDF 26 (printed 9)), "NOTES" (PDF 223 (printed 206)) and 4 more | 6 pages, PDF 26 (printed 9) to PDF 288 (printed 271) | [§9](#9-wcag-checks-verapdf-does-not-make) |
-| Text below the contrast limit (1 text style) | PDF 18 (printed 1), PDF 28 (printed 11), PDF 47 (printed 30), PDF 64 (printed 47), PDF 85 (printed 68), PDF 103 (printed 86), PDF 117 (printed 100), PDF 134 (printed 117), PDF 152 (printed 135), PDF 171 (printed 154) and 6 more pages | [§10](#10-text-contrast) |
-| Possible page numbers still read as text: 1 line on 1 page | PDF 213 (printed 196) | [§12](#12-left-for-a-person-by-the-pipeline) |
-| … and 6 more | | §11, §12 |
+| 30 figures below 150 pixels per inch (ppi), likely to look blurry: 96 ppi on PDF 11 (printed x); 96 ppi on PDF 12 (printed xi); 96 ppi on PDF 29 (printed 12); 96 ppi on PDF 31 (printed 14); 96 ppi on PDF 34 (printed 17); 96 ppi on PDF 50 (printed 33); 96 ppi on PDF 57 (printed 40); 96 ppi on PDF 72 (printed 55); 96 ppi on PDF 75 (printed 58); 96 ppi on PDF 78 (printed 61); 96 ppi on PDF 88 (printed 71); 96 ppi on PDF 89 (printed 72); 96 ppi on PDF 92 (printed 75); 96 ppi on PDF 108 (printed 91); 96 ppi on PDF 110 (printed 93); 96 ppi on PDF 111 (printed 94); 96 ppi on PDF 121 (printed 104); 96 ppi on PDF 126 (printed 109); 96 ppi on PDF 128 (printed 111); 96 ppi on PDF 135 (printed 118); and 10 more · a person puts in a sharper copy by hand, where one exists | 30 pages, PDF 11 (printed x) to PDF 248 (printed 231) | [Automated Checks](#automated-checks) |
+| Reading order jumps back up a column (2 jumps) | PDF 211 (printed 194) | [§12](#12-wcag-checks-verapdf-does-not-make) |
+| 6 headings repeated in a row: "NOTES" (PDF 26 (printed 9)), "NOTES" (PDF 223 (printed 206)) and 4 more | 6 pages, PDF 26 (printed 9) to PDF 288 (printed 271) | [§12](#12-wcag-checks-verapdf-does-not-make) |
+| Text below the contrast limit (1 text style) | PDF 18 (printed 1), PDF 28 (printed 11), PDF 47 (printed 30), PDF 64 (printed 47), PDF 85 (printed 68), PDF 103 (printed 86), PDF 117 (printed 100), PDF 134 (printed 117), PDF 152 (printed 135), PDF 171 (printed 154) and 6 more pages | [§13](#13-text-contrast) |
+| Sections read away from their printed place already in the original (2) | PDF 210 (printed 193), PDF 211 (printed 194) | [§12](#12-wcag-checks-verapdf-does-not-make) |
+| … and 5 more | | §14, §15 |
 
 Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and everything under "For a Person to Check", need a human.
 
@@ -72,7 +72,7 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 | Bookmarks present (documents over 9 pages) | OK | 22 bookmarks |
 | Model reply held one work order | OK | one |
 | The pipeline applied every decision | OK | 0 rejected · 0 failed (listed under "Decisions Not Applied") |
-| Nothing left for a person by the pipeline | **CHECK** | 3 left (listed under "Left for a Person by the Pipeline") |
+| Nothing deferred by the pipeline | **CHECK** | 2 deferred (listed under "Deferred by the Pipeline") |
 | Fonts: every glyph defined (no .notdef) | OK | none found |
 | Fonts: every embedded font program could be read | OK | all read |
 | Fonts: embedded and mapped to Unicode | OK | 0 not embedded · 0 without a character-to-text map |
@@ -80,12 +80,13 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 | Characters with no Unicode value (checklist 3.6) | OK | 0 read-aloud characters with no Unicode value |
 | Private-use characters (checklist 3.6) | OK | 0 read-aloud characters with private-use codes |
 | Title and language set | OK | "Migrant Ecologies: Environmental Histories of the Pacific World" · en-US |
-| veraPDF WCAG 2.2 (machine): no WCAG failures | OK | before: 0 WCAG rules failed (0 checks) → after: 0 WCAG rules failed (0 checks) |
+| veraPDF WCAG 2.2 (machine): no WCAG failures | OK | before: 0 WCAG rules failed (0 places) → after: 0 WCAG rules failed (0 places) · 11 of the 107 rules not checked |
 | veraPDF: no rule newly failing or failing more often | OK | 0 fixed · 0 still failing · 0 newly failing |
 | Alt text: none like a file name or repeated on many figures (1.1.1) | OK | 0 of 35 figures flagged |
 | Tables: every table has header cells (1.3.1) | OK | none without |
-| Reading order: no page jumps back up a column (1.3.2) | **CHECK** | 2 of 248 pages flagged |
-| Reading order: no section moved away from its printed place by this run (1.3.2) | OK | 0 new · 3 already in the original, of 27 sections and blocks |
+| Reading order: no page jumps back up a column (1.3.2) | **CHECK** | 1 of 248 pages flagged |
+| Reading order: no page in columns is read across them (1.3.2) | OK | 0 of 248 pages flagged |
+| Reading order: no section moved away from its printed place by this run (1.3.2) | OK | 0 new · 2 already in the original, of 27 sections and blocks |
 | Title is not a file name or placeholder (2.4.2) | OK | "Migrant Ecologies: Environmental Histories of the Pacific World" |
 | Link text: none like "click here" (2.4.4) | OK | 0 generic |
 | Headings: none empty, very long or repeated in a row (2.4.6) | **CHECK** | 0 empty · 0 long · 6 repeated |
@@ -165,20 +166,33 @@ Tables kept as tables (1): check header cells and reading order.
 
 - PDF 210 (printed 193): 15 rows × 11 columns, 11 header cells. "Endonym (meaning) | | Last | | Traditional Use | | Exonym | | First | | Current Use"
 
-### 5. Spoken Text (ActualText) Checked Against the Print (1 accepted with differences, 0 rejected)
+### 5. Reading Order Changes
+
+Listen through these spots with a screen reader.
+
+- Figure on PDF 1 (printed Cover) moved to read with its page (it read after PDF 317 (printed 300); now first)
+
+### 6. Spoken Text (ActualText) Checked Against the Print (1 accepted with differences, 0 rejected)
 
 A spoken text may differ from the printed characters only in spacing, letter case and line-end hyphens (sponsor rule 1). Accepted ones that differ are listed so a person can listen to them; rejected ones added or changed words or punctuation.
 
-- Accepted, PDF 4 (printed iii): printed "Mi grant Ecologies" → spoken "Migrant Ecologies". Applied to “Mi grant” only.
+- Accepted, PDF 4 (printed iii): the text in the PDF reads "Mi grant Ecologies" → spoken "Migrant Ecologies". Applied to “Mi grant” only.
 
-### 6. Possible Page Numbers Still Read as Text (1)
+### 7. Possible Page Numbers Still Read as Text (1)
 
-These lines hold only a number and stand where page numbers usually stand, at the top or bottom of the page, but screen readers still read them as text. Not every one is a page number: a chapter number, a catalogue number or a table value can look the same. A person looks at each page and hides the ones that are page numbers. Nothing was hidden because of this list. They are counted once for the book, under "Left for a Person by the Pipeline".
+These lines hold only a number and stand where page numbers usually stand, at the top or bottom of the page, but screen readers still read them as text. Not every one is a page number: a chapter number, a catalogue number or a table value can look the same. A person looks at each page and hides the ones that are page numbers. Nothing was hidden because of this list. They are counted once for the book, under "Deferred by the Pipeline".
 
 - **1 inside the contents, the index or another structure**:
   - PDF 213 (printed 196): "c"
 
-### 7. Links Whose Description Was Only a URL (5)
+### 8. Contents Pages Read from Their Printed Lines (0 built, 2 left as they were)
+
+The contents tags on these pages were built from the printed lines, one entry for each title and its page number. The text and the page look the same. An item without a page number can be a heading, such as a part title, or a piece of the entry beside it, such as an author's name or a second line. Compare those items with the page. This list is not counted. A page left as it was that should have contents tags is counted once: under "Deferred by the Pipeline", or in the AI's own item when it names the page.
+
+- PDF 8 (printed vii): left as it was, because no printed line could be read on it
+- PDF 9 (printed viii): left as it was, because no printed line could be read on it
+
+### 9. Links Whose Description Was Only a URL (5)
 
 The description (what a screen reader announces) was set to the book's own sentence around the link, with the URL removed. No words were added and the visible URL is unchanged. Replace any of these with a better description if needed.
 
@@ -190,7 +204,11 @@ The description (what a screen reader announces) was set to the book's own sente
 | PDF 44 (printed 27) | https://doi.org/10.1098/rsbl.2015.0071 | Lee, “A Grey Whale Breaks the Rec ord for Longest Mammal Migration,” National Geographic, April 14, 2015; Bruce Mate et al. “Critically Endangered Western Gray Whales Migrate to the Eastern North Pacific,” Biology Letters 11, no. 4 (April 2015),25. |
 | PDF 240 (printed 223) | https://doi.org/10.1641/b570707 | Spalding et al. “Marine Ecoregions of the World: A Bioregionalization of Coastal and Shelf Areas,” BioScience 57, no. 7 (2007): Box 1,10. |
 
-### 8. Tag-tree Index Entries Cleared (43)
+### 10. Links That Say Their Printed Text Again (6,088)
+
+These links have printed text, but the file gave them the alt text "link object", which a screen reader would have said instead. It was taken away, so the printed text is read: PDF 55–58 (printed 38–41), PDF 64–78 (printed 47–61), PDF 83 (printed 66), PDF 85–87 (printed 68–70), PDF 89–97 (printed 72–80), PDF 102–112 (printed 85–95), PDF 117–125 (printed 100–108), PDF 127–130 (printed 110–113), PDF 134 (printed 117), PDF 136–149 (printed 119–132), PDF 152–167 (printed 135–150), PDF 172–181 (printed 155–164), PDF 185–197 (printed 168–180), PDF 200–209 (printed 183–192), PDF 211–212 (printed 194–195), PDF 214–220 (printed 197–203), PDF 222–254 (printed 205–237), PDF 256 (printed 239), PDF 258–270 (printed 241–253), PDF 274–291 (printed 257–274), PDF 293–295 (printed 276–278), PDF 302–315 (printed 285–298). A link without printed text keeps it.
+
+### 11. Tag-tree Index Entries Cleared (43)
 
 Entries that pointed at a tag no longer in the tag tree (left by the source file, or by a tag the run removed). Nothing reads such a tag; no page, text or reachable tag changed.
 
@@ -235,13 +253,12 @@ Entries that pointed at a tag no longer in the tag tree (left by the source file
 - ParentTree, entries not tied to page content (annotations, forms, or keys nothing uses): key 6754 MCID 33085 (Artifact)
 - IDTree: "AD221016-1502-22.3.20263-ADBE-000000000616" (H1)
 
-### 9. WCAG Checks veraPDF Does Not Make
+### 12. WCAG Checks veraPDF Does Not Make
 
 Each item is something to look at, not a proven failure.
 
-- 1.3.2 the reading order jumps back up the same column on 2 pages. Listen through them with a screen reader (or the PAC screen-reader preview): PDF 210 (printed 193) (3 jumps), PDF 211 (printed 194) (4 jumps)
-- 1.3.2 3 sections read away from their printed place, as in the original (this run did not move them). Listen through each where it is read, or move it with move_section:
-  - PDF 1 (printed Cover): Article, read after PDF 316 (printed 299)
+- 1.3.2 the reading order jumps back up the same column on 1 page. Listen through them with a screen reader (or the PAC screen-reader preview): PDF 211 (printed 194) (2 jumps)
+- 1.3.2 2 sections read away from their printed place, as in the original (this run did not move them). Listen through each where it is read, or move it with move_section:
   - PDF 210–211 (printed 193–194): Story "(Continued)", read after PDF 317 (printed 300)
   - PDF 211 (printed 194): Story "Current Use", read after PDF 317 (printed 300)
 - 2.4.6 PDF 26 (printed 9): the heading "NOTES" twice in a row
@@ -251,7 +268,7 @@ Each item is something to look at, not a proven failure.
 - 2.4.6 PDF 270 (printed 253): the heading "NOTES" twice in a row
 - 2.4.6 PDF 288 (printed 271): the heading "NOTES" twice in a row
 
-### 10. Text Contrast
+### 13. Text Contrast
 
 Low-contrast text is hard to read for people with low vision. Each text style is listed once, with the lowest contrast first. WCAG 2.1 AA requires at least 4.5 to 1, or 3 to 1 for large text (18 pt, or 14 pt in bold). The pipeline does not change the colors of a published book, so this list is for information and does not affect "Ready to Ship?"
 
@@ -263,23 +280,22 @@ Low-contrast text is hard to read for people with low vision. Each text style is
 
 - Text inside pictures and in form fields is not measured. PDF 1 (printed Cover), PDF 11–12 (printed x–xi) are only pictures. PDF 31 (printed 14), PDF 88 (printed 71), PDF 213 (printed 196), PDF 221 (printed 204) are mostly pictures; only their printed text was measured.
 
-### 11. Deferred by the AI
+### 14. Deferred by the AI
 
 - **Chapter titles do not appear as headings in the tag structure. The chapter opening pages carry only a loose first letter, and no chapter title heading was found.**: The outline currently goes from the book title straight to section headings. A person should check the chapter opening pages and add chapter-title headings. The section headings can then be moved down one level. [PDF 18 (printed 1), PDF 28 (printed 11), PDF 47 (printed 30), PDF 64 (printed 47), PDF 85 (printed 68), PDF 103 (printed 86), PDF 117 (printed 100), PDF 134 (printed 117), PDF 152 (printed 135), PDF 171 (printed 154), PDF 185 (printed 168), PDF 202 (printed 185), PDF 226 (printed 209), PDF 246 (printed 229), PDF 258 (printed 241), PDF 275 (printed 258)]
-- **The contents pages are not marked up as a contents list; the entries are plain links and paragraphs.**: A person should check the contents structure and make each entry a contents item. [PDF 8 (printed vii), PDF 9 (printed viii)]
+- **The contents pages are not marked up as a contents list; the entries are plain links and paragraphs.**: A person should check the contents structure and make each entry a contents item. The pipeline's check found the same: no contents tags on PDF 8 (printed vii). [PDF 8 (printed vii), PDF 9 (printed viii)]
 - **The first letter of each chapter's opening paragraph is separate from the rest of the word (a split drop cap, e.g. 'n 1994' for 'In 1994'). Extra spaces also appear inside many words in the running text (e.g. 'Eu ro pean', 'Rus sia').**: A screen reader will read the broken words. A person should repair the drop caps and word spacing in the source file. [PDF 14 (printed xiii), PDF 18 (printed 1), PDF 28 (printed 11), PDF 47 (printed 30), PDF 64 (printed 47), PDF 85 (printed 68), PDF 103 (printed 86), PDF 117 (printed 100), PDF 134 (printed 117), PDF 152 (printed 135), PDF 171 (printed 154), PDF 185 (printed 168), PDF 202 (printed 185), PDF 226 (printed 209), PDF 246 (printed 229), PDF 258 (printed 241), PDF 275 (printed 258)]
 - **Index text is garbled: page numbers are separated from their entries and appear in the wrong order, and some entries run together.**: The index cannot be read reliably in the current text layer. A person should rebuild it from the source file. [PDF 302–315 (printed 285–298)]
 - **Table 11.1 continues on the next page, but its repeated column headings ('(Continued)', 'First', 'Current Use') sit in separate elements outside the table. These elements are read after the index.**: A person should check the table continuation and reading order for these two pages. [PDF 210 (printed 193), PDF 211 (printed 194)]
 
 Reviewer note from the AI: Section headings (previously H1) are now H2 under a single H1 book title; chapter titles are untagged (see deferral). 'NOTES' headings are H2. The title-page subtitle stays a plain paragraph. Alt text for the page 5 logo (no image attached) is a best guess (Knowledge Unlatched). No running heads or page numbers were identified as separate tagged lines, so no artifact rules were added. Notes styles (numbered endnotes and unnumbered chapter notes) are mapped to Note elements.
 
-### 12. Left for a Person by the Pipeline
+### 15. Deferred by the Pipeline
 
 - the source file already claims PDF/UA conformance: not verified by this pipeline; check it with PAC before relying on it
 - Possible page numbers still read as text: 1 line on 1 page: 1 inside the contents, the index or another structure. Each is listed with its page under "Possible Page Numbers Still Read as Text"; not every one is a page number
-- Structure to check: contents page not tagged as contents (PDF 8 (printed vii)): the same result on the same PDF every time; each is structure a person can improve on the review page or in the PDF
 
-### 13. Language Tags
+### 16. Language Tags
 
 Words and passages in another language get a language tag, so a screen reader switches to that language's voice (WCAG 3.1.2). Tags from the language step are decided by a person; kana and Hangul are tagged by a fixed rule.
 
@@ -306,10 +322,12 @@ Words and passages in another language get a language tag, so a screen reader sw
 | links: /Contents set | 6486 |
 | links: joined existing Link | 6486 |
 | links: URL-only description replaced by the sentence around it | 5 |
+| order: figure moved to its page | 1 |
 | split words: word joined inside a line (spoken text) | 2640 |
 | spoken text: placed on the corrected words | 1 |
 | hyphens: word joined across a line end (spoken text) | 981 |
 | back matter: index wrapped in Index | 1 |
+| link: placeholder alt text taken away | 6088 |
 | tag tree index: entries pointing outside the tree cleared (ParentTree) | 42 |
 | tag tree index: entries pointing outside the tree removed (IDTree) | 1 |
 
