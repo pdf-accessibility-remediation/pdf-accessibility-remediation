@@ -94,7 +94,7 @@ a.btnlink.hd-home { display: inline-flex !important; align-items: center !import
   width: 34px !important; min-width: 34px !important; height: 34px !important; padding: 0 !important; gap: 0 !important; line-height: 0 !important; vertical-align: middle; }
 a.btnlink.hd-home svg { display: block; flex: none; width: 20px; height: 20px; margin: 0 !important; }
 .hdr-mini a.btnlink.hd-home { width: 28px !important; min-width: 28px !important; height: 28px !important; }
-.hd-home .vh, .hdr-toggle .vh { position: absolute !important; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.hd-home .vh, .hdr-toggle .vh, #navList .vh { position: absolute !important; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 a.btnlink:hover, button:hover:not(:disabled) { background: var(--btn-hover); }   /* R1: no underline on hover */
 button.primary:hover:not(:disabled) { background: var(--primary-hover); border-color: var(--primary-hover); }
 /* #203: while the header is hidden, its two ways out stay at the window's top right, beside Show header */
@@ -160,7 +160,7 @@ nav { flex: 0 0 232px; padding: 8px 12px 16px 0; margin-top: -16px; scrollbar-gu
    place: 8px above (was top + 8px) and 16px below (was max-height - 24px) are padding inside it */
 nav h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin: 14px 0 4px; }
 nav a { display: flex; justify-content: space-between; gap: 8px; color: var(--ink); text-decoration: none; padding: 2px 4px; border-radius: var(--r); }
-nav a span { min-width: 0; overflow-wrap: anywhere; } nav a span:last-child { flex: none; max-width: 60%; text-align: right; }   /* a long value wraps: no sideways scrollbar */
+nav a > span { min-width: 0; overflow-wrap: anywhere; } nav a > span:last-child { flex: none; max-width: 60%; text-align: right; }   /* a long value wraps: no sideways scrollbar */
 nav a:hover { background: var(--btn-hover); }
 .col { flex: 1; min-width: 0; padding-bottom: 16px; }
 .card.added { border-left-color: var(--accent); }
@@ -1713,7 +1713,9 @@ if (OCR_ONLY) {                                        // the OCR section alone:
 const added = t => state.additions.find(a => aid(a) === 'add:' + t.kind + ':' + t.target);
 // #227: left as it is (state.left_as_is), for an item of what is shown now (t.sha); decided: that or an addition
 const itemId = t => 'add:' + t.kind + ':' + t.target, leftNow = t => { const l = state.left_as_is[itemId(t)]; return l && l.sha === t.sha && !added(t) ? l : null; };
-const decided = t => !!(added(t) || leftNow(t)), countOf = ts => fmtN(ts.filter(decided).length) + ' of ' + fmtN(ts.length);
+// #227: every count of the left list: "0/17" to see, "0 of 17" for screen readers; '' with nothing to decide
+const navOf = (done, all) => all ? '<span aria-hidden="true">' + fmtN(done) + '/' + fmtN(all) + '</span><span class="vh">' + fmtN(done) + ' of ' + fmtN(all) + '</span>' : '';
+const decided = t => !!(added(t) || leftNow(t)), countOf = ts => navOf(ts.filter(decided).length, ts.length);
 const leftOld = t => { const l = state.left_as_is[itemId(t)]; return !!l && l.sha !== t.sha && !added(t); };      // chosen for something that has changed since
 const LEFT_CHANGED = ' It was left as it is before, but what is shown here has changed since, so a new choice is required.';
 const leave = t => { drop(itemId(t)); state.left_as_is[itemId(t)] = { sha: t.sha, by: state.reviewer.trim(), on: localDay() }; };      // under a name: needName() comes first
@@ -3383,7 +3385,7 @@ const ftReady = g => ftRows(g).filter(id => ftTicked(id) && ftSeen.has(id));    
 const ftShown = g => { const at = ((ftPage[g.id] || 1) - 1) * FT_ROWS; return ftRows(g).slice(at, at + FT_ROWS); };
 const ftLeft = g => ftShown(g).filter(id => ftTicked(id) && !ftSeen.has(id));               // what it leaves out of those shown
 const ftUndo = g => { const all = ftKept.undo[g.id] || []; while (all.length && !all[all.length - 1].some(id => ftStatus(id) === 'approved')) all.pop(); return (all[all.length - 1] || []).filter(id => ftStatus(id) === 'approved'); };
-const ftCount = () => fmtN(FT.reduce((s, g) => s + g.rows.filter(r => ftStatus(r[0])).length, 0)) + ' of ' + fmtN(FT.reduce((s, g) => s + g.rows.length, 0));
+const ftCount = () => navOf(FT.reduce((s, g) => s + g.rows.filter(r => ftStatus(r[0])).length, 0), FT.reduce((s, g) => s + g.rows.length, 0));
 const ftTitle = g => fmtN(g.rows.length) + (g.kind === 'list' ? ' Lists' : ' Tables with ' + (g.cols === 1 ? '1 Column' : g.cols + ' Columns'));
 function ftName(id) {
   const a = ftAt[id], it = byId[id], list = a.g.kind === 'list';
@@ -3436,7 +3438,7 @@ function ftGroup(g, n) {
 }
 const ftBox = g => document.getElementById('ftg-' + FT.indexOf(g)), ftSays = s => { document.getElementById('ftLive').textContent = s; };      // one fixed place, never drawn anew
 function ftBar(g) {                                     // the status and the buttons, without the list; the focus stays on its button
-  const nl = document.getElementById('navFlat'); if (nl) nl.textContent = ftCount();
+  const nl = document.getElementById('navFlat'); if (nl) nl.innerHTML = ftCount();
   const box = ftBox(g); if (!box) return;
   const acts = box.querySelector('.ft-acts'), f = acts.contains(document.activeElement) && document.activeElement.dataset.ft;
   box.querySelector(':scope > .st-status').textContent = ftSaid(g); acts.innerHTML = ftActs(g);
@@ -3626,8 +3628,8 @@ function refreshH1() {
   });
 }
 
-// #227: how many cards of a group ("3") or of a kind ("kind:…") have a choice, "N of M"; progress() keeps it up to date
-const navCount = key => { const its = items.filter(it => !ftAt[it.id] && ('kind:' + it.kind === key || String(it.priority) === key)); return its.length ? fmtN(its.filter(it => (state.decisions[it.id] || {}).status).length) + ' of ' + fmtN(its.length) : ''; };
+// #227: how many cards of a group ("3") or of a kind ("kind:…") have a choice; progress() keeps it up to date
+const navCount = key => { const its = items.filter(it => !ftAt[it.id] && ('kind:' + it.kind === key || String(it.priority) === key)); return navOf(its.filter(it => (state.decisions[it.id] || {}).status).length, its.length); };
 const navDone = key => '<span data-done="' + esc(key) + '">' + navCount(key) + '</span>';
 function nav() {
   const own = items.filter(it => !ftAt[it.id]), g = Object.keys(DATA.groups).map(Number).filter(n => n === RO_GROUP && roShown() || own.some(it => it.priority === n));
@@ -3644,7 +3646,7 @@ function nav() {
   h += hawNav;
   const hs = handSections(), touched = (DATA.hand_edit || {}).targets || [];
   const handLink = s => '<a href="#' + s.id + '" data-view="' + esc(isFilter(view) ? 'priority' : view) + '"><span>' + esc(tc(s.title)) +
-    '</span><span>' + (s.hand ? (touched.length ? touched.filter(handDone).length + ' of ' + touched.length : '') : s.count) + '</span></a>';
+    '</span><span>' + (s.hand ? navOf(touched.filter(handDone).length, touched.length) : s.count) + '</span></a>';
   const grpLink = n =>'<a href="#grp-' + n + '" data-view="priority"><span>' + esc(tc(DATA.groups[n])) + '</span>' + navDone(String(n)) + '</a>', notes = g.filter(n => n === 6 || n === 7);
   if (hs.some(s => s.hand)) h += '<h2>' + tc('Edited by hand') + '</h2>' + hs.filter(s => s.hand).map(handLink).join('');
   h += cardAdds().length ? '<h2>Your Additions</h2><a href="#added" data-view="' + esc(isFilter(view) ? 'priority' : view) + '"><span>Added by You</span><span>' + cardAdds().length + '</span></a>' : '';
@@ -3652,11 +3654,11 @@ function nav() {
   if (!OCR_ONLY && (DATA.symbols || []).some(g => symPlaces(g).length)) h += '<h2>Symbols</h2><a href="#symbols"><span>Symbols Inside Words</span><span>' + countOf(symAll()) + '</span></a>';   // #227: decided of all, as in the sections below
   if (FT.length) h += '<h2>Tables and Lists</h2><a href="#flat-groups" data-view="' + esc(isFilter(view) ? 'priority' : view) + '"><span>Converted to Text</span><span id="navFlat">' + ftCount() + '</span></a>';   // #227: decided of all in the groups
   const hgs = HG.length || hgState === 'ready';           // with no group, the section still offers "Start from One Line"
-  if ((RULEH.length || hgs) && !OCR_ONLY) h += '<h2>Headings</h2>' + (RULEH.length ? '<a href="#rule-heads"><span>Headings Set by a Rule</span><span>' + RULEH.filter(added).length + ' of ' + RULEH.length + '</span></a>' : '') +
+  if ((RULEH.length || hgs) && !OCR_ONLY) h += '<h2>Headings</h2>' + (RULEH.length ? '<a href="#rule-heads"><span>Headings Set by a Rule</span><span>' + navOf(RULEH.filter(added).length, RULEH.length) + '</span></a>' : '') +
     (hgs ? '<a href="#head-groups"><span>Lines That Look Like Headings</span><span>' + (HG.length ? countOf(HG) : '') + '</span></a>' : '');   // #227: decided of offered
   const pns = OCR_ONLY ? 0 : pnShown().length; if (HIDDENL.length && !OCR_ONLY || pns) h += '<h2>Running Heads and Page Numbers</h2>';
-  if (HIDDENL.length && !OCR_ONLY) h += '<a href="#hidden-lines"><span>Hidden Lines to Check</span><span>' + (HIDDENL.length - hlLeft()) + ' of ' + HIDDENL.length + '</span></a>';   // #227: decided of offered
-  if (pns) h += '<a href="#page-numbers"><span>Page Numbers Still Read Aloud</span><span>' + (pns - pnLeft()) + ' of ' + pns + '</span></a>';
+  if (HIDDENL.length && !OCR_ONLY) h += '<a href="#hidden-lines"><span>Hidden Lines to Check</span><span>' + navOf(HIDDENL.length - hlLeft(), HIDDENL.length) + '</span></a>';   // #227: decided of offered
+  if (pns) h += '<a href="#page-numbers"><span>Page Numbers Still Read Aloud</span><span>' + navOf(pns - pnLeft(), pns) + '</span></a>';
   if (langSectionShown()) {                             // #220: on the section's own condition, so the two never disagree
     h += '<h2>Languages</h2><a href="#languages"><span>Word Forms</span><span id="navLangLeft">' + langNavCount() + '</span></a>';   // review 08, L4; #162; decided of all (#227)
   }
@@ -3676,7 +3678,7 @@ function progress() {
   const un = document.getElementById('ocrUnread'); if (un) un.innerHTML = unreadLine();   // #224: one added has its reading
   document.getElementById('bar').style.width = (items.length ? 100 * n / items.length : 0) + '%';
   if (typeof progressLang === 'function' && LANG_READY) progressLang();
-  document.querySelectorAll('#navList [data-done]').forEach(el => { const t = navCount(el.dataset.done); if (el.textContent !== t) el.textContent = t; });
+  document.querySelectorAll('#navList [data-done]').forEach(el => { const t = navCount(el.dataset.done); if (el.innerHTML !== t) el.innerHTML = t; });
   updateCounts();
 }
 let LANG_READY = false;
@@ -4544,7 +4546,7 @@ function dictRuleUnconfirmed() {
   return !!(dr && !dr.confirmed && !dr.declined);
 }
 function langLeftNav() { return langLeft() + (dictRuleUnconfirmed() ? 1 : 0); }
-function langNavCount() { const l = DATA.languages || {}, all = (l.total || 0) + (l.dictionary_rule ? 1 : 0); return all ? fmtN(all - langLeftNav()) + ' of ' + fmtN(all) : ''; }   // #227: the left list's "N of M"
+function langNavCount() { const l = DATA.languages || {}, all = (l.total || 0) + (l.dictionary_rule ? 1 : 0); return all ? navOf(all - langLeftNav(), all) : ''; }
 function langFillSelect(sel) {                         // #159: the "Change Language" list, built when the control is reached
   if (!sel || !sel.dataset.lazy) return;
   const id = sel.closest('.lang-row').dataset.id, v = langOwn(Object.values(langRows).flat().find(x => x.id === id), state.decisions[id] || {});
@@ -5761,7 +5763,7 @@ function progressLang() {
     const dr = dictRuleState();
     el.textContent = el.textContent.replace(/ · Dictionary rule: .*$/, '') + ' · Dictionary rule: ' + (dr.confirmed ? 'confirmed' : dr.declined ? 'declined' : 'not confirmed');
   }
-  const nl = document.getElementById('navLangLeft'); if (nl) nl.textContent = langNavCount();    // the sidebar's count (review 08, L4; #162)
+  const nl = document.getElementById('navLangLeft'); if (nl) nl.innerHTML = langNavCount();    // the sidebar's count (review 08, L4; #162)
 }
 LANG_READY = true; renderLanguages(); progressLang();
 

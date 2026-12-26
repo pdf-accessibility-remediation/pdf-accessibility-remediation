@@ -21,13 +21,13 @@ const P = typeof print === 'function' ? print : console.log, esc = String, tc = 
 let DATA, ADDABLE, OCR, HAW, hand, FT, RULEH, HG, HIDDENL, pns, hgState = 'none', html = '', moved = [];
 const state = { decisions: { h1: { status: 'approved' }, q1: { status: 'seen' } } }, handDone = () => false, added = () => null, verdictName = () => 'Not Reviewed', fixOf = () => null, ocrCardPages = () => [];
 const items = [['h1', 1, 'heading'], ['h2', 1, 'heading'], ['l1', 3, 'heading'], ['o1', 8, 'OCR words'], ['q1', 6, 'deferral'], ['q2', 6, 'deferral'], ['n1', 7, 'deferral'], ['f1', null, 'heading']].map(([id, priority, kind]) => ({ id, priority, kind, page: 4 }));
-const countOf = ts => '0 of ' + ts.length, ftCount = () => '0 of 9', ftAt = { f1: {} }, roShown = () => hand, hlLeft = () => 1, pnLeft = () => 1, pnShown = () => pns, cardAdds = () => hand ? [1] : [], symPlaces = () => [1], symAll = () => [1, 2];
-const langSectionShown = () => hand, langNavCount = () => '1 of 3', handSections = () => hand ? [{ id: 'hand', title: 'Edited by Hand', hand: true }, { id: 'earlier', title: 'Record: Earlier Review', earlier: true, count: 4 }] : [];
+const countOf = ts => navOf(0, ts.length), ftCount = () => navOf(0, 9), ftAt = { f1: {} }, roShown = () => hand, hlLeft = () => 1, pnLeft = () => 1, pnShown = () => pns, cardAdds = () => hand ? [1] : [], symPlaces = () => [1], symAll = () => [1, 2];
+const langSectionShown = () => hand, langNavCount = () => navOf(1, 3), handSections = () => hand ? [{ id: 'hand', title: 'Edited by Hand', hand: true }, { id: 'earlier', title: 'Record: Earlier Review', earlier: true, count: 4 }] : [];
 const document = { getElementById: id => id === 'navList' ? { set innerHTML(v) { html = v; } } : { id, before(x) { moved.push(x.id); } } };
 """
 
 def nav(book, folder):
-    code = STUBS + book + 'const SCANT = ADDABLE.scan_table || [], TEXTP = ADDABLE.text_page || [];\n' + cut('const navCount = ', ';\n') + cut('const navDone = ', ';\n') + cut('function nav() {') + 'nav(); P(JSON.stringify([html, moved]));'
+    code = STUBS + book + 'const SCANT = ADDABLE.scan_table || [], TEXTP = ADDABLE.text_page || [];\n' + cut('const navOf = ', ';\n') + cut('const navCount = ', ';\n') + cut('const navDone = ', ';\n') + cut('function nav() {') + 'nav(); P(JSON.stringify([html, moved]));'
     return run_js(code, folder)
 
 def right():
@@ -55,10 +55,13 @@ def test_what_offers_no_choice_isnt_in_the_list_or_on_the_page(tmp_path):
 
 def test_every_section_with_a_choice_shows_how_many_are_decided(tmp_path):
     html, _ = nav(FULL, tmp_path)
-    counts = {h: re.sub('<[^>]+>', '', n) for h, n in re.findall(r'href="#([\w-]+)"[^>]*><span>[^<]*</span>(<span[^>]*>[^<]*</span>)', html)}
+    entries = dict(re.findall(r'href="#([\w-]+)"[^>]*><span>[^<]*</span>(.*?)</a>', html))
+    seen = {h: re.sub('<[^>]+>', '', re.sub(r'<span class="vh">.*?</span>', '', n)) for h, n in entries.items()}
+    heard = {h: re.sub('<[^>]+>', '', re.sub(r'<span aria-hidden="true">.*?</span>', '', n)) for h, n in entries.items()}
     for h in ('scan-tables', 'text-pages', 'grp-1', 'grp-3', 'grp-8', 'symbols', 'flat-groups', 'rule-heads', 'head-groups', 'hidden-lines', 'page-numbers', 'languages', 'grp-6', 'grp-7', 'kind-heading'):
-        assert re.fullmatch(r'\d+ of \d+', counts[h]), (h, counts[h])
-    assert (counts['grp-1'], counts['grp-6'], counts['kind-heading'], counts['kind-deferral']) == ('1 of 2', '1 of 2', '1 of 3', '1 of 3')
+        assert re.fullmatch(r'\d+/\d+', seen[h]) and heard[h] == seen[h].replace('/', ' of '), (h, seen[h], heard[h])
+    assert (seen['grp-1'], seen['grp-6'], seen['kind-heading'], seen['kind-deferral']) == ('1/2', '1/2', '1/3', '1/3')
+    assert " of ' +" not in cut('function nav() {'), 'one function makes every count of the list'
     assert "querySelectorAll('#navList [data-done]')" in cut('function progress() {'), 'the counts follow each choice'
 
 def test_the_cards_at_the_end_are_the_notes_and_the_earlier_review(tmp_path):

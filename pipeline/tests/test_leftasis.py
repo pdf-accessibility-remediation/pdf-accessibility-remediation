@@ -121,7 +121,7 @@ def test_the_page_words_the_choice_in_every_section():
     for w in ('Leave as it is', 'Left as ordinary text', 'Keep as a picture', ">Leave these lines as ' + (hgAsText(t) ? 'text' : 'they are')", 'Left as they are', 'Leave without text', 'Leave without alt text',
               'Mark as decoration', '>Undo</button>', 'Screen readers announce a figure without a description.'): assert w in PAGE, w
     nav = PAGE[PAGE.index('function nav()'):][:9000]
-    assert all(f'countOf({x})' in nav for x in ('SCANT', 'TEXTP', 'HG', 'symAll()')) and "touched.filter(handDone).length + ' of '" in nav, 'N of M counts both choices'
+    assert all(f'countOf({x})' in nav for x in ('SCANT', 'TEXTP', 'HG', 'symAll()')) and 'navOf(touched.filter(handDone).length, touched.length)' in nav, 'the counts take both choices'
     leave = PAGE[PAGE.index('const leave = '):].split('\n')[0]; assert 'drop(itemId(t))' in leave and 'additions.push' not in leave, 'the choice is no addition'
 
 if __name__ == '__main__': sys.exit(pytest.main([__file__, '-q']))

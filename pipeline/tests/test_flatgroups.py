@@ -150,7 +150,7 @@ def js(tmp_path, groups, body):
     """What the page's own code does with these groups: the choices of a card and those of a group, without a browser."""
     cut = lambda a, b: PAGE[PAGE.index(a):PAGE.index(b, PAGE.index(a))]
     code = '\n'.join((cut('function dec(id)', '\n'), cut('const pressed = ', '\n'), cut('function clearChoice(art)', '\nfunction readValue'), cut('function onEdit(e)', "\nonCards("), cut('// ---- views (#58)', '// ---- end of views'),
-                      cut('const viewCtx = ', '\n'), cut('const cardUnsure = ', '\nfunction card(it)'), cut('const navCount = ', '\n'), cut('const FT = ', END)))
+                      cut('const viewCtx = ', '\n'), cut('const cardUnsure = ', '\nfunction card(it)'), cut('const navOf = ', '\n'), cut('const navCount = ', '\n'), cut('const FT = ', END)))
     cmd = js_file_cmd(JS % (json.dumps({'groups': groups}), code) + body + '\n(typeof print === "function" ? print : console.log)(JSON.stringify(out));\n', tmp_path)
     if cmd is None: pytest.skip('no JavaScript engine (node or jsc) runs here')
     r = subprocess.run(cmd, capture_output=True, text=True, timeout=30); assert r.returncode == 0, r.stderr; return json.loads(r.stdout)
@@ -248,7 +248,7 @@ look('all'); const box = { querySelector: () => ({ querySelectorAll: () => [], s
 ftTurnTo('card-' + ids[23]); out.page = ftPage[g.id];''')
     assert {v: out[v] for v in ('priority', 'all', 'left', 'rejected', 'approved', 'changed', 'added', 'fixing', 'earlier')} == {
         'priority': 25, 'all': 25, 'left': 23, 'rejected': [3], 'approved': [20], 'changed': [], 'added': [], 'fixing': [7], 'earlier': []}
-    assert out['kind'].replace('/', ' of ').startswith('0 of 1') and out['count'].startswith('2') and '25' in out['count'], '"Lists and Tables" counts only what still stands there'
+    assert '>0/1<' in out['kind'] and '>2/25<' in out['count'],'"Lists and Tables" counts only what still stands there'
     assert out['stays'] and 'Tables 1 to 10 of 23 in "Not Reviewed"' in out['head'], 'a row whose choice changes stays until the view is chosen again'
     assert out['page'] == 3 and 'id="card-flatten:24 0"' in out['drawn']
 
