@@ -3495,6 +3495,7 @@ function renderSymbols() {
   redraw(box, '<h2 id="symTitle" tabindex="-1">Symbols Inside Words (' + fmtN(all) + ')</h2>' +
     '<p>Each of these is a letter or sound mark that the PDF draws as a tiny picture, so a screen reader skips it in the middle of the word. Compare each drawing with the page, look at ' +
     'every place, and enter the character or characters it stands for. No text is suggested: the AI may not write the document\'s text. ' + plural(symLeft(), 'place has', 'places have') + ' no text yet.</p>' +
+    '<p>The text beside each drawing shows the characters stored in the PDF, without their size or height, so raised numbers and small capitals look like ordinary ones.</p>' +
     '<ul class="sym-list">' + gs.map(([g, i]) => {
       const ps = symPlaces(g), left = ps.filter(p => !symAdd(p)), n = i + 1;
       const what = left.length < ps.length ? 'the ' + plural(left.length, 'place', 'places') + ' without text' : ps.length === 1 ? 'this place' : 'all ' + ps.length + ' places';

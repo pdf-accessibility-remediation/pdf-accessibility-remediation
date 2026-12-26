@@ -87,6 +87,7 @@ def test_a_symbol_s_place_shows_its_printed_line_with_the_drawing_outlined(tmp_p
     assert [x for x in pictures(first) if 'large' in x] == [pic(1, 'large')] and first.count('class="hg-strip"') == 1      # no place on the page, or no page size: its words only
     strip = first[first.index('class="hg-strip"'):]; assert '<i style="left:16.5%;top:45%;width:1.333%;height:10%">' in strip and 'with the drawing outlined: “k▯m”' in strip
     assert 'Places (12)' in many and many.count('class="hg-strip"') == 10 and ' open' in many
+    assert 'without their size or height, so raised numbers and small capitals look like ordinary ones.</p><ul class="sym-list">' in first
 
 
 def test_the_audit_gives_a_drawing_s_place(tmp_path):

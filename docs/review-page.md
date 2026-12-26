@@ -738,6 +738,8 @@ Some PDFs draw a letter or a sound mark as a tiny picture inside a word, and a s
 "Symbols Inside Words", above "Languages", lists every such symbol that has no text in the PDF, one row for each drawing: its
 picture, and every place with its page, the words around it and the printed line, on which the drawing is outlined. A drawing with
 more than ten places shows them ten at a time. When the audit doesn't know where a drawing stands, its place has the words only.
+The words beside a drawing are the characters stored in the PDF, without their size or height, so raised numbers and small
+capitals look like ordinary ones. They come from the audit: a run audited earlier keeps the words it has.
 
 - **Use this text** gives what the person enters to every place of that drawing that has no text yet. No text is suggested.
 - Each place is then an ordinary card under "Added by You". "Change this place" opens it, for a place that differs.

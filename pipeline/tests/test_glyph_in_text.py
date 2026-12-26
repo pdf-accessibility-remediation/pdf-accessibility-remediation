@@ -226,3 +226,32 @@ def test_reviewer_can_reject_ai_decoration_on_glyph_and_readd_decoration_for_app
     assert not log.get('artifact_refused_glyph_in_text')
     assert not log.get('rejected')
     assert log.get('applied', {}).get('artifact: "inline ornament"') == 1
+
+
+# ------------------------------------------------------------------ #227: the words beside a drawing
+def _chars(*cs):
+    return [{'text': t, 'x0': a, 'x1': b, 'top': 100, 'bottom': 112} for t, a, b in cs]
+
+
+def test_an_accent_on_a_wide_letter_leaves_no_space_after_it():
+    """The accent has no width and stands in the middle of its letter: the next letter is measured from the letter, on both sides."""
+    word = [('æ', 131.2, 139.6), ('̀', 137.5, 137.5), ('s', 139.7, 145), ('k', 150, 155)]
+    assert glyphtext.around([156, 101, 160, 110], _chars(*word)) == ('æ̀s k', '')
+    assert glyphtext.around([126, 101, 130, 110], _chars(*word)) == ('', 'æ̀s k')
+
+
+def test_a_gap_still_ends_the_line_and_the_text_still_has_its_length():
+    far = _chars(('a', 10, 15), ('b', 60, 65), ('c', 75, 80), ('d', 125, 130))
+    assert glyphtext.around([67, 101, 73, 110], far) == ('b', 'c')
+    row = _chars(*[(str(i % 10), 10 * i, 10 * i + 9) for i in range(1, 50)])
+    before, after = glyphtext.around([249.2, 101, 249.8, 110], row, n=5)
+    assert (before, after) == ('01234', '56789')
+
+
+def test_another_small_drawing_on_the_line_is_shown():
+    d = lambda x0, x1, top=102, bottom=110: {'x0': x0, 'x1': x1, 'top': top, 'bottom': bottom}
+    line = _chars(('k', 100, 105), ('m', 111, 118), ('s', 125, 130)); own, other = d(105.5, 110.5), d(118.5, 124.5)
+    assert glyphtext.around([105.5, 102, 110.5, 110], line, drawings=[own, other]) == ('k', 'm▯s')          # the drawing itself isn't counted
+    assert glyphtext.around([118.5, 102, 124.5, 110], line, drawings=[own, other, dict(own)]) == ('k▯m', 's')      # one drawn twice in one place is one
+    assert glyphtext.around([105.5, 102, 110.5, 110], line, drawings=[own, d(118, 160), d(118.5, 124.5, 200, 208)]) == ('k', 'm s')     # a picture, and one on another line
+    assert glyphtext.around([105.5, 102, 110.5, 110], line) == ('k', 'm s')
