@@ -5,6 +5,7 @@ Made-up entries, no book content.
 """
 import copy, json, os, re
 import pytest
+from lib import keeplines as K
 from review import core
 from test_hidden_lines_list import AUDIT, FOUND, FULL, PAGE, PARTS, drawn, ran
 
@@ -50,6 +51,63 @@ def test_each_kind_of_entry_says_what_it_holds(tmp_path, monkeypatch):
 def test_a_long_entry_is_a_closed_list_with_every_line(tmp_path, monkeypatch):
     by, _ = cards(tmp_path, monkeypatch, ENTRIES); said = by['key:toc']["AI's Choice"]
     assert said.startswith('10 entries, listed below<details class="long-list" data-long="entry:key:toc"><summary>All Entries (10)</summary>') and ' open' not in said.split('>')[0]
+
+
+HEADS = ['The Old Town 1', 'The Old Town 2', 'The Old Town 3']
+RULE = 'artifacts.text_rules:'
+
+
+def rules(tmp_path, monkeypatch, *rs, lines=None, kept=(), at='text_rules', **own):
+    """The row "Hides" of each rule's card. lines: the rule's number of each hidden line, one line a page; None: a run without that list."""
+    if lines is not None:
+        lines = [{'page': p, 'text': HEADS[p - 1], 'card': n, 'as': 'text', 'edge': 'top', 'at': 40} for p, n in enumerate(lines, 1)]
+        adds = K.addable(K.offers([], None, lines)); own = {'addable': {K.KIND: adds}, 'hidden_lines': lines, **own}
+        if kept: own['saved'] = {'additions': [{'kind': K.KIND, 'target': t['target'], 'value': {'choice': 'keep'}} for t in adds if t['page'] in kept]}
+    by, html = cards(tmp_path, monkeypatch, {'artifacts': {at: [{'label': 'heads', 'pages': [1, 3], **r} for r in rs]}}, **own)
+    return [re.sub(r'</?span[^>]*>', '', r['Hides']) for r in by.values() if 'Hides' in r], by, html
+
+
+def test_a_rule_names_its_lines_and_no_pattern(tmp_path, monkeypatch):
+    said, by, html = rules(tmp_path, monkeypatch, {'regex': r'The Old Town \d+', 'band': 'top', 'subtype': 'Header', 'type': 'Pagination'}, {'regex': r'\d+', 'band': 'bottom', 'pages': [1, 1]}, lines=[1, 1, 1], kept=[2])
+    assert said == ['2 lines, listed below', 'No line of its own. A line that another rule hides too is listed on the card of that rule.'] and r'\d+' not in html
+    assert (by[RULE + '0']['Where on the Page'], by[RULE + '0']['Marked As'], by[RULE + '1']['Where on the Page']) == ('Top of the page (running-head area)', 'Page header (running head)', 'Bottom of the page (footer area)')
+
+
+def test_a_rule_whose_lines_are_all_read_or_that_was_rejected_hides_nothing(tmp_path, monkeypatch):
+    said, _, _ = rules(tmp_path, monkeypatch, {'regex': 'The .*'}, {'regex': 'x+', 'pages': [3, 3]}, lines=[1, 1], kept=[1, 2])
+    assert said == ['Nothing, because screen readers read every line listed below', 'No line in this book']
+    (tmp_path / 'b').mkdir(); assert rules(tmp_path / 'b', monkeypatch, {'regex': 'The .*'}, lines=[1, 1], saved={'decisions': {RULE + '0': {'status': 'rejected'}}})[0] == ['Nothing, because you rejected this rule']
+
+
+def test_without_the_list_a_rule_quotes_its_plain_words(tmp_path, monkeypatch):
+    said, _, html = rules(tmp_path, monkeypatch, {'regex': 'vii'}, {'regex': '(viii Contents|x Foreword)'}, {'regex': r'\d+'}, {'band': 'top'}, {'regex': 'Notes', 'orphans': True}, {'regex': '(a|b|c|d|e|f|g)'})
+    assert said[:5] == ['Lines that read “vii”', 'Lines that read “viii Contents” or “x Foreword”', r'Text matching <code>\d+</code>', 'All text in this area', 'Untagged text that reads “Notes”']
+    assert said[5].startswith('Lines with one of 7 texts, listed below<details') and 'All Texts (7)' in said[5]
+
+
+def test_untagged_text_and_a_whole_figure(tmp_path, monkeypatch):
+    said, by, html = rules(tmp_path, monkeypatch, {'where': 'in_figure'}, {'regex': 'Fig'}, at='untagged', lines=[1, 1, 1])     # a rule of another list with the same number: not its lines
+    assert said == ['Untagged text inside figures', 'Untagged text that reads “Fig”'] and 'alt text of the figure says what this text says' in html
+    (tmp_path / 'b').mkdir(); by, html = cards(tmp_path / 'b', monkeypatch, {'artifacts': {'elements': [{'obj': '9 0', 'label': 'a line'}]}})
+    assert 'This whole figure' in by['artifacts.elements:9 0']['Hides'] and 'This is appropriate for ornaments and backgrounds that hold no information.' in html
+
+
+def test_what_a_hiding_rule_does_is_said_in_full(tmp_path, monkeypatch):
+    _, by, _ = rules(tmp_path, monkeypatch, {'regex': 'x'})
+    assert by[RULE + '0']['What This Does'].replace('&#39;', "'") == ("Screen readers skip every line that this rule matches without altering the page's visual appearance. While appropriate for running heads and page numbers, "
+                                                'the rule matches lines based on their pattern and page position, so it may also unintentionally catch headings or body text.')
+
+
+@pytest.mark.parametrize('name, said', [('running heads', 'Running heads'), ('vii', 'vii'), ('xii to xx', 'xii to xx'), ('“the old town”', '“the old town”'), ('index heads', 'Index heads'), ('left heads', 'Left heads'), ('éditions', 'Éditions')])
+def test_the_name_of_a_rule_begins_with_a_capital(tmp_path, name, said):
+    assert block(tmp_path, f'ruleName({json.dumps(name)})') == said
+
+
+def test_every_value_of_a_card_begins_with_a_capital(tmp_path, monkeypatch):
+    """The page's own words. Quoted text, codes and what the AI or a person wrote stay as they are."""
+    by, _ = cards(tmp_path, monkeypatch, {**FULL, **ENTRIES}); own = {"AI's Reason", 'Why'}
+    small = [(i, name, said) for i, rows in by.items() if i != 'document.lang' and not i.startswith('ocr_words') for name, said in rows.items() if name not in own and re.match(r'[a-z]', re.sub('<[^>]*>', '', said).strip())]
+    assert small == []
 
 
 def block(tmp_path, run):

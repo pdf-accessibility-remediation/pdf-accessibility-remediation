@@ -1698,9 +1698,9 @@ function heAiOrderTable(he) {
 function handSummary() {
   const he = DATA.hand_edit, pp = a => a.map(p => 'PDF ' + p).join(', '), plural = (n, one, many) => n + ' ' + (n === 1 ? one : many);
   const rows = [], row = (k, v) => rows.push('<dt>' + tc(k) + '</dt><dd>' + v + '</dd>');
-  row('Edited by', esc(he.by || 'name not given') + (he.when ? ', ' + esc(fmtDay(he.when)) : ''));
-  row('Note', he.note ? '“' + esc(he.note) + '”' : 'none given');
-  row('Edited file', he.base === 'original' ? 'the original PDF' : 'the remediated PDF');
+  row('Edited by', esc(he.by || 'Name not given') + (he.when ? ', ' + esc(fmtDay(he.when)) : ''));
+  row('Note', he.note ? '“' + esc(he.note) + '”' : 'None given');
+  row('Edited file', he.base === 'original' ? 'The original PDF' : 'The remediated PDF');
   const ck = he.ai_check;
   if (ck) row('AI check', esc(ck.outcome === 'done' ? 'Drafted by the AI before this review: ' + (ck.words || 'checked') : 'The AI check did not give a draft: ' + (ck.words || 'not finished'))
     + (ck.cost_usd ? ' · $' + Number(ck.cost_usd).toFixed(3) : '') + '. Every draft is a suggestion: add it as it is, or change it first.');
@@ -1857,8 +1857,8 @@ const isHeading = t => /^H[1-6]$/.test(t || '');
 const article = t => TAG_WORD[t] ? (/^[aeiou]/i.test(TAG_WORD[t]) ? 'an ' : 'a ') + TAG_WORD[t] : (t || 'something else');
 function artifactWord(type, sub) {
   const k = (type || '') + '/' + (sub || '');
-  return { 'Pagination/Header': 'page header (running head)', 'Pagination/Footer': 'page footer', 'Pagination/PageNum': 'page number',
-           'Pagination/Watermark': 'watermark' }[k] || [type, sub].filter(Boolean).join(' / ').toLowerCase() || 'decoration';
+  return { 'Pagination/Header': 'Page header (running head)', 'Pagination/Footer': 'Page footer', 'Pagination/PageNum': 'Page number',
+           'Pagination/Watermark': 'Watermark' }[k] || upper([type, sub].filter(Boolean).join(' / ').toLowerCase()) || 'Decoration';
 }
 const KEY_WORDS = {
   sections: 'Tells the pipeline where the contents, notes and index sections are, so their pages are structured to match. It does not move anything in the reading order.',
@@ -1902,12 +1902,13 @@ function explain(it) {
     case 'keep_lists': return 'Keeps this one-item list as a list (an automatic rule would otherwise turn it into a paragraph).';
     case 'merges': return 'Joins two pieces into one heading, for example a chapter number and its title, so they are read together. Nothing moves in the reading order. If you reject it, spoken text the AI wrote for those headings (for example “Chapter Two …”) no longer matches the print, and the pipeline will refuse it too.';
     case 'artifacts':
-      return it.loc[1] === 'elements' ? 'Marks this figure as decoration, so screen readers skip it. Right for ornaments and backgrounds with no information.'
-        : 'Marks matching text as decoration, so screen readers skip it. Right for running heads and page numbers; if the pattern also matches real content, that content is hidden too.';
+      return it.loc[1] === 'elements' ? 'Marks this figure as decoration, so screen readers skip it. This is appropriate for ornaments and backgrounds that hold no information.'
+        : it.loc[1] === 'untagged' && (a || {}).where === 'in_figure' ? 'Screen readers skip the text inside these figures that has no tag. This is appropriate when the alt text of the figure says what this text says. If it doesn\'t, screen readers skip that information.'
+        : 'Screen readers skip every line that this rule matches without altering the page\'s visual appearance. While appropriate for running heads and page numbers, the rule matches lines based on their pattern and page position, so it may also unintentionally catch headings or body text.';
     case 'ocr_words': return 'Tells screen readers to read this OCR word with the corrected spelling. The page does not change.';
     case 'move_section': return 'Moves the section on these pages so a screen reader reaches it just before the page named, inside the section that holds the pages around it. Nothing on the page changes. The pipeline makes the move only when exactly one section holds exactly these pages.';
     case 'move_to_document_start': return 'Moves this element to the start of the reading order, so a screen reader reaches it first (for a cover figure read at the end). Nothing on the page changes.';
-    case 'adopt_orphans': return 'Adds the text on these pages that no tag owns to the tags, as paragraphs in the order it is drawn, after the last tagged block on each page, so screen readers can reach it. Right for notes, references or body text; running heads and page numbers should be decoration instead. Listen through these pages in the finished file: this changes the reading order.';
+    case 'adopt_orphans': return 'Adds the text on these pages that no tag owns to the tags, as paragraphs in the order it is drawn, after the last tagged block on each page, so screen readers can reach it. This is appropriate for notes, references or body text; running heads and page numbers should be decoration instead. Listen through these pages in the finished file: this changes the reading order.';
     case 'language': return Object.entries(a || {}).every(([k, v]) => k === 'kana_runs' || k === 'runs' && !(v || []).length) && (a || {}).kana_runs === 'ja'   // apply.py op_language tags kana ja without it
       ? 'Reads Japanese kana (hiragana and katakana) as Japanese. The pipeline always does this, because only Japanese uses kana, so the PDF is the same if you approve or reject this card.'
       : KEY_WORDS.language;
@@ -1932,12 +1933,15 @@ function itemName(it) {                                // the name of a card's s
   if (String(it.id).startsWith('key:')) return KEY_NAMES[it.key] || upper(String(it.key).replace(/_/g, ' '));
   if (it.key === 'document') return KEY_NAMES[s] || s;
   if (it.key === 'adopt_orphans' && s === 'Orphan text') return 'Text in no tag';
+  if (/^(artifacts\.(text_rules|untagged)|adopt_orphans):/.test(it.id)) return ruleName(s);
   if (!no || !s.includes(no)) return s;
   if (s === no) return 'No readable text';
   const m = s.match(/^([A-Za-z_]+) (\d+ \d+)( .*)?$/); if (!m || m[2] !== no) return s;
   const at = it.page != null && !(it.key === 'move_to_document_start' && m[1] === 'Element') ? ' on ' + pg(it.page, it.page_label) : '';     // that page is only the first one
   return upper(m[1].replace(/_/g, ' ')) + at + (at && m[3] === ' read first' ? ',' : '') + (m[3] || '');
 }
+const ROMAN = /^(?=[ivxlcdm])m{0,3}(cm|cd|d?c{0,3})(xc|xl|l?x{0,3})(ix|iv|v?i{0,3})(?![\p{L}\p{N}])/u;
+const ruleName = s => ROMAN.test(s) ? s : upper(s);    // the AI's name for a rule, as a heading: a number such as "vii" and a quotation mark stay as they are
 function plainLabel(s, id) {                           // the same for a decision of an earlier run, which is no card here: its page stands beside it
   s = String(s == null ? '' : s); id = String(id || '');
   const m = id.startsWith('move_to_document_start:') && s.match(/^\w+ (\d+ \d+) read first$/);
@@ -2054,9 +2058,9 @@ function box(src, maxH) {
 }
 function imagesHtml(it) {
   const c = it.context, imgs = [];
-  if (c.word) imgs.push('<figure class="word"><img loading="lazy" src="' + esc(c.word) + '" alt="The word in the scan"><figcaption>the word in the scan (as the AI saw it)</figcaption></figure>');
-  else if (c.sheet) imgs.push('<figure><img loading="lazy" src="_audit/' + esc(c.sheet) + '"' + box('_audit/' + c.sheet, 220) + ' alt="OCR word sheet"><figcaption>word sheet: find word ' + esc(c.word_id) + '</figcaption></figure>');
-  if (c.figure) imgs.push('<figure><img loading="lazy" src="_audit/' + esc(c.figure) + '"' + box('_audit/' + c.figure, 220) + ' alt="The figure"><figcaption>figure</figcaption></figure>');
+  if (c.word) imgs.push('<figure class="word"><img loading="lazy" src="' + esc(c.word) + '" alt="The word in the scan"><figcaption>The word in the scan (as the AI saw it)</figcaption></figure>');
+  else if (c.sheet) imgs.push('<figure><img loading="lazy" src="_audit/' + esc(c.sheet) + '"' + box('_audit/' + c.sheet, 220) + ' alt="OCR word sheet"><figcaption>Word sheet: find word ' + esc(c.word_id) + '</figcaption></figure>');
+  if (c.figure) imgs.push('<figure><img loading="lazy" src="_audit/' + esc(c.figure) + '"' + box('_audit/' + c.figure, 220) + ' alt="The figure"><figcaption>Figure</figcaption></figure>');
   for (const src of it.images || []) {
     const p = +src.match(/(\d+)\.png$/)[1];
     imgs.push('<figure' + (p === it.page ? ' class="here"' : '') + '><img loading="lazy" src="' + esc(src) + '"' + box(src, 220) + ' alt="PDF page ' + p + '"><figcaption>p. ' + p + '</figcaption></figure>');
@@ -2068,10 +2072,10 @@ const asItem = (t, value) => Object.assign({}, t, { key: t.kind, ai: value, loc:
 function targetRows(t, row) {
   const c = t.context;
   const where = pg(t.page, t.page_label);
-  row('Page', esc(where || 'not on one page'));
+  row('Page', esc(where || 'Not on one page'));
   if (t.kind === 'retype' || t.kind === 'rolemap') row('Now', '<b>' + esc(tagWord(t.before)) + '</b>');
   else if (t.kind === 'tables') row('Now', esc(show((t.before || {}).header_cells)) + ' header cells');
-  else row('Now', t.before == null || t.before === '' ? 'none' : esc(show(t.before)));
+  else row('Now', t.before == null || t.before === '' ? 'None' : esc(show(t.before)));
   if (c.style && t.kind === 'retype') row('Style', esc(c.style) + (c.size ? ' · ' + esc(c.size) + ' pt' : ''));
   if (c.next) row('Text after it', '“' + esc(String(c.next).slice(0, 120)) + '”');
   if (c.low_ppi != null) row('Image resolution', lowPpiWords(c.low_ppi));
@@ -2208,7 +2212,7 @@ function findingRows(it, row) {                        // a reading-order findin
       ' Mark this seen; your note is recorded in the report. ' + HANDFIX);
   } else if (a.finding === 'jump') {
     row('What was found', 'In reading order, the text on this page jumps back up the same column ' + plural(a.jumps_up, 'time', 'times') + '. A screen reader may read lines or entries on this page out of order.');
-    row('What you can do', 'The pipeline cannot change the order of text within a page. Look at the page, then mark this seen and say in a note what should happen, for example “fix the order of the contents entries in Acrobat.” the report checks this page again after the changes. ' + HANDFIX);
+    row('What you can do', 'The pipeline cannot change the order of text within a page. Look at the page, then mark this seen and say in a note what should happen, for example “fix the order of the contents entries in Acrobat.” The report checks this page again after the changes. ' + HANDFIX);
   } else if (a.finding === 'across') {
     row('What was found', 'On ' + esc(plural(a.count, 'page', 'pages')) + ' set in columns, the text is read across the columns: text of one column comes after text of the column to its right. A screen reader may mix the columns.');
     row('Pages', 'PDF ' + a.pages.map(esc).join(', '));
@@ -2309,7 +2313,7 @@ function moveRows(it, row) {
   moveRowsFor(v, pv, mine ? ' <b>(your change)</b>' : '', row);
   if (!t || mine || rulesRejected() || moveItems.some(m => m !== it && (state.decisions[m.id] || {}).status === 'changed' || (state.decisions[m.id] || {}).status === 'rejected')) return;
   const m = t.made, ok = pv.candidates === 1 && pv.host_found;
-  row('Trial run', m ? 'the pipeline moved PDF ' + esc(m.pages[0]) + '–' + esc(m.pages[1]) + ' to read before PDF ' + esc(m.before_page) +
+  row('Trial run', m ? 'The pipeline moved PDF ' + esc(m.pages[0]) + '–' + esc(m.pages[1]) + ' to read before PDF ' + esc(m.before_page) +
       ', inside the ' + esc(m.host) + ' on PDF ' + esc(m.host_pages[0]) + '–' + esc(m.host_pages[1]) + (ok ? '' : ' <span class="flag">(the preview expected a refusal: the trial run is what will happen)</span>')
     : '<span class="flag">The move was not made: ' + esc(t.refused) + '.</span>' + (ok ? ' <span class="flag">(the preview expected it to work: the trial run is what will happen)</span>' : ''));
 }
@@ -2323,9 +2327,9 @@ const addedPv = (a, t) => samePv(movePvs[aid(a)], a.value) ? movePvs[aid(a)] : s
 function moveRowsFor(v, c, mine, row) {
   v = v || {}; const ps = v.pages || [];
   row('Moves', 'PDF ' + esc(ps[0]) + '–' + esc(ps[1]) + ' to read before PDF ' + esc(v.before_page) + mine);
-  if (mine && c.candidates == null) { row('Preview', 'the preview for your pages appears a moment after you change them'); return; }
-  if (c.after_moves) row('Worked out', 'after the ' + (c.after_moves === 1 ? 'move' : c.after_moves + ' moves') + ' made before this one: “Now” is the order ' + (c.after_moves === 1 ? 'it leaves' : 'they leave') + '.');
-  if (c.candidates == null) { row('Preview', 'not available for this run (audited before the reading order was recorded in full)'); return; }
+  if (mine && c.candidates == null) { row('Preview', 'The preview for your pages appears a moment after you change them'); return; }
+  if (c.after_moves) row('Worked out', 'After the ' + (c.after_moves === 1 ? 'move' : c.after_moves + ' moves') + ' made before this one: “Now” is the order ' + (c.after_moves === 1 ? 'it leaves' : 'they leave') + '.');
+  if (c.candidates == null) { row('Preview', 'Not available for this run (audited before the reading order was recorded in full)'); return; }
   if (c.candidates !== 1 || !c.host_found) {
     row('Preview', '<span class="flag">The pipeline will refuse this move: ' + (c.candidates !== 1 ? c.candidates + ' sections hold pages inside this range (exactly one is needed)' : '') +
       (c.candidates !== 1 && !c.host_found ? ', and ' : '') + (!c.host_found ? 'no section holds both pages before PDF ' + esc(v.pages[0]) + ' and pages from PDF ' + esc(v.before_page) + ' on' : '') +
@@ -2343,7 +2347,7 @@ function moveRowsFor(v, c, mine, row) {
   };
   row('Preview', '<div class="ctx">On the original\'s tags; the pipeline matches again on the file it edits.</div><div class="ro-cmp"><div>Now:<ol>' +
     around(c.siblings_before) + '</ol></div><div>After the move:<ol>' + around(c.siblings_after) + '</ol></div></div>');
-  row('Read away from their place', 'in the whole book: ' + esc(c.flags_before) + ' now, ' + esc(c.flags_after) + ' after this move');
+  row('Read away from their place', 'In the whole book: ' + esc(c.flags_before) + ' now, ' + esc(c.flags_after) + ' after this move');
 }
 // the findings, as the reviewer's current decisions leave them: a rejected rule or captions decision no longer takes care of its sections
 function roFindings() {
@@ -2519,14 +2523,14 @@ function card(it) {
   const where = pg(it.page, it.page_label);
   const span = !it.pages || it.pages[0] == null ? '' : it.pages.length > 2 ? 'PDF pp. ' + it.pages.join(', ')      // a hiding rule's list of pages
     : it.pages[1] !== it.pages[0] ? 'PDF pp. ' + it.pages[0] + '–' + it.pages[1] : '';
-  row('Page', esc(span || where || 'not on one page'));
+  row('Page', esc(span || where || 'Not on one page'));
   row('Decision type', esc(it.kind) + (c.confidence != null && c.confidence < 1 ? ' <span class="flag">AI confidence ' + esc(c.confidence) + ' (below 1: the AI was unsure)</span>' : ''));
   row((it.key === 'reading_order' ? FINDING_WHAT[it.ai.finding] : WHAT[it.key]) || 'Decision', '<b>' + esc(itemName(it)) + '</b>');
   if (it.key !== 'reading_order') row('What this does', esc(explain(it)));
   if (it.key === 'retype' || it.key === 'rolemap')
     row('Change', 'Original: <b>' + esc(tagWord(it.before)) + '</b> → AI: <b>' + esc(tagWord(it.ai)) + '</b>');
   else if (['alt', 'page_figures', 'actual_text', 'ocr_words', 'document'].includes(it.key)) {
-    row('Original', it.before == null || it.before === '' ? 'none' : esc(show(it.before)));
+    row('Original', it.before == null || it.before === '' ? 'None' : esc(show(it.before)));
     row('AI\'s choice', '<b>' + (c.quote ? markedText(it.ai, c.quote.spans) : esc(show(it.ai))) + '</b>');
     if ((it.key === 'actual_text' || it.key === 'ocr_words') && c.placed) row('Result', esc(c.placed));   // #180 L5: where the last result put it; #224: in how many of the word's places
   } else if (it.key === 'tables')
@@ -2542,10 +2546,8 @@ function card(it) {
   } else if (it.key === 'move_to_document_start') row('AI\'s choice', '<b>Read this ' + (String(it.label).startsWith('Figure') ? 'figure' : 'element') + ' first</b>');
   else if (it.key === 'artifacts') {
     const r = it.ai || {};
-    if (r.regex) row('Hides', 'text matching <code>' + esc(r.regex) + '</code>');
-    else if (r.where === 'in_figure') row('Hides', 'untagged text inside figures');
-    else if (it.loc[1] === 'elements') row('Hides', 'this whole figure');
-    if (r.band) row('Where on the page', esc({ top: 'top of the page (running-head area)', bottom: 'bottom of the page (footer area)', any: 'anywhere on the page' }[r.band] || r.band));
+    row('Hides', '<span data-hlhides="' + esc(it.id) + '">' + hidesWords(it) + '</span>');
+    if (r.band) row('Where on the page', esc({ top: 'Top of the page (running-head area)', bottom: 'Bottom of the page (footer area)', any: 'Anywhere on the page' }[r.band] || upper(String(r.band))));
     if (r.type || r.subtype) row('Marked as', esc(artifactWord(r.type, r.subtype)));
     if (c.hides) row('Reading order', settlesWords(c.hides));
     const hl = it.loc[1] === 'text_rules' ? HIDDENL.filter(t => hlRule(t) === it) : [];
@@ -2556,7 +2558,7 @@ function card(it) {
   if (c.ties) row('Reading order', settlesWords(c.ties, true));
   const why = c.why || (isObj(it.ai) && typeof it.ai.why === 'string' ? it.ai.why : '');      // a hiding rule's reason stands in its entry only
   if (why && it.key !== 'deferrals') row('AI\'s reason', esc(why));
-  if (c.count != null) row(it.key === 'ocr_words' ? 'Occurs' : 'Elements', it.key === 'ocr_words' ? (c.count === 1 ? 'once in the book' : esc(c.count) + ' times in the book') : esc(c.count) + ' in this style');
+  if (c.count != null) row(it.key === 'ocr_words' ? 'Occurs' : 'Elements', it.key === 'ocr_words' ? (c.count === 1 ? 'Once in the book' : esc(c.count) + ' times in the book') : esc(c.count) + ' in this style');
   if (c.samples) row('Samples', c.samples.map(x => '“' + esc(String(x).slice(0, 120)) + '”').join(' · '));
   if (it.key === 'tables' && c.row_shapes) row('Rows', tableRowList(c));
   else if (c.first || c.first_rows) row('First rows', (c.first || c.first_rows).map(x => '“' + esc(String(x).slice(0, 100)) + '”').join(' · '));
@@ -2564,7 +2566,7 @@ function card(it) {
   if (c.low_ppi != null) row('Image resolution', lowPpiWords(c.low_ppi));
   if (c.notes) row('To check', c.notes.map(esc).join('<br>'));
   const was = SESSION && SESSION.set_in && SESSION.set_in[it.id];
-  if (was) row('Previous review', 'preloaded from session ' + Number(was) + (SESSION.inferred && SESSION.inferred[it.id] ? ': ' + esc(SESSION.inferred[it.id]) + ' (inferred from that session\'s recorded changes and counts)' : ''));
+  if (was) row('Previous review', 'Preloaded from Session ' + Number(was) + (SESSION.inferred && SESSION.inferred[it.id] ? ': ' + esc(SESSION.inferred[it.id]) + ' (inferred from that session\'s recorded changes and counts)' : ''));
   h += '<dl class="fields">' + rows.join('') + '</dl>';
   h += (it.key === 'artifacts' && it.loc[1] === 'text_rules' ? '<div data-hlall="' + esc(it.id) + '">' + hlAll(it) + '</div>' : '') + imagesHtml(it) + (more ? morePics(more) : '') + (figEach(it) ? figBox(it, d) : '');
   if (it.key === 'retype' || it.key === 'rolemap') h += '<div class="h1flag" hidden></div>';
@@ -2881,10 +2883,25 @@ for (const ts of Object.values(HL_ALL)) {              // the words that occur l
   const by = new Map(), w = new Map(ts.map(t => [t, hlWords(t.offer.text)])), often = t => w.get(t) ? by.get(w.get(t)) : Infinity;
   w.forEach(x => by.set(x, (by.get(x) || 0) + 1)); const at = new Map(ts.map(t => [t, often(t)])); ts.rareFirst = ts.some(t => at.get(t) < 3) && ts.some(t => at.get(t) > 2); ts.sort((a, b) => at.get(a) === at.get(b) ? a.page - b.page || (a.offer.edge === 'bottom') - (b.offer.edge === 'bottom') : at.get(a) - at.get(b));
 }
-const hlRows = it => HL_ALL[+it.id.split(':')[1] + 1] || [];
+const hlRows = it => HL_ALL[+it.id.split(':')[1] + 1] || [], hlKept = t => ((hlChoice(t) || {}).choice || t.before) === 'keep';
 function hlTitle(it) {
-  const ts = hlRows(it), n = ts.filter(t => ((hlChoice(t) || {}).choice || t.before) === 'keep').length;
+  const ts = hlRows(it), n = ts.filter(hlKept).length;
   return 'All Lines This Rule Hides (' + fmtN(ts.length) + (n ? ', ' + fmtN(n) + ' kept readable' : '') + ')';
+}
+function hidesWords(it) {                              // what a rule hides, on its card: its list of lines, or else its texts. A pattern shows only when it isn't plain words
+  const r = it.ai || {}, at = it.loc[1], loose = at === 'untagged' || r.orphans === true;
+  if (at === 'elements') return 'This whole figure';
+  if (r.where === 'in_figure') return 'Untagged text inside figures';
+  if (at === 'text_rules' && (state.decisions[it.id] || {}).status === 'rejected') return 'Nothing, because you rejected this rule';
+  const ts = at === 'text_rules' ? hlRows(it) : [], n = ts.filter(t => !hlKept(t)).length;
+  if (ts.length) return n ? plural(n, 'line', 'lines') + ', listed below' : 'Nothing, because screen readers read every line listed below';
+  if (at === 'text_rules' && DATA.hidden_lines && !loose) {
+    const ps = it.pages || [], on = p => ps.length === 2 ? ps[0] <= p && p <= ps[1] : ps.includes(p);
+    return Object.entries(HL_ALL).some(([k, xs]) => k !== String(+it.id.split(':')[1] + 1) && xs.some(t => on(t.page))) ? 'No line of its own. A line that another rule hides too is listed on the card of that rule.' : 'No line in this book';
+  }
+  const xs = r.regex ? plainPattern(r.regex) : null, what = loose ? 'Untagged text' : 'Lines';
+  return !r.regex ? (loose ? 'All untagged text' : 'All text') + (r.band === 'top' || r.band === 'bottom' ? ' in this area' : ' on these pages') : !xs ? (loose ? 'Untagged text matching' : 'Text matching') + ' <code>' + esc(r.regex) + '</code>'
+    : xs.length > LINES_SHOWN ? linesHtml('hides:' + it.id, xs.map(x => esc(quoted(x))), 'All Texts', what + ' with one of ' + fmtN(xs.length) + ' texts, listed below') : what + ' that ' + (loose ? 'reads ' : 'read ') + xs.map(x => esc(quoted(x))).join(' or ');
 }
 function hlAll(it) {
   const ts = hlRows(it); if (!ts.length) return DATA.hidden_lines || OCR_ONLY ? '' : '<p class="ctx">The lines this rule hides could not be listed for this review. The report still names those that may be part of the text.</p>';
@@ -2905,6 +2922,7 @@ function renderHlAll() {                               // after a choice, on a l
     const it = byId[x.dataset.hlall], d = x.querySelector('details'), off = (state.decisions[it.id] || {}).status === 'rejected'; if (!hlRows(it).length) return;
     if (!d || off) { x.innerHTML = hlAll(it); return; } d.querySelector('summary').textContent = hlTitle(it); if (d.open) longDraw(d);
   });
+  document.querySelectorAll('[data-hlhides]').forEach(x => { const w = hidesWords(byId[x.dataset.hlhides]); if (!(x.querySelector('details') && w.includes('<details')) && x.innerHTML !== w) x.innerHTML = w; });
 }
 function renderHiddenLines() {
   renderHlAll();
@@ -2976,7 +2994,7 @@ function moreAcross(ns, row) {
     const by = new Map(), digits = xs.filter(n => /\d/.test(n.across || ''));
     xs.forEach(n => { const w = (n.across || '').replace(/^[\d\s|·.–-]+|[\d\s|·.–-]+$/g, ''); if (w) by.set(w, (by.get(w) || 0) + 1); });
     const often = [...by].filter(x => x[1] > 2).sort((x, y) => y[1] - x[1]).map(x => '“' + esc(x[0]) + '”'), rest = [...by].filter(x => x[1] < 3).length;
-    row('At the ' + other + ' of these pages', (often.length ? (often.length === 1 ? 'the running head ' : 'the running heads ') + andMore(often, 3) : '') + (rest ? (often.length ? ', and ' : '') + plural(rest, 'other line', 'other lines') : '') + (often.length || rest ? '. ' : '') +
+    row('At the ' + other + ' of these pages', (often.length ? (often.length === 1 ? 'The running head ' : 'The running heads ') + andMore(often, 3) : '') + (rest ? (often.length ? ', and ' : '') + plural(rest, 'other line', 'other lines') : '') + (often.length || rest ? '. ' : '') +
       (digits.length ? '<span class="flag">Numbers also stand there:</span> ' + andMore(digits.map(n => pdfPage(n.page, n.text) + ' “' + esc(n.across) + '”'), 5) + '.' : often.length || rest ? 'No other number.' : 'Nothing is printed there.'));
   }
 }
@@ -3712,7 +3730,7 @@ function fillTargets() {
   panel.querySelector('[data-add=target]').innerHTML = shown.map(t => '<option value="' + esc(t.id) + '"' + (t.id === addSel ? ' selected' : '') + '>' +
     esc((t.page != null ? 'p. ' + t.page + ' · ' : '') + (t.kind === 'retype' ? (t.before || '—') + ' · ' : '') + String(t.label).slice(0, 90) + (times(t) ? ' · ' + (times(t) === 1 ? 'once' : fmtN(times(t)) + ' times') + ' in the book' : '') + (blockedBy(t) ? ' (marked as decoration by the AI)' : '')) + '</option>').join('') +
     (all.length > shown.length ? '<option disabled>… ' + (all.length - shown.length) + ' more: narrow with Find</option>' : '') +
-    (all.length ? '' : '<option disabled>nothing matches</option>');
+    (all.length ? '' : '<option disabled>Nothing matches</option>');
 }
 function fillDetail() {
   const box = document.getElementById('addDetail'), t = addById[addSel];
@@ -3721,9 +3739,9 @@ function fillDetail() {
   row(WHAT[t.kind] || 'Decision', '<b>' + esc(itemName(t)) + '</b>');
   targetRows(t, row);
   if (t.kind === 'move_section') moveRowsFor(t.default, t.context, ' (suggested: change the pages after adding; the preview follows)', row);
-  if (t.context && t.context.suggested_by_ai) row('Suggested by the AI', 'a draft written from the new image. Check it against the image, then add it or change it first.');
-  if (t.context && t.context.ai_decoration) row('Suggested by the AI', 'this looks like decoration (' + esc(t.context.ai_decoration) + '). Add alt text only if it shows something a reader needs.');
-  if (t.context && t.context.suggested_from_before_edit) row('Suggested', 'the alt text this figure had before the edit. Check it still fits the image.');
+  if (t.context && t.context.suggested_by_ai) row('Suggested by the AI', 'A draft written from the new image. Check it against the image, then add it or change it first.');
+  if (t.context && t.context.ai_decoration) row('Suggested by the AI', 'This looks like decoration (' + esc(t.context.ai_decoration) + '). Add alt text only if it shows something a reader needs.');
+  if (t.context && t.context.suggested_from_before_edit) row('Suggested', 'The alt text this figure had before the edit. Check it still fits the image.');
   const blk = blockedBy(t);
   let h = '<dl class="fields">' + rows.join('') + '</dl>' + imagesHtml(t);
   if (blk) h += '<div class="flag">The AI marked this figure as decoration, so screen readers skip it. Reject that decision (<code>' + esc(blk) + '</code>) first, then add its alt text.</div>';

@@ -176,7 +176,7 @@ def test_the_route_takes_base_and_the_panel_asks_for_it(app):
     p = src('webapp/panel.js')
     assert 'name="pp-bring-base" value="original"' in p and 'value="output" checked' in p and '{ file: u.file, by, note, base }' in p
     assert "edit of the ' + (c.base === 'original'" in p and 'uploads folder' not in p
-    assert "he.base === 'original' ? 'the original PDF'" in src('review/page.html')    # the review page's summary already names it
+    assert "he.base === 'original' ? 'The original PDF'" in src('review/page.html')    # the review page's summary already names it
 
 # ------------------------------------------------------------------ the run state
 def child(t, R, label, to='review', state='not started'):
