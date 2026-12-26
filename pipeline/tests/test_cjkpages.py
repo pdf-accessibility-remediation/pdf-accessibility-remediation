@@ -100,6 +100,18 @@ def test_every_page_of_both_signals_is_read_so_one_keep_covers_them_all():
     h2, _, _, _ = hits({p: STRONG for p in h}, keep=h, glossary=(30, 31), marks=(41,)); assert not h2
 
 
+def test_the_four_searches_send_their_pages_in_one_queue_and_the_run_beside_a_page_comes_after():
+    calls, order = [], []
+    def many(pages):
+        calls.append(list(pages)); return ((i, {31: STRONG}.get(i, NOTHING)) for i in pages)
+    def listed(name, pages): return lambda: order.append(name) or list(pages)
+    h, by, rec = intake.layer_cjk_hits([1, 2, 3], listed('pictures', (5, 2)), {41}, None, many, glossary=listed('glossary', (30, 31, 5)),
+                                       marks=listed('marks', (41, 42, 31)), layer=range(1, 101))
+    assert calls[0] == [1, 2, 3, 5, 30, 31, 42] and order == ['pictures', 'glossary', 'marks']     # each page once, a kept one never
+    assert calls[1:] == [[29, 32, 33]] and by == {31: 'glossary page'}
+    assert [rec[k] for k in ('pages_checked', 'picture_like_checked', 'glossary_checked', 'marks_checked', 'near_checked')] == [3, 2, 3, 1, 3]
+
+
 def test_reocr_reads_the_sample_pages_only_as_before():
     h, _, rec, seen = hits({31: STRONG, 41: STRONG}, glossary=(31,), marks=(41,), reocr=True)
     assert not h and seen == [1, 2, 3] and not any(k.startswith(('glossary', 'marks', 'picture')) for k in rec)

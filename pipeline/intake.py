@@ -1003,12 +1003,15 @@ def tesseract_jobs(environ=None):
     try: n = int(str(v).strip()) if v not in (None, '') else TESSERACT_JOBS
     except ValueError: n = TESSERACT_JOBS
     return max(1, n)
+READ_AHEAD = 3                             # read_each: pages sent and not yet handed over, as a multiple of those read at once
 def read_each(pages, img_of, read, n):
     """(page, read(page, its image, env=…)) for each page, in page order. img_of(page) renders the page and returns
     its image's path; it always runs in the calling thread (pdfium is not thread-safe), and the image is removed once read.
     n == 1: one page after another, as before #220 (no thread, intake's own environment). n > 1: up to n Tesseract processes
     at once, each with OMP_THREAD_LIMIT=1 (one thread each, so n processes use n cores); the results still come back in page
-    order, and so does an error, whether a page couldn't be rendered or read: the pages before it are handed over first. A caller that
+    order, and so does an error, whether a page couldn't be rendered or read: the pages before it are handed over first. While a slow
+    page is read, the ones after it go on (#227): up to three times n pages ahead of the caller, or n when another PDF needs places,
+    since a caller that stops early has no use for them. A caller that
     stops early (break) never sees a later page's result: the pages being read finish, their images are removed, and nothing else is
     rendered or read. pages may work out the next page while the ones before it are read (it runs in the calling thread too)."""
     if n <= 1:
@@ -1019,7 +1022,7 @@ def read_each(pages, img_of, read, n):
             finally: os.remove(img)
             yield p, r
         return
-    from concurrent.futures import Future, ThreadPoolExecutor
+    from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
     env = dict(os.environ, OMP_THREAD_LIMIT='1'); over = threading.Event()
     def one(p, img):
         try:
@@ -1037,12 +1040,16 @@ def read_each(pages, img_of, read, n):
             f = pool.submit(one, p, img_of(p))
         except Exception as e: f = Future(); f.set_exception(e); done = True      # its turn comes after the pages before it
         pend.append((p, f)); return True
+    def busy(): return {f for _, f in pend if not f.done()}
+    def room(): return len(busy()) < n and len(pend) < (n if places.shared() else n * READ_AHEAD)
     try:
         while len(pend) < n and send(): pass
         while pend:
+            while not pend[0][1].done():
+                if not (room() and send()): wait(busy() | {pend[0][1]}, return_when=FIRST_COMPLETED)
             p, f = pend.popleft()
             r = f.result()
-            send()
+            if room(): send()
             yield p, r
     finally:
         over.set(); pool.shutdown(wait=True)
@@ -1086,15 +1093,21 @@ def layer_cjk_hits(pick, pictures, keep, probe, probe_many=None, glossary=None, 
         return ('strong', (n, nd)) if cjk_page(n, nd) else (None, None)
     many_ = probe_many or (lambda pages: ((i, probe(i)) for i in pages)); read = set()     # read: every page read so far
     vals = {}                                                                                  # and what each of them showed
+    ahead = {}                                                                                 # read in one queue, before the searches below ask for them
     def many(pages):
         read.update(pages)
-        for i, val in many_(pages): vals[i] = val; yield i, val
+        for i, val in ((i, ahead[i]) for i in pages) if all(i in ahead for i in pages) else many_(pages): vals[i] = val; yield i, val
     def goes_on(val):                            # enough to continue a run from this page (#227): the book stops already
         if classify_probe(val)[0] == 'strong': return True
         least = CJK_NEAR_SHARE * val['n60'] if isinstance(val, dict) else 0
         return isinstance(val, dict) and (val['d60'] >= max(CJK_NEAR_DISTINCT, least) or val['cn'] >= max(CJK_PROBE_MIN, least))
+    def spread(pages, most): return pages[:: max(1, len(pages) // most)][:most]
     t2 = time.time(); hit, by_, poss, poss_by = {}, {}, {}, {}; checked = 0
-    with contextlib.closing(many([i for i in pick[:: max(1, len(pick) // LAYER_CJK_SAMPLE)][:LAYER_CJK_SAMPLE] if i not in keep])) as each:
+    sample = [i for i in spread(pick, LAYER_CJK_SAMPLE) if i not in keep]
+    if pictures is not None:                     # #227: every page of the four searches is read whatever the others find, so all go into one queue, each page once
+        pics = pictures(); gl = glossary() if glossary is not None else []; mk = marks() if marks is not None else []   # in this order: marks() uses what pictures() found
+        ahead.update(many_([i for i in dict.fromkeys([*sample, *spread(pics, LAYER_FIGURE_CJK_SAMPLE), *gl, *mk]) if i not in keep]))
+    with contextlib.closing(many(sample)) as each:
         for i, val in each:
             tier, pair = classify_probe(val, i); checked += 1
             if tier == 'strong':
@@ -1104,9 +1117,8 @@ def layer_cjk_hits(pick, pictures, keep, probe, probe_many=None, glossary=None, 
                 poss[i] = pair; poss_by[i] = 'sample page'
     rec_ = {'pages_checked': checked, 'seconds': round(time.time() - t2, 1)}
     if pictures is not None:   # a page whose scan looks like a picture may be CJK text the layer lacks (its
-        t3 = time.time(); pics = pictures(); checked = 0   #   glyphs lie outside the layer's boxes)
-        for i, val in many([i for i in pics[:: max(1, len(pics) // LAYER_FIGURE_CJK_SAMPLE)][:LAYER_FIGURE_CJK_SAMPLE]
-                            if i not in keep and i not in hit]):
+        t3 = time.time(); checked = 0                      #   glyphs lie outside the layer's boxes)
+        for i, val in many([i for i in spread(pics, LAYER_FIGURE_CJK_SAMPLE) if i not in keep and i not in hit]):
             tier, pair = classify_probe(val, i); checked += 1
             if tier == 'strong':
                 hit[i] = pair; by_[i] = 'picture-like page'; poss.pop(i, None); poss_by.pop(i, None)
@@ -1114,14 +1126,14 @@ def layer_cjk_hits(pick, pictures, keep, probe, probe_many=None, glossary=None, 
                 poss[i] = pair; poss_by[i] = 'picture-like page'
         rec_.update({'picture_like_pages': len(pics), 'picture_like_checked': checked, 'picture_like_seconds': round(time.time() - t3, 1)})
     if pictures is not None and glossary is not None:
-        t4 = time.time(); gl = glossary(); checked = 0
+        t4 = time.time(); checked = 0
         for i, val in many([i for i in gl if i not in keep and i not in hit and i not in poss]):
             tier, pair = classify_probe(val, i); checked += 1
             if tier == 'strong': hit[i] = pair; by_[i] = 'glossary page'
             elif tier == 'possible': poss[i] = pair; poss_by[i] = 'glossary page'
         rec_.update({'glossary_pages': len(gl), 'glossary_checked': checked, 'glossary_seconds': round(time.time() - t4, 1)})
     if pictures is not None and marks is not None:
-        t5 = time.time(); mk = marks(); checked = 0; weak_ = []
+        t5 = time.time(); checked = 0; weak_ = []
         for i, val in many([i for i in mk if i not in keep and i not in hit and i not in poss]):
             tier, pair = classify_probe(val, i); checked += 1
             if tier == 'strong': hit[i] = pair; by_[i] = 'page with unread marks'

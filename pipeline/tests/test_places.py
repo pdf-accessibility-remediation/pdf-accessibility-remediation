@@ -2,7 +2,7 @@
 - how many there are on 1 to 16 cores;
 - never more at work than there are places, across processes and threads;
 - a process that has no place is served although another one asks for places all the time;
-- a process that stands in line itself still sees that another one waits;
+- a process that stands in line itself still sees that another one waits, and knows that the places are shared;
 - a process that is killed gives its places back; a folder that can't be used never stops the work, and the log says so once.
 Each process writes down when it got and gave back a place, so nothing here depends on how fast the machine is.
 """
@@ -82,10 +82,11 @@ def test_a_process_that_stands_in_line_itself_still_sees_that_another_one_waits(
         with open(os.path.join(places.folder(), 'turn.lock'), 'a') as line:      # another process is first in line
             fcntl.flock(line, fcntl.LOCK_EX)
             t = threading.Thread(target=lambda: places._take(done.is_set), daemon=True); t.start()
-            assert until(places._mine.locked) and places.wanted()
+            assert until(places._mine.locked) and places.wanted() and places.shared()
         assert until(lambda: not places.wanted())                                # now this process is first: the other one is asked, not itself
+        assert until(places.shared)                                              # but the places are still not its own alone
         done.set(); t.join(20); other.close()
-        assert not t.is_alive() and not places.wanted()
+        assert not t.is_alive() and not places.wanted() and not places.shared()
 
 def test_a_killed_process_gives_its_places_back():
     p = start(1, 1, 60, 1, 'killed'); p.stdin.write('\n'); p.stdin.flush()

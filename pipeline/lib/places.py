@@ -57,6 +57,11 @@ def wanted():
     except OSError: pass
     return False
 
+def shared():
+    """Whether another process needs places now: it is first in line, or this process is and finds them taken. Work that may turn out
+    not to be needed asks this before it begins."""
+    return _first and len(_held) < count() or wanted()
+
 @contextlib.contextmanager
 def place(over=lambda: False):
     """Waits for a place and holds it. Where the folder or its locks can't be used, the work goes on without one, and the log says so

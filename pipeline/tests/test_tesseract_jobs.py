@@ -7,6 +7,7 @@ Timing is held by a barrier and events, never by a clock.
   once, OMP_THREAD_LIMIT=1 on each, results in page order;
 - an error comes in page order too, whether a page can't be read, rendered or worked out, and nothing after it is counted;
 - a caller that stops early sees no later page, every image is removed, and no page past the window is rendered;
+- a slow page doesn't hold back the ones after it, and fewer are read ahead when another PDF needs places;
 - the script detection and the tests of an existing text layer give the same at 1 and at 6;
 - the layer check (layer_cjk_hits) gives the same answer read one at a time and three at a time;
 - a whole --plan-only intake writes the same intake.json at 1 and at 3, in the probe's "all" and "until the first CJK
@@ -97,17 +98,35 @@ def test_three_at_a_time_never_more_all_three_at_once_one_thread_each_in_page_or
     assert out == list(intake.probe_each(list(range(1, 10)), imgs(tmp_path, []), 'jpn', 1))   # the same results, page for page
     assert not list(tmp_path.glob('*.png'))
 
-def test_a_caller_that_stops_early_sees_no_later_page_and_every_image_is_removed(tmp_path, monkeypatch):
+@pytest.mark.parametrize('shared,window', [(False, 9), (True, 3)])
+def test_a_caller_that_stops_early_sees_no_later_page_and_every_image_is_removed(tmp_path, monkeypatch, shared, window):
+    monkeypatch.setattr(intake.places, 'shared', lambda: shared)
     fake = FakeTesseract(strong={2}); monkeypatch.setattr(intake, 'run', fake); rendered = []
     seen = []
     import contextlib
-    with contextlib.closing(intake.probe_each(list(range(1, 13)), imgs(tmp_path, rendered), 'jpn', 3)) as each:
+    with contextlib.closing(intake.probe_each(list(range(1, 31)), imgs(tmp_path, rendered), 'jpn', 3)) as each:
         for p, r in each:
             seen.append(p)
             if intake.cjk_page_strong(r): break
     assert seen == [1, 2]
-    assert max(rendered) <= 2 + 3                             # the window: no page past it was rendered
+    assert max(rendered) <= 2 + window                        # the window: no page past it was rendered
     assert not list(tmp_path.glob('*.png'))                    # the pages sent ahead finished and were removed
+
+@pytest.mark.parametrize('shared,ahead', [(False, 9), (True, 3)])
+def test_the_next_pages_go_on_while_the_first_one_is_slow(tmp_path, monkeypatch, shared, ahead):
+    """Page 1 is held until as many pages as may be read ahead have ended (#227): three times those read at once, or no more than those
+    when another PDF needs places. The answers come in page order all the same."""
+    monkeypatch.setattr(intake.places, 'count', lambda cores=None: 3); monkeypatch.setattr(intake.places, 'shared', lambda: shared)
+    lock, rendered, ended, go_on, early = threading.Lock(), [], [], threading.Event(), []
+    def read(p, img, env=None):
+        if p == 1: early.append(go_on.wait(30))
+        with lock:
+            ended.append(p)
+            if len(ended) == ahead - 1: go_on.set()
+        return p * 10
+    each = intake.read_each(range(1, 31), imgs(tmp_path, rendered), read, 3); first = next(each)
+    assert first == (1, 10) and early == [True] and sorted(ended[:ahead - 1]) == list(range(2, ahead + 1)) and max(rendered) <= ahead + 1
+    assert [first, *each] == [(p, p * 10) for p in range(1, 31)] and rendered == list(range(1, 31)) and not list(tmp_path.glob('*.png'))
 
 @pytest.mark.parametrize('n', [1, 3])
 @pytest.mark.parametrize('where', ['read', 'render', 'pages'])
