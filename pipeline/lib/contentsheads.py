@@ -20,6 +20,7 @@ NO = r'(?:[ivxlc]{1,7}|\d{1,3}|[a-z])'
 LABEL = re.compile(rf'^(?:{WORD}\s+)?{NO}\s?[.:)]\s+|^{WORD}\s+{NO}\s+', re.I)
 SERIES = re.compile(rf'^(?:({WORD})\s+)?{NO.replace("(?:", "(", 1)}(?:\s?([.:)])\s+|\s+)', re.I)      # the word, the number, its punctuation
 LABEL_KEY = re.compile(rf'{WORD}?(?:\d{{1,3}}|[a-z]|([ivxl]{{2,7}}))|{WORD}', re.I)      # the same, letters and digits only
+LABEL_LONG = 15                 # the longest one: "appendix" and a numeral of seven letters
 CAPTION = re.compile(r'^(?:fig(?:ure)?s?|tables?|maps?|plates?|charts?|photo(?:graph)?s?|illustrations?)\b|^\d+[.-]\d+\b', re.I)
 KINDS = r'(?:tables?|figures?|maps?|plates?|charts?|graphs?|diagrams?|photographs?|illustrations?|exhibits?)'
 PAGE_NO, CONT = r'(?:[ivxlc\d]{1,6})', r'(?:\s*\(?cont(?:inued|[.\'’]?d)?\.?\)?)?'      # the page's own number beside the title; "(continued)"
@@ -75,18 +76,28 @@ def _alike(a, b):
     """The same words, an OCR slip aside; their digits must agree ("Survey 1901" isn't "Survey 1902")."""
     if a == b: return True
     if len(b) < ALIKE_MIN or abs(len(a) - len(b)) > max(2, len(b) // 10) or re.findall(r'\d+', a) != re.findall(r'\d+', b): return False
-    return difflib.SequenceMatcher(None, a, b, autojunk=False).ratio() > ALIKE
+    m = difflib.SequenceMatcher(None, a, b, autojunk=False)
+    return m.real_quick_ratio() > ALIKE and m.quick_ratio() > ALIKE and m.ratio() > ALIKE      # the quick ones are never below ratio()
 
 
-def same_title(text, keys):
-    """The line is the title, at most with a number or label of its own before it ("III. The Tides"), never other words
-    ("He took The Stone Road", 225r C6)."""
-    k = key(text)
-    if any(_alike(k, q) for q in keys): return True
+def same_title(k, q):
+    """The line (its key()) is the title (its key), at most with a number or label of its own before it ("III. The Tides"), never other
+    words ("He took The Stone Road", 225r C6)."""
+    if _alike(k, q): return True
+    m = LABEL_KEY.fullmatch(k[:-len(q)]) if len(q) >= ALIKE_MIN and k.endswith(q) else None
+    return bool(m and not (m[1] and not contents.ROMAN.match(m[1])))
+
+
+def hits(keys, by_len):
+    """The places of the lines that are the title under any of its keys, in order. by_len: {length: {a line's key(): [its places]}}. Only lines whose
+    length can match are compared: a book has thousands of lines for each entry."""
+    out = set()
     for q in keys:
-        m = LABEL_KEY.fullmatch(k[:-len(q)]) if len(q) >= ALIKE_MIN and k.endswith(q) else None
-        if m and not (m[1] and not contents.ROMAN.match(m[1])): return True
-    return False
+        off = max(2, len(q) // 10)                          # as _alike() allows; a label before the title makes the line longer
+        for n in range(len(q) - off, len(q) + max(off, LABEL_LONG) + 1):
+            for k, at in by_len.get(n, {}).items():
+                if same_title(k, q): out.update(at)
+    return sorted(out)
 
 
 def offset(ents, lines):
@@ -193,7 +204,9 @@ def plan(items, lines, top, head_at=()):
     ents = entries(items); toc = {i['page'] for i in items}
     out = {'made': [], 'already': 0, 'level': [], 'offset': None}
     at = [i for i, l in enumerate(lines) if l['page'] and l['page'] not in toc]
-    for e in ents: e['hits'] = [{**lines[i], 'i': i} for i in at if same_title(lines[i]['text'], e['keys'])]
+    keyed, by_len = {i: key(lines[i]['text']) for i in at}, {}      # each line's key once, not once for each entry
+    for i, k in keyed.items(): by_len.setdefault(len(k), {}).setdefault(k, []).append(i)
+    for e in ents: e['hits'] = [{**lines[i], 'i': i} for i in hits(e['keys'], by_len)]
     off = out['offset'] = offset(ents, lines)
     if off is None: return out
     for e in ents: e['on'] = e['number'][1] + off if e['number'] and e['number'][0] == 1 else None
@@ -206,7 +219,7 @@ def plan(items, lines, top, head_at=()):
             nx = found.get(j + 1) or ents[j + 1].get('head')
             here = [h for h in here if nx and h['i'] < nx['i'] and not any(lines[i]['page'] == page for i in range(h['i'] + 1, nx['i']))]
         heads = [h for h in here if h['level'] is not None] or \
-                [{**lines[i], 'i': i} for i in at if e['on'] and lines[i]['page'] == e['on'] and lines[i]['level'] is not None and any(len(q) >= ALIKE_MIN and q in key(lines[i]['text']) for q in e['keys'])]
+                [{**lines[i], 'i': i} for i in at if e['on'] and lines[i]['page'] == e['on'] and lines[i]['level'] is not None and any(len(q) >= ALIKE_MIN and q in keyed[i] for q in e['keys'])]
         if heads: e['head'] = heads[0]; out['already'] += 1; level[j] = heads[0]['level']; continue
         here = [h for h in here if not running(h, lambda p: '' if p in toc else top(p), head_at)]      # the contents page may open with this very entry
         if len(here) == 1 and here[0]['free']: found[j] = here[0]

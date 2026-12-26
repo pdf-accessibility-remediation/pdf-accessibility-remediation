@@ -3,11 +3,11 @@ points to, becomes a heading when its level is certain. Made-up books and titles
 
     python -m pytest tests/test_contents_headings.py -q
 """
-import json, os, sys
+import difflib, json, os, random, re, sys
 import pikepdf
 import pytest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from lib import contentsheads  # noqa: E402
+from lib import contents, contentsheads  # noqa: E402
 from test_backmatter import book  # noqa: E402
 from test_band_whole_lines import report  # noqa: E402
 from test_contents_lines import doc, walk  # noqa: E402
@@ -48,6 +48,52 @@ def test_only_the_title_itself_with_a_number_or_label_before_it(text, ok):
 def test_digits_must_agree():
     items = FOUR[:3] + [('Survey of the Coast 1902', 31)]
     assert road('Survey of the Coast 1901', items) == {} and road('Survey of the Coast 1902', items) == {41: 2}
+
+
+def every_pair(text, keys):
+    """The rule as it was written first, each line's text against each title: what hits() must find."""
+    k = contentsheads.key(text)
+    def alike(q):
+        if k == q: return True
+        if len(q) < 8 or abs(len(k) - len(q)) > max(2, len(q) // 10) or re.findall(r'\d+', k) != re.findall(r'\d+', q): return False
+        return difflib.SequenceMatcher(None, k, q, autojunk=False).ratio() > 0.88
+    def labelled(q):
+        m = contentsheads.LABEL_KEY.fullmatch(k[:-len(q)]) if len(q) >= 8 and k.endswith(q) else None
+        return m and not (m[1] and not contents.ROMAN.match(m[1]))
+    return any(alike(q) or labelled(q) for q in keys)
+
+
+def many_lines():
+    """Titles of 3 to 60 letters and lines made from them: the same, misread, cut, lengthened, with every kind of label, or among other words."""
+    r = random.Random(7); abc = 'aeiourstlnm'
+    words = lambda n: ' '.join(''.join(r.choice(abc) for _ in range(r.randint(2, 9))) for _ in range(n))
+    titles = [words(r.choice((1, 1, 2, 3, 5, 9))) + (f' {r.randint(1900, 1903)}' if r.random() < .2 else '') for _ in range(40)] + ['Mill', 'The Mill', 'Nets 12']
+    labels = ['IV. ', '4 ', '123. ', 'B. ', 'Chapter 4 ', 'Appendix ', 'Appendix XXXVIII. ', 'Appendix LXXVIII ', 'Section 12: ', 'IIX. ', 'VVV ', '1234 ', 'Along ', 'He took ']
+    lines = []
+    for t in titles:
+        for n in range(1, 8):                               # n letters misread, left out or added
+            s = list(t)
+            for _ in range(n): i = r.randrange(len(s)); s[i:i + 1] = r.choice([[r.choice(abc)], [], [s[i], r.choice(abc)]]) or ['']
+            lines.append(''.join(s))
+        lines += [t, t.upper(), f'{t}.', t + ' to the north', t[:-2], *(b + t for b in labels), *(b + t[:-1] + 'x' for b in labels[:5])]
+    lines += [words(r.randint(1, 12)) for _ in range(300)] + ['', '...']; r.shuffle(lines)
+    return titles, lines
+
+
+def test_every_line_that_is_a_title_is_found_and_no_other(monkeypatch):
+    """Only lines of a fitting length are compared, each prepared once: the same lines in the same order as every line against every title."""
+    titles, lines = many_lines()
+    items = [{'page': 1, 'text': f'{t} {n}', 'number': (1, n), 'unread': False, 'x': 50} for n, t in enumerate(titles, 1)] + \
+        [{'page': 1, 'text': f'Chapter {n}. {t} {n}', 'number': (1, n), 'unread': False, 'x': 50} for n, t in enumerate(titles, 1)]
+    ls = [{'page': i % 60 + 1, 'level': None if i % 5 else i % 3, 'text': t, 'free': True, 'at': 100} for i, t in enumerate(lines)]
+    seen, ents, was, find = [], [], contentsheads.key, contentsheads.offset
+    monkeypatch.setattr(contentsheads, 'key', lambda t: (seen.append(t), was(t))[1])
+    monkeypatch.setattr(contentsheads, 'offset', lambda e, l: (ents.extend(e), find(e, l))[1])
+    contentsheads.plan(items, ls, lambda p: ''); monkeypatch.undo()
+    got = [[h['i'] for h in e['hits']] for e in ents]
+    assert got == [[i for i, l in enumerate(ls) if l['page'] != 1 and every_pair(l['text'], e['keys'])] for e in ents]
+    assert sum(map(len, got)) > 500 and all(h == {**ls[h['i']], 'i': h['i']} for e in ents for h in e['hits'])
+    assert len(seen) <= len(ls) + 2 * len(items)            # it was once for each line and entry
 
 
 def test_the_page_must_be_the_entrys_and_sure():
