@@ -521,6 +521,7 @@ for f in ../samples/untagged/*.pdf; do python3 intake.py "$f" "/tmp/intake-plan/
 ### OCR details
 
 - The command: OCRmyPDF 17 with `--mode skip --pages <image-only pages> --output-type pdf --optimize 0 --oversample 300`. Forced OCR uses `--mode force`.
+- **OCRmyPDF's check of the PDF it wrote** (#227): OCRmyPDF ends by reading its whole PDF once more, on one core. Intake lets it write to `-` (standard output), which leaves that check out, and runs the same check (OCRmyPDF's own `check_pdf`, in the Python that its script names) on a copy beside the next steps. No PDF is handed on before the check has passed. When it finds an error, the PDF stops with "OCRmyPDF failed", and `intake.json` holds the check's words in the OCR step. When the check can't be started this way, for example because the installed `ocrmypdf` is not a Python script, OCRmyPDF writes the file and checks it itself.
 - **Not text-like:** fewer than 15 word-like tokens, or under 60% of its tokens.
 - **Junk calibration:** clean OCR 0%; an earlier test book's Chinese glossary pages 3.8–10.9% with `chi_tra+eng`.
 

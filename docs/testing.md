@@ -137,6 +137,8 @@ The tests in `pipeline/tests/` call one function at a time with hand-made inputs
   line put back in its caption's tag or as a paragraph of its own, in a form and on the page itself; running heads that stay
   hidden; each reason a line is listed; pages of labels and credits that share a height; decoration of the original; each failed check, which keeps the
   earlier file; and what the report's row names. No OCRmyPDF or Java is needed.
+- `test_ocrcheck.py` (#227, OCRmyPDF's check beside the next steps): a made-up `ocrmypdf` whose Python is found or not, a check that passes, fails, or is ended early, an
+  intake that is killed or interrupted, and `intake.py`'s stop. No OCRmyPDF or Java is needed.
 - `test_ocr_lang_suggest.py` (#211, "Suggest language with AI"): the pages chosen for each question, the 150 DPI images, the
   reply read as one offered code or none, the dry run, the request (`data_collection: deny`, one request, four images), a
   changed plan refused, the estimate's blocks and fingerprint, the cost counted toward the PDF, and the run page before and

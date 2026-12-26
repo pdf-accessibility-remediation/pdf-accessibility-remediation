@@ -51,7 +51,7 @@ Needs, only when used: Tesseract and OCRmyPDF 17 (brew install ocrmypdf tesserac
 and the opendataloader-pdf package for auto-tagging. Exit codes: 0 done or nothing to do · 3 flagged (stopped, see
 intake.json) · 1 error.
 """
-import sys, os, re, json, time, shutil, hashlib, subprocess, tempfile, unicodedata, difflib, collections, datetime, statistics, math, contextlib, threading
+import sys, os, re, json, time, shlex, shutil, hashlib, subprocess, tempfile, unicodedata, difflib, collections, datetime, statistics, math, contextlib, threading
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from lib import support
 from lib import peak  # noqa: F401  #167: this step's peak memory, written at exit when run_api.sh asks (PEAK_FILE)
@@ -203,6 +203,59 @@ def sha256(p):
 def run(cmd, **kw):
     return subprocess.run(cmd, capture_output=True, text=True, **kw)
 def now(): return datetime.datetime.now().isoformat(timespec='seconds')
+
+# ------------------------------------------------------------------ OCRmyPDF, with its check of the new PDF beside the next steps (#227)
+# OCRmyPDF ends by checking the PDF it wrote, on one core; the longer the scan, the longer nothing else happens. Writing to '-' it
+#   leaves that check out, and the same check (its own check_pdf, in its own Python) is started here while intake goes on.
+OCR_CHECK_BAD = 4                          # OCRmyPDF's own exit code for a PDF that fails its check
+OCR_CHECK = f'''import os, sys, threading
+from pathlib import Path
+from ocrmypdf.helpers import check_pdf
+def gone():                                # intake holds the other end and never writes: it ended, so this ends too
+    os.read(0, 1); os._exit(3)
+threading.Thread(target=gone, daemon=True).start()
+sys.exit(0 if check_pdf(Path(sys.argv[1])) else {OCR_CHECK_BAD})
+'''
+def ocrmypdf_python():
+    """The Python that runs the installed ocrmypdf, read from the first line of its script; None when that isn't a Python, or its
+    check_pdf can't be used there (then OCRmyPDF checks its PDF itself, as ever). Asked in '/', so that no module of ours is taken for one of its own."""
+    try:
+        with open(shutil.which('ocrmypdf') or '', 'rb') as f: first = f.readline(1024)
+        if not first.startswith(b'#!'): return None
+        words = shlex.split(first[2:].decode())
+        if os.path.basename(words[0]) == 'env': words = [shutil.which(next(w for w in words[1:] if w[0] != '-' and '=' not in w)) or '']
+        r = run([words[0], '-c', "from ocrmypdf.helpers import check_pdf; print('check_pdf')"], cwd='/', timeout=60)
+        return words[0] if r.returncode == 0 and r.stdout.strip() == 'check_pdf' else None
+    except (OSError, ValueError, IndexError, StopIteration, subprocess.SubprocessError): return None
+def clone(src, dst):
+    """A copy that takes no time and no space where the disk can do that (APFS), an ordinary one elsewhere."""
+    try: ok = run(['cp', '-c', src, dst]).returncode == 0 and os.path.exists(dst)
+    except OSError: ok = False
+    if not ok: shutil.copy2(src, dst)
+class OcrCheck:
+    """OCRmyPDF's check of a copy of its PDF (the steps after OCR write in the PDF itself), in a process of its own."""
+    def __init__(self, python, pdf, tmp):
+        copy = os.path.abspath(os.path.join(tmp, 'ocr_check.pdf')); clone(pdf, copy); self.log = os.path.join(tmp, 'ocr_check.txt')
+        with open(self.log, 'wb') as f:
+            self.p = subprocess.Popen([python, '-c', OCR_CHECK, copy], cwd='/', stdin=subprocess.PIPE, stdout=f, stderr=f)
+    def failed(self, wait=True):
+        """The exit code of a check that failed, 0 when it passed; None while it is at work (wait=False)."""
+        return self.p.wait() if wait else self.p.poll()
+    def said(self):
+        with open(self.log, encoding='utf-8', errors='replace') as f: return f.read()
+    def end(self):
+        """No check outlives intake, or still reads in the temporary folder when that is removed."""
+        if self.p.poll() is None:
+            self.p.terminate()
+            try: self.p.wait(5)
+            except subprocess.TimeoutExpired: self.p.kill()
+        self.p.wait(); self.p.stdin.close()
+def ocr_to(cmd, tmp):
+    """Run OCRmyPDF (cmd ends with its output file). Returns (the finished process, its OcrCheck at work, or None: OCRmyPDF failed or checked the PDF itself)."""
+    python = ocrmypdf_python()
+    if python is None: return run(cmd), None
+    with open(cmd[-1], 'wb') as f: r = subprocess.run(cmd[:-1] + ['-'], stdout=f, stderr=subprocess.PIPE, text=True)
+    return r, OcrCheck(python, cmd[-1], tmp) if r.returncode == 0 else None
 
 # ------------------------------------------------------------------ tools (checked only when the plan needs them)
 def tool_versions():
@@ -2168,7 +2221,15 @@ def main():
         write_md(rec, os.path.join(OUTD, 'intake.md'))
     def flag(what, why, pages=None, check=True):
         rec['flags'].append({'what': what, 'why': why, **({'pages': pages} if pages else {}), 'check': check})
+    ocr_check = None                                     # OCRmyPDF's check of its PDF, at work beside the steps after OCR (#227)
+    def ocr_bad(wait=True):
+        """Did that check find an error? Its words and exit code go into the OCR step, as when OCRmyPDF makes the check itself."""
+        bad = ocr_check.failed(wait) if ocr_check else None
+        if bad: next(s for s in rec['steps'] if s['step'] == 'ocr').update(exit=bad, log_tail=ocr_check.said()[-1500:])
+        return bad
     def stop(status, why, code):
+        bad = ocr_bad()                                  # it comes first: what stopped the book later may only follow from it
+        if bad: status, why, code = 'failed', f'OCRmyPDF failed (exit {bad}, its check of the PDF it wrote): see intake.json', 1
         rec['status'] = status; rec['summary'] = why; save(); print(f'intake: {status}: {why}'); return code
     if os.path.exists(PDF_OUT): os.remove(PDF_OUT)
     # ---- open
@@ -2764,7 +2825,7 @@ def main():
                 sa = stop_answer(OUTD, settings.get('OCR_LANG'), prior_cjk.get('pages'), sorted(only_), src_sha)   # review 08 C5 + review 10 nit; #227
                 if sa: rec['reocr_choice'] = {'answer': sa['answer'], 'pages': plan['reocr_pages'], 'by': sa['by'], 'when': sa['when'],
                                               'stop_pages': sa.get('stop_pages') or [], **({'scope': 'pages'} if only_ else {})}
-            t1 = time.time(); r = run(cmd)
+            t1 = time.time(); r, ocr_check = ocr_to(cmd, tmp)
             rec['steps'].append({'step': 'ocr', 'tool': f'OCRmyPDF {tv["ocrmypdf"]} / Tesseract {tv["tesseract"]}',
                                  'command': ' '.join(cmd[:-2]) + ' <in> <out>', 'seconds': round(time.time() - t1, 1),
                                  'exit': r.returncode, 'log_tail': (r.stderr or '')[-1500:]})
@@ -2864,6 +2925,7 @@ def main():
                 flag('Hawaiian beside English', 'these pages seem to print Hawaiian and its English side by side on each line (a song with its translation, a lesson). The AI doesn\'t read such '
                      'pages, so ʻokina and kahakō that the OCR text lacks stay missing: a person who reads Hawaiian compares the Hawaiian words with the page', haw_)
         # ---- 4. auto-tag
+        if ocr_bad(wait=False): return stop('failed', '', 1)                   # OCRmyPDF's check has ended and found an error: no tagging for nothing
         hidden = bool(plan['ocr_mode']) or bool(kinds['ocr-layer'])           # invisible OCR text must not be filtered out
         tagged_out, step, oom = run_tagger(cur, os.path.join(tmp, 'odl'), hidden, len(inv), tv); rec['steps'].append(step)
         if oom: return stop('failed', TAGGER_OOM, 1)
@@ -2970,12 +3032,17 @@ def main():
         lost = [k for k in ('pages', 'bookmarks', 'links') if (before[k] or 0) > (after[k] or 0)]
         if before['page_labels'] != after['page_labels']: lost.append('page_labels')
         if lost: return stop('failed', f'auto-tag or OCR lost {", ".join(lost)}: stopped', 1)
+        if ocr_bad(): return stop('failed', '', 1)       # no result without OCRmyPDF's check: this waits for it
         shutil.copyfile(tagged_out, PDF_OUT)
         rec['result'] = {'pdf': 'intake.pdf', 'sha256': sha256(PDF_OUT)}
         rec['status'] = 'done'; rec['summary'] = describe(rec); save()
         print(f'intake: {rec["summary"]}')
         return 0
+    except Exception:                                    # a broken PDF can make a later step fail before its check has ended
+        if ocr_bad(): return stop('failed', '', 1)
+        raise
     finally:
+        if ocr_check: ocr_check.end()
         try: doc.close()
         except Exception: pass
         shutil.rmtree(tmp, ignore_errors=True)
