@@ -210,7 +210,7 @@ Each card has labeled lines:
 
 Decoration rules are described in words (**Hides**, **Where on the page**, **Marked as**). **Hides** counts the lines the rule hides, which are [listed on the same card](#all-lines-a-rule-hides). A result from before that list quotes the rule's texts instead, and shows its pattern only when the pattern isn't plain words. For any other kind of decision, **AI's choice** says what the AI's entry holds, with its pages and texts; more than six lines stand in a closed fold, "All Entries". An element without text of its own is named by its page or counted. The entry itself is kept in the run's record. An **AI confidence** below 1 is flagged on any kind of decision. The decision's ID (for example `retype:1154 0`: the kind of decision and the element's object number in the original PDF) is in small print at the bottom.
 
-**Images:** every card with a page shows that page; heading decisions also show the pages either side. Alt text shows the figure crop. An OCR word shows the word cut from the scan, the same image the AI read. Page images are made the first time you scroll to them, so there is no limit on how many a PDF can have. Click an image to enlarge it.
+**Images:** every card with a page shows that page; heading decisions also show the pages either side. A card that names several pages, such as a deferral, shows up to six of them. More stand in a closed fold, "Pages Named (15)", as small pictures, ten at a time. A range over more than half of the PDF names no page in particular and adds no pictures. Alt text shows the figure crop. An OCR word shows the word cut from the scan, the same image the AI read. Page images are made the first time you scroll to them, so there is no limit on how many a PDF can have. Click an image to enlarge it.
 
 **A figure drawn at a low resolution** (under 150 ppi) has an **Image Resolution** line on its alt text card, or on the card for adding its alt text. Write the alt text as usual: replacing the image is a hand edit, done after the review (see [Finding images that need a better copy](hand-edits.md#finding-images-that-need-a-better-copy)).
 
@@ -734,7 +734,8 @@ count. See [Word forms not sent](languages.md#word-forms-not-sent).
 
 Some PDFs draw a letter or a sound mark as a tiny picture inside a word, and a screen reader skips it (#227). The section
 "Symbols Inside Words", above "Languages", lists every such symbol that has no text in the PDF, one row for each drawing: its
-picture, and every place with its page and the words around it.
+picture, and every place with its page, the words around it and the printed line, on which the drawing is outlined. A drawing with
+more than ten places shows them ten at a time. When the audit doesn't know where a drawing stands, its place has the words only.
 
 - **Use this text** gives what the person enters to every place of that drawing that has no text yet. No text is suggested.
 - Each place is then an ordinary card under "Added by You". "Change this place" opens it, for a place that differs.
@@ -757,7 +758,7 @@ no button approves more than one.
 - **Header Rows** and **Header Columns** start at the numbers that were read. Changing one takes an approval back.
 - **Leave as it is** takes an approval back too.
 - A word the OCR misread is not corrected here. A value that is not the one printed in that place is a reason to leave the table.
-- "Suspected Tables That Can't Be Built Here" lists the others with each reason. They are still work for a person in a PDF editor.
+- "Suspected Tables That Can't Be Built Here" lists the others, each page beside its reason. They are still work for a person in a PDF editor.
 
 The rows and columns are worked out from where the words stand, so they can be wrong in ways that look right. Nobody outside the
 project has tested yet how often a person misses such an error in this view. Listen to each built table with a screen reader.
@@ -809,8 +810,10 @@ choice ordinary text. One press takes that back, but only for the lines that thi
 
 A rule that hides running heads or page numbers can also name a line of the text: a chapter's label above its title, a list's title, a
 label in a drawing. The pipeline compares every hidden line with the lines hidden on nearby pages and names the ones that look like
-neither a running head nor a page number (#227). "Hidden Lines to Check" shows each beside the image of its page, with the reason. The
-card of the rule lists its own lines too, under "Lines to Check". Hidden lines stay on the page. Only screen readers skip them.
+neither a running head nor a page number (#227). "Hidden Lines to Check" shows each beside the image of its page, on which the line is
+outlined, with the reason. The card of the rule lists its own lines too, under "Lines to Check", each beside the half of the page that
+holds it. Hidden lines stay on the page. Only screen readers skip them. The outline spans the page's width, because only the height of a
+line is recorded.
 A card with a list of lines shows no picture of the first page of the rule's range. A card without one (an older run) still does.
 
 - **"Let screen readers read this line"** takes a line out of the rule. The rule still hides its other lines, so no rule has to be rejected
@@ -833,8 +836,8 @@ The comparison can miss a line: a title in a scan with exactly the running head'
 head. So the card of each rule that hides text lists every line it hides, in "All Lines This Rule Hides (62)" (#227), which is closed at
 first. When screen readers read one of them, the heading counts the others: "All Lines This Rule Hides (61 of 62)".
 
-- **Each line** has its page, its words, "Open the whole page" and "Let screen readers read this line". The rule still hides the others.
-  "Undo my choice" takes the choice back.
+- **Each line** stands beside the half of its page that holds it, outlined on the picture, with "Open the whole page" below it. "Let
+  screen readers read this line" takes it out of the rule, which still hides the others. "Undo my choice" takes the choice back.
 - **The order:** running heads repeat from page to page. Lines whose words, without the page number, don't repeat come first, because they
   are the most likely to belong to the text. Lines that are only a number come last. Ten lines are shown at a time.
 - **No line needs a choice here.** The list never holds up "Ready to Ship?", adds nothing to "Deferred", and isn't counted as undecided.
@@ -958,8 +961,9 @@ and its own card decides it.
 ### Marked for a person
 
 "Marked for a Person", above "Symbols Inside Words", holds what the audit noticed about the whole PDF (#227), each with its
-count and, when opened, every page and reason: likely printed tables with no table tag, long lists the AI was shown only in
-part, and headings that look like running heads. The side list links to each. They are for reading: nothing there is a
+count and, when opened, every page beside its reason, ten at a time: likely printed tables with no table tag, long lists the AI was
+shown only in part, and headings that look like running heads. A finding on several pages has them in a fold, "Pages Named". The side
+list links to each. They are for reading: nothing there is a
 decision, and nothing was changed because of them. `review.md` lists the same pages, less the headings a decision has settled.
 
 ### Notes on a card

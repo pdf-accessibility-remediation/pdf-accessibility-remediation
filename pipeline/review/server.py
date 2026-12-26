@@ -439,6 +439,21 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
             return {'problems': probs, 'gaps': gaps, 'move_previews': core.move_previews(data, d, a, wo)}
         except Exception: return None
 
+    areas = {}
+    def symbols():
+        """core.symbols_info with each place's printed area (vis), so the page can show its line with the drawing outlined. Without the PDF: no area."""
+        gs = None if ocr_only else core.symbols_info(R, run_dir)
+        with render_lock:
+            todo = {p['page'] for g in gs or [] for p in g['places'] if p.get('box') and p['page']} - set(areas)
+            if todo:
+                try:
+                    from lib import plpages
+                    with plpages.pdfplumber.open(data['pdf']) as doc: areas.update({n: [round(v, 1) for v in plpages.visible(doc.pages[n - 1])] for n in todo})
+                except Exception: areas.update(dict.fromkeys(todo))
+        for p in (p for g in gs or [] for p in g['places']):
+            if areas.get(p['page']): p['vis'] = areas[p['page']]
+        return gs
+
     sizes = {}; sizes_lock = threading.Lock()
     def img_sizes():
         """15: {address: [width, height]} of every image the page can show, so each image's box is set before it arrives
@@ -674,7 +689,7 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
                     lang_ctx['excl_all'] = {} if ocr_only else core.excluded_forms_all(R, run_dir, flt_info=lang_ctx['flt_info'])   #   search's note is quick
                 flt_info = lang_ctx['flt_info']
                 light = {**data, 'items': [it for it in data['items'] if it.get('kind') != core.LANG_KIND],   # #118: the language rows come
-                         'symbols': None if ocr_only else core.symbols_info(R, run_dir),                             # #227
+                         'symbols': symbols(),                                                                       # #227
                          'to_check': None if ocr_only else core.to_check_info(R, run_dir, ai),                       # #227
                          'flat_groups': flat_groups,                                                                 # #227
                          'ocr_check': None if oc else O.to_check(R),                                                 # #227: an OCR text that needs no approval
@@ -689,7 +704,7 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
                                        'ocr_misreads': None if ocr_only else core.ocr_misreads_page(R, run_dir, 0, flt_info=flt_info)}}   # #162
                 boot = json.dumps({**light, 'saved': saved, 'base': base, 'date': date, 'return_to': return_to, 'ocr': oc, 'hawaiian': HW.section(run_dir), 'reviewer_default': reviewer_default or '',
                                    'check': first_check(saved), 'draft': None if ocr_only else draft_state(), 'ocr_text': first_texts(oc),
-                                   'img_sizes': img_sizes()},
+                                   'img_sizes': img_sizes(), 'page_labels': core._index(digest)[0]},
                                   ensure_ascii=False).replace('<', '\\u003c').replace('>', '\\u003e').replace('&', '\\u0026')
                 # review 16 M2: <, > and & as \u escapes (as home.first_answer), not only "</": "<!--" and a later "<script" in
                 # any text (a Session Note, a decision's note, book text, the first OCR pages) would otherwise make the

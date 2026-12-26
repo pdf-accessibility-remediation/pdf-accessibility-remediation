@@ -177,8 +177,9 @@ FOUND = {'entries': PARTS, 'flagged': [{'i': 1, 'first': 2, 'last': 3, 'prev': 3
          'page_jumps': [{'page': 2, 'jumps_up': 3}], 'read_across': [{'page': 3}], 'dryrun': {'figure_moves': [{'page': 1, 'obj': '9 0'}]}}
 
 
-def drawn(tmp_path, monkeypatch, **own):
-    """The ids of the cards the page draws, in the view that shows them all: the page as the server sends it, with these entries, its script run whole."""
+def drawn(tmp_path, monkeypatch, say=None, **own):
+    """The ids of the cards the page draws, in the view that shows them all: the page as the server sends it, with these entries, its script run whole.
+    say: a piece of script instead, run at the end, whose value is returned."""
     monkeypatch.setenv('REVIEW_DRYRUN', 'off'); monkeypatch.setenv('VERAPDF', 'off')
     R = tmp_path / 'run'; R.mkdir(); src = figure_pdf(tmp_path / 'book.pdf'); run('audit.py', src, R / '_audit')
     core.save(str(R / 'workorder.ai.json'), {'schema': 'workorder/0.1', 'source': {'sha256': hashlib.sha256(open(src, 'rb').read()).hexdigest()}, 'alt': [{'obj': '16 0', 'alt': 'A box'}]})
@@ -187,8 +188,9 @@ def drawn(tmp_path, monkeypatch, **own):
     finally: call(port, '/finish', FINISH); t.join(5)
     code = max(re.findall(r'<script[^>]*>(.*?)</script>', page, re.S), key=len); said = re.search(r'const DATA = (\{.*?\});\n', code, re.S).group(1)
     code = code.replace(said, json.dumps({**json.loads(said), **own}), 1)
-    out = ran(tmp_path, BROWSER + code + '\nbootReview(); (typeof print === "undefined" ? console.log : print)(JSON.stringify(els.cards.innerHTML));')
-    html = json.loads(out[-1]); return re.findall(r'<article class="card(?: added)?" id="card-([^"]+)"', html), html
+    end = code.rindex('}'); shown = f'\n(typeof print === "undefined" ? console.log : print)(JSON.stringify({say or "els.cards.innerHTML"}));\n'      # at the end of bootReview(), where its names are known
+    out = ran(tmp_path, BROWSER + code[:end] + shown + code[end:] + '\nbootReview();')
+    html = json.loads(out[-1]); return html if say else (re.findall(r'<article class="card(?: added)?" id="card-([^"]+)"', html), html)
 
 
 def test_the_page_draws_a_card_for_every_kind_of_entry(tmp_path, monkeypatch):

@@ -258,7 +258,7 @@ section > h2 { font-size: 16px; margin: 18px 0 8px; padding-bottom: 4px; border-
 .dict-ov-list li { padding: 4px 0; border-top: 1px solid var(--border); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; }
 .dict-rule-sample li, .misread-list li { padding: 6px 0; border-top: 1px solid var(--border); display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
 .sym-list { list-style: none; padding: 0; } .sym-list > li { display: flex; align-items: flex-start; gap: 14px; padding: 10px 0; border-top: 1px solid var(--border); }   /* #227 */
-.sym-list > li > img { width: 48px; height: 48px; object-fit: contain; background: #fff; border: 1px solid var(--border); } .sym-list ul { margin: 4px 0; padding-left: 18px; }
+.sym-list > li > img { width: 48px; height: 48px; object-fit: contain; background: #fff; border: 1px solid var(--border); } .sym-list > li > div { flex: 1; min-width: 0; } .sym-places { list-style: none; margin: 4px 0; padding: 0; } .sym-places > li { margin: 0 0 10px; } .sym-places .imgs { margin: 2px 0 0; } .sym-places .imgs .hg-strip { flex-basis: 900px; } .sym-places .hg-strip i { background: none; }
 .sym-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 6px; } .sym-acts input { width: 8em; }
 /* #227: tables read from a scan, one at a time beside the page; pages treated as text, as one group */
 #scan-tables > details { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 8px 14px; margin: 8px 0; } #scan-tables > details > summary { cursor: pointer; font-weight: 600; }
@@ -363,6 +363,9 @@ pre { font-size: 12px; background: var(--bg); padding: 6px; border-radius: 6px; 
 .imgs { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0; }
 .imgs figure { margin: 0; text-align: center; font-size: 12px; color: var(--muted); }
 .imgs img { max-height: 220px; max-width: 100%; border: 1px solid var(--rule); background: #fff; cursor: zoom-in; display: block; }
+/* #227: half a page, with a line of it outlined, beside what is said of the line */
+.imgs .hg-strip { flex: 0 1 560px; max-width: 100%; margin: 0; } .imgs .hg-strip[style^=width] { flex: 0 1 auto; } .imgs .hg-strip img { max-width: none; max-height: none; border: 0; }
+.ln-two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; align-items: start; } .ln-two .imgs { margin: 0 0 6px; } .pg-two { grid-template-columns: fit-content(50%) minmax(0, 1fr); } .pg-two .imgs img { max-height: none; } @media (max-width: 900px) { .ln-two { grid-template-columns: 1fr; } }
 .fig-list { list-style: none; margin: 8px 0; padding: 0; border: 1px solid var(--line); border-radius: 6px; }   /* #227: the figures and tables moved, one row each */
 .fig-list > li { display: grid; grid-template-columns: 24px 90px minmax(0, 1fr); gap: 10px; align-items: start; padding: 10px; border-top: 1px solid var(--line); } .fig-list > li:first-child { border-top: 0; }
 .fig-list input { width: 20px; height: 20px; margin: 2px 0 0; } .fig-list .imgs { margin: 0; } .fig-list .imgs img { width: 90px; } .fig-list p { margin: 3px 0; overflow-wrap: anywhere; } .fig-list i { color: var(--muted); font-style: normal; }
@@ -964,7 +967,7 @@ const OCR_SINCE = {};                                  // #224: {page: the words
 const OCR_FIXED = {};                                  // #224: a corrected page's own text as the finished PDF stands now: an AI reading rejected since is not in it
 const ocrBox = document.getElementById('ocr-text');
 const VERDICT_LABEL = { 'approved': 'Approved', 'not approved': 'Not Approved', 'sent to a language reader': 'Sent to a Language Reader' };
-const png = n => '/review_pages/page_' + String(n).padStart(3, '0') + '.png';
+const png = n => '/review_pages/page_' + String(n).padStart(3, '0') + '.png', large = n => png(n).replace('page_', 'large_');
 // the verdict is the name of a choice, so it keeps that name's capitalization after a label (CLAUDE.md):
 // "Approved by Kim on 2026-10-31 (pages 381-386): read against the scans"
 const verdictWho = v => (VERDICT_LABEL[v.verdict] || v.verdict) + (v.to ? ' (' + v.to + ')' : '') + ' by ' + v.reviewer + ' on ' + fmtDay(v.date);
@@ -2056,16 +2059,24 @@ function box(src, maxH) {
   const h = maxH ? Math.min(s[1], maxH) : s[1];
   return ' style="width:' + (Math.round(s[0] * h / s[1] * 100) / 100) + 'px;aspect-ratio:' + s[0] + ' / ' + s[1] + '"';
 }
+// #227: the pages a decision names: up to six stand on its card, more in a fold of small pictures. A range over more than half of the book
+// names no page in particular, so its card keeps its first page only
+function namedPages(it) {
+  const a = it.ai || {}, run = r => !Array.isArray(r) || !(r[1] >= r[0]) || 2 * (r[1] - r[0] + 1) > DATA.pages ? [] : Array.from({ length: r[1] - r[0] + 1 }, (_, i) => r[0] + i);
+  const ps = it.key === 'deferrals' ? a.pages || run(a.page_range) : it.key === 'notes_for_reviewer' ? it.context.page_refs : it.key === 'reading_order' ? a.pages
+    : it.key === 'adopt_orphans' ? it.pages : it.key === 'toc' ? run(a.pages) : it.key === 'sections' ? a.toc_pages : null;
+  return Array.isArray(ps) ? [...new Set(ps)].filter(p => p >= 1 && p <= DATA.pages).sort((x, y) => x - y) : [];
+}
 function imagesHtml(it) {
-  const c = it.context, imgs = [];
+  const c = it.context, imgs = [], named = namedPages(it), few = named.length <= 6, pics = it.images || [];
   if (c.word) imgs.push('<figure class="word"><img loading="lazy" src="' + esc(c.word) + '" alt="The word in the scan"><figcaption>The word in the scan (as the AI saw it)</figcaption></figure>');
   else if (c.sheet) imgs.push('<figure><img loading="lazy" src="_audit/' + esc(c.sheet) + '"' + box('_audit/' + c.sheet, 220) + ' alt="OCR word sheet"><figcaption>Word sheet: find word ' + esc(c.word_id) + '</figcaption></figure>');
   if (c.figure) imgs.push('<figure><img loading="lazy" src="_audit/' + esc(c.figure) + '"' + box('_audit/' + c.figure, 220) + ' alt="The figure"><figcaption>Figure</figcaption></figure>');
-  for (const src of it.images || []) {
+  for (const src of few ? pics.concat(named.map(p => png(p).slice(1)).filter(x => !pics.includes(x))) : pics) {
     const p = +src.match(/(\d+)\.png$/)[1];
     imgs.push('<figure' + (p === it.page ? ' class="here"' : '') + '><img loading="lazy" src="' + esc(src) + '"' + box(src, 220) + ' alt="PDF page ' + p + '"><figcaption>p. ' + p + '</figcaption></figure>');
   }
-  return imgs.length ? '<div class="imgs">' + imgs.join('') + '</div>' : '';
+  return (imgs.length ? '<div class="imgs">' + imgs.join('') + '</div>' : '') + (few ? '' : pageTiles('pages:' + it.id, named));
 }
 // an addable target with a value, shaped like an item so explain() and editor() work on it
 const asItem = (t, value) => Object.assign({}, t, { key: t.kind, ai: value, loc: [t.kind, t.target], field: null, added: true });
@@ -2590,10 +2601,10 @@ function card(it) {
 function render() {
   document.getElementById('roPark').appendChild(RO_BOX);   // out of #cards before it is replaced, so the panel survives
   const secs = sections();
-  document.getElementById('cards').innerHTML = (finished && !RETURN_TO ? '<div class="done">Review finished. Go back to the terminal to continue the run.</div>' : '') +
+  redraw(document.getElementById('cards'), (finished && !RETURN_TO ? '<div class="done">Review finished. Go back to the terminal to continue the run.</div>' : '') +
     (secs.length ? secs.map(s => '<section id="' + s.id + '"><h2>' + esc(tc(s.title)) + ' (' + (s.count ?? s.items.length) + ')</h2>' + ftPoint(s.items) +
       s.items.map(s.adds ? addCard : s.hand ? handCard : s.earlier ? earlierList : card).join('') + '</section>').join('')
-                 : '<p>Nothing to show here. ' + esc(EMPTY_WHY[view] || '') + '</p>');
+                 : '<p>Nothing to show here. ' + esc(EMPTY_WHY[view] || '') + '</p>'));
   placeOrder(); nav(); progress(); refreshH1(); renderOrder(); markAll(); renderSymbols(); renderToCheck(); renderScanTables(); renderTextPages(); renderFlat(); renderRuleHeads(); renderHeadGroups(); renderHiddenLines(); renderPageNumbers();
 }
 // #227: what the audit marked about the whole book, with every page (DATA.to_check): nothing here is a decision
@@ -2601,8 +2612,12 @@ function renderToCheck() {
   const box = document.getElementById('to-check'), rows = OCR_ONLY ? [] : DATA.to_check || [];
   box.hidden = !rows.length; if (!rows.length || box.innerHTML) return;      // it never changes: an open fold stays open
   box.innerHTML = '<h2 id="toCheckTitle" tabindex="-1">Marked for a Person</h2><p class="ctx">These findings are likely, not certain, and are for a person to check. Nothing was changed because of them.</p>' +
-    rows.map(r => '<details id="check-' + esc(r.slug) + '"><summary>' + esc(tc(r.title)) + ': ' + esc(r.count) + '</summary><p class="ctx">' + esc(upper(r.intro)) + '</p><ul>' +
-      r.lines.map(l => '<li>' + esc(l[0]) + '</li>').join('') + '</ul></details>').join('');
+    rows.map(r => { const id = 'check-' + r.slug, one = r.lines.length === 1 && (r.lines[0][1] || []).length > 1 ? r.lines[0] : null;      // one finding on many pages: those pages are the list
+      return longList(id, esc(tc(r.title)) + ': ' + esc(r.count), esc(upper(r.intro)) + (one ? '</p><p>' + esc(one[0]) : ''), one ? one[1] : r.lines,
+        one ? pageTile : l => checkRow(id, l, r.lines.indexOf(l)), one ? 'tp-grid' : 'rh-list').replace('<details ', '<details id="' + esc(id) + '" '); }).join('');
+}
+function checkRow(id, l, i) {                          // a finding beside its page, or with a fold of its pages
+  const ps = l[1] || [], at = pdfPage(ps[0], PAGE_LABELS[ps[0]]) + ': '; return ps.length === 1 ? pageBeside(ps[0], '<p>' + esc(l[0].startsWith(at) ? upper(l[0].slice(at.length)) : l[0]) + '</p>') : '<li><p>' + esc(l[0]) + '</p>' + (ps.length ? pageTiles(id + '-' + i, ps) : '') + '</li>';
 }
 // #227: tables read from where a scan's words stand (DATA.addable.scan_table), each beside its page. A table is built only when a person selects
 // "Build this table" on that table; there is no button for several. Changing the headers takes an approval back. The server checks every choice again.
@@ -2617,8 +2632,8 @@ function stStatus(t) {
   const a = added(t), v = a && a.value, e = t.earlier || {};
   return a ? 'Approved: this table is built when the review is finished.' + wasBy(t, e.sha === v.sha && e.header_rows === v.header_rows && e.header_cols === v.header_cols) : 'Left as it is.' + changedSince(t, 'this table');
 }
-function leftOut(xs, title) {                          // what can't be decided here, with each reason
-  return !(xs || []).length ? '' : '<details><summary>' + title + ' (' + fmtN(xs.length) + ')</summary><ul>' + xs.map(x => '<li>PDF ' + esc(x.page) + ': ' + esc(x.why) + '</li>').join('') + '</ul></details>';
+function leftOut(xs, title) {                          // what can't be decided here: each page beside its reason
+  return !(xs || []).length ? '' : longList('left:' + title, title + ' (' + fmtN(xs.length) + ')', '', xs, x => pageBeside(x.page, '<p>' + esc(upper(x.why)) + '</p>'), 'rh-list', false);
 }
 function renderScanTables() {
   const box = document.getElementById('scan-tables'), no = (DATA.not_offered || {}).tables || [];
@@ -2704,7 +2719,7 @@ let tpPicked = new Set(), tpAsking = false;
 function renderTextPages() {
   const part = document.getElementById('text-pages'), no = (DATA.not_offered || {}).text_pages || []; part.hidden = OCR_ONLY || !(TEXTP.length || no.length); if (part.hidden) return;
   const open = TEXTP.filter(t => !added(t)); tpPicked = new Set([...tpPicked].filter(id => open.some(t => t.id === id)));
-  part.innerHTML = '<h2 id="tpTitle" tabindex="-1">Scanned Pages That Look Like Plain Text (' + fmtN(TEXTP.length) + ')</h2>' + (TEXTP.length ?
+  redraw(part, '<h2 id="tpTitle" tabindex="-1">Scanned Pages That Look Like Plain Text (' + fmtN(TEXTP.length) + ')</h2>' + (TEXTP.length ?
     '<p>Each of these pages is tagged as one picture, although almost nothing but lines of text is printed on it. A screen reader can already read its words. Open each page at full size and select it only if it holds nothing but text: its picture tag is then taken out, ' +
     'so it requires no description. Keep a page as a picture when it holds a drawing, a map, a formula, handwriting or anything else that matters. In any doubt, keep it.</p>' +
     '<ul class="tp-grid">' + TEXTP.map(t => { const a = added(t), p = pdfPage(t.page, t.page_label), e = t.earlier || {};
@@ -2713,7 +2728,7 @@ function renderTextPages() {
            : finished ? '<b>' + p + '</b><div class="st-status">Kept as a picture</div>' + wholePage(t.page, t.page_label) : '<label><input type="checkbox" data-tp="pick"' + (tpPicked.has(t.id) ? ' checked' : '') + '> ' + p + '</label><br>' + wholePage(t.page, t.page_label) +
              (changedSince(t, 'this page') ? '<div class="st-status">' + changedSince(t, 'this page').trim() + '</div>' : '')) + '</li>'; }).join('') + '</ul>' +
     (finished || !open.length ? '' : '<div class="st-acts"><button type="button" data-tp="none">Clear selection</button>' +
-      '<button type="button" class="primary" data-tp="ask">Treat selected pages as text</button><span role="status" id="tpCount"></span></div><div id="tpAsk"></div>') : '') + leftOut(no, 'Pages That Stay Pictures');
+      '<button type="button" class="primary" data-tp="ask">Treat selected pages as text</button><span role="status" id="tpCount"></span></div><div id="tpAsk"></div>') : '') + leftOut(no, 'Pages That Stay Pictures'));
   TEXTP.forEach(t => { if (marks[t.id]) markCard(document.getElementById('card-' + t.id)); }); tpBar();
 }
 function tpBar() {                                      // the count, the buttons and the question: a tick draws no picture again
@@ -2748,11 +2763,11 @@ function approvalsLine() {                              // for the Finish dialog
     (pnLeft() ? ' ' + plural(pnLeft(), 'group', 'groups') + ' under "Page Numbers Still Read Aloud" ' + (pnLeft() === 1 ? 'has no choice, so screen readers still read its numbers' : 'have no choice, so screen readers still read their numbers') + '.' : '');
 }
 // #227: the strip of the page around a line, as wide as the page, with the line marked: cut out here, so no picture is made for it.
-// A table (r.boxes: [[box, number]], r.alt) has each of its parts marked, with the number at which it is read
+// A table (r.boxes: [[box, number]], r.alt) has each of its parts marked, with the number at which it is read. r.sharp: from the large picture, for tiny marks
 function hgStrip(r) {
   const [l, t, R, b] = r.vis, w = R - l, h = b - t, at = r.boxes || [[r.box, '']], pc = x => Math.round(x * 1000) / 1000 + '%';
   const top = Math.max(0, Math.min(...at.map(([x]) => x[1])) - t - 45), bot = Math.min(h, Math.max(...at.map(([x]) => x[3])) - t + 45), H = Math.max(bot - top, 1);
-  return '<div class="hg-strip" style="aspect-ratio:' + Math.round(w) + ' / ' + Math.round(H) + '"><img loading="lazy" src="' + png(r.page) + '" style="top:' + pc(-100 * top / H) + ';height:' + pc(100 * h / H) + '" alt="' + (r.alt ? esc(r.alt) : 'PDF ' + esc(r.page) + ', the line “' + esc(r.text) + '” as printed') + '">' +
+  return '<div class="hg-strip" style="aspect-ratio:' + Math.round(w) + ' / ' + Math.round(H) + '"><img loading="lazy" src="' + (r.sharp ? large : png)(r.page) + '" style="top:' + pc(-100 * top / H) + ';height:' + pc(100 * h / H) + '" alt="' + (r.alt ? esc(r.alt) : 'PDF ' + esc(r.page) + ', the line “' + esc(r.text) + '” as printed') + '">' +
     at.map(([x, n]) => '<i style="left:' + pc(100 * (x[0] - l) / w) + ';top:' + pc(100 * (x[1] - t - top) / H) + ';width:' + pc(100 * (x[2] - x[0]) / w) + ';height:' + pc(100 * (x[3] - x[1]) / H) + '">' + (n ? '<b aria-hidden="true">' + n + '</b>' : '') + '</i>').join('') + '</div>';
 }
 // #227: headings that a rule added or changed after the AI's decisions (DATA.addable.rule_heading, "Review again" only), beside their page.
@@ -2869,15 +2884,25 @@ function hlStatus(t) {
        : ' Not decided yet.' + (t.before !== 'keep' && !hlOff(t) && as ? ' If you let them read it, it is read as ' + as + '.' : ''));
 }
 const HL_READ = 'Let screen readers read this line', hlSkip = o => 'Let screen readers skip ' + hlThis(o), HL_MEANS = 'Hidden lines stay on the page. Only screen readers skip them.';
+// #227: a page with these lines of it outlined, over its width, since only their height is known (offer.at: from their edge of the page to their top).
+// half: the half of the page around the line. A page whose size isn't known is shown without an outline
+function linesPage(n, ts, half) {
+  const s = SIZES[png(n).slice(1)], alt = ' alt="PDF ' + esc(n) + ', the page with ' + (!s ? '' : ts.length === 1 ? 'the line outlined: ' : 'the lines outlined: ') + ts.map(t => '“' + esc(t.offer.text) + '”').join(', ') + '"';
+  if (!s) return '<div class="imgs"><img loading="lazy" src="' + png(n) + '"' + alt + '></div>';
+  const [w, h] = s, tops = ts.map(t => t.offer.edge === 'bottom' ? h - t.offer.at : t.offer.at), H = half ? h / 2 : h, from = half ? Math.min(h - H, Math.max(0, tops[0] - H / 2)) : 0, pc = x => Math.round(x * 1000) / 1000 + '%';
+  return '<div class="imgs"><div class="hg-strip" style="' + (half ? '' : 'width:' + Math.round(w * Math.min(1, 440 / h)) + 'px;') + 'aspect-ratio:' + Math.round(w) + ' / ' + Math.round(H) + '"><img loading="lazy" src="' + png(n) + '" style="top:' + pc(-100 * from / H) + ';height:' + pc(100 * h / H) + '"' + alt + '>' +
+    tops.map(y => '<i style="left:.6%;top:' + pc(100 * (y - from - 3) / H) + ';width:98.8%;height:' + pc(1700 / H) + '"></i>').join('') + '</div></div>';
+}
+const lineBeside = (t, words) => '<div class="ln-two"><div>' + linesPage(t.page, [t], true) + wholePage(t.page, t.page_label) + '</div><div>' + words + '</div></div>';
 function hlLine(t, onCard, level) {
-  const c = hlChoice(t), id = esc(t.id), o = t.offer, r = hlRule(t), h = level || (onCard ? 'h4' : 'h3');
+  const c = hlChoice(t), id = esc(t.id), o = t.offer, r = hlRule(t), h = level || (onCard ? 'h4' : 'h3'), beside = onCard ? w => lineBeside(t, w) : w => w;
   const b = (v, w) => '<button type="button" data-hlact="' + v + '" aria-label="' + w + ': “' + esc(o.text) + '”">' + w + '</button>';
-  return '<li' + (onCard ? '' : ' id="card-' + id + '"') + ' data-aid="' + id + '"' + (c ? ' class="yes"' : '') + ' tabindex="-1"><' + h + '>“' + esc(o.text) + '”' + (onCard ? ' on ' + pdfPage(t.page, t.page_label) : '') + '</' + h + '>' +
-    '<p>' + hlSaid(t) + (onCard ? ' ' + wholePage(t.page, t.page_label) : r ? ' ' + cardLink(r.id, 'Go to the card of its rule') : o.added ? ' The pipeline hid it, not a rule of the AI.' : '') + '</p>' +
+  return '<li' + (onCard ? '' : ' id="card-' + id + '"') + ' data-aid="' + id + '"' + (c ? ' class="yes"' : '') + ' tabindex="-1">' + beside('<' + h + '>“' + esc(o.text) + '”' + (onCard ? ' on ' + pdfPage(t.page, t.page_label) : '') + '</' + h + '>' +
+    '<p>' + hlSaid(t) + (onCard ? '' : r ? ' ' + cardLink(r.id, 'Go to the card of its rule') : o.added ? ' The pipeline hid it, not a rule of the AI.' : '') + '</p>' +
     '<p class="st-status' + (c ? ' yes' : '') + '" role="status">' + hlStatus(t) + '</p>' +
     (finished ? '' : '<div class="st-acts">' + (c && c.choice === 'keep' ? '' : b('keep', HL_READ)) +
       (c && c.choice === 'hide' ? '' : b('hide', hlSkip(o))) +
-      (added(t) ? b('undo', 'Undo my choice') : '') + '</div>') + '</li>';
+      (added(t) ? b('undo', 'Undo my choice') : '') + '</div>')) + '</li>';
 }
 // every line that a rule hides (296: offer.card), in a fold on its card. None of them needs a choice, so none counts as undecided
 const HL_ALL = {}; (ADDABLE.keep_line || []).forEach(t => { if (t.offer.card) (HL_ALL[t.offer.card] = HL_ALL[t.offer.card] || []).push(t); });
@@ -2915,10 +2940,10 @@ function hlAll(it) {
 function hlRow(t) {
   if (t.offer.why) return hlLine(t, true, 'h5');       // named under "Lines to Check" too: the same choice
   const c = hlChoice(t), o = t.offer, b = (v, w) => '<button type="button" data-hlact="' + v + '" aria-label="' + w + ': “' + esc(o.text) + '” on PDF ' + esc(t.page) + '">' + w + '</button>';
-  return '<li data-aid="' + esc(t.id) + '"' + (c ? ' class="yes"' : '') + ' tabindex="-1"><h5>' + pdfPage(t.page, t.page_label) + ': “' + esc(o.text) + '”</h5>' +
+  return '<li data-aid="' + esc(t.id) + '"' + (c ? ' class="yes"' : '') + ' tabindex="-1">' + lineBeside(t, '<h5>' + pdfPage(t.page, t.page_label) + ': “' + esc(o.text) + '”</h5>' +
     (o.part ? '<p>' + hlPart(o) + '</p>' : '') + (o.added ? '<p>The rule doesn\'t cover this page. The pipeline hid the line because it is the same running head.</p>' : '') +
     (o.untagged ? '<p>This line is not fully tagged, so there is no button for it. If it belongs to the text, add a tag for it in the PDF by hand, so that screen readers read it.</p>' : '') + (c ? '<p class="st-status yes">' + hlStatus(t) + '</p>' : '') +
-    '<div class="st-acts">' + wholePage(t.page, t.page_label) + (finished || o.untagged ? '' : added(t) ? b('undo', 'Undo my choice') : c && c.choice === 'keep' ? b('hide', hlSkip(o)) : b('keep', HL_READ)) + '</div></li>';
+    (finished || o.untagged ? '' : '<div class="st-acts">' + (added(t) ? b('undo', 'Undo my choice') : c && c.choice === 'keep' ? b('hide', hlSkip(o)) : b('keep', HL_READ)) + '</div>')) + '</li>';
 }
 function renderHlAll() {                               // after a choice, on a line or on its rule
   document.querySelectorAll('[data-hlall]').forEach(x => {
@@ -2936,10 +2961,10 @@ function renderHiddenLines() {
       '<p>The rules that hide running heads and page numbers also name these lines, and they may be part of the text. ' + HL_MEANS + ' Compare each line with the page. If it belongs to the text, select "' + HL_READ + '" beside it. The rule still hides its other lines. ' +
       'If it is a running head or a page number, select "Let screen readers skip this line". Labels of chapters and parts are not hidden unless you choose that. ' +
       'A line with a choice is no longer listed for checking in the next result. The others stay as they are.</p>' +
-      [...by].map(([n, ts]) => '<div class="st-two rh-page"><div><h3>' + pdfPage(n, ts[0].page_label) + '</h3><div class="imgs"><img loading="lazy" src="' + png(n) + '"' + box(png(n).slice(1), 440) + ' alt="PDF ' + esc(n) + ', the printed page"></div>' +
+      [...by].map(([n, ts]) => '<div class="st-two rh-page"><div><h3>' + pdfPage(n, ts[0].page_label) + '</h3>' + linesPage(n, ts) +
         wholePage(n, ts[0].page_label) + '</div><ul class="rh-list" data-hl="all" data-ids="' + esc(ts.map(t => t.id).join(' ')) + '"></ul></div>').join('');
   }
-  document.querySelectorAll('ul[data-hl]').forEach(u => { u.innerHTML = u.dataset.ids.split(' ').map(id => hlLine(addById[id], u.dataset.hl === 'card')).join(''); });
+  document.querySelectorAll('ul[data-hl]').forEach(u => redraw(u, u.dataset.ids.split(' ').map(id => hlLine(addById[id], u.dataset.hl === 'card')).join('')));
   HIDDENL.forEach(t => { if (marks[t.id]) markCard(document.getElementById('card-' + t.id)); });
 }
 document.addEventListener('click', e => {
@@ -2954,15 +2979,30 @@ document.addEventListener('click', e => {
 // end of the hidden lines
 // #227: a long list on a card (LONG: its rows and how one is drawn): a fold, ten rows at a time, drawn only while it is open
 const LONG = {}, LONG_ROWS = 10;
-function longList(id, title, intro, rows, draw, cls) {
-  LONG[id] = { rows, draw, cls, page: (LONG[id] || {}).page || 1 };
-  return '<details class="long-list" data-long="' + esc(id) + '"><summary>' + title + '</summary>' + (intro ? '<p class="ctx">' + intro + '</p>' : '') + '<div class="long-body"></div></details>';
+function longList(id, title, intro, rows, draw, cls, open) {      // open (true or false): how it is first shown. It then stays as the person left it
+  const was = LONG[id] || {}; if (open != null) open = was.open ?? open;
+  LONG[id] = { rows, draw, cls, page: was.page || 1, open };
+  return '<details class="long-list" data-long="' + esc(id) + '"' + (open ? ' open' : '') + '><summary>' + title + '</summary>' + (intro ? '<p class="ctx">' + intro + '</p>' : '') + '<div class="long-body">' + (open ? longRows(LONG[id]) : '') + '</div></details>';
+}
+function redraw(box, html) {                           // a list drawn again keeps the pictures it still shows: none is loaded twice, so none flashes
+  const had = new Map(); box.querySelectorAll('img').forEach(i => had.set(i.outerHTML, [...(had.get(i.outerHTML) || []), i]));
+  box.innerHTML = html; box.querySelectorAll('img').forEach(i => { const was = (had.get(i.outerHTML) || []).shift(); if (was) i.replaceWith(was); });
 }
 function longDraw(d) {
-  const l = LONG[d.dataset.long], body = d.querySelector('.long-body'), pages = Math.ceil(l.rows.length / LONG_ROWS); if (!d.open) { body.innerHTML = ''; return; }
-  const pager = pos => pages < 2 ? '' : '<div class="lang-pager" role="group" aria-label="Pages of This List' + (pos ? ', Below the Rows' : '') + '">' + pageButtons(l.page, pages, 'data-longpage') + '</div>';
-  body.innerHTML = pager('') + (pages < 2 ? '' : '<h4 class="long-h" tabindex="-1">Page ' + fmtN(l.page) + ' of ' + fmtN(pages) + '</h4>') + '<ul class="' + l.cls + '">' + l.rows.slice((l.page - 1) * LONG_ROWS, l.page * LONG_ROWS).map(l.draw).join('') + '</ul>' + pager('b');
+  const l = LONG[d.dataset.long], body = d.querySelector('.long-body'); if (l.open != null) l.open = d.open;
+  if (d.open) redraw(body, longRows(l)); else body.innerHTML = '';
 }
+function longRows(l) {
+  const pages = Math.ceil(l.rows.length / LONG_ROWS), pager = pos => pages < 2 ? '' : '<div class="lang-pager" role="group" aria-label="Pages of This List' + (pos ? ', Below the Rows' : '') + '">' + pageButtons(l.page, pages, 'data-longpage') + '</div>';
+  l.page = Math.min(l.page, Math.max(pages, 1));
+  return pager('') + (pages < 2 ? '' : '<h4 class="long-h" tabindex="-1">Page ' + fmtN(l.page) + ' of ' + fmtN(pages) + '</h4>') + '<ul class="' + l.cls + '">' + l.rows.slice((l.page - 1) * LONG_ROWS, l.page * LONG_ROWS).map(l.draw).join('') + '</ul>' + pager('b');
+}
+// #227: the pages that an entry names, beside its words or as a list of small pictures: a person compares them without looking them up
+const PAGE_LABELS = DATA.page_labels || Object.fromEntries((DATA.items || []).filter(it => it.page && it.page_label).map(it => [it.page, it.page_label]));
+const pagePic = (n, high) => '<div class="imgs"><img loading="lazy" src="' + png(n) + '"' + box(png(n).slice(1), high) + ' alt="PDF ' + esc(n) + ', the printed page"></div>';
+const pageBeside = (n, words) => '<li><div class="ln-two pg-two"><div>' + pagePic(n, 440) + wholePage(n, PAGE_LABELS[n]) + '</div><div><h4>' + pdfPage(n, PAGE_LABELS[n]) + '</h4>' + words + '</div></div></li>';
+const pageTile = n => '<li>' + pagePic(n, 320) + '<b>' + pdfPage(n, PAGE_LABELS[n]) + '</b><br>' + wholePage(n, PAGE_LABELS[n]) + '</li>';
+const pageTiles = (id, ps) => longList(id, 'Pages Named (' + fmtN(ps.length) + ')', '', ps, pageTile, 'tp-grid', false);
 document.addEventListener('toggle', e => {               // a list that twFolds has already drawn keeps its rows, and the focus in them
   const d = e.target; if (d.matches && d.matches('details[data-long]') && !(d.open && d.querySelector('.long-body').firstChild)) longDraw(d);
 }, true);
@@ -3440,19 +3480,22 @@ function renderSymbols() {
   const box = document.getElementById('symbols'), gs = (OCR_ONLY ? [] : DATA.symbols || []).map((g, i) => [g, i]).filter(([g]) => symPlaces(g).length);
   box.hidden = !gs.length; if (!gs.length) return;
   const all = gs.reduce((n, [g]) => n + symPlaces(g).length, 0);
-  box.innerHTML = '<h2 id="symTitle" tabindex="-1">Symbols Inside Words (' + fmtN(all) + ')</h2>' +
+  const place = p => { const a = symAdd(p), v = p.vis, b = v && p.box;      // the printed line beside its characters: nothing has to be opened to compare them
+    return '<li><div>' + pdfPage(p.page, p.label) + ': “' + esc(p.before || '') + '<mark>' + (a ? esc(a.value) : '▯') + '</mark>' + esc(p.after || '') + '”' +
+      (a ? ' <a href="#card-' + esc(aid(a)) + '" data-sym-card="' + esc(aid(a)) + '">Change this place</a>' : '') + ' ' + wholePage(p.page, p.label) + '</div>' +
+      (b ? '<div class="imgs">' + hgStrip({ page: p.page, vis: v, sharp: true, boxes: [[[Math.max(v[0], b[0] - 1), b[1] - 1, Math.min(v[2], b[2] + 1), b[3] + 1], '']],
+        alt: 'PDF ' + p.page + ', the printed line with the drawing outlined: “' + (p.before || '') + '▯' + (p.after || '') + '”' }) + '</div>' : '') + '</li>'; };
+  redraw(box, '<h2 id="symTitle" tabindex="-1">Symbols Inside Words (' + fmtN(all) + ')</h2>' +
     '<p>Each of these is a letter or sound mark that the PDF draws as a tiny picture, so a screen reader skips it in the middle of the word. Compare each drawing with the page, look at ' +
     'every place, and enter the character or characters it stands for. No text is suggested: the AI may not write the document\'s text. ' + plural(symLeft(), 'place has', 'places have') + ' no text yet.</p>' +
     '<ul class="sym-list">' + gs.map(([g, i]) => {
       const ps = symPlaces(g), left = ps.filter(p => !symAdd(p)), n = i + 1;
       const what = left.length < ps.length ? 'the ' + plural(left.length, 'place', 'places') + ' without text' : ps.length === 1 ? 'this place' : 'all ' + ps.length + ' places';
       return '<li data-sym="' + i + '">' + (g.image ? '<img loading="lazy" src="_audit/' + esc(g.image) + '" alt="Drawing ' + n + '">' : '') +
-        '<div><strong>Drawing ' + n + '</strong> · ' + plural(ps.length, 'place', 'places') + '<ul>' + ps.map(p => { const a = symAdd(p);
-          return '<li>PDF ' + esc(p.page) + (p.label && String(p.label) !== String(p.page) ? ' (printed ' + esc(p.label) + ')' : '') + ': “' + esc(p.before || '') + '<mark>' + (a ? esc(a.value) : '▯') + '</mark>' + esc(p.after || '') + '”' +
-            (a ? ' <a href="#card-' + esc(aid(a)) + '" data-sym-card="' + esc(aid(a)) + '">Change this place</a>' : '') + '</li>'; }).join('') + '</ul>' +
+        '<div><strong>Drawing ' + n + '</strong> · ' + plural(ps.length, 'place', 'places') + (ps.length > LONG_ROWS ? longList('sym:' + i, 'Places (' + ps.length + ')', '', ps, place, 'sym-places', true) : '<ul class="sym-places">' + ps.map(place).join('') + '</ul>') +
         (finished ? '' : '<div class="sym-acts">' + (left.length ? '<label>Text for ' + what + ': <input type="text" maxlength="20" data-sym-text aria-label="Drawing ' + n + ': text for ' + what + '"></label> ' +
           '<button type="button" data-sym-use aria-label="Use this text: Drawing ' + n + '">Use this text</button>' : '') +
-          (left.length < ps.length ? ' <button type="button" data-sym-clear aria-label="Clear the text of drawing ' + n + '">Clear</button>' : '') + '</div>') + '</div></li>'; }).join('') + '</ul>';
+          (left.length < ps.length ? ' <button type="button" data-sym-clear aria-label="Clear the text of drawing ' + n + '">Clear</button>' : '') + '</div>') + '</div></li>'; }).join('') + '</ul>');
 }
 function symClick(e) {
   const go = e.target.closest('a[data-sym-card]');

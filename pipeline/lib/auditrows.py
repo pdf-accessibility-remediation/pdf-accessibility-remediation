@@ -44,10 +44,12 @@ def photo_words(p):
 
 def symbols(full, digest):
     """Symbols drawn as tiny pictures inside words, with no alt or spoken text in the file: [{'image', 'places': [{obj, page, label, image, before,
-    after}]}], one group per drawing (the same picture data, byte for byte; a symbol without that stands alone), most places first."""
-    has = {f['obj'] for f in digest.get('figures') or [] if str(f.get('alt') or '').strip() or str(f.get('actual_text') or '').strip()}; by = {}
+    after, box?}]}], one group per drawing (the same picture data, byte for byte; a symbol without that stands alone), most places first.
+    box: where the drawing stands on its page (the figure's bbox_pt), when the audit knows it."""
+    figs = digest.get('figures') or []; at = {f['obj']: {'box': f['bbox_pt']} for f in figs if f.get('bbox_pt')}
+    has = {f['obj'] for f in figs if str(f.get('alt') or '').strip() or str(f.get('actual_text') or '').strip()}; by = {}
     for g in full.get('glyphs_in_text') or []:
-        if g.get('obj') not in has: by.setdefault(g.get('same_drawing') or ('alone', g.get('obj')), []).append({k: g.get(k) for k in ('obj', 'page', 'label', 'image', 'before', 'after')})
+        if g.get('obj') not in has: by.setdefault(g.get('same_drawing') or ('alone', g.get('obj')), []).append({**{k: g.get(k) for k in ('obj', 'page', 'label', 'image', 'before', 'after')}, **at.get(g.get('obj'), {})})
     return [{'image': next((x['image'] for x in ps if x['image']), None), 'places': ps} for ps in sorted(by.values(), key=lambda ps: (-len(ps), ps[0]['page'] or 0))]
 
 def still_heading(h, wo, log):
