@@ -24,7 +24,7 @@ The group opens with the reading-order panel and is always listed, so a PDF with
 
 This panel is a fold at the top of "Reading Order" in **Check First**, and at the top of the reading-order decisions in **All** (the first of "Reading order" and "Reading order check"). **Not Reviewed** and the views by choice (**Changed**, **Needs Fixing** and the others) do not show it, because they list cards only; each finding is also a card.
 
-Its heading says how many findings there are to check ("3 findings to check"). Inside are a short explanation, then the findings in sentences, each with a link to its card. When there is nothing to check, the panel says that nothing in the reading order requires a decision and offers only the list of sections. The kinds of finding follow.
+Its heading says how many findings there are to check ("3 findings to check"). Inside are a short explanation, then the findings in sentences, with their pages. Where a decision of the AI takes care of a finding, its present choice stands beside it. When there is nothing to check, the panel says that nothing in the reading order requires a decision and offers only the list of sections. The kinds of finding follow.
 
 #### A section read out of its printed place
 

@@ -744,7 +744,8 @@ The words beside a drawing are the characters stored in the PDF, without their s
 capitals look like ordinary ones. They come from the audit: a run audited earlier keeps the words it has.
 
 - **Use this text** gives what the person enters to every place of that drawing that has no text yet. No text is suggested.
-- Each place is then an ordinary card under "Added by You". "Change this place" opens it, for a place that differs.
+- **Undo** beside a place takes back the text of that place alone, for a place that differs. The field then offers it again.
+  Each place with a text is also an ordinary card under "Added by You".
 - **Clear** takes the text of that drawing back.
 - Two drawings are grouped only when their picture data is identical, so one letter can have more than one row.
 - **Leave without text** records for a drawing that its places stay as they are ([Leaving an item as it is](#leaving-an-item-as-it-is)).
@@ -828,8 +829,8 @@ the earlier name and date. A heading with no choice stays as the rule made it, a
 the button is pressed, also when another person finishes the review.
 
 A cutout of the page with the line marked stands with each heading. Under it the page says what a choice does to the levels: a skipped
-level, a second title (H1), or, after "Not a heading", how many smaller headings then belong to the chapter before. The headings it names
-are links. The check before "Finish review" counts the same headings, because the result keeps a list of all its headings in reading
+level, a second title (H1), or, after "Not a heading", how many smaller headings then belong to the chapter before. It quotes the
+headings it names, with their pages. The check before "Finish review" counts the same headings, because the result keeps a list of all its headings in reading
 order. A result made before that list existed has no such messages, and the page says that the levels are checked in the next result.
 
 In a book with more than ten of these headings, lines that look alike (all uppercase, or all starting with a number) are also shown
@@ -841,7 +842,9 @@ choice ordinary text. One press takes that back, but only for the lines that thi
 A rule that hides running heads or page numbers can also name a line of the text: a chapter's label above its title, a list's title, a
 label in a drawing. The pipeline compares every hidden line with the lines hidden on nearby pages and names the ones that look like
 neither a running head nor a page number (#227). "Hidden Lines to Check" has one card for each page: the image of the page on the left,
-on which the lines are outlined, and the lines directly beside it, each with the reason and its choices. They also come first in the list on the card of their rule (next section). Hidden lines stay on the page. Only
+on which the lines are outlined, and the lines directly beside it, each with the reason, its rule (name,
+place on the page, pages, how many lines it matches, and the present choice for it) and its own choices. A card repeats what it requires from
+another card and never sends the reader there. They also come first in the list on the card of their rule (next section). Hidden lines stay on the page. Only
 screen readers skip them. The outline spans the page's width, because only the height of a line is recorded.
 A card with a list of lines shows no picture of the first page of the rule's range. A card without one (an older run) still does.
 
@@ -917,7 +920,7 @@ without a choice.
   numbers"** records that screen readers still read them. "Undo" takes either back.
 - **A group that nothing confirms** has a colored edge and says so. Its numbers may belong to hymns, entries or plates, which a listener
   needs. The page asks a second time and names the pages before it hides them.
-- **The numbers of a rule** appear here only while that rule is rejected. When the book confirms only some of them, the
+- **The numbers of a rule** appear here only while that rule is rejected, with the rule printed above them. When the book confirms only some of them, the
   others stand in a second group with the caution above. Approving the rule again removes the groups and their choices.
 - **A line with the choice "Let screen readers read this line"** is not hidden with its group, whichever choice was made first. "Let screen
   readers skip it with the others" takes that choice back.

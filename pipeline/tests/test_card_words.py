@@ -214,6 +214,22 @@ def test_what_a_rejection_would_bring_back_stays_named(tmp_path, monkeypatch):
     assert 'nothing to check' in text and 'requires a decision' in text and '1 section is read out of place, but the AI\'s decisions take care of it' in text
 
 
+def test_a_hidden_line_prints_the_rule_that_hides_it(tmp_path, monkeypatch):
+    """#227 (331): what was only on the rule's card, behind a link: its name, where it applies, its pages, how many lines, and the present choice for it."""
+    lines = [{'page': 1, 'text': 'A Title', 'card': 1, 'rule': 1, 'as': 'heading', 'edge': 'top', 'at': 40, 'why': 'words'}, {'page': 2, 'text': 'Heads', 'card': 1, 'as': 'text', 'edge': 'top', 'at': 40}]
+    items = core.build_items({'artifacts': {'text_rules': [{'label': 'heads', 'regex': 'x', 'band': 'top', 'pages': [1, 3]}]}}, AUDIT, PARTS, FOUND); saved = {'decisions': {items[0]['id']: {'status': 'approved'}}}
+    line = drawn(tmp_path, monkeypatch, items=items, addable={K.KIND: K.addable(K.offers([lines[:1]], None, lines))}, hidden_lines=lines, saved=saved, say='hlLine(HIDDENL[0])')
+    box = re.search(r'<dl class="fields rule-box">(.*?)</dl>', line, re.S).group(1); said = {k: re.sub('<[^>]*>', '', v) for k, v in re.findall(r'<dt>(.*?)</dt><dd>(.*?)</dd>', box)}
+    assert said == {'Rule': '“Heads”', 'Where on the Page': 'Top of the page (running-head area)', 'Pages': said['Pages'], 'Matches': '2 lines', 'Choice for the Rule': 'Approved'} and '1' in said['Pages'] and '3' in said['Pages']
+    assert '#card-' not in line
+
+
+def test_only_messages_and_lists_lead_to_a_card():
+    """#227 (331): a card repeats what it requires from another one. A link to a card stands in a message that names what to settle, in the lists at the side, and nowhere else."""
+    s = open(PAGE, encoding='utf-8').read(); links = [ln.strip() for ln in s.splitlines() if 'href="#card-' in ln]
+    assert [x.split('=')[0].strip() for x in links if 'data-view="priority"' not in x and 'data-ft="card"' not in x] == ['const probLink', 'const link'] and 'data-goto' not in s and 'data-sym-card' not in s
+
+
 def test_tags_without_sections_offer_no_list(tmp_path, monkeypatch):
     html, text = order(tmp_path, monkeypatch, entries=[], flat=True)
     assert 'requires a decision' in text and 'have no sections' in text and 'list of sections' not in text and 'roAll' not in html and 'needs a look' not in open(PAGE, encoding='utf-8').read()

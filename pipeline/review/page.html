@@ -358,6 +358,7 @@ button:disabled { opacity: .65; cursor: not-allowed; }   /* review 31: a disable
 .fields dd { margin: 0; overflow-wrap: anywhere; min-width: 0; }
 .fields pre { margin: 0; } .fields dd > p:first-child { margin-top: 0; }   /* a row's label and its first line stand at one height */
 .edit-label { font-size: 13px; color: var(--muted); margin-bottom: 2px; }
+.rule-box { background: var(--sunk); border-radius: 6px; padding: 6px 10px; margin: 6px 0; }      /* a rule of the AI, printed where another part of the page speaks of it */
 .entry-list { margin: 4px 0; padding-left: 18px; } .fields .long-list { margin: 4px 0; }
 .card .id { font-size: 11px; color: var(--muted); margin-top: 6px; }
 .card .id code { font-size: 11px; }
@@ -784,7 +785,23 @@ const ERR_IDS = {}; let errN = 0;
 const errId = id => ERR_IDS[id] || (ERR_IDS[id] = 'err-' + (++errN));   // card ids hold spaces: never in an id list
 const cardName = id => { if (String(id).startsWith('add:language_form:')) return 'Added word form: "' + String(id).slice(18, 98) + '"';   // item 13
   const t = byId[id] || addById[id]; return t ? (t.kind || '') + ': ' + itemName(t).slice(0, 80) : id; };
-const probLink = id => byId[id] || addById[id] ? '<a href="#card-' + esc(id) + '" data-card="card-' + esc(id) + '">' + esc(cardName(id)) + '</a>' : esc(cardName(id));   // in a card: goCard
+const probLink = id => byId[id] || addById[id] ? '<a href="#card-' + esc(id) + '" data-card="card-' + esc(id) + '">' + esc(cardName(id)) + '</a>' : esc(cardName(id));   // in a message, never on a card: goCard
+// #227 (331): a card never sends the reader to another card. What the other one says that is needed here is printed here: its name, its page and its present choice
+const STATE_NAMES = { approved: 'Approved', changed: 'Changed', rejected: 'Rejected', seen: 'Seen' };
+const stateName = id => addById[id] ? (addById[id].kind === 'heading_group' ? hgStatus(addById[id]) : 'Added by You') : STATE_NAMES[(state.decisions[id] || {}).status] || 'Not Reviewed';
+const stateNow = id => '<span data-state="' + esc(id) + '">' + stateName(id) + '</span>';
+function statesSay() { document.querySelectorAll('[data-state]').forEach(el => { const t = stateName(el.dataset.state); if (el.textContent !== t) el.textContent = t; }); }
+const otherCard = id => { const t = byId[id] || addById[id], n = cardName(id); return '“' + esc(n) + '”' + (!t ? '' : ' (' + (t.page != null && !n.includes('PDF') ? pdfPage(t.page, t.page_label) + ', ' : '') + stateNow(id) + ')'); };
+const BANDS = { top: 'Top of the page (running-head area)', bottom: 'Bottom of the page (footer area)', any: 'Anywhere on the page' };
+function ruleBlock(id) {                                // a rule of the AI, wherever another part of the page speaks of it
+  const it = byId[id]; if (!it) return ''; const r = it.ai || {}, n = hlRows(it).length, rows = [], row = (k, v) => rows.push('<dt>' + k + '</dt><dd>' + v + '</dd>');
+  row('Rule', '“' + esc(itemName(it)) + '”');
+  if (r.band) row('Where on the Page', esc(BANDS[r.band] || upper(String(r.band))));
+  row('Pages', isPages(it.pages) ? esc(pagesFromTo(it.pages)) :'The whole book');
+  if (n && DATA.hidden_lines) row('Matches', fmtN(n) + (n === 1 ? ' line' : ' lines'));
+  row('Choice for the Rule', stateNow(id));
+  return '<dl class="fields rule-box">' + rows.join('') + '</dl>';
+}
 const NOT_YOURS = { ai: ' This is the AI\'s choice: reject it to continue, or change it.',
                     earlier: ' This choice was carried over from a previous session: reject it to continue, or change it.' };
 const tailOf = p => p.tail === false ? '' : (NOT_YOURS[p.origin] || '');   // review 11 M2: a text that says it already has no tail
@@ -799,7 +816,7 @@ function wanted() {                                    // card id → {html, par
   const put = (id, html, parts) => { const m = w[id] || (w[id] = { html: [], parts: [], whole: false }); m.html.push(html); if (parts) m.parts.push(...parts); else m.whole = true; };
   for (const p of P.fields || []) { put(p.card, esc(p.fix) + tailOf(p), p.parts); if (p.keep) w[p.card].keep = true; }
   for (const c of P.conflicts || []) for (const id of c.cards)
-    put(id, esc(c.fix) + (c.cards.length > 1 ? ' It conflicts with ' + c.cards.filter(x => x !== id).map(probLink).join(' and ') + '.' : '') + (NOT_YOURS[c.origin] || ''));
+    put(id, esc(c.fix) + (c.cards.length > 1 ? ' It conflicts with ' + c.cards.filter(x => x !== id).map(otherCard).join(' and ') + '.' : '') + (NOT_YOURS[c.origin] || ''));
   return w;
 }
 const typing = el => el && el.contains(document.activeElement) && Date.now() - lastInput < 1000;
@@ -1033,7 +1050,7 @@ function ocrWord(w) {                                  // an OCR-word reading: t
   const it = byId['ocr_words:' + w.id];
   const reads = it ? current(it) : w.reads;
   const t = '“' + esc(w.text) + '”' + (reads ? ' read as “' + esc(reads) + '”' : ' (no reading)') + (w.count > 1 ? ' (' + w.count + ' times in the book)' : '');
-  return it ? '<a href="#card-' + esc(it.id) + '" data-view="all">' + t + '</a>' : t + (reads ? ' (the AI\'s reading, reviewed on the work-order review page)' : '');
+  return it ? t + ' (' + stateNow(it.id) + ')' : t + (reads ? ' (the AI\'s reading, reviewed on the work-order review page)' : '');
 }
 // #210: the corrections, one per page (OCR.corrections); an open editor's text is kept here across redraws (a verdict
 // recorded meanwhile redraws the section), with the text it opened with, so leaving or finishing can warn about it
@@ -1783,13 +1800,13 @@ function handSummary() {
 function todoHtml() {
   const he = DATA.hand_edit || {}, ts = he.targets || [], open = it => !(state.decisions[it.id] || {}).status, li = [];
   const alt = ts.filter(t => !handDone(t)).length;
-  li.push(alt ? '<li>Alt text to decide: ' + alt + ' of ' + ts.length + ' ' + (ts.length === 1 ? 'figure' : 'figures') + ' under "' + esc(tc('Edited by hand')) + '" (<a href="#edited" data-view="priority">go</a>)</li>'
+  li.push(alt ? '<li>Alt text to decide: ' + alt + ' of ' + ts.length + ' ' + (ts.length === 1 ? 'figure' : 'figures') + ' under "' + esc(tc('Edited by hand')) + '"</li>'
               : ts.length ? '<li>✓ Every figure the edit touched has a choice</li>' : '');
   const byG = {};
   for (const it of items) if (it.priority && open(it)) (byG[it.priority] = byG[it.priority] || []).push(it);
-  for (const g of Object.keys(byG)) li.push('<li>Check: ' + byG[g].length + ' under "' + esc(tc(DATA.groups[g])) + '" (<a href="#grp-' + g + '" data-view="priority">go</a>)</li>');
+  for (const g of Object.keys(byG)) li.push('<li>Check: ' + byG[g].length + ' under "' + esc(tc(DATA.groups[g])) + '"</li>');
   const other = items.filter(it => !it.priority && open(it));
-  if (other.length) li.push('<li>Other decisions: ' + other.length + ' not reviewed (<a href="#card-' + esc(other[0].id) + '" data-view="left">go</a>)</li>');
+  if (other.length) li.push('<li>Other decisions: ' + other.length + ' not reviewed. "Not Reviewed" under "Show" lists them.</li>');
   return li.join('') + (alt || Object.keys(byG).length || other.length ? '' : '<li>Nothing left: select "Finish review."</li>');
 }
 function handCard(t) {
@@ -1806,12 +1823,12 @@ function handCard(t) {
   else if (t.ai_decoration) row('Suggested by the AI', 'This looks like decoration (' + esc(t.ai_decoration) + '). Add alt text only if it shows something a reader needs.');
   else if (t.ai_deferral) row('Left to You by the AI', esc(t.ai_deferral) + ' To ask the AI about this figure, close this page and select Ask the AI for More on the run page.');
   if (t.ai && t.ai_concern) row('Concern from the AI', esc(t.ai_concern));
-  row('Now', a ? (a.kind === 'decoration' ? 'Marked as decoration, so screen readers skip it' : 'Added: “' + esc(String(a.value).slice(0, 160)) + '”') + ' · <a href="#card-' + esc(aid(a)) + '" data-card="card-' + esc(aid(a)) + '">' + esc('Go to your addition') + '</a>'
+  row('Now', a ? (a.kind === 'decoration' ? 'Marked as decoration, so screen readers skip it' : 'Added: “' + esc(String(a.value)) + '”')
                : left ? 'Left without alt text.' : 'No alt text yet.' + (leftOld(t) ? LEFT_CHANGED : ''));
   const add = (kind, target, w, cls) => '<button type="button"' + cls + ' data-add-kind="' + esc(kind) + '" data-add-target="' + esc(target) + '">' + w + '</button>';
   return '<article class="card hand"' + (a || left ? ' data-done="1"' : '') + ' id="hand-' + id + '" tabindex="-1"><dl class="fields">' + rows.join('') + '</dl>' +
     (it ? imagesHtml(it) : '') +
-    (a || finished ? '' : '<div class="controls">' + add(t.kind, t.target, 'Add alt text', ' class="primary"') + (handDeco(t) ? add('decoration', t.target, 'Mark as decoration', '') : '') +
+    (finished ? '' : a ? '<div class="controls">' + undoBtn('data-hand="undo-add"', 'PDF ' + t.page + (a.kind === 'decoration' ? ', marked as decoration' : ', the alt text you added')) + '</div>' : '<div class="controls">' + add(t.kind, t.target, 'Add alt text', ' class="primary"') + (handDeco(t) ? add('decoration', t.target, 'Mark as decoration', '') : '') +
       (left ? undoBtn('data-hand="undo"', 'PDF ' + t.page + ', left without alt text') : '<button type="button" data-hand="leave" aria-describedby="leave-' + id + '">Leave without alt text</button><span class="ctx" id="leave-' + id + '">Screen readers announce a figure without a description.</span>') + '</div>') + '</article>';
 }
 function earlierList(er) {
@@ -1869,6 +1886,7 @@ function setView(v) { view = v; const r = document.querySelector('input[name=vie
 function updateCounts() {                              // the counts in the "Show" labels, after every choice and every check
   const n = viewCounts(viewCtx(), items.map(it => it.id), cardAdds().map(aid));
   document.querySelectorAll('[data-count]').forEach(el => { const t = '(' + fmtN(n[el.dataset.count]) + ')'; if (el.textContent !== t) el.textContent = t; });
+  statesSay();
 }
 const MOST_FIRST = new Set([2, 8]);                    // the groups with the most frequent first (review/core.py order())
 function aiSections() {
@@ -2167,12 +2185,11 @@ function settledBy(x) {
   return null;
 }
 const settleWords = st => st.clear ? 'the AI\'s decoration rules remove the text read around it, so after the changes it is read in its place, if you approve them'
-  : st.tie ? 'the AI\'s captions decision ties it to its figure if you approve it'
-  : (st.rules.length === 1 ? 'the AI\'s rule “' + esc(st.rules[0].label) + '” removes it' : 'the AI\'s rules ' + st.rules.map(r => '“' + esc(r.label) + '”').join(' and ') + ' remove it') +
+  : st.tie ? 'the AI\'s captions decision (' + stateNow(st.id) + ') ties it to its figure if you approve it'
+  : (st.rules.length === 1 ? 'the AI\'s rule “' + esc(st.rules[0].label) + '” (' + stateNow(st.id) + ') removes it' : 'the AI\'s rules ' + st.rules.map(r => '“' + esc(r.label) + '” (' + stateNow(r.id) + ')').join(' and ') + ' remove it') +
     ' from the reading order if you approve ' + (st.rules.length === 1 ? 'the rule' : 'them');
 const unsettled = x => (x.hidden_by_rules || []).length || x.tied_by ? ' The AI\'s decision that would take care of it is rejected.' : '';
 const HANDFIX = '<a href="https://pdf-accessibility-remediation.github.io/review-reading-order.html#fixing-the-reading-order-by-hand" target="_blank" rel="noopener">How to fix it by hand</a> (opens the documentation in a new tab).';
-const cardLink = (id, text) => byId[id] ? '<a href="#card-' + esc(id) + '" data-card="card-' + esc(id) + '">' + text + '</a>' : text;
 // #227: the card "Figures and Tables Moved": one row for each figure or table, every one of them, ten at a time. The ticked ones move
 const FIGS = 'reading_order:figures', FIG_STEP = 10;
 let figPage = 1;
@@ -2251,8 +2268,8 @@ function findingRows(it, row) {                        // a reading-order findin
     const tid = 'add:move_section:' + a.entry, added = state.additions.some(x => aid(x) === tid);
     const by = moveItems.find(m => (state.decisions[m.id] || {}).status !== 'rejected' && m.ai && m.ai.pages && m.ai.pages[0] <= a.pages[0] && a.pages[0] <= m.ai.pages[1]);
     const n = moveItems.filter(m => (state.decisions[m.id] || {}).status !== 'rejected').length + state.additions.filter(x => x.kind === 'move_section').length;
-    row('What you can do', (by ? 'The AI moves this section: check where it lands on ' + cardLink(by.id, 'the AI\'s section move') + ', and change it there if needed, or say in a note what should happen.'
-      : added ? 'You added a section move for it: see its card under Added by You, which shows where it lands.'
+    row('What you can do', (by ? 'The AI moves this section: ' + moveSays(by) + ' Its present choice: ' + stateNow(by.id) + '. If that is the wrong place, change the pages on the card “' + esc(cardName(by.id)) + '”, or say in a note what should happen.'
+      : added ? 'You added a section move for it. Its card stands under Added by You and shows where the section lands.'
       : n >= MAX_MOVES && addById[tid] ? 'A work order holds at most ' + MAX_MOVES + ' section moves, and this one has ' + n + ': reject or change one of them to move this section instead, or say in a note what should happen.'
       : addById[tid] ? '<button type="button" data-addmove="' + esc(a.entry) + '">Add a section move</button> puts it back in its printed place, with a preview of where it lands; or say in a note what should happen.'
       : 'A section move cannot put this one back: the pipeline moves a section only within the section around it, at a page another section starts on, and the preview finds no such place. Say in a note what should happen, for example “move it by hand in Acrobat” or “fine as it is.”') +
@@ -2365,6 +2382,12 @@ function moveRows(it, row) {
       ', inside the ' + esc(m.host) + ' on PDF ' + esc(m.host_pages[0]) + '–' + esc(m.host_pages[1]) + (ok ? '' : ' <span class="flag">(the preview expected a refusal: the trial run is what will happen)</span>')
     : '<span class="flag">The move was not made: ' + esc(t.refused) + '.</span>' + (ok ? ' <span class="flag">(the preview expected it to work: the trial run is what will happen)</span>' : ''));
 }
+function moveSays(it) {                                 // what a move of the AI does, in a sentence, for the card of the section it moves
+  const d = state.decisions[it.id] || {}, mine = d.status === 'changed' && d.value, v = mine ? d.value : it.ai, sp = movePvs[it.id], pv = samePv(sp, v) ? sp : mine ? {} : it.context;
+  const own = !mine && ((it.context.trial || {}).made || {}).own_place && it.context.trial.made, ps = own ? own.pages : v.pages || [];
+  const at = !own && pv.candidates === 1 && pv.host_found && (pv.siblings_after || []).find(e => e.id === pv.lands_before);
+  return 'PDF ' + esc(ps[0]) + '–' + esc(ps[1]) + ' is read ' + (own && own.after_page ? 'after PDF ' + esc(own.after_page) : 'before PDF ' + esc(own ? own.before_page : v.before_page)) + (at ? ', just before “' + roName(at) + '”' : '') + '.';
+}
 // a move card's rows after a choice, in place, so the focus stays: "Change" follows the page named, "Approve" the section's own place
 function moveFields(it, art) {
   const d = document.createElement('div'); d.innerHTML = card(it);
@@ -2417,25 +2440,24 @@ function renderOrder() {
   if (F.away.length) li.push(plural(F.away.length, 'section is', 'sections are') + ' read out of ' + (F.away.length === 1 ? 'its' : 'their') +
     ' printed place, and none of the AI\'s decisions takes care of ' + (F.away.length === 1 ? 'it' : 'them') + ': ' +
     F.away.map(f => { const e = es[f.i], t = esc((e.text ? String(e.text).slice(0, 40) : roStyle(e) || 'A section') + ' (PDF ' + f.first + ')');
-      return byId['reading_order:away:' + e.id] ? cardLink('reading_order:away:' + e.id, t)
-        : t + ' (it has no card of its own, because the AI\'s decision that would take care of it is rejected: add a note on that decision\'s card instead)'; }).join('; ') + '.');
+      return byId['reading_order:away:' + e.id] ? t
+        : t +' (it has no card of its own, because the AI\'s decision that would take care of it is rejected: add a note on that decision\'s card instead)'; }).join('; ') + '.');
   if (F.hidden.length) li.push(plural(F.hidden.length, F.away.length ? 'more section is' : 'section is', F.away.length ? 'more sections are' : 'sections are') + ' read out of place, but the AI\'s decisions take care of ' +
     (F.hidden.length === 1 ? 'it' : 'them') + ': text its decoration rules remove from the reading order, such as page numbers and running heads, captions it ties to their figures, ' +
     'or a section read in its place once the rules remove the text read around it. ' +
     'If you reject one of those decisions, its sections are listed here as out of place again.');
   if (F.jumps.length) li.push('On ' + plural(F.jumps.length, 'page', 'pages') + ', the text jumps back up the same column two or more times in reading order: ' +
-    F.jumps.map(j => cardLink('reading_order:jump:' + j.page, 'PDF ' + j.page + ' (' + plural(j.jumps_up, 'time', 'times') + ')')).join(', ') +
+    F.jumps.map(j => 'PDF ' + j.page + ' (' + plural(j.jumps_up, 'time', 'times') + ')').join(', ') +
     '. A screen reader may read the lines on ' + (F.jumps.length === 1 ? 'that page' : 'those pages') + ' out of order.');
-  if (F.across.length) li.push(plural(F.across.length, 'page in columns is', 'pages in columns are') + ' read across the columns: PDF ' + F.across.map(esc).join(', ') + '. ' +
-    cardLink('reading_order:across', 'Go to the pages read across the columns') + '.');
+  if (F.across.length) li.push(plural(F.across.length, 'page in columns is', 'pages in columns are') + ' read across the columns: PDF ' + F.across.map(esc).join(', ') + '.');
   const FIG = byId['reading_order:figures'];
-  if (FIG) li.push(FIG.context.count_moves == null ? 'The figures and tables the pipeline moves back to their page were not worked out for this run. ' + cardLink(FIG.id, 'Go to the Figures and Tables Moved card') + '.'
+  if (FIG) li.push(FIG.context.count_moves == null ? 'The figures and tables the pipeline moves back to their page were not worked out for this run.'
     : (figEach(FIG) ? figKinds(FIG.context.moves) + (FIG.context.count_moves === 1 ? ' is' : ' are') : plural(FIG.context.count_moves, 'figure is', 'figures are')) + ' read pages away from ' + (FIG.context.count_moves === 1 ? 'its' : 'their') +
       ' own page; ' + (FIG.context.ai_off ? 'the AI turned off moving ' + (FIG.context.count_moves === 1 ? 'it' : 'them') + ' back for this book' : 'the pipeline moves ' + (FIG.context.count_moves === 1 ? 'it' : 'them') + ' back to be read on ' + (FIG.context.count_moves === 1 ? 'its page' : 'their pages')) +
-      (figEach(FIG) ? ' (its card has a choice for each)' : ' (Approve or Reject on its card)') + '. ' + cardLink(FIG.id, 'Go to the Figures and Tables Moved card') + '.');
+      (figEach(FIG) ? ' (the card “Figures and Tables Moved” has a choice for each)' : ' (Approve or Reject on the card “Figures and Tables Moved”)') + '.');
   if (F.late.length) li.push(plural(F.late.length, 'small section is', 'small sections are') +
     ' read more than 5 pages after ' + (F.late.length === 1 ? 'its' : 'their') + ' printed page, because a longer section before ' + (F.late.length === 1 ? 'it' : 'them') +
-    ' already reads past it. This is common in InDesign books and is not a failure. ' + cardLink('reading_order:late', 'Go to the Small Sections Read Late card') + '.' +
+    ' already reads past it. This is common in InDesign books and is not a failure.' +
     (F.lateDone.length ? ' ' + plural(F.lateDone.length, 'more is', 'more are') + ' not counted, because the AI\'s decisions take care of ' + (F.lateDone.length === 1 ? 'it' : 'them') +
       ' (text its decoration rules remove, or captions it ties to their figures).' : ''));
   if (!RO.flat && li.length) h += '<ul class="ro-find">' + li.map(x => '<li>' + x + '</li>').join('') + '</ul>';
@@ -2465,7 +2487,7 @@ function renderOrder() {
         (e.skip ? ' <span class="ctx">Not compared: a figure or note that is placed where the text refers to it.</span>' : '') +
         (mv ? ' <span class="flag">' + mv.who + '</span>' : '') +
         (ld ? ' <span class="flag">A moved section is placed just before this one.</span>' : '') + '</button>' +
-        ((fr || lr) ? ' ' + cardLink((fr || lr).id, (fr || lr).tie ? 'Go to the captions decision' : 'Go to the rule') : '') + '</li>';
+        '</li>';
     });
     h += '</ol>';
   }
@@ -2483,8 +2505,6 @@ function goCard(id) {                                  // a card from the panel:
 }
 document.getElementById('readingOrder').addEventListener('change', e => { if (e.target.id === 'roAll') { roAll = e.target.checked; renderOrder(); document.getElementById('roAll').focus(); } });      // the tick was drawn again
 document.getElementById('readingOrder').addEventListener('click', e => {             // a row shows its first page under it
-  const ln = e.target.closest('a[data-card]');
-  if (ln) { e.preventDefault(); goCard(ln.dataset.card); return; }
   const b = e.target.closest('.ro-row'); if (!b) return;
   const li = b.parentElement, had = li.querySelector('.imgs'); if (had) { had.remove(); return; }
   const p = RO.entries[+b.dataset.ro].first;
@@ -2598,7 +2618,7 @@ function card(it) {
   else if (it.key === 'artifacts') {
     const r = it.ai || {};
     row('Hides', '<span data-hlhides="' + esc(it.id) + '">' + hidesWords(it) + '</span>');
-    if (r.band) row('Where on the page', esc({ top: 'Top of the page (running-head area)', bottom: 'Bottom of the page (footer area)', any: 'Anywhere on the page' }[r.band] || upper(String(r.band))));
+    if (r.band) row('Where on the page', esc(BANDS[r.band] || upper(String(r.band))));
     if (r.type || r.subtype) row('Marked as', esc(artifactWord(r.type, r.subtype)));
     if (c.hides) row('Reading order', settlesWords(c.hides));
   } else if (it.key !== 'flatten' && it.key !== 'keep_lists') row('AI\'s choice', linesHtml('entry:' + it.id, entryLines(it), 'All Entries'));
@@ -2865,7 +2885,7 @@ function rhStatus(t) {
 // #227 (283): what the check says about the levels around a heading, beside its choice and on the card of a heading (PROBS.heads, lib/headlist.py)
 let headLast = null;                                    // [the card last decided here or under "Lines That Look Like Headings", what stood beside it, where it is said]
 const headSays = id => ((PROBS || {}).heads || {})[id] || [];
-const headHtml = id => headSays(id).map(x => '<span class="flag">' + withLinks(x.say, x.links, (c, words) => '<a href="#card-' + esc(c) + '" data-card="card-' + esc(c) + '">' + esc(words) + '</a>') + '</span>').join('<br>');
+const headHtml = id => headSays(id).map(x => '<span class="flag">' + withLinks(x.say, x.links, (_c, words) => esc(words)) + '</span>').join('<br>');
 function headNotes() {
   document.querySelectorAll('#rule-heads .rh-note, #head-groups .rh-note').forEach(p => { const h = headHtml(p.closest('[data-aid]').dataset.aid); if (p.innerHTML !== h) p.innerHTML = h; });
   if (headLast) { const now = headSays(headLast[0]).map(x => x.say).join(' '); if (now !== headLast[1]) { headLast[1] = now; const at = document.querySelector('[data-aid="' + CSS.escape(headLast[0]) + '"] .st-status'); document.getElementById(headLast[2]).textContent = (at ? at.textContent + ' ' : '') + (now || 'No warning about the heading levels here any more.'); } }
@@ -2890,7 +2910,7 @@ if (RULEH.length > RH_MANY) {
 }
 const rhNot = t => { const a = added(t) || {}; return a.value === 'P' && a.group === true; };      // set by the button of its group: a line decided on its own keeps its choice
 function rhGroup(g, i) {
-  const open = g.ts.filter(t => !added(t)).length, not = g.ts.filter(rhNot).length, all = g.ts.filter(t => (added(t) || {}).value === 'P').length, li = t => { const w = '<a href="#card-' + esc(t.id) + '" data-card="card-' + esc(t.id) + '">“' + esc(t.offer.text) + '”</a>, ' + pdfPage(t.page, t.page_label); return '<li>' + (t.offer.pic ? picBeside(hgStrip({ page: t.page, text: t.offer.text, again: true, ...t.offer.pic }), w) : w) + '</li>'; };
+  const open = g.ts.filter(t => !added(t)).length, not = g.ts.filter(rhNot).length, all = g.ts.filter(t => (added(t) || {}).value === 'P').length, li = t => { const w = '“' + esc(t.offer.text) + '”, ' + pdfPage(t.page, t.page_label); return '<li>' + (t.offer.pic ? picBeside(hgStrip({ page: t.page, text: t.offer.text, again: true, ...t.offer.pic }), w) : w) + '</li>'; };
   return '<section class="rh-group" data-group="' + i + '" tabindex="-1" aria-labelledby="rhg-' + i + '"><h4 id="rhg-' + i + '">' + fmtN(g.ts.length) + ' ' + esc(g.what) + ', ' + (g.now === 'P' ? 'left as ordinary text' : rhName(g.now)) + '</h4>' +
     '<ul>' + g.ts.map(li).join('') + '</ul>' +
     '<p class="st-status" id="rhgs-' + i + '">' + (all ? plural(all, 'line is', 'lines are') + ' chosen as not a heading' + (not && all > not ? ', ' + fmtN(all - not) + ' of them on ' + (all - not === 1 ? 'its' : 'their') + ' own' : '') + '. ' : '') + (open ? plural(open, 'line has', 'lines have') + ' no choice.' : 'Every line has a choice.') + '</p>' +
@@ -2918,8 +2938,7 @@ document.getElementById('rule-heads').addEventListener('change', e => {
   rhPick[t.id] = s.value; b.disabled = !s.value;
 });
 document.getElementById('rule-heads').addEventListener('click', e => {
-  const ln = e.target.closest('a[data-card]'), gb = e.target.closest('button[data-rhg]');
-  if (ln) { e.preventDefault(); goCard(ln.dataset.card); return; }
+  const gb = e.target.closest('button[data-rhg]');
   if (gb && !finished) {
     const i = +gb.closest('[data-group]').dataset.group, g = RHG[i], not = gb.dataset.rhg === 'not';
     if (not && !state.reviewer.trim()) return needName();
@@ -2973,7 +2992,7 @@ function hlLine(t) {
   const c = hlChoice(t), id = esc(t.id), o = t.offer, r = hlRule(t);
   const b = (v, w) => '<button type="button" data-hlact="' + v + '" aria-label="' + w + ': “' + esc(o.text) + '”">' + w + '</button>';
   return '<li id="card-' + id + '" data-aid="' + id + '"' + (c ? ' class="yes"' : '') + ' tabindex="-1"><h3>“' + esc(o.text) + '”</h3>' +
-    '<p>' + hlSaid(t) + (r ? ' ' + cardLink(r.id, 'Go to the card of its rule') : o.added ? ' The pipeline hid it, not a rule of the AI.' : '') + '</p>' +
+    '<p>' + hlSaid(t) + (!r && o.added ? ' The pipeline hid it, not a rule of the AI.' : '') + '</p>' + (r ? ruleBlock(r.id) : '') +
     '<p class="st-status' + (c ? ' yes' : '') + '" role="status">' + hlStatus(t) + '</p>' +
     (finished ? '' : '<div class="st-acts">' + (c && c.choice === 'keep' ? '' : b('keep', HL_READ)) +
       (c && c.choice === 'hide' ? '' : b('hide', hlSkip(o))) +
@@ -3195,7 +3214,7 @@ function pnGroup(t) {
   const o = t.offer, ns = o.numbers, a = ns[0], z = ns[ns.length - 1], rows = [], row = (k, v) => rows.push('<dt>' + tc(k) + '</dt><dd>' + v + '</dd>'), edges = [...new Set(ns.map(n => n.edge))], one = ns.length === 1;
   row('Numbers', '<b>' + (one ? '1 number, ' + esc(a.text) : fmtN(ns.length) + ' numbers, ' + esc(a.text) + ' to ' + esc(z.text)) + '</b>, ' + (one ? '' : 'each ') + 'alone at the ' + edges.map(e => e === 'bottom' ? 'foot' : 'top').sort().join(' or the ') + ' of its page');
   row('Pages', one ? 'PDF ' + a.page : 'PDF pp. ' + a.page + '–' + z.page + ' (' + plural(new Set(ns.map(n => n.page)).size, 'page', 'pages') + ')');
-  if (o.rejected) row('Rule', 'You rejected the rule that hides these numbers. ' + cardLink('artifacts.text_rules:' + (o.rejected - 1), 'Go to the card of the rule'));
+  if (o.rejected) row('Rule', 'You rejected the rule that hides these numbers.' + ruleBlock('artifacts.text_rules:' + (o.rejected - 1)));
   row('Confirmed by', o.group === 'unsure' ? '<span class="flag">Nothing in this book confirms that ' + (one ? 'this is a page number' : 'these are page numbers') + '.</span> ' + (one ? 'It may be the number of a hymn, entry, plate or chapter.' : 'They may be the numbers of hymns, entries, plates or chapters.') : moreProof(t));
   moreAcross(ns, row);
   return '<article class="pn-group' + (o.group === 'unsure' ? ' care' : '') + '" id="card-' + esc(t.id) + '" data-aid="' + esc(t.id) + '" tabindex="-1" aria-label="' + (one ? '1 number' : fmtN(ns.length) + ' numbers') + ', PDF ' + a.page + (one ? '' : ' to ' + z.page) + '"><dl class="fields">' + rows.join('') + '</dl>' +
@@ -3305,7 +3324,7 @@ function hgFind() {
   return '<h3 id="hgFindTitle">Start from One Line</h3><p>If the headings of the book are not in a group here, open a page that has one of them. The lines that look like it are then shown as a group of their own.</p>' +
     '<div class="st-acts"><label>PDF Page <input type="text" inputmode="numeric" data-hg="pageno" value="' + esc(f.page) + '" autocomplete="off"></label><button type="button" data-hg="show">Show the possible headings on this page</button><span id="hgSay">' + esc(f.say) + '</span></div>' +
     (seen.length ? '<ul class="rh-list">' + seen.map(r => '<li>' + picBeside(hgStrip({ ...r, page: f.shown }), '<div>“' + esc(r.text) + '”' + (r.level ? ' <span class="ctx">Now a heading at ' + hgLevel(r.level) + '.</span>' : '') + '</div>' +
-      (r.why ? '<div class="ctx">' + esc(r.why) + '</div>' : r.card && addById[r.card] ? '<button type="button" data-hg="goto" data-card="' + esc(r.card) + '" aria-label="Show the group with “' + esc(r.text) + '”">Show the group with this line</button>'
+      (r.why ? '<div class="ctx">' + esc(r.why) + '</div>' : r.card && addById[r.card] ? '<div class="ctx">It is in the group “' + esc(hgTitle(addById[r.card])) + '” above. ' + stateNow(r.card) + '</div>'
         : '<button type="button" data-hg="find" data-obj="' + esc(r.obj) + '" aria-label="Find lines that look like this one: “' + esc(r.text) + '”">Find lines that look like this one</button>')) + '</li>').join('') + '</ul>' : '');
 }
 function renderHeadGroups() {
@@ -3359,7 +3378,6 @@ hgPart.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.data
 hgPart.addEventListener('click', async e => {
   const b = e.target.closest('button[data-hg]'); if (!b) return; const what = b.dataset.hg, t = hgOf(b);
   if (what === 'page') { hgPage[t.id] = Number(b.dataset.page); const l = b.closest('.hg-list'); l.innerHTML = hgList(t); l.querySelector('.hg-at').focus(); return; }
-  if (what === 'goto') return hgShow(b.dataset.card);
   if (finished) return;
   if (what === 'show') return hgShowLines();
   if (what === 'find') {
@@ -3558,7 +3576,7 @@ ftPart.addEventListener('click', e => {
 });
 // end of the tables and lists made ordinary text
 // #227: symbols drawn as tiny pictures inside words (DATA.symbols), one row per drawing: a person enters its text once for every place.
-// Each place becomes an ordinary addition ("Added by You"), where one place can be changed or removed on its own. No text is suggested.
+// Each place becomes an ordinary addition ("Added by You"). "Undo" beside a place takes back its text alone. No text is suggested.
 const symPlaces = g => g.places.filter(p => addById['add:actual_text:' + p.obj]);
 const symAdd = p => state.additions.find(a => a.kind === 'actual_text' && a.target === p.obj);
 const symItem = p => ({ kind: 'actual_text', target: p.obj, sha: p.sha }), symAll = () => (DATA.symbols || []).flatMap(symPlaces).map(symItem);
@@ -3568,7 +3586,7 @@ function renderSymbols() {
   const all = symAll(), none = all.filter(t => !decided(t)).length;
   const place = p => { const a = symAdd(p), v = p.vis, b = v && p.box;      // the printed line beside its characters: nothing has to be opened to compare them
     const words = '<div>' + (b ? pdfPage : pageLink)(p.page, p.label) + ': “' + esc(p.before || '') + '<mark>' + (a ? esc(a.value) : '▯') + '</mark>' + esc(p.after || '') + '”' +
-      (a ? ' <a href="#card-' + esc(aid(a)) + '" data-sym-card="' + esc(aid(a)) + '">Change this place</a>' : '') + '</div>';
+      (a && !finished ? ' ' + undoBtn('data-sym-undo-one="' + esc(p.obj) + '"', 'the text of the place on PDF ' + p.page) : '') + '</div>';
     return '<li>' + (b ? picBeside('<div class="imgs">' + hgStrip({ page: p.page, label: p.label, vis: v, sharp: true, boxes: [[[Math.max(v[0], b[0] - 1), b[1] - 1, Math.min(v[2], b[2] + 1), b[3] + 1], '']],
       alt: 'PDF ' + p.page + ', the printed line with the drawing outlined: “' + (p.before || '') + '▯' + (p.after || '') + '”' }) + '</div>', words) : words) + '</li>'; };
   redraw(box, '<h2 id="symTitle" tabindex="-1">Symbols Inside Words (' + fmtN(all.length) + ')</h2>' +
@@ -3589,11 +3607,10 @@ function renderSymbols() {
           (left.length < ps.length ? ' <button type="button" data-sym-clear aria-label="Clear the text of drawing ' + n + '">Clear</button>' : '') + '</div>') + '</div></li>'; }).join('') + '</ul>');
 }
 function symClick(e) {
-  const go = e.target.closest('a[data-sym-card]');
-  if (go) { e.preventDefault(); if (isFilter(view) && view !== 'added') { setView('priority'); render(); } goTo(document.getElementById('card-' + go.dataset.symCard)); return; }
   const li = e.target.closest('li[data-sym]'); if (!li || finished) return;
-  const k = li.dataset.sym, ps = symPlaces(DATA.symbols[+k]);
-  if (e.target.closest('[data-sym-use]')) {
+  const k = li.dataset.sym, ps = symPlaces(DATA.symbols[+k]), one = e.target.closest('[data-sym-undo-one]');
+  if (one) drop('add:actual_text:' + one.dataset.symUndoOne);      // this place alone is without text again, and the field of its drawing offers it
+  else if (e.target.closest('[data-sym-use]')) {
     const v = li.querySelector('[data-sym-text]').value.trim(); if (!v) return msg('Enter the text first.', true);
     ps.filter(p => !symAdd(p)).forEach(p => state.additions.push({ kind: 'actual_text', target: p.obj, value: v }));
   } else if (e.target.closest('[data-sym-leave]')) {
@@ -3762,17 +3779,16 @@ onCards('pointerdown', e => {
   if (r) r.dataset.was = r.checked ? '1' : '';
 });
 onCards('click', e => {
-  if (finished || e.defaultPrevented) return;          // the reading-order panel (inside #cards) handles its own links first
+  if (finished || e.defaultPrevented) return;
   const t = e.target;
-  const ln = t.closest('a[data-card]'); if (ln) { e.preventDefault(); goCard(ln.dataset.card); return; }
   if (t.dataset && t.dataset.addmove != null) { openAdd('move_section', t.dataset.addmove); return; }
   if (t.dataset && t.dataset.addKind) { openAdd(t.dataset.addKind, t.dataset.addTarget); return; }   // an Edited by Hand card
   if (t.dataset && t.dataset.hand) {                   // #227: its figure is left without alt text, or that choice is taken back
     const at = t.closest('.card').id, x = ((DATA.hand_edit || {}).targets || []).find(y => 'hand-' + y.kind + '-' + y.target === at); if (!x) return;
-    if (t.dataset.hand === 'leave') { if (!state.reviewer.trim()) return needName(); leave(x); } else undoChoice(x);
+    if (t.dataset.hand === 'leave') { if (!state.reviewer.trim()) return needName(); leave(x); } else if (t.dataset.hand === 'undo-add') drop(aid(handIs(x))); else undoChoice(x);
     persist(); render(); const c = document.getElementById(at); if (c) c.focus({ preventScroll: true }); return;
   }
-  const va = t.closest('#heTodo a[data-view], .at-end a');       // "Still to Review": to that group or card, in its view; or to the cards at the end
+  const va = t.closest('.at-end a');                   // to the cards at the end
   if (va) {
     e.preventDefault();
     if (va.dataset.view !== view) { setView(va.dataset.view); render(); }
@@ -5853,8 +5869,9 @@ function twName(key) {                                 // the piece's name on th
   if (kind === 'override') return 'Dictionary Language Rule: “' + esc(dictKeyLabel(id)) + '”';
   if (i < 0) return { reviewer: 'Reviewer', session_name: 'Session Name', session_notes: 'Session Notes', held: 'Word Forms Not Sent to the AI', rule: 'Dictionary Language Rule' }[key] || '';
   const t = kind === 'added' && addById[id];
-  if (t) return '<a href="#card-' + esc(id) + '" data-card="card-' + esc(id) + '">' + esc(t.kind === 'heading_group' ? hgTitle(t) : OWN_PLACE.has(t.kind) ? upper(String(t.label)) : (ADD_KINDS[t.kind] || t.kind) + ': ' + itemName(t)) + '</a>';
-  return (kind === 'note' ? 'Note on ' : '') + (id.startsWith('language:') ? 'Word form: “' + esc(dictKeyLabel(id.slice(9))) + '”' : probLink(id));
+  const at = (x, n) => esc(n) + (x && x.page != null && !n.includes('PDF') ? ', ' + pdfPage(x.page, x.page_label) : '');      // the page it stands on, where its name doesn't say it
+  if (t) return at(t, t.kind === 'heading_group' ? hgTitle(t) : OWN_PLACE.has(t.kind) ? upper(String(t.label)) : (ADD_KINDS[t.kind] || t.kind) + ': ' + itemName(t));
+  return (kind === 'note' ? 'Note on ' : '') + (id.startsWith('language:') ? 'Word form: “' + esc(dictKeyLabel(id.slice(9))) + '”' : at(byId[id] || addById[id], cardName(id)));
 }
 const TW_OWN = {                                       // a choice under a section of its own; w: the other window's
   rule_heading: v => v === 'P' ? 'Not a heading' : 'A heading at level ' + esc(String(v).slice(1)),
@@ -5903,7 +5920,6 @@ document.getElementById('twLine').addEventListener('click', e => {
   if (e.target.closest('a')) { e.preventDefault(); goTo(document.getElementById('twTitle')); }
 });
 document.getElementById('two-windows').addEventListener('click', e => {
-  const a = e.target.closest('a[data-card]'); if (a) { e.preventDefault(); goCard(a.dataset.card); return; }
   const b = e.target.closest('button[data-tw]'); if (!b || finished) return;
   const one = b.dataset.i != null, did = one ? [twOpen[+b.dataset.i]] : twOpen, use = b.dataset.tw === 'use';
   twOpen = twOpen.filter(o => !did.includes(o));
