@@ -90,7 +90,7 @@ def test_what_the_audit_marked_isnt_on_the_page_and_the_sentence_about_the_other
     one, many, none = said(tmp_path, monkeypatch, "[notHere(1, 'table stays.', 'tables stay.'), notHere(1200, 'table stays.', 'tables stay.'), notHere(0, 'a', 'b')]")
     assert one == '<p class="not-here">1 additional table stays.</p>' and many == '<p class="not-here">1,200 additional tables stay.</p>' and none == ''
     page = open(PAGE, encoding='utf-8').read()
-    assert page.count('lists it under "Deferred", in "Tables and Lists", to be tagged by hand after the review.') == 1 and page.count('lists it under "Deferred", in "Figures and Alt Text"') == 1
+    assert page.count('area that looks like a printed table can\\\'t be built here. The report lists it under "Deferred", in "Tables and Lists". After the review, compare it with its page') == 1 and page.count('lists it under "Deferred", in "Figures and Alt Text"') == 1
     assert not any(x in page for x in ('renderToCheck', 'Marked for a Person', 'leftOut('))
 
 

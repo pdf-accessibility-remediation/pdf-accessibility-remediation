@@ -787,7 +787,7 @@ no button approves more than one.
 - **Header Rows** and **Header Columns** start at the numbers that were read. Changing one takes an approval back, and the card says so. A choice to leave the table stays.
 - **Leave as it is** is a choice too, and counts as one ([Leaving an item as it is](#leaving-an-item-as-it-is)). **Undo** takes either choice back.
 - A word the OCR misread is not corrected here. A value that is not the one printed in that place is a reason to leave the table.
-- One sentence at the head of the section says how many other printed tables can't be built on the page. The report lists them under "Deferred", in "Tables and Lists", each with its reason: they are work for a person in a PDF editor after the review. In a PDF where no table can be built, the section isn't shown.
+- One sentence at the head of the section says how many other areas that look like printed tables can't be built on the page. The report lists them under "Deferred", in "Tables and Lists", each with its reason. After the review a person compares each with its page, and tags the real tables in a PDF editor. In a PDF where no table can be built, the section isn't shown.
 
 The rows and columns are worked out from where the words stand, so they can be wrong in ways that look right. Nobody outside the
 project has tested yet how often a person misses such an error in this view. Listen to each built table with a screen reader.

@@ -2676,8 +2676,8 @@ function renderScanTables() {
       '<p class="ctx">A word misread by the OCR is not corrected here. A value that is not the one printed in that place is a reason to leave the table. ' +
       'Cells marked "check" are doubtful. A cell without the mark can be wrong too: a misread digit often looks like any other number. ' +
       '<b>A lost minus sign is never marked.</b> Compare the sign of every number with the page.</p>' +
-      notHere(no, 'printed table can\'t be built here. The report lists it under "Deferred", in "Tables and Lists", to be tagged by hand after the review.',
-        'printed tables can\'t be built here. The report lists them under "Deferred", in "Tables and Lists", to be tagged by hand after the review.') +
+      notHere(no, 'area that looks like a printed table can\'t be built here. The report lists it under "Deferred", in "Tables and Lists". After the review, compare it with its page, and tag it by hand if it is a table.',
+        'areas that look like printed tables can\'t be built here. The report lists them under "Deferred", in "Tables and Lists". After the review, compare each with its page, and tag it by hand if it is a table.') +
       SCANT.map(t => '<details name="scan-table" id="card-' + esc(t.id) + '" data-aid="' + esc(t.id) + '"><summary>' + pdfPage(t.page, t.page_label) + (t.offer.caption ? ' · “' + esc(t.offer.caption) + '”' : '') +
         ' · ' + t.offer.rows.length + ' rows, ' + t.offer.cols.length + ' columns · <span class="st-sum"></span></summary><div class="st-body"></div></details>').join('');
   }
