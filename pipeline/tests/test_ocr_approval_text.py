@@ -9,10 +9,10 @@ changed later, an approved draft changed before or after it is attached, and a c
 that shows the status; choices about tags don't; corrections work as before (#215); approvals with no record of their text are compared
 with the PDF they were given for, or said not to be comparable; the PDF's bytes never depend on any of it.
 """
-import json, os, re, shutil, sys, time
+import os, re, sys, time
 import pikepdf, pytest
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE); sys.path.insert(0, os.path.dirname(HERE))
-from scanbook import Book, G, O, S, core, layer, quiet, sha  # noqa: E402
+from scanbook import Book, G, O, S, core, quiet, sha  # noqa: E402
 from lib import cjkocr, ocrpages as OP, ocrtext  # noqa: E402
 from webapp import runs as W  # noqa: E402
 from review import ocrcover as C  # noqa: E402

@@ -13,7 +13,7 @@ check". The one live run happens in this process, against a fake OpenRouter (url
 - run_api.sh: MAX_USD and BOOK_MAX_USD must be numbers.
 The helpers (the book, env, saved_reply, run_api) are used by test_figure_requests_restart.py and _report.py too.
 """
-import os, re, sys, json, shutil, hashlib, subprocess
+import os, re, sys, json, shutil, subprocess
 import pikepdf, pytest
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))            # pipeline/

@@ -10,7 +10,7 @@ after the report is written again and after the next Finish; one that can't be p
 a correction, or no OCR words; a run that starts with another run's approvals; removing a correction from the window that saved it, from an older
 one, after the same text was saved again, and after a save that failed.
 """
-import json, os, shutil, sys
+import json, os, sys
 import pytest
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE); sys.path.insert(0, os.path.dirname(HERE))
 from scanbook import PIPE, Book, G, O, core, quiet, sha  # noqa: E402,F401

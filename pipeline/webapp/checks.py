@@ -6,7 +6,7 @@ book until they are installed): OCRmyPDF, Tesseract and its language packs. The 
 estimate checks it. Every check runs in the environment the children get (config.child_env). The checks run at the same
 time and are listed in one order, whichever answers first.
 """
-import os, re, sys, subprocess, concurrent.futures
+import re, sys, subprocess, concurrent.futures
 from . import config
 
 MAC = sys.platform == 'darwin'

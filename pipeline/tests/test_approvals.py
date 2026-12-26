@@ -3,7 +3,7 @@ out by apply.py. From the audit to the finished PDF, on synthetic pages with inv
 
     python -m pytest tests/test_approvals.py -q
 """
-import copy, hashlib, json, os, subprocess, sys
+import copy, json, os, subprocess, sys
 import pikepdf, pytest
 import pypdfium2 as pdfium
 import scanpages as sp

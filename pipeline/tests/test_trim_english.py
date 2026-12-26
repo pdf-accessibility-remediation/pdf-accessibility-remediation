@@ -1,11 +1,9 @@
 """#227 (273, D62): an English "the" or "and" at the edge of a word form in Spanish or Sanskrit is cut from its language tag
 (langreq.trim_english). Made-up words only; the language step runs against a fake OpenRouter (test_name_languages)."""
-import json
-from test_name_languages import folders, run, answer_all, tagged, load
+from test_name_languages import folders, run, answer_all, load
 from langpdf import show
 from lib import langreq
 import name_languages as NL
-from review import core
 
 ES = {'lang': 'es', 'confidence': 'high', 'why': 'language'}
 def place(text, m=0, first=0, **kw): return {'page': 1, 'mcid': m, 'first': first, 'last': first + len(text) - 1, 'text': text, 'form': text, 'class': ['passage'], **kw}

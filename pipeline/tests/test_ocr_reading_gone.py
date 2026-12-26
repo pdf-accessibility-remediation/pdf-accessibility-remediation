@@ -4,7 +4,7 @@ the person typed and in a line without spaces (#224). Made-up words, synthetic p
     python -m pytest tests/test_ocr_reading_gone.py -q
 """
 import pytest
-from test_ocr_correction_start import O, finish, finished_run, held, readings_only, save, squeeze, BASE, CJK_READ, KINDS, LINE_READ, READ, LINE, cjk_layer, corrected, go, heard, ocrfix, run_texts, unharmed
+from test_ocr_correction_start import O, finish, finished_run, readings_only, save, squeeze, BASE, KINDS, LINE_READ, READ, LINE, cjk_layer, corrected, go, heard, ocrfix, run_texts, unharmed
 
 OCR = 'na mea kahiko ka aina nui'.split(); START = 'nā mea kahiko\nka ʻāina nui'
 @pytest.mark.parametrize('text, readings, want', [

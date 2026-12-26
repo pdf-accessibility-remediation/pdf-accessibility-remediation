@@ -6,7 +6,7 @@ known by what it says it is; an error, a damaged file and one that could be two 
 import html, json
 import pytest
 from lib import replies as R
-from test_figure_requests_run import book, decide, env, run_api, small_audit   # noqa: F401  (book is a fixture)
+from test_figure_requests_run import book, decide, run_api, small_audit   # noqa: F401  (book is a fixture)
 
 PDF = 'a' * 64
 ORDER = {'schema': 'workorder/0.2', 'alt': [{'obj': '6 0', 'alt': 'A small block.'}], 'deferrals': [{'what': 'Look at page 1', 'why': 'made up', 'topic': 'Links'}]}

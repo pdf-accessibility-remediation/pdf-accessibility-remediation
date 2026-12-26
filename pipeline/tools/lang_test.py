@@ -27,7 +27,7 @@ No book text is written outside OUT_DIR (runs/, never committed).
 """
 import sys, os, json, re, hashlib, random, collections, argparse, time, shutil, urllib.request
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from lib import pikeloops, plumb_fix, plpages, langcands, langreq, scripts, models, costs  # noqa: F401
+from lib import pikeloops, plumb_fix, plpages, langcands, langreq, scripts, costs  # noqa: F401
 
 PIPE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PROMPT = os.path.join(os.path.dirname(PIPE), 'prompts', 'language_v1.md')

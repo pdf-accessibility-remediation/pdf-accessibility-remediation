@@ -10,7 +10,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from lib import contentsheads  # noqa: E402
 from test_backmatter import book  # noqa: E402
 from test_band_whole_lines import report  # noqa: E402
-from test_contents_lines import doc, setk, walk  # noqa: E402
+from test_contents_lines import doc, walk  # noqa: E402
 from test_hyphens import run  # noqa: E402
 
 FOUR = [('The Harbor Towns', 1), ('The Long Winter', 11), ('Boats and Nets', 21), ('The Stone Road', 31)]       # printed page 1 is PDF 11

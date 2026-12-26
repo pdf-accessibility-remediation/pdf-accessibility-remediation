@@ -351,7 +351,7 @@ def test_an_intake_is_copied_without_its_approval(tmp_path):
 def test_a_decision_refused_now_but_used_then_stops_exact_and_is_listed_by_compare(saved, monkeypatch):
     R = saved[3]; use(saved, monkeypatch); lost = [{'where': 'alt', 'item': {'obj': '9 0', 'alt': 'x'}, 'why': 'unknown object'}]
     with pytest.raises(ValueError, match='1 saved decisions would be refused now'): RP.decided(R, lost, {}, {})
-    os.remove(R / RP.PLAN); p = use(saved, monkeypatch, 'compare'); RP.decided(R, lost, {}, {})
+    os.remove(R / RP.PLAN); use(saved, monkeypatch, 'compare'); RP.decided(R, lost, {}, {})
     p = RP.plan(R); assert p['workorder']['not_used'] == [{'where': 'alt', 'target': '9 0', 'why': 'unknown object'}] and not RP.complete(p)
 
 def test_a_figures_context_is_its_own():

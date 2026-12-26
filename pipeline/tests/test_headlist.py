@@ -12,7 +12,7 @@ from review import core
 from test_backmatter import book as made
 from test_contents_lines import doc, walk
 from test_hyphens import run
-from test_ruleheads import NAME, PIPE, ROAD, WELL, chosen
+from test_ruleheads import NAME, PIPE, ROAD, WELL
 
 
 def said(tmp_path, src, log, picks, wo=None, items=(), decisions=None, reviewer=NAME):

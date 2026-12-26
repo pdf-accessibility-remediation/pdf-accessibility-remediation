@@ -9,7 +9,7 @@ import pikepdf, pytest
 from test_decide_allowance import CUT, attempts, live, load, stop  # noqa: F401
 from test_figure_requests_run import HERE, book, decide, env, small_audit  # noqa: F401  (book is a fixture)
 sys.path.insert(0, HERE)
-from lib import auditrows, costs, digestfit as D, replay  # noqa: E402
+from lib import auditrows, costs, digestfit as D  # noqa: E402
 from review import sessions  # noqa: E402
 
 said = lambda ps: ', '.join(f'PDF {p}' for p in sorted(set(ps)))

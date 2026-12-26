@@ -264,7 +264,7 @@ def left_row(intake):
     return t[:n].lower() + t[n:] + (f'. {r["text"]}' if r else '')
 def intake_words(intake):
     """intake.md's line about the OCR text, in the same words as review.md's row; what only the finished PDF shows is not known there."""
-    rv = (intake or {}).get('review') or {}; v = OP.verdict_of(intake)
+    v = OP.verdict_of(intake)
     if v: return left_row(intake) if OP.left(intake) else '; '.join([ocr_verdict_row(v)[1]] + _approvals({'earlier': v.get('earlier')}))
     return reset_row(intake)
 def reset_row(intake):

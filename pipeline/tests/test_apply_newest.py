@@ -10,7 +10,7 @@ import os, shutil, sys
 import pytest
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE); sys.path.insert(0, os.path.dirname(HERE))
 from scanbook import Book, S, core, quiet  # noqa: E402
-from test_ocr_lost_evidence import cli, cut, pending, ses  # noqa: E402
+from test_ocr_lost_evidence import cli, cut, pending  # noqa: E402
 
 def finished_only(b):
     """A review finished and not applied, as a failed apply leaves it. -> its id"""

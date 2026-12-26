@@ -7,7 +7,7 @@ right one. Made-up counts, no book content.
 import json, os, re, subprocess
 import pytest
 from lib import intakerows as I
-from webapp import batches as BT, books as BK, jobs, lang as LG, newrun as NR, runs as RN
+from webapp import batches as BT, books as BK, jobs, lang as LG, newrun as NR
 from test_dates import js_runner
 from test_reread_app import one_run, stopped
 from test_webapp import setup, settings  # noqa: F401

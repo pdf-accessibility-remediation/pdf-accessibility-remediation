@@ -14,7 +14,7 @@ The edited PDF is tagged, so intake has nothing to do in the new run and says no
 
 intake.py stores them when the copy is made. A copy from before that has none: they are worked out when it is read, and stored with its next verdict or
 apply. A PDF is read only when a verdict is carried, when pages were added to a book without OCR text, or when the earlier run is gone; none is written."""
-import collections, copy, hashlib, json, os, sys
+import collections, copy, hashlib, os, sys
 import pikepdf
 from . import core
 from lib import editlinks, ocrpages as OP, ocrtext, release as REL

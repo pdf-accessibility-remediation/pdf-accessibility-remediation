@@ -9,14 +9,14 @@ other page's reading, and one a correction replaces; taking a choice back; a car
 To-Do step in the report and in the app; the marks that bind a verdict to the recorded choices and to the list of replaced words; two windows on
 one review; the review page's own functions.
 """
-import http.client, json, os, re, socket, subprocess, sys, threading, time
+import http.client, json, os, socket, subprocess, sys, threading, time
 import pytest
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE); sys.path.insert(0, os.path.dirname(HERE))
 from scanbook import PIPE, Book, G, O, S, core, quiet, sha  # noqa: E402
-from test_ocr_choices import (D1, D2, GOOD, LEFT, NAMED, NOISE, OTHER, READ, attached, change, cli, code, copy, correct, made, notice,  # noqa: E402,F401
+from test_ocr_choices import (D1, D2, GOOD, LEFT, NAMED, NOISE, OTHER, READ, attached, cli, code, copy, correct, made, notice,  # noqa: E402,F401
                               review, said, waiting, words)
 from test_dates import js_runner, js_file_cmd  # noqa: E402
-from lib import ocrtext, todo, topics  # noqa: E402
+from lib import todo, topics  # noqa: E402
 from review import server  # noqa: E402
 
 def step(b):

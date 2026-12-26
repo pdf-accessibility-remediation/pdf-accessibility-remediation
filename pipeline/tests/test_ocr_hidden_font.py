@@ -11,7 +11,7 @@ other word moves or joins its neighbour; a font name the page already uses is ne
 source; words drawn in pieces; words the OCR missed; soft hyphens; text that can't be followed, which gets spoken text with the reason
 logged; Chinese across and down the page, also drawn in pieces, and a Latin word in it; the letters' widths; letters set wide apart; language tags inside a corrected run; two columns the OCR read as one line; the same bytes twice.
 """
-import collections, hashlib, json, os, shutil, sys
+import hashlib, json, os, shutil, sys
 import pikepdf, pytest
 from pikepdf import Array as A, Dictionary as D, Name as N
 HERE = os.path.dirname(os.path.abspath(__file__)); PIPE = os.path.dirname(HERE)

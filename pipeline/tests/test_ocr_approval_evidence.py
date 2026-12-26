@@ -12,7 +12,7 @@ import json, os, shutil, subprocess, sys
 import pytest
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE); sys.path.insert(0, os.path.dirname(HERE))
 from scanbook import PIPE, Book, G, O, core, sha  # noqa: E402
-from test_ocr_choices import D1, GOOD, NOISE, OTHER, READ, code, copy, made, review, waiting  # noqa: E402,F401
+from test_ocr_choices import D1, GOOD, NOISE, OTHER, READ, code, made, waiting  # noqa: E402,F401
 from test_ocr_older_approvals import NEW, UNSURE, WORDS, folders, line, older_run, results, rewrite, shown  # noqa: E402,F401
 from review import ocrcover as C  # noqa: E402
 import report_html as H  # noqa: E402

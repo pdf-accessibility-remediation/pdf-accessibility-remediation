@@ -4,7 +4,6 @@ the language filter then drops them; a running head the pipeline hid is not call
     python -m pytest tests/test_no_reading.py -q
 """
 import json, os, subprocess, sys
-import pytest
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import langpdf  # noqa: E402
 from test_review_group_approval import run_api  # noqa: E402

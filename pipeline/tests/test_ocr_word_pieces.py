@@ -13,7 +13,7 @@ import json, os, random, re, sys
 import pikepdf, pytest
 HERE = os.path.dirname(os.path.abspath(__file__)); PIPE = os.path.dirname(HERE)
 sys.path.insert(0, PIPE); sys.path.insert(0, HERE)
-from lib import ocrfix, ocrwords, opwords, pagereads, plpages, topics  # noqa: E402
+from lib import ocrfix, ocrwords, opwords, pagereads, topics  # noqa: E402
 from test_cjk_page_readings import cjk_layer  # noqa: E402
 from test_ocr_corrections import bfrange_layer, corrected, form_ops, run, run_texts, tree, word  # noqa: E402
 

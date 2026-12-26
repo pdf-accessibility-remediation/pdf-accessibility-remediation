@@ -6,7 +6,7 @@ book is made up: 30 pages with a page number each, most of them hidden before, s
 import json, os, shutil, sys
 import pikepdf, pytest
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from lib import carryover, morenumbers as M, pagenums, workorder_check
+from lib import carryover, morenumbers as M, workorder_check
 from test_band_rules import book, apply, artifacts, BODY  # noqa: E402
 from test_carryover import BOOK, book_sides  # noqa: E402
 from test_keeplines import AI  # noqa: E402

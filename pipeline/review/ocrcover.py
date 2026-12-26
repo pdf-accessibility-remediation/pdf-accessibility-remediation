@@ -67,7 +67,7 @@ all of them from then on.
 
 Nothing here writes a PDF.
 """
-import datetime, hashlib, json, os, re, sys, unicodedata
+import datetime, hashlib, json, os, sys, unicodedata
 from . import core, editedocr
 from lib import cjkocr, ocrfix, ocrpages as OP, ocrtext
 from lib.glance import READ_OK, READ_LEFT, READ_HISTORY, SINCE, UNSURE, ended_approval, readings_gone

@@ -86,7 +86,6 @@ def test_a_reading_that_adds_punctuation(ocr, reads, refused):
     assert whys(wc.check(wo, d, set(), {1})) == ([ADDED] if refused else []) and ('ocr_words' in wo) is not refused
 
 def test_finish_review_refuses_added_punctuation_and_the_card_says_what_to_do(tmp_path):
-    import json
     from review import core
     (tmp_path / '_audit').mkdir(); (tmp_path / '_audit' / 'digest.json').write_text(json.dumps(digest()), encoding='utf-8')
     wo = {'ocr_words': [{'id': 1, 'text': 'Maiiana', 'reads': 'Mañana.', 'count': 3}, {'id': 2, 'text': 'Kaimuki', 'reads': 'Kaimukī', 'count': 1}]}

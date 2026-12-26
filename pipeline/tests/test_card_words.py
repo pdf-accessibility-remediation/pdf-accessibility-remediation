@@ -3,7 +3,7 @@ Made-up entries, no book content.
 
     python -m pytest tests/test_card_words.py -q
 """
-import copy, json, os, re
+import json, os, re
 import pytest
 from lib import keeplines as K, plainwhy, topics
 from review import core

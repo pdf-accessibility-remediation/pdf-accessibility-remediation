@@ -4,11 +4,10 @@ a symbol, the pages a decision names. A list drawn again keeps the pictures it s
     python -m pytest tests/test_pages_beside.py -q
 """
 import re
-import pikepdf, pytest
+import pytest
 from lib import auditrows, keeplines as K
 from review import core
 from test_hidden_lines_list import AUDIT, FOUND, FULL, PAGE, PARTS, drawn
-from test_review_draft import FINISH, call, start
 
 pic = lambda n, kind='page': f'/review_pages/{kind}_{n:03d}.png'
 SIZES = {f'review_pages/page_{n:03d}.png': [600, 800] for n in range(1, 41)}

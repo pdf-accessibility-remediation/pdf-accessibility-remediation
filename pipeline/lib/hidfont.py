@@ -14,7 +14,6 @@ word, which spoken text (/ActualText) gives only some readers.
 apply.py writes (_hidden_ops); nothing here changes a page.
 """
 import difflib, io, re, unicodedata
-import pikepdf
 from pikepdf import Array, Dictionary, Name, String
 from lib import pikeloops  # noqa: F401
 

@@ -5071,7 +5071,6 @@ def moved_kids(part, epg):
 # #166: a run drawn inside a form keeps its index entry in the form's own ParentTree array. A move that carries it sets that
 # entry; it can't when the form has no tag entry, or when the form is drawn in several places (its one array would name
 # one element for every draw). One wording per cause across the steps (review 02, stage C).
-WHY_SHARED, WHY_NO_ENTRY = tagfix.WHY_SHARED, tagfix.WHY_NO_ENTRY
 def form_slot_why(k): return tagfix.form_run_why(k.Stm, pt_form_arr, _form_uses_all)
 def run_owner(pno, r):
     """The element over run r = (stream, MCID) on page pno: its page kid's (stream None), or the one element whose

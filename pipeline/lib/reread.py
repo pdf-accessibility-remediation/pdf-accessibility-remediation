@@ -45,7 +45,7 @@ def spell(pages):
 
 def parse(text, pages):
     """The pages a person (or REOCR_PAGES) names. ValueError, in plain words, for anything that isn't a page of the PDF."""
-    t = re.sub(r'\s*[-\u2010-\u2014]\s*', '-', str(text or '').strip()); out = set()
+    t = '-'.join(p.strip() for p in re.split(r'[-\u2010-\u2014]', str(text or ''))); out = set()
     if not t: raise ValueError('Enter at least one page number.')
     for x in re.split(r'[\s,;]+', t):
         if not x: continue

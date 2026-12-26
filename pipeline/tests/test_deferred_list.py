@@ -582,7 +582,7 @@ def test_the_pipeline_s_list_is_read_and_counted_once_under_each_of_its_names(tm
     r = record([(old, f'1 left (listed under "{H.TC(title)}")')], [(H.TC(title), [('- caption (PDF 3): 2 figures on page', 'exec:caption', [3])])], apply={'deferred': [{'what': 'caption', 'page': 3, 'why': '2 figures on page'}]})
     R, h = page(tmp_path, r); g = H.glance_of(R, core.load(os.path.join(R, 'record.json')))
     assert g['needs_person'] == {'total': 1, 'ai_deferrals': 0, 'executor_deferrals': 1, 'check_rows': 0} and g['issues'][0]['where']['anchor'].endswith(SEC.slug(title))
-    text = plain(re.sub(r'<script.*?</script>|<style.*?</style>', ' ', h, flags=re.S)); assert 'Deferred by the pipeline' in text and 'Deferred by the Pipeline' in text and not [t for t in G.OLD_TITLES if t.lower() in text.lower()]
+    text = plain(re.sub(r'<script.*?</script[^>]*>|<style.*?</style>', ' ', h, flags=re.S | re.I)); assert 'Deferred by the pipeline' in text and 'Deferred by the Pipeline' in text and not [t for t in G.OLD_TITLES if t.lower() in text.lower()]
     assert '1 deferred by the pipeline' in G.refresh(core.load(os.path.join(R, 'record.json')))                      # review.md, when it is written again
     H.summary_html(str(tmp_path)); s = (tmp_path / 'summary.html').read_text(encoding='utf-8'); assert '1 deferred by the pipeline' in s and not [t for t in G.OLD_TITLES if t.lower() in s.lower()]
 

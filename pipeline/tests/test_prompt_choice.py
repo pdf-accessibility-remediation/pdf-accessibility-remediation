@@ -4,7 +4,7 @@ prompt (the digest text, every figure image and OCR word sheet), which is the sa
 request is unchanged byte for byte; a wrong prompt file or an unknown run name stops before any estimate. Synthetic books and a
 synthetic second prompt (v17's text with one line added: the tested candidate, workorder_v18.md, was not adopted and is gone, 138),
 nothing sent (dry runs, offline)."""
-import json, os, subprocess, sys
+import json, os, subprocess
 from test_figure_requests_run import book, decide, small_audit, env, HERE   # noqa: F401  (book is a fixture)
 
 V17 = os.path.join(os.path.dirname(HERE), 'prompts', 'workorder_v17.md')

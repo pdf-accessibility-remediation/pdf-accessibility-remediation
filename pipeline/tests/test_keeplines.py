@@ -5,7 +5,7 @@ before it is applied, and carried onto an edited PDF with its page. Made-up line
 """
 import copy, datetime, json, os, shutil, subprocess
 import pytest
-from lib import carryover, keeplines as K, plainwhy, workorder_check
+from lib import carryover, keeplines as K, workorder_check
 from review import core, sessions as S
 from test_carryover import BOOK, book_sides
 from test_band_rules import artifacts

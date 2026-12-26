@@ -6,7 +6,6 @@ import copy, json, os, sys
 import pypdfium2 as pdfium, pytest
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from lib import morenumbers as M
-from review import core
 from test_band_rules import apply, artifacts  # noqa: E402
 from test_page_numbers_added import DAY, NUM, OPEN, numbered, said  # noqa: E402
 from test_page_numbers_card import AI, PIPE, added, checked, press, row  # noqa: E402

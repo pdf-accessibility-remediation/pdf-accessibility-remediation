@@ -2,7 +2,7 @@
 words take the reading's marks, the same words elsewhere on the page stay as they are. Made-up text."""
 import json
 import pytest
-from lib import pagereads, workorder_check
+from lib import pagereads
 import name_languages as N
 import test_pagereads as T
 

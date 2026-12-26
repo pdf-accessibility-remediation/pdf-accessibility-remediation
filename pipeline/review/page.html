@@ -892,7 +892,7 @@ function checkBody() {
     '<div class="ck-body">' + (other || !n ? checkHtml({ problems: PROBS, gaps: [] }) : '') + Object.entries(gapLog).filter(([, g]) => g.rows.length).map(([id, g]) => gapCard(id, g)).join('') + '</div>' +
     '<div class="buttons"><button type="button" data-c="close" data-at="close">Close</button></div>';
 }
-function checkDraw() {                                 // drawn again after a save or "Show more": the place in the list and the focus stay
+function checkDraw() {                                 // drawn again after a save or a card's "Show … more": the place in the list and the focus stay
   const dlg = document.getElementById('checkDialog'), was = dlg.querySelector('.ck-body'), top = was ? was.scrollTop : 0, f = document.activeElement;
   const at = f && dlg.contains(f) ? f.dataset.at : '';
   dlg.innerHTML = checkBody();
@@ -2666,7 +2666,7 @@ function cardSays(it) {
 }
 function card(it) {
   const d = state.decisions[it.id] || {}, c = it.context, st = d.status || '';
-  let h = '<article class="card" id="card-' + esc(it.id) + '" data-id="' + esc(it.id) + '"' + (st ? ' data-status="' + st + '"' : '') + '>';
+  let h = '<article class="card" id="card-' + esc(it.id) + '" data-id="' + esc(it.id) + '"' + (st ? ' data-status="' + esc(st) + '"' : '') + '>';
   const rows = [];
   const row = (k, v) => rows.push('<dt>' + tc(k) + '</dt><dd>' + v + '</dd>');
   const where = pg(it.page, it.page_label);
@@ -2941,7 +2941,7 @@ function rhSaid(t) {                                    // what the rule did, an
 function rhStatus(t) {
   const a = added(t), e = t.earlier || {}, o = t.offer, v = a && a.value;
   if (!a) return 'Not decided yet. ' + (o.now === 'P' ? 'It stays ordinary text.' : 'It stays as the rule made it.');
-  return (e.type === v && e.by && (!a.by || a.by === e.by) ? 'Choice from a previous session: ' : 'Choice: ') + (v === 'P' ? 'not a heading.' : 'a heading at level ' + v.slice(1) + '.');      // who chose is in the record and in the report
+  return (e.type === v && e.by && (!a.by || a.by === e.by) ? 'Choice from a previous session: ' : 'Choice: ') + (v === 'P' ? 'not a heading.' : 'a heading at level ' + esc(v.slice(1)) + '.');      // who chose is in the record and in the report
 }
 // #227 (283): what the check says about the levels around a heading, beside its choice and on the card of a heading (PROBS.heads, lib/headlist.py)
 let headLast = null;                                    // [the card last decided here or under "Lines That Look Like Headings", what stood beside it, where it is said]
@@ -3165,7 +3165,6 @@ function longRows(l) {
 // #227: the pages that an entry names, beside its words or as a list of small pictures: a person compares them without looking them up
 const PAGE_LABELS = DATA.page_labels || Object.fromEntries((DATA.items || []).filter(it => it.page && it.page_label).map(it => [it.page, it.page_label]));
 const pagePic = (n, high) => '<div class="imgs"><img loading="lazy" src="' + png(n) + '"' + box(png(n).slice(1), high) + opens(pdfPage(n, PAGE_LABELS[n]) + ', the printed page') + '></div>';
-const pageBeside = (n, words) => '<li><div class="ln-two pg-two"><div>' + pagePic(n, 440) + '</div><div><h4>' + pdfPage(n, PAGE_LABELS[n]) + '</h4>' + words + '</div></div></li>';
 const pageTile = n => '<li>' + pagePic(n, 320) + '<b>' + pdfPage(n, PAGE_LABELS[n]) + '</b></li>';
 const pageTiles = (id, ps) => longList(id, 'Pages Named (' + fmtN(ps.length) + ')', '', ps, pageTile, 'tp-grid', false);
 document.addEventListener('toggle', e => {               // a list that twFolds has already drawn keeps its rows, and the focus in them
@@ -3239,7 +3238,7 @@ document.addEventListener('change', e => {
 // end of the additional page numbers
 // #227: page numbers that no rule of the AI hides, in groups: only a person hides them. The numbers of a rule that was rejected are such a group too.
 // `except`: the places in the group's list that a person took out, one by one. Until the group has a choice they are kept with the draft (state.pn_out)
-const PNG = (ADDABLE.page_numbers || []).filter(t => t.offer && t.offer.group), pnExcept = {}, pnOpen = new Set(); let pnAsk = null;
+const PNG = (ADDABLE.page_numbers || []).filter(t => t.offer && t.offer.group), pnExcept = {}; let pnAsk = null;
 const pnRejected = n => (state.decisions['artifacts.text_rules:' + (n - 1)] || {}).status === 'rejected';
 const pnShown = () => PNG.filter(t => !t.offer.rejected || pnRejected(t.offer.rejected)), pnLeft = () => pnShown().filter(t => !moreValue(t)).length;
 const pnTaken = t => { const k = (state.pn_out || {})[t.target]; return k && k.sha === t.sha ? k.except.filter(i => i < t.offer.numbers.length) : null; };
@@ -3331,7 +3330,7 @@ const HG_KEY = KEY + ':hg'; let hgKept = {}; const hgRead = () => { try { hgKept
 const hgChosen = id => !!state.left_as_is[id] || state.additions.some(a => aid(a) === id), hgGone = id => !!(hgKept[id] || {}).gone && !hgChosen(id);
 function hgKeep(t, v) { hgRead(); hgKept[t.id] = v.gone ? { gone: true } : { level: v.level, on: [...v.on] }; try { localStorage.setItem(HG_KEY, JSON.stringify(hgKept)); } catch (e) {} }      // read again first: another window may have set ticks in another group
 const hgCount = t => { const v = hgNow(t); return hgFree(t, v.level).filter(r => v.on.has(r.obj)).length; };
-const hgLevel = l => 'level ' + String(l).slice(1), hgThese = n => n === 1 ? 'this line' : 'these ' + fmtN(n) + ' lines';
+const hgLevel = l => 'level ' + esc(String(l).slice(1)), hgThese = n => n === 1 ? 'this line' : 'these ' + fmtN(n) + ' lines';
 const hgMake = (n, lv) => n ? 'Make ' + hgThese(n) + (n === 1 ? ' a heading (' : ' headings (') + hgLevel(lv) + ')' : 'Make these lines headings (' + hgLevel(lv) + ')';
 const hgSays = s => { document.getElementById('hgLive').textContent = s; };      // one fixed place, never drawn anew, says what a press did
 const hgKind = { capitals: 'Uppercase ', numbered: 'Numbered ', italics: 'Italic ' };

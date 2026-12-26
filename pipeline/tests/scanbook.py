@@ -2,7 +2,7 @@
 verdict on the OCR text, Finish review, apply, verify, report, then "Review again" and the re-apply. No model, no OCR, no
 veraPDF, no book content. Not a test file itself.
 """
-import hashlib, io, json, os, re, subprocess, sys
+import hashlib, io, os, re, subprocess, sys
 PIPE = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sys.path.insert(0, PIPE)
 import pikepdf  # noqa: E402
 from review import core, ocr as O, sessions as S  # noqa: E402

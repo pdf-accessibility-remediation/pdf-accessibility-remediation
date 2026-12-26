@@ -5,7 +5,6 @@ run through node or macOS's jsc, as in test_ocr_staff_words.py. Invented names o
     python -m pytest tests/test_ocr_pages_field.py -q
 """
 import json, os, sys
-import pytest
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE); sys.path.insert(0, os.path.dirname(HERE))
 from test_ocr_staff_words import PAGE, func, js, line  # noqa: E402
 from lib import ocrpages as OP  # noqa: E402

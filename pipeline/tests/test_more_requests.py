@@ -4,11 +4,11 @@ Synthetic books only, with a stand-in for the AI's answers: nothing leaves this 
 
     python -m pytest tests/test_more_requests.py -q
 """
-import copy, http.client, json, sys, threading
+import http.client, json, sys, threading
 import pytest
 from test_decide_allowance import live, load, stop
 from test_digestfit import long_audit, word_audit
-from test_figure_requests_run import HERE, book, decide, env, reply_for, small_audit  # noqa: F401  (book is a fixture)
+from test_figure_requests_run import HERE, book, decide, small_audit  # noqa: F401  (book is a fixture)
 sys.path.insert(0, HERE)
 from lib import digestcover, figpasses, morepasses as M, replies, tablegroups as T  # noqa: E402
 from review import core  # noqa: E402

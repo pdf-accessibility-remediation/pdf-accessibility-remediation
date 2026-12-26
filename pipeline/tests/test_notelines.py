@@ -247,7 +247,7 @@ def test_the_last_note_is_taken_whole_from_the_page_after(tmp_path):
     pdf, nl, ver = case(tmp_path, [{'S': 'H1', 'text': 'Notes', 'page': 2}, one] + rest)
     assert said(pdf, tags(pdf)[-1]) == ['8. See the long passage about the river that goes on and', 'ends here on the next page of the book.']
     assert nl['notes'] == 8 and nl['after'] == {'notes': 7, 'pages': [3, 3]} and nl['unsure'] == [] and ver['note_lines']['problems'] == []
-    rest = [{'S': 'P', 'lines': [(D, 'ends here on the next page of the book.')] + twos(9, 15), 'page': 3}]      # it shares its paragraph: left as it was
+    # its last line shares a paragraph with the notes after it: left as it was
     (tmp_path / 'b').mkdir(); pdf, nl, ver = case(tmp_path / 'b', [{'S': 'H1', 'text': 'Notes', 'page': 2}, {**one, 'lines': twos(1, 14) + [(X, '15. See the long passage about the river that goes on and')]},
                                                                   {'S': 'P', 'lines': [(D, 'ends here on the next page of the book.')] + twos(16, 20), 'page': 3}])
     assert nl['notes'] == 14 and [(u['page'], u.get('runs_on')) for u in nl['unsure']] == [(2, True)] and ver['note_lines']['problems'] == []

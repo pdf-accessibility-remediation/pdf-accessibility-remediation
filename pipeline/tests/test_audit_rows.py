@@ -4,7 +4,7 @@ kept, and nothing is said when nothing was marked; the column names a table prin
     python -m pytest tests/test_audit_rows.py -q
 """
 import copy, json, os, re, subprocess, sys
-import pikepdf, pytest
+import pytest
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import langpdf  # noqa: E402
 from test_review_group_approval import HERE, run_api  # noqa: E402

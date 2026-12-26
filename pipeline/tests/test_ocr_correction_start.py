@@ -350,7 +350,7 @@ def test_in_a_first_review_the_box_starts_from_the_draft_of_the_saved_choices(tm
     assert x['ocr']['corrections'][0]['redo'] == 'draft'
 
 def test_what_the_draft_holds_reaches_the_server_and_only_it(tmp_path, monkeypatch):
-    R, ask, build = first_review(tmp_path, monkeypatch); b = build('2026-12-24T10:00:00Z'); f = ask('/ocr/text/1.json')[1]
+    R, ask, build = first_review(tmp_path, monkeypatch); build('2026-12-24T10:00:00Z'); f = ask('/ocr/text/1.json')[1]
     ask('/ocr-correction', {'page': 1, 'text': f['flow'].replace('nui', 'iki'), 'reviewer': 'Kim', 'flow_id': f['flow_id']})
     ai, data = (core.load(os.path.join(R, n)) for n in ('workorder.ai.json', 'review_items.json'))
     d = core.draft_pdf(R, data['pdf'], ai, ai, str(tmp_path / 'draft.pdf'), items=data['items'], corrections=os.path.join(R, '_intake', 'intake.json'))

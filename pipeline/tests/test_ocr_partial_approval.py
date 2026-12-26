@@ -9,13 +9,13 @@ list of pages); approvals that add up, by two people, with "Not Approved" and "S
 after them; pages that need no approval; "Approve every page. I compared PDF 1-2."; a correction that ends the approval of its own page
 only; an AI reading and "I can read …" asked for on the named pages only; an approval recorded before this rule; and what every place then says.
 """
-import json, os, shutil, sys
+import json, os, sys
 import pytest
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE); sys.path.insert(0, os.path.dirname(HERE))
-from scanbook import PIPE, Book, G, O, core  # noqa: E402,F401
-from test_ocr_choices import D1, GOOD, NOISE, OTHER, READ, cli, code, copy, correct  # noqa: E402
+from scanbook import Book, G, O, core  # noqa: E402
+from test_ocr_choices import D1, GOOD, NOISE, OTHER, READ, cli, copy, correct  # noqa: E402
 from lib import ocrpages as OP, todo  # noqa: E402
-from review import manual, ocrcover as C  # noqa: E402
+from review import ocrcover as C  # noqa: E402
 import report_html as H  # noqa: E402
 from webapp import runs  # noqa: E402
 

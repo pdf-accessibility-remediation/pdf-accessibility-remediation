@@ -7,7 +7,7 @@ import json, re
 import pikepdf
 import pytest
 
-from test_notelines import D, N, PROSE, SR, W, X, case, cite, cite_range, counted, items, nb, plain, said, tags, two, twos
+from test_notelines import D, N, PROSE, SR, W, X, case, counted, items, nb, plain, said, tags, two, twos
 from test_contents_lines import doc, shape
 from test_hyphens import run
 

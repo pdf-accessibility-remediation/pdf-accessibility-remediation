@@ -3,13 +3,13 @@ finding in the report, never reaches the work order, and is asked again when its
 
     python -m pytest tests/test_leftasis.py -q
 """
-import json, os, re, sys
+import json, os, sys
 
 import pytest
 
 from lib import auditrows, headgroups as G
 from review import approvals, core, leftasis as LA, sessions as S
-from test_approvals import NAME, T, data_of, execute, finish, order, page, quiet, table, tags, target  # noqa: F401 (fixtures)
+from test_approvals import NAME, T, data_of, execute, order, page, quiet, table, tags, target  # noqa: F401 (fixtures)
 from test_headgroups import BOATS, OTHER, audited, finished  # noqa: F401
 from test_review_two_windows import CARD, of, served, windows  # noqa: F401
 

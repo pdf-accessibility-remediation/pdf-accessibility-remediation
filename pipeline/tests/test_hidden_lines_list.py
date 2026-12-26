@@ -4,11 +4,10 @@ as odd. The list needs no choice. Made-up pages, no book content.
     python -m pytest tests/test_hidden_lines_list.py -q
 """
 import copy, hashlib, inspect, json, os, re, subprocess
-import pikepdf, pytest
+import pytest
 from lib import keeplines as K, morenumbers as M
 from review import core
 from test_band_rules import BODY, apply, artifacts, book
-from test_carryover import BOOK, book_sides
 from test_dates import js_file_cmd
 from test_page_numbers_still_read import row
 from test_oddlines import EVERY, NUM, TOWN as SOME, numbers, odd, tags
@@ -111,7 +110,7 @@ def test_the_trial_run_gives_the_list_to_the_page_and_nothing_to_the_record(tmp_
 
 
 # ------------------------------------------------------------------ the page
-def script(): return max(re.findall(r'<script[^>]*>(.*?)</script>', open(PAGE, encoding='utf-8').read(), re.S), key=len)
+def script(): return max(re.findall(r'<script[^>]*>(.*?)</script[^>]*>', open(PAGE, encoding='utf-8').read(), re.S | re.I), key=len)
 
 
 def ran(tmp_path, code):
@@ -238,7 +237,7 @@ def drawn(tmp_path, monkeypatch, say=None, **own):
     core.prepare(str(R), str(src)); port, t = start(R)
     try: page = call(port, '/')[1].decode('utf-8')
     finally: call(port, '/finish', FINISH); t.join(5)
-    code = max(re.findall(r'<script[^>]*>(.*?)</script>', page, re.S), key=len); said = re.search(r'const DATA = (\{.*?\});\n', code, re.S).group(1)
+    code = max(re.findall(r'<script[^>]*>(.*?)</script[^>]*>', page, re.S | re.I), key=len); said = re.search(r'const DATA = (\{.*?\});\n', code, re.S).group(1)
     code = code.replace(said, json.dumps({**json.loads(said), **own}), 1)
     end = code.rindex('}'); shown = f'\n(typeof print === "undefined" ? console.log : print)(JSON.stringify({say or "els.cards.innerHTML + els.cardsEnd.innerHTML"}));\n'      # at the end of bootReview(), where its names are known
     out = ran(tmp_path, BROWSER + code[:end] + shown + code[end:] + '\nbootReview();')
