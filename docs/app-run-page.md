@@ -24,7 +24,8 @@ result (waiting, running, stopped) looks the same.
 away with the page: the **Home page** button (a house; its
 name is spoken and shown on hover), the PDF's display name, and under them its facts, each with a small label: **Source
 PDF**, **Run Name**, **Pages**, **Run Date**, **AI Model** and **AI Cost** (the cost only: the estimate is under
-"Record" → "Run Record", beside the cost). A PDF in a batch has the house on its title row too, and "Assigned to the
+"Record" → "Run Record", beside the cost). The facts follow the run while the page is open: **AI Cost** rises as requests
+end, with no reload. A PDF in a batch has the house on its title row too, and "Assigned to the
 batch …" under the facts, with **Show the PDF list (N)** (or **Hide the PDF list**) beside it: a button with three lines
 on it, its name spoken and shown on hover. A long book's note is there too.
 
@@ -170,7 +171,7 @@ The dashboard has its own notes for these links, for a reader who opens `review.
 
 ### While a review page is open
 
-The job says "Waiting for you: the review page is open", with no spinner: it waits on a person, not the machine. **Open the review page** and **Stop reviewing (the session stays open)** replace the buttons. This holds after the app restarts, and after the review tab was closed without Finish: the review page is still running until Stop.
+The job says "Session open", with no spinner: it waits on a person, not the machine. **Open the review page** and **Stop reviewing (the session stays open)** replace the buttons. This holds after the app restarts, and after the review tab was closed without Finish: the review page is still running until Stop.
 
 Stop is the terminal's Ctrl+C. Afterwards the panel says "The review page is closed. Session N stays open. Select "Continue review" to pick up where you left off." It is refused once Finish has been accepted, because the review is then being recorded and applied.
 
@@ -183,10 +184,10 @@ On the review page, **Build a draft PDF** makes a PDF of the choices so far, to 
 The jobs have no heading of their own:
 
 - **Cards** for jobs that are running or waiting, and for failed or interrupted jobs that no later job of the run has succeeded after.
-  - A card's heading is the action in Title Case ("Review again from Session 4"). A job that processes the PDF reads "Processing: …" ("Processing: Cost Estimate", "Processing: AI Request", "Processing: Applying the Reviewed Decisions", "Processing: Draft with the AI", "Processing: Batch").
+  - A card's heading is the action in Title Case ("Review again from Session 4"). A job that processes the PDF reads "Processing: …" ("Processing: Cost Estimate", "Processing: AI Request", "Processing: Applying the Reviewed Decisions", "Processing: Draft with the AI", "Processing: Batch"). A card has no heading of its own when it would only repeat the section heading right above it ("Applying the Reviewed Decisions"): the section heading names the card, and focus goes to the status line.
   - Its status line says what came of it, in sentence case ("Done: Session 5 applied (Kim, 21:04)").
-  - While a job runs, one line under its steps says "You can leave this page; the run continues."
-- **Every other job,** the last finished one included, folded under **Previous Jobs (N)**, one line each in sentence case and in the action's own words: "Review again from Session 4 → Session 5 applied (Kim, 21:04)", "Get the estimate → estimate ready". Nothing drops off.
+  - While a job runs, one line under its steps says "You can leave this page while processing continues in the background."
+- **Every other job,** the last finished one included, folded under **Previous Jobs (N)**, one line each in sentence case and in the action's own words: "Review again from Session 4 → Session 5 applied (Kim, 21:04)", "Get the estimate → Ready (1:19 AM)", "AI Remediation → Ready for review (1:24 AM)". Nothing drops off.
 - **Decisions an apply could not carry out** are said in **Run Actions** after the apply, until the page shows the report that lists them.
 
 A session is "Session N" and the OCR button "Review OCR text" in every job line, also for jobs recorded before that rule (the line is formatted when shown): "Review OCR text → closed (10:24); no verdict recorded".
@@ -296,7 +297,7 @@ When you click to another page, the page you are on stays on screen, unchanged, 
 How:
 
 - **Every part of a first view is drawn while the page is read.** The scripts that draw (`panel.js`, `batch.js`, `shared.js`, `home.js`, `manual.js`) are plain scripts in the page's head, so they are read before anything of the page can be shown, and they only define.
-  - The page then calls each one right after the elements it fills: **Run Actions** after its place, the evaluation box after it in the top row, a previous result's bar, the batch side list (open or closed, at its scroll place), **This Batch**, **Running or Open**, the line after an upload, and the evaluation page's parts (the one shown first is chosen there, so the page never changes part after it appears).
+  - The page then calls each one right after the elements it fills: **Run Actions** after its place, the evaluation box after it in the top row, a previous result's bar, the batch side list (open or closed, at its scroll place), **This Batch**, **Active Work**, the line after an upload, and the evaluation page's parts (the one shown first is chosen there, so the page never changes part after it appears).
   - Each draws from the page's own first answer (a JSON data block), never from a request made after the page shows. These calls are the only inline scripts the app adds; the page's content policy allows exactly them, by their hashes, beside a report's own script.
 - **The app's own files are kept by the browser.** Each page names them with their version (`?v=`, the file's hash), and a file asked for by its version is kept, so these scripts never wait on the network after the first page. Pages and the app's answers are never kept (`no-store`).
 - **No frame is white.** html and body have the app's background, and every page names its color schemes in its head, so a browser that draws the page's canvas before its stylesheets uses the dark one in dark mode.

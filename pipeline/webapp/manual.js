@@ -308,13 +308,14 @@ document.addEventListener('click', e => {
   const f = sec.form.querySelector('input'); if (f) f.focus();     // the form's first field, or its first choice
 });
 
-// the switcher: links to the two parts, shown one at a time. Focus goes to the part's heading, which says which one it is
+// the switcher: links to the two parts, shown one at a time. Focus goes to the part's heading, which says which one it is (it
+// is hidden from the eye, right below the switcher: evaluation.css), and the switcher is brought into view if it isn't
 document.addEventListener('click', e => {
   const a = e.target.closest('.mc-switch a[data-part]'); if (!a || e.metaKey || e.ctrlKey || e.shiftKey) return;
   e.preventDefault(); showPart(a.dataset.part);
   const id = D.sections[a.dataset.part].id, h = $(id).querySelector('h2'); history.replaceState(null, '', '#' + id);
   h.focus({ preventScroll: true });
-  const r = h.getBoundingClientRect(); if (r.top < 0 || r.bottom > innerHeight) h.scrollIntoView({ block: 'start' });
+  const bar = a.closest('.mc-switch'), r = bar.getBoundingClientRect(); if (r.top < 0 || r.bottom > innerHeight) bar.scrollIntoView({ block: 'start' });
 });
 addEventListener('hashchange', () => { const k = partOfHash(); if (k && k !== part) { showPart(k); const t = $(location.hash.slice(1)); if (t) t.scrollIntoView(); } });
 

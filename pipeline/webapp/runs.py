@@ -229,7 +229,7 @@ SESSION_IN = re.compile(r'session (\d+)')
 def action(j):
     """The job's action, as it was asked for: "Review again from session 2"."""
     return shown(j.get('what') or {'apply': 'Apply', 'review': 'Review', 'pin': 'Pin', 'ocr': 'Review OCR text', 'estimate': 'Get the estimate',
-                                    'spend': 'Start remediation: the AI request', 'ai-estimate': 'Get an estimate for the AI draft', 'rerun': 'Try again', 'batch': 'Run the batch',
+                                    'spend': 'AI Remediation', 'ai-estimate': 'Get an estimate for the AI draft', 'rerun': 'Try again', 'batch': 'Run the batch',
                                     'ai-retry': 'Ask the AI again', 'ai-retry-estimate': 'Get a new estimate',
                                     'ocr-lang-estimate': 'Get an estimate for the AI language check', 'ocr-lang': 'The AI language check of the scanned pages'}.get(j['kind'], j['kind']))
 
@@ -264,8 +264,10 @@ def heading(j):
 
 def shown(t):
     """A job line as the panel shows it, formatted when shown (so jobs recorded before the rule read the same): a session
-    is "Session N", and the OCR button is "Review OCR text" (a job recorded before 2026-12-24 has "Review OCR Text")."""
+    is "Session N", the OCR button is "Review OCR text" (a job recorded before 2026-12-24 has "Review OCR Text"), and the AI
+    request of "Start remediation" is "AI Remediation" (before 2026-12-26: "Start remediation: the AI request")."""
     t = re.sub(r'\bsession (\d+)', r'Session \1', str(t)).replace('the AI call', 'the AI request')   # a job recorded before the wording changed
+    t = t.replace('Start remediation: the AI request', 'AI Remediation')
     return t.replace('Review OCR Text', 'Review OCR text').replace('Bring Back an Edited PDF', 'Bring back an edited PDF')
 
 def ocr_recorded(R, since=''):
@@ -287,12 +289,12 @@ def result(R, j, v):
         return 'stopped to ask the language of the scanned pages' + when
     if designed_stop(j) == 'stopped': return 'stopped for a person (see why on this page)' + when
     if st == 'failed': return 'failed' + when
-    if j['kind'] in ('estimate', 'batch-estimate', 'ai-retry-estimate', 'ai-estimate', 'ocr-lang-estimate') and st == 'done': return 'estimate ready' + when
+    if j['kind'] in ('estimate', 'batch-estimate', 'ai-retry-estimate', 'ai-estimate', 'ocr-lang-estimate') and st == 'done': return 'Ready' + when
     if j['kind'] == 'ocr-lang' and st == 'done':                       # #211: what the AI answered, never "finished" alone
         from lib import ocrlang
         sv = ocrlang.saved(R) if R else None
         return ('language suggested' if sv and sv.get('lang') else 'no single language suggested' if sv else 'finished, but no answer was recorded') + when
-    if j['kind'] == 'spend' and j.get('check') and st == 'done':        # #100: the check of a hand edit, never "stopped for review"
+    if j['kind'] == 'spend' and j.get('check') and st == 'done':        # #100: the check of a hand edit, never "Ready for review"
         from lib import hecheck
         sv = hecheck.saved(R) if R else None
         if j.get('ask'):                                                  # #179: a request's own outcome; the check's answers stay either way
@@ -300,7 +302,7 @@ def result(R, j, v):
             return ('answers ready' if r.get('outcome') == 'done' else 'finished, but the AI gave no answer, so the earlier answers stay') + when
         return ('drafts ready' if sv and sv.get('outcome') == 'done' else 'finished, but it gave no draft: ' + (hecheck.words(sv) or 'no answer was recorded')) + when
     if j['kind'] in ('spend', 'rerun', 'replay', 'ai-retry') and st == 'done':
-        return ('stopped for review' if R and os.path.isfile(os.path.join(R, 'workorder.ai.json')) and not os.path.isfile(os.path.join(R, 'record.json'))
+        return ('Ready for review' if R and os.path.isfile(os.path.join(R, 'workorder.ai.json')) and not os.path.isfile(os.path.join(R, 'record.json'))
                 else 'finished') + when
     if st == 'interrupted' and not lost: return 'stopped without finishing' + when
     if j['kind'] == 'pin': return 'pinned' + when
@@ -629,6 +631,7 @@ def state(s, run, R, nm=None):
     if bad: out['damaged'] = {'ids': bad, 'text': damaged_words(bad)}
     if os.path.exists(S.P(R)['promoting']) and S.history_blocked(R, rec): out['save_waiting'] = S.SAVE_WAITING   # 81a L2: a save that waits for the records
     if out['batch']: out['batch_name'] = snap.shown_run(f'batches/{out["batch"]}')   # 07 L4
+    out['facts'] = header_facts(s, run, R, nm=snap)
     return out
 
 # ------------------------------------------------------------------ a run started from the home page, before any result (#45)
@@ -729,6 +732,14 @@ def facts(s, run, R, pages=None, nm=None):
         else: out.append(('', p, ''))
     return out
 
+def header_facts(s, run, R, pages=None, nm=None, file=None):
+    """The run page header's facts as the page shows them, [label, value, note]: "Source PDF", then facts(). "AI Cost" is the
+    cost alone: its estimate is under "Record" → "Run Record" (server.py with_cost_in_record). Drawn by server.py app_header()
+    and sent with /api/run/…, so panel.js keeps the header's facts current while a job runs (#227). file: the source PDF's
+    name, when the caller has already read it."""
+    if file is None: file = book_of(s, run, R, nm=nm)[1]
+    return ([['Source PDF', file, '']] if file else []) + [[k, v, '' if k == 'AI Cost' else n] for k, v, n in facts(s, run, R, pages, nm)]
+
 def sent_words(est):
     """What leaves the computer with the AI call, in words (02 M9): the parts counted from the estimate, a zero part left out."""
     figs = max(0, (est.get('images') or 0) - (est.get('sheets') or 0)); sh = est.get('sheets') or 0
@@ -782,7 +793,7 @@ def pending_state(s, run, R, nm=None):
         dict_langs = sorted(([t, n] for t, n in {**langtag.NAMES, **extra_c}.items() if t != 'qaa'), key=lambda x: x[1])
     return {'run': run, 'mode': 'pending', 'title': name, 'file': file, 'run_name': snap.shown_run(run), 'phase': phase, 'language': lq,
             'estimate': est, 'sent': sent_words(est) if est else None, 'spend': spend, 'retry': retry, 'failure': fail, 'test': test,
-            **({'dict_languages': dict_langs} if dict_langs else {}),
+            **({'dict_languages': dict_langs} if dict_langs else {}), 'facts': header_facts(s, run, R, nm=snap, file=file or ''),
             'from_app': from_app, 'batch': batch, 'batch_name': snap.shown_run(f'batches/{batch}') if batch else None,
             'jobs': [job_view(s, j, ctx=ctx) for j in js]}
 
@@ -838,7 +849,7 @@ def waiting_state(s, run, R, nm=None):
             auto = {'state': 'failed', 'why': v.get('reason') or 'The apply stopped before it finished.', 'job': aj['id']}
         elif not aj and tj == 'refused': auto = {'state': 'refused', 'why': last.get('then_why')}
         else: auto = {'state': 'starting'}
-    return {'run': run, 'mode': 'waiting', 'title': waiting_title(run, R), 'book': name, 'file': file,
+    return {'run': run, 'mode': 'waiting', 'title': waiting_title(run, R), 'book': name, 'file': file, 'facts': header_facts(s, run, R, nm=snap, file=file or ''),
             'waiting': {'reviewed': bool(rv), 'reviewer': rv.get('reviewer'), 'date': rv.get('date'), 'auto': auto, 'dropped': dropped(rv),
                         'prepared': os.path.isfile(os.path.join(R, 'review_items.json'))},
             'ai_check': ai_check_view(s, R),

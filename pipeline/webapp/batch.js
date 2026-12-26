@@ -153,7 +153,7 @@ function body(s) {
        s.spend && s.spend.code === 'limit' ? esc(s.spend.advice) :
        'Each PDF\'s page says more.') + '</p>' + (reest ? '<div class="pp-row">' + reest + '</div>' : '');
   }
-  if (reviewed) h += applying ? '<p>You can leave this page; the reviewed decisions are still applied.</p>' : '<p>Each PDF\'s page says what happened.</p>';
+  if (reviewed) h += applying ? '<p>You can leave this page while processing continues in the background.</p>' : '<p>Each PDF\'s page says what happened.</p>';
   if (s.to_review.length && s.phase !== 'running') h += '<p>' + s.to_review.length + ' PDF' + (s.to_review.length === 1 ? ' is' : 's are') +
     ' ready to review. Open each one from the list; its "Finish review" applies it, and this page and the dashboard follow.' +
     (s.held ? ' ' + s.held + ' of them ' + (s.held === 1 ? 'has' : 'have') + ' missing AI suggestions: open ' + (s.held === 1 ? 'it' : 'each') +
@@ -188,7 +188,7 @@ function body(s) {
         '</div>' + (stop ? stopNotes(q) : '') + '</div>';
     });
   }
-  if (s.phase === 'running') h += '<p>You can leave this page; the batch keeps running.</p>';   // each PDF's own status says where it is
+  if (s.phase === 'running') h += '<p>You can leave this page while processing continues in the background.</p>';   // each PDF's own status says where it is
   if (s.phase === 'stopped' && s.job && s.job.status !== 'done') h += '<div class="pp-fail"><h4>Stopped: The Batch Stopped Before Every PDF Finished</h4><p>The PDFs that finished keep their results.</p>' +
     '<details><summary>Details</summary><ul class="pp-note"><li>Exit code: ' + esc(s.job.exit) + '</li><li>Full log: runs/.app/jobs/' + esc(s.job.id) + '.log</li></ul></details></div>';
   if (s.again) h += '<div class="pp-row"><button type="button" id="bt-again" data-act="again">Get new estimates for the unfinished PDFs</button>' +

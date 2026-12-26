@@ -279,7 +279,7 @@ def start_spend(s, run, R, body):
     try: a = SP.authorize(s, str(body.get('kind') or 'workorder'), run, R, str(body.get('fingerprint') or ''))
     except SP.Refused as e: raise ValueError(str(e))
     return jobs.create(s['jobs'], 'spend', run, a['argv'], config.child_env(s, a['env_set']), env_set=a['env_set'], R=R, paid=True,
-                       what='Start remediation: the AI request' + (' (test: a saved reply)' if a['extra']['test'] else ''), **a['extra'])
+                       what='AI Remediation' + (' (test: a saved reply)' if a['extra']['test'] else ''), **a['extra'])
 
 # ------------------------------------------------------------------ New run from the saved reply (decided 2026-10-28)
 def start_replay(s, run, R, label):

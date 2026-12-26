@@ -16,10 +16,10 @@ The page is titled "PDF Accessibility Remediation", with "Preparing PDFs for WCA
 Its sections are full-width cards with a thin outline, as on the run page: 20 px apart, or 12 px on a phone. In light mode a card's title has a thin line under it; in dark mode it has a gray title bar. The main buttons and the selected view are blue. The filters' top lines and the status pills keep their own colors.
 
 - **Upload a PDF:** a drop zone to add PDFs, and the list of PDFs added (see [Upload a PDF](home-runs.md#upload-a-pdf)).
-- **Running or Open:** shown only while a job runs or waits to start, a review page left open included (the app keeps it ready until **Finish review** or **Stop reviewing**). A line under the heading says so: "Jobs the app is running, and review pages still open: select Open to go back to one."
-  - Each line has its PDF, its run name, its step or its place in line ("Queued (#2)"), and **Open**, kept current while the page is open.
+- **Active Work:** shown only while a job runs or waits to start, a review page left open included (the app keeps it ready until **Finish review** or **Stop reviewing**). A line under the heading says so: 'View ongoing processes and open reviews. Select "Open" to return to an item.'
+  - Each line has its PDF, its run name, its step ("Remediation: Preparing the review page") or its place in line ("Queued (#2)"), and **Open**, kept current while the page is open. A review page left open says "Session open".
   - A running estimate reads as what it is doing: "Getting the estimate: Auditing the PDF", "Getting a new estimate: …" (#176). Other jobs read "Running: …" after their action.
-  - A job that ends is announced; focus never moves by itself. How the list stays current: [For developers](#how-running-or-open-stays-current).
+  - A job that ends is announced; focus never moves by itself. How the list stays current: [For developers](#how-active-work-stays-current).
 - **My Workspace:** your single runs and batches, and what was moved to the Trash (below). When a job starts or ends, the rows, their statuses and the filters' counts are drawn again without a reload. Focus, the filter and the search stay; while a menu, a name box or a pop-up is open, or a search is being typed, the redraw waits.
 
 ### My Workspace
@@ -178,7 +178,7 @@ After a PDF has shipped and its record ZIP was downloaded, its run page may offe
 
 ## For developers
 
-### How Running or Open stays current
+### How Active Work stays current
 
 To keep the home page light as the jobs add up (#93), it asks the app only about jobs whose status can still change (waiting, running, waiting for a new estimate, or stopped without finishing while it may still be running) and about the ones it last saw (`/api/jobs?active=1&seen=…`): every 2 seconds while a job runs, else every 5.
 

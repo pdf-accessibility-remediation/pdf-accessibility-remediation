@@ -25,7 +25,7 @@ Both read the job files once per answer, and a job's place in line counts every 
 
 These counts can be changed on the [Settings page](home-settings.md) while the app runs. A job already running keeps going; the new count decides what starts next.
 
-Others wait in line, under "Running or Open" as "Queued (#2)". Each card says what it waits for: "it starts when the batch "Spring backlist" ends", or its place in line. One accepted exception: "Review again"'s apply runs inside its own review process after "Finish review", so it is never queued and can run beside a batch.
+Others wait in line, under "Active Work" as "Queued (#2)". Each card says what it waits for: "it starts when the batch "Spring backlist" ends", or its place in line. One accepted exception: "Review again"'s apply runs inside its own review process after "Finish review", so it is never queued and can run beside a batch.
 
 - **An open review page waits on a person,** so it does not count until it is past Finish (applying).
 - **One job at a time per run.** A second click is refused with the reason: another job for this run is waiting or running, or a review started from a terminal holds the run.
@@ -41,7 +41,7 @@ Others wait in line, under "Running or Open" as "Queued (#2)". Each card says wh
 - **An error in the app itself:** one line on the page ("The app hit an error and couldn't do this. Try again; if it happens again, tell whoever looks after the app."). The details go to the app's own log, which the page doesn't name.
 - **The app not running:** a banner says so, with the start command. Jobs already running carry on.
 
-**The AI step in plain words.** Job lines, the batch page's side list and dashboard, and a run's step list read "Running: Sending to the AI (Claude Sonnet 5.5)". The step's words are capitalized after "Running:", as for every step. The model named is the one the run itself used, never the settings' current model for an older run, by its display name.
+**The AI step in plain words.** A run's card, the batch page's side list and its dashboard read "Running: Sending to the AI (Claude Sonnet 5.5)", then "Running: Sending language tags to the AI" and the like. "Active Work" on the home page has the job in place of "Running": "Remediation: Sending to the AI (Claude Sonnet 5.5)", "Applying reviewed decisions: Checking the result". The step's words are capitalized after the colon, and have no colon of their own. The model named is the one the run itself used, never the settings' current model for an older run, by its display name.
 
 ### A job that stopped without finishing
 

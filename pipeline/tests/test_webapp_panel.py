@@ -520,7 +520,7 @@ def test_every_stage_label_has_plain_words():
     shown = set(logs.PLAIN.values())
     def ok(label):
         w = logs.plain(label)
-        return w in shown or w.startswith('sending to the AI') or w == 'using the saved language tags (no AI request)'
+        return w in shown or w.startswith(('sending to the AI', 'sending figures to the AI')) or w == 'using the saved language tags (no AI request)'
     labels = []
     for f in ('run_api.sh', 'batch_api.sh'):
         t = src(f)
@@ -545,18 +545,20 @@ def test_steps_in_plain_words():
     assert logs.plain('0/5 intake: not re-run; applying to the intake result saved before the review stop') == 'reading and tagging the PDF'
     assert logs.plain('1/5 audit: reusing the audit already in /x/_audit') == 'auditing the PDF'   # a waiting run's first apply
     # round 24: no step numbers or "via OpenRouter" on the page
-    assert logs.plain('3b/5 page readings via OpenRouter') == 'sending to the AI: page readings'
-    assert logs.plain('3c/5 language tags via OpenRouter') == 'sending to the AI: language tags'
+    # no colon inside a step (Patrick, 2026-12-26): the job lines put the step after one ("Remediation: Sending language tags to the AI")
+    assert not [w for w in logs.PLAIN.values() if ':' in w]
+    assert logs.plain('3b/5 page readings via OpenRouter') == 'sending pages to the AI for reading'
+    assert logs.plain('3c/5 language tags via OpenRouter') == 'sending language tags to the AI'
     assert logs.plain('3c/5 language tags: saved decisions (no cost)') == 'using the saved language tags (no AI request)'
     assert logs.plain("3c/5 language tags: this run's own decisions (no cost)") == 'using the saved language tags (no AI request)'
-    assert logs.plain('figure request 2 of 4') == 'sending to the AI: figures, request 1 of 3'   # pass 2 is the first figure request
+    assert logs.plain('figure request 2 of 4') == 'sending figures to the AI (request 1 of 3)'   # pass 2 is the first figure request
     after_review = ('▶ the work order was reviewed by a person: applying the reviewed version\n▶ 0/5 intake: not re-run; applying to the '
                     'intake result saved before the review stop\n▶ 1/5 audit: reusing the audit already in /r/_audit\n▶ 4/5 apply (no model)\n'
                     '  ✓ 4/5 apply (no model): 3.0s\n▶ 4/5 verify (no model)\n  ✓ 4/5 verify (no model): 2.0s\n▶ 5/5 report\n')
     words = [logs.plain(s['label']) for s in logs.steps(after_review)]                 # no step name twice on one card
     assert len(words) == len(set(words)) and words[0] == 'starting from the reviewed decisions', words
     fig = logs.steps('▶ figure request 2 of 3: 40 figures\n▶ figure request 3 of 3: 12 figures\n▶ 5/5 report\n')
-    assert [logs.plain(s['label']) for s in fig][:2] == ['sending to the AI: figures, request 1 of 2', 'sending to the AI: figures, request 2 of 2']
+    assert [logs.plain(s['label']) for s in fig][:2] == ['sending figures to the AI (request 1 of 2)', 'sending figures to the AI (request 2 of 2)']
     # #135 (parallel requests): figpasses.run prints one ▶ line as sending starts and one as each request finishes; the count
     # is of figure requests (pass 2 is the first), finished ones, never a request still being sent (review 02 M4)
     from lib import figpasses
@@ -566,13 +568,13 @@ def test_steps_in_plain_words():
                   figpasses.Budget(None, 0, {'2': 0.1, '3': 0.1}), say=lines.append, cap=1)
     assert lines == ['▶ figure requests: 0 of 2 done', '▶ figure requests: 1 of 2 done', '▶ figure requests: 2 of 2 done']
     fig = logs.steps(''.join(l + '\n' for l in lines) + '▶ 5/5 report\n')
-    assert [logs.plain(s['label']) for s in fig][:3] == ['sending to the AI: figures, 0 of 2 done', 'sending to the AI: figures, 1 of 2 done',
-                                                         'sending to the AI: figures, 2 of 2 done']
+    assert [logs.plain(s['label']) for s in fig][:3] == ['sending figures to the AI (0 of 2 done)', 'sending figures to the AI (1 of 2 done)',
+                                                         'sending figures to the AI (2 of 2 done)']
     # review 13 L1: while figure requests are out the counter stays at the decide step's own number, 4 of 6, as it is
     # before them and when the language step (3b/5) starts; the words carry the figures' count
     head = '▶ 0/5 intake\n▶ 1/5 audit (no model)\n▶ 2/5 veraPDF on the original\n▶ 3/5 anthropic/claude-sonnet-5.5 via OpenRouter\n'
-    for tail_, words in (('▶ figure requests: 0 of 4 done\n▶ figure requests: 1 of 4 done\n▶ figure requests: 2 of 4 done\n', 'sending to the AI: figures, 2 of 4 done'),
-                         ('▶ figure request 2 of 4: 40 figures\n▶ figure request 3 of 4: 40 figures\n', 'sending to the AI: figures, request 2 of 3')):
+    for tail_, words in (('▶ figure requests: 0 of 4 done\n▶ figure requests: 1 of 4 done\n▶ figure requests: 2 of 4 done\n', 'sending figures to the AI (2 of 4 done)'),
+                         ('▶ figure request 2 of 4: 40 figures\n▶ figure request 3 of 4: 40 figures\n', 'sending figures to the AI (request 2 of 3)')):
         assert logs.now_step('run', logs.steps(head + tail_)) == {'words': words, 'n': 4, 'total': 6}
     assert logs.now_step('run', logs.steps(head + '▶ figure requests: 4 of 4 done\n▶ 3b/5 page readings via OpenRouter\n'))['n'] == 4
     for s in logs.steps('▶ 0/5 intake\n▶ 1/5 audit (no model)\n▶ 2/5 veraPDF on the original\n▶ 3/5 decide\n▶ figure request 2 of 3\n▶ figure requests: 1 of 3 done\n'):
@@ -681,7 +683,7 @@ def test_code_fingerprint_covers_the_app_code():
 
 def test_panel_and_review_page_details():
     js, css, page = src('webapp/panel.js'), src('webapp/panel.css'), src('review/page.html')
-    assert "'Waiting for you: the review page is open'" in js and 'Ready to ship?</b>' not in js            # the report's card says it
+    assert js.count("return j.url ? 'Session open' : 'Opening the ") == 2 and 'Waiting for you' not in js + src('webapp/home.js') and 'Ready to ship?</b>' not in js            # the report's card says it
     assert '[tabindex="-1"]:not(.hit):focus, [tabindex="-1"]:not(.hit):focus-visible { outline: none; }' in css   # any app page, not .hit
     assert '.pp summary { cursor: pointer; font-size: 15px; color: var(--ink); }' in css
     assert 'placeholder="Your Name"' in page and '<h1 id="title" tabindex="-1">Work Order Review</h1>' in page and 'Back to the run page' in page
@@ -738,8 +740,8 @@ def test_the_same_title_case_rule_in_the_pages():
 
 def test_a_job_card_and_its_one_line_forms():
     js = src('webapp/panel.js')
-    assert "esc(tc(j.heading || j.action || j.title))" in js                      # card heading: "Processing: …" or the action, Title Case
-    assert "return /^(done|pinned|discarded)\\b/.test(r) ? cap(r) : 'Done: ' + r;" in js   # status line: "Done: Session 5 applied (…)"
+    assert "const head = tc(j.heading || j.action || j.title)" in js                   # card heading: "Processing: …" or the action, Title Case
+    assert "return /^(done|pinned|discarded|Ready)\\b/.test(r) ? cap(r) : 'Done: ' + r;" in js   # status line: "Done: Session 5 applied (…)", "Ready for review (…)"
     assert "'<li>' + esc(cap(j.title))" in js and '<b>Last Job:' not in js        # the last finished job is in "Previous Jobs" too
 
 # ------------------------------------------------------------------ Patrick's fourth pass
@@ -1283,7 +1285,58 @@ def test_job_card_headings_read_processing():
     assert h('pin', 'Get the run ready (a free check), then review again') == 'Processing: Getting the Run Ready to Review Again'   # #203: no "pin"
     assert h('review', "Review the AI's decisions") == "Review the AI's decisions"      # a person's own action keeps its words
     assert h('ocr', 'Review OCR text') == 'Review OCR text' and h('discard', 'Discard session 2') == 'Discard Session 2'
-    assert runs.action({'kind': 'spend', 'what': 'Start remediation: the AI request'}) == 'Start remediation: the AI request'   # "Last Job:" unchanged
+    assert h('spend', 'AI Remediation (test: a saved reply)') == 'Processing: AI Request (test: a saved reply)'
+    for what in ('AI Remediation', 'Start remediation: the AI request', None):          # "Previous Jobs": older jobs too (Patrick, 2026-12-26)
+        assert runs.action({'kind': 'spend', 'what': what}) == 'AI Remediation'
+
+def test_a_card_under_its_own_section_heading_has_no_second_one(tmp_path):
+    """Patrick, 2026-12-26: "Applying the Reviewed Decisions" stood twice, one above the other. The section heading names the
+    card then, and the status line keeps the id that focus goes to."""
+    from test_loading_states import js as run, part
+    p = src('webapp/panel.js')
+    code = ('let WAITING = false; const fmtClock = x => x, tc = x => x, details = () => "";\n' + part(p, 'const esc = s', 'const sn = id') + part(p, 'const cap = t', '\n') + '\n'
+            + part(p, 'const lost = j', 'function details(j)').replace('const ordinal', 'var ordinal'))
+    job = {'id': 'b', 'kind': 'apply', 'status': 'running', 'title': 't', 'heading': 'Processing: Applying the Reviewed Decisions',
+           'step': {'words': 'applying the decisions', 'n': 1, 'total': 3}, 'steps': []}
+    same, other, alone = run(tmp_path, code, f'["Applying the Reviewed Decisions", "In Progress", undefined].map(a => jobCard({json.dumps(job)}, a))')
+    assert '<h4' not in same and 'aria-labelledby="pp-cur"' in same and '<p id="jh-b" tabindex="-1"><span class="pp-spin"' in same
+    assert 'Running: Applying the decisions</span>' in same
+    for x in (other, alone): assert '<h4 id="jh-b" tabindex="-1">Processing: Applying the Reviewed Decisions</h4>' in x and x.count('id="jh-b"') == 1 and 'aria-labelledby="jh-b"' in x
+    assert p.count("tabindex=\"-1\">' + esc(above) + '</h3>'") == 2 and 'jobsBlock(st, true, above)' in p and 'jobsBlock(st, false, above)' in p
+
+def test_the_headers_facts_follow_the_run(app, tmp_path):
+    """#227: "AI Cost" stood at the figure the page was loaded with until a reload. The answer the panel polls carries the
+    header's facts, as the page draws them, and panel.js replaces only those that changed."""
+    from test_loading_states import js as run, part
+    import html as _html
+    from test_page_costs import paused
+    runs_ = app['t'] / 'runs' / 'book'
+    (runs_ / 'r1' / 'review.html').write_text('<!doctype html><title>Review</title><body><header class="top"><h1>Review</h1><div class="meta">run book/r1</div></header><main>m</main></body>')
+    W1 = paused(runs_ / 'w1'); (W1 / 'workorder.ai.json').write_text('{}'); reads = (W1 / 'page_reads_run.json').read_bytes(); (W1 / 'page_reads_run.json').unlink()
+    def both(r):
+        """(the facts the page draws, the facts the panel polls)"""
+        page = get(app['port'], f'/run/{r}/')[1].decode(); st = json.loads(get(app['port'], f'/api/run/{r}')[1])
+        dl = page[page.index('<dl class="hd-facts">'):]; dl = dl[:dl.index('</dl>')]
+        return [[_html.unescape(x) for x in t] for t in re.findall(r'<dt>(.*?)</dt><dd>([^<]*)(?:<span class="hd-n">(.*?)</span>)?</dd>', dl)], st['facts']
+    for r in ('book/r1', 'old/r0', 'book/w1'):                                           # finished, with and without review.html, and stopped for review
+        drawn, polled = both(r); assert drawn == polled and all(n == '' for k, _, n in polled if k == 'AI Cost'), (r, drawn, polled)
+    assert both('book/w1')[1][-1] == ['AI Cost', '$0.30', '']
+    (W1 / 'page_reads_run.json').write_bytes(reads)                                      # the run went on: its pages were read
+    assert both('book/w1')[1][-1] == ['AI Cost', '$0.50', '']
+    p = src('webapp/panel.js')
+    code = part(p, 'const esc = s', 'const sn = id') + '''
+      const node = h => ({outerHTML: h, replaceWith(x) { live.children[live.children.indexOf(this)] = x; swapped.push(h); }}), swapped = [];
+      const kids = h => h.split(/(?=<div class="hd-f)/).filter(Boolean).map(node);
+      const live = {children: [], replaceChildren(...x) { this.children = x; swapped.push('all'); }};
+      const document = {querySelector: q => q === 'header.pp-run-hd dl.hd-facts' ? live : null,
+                        createElement: () => ({children: [], set innerHTML(h) { this.children = kids(h); }})};
+    ''' + part(p, 'function headFacts(s) {', '\n}\n') + '\n}\n'
+    f = lambda cost: json.dumps({'facts': [['Source PDF', 'a & b.pdf', ''], ['Pages', '12', 'of 14'], ['AI Cost', cost, '']]})
+    got = run(tmp_path, code, f'(headFacts({f("$0.63")}), swapped.push("-"), headFacts({f("$0.63")}), swapped.push("-"), headFacts({f("$3.36")}), headFacts({{}}), [swapped, live.children.map(x => x.outerHTML)])')
+    assert got[0] == ['all', '-', '-', '<div class="hd-f"><dt>AI Cost</dt><dd>$0.63</dd></div>']      # nothing touched while nothing changes
+    assert got[1] == ['<div class="hd-f hm-file"><dt>Source PDF</dt><dd>a &amp; b.pdf</dd></div>', '<div class="hd-f"><dt>Pages</dt><dd>12<span class="hd-n">of 14</span></dd></div>',
+                      '<div class="hd-f"><dt>AI Cost</dt><dd>$3.36</dd></div>']
+    poll = p[p.index('async function poll('):]; assert 'headFacts(b);' in poll[:poll.index('\n}\n')]
 
 def test_the_run_page_leaves_the_edit_links_to_the_panel(app):
     """#146: on the run page the panel lists the edited copies and the run a copy came from, so panel.css hides
@@ -1371,7 +1424,7 @@ def test_the_link_to_the_replaced_words_opens_the_list():
     if run is None: pytest.skip('no JavaScript engine (node or jsc) runs here')
     js = src('webapp/panel.js'); assert "location.assign(lr.url + wantPart)" in js and "wantPart = b.dataset.part || ''" in js and 'id="ocr-replaced"' in src('review/page.html')
     part = js[js.index("const REPLACED = "):js.index("let quiet = true") if js.index("let quiet = true") > js.index("const REPLACED = ") else js.index('\n', js.index('const replacedLink = '))]
-    acts = js[js.index('function actions(s) {'):js.index('// #203: Bring back sits')]; card = js[js.index('function jobCard(j) {'):js.index('function details(j) {')]
+    acts = js[js.index('function actions(s) {'):js.index('// #203: Bring back sits')]; card = js[js.index('function jobCard(j, above) {'):js.index('function details(j) {')]
     code = ("var say = typeof console !== 'undefined' && console.log ? console.log.bind(console) : print; const esc = x => String(x).replace(/\"/g, '&quot;'), tc = x => x, cap = x => x, sn = x => x, person = j => true, spins = j => false, jobWords = j => '', details = j => ''; let st = {};\n"
             + part + '\n' + js[js.index('const running = '):js.index('\n', js.index('const running = '))] + '\n' + acts + card + '''
       const out = [], late = {n: 12, pages: [3, 5]}, of = r => ({jobs: [], ocr: {needed: true, verdict: 'approved', replaced: r}});

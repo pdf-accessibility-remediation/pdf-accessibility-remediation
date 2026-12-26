@@ -77,7 +77,7 @@ def test_the_result_is_asked_about_before_the_redraw_and_loads_in_place():
 def test_a_finished_job_is_in_previous_jobs_and_a_running_one_has_one_line(tmp_path):
     p = src('webapp', 'panel.js')
     code = 'let WAITING = false; const fmtClock = x => x, tc = x => x, details = () => "";\n' + part(p, 'const esc = s', 'const sn = id') + part(p, 'const cap = t', '\n') + '\n' \
-        + part(p, 'const lost = j', 'function details(j)').replace('const ordinal', 'var ordinal') + part(p, 'function jobsBlock(s, noLast) {', 'function setupBlock')
+        + part(p, 'const lost = j', 'function details(j)').replace('const ordinal', 'var ordinal') + part(p, 'function jobsBlock(s, noLast, above) {', 'function setupBlock')
     step = {'words': 'auditing the PDF', 'n': 2, 'total': 6}
     done, run = {'id': 'a', 'kind': 'apply', 'status': 'done', 'title': 'apply session 1', 'heading': 'Apply', 'result': 'done'}, \
         {'id': 'b', 'kind': 'spend', 'status': 'running', 'title': 't', 'heading': 'Processing', 'step': step,

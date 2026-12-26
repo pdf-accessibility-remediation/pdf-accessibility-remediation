@@ -43,7 +43,7 @@ def test_each_check_is_one_row_under_its_area_with_its_evidence(tmp_path):
 
 def test_one_part_shows_first_and_it_is_chosen_on_the_server(tmp_path):
     R = make_run(tmp_path, True)
-    off = lambda page: re.findall(r'<section id="([\w-]+)" class="mc-card mc-sec mc-off"', page)
+    off = lambda page: re.findall(r'<section id="([\w-]+)" class="mc-part mc-sec mc-off"', page)
     assert off(MP.page(R, 'r')) == ['screen-reader']
     record(R, 'pac', PAC); page = MP.page(R, 'r')
     assert off(page) == ['pac'] and re.search(r'data-part="screen_reader" aria-current="true"', page)   # the first one not completed
@@ -51,6 +51,21 @@ def test_one_part_shows_first_and_it_is_chosen_on_the_server(tmp_path):
     nav = page[page.index('<nav class="mc-switch"'):]; nav = nav[:nav.index('</nav>')]
     assert re.findall(r'<a [^>]*>(.*?)</a>', nav) == ['PAC 2026', 'Screen-Reader Test'] and 'mc-ps' not in page + src('webapp', 'manual.js')   # the names alone
     css = src('webapp', 'evaluation.css'); assert re.search(r'@media screen \{\s*html\.js \.mc-off \{', css) and css.count('mc-off') == 1    # hidden only when the script runs, and never in print
+
+def test_the_two_parts_share_one_card_whose_title_row_switches_them(tmp_path):
+    """Patrick, 2026-12-26: "PAC 2026 | Screen-Reader Test" is the title row of the card it switches, before and after anything
+    is recorded. Each part keeps its heading: for screen readers with the script, for the eye without it and on paper."""
+    R = make_run(tmp_path, True); css = src('webapp', 'evaluation.css'); pages = [MP.page(R, 'r')]
+    record(R, 'pac', PAC); pages.append(MP.page(R, 'r'))
+    for page in pages:
+        assert page.count('class="mc-switch"') == 1 and '</section><div class="mc-card mc-parts"><nav class="mc-switch" aria-label="Parts of the Evaluation"><a ' in page
+        nav = page[page.index('<nav class="mc-switch"'):]; nav = nav[:nav.index('</nav>')]
+        assert '</a><span class="mc-vdiv" aria-hidden="true"></span><a ' in nav and nav.count('mc-vdiv') == 1 and nav.count('aria-current="true"') == 1
+        for i, p, n in (('pac', 'pac', 'PAC 2026'), ('screen-reader', 'sr', 'Screen-Reader Test')):
+            assert re.search(rf'<section id="{i}" class="mc-part mc-sec(?: mc-off)?" aria-labelledby="(\w+)-h"><h2 id="\1-h" tabindex="-1">{n}</h2>', page), n
+        body = page[page.index('<div class="mc-card mc-parts">'):page.index('</main>')]
+        assert body.count('<section') == body.count('</section>') == 2 and body.count('<div') + 1 == body.count('</div>')    # both parts inside it (and .mc closed after)
+    rule = css.index('html.js .mc .mc-part > h2 { position: absolute'); assert css.rindex('@media', 0, rule) == css.index('@media screen {\n  html.js .mc-off')   # hidden by the script on screen only
 
 def test_every_note_is_optional_and_the_form_has_no_extra_buttons(tmp_path):
     """Patrick (2026-12-22): notes are always optional; "Show What to Check" and "Next Unfinished Check" are gone; the

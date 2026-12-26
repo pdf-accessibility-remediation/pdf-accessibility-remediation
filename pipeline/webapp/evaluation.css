@@ -4,9 +4,10 @@
    (.mc-field, .mc-help, .mc-opt) or the run page stays in panel.css. A colour only repeats what the words say; text meets
    4.5:1 and the outlines of controls 3:1 in both themes. */
 /* an area's name row: a step stronger than the table's header row; the 2 px line above it only decorates (the row itself parts the areas) */
-:root { --area: #e9ebf0; --area-line: #9d9da5; }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --area: #2a2a35; --area-line: #565660; } }
-@media screen { :root[data-theme="dark"] { --area: #2a2a35; --area-line: #565660; } }
+/* --tab-active: the fill of the part shown, in the switcher */
+:root { --area: #e9ebf0; --area-line: #9d9da5; --tab-active: #e4e6ee; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --area: #2a2a35; --area-line: #565660; --tab-active: #272733; } }
+@media screen { :root[data-theme="dark"] { --area: #2a2a35; --area-line: #565660; --tab-active: #272733; } }
 html { scroll-padding-bottom: 76px; scrollbar-gutter: stable; }   /* a focused field is never under the progress bar; a scroll bar never moves the title */
 .mc [hidden] { display: none !important; }
 .mc .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
@@ -17,8 +18,8 @@ html { scroll-padding-bottom: 76px; scrollbar-gutter: stable; }   /* a focused f
 /* ---------------------------------------------------------------- the cards, as the Report Page's */
 .mc-page .mc { margin: 0; padding: 0; border: 0; background: none; }
 .mc-card { margin: 0 0 var(--gap); padding: 0 20px 14px; border: 1px solid var(--line); border-radius: var(--r); background: var(--panel); overflow: clip; }
-.mc .mc-card > :is(h2, .mc-bar) { margin: 0 -20px 10px; padding: 6px 20px 5px; border-bottom: 1px solid var(--head-rule); background: var(--head); }
-.mc .mc-card > h2, .mc .mc-bar h2 { font-size: 18px; line-height: 27px; font-weight: 700; }
+.mc :is(.mc-card > :is(h2, .mc-bar), .mc-part > h2) { margin: 0 -20px 10px; padding: 6px 20px 5px; border-bottom: 1px solid var(--head-rule); background: var(--head); }
+.mc :is(.mc-card, .mc-part) > h2, .mc .mc-bar h2 { font-size: 18px; line-height: 27px; font-weight: 700; }
 .mc-bar { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 12px; } .mc .mc-bar :is(h2, p) { margin: 0; }
 .mc .mc-status { position: relative; top: -1px; color: var(--muted); line-height: 1.5; } .mc-status strong { font-weight: 700; }
 .mc-status .st-ok { color: var(--ok); } .mc-status .st-wait { color: var(--change); } .mc-status .st-bad { color: var(--reject); }
@@ -28,7 +29,7 @@ html { scroll-padding-bottom: 76px; scrollbar-gutter: stable; }   /* a focused f
 .mc .mc-refusal { padding: 4px 10px; border: 1px solid var(--reject); border-radius: var(--r); }
 .mc .pp-msg.mc-recorded { border: 0; border-left: 4px solid var(--ok); background: none; }   /* results recorded: a success, its green left border */
 .mc #downloads h2 { font-size: 15px; font-weight: 700; margin: 0 0 4px; } .mc .pp-dl { margin: 0; }
-.mc .mc-bar ~ :is(p, div, section, nav) { margin: 12px 0 0; } .mc .mc-bar + :is(p, div) { margin-top: 0; }   /* the first card's lines */
+.mc .mc-bar ~ :is(p, div, section) { margin: 12px 0 0; } .mc .mc-bar + :is(p, div) { margin-top: 0; }   /* the first card's lines */
 .mc-page .skip:focus-visible, .mc :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 .mc [tabindex="-1"]:focus, .mc-page main:focus { outline: none; }   /* focus the page moved: no outline */
 
@@ -50,13 +51,20 @@ html { scroll-padding-bottom: 76px; scrollbar-gutter: stable; }   /* a focused f
 .mc summary::before { content: ""; display: inline-block; width: 6px; height: 6px; margin: 0 8px 0 2px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: translateY(-2px) rotate(-45deg); }
 .mc details[open] > summary::before { transform: translateY(-3px) rotate(45deg); }
 
-/* ---------------------------------------------------------------- the switcher: one part at a time (both without the script, and on paper) */
-.mc-switch { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 var(--gap); }
-.mc-switch a { display: inline-block; min-height: 32px; box-sizing: border-box; padding: 6px 12px; border: 1px solid var(--edge); border-radius: var(--r); color: var(--ink); font-size: 14px; line-height: 21px; text-decoration: none; }
-.mc-switch a:hover { background: var(--btn-hover); }
-.mc-switch a[aria-current] { border-color: var(--primary); background: var(--primary); color: var(--on-primary); font-weight: 600; }
-.mc-switch a[aria-current]:hover { border-color: var(--primary-hover); background: var(--primary-hover); }
-@media screen { html.js .mc-off { display: none; } }
+/* ---------------------------------------------------------------- the switcher: the title row of the parts' card; one part at a time
+   (both without the script, and on paper, each under its own heading) */
+.mc-switch { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 -20px 10px; padding: 6px 14px; border-bottom: 1px solid var(--head-rule); background: var(--head); }
+.mc-switch a { padding: 5px 12px; border: 1px solid transparent; border-radius: 7px; color: var(--muted); font-size: 17px; line-height: 24px; font-weight: 700; text-decoration: none; }
+.mc-switch a:hover { background: var(--btn-hover); color: var(--ink); }
+.mc-switch a[aria-current] { background: var(--tab-active); color: var(--ink); }
+.mc-vdiv { flex: none; height: 22px; margin: 0 4px; border-left: 1px solid var(--edge); opacity: .65; }
+.mc-part { scroll-margin-top: 72px; }                        /* reached by its address: the title row stays in view above it */
+.mc .mc-part + script + .mc-part > h2 { margin-top: 20px; border-top: 1px solid var(--head-rule); }   /* both parts shown */
+@media screen {
+  html.js .mc-off { display: none; }
+  html.js .mc .mc-part > h2 { position: absolute; width: 1px; height: 1px; margin: 0; padding: 0; border: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }   /* the title row says it; read by screen readers */
+  html.js .mc-parts:has(.mc-part > h2:focus-visible) .mc-switch a[aria-current] { outline: 3px solid var(--accent); outline-offset: 2px; }   /* that heading in focus, by the keyboard: shown on its name */
+}
 
 /* ---------------------------------------------------------------- the form */
 .mc-sign { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px 20px; align-items: end; max-width: 720px; margin-bottom: 12px; }
@@ -135,12 +143,13 @@ dialog.ndlg :focus-visible { outline: 3px solid var(--accent); outline-offset: -
 }
 @media (max-width: 650px) {
   .mc-page main { padding-left: 10px; padding-right: 10px; }
-  .mc-card { padding: 0 12px 10px; } .mc .mc-card > :is(h2, .mc-bar) { margin: 0 -12px 8px; padding: 6px 12px 5px; }
+  .mc-card { padding: 0 12px 10px; } .mc :is(.mc-card > :is(h2, .mc-bar), .mc-part > h2) { margin: 0 -12px 8px; padding: 6px 12px 5px; }
+  .mc-switch { margin: 0 -12px 8px; padding: 6px; }
   .mc-dock { margin: 10px -12px -10px; padding: 8px 12px; }
 }
 @media (max-width: 600px) { .mc :is(.mc-tw, .mcfull) :is(th, td) { padding: 4px; } .mc th.mc-item-c { min-width: 6em; width: 34%; } .mc td:is(.mc-res, .res) { white-space: normal; } }   /* 320 px: the table fits its card */
 @media (max-width: 520px) { .mc-meter { display: none; } .mc-dock { justify-content: space-between; gap: 2px 12px; } }
-@media (max-width: 480px) { .mc-choices label { padding: 0 9px 0 7px; } }
+@media (max-width: 480px) { .mc-choices label { padding: 0 9px 0 7px; } .mc-switch { gap: 2px; } .mc-switch a { padding: 5px 7px; font-size: 15px; } }   /* the two names on one row at 320 px */
 @media (max-height: 480px) { .mc-dock { position: static; } html { scroll-padding-bottom: 0; } }   /* a low window (or 200% and more): the bar would take too much of it */
 @media (forced-colors: active) {
   .mc-choices label:has(:checked), .mc-switch a[aria-current] { forced-color-adjust: none; background: Highlight; color: HighlightText; } .mc-choices label:has(:checked)::after { border-color: Highlight; }

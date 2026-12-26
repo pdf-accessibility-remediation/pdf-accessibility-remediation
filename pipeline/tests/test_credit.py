@@ -142,7 +142,8 @@ def test_the_ai_step_names_its_model_in_plain_words(label, want):
 
 def test_the_batch_running_line():
     js = open(os.path.join(HERE, 'webapp', 'batch.js'), encoding='utf-8').read()
-    assert "'<p>You can leave this page; the batch keeps running.</p>'" in js
+    line = "'<p>You can leave this page while processing continues in the background.</p>'"      # a run's page and a batch's say the same
+    assert js.count(line) == 2 and open(os.path.join(HERE, 'webapp', 'panel.js'), encoding='utf-8').read().count(line) == 1
     assert 'being sent to the AI' not in js and 'is in the list of PDFs' not in js        # each PDF's own status says where it is
 
 def test_step_words_are_capitalized_after_running():

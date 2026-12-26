@@ -6,7 +6,7 @@ with its status, date and AI cost, and a button that opens it. Listing a run nev
                         _intake/intake.json, release/*.json), and the app's jobs are laid over them when read (03 §12 L3).
                         One pass over the runs at a time (#227): a page waits for the one under way, then makes its own
     start_ahead(s)      at the app's start: the rows several processes work out beside the setup checks (webapp/ahead.py)
-    page(s, q, n)       the home page's HTML (home.js adds the drop zone, the "⋯" menus, Edit name, New Batch's selection and the live "Running or Open")
+    page(s, q, n)       the home page's HTML (home.js adds the drop zone, the "⋯" menus, Edit name, New Batch's selection and the live "Active Work")
 
 What is listed: runs/<name>/<label>/ and runs/batches/<label>/<name>/ holding record.json, workorder.ai.json, run.json,
 _intake/intake.json or _intake/languages.json; runs/.app and dot-folders are skipped. A row's status uses one vocabulary (03 §12 L5): Not Ready,
@@ -22,7 +22,7 @@ E = html.escape
 MARKS = ('record.json', 'run.json', 'workorder.ai.json', 'review.json', os.path.join('_intake', 'intake.json'), os.path.join('_intake', 'languages.json'))
 RELEASE = ('checks.json', 'shipped.json', 'cleared.json')
 HELD_MARKS = ('ai_outcome.json', 'ai_override.json', 'language_run.json', 'page_reads_run.json')   # #151: what the hold is read from
-ACT_LINE = 'Jobs the app is running, and review pages still open: select Open to go back to one.'   # #203: under "Running or Open"
+ACT_LINE = 'View ongoing processes and open reviews. Select "Open" to return to an item.'   # #203: under "Active Work"
 HELD_WORDS = 'AI Suggestions Missing'                    # a waiting run held because AI suggestions are missing (#151)
 
 def _load(p):
@@ -42,14 +42,14 @@ def call(name):
 
 def first_answer(eid, obj):
     """A panel's first answer, in its page (#93, Patrick's test of the app): the JSON its first request would get, so the
-    panel draws filled on first load, with no "Loading…" (Running or Open, Run Actions and the evaluation strip, This
+    panel draws filled on first load, with no "Loading…" (Active Work, Run Actions and the evaluation strip, This
     Batch). The page's script reads it once; every later update is a request, as before. A JSON data block is never run
     (server.py csp() counts only real scripts); <, > and & are written as \\u escapes, so no text in it can end the block."""
     j = json.dumps(obj, ensure_ascii=False).replace('<', '\\u003c').replace('>', '\\u003e').replace('&', '\\u0026')
     return f'<script type="application/json" id="{E(eid)}">{j}</script>'
 
 def active_jobs(s, nm):
-    """"Running or Open"'s first answer: what GET /api/jobs?active=1 gives a page that has seen no job yet, or None when it
+    """"Active Work"'s first answer: what GET /api/jobs?active=1 gives a page that has seen no job yet, or None when it
     can't be worked out (the page then asks for it)."""
     try:
         from . import runs
@@ -472,7 +472,7 @@ def page(s, q='', n=25, test=False, added=None, bn=25, renamed=None, view='runs'
     B.append('</form></section>' + call('homeAdded'))
     first = active_jobs(s, nm)                              # #93: the list drawn from the page itself, no "Loading…"; #203: after Upload a PDF, so adding a PDF comes first
     B.append('<section class="pp hm-card" id="hm-act-sec" aria-labelledby="hm-act-h"' + ('' if active else ' hidden') +
-             '><h2 id="hm-act-h">Running or Open</h2><p class="pp-note">' + E(ACT_LINE) + '</p><div id="hm-active">' + ('' if first is not None else '<p>Loading…</p>') + '</div></section>'
+             '><h2 id="hm-act-h">Active Work</h2><p class="pp-note">' + E(ACT_LINE) + '</p><div id="hm-active">' + ('' if first is not None else '<p>Loading…</p>') + '</div></section>'
              '<div id="hm-live" class="pp-sr" role="status" aria-live="polite" aria-atomic="true"></div>'
              + (first_answer('hm-first', first) if first is not None else '') + call('homeActive'))
     # My Workspace: single runs or batches, searched and filtered by status group

@@ -245,24 +245,29 @@ const running = s => (s.jobs || []).some(j => j.status === 'running');
 function jobWords(j) {
   if (j.status === 'queued') return 'Queued' + (j.position ? ' (#' + j.position + ')' : '') + (j.waiting_for ? ': it starts when ' + j.waiting_for + ' ends' : '');   // as home.js
   if (j.status === 'running') {
-    if (j.kind === 'ocr') return j.url ? 'Waiting for you: the OCR Text Review page is open' : 'Opening the OCR Text Review page';
-    if (j.kind === 'review' && !j.past_finish) return j.url ? 'Waiting for you: the review page is open' : 'Opening the review page';
+    if (j.kind === 'ocr') return j.url ? 'Session open' : 'Opening the OCR Text Review page';
+    if (j.kind === 'review' && !j.past_finish) return j.url ? 'Session open' : 'Opening the review page';
     return 'Running' + (j.step ? ': ' + stepWords(j) : '');
   }
   if (j.status === 'needs-spend') return 'Waiting for a new estimate (the app restarted before the AI request)';
   const r = j.result || '';
   if (j.status === 'done' && j.kind === 'review' && / left open /.test(r)) return 'Stopped: ' + r;
   if (j.status === 'failed' || j.status === 'stopped' || (j.status === 'interrupted' && !lost(j))) return cap(r || j.status);
-  if (lost(j)) return 'Done (the app lost track of the job): ' + r;
-  return /^(done|pinned|discarded)\b/.test(r) ? cap(r) : 'Done: ' + r;
+  if (lost(j)) return 'Done (the app lost track of the job): ' + r.replace(/^Ready\b/, 'ready');
+  return /^(done|pinned|discarded|Ready)\b/.test(r) ? cap(r) : 'Done: ' + r;
 }
 const person = j => j.kind === 'review' || j.kind === 'ocr';    // a page open for a person: the work-order review, the OCR-only page
 const spins = j => j.status === 'running' && !(person(j) && !j.past_finish && j.url);   // not while a person reviews
-function jobCard(j) {                                           // heading: the action (Title Case); outcome on the status line
+// above: the section heading the card stands under. A card whose heading would only repeat it ("Applying the Reviewed
+// Decisions", then "Processing: Applying the Reviewed Decisions") has none (Patrick, 2026-12-26): the section heading (#pp-cur)
+// names the card, and its status line takes focus in the heading's place.
+function jobCard(j, above) {                                    // heading: the action (Title Case); outcome on the status line
   const cls = j.status === 'failed' || j.status === 'interrupted' ? ' pp-failed' : '';
-  let h = '<article class="pp-job" id="job-' + esc(j.id) + '" aria-labelledby="jh-' + esc(j.id) + '">' +
-    '<h4 id="jh-' + esc(j.id) + '" tabindex="-1">' + esc(tc(j.heading || j.action || j.title)) + '</h4>' +
-    '<p>' + (spins(j) ? '<span class="pp-spin" aria-hidden="true"></span>' : '') + '<span class="pp-state' + cls + '">' + esc(jobWords(j)) + '</span>' +
+  const head = tc(j.heading || j.action || j.title), at = 'id="jh-' + esc(j.id) + '" tabindex="-1"';
+  const said = !!above && head.replace(/^Processing: /, '').toLowerCase() === above.toLowerCase();
+  let h = '<article class="pp-job" id="job-' + esc(j.id) + '" aria-labelledby="' + (said ? 'pp-cur' : 'jh-' + esc(j.id)) + '">' +
+    (said ? '' : '<h4 ' + at + '>' + esc(head) + '</h4>') +
+    '<p' + (said ? ' ' + at : '') + '>' + (spins(j) ? '<span class="pp-spin" aria-hidden="true"></span>' : '') + '<span class="pp-state' + cls + '">' + esc(jobWords(j)) + '</span>' +
     (j.started ? ' <span class="pp-note">· started ' + esc(fmtClock(j.applying_since || j.started)) + '</span>' : '') + '</p>';
   const steps = (j.steps || []).filter(s => s.state === 'done' || j.status !== 'running');   // the step running now is in the status line only
   if (steps.length) h += '<ol class="pp-steps">' + steps.map(s => '<li>' +
@@ -283,7 +288,7 @@ function details(j) {                                          // U4: codes and 
   return '<details class="pp-details"><summary>Details</summary><ul class="pp-note">' + (d.exit != null ? '<li>Exit code: ' + esc(d.exit) + '</li>' : '') +
     (d.log ? '<li>The job\'s full output, for whoever looks after the app: ' + esc(d.log) + '</li>' : '') + '</ul></details>';
 }
-function jobsBlock(s, noLast) {
+function jobsBlock(s, noLast, above) {
   // running, waiting, and failed or interrupted ones not followed by a success: cards; every finished one, the last one
   // too: folded under "Previous Jobs". Nothing drops off. One-line places are sentence case.
   const all = (s.jobs || []).slice().reverse();                 // newest first
@@ -292,7 +297,7 @@ function jobsBlock(s, noLast) {
                                     ((j.status === 'failed' || (j.status === 'interrupted' && !lost(j))) && (lastOk < 0 || i < lastOk)) ||
                                     (j.status === 'stopped' && i === lastOk && !noLast));   // stopped for a person: the pending page's own card says it
   const previous = all.filter((j, i) => !card.includes(j) && !(noLast && i === lastOk));   // noLast (the estimate card, P12): the last job is not shown at all
-  let h = card.filter(j => !(WAITING && j.past_finish && j.status === 'running')).map(jobCard).join('');   // waitingBlock's one line says it
+  let h = card.filter(j => !(WAITING && j.past_finish && j.status === 'running')).map(j => jobCard(j, above)).join('');   // waitingBlock's one line says it
   if (previous.length) h += '<details id="pp-previous"><summary>Previous Jobs (' + previous.length + ')</summary><ul>' +
     previous.map(j => '<li>' + esc(cap(j.title)) + (j.reason ? ' <span class="pp-note">' + esc(j.reason) + '</span>' + details(j) : '') + '</li>').join('') + '</ul></details>';
   return h;
@@ -962,7 +967,7 @@ function pendingBlock(s) {
   if (s.phase === 'batch') return h + (s.failure ? failureCard(Object.assign({}, s.failure, { next: [] })) : '') +
     '<p>This PDF is assigned to the batch "' + esc(s.batch_name || s.batch) + '". Its estimate, "Start remediation" and what to do next are on the batch page.</p>' +
     '<div class="pp-row"><a class="pp-btn pp-primary" href="/batch/' + encodeURIComponent(s.batch) + '/">Open the batch page</a></div>';
-  if (s.phase === 'active') return h + '<p>You can leave this page; the run continues.</p>';
+  if (s.phase === 'active') return h + '<p>You can leave this page while processing continues in the background.</p>';
   if (s.phase === 'needs-spend') return h + '<p>Nothing was sent. Get a new estimate, then select "Start remediation" again.</p>' +   // #203: the job card says the app restarted
     '<div class="pp-row"><button type="button" class="pp-primary" id="pp-reest" data-act="estimate">Get a new estimate</button>' +
     '<button type="button" id="pp-dismiss" data-act="dismiss">Dismiss</button></div>';
@@ -1192,7 +1197,8 @@ function refocus(keepFocus) {
 
 function render() {
   if (WAITING && st.mode === 'pending') {                        // before the result: the estimate, Spend, the progress
-    const h = setupBlock() + '<h3 id="pp-cur" tabindex="-1">' + esc(PHASE[st.phase] || 'This Run') + '</h3>' + pendingBlock(st) + jobsBlock(st, true),
+    const above = PHASE[st.phase] || 'This Run',
+          h = setupBlock() + '<h3 id="pp-cur" tabindex="-1">' + esc(above) + '</h3>' + pendingBlock(st) + jobsBlock(st, true, above),
           body = $('pp-body'), keepFocus = document.activeElement && document.activeElement.id;
     if (body.dataset.h === h) return;
     body.innerHTML = h; body.dataset.h = h; rereadRestore(body);
@@ -1201,10 +1207,10 @@ function render() {
   }
   if (WAITING) {                                                 // no result, no strip: the review, then the first apply
     const working = (st.jobs || []).some(j => (j.status === 'queued' || j.status === 'running') && !person(j));   // "Ready to Review" only once the job has ended
-    const h = setupBlock() + '<h3 id="pp-cur" tabindex="-1">' + esc(tc(!st.waiting ? (!running(st) ? 'First result' : (st.jobs || []).some(j => j.status === 'running' && j.kind === 'apply') ? 'Applying the reviewed decisions' : 'In progress') :
+    const above = tc(!st.waiting ? (!running(st) ? 'First result' : (st.jobs || []).some(j => j.status === 'running' && j.kind === 'apply') ? 'Applying the reviewed decisions' : 'In progress') :
       !st.waiting.reviewed ? (working ? 'In progress' : st.held ? 'AI suggestions missing' : 'Ready to review') :
-      !(st.live_review && st.live_review.past_finish) && st.waiting.auto && st.waiting.auto.state !== 'starting' ? 'Stopped' : 'Applying the reviewed decisions')) + '</h3>' +
-      waitingBlock(st) + jobsBlock(st), body = $('pp-body'), keepFocus = document.activeElement && document.activeElement.id;
+      !(st.live_review && st.live_review.past_finish) && st.waiting.auto && st.waiting.auto.state !== 'starting' ? 'Stopped' : 'Applying the reviewed decisions');
+    const h = setupBlock() + '<h3 id="pp-cur" tabindex="-1">' + esc(above) + '</h3>' + waitingBlock(st) + jobsBlock(st, false, above), body = $('pp-body'), keepFocus = document.activeElement && document.activeElement.id;
     if (body.dataset.h === h) return;
     body.innerHTML = h; body.dataset.h = h;
     refocus(keepFocus);
@@ -1561,6 +1567,18 @@ function announce(s) {
   primed = true;
 }
 
+// #227: the page header's facts ("AI Cost" among them) as the run goes on, in server.py app_header()'s markup: only a fact
+// that changed is replaced, so nothing else on the page moves and focus stays where it is
+function headFacts(s) {
+  const dl = document.querySelector('header.pp-run-hd dl.hd-facts'); if (!dl || !s.facts) return;
+  const t = document.createElement('dl');
+  t.innerHTML = s.facts.map(([k, v, n]) => '<div class="hd-f' + (k === 'Source PDF' ? ' hm-file' : '') + '"><dt>' + esc(k) + '</dt><dd>' + esc(v) +
+    (n ? '<span class="hd-n">' + esc(n) + '</span>' : '') + '</dd></div>').join('');
+  const was = [...dl.children], now = [...t.children];
+  if (was.length !== now.length) dl.replaceChildren(...now);
+  else was.forEach((x, i) => { if (x.outerHTML !== now[i].outerHTML) x.replaceWith(now[i]); });
+}
+
 // what the batch's side list says about this PDF is made of these: its release status and its jobs
 const nowKey = s => JSON.stringify([(s.manual || {}).status, (s.manual || {}).newer, (s.jobs || []).map(j => [j.id, j.status])]);
 async function poll(force) {
@@ -1581,6 +1599,7 @@ async function poll(force) {
     else {
       if (failing) { failing = false; banner('pp-error', null); }
       const before = st; st = b;
+      headFacts(b);
       const focusWas = document.activeElement && document.activeElement.id;   // before a redraw replaces the job card
       if (ocrSeen === undefined) ocrSeen = b.ocr ? b.ocr.recorded : null;
       announce(b);

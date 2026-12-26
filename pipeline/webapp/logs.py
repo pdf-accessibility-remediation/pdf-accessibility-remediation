@@ -46,8 +46,8 @@ PLAIN = {'apply': 'applying the decisions',   # also a run with no review (revie
          'cjk page search': 'looking for pages with Chinese, Japanese or Korean text',   # #211 (review 06 M3): suggest_ocr_lang.py
          'veraPDF on the original': 'checking the original with veraPDF',
          'veraPDF on the original again': 'checking the original with veraPDF again',      # #227: its set of rules has changed
-         'no AI call': 'no AI request (a person decides)', 'page readings via OpenRouter': 'sending to the AI: page readings',
-         'language tags via OpenRouter': 'sending to the AI: language tags', 'review': 'preparing the review page',
+         'no AI call': 'no AI request (a person decides)', 'page readings via OpenRouter': 'sending pages to the AI for reading',
+         'language tags via OpenRouter': 'sending language tags to the AI', 'review': 'preparing the review page',
          "the previous attempt's reply was complete but could not be read": 'reading the saved reply again',
          'the work order was reviewed by a person': 'starting from the reviewed decisions',
          'every AI request of the previous attempt finished (a later step failed)': 'reusing the finished AI answers',
@@ -78,13 +78,13 @@ def plain(label):
     if bare.startswith(RETRY): return plain(bare[len(RETRY):])   # #151: "Ask the AI again"'s stages ("retry: page readings via OpenRouter")
     if SAVED_LANG.match(bare): return 'using the saved language tags (no AI request)'   # review 25, Low 1
     d = FIGURES_DONE.match(bare)                       # read on the whole label: its count is after the colon (review 02 M4)
-    if d: return f'sending to the AI: figures, {d.group(1)} of {d.group(2)} done'
-    if d := MORE_DONE.match(bare): return f'sending to the AI: the rest of the book, {d.group(1)} of {d.group(2)} done'
+    if d: return f'sending figures to the AI ({d.group(1)} of {d.group(2)} done)'
+    if d := MORE_DONE.match(bare): return f'sending the rest of the book to the AI ({d.group(1)} of {d.group(2)} done)'
     core = bare.split(':')[0].strip()
     f = FIGURES.match(core)
     if f:                                              # "figure request 3 of 4" (passes) → "request 2 of 3" (figure requests)
         n = int(f.group(1)) - 1
-        return f'sending to the AI: figures, request {n} of {int(f.group(2)) - 1}' if f.group(2) else f'sending to the AI: figures, request {n}'
+        return f'sending figures to the AI (request {n} of {int(f.group(2)) - 1})' if f.group(2) else f'sending figures to the AI (request {n})'
     m = AI_STEP.match(core)
     if m:
         from .runs import model_words

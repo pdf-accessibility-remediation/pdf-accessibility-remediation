@@ -337,7 +337,7 @@ def test_run_page_header_is_the_apps(app):
             '<div class="hd-f"><dt>AI Cost</dt><dd>not recorded</dd></div></dl>') in hd
 
 def test_a_job_recorded_before_the_wording_changed_reads_the_new_way():
-    assert RN.shown('Start remediation: the AI call') == 'Start remediation: the AI request'
+    assert RN.shown('Start remediation: the AI call') == RN.shown('Start remediation: the AI request') == 'AI Remediation'
 
 def test_every_pages_top_is_on_the_canvas(app):
     """Patrick, 2026-12-22: no bar across the page and nothing that stays while scrolling; the house, and right below it the
@@ -713,9 +713,10 @@ def test_home_page_starts_the_title_line_on_a_single_run(setup):
     assert hb.index('<dl class="hd-facts">') < hb.index('<div class="pp-hd-batch">') and HM.home_btn() not in hb[hb.index('<div class="pp-hd-batch">'):]
 
 
-def test_running_or_open_says_what_it_lists(setup):
+def test_active_work_says_what_it_lists(setup):
     """#203: the section was "Runs in Progress", which read like the In Progress group; it lists running jobs and review
     pages left open, and says so in a line under its heading, outside the list home.js redraws."""
     page = HM.page(S(setup))
-    assert '<h2 id="hm-act-h">Running or Open</h2><p class="pp-note">' + HM.ACT_LINE.replace("'", '&#x27;') + '</p><div id="hm-active">' in page
-    assert 'Runs in Progress' not in page
+    assert ('<h2 id="hm-act-h">Active Work</h2><p class="pp-note">View ongoing processes and open reviews. Select &quot;Open&quot; to return to an item.'
+            '</p><div id="hm-active">') in page
+    assert 'Runs in Progress' not in page and 'Running or Open' not in page

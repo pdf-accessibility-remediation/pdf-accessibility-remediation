@@ -47,11 +47,11 @@ Once anything is recorded, a second card follows, **Recorded Results**: the same
 
 ### One part at a time
 
-Two links, **PAC 2026** and **Screen-Reader Test**, choose the part shown. The bar at the bottom of the window says how far it is. They are at the foot of the first card, or right below **Recorded Results** once anything is recorded. The page opens on the part just recorded, else the first one not completed. Changing the part loses nothing: both are on the page, and both are saved. Both are printed, and both are shown without JavaScript.
+Both parts are in one card. Its title row has two links, **PAC 2026** and **Screen-Reader Test**, which choose the part shown: the one shown has a grey fill, and the name of the other is grey. The bar at the bottom of the window says how far it is. The page opens on the part just recorded, else the first one not completed. Changing the part loses nothing: both are on the page, and both are saved. Both are printed, and both are shown without JavaScript.
 
 ### Filling in a part
 
-Each part is a section headed "PAC 2026" or "Screen-Reader Test". It holds a form, in this order:
+Each part is a section headed "PAC 2026" or "Screen-Reader Test" (screen readers read the heading; for the eye, the title row says it, except on paper and without JavaScript, where each part shows its own). It holds a form, in this order:
 - the part's fields
 - the checks, one row each, grouped by area: "Whole Document", "Title and Language", "Structure and Navigation", "Color and Contrast", "Figures and Math", and "Reading Order and OCR" (the same six areas as in the scorecard)
 - **Checked By**, beside the Record button: empty at first. No name is ever filled in for you, here or in the run page's dialogs, not even from an unfinished draft.

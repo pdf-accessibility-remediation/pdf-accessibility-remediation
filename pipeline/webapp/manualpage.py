@@ -539,14 +539,16 @@ def page(R, run, recorded=None):
     # counts when the script runs, so it is never drawn and then taken away; without the script both parts are shown
     done = {k: (v['current'] or {}).get('state') == 'completed' for k, v in st['sections'].items()}
     first = recorded if msg else next((k for k in REL.SECTIONS if not done[k]), REL.SECTIONS[0])
-    # right above the parts it switches: the foot of the first card, or on its own below the recorded results
-    B.append('<nav class="mc-switch" aria-label="Parts of the Evaluation">' + ''.join(
+    # one card for both parts: the switcher is its title row (Patrick, 2026-12-26). Each part keeps its own heading, which only
+    # the script hides from the eye (evaluation.css), since the title row then says which part is shown
+    B.append(('' if card else '</section>') + '<div class="mc-card mc-parts"><nav class="mc-switch" aria-label="Parts of the Evaluation">'
+             + '<span class="mc-vdiv" aria-hidden="true"></span>'.join(
         f'<a href="#{v["id"]}" data-part="{E(k)}"{" aria-current=" + chr(34) + "true" + chr(34) if k == first else ""}>{E(v["name"])}</a>'
-        for k, v in st['sections'].items()) + '</nav>' + ('' if card else '</section>'))
+        for k, v in st['sections'].items()) + '</nav>')
     first_sec = len(B)                                                  # 15: the page's data goes here, before the forms
     for key in REL.SECTIONS:
         s = st['sections'][key]; p = p_of[key]
-        B.append(f'<section id="{s["id"]}" class="mc-card mc-sec{"" if key == first else " mc-off"}" aria-labelledby="{p}-h"><h2 id="{p}-h" tabindex="-1">{E(s["name"])}</h2>')
+        B.append(f'<section id="{s["id"]}" class="mc-part mc-sec{"" if key == first else " mc-off"}" aria-labelledby="{p}-h"><h2 id="{p}-h" tabindex="-1">{E(s["name"])}</h2>')
         c = s['current']
         if c:                                                # the results themselves are in the scorecard, and its "View full results"
             n = len(c['failed'] or [])
@@ -576,7 +578,7 @@ def page(R, run, recorded=None):
                  + (f'<details class="mc-again" id="{p}-again"{" open" if s["draft"] else ""}><summary>Record Again: {E(s["name"])}</summary>' if again else '')
                  + ('<p class="mc-help">New results for this version replace the current ones as the ones that count; the previous ones stay in the record.</p>' if c else '')
                  + _form(st, s, p) + ('</details>' if again else '') + '</section>' + HM.call('checks'))    # 15: this form filled right here
-    B.append('</div></main><div id="mc-live" class="pp-sr" role="status" aria-live="polite" aria-atomic="true"></div>'
+    B.append('</div></div></main><div id="mc-live" class="pp-sr" role="status" aria-live="polite" aria-atomic="true"></div>'
              '<div id="mc-alert" class="pp-sr" role="alert"></div>')
     data = dict({k: st[k] for k in ('run', 'base', 'sha')}, note_max=REL.NOTE_MAX,
                 limits={'by': REL.NAME_MAX, 'notes': REL.NOTES_MAX, 'field': REL.FIELD_MAX})

@@ -184,16 +184,17 @@ def test_a_check_that_gave_no_draft_may_be_asked_for_again(setup):
     js = open(os.path.join(HERE, 'webapp', 'panel.js'), encoding='utf-8').read()
     assert "const again = !c.done || c.done.retry;" in js and "if (again) h += '<button type=\"button\" id=\"pp-ai-est\"" in js
 
-def test_a_finished_check_job_never_reads_stopped_for_review(setup):
+def test_a_finished_check_job_never_reads_ready_for_review(setup):
     s = settings(setup); R = waiting_copy(setup); estimate_file(R)                                   # workorder.ai.json exists, record.json does not
     fp = costs.estimate(str(R), 'handedit_check', costs.limits_of(s))['fingerprint']
     j = RN.start_ai_check(s, 'bk/he1', str(R), 'spend', {'fingerprint': fp})
     j = jobs.update(s['jobs'], j['id'], status='done', ended='2026-11-18T10:00:00')
     saved_check(R); assert RN.result(str(R), j, {}).startswith('drafts ready')
     saved_check(R, outcome='cut_off'); out = RN.result(str(R), j, {})
-    assert out.startswith('finished, but it gave no draft') and 'cut off' in out and 'stopped for review' not in out
+    assert out.startswith('finished, but it gave no draft') and 'cut off' in out and 'eady for review' not in out
     e = jobs.update(s['jobs'], RN.start_ai_check.__globals__['jobs'].create(s['jobs'], 'ai-estimate', 'bk/he1', ['true'], config.child_env(s), R=str(R))['id'], status='done', ended='2026-11-18T10:00:00')
-    assert RN.result(str(R), e, {}).startswith('estimate ready')
+    assert RN.result(str(R), e, {}).startswith('Ready') and 'review' not in RN.result(str(R), e, {})
+    sp = dict(j, check=None); assert RN.result(str(R), sp, {}).startswith('Ready for review')                    # the AI request itself: "AI Remediation → Ready for review"
 
 # ------------------------------------------------------------------ the reviewer's requests (#179)
 OBJ = '1 0'

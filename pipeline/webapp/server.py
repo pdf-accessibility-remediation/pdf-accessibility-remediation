@@ -960,11 +960,11 @@ def app_header(s, run, R, pages=None, nm=None):
     # long-book note and the batch line under the facts. Patrick (09): a batch PDF's house is on the title row too, as for
     # a single run, so the facts' indent lines up under the name (this replaces S3's house on the batch line)
     E_ = html.escape
-    fs = ([('Source PDF', file, '')] if file else []) + runs.facts(s, run, R, pages, nm)
+    fs = runs.header_facts(s, run, R, pages, nm, file=file or '')
     # Patrick (07): "AI Cost" shows the cost only; its estimate goes to "Record" → "Run Record" (with_app_header), so no
-    # word of the run's facts is lost
+    # word of the run's facts is lost. panel.js headFacts() draws the same markup as the run goes on: keep the two in step
     dl = ''.join(f'<div class="hd-f{" hm-file" if k == "Source PDF" else ""}"><dt>{E_(k)}</dt><dd>{E_(v)}'
-                 + (f'<span class="hd-n">{E_(n)}</span>' if n and k != 'AI Cost' else '') + '</dd></div>' for k, v, n in fs)
+                 + (f'<span class="hd-n">{E_(n)}</span>' if n else '') + '</dd></div>' for k, v, n in fs)
     return HM.page_top(E_(name), dl, rest=(f'<p class="pp-note pp-hd-long">{E_(runs.long_words(lb))}</p>' if (lb := runs.long_book(s, run, R, nm=nm)) else '') + batch)
 
 def with_cost_in_record(page, s, run, R, pages=None, nm=None):
