@@ -1392,7 +1392,7 @@ function renderHaw(say, err) {
     (e ? '<p class="ctx"><b>To check again:</b> ' + esc(e.reviewer) + ' checked these pages on ' + esc(fmtDay(e.date)) + ', and ' + (HAW_ENDED[e.why] || 'that check ended') + ' since.</p>' : '') +
     '<p><label><input type="checkbox" id="hawReads" aria-describedby="hawHelp"' + (t ? ' checked' : '') + (finished ? ' disabled' : '') + '> I can read Hawaiian, and the text of these pages matches the scan</label></p>' +
     '<p class="ctx" id="hawHelp">' + (t ? 'Checked by ' + esc(t.reviewer) + ' on ' + esc(fmtDay(t.date)) + '. The check ends when the text of one of these pages changes.' :
-      'Until this is ticked, the pages in Hawaiian stay on the "Deferred" list.') + '</p><div id="hawMsg" role="status"' + (err ? ' class="err"' : '') + '></div>' + HAW.pages.map(hawPage).join('');
+      'Until this is selected, the pages in Hawaiian stay on the "Deferred" list.') + '</p><div id="hawMsg" role="status"' + (err ? ' class="err"' : '') + '></div>' + HAW.pages.map(hawPage).join('');
   el.querySelectorAll('details').forEach(d => { d.open = open.has(d.dataset.page); });
   if (say) document.getElementById('hawMsg').textContent = say;
   document.getElementById('hawReads').addEventListener('change', hawTick);
@@ -2200,7 +2200,7 @@ function figRows(it, d) {                              // the ten rows of this p
     '<ul class="fig-list">' + ms.slice(at, at + FIG_STEP).map((m, i) => figRow(m, stay.has(m.obj), at + i)).join('') + '</ul>' + (pages > 1 ? figPager(pages, 'b') : '');
 }
 const figBox = (it, d) => '<div class="figs">' + figRows(it, d) + '</div>';
-const figFoot = (it, d) => '<p class="fig-say" role="status">' + figSay(it, d) + '</p>' + (it.context.moves.length > 1 && !finished ? '<button type="button" data-act="figures-all"' + (figStay(it, d).length ? '' : ' hidden') + '>Tick all</button>' : '');
+const figFoot = (it, d) => '<p class="fig-say" role="status">' + figSay(it, d) + '</p>' + (it.context.moves.length > 1 && !finished ? '<button type="button" data-act="figures-all"' + (figStay(it, d).length ? '' : ' hidden') + '>Select all</button>' : '');
 function figShow(art) {                                // after a choice: the ticks and words of the rows shown, in place, so the focus stays
   const it = byId[art.dataset.id]; if (!figEach(it)) return;
   const d = state.decisions[it.id] || {}, stay = new Set(figStay(it, d)), by = Object.fromEntries(it.context.moves.map(m => [m.obj, m]));
@@ -2242,12 +2242,12 @@ function findingRows(it, row) {                        // a reading-order findin
     } else if (figEach(it)) {
       const one = c.moves.length === 1;
       row('What was found', esc(figKinds(c.moves)) + (one ? ' is' : ' are') + ' read far from the page ' + (one ? 'it is' : 'they are') + ' printed on. ' +
-        (one ? 'When ticked, it moves back next to its text.' : 'Each ticked one moves back next to its text.'));
+        (one ? 'When selected, it moves back next to its text.' : 'Each selected one moves back next to its text.'));
       row('Worked out', 'With the AI\'s decisions as written, in a trial run of the pipeline on a copy (no model). Only the moves listed here are made. When a change you make on this page, for example rejecting the AI\'s move of a section, leaves another figure far from its page, that figure stays where it is and the report names it.');
       row('What you can do', 'Look at ' + (one ? 'the row' : 'each row') + ' below: the new place should be between two whole paragraphs, not between two halves of one. ' +
-        (c.ai_off ? 'The AI turned this step off for this book, so nothing moves until you tick it (the AI\'s reason is in its note to the reviewer, if it gave one). '
-          : 'Take the tick out where ' + (one ? 'it' : 'one') + ' belongs where it is read now, for example in a plates section the text refers to by number. ') +
-        '"Approve" moves ' + (one ? 'it when it is ticked' : 'the ticked ones') + '. "Reject" leaves ' + (one ? 'it' : 'all of them') + ' where ' + (one ? 'it is' : 'they are') + ' read now.');
+        (c.ai_off ? 'The AI turned this step off for this book, so nothing moves until you select it (the AI\'s reason is in its note to the reviewer, if it gave one). '
+          : 'Deselect ' + (one ? 'it if it' : 'any that') + ' belongs where it is read now, for example in a plates section the text refers to by number. ') +
+        '"Approve" moves ' + (one ? 'it when it is selected' : 'the selected ones') + '. "Reject" leaves ' + (one ? 'it' : 'all of them') + ' where ' + (one ? 'it is' : 'they are') + ' read now.');
       return;
     } else {
       row('What was found', esc(plural(c.count_moves, 'figure is', 'figures are')) + ' read pages away from ' + (c.count_moves === 1 ? 'its' : 'their') + ' own page in the original. ' +
@@ -2746,7 +2746,7 @@ function tpBar() {                                      // the count, the button
   count.textContent = plural(n, 'page', 'pages') + ' selected'; document.querySelectorAll('[data-tp=none], [data-tp=ask]').forEach(b => { b.disabled = !n; });
   document.querySelectorAll('#text-pages [data-tp=pick]').forEach(x => { x.checked = tpPicked.has(x.closest('li').dataset.aid); });
   document.getElementById('tpAsk').innerHTML = !tpAsking ? '' : '<div class="tp-sure" role="group" aria-labelledby="tpSure"><p id="tpSure" tabindex="-1"><b>Treat ' + plural(n, 'page', 'pages') + ' as text?</b> ' + names + '. When the review is finished, ' + (n === 1 ? 'this page is' : 'these pages are') +
-      ' no longer tagged as ' + (n === 1 ? 'a picture' : 'pictures') + ', and a screen reader reads only ' + (n === 1 ? 'its' : 'their') + ' words. The page looks the same. Anything on it that is not text will not be read or described.</p><div class="st-acts">' +
+      ' no longer tagged as ' + (n === 1 ? 'a picture' : 'pictures') + ', and a screen reader reads only ' + (n === 1 ? 'its' : 'their') + ' words. The ' + (n === 1 ? 'page' : 'pages') + ' will look the same. Anything on ' + (n === 1 ? 'it' : 'them') + ' that is not text will not be read or described.</p><div class="st-acts">' +
       '<button type="button" class="primary" data-tp="yes">Treat ' + plural(n, 'page', 'pages') + ' as text</button><button type="button" data-tp="no">Cancel</button></div></div>';
 }
 document.getElementById('text-pages').addEventListener('click', e => {
@@ -2818,7 +2818,7 @@ function rhHead(t) {                                    // the state is named by
 // In a book with more than ten, lines that look alike are also shown together: one press for "None of these are headings", after the lines were seen.
 const RH_MANY = 10, RH_ALIKE = 3, RHG = [];
 if (RULEH.length > RH_MANY) {
-  const look = s => /^\s*(?:\d+|[IVXLC]+|[A-Za-z])[.):]/.test(s) || /^\s*\d/.test(s) ? 'lines that start with a number or a letter' : /^\S+\s+(?:\d|[IVXLC]+\b)/.test(s) ? 'lines that start with “' + s.trim().split(/\s+/)[0] + '” and a number' : s !== s.toLowerCase() && s === s.toUpperCase() ? 'lines in capitals' : '';
+  const look = s => /^\s*(?:\d+|[IVXLC]+|[A-Za-z])[.):]/.test(s) || /^\s*\d/.test(s) ? 'lines that start with a number or a letter' : /^\S+\s+(?:\d|[IVXLC]+\b)/.test(s) ? 'lines that start with “' + s.trim().split(/\s+/)[0] + '” and a number' : s !== s.toLowerCase() && s === s.toUpperCase() ? 'uppercase lines' : '';
   const by = new Map(); RULEH.filter(t => t.offer.now && look(t.offer.text)).forEach(t => { const o = t.offer, w = look(o.text), k = [o.step, o.now, w].join('|'); by.set(k, (by.get(k) || { now: o.now, what: w, ts: [] })); by.get(k).ts.push(t); });
   RHG.push(...[...by.values()].filter(g => g.ts.length >= RH_ALIKE));
 }
@@ -2890,7 +2890,7 @@ function hlStatus(t) {
   if (hlOff(t) && pnHides(t)) return hlSkips(t);
   return (hlOff(t) || (c ? c.choice : t.before) === 'keep' ? hlReads(t) : hlSkips(t)) +
     (c ? (added(t) ? '' : ' This was chosen in the review this edited PDF came from.')      // who chose is in the record and in the report
-       : ' Not decided yet.' + (t.before !== 'keep' && !hlOff(t) && as ? ' If you let them read it, it is read as ' + as + '.' : ''));
+       : (t.before !== 'keep' && !hlOff(t) && as ? ' If you let them read it, it is read as ' + as + '.' : ''));
 }
 const HL_READ = 'Let screen readers read this line', hlSkip = o => 'Let screen readers skip ' + hlThis(o), HL_MEANS = 'Hidden lines stay on the page. Only screen readers skip them.';
 // #227: a page with these lines of it outlined, over its width, since only their height is known (offer.at: from their edge of the page to their top).
@@ -3175,10 +3175,10 @@ const hgCount = t => { const v = hgNow(t); return hgFree(t, v.level).filter(r =>
 const hgLevel = l => 'level ' + String(l).slice(1), hgThese = n => n === 1 ? 'this line' : 'these ' + fmtN(n) + ' lines';
 const hgMake = (n, lv) => n ? 'Make ' + hgThese(n) + (n === 1 ? ' a heading (' : ' headings (') + hgLevel(lv) + ')' : 'Make these lines headings (' + hgLevel(lv) + ')';
 const hgSays = s => { document.getElementById('hgLive').textContent = s; };      // one fixed place, never drawn anew, says what a press did
-const hgKind = { capitals: 'Lines in Capitals', numbered: 'Lines with a Number in Front', italics: 'Lines in Italics' };
+const hgKind = { capitals: 'Uppercase ', numbered: 'Numbered ', italics: 'Italic ' };
 function hgTitle(t) {
-  const n = t.offer.lines.filter(r => !r.why), p = n.map(r => r.page), a = Math.min(...p), b = Math.max(...p);
-  return fmtN(n.length) + ' ' + (n.length === 1 ? 'Line' : hgKind[t.offer.kind] || 'Lines That Look Alike') + ', PDF ' + a + (b > a ? ' to ' + b : '');
+  const n = t.offer.lines.filter(r => !r.why), p = n.map(r => r.page), a = Math.min(...p), b = Math.max(...p), kind = hgKind[t.offer.kind];
+  return fmtN(n.length) + ' ' + (kind || '') + (n.length === 1 ? 'Line' : kind ? 'Lines' : 'Lines That Look Alike') + ', PDF ' + a + (b > a ? ' to ' + b : '');
 }
 function hgStatus(t) {
   const a = added(t), e = t.earlier || {}, v = hgNow(t), rest = hgFree(t, v.level).filter(r => !v.on.has(r.obj)), n = hgCount(t);
@@ -3203,16 +3203,18 @@ function hgPager(t, pos) {                              // ten lines at a time, 
   const pages = Math.ceil(t.offer.lines.length / HG_ROWS);
   return pages < 2 ? '' : '<div class="lang-pager" role="group" aria-label="Pages of the Lines' + (pos === 'b' ? ', Below the List' : '') + '">' + pageButtons(hgPage[t.id] || 1, pages, 'data-hg="page"') + '</div>';
 }
-function hgList(t) {
-  const p = hgPage[t.id] || 1, at = (p - 1) * HG_ROWS, all = t.offer.lines;
-  return hgPager(t, 't') + '<h4 class="hg-at" tabindex="-1">Lines ' + fmtN(at + 1) + ' to ' + fmtN(Math.min(at + HG_ROWS, all.length)) + ' of ' + fmtN(all.length) + '</h4><ul class="rh-list">' + all.slice(at, at + HG_ROWS).map((r, i) => hgRow(t, r, at + i)).join('') + '</ul>' + hgPager(t, 'b');
+function hgList(t) {                                    // the lines that can't be made headings stand after the others and aren't counted with them
+  const at = ((hgPage[t.id] || 1) - 1) * HG_ROWS, free = t.offer.lines.filter(r => !r.why), no = t.offer.lines.filter(r => r.why), rows = [...free, ...no].map((r, i) => () => hgRow(t, r, i));
+  const part = (say, from, to) => to > from ? '<h4 class="hg-at" tabindex="-1">' + say + '</h4><ul class="rh-list">' + rows.slice(from, to).map(f => f()).join('') + '</ul>' : '', end = Math.min(at + HG_ROWS, free.length);
+  return hgPager(t, 't') + part('Lines ' + fmtN(at + 1) + ' to ' + fmtN(end) + ' of ' + fmtN(free.length), at, end) +
+    part(plural(no.length, 'additional line can\'t be made a heading here:', 'additional lines can\'t be made headings here:'), Math.max(at, free.length), Math.min(at + HG_ROWS, rows.length)) + hgPager(t, 'b');
 }
 function hgActs(t) {                                    // the state is named by every button (aria-describedby)
   const a = added(t), v = hgNow(t), n = hgCount(t), free = hgFree(t, v.level).length, said = ' aria-describedby="hgs-' + HG.indexOf(t) + '"';
   return finished ? '' : '<label>Level <select data-hg="level"' + said + '>' + t.options.map(h => '<option value="' + h + '"' + (h === v.level ? ' selected' : '') + '>Level ' + h[1] + '</option>').join('') + '</select></label>' +
     (a ? '<button type="button" data-hg="undo"' + said + '>Undo this choice for ' + hgThese(n) + '</button>' : '<button type="button" class="primary" data-hg="make"' + said + (n ? '' : ' disabled') + '>' + hgMake(n, v.level) + '</button>') +
-    '<button type="button" data-hg="all"' + said + (n === free ? ' disabled' : '') + '>Tick all lines</button>' + (a ? '' : '<button type="button" data-hg="none"' + said + (n ? '' : ' disabled') + '>Clear all ticks</button>') +
-    (a || n || !free ? '' : '<span>No line is ticked. ' + (t.offer.lines.filter(r => r.odd).length > 3 ? 'Many of these lines are unusual, so look at them in the list first.' : 'Tick at least one line in the list.') + '</span>');
+    '<button type="button" data-hg="all"' + said + (n === free ? ' disabled' : '') + '>Select all lines</button>' + (a ? '' : '<button type="button" data-hg="none"' + said + (n ? '' : ' disabled') + '>Clear selection</button>') +
+    (a || n || !free ? '' : '<span>No line is selected. ' + (t.offer.lines.filter(r => r.odd).length > 3 ? 'Many of these lines are unusual, so look at them in the list first.' : 'Select at least one line in the list.') + '</span>');
 }
 function hgCard(t) {
   const id = esc(t.id), a = added(t), one = t.offer.lines.filter(r => !r.why).length === 1;
@@ -3238,8 +3240,8 @@ function renderHeadGroups() {
   const ready = hgState === 'ready' || HG.length;
   document.getElementById('hgBody').innerHTML = '<h2 id="hgTitle" tabindex="-1">Lines That Look Like Headings' + (ready ? ' (' + plural(HG.length, 'group', 'groups') + ')' : '') + '</h2>' + (hgState === 'failed' ? '<p>The lines of this book could not be read, so no group is shown. The rest of the review is not affected. Close the review page and open it again to repeat the attempt.</p>'
     : !ready ? '<p>The lines of this book are being read. This takes a minute or more for a long book. The groups appear here when they are ready, and the rest of the review can be done in the meantime.</p>'
-    : '<p>The lines in each group look alike and are possible headings that the AI did not decide on. Compare the pictures with the book: are these lines headings, and does the level match the headings around them? One button makes all the ticked lines headings. ' +
-      'Clear the tick of a line that is ordinary text. Unusual lines come first in the list and are not ticked. Without a choice, nothing changes.</p>' + (HG.length ? HG.map(hgCard).join('') : '<p>No group of possible headings was found in this book.</p>') +
+    : '<p>The lines in each group look alike and are possible headings that the AI did not decide on. Compare the pictures with the book: are these lines headings, and does the level match the headings around them? Confirm all selected lines as headings with a single button, ' +
+      'and deselect any lines that are ordinary text. Unusual lines appear first and are unselected by default. No changes are made until you confirm your selection.</p>' + (HG.length ? HG.map(hgCard).join('') : '<p>No group of possible headings was found in this book.</p>') +
       (finished || hgState !== 'ready' ? '' : '<div class="hg-card" id="hgFind">' + hgFind() + '</div>'));
   HG.forEach(t => { if (marks[t.id]) markCard(document.getElementById('card-' + t.id)); });
 }
@@ -3356,10 +3358,10 @@ function ftSaid(g) {
 function ftActs(g) {                                    // the state is named by every button (aria-describedby)
   const ready = ftReady(g), n = ready.length, here = ftShown(g), away = ready.filter(id => !here.includes(id)).length, back = ftUndo(g).length, left = ftLeft(g), bad = here.filter(id => ftFailed.has(id)).length, wait = left.filter(id => !ftFailed.has(id)).length, said = ' aria-describedby="fts-' + FT.indexOf(g) + '"';
   const these = k => k === 1 ? 'this ' + ftWord(g, 1) : 'these ' + fmtN(k) + ' ' + ftWord(g, k), rest = g.rows.length - (ftPage[g.id] || 1) * FT_ROWS;
-  return finished ? '' : '<button type="button" class="primary" data-ft="approve"' + said + (n ? '' : ' disabled') + '>Approve ' + (n ? these(n) : 'the ticked ' + ftWord(g, 2)) + ' as ordinary text</button>' +
+  return finished ? '' : '<button type="button" class="primary" data-ft="approve"' + said + (n ? '' : ' disabled') + '>Approve ' + (n ? these(n) : 'the selected ' + ftWord(g, 2)) + ' as ordinary text</button>' +
     (back ? '<button type="button" data-ft="undo"' + said + '>Undo the approval of ' + these(back) + '</button>' : '') + (rest > 0 ? '<button type="button" data-ft="next">Show the next ' + (rest >= FT_ROWS ? 'ten' : rest) + '</button>' : '') +
     (away ? '<span>' + (away === n ? (n === 1 ? 'It is' : 'They are') : fmtN(away) + ' of them ' + (away === 1 ? 'is' : 'are')) + ' on other pages of this list that were looked at.</span>' : '') +
-    (wait ? '<span>' + fmtN(wait) + ' ticked ' + ftWord(g, wait) + ' in the list above ' + (wait === 1 ? 'has' : 'have') + ' not been on the screen in full yet, so the button leaves ' + (wait === 1 ? 'it' : 'them') + ' out.</span><button type="button" data-ft="left">Go to ' + (wait === 1 ? 'it' : 'the first of them') + '</button>' : '') +
+    (wait ? '<span>' + fmtN(wait) + ' selected ' + ftWord(g, wait) + ' in the list above ' + (wait === 1 ? 'has' : 'have') + ' not been on the screen in full yet, so the button leaves ' + (wait === 1 ? 'it' : 'them') + ' out.</span><button type="button" data-ft="left">Go to ' + (wait === 1 ? 'it' : 'the first of them') + '</button>' : '') +
     (bad ? '<span>The words or the picture of ' + fmtN(bad) + ' ' + ftWord(g, bad) + ' in the list above could not be loaded, so the button leaves ' + (bad === 1 ? 'it' : 'them') + ' out.</span><button type="button" data-ft="again">Load again</button>' : '');
 }
 function ftGroup(g, n) {
@@ -3430,7 +3432,7 @@ function renderFlat() {
   const part = document.getElementById('flat-groups'); part.hidden = !FT.length; if (part.hidden) return;
   document.getElementById('ftBody').innerHTML = '<h2 id="ftTitle" tabindex="-1">Tables and Lists Made Ordinary Text (' + plural(FT.length, 'group', 'groups') + ')</h2>' +
     '<p>The AI found that these are not real tables or lists. A screen reader then reads their words as ordinary paragraphs. That is right where a table only sets text in columns, such as a dialogue. It is wrong for a real table, whose entries belong to a row and a column.</p>' +
-    '<p>The numbers in each picture show the order in which the words are read. Clear the tick of any that is a real table or list, or that is read in the wrong order. One button approves all ticked ones of the group that were on the screen. Those that may be real tables or lists come first and are not ticked.</p>' + FT.map(ftGroup).join('');
+    '<p>The numbers in each picture show the order in which the words are read. Deselect any that is a real table or list, or that is read in the wrong order. One button approves all selected ones of the group that were on the screen. Those that may be real tables or lists come first and are not selected.</p>' + FT.map(ftGroup).join('');
   if (ftEye) { ftEye.disconnect(); ftNear.disconnect(); }
   ftIn.clear(); ftEye = new IntersectionObserver(es => { es.forEach(e => e.isIntersecting ? ftIn.add(e.target) : ftIn.delete(e.target)); ftLookAt(); });
   ftNear = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { ftNear.unobserve(e.target); ftFill(FT[e.target.dataset.ftGroup]); } }), { rootMargin: '600px 0px' });
@@ -5762,7 +5764,7 @@ const TW_OWN = {                                       // a choice under a secti
   scan_table: v => 'Approved, header rows: ' + esc(twPlain(v.header_rows) || '0') + ', header columns: ' + esc(twPlain(v.header_cols) || '0'),
   heading_group: (v, w, id) => {
     const other = new Set((w && w.on) || []), t = addById[id], here = w && t ? t.offer.lines.filter(r => v.on.includes(r.obj) && !other.has(r.obj)) : [];
-    return 'Headings at ' + hgLevel(v.level) + ', ' + plural(v.on.length, 'line', 'lines') + (here.length ? '. Ticked only here: ' + here.slice(0, 5).map(r => '“' + esc(r.text) + '”').join(', ') + (here.length > 5 ? ' and ' + plural(here.length - 5, 'additional line', 'additional lines') : '') : '');
+    return 'Headings at ' + hgLevel(v.level) + ', ' + plural(v.on.length, 'line', 'lines') + (here.length ? '. Selected only here: ' + here.slice(0, 5).map(r => '“' + esc(r.text) + '”').join(', ') + (here.length > 5 ? ' and ' + plural(here.length - 5, 'additional line', 'additional lines') : '') : '');
   } };
 function twWords(key, v, w) {                          // what was chosen, in words; w: what the other window has
   const kind = key.split(':')[0], id = key.slice(kind.length + 1), q = t => '“' + esc(t.length > 400 ? t.slice(0, 400) + ' …' : t) + '”';

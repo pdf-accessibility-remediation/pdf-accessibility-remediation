@@ -400,13 +400,32 @@ def test_review_md_names_the_person_and_not_the_ai(tmp_path):
 
 def test_the_words_on_the_page():
     page = open(os.path.join(PIPE, 'review', 'page.html'), encoding='utf-8').read(); part = page[page.index('hgDraft'):page.index('// #227 (319): tables and lists')]
-    for w in ('Lines That Look Like Headings', 'Find lines that look like this one', 'Tick all lines', 'Clear all ticks'): assert w in page, w
+    for w in ('Lines That Look Like Headings', 'Find lines that look like this one', 'Select all lines', 'Clear selection', 'Select at least one line in the list.',
+              'Unusual lines appear first and are unselected by default. No changes are made until you confirm your selection.'): assert w in page, w
     assert 'candidate' not in part.lower() and 'joined' not in part.lower() and 'needName()' in part
     assert '<details' not in part and part.index('hgList(t) +') < part.index('hgActs(t) +'), 'every line of a group stands open above its button'
     status = page[page.index('function hgStatus'):][:1400]; assert 'Choice from a previous session: ' in status and '.by' not in status and 'fmtDay' not in status, 'no name on the page'
     assert 'id="hgLive" class="sr-only" aria-live="polite"' in page and 'role="status"' not in part
     assert part.count("data-hg=\"") >= 8 and all(f'data-hg="{b}"\' + said' in part for b in ('make', 'undo', 'all', 'none'))
     assert "'heading_group'" in page[page.index('const OWN_PLACE'):][:200]
+
+
+def test_the_list_counts_the_lines_that_the_heading_of_the_group_counts(tmp_path):
+    """327: the heading said 13 lines and the list 14. A line that can't be made a heading stands after the others, outside the count."""
+    from test_dates import js_file_cmd
+    page = open(os.path.join(PIPE, 'review', 'page.html'), encoding='utf-8').read()
+    part = page[page.index('const hgKind = '):page.index('function hgStatus(t)')] + page[page.index('function hgList(t)'):page.index('function hgActs(t)')]
+    js = 'const HG_ROWS = 10, hgPage = {}, fmtN = String, plural = (n, a, b) => n + " " + (n === 1 ? a : b), hgPager = () => "", hgRow = (t, r, i) => "<li>" + r.obj + ":" + i + "</li>";\n' + part + \
+         'const g = (n, no, kind) => ({ id: "a", offer: { kind, lines: [...Array(no).fill(0).map((_, i) => ({ obj: "w" + i, page: 1, why: "x" })), ...Array(n).fill(0).map((_, i) => ({ obj: "f" + i, page: i + 2 }))] } });\n' \
+         'const out = [hgTitle(g(13, 1, "capitals")), hgTitle(g(1, 0, "capitals")), hgTitle(g(3, 0, "numbered")), hgTitle(g(3, 0, "italics")), hgTitle(g(3, 0, "")), hgList(g(13, 1))]; hgPage.a = 2; out.push(hgList(g(13, 1)), hgList(g(10, 2)));\n' \
+         '(typeof print === "function" ? print : console.log)(JSON.stringify(out));\n'
+    cmd = js_file_cmd(js, tmp_path)
+    if cmd is None: pytest.skip('no JavaScript engine (node or jsc) runs here')
+    out = json.loads(subprocess.run(cmd, capture_output=True, text=True, timeout=30, check=True).stdout)
+    assert out[:5] == ['13 Uppercase Lines, PDF 2 to 14', '1 Uppercase Line, PDF 2', '3 Numbered Lines, PDF 2 to 4', '3 Italic Lines, PDF 2 to 4', '3 Lines That Look Alike, PDF 2 to 4']
+    assert '>Lines 1 to 10 of 13<' in out[5] and 'additional' not in out[5] and '<li>w0' not in out[5]
+    assert '>Lines 11 to 13 of 13<' in out[6] and '>1 additional line can\'t be made a heading here:</h4><ul class="rh-list"><li>w0:13</li></ul>' in out[6]
+    assert 'Lines ' not in out[7] and '>2 additional lines can\'t be made headings here:<' in out[7], 'a page with none of the others'
 
 
 def test_ticks_and_a_level_set_before_the_button_is_pressed_survive_leaving_the_page(tmp_path):

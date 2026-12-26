@@ -141,7 +141,7 @@ def test_the_page_counts_a_line_whose_choice_was_taken_back_as_open():
     t = lambda n, **o: {'id': f'l{n}', 'offer': {'text': 'x', 'rule': n}, 'before': 'hide', **o}; e = {'earlier': {'choice': 'keep', 'by': 'Kim', 'on': DAY}}
     js = 'const ADDABLE = {keep_line: %s}, byId = {"artifacts.text_rules:3": {id: "r4"}}, state = {decisions: {r4: {status: "rejected"}}}, esc = x => x, pnHides = () => false, added = t => t.id === "l1" ? {value: e1} : null, e1 = %s;' %(json.dumps([t(1, **e), t(2, **e), t(3, **e, stands=True), t(4), t(5)]), json.dumps(e['earlier']))
     out = subprocess.run(['node', '-e', js + part + 'console.log(JSON.stringify([hlLeft(), HIDDENL.map(hlStatus)]))'], capture_output=True, text=True, check=True).stdout; left, said = json.loads(out)
-    assert left == 2 and [x.split('.')[0] for x in said] == ['Screen readers ' + ('read' if r else 'skip') + ' this line' for r in (1, 0, 1, 1, 0)] and 'Not decided yet' in said[1]
+    assert left == 2 and [x.split('.')[0] for x in said] == ['Screen readers ' + ('read' if r else 'skip') + ' this line' for r in (1, 0, 1, 1, 0)] and not any('Not decided yet' in x for x in said)
 
 
 def test_a_choice_is_carried_into_every_later_result(tmp_path, monkeypatch):

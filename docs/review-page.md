@@ -148,7 +148,7 @@ These are decisions in categories where a mistake is likely or affects much of t
 4. **Screen reader exclusions:** artifact text rules and untagged rules, with their pattern and their pages, a range or a list.
 5. **Reading order** (see [The reading-order group](review-reading-order.md#the-reading-order-group)).
 6. **Pages the AI asked about:** deferrals with a specific page range, and the AI's note when it names pages ("PDF 4").
-7. **General:** deferrals with no pages, or covering more than half the PDF.
+7. **Notes about the whole book:** deferrals with no pages, or covering more than half the PDF.
 8. **Misread OCR words:** the readings of misread words, the most frequent first, because one reading changes every place the word stands (#224).
 
 ### The pipeline's own structure checks
@@ -806,7 +806,7 @@ level, a second title (H1), or, after "Not a heading", how many smaller headings
 are links. The check before "Finish review" counts the same headings, because the result keeps a list of all its headings in reading
 order. A result made before that list existed has no such messages, and the page says that the levels are checked in the next result.
 
-In a book with more than ten of these headings, lines that look alike (all in capitals, or all starting with a number) are also shown
+In a book with more than ten of these headings, lines that look alike (all uppercase, or all starting with a number) are also shown
 together, all of them open above the buttons, each with its cutout. "None of these are headings" makes every line of the group without a
 choice ordinary text. One press takes that back, but only for the lines that this button changed. A choice made for one line on its own stays.
 
@@ -906,22 +906,23 @@ running heads, map labels, lines in a table and lines of the contents pages are 
 - **The pictures** show the first and the last line of the group in the book, and the unusual ones: another size, the top of a page, a
   first letter that text recognition may have damaged, a part or chapter label among other headings, a number written in another way than
   most of the others ("A." among "I.", "II."), a line already decided to be ordinary text (often a label in a graph).
-- **The list** has every line with its page, ten at a time, each with a tick. Unusual lines come first and are not ticked. When more
-  than a few are unusual, no line is ticked (part labels, or lines already decided to be text, count for this only when they are a
-  tenth of the group or more). A line that is a heading already says so. A heading in the same paragraph as its text is
-  shown with that reason and can't be ticked. The list stands open above the button, so the lines are seen before they are chosen.
+- **The list** has every line with its page, ten at a time, each with a checkbox. Unusual lines come first and are not selected. When more
+  than a few are unusual, no line is selected (part labels, or lines already decided to be text, count for this only when they are a
+  tenth of the group or more). A line that is a heading already says so. A heading in the same paragraph as its text can't be selected:
+  it stands after the others with that reason, under a line of its own, and isn't counted in the group's heading. The list stands open
+  above the button, so the lines are seen before they are chosen.
 - **"Level"** starts with the level that leaves the fewest skipped levels around the lines, among those they have or that fit under the
   headings above them. Headings of the same look keep theirs, and a group of chapter labels starts at level 2. The check for skipped levels and for a
   second title of the book runs on the result. What it finds stands beside the button at once, in a first review too.
-- Ticks and a level set before the button is pressed stay in this browser until "Finish review", also when the page is left. They count
+- A selection and a level set before the button is pressed stay in this browser until "Finish review", also when the page is left. They count
   for nothing until the button is pressed.
-- **"Make these 437 lines headings (level 3)"** makes the choice. The number and the level follow the ticks and the list. A tick changed
-  later changes the choice at once, and "Undo this choice for these 437 lines" takes all of it back.
+- **"Make these 437 lines headings (level 3)"** makes the choice. The number and the level follow the selection and the list. A line selected or
+  deselected later changes the choice at once, and "Undo this choice for these 437 lines" takes all of it back.
 - **"Find lines that look like this one"** starts from one line. Enter a page, and each possible heading on it has this button. It finds
   the lines that look alike in the whole book, also when they are too few or too close together to be offered.
 
 Nothing changes without a choice. A choice is recorded with the day and the name of the person who pressed the button, also when someone else
-finishes the review. Whoever changes a tick later is recorded for that line, and whoever changes the level for all of them. The page shows no
+finishes the review. Whoever selects or deselects a line later is recorded for that line, and whoever changes the level for all of them. The page shows no
 names: they stand in the record and in `review.md`. Reviewing again keeps the choice with its names and days. Each line is recognized by its
 words, its height on the page and how often its words stand there. When one of these is different, the choice is listed and not carried out. After a PDF was edited by hand the choice is not
 carried over, because the edit may have changed the tags. The same groups are offered again.
@@ -941,11 +942,11 @@ have their own cards only (`lib/flatgroups.py`).
 - **Each row** has the page, the number of rows or entries, a picture of the place on the page, and the words beside it in the order in which
   a screen reader will read them. The numbers in the picture are those of the words. All parts are listed, in two columns when there are more
   than 12.
-- **What may be a real table or list comes first**, with the reason, and isn't ticked: a first column whose entries begin with the same word
+- **What may be a real table or list comes first**, with the reason, and isn't selected: a first column whose entries begin with the same word
   ("Lesson 1", "Lesson 2"), a first row that looks like column names, a column of numbers or of very short entries, a list whose entries are
   numbered one after the other. In the books measured, this found 59 of the 70 tables that the AI kept, and marked 7 of the 1,016 that it made
   ordinary text. A row without the mark can still be a real table.
-- **"Approve these 10 tables as ordinary text"** approves the ticked rows that were on the screen in full and that have no choice yet. A
+- **"Approve these 10 tables as ordinary text"** approves the selected rows that were on the screen in full and that have no choice yet. A
   row counts when every part of it, its words and its picture, was in view for about half a second, also when that took several steps. What the
   header, a dialog or the edge of a zoomed page covered doesn't count. The line beside the button says how many of the ten were left out, and "Go
   to the first of them" leads to the place that is missing. Rows looked at on other pages of the list count too, so several pages can be checked
@@ -956,10 +957,10 @@ have their own cards only (`lib/flatgroups.py`).
 - **"Go to its card"** opens the decision's own card. The card and the row always show the same choice, and either one can be used. The choices
   saved are the same as those of the cards.
 
-A cleared tick is no choice. Such a row stays "Not Reviewed" until it is approved or kept. When words are read in the wrong order, neither
-choice corrects them: see [fixing the reading order by hand](review-reading-order.md#fixing-the-reading-order-by-hand). Ticks and the presses
+Deselecting a row is no choice. Such a row stays "Not Reviewed" until it is approved or kept. When words are read in the wrong order, neither
+choice corrects them: see [fixing the reading order by hand](review-reading-order.md#fixing-the-reading-order-by-hand). The selection and the presses
 that can be undone stay in this browser until "Finish review", and a second window of the same browser shows them too. After the page is
-loaded again, a row has to be on the screen once more before the button covers it. When the words of a row can't be read, the row has no tick,
+loaded again, a row has to be on the screen once more before the button covers it. When the words of a row can't be read, the row has no checkbox,
 and its own card decides it.
 
 ### Marked for a person

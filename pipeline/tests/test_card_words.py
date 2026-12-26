@@ -131,7 +131,7 @@ def test_the_buttons_of_a_hidden_line_say_what_screen_readers_do(tmp_path, monke
     adds = K.addable(K.offers([lines[:1]], None, lines)); own = {'addable': {K.KIND: adds}, 'hidden_lines': lines}; order = {'artifacts': {'text_rules': [{'label': 'heads', 'regex': 'x', 'pages': [1, 3]}]}}
     _, html = cards(tmp_path, monkeypatch, order, **own); acts = lambda h: re.findall(r'data-hlact="(\w+)"[^>]*>([^<]*)<', h)
     assert {('keep', 'Let screen readers read this line'), ('hide', 'Let screen readers skip this line')} == set(acts(html)) and 'All Lines This Rule Hides (2)' in html
-    assert 'Screen readers skip this line. Not decided yet. If you let them read it, it is read as a heading.' in html and 'Hidden lines stay on the page. Only screen readers skip them.' in html
+    assert 'Screen readers skip this line. If you let them read it, it is read as a heading.' in html and 'Hidden lines stay on the page. Only screen readers skip them.' in html
     (tmp_path / 'b').mkdir(); kept = {'additions': [{'kind': K.KIND, 'target': t['target'], 'value': {'choice': 'keep'}} for t in adds]}; _, html = cards(tmp_path / 'b', monkeypatch, order, saved=kept, **own)
     assert 'All Lines This Rule Hides (0 of 2)' in html and 'Screen readers read this line as a heading.' in html
 

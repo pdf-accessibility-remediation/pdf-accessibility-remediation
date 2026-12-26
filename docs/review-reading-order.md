@@ -60,17 +60,17 @@ These get no card of their own. Each rule's card says which sections it removes 
 
 One card, **Figures and Tables Moved**, has one row for each figure, table, caption or note that would move, ten to a page. A row shows the page, where the figure is read now ("after PDF 356, 154 pages late"), the words it would be read between, and the heading it is then read under. A click on the picture opens the page large on top of the review page.
 
-Each row has a tick, set beforehand. The choices:
-- **Approve** moves the ticked figures. The others stay where they are read now.
-- Taking a tick out is a choice of its own: the card then reads "Approved: 7 move, 1 stays where it is".
+Each row has a checkbox, selected beforehand. The choices:
+- **Approve** moves the selected figures. The others stay where they are read now.
+- Deselecting a figure is a choice of its own: the card then reads "Approved: 7 move, 1 stays where it is".
 - **Reject** leaves every figure where it is read now, for example in a plates section the text refers to by number.
-- **Tick all** sets every tick again.
+- **Select all** selects every row again.
 
-Look closely at a row when the words before the place are not the end of a paragraph, or the words after it are not the beginning of one. The step knows a paragraph by its last mark and the next one's first letter, so a sentence that goes on after a quotation mark ("…shouted 'Never!'", then a name) looks like two paragraphs to it. Take the tick out there.
+Look closely at a row when the words before the place are not the end of a paragraph, or the words after it are not the beginning of one. The step knows a paragraph by its last mark and the next one's first letter, so a sentence that goes on after a quotation mark ("…shouted 'Never!'", then a name) looks like two paragraphs to it. Deselect the figure there.
 
 The figures that stay are kept in the work order with the name of the person who chose it (`figures_stay`, see [Captions and figure order](work-order.md#captions-and-figure-order)); a note added in a later session does not change that name. review.md lists each one as "left where it was by" that person.
 
-When the AI turned the step off, no row is ticked beforehand, and ticking a row moves that figure. A run with no trial run lists `fix_figure_order` under Other decisions instead; rejecting it there turns the step off too. Runs prepared before the rows existed show the plain list, with one choice for all of them.
+When the AI turned the step off, no row is selected beforehand, and selecting a row moves that figure. A run with no trial run lists `fix_figure_order` under Other decisions instead; rejecting it there turns the step off too. Runs prepared before the rows existed show the plain list, with one choice for all of them.
 
 Only the moves listed on the page are made. A decision you change on the page (for example, rejecting the AI's move of a section) can leave another figure late. That figure stays where it is, and review.md names it with the reason. To put it back later, use **Review again**: approve the move on its card, or add a section move.
 

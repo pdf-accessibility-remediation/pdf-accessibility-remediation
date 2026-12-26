@@ -132,7 +132,7 @@ def test_the_words_are_shown_in_the_order_they_are_read(audited, tmp_path, monke
 # ------------------------------------------------------------------ the button and the single cards write the same
 JS = r'''
 const D = %s, saved = {}, localStorage = { getItem: k => k in saved ? saved[k] : null, setItem: (k, v) => { saved[k] = String(v); } }, OCR_ONLY = false, finished = false, KEY = 'review:x', DATA = { flat_groups: D.groups };
-const asked = [], window = { addEventListener: (k, f) => { on[k] = f; } }, hgStrip = () => '', fetched = [], fetch = async url => { fetched.push(url); throw new Error('no connection'); };
+const asked = [], window = { addEventListener: (k, f) => { on[k] = f; } }, hgStrip = () => '', pagePic = n => '<img data-page="' + n + '">', fetched = [], fetch = async url => { fetched.push(url); throw new Error('no connection'); };
 const document = { getElementById: id => { asked.push(id); return id === 'flat-groups' ? window : id === 'ftLive' ? live : null; } }, on = {}, live = {}, byId = {}, marks = {}; let writes = 0;
 D.groups.forEach(g => g.rows.forEach(r => { byId[r[0]] = { id: r[0], key: 'flatten', page: 1, ai: {} }; }));
 const nothing = () => {}, persist = () => { writes++; }, progress = nothing, figEach = () => false, figPress = nothing, markCard = nothing, moreDecided = nothing, keptLine = nothing, figShow = nothing, refreshH1 = nothing, renderOrder = nothing, nav = nothing;
@@ -175,7 +175,7 @@ def test_a_press_covers_only_ticked_rows_that_were_on_the_screen(tmp_path):
     out = js(tmp_path, some(), "ids.slice(0, 5).forEach(id => ftSeen.add(id)); card(ids[1], 'rejected'); tick(ids[2], false); out.ready = ftReady(g); out.acts = ftActs(g); press('approve'); out.one = show();\n"
                                "press('undo'); out.two = show(); press('approve'); card(ids[4], 'rejected'); press('undo'); out.three = show();")
     assert out['ready'] == ['flatten:4 0', 'flatten:5 0'], 'not the one that may be a real table, the rejected one, the one whose tick was cleared, or the seven not seen'
-    assert 'Approve these 2 tables as ordinary text' in out['acts'] and '6 ticked tables in the list above have not been on the screen in full yet' not in out['acts'] and '5 ticked tables in the list above have not' in out['acts']
+    assert 'Approve these 2 tables as ordinary text' in out['acts'] and '6 selected tables in the list above have not been on the screen in full yet' not in out['acts'] and '5 selected tables in the list above have not' in out['acts']
     assert json.loads(out['one']) == [['flatten:2 0', {'status': 'rejected'}], ['flatten:4 0', {'status': 'approved'}], ['flatten:5 0', {'status': 'approved'}]]
     assert json.loads(out['two']) == [['flatten:2 0', {'status': 'rejected'}]], '"Undo" takes back what the press wrote and nothing else'
     assert json.loads(out['three']) == [['flatten:2 0', {'status': 'rejected'}], ['flatten:5 0', {'status': 'rejected'}]], 'a choice made on the card afterwards stays'
@@ -205,10 +205,11 @@ def test_every_part_is_listed_without_a_fold(tmp_path):
 def test_what_could_not_be_loaded_is_said_and_can_be_loaded_again(tmp_path):
     out = js(tmp_path, some(10, 0), "out.first = ftActs(g); ids.slice(0, 7).forEach(id => ftSeen.add(id)); ftFailed.add(ids[7]); ftWords[ids[7]] = { parts: [{}], vis: {} }; out.acts = ftActs(g); out.look = ftLook(ids[8]); ftFailed.add(ids[8]); out.failed = ftLook(ids[8]);\n"
                                      "press('again'); out.fetched = fetched; ftSeen.add(ids[9]); out.after = ftActs(g);")
-    assert '10 ticked tables in the list above have not been on the screen' in out['first'] and '>Go to the first of them</button>' in out['first'] and 'could not be loaded' not in out['first']
-    assert 'The words or the picture of 1 table in the list above could not be loaded, so the button leaves it out.' in out['acts'] and '>Load again</button>' in out['acts'] and '2 ticked tables in the list above have not' in out['acts']
+    assert '10 selected tables in the list above have not been on the screen' in out['first'] and '>Go to the first of them</button>' in out['first'] and 'could not be loaded' not in out['first']
+    assert 'The words or the picture of 1 table in the list above could not be loaded, so the button leaves it out.' in out['acts'] and '>Load again</button>' in out['acts'] and '2 selected tables in the list above have not' in out['acts']
+    assert '<img data-page="1">' in out['failed'], 'the whole page stands there when the words cannot be shown'
     assert 'being read' in out['look'] and '"Load again"' in out['failed'] and out['fetched'] == ['/read-parts?id=flatten%3A8%200&id=flatten%3A9%200'], 'only those that are missing'
-    assert '2 ticked tables in the list above have not been on the screen' in out['after'] and 'could not be loaded' not in out['after'], 'while they load, nobody has seen them'
+    assert '2 selected tables in the list above have not been on the screen' in out['after'] and 'could not be loaded' not in out['after'], 'while they load, nobody has seen them'
 
 
 def test_a_picture_that_loads_later_is_no_longer_said_to_be_missing(tmp_path):
@@ -216,7 +217,7 @@ def test_a_picture_that_loads_later_is_no_longer_said_to_be_missing(tmp_path):
     out = js(tmp_path, some(10, 0), r'''ftWords[ids[2]] = { parts: [{}], vis: {} }; const load = (id, ...wide) => on.load({ target: { closest: () => ({ dataset: { ftId: id }, querySelectorAll: () => wide.map(w => ({ complete: true, naturalWidth: w })) }) } });
 [ids[2], ids[3]].forEach(id => ftFailed.add(id)); load(ids[2], 432, 0); out.half = ftFailed.has(ids[2]); load(ids[2], 432, 432); load(ids[3], 432); out.failed = [...ftFailed]; out.acts = ftActs(g);''')
     assert out['half'] and out['failed'] == ['flatten:4 0'], 'not while one of its two pictures is missing, and not without its words'
-    assert 'of 1 table in the list above could not be loaded' in out['acts'] and '9 ticked tables in the list above have not been on the screen' in out['acts']
+    assert 'of 1 table in the list above could not be loaded' in out['acts'] and '9 selected tables in the list above have not been on the screen' in out['acts']
 
 
 def test_a_tick_changed_in_another_window_shows_here(tmp_path):

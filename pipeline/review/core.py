@@ -32,7 +32,7 @@ from review import approvals  # noqa: E402  #227
 LEVELS = sorted(workorder_check.ALLOWED - {'Figure'}, key=lambda t: (not t.startswith('H'), t))
 HEADING = {'H1', 'H2', 'H3', 'H4', 'H5', 'H6'}
 GROUPS = {1: 'H1 and title', 2: 'Style-wide mappings', 3: 'Heading-level changes', 4: 'Screen reader exclusions',
-          5: 'Reading order', 6: 'Pages the AI asked about', 7: 'General', 8: 'Misread OCR words'}
+          5: 'Reading order', 6: 'Pages the AI asked about', 7: 'Notes about the whole book', 8: 'Misread OCR words'}
 MOST_FIRST = (2, 8)                                    # groups ordered by how much of the book a card changes (page.html has the same)
 READING = ('move_section', 'move_to_document_start', 'adopt_orphans')   # decisions that change the reading order
 MOVES_CONTENT = ('captions',)                         # other keys that move content (a caption into its figure's Div): group 5 too
@@ -2918,8 +2918,8 @@ FIX = {
     ruleheads.ELSEWHERE: 'Another card already decides the level of this heading. Remove that decision, or select "Undo this choice" here.',
     headgroups.NOBODY: 'Enter your name as the reviewer at the top of the page: the record says who chose these lines.',
     headgroups.UNKNOWN: 'A line of this group is no longer among those listed. Select "Undo this choice …" on this group.',
-    headgroups.ELSEWHERE: 'Another card already decides the level of one of these lines. Remove that decision, or clear the tick here.',
-    headgroups.TWICE: 'One line is ticked in two groups. Clear one of the two ticks.',
+    headgroups.ELSEWHERE: 'Another card already decides the level of one of these lines. Remove that decision, or deselect the line here.',
+    headgroups.TWICE: 'One line is selected in two groups. Deselect it in one of them.',
     'unknown obj': 'This points at something the audit did not find in the book. Reject it.',
     'not a single-run figure listed in the digest': 'Only a figure drawn as one image can be hidden as decoration. Reject this choice.',
     'bad regex': 'The text pattern is not valid, so the rule cannot be applied. Reject it.',
