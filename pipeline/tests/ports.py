@@ -31,13 +31,23 @@ def port_in(line):
     """The port in the line "review page: http://localhost:N/", or None."""
     m = re.match(r'review page: http://localhost:(\d+)/', line); return m and int(m[1])
 
-def printed_port(p):
-    """The port that a review page's process prints (its output is read as text, up to that line)."""
-    said = []
-    for line in p.stdout:
-        if port_in(line): return port_in(line)
-        said.append(line)
-    raise AssertionError('the process ended without a review page:\n' + ''.join(said))
+def printed(p, find, what, seconds=60):
+    """What find(line) gives for the first line of the process's output (read as text) where it gives something. A process that
+    prints no such line in time is ended, so that the test fails with what it printed instead of waiting for ever."""
+    said, late = [], threading.Event()
+    def end(): late.set(); p.kill()
+    timer = threading.Timer(seconds, end); timer.daemon = True; timer.start()
+    try:
+        for line in p.stdout:
+            if find(line): return find(line)
+            said.append(line)
+        p.wait()                                                                 # its output may end before it does: the timer still runs
+    finally: timer.cancel()
+    raise AssertionError(f'the process ended without {what}{f" (stopped after {seconds} s)" if late.is_set() else ""}:\n' + ''.join(said))
+
+def printed_port(p, seconds=60):
+    """The port that a review page's process prints."""
+    return printed(p, port_in, 'a review page', seconds)
 
 def _mine():
     """This process's own ports: a block that no other test process on this computer has, kept by a file lock until the process ends."""

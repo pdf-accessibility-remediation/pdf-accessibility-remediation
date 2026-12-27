@@ -2,7 +2,7 @@ name: PDF validation
 
 on:
   push:
-    branches: ["**"]
+    branches: [main]                            # a branch is tested through its PR, once per push
     paths:
       - "pipeline/**"
       - "prompts/**"
@@ -14,13 +14,14 @@ on:
       - "prompts/**"
       - "samples/**"
       - ".github/workflows/pdf-validation.yml"
+  workflow_dispatch:                            # a branch without a PR: start it by hand
 
 permissions:
   contents: read
 
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+concurrency:                                    # a new push to a PR ends the run of the one before; every other run has a group of its own
+  group: pdf-validation-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   audit-sample:

@@ -13,7 +13,7 @@ HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))            # 
 sys.path.insert(0, HERE)
 from webapp import config, jobs, logs, runs, server as W, home as HM  # noqa: E402
 from review import sessions as S, server as RS  # noqa: E402
-from ports import free_port, printed_port, serving  # noqa: E402
+from ports import free_port, printed, printed_port, serving  # noqa: E402
 from test_webapp import setup, settings, fake, wait, get, sha, app, unver  # noqa: E402,F401  (fixtures)
 from test_review_sessions import run_folder, ALL, digest, ai_order  # noqa: E402,F401
 import app as APP  # noqa: E402
@@ -486,7 +486,7 @@ def test_ctrl_c_during_finish_waits_for_the_record(tmp_path):
         port = printed_port(pr); assert wait(lambda: get(port, '/')[0] == 200, 20)
         body = json.dumps({'reviewer': 'Kim', 'decisions': ALL, 'additions': [], 'gaps_ack': {'figures_without_alt': 'later', 'h1': 'later'}})
         th = threading.Thread(target=lambda: get(port, '/finish', method='POST', headers={'Content-Type': 'application/json'}, body=body), daemon=True); th.start()
-        assert any('finish started' in line for line in pr.stdout); pr.send_signal(signal.SIGINT)      # Ctrl+C while core.finish is running
+        printed(pr, lambda line: 'finish started' in line, 'a started Finish'); pr.send_signal(signal.SIGINT)      # Ctrl+C while core.finish is running
         out = pr.communicate(timeout=30)[0]
         assert 'review is recorded' in out and 'RESULT recorded' in out, out
     finally:

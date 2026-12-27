@@ -9,13 +9,14 @@
 # - More than 70 test files need --full.
 # - It says first how many tests in how many files will run.
 # - With -n, the tests marked "serial" (their result depends on the time) run after the others, one at a time.
+# - The other options go to pytest. Write one that takes a value as --option=value: only the common ones are known below.
 # - Its exit code is pytest's own (with -n, the first run's that failed), or 64 when it refused to start.
 # Paths are relative to pipeline/, wherever it is started from. Python: pipeline/.venv if there is one, else python3.
 MOST=70
 refuse() { echo "repotests.sh: $1" >&2; exit 64; }
 cd "$(dirname "${BASH_SOURCE[0]}")/.." || exit 64
 
-full= workers= dist= marks= named= skip=
+full= workers= dist= marks= report= named= skip=
 args=() look=()                                        # look: the same without -q and -v, which change how the tests are listed
 for a in "$@"; do
   if [ "$a" = --full ]; then full=1; continue; fi
@@ -28,24 +29,27 @@ for a in "$@"; do
     --dist=*) dist=1 ;;
     -m) marks=1 skip=1 ;;
     -m*) marks=1 ;;
-    -k|-p|-c|-o|-W|--deselect|--ignore|--maxfail|--tb|--durations|--basetemp|--rootdir) skip=1 ;;
+    --junitxml|--junit-xml) report=1 skip=1 ;;
+    --junitxml=*|--junit-xml=*) report=1 ;;
+    -k|-p|-c|-o|-r|-W|--deselect|--ignore|--maxfail|--tb|--durations|--basetemp|--rootdir|--confcutdir|--log-file|--log-level) skip=1 ;;
     -q*|--quiet|-v*|--verbose) continue ;;
     -*) ;;
-    *) [ -e "${a%%::*}" ] || refuse "no such test file: $a"
+    *) [ -e "${a%%::*}" ] || refuse "no such test file: $a (the value of an option? Write --option=value)"
        named=1 ;;
   esac
   look+=("$a")
 done
 [ -n "$named" ] || refuse 'name the test files (the whole suite: --full tests)'
 [ -z "$workers" ] || [ -z "$marks" ] || refuse '-m cannot be used with -n, which picks the tests marked "serial" itself'
+[ -z "$workers" ] || [ -z "$report" ] || refuse '--junitxml cannot be used with -n, which runs pytest twice: the second report would replace the first'
 
 py=python3
 if [ -x .venv/bin/python ]; then py=.venv/bin/python; PATH="$PWD/.venv/bin:$PATH"; export PATH; fi
 
 list=$("$py" -m pytest --collect-only -q "${look[@]}" -n 0 2>&1); code=$?
 [ $code = 0 ] || { printf '%s\n' "$list"; exit $code; }
-ids=$(printf '%s\n' "$list" | grep -E '^[^ ]+\.py::')
-tests=$(printf '%s\n' "$ids" | wc -l | tr -d ' '); files=$(printf '%s\n' "$ids" | sed 's/::.*//' | sort -u | wc -l | tr -d ' ')
+ids=$(printf '%s\n' "$list" | grep '\.py::')                          # a path may hold spaces
+tests=$(printf '%s\n' "$ids" | wc -l | tr -d ' '); files=$(printf '%s\n' "$ids" | sed 's/\.py::.*//' | sort -u | wc -l | tr -d ' ')
 echo "$tests tests in $files files"
 [ "$files" -le $MOST ] || [ -n "$full" ] || refuse "$files test files are more than $MOST: add --full if you mean it"
 

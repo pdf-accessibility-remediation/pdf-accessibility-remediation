@@ -303,11 +303,16 @@ The expected values come from the module docstrings and from [Work order](work-o
 - `bash tools/repotests.sh -n 4 --dist loadfile tests/test_ocr*.py`: four files at a time (pytest-xdist). The tests of one file stay together.
 - `bash tools/repotests.sh --full -n 4 --dist loadfile tests`: the whole suite.
 
-It first says how many tests in how many files will run. Without a test file it stops, because pytest would then run everything. More than 70 files need `--full`. The other options go to pytest, and its exit code is pytest's own, or 64 when it refused to start.
+It first says how many tests in how many files will run. Without a test file it stops, because pytest would then run everything. More than 70 files need `--full`. Its exit code is pytest's own, or 64 when it refused to start.
+
+The other options go to pytest:
+
+- Write an option that takes a value with `=`, for example `--log-cli-level=INFO`. The script knows only the common ones, such as `-k` and `--tb`, and takes any other value for a test file.
+- `-m` and `--junitxml` can't be used with `-n`, which runs pytest twice: first the tests that can run side by side, then the ones marked `serial`. For a report, leave `-n` out.
 
 When you write a test, keep it independent of the ones that run at the same time:
 
-- **Ports:** `tests/ports.py` starts a review page on a port the system picks (`serving()`, or port 0 and `printed_port()`), and gives the app a port no other test uses (`free_port()`).
+- **Ports:** `tests/ports.py` starts a review page on a port the system picks (`serving()`, or port 0 and `printed_port()`, which ends a page that doesn't start within a minute), and gives the app a port no other test uses (`free_port()`).
 - **Folders and settings:** use `tmp_path` and `monkeypatch`, never the shared temporary folder or `os.environ` itself.
 - **Time:** wait for an event, or check the order of events, not the clock. Mark a test that can't do without the clock, or that looks at the whole computer, `@pytest.mark.serial`: with `-n` it runs after the others, alone.
 
@@ -540,17 +545,19 @@ When an OCR-layer case fails, the script prints intake's OCR-layer test under it
 
 ## In CI
 
-- **`ci.yml`, on every PR and on every push to main** (a new push to a PR stops the run of the one before; for a branch without a PR, start it by hand under Actions):
-  - `unit-tests.yml`, once for Python 3.13 and once for 3.14: compile check, shell syntax, `pip-audit` (once in all) and the unit tests, in two parts side by side with four workers each. `tools/shard_tests.py` works the parts out from the files in `tests/`, so a new test file needs no entry anywhere. A part that fails prints the command that runs it again
+`ci.yml`, `pdf-validation.yml` and `codeql.yml` run on every PR and on every push to main. A new push to a PR stops the run of the one before; a run on main is never stopped. For a branch without a PR, start them by hand under Actions.
+
+- **`ci.yml`:**
+  - `unit-tests.yml`, once for Python 3.13 and once for 3.14: compile check, shell syntax, `pip-audit` (once in all) and the unit tests, in two parts side by side with four workers each. `tools/shard_tests.py` works the parts out from the files in `tests/`, so a new test file needs no entry anywhere. A part that fails names the failed tests and prints the command that runs it again; one that hangs is stopped after 45 minutes
   - `validate (Python 3.13)` and `validate (Python 3.14)`: the two checks a PR needs. Each passes only when both parts passed on its version
   - a job that installs Tesseract with its CJK packs, the `script/Latin` model and `fonts-noto-cjk`, then runs the two unit tests in `test_lang.py` that the unit-test jobs skip (the Korean language stop needs Tesseract and the CJK font, the scan with no text only Tesseract), then the intake cases, then `--full` with Java 17 and OCRmyPDF 17 (installed with pipx). All three steps are blocking, and a skip fails each of them (the intake cases run with `--strict`), so a missing tool fails the job
-- **`pdf-validation.yml`, when `pipeline/`, `prompts/` or `samples/` change:**
+- **`pdf-validation.yml`, only when `pipeline/`, `prompts/` or `samples/` change:**
   - the existing veraPDF audit of one sample
   - a `regression` job per book on Python 3.14 (12 jobs in parallel, with Java 17 and veraPDF 1.30.3) that runs `tools/regression.py --books <book>`, and uploads the run folders when it fails (`regression-runs-<book>-py<version>`)
   - a `reorder-case` job on Python 3.14 (no Java, no veraPDF) that runs `tools/reorder_case.py` on hawaii3, once with one move and once with `--moves 2` (about 3 minutes each), and uploads both folders when either fails (`reorder-case`)
 - **`docs.yml`, on every PR:** `docs-check` (a change to `pipeline/` or `prompts/` needs a change to `docs/`, unless the PR has the `no-docs-needed` label) and `link-check` (lychee over `README.md`, `docs/` and `notes/`, anchors included).
 - **`docs-dispatch.yml`, on a push to `docs/` on main:** asks the site repository to build and deploy the docs again.
-- **`codeql.yml`** (every push and PR, and weekly) and **`dependency-review.yml`** (every PR): GitHub's code scanning and its check of new dependencies.
+- **`codeql.yml`** (also weekly) and **`dependency-review.yml`** (every PR): GitHub's code scanning and its check of new dependencies.
 
 ## Writing the docs
 
