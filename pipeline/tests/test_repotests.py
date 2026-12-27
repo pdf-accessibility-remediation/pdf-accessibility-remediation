@@ -1,0 +1,125 @@
+"""test_repotests.py: how the unit tests are started: tools/repotests.sh, tools/shard_tests.py and the CI files that use them
+(227-deferrals-audit, tests side by side).
+
+    python -m pytest tests/test_repotests.py -q
+
+repotests.sh runs in a made-up pipeline/ with small test files:
+- no test file, or a name that doesn't exist, starts nothing; more than 70 files need --full;
+- the numbers of tests and files it says; pytest's own exit code, with workers too;
+- with -n, the tests marked "serial" run after the others and in no worker.
+shard_tests.py: every test file is in exactly one part, and the parts take about the same time.
+"""
+import os, re, shutil, subprocess, sys
+import pytest
+
+HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))            # pipeline/
+sys.path.insert(0, HERE)
+from tools import shard_tests as S  # noqa: E402
+
+CONF = 'def pytest_configure(config): config.addinivalue_line("markers", "serial: alone")\n'
+SAYS = '''import os, pytest
+def said(n): open(os.path.join(os.path.dirname(__file__), 'said'), 'a').write(n + ' ' + os.environ.get('PYTEST_XDIST_WORKER', 'alone') + '\\n')
+@pytest.mark.serial
+def test_first(): said('serial')
+def test_second(): said('other')
+'''
+OK, BAD = 'def test_{}(): pass\n', 'def test_bad(): assert 0\n'
+BAD_ALONE = 'import pytest\n@pytest.mark.serial\ndef test_bad(): assert 0\ndef test_ok(): pass\n'
+
+@pytest.fixture
+def pipe(tmp_path):
+    P = tmp_path / 'pipeline'; (P / 'tools').mkdir(parents=True); (P / 'tests').mkdir()
+    shutil.copy(os.path.join(HERE, 'tools', 'repotests.sh'), P / 'tools'); (P / 'tests' / 'conftest.py').write_text(CONF)
+    return P
+
+def put(P, **files):
+    for n, text in files.items(): (P / 'tests' / f'test_{n}.py').write_text(text)
+
+def go(P, *args):
+    """The script started from another folder, as a person starts it: nothing of the run that this test belongs to."""
+    env = {k: v for k, v in os.environ.items() if not k.startswith(('PYTEST_', 'PDFREM_'))}
+    env['PATH'] = os.path.dirname(sys.executable) + os.pathsep + env['PATH']
+    r = subprocess.run(['bash', str(P / 'tools' / 'repotests.sh'), *args], cwd=P.parent, env=env, capture_output=True, text=True, timeout=120)
+    return r.returncode, r.stdout, r.stderr
+
+# ------------------------------------------------------------------ what it refuses
+@pytest.mark.parametrize('args', [(), ('--full',), ('-n', '4', '--dist', 'loadfile'), ('--full', '-q', '-k', 'tests')])
+def test_an_empty_list_starts_nothing(pipe, args):
+    """pytest without a file runs the whole suite."""
+    put(pipe, a=OK.format('a')); code, out, err = go(pipe, *args)
+    assert (code, out) == (64, '') and 'name the test files' in err
+
+def test_a_name_that_does_not_exist_starts_nothing(pipe):
+    put(pipe, a=OK.format('a')); code, out, err = go(pipe, 'tests/test_a.py', 'tests/test_b.py')
+    assert (code, out) == (64, '') and 'no such test file: tests/test_b.py' in err
+
+def test_more_than_70_files_need_full(pipe):
+    put(pipe, **{f'n{k:02d}': OK.format(k) for k in range(71)})
+    code, out, err = go(pipe, 'tests')
+    assert code == 64 and out == '71 tests in 71 files\n' and '71 test files are more than 70: add --full' in err
+    code, out, _ = go(pipe, '--full', '-q', 'tests'); assert code == 0 and '71 passed' in out
+    (pipe / 'tests' / 'test_n70.py').unlink(); code, out, _ = go(pipe, '-q', 'tests'); assert code == 0 and '70 passed' in out
+
+def test_m_and_n_are_not_taken_together(pipe):
+    put(pipe, a=SAYS); code, out, err = go(pipe, '-n', '2', '-m', 'serial', 'tests/test_a.py')
+    assert (code, out) == (64, '') and '-m cannot be used with -n' in err
+
+# ------------------------------------------------------------------ what it says and gives back
+def test_it_counts_the_tests_and_the_files(pipe):
+    put(pipe, a=OK.format('a') + OK.format('b'), b=OK.format('a'))
+    for how in ('-q', '-v', '-qq'):
+        code, out, _ = go(pipe, how, 'tests/test_a.py', 'tests/test_b.py'); assert code == 0 and out.startswith('3 tests in 2 files\n'), out
+    code, out, _ = go(pipe, 'tests/test_a.py::test_b'); assert code == 0 and out.startswith('1 tests in 1 files\n'), out
+
+WAYS = pytest.mark.parametrize('n', [(), ('-n', '2')], ids=['one process', 'two workers'])
+
+@WAYS
+@pytest.mark.parametrize('text,want', [(OK.format('a'), 0), (BAD, 1), (BAD_ALONE, 1), ('import nothing_like_it\n', 2)], ids=['passes', 'fails', 'a serial test fails', 'cannot be read'])
+def test_the_exit_code_is_pytests_own(pipe, n, text, want):
+    put(pipe, a=text, b=OK.format('b')); code, out, _ = go(pipe, *n, 'tests/test_a.py', 'tests/test_b.py'); assert code == want, out
+
+@WAYS
+def test_a_choice_that_fits_no_test_is_not_a_pass(pipe, n):
+    put(pipe, a=OK.format('a')); assert go(pipe, *n, '-k', 'nothing_like_it', 'tests/test_a.py')[0] == 5
+
+def test_the_serial_tests_run_after_the_others_and_in_no_worker(pipe):
+    put(pipe, a=SAYS); code, out, _ = go(pipe, '-n', '2', '--dist', 'loadfile', 'tests/test_a.py'); assert code == 0, out
+    first, second = (pipe / 'tests' / 'said').read_text().splitlines()
+    assert re.fullmatch(r'other gw\d', first) and second == 'serial alone'
+
+# ------------------------------------------------------------------ the parts
+@pytest.mark.parametrize('n', [1, 2, 3, 7])
+def test_every_file_is_in_exactly_one_part(n):
+    parts = S.shards(S.files(), n)
+    assert len(parts) == n and all(parts) and sorted(p for x in parts for p in x) == S.files()
+
+def test_the_files_are_those_of_the_folder():
+    T = os.path.join(HERE, 'tests')
+    assert S.files() == sorted('tests/' + n for n in os.listdir(T) if n.startswith('test_') and n.endswith('.py')) and len(S.files()) > 280
+
+def test_the_two_parts_take_about_the_same_time_the_longest_files_first():
+    a, b = ([S.seconds(p) for p in x] for x in S.shards(S.files(), 2))
+    assert abs(sum(a) - sum(b)) <= 0.05 * sum(a) and a == sorted(a, reverse=True) and b == sorted(b, reverse=True)
+
+def test_every_time_is_of_a_file_that_exists():
+    """A file renamed or taken away: change its line in SECONDS too."""
+    assert [n for n in S.SECONDS if f'tests/test_{n}.py' not in S.files()] == []
+
+@pytest.mark.parametrize('args', [(), ('0/2',), ('3/2',), ('1',), ('a/b',), ('1/2', '2/2')])
+def test_a_part_that_does_not_exist_is_refused(args):
+    r = subprocess.run([sys.executable, 'tools/shard_tests.py', *args], cwd=HERE, capture_output=True, text=True, timeout=30)
+    assert r.returncode == 1 and r.stdout == '' and 'usage' in r.stderr
+
+# ------------------------------------------------------------------ the CI files
+def workflow(n):
+    with open(os.path.join(HERE, '..', '.github', 'workflows', n), encoding='utf-8') as f: return f.read()
+
+def test_ci_runs_every_part():
+    parts = re.findall(r'"(\d+)/(\d+)"', re.search(r'part: \[(.*)\]', workflow('unit-tests.yml'))[1]); n = len(parts)
+    assert n > 1 and parts == [(str(k + 1), str(n)) for k in range(n)]
+    assert ' '.join(f'{k}/{of}' for k, of in parts) in re.search(r'for part in (.*); do', workflow('ci.yml'))[1]
+
+def test_ci_keeps_the_names_of_the_required_checks_and_never_skips_them():
+    job = workflow('ci.yml').split('\n  validate:')[1].split('\n  intake-cases:')[0]
+    assert 'name: validate (Python ${{ matrix.python }})' in job and re.findall(r'- python: "(.*)"\n +tests: (.*)', job) == [('3.13', 'tests-313'), ('3.14', 'tests-314')]
+    assert 'needs: [tests-313, tests-314]' in job and '\n    if: always() ' in job and 'if [ "$RESULT" = success ]; then exit 0; fi' in job and job.rstrip().endswith('exit 1')

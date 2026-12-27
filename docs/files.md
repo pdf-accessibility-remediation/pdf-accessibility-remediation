@@ -220,8 +220,10 @@ Its data and HTML, escaped, with its data in a JSON block with `<`, `>` and `&` 
 | `tools/lang_score.py`, `tools/lang_exp.py`, `tools/lang_sheet.py` | Scoring the language step's test replies, scoring its context experiment, and a spot-check sheet for a reader of Japanese or Chinese. Free |
 | `tools/dict_measure.py` | A measurement of downloaded dictionaries for the language step (#141); changes nothing in the pipeline |
 | `tools/cost_seed.py`, `tools/cost_backtest.py` | Build `lib/cost_seed.json` from past records, and test how good the Expected Cost is on it. Free |
-| `tests/` | The unit tests (`python -m pytest tests -q`) and `tests/baseline/`: the regression baseline (per book a saved reply, `review.md` and `expect.json`; `meta.json`; `UPDATES.md`, why each update was made). See [Testing](testing.md) |
-| `requirements-dev.txt` | `requirements.txt` plus pytest, pinned: `pip install -r requirements-dev.txt` to run the tests |
+| `tools/repotests.sh` | Starts the unit test files you name, one after the other or several at a time (`-n 4`), and refuses an empty list (see [Testing](testing.md#run-some-test-files-or-several-at-a-time)) |
+| `tools/shard_tests.py` | The unit test files of one part of the suite (`1/2`), for CI |
+| `tests/` | The unit tests (`bash tools/repotests.sh <test files>`) and `tests/baseline/`: the regression baseline (per book a saved reply, `review.md` and `expect.json`; `meta.json`; `UPDATES.md`, why each update was made). See [Testing](testing.md) |
+| `requirements-dev.txt` | `requirements.txt` plus pytest and pytest-xdist, pinned: `pip install -r requirements-dev.txt` to run the tests |
 
 ### scan.py
 

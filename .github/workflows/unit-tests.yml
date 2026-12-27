@@ -1,0 +1,70 @@
+name: Unit tests
+
+# The unit tests on one Python version, in two parts side by side. ci.yml calls it once per version, so that each version has a result of its own.
+on:
+  workflow_call:
+    inputs:
+      python:
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  part:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false                          # the other part still says what it found
+      matrix:
+        part: ["1/2", "2/2"]
+    name: part ${{ matrix.part }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: ${{ inputs.python }}
+          cache: pip
+          cache-dependency-path: |
+            pipeline/requirements.txt
+            pipeline/requirements-dev.txt
+
+      - name: Install dependencies
+        run: python -m pip install -r pipeline/requirements-dev.txt
+
+      - name: Compile Python sources
+        run: python -m compileall -q pipeline
+
+      - name: Check shell scripts
+        run: |
+          bash -n pipeline/run_api.sh
+          bash -n pipeline/batch_api.sh
+          bash -n pipeline/verapdf/install.sh
+          bash -n pipeline/tools/repotests.sh
+
+      - name: Unit tests
+        id: tests
+        working-directory: pipeline
+        env:
+          PART: ${{ matrix.part }}
+        run: |
+          files=$(python tools/shard_tests.py "$PART")
+          bash tools/repotests.sh --full -n 4 --dist loadfile -q $files
+
+      - name: Say how to run this part again
+        if: failure() && steps.tests.outcome == 'failure'
+        env:
+          PART: ${{ matrix.part }}
+          PYTHON: ${{ inputs.python }}
+        run: |
+          echo "On a computer with Python $PYTHON, from pipeline/:"
+          echo "  bash tools/repotests.sh --full -n 4 --dist loadfile \$(python3 tools/shard_tests.py $PART)"
+          echo "One failed test: bash tools/repotests.sh <the name after FAILED>"
+
+      - name: Audit dependencies
+        if: inputs.python == '3.14' && matrix.part == '1/2'    # pip-audit reads the pinned files, the same everywhere: once is enough
+        # CVE-2026-137940 is in pillow's ImageMath, which the pipeline does not use; 13.0.0 is the latest pillow. Drop the ignore once a fixed pillow ships.
+        run: python -m pip install pip-audit && pip-audit -r pipeline/requirements.txt --ignore-vuln CVE-2026-137940 && pip-audit -r pipeline/requirements-dev.txt --ignore-vuln CVE-2026-137940

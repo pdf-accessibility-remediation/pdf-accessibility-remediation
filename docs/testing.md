@@ -12,13 +12,13 @@ There are five kinds of tests. None of them makes an AI request, and none costs 
 
 | Test | What it checks | Run it (from `pipeline/`) | Time |
 |---|---|---|---|
-| **Unit tests** | That each small rule in `lib/` does its job, using made-up inputs; plus a few small synthetic PDFs through the real pdfplumber, `audit.py`, `apply.py` and `verify.py` | `python -m pytest tests -q` | a few seconds |
+| **Unit tests** | That each small rule in `lib/` does its job, using made-up inputs; plus a few small synthetic PDFs through the real pdfplumber, `audit.py`, `apply.py` and `verify.py` | `bash tools/repotests.sh <test files>` ([more](#run-some-test-files-or-several-at-a-time)) | seconds to a few minutes per file; the whole suite takes over an hour in one process |
 | **Regression test** | That whole books still come out the same, using saved AI replies | `python3 tools/regression.py --jobs 3` | about 10 minutes for all twelve books (21 one at a time; `--books northkorea` about 2, ko-essay, ja-tategaki and ko-hanja-scan about 5 seconds each) |
 | **Reorder case** | That `move_section` works on a real book's tag tree, from a hand-written reply (one move, or `--moves 2`: two, made in turn) | `python3 tools/reorder_case.py [--moves 2]` | about 3 minutes each |
 | **Hand-edit case** | That a real book's result, edited by hand (one figure's image replaced, or with `--case reorder` / `--case table` a section moved or a table header changed) and brought back for review, is applied again safely: the change is found, nothing else changes | `python3 tools/handedit_case.py` | a few minutes |
 | **Intake cases** | That intake sorts pages and tag trees correctly, using small synthetic PDFs | `python3 tools/intake_cases.py <out_dir>` | under a minute |
 
-Install the test tools once, in the same virtual environment: `pip install -r requirements-dev.txt` (it includes `requirements.txt` and adds pytest).
+Install the test tools once, in the same virtual environment: `pip install -r requirements-dev.txt` (it includes `requirements.txt` and adds pytest and pytest-xdist).
 
 ## Unit tests
 
@@ -295,6 +295,24 @@ The tests in `pipeline/tests/` call one function at a time with hand-made inputs
   - `test_review_views.py`: the review page's Show views (#58). `test_webapp_settings.py`: the Settings page (#87). `test_webapp_theme.py`: the Settings page's switch for light or dark, and its choice on every page. `test_setup_checks.py`: the checks at the app's start, made at the same time and listed in one order. `test_app_start.py`: the home list at the app's start (one pass at a time, a page that waits for it, a run that changes meanwhile, a pass or a process that fails, a refused start). `test_trash.py`: Move to Trash and Recover (#96).
 The expected values come from the module docstrings and from [Work order](work-order.md) and [OCR words](ocr-words.md), not from what the code happens to return. A failing unit test means a rule changed. If the change was intended, update the test's expected value in the same PR.
 
+### Run some test files, or several at a time
+
+`tools/repotests.sh` starts the test files you name, and never the whole suite by mistake. While you work on a change, run the files you touched and the ones that import them:
+
+- `bash tools/repotests.sh tests/test_places.py tests/test_costs.py`: these files, one after the other.
+- `bash tools/repotests.sh -n 4 --dist loadfile tests/test_ocr*.py`: four files at a time (pytest-xdist). The tests of one file stay together.
+- `bash tools/repotests.sh --full -n 4 --dist loadfile tests`: the whole suite.
+
+It first says how many tests in how many files will run. Without a test file it stops, because pytest would then run everything. More than 70 files need `--full`. The other options go to pytest, and its exit code is pytest's own, or 64 when it refused to start.
+
+When you write a test, keep it independent of the ones that run at the same time:
+
+- **Ports:** `tests/ports.py` starts a review page on a port the system picks (`serving()`, or port 0 and `printed_port()`), and gives the app a port no other test uses (`free_port()`).
+- **Folders and settings:** use `tmp_path` and `monkeypatch`, never the shared temporary folder or `os.environ` itself.
+- **Time:** wait for an event, or check the order of events, not the clock. Mark a test that can't do without the clock, or that looks at the whole computer, `@pytest.mark.serial`: with `-n` it runs after the others, alone.
+
+`tests/conftest.py` gives the workers one shared folder for page work and the auto-tagger's slots, and collects what each worker found. `test_conftest.py` and `test_repotests.py` test all this.
+
 ### apply.py's kept tag-tree index and its check mode
 
 For whoever changes `apply.py` (#93). `reindex()` (page, parent and owner of every tag) and `all_elems()` (every tag in order) keep their result and walk the tag tree again only after `TREE_V` has gone up, which `tree_set()` does before every write. So:
@@ -302,7 +320,7 @@ For whoever changes `apply.py` (#93). `reindex()` (page, parent and owner of eve
 - **Write `/K`, `/P`, `/Pg`, `/Type`, `/MCID` and `/Stm` only through `tree_set(n, key, value)`** (or `set_kids()`, which uses it), and read `/K` only through `kids()`. `test_apply_tree_writes.py` fails on any other write of those keys it can read in the code of `apply.py` and every `lib/*.py`. It can't read a write with a computed key (`n[key] = …`) or an `.update(` on an object built elsewhere: those are the check mode's job.
 - **The check mode, `APPLY_TREE_CHECK=1`:** wherever a kept result is about to be used, `apply.py` walks the tree again anyway and compares (by object number). On any difference, or a tag stored as a direct object, it prints one line starting with **`TREE INDEX STALE:`** (what differed, and which step used it), and stops with `TreeIndexStale` (a `BaseException`, so no `except Exception` in `apply.py` can swallow it).
   - It returns the kept result, so what runs is the production path. A run made in the check mode says so in its apply log (`"tree_check": true` in `<output>.log.json`; the key is absent otherwise, and never reaches record.json).
-- **Where it is on:** always in pytest (`tests/conftest.py` sets it for every test and its child processes, with `APPLY_TREE_STALE_LOG`: any stop fails the test that ran it, and a stop still in the log at the end of the session fails the session) and in `tools/regression.py`'s runs (a stop in a run's log fails the PDF).
+- **Where it is on:** always in pytest (`tests/conftest.py` sets it for every test and its child processes, with `APPLY_TREE_STALE_LOG`: any stop fails the test that ran it, and a stop still in the log at the end of the session fails the session, in a pytest-xdist worker too) and in `tools/regression.py`'s runs (a stop in a run's log fails the PDF).
   - `review/core.py`'s `run_apply()` raises `TreeIndexStale` when it sees the marker, so a stop inside a trial run is never turned into "the trial run stopped". The review page's draft build reports one as a failed draft; the log is the backstop there.
   - Production runs never set it: there, a kept index is used as it is.
 - If you see the marker: a write reached one of the keys above without `tree_set()`. Route it through `tree_set()`.
@@ -522,10 +540,10 @@ When an OCR-layer case fails, the script prints intake's OCR-layer test under it
 
 ## In CI
 
-- **`ci.yml`, on every push and PR:**
-  - compile check, shell syntax and `pip-audit` (`pip-audit` on Python 3.14 only)
-  - the unit tests, on Python 3.13 and 3.14 (one job each)
-  - a second job that installs Tesseract with its CJK packs, the `script/Latin` model and `fonts-noto-cjk`, then runs the two unit tests in `test_lang.py` that the unit-test jobs skip (the Korean language stop needs Tesseract and the CJK font, the scan with no text only Tesseract), then the intake cases, then `--full` with Java 17 and OCRmyPDF 17 (installed with pipx). All three steps are blocking, and a skip fails each of them (the intake cases run with `--strict`), so a missing tool fails the job
+- **`ci.yml`, on every PR and on every push to main** (a new push to a PR stops the run of the one before; for a branch without a PR, start it by hand under Actions):
+  - `unit-tests.yml`, once for Python 3.13 and once for 3.14: compile check, shell syntax, `pip-audit` (once in all) and the unit tests, in two parts side by side with four workers each. `tools/shard_tests.py` works the parts out from the files in `tests/`, so a new test file needs no entry anywhere. A part that fails prints the command that runs it again
+  - `validate (Python 3.13)` and `validate (Python 3.14)`: the two checks a PR needs. Each passes only when both parts passed on its version
+  - a job that installs Tesseract with its CJK packs, the `script/Latin` model and `fonts-noto-cjk`, then runs the two unit tests in `test_lang.py` that the unit-test jobs skip (the Korean language stop needs Tesseract and the CJK font, the scan with no text only Tesseract), then the intake cases, then `--full` with Java 17 and OCRmyPDF 17 (installed with pipx). All three steps are blocking, and a skip fails each of them (the intake cases run with `--strict`), so a missing tool fails the job
 - **`pdf-validation.yml`, when `pipeline/`, `prompts/` or `samples/` change:**
   - the existing veraPDF audit of one sample
   - a `regression` job per book on Python 3.14 (12 jobs in parallel, with Java 17 and veraPDF 1.30.3) that runs `tools/regression.py --books <book>`, and uploads the run folders when it fails (`regression-runs-<book>-py<version>`)
@@ -553,6 +571,6 @@ When you write or change a page:
 - Add a term the pages use without explaining it to the [Glossary](glossary.md).
 - Give a new page a `parent:` in its front matter: one of `Get started`, `Review and ship`, `How it works` or `For developers` (#112). Its `nav_order` is a whole number within that group. Add it to the group page's list and to "Where to go next" in [Overview](index.md#where-to-go-next) too. A page without a parent shows at the top level of the sidebar, beside Troubleshooting and Glossary.
 - A page can also sit one level lower, under a page in a group, as the parts of [Reviewing the work order](review-step.md) do (#115). Its `parent:` is that page's title and its `grand_parent:` the group, and its `nav_order` is a whole number among its siblings. List it on its parent page only, not on the group page or in "Where to go next". The parent page has `has_children: true` and `has_toc: false`, and opens with its own list of its parts.
-- `test_docs_rules.py` checks the diagram, the parents, the group lists, the checklist numbers and the links between pages, so `python -m pytest tests -q` catches them before CI does.
+- `test_docs_rules.py` checks the diagram, the parents, the group lists, the checklist numbers and the links between pages, so `bash tools/repotests.sh tests/test_docs_rules.py` catches them before CI does.
 - Moving a section to another page breaks every `page.md#section` link to it, because the site cannot redirect an anchor. Update the links in the same pull request; the link check follows anchors. A link to the docs site from the code (such as the review page's "How to fix it by hand") is pinned by `test_links_to_the_docs_site_land_on_a_section`.
 - The pipeline diagram is a short text diagram in a code block: each step with a few words beside it, and lines of 46 characters or less so it fits a phone screen. The full explanations belong on the docs pages, not in the diagram. It is in both `README.md` and [Overview](index.md#how-it-works): change the two together so they stay identical.
