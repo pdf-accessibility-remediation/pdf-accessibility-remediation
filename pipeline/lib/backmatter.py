@@ -745,7 +745,14 @@ def read_entries(kind, units, text_of, author_heads=False, visual=None):
             if lv[i] == 1 and cur: runs.append(cur); cur = 0
             cur += 1
         return max(runs + [cur])
-    def order(e):                                    # the entry's units as printed: line by line, each line's units left to right
+    def work(e):                                     # author-date: the block cut at each work's first line (longest_work())
+        ps = []
+        for i in e['lines']:
+            if not ps or lv[i] == 1 and YEAR_LEAD.match(txt[i]): ps.append([])
+            ps[-1].append(txt[i])
+        n = longest_work([' '.join(p) for p in ps]) if ad and e['kind'] == 'entry' else None
+        return {'work': n} if n else {}
+    def order(e):                                   # the entry's units as printed: line by line, each line's units left to right
         seen = []
         for i in e['lines']:
             by_u = {}
@@ -753,7 +760,7 @@ def read_entries(kind, units, text_of, author_heads=False, visual=None):
             seen += [u for u in sorted(by_u, key=lambda u: min(by_u[u])) if u not in seen]
         return seen
     return {'entries': [{'kind': e['kind'], 'lines': len(e['lines']), 'parts': p, 'order': order(e),
-                         **({'longest': longest(e)} if ad else {})} for e, p in zip(ent, parts)],
+                         **({'longest': longest(e)} if ad else {}), **work(e)} for e, p in zip(ent, parts)],
             'fit': fit, 'tangled': sorted(tangled), 'lines': len(lines), **({'layout': 'author-date'} if ad else {}),
             **({'visual_pages': sorted(vis)} if vis else {})}
 
@@ -767,11 +774,23 @@ def bib_subhead(text, prev):
 
 SHORT_HEADS = {'workscited', 'references', 'bibliography'}   # a section under fewer than BIB_MIN entries counts only under these
 
-def wrappable(text):
+def longest_work(pieces):
+    """An author's block in an author-date list, cut before each line led by a year: the characters of its longest work, the author's name
+    counted with the first (#227). None when there is one work, or when any piece doesn't read as a citation: cites_like(), with a
+    publisher's or a journal's words (CITE, VOL_PAGES) and no in-text citation or prose verb. A note in prose can hold a line that happens
+    to begin with a year ("1898 the United States …"), so its halves are never measured apart."""
+    ps = [norm(p) for p in pieces]; prose = lambda t: bool(PROSE_CITE.search(t) or PROSE_VERB.search(t))
+    lead = '' if not ps or YEAR_LEAD.match(ps[0]) else ps.pop(0)
+    if len(ps) < 2 or len(lead) > PIECE_MAX or prose(lead): return None
+    if not all(cites_like(t) and (CITE.search(t) or VOL_PAGES.search(t)) and not prose(t) for t in ps): return None
+    return max(len(f'{lead} {ps[0]}'.strip()), *(len(t) for t in ps[1:]))
+
+def wrappable(text, work=None):
     """An entry that may get a BibEntry: not prose-length, and with at least 3 letters (a lone year or page number, a piece of an
-    entry the auto-tagger cut off, is left as it is)."""
+    entry the auto-tagger cut off, is left as it is). work: the length of an author's longest work (longest_work()), measured in
+    place of the whole block: an author with many works has a long block that is no prose."""
     t = norm(text)
-    return len(t) <= BIB_LONG and sum(c.isalpha() for c in t) >= 3
+    return min(len(t), work or len(t)) <= BIB_LONG and sum(c.isalpha() for c in t) >= 3
 
 def _bare_work(text):
     """A work named by its title alone, as a rebuilt entry above a bibliography's first citation (#227): it closes with a
@@ -1030,7 +1049,7 @@ def plan(blocks, npages, text, toc_pages=(), chars=None, running=None):
                                            'entries': [e for e in es if e >= r_first], **({'apart': apart} if apart else {})})
                 continue
             es2, good, arec, first = ln
-            wrap = [e for e in es2 if e in good and not blocks[e].get('spoken') and not blocks[e].get('nowrap') and wrappable(tx(e))]
+            wrap = [e for e in es2 if e in good and not blocks[e].get('spoken') and not blocks[e].get('nowrap') and wrappable(tx(e), blocks[e].get('work'))]
             used.update(members)
             out['sections'].append({'kind': 'bib', 'tier': 2, 'heading': tx(h), 'head': h, 'members': members, 'wrap': wrap,
                                     'pages': pages(members), 'entries': len(es2) if arec else len(es), **({'aligned': arec} if arec else {}),

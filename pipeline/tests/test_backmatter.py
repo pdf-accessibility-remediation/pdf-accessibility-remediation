@@ -1085,6 +1085,66 @@ def test_an_author_date_list_cutting_across_the_authors_is_dissolved_into_one_en
     assert shape(out)[1][4:] == [('H1', []), *[('P', [('BibEntry', [])])] * 5]      # the list and its items gone, emptied
     assert ver['backmatter']['problems'] == 0 and ver['backmatter']['matches_apply'] is True
 
+# ------------------------------------------------------------------ B1.2 (#227): an author's block over 1,200 characters
+def _wrapped(text, x0, x1, width=78):
+    """A text set as printed lines: the first at x0, its turnovers at x1."""
+    import textwrap
+    ls = textwrap.wrap(text, width); return [(x0, ls[0]), *[(x1, l) for l in ls[1:]]]
+def _long_ad(tmp_path, block, size=4, short=16):
+    """An author-date list of short authors, one more block of printed lines before the last four, every paragraph cut across the authors:
+    (its entry tags, what was left untagged, what the report lists)."""
+    ls = [((0, f'Author{chr(65 + n)}, Lee'), (9, f'{1950 + n} Tales of Village {chr(65 + n)}. Honolulu: Coast'), (36, 'Press, second edition.')) for n in range(short)]
+    first, last = ([l for x in part for l in x] for part in (ls[:-4], ls[-4:]))
+    cut = [{'S': 'P', 'lines': x[k:k + n], 'page': p} for p, x, n in ((4, first, 4), (5, block, size), (5, last, 4)) for k in range(0, len(x), n)]
+    out, log, ver = go(tmp_path, book(str(tmp_path / 'a.pdf'), 5, BODY + [{'S': 'H1', 'text': 'References', 'page': 4}] + cut))
+    bm = log['backmatter']; assert ver['backmatter']['problems'] == 0, ver['backmatter']
+    (r,) = bm['rebuilt']; assert r['layout'] == 'author-date' and r['entries'] == short + 1, bm
+    return bm['bib_entries'], [(x['why'], x['chars'] > 1200) for x in r.get('not_tagged_entries') or []], bm.get('untagged_entries')
+WORKS = [f'{1980 + n} The Houses of the Northern Coast and Their Builders, Volume {n}. Honolulu: University Press of the Islands, with maps.' for n in range(15)]
+LONG_PROSE = 'The islands of the north lie far from the harbor and the road that leads to the old market of the town. ' * 10
+NOTE_YEAR = '1898 the United States sent a party of men to the north shore to look for water and a place to land. '
+
+def test_an_author_with_many_works_is_one_entry_however_long(tmp_path):
+    """dwellings' two longest authors (15 works and 2,078 characters, 11 works and 2,501) had no entry tag: "too long" was the whole block's length."""
+    block = [(0, 'Zhang, Lee')] + [l for w in WORKS for l in _wrapped(w, 9, 36)]
+    assert _long_ad(tmp_path, block) == (17, [], None)
+
+def test_a_note_in_prose_in_an_author_date_list_is_no_entry_whatever_year_a_line_begins_with(tmp_path):
+    """B1.2-1: 2,000 characters of prose; one line stands where a work starts and begins with a year."""
+    block = _wrapped(LONG_PROSE, 0, 36, 90)[:11] + _wrapped(NOTE_YEAR + LONG_PROSE, 9, 36, 96)[:11]
+    assert sum(len(t) for _, t in block) > 2000 and all(sum(len(t) for _, t in x) < 1200 for x in (block[:11], block[11:]))
+    n, left, listed = _long_ad(tmp_path, block, 12)
+    assert (n, left) == (16, [('too_long', True)]) and [x['page'] for x in listed] == [5]
+
+def test_a_single_work_over_the_limit_is_too_long(tmp_path):
+    block = [(0, 'Zhang, Lee')] + _wrapped('1990 The Houses of the Coast. Honolulu: University Press. ' + 'It fills a little; it still will fit its title till all of it fits. ' * 18, 9, 36, 118)
+    assert len(block) <= 13 and _long_ad(tmp_path, block)[:2] == (16, [('too_long', True)])
+
+def test_how_long_an_authors_longest_work_is():
+    L = BM.longest_work
+    assert L(['Zhang, Lee', *WORKS]) == max(len(f'Zhang, Lee {WORKS[0]}'), *map(len, WORKS)) and L(WORKS[:2]) == max(map(len, WORKS[:2]))
+    assert L([]) is None and L(['Zhang, Lee']) is None and L(['Zhang, Lee', WORKS[0]]) is None                    # one work: the whole block is its length
+    for bad in (NOTE_YEAR + LONG_PROSE, NOTE_YEAR.replace('the', 'The', 1) + LONG_PROSE, NOTE_YEAR,              # prose, in capitals too
+                '1898 The United States was given the harbor by the University Press of the Islands.',           # a citation's words in a sentence
+                '1898 The Press (Merry 2000: 112) told the story of the harbor.', '1898', '1991 A title with nothing else'):
+        assert L(['Zhang, Lee', WORKS[0], bad]) is None and L(['Zhang, Lee', bad, *WORKS]) is None, bad
+    assert L(['The note was written for the readers of this book.', *WORKS]) is None and L([LONG_PROSE, *WORKS]) is None
+
+@pytest.mark.parametrize('chars, work, ok', [(1200, None, True), (1201, None, False), (2500, 1200, True), (2500, 1201, False), (900, None, True)])
+def test_the_limit_is_measured_on_the_longest_work(chars, work, ok):
+    assert BM.wrappable(('Tales of the Coast. ' * 200)[:chars - 1] + 'x', work) is ok and not BM.wrappable('1931', 4)
+
+def test_a_year_inside_a_works_own_lines_starts_no_work():
+    """Only a line where the works start counts: a turnover that begins with a year, or a list in another layout, is measured whole."""
+    first, *rest = AD[:4]
+    ls = [first, ('1998 Tales of the Coast. Honolulu: Coast', 66, 112), ('1999 and 2001. Press, in two volumes.', 93, 124), *AD[3:]]
+    r = BM.read_entries('bib', _words([(t, x, y, 50) for t, x, y in ls]), _txt)
+    n = len(' '.join(t.replace(' ', '') for t, *_ in ls[:3]))                                      # (_txt() reads no spaces)
+    assert r['layout'] == 'author-date' and r['entries'][0]['work'] == n
+    assert [('work' in e) for e in r['entries']] == [True, True, False]                                # the last author has one work
+    plain = [(t, x, y) for c, y0 in zip(CITES, range(100, 400, 24)) for t, x, y in ((c[:34], 72, y0), (c[34:], 90, y0 + 12))]
+    assert not any('work' in e for e in BM.read_entries('bib', _words([(t, x, y, 50) for t, x, y in plain]), _txt)['entries'])
+
 def test_a_list_carrying_spoken_text_is_never_dissolved(tmp_path):
     src = book(str(tmp_path / 'a.pdf'), 4, _ad_list())
     with pikepdf.open(src, allow_overwriting_input=True) as pdf:

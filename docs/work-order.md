@@ -315,7 +315,9 @@ and Bibliography structure by shape and tag Index / BibEntry); checklist 7.x str
   both continue it; a list item's label is read with its body, so a number on the margin starts the item). Each
   paragraph is checked against that: it must
   begin at the margin, hold no additional line at the margin, and the next paragraph must begin at the margin too. Only such
-  paragraphs get a `BibEntry`, so none ever holds part of an entry, or the end of one and the start of the next. When fewer
+  paragraphs get a `BibEntry`, so none ever holds part of an entry, or the end of one and the start of the next. An entry over 1,200 characters is read as
+  prose and gets none. In an author-date list an author's works are one entry, so there the longest work is measured, not the whole
+  block, when every line that starts a work begins with a year and every work reads as a citation; otherwise the whole block is. When fewer
   than 90% line up (common on auto-tagged intakes, whose paragraphs follow the lines rather than the entries), the whole
   section is refused (`entries_not_aligned`, with the counts). Trailing paragraphs that don't hang, or that read as a
   contributor's note ("… is a professor of …", "Name, PhD, …"), are left out of the section; when that leaves fewer than
@@ -368,7 +370,7 @@ and Bibliography structure by shape and tag Index / BibEntry); checklist 7.x str
   entries not moved under the same 10% and recorded (`not_tagged`, `not_tagged_entries` with why). An entry whose run also holds part of
   another entry keeps its old paragraph, with that other entry; past 10% of the entries, nothing is written. What was
   rebuilt is listed in `record.json`'s `apply.backmatter.rebuilt` (paragraphs before, entries after, lines, the share that
-  fit, entries not moved, lists taken apart, `layout: author-date`); a rebuild tried and refused adds `rebuild` (its reason) to the section's refusal; `section_cut` lists the first entries left untagged (a section written lists all of them, `not_tagged_entries`), each with why: `outside_section`, `too_short` (under 3 letters), `before_first_citation` or `not_lined_up`.
+  fit, entries not moved, lists taken apart, `layout: author-date`); a rebuild tried and refused adds `rebuild` (its reason) to the section's refusal; `section_cut` lists the first entries left untagged (a section written lists all of them, `not_tagged_entries`), each with why: `outside_section`, `too_short` (under 3 letters), `too_long` (over 1,200 characters), `before_first_citation` or `not_lined_up`.
   `APPLY_BACKMATTER_REBUILD=off` leaves the paragraphs as they are. `verify.py` reads each rebuilt section again from
   the result's own characters and tag tree (the page's own content and every form XObject's, as most collection books
   and OCRmyPDF's layer draw their text in one), from the first entry tag to the last: every printed entry must sit wholly in

@@ -9434,6 +9434,15 @@ def _trim(h, lo, hi, under, E=frozenset()):
 BM_NOWRAP = set()                                # paragraphs a rebuild made for a subheading between entries: never wrapped
 BM_REBUILT = set()                               # paragraphs a rebuild left as entries (new or kept): its section's own, never cut by R3's run rule
 BM_READ = set()                                  # of those, the new ones: one printed entry each, read from the lines (lined up by the read)
+BM_WORK = {}                                     # of those, an author's block in an author-date list (#227): (its longest work's length, the
+                                                 #   text that was measured, for the check mode)
+def _bm_work(n):
+    """{'work': the length kept for a paragraph a rebuild made} ({}: none), good only while the paragraph holds the text it was measured on."""
+    got = BM_WORK.get(n.objgen)
+    if got is None: return {}
+    if TREE_CHECK and got[1] != _bm_letters(elem_chars(n)): _stale(f'the kept length of a longest work differs from its paragraph ({n.objgen})')
+    return {'work': got[0]}
+def _bm_letters(cs): return sorted(c['text'] for c in cs if c['text'].strip())
 def _bm_collect():
     """The blocks lib/backmatter reads (headings, paragraphs and list bodies, in document order), their elements, the
     running heads left out, and text(i)."""
@@ -9463,7 +9472,7 @@ def _bm_collect():
             blocks.append({'kind': 'entry', 'level': None, 'style': S(n), 'custom': S(n) not in STANDARD_TYPES and t == 'P',
                            'page': pg, 'spoken': og in spoken, **({'nowrap': True} if og in BM_NOWRAP or lbl_only else {}),
                            **({'own': True} if any(is_elem(k) and S(k) == 'BibEntry' for k in kids(n)) else {}),
-                           **({'rebuilt': True} if og in BM_REBUILT else {}), **({'read': True} if og in BM_READ else {})}); belem.append(n)
+                           **({'rebuilt': True} if og in BM_REBUILT else {}), **({'read': True} if og in BM_READ else {}), **_bm_work(n)}); belem.append(n)
     TX = {}
     def etext(e):
         if e.objgen not in TX: TX[e.objgen] = elem_gaptext(e)   # spaces from gaps: words drawn as runs of their own read apart
@@ -9776,7 +9785,8 @@ def _bm_rebuild(cands, blocks, belem, text, rheads):
                 vb.append({'kind': 'entry', 'level': None, 'style': 'P', 'custom': False, 'spoken': False,
                            'page': next((c['pg'] for c in cs if c.get('pg')), b.get('page')),
                            **({'nowrap': True} if head_ else ({} if g_[0] == 'new' and g_[1] in xonly else {'rebuilt': True})),
-                           **({'read': True} if g_[0] == 'new' and not head_ else {})}); vc.append(cs)
+                           **({'read': True} if g_[0] == 'new' and not head_ else {}),
+                           **({'work': ents[g_[1]]['work']} if g_[0] == 'new' and 'work' in ents[g_[1]] else {})}); vc.append(cs)
                 vg[len(vb) - 1] = g_
         vt, orig_of = {}, {id(b): i for i, b in enumerate(blocks)}
         def vtext(i, vb=vb, vc=vc, vt=vt, orig_of=orig_of):
@@ -9795,7 +9805,8 @@ def _bm_rebuild(cands, blocks, belem, text, rheads):
         if left and cd['kind'] == 'bib' and took and min(left) > max(took) and all(backmatter.bio_like(vtext(i)) for i in left):
             xonly = xonly | {vg[i][1] for i in left if vg[i][0] == 'new'}; left = set()   #   entry, reading as a contributor's note
         nt = [{'page': vb[i].get('page'), 'chars': len(vtext(i)), 'starts': vtext(i)[:40],
-               'why': 'outside_section' if i not in hit['members'] else 'too_short' if not backmatter.wrappable(vtext(i))
+               'why': 'outside_section' if i not in hit['members']
+                      else ('too_long' if len(backmatter.norm(vtext(i))) > backmatter.BIB_LONG else 'too_short') if not backmatter.wrappable(vtext(i), vb[i].get('work'))
                       else 'before_first_citation' if i < min(took or [i + 1]) else 'not_lined_up'} for i in sorted(left)]
         if left and len(left) + len(stay) <= backmatter.REBUILD_REFUSED_MAX * len(ents):   # a few the re-plan leaves out (a
             rec.update(not_tagged=len(left), not_tagged_entries=nt); left = set()          #   subheading, a year alone): plain
@@ -9840,6 +9851,7 @@ def _bm_rebuild(cands, blocks, belem, text, rheads):
             if ents[g_[1]]['kind'] == 'head': BM_NOWRAP.add(np_.objgen)
             elif g_[1] not in xonly: BM_REBUILT.add(np_.objgen)
             if ents[g_[1]]['kind'] != 'head': BM_READ.add(np_.objgen)
+            if 'work' in ents[g_[1]]: BM_WORK[np_.objgen] = (ents[g_[1]]['work'], _bm_letters(gchars[g_]))
         repl_of = collections.defaultdict(list)
         for g_, mm in groups: repl_of[mm].append(g_)
         lst_of = {m: li for li in lists.values() for m in li['blocks']}
