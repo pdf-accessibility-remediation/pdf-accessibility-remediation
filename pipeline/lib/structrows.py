@@ -614,8 +614,16 @@ SECTIONS = {'bib': (re.compile(r'\breferences?\b|\bbibliograph|\b(?:works|litera
 
 def sections_said(deferrals, log):
     """{number of an AI deferral (from 0): [(kind, entries, pages)]} for the deferrals about how a bibliography or an index is tagged, on pages
-    whose entries apply.py has since built from their printed lines. The deferral still counts: it can ask for more than the tags."""
-    built = [x for x in ((log or {}).get('backmatter') or {}).get('rebuilt') or [] if x.get('entries') and x.get('pages')]; out = {}
+    whose entries apply.py has since built from their printed lines: the entries that got their tag, not the printed ones. A section built
+    and then refused is left out: it has no tags. The deferral still counts: it can ask for more than the tags."""
+    bm = (log or {}).get('backmatter') or {}; out = {}
+    key = lambda s: (s['kind'], s.get('heading'), s['pages'][0])                          # two lists can start on one page
+    tags = None if 'sections' not in bm else {key(s): s['entries'] for s in bm['sections'] if s.get('pages')}      # None: a record without them
+    def tagged(x):                                   # an index's entries have no tag each: the ones built that stand in it
+        n = x['entries'] - (x.get('not_tagged') or 0)
+        return n if tags is None else 0 if key(x) not in tags else tags[key(x)] if x['kind'] == 'bib' else n
+    built = [{**x, 'entries': tagged(x)} for x in bm.get('rebuilt') or [] if x.get('entries') and x.get('pages')]
+    built = [x for x in built if x['entries'] > 0]
     for i, d in enumerate(deferrals or []) if built else ():
         if not isinstance(d, dict) or d.get('topic') not in ('Tables and Lists', 'Tags and Structure'): continue
         ps = _cited(d)
@@ -837,12 +845,13 @@ def reference_pages(sections, backmatter):
     return out | ({s['index_from']} if isinstance(s.get('index_from'), int) else set())
 
 
-def rows(found, rules, band_rules, cite, cite_range, counted_any=frozenset(), said=None, items_said=None, math_said=None, drop_caps=None, apart_from=frozenset(), possible=()):
+def rows(found, rules, band_rules, cite, cite_range, counted_any=frozenset(), said=None, items_said=None, math_said=None, drop_caps=None, apart_from=frozenset(), possible=(), untagged=()):
     """The counted items for report.py: one for unreachable text, one for running heads no band rule names, one for lines that may be
     running heads (possible: possible_heads()), one for pages with
     numbered equations, one for the other pages that use a math font, one for large first letters (drop_caps: apply.py's own list of them), one for what is left of the endnotes
     built from their printed lines, one for notes marked * (apart_from: contents, notes, index and bibliography pages, where a star
-    is no such note), one "Structure to check" for contents, contents items that hold several entries, notes, back matter and
+    is no such note), one "Structure to check" for bibliography entries without a tag (untagged: apply.py's 'untagged_entries'; one on a page
+    already named for having no entry tag at all isn't named again), contents, contents items that hold several entries, notes, back matter and
     chapter labels. Running heads a band rule names go to that rule's result:
     returned apart as {rule number: [lines]}, never counted twice. counted_any: the numbers of rules without a top or bottom
     band that already have a counted "was not hidden" item; a running head one of them names is counted there, not again
@@ -954,12 +963,18 @@ def rows(found, rules, band_rules, cite, cite_range, counted_any=frozenset(), sa
     for kind, words in (('index', 'index pages not tagged as an index'), ('bibliography', 'bibliography pages with no entry tags')):
         ps = [x['page'] for x in found.get('backmatter') or [] if x['kind'] == kind]
         if ps: parts.append(f'{words} ({spans(ps, cite, cite_range)})')
+    bare = {x['page'] for x in found.get('backmatter') or [] if x['kind'] == 'bibliography'}
+    loose = [x for x in untagged or [] if x.get('page') and x['page'] not in bare]
+    if loose:
+        k = len(loose); first = loose[0]
+        parts.append(f'bibliography entries without a tag ({k} on {first_pages(sorted({x["page"] for x in loose}), cite)}, {"" if k == 1 else "the first "}starting "{first["starts"]}"'
+                     + (f', in {first["pieces"]} pieces' if first.get('pieces') else '') + ')')
     if found.get('labels'):
         ps = [x['page'] for x in found['labels']]
         parts.append(f'chapter labels read apart from their titles ({len(ps)}: {first_pages(ps, cite)})')
     if parts:
         ps = sorted(set(contents) | set(items) | set(found.get('notes') or []) | {x['page'] for x in found.get('backmatter') or []}
-                    | {x['page'] for x in found.get('labels') or []})
+                    | {x['page'] for x in found.get('labels') or []} | {x['page'] for x in loose})
         out.append({'what': PREFIXES[2] + '; '.join(parts), 'pages': ps, 'structure_rule': 'structure',
                     'why': 'the same result on the same PDF every time; each is structure a person can improve on the review page or in the PDF'})
     return out, dict(by_rule)

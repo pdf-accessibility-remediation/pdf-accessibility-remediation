@@ -412,6 +412,7 @@ def to_do(x, ocr=True):
     return NO_OCR if not ocr and '"OCR Text"' in t else t
 STRUCTURE = (('contents page not tagged as contents', 'tag the contents page as a table of contents, with one item for each entry'), ('contents entries that appear to hold several', 'give each contents entry an item of its own'),
              ('notes tagged as lists', 'tag each note as a note'), ('index pages', 'tag the index as an index'), ('bibliography pages', 'tag each work in the bibliography as a bibliography entry'),
+             ('bibliography entries without a tag', 'tag each of these works as a bibliography entry, with all its lines in one tag'),
              ('chapter labels read apart', 'put each chapter label and its title in one heading'))
 def structure_to_do(text):
     """What to do about a "Structure to check" row: one action for each of its parts (lib/structrows.py), then how the PDF comes back."""

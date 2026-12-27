@@ -170,7 +170,7 @@ book, under "Deferred by the Pipeline" and on the report page's "To-Do":
   number, or the words of a running head nearby, but can also be a section's own title. A person looks at each page and marks the line
   as decoration only when it is a running head;
 - **"Structure to check"**, under **"Tags and Structure"**: in one row, a contents page with no contents tags, contents entries that
-  appear to hold several entries, notes tagged as lists, index or bibliography pages without their entry tags, and chapter labels
+  appear to hold several entries, notes tagged as lists, index or bibliography pages without their entry tags, single bibliography entries without a tag, and chapter labels
   read apart from their titles;
 - **"Numbered equations on at least N pages"**, under **"OCR and Text"**: each equation requires a description written by a person.
   Only equations with a number at the right are found, so a book without this row can still have equations;

@@ -793,6 +793,18 @@ def _name_lists(ix, blocks, tx):
         run, n = [], 0
     return out
 
+def untagged(es, wrap, first, blocks, tx):
+    """The printed entries of a section that get no BibEntry, for the report (#227): paragraphs lined() keeps as entries that plan() doesn't
+    wrap, [{'page', 'starts', 'pieces'}]. first: each one's place on its first line (alignment()). One that doesn't start at the entry margin,
+    right after another without a tag, is a piece of that entry ('pieces': how many, when more than one). A contributor's note, a paragraph
+    with spoken text, one that holds the publisher's own BibEntry ('own') and a subheading a rebuild made are no such entries."""
+    out, on, wrap = [], False, set(wrap)
+    for e in es:
+        if e in wrap or any(blocks[e].get(k) for k in ('spoken', 'nowrap', 'own')) or bio_like(tx(e)) or not tx(e): on = False; continue
+        if on and first.get(e) != 'start': out[-1]['pieces'] = out[-1].get('pieces', 1) + 1; continue
+        out.append({'page': blocks[e].get('page'), 'starts': tx(e)[:40]}); on = True
+    return out
+
 def plan(blocks, npages, text, toc_pages=(), chars=None, running=None):
     """chars(i): block i's characters (apply.py's own), for the line-up check of each bibliography; None leaves it out.
     running: [(page, text)] of the running heads apply.py left out of the blocks (running_head()), read only where an index
@@ -812,9 +824,9 @@ def plan(blocks, npages, text, toc_pages=(), chars=None, running=None):
     def pages(ix): ps = [blocks[i]['page'] for i in ix if blocks[i].get('page')]; return [min(ps), max(ps)] if ps else None
     def lined(es, tier, head, page, short_ok=False):
         """A bibliography's entries checked against the printed ones (chars given): trailing paragraphs that don't hang, or
-        that read as a contributor's note, are left out of the section; then (es, complete entries, alignment record), or
-        None when refused (entries_not_aligned, or too_few_entries for a short section that doesn't qualify)."""
-        if chars is None: return es, set(es), None
+        that read as a contributor's note, are left out of the section; then (es, complete entries, alignment record, where
+        each entry's first line starts), or None when refused (entries_not_aligned, or too_few_entries for a short section that doesn't qualify)."""
+        if chars is None: return es, set(es), None, {}
         al = alignment([chars(e) for e in es])
         for n_, e in enumerate(es):                 # a paragraph apply.py rebuilt from the lines holds one printed entry, lined up
             if blocks[e].get('read'): al[n_] = {**al[n_], 'first': 'start', 'starts': 0, 'hangs': True, 'complete': True}   # by that read
@@ -838,7 +850,7 @@ def plan(blocks, npages, text, toc_pages=(), chars=None, running=None):
             out['refused'].append({'kind': 'bib', 'tier': tier, 'heading': tx(head) if head is not None else None, 'page': page,
                                    'why': 'entries_not_aligned', 'entries': len(es), 'complete': len(good)})
             return None
-        return es, good, {'entries': len(es), 'complete': len(good)}
+        return es, good, {'entries': len(es), 'complete': len(good)}, {e: a['first'] for e, a in zip(es, al)}
 
     # tier 1, bibliography: runs of entries in a bibliography style (each of sands' chapter-end WORKS CITED is its own run)
     i, n = 0, len(blocks)
@@ -854,9 +866,10 @@ def plan(blocks, npages, text, toc_pages=(), chars=None, running=None):
         ln = lined(run, 1, head, blocks[run[0]]['page'])
         used.update(run)
         if ln is None: continue
-        es1, good, arec = ln
+        es1, good, arec, first = ln
+        wrap = [k for k in es1 if k in good and not blocks[k].get('spoken') and wrappable(tx(k))]; loose = untagged(es1, wrap, first, blocks, tx)
         out['sections'].append({'kind': 'bib', 'tier': 1, 'heading': tx(head) if head is not None else None, 'head': head, 'members': run,
-                                'wrap': [k for k in es1 if k in good and not blocks[k].get('spoken') and wrappable(tx(k))], 'pages': pages(run),
+                                'wrap': wrap, 'pages': pages(run), **({'untagged': loose} if loose else {}),
                                 'entries': len(es1), **({'aligned': arec} if arec else {})})
 
     # tier 1, index: runs of entries in an index style; unstyled entries between them are taken in (a few, on the same pages),
@@ -1016,12 +1029,12 @@ def plan(blocks, npages, text, toc_pages=(), chars=None, running=None):
                     out['rebuild'].append({'kind': 'bib', 'refused': out['refused'][-1], 'head': h, 'members': members,
                                            'entries': [e for e in es if e >= r_first], **({'apart': apart} if apart else {})})
                 continue
-            es2, good, arec = ln
+            es2, good, arec, first = ln
             wrap = [e for e in es2 if e in good and not blocks[e].get('spoken') and not blocks[e].get('nowrap') and wrappable(tx(e))]
             used.update(members)
             out['sections'].append({'kind': 'bib', 'tier': 2, 'heading': tx(h), 'head': h, 'members': members, 'wrap': wrap,
                                     'pages': pages(members), 'entries': len(es2) if arec else len(es), **({'aligned': arec} if arec else {}),
-                                    **({'apart': apart} if apart else {})})
+                                    **({'untagged': loose} if (loose := untagged(es2, wrap, first, blocks, tx)) else {}), **({'apart': apart} if apart else {})})
         else:
             cand = {'kind': 'index', 'refused': None, 'head': h, 'members': members, 'entries': es}
             if es: out['rebuild'].append(cand)                # paragraphs holding many entries (an auto-tagger's): read again

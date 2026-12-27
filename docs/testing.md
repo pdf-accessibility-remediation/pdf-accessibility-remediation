@@ -429,6 +429,8 @@ FROM=v10-open AUTO=1 bash batch_api.sh after ../samples/tagged    # on your bran
 python3 tools/compare_runs.py before after
 ```
 
+`compare_runs.py` compares the reports. For the tags in the PDFs, use [compare_tags.py](files.md#toolscompare_tagspy) on the same two folders.
+
 ### When to update the baseline
 
 The baseline is never updated automatically. A person updates it on purpose:

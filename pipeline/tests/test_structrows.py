@@ -542,6 +542,42 @@ def test_a_deferral_about_a_bibliography_or_an_index_says_what_was_built_and_cou
     assert n(dict(d, page_range=[42, 59])) is None and n(dict(d, topic='OCR and Text')) is None and n(dict(d, what='Notes are split')) is None
 
 
+def test_the_sentence_about_a_bibliography_counts_the_entries_that_got_a_tag():
+    """02c-F1: 307 printed entries and 305 tags read "tagged 307". A section that was built and then refused has no tags, so nothing is said of it."""
+    d = {'topic': 'Tables and Lists', 'what': 'References are tagged as many small lists', 'why': 'Check them.', 'page_range': [39, 60]}
+    n = lambda bm: SR.page_notes({}, [d], None, {'backmatter': bm}).get(0)
+    built = {'kind': 'bib', 'entries': 307, 'pages': [40, 60], 'not_tagged': 2}; sec = {'kind': 'bib', 'entries': 305, 'pages': [40, 60]}
+    said = 'The pipeline has since tagged 305 bibliography entries on PDF 40–60, built from the printed lines.'
+    assert n({'rebuilt': [built], 'sections': [sec]}) == said and n({'rebuilt': [built]}) == said      # an older record without its sections
+    assert n({'rebuilt': [built], 'sections': []}) is None and n({'rebuilt': [built], 'sections': [{**sec, 'kind': 'index'}]}) is None
+    two = [{**sec, 'heading': 'Primary', 'entries': 5}, {**sec, 'heading': 'Secondary', 'entries': 40}]      # both start on PDF 40
+    assert 'tagged 40 bibliography entries' in n({'rebuilt': [{**built, 'heading': 'Secondary'}], 'sections': two[::-1]})
+    d['what'] = 'The index runs together'; idx = {'kind': 'index', 'entries': 90, 'pages': [60, 62]}
+    assert '90 index entries on PDF 60–62' in n({'rebuilt': [built, idx], 'sections': [sec, {**idx, 'entries': 95}]})
+
+
+def test_bibliography_entries_without_a_tag_are_named_once():
+    from lib import plainwhy
+    a, b = {'page': 55, 'starts': 'Abe, K. 1998. Tales of'}, {'page': 63, 'starts': 'Baker, L. 2004. Old', 'pieces': 2}
+    def what(loose, **f): rows = SR.rows(f, [], [], cite, cite_range, untagged=loose)[0]; return (rows[0]['what'], rows[0]['pages']) if rows else None
+    assert what([a]) == ('Structure to check: bibliography entries without a tag (1 on PDF 55, starting "Abe, K. 1998. Tales of")', [55])
+    assert what([b])[0].endswith('(1 on PDF 63, starting "Baker, L. 2004. Old", in 2 pieces)')
+    assert what([a, b]) == ('Structure to check: bibliography entries without a tag (2 on PDF 55, PDF 63, the first starting "Abe, K. 1998. Tales of")', [55, 63])
+    assert what([]) is None and what([{'page': None, 'starts': 'x'}]) is None
+    bare = [{'page': 55, 'kind': 'bibliography'}]                          # the page has no entry tag at all: named for that, once
+    assert what([a], backmatter=bare) == ('Structure to check: bibliography pages with no entry tags (PDF 55)', [55])
+    assert what([a, b], backmatter=bare) == ('Structure to check: bibliography pages with no entry tags (PDF 55); bibliography entries without a tag (1 on PDF 63, starting "Baker, L. 2004. Old", in 2 pieces)', [55, 63])
+    assert what([a], backmatter=[{'page': 55, 'kind': 'index'}])[0].count('PDF 55') == 2
+    assert 'as a bibliography entry, with all its lines in one tag' in plainwhy.structure_to_do(what([a])[0]) and 'with all its lines' not in plainwhy.structure_to_do(what([a], backmatter=bare)[0])
+
+
+def test_the_report_lists_an_entry_without_a_tag(tmp_path):
+    from test_band_whole_lines import report
+    md, rec = report(tmp_path, [], {'backmatter': {'untagged_entries': [{'page': 2, 'starts': 'Abe, K. 1998. Tales of'}]}}, {'structure_rules': {'maybe': []}})
+    assert 'bibliography entries without a tag (1 on PDF 2, starting "Abe, K. 1998. Tales of")' in md
+    assert [r['pages'] for r in rec['apply']['deferred'] if r.get('structure_rule') == 'structure'] == [[2]]
+
+
 def test_the_report_and_the_overview_agree_on_what_was_answered(tmp_path):
     """A record made before the report compared the two keeps its count and its sentences."""
     from test_band_whole_lines import report

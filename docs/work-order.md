@@ -755,7 +755,8 @@ under "Deferred by the Pipeline":
   - **Misses:** a head on fewer than 4 pages whose page number was lost or misread by OCR, unless the digest calls it `unclear`.
 - **"Structure to check"** (topic "Tags and Structure"), one row for: a contents page with no contents tags (TOC/TOCI); contents
   entries that appear to hold several entries (below); the pages of a notes section tagged as lists with no Note; index pages with no Index element and bibliography pages with no entry tags
-  (BibEntry); and chapter labels ("Chapter 3", "Part II") read as a paragraph just above their heading. A section runs from its
+  (BibEntry); bibliography entries without a tag on the other pages, from `apply.py`'s record (`apply.backmatter.untagged_entries`: page and
+  opening words, and `pieces` when the entry stands in several paragraphs); and chapter labels ("Chapter 3", "Part II") read as a paragraph just above their heading. A section runs from its
   heading to the next heading of another kind, or to a page that opens with another heading. Section names of several words
   ("Table of Contents", "Selected Bibliography", "Notes to Chapter 4") are recognized.
 
@@ -875,7 +876,8 @@ only when nothing else is left in them, as the contents pages above do. Any doub
   listed here and not counted." It stops counting when the pipeline's rows for running heads list every page it names. When it
   mentions page numbers too, the line listed on each page must carry one, or the page must be in the row for page numbers.
 - **A bibliography or an index:** "The pipeline has since tagged 365 bibliography entries on PDF …, built from the printed lines."
-  It still counts, since it can ask for more than the tags.
+  The number is of entries that got their tag; those left without one are in "Structure to check". It still counts, since it can ask
+  for more than the tags.
 - A run reported before this comparison keeps its count and its sentences.
 
 Each row names its first pages and a count. verify.json keeps the findings (`structure_rules`), and the record keeps the rows

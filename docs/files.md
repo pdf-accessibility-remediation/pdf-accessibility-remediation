@@ -205,6 +205,7 @@ Its data and HTML, escaped, with its data in a JSON block with `<`, `>` and `&` 
 |---|---|
 | `scan.py` | Fast read-only checks on a folder of PDFs, with no OCR and no AI (see [scan.py](#scanpy)) |
 | `tools/compare_runs.py` | Are two runs' `review.md` files the same, PDF by PDF? (see [tools/compare_runs.py](#toolscompare_runspy)) |
+| `tools/compare_tags.py` | Do two results of the same PDFs carry the same tags, in the same order, on the same content? (see [tools/compare_tags.py](#toolscompare_tagspy)) |
 | `tools/intake_cases.py` | Synthetic test PDFs for intake's classification (see [tools/intake_cases.py](#toolsintake_casespy)) |
 | `tools/reorder_case.py` | `move_section` on a real book's tag tree (see [tools/reorder_case.py](#toolsreorder_casepy)) |
 | `tools/handedit_case.py` | `handedit.py` on a real book (see [tools/handedit_case.py](#toolshandedit_casepy)) |
@@ -239,6 +240,20 @@ Results go to `books/*.json` and `summary.md`.
 `python3 tools/compare_runs.py <label-a> <label-b>` compares two batch folders under `runs/batches/`, or a prefix naming several (`s1` → `s1-g1`, `s1-g2`, …). It compares byte for byte, leaving out only the two lines that change on every run ("Time:" and the run-start line). It prints one line per PDF and a total, and exits with 1 when any PDF differs.
 
 It is the acceptance test when `review.md`'s writing code changes: rerun the same PDFs with `FROM=` before and after, then compare. See [Batch runs](batch-runs.md).
+
+### tools/compare_tags.py
+
+`python3 tools/compare_tags.py --old DIR [DIR …] --new DIR [DIR …]` compares the finished PDFs of two sets of runs, PDF by PDF. Where a PDF is in several folders, the first one wins. Two single PDFs work too. Free, and nothing is changed.
+
+Counts can stay equal while a text moves into the wrong note, or is read after another page. So it reads the whole tag tree as one sequence, with every tag that holds each text, and compares:
+- which texts, pictures and links are read, in which order, and in which tag
+- each tag's type, heading level, language, spoken text, alt text, expansion and `/ID`; a table cell's scope, headers and spans; a link's description and target
+- the bookmarks (title, level and page)
+- from `record.json`: marked content, untagged and artifact characters, dangling index entries and failing veraPDF rules
+
+`--expect FILE` names the changes that are meant, one a line with tabs between the fields: PDF, what (`+BibEntry`, `-Note`, `moved`, `Link Contents`; `@ 12` at its end for one page), how many, and why. A line that matches nothing, or another number, fails, so an old excuse can't hide a loss. `--jobs N` compares N PDFs at a time. `--counts` reads only `record.json`: quick, but it can't see a wrong order. It exits with 1 on any difference that isn't expected.
+
+It is the acceptance test for a change to the tags: run it against the last reference results.
 
 ### tools/intake_cases.py
 

@@ -534,7 +534,8 @@ if ver.get('structure_rules') and not any(str(d.get('what', '')).startswith(stru
     _br = (log.get('band_rules') or []) + _kept                     # 287: a line kept on purpose isn't a running head that is still read
     _sr_rows, SR_BY_RULE = structrows.rows(ver['structure_rules'], _tr, _br, pg, pgr, _any, SR_SAID, SR_ITEMS, SR_MATH, log.get('drop_caps'),
                                            structrows.reference_pages(wo.get('sections'), log.get('backmatter')),
-                                           structrows.possible_heads(ver['structure_rules'], digest.get('repeated_lines') if digest.get('repeated_lines_format') else None, _br))
+                                           structrows.possible_heads(ver['structure_rules'], digest.get('repeated_lines') if digest.get('repeated_lines_format') else None, _br),
+                                           (log.get('backmatter') or {}).get('untagged_entries') or ())
     if _sr_rows: log.setdefault('deferred', []).extend(_sr_rows); record['apply']['deferred'] = log['deferred']
     _guard = {(g.get('index'), g.get('page')) for g in log.get('text_rule_guard') or []}
     for _b in log.get('band_rules') or []:

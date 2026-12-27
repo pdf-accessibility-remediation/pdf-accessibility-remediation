@@ -1457,6 +1457,36 @@ def test_an_entry_the_replan_leaves_untagged_is_recorded_not_refused(tmp_path):
     assert bm['bib_entries'] == 14, json.dumps(bm)[:1500]
     assert ver['backmatter']['problems'] == 0, ver['backmatter']
     assert rb.get('not_tagged') == 1 and rb['not_tagged_entries'][0]['why'] == 'too_short', rb
+    assert bm['untagged_entries'] == [{'page': 4, 'starts': '1931'}] and bm['sections'][0]['entries'] == 14      # listed for a person
+
+def _paged_list(tmp_path, split):
+    """A bibliography whose paragraphs already are the printed entries, but for one in two paragraphs when split (expedition's shape)."""
+    cites = [f'Author{n}, A. {1950 + n}. A Study of Things, Part {n}. Honolulu: Press.' for n in range(24)]
+    bl = BODY + [{'S': 'H1', 'text': 'Bibliography', 'page': 4}]
+    for n, c in enumerate(cites):
+        two = [c[:34], (18, c[34:])]
+        bl += [{'S': 'P', 'lines': [x], 'page': 4} for x in two] if n == 6 and split else [{'S': 'P', 'lines': two, 'page': 4}]
+    return go(tmp_path, book(str(tmp_path / 'a.pdf'), 4, bl))
+
+def test_an_entry_without_a_tag_among_lined_up_paragraphs_is_listed(tmp_path):
+    """02c-F1: the section isn't rebuilt, so nothing named the entry that stands in two paragraphs."""
+    _, log, ver = _paged_list(tmp_path, True); bm = log['backmatter']
+    assert 'rebuilt' not in bm and bm['bib_entries'] == 23 and ver['backmatter']['problems'] == 0, bm
+    assert bm['untagged_entries'] == [{'page': 4, 'starts': 'Author6, A. 1956. A Study of Thing', 'pieces': 2}]
+
+def test_a_bibliography_whose_entries_all_got_their_tag_lists_none(tmp_path):
+    _, log, _ = _paged_list(tmp_path, False); bm = log['backmatter']
+    assert bm['bib_entries'] == 24 and 'untagged_entries' not in bm and 'untagged' not in bm['sections'][0]
+
+def test_which_paragraphs_count_as_entries_without_a_tag():
+    """Pieces join the entry they belong to; a contributor's note, a paragraph with spoken text and a rebuild's subheading are none."""
+    tx = ['Abe, K. 1998. Tales.', 'Baker, L. 2004. Old', 'Roads. Hill.', 'Chang, M. 1987. Notes.', 'Davis, P. 2011. A', 'Rosa Lee is a professor of history at a college.', 'Reader.', 'Spoken, S. 1990.', 'Maps', '']
+    first = dict(enumerate(['start', 'start', 'cont', 'start', 'start', 'start', 'cont', 'start', 'start', 'start']))
+    blocks = [blk('entry', page=p) for p in (4, 4, 5, 5, 5, 5, 6, 6, 6, 6)]; blocks[7]['spoken'] = True; blocks[8]['nowrap'] = True
+    got = BM.untagged(range(10), [0, 3], first, blocks, lambda i: tx[i])
+    assert got == [{'page': 4, 'starts': tx[1], 'pieces': 2}, {'page': 5, 'starts': tx[4]}, {'page': 6, 'starts': tx[6]}]
+    blocks[4]['own'] = True                          # the publisher's own BibEntry stands in it
+    assert [x['starts'] for x in BM.untagged(range(10), [0, 3], first, blocks, lambda i: tx[i])] == [tx[1], tx[6]]
 
 # ------------------------------------------------------------------ review 10 F1: a next chapter whose paragraphs cite sources
 CITED_BODY = ['As Linnekin (1990: 45) argues, the chiefs held the land in trust; see also Kameeleihiwa (1992) and Kirch (2010).',

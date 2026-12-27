@@ -9462,6 +9462,7 @@ def _bm_collect():
         elif ((t == 'P' or t == 'LBody') and og not in has_block) or lbl_only:
             blocks.append({'kind': 'entry', 'level': None, 'style': S(n), 'custom': S(n) not in STANDARD_TYPES and t == 'P',
                            'page': pg, 'spoken': og in spoken, **({'nowrap': True} if og in BM_NOWRAP or lbl_only else {}),
+                           **({'own': True} if any(is_elem(k) and S(k) == 'BibEntry' for k in kids(n)) else {}),
                            **({'rebuilt': True} if og in BM_REBUILT else {}), **({'read': True} if og in BM_READ else {})}); belem.append(n)
     TX = {}
     def etext(e):
@@ -10187,6 +10188,7 @@ def fix_backmatter():
     bib_todo, idx_todo = [], []
     for sec in pl['sections']:
         if sec['kind'] == 'bib':
+            res.setdefault('untagged_entries', []).extend(sec.get('untagged') or [])      # printed entries that get no tag: listed for a person
             ents = [belem[i] for i in sec['wrap'] if not any(is_elem(k) and S(k) == 'BibEntry' for k in kids(belem[i]))]
             if not ents: continue
             why = next((w for w in (stm_refusal(kids(e)) for e in ents) if w), None)
@@ -10240,6 +10242,7 @@ def fix_backmatter():
         point_at(ix, [k for k in sl if not is_elem(k)], eff_pg.get(h.objgen))
         set_kids(h, lk[:lo] + [ix] + lk[hi + 1:])
     res['sections'].sort(key=lambda s_: (s_['pages'] or [0])[0])
+    if not res.get('untagged_entries'): res.pop('untagged_entries', None)
     if bib_todo or idx_todo or rb['written']:
         reindex()                                       # review 10 F2: also after a rebuild whose sections were then refused
         _bm_refresh_parents(bm_new)                     # #223 survey 23 item 1: refresh parent_type from actual post-backmatter tree
