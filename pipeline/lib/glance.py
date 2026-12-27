@@ -1084,7 +1084,7 @@ def glance(record, md, labels=None, han_pages=None, sections=None, release=None)
         if name == 'No link whose only text is a URL':
             lu = stc.get('links_url_only') or []
             if not pgs_ and lu: pgs_ = sorted({x['page'] for x in lu if isinstance(x.get('page'), int)})
-            m = re.match(r'^(\d+):\s*(.+)$', clean)
+            m = re.match(r'^(\d+):\s*(.+?)(?:; \d+ more named by .*)?$', clean)
             if m:
                 n_ = int(m.group(1))
                 return f'{n_} link{"" if n_ == 1 else "s"} whose only text is a web address ({m.group(2)})', pgs_

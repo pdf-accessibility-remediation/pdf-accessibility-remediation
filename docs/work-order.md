@@ -20,7 +20,9 @@ The work order is the JSON list of decisions the AI returns for one PDF. This pa
 - **Orphan runs** that are real content (notes, bibliography), added to the tag tree (`adopt_orphans`). A text is read after the tagged text
   drawn just before it when the page confirms that place (`lib/orphans.py`): it starts on the same printed line, at most about one type size
   to the right (a footnote's text after its number), or directly under it. Nothing tagged may stand between them or beside it, and nothing the
-  page prints above it may be read after it. No place is taken in a contents page, table, index, picture or list (a note in a list is fine), after a
+  page prints above it may be read after it. A tagged picture or drawing counts too, wherever it is drawn: a caption is never placed before the
+  picture printed above it. Where the place of a tagged mark can't be told (it draws nothing), no text is placed under another on that page; a
+  footnote's text still goes to its number. No place is taken in a contents page, table, index, picture or list (a note in a list is fine), after a
   tagged picture, before a text whose line it opens ("2." and its item), inside a paragraph, or on a page with tagged text in a form object. Everything
   else is read last on its page, as drawn, and `review.md` says "place not clear".
 - **Reading-order moves.**
@@ -1081,10 +1083,11 @@ A link without such text (none, spaces, invisible characters, a lone dot or dash
 
    This runs before the language step (`link_text` in `STEPS`), so language tags, line-end hyphens and split words are planned with the words already in the link. A note number that leads to the notes also gets a Reference tag around its link.
 2. **The alt text of the picture in it**, when that has one: the placeholder is taken away, so the picture's own text is read.
-3. **Its description** (`/Contents`, see [Links and tab order](#links-and-tab-order)), such as "Go to page 12" or "Note 17", so that the name and the description agree.
-4. **Nothing, when its target can't be read:** a named place that doesn't exist, a page outside the book, a script or a file, or two areas that lead to different places. The link stays as it was.
+3. **Its web address**, when it leads to one and its description doesn't hold that address as it is. The words under the areas of such a link are often parts of other lines or of a broken address. Each of its areas gets the address as its description too. These links aren't counted by the check "No link whose only text is a URL": its row says how many there are.
+4. **Its description** (`/Contents`, see [Links and tab order](#links-and-tab-order)), such as "Go to page 12" or "Note 17", so that the name and the description agree. In a contents page, words of the entry above are left out when the description ends with the whole entry (`TOCI`) that the link stands in.
+5. **Nothing, when its target can't be read:** a named place that doesn't exist, a page outside the book, a script or a file, or two areas that lead to different places. The link stays as it was.
 
-Steps 2 to 4 run at the end, when every tag is final. `review.md` lists each link under "Links Given a Name" with its page and its name, and each link of the last kind with "This link has no name, because its target could not be read." (`links_named` and `links_unnamed` in the log). A second run finds nothing to change.
+Steps 2 to 5 run at the end, when every tag is final. `review.md` lists each link under "Links Given a Name" with its page and its name, and each link of the last kind with "This link has no name, because its target could not be read." (`links_named` and `links_unnamed` in the log). A second run finds no such link. It describes a web link named by its address from the printed words again, as it does any link with a name; the name stays.
 
 ### Captions and figure order
 
@@ -1294,7 +1297,7 @@ one too many stays, and the check "Headings: exactly one H1 (the title)" names t
 - empty tags (an empty table cell is not counted)
 - a paragraph holding nothing but figures
 - a caption not grouped with a figure
-- a link whose description is only a URL
+- a link whose description is only a URL, except one that said "link object" and was [named by its address](#links-that-say-link-object)
 - a table whose every cell is empty
 - a tag-tree index entry (ParentTree or IDTree) that points at a tag no longer in the tree (dangling). Stale entries (marked content no longer drawn) are counted beside it.
 

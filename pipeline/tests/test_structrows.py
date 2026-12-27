@@ -237,9 +237,12 @@ def test_a_running_head_naming_another_section_does_not_break_a_bibliography():
     assert [x['page'] for x in f['backmatter']] == list(range(30, 41))           # every page of it, the odd ones too
 
 
-@pytest.mark.parametrize('chain, ends', [(['H2', 'Document'], True), (['Link', 'H2', 'Document'], True), (['Link', 'P', 'Document'], False)])
+@pytest.mark.parametrize('chain, ends', [(['H2', 'Document'], True), (['Link', 'H2', 'Document'], True), (['Span', 'Link', 'H2', 'Document'], True),
+                                         (['Link', 'Span', 'H2', 'Document'], True), (['Reference', 'Link', 'H2', 'Document'], True), (['Span', 'Link', 'P', 'Document'], False),
+                                         (['Link', 'P', 'Document'], False), (['Span', 'H2', 'Document'], False), (['Span', 'Link'], False)])
 def test_a_heading_that_is_a_link_ends_a_notes_section_too(chain, ends):
-    """The words of a heading may stand in a link inside it. A list after it is no list of notes; a link in a paragraph ends nothing."""
+    """The words of a heading may stand in a link inside it, and there in a Span (a foreign or a joined word). A list after it is no list of
+    notes; a link in a paragraph ends nothing, and neither does a Span in a heading without a link, as before."""
     ch = {}; ps = [body(n, chains=ch, head=f'Running head words {n % 2}') for n in range(1, 41)]
     for n, first in ((31, 'Notes'), (32, 'Chapter Five')):
         ps[n - 1] = page(n, [line(first, 0.1, 0.12, 1), line('1. An item.', 0.2, 0.22, 2)]); ch[(n, 1)] = chain if n == 32 else ['P', 'Document']; ch[(n, 2)] = ['LBody', 'LI', 'L']

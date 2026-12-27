@@ -12,17 +12,20 @@ What is compared, book by book:
     area and empty tag, each with the tags that open before it and close after it. So a text moved into the note beside it, or read
     after another page, differs even when every count and every page's own text stays the same. Neighbouring pieces of one tag are
     one piece: a run cut in two without a tag between is no difference;
-  - of each tag: its type and heading level (also through the PDF's role map), /Lang, /ActualText, /Alt, /E, /ID, a table cell's
-    Scope, Headers and spans, a list's numbering; of a link: its description (/Contents) and target;
-  - the bookmarks: title, level and page;
+  - spoken text (/ActualText) and language (/Lang) written into the page's own content, not on a tag;
+  - of each tag: its type and heading level (also through the PDF's role map), /Lang, /ActualText, /Alt, /E, /ID, its title (/T), a table
+    cell's Scope, Headers and spans, a table's Summary, a list's numbering, Placement and BBox; of a link: its description (/Contents) and
+    target, also for a link area that no tag names;
+  - the document's language and title; the bookmarks: title, level and page;
   - from record.json, where both sides have one: marked content in the tree, artifact and untagged characters, tag types, dangling index
     entries, and the veraPDF rules that fail.
 
 --expect FILE names the differences a change means to make, one a line, as tab-separated fields:
     book <tab> what <tab> number <tab> reason
-  what: "+BibEntry" (tags of that type more), "-Note" (fewer), or the first words of a printed difference, such as "Link Contents" or
-  "moved"; with " @ 12" at its end only that page's. number: how many there must be, exactly. A line that matches nothing, or another
-  number, fails, and so does a line for a book that is not compared: an old excuse can't stay in the file.
+  what: a difference as it is printed, whole: "+BibEntry" (tags of that type more), "-Note" (fewer), "Link Contents", "moved", "text gone";
+  with " @ 12" at its end only that page's. So a loss and a gain are two lines, "text gone" and "text added". number: how many there must
+  be, exactly. A line that matches nothing, or another number, fails, and so does a line for a book that is not compared: an old excuse
+  can't stay in the file.
 --counts compares record.json only (seconds, not minutes): it can't see a wrong order.
 
 Exit code 0 when every difference is expected and every expectation is met, 1 otherwise.
@@ -33,10 +36,10 @@ from concurrent.futures import ProcessPoolExecutor
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
 import pikepdf  # noqa: E402
-from lib import pikeloops, plumb_fix  # noqa: E402,F401
+from lib import pikeloops, plumb_fix, tagfix  # noqa: E402,F401
 
-SPOKEN = ('/Lang', '/ActualText', '/Alt', '/E')
-CELL = ('/Scope', '/Headers', '/RowSpan', '/ColSpan', '/ListNumbering')
+OWN = ('/Lang', '/ActualText', '/Alt', '/E', '/ID', '/T')
+ATTRS = ('/Scope', '/Headers', '/RowSpan', '/ColSpan', '/Summary', '/ListNumbering', '/Placement', '/BBox')
 CLIP = 60
 
 
@@ -71,10 +74,12 @@ class Book:
         rm = (self.root.get('/RoleMap') if self.root is not None else None) or {}
         self.role = {str(k).lstrip('/'): str(v).lstrip('/') for k, v in rm.items()}
         self.named = self._names()
-        self.seq, self.tags, self.why = [], [], []
+        self.seq, self.tags, self.tied = [], [], set()
         self._walk()
         self.outline = self._bookmarks()
-        self.pdf.close(); del self.pdf, self.root, self.named, self.text       # plain values from here on: a helper process can send them
+        self.loose = [(n, self._link(a)) for n, p in enumerate(self.pdf.pages, 1) for a in p.obj.get('/Annots') or [] if a.get('/Subtype') == '/Link' and a.objgen not in self.tied]
+        self.doc, self.langs = self._document(), self._content_langs()
+        self.pdf.close(); del self.pdf, self.root, self.named, self.text, self.tied       # plain values from here on: a helper process can send them
 
     def _texts(self, path):
         """{(page, the form's object or None, MCID): text}, or for a run without text where its picture or drawing stands."""
@@ -82,10 +87,17 @@ class Book:
         out, art = collections.defaultdict(list), {}
         with pdfplumber.open(path) as pl:
             for n, page in enumerate(pl.pages, 1):
+                key = span = None                    # the last character's run, and the spoken text over it: (its number on the page, the text)
                 for c in page.chars:
-                    if c.get('mcid') is not None: out[n, c.get('mcs'), c['mcid']].append(c['text'])
+                    if span and c.get('spoken') != span: out[key].append('⟩'); span = None
+                    if c.get('mcid') is None: continue
+                    key = n, c.get('mcs'), c['mcid']
+                    if c.get('spoken') and not span: span = c['spoken']; out[key].append(f'⟨read as "{span[1]}": ')
+                    out[key].append(c['text'])
+                if span: out[key].append('⟩')
                 for o in (*page.images, *page.rects, *page.lines, *page.curves):
-                    if o.get('mcid') is not None: art.setdefault((n, o.get('mcs'), o['mcid']), f'[{round(float(o["x0"]))}, {round(float(o["top"]))}]')
+                    said = f', read as "{o["spoken"][1]}"' if o.get('spoken') else ''
+                    if o.get('mcid') is not None: art.setdefault((n, o.get('mcs'), o['mcid']), f'[{round(float(o["x0"]))}, {round(float(o["top"]))}]{said}')
                 page.close()
         return {**{k: f'picture or drawing at {v}' for k, v in art.items() if not ''.join(out.get(k) or []).strip()},
                 **{k: ''.join(v) for k, v in out.items() if k not in art or ''.join(v).strip()}}
@@ -122,6 +134,31 @@ class Book:
             return _plain(act.get('/URI')) if s == '/URI' else self._dest(act.get('/D')) if s == '/GoTo' else s
         return self._dest(a.get('/Dest'))
 
+    def _link(self, a): return f'Link → {self._target(a)} · {_plain(a.get("/Contents", ""))}'
+
+    def _document(self):
+        try: title = self.pdf.open_metadata(set_pikepdf_as_editor=False).get('dc:title')
+        except Exception: title = 'metadata that can\'t be read'
+        return {'language': _plain(self.pdf.Root.get('/Lang', 'none')), 'title': f'{_plain(self.pdf.docinfo.get("/Title", "none"))} · {title or "none"}'}
+
+    def _content_langs(self):
+        """{(page, language): the text under a /Lang that stands in the page's content or a form's}, in the order it is drawn."""
+        out = collections.defaultdict(str)
+        def read(n, x, res, stream, deep=0):
+            raw = x.Contents if '/Contents' in x else x if isinstance(x, pikepdf.Stream) else []
+            has = any(b'/Lang' in s.read_bytes() for s in (raw if isinstance(raw, pikepdf.Array) else [raw])) or any('/Lang' in p for p in ((res or {}).get('/Properties') or {}).values())
+            open_, seen = [(None, None)], set()      # (MCID, language) of each piece of marked content that is open
+            for i in pikepdf.parse_content_stream(x, 'BDC BMC EMC') if has else []:
+                if str(i.operator) == 'EMC': open_ = open_[:-1] or open_; continue
+                p = (tagfix.bdc_props(i.operands, res) if str(i.operator) == 'BDC' else None) or {}
+                m, lang = int(p['/MCID']) if '/MCID' in p else open_[-1][0], _plain(p['/Lang']) if '/Lang' in p else open_[-1][1]
+                open_.append((m, lang))
+                if m is not None and lang is not None and (m, lang) not in seen: seen.add((m, lang)); out[n, lang] += self.text.get((n, stream, m), '')
+            for f in ((res or {}).get('/XObject') or {}).values() if deep < 4 else []:
+                if f.get('/Subtype') == '/Form': read(n, f, f.get('/Resources', res), f.objgen[0], deep + 1)
+        for n, p in enumerate(self.pdf.pages, 1): read(n, p.obj, p.resources, None)
+        return {k: _squeeze(t) for k, t in out.items()}
+
     def _type(self, s):
         """The tag as written, and what it stands for when the role map says so: "BodyText (P)"."""
         t, seen = s, set()
@@ -130,14 +167,13 @@ class Book:
 
     def _attrs(self, n):
         out = {}
-        for k in SPOKEN:
+        for k in OWN:
             if k in n: out[k[1:]] = _plain(n[k])
-        if '/ID' in n: out['ID'] = _plain(n['/ID'])
         a = n.get('/A')
         for d in list(a) if isinstance(a, pikepdf.Array) else [a] if a is not None else []:
             if isinstance(d, pikepdf.Dictionary):
-                for k in CELL:
-                    if k in d: out[k[1:]] = _plain(d[k])
+                for k in ATTRS:
+                    if k in d: out[k[1:]] = str([round(float(v)) for v in d[k]]) if k == '/BBox' else _plain(d[k])
         return out
 
     def _stream(self, s, pg):
@@ -171,8 +207,8 @@ class Book:
             if '/S' not in n:
                 if '/MCID' in n: piece('text', pg, self.text.get((pg, self._stream(n.get('/Stm'), pg), int(n.MCID)), ''))
                 elif '/Obj' in n:
-                    a = n.Obj; sub = str(a.get('/Subtype', '')).lstrip('/')
-                    piece('object', pg, f'{sub} → {self._target(a)} · {_plain(a.get("/Contents", ""))}' if sub == 'Link' else sub)
+                    a = n.Obj; sub = str(a.get('/Subtype', '')).lstrip('/'); self.tied.add(a.objgen)
+                    piece('object', pg, self._link(a) if sub == 'Link' else sub)
                 continue
             held.append(len(self.tags)); opened.append(held[-1])
             self.tags.append([self._type(str(n.get('/S')).lstrip('/')), self.page_of.get(n.Pg.objgen) if '/Pg' in n else None, self._attrs(n), ''])
@@ -259,6 +295,11 @@ def compare(old, new):
             if p.get(k) != q.get(k): out.append((f'{old.tags[x][0]} {k}', new.tags[y][1], f'{_clip(p.get(k, "none"))} → {_clip(q.get(k, "none"))}'))
     for _, i1, i2, j1, j2 in _opcodes(old.outline, new.outline):
         out += [('bookmark removed', None, t) for t in old.outline[i1:i2]] + [('bookmark added', None, t) for t in new.outline[j1:j2]]
+    out += [(f'document {k}', None, f'{old.doc[k]} → {new.doc[k]}') for k in old.doc if old.doc[k] != new.doc[k]]
+    out += [('language in the page content', p, f'{lang}: {_clip(old.langs.get((p, lang), "none"))} → {_clip(new.langs.get((p, lang), "none"))}')
+            for p, lang in sorted({*old.langs, *new.langs}) if old.langs.get((p, lang)) != new.langs.get((p, lang))]
+    la, lb = collections.Counter(old.loose), collections.Counter(new.loose)
+    out += [('link without a tag gone', *x) for x in (la - lb).elements()] + [('link without a tag added', *x) for x in (lb - la).elements()]
     if not out and old.tokens() != new.tokens(): out.append(('tag tree', None, 'differs in a way that is not named'))      # never called the same
     return out, ca, cb
 
@@ -358,7 +399,7 @@ def judge(found, wants):
     """(found with the reason of the expectation that covers each, the expectations not met)."""
     got = collections.Counter(); said = []
     for w in found:
-        x = next((x for x in wants if (w[0] == x['what'] or x['what'][0] not in '+-' and w[0].startswith(x['what'])) and x['page'] in (None, w[1])), None)
+        x = next((x for x in wants if w[0] == x['what'] and x['page'] in (None, w[1])), None)
         if x: got[x['line']] += 1
         said.append((*w, x['why'] if x else None))
     return said, [(x, got[x['line']]) for x in wants if got[x['line']] != x['n']]

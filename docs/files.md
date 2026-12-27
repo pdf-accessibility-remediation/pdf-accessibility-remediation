@@ -247,13 +247,16 @@ It is the acceptance test when `review.md`'s writing code changes: rerun the sam
 
 Counts can stay equal while a text moves into the wrong note, or is read after another page. So it reads the whole tag tree as one sequence, with every tag that holds each text, and compares:
 - which texts, pictures and links are read, in which order, and in which tag
-- each tag's type, heading level, language, spoken text, alt text, expansion and `/ID`; a table cell's scope, headers and spans; a link's description and target
-- the bookmarks (title, level and page)
+- spoken text and languages written into the page's own content, such as a corrected OCR word, and not on a tag
+- each tag's type, heading level, language, spoken text, alt text, expansion, title and `/ID`; a table cell's scope, headers and spans; a table's summary; a list's numbering; placement and box; a link's description and target, also for a link that no tag names
+- the document's language and title, and the bookmarks (title, level and page)
 - from `record.json`: marked content, untagged and artifact characters, dangling index entries and failing veraPDF rules
 
-`--expect FILE` names the changes that are meant, one a line with tabs between the fields: PDF, what (`+BibEntry`, `-Note`, `moved`, `Link Contents`; `@ 12` at its end for one page), how many, and why. A line that matches nothing, or another number, fails, so an old excuse can't hide a loss. `--jobs N` compares N PDFs at a time. `--counts` reads only `record.json`: quick, but it can't see a wrong order. It exits with 1 on any difference that isn't expected.
+`--expect FILE` names the changes that are meant, one a line with tabs between the fields: PDF, what (`+BibEntry`, `-Note`, `moved`, `Link Contents`; `@ 12` at its end for one page), how many, and why. "What" is a difference exactly as it is printed: a text lost and a text gained are two lines, `text gone` and `text added`. A line that matches nothing, or another number, fails, so an old excuse can't hide a loss. `--jobs N` compares N PDFs at a time. `--counts` reads only `record.json`: quick, but it can't see a wrong order. It exits with 1 on any difference that isn't expected.
 
 It is the acceptance test for a change to the tags: run it against the last reference results.
+
+Not compared, because `verify.py` checks them in each result: how the page looks, the tag index (ParentTree) and the index of tag IDs. Also not compared: spoken text over nothing that is drawn, and untagged text turned into decoration when there is no `record.json`.
 
 ### tools/intake_cases.py
 

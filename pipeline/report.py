@@ -952,7 +952,9 @@ checks = [
      (', '.join(f'{pg(p_)}: {cnt_} captions' if cnt_ > 1 else f'{pg(p_)}'
                 for p_, cnt_ in collections.Counter(x['page'] for x in by_page(stc['captions_not_grouped'])).items()) or 'all grouped') if stc else 'not checked'),
     ('No link whose only text is a URL', ok(stc is not None and not stc['links_url_only']),
-     (f'{len(stc["links_url_only"])}: ' + pgs([x['page'] for x in stc['links_url_only']]) if stc['links_url_only'] else 'none') if stc else 'not checked'),
+     (f'{len(stc["links_url_only"])}: ' + pgs([x['page'] for x in stc['links_url_only']]) if stc['links_url_only'] else 'none')
+     + (f'; {n_} more named by {"its" if n_ == 1 else "their"} web address, listed under "Links Given a Name"' if (n_ := sum(x['from'] == 'address' for x in log.get('links_named') or [])) else '')
+     if stc else 'not checked'),
     ('Tag tree consistent', ok(t.get('parenttree_missing') == 0 and t.get('parenttree_mismatched') == 0
                                and not t.get('kids_not_drawn') and not t.get('runs_named_twice')),
      f'{nc(t.get("parenttree_missing"))} missing · {nc(t.get("parenttree_mismatched"))} mismatched'     # #168: shown only when found
@@ -2139,11 +2141,11 @@ if lp_:
                   + (f': {page_ranges(lp_["pages"])}' if lp_['pages'] else '') + '.', '']
 ln_, lu_ = log.get('links_named') or [], log.get('links_unnamed') or []
 if ln_ or lu_:
-    HOW_NAMED = {'words': '', 'target': ' (from its description)', 'picture': 'the alt text of its picture'}
+    HOW_NAMED = {'words': '', 'target': ' (from its description)', 'address': ' (its web address)', 'picture': 'the alt text of its picture'}
     n += 1; L += [f'### {n}. Links Given a Name ({len(ln_):,})' if ln_ else f'### {n}. Links Without a Name ({len(lu_):,})', '',
                   'The file gives each of these links only the alt text "link object", which a screen reader would say. '
                   + ('Where printed words stood beside a link, they are now part of it, so they are read once, as the link. '
-                     'Another link is named by its description, or by the alt text of the picture in it. The pages look the same.' if ln_ else ''), '']
+                     'Another link is named by its web address, its description or the alt text of the picture in it. The pages look the same.' if ln_ else ''), '']
     for p_, xs in itertools.groupby(by_page(ln_), key=lambda x: x.get('page')):
         L.append(xl(lambda X, p_=p_, xs=list(xs): f'- {pg(p_)}: ' + '; '.join((f'"{X(x["name"])}"' if x.get('name') else '') + HOW_NAMED[x['from']] for x in xs)))
     L += [f'- {pg(x["page"])}: This link has no name, because its target could not be read.' for x in by_page(lu_)] + ['']

@@ -54,7 +54,8 @@ The tests in `pipeline/tests/` call one function at a time with hand-made inputs
 
   `test_report_split_line.py`: review.md's line (compounds, reasons grouped, the other marked spaces, singular counts, the
   step turned off).
-- `test_adopt_orphans.py` (#227): text that no tag owns, on made-up pages: what is read after the text it follows (a footnote after its number), and what stays last on its page because the place isn't clear (columns, a sidebar, a caption after its picture, text in a form)
+- `test_compare_tags.py` (#227): the comparison of two results on tiny made-up PDFs: what must differ (a text in the wrong note, a moved text or picture, each value of a tag, spoken text and language in the page's content, the document's language and title, links with and without a tag, bookmarks), what must not, and the `--expect` file
+- `test_adopt_orphans.py` (#227): text that no tag owns, on made-up pages: what is read after the text it follows (a footnote after its number), and what stays last on its page because the place isn't clear (columns, a sidebar, a caption whose picture is drawn before it, first or last on the page or in a form, a picture beside it, a tagged mark that draws nothing, text in a form); a footnote's text stays at its number wherever a picture is
 - `test_backmatter.py` (#209, bibliography entries and the index): `lib/backmatter.py`'s rules (old-style digits, the
   headings, style runs, a stray index-styled line never joined to the index, chapter-end Works Cited in the front
   pages, the refusals, running heads); then `apply.py` and `verify.py` on made-up PDFs: `P > BibEntry` and
@@ -87,7 +88,7 @@ The tests in `pipeline/tests/` call one function at a time with hand-made inputs
   read; a spoken text the run itself wrote; a new alt text over an equal and over a different spoken text; the alt text "link object"
   on links with printed text, without it, with invisible, hidden or blank text, and beside a real alt text; the lines in review.md,
   only when it happened.
-- `test_link_names.py` (#227): links that say only "link object", on made-up pages: the words beside a link go into it (on the page, in a form, two runs, a Span, two lines, a heading, a note number), with their language, joined hyphens and bookmark kept; words that also belong to something else stay outside; names from the description or a picture; targets that can't be read; links left alone; a table built from a scan; a second run; the list in review.md.
+- `test_link_names.py` (#227): links that say only "link object", on made-up pages: the words beside a link go into it (on the page, in a form, two runs, a Span, two lines, a heading, a note number), with their language, joined hyphens and bookmark kept; words that also belong to something else stay outside; names from the description, a picture or the link's web address (every area of it, no row left about the old description, not counted as open work); a contents link without the entry above; targets that can't be read; links left alone; a table built from a scan; a second run; the list in review.md.
 - `test_contents_in_lists.py` (#227, contents entries that stand in a list): the whole list, a part of it, lists inside lists,
   captions; the ID, numbering, language, spoken text and references afterwards; links; the list that is refused; the pages named in review.md. Each result is
   checked against the rules on what a list and a contents list may hold.

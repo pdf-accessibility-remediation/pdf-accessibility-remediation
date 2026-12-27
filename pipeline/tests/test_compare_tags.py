@@ -154,6 +154,57 @@ def test_text_drawn_in_a_form_is_read_by_stream_and_number(tmp_path):
     assert [t[3] for t in x.tags[1:]] == ['Drawn on the page.', *RUNS[2]]
 
 
+def content(path, page, was, now):
+    """One change in a page's own content; the tags stay."""
+    with pikepdf.open(path, allow_overwriting_input=True) as pdf:
+        pg = pdf.pages[page - 1]; s = pg.Contents.read_bytes().decode(); assert s.count(was) == 1; pg.Contents = pdf.make_stream(s.replace(was, now).encode()); pdf.save(path)
+    return path
+def said(a, b): return [f'{w} @ {pg}' for w, pg, _ in CT.compare(CT.Book(a), CT.Book(b))[0]]
+
+
+def test_spoken_text_in_the_page_content(tmp_path):
+    """As apply.py writes a corrected OCR word: a Span with an /ActualText inside the tagged run, and no change in any tag."""
+    run = '(Rice grows near the coast.) Tj'
+    def f(name, text=None, was=run): return content(build(tmp_path / f'{name}.pdf', doc(*BODY)), 2, run, run if text is None else run.replace(was, f'{{}}{was}').format(f'/Span <</ActualText ({text})>> BDC ') + ' EMC')
+    plain, one, same, other, blank = f('plain'), f('one', 'Mice grow'), f('same', 'Mice grow'), f('other', 'Lice grow'), f('blank', ' ')
+    assert said(one, same) == [] and all(said(a, b) == ['text gone @ 2', 'text added @ 2'] for a, b in ((plain, one), (one, plain), (one, other), (plain, blank)))
+    assert [t[3] for t in CT.Book(one).tags[1:]] == ['⟨read as "Mice grow": Rice grows near the coast.⟩', RUNS[2][1]]
+    # the same spoken text over the first word only, and over the whole line
+    word = content(build(tmp_path / 'word.pdf', doc(*BODY)), 2, run, '/Span <</ActualText (Mice grow)>> BDC (Rice) Tj EMC ( grows near the coast.) Tj')
+    assert said(one, word) == ['text gone @ 2', 'text added @ 2']
+
+
+def test_the_language_in_the_page_content(tmp_path):
+    """On the run's own mark, and on a mark inside it."""
+    a = build(tmp_path / 'a.pdf', doc(*BODY)); was = '/P <</MCID 0>> BDC'
+    b = content(build(tmp_path / 'b.pdf', doc(*BODY)), 2, was, '/P <</MCID 0 /Lang (haw)>> BDC')
+    c = content(build(tmp_path / 'c.pdf', doc(*BODY)), 2, '(Rice grows near the coast.) Tj', '/Span <</Lang (haw)>> BDC (Rice grows near the coast.) Tj EMC')
+    assert said(b, b) == said(b, c) == [] and said(a, b) == said(b, a) == said(a, c) == ['language in the page content @ 2']
+
+
+def test_the_smaller_values(tmp_path):
+    """A tag's title, a table's summary, a figure's placement and box."""
+    def t(title='One', summary='Tides', place=Name.Block, box=(0, 0, 10, 10)):
+        return doc(('Sect', {'T': String(title)}, p('2:0')), ('Table', {'A': Dictionary(O=Name.Table, Summary=String(summary))}, ('TR', {}, ('TD', {}, '3:1'))),
+                   ('Figure', {'Alt': String('A net'), 'A': Dictionary(O=Name.Layout, Placement=place, BBox=Array(box))}, ('image', 2, 0)))
+    assert diff(tmp_path, t(), t()) == [] == diff(tmp_path, t(), t(box=(0, 0, 10.04, 10)))
+    for other, what in ((t(title='Two'), 'Sect T @ 2'), (t(summary='Winds'), 'Table Summary @ 3'), (t(place=Name.Inline), 'Figure Placement @ 2'), (t(box=(0, 0, 99, 99)), 'Figure BBox @ 2')):
+        assert diff(tmp_path, t(), other) == [what]
+
+
+def test_the_documents_language_and_title_and_a_link_that_no_tag_names(tmp_path):
+    def f(name, lang='en-US', title='Tides', link=None):
+        path = build(tmp_path / f'{name}.pdf', doc(*BODY))
+        with pikepdf.open(path, allow_overwriting_input=True) as pdf:
+            pdf.Root.Lang = String(lang); pdf.docinfo['/Title'] = String(title)
+            if link: pdf.pages[0].obj.Annots = Array([pdf.make_indirect(Dictionary(Type=Name.Annot, Subtype=Name.Link, Rect=[72, 690, 200, 712], Contents=String(link), Dest=Array([pdf.pages[1].obj, Name.Fit])))])
+            pdf.save(path)
+        return path
+    a = f('a', link='Page 2')
+    assert said(a, f('b', link='Page 2')) == [] and said(a, f('c', lang='haw', link='Page 2')) == ['document language @ None'] and said(a, f('d', title='Winds', link='Page 2')) == ['document title @ None']
+    assert said(a, f('e')) == ['link without a tag gone @ 1'] and said(a, f('g', link='link object')) == ['link without a tag gone @ 1', 'link without a tag added @ 1']
+
+
 # ------------------------------------------------------------------ the command: folders, expectations, records
 def run_dir(base, book, tree, rec=None, **k):
     d = base / book; d.mkdir(parents=True); build(d / f'{book}_remediated.pdf', tree, **k)
@@ -178,6 +229,15 @@ def test_expected_changes_pass_and_stale_excuses_fail(tmp_path, capsys):
         code, out = said(*wrong); assert code == 1 and 'NOT MET' in out, wrong
     with pytest.raises(SystemExit, match='line 2'): said(('reef', '+BibEntry', 'some', 'x'))
     with pytest.raises(SystemExit, match='line 2'): said(('reef', '+BibEntry', 1))
+
+
+def test_one_expectation_never_covers_a_loss_and_a_gain(tmp_path, capsys):
+    """Each line names one whole kind of difference: "text" is none, and "Link" doesn't stand for a link's description and its target."""
+    old, new, exp = tmp_path / 'old', tmp_path / 'new', tmp_path / 'expect.tsv'
+    run_dir(old, 'reef', doc(p('2:0'), p('2:1'))); run_dir(new, 'reef', doc(p('2:0'), p('1:0')))
+    def code(*lines): exp.write_text(''.join('\t'.join(map(str, ('reef', *x, 'why'))) + '\n' for x in lines)); return tool(capsys, '--old', old, '--new', new, '--expect', exp)[0]
+    assert code(('text', 2)) == code(('text gone', 1)) == code(('text gone', 2)) == 1 and code(('text gone', 1), ('text added', 1)) == code(('text gone @ 2', 1), ('text added @ 1', 1)) == 0
+    assert CT.judge([('Link Contents', 3, 'x'), ('Link target', 3, 'y')], [{'what': 'Link', 'page': None, 'n': 2, 'why': 'w', 'line': 1}])[1][0][1] == 0
 
 
 def test_the_first_folder_wins_and_a_missing_book_fails(tmp_path, capsys):

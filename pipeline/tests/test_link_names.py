@@ -1,5 +1,5 @@
 """#227: a link that only says "link object" gets a name: the printed words beside it go into the link, else its description or the alt text of its picture
-is its name, and a link whose target can't be read stays as it is and is listed. Made-up books (tests/hyphenpdf.py) with link areas added."""
+is its name (a web link's address, where its description doesn't hold it), and a link whose target can't be read stays as it is and is listed. Made-up books (tests/hyphenpdf.py) with link areas added."""
 import pdfplumber
 import pikepdf
 import pytest
@@ -29,14 +29,14 @@ def find(e, kind): return [x for k in kids(e) if is_el(k) for x in ([k] if str(k
 
 
 def add_links(path, links, pages=3, note=None):
-    """links: dicts: over (the MCIDs its area covers; share: the part of their width; tall: points added above and below), to (its target, or several with
+    """links: dicts: over (the MCIDs its area covers; share: the part of their width; tall: points added above and below; up: above), to (its target, or several with
     one area each), into (the tag's path from the Document, by position), at (its place there; None: last), alt, kids (a figure's alt text)."""
     with pdfplumber.open(path) as pl:
         cs = pl.pages[0].chars; H = float(pl.pages[0].height)
-        def rect(ms, share=1.0, tall=0):
+        def rect(ms, share=1.0, tall=0, up=0):
             w = [c for c in cs if c.get('mcid') in ms and c['text'].strip()]; x0, x1 = min(c['x0'] for c in w), max(c['x1'] for c in w)
-            return [x0 - 1, H - max(c['bottom'] for c in w) - 1 - tall, x0 + (x1 - x0) * share + 1, H - min(c['top'] for c in w) + 1 + tall]
-        for l in links: l['rects'] = [rect(ms, l.get('share', 1.0), l.get('tall', 0)) for ms in (l['over'] if isinstance(l['over'][0], (list, tuple)) else [l['over']])]
+            return [x0 - 1, H - max(c['bottom'] for c in w) - 1 - tall, x0 + (x1 - x0) * share + 1, H - min(c['top'] for c in w) + 1 + tall + up]
+        for l in links: l['rects'] = [rect(ms, l.get('share', 1.0), l.get('tall', 0), l.get('up', 0)) for ms in (l['over'] if isinstance(l['over'][0], (list, tuple)) else [l['over']])]
     with pikepdf.open(path, allow_overwriting_input=True) as pdf:
         while len(pdf.pages) < pages: pdf.add_blank_page(page_size=(612, 792))
         st = pdf.Root.StructTreeRoot; nums = st.ParentTree.Nums; key = max(int(nums[i]) for i in range(0, len(nums), 2)) + 1; annots = []; pg = pdf.pages[0].obj
@@ -182,6 +182,57 @@ def test_the_alt_text_of_a_picture_is_the_name_of_its_link(tmp_path):
     assert alts == [None] and got[0] == ['P', 0, ['Link', ['Figure'], 'area']] and named(log) == [(1, None, 'picture')]
 
 
+def contents(path):
+    with pikepdf.open(path) as pdf: return [str(a.Contents) for a in pdf.pages[0].Annots]
+
+
+WEB = 'https://example.org/a'
+
+
+def test_a_web_link_whose_words_are_not_its_address_is_named_by_the_address(tmp_path):
+    """Two areas over parts of the line. The name and both descriptions are the address of the link itself."""
+    got, alts, log, out = book(tmp_path, LINE, [{'over': [[0], [1]], 'share': .5, 'to': web(WEB)}], Q)
+    assert alts == [WEB] and contents(out) == [WEB, WEB] and named(log) == [(1, WEB, 'address')] and got[0] == ['P', 0, ['Link', 'area', 'area']]
+
+
+@pytest.mark.parametrize('text, to, alt', [(f'See {WEB}. It is short', WEB, OBJ), ('Write to the press', 'mailto:press@example.org', OBJ), ('Chapter One 21', WEB, 'The press')])
+def test_a_link_that_keeps_its_description(tmp_path, text, to, alt):
+    """The address stands in it already; the target is no web address; the link has a name of its own."""
+    got, alts, log, out = book(tmp_path, [{'text': text}, *LINE[1:]], [{'over': [0], 'into': (1,), 'to': web(to), 'alt': alt}], Q)
+    assert contents(out) == [text] and alts == [text if alt == OBJ else alt] and [x[2] for x in named(log)] == (['target'] if alt == OBJ else [])
+
+
+def test_a_link_named_by_its_address_is_listed_and_is_no_open_work(tmp_path):
+    """The check for links that only say a URL counts the file's own such link, not the one this step named; both have the same address on one page."""
+    links = [{'over': [0], 'share': .5, 'to': web(WEB)}, {'over': [1], 'into': (1,), 'to': web(WEB), 'alt': None}]
+    pieces = [LINE[0], 'NL', {'text': WEB, 'parent': 'Q'}]
+    for i, (ls, left) in enumerate(((links, 1), (links[:1], 0))):
+        d = tmp_path / str(i); R, A_ = d / 'run', d / 'audit'; R.mkdir(parents=True); A_.mkdir(); src = hyphenpdf.build(str(d / 'src.pdf'), pieces, parents=Q); add_links(src, ls)
+        (R / 'workorder.json').write_text('{"notes_for_reviewer": "-"}'); out = str(R / 'book.pdf'); run('apply.py', src, R / 'workorder.json', out); run('verify.py', src, out); run('report.py', R, A_, '--keep')
+        md = (R / 'review.md').read_text(encoding='utf-8'); row = next(l for l in md.splitlines() if l.startswith('| No link whose only text is a URL'))
+        assert contents(out) == [WEB] * len(ls) and md.count("a link's description is only its URL") == left and ('1 link whose only text is a web address (PDF 1)' in md) == bool(left)
+        assert row.split('|')[3].strip() == ('1: PDF 1' if left else 'none') + '; 1 more named by its web address, listed under "Links Given a Name"'
+
+
+def test_a_sentence_that_a_link_no_longer_says_is_not_listed(tmp_path):
+    """The same address twice on the page: one says "link object", one has a name. Only the first loses its sentence and its row."""
+    pieces = [{'text': 'The tide tables of the coast, '}, {'text': WEB}, {'text': ', were read.'}, 'NL', {'text': 'The old charts, ', 'parent': 'Q'}, {'text': WEB, 'parent': 'Q'}, {'text': ', were not.', 'parent': 'Q'}]
+    links = [{'over': [1], 'at': 2, 'to': web(WEB), 'alt': 'Charts'}, {'over': [5], 'share': .4, 'into': (1,), 'at': 2, 'to': web(WEB)}]
+    _, alts, log, out = book(tmp_path, pieces, links, Q)
+    assert alts == ['Charts', WEB] and [x['url'] for x in log['link_descriptions']] == [WEB]
+    assert contents(out) == [log['link_descriptions'][0]['description'], WEB] and 'tide tables' in contents(out)[0]
+
+
+def test_a_contents_link_does_not_say_the_entry_above(tmp_path):
+    """Its area reaches into the line above. Where its own entry can't be told from the words (the area takes the line below too), all of them stay."""
+    pieces = [{'text': 'Chapter One 21'}, 'NL', {'text': 'Chapter Two 35', 'parent': 'Q'}, 'NL', {'text': 'Chapter Three 48', 'parent': 'R'}]
+    parents = {'P0': {'S': 'TOCI'}, 'Q': {'S': 'TOCI'}, 'R': {'S': 'TOCI'}}
+    for i, (reach, name) in enumerate((({'up': 12}, 'Chapter Two, page 35'), ({'tall': 12}, 'Chapter One 21 Chapter Two 35 Chapter Three, page 48'))):
+        d = tmp_path / str(i); d.mkdir()
+        _, alts, log, out = book(d, pieces, [{'over': [1], 'into': (1,), **reach}], parents, wo={'sections': {'toc_pages': [1]}})
+        assert contents(out) == alts == [name] and named(log) == [(1, name, 'target')]
+
+
 # ------------------------------------------------------------------ a target that can't be read, and links left alone
 @pytest.mark.parametrize('to', [dest('nowhere'), act(S='JavaScript', JS='app.alert(1)'), act(S='Launch', F='other.exe'), act(S='Named', N='NextPage'), act(S='URI', URI='  ')])
 def test_a_link_whose_target_cannot_be_read_stays_as_it_is_and_is_listed(tmp_path, to):
@@ -226,5 +277,5 @@ def test_the_report_lists_every_link_with_its_page_and_name(tmp_path):
     src = hyphenpdf.build(str(tmp_path / 'src.pdf'), LINE, parents=Q); add_links(src, links); R, A_ = tmp_path / 'run', tmp_path / 'audit'; R.mkdir(); A_.mkdir()
     (R / 'workorder.json').write_text('{"notes_for_reviewer": "-"}'); out = str(R / 'book.pdf'); run('apply.py', src, R / 'workorder.json', out); run('verify.py', src, out); run('report.py', R, A_, '--keep')
     md = (R / 'review.md').read_text(encoding='utf-8'); part = md.split('Links Given a Name (2)')[1].split('###')[0]
-    assert '- PDF 1: "Chapter One 21"' in part and '(from its description)' in part and '- PDF 1: This link has no name, because its target could not be read.' in part
+    assert '- PDF 1: "Chapter One 21"; "https://example.org/a" (its web address)' in part and '- PDF 1: This link has no name, because its target could not be read.' in part
     assert 'links given a name 2' in md

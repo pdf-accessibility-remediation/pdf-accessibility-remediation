@@ -2568,9 +2568,23 @@ def op_adopt_orphans(spec):
             if x.objgen == host.objgen: inside = False
             x = parent_of[x.objgen]
         return False
-    def place(pno, a, ms, seq, by, tagged):
+    SEEN = {}                                     # {'pdf': the source, opened once, and only when a page needs it}
+    def drawn(pno, tagged, by, res):
+        """{a tagged mark without printed characters, or a form's own marked picture: the box of what it draws, or None}: the characters
+        don't show where a picture stands. A mark that holds only spaces and draws nothing stays a text."""
+        out = {m: None for m in tagged if not any(c['text'].strip() for c in by.get(m) or [])}
+        if not out and not any(x.get('/Subtype') == '/Form' for x in (res.get('/XObject') or {}).values()): return out
+        if 'pdf' not in SEEN: import pdfplumber; SEEN['pdf'] = pdfplumber.open(SRC)
+        p = SEEN['pdf'].pages[pno - 1]
+        for o in (*p.images, *p.rects, *p.lines, *p.curves):
+            m = o.get('mcid') if o.get('mcs') is None else (o['mcs'], o.get('mcid'))
+            if m is None or not isinstance(m, tuple) and m not in out: continue
+            b, w = (o['x0'], o['top'], o['x1'], o['bottom']), out.get(m)
+            out[m] = b if w is None else (min(w[0], b[0]), min(w[1], b[1]), max(w[2], b[2]), max(w[3], b[3]))
+        p.close(); return {m: b for m, b in out.items() if b is not None or not by.get(m)}
+    def place(pno, a, ms, seq, by, tagged, art):
         """The block the runs ms follow, or None: the page confirms it, and nothing the page prints before them is read after them."""
-        if a is None or not orphans.fits(a, ms, seq, by, tagged): return None
+        if a is None or not orphans.fits(a, ms, seq, by, tagged, art): return None
         anc = block_of(owner[(pno, a)])
         if anc is None or held(owner[(pno, a)], anc): return None
         els = {n.objgen: i for i, (n, _) in enumerate(all_elems())}; end, stack, at = 0, [anc], {m: i for i, m in enumerate(seq)}
@@ -2578,7 +2592,8 @@ def op_adopt_orphans(spec):
             n = stack.pop(); end = max(end, els.get(n.objgen, 0))
             if any(p_ > pno or p_ == pno and at.get(m_, -1) > at[ms[-1]] for p_, m_ in own_mcids(n, eff_pg.get(n.objgen)) if p_): return None
             stack += [k for k in kids(n) if is_elem(k)]
-        return None if orphans.crossed(ms, [m for m in tagged if els.get(owner[(pno, m)].objgen, 0) > end], by) else anc
+        later = [m for m in tagged if els.get(owner[(pno, m)].objgen, 0) > end and not (m in art and orphans.beside(a, ms, by))]      # a note's text stays at its number, wherever a picture is read
+        return None if orphans.crossed(ms, later, by, art) else anc
     def adopt(pno, anc, paras):
         host = parent_of[anc.objgen] if anc is not None else DOC
         new = [new_elem('P', host, list(ms), pg=pno) for ms in paras]
@@ -2605,9 +2620,10 @@ def op_adopt_orphans(spec):
             if not order: continue
             right = max(c['x1'] for m in order for c in by[m])
             tagged = {m for m in seq if (pno, m) in owner}
-            placed, rest, n_in = [], [], 0
-            for a, ms in orphans.segments(seq, by, tagged) if tagged and not forms else []:
-                anc = place(pno, a, ms, seq, by, tagged)
+            placed, rest, n_in = [], [], 0; found = orphans.segments(seq, by, tagged) if tagged and not forms else []
+            art = drawn(pno, tagged, by, pres) if any(a is not None for a, _ in found) else {}
+            for a, ms in found:
+                anc = place(pno, a, ms, seq, by, tagged, art)
                 (placed if anc is not None else rest).append((anc, ms))
             for anc, ms in placed: n_in += len(adopt(pno, anc, orphans.paragraphs(ms, by, right)))
             if placed: LAST.pop('map', None)
@@ -2622,6 +2638,7 @@ def op_adopt_orphans(spec):
             log.setdefault('adopted', []).append({'page': pno, 'label': label, 'runs': len(order), 'paragraphs': n_in + len(paras),
                                                   'first': norm_ws(''.join(c['text'] for c in by[order[0]])),
                                                   **({'unclear': len(paras)} if paras and (tagged or forms) else {})})
+    if SEEN: SEEN['pdf'].close()
 
 # ================================================================== 2. document properties
 def op_document(spec):
@@ -2835,6 +2852,7 @@ def drop_late_figure_speech():
     now = live_types(); drop_figure_speech({og for og, e in FIGURES.items() if now(S(e)) == 'Div'})
 
 PLACEHOLDER_LINKS = {}                       # {a link with printed text whose alt text is only "link object": (the tag, its page)}
+ENTRY_OF = {}                                # {a "link object" link without printed text: the printed text of the contents entry it stands in}
 def is_placeholder(alt): return ''.join(c for c in alt if not c.isspace() and unicodedata.category(c) != 'Cc').casefold() == 'linkobject'
 def said_without_alt(e, depth=0):
     """What a reader says for a tag without its alt text: the spoken text of the tag or of a tag inside it goes before the print."""
@@ -2846,8 +2864,11 @@ def find_placeholder_links():
     """Before the language step splits marked content, as the text is read from the source."""
     now = live_types()
     for e, _ in all_elems():
-        if '/Alt' in e and now(S(e)) == 'Link' and is_placeholder(str(e.Alt)) and names_a_link(said_without_alt(e)):
-            PLACEHOLDER_LINKS[e.objgen] = (e, min(pages_of(e, eff_pg.get(e.objgen)) - {None}, default=None))
+        if not ('/Alt' in e and now(S(e)) == 'Link' and is_placeholder(str(e.Alt))): continue
+        if names_a_link(said_without_alt(e)): PLACEHOLDER_LINKS[e.objgen] = (e, min(pages_of(e, eff_pg.get(e.objgen)) - {None}, default=None)); continue
+        up = parent_of.get(e.objgen)
+        while up is not None and up.objgen in parent_of and now(S(up)) not in ('TOCI', 'TOC'): up = parent_of[up.objgen]
+        if up is not None and now(S(up)) == 'TOCI': ENTRY_OF[e.objgen] = elem_text(up)
 def drop_link_placeholders():
     """#227: the producer's "link object" on a link with printed text, which a reader would say instead of the text. It is taken away; a
     link without text gets a name from name_links(), and no other alt text of a link is touched. Last, so that no step sees a change."""
@@ -2864,10 +2885,19 @@ def link_target(a):
         if act is None or '/Dest' not in a: return uri or dp
         d = dest_page(pikepdf.Dictionary(Dest=a.Dest)); return dp if dp == d and not uri else None
     except Exception: return None                            # a target written in a way that can't be read
+def own_entry(said, entry):
+    """A contents link's description without the words of the entry above that its area touches: said ends with the whole entry the link stands in."""
+    m = re.fullmatch(r'(.*), page (\w+)', said, re.S); full, own = (f'{m[1]} {m[2]}' if m else said), ''.join(entry.split())
+    if not any(map(str.isalpha, own)) or not ''.join(full.split()).endswith(own): return said
+    at = len(full); left = len(own)
+    while left: at -= 1; left -= not full[at].isspace()
+    return said[at:] if at < len(m[1] if m else said) else said
 def name_links():
     """#227, levels 2 and 3: a link that still says "link object" has no printed words. A picture in it with an alt text of its own names
-    it; else its description does, where the link leads somewhere that can be read. The other links stay as they are and are listed."""
-    now, unnamed, on_page = live_types(), [], {}
+    it; else its description does, where the link leads somewhere that can be read. A web link whose description doesn't hold its
+    address takes the address as both: the words under its area are often parts of other lines. The other links stay as they are and
+    are listed."""
+    now, unnamed, on_page, unsaid = live_types(), [], {}, []
     def told(e): return any(is_elem(k) and (any(names_a_link(str(k[x])) for x in ('/Alt', '/ActualText') if x in k) or told(k)) for k in kids(e))
     for og in [og for og, (e, _) in NAMED_LINKS.items() if og not in parent_of]: del NAMED_LINKS[og]                 # its page part was hidden or taken out since
     for e, _ in all_elems():
@@ -2881,9 +2911,14 @@ def name_links():
         if to is None: unnamed.append({'page': p}); continue
         name = ' '.join(dict.fromkeys(re.sub(r'\s+', ' ', str(a.get('/Contents', ''))).strip() for a in on))
         if not names_a_link(name): name = f'Go to page {labels.get(to, to)}' if isinstance(to, int) else to
-        e.Alt = pikepdf.String(name); NAMED_LINKS[e.objgen] = (e, {'page': p, 'name': name, 'from': 'target'})
+        web = isinstance(to, str) and re.match(r'(?:https?://|www\.)', to, re.I) and to not in name; new = to if web else own_entry(name, ENTRY_OF.get(e.objgen, ''))
+        if new != name:
+            name = new
+            for a in on: a.Contents = pikepdf.String(name); unsaid.append(SENTENCE_OF.get(a.objgen))
+        e.Alt = pikepdf.String(name); NAMED_LINKS[e.objgen] = (e, {'page': p, 'name': name, **({'from': 'address', 'areas': [on_page.get(a.objgen) for a in on]} if web else {'from': 'target'})})
     if NAMED_LINKS: log['links_named'] = sorted((r for _, r in NAMED_LINKS.values()), key=lambda r: r['page'] or 0); ok('link: given a name', len(NAMED_LINKS))
     if unnamed: log['links_unnamed'] = unnamed
+    if any(unsaid): log['link_descriptions'] = [x for x in log['link_descriptions'] if not any(x is y for y in unsaid)]      # what a link no longer says isn't listed
 
 # ================================================================== 3. headings
 STD_HEADINGS = {'H', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'P', 'Span', 'Caption', 'Note', 'Div'}
@@ -4617,6 +4652,7 @@ INLINE = listrule.INLINE - {'Annot'} | {'Note', 'Lbl'}
 POINTING_ONLY = {'see', 'at', 'visit', 'from', 'via', 'here', 'for', 'details', 'detail', 'more', 'further', 'information',
                  'info', 'please', 'go', 'to', 'available', 'online', 'can', 'be', 'found', 'is', 'are', 'also', 'click',
                  'and', 'or', 'the', 'a', 'an', 'this', 'link', 'links', 'website', 'web', 'site', 'page', 'on'}
+SENTENCE_OF = {}                                 # {a link's area: what review.md lists about its description that was only a URL}
 def describe_url_links(live):
     """A link whose description is only a URL gets the book's own sentence around it, with the URL removed: no new words.
     In a caption the whole caption is used. If no words are left, the description stays and the link is listed for a
@@ -4638,7 +4674,7 @@ def describe_url_links(live):
             r = nt_find(st.ParentTree, int(a.StructParent)); el = r[0].Nums[r[1]] if r else None
         blk = el if isinstance(el, pikepdf.Dictionary) else None
         while blk is not None and blk.objgen in parent_of and mapped(S(blk)) in INLINE: blk = parent_of[blk.objgen]
-        entry = {'page': pno, 'url': uri or cur.strip(), 'description': None}
+        entry = SENTENCE_OF[a.objgen] = {'page': pno, 'url': uri or cur.strip(), 'description': None}
         if blk is not None and blk.objgen in parent_of and blk.objgen in memo: text = memo[blk.objgen]
         else:
             text = elem_text(blk) if blk is not None and blk.objgen in parent_of else ''

@@ -738,6 +738,10 @@ while stk:
 URL_ONLY = re.compile(r'\s*(?:https?://|www\.)\S+\s*')
 url_links = [{'page': live[og], 'contents': str(pdf.get_object(og).get('/Contents', ''))} for og in live
              if str(pdf.get_object(og).get('/Subtype')) == '/Link' and URL_ONLY.fullmatch(str(pdf.get_object(og).get('/Contents', '')))]
+# #227: a "link object" link that apply.py named by its address: listed with the other new names, and no open work of its own
+_BY_ADDRESS = collections.Counter((p_, x['name']) for x in _alog.get('links_named') or [] for p_ in x.get('areas') or [])
+def _by_address(u): k = (u['page'], u['contents']); _BY_ADDRESS[k] -= 1; return _BY_ADDRESS[k] >= 0
+url_links = [u for u in url_links if not _by_address(u)]
 # tables whose every cell is empty (empty cells inside a real table are normal and not counted above)
 def _has_content(n, d=0):
     for k in _kids(n):
