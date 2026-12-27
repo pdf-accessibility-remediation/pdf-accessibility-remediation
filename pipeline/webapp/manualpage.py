@@ -60,23 +60,34 @@ def app_sha(R, rec):
     return (rec.get('document') or {}).get('output_sha256') or disk_state(R, rec)['sha']
 
 CHANGED_STATUS = 'Not Ready (the book\'s PDF has changed since this report was made)'
+MISSING_STATUS = 'Not Ready (the book\'s remediated PDF is missing)'
+SHIPPED_WARNING = 'The current PDF has changed since this report was made.'
+SHIPPED_MISSING = 'The current PDF is missing.'
+
+def wrong_file(R, rec):
+    """(status, warning beside "Shipped") when the book's PDF is not the file its record is about: changed on disk since, or missing (removed or
+    renamed); None when nothing is wrong with it. The one rule for Home, the run page's strip and its "Ready to Ship?" card. A cleared book's
+    PDF was removed on purpose, and a record that names no PDF says nothing about one."""
+    d = disk_state(R, rec)
+    if d['same'] is False: return CHANGED_STATUS, SHIPPED_WARNING
+    if d['missing'] and (rec.get('document') or {}).get('output') and not REL.cleared(R): return MISSING_STATUS, SHIPPED_MISSING
+    return None
 
 def app_glance(R, rec, g, rel=None):
     """with_release() as the app reads it: against app_sha(); and when the file on disk is not the one the record describes
-    (disk_state same is False), the status says so in CHANGED_BY_HAND's words and is never Ready (K1)."""
+    or is missing (wrong_file), the status says so and is never Ready (K1)."""
     from review import ocrcover
     rel = rel if rel is not None else REL.load(R, rec)
     out = G.with_release(g, ocrcover.current(R, rec), rel, cur=app_sha(R, rec))      # #227: an older approval of the OCR text, read for what it was given for
-    if disk_state(R, rec)['same'] is False:
+    wrong = wrong_file(R, rec)
+    if wrong:
         st = dict(out.get('status') or {})
         if st.get('name') == REL.SHIPPED:                # a shipped book keeps "Shipped", with the warning beside it (Patrick, 21 §D)
-            st.update(warning=SHIPPED_WARNING, text=REL.with_issues(REL.SHIPPED, st.get('issues') or 0) + ' · ' + SHIPPED_WARNING)
-        else: st.update(name=REL.NOT_READY, text=CHANGED_STATUS, newer=None)
+            st.update(warning=wrong[1], text=REL.with_issues(REL.SHIPPED, st.get('issues') or 0) + ' · ' + wrong[1])
+        else: st.update(name=REL.NOT_READY, text=wrong[0], newer=None)
         st['current'] = {'name': REL.NOT_READY, 'issues': (st.get('current') or {}).get('issues', 0)}   # Ship stays refused
         out = dict(out, ready=False, status=st)
     return out
-
-SHIPPED_WARNING = 'The current PDF has changed since this report was made.'
 
 def ship_gate(R, rec, g=None, rel=None):
     """Whether "Mark as shipped" is offered (CLAUDE.md note (d)), worked out as the app reads the book: status['current']
@@ -172,9 +183,8 @@ def lang_words(b):
     if not b['lang']: return 'not set'
     return b['lang_name'] or 'a language the app can\'t name; it is in the report'
 
-NOUN = {'figures': 'figures', 'tables': 'tables', 'links': 'links', 'lists': 'lists', 'formulas': 'formulas', 'ocr_pages': 'OCR text'}
 # the hint when the pipeline found none (Patrick, 2026-11-01): what was not found, then that the check may be Not Applicable
-NONE_FOUND = {'ocr_pages': 'No pages in this book have text from character recognition (OCR)', 'formulas': 'No formulas were detected in this book',
+NONE_FOUND = {'ocr_pages': 'No page of this book has OCR text', 'formulas': 'No formulas were detected in this book',
               'figures': 'No figures were found in this book', 'tables': 'No tables were found in this book',
               'links': 'No links were found in this book', 'lists': 'No lists were found in this book'}
 def none_found(kind):
@@ -262,6 +272,25 @@ def prev_notes(key, current, earlier, draft_earlier, parent):
         if x['text'] and x['text'] not in had: had.add(x['text']); out.append(x)
     return out[:PREV_NOTES]
 
+evidence_of = V.of_run      # the evidence for every check, with what only the run folder can say
+
+def with_evidence(R, sec, data):
+    """An evaluation part as it is recorded: beside each "Pass", what the automated check said, when it could not confirm the item
+    (REL.UNCONFIRMED). Worked out here from the record; what the browser sent under that name is dropped. A Pass is never refused for it. When what
+    the check said can't be read, nothing says it confirmed anything: every Pass is marked."""
+    if not isinstance(data, dict) or not isinstance(data.get('items'), dict): return data
+    import report_html as H
+    rec = _rec(R)
+    try: ev = evidence_of(R, rec, app_glance(R, rec, H.glance_of(R, rec)))
+    except Exception: ev = None
+    out = {}
+    for k, it in data['items'].items():
+        if isinstance(it, dict):
+            it = {a: b for a, b in it.items() if a != 'evidence_at_save'}
+            if it.get('result') == 'pass' and (ev is None or (ev.get(k) or {}).get('label') == V.PERSON): it['evidence_at_save'] = REL.UNCONFIRMED
+        out[k] = it
+    return dict(data, items=out)
+
 def state(R, run): return _state(R, run)[0]
 
 def _state(R, run):
@@ -276,7 +305,7 @@ def _state(R, run):
     drafts = M.load_drafts(R)
     par = parent_results(R, rec)                             # read only; never joins rel (#99)
     seen = contrast.evidence(rec)                            # #226: what the automated check found, shown beside the item; it selects nothing
-    ev = V.evidence(rec, g)                                  # the same for every check (lib/evidence.py)
+    ev = evidence_of(R, rec, g)                              # the same for every check (lib/evidence.py)
     secs = {}
     for sec in REL.SECTIONS:
         xs = rel['checks'].get(sec) or []
@@ -343,7 +372,7 @@ def results_data(R, rec):
     try: v = H.eval_view(R, rec)
     except (OSError, ValueError, KeyError, TypeError): return None
     if not v: return None
-    return {'parts': [{'key': x['sec'], 'name': x['name'], 'for': x['for'], 'words': x['words'], 'full': x['full']} for x in v['parts']],
+    return {'parts': [{'key': x['sec'], 'name': x['name'], 'for': x['for'], 'words': x['words'], 'full': x['full'], 'done': x['state'] == 'completed'} for x in v['parts']],
             'ships': [f'Shipment {x["n"]} by {x["by"]} on {x["day"]}'
                       + (f', withdrawn by {x["withdrawn"]["by"]} on {x["withdrawn"]["day"]}: {x["withdrawn"]["reason"]}' if x['withdrawn'] else '')
                       for x in v['ships']]}
@@ -355,7 +384,9 @@ def ship_data(R, rec, g, rel):
     own refusal line covers both actions (strip_words, review 29 R2). A POST still gets either as its refusal."""
     try: gate = ship_gate(R, rec, g, rel)
     except (OSError, ValueError, KeyError, TypeError): return None
-    return {'ok': gate['ok'], 'why': None if gate.get('not_ready') or gate.get('refused') else gate['why'], 'sha': app_sha(R, rec), 'version': version(R, rec)['label'],
+    live = REL.live_shipments(rel)
+    return {'ok': gate['ok'], 'shipped': {'n': live[-1].get('n'), 'day': D.day(live[-1].get('shipped'))} if live else None,   # what "Withdraw this shipment" is about
+            'why': None if gate.get('not_ready') or gate.get('refused') else gate['why'], 'sha': app_sha(R, rec), 'version': version(R, rec)['label'],
             'issues': ((g.get('status') or {}).get('current') or {}).get('issues') or 0}
 
 def downloads_data(R, rec, g=None, page=False):
@@ -397,9 +428,9 @@ def _result_table(sec_key, c):
         if retired and x['key'] not in items: continue                 # an older record's retired row: shown as recorded
         it = items.get(x['key']) or {}
         res = REL.RESULT_NAMES.get(it.get('result'), 'Not Answered')
-        bold = it.get('result') == 'fail'
+        bold = it.get('result') == 'fail'; own = f'<br><span class="mc-help">{E(REL.OWN_CHECK_SAVED)}</span>' if REL.unconfirmed(it) else ''
         rows.append(f'<tr><th scope="row" class="mc-item-c">{E(x["label"])}{" (no longer asked)" if retired else ""}</th>'
-                    f'<td class="mc-res">{"<strong>" + E(res) + "</strong>" if bold else E(res)}</td><td class="mc-note">{E(it.get("note") or "")}</td></tr>')
+                    f'<td class="mc-res">{"<strong>" + E(res) + "</strong>" if bold else E(res)}{own}</td><td class="mc-note">{E(it.get("note") or "")}</td></tr>')
     f = c.get('fields') or {}
     fields = [f'{E(lab)}: {E(f[k])}' for k, (lab, _) in REL.FIELDS[sec_key].items() if f.get(k)] \
         + [f'{E(lab)} (no longer asked): {E(f[k])}' for k, lab in REL.RETIRED[sec_key]['fields'].items() if f.get(k)]
@@ -480,6 +511,8 @@ def _row(st, p, it, v, fv, failed):
                  f'<label class="r-{E(r["value"])}"><input type="radio" name="{base}-r" value="{E(r["value"])}" data-item="{E(k)}"{" checked" if v.get("result") == r["value"] else ""}>'
                  f'<i aria-hidden="true">{MARK[r["value"]]}</i><span data-t="{E(r["label"])}">{E(r["label"])}</span></label>' for r in it['results'])
              + f'</div></fieldset><p class="mc-err" id="{base}-result-err" hidden></p>')
+    if it['evidence'] == V.PERSON:                            # shown while "Pass" is chosen (manual.js); recorded with it (release.py)
+        h.append(f'<p class="mc-hint mc-own" id="{base}-own"{"" if v.get("result") == "pass" else " hidden"}>{E(REL.OWN_CHECK)}</p>')
     if failed: h.append(f'<p class="mc-hint" id="{base}-last">This item failed in the last results recorded for this version.</p>')
     h.append(f'</td><td role="cell" data-h="{GRID[3]}">')
     if it['pages']:

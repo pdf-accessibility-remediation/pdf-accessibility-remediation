@@ -32,6 +32,8 @@ from lib.sections import line, pdfua, nolink, excerpt, to_sections, render_md, V
 from lib.glance import WCAG_NAMES
 from lib.workorder_check import pages_named
 from lib import glance as G0
+from lib import handedit as handedit_  # what a person changed in the PDF itself
+from lib import autoclear, c2groups  # #227 (wave C2): what was applied automatically, and what was approved in a group
 from lib import dates as DT
 from lib import cjkocr  # #227: the numbers said about OCR lines that run across columns
 from lib import readorder
@@ -58,9 +60,11 @@ from lib import ruleheads  # #227: what a person decided for a rule's heading, i
 from lib import hiddenlines  # #227: printed lines the auto-tagger hid like running heads
 from lib import morenumbers  # #227: the page numbers the AI's rule missed and the book confirms
 from lib import keptscans  # #227: which page scans intake kept because the page's text is not usable
+from lib import latetext as latetext_  # #227: text that a person moved, and what is read between it and its new neighbour
+from lib import prepinput  # #227, B1.1: the OCR text put back on a scanned page
+from lib import pagenums  # the number to cite for a page whose label is not the one it prints
 from lib import morepasses, tablegroups  # #227: additional requests for what the first one doesn't hold, and tables that look alike
 
-COUNT_WORDS = {'accepted_unreviewed': 'accepted without review'}   # the stored key stays; these are review.html's and the review page's words
 args = [a for a in sys.argv[1:] if not a.startswith('--')]
 KEEP = '--keep' in sys.argv
 R, A = args[0], args[1]
@@ -121,6 +125,10 @@ if prev is not None:
 rv = load('review.json')                              # a person's review of the work order before it was applied (REVIEW=1)
 ri = load('review_items.json') if rv else None        # what the review page showed, e.g. its move_section preview
 # gaps the reviewer left open with no reason given (a hand edit without --note); an explained gap counts as handled
+if rv and autoclear.of(rv):                          # wave C2: what was applied automatically, held against the finished PDF once, here; glance.py reads the answer
+    rv.pop(autoclear.OPEN, None); _byid = {r['id']: r for r in autoclear.of(rv)}
+    _open = [{'id': k, 'why': why, 'label': _byid[k].get('label'), 'page': _byid[k].get('page')} for k, why in autoclear.reconcile(autoclear.of(rv), log, ver, wo)]
+    if _open: rv[autoclear.OPEN] = _open
 rv_unexplained = [g for g in (rv or {}).get('gaps') or [] if str(g.get('reason') or '').startswith('hand edit: no reason asked for')]
 # a PDF edited by hand and brought back (handedit.py import): its link to the run it came from; a re-apply keeps the record's
 he = (prev.get('hand_edit') if prev is not None else None) or load('hand_edit.json', base=os.path.join(os.path.dirname(INTAKE_DIR) if INTAKE_DIR else R, '_handedit'))
@@ -347,6 +355,12 @@ def page_figure_line(w, alt, pg):
             + (f'{n:,} printed {"character" if n == 1 else "characters"} on this page {"is" if n == 1 else "are"} read only through the alt text. ' if n else '')
             + (f'Alt text from the AI: "{alt}"' if alt else f'**{pg(w["page"])} is a figure wrap. Write the alt text.**'))
 LEFTOVER_LISTED = 30
+def move_words(sm):
+    """Where a moved section is read now, in words: "before PDF 97, after PDF 95". A paragraph that begins on the page before and ends on the page
+    the next text begins on names that page twice ("before PDF 95, after PDF 95"): then its own pages say where."""
+    a, z, b = sm.get('after_first'), sm.get('after_page'), sm['before_page']
+    if z and a and a < z == b: return f'after the paragraph on {pgr(a, z)}'
+    return f'before {pg(b)}' + (f', after {pg(z)}' if z else '')
 def leftover_lines(lft, pg):
     """review.md's lines for apply.py's leftover-text step (#223, review 02 M5): one per page it tagged, with where it is
     read, the lines made decoration, the paragraphs joined or split at a page break, and larger type; one per page it left,
@@ -415,7 +429,7 @@ record = {
               'han_only_pages': sorted({h['page'] for h in han_shown if isinstance(h.get('page'), int)}), 'empty_notes_removed': log.get('empty_notes_removed', []),
               'ocr_words': log.get('ocr_words'), **({'page_readings': log['page_readings']} if log.get('page_readings') else {}),
               **({'ocr_corrections': log['ocr_corrections']} if log.get('ocr_corrections') else {}),                    # #210: a person's
-              **{k: log[k] for k in ('tables_from_scans', 'text_pages', 'cjk_checked', 'rule_headings', 'hidden_odd', 'lines_kept', 'rules_kept', 'page_numbers', 'heading_groups') if log.get(k)},                   # #227: what a person approved, done or refused
+              **{k: log[k] for k in ('restored_text', 'tables_from_scans', 'text_pages', 'cjk_checked', 'rule_headings', 'hidden_odd', 'lines_kept', 'rules_kept', 'drawing_lines', 'page_numbers', 'heading_groups', 'text_moves') if log.get(k)},                   # #227: what a person approved, done or refused
               **({'leftover_text': log['leftover_text']} if (log.get('leftover_text') or {}).get('tagged') or (log.get('leftover_text') or {}).get('left') else {}),   # #223
               **({'offpage': log['offpage']} if any((log.get('offpage') or {}).get(k) for k in ('artifacted', 'left', 'rejected', 'already')) else {}),
               **({'list_rule': log['list_rule']} if any((log.get('list_rule') or {}).get(k) for k in ('flattened', 'opened', 'kept', 'skipped')) else {}),
@@ -504,6 +518,7 @@ try:
     import pikepdf as _pk
     with _pk.open(os.path.join(R, PDF)) as _p: PLAB = {i + 1: str(pg_.label) for i, pg_ in enumerate(_p.pages)}
 except Exception: PLAB = {}
+PLAB = pagenums.cited(PLAB, ver)                  # a page that prints another number than its label says is cited by its print ("PDF 10 (printed ix)")
 PLAB = G0.with_spread_labels(PLAB, intake)       # a spread (two printed pages per PDF page): "210–211" where the PDF has no label
 NO_PAGE = 'page: not on this tag'                 # a missing page is never printed as "unknown" (the record keeps null)
 def pg(n):
@@ -516,6 +531,7 @@ def pgr(a, b):
     la, lb = PLAB.get(int(a), ''), PLAB.get(int(b), '')
     return f'PDF {a}–{b}' + ((f' (printed {la} to {lb})' if '–' in la + lb else f' (printed {la}–{lb})') if la and lb and (la != str(a) or lb != str(b)) else '')
 def pgs(ns): return ', '.join([pg(n) for n in sorted({n for n in ns if n is not None}, key=int)] + ([NO_PAGE] if any(n is None for n in ns) else []))
+def cell(t, n=400): return excerpt(t, n=n).replace('|', '/').replace('](', '] (')      # a book's or a person's text in a table: '|' would end the cell, '](' make a link
 def nc(v): return 'not counted' if v is None else v      # a count the verify file left empty
 # 124b: the pipeline's own checks of problems the AI reports only sometimes (verify.py, lib/structrows.py): counted executor
 # items, at most ten a book (unreachable text; running heads no band rule names; lines that may be running heads; running heads a
@@ -531,6 +547,7 @@ if ver.get('structure_rules') and not any(str(d.get('what', '')).startswith(stru
     _any = frozenset(d['rule'] for d in log.get('deferred') or [] if isinstance(d.get('rule'), int) and 0 < d['rule'] <= len(_tr)
                      and (_tr[d['rule'] - 1].get('band') or 'any') == 'any')
     _kept = [{'band': x['edge'], 'titles': [x]} for x in (log.get('lines_kept') or []) + (log.get('hidden_odd') or []) if x.get('edge') and (x.get('kept') or x.get('found') and x.get('choice') == 'keep')]
+    _kept += [{'band': z, 'titles': (log.get('drawing_lines') or []) + [x for b in log.get('band_rules') or [] if b['band'] == z for x in b.get('kept') or [] if x['by'] == 'drawing']} for z in ('top', 'bottom')]      # #227 (296r): read here too, with the drawing that is kept on another page
     _br = (log.get('band_rules') or []) + _kept                     # 287: a line kept on purpose isn't a running head that is still read
     _sr_rows, SR_BY_RULE = structrows.rows(ver['structure_rules'], _tr, _br, pg, pgr, _any, SR_SAID, SR_ITEMS, SR_MATH, log.get('drop_caps'),
                                            structrows.reference_pages(wo.get('sections'), log.get('backmatter')),
@@ -725,19 +742,27 @@ ow_run = run.get('ocr_words') or {}
 # a reused reply written for another OCR-word list (decide.py: list changed, or no fingerprint): none of today's forms was read by it
 ow_stale = bool(run.get('response_from')) and ow_run.get('reply_check') not in (None, 'same list')
 ow_stale_why = plainwhy.old_list(ow_run.get('reply_check_why') or '') or 'the word list it was written for could not be checked'
+def no_text_lines():
+    """B1.1: the scanned pages that intake left without text: what a person decided about each, and the text put back."""
+    from lib import ocrpages as OP
+    out, back = [], log.get('restored_text') or {}
+    def item(ps, words, key): out.append(line(f'- {words}', key=key, pages=sorted(ps)))
+    if ps := OP.undecided(intake): item(ps, f'Scanned pages without OCR text, not decided yet: {pgs(ps)}. A person compares each with its image on the review page\'s OCR Text section.', 'intake:no-text')
+    for d, ps in OP.together((d, {p}) for p, d in OP.decisions(intake).items() if d['choice'] == OP.PICTURE):
+        item(ps, f'Scanned pages marked as picture only by {nolink(d.get("reviewer") or "a person")} on {DT.day(d.get("date"))}: {pgs(sorted(ps))}.', f'intake:picture-only:{min(ps)}')
+    if ps := OP.with_choice(intake, OP.REPAIR): item(ps, f'Text to add by hand, because OCR could not read it: {pgs(ps)}.', 'intake:add-by-hand')
+    for r in back.get('pages') or []:
+        level = str(r.get('read_as') or 'P'); n_ = r.get('paragraphs') or 0; many = (r.get('words') or 0) >= prepinput.PLAIN_WORDS
+        how = f'read as one heading (level {level[1:]})' if level != 'P' else 'tagged as plain paragraphs' if many else f'read as {n_} paragraph{"" if n_ == 1 else "s"}'
+        item([r['page']], f'OCR text put back on {pg(r["page"])}, as {nolink(r.get("reviewer") or "a person")} asked: {r.get("words")} words, {how}'
+             + ('. Headings, lists and tables on this page are not marked: compare its order with the page.' if many and level == 'P' else '.')
+             + (' The page image is marked as decoration.' if any(x.get('page') == r['page'] for x in (log.get('text_pages') or {}).get('as_text') or []) else ''), f'intake:restored:{r["page"]}')
+    for x in back.get('refused') or []: item([x['page']], f'The OCR text of {pg(x["page"])} was asked for and could not be put back: {x["why"]}.', f'intake:not-restored:{x["page"]}')
+    return out
 def ocr_approval_rows():
     """A person's approval of the OCR text: what intake added, or an existing layer that its test flagged; an edited copy's row too (#224)."""
-    n = len((intake.get('ocr') or {}).get('pages_with_ocr_text') or [])
-    if not n and not G0.ocr_layer_flagged(intake): return []
-    if isinstance((intake.get('review') or {}).get('ocr_text_approved'), dict):      # recorded on the review page or with review_ocr.py
-        good, text = G0.ocr_row(intake, record); return [(G0.OCR_ROW, ok(good), text)]
-    if G0.reset_row(intake): return [(G0.OCR_ROW, ok(False), G0.reset_row(intake))]   # #215: corrected after the approval
-    if n: return [('OCR text reviewed by a person', ok(False), f'machine OCR on {n} page{"s" if n != 1 else ""}: not reviewed '
-                   '(checklist rule 2; record a verdict on the review page\'s OCR Text section)')]
-    mm = G0.marks_missing(intake)                      # #71: how much of the marks the layer lacks, and where
-    return [('OCR text reviewed by a person', ok(False), f'the existing OCR layer is {G0.ocr_layer_finding(intake)}: not '
-             'reviewed (checklist rule 2; record a verdict on the review page\'s OCR Text section)'
-             + (f'. {G0.marks_sentence(mm)}' if mm else ''))]
+    row = G0.approval_row(intake, record)
+    return [(G0.OCR_ROW, ok(row[0]), row[1])] if row else []
 def intake_rows():
     tt = intake.get('text_test') or {}; o = intake.get('ocr') or {}; fl = intake.get('flags') or []
     sc, ol_v = tt.get('scope') or {}, (intake.get('ocr_layer_test') or {}).get('verdict')       # #227: which pages hold the book's text
@@ -841,6 +866,8 @@ text_rows = intakerows.findings(intake, page_ranges, (ver.get('structure_rules')
 checks = [
     ('Every page looks the same as the original', ok(ver.get('pixel_pages_differing') == []), f'{len(ver["pixel_pages_differing"])} pages differ' if ver.get('pixel_pages_differing') is not None else 'not checked'),
     ('Published text unchanged', ok(ver.get('text_pages_changed') == []), f'{len(ver["text_pages_changed"])} pages changed' if ver.get('text_pages_changed') is not None else 'not checked'),
+    *([('Text moved by a person is read where it was put', ok(len(_tm['problems']) == 0 and _tm['checked'] == len(log.get('text_moves') or [])),
+        f'{_tm["checked"]:,} checked' + (''.join(f' · {pg(x["page"])}: {x["why"]}' for x in _tm['problems'])))] if (_tm := ver.get('text_moves')) else []),      # #227 (row 14)
     ('All content tagged or marked as decoration', ok(UST == 'ok'),
      untagged_detail(f'{ver["untagged_chars"] if ver.get("untagged_chars") is not None else "not counted"} untagged characters · {uo["total"] if uo.get("total") is not None else "not counted"} untagged object{"" if uo.get("total") == 1 else "s"}'
      + (' (' + ', '.join(f'{v} {k}{"s" if v != 1 and k in ("image", "path") else ""}' for k, v in (uo.get('by_kind') or {}).items()) + ')' if uo.get('total') else '')   # "2 images", never "2 image"
@@ -987,9 +1014,10 @@ checks = [
     ('Bookmarks present (documents over 9 pages)', ok(bm.get('pages', 0) <= 9 or bm.get('items', 0) > 0),
      (f'{bm["items"]} bookmarks' if bm.get('items') is not None else 'bookmarks: not counted') + (f' (built from {log["bookmarks"]["items"]} heading tags)' if (log.get('bookmarks') or {}).get('built') else '')),
     *([('Work order reviewed by a person before it was applied',
-        ok(not rv.get('dropped_on_check') and not (rv.get('counts') or {}).get('accepted_unreviewed') and not rv_unexplained),
+        ok(not rv.get('dropped_on_check') and not (rv.get('counts') or {}).get('accepted_unreviewed') and not rv_unexplained and not autoclear.unproven(rv)),
         f'{rv["reviewer"]} on {DT.day(rv["date"])} · {len(rv.get("changes") or [])} changes'
-        + (' · ' + ' · '.join(f'{v} {COUNT_WORDS.get(k, k.replace("_", " "))}' for k, v in rv['counts'].items() if v) if rv.get('counts') else '')
+        + (f' · {t_}' if (t_ := G0.counts_text(rv.get('counts'), ' · ')) else '')
+        + (f' · {autoclear.unproven_words(rv)}' if autoclear.unproven(rv) else '')
         + (f' · {len(rv["dropped_on_check"])} edits not accepted by the check' if rv.get('dropped_on_check') else '')
         + (f' · {len(rv["gaps"])} gap{"s" if len(rv["gaps"]) != 1 else ""} left open'
            + (f', {len(rv_unexplained)} without a reason' if rv_unexplained else ', with a reason' if len(rv['gaps']) == 1 else ', with reasons') if rv.get('gaps') else '')
@@ -1170,6 +1198,7 @@ if intake and intake.get('status') == 'done':
     if o.get('pages_with_ocr_text'):
         L += [line(f'- OCR text added ({o.get("mode")} mode) on ' + pgs(o['pages_with_ocr_text'])
               + '. It is machine output: compare it with the page image before it ships.', key='intake:ocr', pages=o['pages_with_ocr_text'])]
+    L += no_text_lines()
     for r in ((intake.get('checks') or {}).get('after_autotag') or {}).get('reordered') or []:
         L += [f'- Text reordered by auto-tagging on {pg(r["page"])} (same characters, different extraction order; the tag tree sets the reading order). '
               'Moved: ' + '; '.join(f'"{x}"' for x in r['moved'])]
@@ -1233,6 +1262,11 @@ if he:                                                # handedit.py import: what
               '| Page | Alt text removed | Alt text on that page in this run |', '|---|---|---|']
         L += [f'| {pg(f.get("page"))} | ' + (f'"{excerpt(f["alt"], n=120)}"' if f.get('alt') else 'none') + ' | '
               + ('; '.join(f'"{excerpt(a.get("alt"), n=120)}"{drafted(a)}' for a in new_alt.get(f.get('page'), [])) or not_written(f, 'none written: write it')) + ' |' for f in fc]
+    if (ar_ := handedit_.alt_rows(he)):
+        L += ['', line(f'- **{len(ar_)} alt text{"s" if len(ar_) != 1 else ""} changed in the edit**: compare each with its picture.', key='hand_edit:alt', pages=[r['page'] for r in ar_]), '',
+              '| Page | Alt text before | Alt text now |', '|---|---|---|']
+        L += [line(f'| {pg(r["page"])} | ', nolink('; '.join(f'"{cell(t)}"' if t != handedit_.NO_ALT else t for t in r['before'])), ' | ', nolink('; '.join(f'"{cell(t)}"' if t not in (handedit_.NO_ALT, handedit_.GONE) else t for t in r['after'])),
+                   (f'. {r["note"]}' if r['note'] else '') + ' |', entry=False, pages=[r['page']]) for r in ar_]
     fl = he.get('figures_lost') or []
     if fl:                                            # Acrobat's Edit PDF can rewrite a page nobody touched and drop its tags
         on_page = collections.defaultdict(list)
@@ -1283,9 +1317,17 @@ if rv:
             v = {'kana_runs': v} if c['where'] == 'language.kana_runs' else v if isinstance(v, dict) else {}
             return scripts.action('kana', 'か', doc.get('lang') or '', v.get('kana_runs')), v.get('runs') or []
         return effect(c.get('ai')) == effect(c.get('person'))
+    _rows = {d.get('id'): d for d in (rv_session or {}).get('decisions') or []}
+    def change_name(c):
+        """A changed decision as its card names it ("Heading change: Introduction"); the names in the work order are in record.json."""
+        from review import core as RC
+        w, i = c['where'], re.sub(r'^obj ', '', str(c.get('id') or '')); d = _rows.get(f'{w}:{i}') or _rows.get(w) or _rows.get(f'key:{w}')
+        if d: return cell(f'{d.get("kind")}: {d.get("label")}' + (f' (PDF {d["page"]})' if d.get('page') and 'PDF' not in str(d.get('label')) else ''), n=140)
+        f = figs.get(i) if w == 'alt' else None; k = w.split('.')[0]
+        return RC.ADD_KINDS.get(k, k[:1].upper() + k[1:].replace('_', ' ')) + (f' ({pg(f["page"])})' if f and f.get('page') else f' ({pg(c["person"]["page"])})' if isinstance(c.get('person'), dict) and isinstance(c['person'].get('page'), int) else '')
     def _v(x): return json.dumps(x, ensure_ascii=False) if isinstance(x, (dict, list)) else f'"{x}"' if isinstance(x, str) else str(x)
     n += 1; L += [f'### {n}. Work order reviewed by a person', '',
-                  (f'{rv["reviewer"]} made the work order on {DT.day(rv["date"])} ({rv.get("method")}); there was no AI call, so every decision is theirs.'
+                  (f'{rv["reviewer"]} made the work order on {DT.day(rv["date"])} ({rv.get("method")}); there was no AI call, so every decision is theirs' + (', except an approval kept from the earlier version (below).' if rv.get('carried_approvals') else '.')
                    if run.get('no_model') else
                    f'{rv["reviewer"]} reviewed the AI\'s work order on {DT.day(rv["date"])}, before it was applied ({rv.get("method")}). '
                    'The result is what was applied; the AI\'s version is kept in the run\'s record.'), '']
@@ -1300,16 +1342,36 @@ if rv:
               + '. Every session and every previous result is kept with the run; "Review again" on the run page reviews it again.', '']
     if rv.get('changes'):
         L += ['| Decision | Change | AI | Person |', '|---|---|---|---|']
-        L += [f'| {c["where"]}' + (f' `{c["id"]}`' if c.get('id') else '') + f' | {c["change"]}{" (the PDF is the same)" if _same_pdf(c) else ""} | '
+        L += [f'| {change_name(c)} | {c["change"]}{" (the PDF is the same)" if _same_pdf(c) else ""} | '
               + (_v(c['ai']) if 'ai' in c else '—') + ' | ' + ((c['person'] if c['change'] == 'kept' else _v(c['person'])) if 'person' in c else '—') + ' |' for c in rv['changes']]
         if any(_same_pdf(c) for c in rv['changes']):
-            L += ['', 'The change to `language` made no difference to the PDF: kana (hiragana and katakana) is used only in Japanese, so the pipeline '
+            L += ['', 'The change to "Language" made no difference to the PDF: kana (hiragana and katakana) is used only in Japanese, so the pipeline '
                   'reads it as Japanese with or without this instruction.']
     else: L.append('No changes: every decision was kept as the AI wrote it.')
     from review import approvals as AP                   # #227: tables on scans and text pages a person approved, and those left alone
     if rv.get('approvals'): L += [''] + AP.said(rv['approvals'], log, page_ranges, DT.day)
     if (rv.get('counts') or {}).get('accepted_unreviewed'):
         L += ['', f'**{rv["counts"]["accepted_unreviewed"]} decisions were accepted without being reviewed.**']
+    for x in rv.get('carried_approvals') or []:      # an edited PDF: whose approval it still is
+        L += ['', line(f'The document title "', nolink(cell(x.get('title'))), f'" was approved by {x["reviewer"]} on {DT.day(x.get("date"))}, for the earlier version'
+                       + (f' (Session {int(x["session"])} of run `{x["run"]}`)' if str(x.get('session') or '').isdigit() and x.get('run') else '') + '. The edited PDF still has this title, so that approval is kept.', key='carried:title')]
+    if autoclear.of(rv):                             # wave C2: one by one, never among what a person approved
+        _no = collections.defaultdict(list)
+        for x in autoclear.unproven(rv): _no[x['id']].append(x['why'])
+        L += ['', f'**Applied Automatically ({autoclear.count(rv)}).** The PDF itself proves each of these, so no person was asked. No individual review.', '',
+              '| Decision | Page | Before → After | Evidence | Review |', '|---|---|---|---|---|']
+        L += [line('| ', nolink(cell(r.get('label') or autoclear.NAMES.get(r.get('rule')) or 'Decision')), f' | {(page_ranges(r["pages"]) if r.get("pages") else pg(r["page"]) if r.get("page") else "Whole PDF")} | {cell(r.get("was"))} → {cell(r.get("now"))} | ', nolink(cell(' '.join(r.get('evidence') or []))),
+                   ' | No individual review' + (f'. **Not confirmed in the finished PDF: {cell("; ".join(_no[r["id"]]))}**' if r['id'] in _no else '') + ' |',
+                   key=f'auto:{r["id"]}', pages=r.get('pages') or ([r['page']] if r.get('page') else [])) for r in autoclear.of(rv)]
+    if c2groups.of(rv):                              # wave C2: approvals, counted above; here is how they were made
+        _d = {d.get('id'): d for d in (rv_session or {}).get('decisions') or []}
+        L += ['', f'**Approved in a Group ({c2groups.count(rv)}).** {rv["reviewer"]} approved these together, in "Suggested Groups", after they were shown side by side. They are among the approvals counted above.', '',
+              '| Group | Decisions | Pages |', '|---|---|---|']
+        for e in c2groups.of(rv):
+            ids = [r['id'] for r in e.get('rows') or []] + [f'add:retype:{o}' for o in e.get('more') or []]; ds_ = [_d.get(i) or {} for i in ids]
+            names = [excerpt(d['label'], n=60) for d in ds_ if d.get('label')]
+            L.append(line(f'| {cell(e.get("name") or "Suggested Group")} | {len(ids)}' + (': ' if names else ''), nolink('; '.join(cell(t) for t in names)), f' | {pgs([d["page"] for d in ds_ if d.get("page")]) or "—"} |',
+                          key=f'group:{e.get("id")}', pages=[d['page'] for d in ds_ if d.get('page')]))
     if rv.get('dropped_on_check'):
         L += ['', 'Edits not accepted by the check (not applied):', ''] + [f'- {d["where"]}: {d["why"]} ({_v(d["item"])})' for d in rv['dropped_on_check']]
     if rv.get('gaps'):
@@ -1317,7 +1379,7 @@ if rv:
     if rv.get('notes') or rv.get('note'):
         from review import sessions as RS                # each note named by its card (its id after it, for record.json)
         L += ['', 'Reviewer notes:', ''] + ([f'- {rv["note"]}'] if rv.get('note') else []) + [
-            f'- {lab} (`{k}`): {t}' if lab else f'- `{k}`: {t}'
+            f'- {lab}: {t}' if lab else f'- `{k}`: {t}'
             for lab, k, t in RS.note_rows(rv, (rv_session or {}).get('decisions'), (ri or {}).get('items'))]
     L.append('')
 if rb:
@@ -1386,6 +1448,7 @@ def figures_made_text(xs):
             + '; '.join((' and '.join(f'"{t}"' for t in ts) or 'an empty text') + f' ({pgs(ps)})' for ts, ps in said.items()) + '.')
 no_figure = {x['obj'] for x in fsp} | {it['obj'] for it in wo.get('retype') or [] if it.get('type') != 'Figure' and f'retype {it["obj"]}' not in refused}
 kept = [f for f in kept if (f.get('alt') or '').strip() and f['obj'] not in no_figure]
+kept_edited = [f for f in kept if he and handedit_.edited_alt(he, f.get('page'), f.get('alt'))]; kept = [f for f in kept if f not in kept_edited]      # what the person wrote in the edit is under "Edited by hand"
 fig_done = {it['obj'] for k_ in ('retype', 'actual_text') for it in wo.get(k_) or []      # no figure any more, or it has spoken text
             if it.get('type') != 'Figure' and f'{k_} {it["obj"]}' not in refused}
 bare = [f for f in bare if f['obj'] not in fig_done]
@@ -1404,7 +1467,7 @@ if bare:
                      if any(f.get('glyph_in_text') for f in bare) else ''), '', '| Page | Decision |', '|---|---|']
     L += [bare_line(f) for f in by_page(bare)] + ['']
 if kept:
-    n += 1; L += [f'### {n}. Figures that kept their existing alt text ({len(kept)})', '', f'Not changed {BY_AI}. Check they are adequate.', '',
+    n += 1; L += [f'### {n}. Figures that kept their existing alt text ({len(kept)})', '', f'Not changed {BY_AI}. Check they are adequate.' + (f' {len(kept_edited)} more {"was" if len(kept_edited) == 1 else "were"} written in the hand edit: see "Edited by Hand".' if kept_edited else ''), '',
                   '| Page | Alt text |', '|---|---|']
     L += [f'| {pg(f.get("page"))} | {f.get("alt") or "—"} |' for f in by_page(kept)]
     L.append('')
@@ -1487,6 +1550,8 @@ if _hg.get('done') or _hg.get('left'):
     k_ = sum(len(g['lines']) for g in _hg.get('done') or [])
     n += 1; L += [f'### {n}. Lines made headings by a person ({k_:,})', '', 'These lines look alike, and the AI did not decide on them. A person made them headings in one step, under "Lines That Look Like Headings" on the review page. '
                   'record.json lists every line.', '']
+    if s_ := sum(bool(x.get('cut')) for g in _hg.get('done') or [] for x in g['lines']):
+        L += [f'{s_:,} of them stood in the same paragraph as {"its" if s_ == 1 else "their"} text. Each now has a heading tag of its own before the paragraph. The words are the same.', '']
     for g in _hg.get('done') or []:
         a_, z_, m_ = g['lines'][0], g['lines'][-1], g.get('kept_as_text') or 0
         L.append(xl(lambda X: f'- {len(g["lines"]):,} {"line" if a_ is z_ else "lines"} at level {g["level"][1:]}, ' + (f'"{X(a_["text"])}" on {pg(a_["page"])}' if a_ is z_ else f'from "{X(a_["text"])}" on {pg(a_["page"])} to "{X(z_["text"])}" on {pg(z_["page"])}') +
@@ -1700,7 +1765,10 @@ if art.get('elements') or art.get('text_rules') or art.get('untagged'):
                  + f' on {pgr(*r["pages"]) if len(r["pages"]) == 2 else pgs(r["pages"])}' + (f' ({r["band"]} band)' if r.get('band') in ('top', 'bottom') else ''))
         for x in log.get('rules_kept') or [] if r.get('band') not in ('top', 'bottom') else []:       # 249r: it did match
             if x['rule'] == i_: L.append(f'  - Hid nothing: screen readers read its only lines, on {page_ranges(x["pages"])}, because {"the work order makes them headings" if x.get("made") else "a person chose that"}.')
-        if r.get('band') not in ('top', 'bottom'): continue
+        if r.get('band') not in ('top', 'bottom'):
+            dp_ = sorted({x['page'] for x in log.get('drawing_lines') or [] if x['rule'] == i_})
+            if dp_: L.append(f'  - Screen readers read its lines on {page_ranges(dp_)}, because the same drawing puts them on another page, where they are read too (not counted).')
+            continue
         b_ = br_.get(i_)
         if b_ is None: L.append('  - Asked; the result isn\'t recorded in this older run.'); continue
         hid_, alr_ = [int(p) for p in b_['hidden']], [int(p) for p in b_['already']]
@@ -1756,13 +1824,16 @@ if art.get('elements') or art.get('text_rules') or art.get('untagged'):
                      f'({len(b_["still_read"])} line{"" if len(b_["still_read"]) == 1 else "s"}, counted under "{G0.LEFT_NAME}"): '
                      + '; '.join(f'{pg(x["page"])} "{x["text"]}"' + (f': {x["why"]}' if x.get('why') else '') for x in b_['still_read'][:12])
                      + ('; …' if len(b_['still_read']) > 12 else '') + '.')
-        kp_ = b_.get('kept') or []                  # 287: named again below, each with its page
+        dr_ = [x for x in b_.get('kept') or [] if x['by'] == 'drawing']      # #227 (296r): read here too, because its drawing is kept on another page
+        if dr_: L.append(f'  - Screen readers read {len(dr_)} line{"" if len(dr_) == 1 else "s"} on {page_ranges(sorted({x["page"] for x in dr_}))}, because the same drawing puts '
+                         + ('it on another page, where it is read too' if len(dr_) == 1 else 'them on another page, where they are read too') + ' (not counted).')
+        kp_ = [x for x in b_.get('kept') or [] if x['by'] != 'drawing']      # 287: named again below, each with its page
         if kp_:
             by_ = {x['by'] for x in kp_}; many_ = len(kp_) > 1
             on_ = f'on {page_ranges(sorted({x["page"] for x in kp_}))}'
-            L.append('  - ' + (f'Hid nothing: screen readers read its only line{"s" if many_ else ""}, {on_},' if not (hid_ or alr_ or b_.get('part')) else f'Screen readers read {len(kp_)} line{"s" if many_ else ""} {on_},')
+            L.append('  - ' + (f'Hid nothing: screen readers read its only line{"s" if many_ else ""}, {on_},' if not (hid_ or alr_ or b_.get('part') or dr_) else f'Screen readers read {len(kp_)} line{"s" if many_ else ""} {on_},')
                      + ' because ' + {('person',): 'a person chose that', ('label',): 'they are labels of chapters or parts' if many_ else 'it is the label of a chapter or part'}.get(tuple(by_), 'a person chose that or they are labels of chapters or parts') + ' (listed below).')
-        if not (hid_ or alr_ or b_['left'] or b_.get('part') or ti_ or md_ or kp_):
+        if not (hid_ or alr_ or b_['left'] or b_.get('part') or ti_ or md_ or kp_ or dr_):
             L.append('  - Matched nothing in its band' + (f'; other text stands visible in its band on {page_ranges(b_["visible_in_band"])} (counted under "{G0.LEFT_NAME}").'
                                                            if b_['visible_in_band'] else '; no text stands visible there (not counted).'))
         elif b_['nothing'] and len(b_['nothing']) < len(pages_named(b_['pages'])):
@@ -1808,7 +1879,7 @@ for k, m in enumerate(mlist):
     sm, pv = sms[k] if k < len(sms) else None, pvs[k] if k < len(pvs) else {}
     tag = f'Move {k + 1}: ' if len(mlist) > 1 else ''
     if sm:
-        moves.append(f'{tag}Section on {pgr(*sm["pages"])} moved to read before {pg(sm["before_page"])}' + (f', after {pg(sm["after_page"])}' if sm.get('after_page') else '')
+        moves.append(f'{tag}Section on {pgr(*sm["pages"])} moved to read ' + move_words(sm)
                      + f', inside the {sm["host"]} on {pgr(*sm["host_pages"])}')
         if pv.get('moved_pages') and (pv['moved_pages'] != sm['pages'] or pv.get('host_pages') != sm['host_pages']):
             moves.append(f'{tag}The pipeline matched differently from the review page\'s preview, which moved {pgr(*pv["moved_pages"])} into the '
@@ -1829,6 +1900,17 @@ for fm in by_page(log.get('figures_kept') or []):
     moves.append(f'{fm.get("name") or "Figure or table"} on {pg(fm["page"])} was {keptscans.signed("left where it was", fm.get("by"), fm.get("session"))}: it is read after {pg(fm["after_page"])}')
 for fm in by_page([x for x in log.get('figures_left') or [] if x.get('reviewed') or x['after_page'] - x['page'] > RO_.LATE_PAGES]):      # reviewed: a move that the figure step didn't make because of the review
     moves.append(f'{fm.get("name") or "Figure or table"} on {pg(fm["page"])} was left where it is read, after {pg(fm["after_page"])}: {keptscans.signed(fm["why"], fm.get("by"), fm.get("session")) if fm.get("refused") else fm["why"]}')
+_mv = by_page(log.get('text_moves') or [])            # #227 (row 14): text read far after its page, which a person gave a place
+if _mv:
+    bad_ = {(x['page'], x['text']): x['why'] for x in (ver.get('text_moves') or {}).get('problems') or []}
+    n += 1; L += [f'### {n}. Text moved by a person ({len(_mv):,})', '', 'Each of these texts was read far from the page it is printed on. A person chose where it is read instead. The words and the look of the page are the same. '
+                  'Listen through each place with a screen reader.', '']
+    def mv_(m, X):
+        to = m['next_to']; said = f'It is now read {m["side"]} ' + (f'"{X(to["text"])}"' if to.get('text') else 'the figure or table') + (f' on {pg(to["page"])}' if to.get('page') != m['page'] else '')
+        if m.get('between'): said += f', with {latetext_.between_words(m["between"])} read in between'
+        return (f'- "{X(m["text"])}" on {pg(m["page"])} was read ' + (f'after {pg(m["was_after_page"])}' if m.get('was_after_page') else 'first') + f'. {said}' + ('' if said.endswith(('."', '?"', '!"')) else '.')
+                + f' {keptscans.signed("Moved", m.get("by"), m.get("session"))}' + (f' on {DT.day(m["on"])}' if m.get('on') else '') + '.' + (f' **Check this place:** {bad_[(m["page"], m["text"])]}.' if (m['page'], m['text']) in bad_ else ''))
+    L += [xl(lambda X: mv_(m, X), pages=[m['page']]) for m in _mv] + ['']
 if moves:
     n += 1; L += [f'### {n}. Reading order changes', '', 'Listen through these spots with a screen reader.', ''] + [f'- {m}' for m in moves] + ['']
 fx = fo.get('only_notdef') or []; ocr = log.get('ocr_fonts') or {}
@@ -2038,7 +2120,7 @@ if _en.get('pages') and not _en.get('off'):
         L.append(line(f'- {pgr(_eno[0], _eno[-1])}: {_en["notes"]} notes built'
                       + ('' if _en.get('headed') else '. No "Notes" heading was found where they begin: check on the page that these are the book\'s notes'), pages=[_eno[0]]))
         L += [xl(lambda X: f'- {pg(x["page"])}: left as ordinary text, because where the note begins or ends could not be read clearly'
-                 + (' (it runs on past the last page the AI named)' if x.get('runs_on') else '') + f': "{X(x["starts"])}"', pages=[x['page']]) for x in by_page(_enu)]
+                 + (' (it runs on past the last page the AI named)' if x.get('runs_on') else '') + f': "{X(x.get("whole") or x["starts"])}"', pages=[x['page']]) for x in by_page(_enu)]
         L += [line(f'- {pg(p_)}: text on this page comes before the first note in the tag order, although it is printed after it. Any notes on the page were not tagged',
                    pages=[p_]) for p_ in _en.get('tagged_early') or []]
         if _en.get('read_on'):                    # past the AI's range: the pages a person has not seen named anywhere
@@ -2067,7 +2149,7 @@ if _ens:
             L.append(line(f'- {pgr(*x["pages"])}: left as they were, because {notelines.SAID.get(x["refused"]["why"], "they could not be read clearly")}', pages=[x['pages'][0]])); continue
         L.append(line(f'- {pgr(*x["pages"])}: {x["notes"]} {"note" if x["notes"] == 1 else "notes"} built', pages=[x['pages'][0]]))
         L += [xl(lambda X: f'  - {pg(u["page"])}: left as ordinary text, because ' + ('it may be another note, its number misread' if u.get('maybe') else 'where the note begins or ends could not be read clearly')
-                 + f': "{X(u["starts"])}"', pages=[u['page']]) for u in by_page(x.get('unsure') or [])]
+                 + f': "{X(u.get("whole") or u["starts"])}"', pages=[u['page']]) for u in by_page(x.get('unsure') or [])]
         if x.get('goes_on'):
             L.append(line(f'  - {page_ranges(x["goes_on"])}: the count of notes goes on here, after the heading where these were taken to end. Those notes were not tagged', pages=x['goes_on'][:1]))
         if x.get('last_note'):
@@ -2125,7 +2207,8 @@ if ld or la:
     n += 1; L += [f'### {n}. Links whose description was only a URL ({len(ld)}'
                   + (f', and {len(la)} address{"" if len(la) == 1 else "es"} that look{"s" if len(la) == 1 else ""} broken' if la else '') + ')', '',
                   'The description (what a screen reader announces) was set to the book\'s own sentence around the link, with the URL removed. '
-                  'No words were added and the visible URL is unchanged. Replace any of these with a better description if needed.', '']
+                  'No words were added and the visible URL is unchanged. Replace any of these with a better description if needed.'
+                  + (' A link to a Creative Commons licence says the licence\'s name, as the page prints it, both in its description and in the alt text of its tag.' if any(x.get('how') == 'licence' for x in ld) else ''), '']
     if ld:
         L += ['| Page | URL | Description now |', '|---|---|---|']
         L += [f'| {pg(x["page"])} | {x["url"]} | ' + (x['description'] if x.get('description') else f'**still the URL: {x.get("why") or "(no reason recorded)"}**') + ' |' for x in by_page(ld)] + ['']

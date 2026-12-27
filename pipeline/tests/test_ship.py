@@ -4,12 +4,12 @@ and the downloads of shipped copies (M7, N3). Synthetic run folders with one-pag
 
     python -m pytest tests/test_ship.py -q
 """
-import os, json, shutil
+import os, html, json, shutil
 import pytest
 import pikepdf
 from lib import release as REL, glance as G
 from review import core, manual as M, sessions as S
-from webapp import manualpage as MP, downloads as DL
+from webapp import manualpage as MP, downloads as DL, home as HM
 from test_webapp_checks import make_run
 
 FIVE = [{'what': label, 'ok': True} for _, label in G.SAFETY]
@@ -275,6 +275,52 @@ def test_the_run_page_drops_the_green_border_while_the_pdf_on_disk_differs(tmp_p
         served = W.card_border(page, R)
         assert '<section class="ship" aria-labelledby="ship-h">' in served and 'class="ship yes"' not in served, name
         assert '<section class="ship yes"' in open(os.path.join(R, 'review.html'), encoding='utf-8').read(), name   # the file itself unchanged
+        assert f'<p class="st">Status: <strong>{html.escape(st["text"])}</strong>' in served, name                                 # blind QA #6: the card's words too
+        assert ('requirements met</p>' in served, W.CHANGED_TALLY in served) == ((True, False) if ship else (False, True)), name
+        words = HM._status_of_record(R, rec)                                                                      # and Home's, the same
+        assert words == ((REL.SHIPPED, st['text']) if ship else (REL.NOT_READY, MP.CHANGED_STATUS)), name
+
+def test_home_follows_a_pdf_changed_on_disk_without_a_new_record(tmp_path):
+    R = real_ready(tmp_path); rec = core.load(os.path.join(R, 'record.json')); k = HM.key_of(R)
+    assert HM._status_of_record(R, rec)[0] == 'Ready' and HM.key_of(R) == k
+    p = os.path.join(R, 'b_remediated.pdf'); b = open(p, 'rb').read(); open(p, 'ab').write(b'\n')
+    assert HM.key_of(R) != k and HM._status_of_record(R, rec) == (REL.NOT_READY, MP.CHANGED_STATUS)
+    open(p, 'wb').write(b); assert HM._status_of_record(R, rec)[0] == 'Ready'
+    k = HM.key_of(R); os.rename(p, p[:-4] + '-old.pdf'); gone = HM.key_of(R)                              # renamed, then put back: the row follows both ways
+    assert gone != k and HM._status_of_record(R, rec) == (REL.NOT_READY, MP.MISSING_STATUS)
+    os.rename(p[:-4] + '-old.pdf', p); assert HM.key_of(R) != gone and HM._status_of_record(R, rec)[0] == 'Ready'
+
+def test_a_missing_pdf_is_never_ready_on_home_or_on_its_page(tmp_path):
+    """Review 10a M3: Home and the "Ready to Ship?" card said Ready while every action was refused."""
+    from webapp import server as W
+    for name, ship in (('ready', False), ('shipped', True)):
+        R = real_ready(tmp_path, name)
+        if ship: M.ship(R, 'Kim', say=lambda *a: None, batch=False)
+        page = open(os.path.join(R, 'review.html'), encoding='utf-8').read(); rec = core.load(os.path.join(R, 'record.json')); assert W.card_border(page, R) == page
+        os.remove(os.path.join(R, 'b_remediated.pdf')); st = MP.app_glance(R, rec, rec['glance'])['status']; served = W.card_border(page, R)
+        assert st['current']['name'] == REL.NOT_READY and not MP.ship_gate(R, rec)['ok'], name
+        assert (st['name'], st.get('warning')) == (REL.SHIPPED, MP.SHIPPED_MISSING) if ship else st['text'] == MP.MISSING_STATUS, name
+        assert 'class="ship yes"' not in served and f'<p class="st">Status: <strong>{html.escape(st["text"])}</strong>' in served, name
+        assert ('requirements met</p>' in served, W.MISSING_TALLY in served) == ((True, False) if ship else (False, True)), name
+        assert HM._status_of_record(R, rec) == ((REL.SHIPPED, st['text']) if ship else (REL.NOT_READY, MP.MISSING_STATUS)), name
+    os.makedirs(os.path.join(R, 'release'), exist_ok=True); core.save(os.path.join(R, 'release', 'cleared.json'), {'state': 'done', 'shipment': 1})
+    assert MP.wrong_file(R, rec) is None and HM._status_of_record(R, rec)[0] == 'Cleared'            # removed on purpose
+    assert MP.wrong_file(R, {'document': {}}) is None                                                  # no PDF named: nothing to miss
+
+def test_a_shipment_is_withdrawn_from_the_app(mapp):
+    port, R = mapp['port'], mapp['R']; sp = os.path.join(R, 'release', 'shipped.json'); os.makedirs(os.path.dirname(sp), exist_ok=True)
+    core.save(sp, [ship_entry('a' * 64), ship_entry('b' * 64, n=2)]); go = lambda **b: js(port, 'POST', f'/api/run/{RUN}/withdraw', b)
+    assert js(port, 'GET', f'/api/run/{RUN}')[1]['manual']['ship']['shipped'] == {'n': 2, 'day': 'November 2, 2026'}
+    for b in ({'n': 2, 'by': ' ', 'reason': 'x'}, {'n': 2, 'by': 'Kim'}): assert go(**b) == (409, {'error': 'A withdrawal requires a name and a reason.'})
+    assert go(n=9, by='Kim', reason='x') == (409, {'error': 'There is no Shipment 9.'}) and 'withdrawn' not in core.load(sp)[1]
+    assert go(n=2, by='Kim', reason='wrong file') == (200, {'withdrawn': {'n': 2}})
+    w = core.load(sp); assert w[1]['withdrawn']['by'] == 'Kim' and w[1]['withdrawn']['reason'] == 'wrong file' and 'withdrawn' not in w[0]
+    assert go(n=2, by='Kim', reason='x')[1]['error'] == 'Shipment 2 is already withdrawn.'
+    assert js(port, 'GET', f'/api/run/{RUN}')[1]['manual']['ship']['shipped']['n'] == 1
+    core.save(os.path.join(R, 'release', 'cleared.json'), {'state': 'done', 'shipment': 1})     # also once its files are cleared
+    assert go(n=1, by='Kim', reason='x')[0] == 200
+    pj = open(os.path.join(os.path.dirname(MP.__file__), 'panel.js'), encoding='utf-8').read()
+    assert '>Withdraw this shipment</button>' in pj and 'The shipped file stays on record and is marked withdrawn. This book can be shipped again afterward.' in pj
 
 # ------------------------------------------------------------------ a refusal said once (review 29 R2); no name prefilled (Patrick, 2026-11-01)
 def test_a_standing_refusal_is_said_once_on_the_strip(tmp_path):

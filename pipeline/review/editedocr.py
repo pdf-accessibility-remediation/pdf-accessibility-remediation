@@ -4,6 +4,8 @@ The edited PDF is tagged, so intake has nothing to do in the new run and says no
 
     taken_over      {run, pages}: the earlier run, and the copy's pages whose OCR text requires approval (lib/ocrpages.py required); `gone` when the
                     earlier run is no longer there, and which pages have OCR text can't be known
+                    A scanned page without text (B1.1) keeps its decision, and stays open without one; where the edited copy has text on it, that text
+                    requires approval
     ocr, ocr_layer_test, cjk_probe, language       what the earlier run's intake found, with the copy's page numbers
     review          its verdicts, page by page: one stays for each page whose text the edit left alone. A page whose text changed is open and says
                     so (ENDED 'edit'), and so is one whose picture looks different or that has other spoken text on its tags; one that was open
@@ -14,7 +16,7 @@ The edited PDF is tagged, so intake has nothing to do in the new run and says no
 
 intake.py stores them when the copy is made. A copy from before that has none: they are worked out when it is read, and stored with its next verdict or
 apply. A PDF is read only when a verdict is carried, when pages were added to a book without OCR text, or when the earlier run is gone; none is written."""
-import collections, copy, hashlib, os, sys
+import collections, copy, hashlib, os, re, sys
 import pikepdf
 from . import core
 from lib import editlinks, ocrpages as OP, ocrtext, release as REL
@@ -92,11 +94,15 @@ def _found(R, run, P, he, own, rec):
     need, pm = OP.required(it), he.get('page_map') or {}; added = _ints(pm.get('added')); n = pm.get('before') or (it.get('original') or {}).get('pages') or max(need, default=0)
     to = dict(zip((p for p in range(1, n + 1) if p not in _ints(pm.get('removed'))), (p for p in range(1, (pm.get('after') or n) + 1) if p not in added)))      # pages in order: a moved one is removed and added
     on = lambda ps: sorted(to[p] for p in _ints(ps) if p in to)
+    bare, texted = _bare(R, run, it, to, C)
+    if bare: own['ocr'] = {**(own.get('ocr') or {}), **bare[0]}; own['review'] = {**(own.get('review') or {}), **bare[1]}
+    out_ = set((bare or ({},))[0].get('image_pages_without_text') or []); need = {p for p in need if to.get(p) not in out_} | {p for p in to if to[p] in texted}
     if not on(need):                                                        # no OCR text there, or the edit removed all of its pages: only a scanned page it added
         some = sorted(_scanned(C.source_of(run), added)) if added else []
-        return {KEY: {'run': P, 'pages': some}, **({'ocr_layer_test': _unknown(own, some)} if some else {})}
+        return {KEY: {'run': P, 'pages': some}, **({'ocr_layer_test': _unknown(own, some)} if some else {}), **({k: own[k] for k in ('ocr', 'review')} if bare else {})}
     out = {KEY: {'run': P, 'pages': sorted({*on(need), *added})}}
     ocr = on((it.get('ocr') or {}).get('pages_with_ocr_text'))
+    if bare: out.update(ocr=own['ocr'], review=own['review'])
     if ocr: out['ocr'] = {**(own.get('ocr') or {}), 'pages_with_ocr_text': sorted({*ocr, *_ints((own.get('ocr') or {}).get('pages_with_ocr_text'))})}
     from lib.glance import ocr_layer_flagged
     if ocr_layer_flagged(it) and not ocr_layer_flagged(own): out['ocr_layer_test'] = _layer(it['ocr_layer_test'], to, on)
@@ -109,6 +115,26 @@ def _found(R, run, P, he, own, rec):
         rv = _review(R, run, P, he, it, prec, rec, to, set(out[KEY]['pages']))
         if rv: out['review'] = {**mine, **rv}
     return out
+
+def _bare(R, run, it, to, C):
+    """B1.1: ((the ocr block's keys, review's keys) or None, the copy's pages that have text now) for the scanned pages the earlier run's intake left without text.
+    A page the edit gave text, or whose saved text was put back there, is a page with OCR text from here on. The saved text is only shown: it can't be put back
+    on a copy (lib/prepinput.py reads it beside intake.pdf alone)."""
+    from lib import prepinput
+    pages = [p for p in OP.dropped(it) if p in to]
+    if not pages: return None, set()
+    import pypdfium2 as pdfium
+    from lib import pdfium_fix  # noqa: F401
+    doc = pdfium.PdfDocument(C.source_of(run))
+    try: texted = {to[p] for p in pages if to[p] <= len(doc) and re.search(r'\w', doc[to[p] - 1].get_textpage().get_text_range())}
+    finally: doc.close()
+    left = [p for p in pages if to[p] not in texted]
+    if not left: return None, texted
+    kept, per = (prepinput.record(it) or {}).get('pages') or {}, [x for x in (it.get('ocr') or {}).get('per_page') or [] if isinstance(x, dict) and x.get('page') in left]
+    had = {str(to[p]): {**d, **({'choice': OP.REPAIR} if d['choice'] == OP.TEXT else {})} for p, d in OP.decisions(it).items() if p in left}      # asked for and not there: by hand now
+    return ({'image_pages_without_text': sorted(to[p] for p in left), 'per_page': [{**x, 'page': to[x['page']]} for x in per],
+             **({prepinput.KEY: {'version': prepinput.VERSION, 'pages': {str(to[p]): {k: v for k, v in kept[str(p)].items() if k != 'at'} for p in left if str(p) in kept}}} if kept else {})},
+            {OP.DECISIONS: had} if had else {}), texted
 
 def _layer(ol, to, on):
     """The layer test's block with the copy's page numbers. A list with none of its pages left goes: an empty one would still flag the layer."""

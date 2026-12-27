@@ -83,6 +83,10 @@ def test_state_and_test_mode_spend(two):
     st = BT.state(s, 'bb')
     assert st['phase'] == 'ready' and st['spend'] == {'ok': True, 'why': None, 'code': None} and st['totals']['ceiling_usd'] == 1.2 and st['test']
     assert [b['status'] for b in st['books']] == ['Estimate Ready'] * 2 and sorted(b['file'] for b in st['books']) == ['Book One.pdf', 'two.pdf']
+    R = two / 'runs' / 'batches' / 'bb' / st['books'][0]['name'] / 'run.json'; run = json.loads(R.read_text()); assert not (st['totals']['expected'] or {}).get('earlier_model')
+    R.write_text(json.dumps({**run, 'estimate': {**run['estimate'], 'expected': {'usd': 0.3, 'low': 0.2, 'high': 0.4, 'earlier_model': True}}}))
+    said = BT.state(s, 'bb'); assert said['totals']['expected'] == {'usd': 0.3, 'books': 1, 'of': 2, 'earlier_model': True}      # one PDF's borrowed figure marks the sum (#227)
+    assert (said['fingerprint'], said['totals']['ceiling_usd']) == (st['fingerprint'], st['totals']['ceiling_usd'])                # and changes no limit
     with pytest.raises(ValueError, match='changed since'): BT.spend(s, 'bb', {'fingerprint': 'x'})
     j = BT.spend(s, 'bb', {'fingerprint': st['fingerprint']})
     assert j['kind'] == 'batch' and j['paid'] and j['run'] == 'batches/bb' and 'slots' not in j
@@ -157,7 +161,7 @@ def test_batch_api_review_stops_summary_only_and_retry(tmp_path):
     """#45 round 4: batch_api.sh lists a book stopped for review as waiting (never failed), one stopped for its language
     as needing it, and the PDFs moved to the Trash with their cost; SUMMARY_ONLY=1 writes summary.md again from the
     folders with no run; RETRY=1 never runs a book waiting for review again."""
-    import subprocess
+    import subprocess; from lib import costs
     from test_webapp import stub_vera
     runs = tmp_path / 'runs'; B = runs / 'batches' / 'bx'
     (B / 'wait').mkdir(parents=True); (B / 'wait' / 'workorder.ai.json').write_text('{}')
@@ -174,6 +178,10 @@ def test_batch_api_review_stops_summary_only_and_retry(tmp_path):
     assert '| wait | **waiting for review**: nothing applied yet |' in md and '| lang | **needs a language**' in md
     assert '1 waiting for review' in md and '1 needing a language' in md and '1 PDF moved to the Trash (AI cost $0.250), not counted above' in md
     assert 'Credit left: not checked' in md and not (B / 'books.tsv').exists() and not (B / 'todo.tsv').exists()
+    (tmp_path / 'none.tsv').write_text(''); code = open(os.path.join(HERE, 'batch_api.sh'), encoding='utf-8').read().split("<<'PY'\n", 1)[1].split('\nPY\n', 1)[0]      # the same summary with a credit read
+    for credit, said in (('30.35', 'Credit left: $30.35\n'), (f'30.35  ({costs.KEY_LIMIT_NOTE})', f'Credit left: up to $30.35 ({costs.KEY_LIMIT_NOTE})\n')):
+        r = subprocess.run([sys.executable, '-', str(tmp_path / 'none.tsv'), str(tmp_path / 'none.tsv'), str(B), 'bx', '1', credit, '', '', '1', ''], input=code, cwd=HERE, env={**env, 'PYTHONPATH': HERE}, capture_output=True, text=True, timeout=120)
+        assert r.returncode == 0 and said in (B / 'summary.md').read_text() + '\n', r.stdout + r.stderr
     pdf = tmp_path / 'wait.pdf'; pdf.write_bytes(b'%PDF-1.4 x'); lst = tmp_path / 'books.txt'; lst.write_text(f'wait {pdf}\n')
     r = subprocess.run(['bash', 'batch_api.sh', 'bx', str(lst)], cwd=HERE, env={**env, 'AUTO': '1', 'RETRY': '1', 'FROM': 'none'},
                        capture_output=True, text=True, timeout=120)
@@ -208,6 +216,8 @@ def facts(tmp_path, **s):
       ('Batch Limit', '$20.00'), ('Already Spent in This Batch', '$0.70'), ('Credit', 'Not Checked')]),
     ('ready', {'expected': {'usd': None, 'none': 'too_few'}, 'ceiling_usd': 0.6, 'books_to_send': 1, 'requests': 1, 'credit_usd': 9},
      [('Expected Cost', 'Not Available Yet (not enough past runs to calculate it)'), ('Max Estimated Cost', '$0.60 for 1 PDF'), ('Batch Limit', '$20.00'), ('Credit', '$9.00')]),
+    ('ready', {'expected': {'usd': 0.2, 'books': 1, 'of': 1, 'earlier_model': True}, 'ceiling_usd': 0.6, 'books_to_send': 1, 'requests': 1, 'credit_usd': 9},
+     [('Expected Cost', '$0.20 for 1 PDF. Figure costs use earlier model results. The actual cost may be higher than the estimate.'), ('Max Estimated Cost', '$0.60 for 1 PDF'), ('Batch Limit', '$20.00'), ('Credit', '$9.00')]),
     ('finished', {'spent_usd': 1, 'cost_words': '$1.00 <b>'}, [('Total Cost', '$1.00 &lt;b>')])])      # every value is escaped
 def test_the_batchs_progress_and_costs_are_under_its_name(tmp_path, phase, totals, want):
     """Patrick, 2026-12-22: under the title, as labeled facts, no longer inside the card; the words he decided are unchanged."""
@@ -537,9 +547,9 @@ def test_batch_js_escapes_every_edited_copy_value():
 
 
 # ------------------------------------------------------------------ 114: the terminal's batch maximum counts the language step
-def estimate_step(tmp_path, books, cap, **env):
+def estimate_step(tmp_path, books, cap, est=None, **env):
     """batch_api.sh's own step-1 Python (cut from the script) on a batch folder of run.json and language_estimate.json files;
-    nothing else of the script runs. books: {name: (work order worst case, language estimate or None)}."""
+    nothing else of the script runs. books: {name: (work order worst case, language estimate or None)}; est: more of each run.json's estimate."""
     import subprocess
     src = open(os.path.join(HERE, 'batch_api.sh'), encoding='utf-8').read(); i = src.index('STEP=estimate each')
     a = src.index("<<'PY' || exit 1\n", i) + len("<<'PY' || exit 1\n"); block = src[a:src.index('\nPY\n', a)]
@@ -547,7 +557,7 @@ def estimate_step(tmp_path, books, cap, **env):
     for name, (wo, le) in books.items():
         (B / name).mkdir()
         (B / name / 'run.json').write_text(json.dumps({'model': 'anthropic/claude-sonnet-5.5', 'estimate': {
-            'worst_case_total_usd': wo, 'input_tokens': 1000, 'images': 1, 'expected': {'usd': round(wo / 2, 2)}, 'credit_available_usd': 50.0}}))
+            'worst_case_total_usd': wo, 'input_tokens': 1000, 'images': 1, 'expected': {'usd': round(wo / 2, 2)}, 'credit_available_usd': 50.0, **(est or {})}}))
         if le is not None: (B / name / 'language_estimate.json').write_text(json.dumps(le))
     (B / 'todo.tsv').write_text(''.join(f'{n}\t{n}.pdf\t-\n' for n in books))
     e = {k: v for k, v in os.environ.items() if k not in ('LANGUAGE_MAX_USD', 'PAGE_READS', 'LANG_TAGS')}
@@ -569,6 +579,15 @@ def test_the_batch_maximum_counts_each_books_language_bound(tmp_path):
     assert 'Expected Cost: $1.30 for 4 PDFs' in r.stdout                                                 # 0.30 + 0.20 + 0.25 + 0.15 + a's 0.40
     shown = json.loads((tmp_path / 'runs' / 'batches' / 'bx' / '.shown.json').read_text())
     assert shown['ceiling_usd'] == pytest.approx(1.80 + lb)
+
+
+def test_the_batch_estimate_says_what_its_figures_are_from(tmp_path):
+    """#227: figure costs borrowed from the earlier model, and a credit that is the key's limit alone, are said once under the total."""
+    from lib import costs, costhistory
+    plain = estimate_step(tmp_path / 'x', {'a': (0.60, None), 'b': (0.40, None)}, 10).stdout
+    assert costhistory.EARLIER_NOTE not in plain and ' · Credit: $50.00' in plain
+    said = estimate_step(tmp_path / 'y', {'a': (0.60, LE), 'b': (0.40, None)}, 10, {'expected': {'usd': 0.3, 'earlier_model': True}, 'credit_is_key_limit': True}, LANG_TAGS='on').stdout
+    assert f'Expected Cost: $1.00 for 2 PDFs. {costhistory.EARLIER_NOTE}\n' in said and said.count(costhistory.EARLIER_NOTE) == 1 and f' · Credit: Up to $50.00 ({costs.KEY_LIMIT_NOTE})' in said, said
 
 
 def test_the_batch_limit_and_the_credit_count_the_language_step(tmp_path):

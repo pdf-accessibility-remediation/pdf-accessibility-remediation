@@ -568,7 +568,7 @@ def send(out_dir, model, run, which, cap, prompt_file=None, req_dir='requests', 
         json.dump(b, open(os.path.join(od, f'{n:03d}.request.json'), 'w', encoding='utf-8'), ensure_ascii=False)
         t0 = time.time(); rep, err = _post(key, b); secs = round(time.time() - t0, 1)
         if rep is not None: json.dump(rep, open(os.path.join(od, f'{n:03d}.reply.json'), 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
-        cost = ((rep or {}).get('usage') or {}).get('cost')
+        cost = costs.reply_cost((rep or {}).get('usage'))
         if not isinstance(cost, (int, float)): no_cost += 1
         ledger['calls'].append({'model': model, 'run': run, 'set': which, 'n': n, 'cost': cost, 'worst': round(e1, 6), 'cap': cap,
                                 'provider': (rep or {}).get('provider'), 'seconds': secs, 'max_tokens': mt,
@@ -602,7 +602,7 @@ def probe(out_dir, model, cap, prompt_file=None, ledger_name='spend.json'):
     rep, err = _post(key, b)
     name = model.split('/')[-1]
     json.dump({'request': b, 'reply': rep, 'error': err}, open(os.path.join(od, f'{name}.json'), 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
-    cost = ((rep or {}).get('usage') or {}).get('cost')
+    cost = costs.reply_cost((rep or {}).get('usage'))
     ledger['calls'].append({'model': model, 'run': 0, 'set': 'probe', 'n': 1, 'cost': cost, 'worst': round(e1, 6), 'cap': cap,
                             'provider': (rep or {}).get('provider'), 'error': err, 'reasoning': b.get('reasoning'), 'at': time.strftime('%Y-%m-%dT%H:%M:%S')})
     json.dump(ledger, open(ledger_f, 'w'), indent=1)

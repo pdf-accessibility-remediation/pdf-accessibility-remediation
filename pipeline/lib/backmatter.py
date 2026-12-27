@@ -976,8 +976,8 @@ def plan(blocks, npages, text, toc_pages=(), chars=None, running=None):
                 if k == 'bib' and top[j] and len(tx(j)) <= 80 and RUN_NUM.match(norm(tx(j))):   # the book's running head with its
                     nx = [x for x in range(j + 1, min(n, j + 8)) if blocks[x]['kind'] == 'entry'][:3]   #   page number tagged a
                     if nx and sum(bool(AUTHOR_LEAD.match(norm(tx(x))) and bib_signal(tx(x))) for x in nx) >= min(2, len(nx)): j += 1; continue
-                    #   heading, citations led by an author below it (Sample U29: "444 Mental Health Research in Asia and the
-                    #   Pacific" ended a chapter's References)
+                    #   heading, citations led by an author below it (Sample U29; for example "444 Harbor Light and Coastal
+                    #   Almanac" ended a chapter's References)
                 if k == 'index' and top[j] and len(tx(j)) <= TOP_HEAD and re.search(r'\d', tx(j)):   # an OCR'd running head ("ln~x
                     nx = next((x for x in range(j + 1, min(n, j + 6)) if blocks[x]['kind'] == 'entry'), None)   #   418"), when the
                     if nx is not None and (index_entry(tx(nx)) or REF_IN.search(tx(nx))): j += 1; continue   #   index goes on below it

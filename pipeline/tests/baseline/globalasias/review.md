@@ -2,13 +2,13 @@
 
 Result: `globalasias_remediated.pdf`
 
-393 pages · run December 26, 2026, at 5:20 AM · model `anthropic/claude-sonnet-5.5` · work-order prompt v17 (64354f59ddd8a805) · AI cost $0.243 ($0.0006 per page), from the original AI request on December 14, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+393 pages · run December 27, 2026, at 10:06 AM · model `anthropic/claude-sonnet-5.5` · work-order prompt v17 (64354f59ddd8a805) · AI cost $0.243 ($0.0006 per page), from the original AI request on December 14, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: none (already tagged)
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 0.7s · audit 43.3s · reuse saved reply 1.6s · apply 76.0s · verify 41.7s · total 163.3s
+Time: intake 0.7s · audit 36.2s · reuse saved reply 0.5s · apply 69.4s · verify 35.2s · total 142.0s
 
 ## Overview
 
@@ -26,7 +26,7 @@ Time: intake 0.7s · audit 43.3s · reuse saved reply 1.6s · apply 76.0s · ver
 **Safety checks:** OK ✔ pages look the same · OK ✔ text unchanged · OK ✔ all content tagged or decoration · OK ✔ tag-tree index points into the tree · OK ✔ every font readable  
 **Needs a person:** 9 (5 deferred by the AI · 2 deferred by the pipeline · 2 CHECK rows)  
 **AI decisions:** 33 in the work order, applied without review by a person  
-**Fixed automatically (no AI):** links tied and described 4,247 · tag-tree index entries 242 · note IDs 58 · link descriptions that were only a URL 18 · Document root 1 · title shown in the window 1 · figures moved to their page 1 · empty tags removed 1  
+**Fixed automatically (no AI):** links tied and described 4,247 · tag-tree index entries 242 · links given a name 177 · note IDs 58 · link descriptions that were only a URL 18 · Document root 1 · title shown in the window 1 · figures moved to their page 1 · empty tags removed 1  
 **veraPDF (WCAG 2.2 machine checks):** 0 WCAG rules failing before (0 places) → 0 after (0 places) · 0 newly failing · 11 rules not checked
 
 Automated checks are evidence, not sign-off.
@@ -34,11 +34,11 @@ Automated checks are evidence, not sign-off.
 | Top issues | Pages | Where |
 |---|---|---|
 | 20 figures below 150 pixels per inch (ppi), likely to look blurry: 96 ppi on PDF 25 (printed 10); 96 ppi on PDF 42 (printed 27); 96 ppi on PDF 67 (printed 52); 96 ppi on PDF 72 (printed 57); 96 ppi on PDF 74 (printed 59); 96 ppi on PDF 86 (printed 71); 96 ppi on PDF 88 (printed 73); 96 ppi on PDF 119 (printed 104); 96 ppi on PDF 138 (printed 123); 96 ppi on PDF 177 (printed 162); 96 ppi on PDF 178 (printed 163); 96 ppi on PDF 241 (printed 226); 96 ppi on PDF 297 (printed 282); 3 figures at 96 ppi on PDF 313 (printed 298); 96 ppi on PDF 318 (printed 303); 96 ppi on PDF 334 (printed 319); 2 figures at 96 ppi on PDF 336 (printed 321) · a person puts in a sharper copy by hand, where one exists | 17 pages, PDF 25 (printed 10) to PDF 336 (printed 321) | [Automated Checks](#automated-checks) |
-| 1 link whose only text is a web address (PDF 5 (printed iv)) | PDF 5 (printed iv) | [§5](#5-links-whose-description-was-only-a-url-19) |
-| 35 runs of text only in Han characters (used in Chinese, and as kanji in Japanese and hanja in Korean) have no language tag (the language step was not run) | 18 pages, PDF 52 (printed 37) to PDF 363 (printed 348) | [§12](#12-deferred-by-the-pipeline) |
-| Structure to check: chapter labels read apart from their titles (1: PDF 356 (printed 341)) | PDF 356 (printed 341) | [§12](#12-deferred-by-the-pipeline) |
-| Index entries have page numbers separated from their terms or missing, and columns that appear to run together | PDF 368–386 (printed 353–371) | [§11](#11-deferred-by-the-ai) |
-| … and 4 more | | §11 |
+| 1 link whose only text is a web address (PDF 5 (printed iv)) | PDF 5 (printed iv) | [§5](#5-links-whose-description-was-only-a-url-3) |
+| 35 runs of text only in Han characters (used in Chinese, and as kanji in Japanese and hanja in Korean) have no language tag (the language step was not run) | 18 pages, PDF 52 (printed 37) to PDF 363 (printed 348) | [§13](#13-deferred-by-the-pipeline) |
+| Structure to check: chapter labels read apart from their titles (1: PDF 356 (printed 341)) | PDF 356 (printed 341) | [§13](#13-deferred-by-the-pipeline) |
+| Index entries have page numbers separated from their terms or missing, and columns that appear to run together | PDF 368–386 (printed 353–371) | [§12](#12-deferred-by-the-ai) |
+| … and 4 more | | §12 |
 
 Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and everything under "For a Person to Check", need a human.
 
@@ -59,7 +59,7 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 | No empty tags | OK | 0 empty tags |
 | No paragraph holding only figures | OK | none |
 | Every caption grouped with its figure | OK | all grouped |
-| No link whose only text is a URL | **CHECK** | 1: PDF 5 (printed iv) |
+| No link whose only text is a URL | **CHECK** | 1: PDF 5 (printed iv); 18 more named by their web address, listed under "Links Given a Name" |
 | Tag tree consistent | OK | 0 missing · 0 mismatched |
 | All marked text reachable from the tag tree | OK | 0 orphan runs |
 | One Document root | OK | Document 1 |
@@ -150,7 +150,7 @@ Listen through these spots with a screen reader.
 
 - Figure on PDF 1 (printed Cover) moved to read with its page (it read after PDF 386 (printed 371); now first)
 
-### 5. Links Whose Description Was Only a URL (19)
+### 5. Links Whose Description Was Only a URL (3)
 
 The description (what a screen reader announces) was set to the book's own sentence around the link, with the URL removed. No words were added and the visible URL is unchanged. Replace any of these with a better description if needed.
 
@@ -159,34 +159,108 @@ The description (what a screen reader announces) was set to the book's own sente
 | PDF 5 (printed iv) | https://lccn.loc.gov/2024017605 | LC record available at |
 | PDF 5 (printed iv) | https://lccn.loc.gov/2024017606 | LC ebook record available at |
 | PDF 5 (printed iv) | https://creativecommons.org/licenses/by-nc-nd/4.0/ | **still the URL: the sentence around the URL only points to it; a person must write the description** |
-| PDF 166 (printed 151) | https://ngaitahu.iwi.nz/ngai-tahu/the-settlement/settlement-offer/the-crowns-apology/ | Accessed September 11, 2023. |
-| PDF 166 (printed 151) | https://www.indigenous.gov.au/reconciliation/apology-australias-indigenous-peoples | Accessed September 12, 2023. |
-| PDF 166 (printed 151) | https://english.president.gov.tw/NEWS/4950 | “President Tsai Apologizes to Indigenous Peoples on Behalf of Government.” Accessed September 12, 2023. |
-| PDF 345 (printed 330) | https://www.thisamericanlife.org/664/the-room-of-requirement/act-one-5 | Podcast, 7:00. |
-| PDF 346 (printed 331) | https://www.antiatlas-journal.net/01-border-art-and-the-borders-of-art/ | “Border Art and Borders of Art, an Extra-disciplinary Approach.” antiAtlas Journal 1.On the border between art and knowledge, the map is a tool for explorers and world- builders. |
-| PDF 346 (printed 331) | https://vimeo.com/64225987 | “Nothing to Declare.” Performance intro. |
-| PDF 346 (printed 331) | https://www.jadaliyya.com/Details/29851 | “Nothing to Declare: A Review.” Jadaliyya. |
-| PDF 347 (printed 332) | https://www.thefreelibrary.com/Defunt+railway+reflects+a+country+divided.-a0342683205 | F ree Library. |
-| PDF 347 (printed 332) | https://www.thefreelibrary.com/Defunt+railway+reflects+a+country+divided.-a0342683205 | F ree Library. |
-| PDF 350 (printed 335) | https://apdpkashmir.com/ | On the 10th of each month, families of the disappeared come together under the a egis of APDP to hold a public protest in Srinagar to commemorate the disappearance of their loved ones and to seek answers from the state about the whereabouts of the missing persons” (from APDP, “What We Do,”). |
-| PDF 357 (printed 342) | https://www.sutori.com/en/item/kangnido-map-1402-europeans-were-not-the-only-ones-to-make-maps-in-fact-4144 | New York: Penguin Books. |
-| PDF 357 (printed 342) | https://www.sutori.com/en/item/kangnido-map-1402-europeans-were-not-the-only-ones-to-make-maps-in-fact-4144 | Made in Kor ea. |
-| PDF 357 (printed 342) | https://apjjf.org/-James-Orr/2692/article.html | Made in Japan. |
-| PDF 357 (printed 342) | https://artsandculture.google.com/asset/four-large-cities-in-the-world-map-of-the-world-unknown-japanese-painter/NQFF3EzEWIpZyg | Made in Japan. |
-| PDF 359 (printed 344) | https://digital.library.cornell.edu/catalog/ss:3293857 | Cornell University Library. |
-| PDF 359 (printed 344) | https://fordschool.umich.edu/news/2021/anti-asian-hate-poverty-solutions-supports-u-m-chronicle-location-nature-more-1000 | Map of anti- Asian racism incidents since the COVID-19 pandemic. |
 
 ### 6. Links That Say Their Printed Text Again (3,842)
 
-These links have printed text, but the file gave them the alt text "link object", which a screen reader would have said instead. It was taken away, so the printed text is read: PDF 24 (printed 9), PDF 31 (printed 16), PDF 33–34 (printed 18–19), PDF 36 (printed 21), PDF 38 (printed 23), PDF 40–41 (printed 25–26), PDF 51 (printed 36), PDF 64 (printed 49), PDF 71 (printed 56), PDF 85 (printed 70), PDF 87 (printed 72), PDF 89 (printed 74), PDF 105 (printed 90), PDF 107–108 (printed 92–93), PDF 114 (printed 99), PDF 117 (printed 102), PDF 124 (printed 109), PDF 129–133 (printed 114–118), PDF 137–138 (printed 122–123), PDF 140 (printed 125), PDF 146 (printed 131), PDF 148 (printed 133), PDF 151 (printed 136), PDF 153–158 (printed 138–143), PDF 161 (printed 146), PDF 163 (printed 148), PDF 166–168 (printed 151–153), PDF 170–172 (printed 155–157), PDF 174 (printed 159), PDF 209–212 (printed 194–197), PDF 217–222 (printed 202–207), PDF 225–226 (printed 210–211), PDF 231–236 (printed 216–221), PDF 249 (printed 234), PDF 254 (printed 239), PDF 256–258 (printed 241–243), PDF 261–263 (printed 246–248), PDF 267 (printed 252), PDF 271 (printed 256), PDF 275 (printed 260), PDF 289 (printed 274), PDF 293–294 (printed 278–279), PDF 296 (printed 281), PDF 299 (printed 284), PDF 309–310 (printed 294–295), PDF 312 (printed 297), PDF 315–317 (printed 300–302), PDF 325 (printed 310), PDF 327–328 (printed 312–313), PDF 334–335 (printed 319–320), PDF 338–345 (printed 323–330), PDF 347–350 (printed 332–335), PDF 360–361 (printed 345–346), PDF 368–386 (printed 353–371). A link without printed text keeps it.
+These links have printed text, but the file gave them the alt text "link object", which a screen reader would have said instead. It was taken away, so the printed text is read: PDF 24 (printed 9), PDF 31 (printed 16), PDF 33–34 (printed 18–19), PDF 36 (printed 21), PDF 38 (printed 23), PDF 40–41 (printed 25–26), PDF 51 (printed 36), PDF 64 (printed 49), PDF 71 (printed 56), PDF 85 (printed 70), PDF 87 (printed 72), PDF 89 (printed 74), PDF 105 (printed 90), PDF 107–108 (printed 92–93), PDF 114 (printed 99), PDF 117 (printed 102), PDF 124 (printed 109), PDF 129–133 (printed 114–118), PDF 137–138 (printed 122–123), PDF 140 (printed 125), PDF 146 (printed 131), PDF 148 (printed 133), PDF 151 (printed 136), PDF 153–158 (printed 138–143), PDF 161 (printed 146), PDF 163 (printed 148), PDF 166–168 (printed 151–153), PDF 170–172 (printed 155–157), PDF 174 (printed 159), PDF 209–212 (printed 194–197), PDF 217–222 (printed 202–207), PDF 225–226 (printed 210–211), PDF 231–236 (printed 216–221), PDF 249 (printed 234), PDF 254 (printed 239), PDF 256–258 (printed 241–243), PDF 261–263 (printed 246–248), PDF 267 (printed 252), PDF 271 (printed 256), PDF 275 (printed 260), PDF 289 (printed 274), PDF 293–294 (printed 278–279), PDF 296 (printed 281), PDF 299 (printed 284), PDF 309–310 (printed 294–295), PDF 312 (printed 297), PDF 315–317 (printed 300–302), PDF 325 (printed 310), PDF 327–328 (printed 312–313), PDF 334–335 (printed 319–320), PDF 338–345 (printed 323–330), PDF 347–350 (printed 332–335), PDF 360–361 (printed 345–346), PDF 368–386 (printed 353–371).
 
-### 7. Empty Tags (1 removed, 0 kept)
+### 7. Links Given a Name (177)
+
+The file gives each of these links only the alt text "link object", which a screen reader would say. Where printed words stood beside a link, they are now part of it, so they are read once, as the link. Another link is named by its web address, its description or the alt text of the picture in it. The pages look the same.
+
+- PDF 5 (printed iv): "https://lccn.loc.gov/2024017605"; "https://lccn.loc.gov/2024017606"; "https://creativecommons.org/licenses/by-nc-nd/4.0/." (from its description)
+- PDF 8 (printed vii): "Acknowledgments xi"; "Waymarks: A Reader’s Guide— Charlotte Eubanks and Tina Chen 1"; "Interleaf— Vortex: Global Asias, Where to Begin"; "Editors’ Introduction: Acts of Suspension— Tina Chen and Charlotte Eubanks 13"; "Interleaf— Oceanic Transits"; "Convergence 1 | TRANSITS 53 Theorizing Transits: Im/Mobility, Im/Materiality, Im/Permanence"; "Research Forum 54"; "Transborder Relational Geographies— Desirée Valadares 58"; "Archipelagos of Transit— Evyn Lê Espiritu Gandhi 66"; "Transient Oceanic Spaces and African Spectral Histories— Neelima Jeychandran 74"; "Tokyo by Way of Tulare County: Jazz Performance in the Transwar Pacific—Alexander Murphy 81"; "Works Cited 89"; "Pedagogy Forum 94"; "Exercises 95"
+- PDF 9 (printed viii): "Syllabus 96"; "Transits as Methodology for Academic Dialogues and Programming 99"; "Works Cited 101"; "Interleaf— “Naturales tagalos”"; "Convergence 2 | INDIGENEITY 105 Articulating Indigeneity in Global Asias: Identity, Epistemology…"; "Research Forum 106"; "“Indigenous”: Reflections on a Term 109"; "Indigeneity and/as Method— Erin Suzuki 113"; "Indigenous Methods for Global Asias— Kyle Shernuk 120"; "Locating Indigeneity in the Graveyard of Empires— Diego Javier Luis 127"; "Indigenous, Every one?— Jenny Chio 132"; "Works Cited 138"; "Pedagogy Forum 145"; "Guiding Questions for Indigeneity and Global Asias 146"; "Keyword: Colonialism 146"; "Keywords: Nation and Empire 149"; "Keywords: Race and Ethnicity 152"; "Keyword: Methodologies 154"; "Keyword: Environmental Stewardship 156"; "Keyword: Mobilities 157"; "Interleaf— Reorientations"; "Convergence 3 | EPISTEMOLOGY 164 Knowing from the Flesh: Disobedience, Epistemologies, and…"; "Research Forum 165"; "Disorientations: Un/ Knowing from an Area Studied— Naveen Minai 174"; "Offshoring Disciplinarity: Asia– Latin Amer i ca as Method— Junyoung Verónica Kim, page 168" (from its description)
+- PDF 10 (printed ix): "Decomposing Global Asias— Carla Nappi 188"; "Works Cited 194"; "Pedagogy Forum 198"; "Pedagogies of Rebellion— Junyoung Verónica Kim and Naveen Minai 198"; "Module 1: Diaspora as Method— Naveen Minai 201"; "Module 2: Infrastructures as Method— Junyoung Verónica Kim 205"; "Module 3: Queer/ing as Method— Naveen Minai 209"; "Module 4: Intimacies as Method— Junyoung Verónica Kim 212"; "Module 5: Critical Listening as Method— Youngoh Jung 215"; "Module 6: Asia– Latin Amer i ca as Method— Junyoung Verónica Kim 218"; "Module 7: Translation as Method— Carla Nappi 221"; "Works Cited 225"; "Interleaf— “Beyond English”"; "Convergence 4 | LANGUAGE 227 Out of English"; "Research Forum 228"; "Language as Such in Global Asias Inquiry: Searching for a Space out of English—Jerry Won Lee 231"; "Works Cited 256"; "Pedagogy Forum 261"; "Language Stories— Fiona Lee 261"; "Languaging a Global Asias Syllabus— Jerry Won Lee 266"; "Language for Community Translation Workshops— Andrew Way Leong 271"; "Works Cited 278"; "Listening to Murmurs and Silences in Living, Breathing Archives— Youngoh Jung, page 181" (from its description); "Malaysian Literature in English,Global Anglophone Literature? Imagining (a) Race out of English…" (from its description); "The Buried Promise of Community Languages: There’s a Place out of English—Andrew Way Leong, page 246" (from its description)
+- PDF 11 (printed x): "Interleaf— New Roots / New Routes"; "Convergence 5 | A/GEOGRAPHY 283 Unsettling the Geo graph i cal Imagination of Global Asias"; "Research Forum 284"; "A&Q: Answers and Questions 285"; "Speculative A/Geographies of Kashmir— Omer Aijazi 309"; "A/Geographies of Decolonization— Jini Kim Watson 314"; "Works Cited 324"; "Pedagogy Forum 330"; "Unit 2: City 335"; "Unit 3: Mapping 341"; "Contributors 347"; "Index 353"; "Autobiographical Reflection on Global Asias– A/Geography— Shaolu Yu, page 318" (from its description); "Unit 1: Borderland, page 330" (from its description)
+- PDF 12 (printed xi): "Acknowl­edgments"
+- PDF 16 (printed 1): "WaymarksA Reader’s GuideCharlotte Eubanks and Tina Chen" (from its description)
+- PDF 27 (printed 12): "Interleaf—­Vortex: Global Asias, Where to Begin"
+- PDF 28 (printed 13): "Editors’­IntroductionActs of SuspensionTina Chen and Charlotte Eubanks" (from its description)
+- PDF 67 (printed 52): "Interleaf—O­ceanic­Transits"
+- PDF 68 (printed 53): "CONVERGENCE 1 Transits Theorizing Transits Im/Mobility, Im/Materiality, Im/Permanence"
+- PDF 69 (printed 54): "Research Forum"
+- PDF 73 (printed 58): "Transborder Relational Geographies Desirée Valadares"
+- PDF 81 (printed 66): "Archipelagos of Transit Evyn Lê Espiritu Gandhi"
+- PDF 89 (printed 74): "Transient Oceanic Spaces and African Spectral Histories Neelima Jeychandran"
+- PDF 96 (printed 81): "Tokyo by Way of Tulare County: Jazz P erformance in the Transwar Pacific Alexander Murphy"
+- PDF 104 (printed 89): "Works Cited"
+- PDF 109 (printed 94): "Pedagogy Forum"
+- PDF 110 (printed 95): "Exercises"
+- PDF 111 (printed 96): "Syllabus"
+- PDF 114 (printed 99): "Transits as Methodology for Academic Dialogues and Programming"
+- PDF 116 (printed 101): "Works Cited"
+- PDF 119 (printed 104): "Interleaf–­“Naturales­tagalos”"
+- PDF 120 (printed 105): "CONVERGENCE 2 Indigeneity Articulating Indigeneity in Global Asias: Identity, Epistemology, and…"
+- PDF 121 (printed 106): "Research Forum"
+- PDF 124 (printed 109): "“Indigenous”: Reflections on a Term"
+- PDF 128 (printed 113): "Indigeneity and/as Method Erin Suzuki"
+- PDF 135 (printed 120): "Indigenous Methods for Global Asias Kyle Shernuk"
+- PDF 142 (printed 127): "Locating Indigeneity in the Graveyard of Empires Diego Javier Luis"
+- PDF 147 (printed 132): "Indigenous, Every one? Jenny Chio"
+- PDF 153 (printed 138): "Works Cited"
+- PDF 160 (printed 145): "Pedagogy Forum"
+- PDF 161 (printed 146): "Guiding Questions for Indigeneity and Global Asias"; "Keyword: Colonialism"
+- PDF 164 (printed 149): "Keywords: Nation and Empire"
+- PDF 166 (printed 151): "https://ngaitahu.iwi.nz/ngai-tahu/the-settlement/settlement-offer/the-crowns-apology/" (its web address); "https://www.indigenous.gov.au/reconciliation/apology-australias-indigenous-peoples" (its web address); "https://english.president.gov.tw/NEWS/4950" (its web address)
+- PDF 167 (printed 152): "Keywords: Race and Ethnicity"
+- PDF 169 (printed 154): "Keyword: Methodologies"
+- PDF 171 (printed 156): "Keyword: Environmental Stewardship"
+- PDF 172 (printed 157): "Keyword: Mobilities"
+- PDF 177 (printed 162): "Interleaf—­Reorientations"
+- PDF 179 (printed 164): "CONVERGENCE 3 Epistemology Knowing from the Flesh: Disobedience, Epistemologies, and Disciplines"
+- PDF 180 (printed 165): "Research Forum"
+- PDF 183 (printed 168): "Offshoring Disciplinarity: Asia– Latin Amer i ca as Method Junyoung Verónica Kim"
+- PDF 189 (printed 174): "Disorientations: Un/ Knowing from an Area Studied Naveen Minai"
+- PDF 196 (printed 181): "Listening to Murmurs and Silences in Living, Breathing Archives Youngoh Jung"
+- PDF 203 (printed 188): "Decomposing Global Asias Carla Nappi"
+- PDF 209 (printed 194): "Works Cited"
+- PDF 213 (printed 198): "Pedagogy Forum"; "Pedagogies of Rebellion Junyoung Verónica Kim and Naveen Minai"
+- PDF 216 (printed 201): "Module 1: Diaspora as Method Naveen Minai"
+- PDF 220 (printed 205): "Module 2: Infrastructures as Method Junyoung Verónica Kim"
+- PDF 224 (printed 209): "Module 3: Queer/ing as Method Naveen Minai"
+- PDF 227 (printed 212): "Module 4: Intimacies as Method Junyoung Verónica Kim"
+- PDF 230 (printed 215): "Module 5: Critical Listening as Method Youngoh Jung"
+- PDF 233 (printed 218): "Module 6: Asia– Latin Amer i ca as Method Junyoung Verónica Kim"
+- PDF 236 (printed 221): "Module 7: Translation as Method Carla Nappi"
+- PDF 240 (printed 225): "Works Cited"
+- PDF 241 (printed 226): "Interleaf—­“Beyond­­English”"
+- PDF 242 (printed 227): "CONVERGENCE 4 Language Out of English"
+- PDF 243 (printed 228): "Research Forum"
+- PDF 246 (printed 231): "Language as Such in Global Asias Inquiry Searching for a Space out of English Jerry Won Lee"
+- PDF 252 (printed 237): "Malaysian Lit er a ture in English, Global Anglophone Lit er a ture? Imagining (a) Race out of…"
+- PDF 261 (printed 246): "The Buried Promise of Community Languages There’s a Place out of English Andrew Way Leong"
+- PDF 271 (printed 256): "Works Cited"
+- PDF 276 (printed 261): "Pedagogy Forum"; "Language Stories Fiona Lee"
+- PDF 281 (printed 266): "Languaging a Global Asias Syllabus Jerry Won Lee"
+- PDF 286 (printed 271): "Language for Community Translation Workshops Andrew Way Leong"
+- PDF 293 (printed 278): "Works Cited"
+- PDF 297 (printed 282): "Interleaf—New ­ ­Roots/New­Routes"
+- PDF 298 (printed 283): "CONVERGENCE 5 A/Geography Unsettling the Geo graph i cal Imagination of Global Asias"
+- PDF 299 (printed 284): "Research Forum"
+- PDF 300 (printed 285): "A&Q: Answers and Questions"
+- PDF 318 (printed 303): "https://afroasian.mediaplaygrounds.co.uk/" (its web address)
+- PDF 324 (printed 309): "Speculative A/Geographies of Kashmir Omer Aijazi"
+- PDF 329 (printed 314): "A/Geographies of Decolonization Jini Kim Watson"
+- PDF 333 (printed 318): "Autobiographical Reflection on Global Asias— A/Geography Shaolu Yu"
+- PDF 339 (printed 324): "Works Cited"
+- PDF 345 (printed 330): "Pedagogy Forum"; "Unit 1: Borderland"; "https://www.thisamericanlife.org/664/the-room-of-requirement/act-one-5" (its web address)
+- PDF 346 (printed 331): "https://doi.org/10.1093/acrefore/9780190854584.013.145" (its web address); "https://doi.org/10.1093/acrefore/9780190854584.013.145" (its web address); "https://www.antiatlas-journal.net/01-border-art-and-the-borders-of-art/" (its web address); "https://vimeo.com/64225987" (its web address); "https://www.jadaliyya.com/Details/29851" (its web address)
+- PDF 347 (printed 332): "https://www.thefreelibrary.com/Defunt+railway+reflects+a+country+divided.-a0342683205" (its web address)
+- PDF 350 (printed 335): "Unit 2: City"; "https://apdpkashmir.com/" (its web address)
+- PDF 356 (printed 341): "Unit 3: Mapping"
+- PDF 357 (printed 342): "https://www.sutori.com/en/item/kangnido-map-1402-europeans-were-not-the-only-ones-to-make-maps-in-fa…" (its web address); "https://www.sutori.com/en/item/kangnido-map-1402-europeans-were-not-the-only-ones-to-make-maps-in-fa…" (its web address); "https://apjjf.org/-James-Orr/2692/article.html" (its web address); "https://artsandculture.google.com/asset/four-large-cities-in-the-world-map-of-the-world-unknown-japa…" (its web address)
+- PDF 359 (printed 344): "https://digital.library.cornell.edu/catalog/ss:3293857" (its web address); "https://fordschool.umich.edu/news/2021/anti-asian-hate-poverty-solutions-supports-u-m-chronicle-loca…" (its web address)
+- PDF 362 (printed 347): "Contributors"
+- PDF 368 (printed 353): "Index"
+
+### 8. Empty Tags (1 removed, 0 kept)
 
 A tag is removed only when proven empty: nothing under it holds content, it carries no Alt, ActualText or E, and nothing in the file uses it. An ID keeps it only when something names that ID, and an index entry only when something uses that entry. Spoken text that is white space keeps it only where it may separate two words. Table cells are never removed one by one; a table goes only when every part is empty.
 
 - Removed: 1 IX
 
-### 8. Tag-tree Index Entries Cleared (242)
+### 9. Tag-tree Index Entries Cleared (242)
 
 Entries that pointed at a tag no longer in the tag tree (left by the source file, or by a tag the run removed). Nothing reads such a tag; no page, text or reachable tag changed.
 
@@ -268,11 +342,11 @@ Entries that pointed at a tag no longer in the tag tree (left by the source file
 - ParentTree, PDF 359 (printed 344): MCID 19383 (Span)
 - ParentTree, entries not tied to page content (annotations, forms, or keys nothing uses): key 152 MCID 5805 (Span), key 152 MCID 5806 (CT), key 152 MCID 5808 (CST), key 152 MCID 5810 (Span), key 434 MCID 12892 (Span), key 434 MCID 12893 (CT), key 434 MCID 12894 (CST), key 434 MCID 12896 (Span), key 514 MCID 16132 (Span), key 514 MCID 16133 (CT), key 514 MCID 16135 (CST)
 
-### 9. Structure Left for a Person
+### 10. Structure Left for a Person
 
 - PDF 5 (printed iv): a link's description is only its URL (https://creativecommons.org/licenses/by-nc-nd/4.0/.)
 
-### 10. veraPDF (WCAG 2.2 machine profile), Before and After
+### 11. veraPDF (WCAG 2.2 machine profile), Before and After
 
 veraPDF 1.30.3, profile "WCAG 2.2 machine validation profile" (960b1f6878ff). Counts are places where a rule fails; a fault of the whole PDF or of a font counts once. Rules that only PDF/UA requires are listed apart and do not count. "Who fixes" is who can act on the rule: the pipeline by itself, the AI through the work order, or only a person. **Newly failing** means the pipeline broke something that passed before. Before: 0 rules failing (the AI can act on 0, the pipeline on 0, only a person on 0). After: 0.
 
@@ -282,7 +356,7 @@ PDF/UA-only, not required for WCAG (not counted):
 
 - 7.21.5-1: glyph width consistency (2 before → 2 after, PDF 25 (printed 10), PDF 74 (printed 59)), still failing
 
-### 11. Deferred by the AI
+### 12. Deferred by the AI
 
 - **Index entries have page numbers separated from their terms or missing, and columns that appear to run together**: The text layer of the index separates many entries from their page numbers (for example 'Aboriginal Australians' followed by stray commas and loose numbers). A screen reader will not read the entries correctly, and a person must check or rebuild the index text. [PDF 368–386 (printed 353–371)]
 - **Caption of the world map of Afro-Asian conferences is extracted as reversed, scrambled text**: The caption is printed sideways and its text layer reads backward (the caption text is garbled). A person must correct it so that it reads properly. [PDF 318 (printed 303)]
@@ -292,13 +366,13 @@ PDF/UA-only, not required for WCAG (not counted):
 
 Reviewer note from the AI: Headings: the title is H1, chapters, front and back matter H2, forums H3, essays H4, sub-sections H5. The three 'Concept' headings in the introduction were lowered to H4 so they sit under 'Fluid Relation'. The 'Notes to Convergence' headings were raised to H3. The title-page subtitle was demoted to a paragraph. Alt text with embedded NUL characters (the Creative Commons logo and the cover) was replaced, and generic alt text was rewritten for several figures, including the three Kashmir maps and the conference map. End notes in styles NTX and NUL are tagged as Notes.
 
-### 12. Deferred by the Pipeline
+### 13. Deferred by the Pipeline
 
 - **35 runs of text only in Han characters (used in Chinese, and as kanji in Japanese and hanja in Korean)** have no language tag: the language step, which names their language, was not run.
 - the source file already claims PDF/UA conformance: not verified by this pipeline; check it with PAC before relying on it
 - Structure to check: chapter labels read apart from their titles (1: PDF 356 (printed 341)): the same result on the same PDF every time; each is structure a person can improve on the review page or in the PDF
 
-### 13. Language Tags
+### 14. Language Tags
 
 Words and passages in another language get a language tag, so a screen reader switches to that language's voice (WCAG 3.1.2). Tags from the language step are decided by a person; kana and Hangul are tagged by a fixed rule.
 
@@ -324,8 +398,8 @@ Runs of Hangul tagged Korean by the fixed rule: 2
 | language: ja on existing Span | 10 |
 | language: ko on existing Span | 2 |
 | links: /Contents set | 4247 |
-| links: already tied to a Link inside the document | 218 |
-| links: joined existing Link | 4029 |
+| links: joined existing Link | 4179 |
+| links: already tied to a Link inside the document | 68 |
 | links: URL-only description replaced by the sentence around it | 18 |
 | order: figure moved to its page | 1 |
 | structure: empty tag removed (proven empty) | 1 |
@@ -335,6 +409,7 @@ Runs of Hangul tagged Korean by the fixed rule: 2
 | back matter: bibliography entry tagged BibEntry | 671 |
 | back matter: index wrapped in Index | 1 |
 | link: placeholder alt text taken away | 3842 |
+| link: given a name | 177 |
 | tag tree index: entries pointing outside the tree cleared (ParentTree) | 242 |
 
 Line-end hyphens (checklist 3.3): 1,791 of 2,017 words broken at a line end are given their whole spelling as spoken text, so a screen reader reads them whole; 226 are left as printed (73 keep their hyphen; 56 can't be told by the word list or the book; 4 sit at a page or column break, or have something between the halves; 18 have a half cut short by a space inside the word; 75 were refused by a check).

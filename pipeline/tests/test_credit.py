@@ -43,7 +43,7 @@ def test_the_keys_limit_alone_is_said_to_be_that(setup, monkeypatch):
     monkeypatch.setattr(CR.urllib.request, 'urlopen', answer)
     assert CR.check() == (30.35, None) and isinstance(CR.check()[0], costs.KeyLimit)
     SP.check_credit(s)
-    said = 'Up to $30.35 (the limit of the app\'s key; the account\'s balance couldn\'t be read)'
+    said = 'Up to $30.35 (the limit of the app\'s key; the account may hold less)'
     from webapp import prefs as PF
     import html
     assert f'Credit: {said}, checked ' in html.unescape(PF.page(s))
@@ -58,6 +58,51 @@ def test_the_keys_limit_alone_is_said_to_be_that(setup, monkeypatch):
     for f, calls in (('panel.js', ('credit(e.credit_usd, e)', 'credit(d.usd, d)')), ('batch.js', ('credit(T.credit_usd, T)', 'credit(d.usd, d)'))):
         js = open(os.path.join(HERE, 'webapp', f), encoding='utf-8').read()
         assert all(c in js for c in calls) and "d.credit_note ? 'Up to ' + usd(x) + ' (' + d.credit_note + ')' : usd(x)" in js
+
+BYOK = {'limit': 50, 'limit_remaining': 30, 'include_byok_in_limit': True, 'byok_usage': 20, 'usage': 0,
+        'effective_budget': {'scope': 'key_limit', 'limit_usd': 50, 'spend_usd': 20, 'remaining_usd': 30, 'include_byok': True}}
+EMPTY = {'total_credits': 0, 'total_usage': 0.01}
+@pytest.mark.parametrize('key,account,usd,limit_only', [
+    (BYOK, EMPTY, 30, True),
+    ({'limit_remaining': 30, 'include_byok_in_limit': True}, EMPTY, 30, True),                       # each sign of BYOK alone
+    ({'limit_remaining': 30, 'effective_budget': {'include_byok': True}}, EMPTY, 30, True),
+    ({'limit_remaining': 30, 'byok_usage': 20}, EMPTY, 30, True),
+    ({'limit_remaining': 30, 'byok_usage': 20}, {'total_credits': 5, 'total_usage': 5.01}, 30, True),              # prepaid credit used up
+    (BYOK, {'total_credits': 10, 'total_usage': 5}, 30, True),                                       # the provider is billed: a small balance doesn't hold it
+    ({'limit_remaining': 30, 'include_byok_in_limit': True, 'byok_usage': 0}, {'total_credits': 10, 'total_usage': 5}, 5, False),       # the setting alone, on a prepaid key
+    ({'limit_remaining': 30, 'include_byok_in_limit': True, 'byok_usage': 0}, {'total_credits': 5, 'total_usage': 5.01}, 0, False),
+    ({**BYOK, 'limit_remaining': -0.004}, EMPTY, 0, True), ({**BYOK, 'limit_remaining': -0.0}, EMPTY, 0, True),
+    ({'limit_remaining': None, 'byok_usage': 20}, {'total_credits': 10, 'total_usage': 5}, 5, False),               # no limit: the balance is the only figure
+    ({'limit_remaining': 50}, {'total_credits': 5, 'total_usage': 0}, 5, False),                      # ordinary prepaid keys, as before
+    ({'limit_remaining': None}, {'total_credits': -0.0, 'total_usage': 0}, 0, False),
+    ({'limit_remaining': 50, 'include_byok_in_limit': False, 'byok_usage': 0, 'effective_budget': None}, {'total_credits': 10, 'total_usage': 9.5}, 0.5, False),
+    ({'limit_remaining': None}, {'total_credits': 10, 'total_usage': 9.5}, 0.5, False),
+    ({'limit_remaining': 50}, EMPTY, 0, False)])
+def test_an_own_provider_key_isnt_held_to_an_empty_prepaid_balance(setup, monkeypatch, key, account, usd, limit_only):
+    monkeypatch.setenv('OPENROUTER_API_KEY', 'sk-test'); s = settings(setup)
+    monkeypatch.setattr(CR.urllib.request, 'urlopen', lambda req, timeout=None: Resp(json.dumps({'data': key if req.full_url.endswith('/key') else account}).encode()))
+    got, why = CR.check()
+    assert got == pytest.approx(usd) and why is None and isinstance(got, costs.KeyLimit) is limit_only and not f'{got:.2f}'.startswith('-')
+    SP.check_credit(s); est = costs.estimate(str(run_folder(setup, worst=0.8, credit=None)), credit_read=SP.credit_read(s))
+    assert (est['blocked'] is None) is (usd >= 0.8) and est.get('credit_note') == (costs.KEY_LIMIT_NOTE if limit_only else None)
+
+@pytest.mark.parametrize('key', [{'limit': None, 'limit_remaining': None, 'byok_usage': 20}, {'limit_remaining': None, 'include_byok_in_limit': True}])
+@pytest.mark.parametrize('account', [EMPTY, {'total_credits': 0, 'total_usage': 0}, None])
+def test_an_own_provider_key_without_a_limit_has_no_figure(setup, monkeypatch, key, account):
+    """Nothing says what is left: never "$0.00", and the app still holds a paid run back, with a reason of its own."""
+    monkeypatch.setenv('OPENROUTER_API_KEY', 'sk-test'); s = settings(setup)
+    def answer(req, timeout=None):
+        if account is None and not req.full_url.endswith('/key'): raise urllib.error.HTTPError('u', 403, 'Forbidden', {}, None)       # the balance isn't given to every key
+        return Resp(json.dumps({'data': key if req.full_url.endswith('/key') else account}).encode())
+    monkeypatch.setattr(CR.urllib.request, 'urlopen', answer)
+    assert CR.check() == (None, 'no_limit'); SP.check_credit(s); assert SP.credit_read(s) is None
+    said = SP.credit_words(s); assert said == SP.CREDIT_WHY['no_limit'] and 'no spending limit' in said and '$0' not in said and 'BYOK' not in said
+    assert costs.estimate(str(run_folder(setup, worst=0.8, credit=None)), credit_read=SP.credit_read(s))['blocked']['code'] == 'no_credit'
+
+def test_the_command_lines_credit_keeps_an_answer_without_a_limit():
+    """decide.py reads the two answers as webapp/credit.py does (the module can't be imported: it runs)."""
+    same = "name = url.rsplit('/', 1)[1]; data[name] = d; v = pick(d)"
+    for f in ('decide.py', 'webapp/credit.py'): assert same in open(os.path.join(HERE, f), encoding='utf-8').read(), f
 
 def test_no_key(monkeypatch):
     monkeypatch.delenv('OPENROUTER_API_KEY', raising=False)

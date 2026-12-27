@@ -14,7 +14,9 @@ stops the run and never half-applies.
 
 APPLY_DRAFT=1 (set by the review page's Build a draft PDF, review/core.py draft_pdf): the output also gets a
 /RemediationDraft entry in its document information, which says it is not final. Screen readers never read it (the
-title, the XMP and the tags are the same as without it); Acrobat shows it under Properties > Custom.
+title and the tags are the same as without it); Acrobat shows it under Properties > Custom. The same mark is in the
+XMP metadata (pdfx:RemediationDraft), so a copy saved by a program that drops one of the two is still known as a draft
+(lib/support.py draft()). A finished PDF has neither.
 """
 import sys, os, gc, json, re, bisect, collections, hashlib, itertools, statistics, unicodedata, difflib
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -33,8 +35,11 @@ from lib import ruleheads              # #227: what a person chose for the headi
 from lib import oddlines, keeplines    # #227: hidden lines that look like neither a running head nor a page number, and what a person chose for them
 from lib import pagenums, morenumbers  # #227: page numbers that the book confirms and the AI's rule missed
 from lib import notelines              # #227: endnotes read from their printed lines (fix_note_lines)
+from lib import latetext               # #227: text read far after its page, and the place a person gives it (op_move_text)
 from lib import plainwhy  # #227: why a section was not moved, in words
+from lib import licencelinks          # the printed name of a Creative Commons licence, for a link that says only its address (describe_url_links)
 from lib import dropcaps  # #227: a paragraph's large first letter in a tag of its own
+from lib import prepinput              # #227: the OCR text a person asked for on a page that intake kept as a picture, put back before anything reads the input
 from lib.sections import excerpt
 from lib.workorder_check import STANDARD_TYPES, pages_named
 import pikepdf, pdfplumber
@@ -62,21 +67,25 @@ if want and hashlib.sha256(open(SRC, 'rb').read()).hexdigest() != want:
 # a draft built during a review is made from the reviewer's choices so far, which are signed only at "Finish review" (#227)
 SIGNED = wo if wo.get('reviewed_by') or os.environ.get('APPLY_DRAFT') != '1' else {**wo, 'reviewed_by': 'draft'}
 
-pdf = support.open_or_stop(SRC, 'apply')        # locked (3), unreadable (1), PDF 2.0 / namespaced tags (3): nothing written
+# #227, B1.1: SRC with the OCR text back on the pages where a person asked for it, before anything reads the input, so that every step sees that text as it
+# sees any other. READ is what the steps open; the work order's sha256, the intake record and an approval's source stay those of SRC. Deleted at exit.
+PREPARED = prepinput.prepare(SRC); READ = PREPARED.path if PREPARED else SRC
+pdf = support.open_or_stop(READ, 'apply')       # locked (3), unreadable (1), PDF 2.0 / namespaced tags (3): nothing written
 pages = list(pdf.pages); pidx = {p.obj.objgen: i + 1 for i, p in enumerate(pages)}
 labels = {i + 1: p.label for i, p in enumerate(pages)}
+CITED = {}                                      # {page: the number it prints, '' for unsure} where the file's label is another one (prove_numbers); for PG only
 def PG(n):
     """A page as people should look it up: the PDF page, with the printed label beside it when it differs.
     (Machine fields in the log stay plain PDF page integers.)"""
     if n is None: return 'page: not on this tag'          # wording only: the log keeps null, never an invented page
-    lab = str(labels.get(n) or '')
+    lab = str(CITED.get(n, labels.get(n)) or '')
     return f'PDF {n}' + (f' (printed {lab})' if lab and lab != str(n) else '')
 def PGR(a, b):
     if a == b: return PG(a)
-    la, lb = str(labels.get(a) or ''), str(labels.get(b) or '')
+    la, lb = (str(CITED.get(x, labels.get(x)) or '') for x in (a, b))
     return f'PDF {a}–{b}' + (f' (printed {la}–{lb})' if la and lb and (la != str(a) or lb != str(b)) else '')
 st = pdf.Root.StructTreeRoot
-PL = plpages.Pages(SRC)                         # chars, image boxes and size only (lib/plpages.py)
+PL = plpages.Pages(READ)                        # chars, image boxes and size only (lib/plpages.py)
 gc.freeze()                                     # they stay for the whole run: Python needn't look through them again and again for memory to free
 class RunIndex:
     """#167: a page's characters by MCID, built once per page from PL instead of one scan of the page per run (images, few
@@ -128,6 +137,9 @@ def _versions():                               # recorded in record.json and at 
     return out
 log['environment'] = _versions()
 def ok(k, n=1): log['applied'][k] += n
+if PREPARED:
+    log['restored_text'] = PREPARED.log()
+    if PREPARED.rows: ok('scanned page: OCR text put back', len(PREPARED.rows))
 def reject(op, why, one_tag=False):
     """Records a refusal and returns its record. one_tag: op names one tag, so the same refusal again (two rules, or two runs of
     the tag) is the record already there. Other refusals stay apart: two section moves refused for one reason are two decisions."""
@@ -1161,6 +1173,7 @@ def band_outcomes(spec, targets, target_rule, why_left, form_mcids, in_band, gua
                     res['part'].append({'page': pno, 'state': 'withdrawn' if wd else 'hidden', 'rules': sorted({r_ + 1 for k in rest for r_ in left_by[k]})})
                     continue                         # its own runs done with; the rest is the other rule's, counted there
                 why = next((why_left[(ri, k)] for k in keys if (ri, k) in why_left), None)
+                if why == SAME_DRAWING and not tk: res.setdefault('kept', []).append({'page': pno, 'text': excerpt(f[2]), 'by': 'drawing'}); continue
                 if tk: why = 'half hidden: ' + (why or 'part of the line is in a tag the rule did not reach')
                 elif why is None: why = 'its spacing differs from the rule\'s pattern' if spaced else 'the rule matched it, but it was not hidden'
                 res['left'].append({'page': pno, 'text': excerpt(f[2]), 'why': why})       # spaces from gaps (GT)
@@ -1237,6 +1250,7 @@ def off_range(rules, pats, out, hid, cache, targets, form_mcids, in_band, guarde
                                        'why': 'the same words stand at the same height as the running heads that were hidden, but the rule\'s pages don\'t include these. Check them on the page and '
                                               'mark them as decoration' + (f'; also check {named(unclear)}: {title}' if unclear else ''), 'pages': pages, 'off_range': True})
     else: log['deferred'].append({'what': f'Lines to check on pages a hiding rule leaves out: {named(unclear)}', 'why': title, 'pages': pages, 'off_range': True})
+SAME_DRAWING = 'one drawing puts this line on several pages, and screen readers read it on one of them'      # #227 (296r): why a rule left it, which is no failure
 KEPT, LABEL_KEPT, MADE = -1, -2, -3           # in op_artifacts' titles, in a rule's place: a line a person keeps readable, a chapter's or part's label that stays so, and a line the work order makes a heading
 def line_place(pno, L):
     """('top' or 'bottom', how far line L stands from that edge of the visible page)."""
@@ -1297,6 +1311,8 @@ def prove_numbers():
         return seen[p, sk, m]
     given = {i: str(p.label) for i, p in enumerate(pdf.pages, 1)} if '/PageLabels' in pdf.Root else None
     pages_ = [pagenums.edge_lines(PL.pages[p - 1], p, chain_of) for p in range(1, len(PL.pages) + 1)]
+    CITED.update(pagenums.disputed({pg['page']: pagenums.edge_numbers_of(pg) for pg in pages_}, given))
+    if CITED: log['label_says'] = {str(p): t for p, t in sorted(CITED.items())}
     ask = []; PROVEN.update(pages=pages_, labels=given, numbers=pagenums.proof(pages_, given, len(PL.pages), ask)[0], ask=ask)
 def op_artifacts(spec):
     elems = []
@@ -1523,6 +1539,12 @@ def op_artifacts(spec):
         return out
     titles.update(made_headings())
     kept_forms = {k[1] for k, r in titles.items() if r < 0 and k[1] is not None}      # drawn by a form: that form isn't hidden as one
+    def kept_drawing(r):
+        """This run is of a drawing that a line kept readable on another page is part of: why it is read here too, or None."""
+        return SAME_DRAWING if r[1] is not None and r[1] in kept_forms else None
+    def with_drawing(ri, ms_, text):
+        """Runs of such a drawing on another page: they stay read, for the report under their rule, and nothing is left for a person."""
+        log.setdefault('drawing_lines', []).append({'rule': ri + 1, 'page': ms_[0][0], 'text': norm_ws(text)}); leave(ri, ms_, SAME_DRAWING)
     for k in titles: band_match[k[0]].discard(k)      # no rule hides it, or counts on it to hide the rest of a line
     def missing_heads():
         """#227 (224b H-1): the same running heads on pages no rule covers, as bandlines.more_heads() finds them among the top lines
@@ -1641,12 +1663,14 @@ def op_artifacts(spec):
                     held = next((r for r in band_match[pno] if r != m and r[1] is not None and r in by
                                  and min(b0, max(c['bottom'] for c in by[r])) - max(t0, min(c['top'] for c in by[r])) > 0.05
                                  and form_run_why(r)), None)
+                    if held is not None and kept_drawing(held): let.append(m); with_drawing(ri, [m, held], raw); continue
                     if held is not None:                 # 70c A-report: genuine furniture refused whole, counted (never a body line)
                         hw = f'part of its line is drawn inside a form that can\'t be changed: {form_run_why(held)}'
                         log.setdefault('text_rules_refused', []).append({'page': pno, 'rule': label, 'index': ri + 1, 'text': norm_ws(raw), 'why': hw})
                         leave(ri, [m, held], hw); continue
                 if m[1] is not None:                # #166: a run inside a form is hidden inside it, or refused (never counted
                     fwhy = form_run_why(m)          #   as matched when it can't be hidden)
+                    if fwhy and kept_drawing(m): let.append(m); with_drawing(ri, [m], raw); continue      # #227 (296r): nothing failed, a person chose it
                     if fwhy:
                         log.setdefault('text_rules_refused', []).append({'page': pno, 'rule': label, 'index': ri + 1, 'text': norm_ws(raw), 'why': fwhy})
                         leave(ri, [m], fwhy); continue
@@ -1674,6 +1698,7 @@ def op_artifacts(spec):
                 if blocker is not None:
                     guard.append({'page': pno, 'rule': label, 'index': ri + 1, 'text': cl['text'], 'line': blocker}); guarded.update(cl['ms']); continue
                 held = next((m for m in cl['ms'] if m[1] is not None and form_run_why(m)), None)
+                if held is not None and kept_drawing(held): let += cl['ms']; with_drawing(ri, cl['ms'], cl['text']); continue
                 if held is not None:
                     log.setdefault('text_rules_refused', []).append({'page': pno, 'rule': label, 'index': ri + 1, 'text': cl['text'], 'why': form_run_why(held)})
                     leave(ri, cl['ms'], form_run_why(held)); continue
@@ -1714,7 +1739,7 @@ def op_artifacts(spec):
                 log['deferred'].append({'what': f'running head "{rh_lbl}" could not be hidden on {rule_pages(rule["pages"])}',
                                         'why': 'matched text drawn inside a form that can\'t be changed (listed with each reason)',
                                         'pages': list(pages_named(rule['pages']))})
-        elif matched == 0 and let: log.setdefault('rules_kept', []).append({'rule': ri + 1, 'label': label, 'pages': sorted({m[0] for m in let}), **({} if any(titles[m] == KEPT for m in let) else {'made': True})})      # 249r: it did match
+        elif matched == 0 and let: log.setdefault('rules_kept', []).append({'rule': ri + 1, 'label': label, 'pages': sorted({m[0] for m in let}), **({} if any(titles.get(m) == KEPT or titles.get(m) is None and any(r == KEPT and k[1] == m[1] for k, r in titles.items()) for m in let) else {'made': True})})      # 249r: it did match
         elif matched == 0:
             if not rh_lbl:
                 log['deferred'].append({'what': f'running heads were not hidden on {rule_pages(rule["pages"])}',
@@ -1910,6 +1935,9 @@ def op_artifacts(spec):
         for c in RI.chars_at(pg, sk, m): c['mcid'] = None; c['tag'] = 'Artifact'
         if sk is None or not any(c['mcid'] == m for c in RI.chars_at(pg, None, m)): _HIDDEN.add((pg, m))
         RI.touch(pg)
+    if spec.get('elements'):                  # the tags named one by one whose content is hidden now: a result that lists none says nothing about them (lib/autoclear.py reconcile)
+        hidden_ = {targets[k][0].objgen for k in done if targets[k][0] is not None}
+        log['artifact_elements'] = sorted({x['obj'] for x in spec['elements'] if obj(x['obj']).objgen in hidden_})
     reindex()
     for rule in spec.get('untagged', []): untagged_rule(rule)
     reindex()
@@ -2574,7 +2602,7 @@ def op_adopt_orphans(spec):
         don't show where a picture stands. A mark that holds only spaces and draws nothing stays a text."""
         out = {m: None for m in tagged if not any(c['text'].strip() for c in by.get(m) or [])}
         if not out and not any(x.get('/Subtype') == '/Form' for x in (res.get('/XObject') or {}).values()): return out
-        if 'pdf' not in SEEN: import pdfplumber; SEEN['pdf'] = pdfplumber.open(SRC)
+        if 'pdf' not in SEEN: import pdfplumber; SEEN['pdf'] = pdfplumber.open(READ)
         p = SEEN['pdf'].pages[pno - 1]
         for o in (*p.images, *p.rects, *p.lines, *p.curves):
             m = o.get('mcid') if o.get('mcs') is None else (o['mcs'], o.get('mcid'))
@@ -2711,7 +2739,17 @@ def op_text_pages(spec):
         if why: no(why.rstrip('.')); continue
         op_artifacts({'elements': [{'obj': o['obj'], 'type': 'Layout', 'label': 'page picture treated as text by a person', 'why': 'approved in review'}]})
         if n.objgen in parent_of: no('its picture could not be taken out'); continue
-        res['as_text'].append({'page': pno, 'obj': o['obj'], **it['approved']})
+        res['as_text'].append({'page': pno, 'obj': o['obj'], **it['approved'], **({'restored': True} if o.get('restored') else {})})
+        if o.get('restored') and isinstance(wo.get('alt'), list): wo['alt'] = [x for x in wo['alt'] if not isinstance(x, dict) or x.get('obj') != o['obj']]      # no picture left to describe
+def restored_text_pages():
+    """#227, B1.1-6: the pages whose OCR text was put back and whose picture shows only that text, as entries of op_text_pages: the same step, the same second look."""
+    out = []
+    for pno, r in RESTORED_PAGES.items():
+        if r.get('picture') != 'only_text': continue
+        if not r['figure']: reject(f'page treated as text, {PG(pno)}', 'its picture could not be told from other pictures on the page'); continue
+        o = {'obj': r['figure'], 'page': pno, 'text_words': r['words'], 'source': SRC_SHA(), 'restored': True}
+        out.append({'obj': r['figure'], 'offer': o, 'sha': textpages.sha(o), 'approved': {'by': r.get('reviewer'), 'date': r.get('recorded'), 'session': r.get('session')}})
+    return out
 
 # ================================================================== a table's own children
 # A table holds rows, groups of rows and a caption (PDF/UA 7.2-3). When a decision makes its caption something else (a heading, a
@@ -2911,7 +2949,7 @@ def name_links():
         if to is None: unnamed.append({'page': p}); continue
         name = ' '.join(dict.fromkeys(re.sub(r'\s+', ' ', str(a.get('/Contents', ''))).strip() for a in on))
         if not names_a_link(name): name = f'Go to page {labels.get(to, to)}' if isinstance(to, int) else to
-        web = isinstance(to, str) and re.match(r'(?:https?://|www\.)', to, re.I) and to not in name; new = to if web else own_entry(name, ENTRY_OF.get(e.objgen, ''))
+        web = isinstance(to, str) and re.match(r'(?:https?://|www\.)', to, re.I) and to not in name and not licencelinks.says(name, to); new = to if web else own_entry(name, ENTRY_OF.get(e.objgen, ''))
         if new != name:
             name = new
             for a in on: a.Contents = pikepdf.String(name); unsaid.append(SENTENCE_OF.get(a.objgen))
@@ -2945,7 +2983,7 @@ def op_rolemap_standard(_spec):
     """Carry out RoleMap decisions on standard tags (e.g. H1 → H3) as retypes. All targets are collected first, so
     H1 → H2 and H2 → H3 in the same work order do not chain."""
     if not PENDING_STD: return
-    reindex(); todo = [(e, PENDING_STD[S(e)]) for e, _ in all_elems() if S(e) in PENDING_STD and e.objgen not in KEPT_AS_TEXT]
+    reindex(); todo = [(e, PENDING_STD[S(e)]) for e, _ in all_elems() if S(e) in PENDING_STD and e.objgen not in KEPT_AS_TEXT | RESTORED_OG]
     cnt = collections.Counter()
     for e, v in todo: cnt[(S(e), v)] += 1; e.S = pikepdf.Name('/' + v)
     for k, v in PENDING_STD.items():
@@ -3203,30 +3241,74 @@ def op_retype(spec):
     for _e, _why, t in back: log['applied'][f'retype → {t}'] -= 1       # set back to a caption, so not one that was written
     log['applied'] += collections.Counter()                             # no line with a 0
     drop_figure_speech()
-def group_lines(): return {obj(o).objgen for o in headgroups.retypes(wo)}
+SPLIT_HEADS = {}                             # F4a: paragraph's objgen -> the heading tag that was separated from it (separate())
+def group_lines():
+    """The tags a person made headings, many in one step. A choice names a heading in the same paragraph as its text by its paragraph: the heading is a new
+    tag, and the paragraph isn't one of them, before the two are separated or after."""
+    joined = {r['obj'] for g in wo.get('heading_groups') or [] for r in g['lines'] if r.get('cut')}
+    return {obj(o).objgen for o in headgroups.retypes(wo) if o not in joined} | {h.objgen for h in SPLIT_HEADS.values()}
 def _same_line(r):
     o = obj(r['obj']); cs = [c for c in elem_chars(o) if c['text'].strip() and c['pg'] == r['page']]; t = elem_gaptext(o)
     return bool(cs) and headgroups.alike({'text': t, **headgroups.spot(t, cs, PL.pages[r['page'] - 1])}, r)
-HG_OTHER = {r['obj'] for g in wo.get('heading_groups') or [] for r in g['lines'] if obj(r['obj']).objgen in parent_of and not _same_line(r)}      # read before any step changes the text
+HG_OTHER = {r['obj'] for g in wo.get('heading_groups') or [] for r in g['lines'] if not r.get('cut') and obj(r['obj']).objgen in parent_of and not _same_line(r)}      # read before any step changes the text
+HEAD_KIDS = listrule.INLINE - {'Annot', 'BibEntry'} | {'Lbl', 'NonStruct'}      # tags that may go into a heading with its words
+def separate(o, r, level):
+    """F4a: a heading and its text are one paragraph o. The heading's own parts of it (its first runs, and the tags among them, whole) go into a new heading tag
+    directly before it; the paragraph keeps its number, its attributes and the rest. Returns why not, before anything is written, or None. Everything is
+    looked at as it is now: the steps before may have joined, hidden or corrected something. The words are compared as they are printed, so a
+    correction of a misread letter doesn't end the choice."""
+    if mapped(S(o)) != 'P': return headgroups.RETAGGED
+    par = parent_of[o.objgen]; n = par
+    while n is not None and n.objgen in parent_of:
+        if w := headgroups.PLACES.get(mapped(S(n))): return headgroups.INSIDE_NOW.format(w)
+        n = parent_of.get(n.objgen)
+    if not is_container(par) and mapped(S(par)) not in BLOCK_PARENTS: return headgroups.INSIDE_NOW.format('another tag')
+    n = o
+    while n is not None and n.objgen in parent_of:
+        if n.objgen in _SP_PENDING or any(k in n for k in ('/ActualText', '/Alt', '/E')): return headgroups.SPOKEN
+        n = parent_of.get(n.objgen)
+    ks, epg = kids(o), eff_pg.get(o.objgen)
+    def printed(k):
+        x = None if is_elem(k) else run_of(k, epg); return [c for c in (elem_chars(k) if is_elem(k) else RI.chars_at(*x) if x and x[0] else []) if c['text'].strip()]
+    parts = [printed(k) for k in ks]
+    at = headgroups.cut_at(parts, r['text'])
+    if at is None: return headgroups.MOVED_ON
+    head = [c for p in parts[:at] for c in p]
+    if head[0]['pg'] != r['page'] or not headgroups.alike({'text': r['text'], **headgroups.spot(r['text'], head, PL.pages[r['page'] - 1])}, r): return headgroups.MOVED_ON
+    mine, stack = ks[:at], [k for k in ks[:at] if is_elem(k)]
+    while stack:
+        e = stack.pop()
+        if mapped(S(e)) not in HEAD_KIDS: return headgroups.NOT_SAFE
+        stack += [k for k in kids(e) if is_elem(k)]
+    if why := stm_refusal(mine): return why
+    lang = o.get('/Lang'); h = new_elem(level, par, mine, epg, **({'Lang': lang} if lang is not None else {})); at_ = next(i for i, k in enumerate(kids(par)) if same(k, o))
+    set_kids(o, ks[at:]); lk = kids(par); set_kids(par, lk[:at_] + [h] + lk[at_:])
+    for k in mine:
+        if is_elem(k): tree_set(k, '/P', h)
+    point_at(h, mine, epg); SPLIT_HEADS[o.objgen] = h; _index_add(h, par)      # the others of the same choice read the index; the walk comes at the end
+    return None
 def op_heading_groups(spec):
     """#227 (283): lines that a person made headings, many in one step (lib/headgroups.py). Only the type of each tag changes. One that is no longer
-    there, that is part of a table by now, or whose words or place are not those the person saw is left as it is and listed."""
+    there, that is part of a table by now, or whose words or place are not those the person saw is left as it is and listed. A heading in the same
+    paragraph as its text (`cut`) gets a tag of its own first (separate())."""
     res = log['heading_groups'] = {'done': [], 'left': []}
     for it in spec:
         did, was = [], {}
         for r in it['lines']:
-            said = {k: r[k] for k in ('obj', 'page', 'text', 'by', 'on') if r.get(k) is not None}; o = obj(r['obj'])
-            why = headgroups.IN_TABLE if o.objgen in IN_TABLE else headgroups.GONE if o.objgen not in parent_of else headgroups.OTHER if r['obj'] in HG_OTHER else None
+            said = {k: r[k] for k in ('obj', 'page', 'text', 'by', 'on', 'cut') if r.get(k) is not None}; o = obj(r['obj'])
+            why = headgroups.IN_TABLE if o.objgen in IN_TABLE else headgroups.GONE if o.objgen not in parent_of else headgroups.OTHER if r['obj'] in HG_OTHER else separate(o, r, it['level']) if r.get('cut') else None
             if why: reject(f'heading_groups {r["obj"]}', why); res['left'].append({**said, 'why': why}); continue
+            if r.get('cut'): did.append(said); ok('heading: a line that a person made a heading, separated from its text'); continue
             w = mapped(S(o)); o.S = pikepdf.Name('/' + it['level']); did.append({**said, **({'was': w} if w in HEADING_TYPES else {})}); ok('heading: a line that a person made a heading')
         if did: res['done'].append({'id': it['id'], 'level': it['level'], 'lines': did, 'kept_as_text': len(it.get('left') or [])})
+    if SPLIT_HEADS: reindex()
 # 212b L3: an auto-tagger makes most headings H1, and the AI moves each to its level: one it missed stays a second title. When the
 # same page holds headings with the same tag, font and size that all took one level, the missed one takes it too. A heading the AI or
 # a person decided is never changed: one they named, one whose style they set, or one whose change a person turned down.
 H1_WAS = {e.objgen: S(e) for e, _ in all_elems() if mapped(S(e)) == 'H1'} if ROLE == 'intake' else {}
 H1_SIZE = 0.03                                   # a size within this share of the other's is the same size
 def op_missed_h1(_spec):
-    now = [e for e, _ in all_elems() if mapped(S(e)) == 'H1']
+    now = [e for e, _ in all_elems() if mapped(S(e)) == 'H1' and e.objgen not in RESTORED_OG]
     if len(now) < 2 or not H1_WAS: return
     ai = ai_order()
     if not ai: return                            # reviewed, and what the person turned down isn't known
@@ -3248,10 +3330,13 @@ def op_missed_h1(_spec):
         row = {'obj': f'{e.objgen[0]} {e.objgen[1]}', 'page': pg, 'text': excerpt(elem_gaptext(e)), 'to': to, 'like': excerpt(elem_gaptext(like[0]))}
         log.setdefault('missed_h1', []).append(row); RULE_ROWS.append({'step': 'missed_h1', 'row': row, 'el': e, 'was': 'P'})
 RULE_ROWS = []                                   # each heading a rule added or changed, for fix_rule_headings(): its log row, its tag, and the type "Not a Heading" gives it
-INPUT_TAGS = {e.objgen for e, _ in all_elems()}      # tags with an object number that stays the same from result to result
+RESTORED_TAGS = {x for r_ in (PREPARED.rows if PREPARED else ()) for x in r_['tags']}      # #227: numbered after SRC's own tags, by which pages were asked for
+RESTORED_OG = {tuple(map(int, x.split())) for x in RESTORED_TAGS}      # their level is the person's: no style's new level, and no rule, changes it
+INPUT_TAGS = {e.objgen for e, _ in all_elems()} - RESTORED_OG      # tags with an object number that stays the same from result to result
 
 # ================================================================== 4. figures
 KEPT_SCANS = keptscans.from_intake(SRC)        # review 06 H2: page scans intake kept as figures (lib/keptscans.py)
+RESTORED_PAGES = {r_['page']: r_ for r_ in (PREPARED.rows if PREPARED else ())}      # #227, B1.1: pages whose OCR text a person asked for (lib/prepinput.py)
 UNREADABLE = keptscans.unreadable(SRC)         # #227: pages whose text intake found unusable: their page scan isn't hidden on the AI's word (op_artifacts)
 def page_scan_figure(o, pg):
     """The Figure's images cover PAGE_SCAN_AREA or more of the visible page: the audit's test for the figure it marks
@@ -3276,9 +3361,9 @@ def op_alt(spec):
         if S(o) != 'Figure': reject(f'alt {it["obj"]}', 'not a Figure'); continue
         if o.objgen in STRAY_EMPTIED and not kids(o):            # #168: it pointed only at a blank page image the tagger left out
             reject(f'alt {it["obj"]}', 'the figure holds nothing: its only reference pointed at no drawn content (removed)'); continue
-        if KEPT_SCANS:
+        if KEPT_SCANS or RESTORED_PAGES:
             pg = eff_pg.get(o.objgen) or min((p for p, m in desc_mcids(o) if p), default=None)
-            if pg in KEPT_SCANS and page_scan_figure(o, pg):   # the kept page scan itself (review 08 H1: not another figure on the
+            if (pg in KEPT_SCANS or pg in RESTORED_PAGES) and page_scan_figure(o, pg):   # the kept page scan itself (review 08 H1: not another figure on the
                 text = ''.join(c['text'] for c in PL.pages[pg - 1].chars)                          # page): its alt must not copy
                 kind, why = keptscans.alt_verdict(it['alt'], text)                                 # the page's text (rule 1)
                 share, (run, _), copied, _ = keptscans.copied_runs(it['alt'], text)        # copied: how many characters, for the report's order
@@ -3288,6 +3373,8 @@ def op_alt(spec):
                     log.setdefault('alt_quotes_page_text', []).append({'obj': it['obj'], 'page': pg, 'why': why, 'alt': it['alt'], 'decision': who[0], 'by': who[1],
                                                                        'session': who[2], 'repeats': keptscans.repeats(share, run), 'copied': copied})
                 elif own: pass
+                elif kind == 'refused' and pg in RESTORED_PAGES:   # B1.1-6: the person said that the picture shows more than its text, so it never goes without a
+                    log.setdefault('alt_quotes_page_text', []).append({'obj': it['obj'], 'page': pg, 'why': why, 'alt': it['alt'], 'copied': copied, 'restored': True})   # description: written, and listed to shorten
                 elif kind == 'refused':
                     reject(f'alt {it["obj"]}', f'alt text on the page scan of {PG(pg)} (Figure {it["obj"]}) refused: {why}; the figure is left without alt text for a person')
                     log.setdefault('alt_refused_copied_text', []).append({'obj': it['obj'], 'page': pg, 'why': why, 'alt': it['alt']})
@@ -4652,11 +4739,36 @@ INLINE = listrule.INLINE - {'Annot'} | {'Note', 'Lbl'}
 POINTING_ONLY = {'see', 'at', 'visit', 'from', 'via', 'here', 'for', 'details', 'detail', 'more', 'further', 'information',
                  'info', 'please', 'go', 'to', 'available', 'online', 'can', 'be', 'found', 'is', 'are', 'also', 'click',
                  'and', 'or', 'the', 'a', 'an', 'this', 'link', 'links', 'website', 'web', 'site', 'page', 'on'}
+def whole_sentence(pno, blk, text):
+    """blk's text with the paragraphs before it on this page while it starts inside a sentence, or inside a bracket that the one before opened: a
+    tagger can cut one printed paragraph in two."""
+    while blk.objgen in parent_of and (text.lstrip()[:1].islower() or re.match(r'[^()]{0,30}\)', text.lstrip())):
+        ks = [k for k in kids(parent_of[blk.objgen]) if is_elem(k)]; at = next((i for i, k in enumerate(ks) if same(k, blk)), 0)
+        blk = next((k for k in reversed(ks[:at]) if elem_text(k).strip()), None)
+        if blk is None or mapped(S(blk)) != 'P' or pages_of(blk) - {None} != {pno}: break
+        was = elem_text(blk).rstrip()
+        if not text.lstrip()[:1].islower() and was.count('(') <= was.count(')'): break
+        text = was + ' ' + text
+    return text
+def licence_name(pno, a, el, blk, text, uri):
+    """The licence's printed name for a link that says only a Creative Commons address, or None (lib/licencelinks.py). The link's description and its
+    Link tag's alt text both have to be that address, or missing on the tag: a name that anyone gave stays."""
+    if not licencelinks.ADDRESS.fullmatch(uri) or str(a.get('/Contents', '')).strip() != uri: return None
+    if not isinstance(el, pikepdf.Dictionary) or S(el) != 'Link' or any(link_target(k.Obj) != uri for k in kids(el) if is_objr(k)): return None
+    cs = PL.pages[pno - 1].chars; rows = []
+    for c in sorted((c for c in cs if c['text'].strip()), key=lambda c: (c['top'], c['x0'])):      # by line, and below in drawing order
+        if rows and min(rows[-1][1], c['bottom']) - max(rows[-1][0], c['top']) > .3 * (c['bottom'] - c['top']): rows[-1][2].append(c)
+        else: rows.append((c['top'], c['bottom'], [c]))
+    by_line = '\n'.join(''.join(c['text'] for c in sorted(r[2], key=lambda c: c['x0'])) for r in rows)
+    others = [str((x.get('/A') or {}).get('/URI', '')) for x in pages[pno - 1].obj.get('/Annots') or [] if isinstance(x, pikepdf.Dictionary) and isinstance(x.get('/A', None), pikepdf.Dictionary)]
+    name = licencelinks.name(uri, whole_sentence(pno, blk, text) if text else '', [by_line, ''.join(c['text'] for c in cs)], others)
+    return name if name and ('/Alt' not in el or str(el.Alt).strip() in (uri, name) or is_placeholder(str(el.Alt))) else None
 SENTENCE_OF = {}                                 # {a link's area: what review.md lists about its description that was only a URL}
 def describe_url_links(live):
     """A link whose description is only a URL gets the book's own sentence around it, with the URL removed: no new words.
     In a caption the whole caption is used. If no words are left, the description stays and the link is listed for a
-    person. A link address that looks broken (an unmatched closing bracket or trailing punctuation) is listed, not changed."""
+    person. A link address that looks broken (an unmatched closing bracket or trailing punctuation) is listed, not changed.
+    A link to a Creative Commons licence takes the licence's name as the page prints it (licence_name)."""
     out = log.setdefault('link_descriptions', [])
     # 07 (the 19-book rerun): one reading per block. Pearl's 20 URL-only links share one 562,052-character Story, read
     # twice per link (text, then spaces from gaps): +16 s. This loop writes only the annotations' /Contents, which neither
@@ -4682,6 +4794,10 @@ def describe_url_links(live):
                 gt = elem_gaptext(blk)                # taken only when they differ from the text in spacing alone (L-e)
                 if len(gt.split()) > 2 * len(text.split()) and re.sub(r'\s+', '', gt) == re.sub(r'\s+', '', text): text = gt
             if blk is not None and blk.objgen in parent_of: memo[blk.objgen] = text
+        licence = licence_name(pno, a, el, blk, text, uri)
+        if licence:
+            a.Contents = pikepdf.String(licence); el.Alt = pikepdf.String(licence); entry.update(description=licence, how='licence'); out.append(entry)
+            ok('links: named by the licence printed beside them'); continue
         printed = ''.join(c['text'] for c in rect_chars(pno, a))
         hit = None
         def trim(u):                                  # a closing bracket the URL has no opening for belongs to the sentence
@@ -4767,7 +4883,7 @@ def _move_sections(ms):
             if late and covered and at is None: reject('move_section', tag + why); log.setdefault('section_moves', []).append(None); continue
             if late and at is not None:                       # it goes back to its page as the figure step puts a figure there
                 done = {'pages': [min(pp(s)), max(pp(s))], 'own_place': True}; put_after(F, s, spar, at, min(pp(s))); kept.clear(); host = at['par']; hk = kids(host); i_ = next(x for x, k in enumerate(hk) if same(k, s))
-                ok('order: section moved'); done.update(host=S(host), host_pages=[min(pp(host)), max(pp(host))], after_page=at['pages'][-1],
+                ok('order: section moved'); done.update(host=S(host), host_pages=[min(pp(host)), max(pp(host))], after_page=at['pages'][-1], **_two_pages(at['el'], pp),
                                                         before_page=next((min(pp(k)) for k in hk[i_ + 1:] if is_elem(k) and pp(k)), before))
                 log.setdefault('section_moves', []).append(done); log.setdefault('section_move', done); continue
             ids = {b['id'] for b in mine}; tos = [k for k in kids(host) if is_elem(k) and pp(k) and min(pp(k)) >= before]
@@ -4785,11 +4901,15 @@ def _move_sections(ms):
         set_kids(host, hk[:j] + [s] + hk[j:]); tree_set(s, '/P', host); ok('order: section moved'); kept.clear()
         if F: F.read(spar, host)
         if chosen: PLACED.add(s.objgen)
-        prev = next((max(pp(k)) for k in reversed(hk[:j]) if is_elem(k) and pp(k)), None)
+        before_ = next((k for k in reversed(hk[:j]) if is_elem(k) and pp(k)), None); prev = max(pp(before_)) if before_ is not None else None
         done = {'pages': [min(pp(s)), max(pp(s))], 'host': S(host), 'host_pages': [min(pp(host)), max(pp(host))],
-                'before_page': min(pp(hk[j])), 'after_page': prev}
+                'before_page': min(pp(hk[j])), 'after_page': prev, **_two_pages(before_, pp)}
         log.setdefault('section_moves', []).append(done)
         log.setdefault('section_move', done)
+def _two_pages(n, pp):
+    """{'after_first': the first page of the paragraph that tag n ends with} when it goes on over a page (#227), for the report's words."""
+    while n is not None and _boxes(n): n = next((k for k in reversed(kids(n)) if is_elem(k) and pp(k)), None)
+    return {'after_first': min(pp(n))} if n is not None and mapped(S(n)) == 'P' and min(pp(n)) < max(pp(n)) else {}
 def _figure_div(n): return 'Div' in (S(n), mapped(S(n))) and any(is_elem(k) and mapped(S(k)) in ('Figure', 'Table', 'Caption') for k in kids(n))
 def _boxes(n): return not _figure_div(n) and (S(n) == 'Document' or readorder.is_container(S(n), mapped(S(n))))
 def _holds(el, types): return any(is_elem(k) and (mapped(S(k)) in types or _holds(k, types)) for k in kids(el))
@@ -4914,7 +5034,7 @@ def page_text_beside(F, n, par):
     return bool(at) and any(0 <= i < len(row) and F.pp(n)[0] in row[i]['pages'] for i in (at[0] - 1, at[-1] + 1))
 def figure_place(F, n):
     """(the block a figure is put after, the last page read before it now, None) or (None, that page, why): lib/latefig.py's rule."""
-    mine = _inside(F, n); ids = {b['id'] for b in mine}; at = mine[0]['at']; fp = F.pp(n)[0]
+    mine = _inside(F, n); ids = {b['id'] for b in mine} | MOVED_TEXT.keys(); at = mine[0]['at']; fp = F.pp(n)[0]      # a text a person placed: the figure is placed as if it weren't there
     d, why = latefig.host(F.blocks, fp, ids)
     now = max((b['pages'][-1] for b in d or F.blocks if b['at'] < at and b['pages'] and b['kind'] == 'text'), default=None)
     if d is None: return None, now, why
@@ -4970,7 +5090,7 @@ def _cut(t, end=False, n=60):
 def _drawn_box(el, p):
     """box_of with the lines and shapes of a drawing: a map or a chart is often nothing else."""
     rs = {(sk, m) for q, sk, m in desc_runs(el, eff_pg.get(el.objgen)) if q == p}; b = [box_of(el, p)]
-    with pdfplumber.open(SRC, pages=[p]) as one:             # PL keeps no lines or shapes
+    with pdfplumber.open(READ, pages=[p]) as one:             # PL keeps no lines or shapes
         pg = one.pages[0]; b += [(o['x0'], o['top'], o['x1'], o['bottom']) for o in pg.rects + pg.lines + pg.curves if (o.get('mcs'), o.get('mcid')) in rs]
     b = [x for x in b if x]
     return (min(x[0] for x in b), min(x[1] for x in b), max(x[2] for x in b), max(x[3] for x in b)) if b else None
@@ -4981,6 +5101,133 @@ def _printed_beside(c, els, p):
         f = _drawn_box(e, p)
         if b and f and min(b[2], f[2]) > max(b[0], f[0]) and max(b[1] - f[3], f[1] - b[3]) <= 3.6 * size and (b[1] >= f[3] - size or b[3] <= f[1] + size): return True
     return False
+# ---- #227 (row 14): text that is read far after its page, and the place a person gives it (lib/latetext.py has the rules)
+class _Late:
+    """The reading order as lib/latetext.py's blocks, and what it asks of a tag. A caption, or a paragraph that only holds a figure's words, is no text
+    of its own: the figure step places it."""
+    def __init__(self):
+        reindex(); self.F = Flow(); self.kept = {}; self.read()
+    def read(self):
+        self.blocks = [{**b, 'kind': 'cap' if b['kind'] == 'text' and self.F.kind(b['el']) != 'text' else b['kind'], 'note': mapped(S(b['el'])) == 'Note'} for b in self.F.blocks]
+        self.by = {b['id']: b for b in self.blocks}; self.tags = {b['id']: b['el'] for b in self.blocks}
+        for b in self.blocks:                                   # and the sections around them: a tag that stands in a list, a table or a note is none of these
+            n = b['par']
+            while is_elem(n) and n.objgen not in self.tags and not same(n, DOC): self.tags[n.objgen] = n; n = n.P
+    def text(self, b): return self.F.text(b)
+    def words(self, el): return ''.join(c['text'] for r in desc_runs(el, eff_pg.get(el.objgen)) if r[0] for c in RI.chars_at(*r))
+    def ref(self, el):
+        """lib/latetext.py's ref of a tag. Kept: a move changes neither its words nor its place on the page."""
+        og = el.objgen
+        if og not in self.kept:
+            ps = self.F.pp(el); b = box_of(el, ps[0]) if ps else None
+            self.kept[og] = {**latetext.ref(S(el), ps[0] if ps else None, b and b[1], self.words(el), f'{og[0]} {og[1]}' if og in INPUT_TAGS else None), 'text': latetext.cut(elem_gaptext(el) if not _boxes(el) else ' '.join(elem_gaptext(b_['el']) for b_ in _inside(self.F, el)))}
+        return self.kept[og]
+    def find(self, r):
+        """The one tag a ref names, a block of text or a section with a page. None: it is gone, changed, or inside a list, a table or a note."""
+        if r.get('obj'): els = [e for og, e in self.tags.items() if og in INPUT_TAGS and f'{og[0]} {og[1]}' == r['obj']]
+        else: els = [e for og, e in self.tags.items() if og not in INPUT_TAGS and S(e) == r['type'] and self.F.pp(e)[:1] == [r['page']]]
+        i = latetext.found(r, [self.ref(e) for e in els]); return None if i is None else els[i]
+def _late_offers():
+    """The texts read too late, with the places a person can choose from (written into the log, for the review page)."""
+    T = _Late(); out = []; got = latetext.late(T.blocks); away = {b['id'] for g, _ in got for b in g}
+    for g, reach in got:
+        tops = [t for t, _ in latetext.whole(T.blocks, g)]; parts = _side_by_side([T.tags[t] for t in tops])
+        for els in parts:
+            mine = {b['id'] for e in els for b in _inside(T.F, e)}; bs = [b for b in T.blocks if b['id'] in mine and b['pages']]; tx = [b for b in bs if b['kind'] == 'text']
+            if not tx: continue
+            p = min(b['pages'][0] for b in bs); say = tx[0]; box = box_of_all(els, p); sp = latetext.spots(T.blocks, mine, p, T.text, away)
+            at = latetext.nearest(sp, box, [box_of(b['el'], p) if p in b['pages'] else None for _, b in sp]); places = []
+            for i, (side, b) in enumerate(sp):
+                n = _outermost(b['el'], b['par'], side); t = elem_gaptext(b['el']); m = mapped(S(b['el']))
+                places.append({'id': f'p{i + 1}', 'side': side, 'page': b['pages'][-1 if side == 'after' else 0], 'kind': 'heading' if b['heading'] else 'table' if m == 'Table' or b['kind'] == 'fig' and _holds(b['el'], ('Table',)) else {'fig': 'figure', 'cap': 'caption'}.get(b['kind'], 'text'),
+                               'words': latetext.cut(t, 60, side == 'after' and not b['heading']), 'next_to': T.ref(n)})
+            r = [T.ref(e) for e in els]; id_ = f'{r[0]["page"]}-{r[0]["sum"]}'; same_ = sum(x['id'].startswith(id_) for x in out)      # the same words twice on a page: two texts
+            out.append({'id': f'{id_}-{same_ + 1}' if same_ else id_, 'page': p, 'label': labels.get(p), 'after_page': reach, 'text': latetext.cut(T.text(say)), 'ends': latetext.cut(T.text(tx[-1]), 60, True) if len(tx) > 1 else None,
+                        'paragraphs': len(tx), 'tags': r, 'box': [round(x, 1) for x in box] if box else None, 'places': places, 'suggested': places[at]['id'] if at is not None else None})
+    return out
+def _side_by_side(els):
+    """These tags as groups that stand next to each other in one section (an empty tag between two of them is no gap)."""
+    out = []
+    for e in els:
+        if out and same(out[-1][-1].P, e.P):
+            ks = kids(e.P); a, z = (next(i for i, k in enumerate(ks) if same(k, x)) for x in (out[-1][-1], e))
+            if all(is_elem(k) and not pp(k) for k in ks[min(a, z) + 1:max(a, z)]): out[-1].append(e); continue
+        out.append([e])
+    return out
+def _outermost(el, par, side):
+    """The tag a text is placed beside: the Div that el ends (or begins), when it stands in one, so that no text goes into the Divs of a table's cells."""
+    while 'Div' in (S(par), mapped(S(par))) and not same(par, DOC) and _boxes(par) and same([k for k in kids(par) if not is_elem(k) or pp(k)][-1 if side == 'after' else 0], el): el, par = par, par.P
+    return el
+def _lang_above(el):
+    while is_elem(el) and '/Lang' not in el and el.objgen in parent_of: el = parent_of[el.objgen]
+    return str(el.Lang) if is_elem(el) and '/Lang' in el else str(pdf.Root.get('/Lang', ''))
+MOVED_TEXT = {}                       # the blocks of a text a person moved: the back matter step never takes them for its entries (_bm_collect)
+def op_move_text(spec):
+    """#227 (row 14): each text that a person gave a place (work order key move_text) is read there: one tag, or tags that stand next to each other, whole
+    and in their order. Everything is asked before anything is written; one that can't be moved stays as it is and is listed. After the section moves,
+    so that a section's move takes no text back, and before the figure step, which may put a figure of the page beside it."""
+    with kids_kept():
+        log[latetext.LOG] = _late_offers()          # for the review page, before the moves: the same offers whatever the person chose. In both kinds of trial run, and in a run's own apply, which review/core.py's keep_trial() takes for one
+        good, bad = latetext.asked({latetext.KEY: spec})
+        for m in bad: reject('move_text', 'the entry is not a choice from the review page')
+        if not good: return
+        T = _Late(); todo, taken = [], set()
+        for m in good:
+            why, els = None, [T.find(r) for r in m['tags']]; n = T.find(m['to']['next_to']); mine = {b['id'] for e in els if e is not None for b in _inside(T.F, e)}
+            held = lambda r: any(f'{og[0]} {og[1]}' == r.get('obj') for og in eff_pg if og in INPUT_TAGS and og not in T.tags)      # there, but in a list, a table or a note
+            if None in els or not mine: why = latetext.INSIDE if any(e is None and held(r) for e, r in zip(els, m['tags'])) else latetext.GONE
+            elif n is None: why = latetext.PLACE_INSIDE if held(m['to']['next_to']) else latetext.NO_PLACE
+            elif len(_side_by_side(els)) != 1: why = latetext.APART
+            elif not all(_boxes(e.P) for e in (*els, n)) or any(e.objgen in IN_TABLE for e in els): why = latetext.INSIDE
+            elif mine & taken: why = latetext.TWICE
+            elif {b['id'] for b in _inside(T.F, n)} & mine: why = latetext.SELF
+            if why: reject(f'move_text PDF {m["page"]}', why); continue
+            taken |= mine; todo.append((m, els, n, mine))
+        for x in list(todo):
+            m, els, n, mine = x; at = _inside(T.F, n); i = at[-1]['at'] + 1 if m['to']['side'] == 'after' else at[0]['at']
+            read = lambda bs: next((b for b in bs if b['kind'] == 'text' and b['pages'] and b['id'] not in taken), None)
+            why = latetext.BOTH if {b['id'] for b in at} & taken else latetext.SENTENCE if latetext.in_sentence(read(reversed(T.blocks[:i])), read(T.blocks[i:]), T.text) else None
+            if why: reject(f'move_text PDF {m["page"]}', why); todo.remove(x)
+        put = {}                                                # the last text put after a tag: the next one for the same place is read after it
+        for m, els, n, mine in sorted(todo, key=lambda x: min(T.by[i]['at'] for i in x[3])):
+            par, tp, side = els[0].P, n.P, m['to']['side']; was = max((b['pages'][-1] for b in T.blocks[:min(T.by[i]['at'] for i in mine)] if b['pages'] and b['kind'] == 'text' and b['id'] not in mine), default=None)
+            for e in els:                                       # its page and its language may come from the section it leaves
+                epg, la = eff_pg.get(e.objgen), _lang_above(e)
+                if '/Pg' not in e and epg: tree_set(e, '/Pg', pages[epg - 1].obj)
+                if '/Lang' not in e and la != _lang_above(tp): e.Lang = pikepdf.String(la)
+            ids = {e.objgen for e in els}; set_kids(par, [k for k in kids(par) if not (is_elem(k) and k.objgen in ids)])
+            ks = kids(tp); j = next(i for i, k in enumerate(ks) if same(k, put.get((n.objgen, side), n))) + (side == 'after')
+            set_kids(tp, ks[:j] + els + ks[j:])
+            for e in els: tree_set(e, '/P', tp)
+            if side == 'after': put[(n.objgen, side)] = els[-1]
+            _drop_empty(par); T.F.read(par, tp); reindex()
+            for e in els: PLACED.add(e.objgen); MOVED_TEXT.update({b['id']: b['el'] for b in _inside(T.F, e)})
+            ok('order: text moved to the place a person chose'); r = m['to']['next_to']
+            log.setdefault(latetext.DONE, []).append({'id': m.get('id'), 'page': m['page'], 'label': labels.get(m['page']), 'text': m.get('text') or els and T.ref(els[0])['text'], 'tags': len(els), 'was_after_page': was, 'side': side,
+                                                      'next_to': {'page': T.F.pp(n)[-1 if side == 'after' else 0], 'text': latetext.cut(r.get('text') or ''), 'type': S(n)}, 'by': m['by'], **{k: m[k] for k in ('on', 'session') if m.get(k)}, '_els': els, '_n': n})
+def _check_text_moves():
+    """After the figure step: each moved text still stands next to the tag the person chose, with nothing but figures, tables, captions and other moved text
+    between them. The marked text it is read next to, of any type, is written into the log, for verify.py to find again in the finished PDF."""
+    ms = [(m, m.pop('_els'), m.pop('_n')) for m in log.get(latetext.DONE) or [] if '_els' in m]      # tags: out of the log before anything can fail
+    if not ms: return
+    T = _Late()
+    def areas(b):
+        out = []
+        for p, sk, k in desc_runs(b['el'], eff_pg.get(b['id'])):
+            cs = RI.chars_at(p, sk, k) if p else []
+            if any(c['text'].strip() for c in cs): out.append([p, *(round(f(c[k_] for c in cs), 1) for f, k_ in ((min, 'x0'), (min, 'top'), (max, 'x1'), (max, 'bottom')))])
+        return out
+    for m, els, n in ms:
+        after = m['side'] == 'after'; mine = {b['id'] for e in els for b in _inside(T.F, e)}; own = [b for b in T.blocks if b['id'] in mine]
+        at = [i for i, b in enumerate(T.blocks) if b['id'] in mine]; to = [b['at'] for b in _inside(T.F, n)]
+        gap = T.blocks[to[-1] + 1:at[0]] if after else T.blocks[at[-1] + 1:to[0]]
+        if not at or not to or (to[-1] > at[0] if after else at[-1] > to[0]) or any(b['kind'] == 'text' and b['pages'] and b['id'] not in MOVED_TEXT for b in gap):
+            reject(f'move_text PDF {m["page"]}', 'after the later steps it was not next to the text that the person chose'); continue
+        near = next((b for b in (reversed(T.blocks) if after else T.blocks) if b['id'] not in MOVED_TEXT and areas(b) and (b['at'] < at[0] if after else b['at'] > at[-1])), None)
+        between = [{'kind': 'table' if mapped(S(b['el'])) == 'Table' or _holds(b['el'], ('Table',)) else 'caption' if b['kind'] == 'cap' else 'figure', 'pages': b['pages']} for b in gap if b['pages'] and b['id'] not in MOVED_TEXT]
+        others = [o['page'] for o, es, _n in ms if o is not m and {b['id'] for e in es for b in _inside(T.F, e)} & {b['id'] for b in gap}]
+        if between or others: m['between'] = between + [{'kind': 'moved text', 'pages': [p]} for p in others]      # for the report: what is read between the two
+        m['check'] = {'side': m['side'], 'mine': [a for b in own for a in areas(b)], 'beside': near and areas(near)[-1 if after else 0]}
 def op_fix_figure_order(_spec):
     """Figures and tables read away from their page go back to it (lib/latefig.py says where, or why not), but for the ones a person
     left where they are (work order key figures_stay). The step before this rule took the last block before the first one of a later
@@ -6002,7 +6249,7 @@ def page_figure_check(pno):
     if page.obj.get('/Annots'): return f'has {len(page.obj.Annots)} annotation(s) (links)', 0
     if not (inv['images'] or inv['paths']): return 'only text is drawn (no image or path): real text, not a figure', 0
     if pno not in _PF_TEXT:            # read from the original, so one answer per page for the run (review 04 L-g)
-        with pdfplumber.open(SRC, pages=[pno]) as one:
+        with pdfplumber.open(READ, pages=[pno]) as one:
             _PF_TEXT[pno] = pagefig.text_outside(one.pages[0])
     out, printed = _PF_TEXT[pno]
     if out: return (f'{len(out):,} of {len(printed):,} printed characters lie outside the drawing: a page of text, '
@@ -6033,7 +6280,7 @@ def fix_page_figures():
             res['left'].append({'page': pno, 'label': labels.get(pno), 'why': why})
             if pno in alts: reject(f'page_figures {PG(pno)}', f'page not wrapped: {why}')
             continue
-        with pdfplumber.open(SRC, pages=[pno]) as one:
+        with pdfplumber.open(READ, pages=[pno]) as one:
             pg = one.pages[0]; L, T, R, B = (float(v) for v in pg.mediabox)
             objs = pg.chars + pg.images + pg.rects + pg.lines + pg.curves
             if not objs: objs = [{'x0': L, 'x1': R, 'top': T, 'bottom': B}]           # e.g. only a shading: the whole page
@@ -9596,7 +9843,7 @@ def _bm_collect():
             not any(is_elem(k) and _bm_type(k) == 'LBody' for k in kids(par))
         #   ^ a list item left with only its label (its empty LBody removed: Sample T3's years as labels, each work's text in
         #     paragraphs of its own): the label is read as a paragraph, so its year reaches the plan and the rebuild
-        if pog in bad or (t in BM_SKIP or S(n) in BM_SKIP) and not lbl_only: bad.add(og); continue
+        if pog in bad or (t in BM_SKIP or S(n) in BM_SKIP) and not lbl_only or og in MOVED_TEXT and t not in BM_HEADS: bad.add(og); continue      # #227: a text a person placed is no entry
         if pog in spoken or '/ActualText' in n or '/Alt' in n: spoken.add(og)
         pg = eff_pg.get(og)
         if t in BM_HEADS:
@@ -9954,6 +10201,11 @@ def _bm_rebuild(cands, blocks, belem, text, rheads):
         why_f = stm_refusal([units[u]['kid'] for u in range(len(units)) if grp(u)[0] == 'new' and isinstance(units[u]['kid'], pikepdf.Dictionary)])
         if why_f: fail('stm_refusal', form=why_f, entries=n_ent); continue   # review 10 F2: a moved form run whose index entry
                                                      #   can't be set (a shared form, no /StructParents), checked before any write
+        def plain(m):                                # a paragraph set apart that stays one: not a piece of an entry read with it (a list's last item)
+            us = [u for u, un in enumerate(units) if (un['block'] if un.get('orig') is None else un['orig']) == m]
+            return not us or any(grp(u)[0] == 'old' or grp(u)[1] in xonly for u in us)
+        told = {m: w for m, w in apart.items() if m not in back}; late = rec.pop('left_out', [])[len(told):]       # those of back, judged above
+        if said := _bm_left_out({m: w for m, w in told.items() if plain(m)}, blocks, text).get('left_out', []) + late: rec['left_out'] = said
         todo.append((cd, rec, E, units, ents, own, stay, groups, n_ent, r, lists, xonly, gchars))
     for cd, rec, E, units, ents, own, stay, groups, n_ent, r, lists, xonly, gchars in todo:      # every check made: now the writes
         def grp(u): o = own[u]; return ('old', units[u]['block']) if o == 'old' or o in stay else ('new', o)
@@ -10242,7 +10494,7 @@ def fix_contents_heads():
     if ROLE != 'intake' or not CT_HEADS or not CT_ITEMS: return
     ai = ai_order()
     if not ai: return                            # reviewed, and what the person turned down isn't known
-    said = {obj(it['obj']).objgen for o in (wo, ai) for it in o.get('retype') or []} | group_lines() | IN_TABLE
+    said = {obj(it['obj']).objgen for o in (wo, ai) for it in o.get('retype') or []} | group_lines() | IN_TABLE | RESTORED_OG
     styles = {*(wo.get('rolemap') or {}), *(ai.get('rolemap') or {})}
     reindex(); lines, els, plain = [], [], {DOC.objgen}      # plain: the document, its sections, and Divs: a paragraph anywhere else is part of something
     for e, par in all_elems():
@@ -10270,10 +10522,11 @@ def fix_contents_heads():
 def heading_list():
     """#227 (283): every heading of the result in reading order, and each line that a rule named, heading or not (lib/headlist.py)."""
     reindex(); rs = ruleheads.rows(log); hits = ruleheads.match([x['row'] | {'step': x['step']} for x in RULE_ROWS], rs); mine = {RULE_ROWS[i]['el'].objgen: rs[n] for n, i in hits.items()}; out = []
+    of = {h.objgen: p for p, h in SPLIT_HEADS.items()}               # F4a: a heading separated from its text goes by its paragraph's number, as the choice does
     for e, _ in all_elems():
         now, r = mapped(S(e)), mine.get(e.objgen)
         if r is None and not re.fullmatch('H[1-6]', now): continue
-        pg = next((p for p, _s, _m in desc_runs(e, eff_pg.get(e.objgen))), eff_pg.get(e.objgen)); og = e.objgen
+        pg = next((p for p, _s, _m in desc_runs(e, eff_pg.get(e.objgen))), eff_pg.get(e.objgen)); og = of.get(e.objgen, e.objgen)
         x = headlist.entry(pg, elem_gaptext(e), S(e), now, f'{og[0]} {og[1]}' if og in INPUT_TAGS else None, *((r['id'], r['now']) if r else ()))
         if r and pg and (b := box_of(e, pg)): x.update(box=[round(v, 1) for v in b], vis=[round(v, 1) for v in PL.pages[pg - 1].vis])      # where the page's picture shows it
         out.append(x)
@@ -10795,6 +11048,12 @@ def _nl_write(res, units, r, p, shared=None):
         return e
     def page_of(us): return next((c['pg'] for u in us for c in units[u]['chars'] if c.get('pg')), units[us[0]].get('pg'))
     line_at = {uk: i for i, l in enumerate(r['read']) for uk in l['chars']}
+    whole, key_of = {}, {u: k for k, us in p['us_of'].items() for u in us}      # a note left as text: how the paragraph it stands in reads now (its next line may be the next heading)
+    flat = lambda t: re.sub(r'\W', '', t)
+    for g in p['unsure']:
+        u0 = r['read'][G_[g]['paras'][0][0]]['chars'][0][0]; k0, one_ = key_of.get(u0), flat(line[G_[g]['paras'][0][0]][:40])
+        t_ = ' '.join(GT([c for u in p['us_of'].get(k0, ()) if k0[0] == 'p' or same(units[u]['in'], units[u0]['in']) for c in units[u]['chars']]).split())
+        if one_ and flat(t_).startswith(one_) and len(flat(t_)) > len(one_): whole[g] = {'whole': latetext.cut(t_)}
     pos = {u: n for n, u in enumerate(sorted((u for u, k in r['of'] if k == 0), key=lambda u: (r['of'][u, 0], line_at[u, 0])))}      # each run's printed place
     for key, us in p['us_of'].items():
         if key[0] == 'old': continue
@@ -10820,7 +11079,7 @@ def _nl_write(res, units, r, p, shared=None):
     for a in p['resume']:
         for k in ('/ContinuedFrom', '/ContinuedList'):
             if k in a: del a[k]
-    def named(gs): return [{'page': G_[g]['page'], 'starts': line[G_[g]['paras'][0][0]][:40], **({'runs_on': True} if g == p['left'] else {'maybe': True} if G_[g].get('maybe') else {})} for g in gs]
+    def named(gs): return [{'page': G_[g]['page'], 'starts': line[G_[g]['paras'][0][0]][:40], **whole.get(g, {}), **({'runs_on': True} if g == p['left'] else {'maybe': True} if G_[g].get('maybe') else {})} for g in gs]
     res.update(notes=len(p['built']), sequences=r['counts'], lists_dissolved=p['lists'], lines=r['lines'], reordered=p['reordered'], unsure=named(p['unsure']),
                subheadings=named([g for g, x in enumerate(G_) if x['kind'] == 'head']))
     g0 = min(p['built'])                            # 196r: a later page tagged before the first note is read as text before the notes: say so
@@ -10838,9 +11097,10 @@ STEPS = [('leftover_text', op_leftover_text), ('artifacts', op_artifacts), ('off
          ('tables_from_scans', op_tables_from_scans), ('text_pages', op_text_pages), ('rolemap', op_rolemap_standard), ('retype', op_retype), ('heading_groups', op_heading_groups), ('missed_h1', op_missed_h1), ('list_rule', op_list_rule), ('flatten', op_flatten), ('tables', op_tables), ('alt', op_alt),
          ('move_to_document_start', op_move_to_document_start), ('captions', op_captions), ('lists', op_lists),
          ('toc', op_toc), ('notes', op_notes), ('drop_caps', op_drop_caps), ('link_text', op_link_text), ('language', op_language), ('hyphens', op_hyphens), ('split_words', op_split_words), ('links', op_links), ('spoken_words', op_spoken_words),
-         ('move_section', op_move_section), ('fix_figure_order', op_fix_figure_order),
+         ('move_section', op_move_section), ('move_text', op_move_text), ('fix_figure_order', op_fix_figure_order),
          ('toc', op_toc_finalize), ('remove_empty_containers', op_remove_empty_containers)]
 wo.setdefault('links', {})                 # links are always tied to their text and described
+if RESTORED_PAGES and (_rtp := restored_text_pages()): wo['text_pages'] = [*(wo.get('text_pages') or []), *_rtp]
 PICTURE_PAGES = {eff_pg.get(el.objgen) for el, _ in all_elems() if mapped(S(el)) == 'Figure'} - {None}   # as audit.py read them: a step may hide a picture before op_list_rule asks
 tables_as_they_were(); figures_as_they_were()      # before any step changes a type (settle_tables, drop_figure_speech)
 for fn in (fix_root, fix_flags):
@@ -10848,7 +11108,7 @@ for fn in (fix_root, fix_flags):
     except Exception as e: log['failed'].append({'op': fn.__name__, 'error': f'{type(e).__name__}: {e}'[:300]})
 try: prove_numbers()
 except Exception as e: log['failed'].append({'op': 'prove_numbers', 'error': f'{type(e).__name__}: {e}'[:300]})
-ALWAYS = {'leftover_text', 'offpage', 'missed_h1', 'list_rule', 'drop_caps', 'link_text', 'language', 'hyphens', 'spoken_words', 'split_words', 'ocr_corrections'}    # mechanical: run whether or not the work order asks (#176: hyphens; #210: a person's corrections, from APPLY_OCR_CORRECTIONS)
+ALWAYS = {'leftover_text', 'offpage', 'missed_h1', 'list_rule', 'drop_caps', 'link_text', 'language', 'hyphens', 'spoken_words', 'split_words', 'ocr_corrections', 'move_text'}    # mechanical: run whether or not the work order asks (#176: hyphens; #210: a person's corrections, from APPLY_OCR_CORRECTIONS)
 ON_UNLESS_FALSE = {'fix_figure_order'}            # runs unless the work order turns it off for this book (false)
 if wo.get('fix_figure_order') is False: log['figure_order_off'] = True
 def trial_stop(mode):
@@ -10871,7 +11131,10 @@ for key, fn in STEPS:
         except Exception as e: log['failed'].append({'op': key, 'error': f'{type(e).__name__}: {e}'[:300]})
         if key == 'artifacts' and wo.get(key) is None: HEADS_AT.clear()      # #227: only page numbers were asked for: nothing else changes
         if before_ is not None: HIDDEN_GONE.update(before_ - {e.objgen for e, _ in all_elems()})   # 137b: tags hiding removed
-    if key == 'fix_figure_order': trial_stop('moves')
+    if key == 'fix_figure_order':
+        try: _check_text_moves()
+        except Exception as e: log['failed'].append({'op': 'move_text', 'error': f'{type(e).__name__}: {e}'[:300]})
+        trial_stop('moves')
 try: fix_page_figures()
 except Exception as e: log['failed'].append({'op': 'fix_page_figures', 'error': f'{type(e).__name__}: {e}'[:300]})
 try: fix_notes()
@@ -10928,6 +11191,9 @@ left = [S(k) for k in kids(st) if is_elem(k) and not same(k, DOC)]
 if left: log['deferred'].append({'what': 'elements still outside the Document', 'count': len(left)})
 if os.environ.get('APPLY_DRAFT') == '1':
     pdf.docinfo['/RemediationDraft'] = 'Not final: built during review, not verified, no review record. Finish makes the real result.'
+    try:
+        with pdf.open_metadata(set_pikepdf_as_editor=False, update_docinfo=False) as meta: meta['{http://ns.adobe.com/pdfx/1.3/}RemediationDraft'] = 'Not final'
+    except Exception as e: log['failed'].append({'op': 'draft_mark', 'error': f'{type(e).__name__}: {e}'[:300]})      # the entry above still says it
 if TRIAL:                                  # check mode only (production stopped at trial_stop): the save runs, into memory
     import io
     pdf.save(io.BytesIO())

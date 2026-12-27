@@ -5,6 +5,7 @@ where the words stand in rows and columns, so the AI and a person know that a ta
 
     page_words(chars, vis)        [x0, top, x1, bottom, text, runs] of a page's words, from the audit's characters
     find(words, w, h)             the regions of one page: kind "table", "unclear", or why it is none (contents, index, …)
+    says_continued(regions, …)    marks a page's first table when a line "(continued)" stands right above it
     book(pages)                   the digest's scan_tables: one entry a region, with its caption, what is unsure, what it may continue
 
 It only looks. Nothing is tagged, moved or hidden because of it, and a region is never called more than likely: rows, columns and headers
@@ -29,12 +30,13 @@ isnum = lambda t: bool(t.split()) and sum(bool(NUM.match(q)) for q in t.split())
 numeric_row = lambda r: sum(isnum(c['t']) for c in r) >= 2
 text_of = lambda line: ' '.join(w[4] for w in line['w'])
 
-def page_words(chars, vis=None):
+def page_words(chars, vis=None, hidden=False):
     """The page's words as [x0, top, x1, bottom, text, {(stream, MCID)}], in the order the file draws them. A scan's layer may cut a word
-    into several runs: the pieces join when they touch on one line. vis: the visible page area; words outside it are left out."""
+    into several runs: the pieces join when they touch on one line. vis: the visible page area; words outside it are left out. hidden: with the words
+    the file hides from a reader."""
     out, last = [], None
     for c in chars:
-        if c.get('tag') == 'Artifact': continue
+        if c.get('tag') == 'Artifact' and not hidden: continue
         if c['text'].isspace(): last = None; continue
         y = (c['top'] + c['bottom']) / 2
         if last is not None and abs(y - last['y']) < 3 and -3 < c['x0'] - last['w'][2] < .28 * max(c['bottom'] - c['top'], 4):
@@ -229,6 +231,18 @@ def _kind(L, start, grid, full, cells, cols, numc, words, share, fill, cross, M,
     return 'table' if s >= 5 else 'unclear' if s >= 4 else 'weak', why
 
 
+ALONE = re.compile(r'\W*C?(?:contin(?:ued|uation)|cont[’\'.]?d|cont\.)\W*', re.I)      # a line that is only this; OCR reads its first bracket as a C, too
+def says_continued(regions, chars, vis=None):
+    """Marks the page's first likely or unclear table with 'headed' when a line that says only "(continued)" stands right above it or above its column
+    names (at most two lines of them). The auto-tagger often hides that line, and the names with it, as a page header: hidden words count too."""
+    r = next((r for r in regions if r['kind'] in ('table', 'unclear')), None)
+    if r is None: return regions
+    L, H = lines_of(page_words(chars, vis, hidden=True)); top = r['ys'][0] if r['ys'] else r['bbox'][1] + r['H']
+    at = next((k for k, q in enumerate(L) if q['m'] > top - .55 * H), len(L))              # the region's first line; it may be that line itself
+    if any(ALONE.fullmatch(text_of(L[k])) and top - L[k]['m'] < 8 * H for k in range(max(0, at - 3), min(at + 1, len(L)))): r['headed'] = True
+    return regions
+
+
 # ---- the whole book: the digest's scan_tables
 NUMBER = re.compile(r'^\W{0,3}(?:table|tab\.|appendix table)\s*([0-9]+(?:[.\-–][0-9]+)*[a-z]?|[ivxl]+)\b', re.I)
 
@@ -254,7 +268,7 @@ def book(pages):
                 if num and old and num.group(1).casefold() == old.group(1).casefold(): cont = 'the same table number'
                 elif r['continued'] and not (num and old): cont = 'the page says continued'
                 elif not r['caption'] and not num and _columns_match(b['region'], r) and b['region']['bbox'][3] > .6 * b['h'] and r['bbox'][1] < .25 * h:
-                    cont = 'the same columns, no title of its own'
+                    cont = 'the page says continued' if r.get('headed') else 'the same columns, no title of its own'
                 if cont: cont = {'page': b['page'], 'why': cont}
             cap = re.sub(r'\s+', ' ', r['caption'] or '').strip()
             out.append({'page': page, 'label': label, 'kind': r['kind'], 'rows': r['rows'], 'cols': len(r['cols']), 'why': r['why'],

@@ -307,6 +307,12 @@ def test_the_first_review_and_the_first_apply_are_the_terminal_commands(setup):
     assert v['title'] == 'Review the AI\'s decisions → closed without "Finish review" (4:20 PM)'
     (W / 'review.json').write_text(json.dumps({'reviewer': 'Kim', 'date': '2026-11-01'}))
     assert runs.job_view(s, jobs.load(s['jobs'], j['id']))['result'] == 'review finished (Kim, 4:20 PM), applied next'
+    (W / 'review.json').rename(W / 'kept.json')                                      # blind QA #9: the report took it into Session 1
+    jobs.update(s['jobs'], j['id'], then_job='20261101-162001-2-apply'); go = lambda: runs.job_view(s, jobs.load(s['jobs'], j['id']))['result']
+    assert go() == 'review finished (reviewer not recorded, 4:20 PM); its apply started'
+    (W / 'reviews' / 'sessions').mkdir(parents=True); (W / 'reviews' / 'sessions' / '001.json').write_text(json.dumps({'id': '001', 'status': 'applied', 'reviewer': 'Kim'}))
+    assert go() == 'review finished (Kim, 4:20 PM); its apply started'
+    (W / 'reviews' / 'sessions' / '001.json').unlink(); (W / 'kept.json').rename(W / 'review.json'); jobs.update(s['jobs'], j['id'], then_job=None)
     with pytest.raises(ValueError, match='The review is finished'): runs.start_first_review(s, 'book/rv', str(W), 8123)
     a = runs.start_first_apply(s, 'book/rv', str(W))
     assert a['kind'] == 'apply' and a['argv'] == ['bash', 'run_api.sh', str(src), 'book', 'rv']

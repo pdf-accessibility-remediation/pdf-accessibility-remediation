@@ -130,7 +130,7 @@ def test_the_page_keeps_what_was_taken_out_and_gives_each_line_one_choice(tmp_pa
         kept.add('l138'); pnSync(); said.push(made[g.id].value,ADDABLE.keep_line.filter(pnHides).map(l => l.id)); (typeof print === 'undefined' ? console.log : print)(JSON.stringify(said));'''
     go = lambda out, kept=(), tail=tail: json.loads(ran(tmp_path, start % (json.dumps(out), json.dumps(list(kept))) + part + tail)[0])
     # another window hid the group, all but its first page, while the third was taken out here: this window then holds both, so its next click hides neither
-    draw = page[page.index("  for (const k of keys) if (k.startsWith('decision:'))"):page.index('  if (!state.reviewer && TW_DEFAULTS')]
+    draw = page[page.index("  for (const k of keys) if (k.startsWith('decision:'))"):page.index('  sName.value = state.session_name || NAME_DEFAULT; sNotes.value = padNotes.value')]
     assert go({}, (), '''const g = PNG[0], VTICK = {}, said = [pnGoneList(g)], keys = ['added:' + g.id, 'pnout:r1']; pnOut(g).add(2); pnHold(); made[g.id] = {value: {choice: 'hide', except: [0]}};
         %s said.push(made[g.id].value); (typeof print === 'undefined' ? console.log : print)(JSON.stringify(said));''' % draw) == [[], {'choice': 'hide', 'except': [0, 2]}]
     assert go({'r1': {'sha': 'abc', 'except': [1]}}, ['l338']) == [[1, 2], {'r1': {'sha': 'abc', 'except': [1, 3]}}, {}, {'choice': 'leave', 'except': []}, []]      # none is left to hide

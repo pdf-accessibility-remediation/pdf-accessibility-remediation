@@ -13,6 +13,14 @@ The audit writes every line that could belong to such a group to a file of its o
     addable, on_page, find, widen     the groups as the review page shows them, and those a person starts from one line of a page (forget: and removes)
     add, settle, check_orders, short  a choice in the work order, as in lib/ruleheads.py
     retypes(wo)                       {obj: (level, group)}: the changes a choice makes, for apply.py and the review page's checks
+    cut, cut_at                       where a heading and the text in the same paragraph can be separated: for the audit, and again for apply.py
+
+A heading in the same paragraph as its text (`joined`): `cut` says whether the tag can be taken apart between the two.
+    between   the heading fills the first parts of the paragraph, and the text begins with a part of its own: a person may tick it
+    order     the heading's parts are not the first ones, or text stands beside it on its line
+    inside    the heading and the text share a part
+`after` holds the first words of the text that stays a paragraph, and `runs_on` is set when the sentence goes on there. `place` is a list, a note, a
+caption and the like that the paragraph stands in, where no heading can stand. A file from before this has no `cut`: nothing in it can be ticked.
 
 A choice is an entry of the work order's `heading_groups`: {id, level, lines: [{obj, page, text, y, of, by, on}], left: [the same]}. Every line keeps
 the name and the day of the person who decided it, so a later review that changes one line doesn't sign the others again. `y` (the height on the page, in
@@ -48,6 +56,19 @@ TEXT, LABEL = 'already decided to be ordinary text', 'a part or chapter label, w
 NUMBERING = 'numbered in another way than most of the others'
 OTHER = 'its words or its place on the page are not those of the line that was chosen'
 JOINED = 'This heading is in the same paragraph as its text, so it can\'t be made a heading here.'
+NOT_SAFE = 'This heading is in the same paragraph as its text. The heading and its text can\'t be separated safely here.'
+SEPARATED = 'This heading is in the same paragraph as its text. If you tick it, the heading and the text are separated. The words stay the same.'      # beside a line that can be ticked
+BETWEEN, ORDER, INSIDE = 'between', 'order', 'inside'
+RUNS_ON, COPYRIGHT = 'the sentence goes on in the text after it', 'part of a copyright notice'
+AFTER = 80                       # characters of the text after the heading that are shown
+# where no heading can stand, with the words for it. apply.py asks the same of the tag tree as it is by then
+PLACES = {**dict.fromkeys(('Table', 'THead', 'TBody', 'TFoot', 'TR', 'TH', 'TD'), 'a table'), **dict.fromkeys(('L', 'LI', 'Lbl', 'LBody'), 'a list'), **dict.fromkeys(('Note', 'FENote'), 'a note'),
+          **dict.fromkeys(('TOC', 'TOCI'), 'the contents list'), 'Caption': 'a caption', 'Link': 'a link', 'BibEntry': 'a bibliography entry', 'Index': 'the index', **dict.fromkeys(('Figure', 'Formula'), 'a picture'),
+          **dict.fromkeys(('H', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'Title'), 'another heading'), **dict.fromkeys(('Reference', 'Quote', 'Code', 'Span'), 'a line of text')}
+def in_place(what): return f'This line stands in {what}, where no heading can stand.'
+INSIDE_NOW, SPOKEN = 'its paragraph is part of {} by now, where no heading can stand', 'its paragraph has spoken text that covers the heading and the text'
+MOVED_ON = 'the heading is no longer the first part of its paragraph, or its words are not those the person saw'
+RETAGGED = 'another decision gave the whole paragraph another tag'
 
 
 def _l(x): return [r for r in x if isinstance(r, dict)] if isinstance(x, list) else []
@@ -97,6 +118,55 @@ def head_part(chars, bold):
         if not (c > .8 and caps < .4 and n >= 4 or b - heavy > .7 or s >= 1.15 * size): break
         out += r
     return out if 0 < len(out) <= 90 and len(out) < len(chars) else None
+
+
+def _beside(head, rest):
+    """Text of the rest stands on one of the heading's printed lines, close to it."""
+    for r in rows(head):
+        top, low, x0, x1, z = min(c['top'] for c in r), max(c['bottom'] for c in r), min(c['x0'] for c in r), max(c['x1'] for c in r), max(c['size'] for c in r)
+        if any(c['pg'] == r[0]['pg'] and min(c['bottom'], low) - max(c['top'], top) > .5 * min(c['bottom'] - c['top'], low - top) and c['x0'] - x1 < 3 * z and x0 - c['x1'] < 3 * z for c in rest): return True
+    return False
+
+
+def cut(parts, head):
+    """(BETWEEN, ORDER or INSIDE; how many parts belong to the heading, or None). parts: the printed characters of each of the paragraph's own parts (a run
+    of text, or a tag inside it), in the tag's order. head: head_part()'s characters, the same objects."""
+    mine = {id(c) for c in head}; full = [(i, sum(id(c) in mine for c in p), len(p)) for i, p in enumerate(parts) if p]
+    if any(0 < n < of for _, n, of in full): return INSIDE, None
+    first = [i for i, n, _ in full if n]
+    if not first or sum(n for _, n, _ in full) != len(mine) or first != [i for i, _, _ in full[:len(first)]] or len(first) == len(full): return ORDER, None
+    at = first[-1] + 1
+    return (ORDER, None) if _beside(head, [c for p in parts[at:] for c in p]) else (BETWEEN, at)
+
+
+def cut_at(parts, text):
+    """How many of the parts hold exactly these words, when they are the first ones, stand on one page, and text of its own follows; else None. For
+    apply.py, at the moment it separates them: what was joined, corrected or taken out before is told by it."""
+    want, got = _letters(text), ''
+    if not want: return None
+    for i, p in enumerate(parts):
+        got += _letters(''.join(c['text'] for c in p))
+        if not want.startswith(got): return None
+        if got == want: break
+    else: return None
+    head = [c for p in parts[:i + 1] for c in p]; at = i + 1
+    while at < len(parts) and parts[at] and not _letters(''.join(c['text'] for c in parts[at])) and _beside(head, parts[at]): head += parts[at]; at += 1      # a sign that ends the heading, drawn by itself
+    rest = [c for p in parts[at:] for c in p]
+    return at if len({c['pg'] for c in head}) == 1 and _letters(''.join(c['text'] for c in rest)) and not _beside(head, rest) else None
+
+
+def runs_on(head, after):
+    """The heading's sentence goes on in the text: a first line that is bold or in small capitals by its design, or by chance."""
+    a, b = head.strip(), START.sub('', after)[:1]
+    return bool(a) and bool(b) and a[-1] not in '.!?:。！？：' and b.islower()
+
+
+def refusal(x):
+    """Why a heading that shares its paragraph with its text can't be ticked, or None."""
+    if x.get('table'): return IN_TABLE_NOW
+    if x.get('place'): return in_place(x['place'])
+    if x.get('picture'): return IN_PICTURE
+    return None if x.get('cut') == BETWEEN else NOT_SAFE if x.get('cut') else JOINED
 
 
 def _look(x): return kind(x['text'], x['italic']), (x['bold'] or 0) >= .9, (x['italic'] or 0) >= ITALIC
@@ -195,19 +265,20 @@ def like(data, obj, level_of=lambda x: x.get('level'), taken=()):
     conditions don't count, and a reason the line has itself isn't held against the others. taken: lines that another group shows already."""
     book = Book(data); x = book.by_obj.get(obj)
     if x is None: return 'This line can\'t be found any more. Reload the page.'
-    if x.get('joined'): return JOINED
+    if x.get('joined') and refusal(x): return refusal(x)
     if x.get('table'): return IN_TABLE_NOW
     if x.get('picture'): return IN_PICTURE
     if _look(x)[0] is None and x['size'] < 1.1 * book.body and not _look(x)[1]:
         return 'This line looks like the ordinary text of the book, so there is no look to search for.'
     mine = unsuitable(x, book)
+    if x.get('joined'): mine = None
     same = [y for y in book.lines if y is x or _look(y) == _look(x) and abs(y['size'] - x['size']) <= SAME_LOOK and y['obj'] not in taken and unsuitable(y, book) in (None, mine)]
     low = max({y['size'] for y in same if y['size'] <= x['size']}, key=lambda s: (sum(s <= y['size'] <= s + SAME_LOOK for y in same), -s))
     return {'id': 'like-' + obj.replace(' ', '-'), 'kind': _look(x)[0], 'start': obj, 'lines': sorted((y for y in same if low <= y['size'] <= low + SAME_LOOK), key=_order)}
 
 
 def with_text(data, group):
-    """The headings in this look that share their paragraph with the text after them. They are shown and can't be ticked."""
+    """The headings in this look that share their paragraph with the text after them. None is ticked beforehand; one that can't be separated can't be ticked."""
     a = group['lines'][0]; sizes = [x['size'] for x in group['lines']]
     return sorted((x for x in _l(data.get('lines')) if x.get('joined') and _look(x) == _look(a) and min(sizes) <= x['size'] <= max(sizes)), key=_order)
 
@@ -274,13 +345,27 @@ def addable(data, wo=None, ap=None, was=None, labels=None):
     now = levels(data, wo, ap); level_of = lambda x: now.get(x['obj']); by = {x['obj']: x for x in _l(data.get('lines'))}; out, taken = [], set()
     for it in _l((was or {}).get(KEY)):
         old = [r.get('obj') for k in ('lines', 'left') for r in _l(it.get(k))]; g = sorted((by[o] for o in old if o in by), key=_order)
-        if g: out.append(_item({'id': it.get('id'), 'kind': kind(g[0]['text'], g[0]['italic']), 'lines': g}, data, level_of, labels, it)); taken |= set(old)
+        if g: out.append(_item({'id': it.get('id'), 'kind': kind(g[0]['text'], g[0]['italic']), 'lines': g}, data, level_of, labels, it, taken)); taken |= set(old) | shown(out[-1])
     art = (wo or {}).get('artifacts'); hidden = {r.get('obj') for r in _l((art if isinstance(art, dict) else {}).get('elements'))}
     for o in offers({**data, 'lines': [x for x in _l(data.get('lines')) if x['obj'] not in hidden]}, level_of):      # a line hidden from screen readers is no heading
         g = [x for x in o['lines'] if x['obj'] not in taken]
         if len(g) < len(o['lines']) and not fits([x for x in g if not level_of(x)]): continue
-        out.append(_item({**o, 'id': 'g' + g[0]['obj'].replace(' ', '-'), 'lines': g}, data, level_of, labels))
-    return out
+        out.append(_item({**o, 'id': 'g' + g[0]['obj'].replace(' ', '-'), 'lines': g}, data, level_of, labels, skip=taken)); taken |= shown(out[-1])
+    return out + [_item(g, data, level_of, labels) for g in in_text(data, taken | hidden)]
+
+
+def shown(t): return {r['obj'] for r in t['offer']['lines']}
+def in_text(data, taken=()):
+    """The headings that share their paragraph with their text and that no group above shows, by look: [{id, kind, lines}]. A group in which none can be
+    separated isn't offered: there would be nothing to decide."""
+    book, looks, out = Book(data), collections.defaultdict(list), []
+    for x in book.lines:
+        if x.get('joined') and x['obj'] not in taken and refusal(x) in (None, NOT_SAFE) and x['obj'] not in book.why and not book.page_number(x): looks[_look(x)].append(x)
+    for k, xs in looks.items():
+        for g in windows(xs):
+            g = sorted(g, key=_order)
+            if any(not refusal(x) for x in g): out.append({'id': 'j' + g[0]['obj'].replace(' ', '-'), 'kind': k[0], 'lines': g})
+    return sorted(out, key=lambda o: _order(o['lines'][0]))
 
 
 def sha(rows):
@@ -288,14 +373,23 @@ def sha(rows):
     return hashlib.sha256('\x1f'.join(sorted(f'{r["obj"]}|{r["page"]}|{r["text"]}' for r in rows)).encode()).hexdigest()[:16]
 
 
-def _item(g, data, level_of, labels=None, earlier=None):
-    lab = lambda p: (labels or {}).get(str(p)) or (labels or {}).get(p); p = g['lines'][0]['page']
+def _joined(x, lab):
+    """One heading that shares its paragraph with its text, as the page shows it: with the words after it, and why it can't be ticked or what to look at."""
+    why = refusal(x); odd = COPYRIGHT if re.search(r'©|\(c\)|\bcopyright\b', x['text'], re.I) else RUNS_ON if x.get('runs_on') else None
+    return {'obj': x['obj'], 'page': x['page'], 'label': lab(x['page']), 'text': x['text'].strip(), 'box': x['box'], 'vis': x['vis'], **{k: x[k] for k in ('y', 'of', 'cut', 'after') if k in x},
+            'joined': True, 'on': False, **({'why': why} if why else {'note': SEPARATED, **({'odd': odd} if odd else {})})}
+
+
+def _item(g, data, level_of, labels=None, earlier=None, skip=()):
+    """skip: lines that another group shows."""
+    lab = lambda p: (labels or {}).get(str(p)) or (labels or {}).get(p); p = g['lines'][0]['page']; plain = [x for x in g['lines'] if not x.get('joined')]; mine = {x['obj']: x for x in g['lines'] if x.get('joined')}
+    more = {x['obj']: x for x in with_text(data, g) if x['obj'] not in skip}; more = {**more, **mine} if plain or g.get('start') else mine
     rows = [{'obj': x['obj'], 'page': x['page'], 'label': lab(x['page']), 'text': x['text'].strip(), 'box': x['box'], 'vis': x['vis'], **{k: x[k] for k in ('y', 'of') if k in x}, **({'odd': o} if o else {}), 'on': on,
-             **({'level': l} if (l := level_of(x)) else {})} for x, o, on in marked(g['lines'], {x['obj'] for x in g['lines'] if x.get('level') and not level_of(x)})]
-    rows += [{'obj': x['obj'], 'page': x['page'], 'label': lab(x['page']), 'text': x['text'].strip(), 'box': x['box'], 'vis': x['vis'], 'on': False, 'why': JOINED} for x in with_text(data, g)]
+             **({'level': l} if (l := level_of(x)) else {})} for x, o, on in marked(plain, {x['obj'] for x in plain if x.get('level') and not level_of(x)})]
+    rows += [_joined(x, lab) for x in sorted(more.values(), key=_order)]
     e = None if not earlier else {'level': earlier.get('level'), **{k: {r['obj']: {'by': r.get('by'), 'on': r.get('on')} for r in _l(earlier.get(k))} for k in ('lines', 'left')}}
-    return {'id': f'add:{KIND}:{g["id"]}', 'kind': KIND, 'key': KIND, 'target': g['id'], 'label': f'Lines that look alike, from PDF {p}', 'page': p, 'page_label': lab(p), 'before': None, 'default': None,
-            'edit': KIND, 'options': list(LEVELS), 'context': {}, 'images': [], 'sha': sha(rows), 'offer': {'kind': g['kind'], 'level': suggested(data, g['lines'], level_of), 'lines': rows, **({'start': g['start']} if g.get('start') else {})},
+    return {'id': f'add:{KIND}:{g["id"]}', 'kind': KIND, 'key': KIND, 'target': g['id'], 'label': f'Lines that look alike, from PDF {p}' if plain else f'Headings in the same paragraph as their text, from PDF {p}', 'page': p, 'page_label': lab(p), 'before': None, 'default': None,
+            'edit': KIND, 'options': list(LEVELS), 'context': {}, 'images': [], 'sha': sha(rows), 'offer': {'kind': g['kind'], 'level': suggested(data, g['lines'], level_of), 'lines': rows, **({'start': g['start']} if g.get('start') else {}), **({} if plain else {'joined': True})},
             **({'earlier': e} if e else {})}
 
 
@@ -306,15 +400,15 @@ def find(adds, data, obj, wo=None, ap=None, labels=None):
     now = levels(data, wo, ap); level_of = lambda x: now.get(x['obj'])
     g = like(data, obj, level_of, {r['obj'] for t in have for r in t['offer']['lines']})
     if isinstance(g, str): return g
-    have.append(_item(g, data, level_of, labels)); return have[-1]
+    have.append(_item(g, data, level_of, labels, skip={o for t in have for o in shown(t)} - {obj})); return have[-1]
 
 
 def on_page(adds, data, page, wo=None, ap=None, labels=None):
     """The lines of a page that a person may start a group from, from the top: {obj, text, box, vis, level?, card?: the group that shows it, why?}."""
     now = levels(data, wo, ap); card = {r['obj']: t['id'] for t in adds.get(KIND) or [] for r in t['offer']['lines'] if not r.get('why')}
-    why = lambda x: JOINED if x.get('joined') else IN_TABLE_NOW if x.get('table') else IN_PICTURE if x.get('picture') else None
+    why = lambda x: refusal(x) if x.get('joined') else IN_TABLE_NOW if x.get('table') else IN_PICTURE if x.get('picture') else None
     return [{'obj': x['obj'], 'text': x['text'].strip(), 'box': x['box'], 'vis': x['vis'], **({'level': now[x['obj']]} if x['obj'] in now else {}),
-             **({'card': card[x['obj']]} if x['obj'] in card else {}), **({'why': w} if (w := why(x)) else {})}
+             **({'joined': True, **{k: x[k] for k in ('cut', 'after') if k in x}} if x.get('joined') else {}), **({'card': card[x['obj']]} if x['obj'] in card else {}), **({'why': w} if (w := why(x)) else {})}
             for x in sorted((x for x in _l(data.get('lines')) if x['page'] == page), key=_order)]
 
 
@@ -344,7 +438,7 @@ def add(wo, t, v, reviewer='', tag=None, by='', names=None):
     e = t.get('earlier') or {}; today = datetime.date.today().isoformat(); on = set(on); names = names if isinstance(names, dict) else {}
     def row(r, was):
         w, n = was.get(r['obj']) or {}, str(names.get(r['obj']) or by or '').strip()
-        return {**{k: r[k] for k in ('obj', 'page', 'text', 'y', 'of') if k in r}, **(dict(w) if w.get('by') and n in ('', w['by']) else {'by': n or str(reviewer or '').strip(), 'on': today})}
+        return {**{k: r[k] for k in ('obj', 'page', 'text', 'y', 'of', 'cut') if k in r}, **(dict(w) if w.get('by') and n in ('', w['by']) else {'by': n or str(reviewer or '').strip(), 'on': today})}
     new = [row(r, (e.get('lines') or {}) if e.get('level') == to else {}) for o, r in rows.items() if o in on and r.get('level') != to]
     left = [row(r, e.get('left') or {}) for o, r in rows.items() if o not in on and r.get('level') != to]
     if not new: return 'every ticked line has this level already'
@@ -375,7 +469,7 @@ def check_orders(wo, data, drop):
     by = {x['obj']: x for x in _l((data or {}).get('lines'))}; good, seen = [], set()
     for it in wo[KEY] if isinstance(wo[KEY], list) else []:
         rows = _l(it.get('lines')) if isinstance(it, dict) else []; both = rows + (_l(it.get('left')) if rows else [])
-        ok = lambda r: (x := by.get(r.get('obj'))) and x['page'] == r.get('page') and alike(x, r) and not (x.get('joined') or x.get('table') or x.get('picture'))
+        ok = lambda r: (x := by.get(r.get('obj'))) and x['page'] == r.get('page') and alike(x, r) and (r.get('cut') == BETWEEN and not refusal(x) if x.get('joined') else not (r.get('cut') or x.get('table') or x.get('picture')))
         why = ('' if rows else 'no line is ticked') or ('not a heading level' if it.get('level') not in LEVELS else UNKNOWN if not all(map(ok, both)) else NOBODY if not all(r.get('by') for r in both)
                                                        else TWICE if seen & {r['obj'] for r in rows} or len({r['obj'] for r in both}) < len(both) else '')
         if why: drop(KEY, short(it), why); continue

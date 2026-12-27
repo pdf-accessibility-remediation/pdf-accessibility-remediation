@@ -31,7 +31,6 @@ from . import logs, config
 from lib import dates as D
 
 ACTIVE = ('queued', 'running')
-CHANGING = ACTIVE + ('needs-spend', 'interrupted')   # every status a job can still leave (the home page's lighter check, #93)
 
 def can_change(j):
     """Can this job's status still change? Queued, running and needs-spend can; an interrupted one only while it may be

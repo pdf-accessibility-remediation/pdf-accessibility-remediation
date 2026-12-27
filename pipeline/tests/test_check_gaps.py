@@ -13,16 +13,16 @@ from test_review_core import gap_digest, gap_ids
 RULE = 'A book should have a single H1 heading for its title.'
 def head(n, level, text, **kw): return {'page': n, 'level': level, 'text': text, 'obj': f'{n} 0', **kw}
 def gaps_of(heads, wo=None): return {g['id']: g for g in core.gaps(wo or {}, gap_digest(), None, heads)}
-def alts(n): return {'alt': [{'obj': f'f{i}', 'alt': 'A' * (300 + i)} for i in range(1, n + 1)]}
+def alts(n): return {'alt': [{'obj': f'f{i}', 'alt': f'image {i}'} for i in range(1, n + 1)]}
 
 
 # ------------------------------------------------------------------ core.gaps()
 def test_every_place_of_a_gap_is_returned_and_the_sentence_names_the_first_few():
     g = gap_ids(alts(27), gap_digest(figures=[{'obj': f'f{i}', 'page': i, 'alt': 'x'} for i in range(1, 28)]))['weak_alt']
-    assert [(l['page'], l['say'], l['card']) for l in g['links']] == [(i, f'{300 + i} characters', f'alt:f{i}') for i in range(1, 28)]
+    assert [(l['page'], l['say'], l['card']) for l in g['links']] == [(i, f'A placeholder ("image {i}")', f'alt:f{i}') for i in range(1, 28)]
     assert '; and 21 more' in g['what'] and [l['text'] in g['what'] for l in g['links']] == [True] * 6 + [False] * 21
-    assert g['rule'] == ('An alt text should say what the figure shows in 300 characters or fewer. Fixing it with "Change" or choosing "Reject" closes the gap; "Approve" leaves it open. '
-                         'A rejected figure still requires a new alt text, unless it is only decoration.') and core.ALT_LONG == 300 and len({l['key'] for l in g['links']}) == 27
+    assert g['rule'] == ('An alt text should say what the figure shows, not "image", a file name or the caption again. Fixing it with "Change" or choosing "Reject" closes the gap; "Approve" leaves it open. '
+                         'A rejected figure still requires a new alt text, unless it is only decoration.') and len({l['key'] for l in g['links']}) == 27
 
 
 def test_every_h1_is_returned_with_the_rule_in_its_exact_words():
@@ -126,15 +126,15 @@ def test_a_row_goes_to_its_card_or_opens_the_form_or_its_page(tmp_path, monkeypa
 
 
 def test_an_approved_alt_text_that_stays_open_says_so(tmp_path, monkeypatch):
-    """#227 (347): "Approve" leaves this gap open, so its row says why it is still there. The limit stays at 300 characters."""
-    ls = gap_ids({'alt': [{'obj': 'f1', 'alt': 'A' * 344}, {'obj': 'f2', 'alt': 'image'}, {'obj': 'f3', 'alt': 'A' * 301}]}, gap_digest(figures=[{'obj': f'f{i}', 'page': i, 'alt': 'x'} for i in (1, 2, 3)]))['weak_alt']['links']
-    assert [l['still'] for l in ls] == ['still over 300 characters', 'still needs change', 'still over 300 characters']
+    """#227 (347): "Approve" leaves this gap open, so its row says why it is still there."""
+    ls = gap_ids({'alt': [{'obj': 'f1', 'alt': 'photo'}, {'obj': 'f2', 'alt': 'image'}, {'obj': 'f3', 'alt': 'IMG_2041.JPG'}]}, gap_digest(figures=[{'obj': f'f{i}', 'page': i, 'alt': 'x'} for i in (1, 2, 3)]))['weak_alt']['links']
+    assert [l['still'] for l in ls] == ['still needs change'] * 3
     items = core.build_items({'alt': [{'obj': f'f{i}', 'alt': 'x'} for i in (1, 2, 3)]}, gap_digest(figures=[{'obj': f'f{i}', 'page': i} for i in (1, 2, 3)]))
     def says(*status):
         d = tmp_path / '-'.join(map(str, status)); d.mkdir(); take = ''.join(f'dec("alt:f{i}").status = "{s}", ' for i, s in enumerate(status, 1) if s)
         html = drawn(d, monkeypatch, say=f'({take}gotCheck({json.dumps({"problems": OK, "gaps": [gap("weak_alt", "Alt Texts", *ls)]})}, state.saved_at), checkBody())', items=items, check=None)
         return re.findall(r'<span class="ck-n([^"]*)">([^<]*)</span>', html)
-    assert says('approved', 'approved', None) == [(' still', 'Approved — still over 300 characters'), (' still', 'Approved — still needs change'), ('', '')]
+    assert says('approved', 'approved', None) == [(' still', 'Approved — still needs change')] * 2 + [('', '')]
     assert says('changed', 'rejected', None) == [('', '')] * 3      # nothing was approved there: the check runs again on them
     assert re.search(r'\.ck-n\.still \{ font-weight: 400; color: var\(--muted\); \}', open(PAGE, encoding='utf-8').read())
 
@@ -157,3 +157,18 @@ def test_the_form_opens_with_h2_for_one_of_several_h1s(tmp_path, monkeypatch):
         return re.findall(r'<option selected>(\w+)<', drawn(d, monkeypatch, say=js, items=[], addable=adds, check=None))
     assert level(many, 2) == ['H2'] and level(one, 2) == ['H1'] and level(many, 3) == ['H3']
     assert level(many, 2, then=1) == ['H1']      # another heading chosen in the form's own list: its own level, as before
+
+
+def test_a_drawing_has_one_row_with_its_count_of_places(tmp_path, monkeypatch):
+    """#227 (row 63): a book had 103 rows for 12 drawings. A drawing gets its text once, on its card under "Symbols Inside Words"."""
+    spot = lambda n: {'obj': f'{n} 0', 'page': n, 'label': None, 'image': None, 'before': 'a', 'after': 'b'}
+    gs = [{'image': None, 'places': [spot(n) for n in (1, 2, 3)]}, {'image': None, 'places': [spot(4)]}]
+    adds = {'actual_text': [{'id': f'add:actual_text:{n} 0', 'kind': 'actual_text', 'target': f'{n} 0', 'page': n} for n in range(1, 6)]}
+    of = lambda *ns: gap('glyphs_without_text', 'Symbols Without Spoken Text', *[link(f'{n} 0', 'No spoken text', n, add={'kind': 'actual_text', 'target': f'{n} 0'}) for n in ns])
+    step = lambda *g: f'(gotCheck({json.dumps({"problems": OK, "gaps": list(g)})}, state.saved_at), checkBody())'
+    old = 'gapLog.glyphs_without_text = { title: "x", rule: "", rows: [{ key: "1 0", links: [{ key: "1 0", say: "No spoken text" }] }] }'      # a list kept in the browser from before
+    every, some = drawn(tmp_path, monkeypatch, say=f'({old}, [{step(of(1, 2, 3, 4, 5))}, {step(of(2, 5))}])', items=[], check=None, symbols=gs, addable=adds)
+    said = lambda html: [' '.join(r) for r in rows(html)]
+    assert said(every) == ['Drawing 1, no spoken text at 3 places on 3 pages, PDF 1 to 3', 'PDF 4 Drawing 2, no spoken text at 1 place', 'PDF 5 No spoken text'] and badge(every) == [('0/3', '0 of 3 fulfilled')]
+    assert re.findall(r'data-sym-row="(\d)"', every) == ['0', '1'] and 'id="sym-\' + i + \'" data-sym="' in open(PAGE, encoding='utf-8').read()
+    assert said(some) == ['PDF 2 Drawing 1, no spoken text at 1 place', 'PDF 4 Drawing 2, no spoken text at 1 place ✓ Fixed', 'PDF 5 No spoken text']

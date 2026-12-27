@@ -17,7 +17,8 @@ Where the history lives
 One call, one row; one book, one book:
   - the same call in seed and ledger (the seed rebuilt after the ledger recorded it) is one row: a ledger row is dropped when a
     seed row has the same date, input estimate, billed input and output;
-  - inside the ledger the key is (book, started, pass, attempt);
+  - inside the ledger the key is (kind, book, started, pass, attempt) and the tokens: two paid calls that started in the same second are two
+    rows, and a line that is there twice is one;
   - a book in both counts as one book: the local labels file turns its ledger id into its seed label before anything is
     counted or fitted. On a computer without that file (the seed's ids are deliberately not linkable to a PDF) a seed book
     run again there counts as one more book.
@@ -32,7 +33,8 @@ passes the ceiling.
 
 Three exceptions to "per model and kind" (#227). A request of a new kind brings a first guess of its output (`guess`: the additional
 requests, lib/morepasses.py), used until the kind has enough calls of its own and marked `guessed` for the terminal. A kind with too few calls on a new default learns from the
-model it replaced as well (EARLIER) until it has enough of its own. And a request that names its `prompt` learns from the calls made
+model it replaced as well (EARLIER) until it has enough of its own; a figure for figure requests made that way is marked `earlier_model`, and says so
+(EARLIER_NOTE). And a request that names its `prompt` learns from the calls made
 with that prompt when they are enough: the page readings' two prompts share one kind, and their replies differ in length.
 """
 import os, sys, json, math, hashlib, collections
@@ -42,6 +44,8 @@ LEDGER_NAME, LABELS_NAME = '.cost-history.jsonl', '.cost-book-labels.json'
 WINDOW, MIN_CALLS, MIN_BOOKS = 80, 12, 6
 LOW, HIGH = 0.05, 0.95
 EARLIER = {'anthropic/claude-sonnet-5.6': 'anthropic/claude-sonnet-5.5'}      # a default model → the one it replaced (same prices, similar lengths)
+EARLIER_NOTE = 'Figure costs use earlier model results. The actual cost may be higher than the estimate.'      # panel.js and batch.js say the same
+MARKS = ('beyond', 'guessed', 'earlier_model')      # what a figure says about itself, kept when figures are added up
 SEED_KEYS = ('kind', 'model', 'prompt', 'input_est', 'input_billed', 'output', 'images', 'forms', 'date', 'book')
 
 def ledger_path(environ=None):
@@ -83,7 +87,7 @@ def rows(ledger=None, seed=SEED):
         except ValueError: continue
         if not _good(r): continue
         r['book'] = labels.get(r['book'], r['book'])
-        k = (r['kind'], r['book'], r['date'], str(r.get('pass')), r.get('attempt'))   # kind: page 1 and the work order (pass 1) may start in the same second
+        k = (r['kind'], r['book'], r['date'], str(r.get('pass')), r.get('attempt'), *_call_key(r)[1:])   # kind: page 1 and the work order (pass 1) may start in the same second
         if k in seen or _call_key(r) in known: continue
         seen.add(k); out.append(r)
     return out
@@ -143,29 +147,29 @@ def expected(requests, model, price_in, price_out, ceiling, cut_off=False, histo
     learned enough, with guessed: True in the figure. The basis is the thinnest of the kinds used, so the terminal names the weaker evidence."""
     if cut_off: return {'none': 'cut_off'}
     history = rows() if history is None else history
-    usd = low = high = 0.0; basis, learned, beyond, guessed = None, {}, False, False
+    usd = low = high = 0.0; basis, learned, beyond, guessed, earlier = None, {}, False, False, False
     for q in requests:
         k, pr, by = q['kind'], q.get('prompt'), q.get('model') or model
         p_in, p_out = q.get('prices') or (price_in, price_out)
         if (k, pr, by) not in learned:
             of = lambda *models: sorted((r for r in history if r['model'] in models and r['kind'] == k), key=lambda r: r['date'])
             all_ = of(by)
-            learned[k, pr, by] = ((learn([r for r in all_ if r.get('prompt') == pr]) if pr else None) or learn(all_)
-                                  or (learn(of(by, EARLIER[by])) if by in EARLIER else None), all_)
-        m, all_ = learned[k, pr, by]
+            own = (learn([r for r in all_ if r.get('prompt') == pr]) if pr else None) or learn(all_)
+            learned[k, pr, by] = (own or (learn(of(by, EARLIER[by])) if by in EARLIER else None), all_, own is None)
+        m, all_, borrowed = learned[k, pr, by]
         if m is None and q.get('guess'):
             md, cost_in, guessed = min(q['guess'], q['max_tokens']), q['input_est'] * p_in, True
             usd += cost_in + md * p_out; low += cost_in + md / 2 * p_out; high += cost_in + min(2 * md, q['max_tokens']) * p_out; continue
         if m is None:
             return {'none': 'too_few', 'kind': k, 'calls': len(all_), 'books': len({r['book'] for r in all_})}
-        beyond = beyond or q['input_est'] > m['max_input']
+        beyond = beyond or q['input_est'] > m['max_input']; earlier = earlier or (borrowed and k == 'figure')
         lo, md, hi = predict(m, q['input_est'], q['max_tokens'])
         cost_in = q['input_est'] * m['input_ratio'] * p_in
         usd += cost_in + md * p_out; low += cost_in + lo * p_out; high += cost_in + hi * p_out
         if basis is None or m['calls'] < basis['calls']: basis = {'calls': m['calls'], 'books': m['books']}
     usd, high = min(usd, ceiling), min(high, ceiling)
     return {'usd': round(usd, 4), 'low': round(min(low, usd), 4), 'high': round(max(high, usd), 4), 'basis': basis,
-            **({'beyond': True} if beyond else {}), **({'guessed': True} if guessed else {})}
+            **{k: True for k, v in zip(MARKS, (beyond, guessed, earlier)) if v}}
 
 def with_pages(x, pr):
     """The figure for the whole PDF: x (the work order and figure requests) with the page readings of pr (read_pages.py's estimate) added.
@@ -177,7 +181,7 @@ def with_pages(x, pr):
     bases = [b for b in (x.get('basis'), p.get('basis')) if b]
     return {'usd': round(x['usd'] + p['usd'], 4), 'low': round(x.get('low', x['usd']) + p.get('low', p['usd']), 4),
             'high': round(x.get('high', x['usd']) + p.get('high', p['usd']), 4), 'basis': min(bases, key=lambda b: b['calls']) if bases else None,
-            **{k: True for k in ('beyond', 'guessed') if x.get(k) or p.get(k)}}
+            **{k: True for k in MARKS if x.get(k) or p.get(k)}}
 
 def with_language(x, le):
     """with_pages() for the language step (#118): x with the language step's expected cost (name_languages.py's estimate)
@@ -188,7 +192,7 @@ def with_language(x, le):
     bases = [b for b in (x.get('basis'), p.get('basis')) if b]
     return {'usd': round(x['usd'] + p['usd'], 4), 'low': round(x.get('low', x['usd']) + p.get('low', p['usd']), 4),
             'high': round(x.get('high', x['usd']) + p.get('high', p['usd']), 4), 'basis': min(bases, key=lambda b: b['calls']) if bases else None,
-            **{k: True for k in ('beyond', 'guessed') if x.get(k) or p.get(k)}}
+            **{k: True for k in MARKS if x.get(k) or p.get(k)}}
 
 def beyond_note(x):
     """What the terminal adds to a figure for a request larger than any learned (one wording: one PDF's line and a batch's rows)."""
@@ -201,7 +205,7 @@ def terminal_line(x):
         b = x.get('basis') or {}
         return (f'Expected Cost: ${x["usd"]:.2f} (usually ${x["low"]:.2f}–${x["high"]:.2f})'
                 + (f', from the last {b["calls"]} requests ({b["books"]} PDFs)' if b.get('calls') else '')
-                + beyond_note(x))
+                + beyond_note(x) + (f'. {EARLIER_NOTE}' if x.get('earlier_model') else ''))
     what = f'page reading{"" if x.get("calls") == 1 else "s"}' if x.get('kind') == 'page' else f'request{"" if x.get("calls") == 1 else "s"} of this kind'
     why = {'cut_off': 'an AI answer was cut off in this folder, so past runs say little about the next one',
            'too_few': f'{x.get("calls", 0)} past {what}, from {x.get("books", 0)} PDF{"" if x.get("books") == 1 else "s"}; needs {MIN_CALLS} from {MIN_BOOKS}'}

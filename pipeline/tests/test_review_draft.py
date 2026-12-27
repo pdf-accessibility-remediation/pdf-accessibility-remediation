@@ -15,7 +15,7 @@ sys.path.insert(0, PIPE); sys.path.insert(0, os.path.dirname(os.path.abspath(__f
 from test_synthetic import figure_pdf, run  # noqa: E402
 from ports import serving  # noqa: E402
 from test_dates import js_file_cmd, js_runner  # noqa: E402
-from lib import ocrfix  # noqa: E402
+from lib import ocrfix, support  # noqa: E402
 from review import core, server  # noqa: E402
 
 ALT = 'alt:16 0'                                       # the figure's alt card (figure_pdf's Figure is object 16)
@@ -50,11 +50,17 @@ def test_a_changed_alt_is_in_the_draft_and_the_draft_is_marked(R, tmp_path):
     out = tmp_path / 'd' / 'draft.pdf'; out.parent.mkdir()
     res = draft_of(R, {ALT: {'status': 'changed', 'value': 'A red square'}}, out)
     assert figure_alt(out) == ['A red square'] and res['dropped'] == 0 and res['bytes'] == os.path.getsize(out)
-    with pikepdf.open(out) as p: assert 'Not final' in str(p.docinfo['/RemediationDraft'])
+    X = '{http://ns.adobe.com/pdfx/1.3/}RemediationDraft'
+    with pikepdf.open(out) as p:                                                 # two marks, each enough on its own
+        assert 'Not final' in str(p.docinfo['/RemediationDraft']) and p.open_metadata().get(X) == 'Not final' and support.draft(p) == support.DRAFT
+        del p.docinfo['/RemediationDraft']; assert support.draft(p) == support.DRAFT
+    with pikepdf.open(out) as p:
+        with p.open_metadata(set_pikepdf_as_editor=False, update_docinfo=False) as m: del m[X]
+        assert support.draft(p) == support.DRAFT; del p.docinfo['/RemediationDraft']; assert support.draft(p) is None
     assert listing(R) == before                                                  # nothing in the run folder is written
     plain = tmp_path / 'plain.pdf'                                               # the mark is the draft's alone
     run('apply.py', core.load(str(R / 'review_items.json'))['pdf'], R / 'workorder.ai.json', plain)
-    with pikepdf.open(plain) as p: assert '/RemediationDraft' not in p.docinfo
+    with pikepdf.open(plain) as p: assert '/RemediationDraft' not in p.docinfo and p.open_metadata().get(X) is None and support.draft(p) is None
 
 def test_a_choice_the_check_drops_is_left_out_of_the_draft(R, tmp_path):
     res = draft_of(R, {ALT: {'status': 'changed', 'value': '   '}}, tmp_path / 'draft.pdf')

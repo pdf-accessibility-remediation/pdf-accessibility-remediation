@@ -15,6 +15,7 @@ const enc = run => run.split('/').map(encodeURIComponent).join('/');
 const START = 'To start the app again, open a terminal in the project\'s pipeline folder and type python3 app.py.';
 // undo: a move's id (#96): the message after a move offers "Undo" (trash.js acts on data-putback)
 function msg(text, ok, focus = true, undo = null) {
+  hush();                                                        // the upload's "Adding …" is over (blind QA #17)
   const m = $('hm-msg'); m.hidden = !text; m.classList.toggle('pp-okmsg', !!ok);
   m.innerHTML = text ? '<span class="pp-msg-t">' + esc(text) + '</span>' + (undo ? '<button type="button" class="pp-undo" data-putback="' + esc(undo) + '">Undo</button>' : '') +
     '<button type="button" class="pp-x" aria-label="Dismiss message"><span aria-hidden="true">×</span></button>' : '';
@@ -25,7 +26,9 @@ function progress(text) {
   const m = $('hm-msg'); m.hidden = false; m.classList.add('pp-okmsg');
   m.innerHTML = '<span class="pp-msg-t"><span class="pp-spin" aria-hidden="true"></span>' + esc(text) + '</span>'; live(text);
 }
-const live = t => { const l = $('hm-live'); if (!l) return; l.textContent = ''; setTimeout(() => { l.textContent = t; }, 50); };
+let saying = 0;
+const hush = () => { clearTimeout(saying); const l = $('hm-live'); if (l) l.textContent = ''; };
+const live = t => { const l = $('hm-live'); if (!l) return; hush(); saying = setTimeout(() => { l.textContent = t; }, 50); };
 const readBlock = id => { const el = $(id); if (!el) return null; try { return JSON.parse(el.textContent); } catch (e) { return null; } finally { el.remove(); } };
 const edit = (...a) => window.Pdfrem.edit(...a), closeMenu = (...a) => window.Pdfrem.closeMenu(...a);   // webapp/shared.js
 const qp = new URLSearchParams(location.search);
@@ -50,7 +53,7 @@ async function upload(files) {
   $('hm-choose').disabled = true;
   for (let i = 0; i < files.length; i++) {
     const f = files[i];
-    if (!isPdf(f)) { bad.push('"' + f.name + '": this file isn\'t a PDF.'); continue; }
+    if (!isPdf(f)) { bad.push('"' + f.name + '" isn\'t a PDF.'); continue; }
     progress('Adding ' + (files.length > 1 ? (i + 1) + ' of ' + files.length + ': ' : '') + '"' + f.name + '"…');
     try {
       const r = await fetch('/api/upload', { method: 'POST', body: f,
@@ -66,7 +69,7 @@ async function upload(files) {
     } catch (err) { bad.push('"' + f.name + '": the app is not running. ' + START); break; }
   }
   $('hm-choose').disabled = false; pick.value = '';
-  const lines = bad.concat(notes);
+  const lines = (bad.length ? ['Not added: ' + bad.join(' ')] : []).concat(notes);   // blind QA #18: 'Added 2 PDFs. Not added: "notes.txt" isn't a PDF.'
   if (!ok.length) { msg(lines.join(' ') || 'Nothing was added.', false, true); return; }
   const to = '/?added=' + ok.join(',');
   if (lines.length) {
@@ -104,7 +107,7 @@ if (added && $('hm-added')) {
   let notes = []; try { notes = JSON.parse(sessionStorage.getItem('hm-upload-notes') || '[]'); sessionStorage.removeItem('hm-upload-notes'); } catch (err) {}
   const fresh = [...document.querySelectorAll('tr[data-new]')];
   const said = $('hm-added').textContent;
-  if (!fresh.length || notes.length) msg(said + (notes.length ? ' ' + notes.join(' ') : ''), !notes.length, true, $('hm-added').dataset.undo || null);
+  if (!fresh.length || notes.length) msg((notes.length && !/[.!?]"?$/.test(said) ? said.replace(/"?$/, q => '.' + q) : said) + (notes.length ? ' ' + notes.join(' ') : ''), !notes.length, true, $('hm-added').dataset.undo || null);
   // every PDF added without a problem: its row and open name box show it; only the live region (drawn further down) says it
   else addEventListener('load', () => setTimeout(() => live(said), 500));   // once the page is read: a change made earlier may not be spoken
   fresh.forEach(tr => edit(tr.querySelector('[data-edit]'), false));   // the name boxes open; the focus isn't moved into them

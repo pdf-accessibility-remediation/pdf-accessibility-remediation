@@ -542,11 +542,11 @@ def test_a_second_index_under_a_qualified_heading_is_found(tmp_path):
     assert [(x['heading'], x['pages']) for x in bm['sections']] == [('General Index', [4, 4]), ('Systematic Index', [5, 6])], bm
 
 def test_a_running_head_with_its_page_number_tagged_as_a_heading_does_not_end_a_reference_list(tmp_path):
-    """Sample U29: a chapter's "REFERENCES" tagged for 2 entries, cut by the next page's running head ("444 Mental Health
-    Research in Asia and the Pacific") tagged H1. A heading atop its page with a page number before or after its words,
+    """Sample U29: a chapter's "REFERENCES" tagged for 2 entries, cut by the next page's running head (here "444 Harbor Light
+    and Coastal Almanac") tagged H1. A heading atop its page with a page number before or after its words,
     citations below it, is a running head; the next chapter's numbered title, prose below it, still ends the list."""
     bl = BODY + [{'S': 'H2', 'text': 'REFERENCES', 'page': 4}] + [{'S': 'P', 'text': t, 'page': 4} for t in CITES[:2]] + \
-         [{'S': 'H1', 'text': '444 Mental Health Research in Asia and the Pacific', 'page': 5}] + \
+         [{'S': 'H1', 'text': '444 Harbor Light and Coastal Almanac', 'page': 5}] + \
          [{'S': 'P', 'text': t, 'page': 5} for t in CITES[2:6]] + \
          [{'S': 'H1', 'text': '8 The Next Chapter', 'page': 6}, {'S': 'P', 'text': PROSE, 'page': 6}, {'S': 'P', 'text': PROSE, 'page': 6}]
     out, log, ver = go(tmp_path, book(str(tmp_path / 'a.pdf'), 6, bl))
@@ -2160,6 +2160,12 @@ def test_a_list_item_that_reads_as_prose_is_read_with_the_entry_it_is_a_piece_of
     assert 'left_out' not in bm['rebuilt'][0] and 'left_out' not in bm['sections'][0]
     assert shape(out)[1][4:] == [('H1', []), *[('P', [('BibEntry', [])])] * 7]
     assert ver['backmatter']['problems'] == 0 and ver['backmatter']['matches_apply'] is True
+
+def test_a_piece_of_an_entry_at_the_end_of_such_a_list_is_not_recorded_as_left_out(tmp_path):
+    """The PDF was right, the record was not: it named the piece as prose left out, though it had gone into its entry's tag."""
+    out, log, ver = go(tmp_path, book(str(tmp_path / 'a.pdf'), 5, _list_part([*ITEMS[2:], *ITEMS[:2]]))); bm = log['backmatter']; (r,) = bm['rebuilt']
+    assert not bm['refused'] and bm['bib_entries'] == 7 and shape(out)[1][4:] == [('H1', []), *[('P', [('BibEntry', [])])] * 7], json.dumps(bm)
+    assert 'left_out' not in r and ver['backmatter']['problems'] == 0 and ver['backmatter']['matches_apply'] is True
 
 def test_a_note_of_prose_in_such_a_list_or_after_it_stays_a_plain_paragraph(tmp_path):
     """A note that is a list item, its lines read together, is prose still: no BibEntry, and recorded, so verify takes it as it is. So is

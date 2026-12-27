@@ -22,7 +22,6 @@ _PREVIEW_LOCK = threading.Lock()                     # pypdfium2 is not thread-s
 
 CJK = ('chi_tra', 'chi_sim', 'jpn', 'kor')
 KEEP = 'keep'                                        # #121: "Keep the existing OCR text", the default answer to a re-OCR question
-ANY = '*'                                            # review 08 C5: needs_name for every answer (the CJK stop)
 KEEP_FILE = 'reocr_choice.json'                      # _intake/<this>: the person kept the existing OCR text (the question goes)
 CJK_KEEP_FILE = 'cjk_keep.json'                      # review 06 H1: _intake/<this>: pages kept at intake's CJK stop, by whom, when
 SCRIPT_WORDS = {'kana': 'Japanese', 'hangul': 'Korean', 'han': 'Han characters', 'Latin': 'Latin script', 'Japanese': 'Japanese', 'Hiragana': 'Japanese', 'Katakana': 'Japanese', 'Korean': 'Korean',
@@ -576,7 +575,6 @@ def check_stop(q, lang, confirmed):
 # one small paid AI request can look at up to 4 scanned pages (suggest_ocr_lang.py). A free estimate first, its ceiling
 # shown before any spend, then its own Spend (webapp/spend.py authorize_ocr_lang). A non-null answer is preselected with
 # the AI's reason; a null leaves the list unselected and says why. "Continue" is always a person's.
-AI_TEST_REPLY = 'ocr_lang.txt'                       # test mode (--config test_reply_dir): the saved answer, no request
 NEVER_GUESSED = re.compile(r'^Chinese and Japanese are never guessed: choose the one the PDF is in\.$')
 HAN_NOT_CHOSEN = re.compile(r'^Han characters?(?: \(used in Chinese, and as kanji in Japanese and hanja in Korean\))? with no Japanese kana can be Chinese or Japanese, so the language isn\'t chosen for you\.$')
 HAN_POINT = ('Han characters with no Japanese kana can be Chinese or Japanese, so local detection didn\'t choose a language. '

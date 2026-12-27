@@ -2,13 +2,13 @@
 
 Result: `teika_remediated.pdf`
 
-281 pages · run December 26, 2026, at 5:22 AM · model `anthropic/claude-sonnet-5.5` · work-order prompt v17 (64354f59ddd8a805) · AI cost $0.215 ($0.0008 per page), from the original AI request on December 14, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+281 pages · run December 27, 2026, at 10:09 AM · model `anthropic/claude-sonnet-5.5` · work-order prompt v17 (64354f59ddd8a805) · AI cost $0.215 ($0.0008 per page), from the original AI request on December 14, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: none (already tagged)
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 0.6s · audit 36.0s · reuse saved reply 1.6s · apply 62.3s · verify 24.5s · total 125.0s
+Time: intake 0.6s · audit 37.4s · reuse saved reply 0.1s · apply 48.4s · verify 21.2s · total 107.7s
 
 ## Overview
 
@@ -170,7 +170,7 @@ This is a record of what the automated checks found. Nothing was changed because
 
 **Lines not sent to the AI:** the automated checks take these lines for no headings: 4 are running heads. These lines at the top or bottom of their page are its page number, carry it, or come back on the pages around it. Each keeps its tag, unless a hiding rule hides the line.
 
-- 35 lines that look like headings, 31 sent to the AI. The other 4 are on PDF 11 (printed x), PDF 15–16 (printed 2–3), PDF 24 (printed 11)
+- 36 lines that look like headings, 32 sent to the AI. The other 4 are on PDF 11 (printed x), PDF 15–16 (printed 2–3), PDF 24 (printed 11)
 
 ### 8. Text a Screen Reader Could Not Reach (before this run)
 
@@ -220,9 +220,9 @@ Pages: PDF 5 (printed iv), PDF 85 (printed 72), PDF 157–158 (printed 144–145
 
 Listen through these spots with a screen reader.
 
-- Move 1: Section on PDF 94 (printed 81) moved to read before PDF 95 (printed 82), after PDF 95 (printed 82), inside the Story on PDF 14–269 (printed 1–256)
-- Move 2: Section on PDF 95 (printed 82) moved to read before PDF 96 (printed 83), after PDF 96 (printed 83), inside the Story on PDF 14–269 (printed 1–256)
-- Move 3: Section on PDF 96 (printed 83) moved to read before PDF 97 (printed 84), after PDF 97 (printed 84), inside the Story on PDF 14–269 (printed 1–256)
+- Move 1: Section on PDF 94 (printed 81) moved to read after the paragraph on PDF 94–95 (printed 81–82), inside the Story on PDF 14–269 (printed 1–256)
+- Move 2: Section on PDF 95 (printed 82) moved to read after the paragraph on PDF 95–96 (printed 82–83), inside the Story on PDF 14–269 (printed 1–256)
+- Move 3: Section on PDF 96 (printed 83) moved to read after the paragraph on PDF 96–97 (printed 83–84), inside the Story on PDF 14–269 (printed 1–256)
 - Figure on PDF 4 (printed iii) moved to read with its page (it read after PDF 11 (printed x); now after PDF 4 (printed iii))
 
 ### 11. Untagged Paths (rules, borders, lines)

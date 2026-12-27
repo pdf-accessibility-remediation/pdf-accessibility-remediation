@@ -5,6 +5,7 @@ the run page, review_ocr.py).
     approved(v)          the pages the recorded verdict approves; None: every page
     left(intake)         the required pages without an approval yet, once a verdict names pages
     waiting(intake)      the pages without an approval now, with a verdict or without one
+    undecided(intake)    the pages intake left without text that no person has looked at yet: no verdict answers these (B1.1)
 
 An approval with an empty "Pages" field is for every page. One that names pages is for those only, and the ones recorded before it still count for
 theirs: they stay in the new verdict's `earlier`, newest first, each with who gave it and the pages it still stands for. A page belongs to one part
@@ -15,6 +16,15 @@ try: from . import intakerows
 except ImportError: import intakerows
 
 APPROVED, SENT = 'approved', 'sent to a language reader'
+
+# B1.1: a page whose OCR text intake did not keep (ocr.image_pages_without_text) needs a decision of its own, recorded page by page in
+# review.no_text_pages. An approval of the OCR text is about text that is there, so it answers none of them: not one with an empty "Pages" field, nor one for
+# every page. Each decision: {choice, picture, heading, reviewer, recorded, …}. PICTURE: the page shows no text a reader needs. TEXT: the saved text goes back on
+# the page (lib/prepinput.py), and then needs the approval any OCR text needs; picture says what is heard of the page's image beside it, heading the level the
+# text is read as (none: paragraphs). REPAIR: the page shows text that OCR could not read, so a person adds it by hand; it stays open until an edited copy has it.
+DECISIONS, DECISIONS_WERE = 'no_text_pages', 'no_text_history'
+PICTURE, TEXT, REPAIR = CHOICES = ('picture_only', 'text', 'repair')
+ONLY_TEXT, MORE = 'only_text', 'more'
 KEPT = ('verdict', 'reviewer', 'date', 'recorded', 'pages', 'to', 'reason', 'reads', 'via', 'session', 'checked_on')      # what a part keeps of its verdict
 
 def listed(s):
@@ -38,11 +48,28 @@ def still(ps):
     """"PDF 6-10 still require approval": the sentence every place uses."""
     return f'PDF {span(ps)} still {"requires" if len(set(ps)) == 1 else "require"} approval'
 
+def _nums(ps): return {p for p in ps or [] if isinstance(p, int) and not isinstance(p, bool)}
+def dropped(intake):
+    """The pages whose OCR text intake did not keep, in order."""
+    return sorted(_nums(((intake or {}).get('ocr') or {}).get('image_pages_without_text')))
+def decisions(intake):
+    """{page: its decision} for those pages; a decision that says nothing known is none."""
+    d = ((intake or {}).get('review') or {}).get(DECISIONS); d = d if isinstance(d, dict) else {}
+    return {p: d[str(p)] for p in dropped(intake) if isinstance(d.get(str(p)), dict) and d[str(p)].get('choice') in CHOICES}
+def with_choice(intake, choice): return [p for p, d in decisions(intake).items() if d['choice'] == choice]
+def undecided(intake):
+    had = decisions(intake); return [p for p in dropped(intake) if p not in had]
+def no_text_words(intake):
+    """What the pages without text still wait for, as parts of a sentence; [] when nothing."""
+    a, b = undecided(intake), with_choice(intake, REPAIR)
+    return ([f'PDF {span(a)} {"has" if len(a) == 1 else "have"} no OCR text and still {"needs" if len(a) == 1 else "need"} a decision'] if a else []) \
+        + ([f'the text on PDF {span(b)} is missing from this PDF: add it by hand, then upload the edited copy'] if b else [])
+
 def required(intake):
     """The pages whose OCR text requires approval: where intake added it, where a person corrected it, and of a layer the test flagged every page that
     has the layer, because the doubt is about the layer and not about the sample (intake's `layer_pages`; an intake without it whose test looked at pages that
     triage counts as text: those pages of the book too). With any of these, the pages intake marked for a person as well. A layer flagged only for some pages (Chinese, Japanese or Korean text
-    it lacks, or that a person kept) requires those. A page without OCR text requires nothing."""
+    it lacks, or that a person kept) requires those. A page without OCR text requires nothing, until a person asks for the text intake took off it."""
     it = intake or {}; ol = it.get('ocr_layer_test') or {}; num = lambda ps: {p for p in ps or [] if isinstance(p, int) and not isinstance(p, bool)}
     out = num((it.get('ocr') or {}).get('pages_with_ocr_text')); own = num((ol.get('cjk_kept') or {}).get('pages'))
     on = ol.get('cjk_on_images'); own |= num(on.get('pages') if isinstance(on, dict) else on if isinstance(on, list) else None)
@@ -52,7 +79,7 @@ def required(intake):
         own |= layer | tested | (num(kinds.get('text')) if tested - layer else set())
     own |= num((it.get('taken_over') or {}).get('pages'))                    # #224: an edited copy (review/editedocr.py)
     if whole and not own: own = set(range(1, ((it.get('original') or {}).get('pages') or 0) + 1))      # no list of its pages: all of them, never none
-    out |= own
+    out |= own | set(with_choice(it, TEXT))            # before the test below: in a book where every scan was left without text, these are the only ones
     return out | num(intakerows.page_notes(it)) | num(c.get('page') for c in (it.get('review') or {}).get('ocr_corrections') or [] if isinstance(c, dict)) if out else out
 
 def verdict_of(intake):

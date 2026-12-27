@@ -104,8 +104,9 @@ def finished(R, a):
             s = S.open_session(R, rec, a.src, a.pdf, a.discard_open)
             if s.get('not_carried'):
                 print(f'  {len(s["not_carried"])} earlier choices not carried (the decision is not the same): ' + ', '.join(x['id'] for x in s['not_carried'][:8]))
+            n = (s.get('carried') or 0) + len(s.get('start_additions') or [])      # what a person added counts too, such as the lines that look like headings
             print(f'{S.label(s["id"])} from {S.from_label(s["from"])}'
-                  + (f': {s.get("carried", 0)} choices preloaded' if s['from'] != 'ai' else ''))
+                  + (f': {n} choice{"" if n == 1 else "s"} preloaded' if s['from'] != 'ai' else ''))
             v = server.serve(S.P(R)['dir'], a.date, a.port, open_browser=not a.no_browser,
                              files={'/result/review.html': os.path.join(R, 'review.html'), '/result/review.md': os.path.join(R, 'review.md')},
                              return_to=a.return_to, run_dir=R, lock_held=True,    # this process holds reviews/.lock
@@ -121,11 +122,24 @@ def finished(R, a):
             apply_now(R, s, a)
     except S.Refused as e: sys.exit(f'refused: {e}')
 
+REPORT_STEP = '▶ report'                                 # what review/sessions.py reapply says before it runs report.py (tests/test_carryover.py holds it to that)
+def language_again(R):
+    """The new version in reviews/work/: the earlier version's language approval, proved again on its PDF (lib/carryover.py)."""
+    from lib import carryover
+    W, rec = sessions.P(R)['work'], core.load(os.path.join(R, 'record.json')) or {}
+    sessions.say_('  ' + carryover.language_takeover(W, os.path.join(W, (rec.get('document') or {}).get('output') or ''), home=R)); return True
+
 def apply_now(R, s, a):
     S = sessions
     if ((core.load(os.path.join(R, 'record.json')) or {}).get('review') or {}).get('pending'):
         S.mark_pending(R, None)                   # the current record goes to versions/ as it was
-    s = S.reapply(R, s, a.pdf)
+    say = S.say_; asked = []
+    if os.path.exists(os.path.join(R, '_handedit', 'hand_edit.json')):         # a copy edited by hand: whether the earlier version's language approval
+        def say(text):                                                         # still holds is worked out for this PDF too, as run_api.sh does: once it is
+            if str(text) == REPORT_STEP and not asked: asked.append(language_again(R))      # made and checked, before its report
+            S.say_(text)
+    s = S.reapply(R, s, a.pdf, say)
+    if say is not S.say_ and not asked: print('  note: whether the earlier version\'s language approval still holds was not worked out, so it is not taken over')
     print(f'done: {S.label(s["id"])} is the current result in {R}')
 
 def main():

@@ -118,3 +118,38 @@ def test_lines_that_only_look_like_page_numbers_are_listed_not_hidden():
     assert [(x['page'], x['group']) for x in got] == [(1, 'probable'), (2, 'probable'), (3, 'mismatch'), (3, 'mismatch')]
     src = open(N.__file__, encoding='utf-8').read()
     assert 'pikepdf' not in src and 'Artifact' not in src.replace("c.get('tag') == 'Artifact'", '')    # reads only; writes nothing
+
+
+# ------------------------------------------------------------------ the number a page prints against its page label (disputed)
+ROMAN = ['', 'i', 'ii', 'iii', 'iv', 'v', 'vi', 'vii', 'viii', 'ix', 'x', 'xi', 'xii', 'xiii', 'xiv', 'xv', 'xvi', 'xvii', 'xviii', 'xix', 'xx', 'xxi']
+LABELS = {**{p: ROMAN[p] for p in range(1, 22)}, **{p: str(p - 21) for p in range(22, 60)}}
+
+
+def at(**k): return {int(p[1:]): [['bottom', t] for t in (ts if isinstance(ts, list) else [ts])] for p, ts in k.items()}
+FRONT_ = at(p10='ix', p12='xi', p13='xii', p16='xv', p20='xix'); BODY = {p: [['top', str(p - 21)]] for p in range(23, 60)}
+
+
+def test_a_page_is_cited_by_the_number_it_prints():
+    """Front matter labelled one ahead: a page that prints its number is cited by it, one that prints none by nothing, and the pages after it as before."""
+    got = N.disputed({**FRONT_, **BODY}, LABELS)
+    assert {p: got[p] for p in (10, 12, 13, 16, 20)} == {10: 'ix', 12: 'xi', 13: 'xii', 16: 'xv', 20: 'xix'}
+    assert got[11] == got[9] == got[21] == '' and not [p for p in got if p > 21]             # never worked out from the pages beside it
+    assert N.cited(LABELS, {'page_numbers': {'disputed': {str(p): t for p, t in got.items()}}})[10] == 'ix' and N.cited(LABELS, None) == LABELS == N.cited(LABELS, {'page_numbers': {}})
+    assert N.says({'label_says': {'10': 'ix'}, 'page_numbers': []}) == {10: 'ix'}
+
+
+def test_what_does_not_count_against_a_label():
+    right = {p: [['bottom', LABELS[p]]] for p in range(5, 50)}
+    assert N.disputed(right, LABELS) == {} and N.disputed(FRONT_, None) == {} and N.disputed({}, LABELS) == {}
+    assert N.disputed({**right, 30: [['top', '1995']], 31: [['top', '3']]}, LABELS) == {}      # a year or a chapter number on a page without its own number
+    assert N.disputed(at(p10='ix', p12='xi'), LABELS) == {}                                   # two pages prove too little
+    assert N.disputed({**right, 30: [['top', '1995'], ['bottom', '9']]}, LABELS) == {}         # the page prints its label too
+    assert N.disputed({p: [['top', str(k)]] for k, p in enumerate((22, 30, 38, 46), 1)}, LABELS) == {}   # chapter numbers don't rise by one a page
+    two = N.disputed({**FRONT_, 14: [['bottom', 'xiii'], ['bottom', '4']], 13: [['bottom', 'xii'], ['bottom', '3']], 15: [['bottom', '5']]}, LABELS)
+    assert two[13] == two[14] == ''                                                           # two numbers that both count: it can't be told
+
+
+def test_the_numbers_at_a_pages_edge():
+    ch = lambda t, x: [{'text': c, 'x0': x + 5 * i, 'x1': x + 5 * i + 5, 'size': 10} for i, c in enumerate(t)]
+    lines = [[20, 30, ch('x', 50) + ch('Preface', 100)], [60, 70, ch('Chapter', 50) + ch('3', 100)], [90, 100, ch('12', 50)], [300, 310, ch('55', 50)], [600, 610, ch('41', 50)], [620, 630, ch('- ix -'.replace(' ', ''), 300)]]
+    assert N.edge_numbers(lines, 0, VH) == [['top', 'x'], ['bottom', '41'], ['bottom', '-ix-']]    # "Chapter 3" names something else, and "12" and "55" stand too far inside

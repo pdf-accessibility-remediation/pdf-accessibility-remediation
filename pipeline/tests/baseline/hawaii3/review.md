@@ -2,13 +2,13 @@
 
 Result: `hawaii3_remediated.pdf`
 
-301 pages · run December 26, 2026, at 5:18 AM · model `anthropic/claude-sonnet-5.5` · work-order prompt v17 (64354f59ddd8a805) · AI cost $0.198 ($0.0007 per page), from the original AI request on December 14, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+301 pages · run December 27, 2026, at 10:05 AM · model `anthropic/claude-sonnet-5.5` · work-order prompt v17 (64354f59ddd8a805) · AI cost $0.198 ($0.0007 per page), from the original AI request on December 14, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: none (already tagged)
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 0.6s · audit 39.5s · reuse saved reply 1.5s · apply 12.6s · verify 29.9s · total 84.1s
+Time: intake 0.5s · audit 33.9s · reuse saved reply 0.2s · apply 11.3s · verify 25.9s · total 71.8s
 
 ## Overview
 
@@ -24,7 +24,7 @@ Time: intake 0.6s · audit 39.5s · reuse saved reply 1.5s · apply 12.6s · ver
 - Accessibility Evaluation: Not Completed
 
 **Safety checks:** OK ✔ pages look the same · OK ✔ text unchanged · OK ✔ all content tagged or decoration · OK ✔ tag-tree index points into the tree · OK ✔ every font readable  
-**Needs a person:** 19 (2 deferred by the AI · 15 deferred by the pipeline · 2 CHECK rows)  
+**Needs a person:** 18 (2 deferred by the AI · 15 deferred by the pipeline · 1 CHECK row)  
 **AI decisions:** 27 in the work order, applied without review by a person  
 **Fixed automatically (no AI):** links tied and described 186 · link descriptions that were only a URL 61 · tag-tree index entries 6 · title shown in the window 1  
 **veraPDF (WCAG 2.2 machine checks):** 1 WCAG rule failing before (7 places) → 1 after (1 place) · 0 newly failing · 11 rules not checked
@@ -33,12 +33,12 @@ Automated checks are evidence, not sign-off.
 
 | Top issues | Pages | Where |
 |---|---|---|
-| 1 link whose only text is a web address (PDF 5 (printed iv)) | PDF 5 (printed iv) | [§4](#4-links-whose-description-was-only-a-url-62) |
-| Text whose language is not a valid language code (1 place, already in the original) | PDF 224 (printed 211) | [§7](#7-verapdf-wcag-22-machine-profile-before-and-after) |
-| Language tag "Hawaii" names Hawaiian, but "Tengan" is not spelled with Hawaiian letters: "P. Kāwika Tengan" (2) | PDF 75 (printed 62), PDF 78 (printed 65) | [§9](#9-deferred-by-the-pipeline) |
-| Language tag "Hawaii" names Hawaiian, but "Nyéléni" is not spelled with Hawaiian letters: "Nyéléni" (2) | PDF 127 (printed 114) | [§9](#9-deferred-by-the-pipeline) |
-| Language tag "Hawaii" names Hawaiian, but "mī-gusui" is not spelled with Hawaiian letters: "“mī-gusui, mimi-gusui, nuchi-gusui.”" | PDF 148 (printed 135) | [§9](#9-deferred-by-the-pipeline) |
-| … and 14 more | | §8, §9 |
+| Text whose language is not a valid language code (1 place, already in the original) | PDF 224 (printed 211) | [§6](#6-verapdf-wcag-22-machine-profile-before-and-after) |
+| Language tag "Hawaii" names Hawaiian, but "Tengan" is not spelled with Hawaiian letters: "P. Kāwika Tengan" (2) | PDF 75 (printed 62), PDF 78 (printed 65) | [§8](#8-deferred-by-the-pipeline) |
+| Language tag "Hawaii" names Hawaiian, but "Nyéléni" is not spelled with Hawaiian letters: "Nyéléni" (2) | PDF 127 (printed 114) | [§8](#8-deferred-by-the-pipeline) |
+| Language tag "Hawaii" names Hawaiian, but "mī-gusui" is not spelled with Hawaiian letters: "“mī-gusui, mimi-gusui, nuchi-gusui.”" | PDF 148 (printed 135) | [§8](#8-deferred-by-the-pipeline) |
+| Language tag "Hawaii" names Hawaiian, but "Mī-gusui" is not spelled with Hawaiian letters: "Mī-gusui, mimi-gusui, nuchi-gusui" | PDF 148 (printed 135) | [§8](#8-deferred-by-the-pipeline) |
+| … and 13 more | | §7, §8 |
 
 Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and everything under "For a Person to Check", need a human.
 
@@ -58,7 +58,7 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 | No empty tags | OK | 0 empty tags |
 | No paragraph holding only figures | OK | none |
 | Every caption grouped with its figure | OK | all grouped |
-| No link whose only text is a URL | **CHECK** | 1: PDF 5 (printed iv) |
+| No link whose only text is a URL | OK | none |
 | Tag tree consistent | OK | 0 missing · 0 mismatched |
 | All marked text reachable from the tag tree | OK | 0 orphan runs |
 | One Document root | OK | Document 1 |
@@ -131,12 +131,12 @@ Check each one is (or is not) a heading as decided.
 
 ### 4. Links Whose Description Was Only a URL (62)
 
-The description (what a screen reader announces) was set to the book's own sentence around the link, with the URL removed. No words were added and the visible URL is unchanged. Replace any of these with a better description if needed.
+The description (what a screen reader announces) was set to the book's own sentence around the link, with the URL removed. No words were added and the visible URL is unchanged. Replace any of these with a better description if needed. A link to a Creative Commons licence says the licence's name, as the page prints it, both in its description and in the alt text of its tag.
 
 | Page | URL | Description now |
 |---|---|---|
 | PDF 3 (printed ii) | http://blog.hawaii.edu/cbrhawaii/ | For further information about the Center or its publications, contact the Center for Biographical Research, University of Hawai‘i at Mānoa, Honolulu, Hawai‘i 96822 USA; biograph@hawaii.edu |
-| PDF 5 (printed iv) | https://creativecommons.org/licenses/by-nc-nd/4.0/ | **still the URL: the sentence around the URL only points to it; a person must write the description** |
+| PDF 5 (printed iv) | https://creativecommons.org/licenses/by-nc-nd/4.0/ | Creative Commons Attribution-NonCommercial-NoDerivatives 4.0 International (CC BY-NC-ND 4.0) |
 | PDF 31 (printed 18) | https://www.kathyjetnilkijiner.com/a-poem-grounded/ | Originally published on Kathy Jetñil-Kijiner’s website on May 28, 2020, at. |
 | PDF 35 (printed 22) | https://www.wri.org/blog/2019/08/17-countries-home-one-quarter-world-population-face-extremely-high-water-stress | “17 Countries, Home to One-Quarter of the World’s Population, Face Extremely High Water Stress.” World Resources Institute, 6 Aug. 2019, world-population-face-extremely-high-water-stress. |
 | PDF 35 (printed 22) | https://www.worldweatherattribution.org/human-contribution-to-the-record-breaking-july-2019-heat-wave-in-western-europe/ | “Human contribution to the record-breaking July 2019 heatwave in Western Europe.” 2 Aug. 2019, org/human-contribution-to-the-record-breaking-july-2019-heat-wave-in­western-europe/. |
@@ -205,11 +205,7 @@ Entries that pointed at a tag no longer in the tag tree (left by the source file
 - ParentTree, PDF 11 (printed x): MCID 48 (Link), MCID 49 (Link), MCID 50 (Link)
 - ParentTree, entries not tied to page content (annotations, forms, or keys nothing uses): key 2 (Link), key 3 (Link), key 6 (Link)
 
-### 6. Structure Left for a Person
-
-- PDF 5 (printed iv): a link's description is only its URL (https://creativecommons.org/licenses/by-nc-nd/4.0/)
-
-### 7. veraPDF (WCAG 2.2 machine profile), Before and After
+### 6. veraPDF (WCAG 2.2 machine profile), Before and After
 
 veraPDF 1.30.3, profile "WCAG 2.2 machine validation profile" (960b1f6878ff). Counts are places where a rule fails; a fault of the whole PDF or of a font counts once. Rules that only PDF/UA requires are listed apart and do not count. "Who fixes" is who can act on the rule: the pipeline by itself, the AI through the work order, or only a person. **Newly failing** means the pipeline broke something that passed before. Before: 1 rule failing (the AI can act on 0, the pipeline on 1, only a person on 0). After: 1.
 
@@ -223,14 +219,14 @@ PDF/UA-only, not required for WCAG (not counted):
 
 - 7.21.5-1: glyph width consistency (48 before → 48 after, PDF 31 (printed 18), PDF 32 (printed 19), PDF 34 (printed 21), PDF 63 (printed 50), PDF 75 (printed 62), PDF 77 (printed 64), PDF 104 (printed 91), PDF 124 (printed 111), PDF 166 (printed 153), PDF 170 (printed 157), PDF 191 (printed 178), PDF 218 (printed 205), PDF 219 (printed 206), PDF 223 (printed 210), PDF 240 (printed 227), PDF 243 (printed 230), PDF 299 (printed 286), PDF 300 (printed 287)), still failing
 
-### 8. Deferred by the AI
+### 7. Deferred by the AI
 
 - **Some chapter titles have their title and subtitle words extracted in a different order from the printed page (for example 'Independence Kūʻokoʻa', and on p. 295 'of Abundance from a Future Hāmākua 2120 A Moʻolelo'). Screen readers and the bookmarks will use that order.**: The exact printed wording and word order of these stacked or multi-line titles could not be confirmed from the text alone, and the published text must not be changed. A person should compare each with the printed page and the contents page and correct the heading text or its spoken text. [PDF 17 (printed 4), PDF 100 (printed 87), PDF 144 (printed 131), PDF 223 (printed 210), PDF 278 (printed 265), PDF 295 (printed 282)]
 - **Several pages have no tagged text at all. They are probably blank pages, or part-opener pages whose artwork or text is not tagged.**: A person should confirm that these pages are really blank or purely decorative, and that no content is missing from the tag structure. The pipeline's check found almost no ink on these pages, so they are probably blank. [PDF 13 (printed xii), PDF 27 (printed 14), PDF 29 (printed 16), PDF 85 (printed 72), PDF 87 (printed 74), PDF 89 (printed 76), PDF 151 (printed 138), PDF 153 (printed 140), PDF 155 (printed 142), PDF 231 (printed 218), PDF 233 (printed 220), PDF 235 (printed 222)]
 
 Reviewer note from the AI: Heading levels: the book's heading styles are already standard tags, so they are shifted down one level (H1→H2, H2→H3, H3→H4). Chapter titles, part titles and front/back-matter titles therefore become H2, in-chapter sections and 'Works Cited' become H3, and sub-subsections become H4. The book title on the half-title page (PDF 2, printed i) is retyped to H1, and the series heading and repeated title-page lines are demoted to plain paragraphs, so exactly one H1 remains. The existing contents (TOC/TOCI) and the six bulleted lists are real and are kept as they are. All figure alt texts were replaced because the originals ended with stray null characters. The Oʻahu and Waikīkī map descriptions were written from the images plus the captions. The CC license logo is given as a short description rather than being treated as decoration.
 
-### 9. Deferred by the Pipeline
+### 8. Deferred by the Pipeline
 
 - the source file already claims PDF/UA conformance: not verified by this pipeline; check it with PAC before relying on it
 - Language tag "Hawaii" names Hawaiian, but "Tengan" is not spelled with Hawaiian letters: "P. Kāwika Tengan" (PDF 75 (printed 62)): set the right tag (e.g. haw, en), or remove it
@@ -256,7 +252,7 @@ Reviewer note from the AI: Heading levels: the book's heading styles are already
 - 8 more language names whose words look like another language
 - Structure to check: contents entries that appear to hold several entries (3 on PDF 6 (printed v), PDF 10 (printed ix)): the same result on the same PDF every time; each is structure a person can improve on the review page or in the PDF
 
-### 10. Language Tags
+### 9. Language Tags
 
 Words and passages in another language get a language tag, so a screen reader switches to that language's voice (WCAG 3.1.2). Tags from the language step are decided by a person; kana and Hangul are tagged by a fixed rule.
 
@@ -318,6 +314,7 @@ Words and passages in another language get a language tag, so a screen reader sw
 | links: /Contents set | 186 |
 | links: joined existing Link | 186 |
 | links: URL-only description replaced by the sentence around it | 61 |
+| links: named by the licence printed beside them | 1 |
 | hyphens: word joined across a line end (spoken text) | 4 |
 | language: a language name written as /Lang replaced by its code | 401 |
 | back matter: bibliography entry tagged BibEntry | 109 |

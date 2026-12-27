@@ -44,7 +44,7 @@ def test_an_approval_that_came_back_says_so(tmp_path):
 def test_the_page_keeps_an_opened_card_and_clears_a_stale_message():
     assert '...ocrShown])]' in PAGE and 'ocrShown.add(n);' in PAGE                             # "Show Another Page": a redraw keeps the card, in page order
     assert "if (rv.value.trim()) solved('name');" in PAGE and "rv.focus(); msg('Enter your name as the reviewer first.', true, true, 'name');" in PAGE
-    assert "' of ' + items.length + ' cards reviewed'" in PAGE
+    assert "' of ' + all + ' cards reviewed'" in PAGE
 
 # ------------------------------------------------------------------ the cards
 def test_ocr_word_cards_come_last_in_check_first_the_most_frequent_first():

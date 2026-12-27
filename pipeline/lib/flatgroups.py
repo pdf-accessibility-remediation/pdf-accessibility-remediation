@@ -3,7 +3,7 @@
 A textbook can hold a thousand tables that are only a way of setting its dialogues, and each is a decision of its own. A person looks at ten at a time
 and approves those looked at together. Each approval is the one that a card of its own would give, so nothing here is written into the work order.
 
-    groups(items, digest)       the groups of ten or more: tables with as many columns, and the lists. [{id, kind, cols, rows: [[item, size, reason]]}]
+    groups(items, digest)       the groups of five or more: tables with as many columns, and the lists. [{id, kind, cols, rows: [[item, size, reason]]}]
     like_table(table)           why this looks like a real table, in words, or None
     like_list(entry)            the same for a list
     Tree(pdf, pages, page_no)   .parts(obj): what a screen reader reads, one part after the other, each with its place on the page
@@ -14,7 +14,7 @@ on those it made text (handoff/227-deferrals/319b); one that didn't separate the
 import re
 from lib import gaptext, tablegroups
 
-MIN = 10                         # alike decisions that make a group
+MIN = 5                          # alike decisions that make a group
 LONGEST = 60                     # characters: a longer cell of the first row is a sentence, not a column name
 NAMES, NUMBERS, SHORT = 'its first row looks like column names', 'one of its columns holds only numbers', 'one of its columns holds only short entries'
 SAME, COUNTED = 'the entries of its first column begin with the same word', 'its entries are numbered one after the other'
@@ -110,7 +110,7 @@ class Tree:
         """[{page, text, box}], a new part at each cell and each list entry, in the order of the tags, which stays when they become paragraphs."""
         import pikepdf
         from lib import pikeloops  # noqa: F401
-        top =self.pdf.get_object(tuple(map(int, obj.split())))
+        top = self.pdf.get_object(tuple(map(int, obj.split())))
         n, page = top, None
         while page is None and isinstance(n, pikepdf.Dictionary):                           # the page a tag above it names
             if '/Pg' in n: page = self.page_no.get(n.Pg.objgen[0])

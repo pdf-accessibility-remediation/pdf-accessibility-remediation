@@ -17,7 +17,7 @@ Each PDF is copied from your computer into the uploads folder (`uploads/` at the
 
 Under the drop zone are the PDFs added this way, each with its pages and size, **New run**, a "⋯" menu (**Edit name**, **Move to Trash**), and a narrow **Select** column to pick PDFs for **New batch** ("Select two or more PDFs first."). While a PDF is ticked, a trash can button at the right end of that row moves the ticked PDFs to the Trash, after asking ([Move to Trash](home-workspace.md#move-to-trash)).
 
-**When a file fails,** it gets its own sentence ("notes.txt": this file isn't a PDF; "x.pdf": This PDF is already in the list as "…"). A PDF added but locked with a password, protected or unreadable says so. The PDFs that were added are still shown first.
+**When a file fails,** it is named after the PDFs that were added ('Added 2 PDFs. Not added: "notes.txt" isn't a PDF.'), with its reason ('"x.pdf": This PDF is already in the list as "…"'). A PDF added but locked with a password, protected or unreadable says so. The PDFs that were added are still shown first.
 
 - **The same content already listed** (an added PDF, by sha256) is refused, naming where it is.
 - **Never replaced:** a second PDF with the same file name becomes `name-2.pdf`.
@@ -43,10 +43,10 @@ The upload list holds only PDFs not used yet.
 
 ## A single run
 
-1. **New run** opens a pop-up on the page with one field, **Run Name** (required), and **Get the estimate** and **Cancel**. There is no OCR language and no review choice: every app run stops for review, and the language is asked only when needed (see [The pop-ups](#the-pop-ups)).
+1. **New run** opens a pop-up on the page. When the PDF already has a run, the pop-up says so first ("This PDF already has a run: t1 (Ready to Review). Open it"), so the same book is not paid for twice by accident. The pop-up has one field, **Run Name** (required), and **Get the estimate** and **Cancel**. There is no OCR language and no review choice: every app run stops for review, and the language is asked only when needed (see [The pop-ups](#the-pop-ups)).
 2. **Get the estimate** queues a free job: intake, the audit and the cost estimate. It asks OpenRouter for prices and the credit (free calls; no content of the PDF is sent). The browser goes to the run's own page at once, which follows each step.
 3. **Language of the Scanned Pages:** when pages need OCR, the estimate stops before any OCR and the run page asks their language (see [below](#language-of-the-scanned-pages)). Otherwise this step doesn't appear.
-4. **The estimate card** says "Expected Cost: $0.31", then "Max Estimated Cost: $0.67 · Credit: $22.68", and **Start remediation**. Nothing else is there unless something won't be sent: an optional AI step left out for its cost (see [below](#when-an-optional-ai-step-is-left-out)), or word forms held back. Expected Cost is what to read first; it can also read "Not Available Yet" (see [What a run may cost](options.md#what-a-run-may-cost)).
+4. **The estimate card** says "Expected Cost: $0.31", then "Max Estimated Cost: $0.67 · Credit: $22.68", and **Start remediation**. Nothing else is there unless something won't be sent: an optional AI step left out for its cost (see [below](#when-an-optional-ai-step-is-left-out)), or word forms held back. When figure costs are based on the earlier model's results, a line under the cost says so and that the actual cost may be higher. Expected Cost is what to read first; it can also read "Not Available Yet" (see [What a run may cost](options.md#what-a-run-may-cost)).
    - A PDF with more than 100 images needs several AI requests (see [Files](files.md)). The second line then gives the whole PDF's maximum, every request together, and names the parts beyond the first request: "Max Estimated Cost: $3.13 for 6 AI requests, including $1.20 for the extra alt-text requests · Credit: …". Page readings (Hawaiian or CJK pages: "$0.40 for 12 CJK pages to be read by the AI") and the language tags join the same list ("…, including $0.34 for the extra alt-text requests and $1.63 for the language tags"). So do the [additional requests](digest.md#additional-requests) of a long book ("$2.90 for 5 additional requests about the rest of the book").
    - For a detected dictionary or catalog, the estimate card also summarizes suspected OCR misreads (regular books hide that note). The word forms excluded before the AI request have no note on the run page since #220: they are listed in `review.md` and the run's records, and "Add a word form" on the review page says when a form it finds is one of them.
 5. **Start remediation** is the only button that leads to a paid request. It is shown only when the estimate fits the limits and the credit. A screen reader reads both cost lines, and every warning under them, with the button. See [What "Start remediation" checks](#what-start-remediation-checks).
@@ -134,9 +134,10 @@ An estimate reads the OpenRouter credit (free: nothing of the PDF is sent). When
 - the app has no key: whoever looks after the app adds it
 - OpenRouter refused the key (HTTP 401 or 403: revoked or replaced): whoever looks after the app checks it
 - OpenRouter couldn't be reached: check this computer's connection
+- the key bills an AI provider's own account, has no spending limit, and there is no prepaid credit: nothing says how much is left, so whoever looks after the app sets a limit for the key at OpenRouter. (On the command line, `run_api.sh` then shows "Credit: Not Checked" and goes by the dollar limits alone, as for any credit that can't be read)
 - any other answer: try again in a moment
 
-OpenRouter gives the account's balance to some keys only. When it gives just the limit of the app's key, the page shows "Credit: Up to $30.35 (the limit of the app's key; the account's balance couldn't be read)": the account may hold less, and OpenRouter then refuses the request (error 402, nothing is charged). The checks below use that figure like any other.
+OpenRouter gives the account's balance to some keys only. When it gives just the limit of the app's key, the page shows "Credit: Up to $30.35 (the limit of the app's key; the account may hold less)". A key that bills an AI provider's own account (OpenRouter's "bring your own key", BYOK) shows the same once it has billed that account, or when no prepaid OpenRouter credit was ever bought, because its requests aren't paid from the prepaid balance. If the account does hold less, OpenRouter refuses the request (error 402, nothing is charged). The checks below use that figure like any other.
 
 **Check credit again** reads the credit now and keeps it for 10 minutes. When it fits, "Start remediation" comes back. Every check below still applies to it, and the estimate's fingerprint never covers the credit, so nothing else changes.
 
@@ -179,7 +180,7 @@ The request is then sent, bound to the estimate shown: it can't spend more than 
 
 ## When a run stops
 
-The card says "Stopped:" with the reason in plain words, one sentence on what it means, and **What You Can Do** with the buttons that apply. A closed **Details** is for whoever looks after the app: the step, the exit code, the tool's own error line, the record that holds it, and where the full log is. Tool text and commands appear only there. [Troubleshooting](troubleshooting.md#runs-started-from-the-app) lists every case.
+The card says "Stopped:" with the reason in plain words, or the step and the reason ("Stopped at the AI request: the saved reply doesn't fit this PDF"), one sentence on what it means, and **What You Can Do** with the buttons that apply. A closed **Details** is for whoever looks after the app: the step, the exit code, the tool's own error line, the record that holds it, and where the full log is. Tool text and commands appear only there. [Troubleshooting](troubleshooting.md#runs-started-from-the-app) lists every case.
 
 ## For developers
 

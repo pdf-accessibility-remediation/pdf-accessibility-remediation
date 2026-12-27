@@ -99,6 +99,138 @@ def test_a_figure_that_cannot_be_found_is_listed_not_guessed(tmp_path):
     base, edited = edited_pair(tmp_path)
     assert handedit.strip_stale_alt(edited, str(tmp_path / 'input.pdf'), ['9999 0']) == ['9999 0']
 
+# ---- alt text rewritten on a figure whose image is the same (blind QA #2)
+RED = b'\xff\x00\x00'
+def alts(tmp_path, before, after, **kw):
+    a = {k[2:]: v for k, v in kw.items() if k.startswith('a_')}; b = {k[2:]: v for k, v in kw.items() if k.startswith('b_')}
+    ch = handedit.changed(figures_pdf(tmp_path / 'b.pdf', alts=before, **a), figures_pdf(tmp_path / 'e.pdf', alts=after, shuffle=True, **b))
+    return [(x['page'], x['before'], x['after'], x['paired_by']) for x in ch['alt_changed']], ch['alt_unpaired'], ch
+
+def test_an_alt_text_changed_on_the_same_image_is_listed(tmp_path):
+    got, open_, ch = alts(tmp_path, ('A blue square', 'A red square'), ('A blue square', 'A red car'))
+    assert got == [(1, 'A red square', 'A red car', 'image')] and open_ == [] and ch['figures'] == []
+
+def test_an_alt_text_removed_and_one_only_saved_again(tmp_path):
+    got, _, _ = alts(tmp_path, ('A blue square', 'A red square'), ('', 'A red square '))
+    assert got == [(1, 'A blue square', None, 'image')]                     # spaces at the end are no change
+
+def test_a_figure_with_a_new_image_is_not_listed_twice(tmp_path):
+    got, open_, ch = alts(tmp_path, ('A blue square', 'A red square'), ('A blue square', 'A green square'), b_colors=(b'\x00\x00\xff', b'\x00\xff\x00'))
+    assert got == [] and open_ == [] and len(ch['figures']) == 1
+
+def test_two_figures_with_the_same_image_are_paired_in_order(tmp_path):
+    same = {'a_colors': (RED, RED), 'b_colors': (RED, RED)}
+    got, open_, _ = alts(tmp_path, ('One', 'Two'), ('One', 'Three'), **same)
+    assert got == [(1, 'Two', 'Three', 'image')] and open_ == []
+    got, open_, _ = alts(tmp_path, ('One', 'Two'), ('Two', 'One'), **same)     # moved, or swapped: nothing says which
+    assert got == [] and open_ == [{'page': 1, 'before': ['One', 'Two'], 'after': ['Two', 'One']}]
+
+def test_figures_without_images_pair_in_order_or_are_listed_as_unpaired(tmp_path):
+    got, open_, _ = alts(tmp_path, ('One', 'Two'), ('One', 'Three'), a_vector=True, b_vector=True)
+    assert got == [(1, 'Two', 'Three', 'order')] and open_ == []
+    got, open_, _ = alts(tmp_path, ('One', 'Two'), ('One', 'Two'), a_vector=True, b_vector=True, b_fig_order=[1])
+    assert got == [] and open_ == [{'page': 1, 'before': ['One', 'Two'], 'after': ['Two']}]
+
+def test_a_count_that_changed_never_hides_an_alt_text(tmp_path):
+    """Review 10a M1: figures that hold the same image, and another number of them after the edit."""
+    from lib.handedit import _alt_changes
+    fig = lambda obj, alt, shas=(), actual=None: {'obj': obj, 'page': 1, 'pages': [1], 'alt': alt, 'actual': actual, 'shas': list(shas)}
+    go = lambda B, E, new=(): _alt_changes(B, E, {'to': {1: 1}}, set(new))
+    A, B = fig('1 0', 'A', ['s']), fig('2 0', 'B', ['s'])
+    assert go([A, B], [A, B, fig('3 0', 'B', ['s'])]) == ([], [{'page': 1, 'before': ['A', 'B'], 'after': ['A', 'B', 'B']}])
+    assert go([A, fig('3 0', 'A', ['s']), B], [A, B]) == ([], [{'page': 1, 'before': ['A', 'A', 'B'], 'after': ['A', 'B']}])
+    assert go([A, B], [A, fig('9 0', 'C', ['s'])]) == ([{'obj': '9 0', 'page': 1, 'before': 'B', 'after': 'C', 'paired_by': 'image'}], [])
+    assert go([fig('1 0', 'A', ['s', 't'])], [fig('9 0', 'B', ['s'])])[0] == [{'obj': '9 0', 'page': 1, 'before': 'A', 'after': 'B', 'paired_by': 'image'}]      # one of its images is gone
+    assert go([fig('1 0', 'A')], []) == ([], [{'page': 1, 'before': ['A'], 'after': []}])          # a drawing's figure is gone
+    assert go([A], []) == ([], []) and go([A], [A, fig('9 0', 'N', ['n'])], new=['9 0']) == ([], [])   # figures_lost and figures say so
+    assert go([A, B], [A, B]) == ([], []) and go([A], [A, fig('9 0', None, ['u'])]) == ([], [])
+
+@pytest.mark.parametrize('vector', [False, True])
+def test_a_figure_tag_added_on_what_the_page_already_had_is_listed(tmp_path, vector):
+    b = figures_pdf(tmp_path / 'b.pdf', untag_first=True, vector=vector); e = figures_pdf(tmp_path / 'e.pdf', alts=('Words a person typed', 'A red square'), shuffle=True, vector=vector)
+    ch = handedit.changed(b, e); rows = [(x['page'], x['before'], x['after'], x['paired_by']) for x in ch['alt_changed']]
+    if not vector: assert rows == [(1, None, 'Words a person typed', 'new')] and ch['alt_unpaired'] == []
+    else: assert rows == [] and ch['alt_unpaired'] == [{'page': 1, 'before': ['A red square'], 'after': ['Words a person typed', 'A red square']}]
+
+def test_a_spoken_text_put_on_a_figure_is_listed(tmp_path):
+    b = figures_pdf(tmp_path / 'b.pdf'); e = str(tmp_path / 'e.pdf')
+    with pikepdf.open(b) as pdf: pdf.Root.StructTreeRoot.K.K[1].ActualText = pikepdf.String('Something else'); pdf.save(e)
+    (x,) = handedit.changed(b, e)['alt_changed']
+    assert (x['before'], x['after'], x['spoken_before'], x['spoken_after']) == ('A blue square', 'A blue square', None, 'Something else')
+
+# ---- a PDF that is no copy of the book (blind QA #3)
+def pages_pdf(path, texts, image=None):
+    pdf = pikepdf.new()
+    font = pikepdf.Dictionary(Type=pikepdf.Name.Font, Subtype=pikepdf.Name.Type1, BaseFont=pikepdf.Name.Helvetica, Encoding=pikepdf.Name.WinAnsiEncoding)
+    for i, t in enumerate(texts):
+        res = pikepdf.Dictionary(Font=pikepdf.Dictionary(F1=font))
+        if image: res.XObject = pikepdf.Dictionary(Im1=pikepdf.Stream(pdf, bytes([i, 7, image]) * 4, Type=pikepdf.Name.XObject, Subtype=pikepdf.Name.Image, Width=2, Height=2, ColorSpace=pikepdf.Name.DeviceRGB, BitsPerComponent=8))
+        body = (f'q 400 0 0 500 0 0 cm /Im1 Do Q ' if image else '') + (f'BT /F1 11 Tf 72 520 Td ({t}) Tj ET' if t else '')
+        pdf.pages.append(pikepdf.Page(pikepdf.Dictionary(Type=pikepdf.Name.Page, MediaBox=[0, 0, 432, 576], Resources=res, Contents=pikepdf.Stream(pdf, body.encode('latin-1')))))
+    pdf.save(path); return str(path)
+
+BOOK = ['The harbor opened in 1902 with two piers.', 'Ships came from every island.', 'The council met in the old hall.', 'A storm closed the harbor for a year.']
+def test_a_copy_matches_whatever_pages_were_removed_and_another_book_does_not(tmp_path):
+    base = pages_pdf(tmp_path / 'b.pdf', BOOK)
+    m = handedit.matched(base, pages_pdf(tmp_path / 'c.pdf', BOOK[2:]))
+    assert m == {'matched': 2, 'of': 2, 'pages': [4, 2], 'different': False}
+    m = handedit.matched(base, pages_pdf(tmp_path / 'd.pdf', [BOOK[0].replace('1902', '1903'), *BOOK[1:]]))
+    assert m['matched'] == 4 and not m['different']
+    other = pages_pdf(tmp_path / 'o.pdf', ['Recipes for rice.', 'Boil water; add salt.'])
+    m = handedit.matched(base, other)
+    assert m['different'] and handedit.match_words(m) == "0 of its 2 pages match the book's pages."
+    m = handedit.matched(other, base)
+    assert m['different'] and handedit.match_words(m) == "0 of the book's 2 pages match this PDF's pages."
+
+def test_a_scan_that_got_its_text_recognized_is_still_a_copy(tmp_path):
+    scan, read = pages_pdf(tmp_path / 's.pdf', [''] * 4, image=1), pages_pdf(tmp_path / 'r.pdf', BOOK, image=1)
+    assert handedit.matched(scan, read)['matched'] == 4 and not handedit.matched(scan, read)['different']
+    assert handedit.matched(scan, pages_pdf(tmp_path / 'x.pdf', BOOK, image=2))['different']
+
+def scans_pdf(path, seeds, quality=90, cover=False):
+    """One picture per page and no text: page k is drawn from seeds[k] (None: a white page); cover: a white box over a part of it, as a person covers a stain."""
+    import io, random
+    from PIL import Image, ImageDraw
+    pdf = pikepdf.new()
+    for k in seeds:
+        im = Image.new('L', (432, 576), 250); d = ImageDraw.Draw(im)
+        if k is not None:
+            r = random.Random(k); y = 60
+            while y < 500:                                     # lines of words of any length: the page's margins are the same in every book
+                x = 50
+                while x < 360: w = r.randint(8, 50); d.rectangle([x, y, x + w, y + 7], fill=30); x += w + 8
+                y += r.choice((14, 14, 14, 30))
+        if cover: d.rectangle([80, 200, 240, 260], fill=255)
+        b = io.BytesIO(); im.save(b, 'JPEG', quality=quality)
+        x = pikepdf.Stream(pdf, b.getvalue(), Type=pikepdf.Name.XObject, Subtype=pikepdf.Name.Image, Width=432, Height=576, ColorSpace=pikepdf.Name.DeviceGray, BitsPerComponent=8, Filter=pikepdf.Name.DCTDecode)
+        pdf.pages.append(pikepdf.Page(pikepdf.Dictionary(Type=pikepdf.Name.Page, MediaBox=[0, 0, 432, 576], Resources=pikepdf.Dictionary(XObject=pikepdf.Dictionary(Im1=x)), Contents=pikepdf.Stream(pdf, b'q 432 0 0 576 0 0 cm /Im1 Do Q'))))
+    pdf.save(path); return str(path)
+
+def test_two_books_of_pictures_only_are_told_apart(tmp_path):
+    """Review 10a M2: with no text to compare, as many pages with as many pictures each passed as a copy."""
+    book = scans_pdf(tmp_path / 'b.pdf', range(6)); m = handedit.matched(book, scans_pdf(tmp_path / 'o.pdf', range(20, 26)))
+    assert m == {'matched': 0, 'of': 6, 'pages': [6, 6], 'different': True}
+    assert handedit.matched(book, scans_pdf(tmp_path / 'c.pdf', range(6)))['matched'] == 6
+    m = handedit.matched(book, scans_pdf(tmp_path / 'e.pdf', range(6), quality=40, cover=True))         # every picture saved again by the editor: they look the same
+    assert m['matched'] == 6 and not m['different']
+    assert handedit.matched(book, scans_pdf(tmp_path / 'f.pdf', range(5)))['matched'] == 5             # a page removed
+
+def test_blank_pages_are_no_proof_either_way(tmp_path, monkeypatch):
+    a = scans_pdf(tmp_path / 'a.pdf', [None, None, None, 1, 2]); b = scans_pdf(tmp_path / 'b.pdf', [None, None, None, 8, 9], quality=80)
+    assert handedit.matched(a, b)['different'] and handedit.matched(a, b)['matched'] == 0
+    assert handedit.matched(a, scans_pdf(tmp_path / 'c.pdf', [None, None, None, 1, 2], quality=80)) == {'matched': 5, 'of': 5, 'pages': [5, 5], 'different': False}
+    monkeypatch.setattr(handedit, 'DRAWN', 2)                                                          # a long book: some pages stand for the rest
+    long = scans_pdf(tmp_path / 'l.pdf', range(8)); assert handedit.matched(long, scans_pdf(tmp_path / 'm.pdf', range(8), quality=50))['matched'] == 8
+    assert handedit.matched(long, scans_pdf(tmp_path / 'n.pdf', range(30, 38)))['matched'] == 0
+
+def test_pages_of_drawings_without_a_picture_are_compared_by_their_looks(tmp_path):
+    def art(path, boxes):
+        pdf = pikepdf.new()
+        for bs in boxes: pdf.pages.append(pikepdf.Page(pikepdf.Dictionary(Type=pikepdf.Name.Page, MediaBox=[0, 0, 432, 576], Contents=pikepdf.Stream(pdf, ' '.join(f'{x} {y} 90 60 re f' for x, y in bs).encode()))))
+        pdf.save(path); return str(path)
+    a = art(tmp_path / 'a.pdf', [[(40, 40), (200, 300)], [(300, 500)]])
+    assert handedit.matched(a, art(tmp_path / 'b.pdf', [[(300, 60), (60, 480)], [(40, 200)]]))['different'] and not handedit.matched(a, a)['different']
+
 # ---- handedit.py, run_api.sh DECIDE=none, report.py: the whole loop at no cost (veraPDF off, no AI call)
 def env(**kw):
     e = dict(os.environ, VERAPDF='off', PATH=os.path.dirname(sys.executable) + os.pathsep + os.environ.get('PATH', ''), **kw)
@@ -286,6 +418,81 @@ def add_item(kind, target, page, before=None, decoration=None):
     return {'id': f'add:{kind}:{target}', 'kind': kind, 'target': target, 'page': page, 'before': before,
             'context': {'decoration': decoration} if decoration else {}}
 
+def titled(path, title, xmp=None):
+    """figures_pdf with a title in the Info entry and the XMP (xmp: another one there)."""
+    figures_pdf(path)
+    with pikepdf.open(path, allow_overwriting_input=True) as pdf:
+        with pdf.open_metadata(set_pikepdf_as_editor=False) as m:
+            if title: m['dc:title'] = xmp or title
+        if title: pdf.docinfo['/Title'] = title
+        pdf.save(path)
+    return sha(path)
+
+def title_case(tmp_path, now='The Harbor', status='approved'):
+    """An earlier run whose title Kim approved in session 001 (applied again by 002), and a copy of its result edited by hand:
+    {'P', 'A', 'R', 'rec', 'he', 'dg'}, written to disk by run_title."""
+    P = tmp_path / 'parent'; P.mkdir(); A, R = tmp_path / 'audit', tmp_path / 'run'; A.mkdir(); (R / '_handedit').mkdir(parents=True)
+    base, ed = titled(P / 'out.pdf', 'The Harbor'), titled(R / '_handedit' / 'e.pdf', now)
+    row = {'id': 'document.title', 'status': status, 'set_in': '001'}
+    rec = {'document': {'output': 'out.pdf', 'output_sha256': base}, 'workorder': {'document': {'title': 'The Harbor', 'lang': 'en'}},
+           'review': {'session': '002', 'decisions': [row] if status else [], 'sessions': [{'id': '001', 'status': 'applied', 'reviewer': 'Kim', 'date': '2026-12-20'},
+                                                                                           {'id': '002', 'status': 'applied', 'reviewer': 'Lee', 'date': '2026-12-22'}]}}
+    he = {'parent': {'run': str(P), 'output': 'out.pdf', 'output_sha256': base}, 'base': 'output', 'base_sha256': base, 'edited': {'file': 'e.pdf', 'sha256': ed},
+          'input': None, 'pages': [10, 9], 'pages_matched': [9, 9]}
+    dg = {'source': {'file': 'e.pdf', 'sha256': ed, 'pages': 9}, 'document': {'title': now, 'xmp_title': now}, 'elements': [], 'figures': [], 'styles': []}
+    return {'P': P, 'A': A, 'R': R, 'rec': rec, 'he': he, 'dg': dg}
+
+def run_title(c):
+    """decide.py --no-model on it: (work order, run.json)."""
+    for p, d in ((c['P'] / 'record.json', c['rec']), (c['A'] / 'digest.json', c['dg']), (c['R'] / '_handedit' / 'hand_edit.json', c['he'])): p.write_text(json.dumps(d))
+    r = subprocess.run([sys.executable, 'decide.py', str(c['A']), str(c['R']), '--no-model'], cwd=PIPE, capture_output=True, text=True); assert r.returncode == 0, r.stderr
+    return json.load(open(c['R'] / 'workorder.json')), json.load(open(c['R'] / 'run.json'))
+
+@pytest.mark.parametrize('now, status', [('The Harbor', 'approved'), ('The Harbor ', 'changed')])
+def test_an_approved_title_still_in_the_edited_pdf_comes_back_as_a_card(tmp_path, now, status):
+    c = title_case(tmp_path, now, status); wo, run = run_title(c)
+    assert wo['document'] == {'title': 'The Harbor'} and 'carried_from_parent' not in run
+    assert run['carry']['items'] == {'document.title': {'how': 'text', 'page_before': None, 'page': None}}
+    assert run['carry']['title'] == {'title': 'The Harbor', 'reviewer': 'Kim', 'date': '2026-12-20', 'session': '001',        # who approved it, not who applied it last
+                                     'source': {'run': 'parent', 'output_sha256': c['he']['base_sha256']}}
+    from review import core
+    dg = c['dg']; its = core.build_items(wo, dg); he = {}; core.carry_marks(its, he, run['carry'])
+    assert [(i['id'], i['ai'], i['priority']) for i in its] == [('document.title', 'The Harbor', 1)] and he['carried_cards'] == 1
+    assert not [g for g in core._gaps_59(wo, dg, {}, {}, {}, ai=wo) if g['id'] in ('title_kept', 'no_title')]
+
+def _drop_file(c): os.remove(c['P'] / 'out.pdf')
+def _base_title(title, xmp):
+    def go(c): c['rec']['document']['output_sha256'] = c['he']['base_sha256'] = c['he']['parent']['output_sha256'] = titled(c['P'] / 'out.pdf', title, xmp)
+    return go
+ROW = lambda c: c['rec']['review']['decisions'][0]
+@pytest.mark.parametrize('change', [
+    # the title: changed or removed in the edit, or two titles that disagree
+    lambda c: c['dg']['document'].update(title='Harbors', xmp_title='Harbors'), lambda c: c['dg']['document'].update(title='', xmp_title=None),
+    lambda c: c['dg']['document'].update(xmp_title='Another Book'), lambda c: c['dg']['document'].update(title='Another Book'),
+    _base_title('The Harbor', 'Another Book'), _base_title(None, None), lambda c: c['rec']['workorder']['document'].pop('title'),
+    lambda c: c['rec'].update(validation_dropped=[{'where': 'document.title', 'item': 'The Harbor', 'why': 'x'}]),
+    # the choice: not a person's, not the last one, not applied
+    lambda c: ROW(c).update(status='accepted_unreviewed'), lambda c: ROW(c).update(status='rejected'), lambda c: c['rec']['review'].update(decisions=[]),
+    lambda c: ROW(c).update(inferred=True), lambda c: c['rec']['review']['decisions'].append({'id': 'add:document:title', 'status': 'rejected'}),
+    lambda c: ROW(c).update(set_in='009'), lambda c: c['rec']['review']['sessions'][0].update(reviewer=''), lambda c: c['rec']['review']['sessions'][0].update(status='abandoned'),
+    lambda c: c['rec']['review'].update(pending=True), lambda c: c['rec']['review']['sessions'][1].update(status='finished'), lambda c: c['rec']['review'].pop('session'),
+    # the files: another book, another result, another edited file
+    lambda c: c['he'].update(confirmed_different=True), lambda c: c['he'].update(pages_matched=None), lambda c: c['he'].pop('base'),
+    lambda c: c['he'].update(base_sha256='0' * 64), lambda c: c['he']['parent'].update(output_sha256='0' * 64), lambda c: c['rec']['document'].update(output_sha256='0' * 64),
+    _drop_file, lambda c: titled(c['P'] / 'out.pdf', 'The Harbor', 'Another Book'), lambda c: c['dg']['source'].update(sha256='x'),
+    lambda c: titled(c['R'] / '_handedit' / 'e.pdf', 'Harbors')])
+def test_a_title_whose_approval_cannot_be_shown_is_asked_for_again(tmp_path, change):
+    from lib import carryover
+    c = title_case(tmp_path); part = lambda: carryover.title_part(c['he'], c['rec'], c['dg'], str(c['R']))
+    assert part()[0] == {'document': {'title': 'The Harbor'}}
+    change(c); assert part() == ({}, None)
+
+def test_a_title_is_carried_through_the_intakes_own_copy_of_the_edited_pdf(tmp_path):
+    from lib import carryover
+    c = title_case(tmp_path); I = c['R'] / '_intake'; I.mkdir(); c['dg']['source']['sha256'] = titled(I / 'intake.pdf', 'The Harbor', 'The Harbor ')
+    part = lambda: carryover.title_part(c['he'], c['rec'], c['dg'], str(c['R'])); assert part() == ({}, None)       # nothing says what it was made of
+    (I / 'intake.json').write_text(json.dumps({'original': {'sha256': c['he']['edited']['sha256']}})); assert part()[1]['title']['reviewer'] == 'Kim'
+
 def test_banner_targets_suggest_the_old_alt_only_for_a_figure_that_lost_its_tag():
     from review import core
     adds = {'alt': [add_item('alt', '820 0', 5), add_item('alt', '9 0', 5, before='kept alt'), add_item('alt', '7 0', 3)],
@@ -448,6 +655,24 @@ def test_an_untagged_edited_file_gets_no_working_copy(tmp_path):
     pdf = pikepdf.open(out); del pdf.Root['/StructTreeRoot']; pdf.save(tmp_path / 'untagged.pdf')
     assert no_run(P, tmp_path / 'untagged.pdf').returncode == 0
     h = he_json(P); assert h['input'] is None and h['figures_changed'] == [] and len(h['figures_lost']) == 2   # intake tags it in the run
+
+def test_a_pdf_that_cannot_be_opened_or_compared_is_refused_in_words(tmp_path, monkeypatch, capsys):
+    """The app's question let a damaged PDF through ("Bring it back anyway"), and the import then stopped with a traceback."""
+    import handedit as HE
+    src, P = parent_run(tmp_path); out = os.path.join(P, json.load(open(os.path.join(P, 'record.json')))['document']['output']); made = os.path.join(os.path.dirname(P), 'x')
+    (tmp_path / 'bad.pdf').write_bytes(b'%PDF-1.7 not a pdf')
+    pikepdf.open(out).save(tmp_path / 'locked.pdf', encryption=pikepdf.Encryption(owner='o', user='u'))
+    for name, words in (('bad.pdf', "the edited PDF can't be opened: it may be damaged"), ('locked.pdf', 'the edited PDF is locked with a password')):
+        r = no_run(P, tmp_path / name, '--confirm-different'); assert r.returncode == 3 and 'refused: ' + words in r.stderr and 'Traceback' not in r.stderr and not os.path.exists(made)
+    # it opens, but one of its pages can't be compared: a person decides, and the record says so
+    def no(*a): raise ValueError('x')
+    monkeypatch.setattr(handedit, 'matched', no); monkeypatch.chdir(PIPE)
+    go = lambda *more: HE.bring_back([P, swap_image(out, tmp_path / 'e.pdf'), '--by', 'Pat', '--note', 'n', '--label', 'x', '--no-run', *more])
+    with pytest.raises(SystemExit): go()
+    assert 'could not be compared with this book' in capsys.readouterr().err and not os.path.exists(made)
+    try: go('--confirm-different')
+    except SystemExit as e: assert not e.code
+    h = he_json(P); assert h['pages_matched'] is None and h['confirmed_different'] is True and len(h['figures_changed']) == 1
 
 def test_a_pdf_2_edit_stops_for_a_person_before_any_folder_is_made(tmp_path):
     src, P = parent_run(tmp_path)

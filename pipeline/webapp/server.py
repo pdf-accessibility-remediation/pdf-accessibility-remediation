@@ -501,7 +501,7 @@ def make(s, setup, code=None):
                 return self.checks_post(segs[:-2], segs[-1], body)
             PEND = ('spend', 'estimate', 'dismiss', 'retry', 'language', 'ocr-lang-estimate', 'ocr-lang', 'dict-estimate')   # #211, #162
             HELD = ('ai-retry', 'ai-retry-estimate', 'review-without')          # #151: a waiting run held because AI suggestions are missing
-            if not segs or len(segs) < 2 or segs[-1] not in ('review', 'apply', 'stop', 'stop-other', 'discard', 'ocr', 'remove-older-pdfs', 'ship', 'replay', 'clear', 'bring-back', 'ai-estimate', 'ai-check', 'ai-ask-estimate', 'ai-ask') + PEND + HELD:
+            if not segs or len(segs) < 2 or segs[-1] not in ('review', 'apply', 'stop', 'stop-other', 'discard', 'ocr', 'remove-older-pdfs', 'ship', 'withdraw', 'replay', 'clear', 'bring-back', 'ai-estimate', 'ai-check', 'ai-ask-estimate', 'ai-ask') + PEND + HELD:
                 return self.send(404, {'error': 'not found'})
             hit = find_run(s['runs'], segs[:-1], waiting=segs[-1] in ('review', 'apply', 'stop', 'ai-estimate', 'ai-check', 'ai-ask-estimate', 'ai-ask') + HELD, pending=(lambda d: runs.pending(s, d)) if segs[-1] in PEND else None)
             if not hit or hit[2]: return self.send(404, {'error': 'no such run'})
@@ -556,6 +556,14 @@ def make(s, setup, code=None):
                 self.send(200, {'shipped': {'n': e['n'], 'shipped': e['shipped']}})
                 threading.Thread(target=S.rebuild_batch, args=(R, lambda *a: None), daemon=True).start()
                 return
+            if segs[-1] == 'withdraw':                          # "Withdraw this shipment", through review/manual.py withdraw(): also for a cleared book
+                by, why = str(body.get('by') or '').strip(), str(body.get('reason') or '').strip()
+                if not by or not why: return self.send(409, {'error': 'A withdrawal requires a name and a reason.'})
+                try: e = M.withdraw(R, body.get('n'), by, why, wait=runlock.REQUEST_WAIT, say=lambda *a: applog(f'{run}: ' + ' '.join(str(x) for x in a)), batch=False)
+                except S.Refused as x: return self.send(409, {'error': str(x)})
+                self.send(200, {'withdrawn': {'n': e['n']}})
+                threading.Thread(target=S.rebuild_batch, args=(R, lambda *a: None), daemon=True).start()   # after the answer
+                return
             if segs[-1] not in ('clear', 'stop', 'stop-other') and REL.cleared(R):   # a cleared book is read only (#45): its own words first
                 return self.send(409, {'error': S.CLEARED})
             if segs[-1] == 'clear':                             # "Clear this PDF's files" (#45): review/clear.py, its locks and its gate
@@ -581,11 +589,13 @@ def make(s, setup, code=None):
                 elif segs[-1] == 'apply': j = runs.start_apply(s, run, R)
                 elif segs[-1] == 'ocr': j = runs.start_ocr(s, run, R, self.server.server_address[1], app_pid=os.getpid())
                 elif segs[-1] == 'discard': j = runs.start_discard(s, run, R)
+                elif segs[-1] == 'bring-back' and body.get('discard') is True: return self.send(200, {'discarded': runs.discard_edited(s, body.get('file'))})
                 elif segs[-1] == 'bring-back':
                     j = (runs.resume_bring_back(s, run, R, str(body['resume'])) if body.get('resume') else
-                         runs.start_bring_back(s, run, R, body.get('file'), body.get('by'), body.get('note'), body.get('base') or 'output'))
+                         runs.start_bring_back(s, run, R, body.get('file'), body.get('by'), body.get('note'), body.get('base') or 'output', body.get('confirmed') is True))
                 elif segs[-1] == 'stop-other': return self.send(200, {'stopped': runs.stop_other(s, run, R)})
                 else: j = runs.stop_review(s, run, R); return self.send(200, {'stopped': j['id']})
+            except runs.NeedsConfirm as e: return self.send(409, {'error': str(e), 'needs': 'confirm', 'title': e.title})
             except ValueError as e: return self.send(409, {'error': str(e)})
             jobs.tick(J, s)                                   # start it now if a place is free, rather than within the second
             self.send(202, {'job': runs.job_view(s, jobs.load(J, j['id']))})
@@ -623,14 +633,14 @@ def make(s, setup, code=None):
                         if not b: break
                         f.write(b); h.update(b); got += len(b)
                 if got < n: return self.send(400, {'error': 'The upload stopped before the end of the file.'})
-                sha = h.hexdigest(); stem, k = name[:-4], 1
+                sha = h.hexdigest(); stem, k = name[:-4], 1; new = False
                 while True:                                  # the same file keeps its name; another file never replaces one
                     q = os.path.join(d, name)
-                    if not os.path.exists(q): os.replace(part, q); break
+                    if not os.path.exists(q): os.replace(part, q); new = True; break
                     if os.path.isfile(q) and REL.sha_file(q) == sha: break
                     k += 1; name = f'{stem}-{k}.pdf'
                 applog(f'{hit[0]}: uploaded {name} ({got} bytes)')
-                return self.send(200, {'file': name, 'sha256': sha, 'size': got})
+                return self.send(200, {'file': name, 'sha256': sha, 'size': got, 'new': new})     # new: false when the folder already had it
             except TimeoutError: return self.send(400, {'error': 'The upload stopped before the end of the file.'})
             except OSError as e:
                 try: return self.send(500, {'error': f'The PDF could not be saved ({e.strerror or e}).'})
@@ -856,7 +866,7 @@ def make(s, setup, code=None):
                 if act == 'draft':
                     at = M.save_draft(R, sec, body.get('data'), str(body.get('saved_at') or ''), body.get('for_sha256'), wait=runlock.REQUEST_WAIT)
                     return self.send(200, {'saved_at': at})
-                c = M.record(R, sec, body.get('data'), shown_sha=body.get('shown_sha256') or None, via='page', wait=runlock.REQUEST_WAIT,
+                c = M.record(R, sec, MP.with_evidence(R, sec, body.get('data')), shown_sha=body.get('shown_sha256') or None, via='page', wait=runlock.REQUEST_WAIT,
                              say=lambda *a: applog(f'{run}: ' + ' '.join(str(x) for x in a)), draft_saved_at=body.get('draft_saved_at'), batch=False)
             except REL.Invalid as e: return self.send(400, {'errors': [{'field': f, 'message': m} for f, m in e.errors]})
             except M.Stale as e: return self.send(409, {'error': str(e), 'stale': True})   # the page doesn't try this one again
@@ -934,15 +944,26 @@ def make(s, setup, code=None):
     return Server(('127.0.0.1', s['port']), H)
 
 def card_border(page, R):
-    """review.html as the run page serves it: while the PDF on disk is not the one the record describes (changed by hand, a
-    Ready book's or a shipped one's), the status in the "Ready to Ship?" card loses its green, as the strip says (review 22 N8, 24,
-    26 Q1). review.html on disk is not rebuilt for it: opened as a file it keeps the green until it is next rebuilt."""
-    green = '<section class="ship yes" aria-labelledby="ship-h">'
-    if green not in page: return page
+    """review.html as the run page serves it: while the PDF on disk is not the one the record describes (changed by hand, or
+    missing; a Ready book's or a shipped one's), the "Ready to Ship?" card loses its green (review 22 N8, 24, 26 Q1), and its status line says what
+    the strip says; on a book not shipped, "All N requirements met" is no longer claimed for the changed PDF. An unchanged PDF's
+    page is served as it is. review.html on disk is not rebuilt for it: opened as a file it keeps the older words until it is next rebuilt."""
+    m = re.search(r'<section class="ship(?: yes| pending)?" aria-labelledby="ship-h">.*?</section>', page, re.S)
+    if not m: return page
     rec = runs.load(os.path.join(R, 'record.json')) or {}
-    try: changed = MP.disk_state(R, rec)['same'] is False
-    except (OSError, ValueError, KeyError, TypeError): return page
-    return page.replace(green, '<section class="ship" aria-labelledby="ship-h">', 1) if changed else page
+    try:
+        wrong = MP.wrong_file(R, rec)
+        if not wrong: return page
+        st = MP.app_glance(R, rec, rec.get('glance') if (rec.get('glance') or {}).get('ship') else {'ship': []}).get('status') or {}
+    except (OSError, ValueError, KeyError, TypeError): return page.replace('<section class="ship yes" aria-labelledby="ship-h">', '<section class="ship" aria-labelledby="ship-h">', 1)
+    card = re.sub(r'^<section class="ship(?: yes| pending)?"', '<section class="ship"', m.group(0))
+    words = f'<p class="st">Status: <strong>{html.escape(st.get("text") or "")}</strong>' + (f' · {html.escape(st["newer"])}' if st.get('newer') else '') + '</p>'
+    if st.get('text'): card = re.sub(r'<p class="st">Status: <strong>.*?</p>', lambda _: words, card, count=1, flags=re.S)
+    if st.get('name') != REL.SHIPPED:
+        card = re.sub(r'<p class="tally(?: allmet)?">.*?</p>', f'<p class="tally">{MISSING_TALLY if wrong[0] == MP.MISSING_STATUS else CHANGED_TALLY}</p>', card, count=1, flags=re.S)
+    return page[:m.start()] + card + page[m.end():]
+CHANGED_TALLY = 'These requirements were met before the PDF changed:'
+MISSING_TALLY = 'These requirements were met before the PDF went missing:'
 
 def app_header(s, run, R, pages=None, nm=None):
     """The run page's header as the app shows it (P7, Patrick 2026-11-06; Patrick's test 2026-11-07, Q6, Q8): at the top of

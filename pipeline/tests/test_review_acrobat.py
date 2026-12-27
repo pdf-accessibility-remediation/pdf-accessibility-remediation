@@ -439,7 +439,7 @@ def test_6f_a_refused_answer_is_named_on_its_row(tmp_path):
 
 def test_6l_gaps_link_their_cards():
     figs = {'16 0': {'page': 1}}
-    gaps = core._gaps_59({'alt': [{'obj': '16 0', 'alt': 'x' * 400}], 'document': {'title': 'T'}}, {'document': {'title': 'T'}}, {}, {}, figs)
+    gaps = core._gaps_59({'alt': [{'obj': '16 0', 'alt': 'image'}], 'document': {'title': 'T'}}, {'document': {'title': 'T'}}, {}, {}, figs)
     g = next(x for x in gaps if x['id'] == 'weak_alt')
     assert g['links'] and g['links'][0]['card'] == 'alt:16 0' and g['links'][0]['text'] in g['what']
 

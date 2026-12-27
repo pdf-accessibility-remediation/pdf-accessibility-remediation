@@ -26,8 +26,9 @@ NAMES = {'K', 'P', 'Pg', 'Type', 'MCID', 'Stm'}
 KEYS = {'/' + n for n in NAMES}
 
 # #227: lib/tablereview.py build() makes a whole table in an open PDF and also serves callers with no kept index, so it writes the tree itself.
-# apply.py calls it in one place, with the kept index marked stale before and after: tests/test_approvals.py checks that call
-BUILDER = ('tablereview.py', 'build')
+# apply.py calls it in one place, with the kept index marked stale before and after: tests/test_approvals.py checks that call.
+# lib/prepinput.py puts saved OCR text into a copy of its own, closed before apply.py opens that copy (test_the_prepared_copy_is_closed_before_apply_opens_it)
+BUILDERS = {('tablereview.py', 'build'), ('prepinput.py', '_set_children')}
 
 def imported_libs():
     src = open(os.path.join(PIPE, 'apply.py'), encoding='utf-8').read()
@@ -41,9 +42,9 @@ def const(x): return x.value if isinstance(x, ast.Constant) else None
 
 def rule1_breaches(path):
     tree = ast.parse(open(path, encoding='utf-8').read())
-    inside = set()                                       # tree_set's own body may write, and the one whole-table builder (#227)
+    inside = set()                                       # tree_set's own body may write, and the two functions named above (#227)
     for f in ast.walk(tree):
-        if isinstance(f, ast.FunctionDef) and (f.name == 'tree_set' or (os.path.basename(path), f.name) == BUILDER): inside |= {id(n) for n in ast.walk(f)}
+        if isinstance(f, ast.FunctionDef) and (f.name == 'tree_set' or (os.path.basename(path), f.name) in BUILDERS): inside |= {id(n) for n in ast.walk(f)}
     out = []
     def bad_target(t):
         if isinstance(t, ast.Attribute) and t.attr in NAMES: return True
@@ -76,6 +77,15 @@ def test_rule_1_every_tree_write_goes_through_tree_set():
     assert set(imported_libs()) <= set(libs) and len(libs) > len(imported_libs())
     for p in [os.path.join(PIPE, 'apply.py')] + libs:
         assert rule1_breaches(p) == [], (os.path.basename(p), rule1_breaches(p))
+
+def test_the_prepared_copy_is_closed_before_apply_opens_it():
+    """Why lib/prepinput.py may write tags itself: put_back() has one caller, inside prepare()'s own `with pikepdf.open(src)`, and apply.py only calls prepare(), before it opens a PDF."""
+    own = ast.parse(open(os.path.join(PIPE, 'lib', 'prepinput.py'), encoding='utf-8').read()); src = open(os.path.join(PIPE, 'apply.py'), encoding='utf-8').read()
+    calls = lambda t, name: [n for n in ast.walk(t) if isinstance(n, ast.Call) and getattr(n.func, 'id', getattr(n.func, 'attr', None)) == name]
+    prep = next(f for f in own.body if isinstance(f, ast.FunctionDef) and f.name == 'prepare')
+    opened = [w for w in ast.walk(prep) if isinstance(w, ast.With) and 'pikepdf.open(src)' in ast.unparse(w.items[0])]
+    assert len(calls(own, 'put_back')) == 1 == sum(len(calls(w, 'put_back')) for w in opened) and len(calls(own, '_set_children')) == 1
+    assert 'put_back' not in src and '_set_children' not in src and src.index('prepinput.prepare(SRC)') < src.index('support.open_or_stop(READ')
 
 def test_rule_1_sees_each_write_form():
     """The rule itself, on a snippet holding each form it must refuse (and the ones it leaves to the check mode)."""

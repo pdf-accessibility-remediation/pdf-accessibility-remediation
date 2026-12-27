@@ -241,6 +241,16 @@ def test_a_note_of_several_paragraphs_holds_a_p_for_each_and_the_subheading_stay
     assert [s['starts'] for s in nl['subheadings']] == ['Chapter 2'] and ver['note_lines']['problems'] == []
 
 
+def test_a_note_left_as_text_gives_what_stands_in_its_paragraph(tmp_path):
+    """#227 (02c F7): the next chapter's title stands in the paragraph of a note that is left for a person. The start of the note alone doesn't show that."""
+    pdf, nl, ver = case(tmp_path, [{'S': 'H1', 'text': 'Notes', 'page': 2}, {'S': 'P', 'lines': twos(1, 9), 'page': 2},
+                                   {'S': 'P', 'lines': [(X, '10. Ibid.'), (X, 'Conclusion: The River Runs On')], 'page': 2}, {'S': 'P', 'lines': twos(1, 8), 'page': 3}], wo={'sections': {'notes_pages': [2, 3]}})
+    assert nl['notes'] == 17 and nl['unsure'] == [{'page': 2, 'starts': '10. Ibid.', 'whole': '10. Ibid. Conclusion: The River Runs On'}] and ver['note_lines']['problems'] == []
+    assert ['10. Ibid.', 'Conclusion: The River Runs On'] in [said(pdf, e) for e in els(doc(pdf)) if str(e.S) == '/P']
+    from test_band_whole_lines import report
+    assert ': "10. Ibid. Conclusion: The River Runs On"' in report(tmp_path, [], {'note_lines': nl})[0]
+
+
 NAMED = {'APPLY_NOTES_REACH': 'off'}
 
 def test_the_last_note_is_taken_whole_from_the_page_after(tmp_path):

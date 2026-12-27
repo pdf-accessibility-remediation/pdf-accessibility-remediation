@@ -155,7 +155,7 @@ def test_a_custom_tag_is_canonical_and_marked(tmp_path):
 def test_the_page_keeps_word_form_additions_and_lists_them_apart():
     page = open(os.path.join(PIPE, 'review', 'page.html'), encoding='utf-8').read()
     assert "addById[aid(a)] || (a.kind === 'language_form' && DATA.word_forms_addable)" in page   # never dropped at load (Review again)
-    assert "const OWN_PLACE = new Set(['language_form', 'scan_table', 'text_page', 'rule_heading', 'keep_line', 'page_numbers', 'heading_group']);" in page and "const cardAdds = () => state.additions.filter(a => !OWN_PLACE.has(a.kind));" in page   # #227
+    assert "const OWN_PLACE = new Set(['language_form', 'scan_table', 'text_page', 'rule_heading', 'keep_line', 'page_numbers', 'heading_group', 'move_text']);" in page and "const cardAdds = () => state.additions.filter(a => !OWN_PLACE.has(a.kind));" in page   # #227
     for t in ('Add a word form', '>Find</button>', 'Add the word form', '>Remove</button>', 'Searching the PDF…',
               "document.getElementById('langAddH').focus();", '<legend>Places of "', "tc('Added by a person')",
               "This place can\\'t be tagged: the word is drawn in two pieces.", "This page can\\'t take language tags."):
@@ -1686,3 +1686,17 @@ const pick = h => (h.match(/<p class="lang-meta" id="langAddExcl">[^<]*<\/p>/) |
     line = '<p class="lang-meta" id="langAddExcl">Not sent to the AI: {}</p>'.format
     assert json.loads(res.stdout) == [line('OCR fragments and stray symbols'), line('Scientific names'), line('Pronunciation respellings'),
                                        line('Web addresses and file names'), '', True]
+
+
+def test_a_page_that_cant_be_read_is_closed_under_the_lock(tmp_path):
+    """#227 (row 61): after an error the page was left for the garbage collector, which closes it beside another thread's work with PDFium."""
+    s = addform.Search(pdf(tmp_path), {}); did = []
+    class Text:
+        def get_text_range(self): raise ValueError('unreadable')
+        def close(self): did.append(('text', s.pdfium_lock.locked()))
+    class Page:
+        def get_textpage(self): return Text()
+        def close(self): did.append(('page', s.pdfium_lock.locked()))
+    s._pdoc, s._texts = [Page()], [None]
+    with pytest.raises(ValueError): s._text_pages()
+    assert did == [('text', True), ('page', True)]

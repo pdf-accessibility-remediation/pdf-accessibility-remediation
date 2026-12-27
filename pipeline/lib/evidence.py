@@ -18,8 +18,8 @@ text says why, in one or two sentences. pages: the PDF pages it is about. sectio
 
 Fail closed: a result the record does not have is never read as zero or as a pass. A sentence says only what its results
 show, "Passed" needs all of them, and a check that cannot be worked out reads "Not Checked" without stopping the others."""
-import re, sys
-from lib import contrast, glance as G, langtag, release as REL, structrows, verarules
+import json, os, re, sys
+from lib import contrast, glance as G, langtag, ocrpages as OP, release as REL, structrows, verarules
 
 PASSED, FOUND, NONE_FOUND, PERSON, NOT_CHECKED = LABELS = ('Passed', 'Found', 'None Found', 'Requires a Person', 'Not Checked')
 DEFERRED = 'other-h'                               # the heading of "Deferred" in the report (report_html.py)
@@ -50,6 +50,12 @@ def count(rec, kind):
         return 0 if _d(rec, 'intake', 'status') == 'done' and not own_ocr(rec) else None   # intake left out: nobody looked
     types = _d(rec, 'verify', 'tree', 'types')
     return _n(types.get(KINDS[kind][0], 0)) if isinstance(types, dict) else None
+
+def ocr_unsettled(rec):
+    """B1.1: the scanned pages whose text from character recognition was not kept, and those where a person had it put back: while a book has one, nothing
+    says that OCR doesn't apply to it, however few pages have such text."""
+    put = _d(rec, 'apply', 'restored_text')
+    return sorted({*OP.dropped(_d(rec, 'intake')), *_pages(_l(_d(put, 'pages'))), *_pages(_l(_d(put, 'refused')))})
 
 def own_ocr(rec):
     """The PDF came with OCR text of its own (intake tests such a layer; it does not count its pages)."""
@@ -107,7 +113,7 @@ def font_pages(rec):
 
 def nothing_found(rec, kind):
     """True only when the record shows there is none. Anything it can't show is False."""
-    return count(rec, kind) == 0 and not flattened(rec, kind) and (kind == 'ocr_pages' or mentioned(rec, kind) is False) \
+    return count(rec, kind) == 0 and not (kind == 'ocr_pages' and ocr_unsettled(rec)) and not flattened(rec, kind) and (kind == 'ocr_pages' or mentioned(rec, kind) is False) \
         and not (kind == 'formulas' and (equation_pages(rec) or font_pages(rec)))
 
 # ------------------------------------------------------------------ one function per check: (label, text[, pages[, section]])
@@ -230,7 +236,11 @@ def _ocr(rec):
     n = count(rec, 'ocr_pages'); own = own_ocr(rec)
     said = ([f'{many(n, "page")} {_be(n, "has", "have")} text the app added from character recognition (OCR).'] if n else []) \
         + ([f'The original {"also " if n else ""}has scanned pages with OCR text of their own.'] if own else [])
-    if said: return PERSON, ' '.join(said), sorted(_d(rec, 'intake', 'ocr', 'pages_with_ocr_text') or [])
+    if (odd := ocr_unsettled(rec)):                    # its text was not kept, or a person had it put back
+        put = [p for p in odd if p in _pages(_l(_d(rec, 'apply', 'restored_text', 'pages')))]; out = [p for p in odd if p not in put]
+        said += ([f'{many(len(out), "scanned page")} {_be(len(out), "has", "have")} no text in this PDF, because the recognized text was not kept.'] if out else []) \
+            + ([f'The recognized text of {many(len(put), "scanned page")} was put back.'] if put else [])
+    if said: return PERSON, ' '.join(said), sorted({*(_d(rec, 'intake', 'ocr', 'pages_with_ocr_text') or []), *odd})
     if n is None: return NOT_CHECKED, 'Whether any page has text from character recognition (OCR) was not recorded.'
     return NONE_FOUND, 'No pages have text from character recognition (OCR).'
 
@@ -319,3 +329,21 @@ def evidence(rec, glance=None):
             label, text, pages, section = *got, *([], '')[len(got) - 2:]
             out[k] = {'label': label, 'text': text, 'pages': list(pages), 'section': section, 'none': none, 'value': val}
     return out
+
+def never_scanned(R, rec):
+    """True for a PDF that came tagged, so intake counted no OCR pages, when the audit found no sign of a scan: no page is one image, and the
+    program that made it is no OCR program (blind QA #15). A PDF with one whole-page image keeps "was not recorded": it may be a scan."""
+    it = rec.get('intake') if isinstance(rec.get('intake'), dict) else {}
+    if it.get('status') != 'skipped' or it.get('ocr') or it.get('ocr_layer_test'): return False
+    for p in (('_audit', 'digest.json'), ('reviews', '_audit', 'digest.json')):
+        try: tq = json.load(open(os.path.join(R, *p), encoding='utf-8')).get('text_quality')
+        except (OSError, ValueError, AttributeError): continue
+        return isinstance(tq, dict) and tq.get('producer_says_ocr') is False and tq.get('pages_with_full_page_image') == 0
+    return False
+
+def of_run(R, rec, g):
+    """evidence(), with what only the run folder can say (never_scanned): the evaluation form and the report's scorecard say the same."""
+    ev = evidence(rec, g)
+    if (ev.get('ocr_pages') or {}).get('label') == NOT_CHECKED and never_scanned(R, rec):
+        ev['ocr_pages'] = {**ev['ocr_pages'], 'label': NONE_FOUND, 'text': 'No page of this book has OCR text.', 'none': True}
+    return ev

@@ -248,7 +248,7 @@ SAME = 'made no difference to the PDF'
     ({'where': 'figures', 'id': 'f1', 'change': 'removed', 'ai': {'alt': 'A map'}}, False)])
 def test_the_report_says_when_a_rejected_language_decision_changed_nothing(tmp_path, change, same):
     md = _reviewed_report(tmp_path, change)
-    row = next(l for l in md.splitlines() if l.startswith(f'| {change["where"]}'))
+    row = next(l for l in md.splitlines() if l.startswith(f'| {change["where"].capitalize()} |'))      # named as its card is
     assert (f'| {change["change"]} (the PDF is the same) |' in row) is same and (SAME in md) is same
 
 def test_the_language_card_says_the_pdf_is_the_same_either_way(tmp_path):

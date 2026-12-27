@@ -139,5 +139,7 @@ def load(folder, restore):
 
 def save(folder, d):
     p, w = os.path.join(folder, 'digest.json'), os.path.join(folder, WHOLE)
-    with open(w + '.part', 'w', encoding='utf-8') as f: json.dump(d, f, ensure_ascii=False, indent=1)
-    os.replace(p, w); os.replace(w + '.part', p)
+    whole, cut = w + '.part', p + '.part'                       # both written first, then the whole one named, then the cut one: a stop in between leaves a digest.json
+    with open(p, 'rb') as f, open(whole, 'wb') as g: g.write(f.read())
+    with open(cut, 'w', encoding='utf-8') as f: json.dump(d, f, ensure_ascii=False, indent=1)
+    os.replace(whole, w); os.replace(cut, p)

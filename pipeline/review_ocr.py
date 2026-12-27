@@ -59,7 +59,7 @@ def serve(R, a):
     rec = core.load(os.path.join(R, 'record.json'))
     if rec is None: sys.exit(f'{R} is not a finished run (no record.json): during a first review the review page has the OCR section')
     if not O.needed(intake):
-        sys.exit('this book has no OCR text to review (intake added none, and its existing OCR layer was checked and not flagged)')
+        sys.exit('this book has no OCR text to review (intake added none, left no scanned page without text, and its existing OCR layer was checked and not flagged)')
     pdf = ocrcover.source_of(R)
     if not os.path.isfile(pdf):
         if not a.pdf: sys.exit('this run has no _intake/intake.pdf: give --pdf <the original PDF> (its sha256 is checked)')

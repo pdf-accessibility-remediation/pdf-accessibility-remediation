@@ -17,6 +17,7 @@ writing a check fails, the check is taken back (release/checks.json as it was) a
 """
 import os, json, datetime, subprocess
 from lib import ocrpages as OP, release as REL, runlock
+from lib.glance import ASKS
 from . import sessions as S
 from .ocr import put_json, put_text
 
@@ -145,7 +146,7 @@ def record(R, section, data, shown_sha=None, via='manual_checks.py', wait=runloc
             clean = REL.validate(section, data, {'n_pages': doc.get('pages')})
             xs = rel['checks'][section]
             sid = (rec.get('review') or {}).get('session')
-            c = {'id': len(xs) + 1, 'recorded': now(), **clean, 'via': via, 'code': code(),
+            c = {'id': len(xs) + 1, 'recorded': now(), **clean, 'via': via, 'code': code(), ASKS: True,      # B1.1: lib/glance.py ready_before() tells older results by its absence
                  'pdf': {'sha256': disk, 'file': out, 'session': sid if sid else None, 'which': 'current'}}
             cp = REL.paths(R)['checks']
             was = open(cp, encoding='utf-8').read() if os.path.exists(cp) else None
@@ -346,13 +347,14 @@ def ship(R, by, note=None, shown_sha=None, via='manual_checks.py', wait=runlock.
     if batch: S.rebuild_batch(R, say)
     return entry
 
-def withdraw(R, n, by, reason, wait=runlock.COMMAND_WAIT, say=print):
+def withdraw(R, n, by, reason, wait=runlock.COMMAND_WAIT, say=print, batch=True):
     """Mark shipment n withdrawn (command line only; 01 rec 11, review 22 N4): `withdrawn: {by, date (local isoformat with
-    seconds), reason}`; nothing is deleted. Refused for an unknown or already withdrawn n, or without a name and a reason."""
+    seconds), reason}`; nothing is deleted. Refused for an unknown or already withdrawn n, or without a name and a reason. batch:
+    False when the caller answers first and rebuilds the batch page after (webapp/server.py)."""
     from review.core import clean_text
     R = os.path.abspath(R)
     by = clean_text(by or '', one_line=True)[:REL.NAME_MAX]; reason = clean_text(reason or '', one_line=True)[:REL.NOTE_MAX]
-    if not by or not reason: raise S.Refused('A withdrawal needs a name (--by) and a reason (--reason).')
+    if not by or not reason: raise S.Refused('A withdrawal requires a name and a reason.')
     try:
         with runlock.record_lock(R, wait):
             rel = REL.load(R); xs = rel['shipped'] or []
@@ -363,5 +365,5 @@ def withdraw(R, n, by, reason, wait=runlock.COMMAND_WAIT, say=print):
             put_json(REL.paths(R)['shipped'], xs)
             write_run(R, S.load(os.path.join(R, 'record.json')), say)
     except runlock.Busy as e: raise S.Refused(str(e))
-    S.rebuild_batch(R, say)
+    if batch: S.rebuild_batch(R, say)
     return s

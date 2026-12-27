@@ -6,10 +6,10 @@ max tokens, the doubling after a cut-off, the figure request's doubled retry and
 Synthetic books only. A live run happens in this process against a fake OpenRouter (urlopen replaced; nothing leaves it, and the
 key is a dummy); everything else is a dry run or a replay with the network blocked.
 """
-import os, sys, json, runpy, shutil, time, io, urllib.request, urllib.error
+import os, sys, json, runpy, shutil, time, io, http.client, urllib.request, urllib.error
 import pytest
 
-from test_figure_requests_run import book, decide, small_audit, reply_for, env, Resp, HERE, MODEL   # noqa: F401  (book is a fixture)
+from test_figure_requests_run import book, decide, run_api, small_audit, reply_for, env, Resp, HERE, MODEL   # noqa: F401  (book is a fixture)
 sys.path.insert(0, HERE)
 from lib import costs as C, costhistory as H, figpasses as F
 
@@ -94,6 +94,18 @@ def test_a_retry_that_cannot_be_sent_goes_to_a_person_and_says_why(book, tmp_pat
     assert code is None and len(calls) == 2
     reason, d = gone_to_a_person(R); assert why in reason and reason.startswith('cut off at 32,000 output tokens; not sent again') and len(d) == 1
 
+def test_an_own_provider_keys_real_cost_is_kept_and_counts_toward_the_pdfs_limit(book, tmp_path, monkeypatch):
+    """BYOK: OpenRouter's `cost` is its fee alone; the provider's charge stands beside it. Both count in the record, in what this
+    PDF has spent and against its limit: the same retry as in test_a_retry_that_cannot_be_sent… is refused."""
+    def byok(b, n):
+        r = cut_second(b, n); u = r['usage']; whole = u['cost']
+        u.update(cost=0.0005, is_byok=True, cost_details={'upstream_inference_cost': whole}); return r
+    R = tmp_path / 'r'; calls, code = live(book[1], R, monkeypatch, '--figure-retry-book-max-usd', '0.9', reply=byok)
+    assert code is None and len(calls) == 2 and 'could cost more than the limit per PDF' in gone_to_a_person(R)[0]
+    run = load(R / 'run.json')
+    assert [p['usage']['cost_usd'] for p in run['passes']] == [0.0105, 0.3005] and run['usage']['cost_usd'] == 0.311
+    assert C.book_spent(str(R)) == pytest.approx(0.311) and C.actual(str(R))['usd'] == pytest.approx(0.311)
+
 def test_a_model_that_cannot_write_more_gets_no_retry(book, tmp_path, monkeypatch):
     R = tmp_path / 'r'; calls, code = live(book[1], R, monkeypatch, '--max-tokens', '32000', reply=cut_second, max_out=32000)
     assert code is None and len(calls) == 2 and 'can\'t write a longer answer' in gone_to_a_person(R)[0]
@@ -171,6 +183,35 @@ def test_the_estimate_says_when_the_credit_is_the_keys_limit_alone(book, tmp_pat
     est, out = load(tmp_path / 'r' / 'run.json')['estimate'], capsys.readouterr().out
     assert est['credit_available_usd'] == 100 and est.get('credit_is_key_limit') is (None if balance else True) and not calls
     assert (' · Credit: $100.00' if balance else f' · Credit: Up to $100.00 ({C.KEY_LIMIT_NOTE})') in out
+    monkeypatch.setattr(sys, 'argv', ['decide.py', '--credit'])                    # after a run or a batch: the same words (#227)
+    with pytest.raises(SystemExit): runpy.run_path(os.path.join(HERE, 'decide.py'), run_name='__main__')
+    assert capsys.readouterr().out.strip() == ('100.00' if balance else f'100.00  ({C.KEY_LIMIT_NOTE})')
+
+@pytest.mark.parametrize('key,account,shown,sent', [
+    ({'limit_remaining': 30, 'include_byok_in_limit': True, 'byok_usage': 20}, {'total_credits': 0, 'total_usage': 0.01}, 'Up to $30.00 (', True),
+    ({'limit_remaining': None, 'include_byok_in_limit': True, 'byok_usage': 20}, {'total_credits': 0, 'total_usage': 0.01}, 'Not Checked', True),      # no limit: no figure, so the dollar limits alone
+    ({'limit_remaining': 50}, {'total_credits': 10, 'total_usage': 9.5}, '$0.50', False),              # an ordinary key: the balance binds
+    ({'limit_remaining': None}, {'total_credits': 0, 'total_usage': 0.01}, '$0.00', False),
+    ({'limit_remaining': 50}, {'total_credits': 0, 'total_usage': 0.01}, '$0.00', False)])             # never "$-0.00"
+def test_an_own_provider_key_runs_and_an_empty_prepaid_one_is_refused(book, tmp_path, monkeypatch, capsys, key, account, shown, sent):
+    """An own-provider key (BYOK) isn't paid from the prepaid balance, so an empty one is no reason to refuse; for any other key it is."""
+    plain = fake
+    def keyed(*a, **kw):
+        u = plain(*a, **kw)
+        def urlopen(req, timeout=None):
+            url = str(getattr(req, 'full_url', req))
+            return Resp({'data': key}) if url.endswith('/key') else Resp({'data': account}) if url.endswith('/credits') else u(req, timeout)
+        return urlopen
+    monkeypatch.setitem(globals(), 'fake', keyed)
+    calls, code = live(book[1], tmp_path / 'r', monkeypatch); out = capsys.readouterr().out
+    est = load(tmp_path / 'r' / 'run.json')['estimate'] if sent else {}
+    assert f' · Credit: {shown}' in out and '$-' not in out
+    figure = 30 if shown.startswith('Up to') else None
+    if sent: assert code is None and calls and est.get('credit_available_usd') == figure and est.get('credit_is_key_limit') is (True if figure else None)
+    else: assert not calls and str(code).startswith(f'refusing: {shown} credit available, this run could cost up to $')
+    monkeypatch.setattr(sys, 'argv', ['decide.py', '--credit'])
+    with pytest.raises(SystemExit): runpy.run_path(os.path.join(HERE, 'decide.py'), run_name='__main__')
+    assert capsys.readouterr().out.strip() == (f'30.00  ({C.KEY_LIMIT_NOTE})' if figure else '' if sent else shown[1:])
 
 # ------------------------------------------------------------------ a reply read again in its own folder (review 04 H1)
 PAID_REPLY = {'model': MODEL, 'choices': [{'message': {'content': reply_for([])}, 'finish_reason': 'stop'}], 'usage': {'prompt_tokens': 1000, 'completion_tokens': 100, 'cost': 0.3}}
@@ -270,6 +311,7 @@ def test_a_paid_run_writes_one_row_per_finished_call_and_no_cut_off(book, tmp_pa
     rows = [json.loads(l) for l in open(led)]
     assert [(r['kind'], r['pass'], r['attempt']) for r in rows] == [('workorder', '1', 1), ('figure', '2', 2)]
     assert all(H._good(r) and r['model'] == MODEL and r['input_billed'] == 1000 and len(r['book']) == 16 for r in rows)
+    assert [(r['max_tokens'], r['rows']) for r in rows] == [(48000, 0), (64000, 0)]                              # the room each had, the doubled one's too: the backtest's ceiling
 
 def test_a_cut_off_work_order_writes_nothing(book, tmp_path, monkeypatch):
     A = small_audit(book, tmp_path, 3); led = tmp_path / 'led.jsonl'
@@ -432,3 +474,40 @@ def test_a_reply_from_elsewhere_brings_no_readings_or_tags(book, tmp_path):
 @pytest.fixture(autouse=True)
 def _limits(limits_of_2026_11):
     """These scenarios were written for $5 per PDF and $4 for the language step (conftest.py)."""
+
+# ------------------------------------------------------------------ the first request, with no usable reply (#227, 02c F5)
+@pytest.mark.parametrize('fails, why', [(TimeoutError('timed out'), 'no reply in time'), (urllib.error.URLError(TimeoutError('timed out')), 'no reply in time'),
+                                        (ConnectionResetError('reset'), 'ConnectionResetError'), (http.client.IncompleteRead(b'{"cho'), 'IncompleteRead'), (json.JSONDecodeError('x', '', 0), 'JSONDecodeError')])
+def test_a_first_request_with_no_usable_reply_counts_once_at_its_worst_case(book, tmp_path, monkeypatch, fails, why):
+    R = tmp_path / 'r'; shutil.copytree(book[1], R / '_audit')
+    calls, code = live(book[1], R, monkeypatch, reply=lambda b, n: fails)
+    run = load(R / 'run.json'); worst = run['charge_not_known']['worst_usd']
+    assert len(calls) == 1 and why in code and 'not known whether it was charged' in code and run['error']['code'] == 'timeout' and 'usage' not in run and worst > 0.4
+    for _ in range(2):                                    # the next command logs it; one more adds nothing
+        r = run_api(book[0], R, ESTIMATE=1); new = load(R / 'run.json')
+        assert [(a['pass'], a['cost_usd'], a['worst_usd']) for a in load(R / 'attempts.json')] == [('1', None, worst)] and why in load(R / 'attempts.json')[0]['note'], r.stdout + r.stderr
+        assert new['estimate']['spent_before_usd'] == worst == C.book_spent(str(R)) and 'charge_not_known' not in new
+
+def test_a_stop_during_the_first_request_counts_it_too(book, tmp_path, monkeypatch):
+    R = tmp_path / 'r'; seen = []
+    def reply(b, n): seen.append((load(R / 'run.json').get('charge_not_known') or {}).get('worst_usd')); return stop(b)
+    live(book[1], R, monkeypatch, reply=reply)
+    assert seen[0] > 0.4 and set(seen[1:]) == {None} and 'charge_not_known' not in load(R / 'run.json')                      # on record while it is out, gone with its reply
+
+def test_a_request_that_never_went_out_or_was_refused_costs_nothing(book, tmp_path, monkeypatch):
+    for i, (fails, words) in enumerate(((urllib.error.URLError(ConnectionRefusedError('refused')), 'Nothing was charged'), (urllib.error.HTTPError('u', 400, 'x', {}, io.BytesIO(b'{"error": {"message": "bad"}}')), 'bad'),
+                                        (urllib.error.HTTPError('u', 404, 'x', {}, io.BytesIO(b'no data policy match')), 'nothing was sent or charged'))):
+        R = tmp_path / str(i); _, code = live(book[1], R, monkeypatch, reply=lambda b, n: fails); run = load(R / 'run.json')
+        assert words in code and 'charge_not_known' not in run
+
+def test_a_longer_answer_is_waited_for_longer(book, tmp_path, monkeypatch):
+    waits, usual = {}, fake
+    def noting(*a, **k):
+        opened = usual(*a, **k)
+        def urlopen(req, timeout=None):
+            if getattr(req, 'data', None): waits[json.loads(req.data)['max_tokens']] = timeout
+            return opened(req, timeout)
+        return urlopen
+    monkeypatch.setitem(globals(), 'fake', noting)
+    live(book[1], tmp_path / 'r', monkeypatch, '--max-tokens', 100000)
+    assert waits[100000] == 2500 and waits[32000] == 1800

@@ -1,7 +1,7 @@
 """Verify work/remediated.pdf against the original. Read-only."""
 import sys, json, re, collections, time
 import os; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import vera
-from lib import plumb_fix, readorder, fontname, langtag, strays, tagfix, hyphens, gaptext, spokenwords, contrast, contentops as CO  # noqa: F401  plumb_fix before pdfplumber reads a page: it patches pdfplumber
+from lib import latetext, plumb_fix, readorder, fontname, langtag, strays, tagfix, hyphens, gaptext, spokenwords, contrast, contentops as CO  # noqa: F401  plumb_fix before pdfplumber reads a page: it patches pdfplumber
 from lib import backmatter  # noqa: E402  review 08 §3 A: verify's own reading of a rebuilt section's lines
 from lib import notelines  # noqa: E402  #227: verify's own reading of the endnotes built from their printed lines
 from lib import pagenums  # noqa: E402  70c B-report: number lines still read as text where page numbers stand
@@ -13,7 +13,7 @@ from lib import pdfium_fix  # noqa: F401  #227: PDFium's pages close in the thre
 import pikepdf, pdfplumber, pypdfium2 as pdfium
 import fontTools.cffLib, fontTools.ttLib  # noqa: F401  required: a font that can't be read must not pass as OK
 from PIL import ImageDraw
-from lib import inputrole
+from lib import inputrole, prepinput
 # #223 (review 02 H2): the input's role (`--role=original|intake|handedit`, from run_api.sh and a session's re-apply) is
 # recorded with the input's sha256; without one the role is null, and the report never reads that as the original
 ROLE, _args = inputrole.take(sys.argv[1:], 'verify.py')
@@ -25,6 +25,9 @@ CON = contrast.start(B)                     # and so does the contrast of its te
 # 1 pixels, every page
 _da = pdfium.PdfDocument(A); _np = len(_da); _da.close()
 out['pixel_pages_differing'] = [n for n, same in enumerate(pagework.each(VP.same_look, (A, B), range(_np)), 1) if not same]
+# #227, B1.1: text a person asked for on a scanned page that intake left as a picture. The result is compared with the input as it is with that text back
+# on its pages (made again here from the saved text, not read from apply.py's log); the look, above, stays compared with A itself.
+_PREP = prepinput.prepare(A); AT = _PREP.path if _PREP else A
 # 2 text + marking
 tdiff, untag, art, offp = [], 0, 0, {}
 _alog = json.load(open(B + '.log.json')) if os.path.exists(B + '.log.json') else {}   # apply.py's log: font-map corrections
@@ -71,13 +74,14 @@ _TXS, _POSS = collections.defaultdict(list), {}    # #166: the same per (page, s
 _UIN, _UADD, _CMA = {}, {}, set()                  # #223: per page, the input's untagged characters, and those the run added
                                                    #   (count, opening text); the input's marked (page, MCID)s (review 02 L5)
 _NUMLINES = []                                     # 70c B-report: every page's lines that hold only a number, in the zones
+_EDGENUMS = {}                                     # {page: the numbers at its edges}, to hold the file's page labels against (lib/pagenums.py disputed)
 _EQS = []                                          # #227 (181c): (page, numbered equation) on every page (lib/equations.py)
 _MATHF = {}                                        # #227: {page: the MCIDs whose characters are printed with a math font}, decoration left out
 _SRPAGES = []                                      # 124b: every page's first and last lines and runs (lib/structrows.py)
-with pdfplumber.open(A) as pa: _np = len(pa.pages)
+with pdfplumber.open(AT) as pa: _np = len(pa.pages)
 # every page's characters, read by lib/verifypages.py in several processes; here the pages' results are put together, in page order
 _LOG = VP.Log(FONTMAP, REWRITES, REWRITE_AT, _SAID, dict(_SAID_AT), _BMP, _HYK, _SPK)
-for pno, r in enumerate(pagework.each(VP.characters, (A, B, _LOG), range(_np)), 1):
+for pno, r in enumerate(pagework.each(VP.characters, (AT, B, _LOG), range(_np)), 1):
     if not r.same: (rewritten_ok if r.rewritten else tdiff).append(pno)
     if r.gaps: gaps_changed.append({'page': pno, 'words': r.gaps})
     untag += r.untagged; art += r.artifacts
@@ -85,6 +89,7 @@ for pno, r in enumerate(pagework.each(VP.characters, (A, B, _LOG), range(_np)), 
     if r.untagged_in: _UIN[pno] = r.untagged_in
     if r.added: _UADD[pno] = r.added
     if r.off: offp[pno] = r.off
+    if r.edge_numbers: _EDGENUMS[pno] = r.edge_numbers
     _NUMLINES.extend(r.numlines); _SRPAGES.append(r.entry); _EQS.extend((pno, x) for x in r.equations)
     if r.math: _MATHF[pno] = r.math
     if r.nouni: nouni[pno] += r.nouni
@@ -94,6 +99,9 @@ for pno, r in enumerate(pagework.each(VP.characters, (A, B, _LOG), range(_np)), 
     _HYC.update({(pno, m): v for m, v in r.joined.items()}); _SPC.update({(pno, *k): v for k, v in r.spoken.items()})
     _TXS.update({(pno, *k): v for k, v in r.runs_text.items()}); _POSS.update({(pno, *k): v for k, v in r.runs.items()})
     _CM.update({(pno, m) for m in r.marked})
+if _PREP or _alog.get('restored_text'):
+    out['restored_text'] = _rst = prepinput.check(A, _PREP, _alog.get('restored_text'))
+    tdiff = sorted(set(tdiff) | {x['page'] for x in _rst['problems'] if x['kind'] == 'text'})      # a page whose text isn't the saved text is a page whose text changed
 out['text_pages_changed'] = tdiff; out['untagged_chars'] = untag; out['artifact_chars'] = art
 if REWRITES: out['ocr_text_rewritten'] = {'pages': rewritten_ok, 'words': sum(len(v) for v in REWRITES.values())}   # the only text changes allowed
 if gaps_changed: out['ocr_words_joined_or_split'] = gaps_changed
@@ -1053,7 +1061,7 @@ _nl = _note_lines_check()
 if _NLC: _nl = {**(_nl or {}), 'chapters': [_note_lines_check(s_, set(range(s_['pages'][0], s_['pages'][1] + 1)), True) for s_ in _NLC]}
 if _nl: out['note_lines'] = _nl
 # 6 pages wrapped whole as one Figure, and pages with no tags at all that still hold drawn content
-src = pikepdf.open(A)
+src = pikepdf.open(AT)
 def _raw(p):
     c = p.obj.get('/Contents')
     if c is None: return b''
@@ -1300,6 +1308,8 @@ for n in (x for t in readorder.PLACED_ELSEWHERE for x in W[t] if not (t == 'Note
 seq = collections.defaultdict(list)
 for r, (blk, tab) in run_seq.items():          # tag-tree order (3), page and form runs (#166), each run once
     if r in _POSS and r not in placed and ''.join(_TXS[r]).strip(): _POSS[r].tag, _POSS[r].table = blk, tab; seq[r[0]].append(_POSS[r])
+if _MOVED := [m for m in _alog.get(latetext.DONE) or [] if m.get('check')]:      # #227 (row 14): a text a person gave a place is read there, after the last step too
+    out['text_moves'] = {'checked': len(_MOVED), 'problems': latetext.in_place([(r[0], _POSS[r].x0, _POSS[r].top) for r in run_seq if r in _POSS and ''.join(_TXS[r]).strip()], _MOVED)}
 item_of = {r: n.objgen for n in W['TOCI'] for r in _runs_s(n)}      # the innermost contents entry of each run (parents come first in W)
 item_runs = collections.defaultdict(list)
 for r in run_seq:
@@ -1409,6 +1419,8 @@ def _chain_of(og):
 _labels = {n_ + 1: str(p.label) for n_, p in enumerate(src.pages)} if '/PageLabels' in src.Root else None
 _pn = pagenums.find(_NUMLINES, lambda pg, sk, m: own_of((pg, m)), _chain_of, _labels)
 out['page_numbers'] = {'labels': _labels is not None, 'lines': _pn}
+_says = pagenums.disputed(_EDGENUMS, _labels)     # pages whose label isn't the number they print: what a report cites instead ('': nothing)
+if _says: out['page_numbers']['disputed'] = {str(p): t for p, t in sorted(_says.items())}
 # 124b: the pipeline's own checks of problems the AI reports only sometimes (lib/structrows.py), on the final tag tree, from
 # the lines already read above and the same owner lookup. A report only: report.py turns it into counted items. Pages verify
 # already lists as untagged are left to those lists; only pages with nothing read are rendered (pypdfium2), to tell blank from ink

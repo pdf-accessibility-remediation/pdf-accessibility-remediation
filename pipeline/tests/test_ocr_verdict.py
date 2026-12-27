@@ -87,7 +87,7 @@ def test_the_section_speaks_plainly(tmp_path):
     it['ocr']['image_pages_without_text'] = [3]
     R = run_folder(tmp_path, it=it, pdf=False)
     s = O.section(R)
-    assert s['what'] == ['During intake, OCR added text to 2 pages, read as Chinese (Traditional) and English.', 'PDF 3 is a picture with no text.']
+    assert s['what'] == ['During intake, OCR added text to 2 pages, read as Chinese (Traditional) and English.', 'PDF 3 is a scanned page without OCR text: a person decides about it.']
     assert s['pages'][1]['findings'] == ['12 words read by OCR', '1 of 14 words and symbols look like junk (7%), ex. #', '40 Chinese, Japanese or Korean characters']
     text = json.dumps([s['what'], [p['findings'] for p in s['pages']], s['lang_why']])
     for word in ('OCR_LANG', 'chi_tra', 'tokens', 'CJK', 'layer', 'for example', 'PDFium', 'pdfplumber', 'Tesseract', '.json'):

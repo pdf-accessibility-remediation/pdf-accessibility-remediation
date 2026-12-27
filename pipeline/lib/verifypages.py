@@ -122,7 +122,7 @@ class Read:
     untagged = artifacts = untagged_in = off = 0       # characters
     added = None                                       # #223: untagged ones that the run added (count, opening text)
     marked_in = marked = ()                            # the MCID of each marked character, before and after
-    numlines, equations, entry = (), (), None          # lib/pagenums.py, lib/equations.py, lib/structrows.py on its printed lines
+    numlines, edge_numbers, equations, entry = (), (), (), None          # lib/pagenums.py, lib/equations.py, lib/structrows.py on its printed lines
     math = None                                        # the MCIDs whose characters are printed with a math font
     nouni, pua = 0, None                               # 3.6: characters that name no letter; private-use ones, code -> count
     chars = by_run = None                              # a page wanted whole: its characters, and the same ones per run
@@ -178,6 +178,7 @@ def characters(a, b, log):
                 else: ln.append([c['top'], c['bottom'], [c]])
             edg = bands.edge_tops(cb, vt, vb)             # 137b: the page's first and last line, for lib/bands.py's one band area
             r.numlines = [x for x in (pagenums.zone_line(l_[2], pno, vt, vb - vt, edg) for l_ in ln) if x]
+            r.edge_numbers = pagenums.edge_numbers(ln, vt, vb - vt)
             r.entry = structrows.page_entry(ln, pno, vt, vb - vt, edg, vx0)   # 124b: the same lines, for the structure checks
             r.equations = list(equations.numbered(ln))    # #227 (181c)
             mf = {n_ for n_ in {c['fontname'] for c in cb} if equations.math_font(n_)}      # #227: fonts in reused drawings too, and only those the page prints with

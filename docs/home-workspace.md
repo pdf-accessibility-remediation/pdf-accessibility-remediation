@@ -27,7 +27,7 @@ Its sections are full-width cards with a thin outline, as on the run page: 20 px
 A switch between **Single Runs** and **Batches**, a search (by PDF or run name; by batch name; by name in the Trash), and a row of filters: **All**, each status group with its count, and last **Trash (N)**. The row is the same on both views and its counts are the shown view's. **Trash (N)** is a filter like the others: under **Single Runs** it lists the single runs and uploaded PDFs moved to the Trash, under **Batches** the batches and the PDFs taken from a batch, and N counts them (the whole Trash of that kind, whatever the search). While it is selected it is the row's current choice and the switch keeps its pressed button: the other switch button shows the other kind's Trash, and a status button leaves the Trash for that view filtered by it. The address is `?group=trash` (with `view=batches` for Batches); an older `?view=trash` opens the Single Runs Trash. The Trash view is under [Recovering from the Trash](#recovering-from-the-trash).
 
 - **A single run's row:** its run name, the PDF's name, "Source PDF: <file name>", its status pill, **Pages**, **Date Created**, **Open** and a "⋯" menu.
-- **A batch's row:** its name, its status pill with its state in words beside it ("0 of 2 Ready or Shipped"), Pages (the total of its PDFs; "(1 PDF not counted)" when one has no count), Date Created, **Open** and a "⋯" menu.
+- **A batch's row:** its name, its status pill with its state in words beside it ("0 of 2 Ready or Shipped"; "2 of 3 Ready to Review · 1 stopped" when a PDF stopped), Pages (the total of its PDFs; "(1 PDF not counted)" when one has no count), Date Created, **Open** and a "⋯" menu.
 
 There is no AI Cost column: a run's cost is in its run page's header, a batch's on the batch page. Rows come 25 at a time (**Show more runs** / **Show more batches**). Listing a run never changes it.
 
@@ -118,7 +118,7 @@ Each confirmation ends with what happens (#96): "This PDF will be moved to the T
 
 After **Move selected to Trash** moves only some of a batch's PDFs, the batch page says it instead, naming each PDF moved: up to three, then "and N more" ("Moved to the Trash: A, B, C and 2 more."), with **Undo**; the message takes focus, as the home page's does. **Undo** does what **Recover** does for that move (below).
 
-**A run:** its run name and PDF, and "The remediated PDF, its report and its review go with it." A shipped run adds "This run was shipped. Its record of what was shipped and who approved it goes with it."
+**A run:** its run name and PDF, and "The remediated PDF, its report and its review go with it." It names only what the run has. A run with none of them says "It has no remediated PDF, report or review yet." A shipped run adds "This run was shipped. Its record of what was shipped and who approved it goes with it."
 
 **A batch, or PDFs in it:** each PDF is named. After a partial move:
 - The PDFs are out of the batch's list of PDFs, its record and its OCR languages, so nothing sends them again.

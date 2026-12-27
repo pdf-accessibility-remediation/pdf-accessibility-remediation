@@ -184,6 +184,16 @@ Every page reference in the report ("PDF 152 (printed 143)") links to that page 
 
 A link written in review.md's text (`[text](address)`) becomes a link only to "#…", http:, https: or a relative path. Any other kind (javascript:, data:, mailto:, …) stays as the text it was. The strip's data (which sections mention each page) is written so that no text in it can end it early or hide the page's script (<, > and & as \u escapes).
 
+### The printed page number
+
+A page is cited with the printed number beside it when that differs: "PDF 152 (printed 143)". The number comes from the PDF's page labels. In some PDFs a label is wrong: the front matter of one book is labelled one ahead, so the page that prints "ix" has the label "x". `verify.py` therefore reads the number at the top or bottom of every page (`lib/pagenums.py`, `disputed()`):
+
+- **The page prints another number**, and at least 3 pages within 12 pages count the same way at the same edge: the printed number is cited.
+- **The page prints no number**, and the nearest page of the same run of labels that prints one contradicts its label: only "PDF 11" is cited. The number is never worked out from other pages.
+- **Any other page** keeps its label.
+
+`review.md`, `review.html`, the messages of `apply.py` and the review page use this. The labels in the PDF aren't changed, and nothing that finds pages, or decides about page numbers, uses the corrected ones. `verify.json` lists them in `page_numbers.disputed`, and `apply.py`'s log in `label_says`.
+
 ### Sections and their counts
 
 A "Details in Section N" link opens the folded section at the very item, and outlines it until the next click elsewhere (one at a time).
@@ -232,7 +242,7 @@ review.md keeps them all as the record.
 - **Ready to ship?** Four requirements: **Work Order Approval**, **OCR Text Approval**, **Safety Checks** and **Accessibility Evaluation** (see [The four requirements](#the-four-requirements)).
 - **Safety checks:** pages look the same, text unchanged, all content tagged or decoration, the tag-tree index points into the tree, every font readable. Each reads "OK ✔" or "FAILED ✘", never color alone; "all content tagged or decoration" can also read "NOT MET" (what is untagged is the input's own) or "NOT CHECKED" (a run made before the check compared the result with its input; see [Untagged content](work-order.md#untagged-content)).
 - **Needs a person:** the AI's deferrals, plus what the pipeline left, plus CHECK rows (see [What "needs a person" counts](#what-needs-a-person-counts)).
-- **AI decisions:** every entry in the work order. Deferrals and the note to the reviewer are not decisions.
+- **AI decisions:** every entry in the work order that came from the AI. What the reviewer added is counted beside it: "3 in the work order · 1 added by the reviewer". Deferrals and the note to the reviewer are not decisions.
   - The language step's word forms are not in this count: they are decided under "Languages" on the review page and counted by the **Language Tags** requirement, and the line adds them after the count ("67 in the work order · 2,190 word forms under "Languages"").
   - The "N changed" figure leaves them out too.
   - The line reads "approved by NAME on DATE" once the review page has approved it. A run reported before this rule keeps its stored count until it is reported again.
@@ -381,7 +391,7 @@ Every run keeps `reviews/`, so the run can be reviewed again after code changes:
   - `language_contexts.json`: the words around each language form, for the Languages section (see [Language tags](languages.md))
   - never the figure crops
 
-**`dryrun.json`** records the figure moves a trial run of `apply.py` found at the review stop (a reviewed run; each with the words before and after its place, for the review page's rows), or that the run's own apply made (a run applied from the AI's own decisions with the figure step on, #93), and what it did with the AI's section move (`section_move`: made, with where, or refused, with why). `page_readings` (#227) holds what the AI's readings of Chinese, Japanese and Korean pages replaced, as in the apply log: the review page's preview of replaced OCR words comes from it ([OCR review](review-ocr.md)). `hidden_odd`, `page_numbers` and `hidden_lines` (#227) are the lines and numbers that the cards of the hiding rules show. It carries the fingerprint of what it depended on (`key`: the input PDF's sha256, the order's, the code's, the package versions and the settings), so a later review reuses it while that still matches.
+**`dryrun.json`** records the text read late (`late_texts`, [Work order](work-order.md#text-that-a-person-moves)) and the figure moves a trial run of `apply.py` found at the review stop (a reviewed run; each with the words before and after its place, for the review page's rows), or that the run's own apply made (a run applied from the AI's own decisions with the figure step on, #93), and what it did with the AI's section move (`section_move`: made, with where, or refused, with why). `page_readings` (#227) holds what the AI's readings of Chinese, Japanese and Korean pages replaced, as in the apply log: the review page's preview of replaced OCR words comes from it ([OCR review](review-ocr.md)). `hidden_odd`, `page_numbers` and `hidden_lines` (#227) are the lines and numbers that the cards of the hiding rules show. It carries the fingerprint of what it depended on (`key`: the input PDF's sha256, the order's, the code's, the package versions and the settings), so a later review reuses it while that still matches.
 
 Reviewed runs also keep:
 - `workorder.ai.json`
@@ -410,10 +420,15 @@ See [Accessibility evaluation and release](release.md).
 - `ocr_layer_test` for an existing OCR layer on scanned pages; its `layer_pages` lists every page that has that layer (#227), the pages an approval is asked for when the layer is flagged
 - `spreads` for pages holding two printed pages
 - `hidden_lines` for lines of the text that the auto-tagger marked as decoration (see [Intake](intake.md#5-auto-tag))
+- `ocr.no_text_kept` for the scanned pages whose OCR text was not kept (#227): the two files below with their hashes, and per page the number of words and text pieces, and how many Chinese, Japanese or Korean characters the check saw (none: the check did not read the page). `failed` and `error` instead of the files: why they could not be written
 
 It is also in `record.json` under `intake`.
 
 **`_intake/intake.md`** is the intake record in plain words: status, pages OCR'd, picture pages, CHECKs and notes with their pages, and the OCR review verdict. It is written for every outcome, also by `intake.py <pdf> <dir>` on its own and by `--plan-only`.
+
+**`_intake/no_text_kept.pdf`** and **`no_text_kept.json`** (#227) hold what OCR read on those pages: the invisible text without the page images, and the words with their places.
+
+**Text that is put back.** `apply.py` and `verify.py` add the text that a person asked for to a temporary copy of `intake.pdf`, read that copy, and delete it at the end (`lib/prepinput.py`). `intake.pdf` itself is never changed. The copy is the same file with the changes after its end, so every tag keeps its number and the work order still fits. Each page with text put back is drawn and compared with the original first; a page that looks different is refused and listed. `log.json`'s `restored_text` names the pages, and `verify.py` checks that all of the text is in the result.
 
 **`_intake/intake.pdf`** is kept so `FROM=` reruns apply saved replies to the very same file.
 

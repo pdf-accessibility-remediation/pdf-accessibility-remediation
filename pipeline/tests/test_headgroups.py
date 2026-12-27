@@ -408,7 +408,7 @@ def test_the_words_on_the_page():
     assert '<h3 id="hgFindTitle" tabindex="-1">Find Similar Headings</h3>' in part and 'Start from One Line' not in page
     for w in ('Lines That Look Like Headings', 'Find lines that look like this one', 'Select all lines', 'Clear selection', 'Select at least one line in the list.',
               'Unusual lines appear first and are unselected by default. No changes are made until you confirm your selection.'): assert w in page, w
-    assert 'candidate' not in part.lower() and 'joined' not in part.lower() and 'needName()' in part
+    assert 'candidate' not in part.lower() and 'joined' not in part.lower().replace('.joined', '') and 'needName()' in part
     assert '<details' not in part and part.index('hgList(t) +') < part.index('hgActs(t) +'), 'every line of a group stands open above its button'
     status = page[page.index('function hgStatus'):][:1400]; assert 'Choice from a previous session: ' in status and '.by' not in status and 'fmtDay' not in status, 'no name on the page'
     assert 'id="hgLive" class="sr-only" aria-live="polite"' in page and 'role="status"' not in part

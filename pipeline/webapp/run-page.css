@@ -53,6 +53,12 @@
 #pdfrem-version > .pp-bar > p { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 #pdfrem-version > .pp-bar > p :is(.pp-btn, button, .pp-vbusy) { margin: 0; } #pp-vact { display: contents; }
 
+/* on paper: the report without the app's buttons, which do nothing there (blind QA #27) */
+@media print {
+  .pp-appbar, .pp-dlg, .toprow, :is(#pdfrem-panel, #pdfrem-version, #pdfrem-checks, .pp-run-hd) :is(button, a.pp-btn, form, .pp-dl), #main :is(button.ftb:not(.pp-step-b), button.nopen, .filter, .topics button:is([aria-pressed="false"], [data-topic=""])) { display: none !important; }
+  #main .steps .pp-step-b { padding: 0; border: 0; background: none; color: inherit; font: inherit; } #main .steps .pp-step-b::before { content: 'Select "'; } #main .steps .pp-step-b::after { content: '."'; }
+}
+
 /* dialogs, a session's notes, a page's larger picture */
 .pp-dlg.pp-dlg { border-color: var(--edge); border-radius: var(--r); } .pp-dlg.pp-dlg > h2 { font-weight: 700; }
 .pp-dlg.pp-dlg::backdrop { background: rgba(0, 0, 0, .6); }

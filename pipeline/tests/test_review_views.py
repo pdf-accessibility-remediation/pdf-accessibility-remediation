@@ -84,8 +84,8 @@ def figures_js(moves, code, folder, **context):
     """Runs code with the page's functions for the "Figures and Tables Moved" card and it, a card with these moves."""
     it = {'id': 'reading_order:figures', 'key': 'reading_order', 'context': {'moves': moves, **context}}
     a = PAGE.index('// #227: the card "Figures and Tables Moved"'); own = PAGE[a:PAGE.index('\nfunction findingRows(', a)]
-    parts = [re.search(r'^const esc = .*$', PAGE, re.M).group(0), cut('const png = ', ';\n'), cut('const plural = ', ';\n'), re.search(r'^function opens.*$', PAGE, re.M).group(0), re.search(r'^function pdfPage.*$', PAGE, re.M).group(0),
-             'const SIZES = {}, finished = false, P = typeof print === "function" ? print : console.log;', own, 'const it = ' + json.dumps(it) + ';']
+    parts = [re.search(r'^const esc = .*$', PAGE, re.M).group(0), cut('const png = ', ';\n'), cut('const plural = ', ';\n'), re.search(r'^function opens.*$', PAGE, re.M).group(0), re.search(r'^function printedNo.*$', PAGE, re.M).group(0), re.search(r'^function pdfPage.*$', PAGE, re.M).group(0),
+             'const DATA = {}, SIZES = {}, finished = false, P = typeof print === "function" ? print : console.log;', own, 'const it = ' + json.dumps(it) + ';']
     return run_js('\n'.join(parts) + '\nP(JSON.stringify((() => { ' + code + ' })()));', folder)
 
 def moves(n): return [{'page': 10 + i, 'label': None, 'was_after_page': 99, 'now_after_page': 10 + i, 'obj': f'{200 + i} 0', 'name': f'Figure {i + 1}', 'after': 'One.', 'before': 'Two.', 'under': 'Part <1>'} for i in range(n)]

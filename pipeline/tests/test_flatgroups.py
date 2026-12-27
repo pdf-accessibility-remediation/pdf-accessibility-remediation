@@ -28,11 +28,11 @@ def cards(*objs): return [{'id': f'flatten:{o["obj"]}', 'key': 'flatten', 'page'
 def grouped(tables=(), lists=()): return F.groups(cards(*tables, *lists), {'tables': list(tables)[:3], 'tables_not_shown': list(tables)[3:], 'lists': list(lists)})
 
 
-def test_ten_alike_decisions_make_a_group_and_nine_do_not():
-    two, three, lists = [table(n) for n in range(1, 13)], [table(n, 3) for n in range(20, 29)], [entries(n) for n in range(40, 50)]
-    got = grouped(two + three, lists); assert [(g['kind'], g['cols'], len(g['rows'])) for g in got] == [('table', 2, 12), ('list', 0, 10)], 'nine tables with three columns keep their own cards only'
-    assert got[0]['rows'][0] == ['flatten:1 0', 2, None] and got[1]['rows'][-1] == ['flatten:49 0', 2, None]
-    assert grouped(two[:9], lists[:9]) == [] and F.groups([], {}) == []
+def test_five_alike_decisions_make_a_group_and_four_do_not():
+    two, three, lists = [table(n) for n in range(1, 13)], [table(n, 3) for n in range(20, 24)], [entries(n) for n in range(40, 45)]
+    got = grouped(two + three, lists); assert [(g['kind'], g['cols'], len(g['rows'])) for g in got] == [('table', 2, 12), ('list', 0, 5)], 'four tables with three columns keep their own cards only'
+    assert got[0]['rows'][0] == ['flatten:1 0', 2, None] and got[1]['rows'][-1] == ['flatten:44 0', 2, None]
+    assert grouped(two[:4], lists[:4]) == [] and F.groups([], {}) == []
     assert F.groups([{**c, 'key': 'keep_lists'} for c in cards(*lists)], {'lists': lists}) == [], 'only what the AI converted to text'
 
 
@@ -136,14 +136,14 @@ const D = %s, saved = {}, localStorage = { getItem: k => k in saved ? saved[k] :
 const asked = [], window = { addEventListener: (k, f) => { on[k] = f; } }, hgStrip = () => '', pagePic = n => '<img data-page="' + n + '">', fetched = [], fetch = async url => { fetched.push(url); throw new Error('no connection'); };
 const document = { getElementById: id => { asked.push(id); return id === 'flat-groups' ? window : id === 'ftLive' ? live : null; } }, on = {}, live = {}, byId = {}, marks = {}, items = [], SESSION = null; let writes = 0, view = 'priority';
 D.groups.forEach(g => g.rows.forEach(r => { items.push(byId[r[0]] = { id: r[0], key: 'flatten', kind: 'Lists and tables', page: 1, ai: {}, context: { why: 'a dialogue' } }); }));
-const nothing = () => {}, typed = nothing, stateName = id => state.decisions[id].status, undoBtn = (attr, what) => '<button ' + attr + '>Undo</button>', tc = x => x, pageButtons = nothing, persist = () => { writes++; }, progress = nothing, figEach = () => false, figPress = nothing, markCard = nothing, moreDecided = nothing, keptLine = nothing, figShow = nothing, refreshH1 = nothing, renderOrder = nothing, nav = nothing;
+const nothing = () => {}, sgOwn = nothing, autoNow = () => new Set(), ALT_KEYS = new Set(), typed = nothing, stateName = id => state.decisions[id].status, clearBtn = (attr, what) => '<button ' + attr + '>Clear choice</button>', tc = x => x, pageButtons = nothing, persist = () => { writes++; }, progress = nothing, figEach = () => false, figPress = nothing, markCard = nothing, moreDecided = nothing, keptLine = nothing, figShow = nothing, refreshH1 = nothing, renderOrder = nothing, nav = nothing;
 const esc = x => String(x), fmtN = n => String(n), plural = (n, a, b) => n + ' ' + (n === 1 ? a : b), pdfPage = n => 'PDF ' + n, state = { decisions: {}, additions: [], reviewer: 'Kim' };
 %s
 const g = D.groups[0], ids = g.rows.map(r => r[0]), out = {}, show = () => JSON.stringify(Object.keys(state.decisions).sort().filter(k => Object.keys(state.decisions[k]).length).map(k => [k, state.decisions[k]]));
 const row = id => ({ dataset: { ftId: id } }), press = (what, id) => { const box = { dataset: { ftGroup: 0 }, querySelector: () => null, focus: nothing };
   const b = { dataset: { ft: what }, closest: s => s === '[data-ft-group]' ? box : s === '[data-ft-id]' ? (id ? row(id) : null) : b }; on.click({ target: b, preventDefault: nothing }); };
 const tick = (id, yes) => on.change({ target: { dataset: { ft: 'tick' }, checked: yes, closest: () => row(id) } });
-const art = id => ({ dataset: { id }, querySelector: s => s === '.clear' ? {} : null, querySelectorAll: () => [], removeAttribute: nothing }), card = (id, value) => onEdit({ target: { dataset: { act: 'status' }, value, closest: () => art(id) } });
+const art = id => ({ dataset: { id }, querySelector: s => s === '[data-act=clear]' ? {} : null, querySelectorAll: () => [], removeAttribute: nothing }), card = (id, value) => onEdit({ target: { dataset: { act: 'status' }, value, closest: () => art(id) } });
 const fresh = () => { state.decisions = {}; ftSeen.clear(); ftKept.ticks = {}; ftKept.undo = {}; ftWrite(); };
 '''
 
@@ -167,7 +167,8 @@ def test_one_press_and_the_single_cards_write_the_same(audited, tmp_path, monkey
            "fresh(); ids.forEach((id, i) => card(id, i === 3 ? 'rejected' : 'approved')); out.cards = state.decisions;"
     for way in ('group', 'cards'):
         def decide(groups, ask):
-            (tmp_path / way).mkdir(exist_ok=True); both = js(tmp_path / way, groups, body); assert both['group'] == both['cards'] and len(both['group']) == 11; return both[way]
+            (tmp_path / way).mkdir(exist_ok=True); both = js(tmp_path / way, groups, body); assert [d.pop('bulk', None) for d in both['group'].values()].count('list') == 10
+            assert both['group'] == both['cards'] and len(both['group']) == 11; return both[way] if way == 'cards' else {k: {**d, 'bulk': 'list'} if d['status'] == 'approved' else d for k, d in both[way].items()}
         R = reviewed(tmp_path / way, audited, decide); rev = core.load(str(R / 'review.json')); got[way] = (core.load(str(R / 'workorder.json')), {k: v for k, v in rev.items() if k != 'recorded'})
     assert len(got['group'][0]['flatten']) == 10, 'the one that was kept is a table again'
     assert got['group'] == got['cards']
@@ -178,9 +179,16 @@ def test_a_press_covers_only_ticked_rows_that_were_on_the_screen(tmp_path):
                                "press('undo'); out.two = show(); press('approve'); press('clear', ids[4]); press('keep', ids[4]); press('undo'); out.three = show();")
     assert out['ready'] == ['flatten:4 0', 'flatten:5 0'], 'not the one that may be a real table, the rejected one, the one whose tick was cleared, or the seven not seen'
     assert 'Approve these 2 tables as converted to text' in out['acts'] and '6 selected tables in the list above have not been on the screen in full yet' not in out['acts'] and '5 selected tables in the list above have not' in out['acts']
-    assert json.loads(out['one']) == [['flatten:2 0', {'status': 'rejected'}], ['flatten:4 0', {'status': 'approved'}], ['flatten:5 0', {'status': 'approved'}]]
+    assert json.loads(out['one']) == [['flatten:2 0', {'status': 'rejected'}], ['flatten:4 0', {'bulk': 'list', 'status': 'approved'}], ['flatten:5 0', {'bulk': 'list', 'status': 'approved'}]]
     assert json.loads(out['two']) == [['flatten:2 0', {'status': 'rejected'}]], '"Undo" takes back what the press wrote and nothing else'
     assert json.loads(out['three']) == [['flatten:2 0', {'status': 'rejected'}], ['flatten:5 0', {'status': 'rejected'}]], 'a choice made in the row afterwards stays'
+
+
+def test_the_groups_undo_leaves_a_row_that_another_window_approved_by_hand(tmp_path):
+    """The mark `bulk` comes with the saved choices, the presses that can be undone stay in one browser."""
+    out = js(tmp_path, some(6, 0), "ids.forEach(id => ftSeen.add(id)); press('approve'); state.decisions[ids[2]] = { status: 'approved' }; out.back = ftUndo(g).length; press('undo'); out.left = show();\n"
+                                   "fresh(); ids.forEach(id => ftSeen.add(id)); press('approve'); press('clear', ids[0]); press('yes', ids[0]); press('undo'); out.here = show();")
+    assert out['back'] == 5 and json.loads(out['left']) == [['flatten:3 0', {'status': 'approved'}]] and json.loads(out['here']) == [['flatten:1 0', {'status': 'approved'}]]
 
 
 def test_a_row_whose_words_cannot_be_shown_is_never_covered(tmp_path):
@@ -250,13 +258,22 @@ ftTurnTo('card-' + ids[23]); out.page = ftPage[g.id];''')
     assert {v: out[v] for v in ('priority', 'all', 'left', 'rejected', 'approved', 'changed', 'added', 'fixing', 'earlier')} == {
         'priority': 25, 'all': 25, 'left': 23, 'rejected': [3], 'approved': [20], 'changed': [], 'added': [], 'fixing': [7], 'earlier': []}
     assert '>0/1<' in out['kind'] and '>2/25<' in out['count'],'"Lists and Tables" counts only what still stands there'
-    assert out['stays'] and 'Tables 1 to 10 of 23 in "Not Reviewed"' in out['head'], 'a row whose choice changes stays until the view is chosen again'
+    assert out['stays'] and 'Showing 1 to 10 of 23 tables in "Not Reviewed"' in out['head'], 'a row whose choice changes stays until the view is chosen again'
     assert out['page'] == 3 and 'id="card-flatten:24 0"' in out['drawn']
+
+
+def test_a_row_has_the_number_its_table_has_in_the_book(tmp_path):
+    """The row, the card and the record name one table alike. A review prepared before the names had numbers counts within the group."""
+    out = js(tmp_path, some(), "byId[ids[1]].label = 'Table 1,013: PDF 1, 2 rows'; byId[ids[2]].label = 'Table 3387 0'; out.names = ids.slice(1, 3).map(ftName);")
+    assert out['names'] == ['Table 1,013: PDF 1, 2 rows', 'Table 3: PDF 1, 2 rows']
+    book = {'source': {'pages': 9}, 'tables': [{'obj': f'{n} 0', 'page': n, 'rows': 2, 'cols': 2 + n % 2} for n in range(1, 25)]}; items = core.build_items({'flatten': [{'obj': f'{n} 0'} for n in range(1, 25)]}, book)
+    groups = F.groups(items, book); label = {i['id']: i['label'] for i in items}; assert len(groups) == 2 and [label[r[0]] for r in groups[1]['rows']][:2] in (['Table 1: PDF 1, 2 rows', 'Table 3: PDF 3, 2 rows'], ['Table 2: PDF 2, 2 rows', 'Table 4: PDF 4, 2 rows'])
 
 
 def test_the_words_on_the_page():
     assert 'main .hg-at { scroll-margin-top: calc(var(--top, 0px) + 8px); }' in PAGE, 'a list whose page was turned starts below the header'
     part = PAGE[PAGE.index('const FT = '):PAGE.index(END)]
-    for w in ('Tables and Lists – Converted to Text (', 'as converted to text</button>', 'That is appropriate where', 'It is not appropriate for', 'In Reading Order', 'undoBtn(', 'Keep as a '): assert w in part, w
+    for w in ('Tables and Lists – Converted to Text (', 'as converted to text</button>', 'That is appropriate where', 'It is not appropriate for', 'In Reading Order', 'clearBtn(', 'Keep as a '): assert w in part, w
+    assert 'li.yes[data-ft-id] > .ft-end, li.yes[data-ft-id] > .note { grid-column: 1 / -1; }' in PAGE, 'the note goes below, so "Clear choice" stands at the right end of its row'
     assert 'ordinary text' not in part.lower() and ' its card' not in part and 'flatten' not in part.lower() and ' we ' not in part and 'further' not in part and '.by_in + ' not in part, 'no code word and no name on the page'
     assert 'id="ftLive" class="sr-only" aria-live="polite"' in PAGE and 'localStorage.removeItem(FT_KEY)' in PAGE

@@ -13,9 +13,8 @@ saved reply". Every command is run_api.sh's own; nothing here sends to the AI se
 The short name (runs/<name>/) comes from the book's file name and is unique per sha256: a folder already holding runs
 of another book gets "-2", "-3"… (02 M4). The Run Name is the label; any folder or job that already names it is refused.
 """
-import os, re, sys, json, datetime, urllib.parse
-from lib import costs, dates as D
-from review import sessions as S
+import os, re, sys, json, urllib.parse
+from lib import costs
 from . import config, jobs, books as BK, spend as SP
 
 RUN_NAME = re.compile(r'[A-Za-z0-9][A-Za-z0-9_-]{0,63}')
@@ -24,8 +23,6 @@ E = None
 def _load(p):
     try: return json.load(open(p, encoding='utf-8'))
     except (OSError, ValueError): return None
-
-def default_run_name(): return f'run-{datetime.datetime.now():%Y-%m-%d-%H%M}'
 
 def clean_stem(file):
     return re.sub(r'[^A-Za-z0-9_-]+', '_', os.path.splitext(os.path.basename(file))[0]).strip('_-') or 'book'
@@ -315,6 +312,22 @@ def start_replay(s, run, R, label):
                        book_sha=doc.get('sha256'), book_file=doc.get('file'), book_name=BK.name_of_sha(s, doc.get('sha256'), doc.get('file')))
 
 # ------------------------------------------------------------------ the New Run page
+def runs_of(s, sha, but=None):
+    """The runs a PDF already has (blind QA #11), newest first: [{run, name, words, url}]. but: the run the form was opened from."""
+    from . import home as HM, names as NM, runs as RN
+    if not sha: return []
+    nm = NM.snapshot(s)
+    return [{'run': r['run'], 'name': nm.shown_run(r['run']), 'words': r['words'], 'batch': bool(r.get('batch')), 'url': RN.run_url(s, os.path.join(s['runs'], *r['run'].split('/')))}
+            for r in HM.index(s, nm)['runs'] if r.get('sha') == sha and r['run'] != but]
+
+def already_words(rows, E):
+    """"This PDF already has a run: t1 (Ready to Review). Open it", so the next step doesn't pay twice for one PDF by accident."""
+    if not rows: return ''
+    one = lambda r: f'{"batch " if r["batch"] else ""}{E(r["name"])} ({E(r["words"])}). <a href="{E(r["url"])}">Open it<span class="vh">: {E(r["name"])}</span></a>'
+    if len(rows) == 1: return f'<p class="pp-warn-t nr-has">This PDF already has a run: {one(rows[0])}</p>'
+    more = f'<li>{len(rows) - 5} more, on the home page</li>' if len(rows) > 5 else ''
+    return f'<div class="nr-has"><p class="pp-warn-t">This PDF already has {len(rows)} runs:</p><ul>' + ''.join(f'<li>{one(r)}</li>' for r in rows[:5]) + more + '</ul></div>'
+
 def form_part(s, key, run=None):
     """New Run's pop-up (T4, Patrick 2026-11-07): its heading, the PDF and the form, for webapp/shared.js to put in a dialog
     on the page it was opened from; run: "New run of this PDF" (R17), the new run gets a copy of that run's PDF.
@@ -329,7 +342,7 @@ def form_part(s, key, run=None):
     what = ''                                            # U1 (Patrick, 2026-11-07): "New run of this PDF" says what it does
     if run and run.startswith('batches/'): what = '<p class="mc-help nr-what">This makes a separate single run with its own copy of this PDF. The batch and its run are not changed.</p>'
     elif run: what = '<p class="mc-help nr-what">This makes a separate run with its own copy of this PDF. The run it comes from is not changed.</p>'
-    return head + (f'<p class="mc-book"><span class="hm-book">{E(book["name"])}</span><span class="hm-file">Source PDF: {E(book["file"])}</span></p>{what}'
+    return head + (f'<p class="mc-book"><span class="hm-book">{E(book["name"])}</span><span class="hm-file">Source PDF: {E(book["file"])}</span></p>{what}' + already_words(runs_of(s, book.get('key'), run), E) +
         '<form class="hm-form" data-api="/api/new/estimate" novalidate>'
         + (f'<input type="hidden" name="run" value="{E(run)}">' if run else f'<input type="hidden" name="book" value="{E(book["key"])}">') +
         '<div class="mc-field"><label for="nr-name">Run Name</label>'

@@ -284,7 +284,7 @@ def dashboard(s, label, out, al):
             he = RN.hand_edits(s, R, {}, al=al)
         rows.append({'name': b['name'], 'book': b['book'], 'file': b['file'], 'status': b['status'], 'tone': b.get('tone'), 'pill': b.get('pill'), 'href': b['href'], 'result': r,
                      'long': b.get('long'), 'new_run': HM.can_new_run(s, {'run': f'batches/{label}/{b["name"]}', 'sha': b.get('key')}, trashed),
-                     'edited': [{'label': c['label'], 'state': c['state'], 'words': EL.words(c['state'], inline=True), 'url': c['url']}
+                     'edited': [{'label': c.get('shown') or c['label'], 'state': c['state'], 'words': EL.words(c['state'], inline=True), 'url': c['url']}
                                 for c in (he or {}).get('children') or []]})   # #145: linked when finished or waiting for its review
     left = [(x['result'] or {}).get('skipped') for x in rows]
     for x, n in zip(rows, left):                               # the rules veraPDF could not run, on each row when the PDFs differ (_DASH's row is shared: a copy)
@@ -341,7 +341,8 @@ def state(s, label, nm=None, with_dashboard=True):
                     'href': HM.run_href(f'batches/{label}/{b["name"]}'), 'cost': row.get('cost') or 0, 'key': b.get('key')})
     from . import spend as SP_
     total = costs.batch(Rs, limits=costs.limits_of(s), credit_read=SP_.credit_read(s), folder=B, rd=rd)   # U8: a fresh read counts; spent: the whole batch's
-    spent = total['spent_usd']
+    spent = total['spent_usd']; expected = total['expected']
+    if expected and any((((x['estimate'] or {}).get('expected') or {}).get('earlier_model')) for x in total['books']): expected = {**expected, 'earlier_model': True}      # one PDF's figure borrowed: the sum says so
     # 240: the optional steps left out of a PDF's run, by the limit per PDF or their own, in its page's words
     left_out = [{'name': titles[x['R']], 'words': y['words'], 'why': y.get('why')} for x in total['books'] for y in (x['estimate'] or {}).get('left_out') or []]
     active = batch_job and batch_job['status'] in jobs.ACTIVE
@@ -372,7 +373,7 @@ def state(s, label, nm=None, with_dashboard=True):
             'from_app': bool(meta), 'ocr_name': meta.get('ocr_name'),   # a batch made before D4: its one OCR language
             'trashed': {'n': len(trashed(s, label)), 'cost_usd': round(sum(x.get('cost_usd') or 0 for x in trashed(s, label)), 6)},
             'totals': {'ceiling_usd': total['ceiling_usd'], 'limit_usd': total['limit_usd'], 'credit_usd': total['credit_usd'], **costs.credit_note(total['credit_usd']),
-                       'spent_usd': spent, 'cost_words': cost_words, 'books_to_send': len(Rs), 'finished': finished, 'expected': total['expected'], 'requests': total['requests'],
+                       'spent_usd': spent, 'cost_words': cost_words, 'books_to_send': len(Rs), 'finished': finished, 'expected': expected, 'requests': total['requests'],
                        'estimated': sum(1 for x in total['books'] if x['adds_usd'] is not None), 'to_estimate': len(Rs) + len(asking),   # R14
                        'shown_ceiling_usd': shown.get('ceiling_usd'), 'left_out': left_out, 'reread_notes': fits, 'held_back': held_back},
             'fingerprint': fingerprint(total), 'spend': spend, 'summary': summary, 'dashboard': dash,

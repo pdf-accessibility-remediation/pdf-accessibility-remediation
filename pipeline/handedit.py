@@ -4,6 +4,7 @@
     python handedit.py export RUN_DIR --original --pdf ORIGINAL.pdf [--to PATH] [--by NAME]
     python handedit.py import RUN_DIR EDITED.pdf --by NAME --note "what changed" [--label LABEL] [--to review|pipeline]
                               [--base output|original] [--base-pdf ORIGINAL.pdf] [--no-run] [--ai-check]
+                              [--confirm-different]
 
 export copies the file (never the run's own) and logs it in RUN_DIR/hand_edits.json. Edit the copy, never the run's PDF:
 its sha256 is what the release checks count.
@@ -29,7 +30,8 @@ Then it runs run_api.sh on it:
 --no-run prints the run_api.sh command instead. RUN_DIR's hand_edits.json lists the new run. Nothing in RUN_DIR other than
 hand_edits.json is written, except that RUN_DIR's review.html (and its batch's summary.html, in a batch) is drawn again
 from it, so the offline dashboards name the copy (#98): after the import, and again when run_api.sh stops for review. EDITED.pdf
-is never written to. Exit 3: the edited file is PDF 2.0 (lib/support.py).
+is never written to. A PDF that shares fewer than half its pages with the file it should have been made from is refused before
+anything is made (another book's PDF chosen by mistake); --confirm-different brings it back anyway. Exit 3: the edited file is PDF 2.0 (lib/support.py).
 """
 import sys, os, json, shutil, hashlib, datetime, subprocess
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -65,11 +67,11 @@ def log(R, kind, entry):
     os.replace(tmp, p)
 
 TAG_KEYS = ('tags_compared', 'tags_why', 'tags_rebuilt', 'order_pages', 'tables', 'headings', 'tags_removed', 'roles', 'lists')   # lib/tagdiff.compare
+def pdfs(xs): return ', '.join(str(p) for p in sorted({x['page'] for x in xs if x.get('page')}))
 def tag_words(ch):
     """One console line for the tag changes, or '' when there are none."""
     if ch.get('tags_compared') is False: return f'tags not compared: {ch.get("tags_why") or "the tags could not be read"}'
     if ch.get('tags_rebuilt'): return '⚠ the tags were rebuilt: most of them match nothing in the file it was made from'
-    def pdfs(xs): return ', '.join(str(p) for p in sorted({x['page'] for x in xs if x.get('page')}))
     n = {k: ch.get(f'{k}_total') or len(ch.get(k) or []) for k in ('order_pages', 'tables', 'headings', 'tags_removed', 'roles', 'lists')}
     return '; '.join(x for x in (
         f'⚠ reading order changed on PDF {pdfs(ch["order_pages"])}' if n['order_pages'] else '',
@@ -143,8 +145,10 @@ def bring_back(argv):
     if ed_sha == base_sha: die(f'{edited} is the same file as the {"remediated result" if base == "output" else "original"} (same sha256): nothing was edited')
     import pikepdf
     from lib import pikeloops  # noqa: F401
-    with pikepdf.open(edited) as pdf:
-        why, shut = support.unsupported(pdf), support.protected(pdf) or support.draft(pdf)
+    try:
+        with pikepdf.open(edited) as pdf: why, shut = support.unsupported(pdf), support.protected(pdf) or support.draft(pdf)
+    except pikepdf.PasswordError: die('the edited PDF is locked with a password. Save an unlocked copy, then bring that back', 3)
+    except pikepdf.PdfError: die('the edited PDF can\'t be opened: it may be damaged. Save it again from Acrobat, then bring that copy back', 3)
     if why: die(f'the edited PDF is not supported yet: {why}', 3)
     if shut: die(f'the edited file can\'t be brought back: {shut}', 3)
 
@@ -152,9 +156,19 @@ def bring_back(argv):
     C, name = child_dir(R, rec, label)
     if os.path.exists(os.path.join(C, 'record.json')): die(f'{C} already holds a finished run: choose another --label')
     H = os.path.join(C, '_handedit')
+    from lib import handedit
     old = load(os.path.join(H, 'hand_edit.json'))
     if os.path.exists(C) and not (old and (old.get('edited') or {}).get('sha256') == ed_sha and old.get('to') == to):
         die(f'{C} already exists for another file or mode: choose another --label')
+    try: match = None if old else handedit.matched(base_pdf, edited)  # before anything is made: is it a copy of this book at all?
+    except Exception as e:                                            # a page that can't be read: the person decides, as in the app
+        if '--confirm-different' not in argv:
+            die(f'the edited PDF\'s pages could not be compared with this book\'s pages ({type(e).__name__}). Nothing was made. To bring it back '
+                'anyway, run the same command with --confirm-different')
+        match = {'different': True}
+    if match and match['different'] and '--confirm-different' not in argv:
+        die(f'this PDF does not look like an edited copy of this book. {handedit.match_words(match)} Nothing was made. To bring it back '
+            'anyway, run the same command with --confirm-different')
     os.makedirs(H, exist_ok=True)
     fname = os.path.basename(edited)
     if fname == 'input.pdf': fname = 'edited.pdf'                     # input.pdf is the working copy's name
@@ -162,7 +176,7 @@ def bring_back(argv):
     if not old:
         shutil.copyfile(edited, copy)
         if sha_file(copy) != ed_sha: die(f'the copy of {edited} does not match it (sha256): the file changed while it was copied')
-        from lib import handedit, pagemap
+        from lib import pagemap
         print('▶ comparing the edited PDF with the file it was made from (images, text and tags, page by page)')
         ch = handedit.changed(base_pdf, copy)
         objs = [f['obj'] for f in ch['figures'] if f.get('alt')]     # a figure with no alt has nothing stale to remove
@@ -179,6 +193,8 @@ def bring_back(argv):
               'pages': ch['pages'], 'page_map': ch['page_map'], 'figures_changed': [{'page': f['page'], 'alt': f['alt']} for f in ch['figures']],
               'alt_not_removed': [f for f in ch['figures'] if f['obj'] in missing],
               'outside_figures': ch['outside_figures'], 'images_new': len(ch['new_images']), 'images_removed': len(ch['removed_images']),
+              'alt_changed': ch['alt_changed'], 'alt_unpaired': ch['alt_unpaired'], 'pages_matched': [match['matched'], match['of']] if 'of' in match else None,
+              **({'confirmed_different': True} if match['different'] else {}),
               'figures_lost': ch['figures_lost'], 'text_pages': ch['text_pages'],
               **{k: v for k, v in ch.items() if k in TAG_KEYS or k.endswith('_total')}}
         with open(os.path.join(H, 'hand_edit.json'), 'w', encoding='utf-8') as f: json.dump(he, f, ensure_ascii=False, indent=1)
@@ -195,6 +211,10 @@ def bring_back(argv):
             print('  ' + '; '.join(x for x in (
                 f'⚠ {len(ch["figures_lost"])} figure(s) lost their tag (PDF ' + ', '.join(str(f['page']) for f in ch['figures_lost']) + ')' if ch['figures_lost'] else '',
                 f'text changed on {len(tp)} page(s), of which {same} read the same with spaces from gaps' if tp else '') if x))
+        if ch['alt_changed']:
+            only = sum('spoken_after' in f and f['before'] == f['after'] for f in ch['alt_changed']); n = len(ch['alt_changed'])      # another spoken text, the same alt text
+            print(f'  {"alt text" if not only else "spoken text" if only == n else "alt text or spoken text"} changed on {n} figure(s) with the same image (PDF {pdfs(ch["alt_changed"])})')
+        if ch['alt_unpaired']: print(f'  ⚠ alt text changed on PDF {pdfs(ch["alt_unpaired"])}, where the figures can\'t be paired with the earlier ones: check their alt text')
         tags = tag_words(ch)
         if tags: print('  ' + tags)
         if missing: print(f'  ⚠ alt text left on {len(missing)} figure(s) that could not be found again: check them on the review page')

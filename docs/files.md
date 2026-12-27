@@ -38,7 +38,7 @@ Positions are measured in the visible page area (CropBox): running-head bands (t
 
 The whole texts the digest shortens (elements, first list items, first table rows), and the full reading order of the containers for the review page (with each container's child styles), go to `fulltext.json` beside it. So does each table's layout (`table_layout`: every cell's spans and whether it is empty, whether the table has a Caption, and the rows that can't leave the table), for the review page's test of a table's reading (#82).
 
-`heading_lines.json` holds every line that could be a heading, with its place and look, for "Lines That Look Like Headings" on the review page (#227). It is kept with the digest for a later review and never sent to the AI. `AUDIT_ONLY=lines` writes this file alone.
+`heading_lines.json` holds every line that could be a heading, with its place and look, for "Lines That Look Like Headings" on the review page (#227). For a heading in the same paragraph as its text it says whether the two can be separated (`cut`: `between`, `order` or `inside`), and the first words of the text (`after`). It is kept with the digest for a later review and never sent to the AI. `AUDIT_ONLY=lines` writes this file alone.
 
 The file `fulltext.json` is for review.md, review.html and the review page only: never sent to the AI. It is kept in the run's `reviews/_audit/` with the digest (not the crops), for a later review.
 
@@ -221,6 +221,7 @@ Its data and HTML, escaped, with its data in a JSON block with `<`, `>` and `&` 
 | `tools/lang_score.py`, `tools/lang_exp.py`, `tools/lang_sheet.py` | Scoring the language step's test replies, scoring its context experiment, and a spot-check sheet for a reader of Japanese or Chinese. Free |
 | `tools/dict_measure.py` | A measurement of downloaded dictionaries for the language step (#141); changes nothing in the pipeline |
 | `tools/cost_seed.py`, `tools/cost_backtest.py` | Build `lib/cost_seed.json` from past records, and test how good the Expected Cost is on it. Free |
+| `tools/free_replay.sh` | Runs a PDF or a batch from saved answers with no key and no way to send anything, so it can't cost anything (see [Testing](testing.md#run-a-pdf-or-a-batch-from-saved-answers-without-any-cost)) |
 | `tools/repotests.sh` | Starts the unit test files you name, one after the other or several at a time (`-n 4`), and refuses an empty list (see [Testing](testing.md#run-some-test-files-or-several-at-a-time)) |
 | `tools/shard_tests.py` | The unit test files of one part of the suite (`1/2`), for CI |
 | `tests/` | The unit tests (`bash tools/repotests.sh <test files>`) and `tests/baseline/`: the regression baseline (per book a saved reply, `review.md` and `expect.json`; `meta.json`; `UPDATES.md`, why each update was made). See [Testing](testing.md) |
@@ -319,7 +320,8 @@ It takes the result of a run from its saved reply, replaces one figure's image i
 | `lib/morenumbers.py` | A person's choice about the page numbers a rule missed, or that no rule names, `page_numbers` in the work order: what the review page shows, the check of each entry, whether two entries name the same number, and the lines of the report (#227) |
 | `lib/keeplines.py` | What a person chose for such a line, or for any other line a rule hides, `keep_lines` in the work order: which lines the review page offers, the check of each entry, and finding its line on the page (#227) |
 | `lib/edgelines.py` | What the digest says about the lines at the top and bottom of the page (#227): page numbers a screen reader still reads, in sequences with a pattern for a hiding rule, and on scanned books the running heads as whole printed lines, with the pages where the line may be the section's own title left out. It informs only; nothing is hidden by it. See [What the audit tells the AI](digest.md) |
-| `lib/pagenums.py` | Lines that hold only a number where page numbers stand and are still read as text, in groups, for verify.py's report (#227, 70c); and which of them the book itself confirms as page numbers (`proof()`, 288). It only reads: `apply.py` hides them |
+| `lib/pagenums.py` | Lines that hold only a number where page numbers stand and are still read as text, in groups, for verify.py's report (#227, 70c); and which of them the book itself confirms as page numbers (`proof()`, 288). It only reads: `apply.py` hides them. `disputed()` finds the pages that print another number than their page label says, and `cited()` gives the reports the number to show |
+| `lib/licencelinks.py` | The name of a Creative Commons licence, as the page prints it, for a link that says only the licence's address (227-deferrals-audit): the exact addresses, the printed name, and what else on the page rules it out |
 | `lib/orphans.py` | Where on its page a text that no tag owns is read (`adopt_orphans`, #227): the drawing order suggests the place, the printed page confirms it or not |
 | `lib/structrows.py` | The pipeline's own checks of problems the AI reports only sometimes: text a screen reader can't reach, running heads still read, and the "Structure to check" row (contents, contents items that hold several entries, notes, index, bibliography, chapter labels), for verify.py and report.py (#227, 124b); what is left for a person of the endnotes built from their printed lines, and notes marked with a star; and what stands on each page (tagged text, a picture, nothing), said beside an AI deferral about pages with no tagged text; and which AI deferrals the built contents pages answer. A report only: nothing is changed by it |
 | `lib/equations.py` | The pages with numbered equations and the pages that use a math font, for verify.py's report and the evaluation's "Formulas" item (#227). A report only: nothing is described or changed, and equations without a number at the right are missed |
@@ -328,6 +330,9 @@ It takes the result of a run from its saved reply, replaces one figure's image i
 | `lib/morepasses.py` | The additional requests for what is left over: how it is split, what each request gets, what its answer may decide, and the tables left to a person (#227). See [Additional requests](digest.md#additional-requests) |
 | `lib/tablegroups.py` | Which tables of a book look alike: the examples for an additional request, and the check "Tables that look alike have the same headers" (#227) |
 | `lib/headgroups.py` | "Lines That Look Like Headings" (#227): which lines look alike, which groups are offered, the odd lines in them, the level that fits, and a person's choice in the work order |
+| `lib/autoclear.py` | "Applied Automatically" (#227): the few decisions the PDF itself proves (the title in the window's title bar, a white picture alone on its page, a rule that hides page numbers only), their evidence, and the check of the finished PDF against it |
+| `lib/c2groups.py` | "Suggested Groups" (#227): similar decisions a person approves together, the checks of each press, and what the record keeps of it |
+| `lib/rankgroups.py` | The heading groups of "Suggested Groups" (#227): one group for each look and level, with the notes that need a closer look, and the outline of the book's headings |
 | `lib/flatgroups.py` | "Tables and Lists – Converted to Text" on the review page (#227): which of these decisions are alike, what looks like a real table or list, and the words of each in the order they are read, with their place on the page |
 | `lib/headfilter.py` | Which lines that look like headings the digest of a book with more than 200 of them shows: captions, running heads, page numbers and the like go last, and each line left out keeps its reason (#227) |
 | `lib/topheads.py` | Which short lines at the top or bottom of a page are running heads or page numbers, and which the AI gets as possible headings (#227). It only judges. See [Lines at the top or bottom of a page](digest.md#lines-at-the-top-or-bottom-of-a-page) |
@@ -338,7 +343,7 @@ It takes the result of a run from its saved reply, replaces one figure's image i
 | `lib/textpages.py` | Page scans that look like plain text, offered to a person as one group (#227): which pages can be offered, why the others can't, and the second look before a picture is taken out |
 | `lib/workorder_check.py` | The checks every work order goes through before `apply.py`: used by `decide.py` on the AI's reply, and by `review_workorder.py` on a reviewed order |
 | `lib/support.py` | Says whether the pipeline supports a PDF: PDF 2.0 and namespaced tags are not supported yet. `intake.py` stops such a PDF for a reviewer; `audit.py` and `apply.py` check again; `scan.py` reports it. A protected PDF (encrypted, but it opens) stops a new run at intake or the audit, never a run that exists already; so does a draft PDF from the review page (its **RemediationDraft** property, #227) |
-| `lib/gaptext.py` | Text as a reader hears it: a space where the PDF has a gap but no space character (over 0.10 em and 2.5 × the line's typical gap; not where another tag's glyph fills the gap). Used for the digest and review.md, and for matching text rules; never changes the PDF |
+| `lib/gaptext.py` | Text as a reader hears it: a space where the PDF has a gap but no space character (over 0.10 em and 2.5 × the line's typical gap; not where another tag's glyph fills the gap; after an accent drawn as a mark with no width, measured from the letter under it). Used for the digest and review.md, and for matching text rules; never changes the PDF |
 | `lib/peak.py` | Each step's peak memory, written at exit when `run_api.sh` asks (`PEAK_FILE`): the larger of the step's own peak and its largest child process's (the tagger and veraPDF run in Java, as children), to `timing_peak.json`, then record.json's `timing_peak_gb` (#167) |
 | `lib/formcopies.py` | A copy of a shared drawing for each page that is tagged through it (#227): used by `intake.py` after auto-tagging |
 | `lib/strays.py` | References in the tag tree to text not drawn where they point (#168): one reader of what each page and form draws (named property lists resolved), the repair `intake.py` runs after auto-tagging and `apply.py` runs on every PDF, and the two counts `verify.py` reports. See [Intake](intake.md) |
@@ -348,6 +353,7 @@ It takes the result of a run from its saved reply, replaces one figure's image i
 | `lib/notelines.py` | Numbered endnotes read from their printed lines, one note at a time, where a chapter's own notes begin and end, and the reasons a section is refused (#227). It only reads: `apply.py` writes the tags, `verify.py` reads the notes again. See [Endnotes built from their printed lines](work-order.md#endnotes-built-from-their-printed-lines) |
 | `lib/dropcaps.py` | A paragraph's large first letter that stands in a tag of its own (#227): which letter belongs to which paragraph, from their places, their sizes and the word they make. `apply.py` moves it. See [Large first letters](work-order.md#large-first-letters) |
 | `lib/readorder.py` | The reading-order rules: which tags count as sections, which are read away from their printed place, one read after a section that skips its pages included (#227; `verify.py`, the review page and the hand-edit check), and the one `move_section` match `apply.py` uses and the review page previews. Also the digest's one-line form of a section, and the order inside a page: text that jumps back up a column, and pages read across their columns (#227) |
+| `lib/latetext.py` | Text that is read far after its page (#227): what counts as such a text, the places a person can choose, how a tag is found again, the choice in the work order, and the check of the finished PDF. `apply.py` makes the move. See [Text that a person moves](work-order.md#text-that-a-person-moves) |
 | `lib/latefig.py` | Where a figure or table that is read far from its page goes back into the text (#227): the section, the place between two whole paragraphs, what counts as a caption, and why there is no place. `apply.py` makes the move. See [Captions and figure order](work-order.md#captions-and-figure-order) |
 | `lib/colorder.py` | The order of the tags on a scanned page printed in columns (#227): which pages are read across their columns, how the order of a second auto-tagging without the page images is taken over, and why a page is left alone. Called by `intake.py`. See [Intake](intake.md#5-auto-tag) |
 | `lib/hiddenlines.py` | Lines of the text that the auto-tagger marked as decoration by mistake (#227): which hidden lines are no running head or page number, how one gets its tag back, the check of the result, and the lines the report lists for a person. Called by `intake.py` and `report.py`. See [Intake](intake.md#5-auto-tag) |
@@ -417,7 +423,9 @@ It takes the result of a run from its saved reply, replaces one figure's image i
 | `lib/intakerows.py` | What intake found about the OCR text that only a person can settle, as check rows, `review.md` lines and "Check Before Approving" on the review page (#227) |
 | `lib/lowres.py` | Figures whose images are drawn at a low resolution (#97) |
 | `lib/ocrtext.py` | A page's text as a screen reader gets it, read from the PDF with its spoken text: what an approval of the OCR text is compared with (#227). Local |
-| `lib/ocrpages.py` | Which pages require an approval of the OCR text, and which have it (#227). `lib/glance.py` writes the words from it |
+| `lib/ocrpages.py` | Which pages require an approval of the OCR text, and which have it; and a person's decision about each scanned page without OCR text (#227). `lib/glance.py` writes the words from it |
+| `lib/notextflags.py` | Why a scanned page without OCR text has to be looked at by itself (#227): first or last page, named in the contents, a sign of text |
+| `lib/prepinput.py` | Keeps the OCR text that intake takes off a page, and puts it back in a temporary copy of the input when a person asked for it (#227); for `intake.py`, `apply.py`, `verify.py` and the review page |
 | `lib/ocrfix.py` | A reviewer's correction of a page's OCR text (#210, #215): what the review page and `apply.py` share |
 | `lib/hidfont.py` | The blank font a corrected or AI-read word is written in where another program made the OCR layer (#224) |
 | `lib/opwords.py` | Which text operators draw each letter of a word, and a new spelling shared over them, for OCR text drawn in pieces (#224) |
@@ -443,11 +451,11 @@ A reused reply (FROM=, REPLY=, a review's re-apply) carries the original call's 
 
 ### lib/costs.py
 
-The default dollar limits, each kind's output room, a step's Max Estimated Cost, limits and credit, the fingerprint, and the bounds a "Start remediation" passes on (MAX_USD, BOOK_MAX_USD, BATCH_MAX_USD). Also the actual cost after a run and its one wording, and a batch's totals and what it has spent.
+The default dollar limits, each kind's output room, a step's Max Estimated Cost, limits and credit, the fingerprint, and the bounds a "Start remediation" passes on (MAX_USD, BOOK_MAX_USD, BATCH_MAX_USD). Also the actual cost after a run and its one wording, and a batch's totals and what it has spent. `reply_cost` reads what one AI request cost from OpenRouter's reply, for every step: with a key that bills an AI provider's own account (BYOK), OpenRouter's fee and the provider's charge together.
 
 ### lib/costhistory.py
 
-It learns output tokens from past AI requests: the last 80 per model and kind (work order, figure request, page reading, language request). It adds a PDF's page readings to its figure (`with_pages`). It reads the seed plus the local ledger, with each call and each PDF counted once, and it is the only code that writes the ledger. See [What a run may cost](options.md#what-a-run-may-cost).
+It learns output tokens from past AI requests: the last 80 per model and kind (work order, figure request, page reading, language request). It adds a PDF's page readings to its figure (`with_pages`). It reads the seed plus the local ledger, with each call and each PDF counted once, and it is the only code that writes the ledger. Two paid calls that started in the same second are two calls. A figure whose figure requests borrow the earlier model's results is marked `earlier_model`, and the estimate says so. See [What a run may cost](options.md#what-a-run-may-cost).
 
 ### lib/glance.py
 
@@ -465,8 +473,8 @@ record.json's `apply.hyphens` holds the counts, the reasons words were left, and
 
 | File | Role |
 |---|---|
-| `prompts/workorder_v17.md` | The system prompt: rules and the work-order format (plain-language deferrals, `page_range` for continuous stretches, updated topic hints, no duplicate glyph or stale veraPDF deferrals). Its hash is recorded in every run (see [Prompt versions](#prompt-versions)) |
-| `prompts/figures_v5.md` | The figure requests' system prompt (PDFs with more than 100 images, below): the figure rules of `workorder_v17.md`, with plain-language deferrals, `page_range` for stretches, and the single `glyph_in_text` deferral (its deferrals get `"Figures and Alt Text"` in code). Its hash is recorded in `run.figure_passes` |
+| `prompts/workorder_v19.md` | The system prompt: rules and the work-order format (plain-language deferrals, `page_range` for continuous stretches, updated topic hints, no duplicate glyph or stale veraPDF deferrals). Its hash is recorded in every run (see [Prompt versions](#prompt-versions)) |
+| `prompts/figures_v5.md` | The figure requests' system prompt (PDFs with more than 100 images, below): the figure rules of `workorder_v19.md`, with plain-language deferrals, `page_range` for stretches, and the single `glyph_in_text` deferral (its deferrals get `"Figures and Alt Text"` in code). Its hash is recorded in `run.figure_passes` |
 | `prompts/page_reading_v1.md` | The page readings' prompt (`read_pages.py`): transcribe the page exactly as printed, with ʻokina and kahakō only where the page prints them. Its hash is recorded in `record.json` under `page_reads` |
 | `prompts/page_reading_cjk_v1.md` | The CJK page readings' prompt (`read_pages.py`, #119) |
 | `prompts/language_v4.md` | The language step's prompt (`name_languages.py`, `lib/langreq.py`) |
@@ -479,7 +487,8 @@ record.json's `apply.hyphens` holds the counts, the reasons words were left, and
 
 Older prompt versions are kept as a record; v8 and older are no longer used.
 
-- **v17** (with `figures_v5.md`, #223): clarifies `deferrals` page citations so `"pages"` lists every individual PDF page while a continuous stretch uses `"page_range": [first, last]` (updating the deferral example accordingly), and sharpens the no-first-person `"I"` wording. Older work orders are still read as they are.
+- **v19** (with `figures_v5.md`, #227): says how each heading and heading candidate is printed (`font`, `italic`, `caps` beside `size` and `bold`), and asks for one level per printed look: headings of one size that differ in one of these are usually two ranks, unless their words, their place, the contents page or the bookmarks say otherwise. An italic word inside a heading, or another font name on a scan, makes no rank of its own. The work order's format is unchanged. There is no v18 here: a prompt tested under that name was not adopted.
+- **v17** (with `figures_v5.md`, #223; kept for replaying the answers made with it): clarifies `deferrals` page citations so `"pages"` lists every individual PDF page while a continuous stretch uses `"page_range": [first, last]` (updating the deferral example accordingly), and sharpens the no-first-person `"I"` wording. Older work orders are still read as they are.
 - **v16** (with `figures_v4.md`, #223): requires plain language in `deferrals` (no digest field names, PDF object numbers, internal tag names or first-person "I"), limits `deferrals` to unresolved problems a person must check or fix (actions already taken go in `notes_for_reviewer`), drops Pass 1's duplicate `glyph_in_text` deferral so figure passes defer them once, aligns `pdfua_check` with `failed_rules` counting only model rules plus `other_failed_rules`, and updates the topic hints (notes/endnotes, blank/untagged pages and elements outside the main container → `Tags and Structure`; split drop caps and garbled index text → `OCR and Text`; `Page Furniture` keeps running heads, page numbers and off-page text).
 - **v15** (with `figures_v3.md`, #223): updates the `"Checks"` topic hint so a deferral about one veraPDF rule takes that rule's area (matching `lib/topics.py`'s `VERA_RULES`), keeping `"Checks"` for veraPDF as a whole, document metadata, or a digest cut short.
 - **v14** (with `figures_v3.md`, #223): adds `"topic"` on each deferral (one of the ten report-page topics, without splitting or merging deferrals).
@@ -507,7 +516,7 @@ Each figure request sees:
 - the veraPDF failures that name those figures
 - ten alt texts the first request wrote, as style examples, picked evenly through the PDF from the ones that passed the checks
 
-Its instructions are `prompts/figures_v5.md`: the figure rules of `workorder_v17.md` (with the single `glyph_in_text` deferral; a test keeps the two in step). A figure request may decide only alt text, decoration and deferrals, and only for its own figures; anything else is dropped.
+Its instructions are `prompts/figures_v5.md`: the figure rules of `workorder_v19.md` (with the single `glyph_in_text` deferral; a test keeps the two in step). A figure request may decide only alt text, decoration and deferrals, and only for its own figures; anything else is dropped.
 
 The first request is told, in a note after the digest, which figures another request will answer. Any decision it still makes about them is dropped: each figure has one decision, from the request that saw it. Then the answers are merged into one work order, which goes through the same checks as always.
 
@@ -527,6 +536,10 @@ A PDF whose images fit by count but not within 20 MB keeps one request: the figu
 
 ### Retries
 
+**The wait for a reply** is 30 minutes, and longer when a request may write more than 72,000 tokens (its output limit at 40 tokens per second).
+
+**The first request, the work order,** is not sent again by itself. When it gets no usable reply, the run stops, says why, and says whether it may have been charged. Running the same command again makes a new estimate and a new request.
+
 **One retry:** a figure request that fails without being charged (OpenRouter 429 or 5xx, no connection) is sent once more after a pause: 60 s after a 429, 20 s otherwise. So is one whose reply could not be read, that got no reply in time, or whose answer broke off with the connection, when the PDF's limit still has room for it. A request that still fails leaves its figures to a reviewer, as one deferral ("Alt text for N figures"), and the run goes on; its cost is recorded.
 
 **After a cut-off:** a reply cut off at its output limit (32,000) is sent once more, automatically and with no pause, with twice the room (64,000, trimmed to the model's maximum). So every image gets its alt text whenever it can. Only that request's `max_tokens` changes; a request not cut off is sent byte for byte as before.
@@ -541,7 +554,7 @@ A PDF whose images fit by count but not within 20 MB keeps one request: the figu
 
 Every request is built, and its worst case worked out, before the first one is sent. The run stops before spending anything when:
 - one request's worst case is over the per-call limit (`MAX_USD`, $2), or
-- all of them together, plus what previous attempts in the same run folder spent, are over the limit per PDF (`BOOK_MAX_USD`, $50), or over your credit. Previous attempts are in `attempts.json`; a request whose charge isn't known (in flight when a run stopped or timed out) counts at its worst case.
+- all of them together, plus what previous attempts in the same run folder spent, are over the limit per PDF (`BOOK_MAX_USD`, $50), or over your credit. Previous attempts are in `attempts.json`; a request whose charge isn't known counts once at its worst case: one in flight when a run stopped, one with no reply in time, or one whose reply broke off or could not be read. This includes the first request, the work order (#227).
 
 It says the estimate, and how to raise the limit for that run. Both limits apply to Claude models only. There is no limit on the number of figure requests or additional requests: the per-PDF limit is the limit.
 

@@ -56,6 +56,14 @@ These steps are mechanical, so they never wait for the AI.
 
 **Links whose description is only a URL** get the PDF's own sentence around the link, with the URL (and any other URL in it) removed: no words added, and the visible URL unchanged. In a caption, the whole caption is used. When no words are left, the link is listed for a reviewer. So is a link whose URL ended its sentence when the words left only point to it: the sentence ends on "see", "at", "visit", "from", "via", "here" or a colon, and every word in it only points or fills in ("For details, see …", "More information is available online at …"). Its description stays as it was, with the reason "the sentence around the URL only points to it". A word that says where the link goes keeps the sentence as the description, however it ends: "LC record available at", "To view a copy of this license, visit", a journal's name before "DOI:". A link address that looks broken (an unmatched closing bracket) is listed, not changed.
 
+**A link to a Creative Commons licence** whose description is only the address says the licence's name as its page prints it, such as "Creative Commons Attribution-NonCommercial-NoDerivatives 4.0 International (CC BY-NC-ND 4.0)", in its description and in the alt text of its Link tag (`lib/licencelinks.py`). Only when all of this holds:
+- the address is exactly `https://creativecommons.org/licenses/<code>/4.0/` (no http, "legalcode", "deed", language or other version)
+- the paragraph around the link prints the full name, the version and the code together (with the paragraph before it, when the link's own starts in the middle of a sentence)
+- nothing on the page names or links to another licence
+- the tag has no alt text, or only the address or "link object"
+
+No word is added ("License" is said only where it is printed), and the address, the visible text and the order stay as they are. Any other such link stays listed for a reviewer.
+
 ### Language of Chinese, Japanese and Korean runs
 
 The executor tags CJK runs with their language where it differs from the document's (WCAG 3.1.2; `lib/scripts.py`):
@@ -304,7 +312,7 @@ and Bibliography structure by shape and tag Index / BibEntry); checklist 7.x str
   index's heading, and repeats of it continue the section; a turnover line of page references that holds the word
   ("442, 444; index, 342, 387") is not. An index named with a qualifier ("Systematic Index", "Name and Subject Index": a qualifier from a fixed list, so
   "Consumer Price Index" is none) is found like any other. Inside a bibliography, a heading at the top of a page that reads as the book's running head with its
-  page number ("444 Mental Health Research in …") doesn't end the list when citations led by an author follow it. A
+  page number ("444 Harbor Light and …") doesn't end the list when citations led by an author follow it. A
   colophon or "Production Notes" whose title an OCR layer prefixed with a stray digit or ornament ("0 Production Notes")
   still ends an index. A heading between an index's own heading and its first entry, on the same page, with entries
   below that read as index entries, is a credit line or subtitle ("PREPARED BY …" tagged `H2` under an "Index" set as a
@@ -518,11 +526,24 @@ order (`page`, `text`, `level`, and for a rule's own `row` and `rule`). The AI c
 "Lines That Look Like Headings" on the review page (#227) lets a person make a whole group of lines headings in one step. The choice goes
 into the work order's `heading_groups`, one entry per group: `id`, `level` (H1 to H6), `lines` and `left`, the lines of the group that
 the person did not choose. Every line has `obj`, `page`, `text`, `y` (its height on the page), `of` (how often its words stand on that page), and the name and the day of the
-person who decided it (`by`, `on`).
+person who decided it (`by`, `on`). A heading in the same paragraph as its text also has `cut: "between"`; its `obj` is the paragraph's.
 
 The executor changes the type of each line's tag after `retype` and before the headings added by rule, so those rules see the new
 headings. It changes nothing else: no text, no page and no order. A line whose tag is gone by then, whose words, height or
-number on the page are not those of the line that was chosen, or that stands in a table that a person approved, is left as it is and listed with its reason. The log and the record have `heading_groups` (`done`, with what each line was before when it was a
+number on the page are not those of the line that was chosen, or that stands in a table that a person approved, is left as it is and listed with its reason.
+
+**A heading in the same paragraph as its text** gets a tag of its own, directly before the paragraph. The first of the paragraph's parts move
+into it (runs of text, and tags such as Span or Link whole), with the paragraph's language. The paragraph keeps its number and the rest. The
+executor tests at that moment, after merged paragraphs and corrections, that these parts still are the first ones and hold the same
+printed words at the same height, and that text follows. It refuses, and lists the line with its reason, when:
+- the paragraph stands in a table, a list, a note, the contents list, a caption, a link, a bibliography entry or the index
+- spoken text covers the heading and the text together, or another decision gave the paragraph another tag
+- the text is drawn in a form object whose index entry can't be changed
+
+Later steps see the new heading: the levels, the bookmarks, the notes and the bibliography. The list of headings (`headings` in the log) names it
+by the paragraph's number, so that a later review finds it.
+
+The log and the record have `heading_groups` (`done`, with what each line was before when it was a
 heading, and `left`). review.md names the number of lines, the level, the first and the last line, and who decided.
 
 A level that the AI gave to such a line gives way to the person's. A level that a person gave on a card, or under "Headings Set by a Rule",
@@ -572,6 +593,9 @@ The pages it gives are those the built notes start on, since the work order's ra
 counted. What is left for a person is counted once, in the row
 ["Endnotes built from their printed lines"](#the-pipelines-own-structure-checks). One reason for that row is that no "Notes" heading was
 found. "Notes and References", "References and Notes", "Notes and Sources" and "Chapter Notes" count as one.
+
+A note left as text is named by the first 80 characters of the paragraph it stands in (`whole` in `unsure`), so that a next chapter's
+title in the same paragraph can be seen in the report. `starts` holds the first characters of the note's own first line.
 
 `verify.py` reads the notes again from the finished PDF: each printed note must stand in one `Note`, and each `Note` must hold one
 printed note (`note_lines`). It uses the same reader, so this shows the tags were written as planned, not that the reading is right. A
@@ -699,7 +723,7 @@ What this doesn't do:
   - **a heading** in a PDF that its publisher tagged, unless the same words are hidden as a heading on two other pages. In a PDF that intake tagged this sign isn't used, since the auto-tagger makes headings of many running heads.
 
   A chapter's or part's label with its own number ("Chapter 10", "PART II") that stands alone on its line, and whose number doesn't come back there, isn't hidden unless a person chooses that. Every other named line stays hidden until a person decides. Both kinds are one row each in review.md and on the "Deferred" list, and "Review again" shows them under ["Hidden Lines to Check"](review-page.md#hidden-lines-to-check). In the log and the record, `hidden_odd` holds them: `page`, `text`, `edge`, `at` (the height on the page), `why` (`number`, `words` or `heading`), `rule`, `as` (how the line is read when it is kept: `text` or `heading`), `kept` for a label, and `part` when only a part of the line was hidden.
-- **`keep_lines`:** a person's choices about such lines, or about any other line a rule hides (each is on the rule's card, under ["All Lines This Rule Matches"](review-page.md#all-lines-a-rule-matches)), in the work order: `id`, `page`, `text` (the whole line), `edge`, `at`, `choice` (`keep` or `hide`), `by`, `on`. The line has to stand at that height with those words, so a second line with the same words on the page isn't touched. A kept line gets the tag it had, except that a line that is only a number becomes a paragraph, never a heading. A faulty entry is refused and logged and the others are carried out. `lines_kept` in the log and the record says what each entry did (`read`: a line chosen to be hidden that no rule names any more, so it is still read aloud), and `rules_kept` names a rule that hid nothing because its only lines were kept. The AI can't give `keep_lines`: they are dropped from its answer. A PDF edited by hand brings the entries back with their pages, and one whose page is gone is listed.
+- **`keep_lines`:** a person's choices about such lines, or about any other line a rule hides (each is on the rule's card, under ["All Lines This Rule Matches"](review-page.md#all-lines-a-rule-matches)), in the work order: `id`, `page`, `text` (the whole line), `edge`, `at`, `choice` (`keep` or `hide`), `by`, `on`. The line has to stand at that height with those words, so a second line with the same words on the page isn't touched. A kept line gets the tag it had, except that a line that is only a number becomes a paragraph, never a heading. A faulty entry is refused and logged and the others are carried out. `lines_kept` in the log and the record says what each entry did (`read`: a line chosen to be hidden that no rule names any more, so it is still read aloud), and `rules_kept` names a rule that hid nothing because its only lines were kept. When one drawing puts a kept line on other pages too, the line is read on those pages as well: they are listed under the rule (`drawing_lines` in the log and the record), not as lines that could not be hidden. The AI can't give `keep_lines`: they are dropped from its answer. A PDF edited by hand brings the entries back with their pages, and one whose page is gone is listed.
 - **Additional page numbers** (#227, 288): a page-number rule of the AI often leaves out some pages. `lib/pagenums.py` (`proof()`) then finds the page numbers that the book itself confirms, and `apply.py` hides them with the rule. The comparison reads the PDF as it comes in, before any rule has hidden a line, so the AI's own hiding never confirms a number. A number counts only when it stands alone on the first or last line of its page, in no list, table, note or other structure, and is the only number of its page there. The same place has to hold a page number on pages nearby. Then one of these has to confirm it:
   - **hidden numbers:** at least 3 page numbers that were already hidden in the PDF, within 12 pages, count the same (the printed number less the PDF page). A number beside a word such as "Art.", "Psalm" or "Chapter" confirms nothing;
   - **the page label:** the PDF's own label of the page is this number, and at least 3 hidden page numbers agree with the labels;
@@ -1115,6 +1139,36 @@ The rule for the place (`lib/latefig.py`, #227):
 
 A run without a review has no such key, and every figure the rule finds a place for is moved. A review prepared before the rows existed has no `shown`.
 
+### Text that a person moves
+
+Some text is read long after the page it is printed on: a publisher's name from the title page after the first chapter, a line about the index after its last page. No rule moves such a text by itself. A person can give it a place (#227, `lib/latetext.py`), and `apply.py` puts it there.
+
+**What is offered.** `apply.py` lists these texts in its log under `late_texts`, in every run. The review page takes them from the trial run's result (`dryrun.json`) and shows them under ["Text Read Late"](review-page.md#text-read-late):
+
+- A text is listed when it is read more than 5 pages after its own page. The text that reads in page order is the measure. Captions and notes are never listed, and neither is a late stretch over more than 4 pages: that is a section, for the section move.
+- Tags that stand next to each other are one offer, with one offer for each printed page. When all of a section is late, a table in it included, the offer is the section.
+- Each offer has `id`, `page`, `label`, `after_page`, `text` and `ends` (its first and last words), `paragraphs`, `tags`, `box`, `places` and `suggested`.
+- The places are those between two whole paragraphs of the text's own page: `id`, `side` (`before` or `after`), `page`, `kind`, `words` and `next_to`. On a page with nothing else on it, there is one place, between the pages before and after it.
+- `suggested` is the place where the text is printed. It is empty when that isn't clear.
+- The offers are the same whatever a person has chosen already.
+
+**`move_text`** holds the choices, one entry for each text: `id`, `page`, `text`, `tags`, `to` (`side` and `next_to`), `by`, `on` and, for a choice from an earlier session, `session`. The AI can't give this key: it is dropped from its answer.
+
+**How a tag is found again.** A tag that came with the PDF is known by its number, and must still hold the same words at the same height of the same page. A tag that the pipeline made gets a new number in each run, so its type, words and place must fit exactly one tag.
+
+**The step** runs after `move_section` and before `fix_figure_order`. The text moves whole and in its own order; two texts for one place keep the order in which they were read. It keeps its page and its language when it had them from its old section. A move is refused, with the reason under "Decisions Not Applied" and the tags left as they were, when:
+
+- the text or its new neighbour is gone or has changed;
+- either one is inside a list, a table, a note or a figure;
+- the text would be read inside a sentence;
+- the place is in the text itself, or beside another text that moves too.
+
+**Afterwards:**
+
+- The figure step places the figures of that page as if the moved text weren't there. A figure may be read between the text and its neighbour. The report then says what is read in between: figures, tables, captions and other moved text.
+- The back matter step never takes a moved text for an entry of a bibliography or an index.
+- `verify.py` finds each moved text in the finished PDF, after every other step, and checks that it is in one piece and still read next to the same text (`text_moves` in `verify.json`). `review.md` lists the moves under "Text Moved by a Person" (`text_moves` in the log) and says so when one is not in its place.
+
 ## How it carries out the AI's decisions
 
 - **A RoleMap entry for a standard tag** (for example the publisher style literally named `H1` → `H3`) cannot be written into the RoleMap, so it is carried out as a retype of every element with that tag. The review lists it as "retype (standard tag)" with the element count.
@@ -1360,7 +1414,7 @@ The executor's own sentences, rejections and deferral reasons use the same form;
 
   The longest real contents measured covers 9 pages and 85 entries. These limits stop a contents that takes in the whole book, not a page range that is a few pages too wide.
 
-### Deferral topics (`workorder_v14.md`–`workorder_v17.md`)
+### Deferral topics (`workorder_v14.md` and later)
 
 Each entry in `deferrals` carries a `"topic"`, one of ten fixed names (`lib/topics.py`). On the report page, `"Page Furniture"` displays as **Running Heads and Page Numbers** (`lib/topics.py::DISPLAY`), while the stored topic string and work order keep `"Page Furniture"`. What each topic holds (under its shown name):
 

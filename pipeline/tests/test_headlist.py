@@ -131,7 +131,7 @@ def test_the_name_goes_with_the_press(book):
 
 def test_the_page_shows_what_the_check_says():
     page = open(os.path.join(PIPE, 'review', 'page.html'), encoding='utf-8').read()
-    for w in ('hgStrip({ page: t.page', 'class="rh-note"', 'headNotes(); repeatLines()', '>None of these are headings<', 'Undo it, or it is listed as not applied in every new result.', 'const RH_MANY = 10'): assert w in page, w
+    for w in ('hgStrip({ page: t.page', 'class="rh-note"', 'headNotes(); repeatLines()', '>None of these are headings<', 'Select "Clear choice", or it is listed as not applied in every new result.', 'const RH_MANY = 10'): assert w in page, w
     assert 'Added by Rule' not in page and 'earlier.approved.by' not in page      # the status of a choice names no person
 
 

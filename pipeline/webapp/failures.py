@@ -3,7 +3,7 @@ amended by 03 §9). A table keyed by step (03 §11): each row has its matcher, t
 against the tool that prints it (tests/test_failures.py), a headline and a meaning in plain words, what the person can
 do, and the buttons. A new paid step adds rows, not branches.
 
-    explain(s, R, job) → {code, step, headline, meaning, todo, next: [estimate | retry | dismiss], details} or None
+    explain(s, R, job) → {code, step, headline, heading (as the card shows it), meaning, todo, next: [estimate | retry | dismiss], details} or None
 
 The headline, meaning and todo never quote a tool's words (03 §9): those, and any command, are only in "Details", for
 whoever looks after the app, with the step, the exit code, the tool's own error line, the record that holds it, and where
@@ -11,7 +11,7 @@ the full log is. No other log lines. Steps come from run_api.sh's own "▶ N/5 �
 _intake/intake.json (status and summary); the AI call's from run.json (error, finish_reason) and its log line.
 """
 import os, re, json
-from . import jobs, logs
+from . import jobs
 
 def _load(p):
     try: return json.load(open(p, encoding='utf-8'))
@@ -24,18 +24,38 @@ STEP_OF = (('0/5 intake', 'intake'), ('1/5 ', 'audit'), ('2/5 cost estimate', 'e
 STEP_WORDS = {'start': 'starting the run', 'intake': 'reading and tagging the PDF (intake)', 'audit': 'auditing the PDF',
               'estimate': 'estimating the cost', 'call': 'the AI request', 'review': 'preparing the review page', 'apply': 'applying, checking or writing the report',
               'batch': 'the batch', 'app': 'the app', 'retry': 'asking the AI again'}
+# where a run stopped, after "Stopped" or "It stopped" (blind QA #16)
+STOPPED_AT = {'intake': 'while reading and tagging the PDF', 'audit': 'while checking the PDF', 'estimate': 'at the cost estimate', 'call': 'at the AI request',
+              'review': 'while preparing the review page', 'apply': 'while applying the decisions, checking the result or writing the report',
+              'retry': 'while asking the AI again'}
+# lib/replay.py's refusals of a saved reply: `refusing <command>: <why>` (its reason(): "saved replies: …", a damaged file, a missing field)
+REPLY_REFUSED = re.compile(r'^refusing [a-z-]+: (?:saved replies: |the saved files are incomplete: |.* is damaged: )', re.M)
+REPLY_MISFIT = 'the saved reply doesn\'t fit this PDF'
 
-def context(s, R, job):
-    text = jobs.read_log(s['jobs'], job['id'], 0, 4 * 1024 * 1024)[0] if job else ''
-    started = [m.group(1) for m in re.finditer(r'^▶ (.+?)\s*$', text, re.M)]
+def stop_step(text):
+    """The step a log had reached (a STEP_WORDS key), from its ▶ lines; a refused saved reply is the AI request's."""
+    if REPLY_REFUSED.search(text): return 'call'
     step = 'start'
-    for lab in started:
+    for m in re.finditer(r'^▶ (.+?)\s*$', text, re.M):
         for pre, st in STEP_OF:
-            if lab.startswith(pre): step = st
+            if m.group(1).startswith(pre): step = st
+    return step
+
+def stop_reason(text):
+    """A failed job in one sentence, from its log alone: "It stopped at the AI request: the saved reply doesn't fit this PDF." None when the
+    log names no step."""
+    at = STOPPED_AT.get(stop_step(text))
+    return None if not at else f'It stopped {at}: {REPLY_MISFIT}.' if REPLY_REFUSED.search(text) else f'It stopped {at}.'
+
+def context(s, R, job, log=None):
+    if log: text = open(log, encoding='utf-8', errors='replace').read(4 * 1024 * 1024)
+    else: text = jobs.read_log(s['jobs'], job['id'], 0, 4 * 1024 * 1024)[0] if job else ''
+    started = [m.group(1) for m in re.finditer(r'^▶ (.+?)\s*$', text, re.M)]
+    step = stop_step(text)
     intake = _load(os.path.join(R, '_intake', 'intake.json')) or {}
     run = _load(os.path.join(R, 'run.json')) or {}
     env = (job or {}).get('env_set') or {}
-    return {'job': job or {}, 'text': text, 'step': step, 'started': started, 'intake': intake, 'run': run, 'env': env, 'R': R,
+    return {'job': job or {}, 'text': text, 'step': step, 'started': started, 'intake': intake, 'run': run, 'env': env, 'R': R, 'log': log,
             'exit': (job or {}).get('exit'), 'status': (job or {}).get('status')}
 
 def _line(c, pat):
@@ -97,6 +117,9 @@ ROWS = [
      'This run has already finished.', 'Its result is on its run page.', 'Open the run from the home page.', [], None),
     ('B4', 'start', has('is waiting for a review. Finish it first'), ('run_api.sh', 'is waiting for a review. Finish it first'),
      'The AI\'s decisions are waiting for a review.', 'Nothing has been applied yet.', 'Reload this page: it offers "Open the review page".', [], None),
+    ('S1', 'call', lambda c: bool(REPLY_REFUSED.search(c['text'])), ('lib/replay.py', "sys.exit(f'refusing {command}: {reason(exc)}')"),   # blind QA #16
+     REPLY_MISFIT[0].upper() + REPLY_MISFIT[1:] + '.', 'It was made for another PDF, or its files are incomplete or were changed. Nothing was sent to the AI service.',
+     'Start a new run of the book from the home page.', [], None),
     ('B5', 'intake', has('is not the original this run\'s intake was made from'), ('run_api.sh', 'is not the original this run\'s intake was made from'),
      'This isn\'t the same file the run started with.', 'The book\'s file changed since the run started, so the AI\'s decisions may not fit it.',
      'Start a new run of the book from the home page.', [], None),
@@ -187,12 +210,17 @@ ROWS = [
      'The app has no key for the AI service.', 'Nothing was sent.', WHOEVER, [], None),
     ('F4', 'call', lambda c: 'accepts our "don\'t keep or train on the data" setting' in c['text'] or 'rejected the temperature setting' in c['text'],
      ('decide.py', 'rejected the temperature setting'), 'The AI service refused the request.', 'Nothing was charged.', WHOEVER, [], None),
+    ('F7c', 'call', lambda c: (c['run'].get('error') or {}).get('code') == 'timeout', ('decide.py', "run['error'] = {'code': 'timeout', 'message': f'{why}; any charge is not known'}"),
+     'The connection to the AI service was lost during the request.', 'It isn\'t known whether the request was charged. The most it could cost counts toward this PDF\'s limit.',
+     'Whoever looks after the app can check the AI service\'s activity page. Then select "Get a new estimate" and "Start remediation".', ['estimate'], None),
+    ('F7n', 'call', lambda c: (c['run'].get('error') or {}).get('code') == 'network', ('decide.py', "run['error'] = {'code': 'network', 'message': str(why)[:500]}"),
+     'The app couldn\'t connect to the AI service.', 'Nothing was charged.', 'When this computer is online again, select "Get a new estimate", then "Start remediation".', ['estimate'], None),
     ('F5a', 'call', lambda c: str((c['run'].get('error') or {}).get('code')) == '429', ('decide.py', "if str(code) == '429':"),
      'The AI service is busy.', 'It asked the app to wait. Whether anything was charged is in "Details".',
      'Wait a few minutes, then select "Get a new estimate" and "Start remediation" again.', ['estimate'], None),
     ('F5', 'call', lambda c: bool(c['run'].get('error')), ('decide.py', "run['error'] = {'code': code, 'message': (message or '')[:500]}"),
      'The AI service refused or failed the request.', 'Whether anything was charged is in "Details".', 'Whoever looks after the app can check it ("Details"); then select "Get a new estimate".', ['estimate'], None),
-    ('F7', 'call', lambda c: c['step'] == 'call' and re.search(r'URLError|TimeoutError|timed out|ConnectionResetError|RemoteDisconnected|IncompleteRead', c['text']), None,
+    ('F7', 'call', lambda c: c['step'] == 'call' and re.search(r'URLError|TimeoutError|timed out|ConnectionResetError|RemoteDisconnected|IncompleteRead', c['text']), None,       # a later request, or a log from before F7c
      'The connection to the AI service was lost during the request.', 'It isn\'t known whether the request was charged.',
      'Whoever looks after the app can check the AI service\'s activity page. Then select "Get a new estimate" and "Start remediation".', ['estimate'], None),
     ('F8m', 'call', lambda c: c['run'].get('finish_reason') == 'length' and (c['run'].get('model_limits') or {}).get('max_completion_tokens')
@@ -221,7 +249,7 @@ ROWS = [
 ]
 
 def _details(s, c, row):
-    d = {'step': STEP_WORDS.get(c['step'], c['step']), 'exit': c['exit'], 'log': jobs.log_path(s['jobs'], c['job']['id']) if c['job'] else None}
+    d = {'step': STEP_WORDS.get(c['step'], c['step']), 'exit': c['exit'], 'log': c['log'] or (jobs.log_path(s['jobs'], c['job']['id']) if c['job'] else None)}
     from . import runs as RN
     if d['log']: d['log'] = RN.shown_path(d['log'])
     line = None
@@ -238,17 +266,35 @@ def _details(s, c, row):
     if row and row[0] == 'C5r': d['note'] = 'For a run started outside the app, see docs/intake.md.'
     return d
 
-def explain(s, R, job):
-    """The failure of a run's last job (failed or interrupted), or of intake when the run stopped there, or None."""
+BATCH_TODO = 'Start a new run of this PDF from the home page. If it stops again, whoever looks after the app can check it.'
+
+def of_batch(s, R, batch_job=None):
+    """The failure of a batch's PDF, from the log batch_api.sh keeps beside its folder (<name>.log, or <name>.estimate.log) when the PDF fails
+    (blind QA #10): the PDF has no job of its own, so its page had no reason. None when the PDF got through, and while the batch may still be
+    working on it (batch_job: the app's own job of the batch; one made in a terminal is over once summary.md is newer than the log)."""
+    if any(os.path.isfile(os.path.join(R, f)) for f in ('record.json', 'workorder.ai.json')): return None
+    B, name = os.path.split(os.path.normpath(R)); mt = lambda p: os.path.getmtime(p) if os.path.isfile(p) else 0
+    log = max((os.path.join(B, name + x) for x in ('.log', '.estimate.log')), key=mt)
+    if not mt(log): return None
+    if batch_job['status'] in jobs.ACTIVE if batch_job else mt(os.path.join(B, 'summary.md')) < mt(log): return None
+    out = explain(s, R, {'id': name, 'kind': 'batch', 'run': '', 'status': 'failed', 'exit': None}, log)
+    if out.get('next'): out.update(todo=BATCH_TODO, next=[])        # its buttons are a run's own: a batch's PDF has none of them
+    return out
+
+def explain(s, R, job, log=None):
+    """The failure of a run's last job (failed or interrupted), or of intake when the run stopped there, or None. log: read this file instead of
+    the job's own (of_batch)."""
     if not job or job.get('status') not in ('failed', 'interrupted'):
         it = _load(os.path.join(R, '_intake', 'intake.json')) or {}
         if it.get('status') not in ('stopped', 'failed') or os.path.isfile(os.path.join(R, 'run.json')): return None
-    c = context(s, R, job)
+    c = context(s, R, job, log)
     for row in ROWS:
         try: hit = row[2](c)
         except Exception: hit = False
         if hit:
             return {'code': row[0], 'step': row[1], 'headline': row[4].rstrip('.'), 'meaning': row[5], 'todo': row[6], 'next': list(row[7]),
+                    'heading': f'Stopped {STOPPED_AT["call"]}: {REPLY_MISFIT}' if row[0] == 'S1' else 'Stopped: ' + row[4].rstrip('.'),
                     'details': _details(s, c, row)}
-    return {'code': 'X', 'step': c['step'], 'headline': 'The run stopped with an error', 'meaning': None,
+    at = STOPPED_AT.get(c['step'])
+    return {'code': 'X', 'step': c['step'], 'headline': 'The run stopped with an error', 'heading': f'Stopped {at}' if at else 'Stopped: The run stopped with an error before its first step', 'meaning': None,
             'todo': 'Select "Try again". If it stops again, whoever looks after the app can check it.', 'next': ['retry'], 'details': _details(s, c, None)}

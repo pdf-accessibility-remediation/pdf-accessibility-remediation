@@ -186,13 +186,14 @@ L += ['', f'{done} of {n} books done' + (f' · {len(flagged)} flagged at intake 
       + f' · wall time {fmt(wall)}', '']
 # OpenRouter's balance can lag behind new calls, so also work it out: credit seen before the calls minus what they cost
 live = float(credit.split()[0]) if credit.strip() else None
+up_to, note = ('up to ', f' ({costs.KEY_LIMIT_NOTE})') if costs.KEY_LIMIT_NOTE in credit else ('', '')      # the key's limit alone: the account may hold less
 new_spend = costs.batch_spent(B)['usd'] - float(before) if before else 0.0      # what this command spent, on every AI step
 worked = max(starts) - new_spend if starts else None
 if worked is not None and (live is None or worked < live - 0.005):
-    L.append(f'Credit left: ${worked:.2f}' + ('' if live is None else f' (OpenRouter still shows ${live:.2f}; it catches up within a minute or so)'))
-elif live is not None: L.append(f'Credit left: ${live:.2f}')
+    L.append(f'Credit left: {up_to}${worked:.2f}' + ('' if live is None else f' (OpenRouter still shows ${live:.2f}; it catches up within a minute or so)') + note)
+elif live is not None: L.append(f'Credit left: {up_to}${live:.2f}{note}')
 elif only: L.append('Credit left: not checked (the summary was written again without a run)')
-else: L.append('Credit left: could not check (no key, or OpenRouter unreachable)')
+else: L.append('Credit left: could not check (no key, OpenRouter unreachable, or no limit on a key billed to a provider account)')
 tr = costs.still_trashed(B)                               # PDFs a person moved to the Trash from the app (#45 D8): their spend stays shown
 if tr: L.append(f'{len(tr)} PDF{"" if len(tr) == 1 else "s"} moved to the Trash (AI cost ${sum(x.get("cost_usd") or 0 for x in tr):.3f}), {"counted" if shown else "not counted"} above')
 L.append('')
@@ -384,8 +385,8 @@ python3 - "$B/todo.tsv" "$RUNS_DIR" "$LABEL" "$MAX" <<'PY' || exit 1
 import sys, json, os, math
 from lib import costs, costhistory
 books, runs, label, cap = sys.argv[1], sys.argv[2], sys.argv[3], float(sys.argv[4])
-total, credit, rows, bad, approx, capped_n, flagged = 0.0, None, [], [], 0.0, 0, []
-exp_usd, exp_n, exp_of, exp_seen, requests = 0.0, 0, 0, False, 0
+total, credit, rows, bad, approx, capped_n, flagged = 0.0, None, [], [], 0.0, 0, []; limit_only = False
+exp_usd, exp_n, exp_of, exp_seen, requests, earlier = 0.0, 0, 0, False, 0, False
 def expected_words(x):
     if not isinstance(x, dict): return ''
     if x.get('usd') is None: return 'Expected Cost: Not Available Yet · '
@@ -422,7 +423,8 @@ for line in open(books):
         e = {**e, 'expected': costhistory.with_language(costhistory.with_pages(e.get('expected'), pr), le)}
         x = e.get('expected'); exp_of += 1
         if isinstance(x, dict): exp_seen = True
-        if isinstance(x, dict) and x.get('usd') is not None: exp_usd += x['usd']; exp_n += 1
+        if isinstance(x, dict) and x.get('usd') is not None: exp_usd += x['usd']; exp_n += 1; earlier = earlier or bool(x.get('earlier_model'))
+    limit_only = limit_only or bool(e.get('credit_is_key_limit'))
     if e.get('credit_available_usd') is not None: credit = e['credit_available_usd'] if credit is None else min(credit, e['credit_available_usd'])
     size = (f'({e["input_tokens"]:,} input tokens, {e["images"]} images' + (f' in {e["requests"]} requests' if (e.get('requests') or 1) > 1 else '')
             + (f'; language tags up to ${lb:.2f}' if lb else '') + ')')
@@ -432,12 +434,12 @@ for line in open(books):
 print('\n'.join(rows))
 sp = costs.batch_spent(os.path.join(runs, 'batches', label))
 spent, could = sp['usd'], sp['usd'] + total
-cr = ' · Credit: Not Checked' if credit is None else f' · Credit: ${credit:.2f}'
+cr = ' · Credit: Not Checked' if credit is None else f' · Credit: Up to ${credit:.2f} ({costs.KEY_LIMIT_NOTE})' if limit_only else f' · Credit: ${credit:.2f}'
 already = f' · Already Spent in This Batch: ${spent:.2f}' if spent else ''
 if capped_n:                                     # at least one Claude book counts toward the limit
     if exp_seen:
         print('  Expected Cost: ' + ('Not Available Yet' if not exp_n else f'${exp_usd:.2f} for ' + (f'{exp_of} PDF{"" if exp_of == 1 else "s"}' if exp_n == exp_of else
-              f'{exp_n} of {exp_of} PDFs (Not Available Yet for {exp_of - exp_n} PDF{"" if exp_of - exp_n == 1 else "s"})')))
+              f'{exp_n} of {exp_of} PDFs (Not Available Yet for {exp_of - exp_n} PDF{"" if exp_of - exp_n == 1 else "s"})')) + (f'. {costhistory.EARLIER_NOTE}' if earlier else ''))
     print(f'  Max Estimated Cost: ${total:.2f} for {capped_n} PDF{"" if capped_n == 1 else "s"}' + (f' ({requests} AI requests)' if requests > capped_n else '') + f' · Batch Limit: ${cap:.2f}{already}{cr}')
     if approx: print(f'  Non-Claude Models: about ${approx:.2f}, approximate, not counted against the limit (the OpenRouter bill is the real cost)')
 elif approx:                                     # every book is non-Claude: no limit to show

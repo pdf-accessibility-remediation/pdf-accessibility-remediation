@@ -13,7 +13,7 @@ and uploads/ (read only; sha256s cached in <jobs>/sha256-cache.json by path, siz
 import os, re, sys, json, signal, hashlib, datetime, urllib.parse
 from review import sessions as S
 from lib import dates as D, release as REL, costs
-from . import config, jobs, logs, books as BK
+from . import config, failures, jobs, logs, books as BK
 
 def load(p):
     try: return json.load(open(p, encoding='utf-8'))
@@ -186,7 +186,7 @@ def job_view(s, j, with_text=False, offset=0, ctx=None):
                                    f'"{nm.shown_run(cur["run"])}"'      #   else its place in line (3 runs at once)
     ds = designed_stop(j)                                          # U4: a designed stop is never Failed
     if ds: v['status'] = 'done' if ds == 'asked' else 'stopped'
-    v['reason'] = reason(v) if v['status'] in ('failed', 'interrupted') else None
+    v['reason'] = reason(v, text) if v['status'] in ('failed', 'interrupted') else None
     v['detail'] = {'exit': j.get('exit'), 'log': v.get('log')} if v['status'] in ('failed', 'interrupted') else None   # folded "Details" only
     if with_text:
         t, nxt = jobs.read_log(s['jobs'], j['id'], offset); v.update(text=t, next=nxt)
@@ -316,6 +316,10 @@ def result(R, j, v):
     if j.get('first') and j['kind'] == 'review':          # a waiting run's first review: Finish writes review.json
         rv = load(os.path.join(R, 'review.json')) if R else None
         tj = j.get('then_job') or ''
+        if rv is None and R and re.fullmatch(r'\d{8}-\d{6}-\d+-apply', tj):    # its apply ran, and the report took review.json into Session 1
+            try: rv = S.session(R, '001')
+            except S.Damaged: rv = None
+            rv = rv or {'reviewer': ((load(os.path.join(R, 'record.json')) or {}).get('review') or {}).get('reviewer')}
         after = '; its apply started' if re.fullmatch(r'\d{8}-\d{6}-\d+-apply', tj) else '; its apply couldn\'t start' if tj == 'refused' else \
                 ', applied next' if j.get('auto_apply') and tj in ('', 'starting') else ', not applied yet'          # D3
         return f'review finished ({(rv or {}).get("reviewer") or "reviewer not recorded"}{", " + at if at else ""}){after}' \
@@ -345,7 +349,7 @@ def title(R, j, v):
     r = result(R, j, v)
     return action(j) + (f' → {r}' if r else '')
 
-def reason(v):
+def reason(v, text=''):
     """A failed or interrupted job's reason, in the tool's own words where it gave one, never log lines."""
     if v.get('interrupted'): return v['interrupted']['text']
     if v['status'] == 'interrupted': return 'The job stopped without finishing (the computer restarted, or the job was stopped).'
@@ -353,7 +357,7 @@ def reason(v):
     if S.FALLBACK.split('.')[0] in out: return S.FALLBACK_PAGE     # the pin refused: the command stays in the job's log
     if out.startswith('refused: '):                          # the tool's own words, without its exit code (under "Details", U4)
         x = re.sub(r'\s*\(exit \d+\)', '', out[len('refused: '):]); return x[:1].upper() + x[1:]
-    return 'The command ended with an error.'          # its exit code and log are under "Details" (U4)
+    return failures.stop_reason(text) or 'The command ended with an error.'          # the step it had reached (blind QA #16); its exit code and log are under "Details" (U4)
 
 def after_interrupt(R, j):
     """An interrupted apply or review: what is left, from the run's state on disk, not from the job status (a killed wrapper
@@ -418,24 +422,37 @@ def run_url(s, P):
     if rel == '.' or rel.startswith('..'): return None
     return '/run/' + '/'.join(urllib.parse.quote(x, safe='') for x in rel.split(os.sep)) + '/'
 
+def alt_changes(R, rec):
+    """The alt text an edit changed on figures it left in place (lib/handedit.py changed()), for the run page of an edited copy: {'changed':
+    [{page, before, after}], 'unpaired': [{page, before: [], after: []}]}, None (or an entry of None) meaning no alt text; None when nothing changed.
+    A changed row whose figure got another spoken text has spoken_before and spoken_after too."""
+    from lib import editlinks as EL
+    he = EL.hand_edit(R, rec) or {}
+    rows = lambda k: [{**{f: x.get(f) for f in ('page', 'before', 'after')}, **{f: x[f] for f in ('spoken_before', 'spoken_after') if f in x}} for x in he.get(k) or [] if isinstance(x, dict)]
+    out = {'changed': rows('alt_changed'), 'unpaired': rows('alt_unpaired')}
+    return out if any(out.values()) else None
+
 def hand_edits(s, R, rec, al=None):
     """The runs made from edited copies of this one (its hand_edits.json children), and the run this one was made from (its
     hand_edit), each with its page; None for a run with neither. al: the jobs as the caller already read them (#93). The
     states are lib/editlinks.py's, as review.html shows them; "being prepared" (a queued or running job) is the app's own."""
     from lib import editlinks as EL
-    kids = []
+    from . import names as NM
+    kids = []; nm = NM.Snapshot(s); shown = lambda P, label: nm.shown_run(os.path.relpath(os.path.abspath(P), os.path.abspath(s['runs'])).replace(os.sep, '/')) if P else label
     busy = {str(j.get('child')) for j in (al if al is not None else jobs.all_jobs(s['jobs'])) if j['kind'] == 'bring_back' and j['status'] in ('queued', 'running')}
     for c in EL.copies(R):
         P = c['run'] or ''; st = c['state']
         rel = os.path.relpath(os.path.abspath(P), os.path.abspath(s['runs'])).replace(os.sep, '/') if P else ''
         if st == 'not started' and rel in busy: st = 'being prepared'
         to = (load(os.path.join(P, '_handedit', 'hand_edit.json')) or {}).get('to') if st == 'not started' else None
-        kids.append({'label': c['label'], 'when': c['when'], 'by': c['by'], 'base': c.get('base'),
+        kids.append({'label': c['label'], 'shown': shown(P, c['label']), 'when': c['when'], 'by': c['by'], 'base': c.get('base'),
                      'note': c['note'], 'state': st, 'url': run_url(s, P) if st in ('finished', 'waiting for its review') else None,
                      'startable': st == 'not started' and to == 'review'})
     par = EL.parent(R, rec)
-    parent = {'label': par['label'], 'url': run_url(s, par['run']) if par['state'] != 'removed' else None} if par else None
-    return {'children': kids, 'parent': parent} if kids or parent else None
+    named = shown(par['run'], '') if par and NM.EDITED.match(os.path.basename(par['label'])) else ''
+    parent = {'label': par['label'], **({'shown': named} if named else {}), 'url': run_url(s, par['run']) if par['state'] != 'removed' else None} if par else None
+    alt = alt_changes(R, rec)
+    return {'children': kids, 'parent': parent, **({'alt': alt} if alt else {})} if kids or parent or alt else None
 
 def resume_bring_back(s, run, R, label):
     """Start, for an edited copy brought back but never run (handedit.py import --no-run, or a job that failed or was stopped):
@@ -462,11 +479,27 @@ def resume_bring_back(s, run, R, label):
     return jobs.create(s['jobs'], 'bring_back', run, argv, config.child_env(s), R=R, what='Bring back an edited PDF',
                        child=os.path.relpath(P, s['runs']).replace(os.sep, '/'))
 
-def start_bring_back(s, run, R, name, by, note, base='output'):
+class NeedsConfirm(ValueError):
+    """A request that is done only after the person says yes to a question (server.py answers 409 with needs: 'confirm' and the question's heading)."""
+    def __init__(self, words, title): super().__init__(words); self.title = title
+
+MATCH_LIMIT = 120                                  # seconds allowed for comparing the pages (a 377-page book takes about 4)
+def edited_match(base_pdf, edited):
+    """lib/handedit.matched in a process of its own (a damaged PDF can't stop the app); None when it could not be done (it took too
+    long, or a page can't be read): the person is asked then too."""
+    import subprocess
+    try:
+        r = subprocess.run([sys.executable, '-m', 'lib.handedit', base_pdf, edited], cwd=config.PIPELINE, capture_output=True, text=True, timeout=MATCH_LIMIT)
+        m = json.loads(r.stdout)
+    except (OSError, ValueError, subprocess.SubprocessError): return None
+    return m if isinstance(m, dict) and 'different' in m else None
+
+def start_bring_back(s, run, R, name, by, note, base='output', confirmed=False):
     """Bring back an edited PDF: handedit.py import of a PDF in the uploads folder, as a new run beside this one that stops for
     its review (no AI call, $0; a paid run stays a terminal command). base: 'output' (the edit was made from the run's result) or
     'original' (#194: from its original, which the app finds by sha256 and passes as --base-pdf). Refused, with words for the
-    dialog, before anything runs."""
+    dialog, before anything runs. A PDF that shares fewer than half its pages with that file raises NeedsConfirm, unless the person
+    said to bring it back anyway (confirmed), and so does one whose pages can't be compared: another book's PDF chosen by mistake must not take over this book's decisions."""
     rec = load(os.path.join(R, 'record.json'))
     if not rec: raise ValueError('This run is not finished: bring an edited PDF back to a finished run.')
     if REL.cleared(R): raise ValueError('This PDF\'s working files were cleared, so an edited copy can\'t be compared with its result.')
@@ -482,10 +515,10 @@ def start_bring_back(s, run, R, name, by, note, base='output'):
     if not isinstance(name, str) or not name.lower().endswith('.pdf'): raise ValueError('Choose the edited PDF from the uploads folder.')
     p = config.entry(edited_dir(s), name) if s.get('uploads') else None   # a name from the folder's listing only, never a path
     if not p or not os.path.isfile(p): raise ValueError(f'"{name}" is not in the uploads folder: save it there, then try again.')
-    m = BK.read_meta(p)
-    if m['locked']: raise ValueError(f'"{name}" is locked with a password. Save an unlocked copy of the edited PDF, then try again.')
-    if m['protected']: raise ValueError(f'"{name}" is protected: its settings restrict how it may be used. Save an unprotected copy of the edited PDF, then try again.')
-    if m.get('draft'): raise ValueError(f'"{name}" is a draft from a review. Edit the finished PDF or the original instead, then try again.')
+    meta = BK.read_meta(p)
+    if meta['locked']: raise ValueError(f'"{name}" is locked with a password. Save an unlocked copy of the edited PDF, then try again.')
+    if meta['protected']: raise ValueError(f'"{name}" is protected: its settings restrict how it may be used. Save an unprotected copy of the edited PDF, then try again.')
+    if meta.get('draft'): raise ValueError(f'"{name}" is a draft from a review. Edit the finished PDF or the original instead, then try again.')
     h = hashlib.sha256()
     with open(p, 'rb') as f:
         for b in iter(lambda: f.read(1 << 20), b''): h.update(b)
@@ -498,13 +531,33 @@ def start_bring_back(s, run, R, name, by, note, base='output'):
     elif h.hexdigest() == (ds['sha'] or (rec.get('document') or {}).get('output_sha256')):
         raise ValueError(f'"{name}" is the same file as this run\'s result: nothing was edited.')
     import handedit as HE
+    from lib import handedit as HD
+    if confirmed is not True:
+        why = jobs.busy(s['jobs'], run, R)                 # said before the pages are compared, which takes seconds
+        if why: raise ValueError(why)
+        m = edited_match(orig or os.path.join(R, (rec.get('document') or {}).get('output') or ''), p)
+        if m is None and meta['unreadable']: raise ValueError(f'"{name}" can\'t be opened: it may be damaged. Save it again from Acrobat, then try again.')
+        if m is None: raise NeedsConfirm('Its pages could not be compared with the book\'s pages. Check that you chose the right PDF. Bring it back anyway?',
+                                         'This PDF Could Not Be Compared With This Book')
+        if m['different']: raise NeedsConfirm(f'{HD.match_words(m)} Bring it back anyway?', 'This PDF Does Not Look Like an Edited Copy of This Book')
     stem = 'handedit-' + datetime.datetime.now().strftime('%Y%m%d-%H%M'); label, n = stem, 1
     while os.path.exists(HE.child_dir(R, rec, label)[0]): n += 1; label = f'{stem}-{n}'
     C = HE.child_dir(R, rec, label)[0]
     argv = [sys.executable, 'handedit.py', 'import', R, p, '--by', by.strip(), '--note', note.strip(), '--label', label]
     if orig: argv += ['--base', 'original', '--base-pdf', orig]
+    if confirmed is True: argv.append('--confirm-different')
     return jobs.create(s['jobs'], 'bring_back', run, argv, config.child_env(s), R=R, what='Bring back an edited PDF',
                        child=os.path.relpath(C, s['runs']).replace(os.sep, '/'))
+
+def discard_edited(s, name):
+    """Removes a PDF uploaded for "Bring Back an Edited PDF" that is not brought back after all (the person selected "Cancel", or it was refused).
+    True when it is gone. Kept when any job names it: one that waits, runs or can be started again reads it."""
+    p = config.entry(edited_dir(s), name) if s.get('uploads') and isinstance(name, str) else None      # a name from the folder's listing only, never a path
+    if not p or not name.lower().endswith('.pdf') or os.path.islink(p) or not os.path.isfile(p): return False
+    if any(os.path.basename(str(a)) == name for j in jobs.all_jobs(s['jobs']) if j.get('kind') == 'bring_back' for a in j.get('argv') or []): return False
+    try: os.remove(p)
+    except OSError: return False
+    return True
 
 def cleared_view(R):
     """A cleared book's note for the panel: when, by whom, the shipment, the space freed; or None."""
@@ -778,6 +831,8 @@ def pending_state(s, run, R, nm=None):
         b = est['blocked']
         ok = not b or (test and b['code'] in ('offline', 'no_credit'))
         spend = {'ok': ok, 'why': None if ok else (SP.credit_words(s) if b['code'] == 'no_credit' else b['words']), 'code': None if ok else b['code']}
+    if batch and not active and not fail:                    # blind QA #10: the reason is in the batch's own log of this PDF
+        fail = failures.of_batch(s, R, next((j for j in reversed(snap.jobs()) if j['kind'] == 'batch' and j['run'] == f'batches/{batch}'), None))
     if lq: fail = None
     if est: est = {**est, **held_back_view(R)}               # #159: word forms the limits hold back, said beside the cost
     note = LG.reread_note(R) if phase == 'estimate' and est else None      # #227: before anything is spent on text read in the wrong language

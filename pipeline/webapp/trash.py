@@ -44,7 +44,34 @@ import os, re, json, errno, fcntl, secrets, datetime, threading, contextlib
 from lib import runlock, costs, release as REL
 from . import config, jobs, books as BK, names as NM, home as HM
 
-CONFIRM_RUN = 'The remediated PDF, its report and its review go with it.'
+CONFIRM_NONE = 'It has no remediated PDF, report or review yet.'
+
+def _and(xs): return ' and '.join([', '.join(xs[:-1]), xs[-1]] if len(xs) > 1 else xs)
+
+def _has(R):
+    """What a run folder really holds, so the pop-up names nothing else (blind QA #25): 'pdf', 'report', 'review'."""
+    from . import runs as RN
+    d = lambda *p: os.path.exists(os.path.join(R, *p)); doc = (RN.load(os.path.join(R, 'record.json')) or {}).get('document') or {}
+    try: files = os.listdir(R)
+    except OSError: return set()                             # a batch's PDF that never got a folder
+    pdf = d(doc['output']) if doc.get('output') else any(f.lower().endswith('_remediated.pdf') for f in files)
+    review = any(d(*x) for x in (('review.json',), ('review_decisions.json',), ('reviews', 'sessions'), ('reviews', 'review_decisions.json')))
+    return {k for k, v in (('pdf', pdf), ('report', d('review.html')), ('review', review)) if v}
+
+def run_words(R):
+    """"The remediated PDF and its report go with it.": only what the run has."""
+    has = _has(R); names = [w for k, w in (('pdf', 'remediated PDF'), ('report', 'report'), ('review', 'review')) if k in has]
+    if not names: return CONFIRM_NONE
+    said = 'The ' + _and([names[0]] + [('its ' if 'pdf' in has else '') + w for w in names[1:]])
+    return f'{said} go{"es" if len(names) == 1 else ""} with it.'
+
+def batch_words(Rs, whole):
+    """The same for the PDFs of a batch: what one or more of them have."""
+    from . import runs as RN
+    has = set().union(*(_has(R) for R in Rs)) if Rs else set()
+    names = (['original PDF'] if any(RN.own_pdf(R) for R in Rs) else []) + [w for k, w in (('pdf', 'remediated PDF'), ('report', 'report'), ('review', 'review')) if k in has]
+    head = f'Each one\'s {_and(names)} go{"es" if len(names) == 1 else ""} with it' + ('' if len(Rs) == 1 or all(_has(R) == has for R in Rs) else ', if it has one' if len(names) == 1 else ', if it has them') + '.' if names else CONFIRM_NONE.replace('It has', 'They have' if len(Rs) > 1 else 'It has')
+    return head + (' The batch\'s dashboard goes too.' if whole else '')
 SAVED_BACK = ('Nothing was run in this batch, so its PDFs go back to the upload list, not to the Trash. '
               'Only the batch itself goes to the Trash.')   # S7
 CONFIRM_OWN = 'Its original PDF goes with it too (it was kept in the run\'s folder).'   # R17
@@ -248,7 +275,7 @@ def plan_run(s, run):
     row = HM.row_of(s, run, R)
     return {'what': 'run', 'run': run, 'name': NM.shown_run(s, run), 'pdf': NM.book_name(s, row.get('sha'), row.get('file')) if row.get('sha') else row['book'],
             'file': row.get('file'), 'shipped': _shipped(R),
-            'words': [CONFIRM_RUN] + ([CONFIRM_OWN] if __import__('webapp.runs', fromlist=['x']).own_pdf(R) else []) + ([CONFIRM_SHIPPED] if _shipped(R) else []),
+            'words': [run_words(R)] + ([CONFIRM_OWN] if __import__('webapp.runs', fromlist=['x']).own_pdf(R) else []) + ([CONFIRM_SHIPPED] if _shipped(R) else []),
             'refused': why_busy(s, run, R)}
 
 def move_run(s, run):
@@ -298,8 +325,7 @@ def plan_batch(s, label, names=None):
           next((f'"{books[n]["book"]}": ' + w[0].lower() + w[1:] for n in pick for w in [why_busy(s, f'batches/{label}/{n}', os.path.join(B, n))] if w), None)
     return {'what': 'batch', 'label': label, 'name': NM.shown_run(s, f'batches/{label}'), 'whole': whole,
             'pdfs': [{'name': n, 'pdf': books[n]['book'], 'file': books[n]['file']} for n in pick],
-            'words': (['Each one\'s ' + ('original PDF, ' if any(__import__('webapp.runs', fromlist=['x']).own_pdf(os.path.join(B, n)) for n in pick) else '') +
-                       'remediated PDF, report and review go with it.' + (' The batch\'s dashboard goes too.' if whole else '')]
+            'words': ([batch_words([os.path.join(B, n) for n in pick], whole)]
                       + ([f'{len(shipped)} of them {"was" if len(shipped) == 1 else "were"} shipped. The record of what was shipped and who approved it goes with '
                           + ('it.' if len(shipped) == 1 else 'them.')] if shipped else [])),
             'shipped': shipped, 'refused': why}

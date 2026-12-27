@@ -42,7 +42,7 @@ python3 handedit.py import ../runs/hawaii3/rv1 path/to/edited.pdf --by "Your Nam
 
 **Finish the work order first, and do the hand edit last.** The edited run starts from a file that already holds every earlier decision (see "What a review of an edited PDF shows" below).
 
-Step 3 makes `runs/hawaii3/rv1-edit/` (by default the label is `handedit-<date>-<time>`) and stops for review, as `REVIEW=1` does. Then:
+Step 3 makes `runs/hawaii3/rv1-edit/` (by default the label is `handedit-<date>-<time>`, which the app shows as "Edited copy, December 26") and stops for review, as `REVIEW=1` does. Then:
 
 1. Open the review page:
    - from the app: `python3 app.py ../runs/hawaii3/rv1-edit`;
@@ -82,6 +82,13 @@ The empty work order does take two decisions from the run it came from, when the
 
 Both are by page number, so they still fit. `apply.py` redoes every link's description on each run, and without them a contents link would lose its "Chapter title, page 12" description. They are listed in `record.json` `run.carried_from_parent` and in `review.md`'s "Edited by hand" section.
 
+The run also takes over, when the edit left them as they were (#227):
+- **The approval of the document title,** when a person approved it in the earlier run and the edited PDF still has that title.
+  - The review starts with the card approved, and the card, `review.md` and `review.html` name the person who approved it and the day, never the reviewer of the copy. "Clear choice" makes it a card to decide.
+  - The earlier review must be applied, the approval must be its last choice for the title, and the title must be the only one in both files.
+  - If any of this can't be shown, the review page asks for a title.
+- **The language approval** (see [Language approval](#language-approval)).
+
 No decision by object number is carried from the remediated result, because it already holds them. An edited **original** (`--base original`, below) holds none of the earlier fixes, so there they are carried by what they are about.
 
 Choose `pipeline` when the edit was large, for example new pages, or when you want the AI to decide the whole PDF again.
@@ -97,6 +104,15 @@ A figure that now holds a new image keeps the old image's alt text in the edited
 - **In `review.md`**, the "Edited by hand" section has a table: each figure's page, the alt text removed, and the alt text written on that page in this run. A row with none written says so.
 
 New images that no figure holds are listed too, so you can decide whether each is a figure or decoration. A change in the number of pages is also listed.
+
+## Alt text that changed
+
+`import` also compares the alt text, and any spoken text (`ActualText`), of each figure whose image stayed the same, and `hand_edit.json` lists each change with its page, the text before and the text after (#227). The run page of the edited copy shows them under **Edited Copies**, and the terminal says how many changed. Both say "spoken text" when a figure's alt text stayed the same and only its spoken text changed. The review page doesn't list them yet.
+
+- A figure is paired by its image. When the same image is used several times on a page and it isn't certain which one changed, the page is listed with its alt texts before and after.
+- The review page's **Edited by Hand** and the same section of `review.md` and `review.html` show a table of them: page, alt text before, alt text now. A figure whose alt text the edit wrote is not listed under "Figures That Kept Their Existing Alt Text".
+- The page is also listed when the same image is now used by more or fewer figures than before.
+- An alt text the edit added or removed counts as a change. So does a new figure tag, with its alt text, on an image or a drawing that was already on the page.
 
 ## Figures that lost their tag, and text that changed
 
@@ -123,6 +139,33 @@ New images that no figure holds are listed too, so you can decide whether each i
 - **Lists.** A list whose items were merged, split or divided again, with the item count before and after and the first item that differs. Check that each item is still one item of the list.
 
 If most tags match nothing in the file it was made from, as after Acrobat's Autotag, the tags were [rebuilt](glossary.md). `review.md` and the review page say so once, without a long list, and you check the whole PDF. A file with no tags is not compared, and the report says why.
+
+## A PDF that is not a copy of this book
+
+Before anything is made, `import` compares the edited PDF with the file it should have been made from (#227). It matches pages by their text and pictures. Pages with almost no text, such as scans, match when they have the same pictures or look the same. When fewer than half of the pages match, the PDF is probably another book, or another version of it:
+
+- **In the app,** a dialog says "This PDF Does Not Look Like an Edited Copy of This Book" with the number of matching pages. **Cancel** brings nothing back, and the uploaded file is removed. **Bring it back anyway** continues.
+- **When the pages can't be compared,** for example because one of them can't be read or the comparison takes too long, the dialog says "This PDF Could Not Be Compared With This Book" and gives the same choices.
+- **A PDF that can't be opened at all** is refused, because nothing could be made from it. Save it again from Acrobat, then bring that copy back.
+- **In a terminal,** `import` stops with the same reason. Add `--confirm-different` to continue.
+
+`hand_edit.json` records the number of matching pages, and that a person confirmed it. The title and the language approval are not taken over for such a PDF.
+
+## A draft from the review page
+
+A PDF built with **Build a draft PDF** is refused: it is not finished, and it already holds the AI's text. It is known by a mark inside the file, which a normal save in Acrobat is not expected to remove. **A draft that was printed to a new PDF has no mark and no tags, so nothing can tell it from an untagged book.** Always start from the original PDF, or edit the finished one.
+
+## Language approval
+
+An edited copy of the result makes no language request, so its languages would always read "Not Done" (#227). When the review is finished, the earlier version's language approval is kept, under its reviewer's name and date, only if all of these are true:
+- every language of the earlier version was reviewed
+- every text in the new PDF is read in the same language as before, including a language set on a section or on the whole document
+- every spoken text (`ActualText`) is the same. A spoken text that only joins a word printed with a hyphen doesn't count as a change
+- the edit added no page and changed no text that a screen reader would read differently
+
+This is checked again each time the copy is reviewed and applied, so the approval ends when a later review changes a language or a spoken text. It also ends when the earlier version is reviewed again, because its result is then another file. Alt text in the document's own language is no part of the language review, so changing it doesn't end the approval.
+
+Otherwise "Language Tags" stays "Not Done", and the book requires a new full run from its original. The terminal says why.
 
 ## Asking the AI to check the edit
 
@@ -300,6 +343,7 @@ The same page count with every page keeping its number is the identity: every pa
 | `<new run>/_handedit/<edited file>` | A copy of the file you edited: the new run's source (`record.json` `document.sha256`). Your own file is never written to |
 | `<new run>/_handedit/input.pdf` | Only when a figure's alt text was removed: what the run worked on (`document.pipeline_input`). `run_api.sh` uses it when the source PDF is in the run's `_handedit/` folder, comparing the two folders with links resolved. A relative `RUN_DIR` is made absolute first, so it is the same folder however it is written (#144) |
 | `<new run>/_handedit/hand_edit.json`, and `record.json` `hand_edit` | The edit's record (see below) |
+| `<new run>/_handedit/language_base.json` | The language check's reading of the earlier version, one fingerprint for each page and no text (#227). That version never changes, so it is read only the first time, and each later apply of a long book takes about half as long. A reading of another file, or by another version of the code, is made again |
 | `<new run>/_handedit/ai_check.json` | The AI's check of the edit, when it was asked (#100): model, instructions, a fingerprint of what was sent, the reply, the answers cut to what was sent (`kept`), what was dropped, and what it cost (read it with `hecheck.total()`). Reused at no cost when the fingerprint matches |
 | `<new run>/_handedit/ai_check_estimate.json` | The check's estimate (`handedit_check.py --dry-run`): what the app's Spend shows |
 | `<parent run>/hand_edits.json` | `exports` (who, when, which file, its sha256, where it went) and `children` (each run made from an edit: its folder, who, the note, the edited sha256). The only record `handedit.py` writes in the parent run |
@@ -318,12 +362,16 @@ In the app, `summary.html` is served at `/batch/<label>/summary.html`, so a copy
 
 **The OCR text approval** is worked out by `review/editedocr.py` when intake runs for the copy, and kept in the copy's `_intake/intake.json`: `taken_over` (`run`, `pages` that require approval, `gone` when the earlier run is no longer there), the earlier run's `ocr`, `ocr_layer_test`, `cjk_probe` and `language` with the copy's page numbers, and the verdicts under `review`. A page's text counts as unchanged when every character a reader gets from it, spoken text included, is the same in both results. A copy without `taken_over` is worked out each time it is read, and the blocks are stored with its next verdict or re-apply.
 
+**The title and the language approval** are carried by `lib/carryover.py`. `title_part()` returns the title with `carry.title` (`title`, `reviewer`, `date`, `session`, and `source`: the earlier run and its result's sha256), which `run.json` keeps. `review/core.py` puts it on the card (`approved_before`), and the first review of the copy starts with that choice, marked `carried`. The mark counts only on the card the run's own record proves, whatever a page sends. `review.json` lists the approval under `carried_approvals` with its reviewer, date, session and run. `language_takeover()` runs between `verify.py` and `report.py`: in `run_api.sh` for the first apply, and in `review_workorder.py` for each "Review again". It removes an approval taken over before, proves it again on the new PDF, and only then writes it. In the work order it leaves only a mark (`language_parts.taken_over_from`), in `workorder.json` and never in `workorder.ai.json`.
+
 **`hand_edit.json`** holds:
 - `by`, `when`, `note`, `to`, `base` (`output` or `original`) and `base_sha256`
 - `parent`: the run, its result and original, with their sha256s
 - `edited`: file, sha256, where it was given from; and `input`
 - `pages`: before, after
+- `pages_matched`: how many pages match the file it was made from, and out of how many; `confirmed_different`: true when a person brought back a PDF that did not match
 - `figures_changed`: page and the alt text removed
+- `alt_changed`: figures with the same image and another alt text (page, object, `before`, `after`, and `paired_by`: `image`, `order`, or `new` for a new tag on something the page already had), with `spoken_before` and `spoken_after` when its spoken text changed; `alt_unpaired`: pages where it isn't certain which figure changed, with every alt text before and after
 - `alt_not_removed`: a figure that could not be found again, left as it was
 - `outside_figures`; `images_new`, `images_removed`
 - `figures_lost`: page and the alt text the figure had

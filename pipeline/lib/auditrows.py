@@ -146,6 +146,7 @@ def findings(digest, wo, log, pages, full=None, hidden=None, run=None, left=None
             ((f'the automated checks take these lines for no headings: {headfilter.they(judged)}. ' if judged else '') +
              ('T' if judged else 't') + 'hese lines at the top or bottom of their page are its page number, carry it, or come back on the pages around it. Each keeps its tag, unless a hiding rule hides the line.' if heads else
              f'the automated checks take these lines for no headings: {headfilter.they(judged)}. They keep the tags they had.' if judged else
+             'by today\'s limits, not all of these would be shown to the AI. Check them on these pages.' if again else
              'the AI did not see all of these, so nothing was decided about the rest. They keep the tags they had; check them on these pages.') + saved, lines)
         if heads: out[-1]['fine'] = True                  # nothing that may be a heading was left out: said, not counted
     st = list(digest.get('scan_tables') or []); can = buildable(st, offers)

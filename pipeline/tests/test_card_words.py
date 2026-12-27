@@ -45,7 +45,7 @@ def test_each_kind_of_entry_says_what_it_holds(tmp_path, monkeypatch):
     names = {i: re.sub('<[^>]*>', '', r.get('Decision') or r.get('Element') or '') for i, r in by.items()}
     assert names['key:another_decision'] == 'Another decision' and names['key:sections'] == 'Contents, notes and index sections'
     first, second = [names[i] for i in names if i.startswith('move_to_document_start')]
-    assert first == 'Figure on PDF p. 1, read first' and second == 'Element read first'
+    assert first == 'Figure on PDF 1, read first' and second == 'Element read first'
 
 
 def test_a_long_entry_is_a_closed_list_with_every_line(tmp_path, monkeypatch):
@@ -246,3 +246,94 @@ def test_only_messages_and_lists_lead_to_a_card():
     """#227 (331): a card repeats what it requires from another one. A link to a card stands in a message that names what to settle, in the lists at the side, and nowhere else."""
     s = open(PAGE, encoding='utf-8').read(); links = [ln.strip() for ln in s.splitlines() if 'href="#card-' in ln]
     assert [x.split('=')[0].strip() for x in links if 'data-view="priority"' not in x] == ['const probLink', 'const link'] and 'data-goto' not in s and 'data-sym-card' not in s
+
+
+# ------------------------------------------------------------------ #227 (audit): no codes, one name for a table, one line for an empty section
+BOOK = {'source': {'pages': 200}, 'figures': [{'obj': '69 0', 'page': 2}, {'obj': '70 0', 'page': 2}, {'obj': '71 0', 'page': 3}],
+        'headings': [], 'heading_candidates': [], 'styles': [], 'elements': [{'obj': '5 0', 'style': 'NonStruct', 'text': 'A line', 'page': 4}, {'obj': '6 0', 'style': 'P', 'text': 'constructor', 'page': 5}],
+        'tables': [{'obj': '3387 0', 'page': 128, 'rows': 4, 'cols': 2}, {'obj': '12 0', 'page': 9, 'rows': 1, 'cols': 2}], 'tables_not_shown': [{'obj': '40 0', 'page': 30, 'rows': 1200, 'cols': 3}],
+        'lists': [{'obj': '8 0', 'page': 12, 'items': 6}, {'obj': '9 0'}]}
+
+
+def test_a_table_and_a_list_are_named_by_page_and_size():
+    names = core.block_names(BOOK)
+    assert names == {'12 0': 'Table 1: PDF 9, 1 row', '40 0': 'Table 2: PDF 30, 1,200 rows', '3387 0': 'Table 3: PDF 128, 4 rows', '8 0': 'List 1: PDF 12, 6 entries', '9 0': 'List 2'}
+    items = core.build_items({'tables': [{'obj': '3387 0', 'header_rows': 1}], 'flatten': [{'obj': '40 0'}, {'obj': '77 0'}], 'keep_lists': [{'obj': '8 0'}],
+                              'document': {'display_doc_title': True}}, BOOK)
+    assert [it['label'] for it in items] == ['Title shown in the window', names['3387 0'], names['40 0'], 'Element 77 0', names['8 0']]
+    assert [t['label'] for t in core.addable({}, BOOK)['tables']] == [names['3387 0'], names['12 0'], names['40 0']]
+
+
+def test_a_table_has_that_name_on_its_card_and_between_two_windows(tmp_path, monkeypatch):
+    items = core.build_items({'tables': [{'obj': '3387 0', 'header_rows': 1}], 'alt': [{'obj': '69 0', 'alt': 'A box'}]}, BOOK)
+    say = '[twName("decision:tables:3387 0"), twName("decision:alt:69 0"), twName("note:tables:3387 0"), card(byId["tables:3387 0"])]'
+    table, figure, note, html = drawn(tmp_path, monkeypatch, say=say, items=items)
+    assert (table, figure, note) == ('Table rows and headers: Table 3: PDF 128, 4 rows', 'Alt text: Figure on PDF 2', 'Note on Table rows and headers: Table 3: PDF 128, 4 rows')
+    assert '<b>Table 3: PDF 128, 4 rows</b>' in html and '3387 0' not in re.sub(r'<[^>]*>', ' ', html)
+
+
+def test_no_card_ends_with_an_id_and_the_page_keeps_it(tmp_path, monkeypatch):
+    page = open(PAGE, encoding='utf-8').read(); assert 'class="id"' not in page and '>ID <' not in page and '.card .id' not in page
+    html = cards(tmp_path, monkeypatch, {'retype': [{'obj': '5 0', 'type': 'H2'}]})[1]
+    assert 'data-id="retype:5 0"' in html and 'retype:5 0' not in re.sub(r'<[^>]*>', ' ', html)
+
+
+def test_the_form_for_a_decision_shows_no_codes(tmp_path, monkeypatch):
+    adds = core.addable({}, BOOK); pick = lambda k: f'(openAdd("{k}"), els.addPanel.querySelector("[data-add=target]").innerHTML)'
+    figures, lines, tables = drawn(tmp_path, monkeypatch, say=f'(els.addPanel.querySelector = (own => q => own[q] = own[q] || {{ value: "", innerHTML: "" }})({{}}), [{pick("alt")}, {pick("retype")}, {pick("tables")}])', items=[], addable=adds)
+    words = lambda html: re.findall(r'<option value="[^"]*">([^<]*)</option>', html)
+    assert words(figures) == ['Figure on PDF 2 (1 of 2)', 'Figure on PDF 2 (2 of 2)', 'Figure on PDF 3'] and words(lines) == ['PDF 4 · Other text · A line', 'PDF 5 · P · constructor']
+    assert words(tables) == ['Table 3: PDF 128, 4 rows', 'Table 1: PDF 9, 1 row', 'Table 2: PDF 30, 1,200 rows']
+
+
+def test_one_item_says_clear_choice_and_a_group_says_undo(tmp_path, monkeypatch):
+    html = cards(tmp_path, monkeypatch, {'alt': [{'obj': '9 0', 'alt': 'A box'}]}, saved={'decisions': {'alt:9 0': {'status': 'approved'}}})[1]
+    row = re.search(r'<div class="controls" role="radiogroup".*?</div>', html, re.S)[0]
+    assert re.search(r'<button type="button" class="clear" data-act="clear" title="Back to not reviewed" aria-label="Clear choice: Alt text: Figure on PDF \d">Clear choice</button></div>$', row), 'last in the row of "Approve"'
+    page = open(PAGE, encoding='utf-8').read(); assert '.lang-clear, .clear { margin-left: auto; white-space: nowrap; }' in page and 'select "Clear choice", then "Approve"' in page and '>Clear</button>' not in page
+    alone = ('hand="undo-add"', 'hand="undo"', 'act="clear"', 'st="undo"', 'tp="undo"', 'rh="undo"', 'hlact="undo"', 'ft="clear"', 'sym-undo-one=')
+    assert all(f"clearBtn('data-{k}" in page for k in alone) and not [k for k in alone if f"undoBtn('data-{k}" in page], 'one item: "Clear choice"'
+    assert '''(ns.length === 1 ? clearBtn : undoBtn)('data-pn="undo"''' in page and '''undoBtn('data-hg="unleave"''' in page and '''aria-label="Clear choice: ' + esc(r.form)''' in page
+
+
+def test_the_buttons_under_a_drawing_never_say_the_same(tmp_path, monkeypatch):
+    spot = lambda n: {'obj': f'{n} 0', 'page': n, 'label': None, 'image': None, 'before': 'a', 'after': 'b', 'sha': f's{n}'}
+    adds = {'actual_text': [{'id': f'add:actual_text:{n} 0', 'kind': 'actual_text', 'target': f'{n} 0', 'page': n, 'label': f'Figure {n} 0', 'before': None, 'edit': 'text', 'context': {}, 'images': []} for n in (1, 2, 3, 4, 5)]}
+    saved = {'additions': [{'kind': 'actual_text', 'target': f'{n} 0', 'value': 'x'} for n in (1, 4)], 'left_as_is': {f'add:actual_text:{n} 0': {'sha': f's{n}', 'by': 'Kim', 'on': '2026-12-26'} for n in (2, 3, 5)}}
+    html = drawn(tmp_path, monkeypatch, say='(renderSymbols(), els.symbols.innerHTML)', items=[], addable=adds, saved=saved, symbols=[{'image': None, 'places': [spot(n) for n in ns]} for ns in ((1, 2, 3), (4,), (5,))])
+    said = [re.findall(r'aria-label="([^"]*)">((?:Undo|Clear)[^<]*)</button>', li) for li in html.split('<li id="sym-')[1:]]
+    assert said == [[('Clear choice: the text of the place on PDF 1', 'Clear choice'), ('Undo leaving 2 places without text: Drawing 1', 'Undo leaving 2 places without text'), ('Undo the text at 1 place: Drawing 1', 'Undo the text at 1 place')],
+                    [('Clear choice: the text of the place on PDF 4', 'Clear choice')], [('Clear choice: Drawing 3, left without text', 'Clear choice')]]
+
+
+def test_a_message_names_an_added_decision_in_words(tmp_path, monkeypatch):
+    kinds = core.ADD_KINDS; adds = {k: [{'id': f'add:{k}:9 0', 'kind': k, 'target': '9 0', 'label': 'A Title', 'page': 1}] for k in ('retype', 'alt', 'tables', 'rolemap', 'document', 'actual_text')}
+    got = drawn(tmp_path, monkeypatch, say='[...' + json.dumps([f'add:{k}:9 0' for k in adds] + ['add:retype:gone']) + '.map(cardName)]', items=[], addable=adds)
+    assert got == [f'{kinds[k]}: A Title' for k in adds] + [kinds['retype']]
+
+
+def test_the_skip_link_comes_first_and_leads_to_the_first_card(tmp_path, monkeypatch):
+    page = open(PAGE, encoding='utf-8').read()
+    assert re.search(r'<body>\n<a class="skip" id="skip" href="#main">Skip to the content</a>\n', page) and page.count('id="main"') == 1 and '<link rel="icon" href="data:,">' in page[:page.index('<style>')]
+    want = 'document.querySelector = q => ({ q }), ["two-windows", "ocr-text", "scan-tables", "text-pages", "hawaiian"].forEach(id => { els[id].hidden = true; })'
+    alone, before = drawn(tmp_path, monkeypatch, say=f'({want}, [firstContent().q, (els["ocr-text"].hidden = false, els["ocr-text"].querySelector = q => ({{ q: "OCR Text " + q }}), firstContent().q)])', items=[])
+    assert (alone, before) == ('#cards .card', 'OCR Text h2')
+
+
+def test_a_section_with_nothing_in_it_is_one_line_with_its_button(tmp_path, monkeypatch):
+    say = '(hgState = "ready", renderHeadGroups(), renderLanguages(), [els.hgBody.innerHTML, els.languages.innerHTML, (hgFindOpen = true, renderHeadGroups(), els.hgBody.innerHTML), (hgState = "preparing", renderHeadGroups(), els.hgBody.innerHTML)])'
+    lines, langs, opened, not_yet = drawn(tmp_path, monkeypatch, say=say, items=[], word_forms_addable=True)
+    one = '<div class="none-found"><h2 id="{}" tabindex="-1">{}</h2><span>None found</span>'
+    assert lines.startswith(one.format('hgTitle', 'Lines That Look Like Headings') + '<button type="button" data-hg="find-open" aria-expanded="false" aria-controls="hgFind">Find similar headings</button></div>')
+    assert '<div class="hg-card" id="hgFind" hidden>' in lines and '0 groups' not in lines and 'look alike' not in lines
+    assert langs.startswith(one.format('langTitle', 'Languages')) and '>Add a word form</button>' in langs and 'lang-intro' not in langs
+    assert 'aria-expanded="true"' in opened and '<div class="hg-card" id="hgFind">' in opened and 'None found' not in not_yet and 'are being read' in not_yet
+
+
+@pytest.mark.parametrize('card, name', [('tables:3387 0', 'Table rows and headers: Table 3: PDF 128, 4 rows'), ('document.display_doc_title', 'Document: Title shown in the window')])
+def test_the_page_opens_again_after_a_draft_with_a_choice_left_out(tmp_path, monkeypatch, card, name):
+    """The draft's message came before the names of the cards were known, and the error left the whole page empty."""
+    items = core.build_items({'document': {'display_doc_title': True}, 'tables': [{'obj': '3387 0', 'header_rows': 1}]}, BOOK)
+    draft = {'state': 'ready', 'basis': '2026-12-26T12:00:00.000Z', 'seconds': 5, 'result': {'problems': {'fields': [{'card': card, 'fix': 'Choose other rows.'}], 'conflicts': [], 'unplaced': []}}}
+    line = drawn(tmp_path, monkeypatch, say='els.draftLine.innerHTML', items=items, draft=draft)
+    assert f'data-card="card-{card}">{name}</a>: Choose other rows.' in line

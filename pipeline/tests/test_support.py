@@ -11,7 +11,7 @@ protected one (it opens, but is encrypted), a damaged file.
 No book content; nothing is sent anywhere; veraPDF is off.
 """
 import os, sys, io, json, subprocess
-import pikepdf
+import pikepdf, pytest
 from lib import support
 
 PIPE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -203,6 +203,15 @@ def test_intake_the_audit_and_the_scan_stop_a_draft(tmp_path):
     audit_stops(tmp_path, src, 3, 'audit: stopped: ' + support.DRAFT)
     (tmp_path / 'folder').mkdir(); draft_file(tmp_path / 'folder' / 'a.pdf'); r = run('scan.py', tmp_path / 'folder', tmp_path / 'out')
     assert r.returncode == 0 and 'a draft from a review, not an original' in open(tmp_path / 'out' / 'summary.md', encoding='utf-8').read(), r.stdout + r.stderr
+
+@pytest.mark.parametrize('bom', ['utf-8', 'utf-16'])
+def test_a_draft_that_lost_its_document_property_is_known_by_its_xmp(tmp_path, bom):
+    src = str(pdf_file(tmp_path / 'a.pdf'))
+    with pikepdf.open(src) as pdf:
+        with pdf.open_metadata(set_pikepdf_as_editor=False, update_docinfo=False) as meta: meta['{http://ns.adobe.com/pdfx/1.3/}RemediationDraft'] = 'Not final'
+        assert '/RemediationDraft' not in pdf.docinfo; raw = pdf.Root.Metadata.read_bytes().decode('utf-8'); pdf.Root.Metadata = pdf.make_stream(raw.encode(bom)); assert support.draft(pdf) == support.DRAFT
+        pdf.Root.Metadata = pdf.make_stream(raw.replace('RemediationDraft', 'Note').replace('Not final', 'about RemediationDraft marks').encode(bom)); assert support.draft(pdf) is None
+        for bad in (pikepdf.Array([1]), pikepdf.String('RemediationDraft')): pdf.Root.Metadata = bad; assert support.draft(pdf) is None
 
 def test_a_damaged_info_entry_is_no_draft_and_stops_nothing(tmp_path):
     with pikepdf.open(pdf_file(tmp_path / 'a.pdf')) as pdf:

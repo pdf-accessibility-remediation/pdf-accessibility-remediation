@@ -15,6 +15,11 @@ from test_webapp import setup, settings, get, app, wait  # noqa: E402,F401  (fix
 from test_webapp_panel import post  # noqa: E402
 from test_webapp_checks import mapp, req  # noqa: E402,F401
 
+@pytest.fixture(autouse=True)
+def stubs_are_copies(monkeypatch):
+    """The uploads here are mostly a few bytes that no program can open: such a file counts as a copy, a real PDF is compared as always."""
+    real = runs.edited_match; monkeypatch.setattr(runs, 'edited_match', lambda a, b: real(a, b) or {'matched': 1, 'of': 1, 'pages': [1, 1], 'different': False})
+
 def src(rel): return open(os.path.join(HERE, rel), encoding='utf-8').read()
 def sha(p): return hashlib.sha256(open(p, 'rb').read()).hexdigest()
 
@@ -171,8 +176,8 @@ def test_the_route_takes_base_and_the_panel_asks_for_it(app):
     st, b = post(port, '/api/run/book/r1/bring-back', {'file': 'edited.pdf', 'by': 'Pat', 'note': 'n', 'base': 'original'})
     assert st == 409 and "wasn't found" in b['error']
     (t / 'uploads' / 'book.pdf').write_bytes(ORIG)
-    st, b = post(port, '/api/run/book/r1/bring-back', {'file': 'edited.pdf', 'by': 'Pat', 'note': 'n', 'base': 'original'})
-    assert st == 202 and jobs.load(str(t / 'runs' / '.app'), b['job']['id'])['argv'][-3:-1] == ['original', '--base-pdf']
+    st, b = post(port, '/api/run/book/r1/bring-back', {'file': 'edited.pdf', 'by': 'Pat', 'note': 'n', 'base': 'original', 'confirmed': True})
+    assert st == 202 and jobs.load(str(t / 'runs' / '.app'), b['job']['id'])['argv'][-4:-2] == ['original', '--base-pdf']
     p = src('webapp/panel.js')
     assert 'name="pp-bring-base" value="original"' in p and 'value="output" checked' in p and '{ file: u.file, by, note, base }' in p
     assert "edit of the ' + (c.base === 'original'" in p and 'uploads folder' not in p
@@ -207,6 +212,45 @@ def test_each_edited_copy_says_its_state_and_only_real_runs_are_linked(setup):
     assert runs.hand_edits(s, str(setup / 'runs' / 'book' / 'done'), {'hand_edit': {'parent': {'run': str(R)}}})['parent'] == {
         'label': 'book/r1', 'url': '/run/book/r1/'}
 
+def alt_words(tmp_path, alt):
+    """panel.js's altChanges() for one state, as HTML."""
+    import subprocess, test_dates
+    js = src('webapp/panel.js')
+    code = '\n'.join([next(l for l in js.splitlines() if l.startswith('const esc = ')), 'const tc = t => t;', js[js.index('function altChanges(a) {'):js.index('// a PDF edited by hand (handedit.py')],
+                      f'(typeof print === "function" ? print : console.log)(altChanges({json.dumps(alt)}));'])
+    cmd = test_dates.js_file_cmd(code, tmp_path)
+    if cmd is None: pytest.skip('no JavaScript engine (node or jsc) runs here')
+    r = subprocess.run(cmd, capture_output=True, text=True, timeout=30); assert r.returncode == 0, r.stderr
+    return r.stdout.strip()
+
+@pytest.mark.parametrize('state', ['waiting', 'finished'])
+def test_a_changed_alt_text_is_shown_on_the_copys_run_page(setup, tmp_path, state):
+    """Blind QA #2 (#227): the review page lists only figures whose image or tag changed, so an edit of the alt text alone showed nowhere."""
+    s = settings(setup); R = finished_run(setup); C = child(setup, R, 'alts', state=state)
+    f = C / ('record.json' if state == 'finished' else '_handedit/hand_edit.json'); d = json.loads(f.read_text()); he = d['hand_edit'] if state == 'finished' else d
+    he.update(alt_changed=[{'obj': '9 0', 'page': 3, 'before': 'A <b>boat</b>', 'after': 'A canoe', 'paired_by': 'image'}, {'obj': '12 0', 'page': 5, 'before': None, 'after': 'A map', 'paired_by': 'image'}],
+              alt_unpaired=[{'page': 7, 'before': ['Left', 'Right'], 'after': ['Left', None]}])
+    f.write_text(json.dumps(d)); rec = d if state == 'finished' else {}
+    alt = runs.hand_edits(s, str(C), rec)['alt']
+    assert alt['changed'][0] == {'page': 3, 'before': 'A <b>boat</b>', 'after': 'A canoe'}
+    h = alt_words(tmp_path, alt)
+    assert '<p>Alt text changed on 2 figures:</p>' in h and '<details' not in h
+    assert '<li>PDF 3 · Before: “A &lt;b&gt;boat&lt;/b&gt;” · Now: “A canoe”</li><li>PDF 5 · Before: No alt text · Now: “A map”</li>' in h      # text from a PDF is never HTML
+    assert 'not certain on which figure. Check every figure on them:' in h and '<li>PDF 7 · Before: “Left”, “Right” · Now: “Left”, No alt text</li>' in h
+    he.update(alt_changed=[{'obj': '9 0', 'page': 3, 'before': 'A boat', 'after': 'A boat', 'paired_by': 'image', 'spoken_before': None, 'spoken_after': 'A <i>car</i>'}], alt_unpaired=[{'page': 7, 'before': ['Left'], 'after': []}])
+    f.write_text(json.dumps(d)); h = alt_words(tmp_path, runs.hand_edits(s, str(C), rec)['alt'])                 # a text spoken in place of the alt text; a drawing's figure gone
+    assert '<li>PDF 3 · Spoken text before: None · Spoken text now: “A &lt;i&gt;car&lt;/i&gt;”</li>' in h and '<li>PDF 7 · Before: “Left” · Now: No figure</li>' in h
+    assert '<p>Spoken text changed on 1 figure:</p>' in h and 'Alt text changed on 1' not in h                    # Fable R2: the alt text is the same
+    both = {'changed': alt['changed'] + runs.hand_edits(s, str(C), rec)['alt']['changed'], 'unpaired': []}
+    assert '<p>Alt text or spoken text changed on 3 figures:</p>' in alt_words(tmp_path, both)
+    assert '<summary>Alt text or spoken text changed on 6 figures</summary>' in alt_words(tmp_path, {'changed': both['changed'] * 2, 'unpaired': []})
+    many = alt_words(tmp_path, {'changed': alt['changed'] * 3, 'unpaired': []})
+    assert '<summary>Alt text changed on 6 figures</summary>' in many and many.count('<li>') == 6
+
+def test_a_copy_whose_alt_text_did_not_change_says_nothing_about_it(setup):
+    s = settings(setup); R = finished_run(setup); C = child(setup, R, 'same', state='waiting')
+    assert 'alt' not in runs.hand_edits(s, str(C), {}) and "h += altChanges(he.alt);" in src('webapp/panel.js')
+
 def test_start_runs_the_same_import_again_for_a_copy_never_run(setup):
     s = settings(setup); R = finished_run(setup); C = child(setup, R, 'cold')
     j = runs.resume_bring_back(s, 'book/r1', str(R), 'cold')
@@ -227,22 +271,89 @@ def test_the_bring_back_route(app):
     (R / 'record.json').write_text(json.dumps(rec))
     st, b = post(port, '/api/run/book/r1/bring-back', {'file': 'edited.pdf', 'by': 'Pat', 'note': 'n'})
     assert st == 409 and 'is not in the uploads folder' in b['error']
-    upload(t)
-    st, b = post(port, '/api/run/book/r1/bring-back', {'file': 'edited.pdf', 'by': 'Pat', 'note': 'n'})
+    upload(t)                                                                       # a few bytes that no program can compare: confirmed (stubs_are_copies is not in the app's process)
+    st, b = post(port, '/api/run/book/r1/bring-back', {'file': 'edited.pdf', 'by': 'Pat', 'note': 'n', 'confirmed': True})
     assert st == 202 and b['job']['kind'] == 'bring_back'
     st, b = post(port, '/api/run/book/r1/bring-back', {'file': 'edited.pdf', 'by': 'Pat', 'note': 'n'})
     assert st == 409 and 'already' in b['error']                                    # one job per run
 
+def test_another_books_pdf_is_asked_about_before_anything_is_made(app):
+    """Blind QA #3: the app answers with a question; nothing is made unless the person says to bring it back anyway."""
+    from test_handedit import pages_pdf, BOOK
+    port, t, R = app['port'], app['t'], app['R']; go = lambda **k: post(port, '/api/run/book/r1/bring-back', {'file': 'edited.pdf', 'by': 'Pat', 'note': 'n', **k})
+    pages_pdf(R / 'book_remediated.pdf', BOOK); rec = json.loads((R / 'record.json').read_text())
+    rec['document'].update(output='book_remediated.pdf', output_sha256=sha(R / 'book_remediated.pdf')); (R / 'record.json').write_text(json.dumps(rec))
+    f = upload(t); pages_pdf(f, ['Recipes for rice.', 'Boil water; add salt.'])
+    st, b = go(); assert (st, b) == (409, {'error': "0 of its 2 pages match the book's pages. Bring it back anyway?", 'needs': 'confirm',
+                                               'title': 'This PDF Does Not Look Like an Edited Copy of This Book'})
+    s = settings(t); assert [j for j in jobs.all_jobs(s['jobs']) if j['kind'] == 'bring_back'] == [] and sorted(os.listdir(R.parent)) == ['r1']
+    assert go(confirmed='yes')[0] == 409                                              # only a real yes
+    st, b = go(confirmed=True); assert st == 202
+    assert jobs.load(s['jobs'], b['job']['id'])['argv'][-1] == '--confirm-different'
+
+def test_a_pdf_that_cannot_be_compared_is_asked_about_too(app):
+    """Review 10a L1: the import refused it instead, in the terminal's words, with no way on in the app."""
+    port, t, R = app['port'], app['t'], app['R']; go = lambda **k: post(port, '/api/run/book/r1/bring-back', {'file': 'edited.pdf', 'by': 'Pat', 'note': 'n', **k})
+    rec = json.loads((R / 'record.json').read_text()); rec['document']['output_sha256'] = sha(R / 'book_remediated.pdf'); (R / 'record.json').write_text(json.dumps(rec)); upload(t)
+    st, b = go(); assert st == 409 and 'needs' not in b and "can't be opened: it may be damaged" in b['error']              # nothing could be made from it: no question
+    from test_handedit import pages_pdf, BOOK
+    pages_pdf(upload(t), BOOK)                                                       # it opens, but this run's own PDF here is a few bytes no program reads
+    st, b = go()
+    assert st == 409 and b['needs'] == 'confirm' and b['title'] == 'This PDF Could Not Be Compared With This Book' and '--' not in b['error'] and b['error'].endswith('Bring it back anyway?')
+    st, b = go(confirmed=True); assert st == 202 and jobs.load(settings(t)['jobs'], b['job']['id'])['argv'][-1] == '--confirm-different'
+
+def test_an_upload_that_is_not_brought_back_is_not_kept(app):
+    """Review 10a L2: "Cancel" left another book's PDF in the uploads folder. Only an upload that no job names goes, by its name in that folder."""
+    port, t, R = app['port'], app['t'], app['R']; s = settings(t); d = runs.edited_dir(s)
+    st, b = put(port, '/api/run/book/r1/upload', b'%PDF-1.7 other', name='other.pdf'); assert st == 200 and b['new'] is True
+    assert put(port, '/api/run/book/r1/upload', b'%PDF-1.7 other', name='other.pdf')[1]['new'] is False                # it was there before: the page leaves it
+    go = lambda name: post(port, '/api/run/book/r1/bring-back', {'file': name, 'discard': True})
+    for name in ('../r1/book_remediated.pdf', 'nope.pdf', None, 7): assert go(name) == (200, {'discarded': False})
+    assert go('other.pdf') == (200, {'discarded': True}) and not os.path.exists(os.path.join(d, 'other.pdf')) and (R / 'book_remediated.pdf').is_file()
+    f = upload(t); jobs.create(s['jobs'], 'bring_back', 'book/r1', ['python', 'handedit.py', 'import', str(R), str(f)], {}, R=str(R), what='x', child='book/c')
+    assert go('edited.pdf') == (200, {'discarded': False}) and os.path.isfile(f)                                       # a job reads it
+    p = src('webapp/panel.js'); assert p.count('drop()') == 3 and 'if (u.new) api(' in p
+
+ASK = '''
+let shown; const el = () => { const h = {}; return { h, attrs: {}, hidden: false, children: [], focus() {}, remove() { shown = null; },
+  setAttribute(k, v) { this.attrs[k] = v; }, appendChild(x) { shown = x; this.children.push(x); },
+  addEventListener(k, f) { (h[k] = h[k] || []).push(f); }, removeEventListener(k, f) { h[k] = (h[k] || []).filter(x => x !== f); },
+  querySelector(s) { return this.q[s.includes('anyway') ? 'anyway' : 'stop']; } }; };
+const document = { createElement: () => { const d = el(); d.q = { anyway: el(), stop: el() }; return d; } }, $ = () => el(), esc = x => x;
+const say = typeof console === 'object' && console.log ? x => console.log(x) : print, fire = (e, k) => (e.h[k] || []).slice().forEach(f => f({}));
+(async () => { const out = [];
+  for (const how of ['escape', 'stop', 'anyway']) { const d = el(); d.children.push(el()); const p = askDifferent(d, 't', 'w');
+    if (how === 'escape') fire(d, 'cancel'); else fire(shown.q[how], 'click');
+    out.push([how, await Promise.race([p, new Promise(r => { let n = 0; const t = () => ++n > 50 ? r('no answer') : Promise.resolve().then(t); t(); })]), (d.h.cancel || []).length, d.children[0].hidden]); }
+  say(JSON.stringify(out)); })();'''
+
+def test_escape_at_the_question_answers_cancel(tmp_path):
+    """Escape closed the dialog but left the question without an answer, so the other book's PDF stayed in the uploads folder."""
+    import subprocess
+    from test_dates import js_file_cmd
+    p = src('webapp/panel.js'); i = p.index('function askDifferent('); cmd = js_file_cmd(p[i:p.index('\n}\n', i) + 3] + ASK, tmp_path)
+    if cmd is None: pytest.skip('needs a JavaScript engine')
+    r = subprocess.run(cmd, capture_output=True, text=True, timeout=30); assert r.returncode == 0, r.stderr
+    assert json.loads(r.stdout) == [['escape', False, 0, False], ['stop', False, 0, False], ['anyway', True, 0, False]]
+
+def test_an_edited_copy_is_never_asked_about(setup):
+    from test_handedit import pages_pdf, BOOK
+    s = settings(setup); R = finished_run(setup); pages_pdf(R / 'book_remediated.pdf', BOOK)
+    (R / 'record.json').write_text(json.dumps({'document': {'output': 'book_remediated.pdf', 'output_sha256': sha(R / 'book_remediated.pdf')}}))
+    pages_pdf(upload(setup), BOOK[1:]); j = runs.start_bring_back(s, 'book/r1', str(R), 'edited.pdf', 'Pat', 'n')
+    assert '--confirm-different' not in j['argv']
+
 def test_the_panel_has_the_button_the_dialog_and_the_links():
     p = src('webapp/panel.js')
-    assert 'data-act="bring-back"' in p and "api(API + '/bring-back', { file:" in p
+    assert 'data-act="bring-back"' in p and "body = { file: u.file, by, note, base }" in p and "api(API + '/bring-back', body)" in p
     assert '<label for="pp-bring-by">Edited By</label>' in p and 'autocomplete="name"' in p and 'role="alert"' in p
+    assert "askDifferent(d, r.title, r.error)) { drop(); return done(null); }" in p and '>Bring it back anyway</button>' in p
     assert 'uncheck "Recognize scanned text."' in p and 'no AI call, no cost. This run is not changed.' in p
     assert '<input type="file" id="pp-bring-file" accept="application/pdf,.pdf">' in p and "'Uploading… '" in p and 'xhr.abort()' in p
     assert 'uploads folder' not in p                                                 # the person never sees a folder (app-run-page.md)
     assert 'data-act="bring-start"' in p and '{ resume: b.dataset.label }' in p
     assert 'Open the edited run' in p and '<h3 id="pp-g-copies">Edited Copies</h3>' in p and 'Made from an edited copy of run ' in p
-    assert "esc('Open run ' + he.parent.label)" in p and '>Start this copy</button>' in p and 'brought back but not run yet' not in p   # #203
+    assert "esc('Open run ' + (he.parent.shown || he.parent.label))" in p and '>Start this copy</button>' in p and 'brought back but not run yet' not in p   # #203
 
 # ------------------------------------------------------------------ a download of the current version, logged as an export
 def test_a_current_pdf_download_is_logged_as_an_export(mapp):
@@ -286,7 +397,7 @@ def put(port, path, data, name='edited.pdf', ctype='application/pdf', length=Non
 def test_an_uploaded_pdf_is_saved_under_a_clean_name_and_never_replaces_another(app):
     port, t = app['port'], app['t']; U = t / 'uploads' / '.edited'
     st, b = put(port, '/api/run/book/r1/upload', b'%PDF-1.7 one', 'edited.pdf')
-    assert st == 200 and b == {'file': 'edited.pdf', 'sha256': hashlib.sha256(b'%PDF-1.7 one').hexdigest(), 'size': 12}
+    assert st == 200 and b == {'file': 'edited.pdf', 'sha256': hashlib.sha256(b'%PDF-1.7 one').hexdigest(), 'size': 12, 'new': True}
     assert (U / 'edited.pdf').read_bytes() == b'%PDF-1.7 one'
     assert put(port, '/api/run/book/r1/upload', b'%PDF-1.7 one', 'edited.pdf')[1]['file'] == 'edited.pdf'    # the same file: its name
     assert put(port, '/api/run/book/r1/upload', b'%PDF-1.7 two', 'edited.pdf')[1]['file'] == 'edited-2.pdf'  # another: a new name
@@ -318,7 +429,7 @@ def test_upload_then_bring_back_queues_the_import_of_that_file(app):
     rec = json.loads((R / 'record.json').read_text()); rec['document']['output_sha256'] = sha(R / 'book_remediated.pdf')
     (R / 'record.json').write_text(json.dumps(rec))
     st, u = put(port, '/api/run/book/r1/upload', b'%PDF-1.7 edited', 'My edit.pdf')
-    st, b = post(port, '/api/run/book/r1/bring-back', {'file': u['file'], 'by': 'Pat', 'note': 'new photo'})
+    st, b = post(port, '/api/run/book/r1/bring-back', {'file': u['file'], 'by': 'Pat', 'note': 'new photo', 'confirmed': True})
     assert st == 202
     j = jobs.load(str(t / 'runs' / '.app'), b['job']['id'])
     assert j['argv'][4] == str(t / 'uploads' / '.edited' / 'My edit.pdf')

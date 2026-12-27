@@ -30,7 +30,7 @@ The box also says, in plain words (a warning there can be dismissed for the visi
 - the status as it is now, when the report's card was written before a change (a session opened after shipping, or a session finished but not applied)
 - while an apply runs: "A new version is being made. Record results once it is ready." (a plain line, not a warning)
 - that a version was already shipped
-- when the PDF has changed since its report was made. While the PDF on disk is not the one the report describes (a Ready PDF's or a shipped one's), the app shows the card's status in red instead of green on the run page. review.html opened as a file keeps the green until it is next rebuilt.
+- when the PDF has changed since its report was made. While the PDF on disk is not the one the report describes (a Ready PDF's or a shipped one's), the app shows the card's status in red instead of green on the run page. The same goes for a PDF that is missing from the run's folder or was renamed there: the run page and Home say "Not Ready (the book's remediated PDF is missing)". review.html opened as a file keeps the green until it is next rebuilt.
 
 When the run has no "Ready to Ship?" card, the box goes at the end of the panel.
 
@@ -58,6 +58,8 @@ Each part is a section headed "PAC 2026" or "Screen-Reader Test" (screen readers
 
 A row has the check, what the automated checks found ("Passed", "Found", "None Found", "Requires a Person" or "Not Checked", with a sentence), and the choices **Pass**, **Fail** and **Not Applicable** (PAC's WCAG check: Pass or Fail). "Not Checked" means that no automated check looked at it, never that it passed. No result is ever filled in from what the automated checks found.
 
+**A Pass where the automated check says "Requires a Person"** is accepted, with no note required. A line under the choices says that it is recorded as your own check, and "Previous Results", `review.md` and the scorecard of `review.html` say the same (#227).
+
 Two checks read more than one result (#227):
 - **Headings** says "Requires a Person" when a heading is empty, very long or repeated in a row, when a level is skipped, when there isn't exactly one heading at the top level (H1), and when the AI left a decision about headings under "Deferred". A decision that is only about the contents page doesn't count, unless it also reports a problem with headings or chapter titles.
 - **Reading Order** says "Requires a Person" when the text of a page jumps back up a column or is read straight across the columns, when the order of a page's columns could not be confirmed, and when a section moved away from its printed place. A version made before one of these checks reads as it did then.
@@ -72,7 +74,9 @@ Two checks read more than one result (#227):
 
 **The bar at the bottom** of the window says how many checks have a result, how many issues are noted ("4 of 7 Checked · 1 Issue Noted") and whether the changes are saved.
 
-When the pipeline found something, the hint says so ("12 tables, all with header cells."). When it found none, the hint says that too: 'No tables were found in this book, so this check may be marked "Not Applicable."' The same goes for figures, links and lists, and 'No pages in this book have text from character recognition (OCR), …'.
+When the pipeline found something, the hint says so ("12 tables, all with header cells."). When it found none, the hint says that too: 'No tables were found in this book, so this check may be marked "Not Applicable."' The same goes for figures, links and lists, and 'No page of this book has OCR text, …'. A PDF that came tagged, with no scanned page and no sign of OCR, gets that last sentence too. If a page is one large image, the hint says that OCR text was not recorded.
+
+**The OCR hint** never says that a book has no OCR text while a scanned page's recognized text was left out, or was put back by a person (#227). It then says "Requires a Person" and names those pages, and "Not Applicable" isn't offered in one step. The scorecard of `review.html` says the same as the form.
 
 **The Formulas hint** is more careful, because most equations carry no formula tag. When there are pages with [numbered equations](work-order.md#the-pipelines-own-structure-checks), it says how many at least, and names the pages: "Requires a Person: The automated check found at least 104 pages with numbered equations. No formulas are tagged." Pages that use a math font are named too: "It also found 12 other pages that use a math font. Such a font usually means formulas." When nothing was found, it reads 'No formulas were detected in this book, but some may have been missed. If the book has none, this check may be marked "Not Applicable."' The scorecard in the report shows the same count.
 
@@ -285,7 +289,9 @@ The first three requirements can be satisfied only on a stored glance of schema 
 ```
 release/checks.json     {schema: "manual-checks/1", pac: [check …], screen_reader: [check …]}   newest last, nothing deleted
                         check: {id, recorded, by, via, code, pdf: {sha256, file, session, which}, fields,
-                                items: {key: {result: pass|fail|na (not_run: an older PDF/UA row), note}}, notes}
+                                items: {key: {result: pass|fail|na (not_run: an older PDF/UA row), note, evidence_at_save?}}, notes}
+                                evidence_at_save: "Requires a Person", on a Pass the automated check could not confirm,
+                                or on every Pass when what the check said could not be read
 release/shipped.json    [{n, shipped, by, pdf: {sha256, …}, where, note, withdrawn?}]   (written from a later stage)
 <run>/.record.lock      the record lock (below)
 ```

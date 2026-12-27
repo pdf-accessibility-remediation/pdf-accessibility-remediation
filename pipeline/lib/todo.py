@@ -22,6 +22,8 @@ STANDALONE = {
                   '"Leave it out" for {it}, then record "Approved".'),
     'lang:review': 'Decide the word forms in the review page\'s "Languages" section.',
     'lang:notdone': 'This requires a new run with the language step turned on. Its word forms are then decided on the review page.',
+    'lang:notdone-edit': ('The edited PDF changed language tags, or the earlier version\'s languages were not reviewed. This book requires '
+                          'a new full run from its original.'),
     'eval:do': ('On the final version, record PAC 2026 and the screen-reader test on this book\'s evaluation page. Their results '
                 'count only for the exact file that was checked.'),
     # #223 A4 and review 02 M6 (Patrick's decided wording): the input's own untagged content, and the pipeline's damage
@@ -57,7 +59,7 @@ def key_of(s, record):
         if key == 'ocr:finish' and pend.get('status') == 'finished' and str(pend.get('session') or '').isdigit(): return 'ocr:apply', int(pend['session'])
         return key or 'ocr:review', None
     if name == 'Language Tags':
-        return {'Not Reviewed': 'lang:review', 'Not Done': 'lang:notdone'}.get(value), None
+        return {'Not Reviewed': 'lang:review', 'Not Done': 'lang:notdone-edit' if record.get('hand_edit') else 'lang:notdone'}.get(value), None   # an edited copy never runs the language step
     if name == 'Accessibility Evaluation': return 'eval:do', None
     if name == 'Safety Checks':                         # #223 A4: glance.safety_line's three values
         return {'Failed': 'safety:damage', 'Not Met': 'safety:untagged', 'Not Checked': 'safety:notchecked'}.get(value), None
@@ -69,11 +71,11 @@ def ocr_missing(record, labels=None):
     it = record.get('intake') or {}; v = (it.get('review') or {}).get('ocr_text_approved')
     if not isinstance(v, dict) or v.get('verdict') != 'approved': return None, {}
     ds = G.draft_state(it, record); waiting, left_out = G.corrections_waiting(it, record)
-    if G.ocr_not_covered(it, record) or left_out or G.pages_left(it): return None, {}
+    if G.ocr_not_covered(it, record) or left_out or G.pages_left(it) or G.OP.no_text_words(it) or G.restore_waiting(it, record)[2]: return None, {}
     if ds['stuck']:
         why = sorted(set(ds['stuck'].values()))[0]; ps = [p for p, w in ds['stuck'].items() if w == why]
         return 'ocr:leave', {'pages': G.each_page(ps, labels), 'why': why, 'it': 'it' if len(ps) == 1 else 'each of them'}
-    ps = sorted(set(ds['waiting']) | set(waiting))
+    put, take, _ = G.restore_waiting(it, record); ps = sorted(set(ds['waiting']) | set(waiting) | set(put) | set(take))      # B1.1: text put back, or taken out, by the next apply
     return ('ocr:finish', {'pages': G.each_page(ps, labels)}) if ps else (None, {})
 
 def untagged_what(record):
@@ -142,6 +144,10 @@ def steps(g, record, labels=None):
             failed = [x['what'] for x in g.get('safety') or [] if not x.get('ok') and not x.get('state')]
             step['why'] = f'Failed check{"" if len(failed) == 1 else "s"}: {", ".join(failed)}'   # review 06 R1: as in the design
             step['fold'] = True                             # "The 5 Safety Checks" under the step
+        if key in ('ocr:finish', 'ocr:apply', 'ocr:leave'):  # blind QA #20: the text is approved: what is left is only its way into the PDF
+            it = record.get('intake') or {}; ds = G.draft_state(it, record)
+            what = 'Correction' if key != 'ocr:leave' and G.corrections_waiting(it, record)[0] else 'AI Reading' if ds['stuck'] or ds['waiting'] else 'Change'       # a change: whatever else waits
+            step['value'] = f'Approved, {what} Not in the PDF Yet'       # the name stays: report_html.py ties findings by it
         out.append(step)
     out.sort(key=lambda x: x['name'] != 'Safety Checks')    # a failed safety check first, as in the findings
     return out

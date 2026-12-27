@@ -2,13 +2,13 @@
 
 Result: `migrant_remediated.pdf`
 
-321 pages · run December 26, 2026, at 5:18 AM · model `anthropic/claude-sonnet-5.5` · work-order prompt v17 (64354f59ddd8a805) · AI cost $0.251 ($0.0008 per page), from the original AI request on December 14, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+321 pages · run December 27, 2026, at 10:05 AM · model `anthropic/claude-sonnet-5.5` · work-order prompt v17 (64354f59ddd8a805) · AI cost $0.251 ($0.0008 per page), from the original AI request on December 14, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: none (already tagged)
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 1.2s · audit 53.4s · reuse saved reply 1.7s · apply 112.8s · verify 39.4s · total 208.5s
+Time: intake 0.8s · audit 47.5s · reuse saved reply 0.5s · apply 97.7s · verify 33.9s · total 180.4s
 
 ## Overview
 
@@ -206,7 +206,7 @@ The description (what a screen reader announces) was set to the book's own sente
 
 ### 10. Links That Say Their Printed Text Again (6,088)
 
-These links have printed text, but the file gave them the alt text "link object", which a screen reader would have said instead. It was taken away, so the printed text is read: PDF 55–58 (printed 38–41), PDF 64–78 (printed 47–61), PDF 83 (printed 66), PDF 85–87 (printed 68–70), PDF 89–97 (printed 72–80), PDF 102–112 (printed 85–95), PDF 117–125 (printed 100–108), PDF 127–130 (printed 110–113), PDF 134 (printed 117), PDF 136–149 (printed 119–132), PDF 152–167 (printed 135–150), PDF 172–181 (printed 155–164), PDF 185–197 (printed 168–180), PDF 200–209 (printed 183–192), PDF 211–212 (printed 194–195), PDF 214–220 (printed 197–203), PDF 222–254 (printed 205–237), PDF 256 (printed 239), PDF 258–270 (printed 241–253), PDF 274–291 (printed 257–274), PDF 293–295 (printed 276–278), PDF 302–315 (printed 285–298). A link without printed text keeps it.
+These links have printed text, but the file gave them the alt text "link object", which a screen reader would have said instead. It was taken away, so the printed text is read: PDF 55–58 (printed 38–41), PDF 64–78 (printed 47–61), PDF 83 (printed 66), PDF 85–87 (printed 68–70), PDF 89–97 (printed 72–80), PDF 102–112 (printed 85–95), PDF 117–125 (printed 100–108), PDF 127–130 (printed 110–113), PDF 134 (printed 117), PDF 136–149 (printed 119–132), PDF 152–167 (printed 135–150), PDF 172–181 (printed 155–164), PDF 185–197 (printed 168–180), PDF 200–209 (printed 183–192), PDF 211–212 (printed 194–195), PDF 214–220 (printed 197–203), PDF 222–254 (printed 205–237), PDF 256 (printed 239), PDF 258–270 (printed 241–253), PDF 274–291 (printed 257–274), PDF 293–295 (printed 276–278), PDF 302–315 (printed 285–298).
 
 ### 11. Tag-tree Index Entries Cleared (43)
 

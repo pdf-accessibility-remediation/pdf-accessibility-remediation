@@ -149,6 +149,7 @@ dialog.ndlg :focus-visible { outline: 3px solid var(--accent); outline-offset: -
 }
 @media (max-width: 600px) { .mc :is(.mc-tw, .mcfull) :is(th, td) { padding: 4px; } .mc th.mc-item-c { min-width: 6em; width: 34%; } .mc td:is(.mc-res, .res) { white-space: normal; } }   /* 320 px: the table fits its card */
 @media (max-width: 520px) { .mc-meter { display: none; } .mc-dock { justify-content: space-between; gap: 2px 12px; } }
+@media (max-width: 360px) { .mc-choices { flex-wrap: wrap; } .mc-choices.mc-choices label { border-radius: 0; } }   /* "Not Applicable" is never cut off (row 66) */
 @media (max-width: 480px) { .mc-choices label { padding: 0 9px 0 7px; } .mc-switch { gap: 2px; } .mc-switch a { padding: 5px 7px; font-size: 15px; } }   /* the two names on one row at 320 px */
 @media (max-height: 480px) { .mc-dock { position: static; } html { scroll-padding-bottom: 0; } }   /* a low window (or 200% and more): the bar would take too much of it */
 @media (forced-colors: active) {
@@ -157,6 +158,10 @@ dialog.ndlg :focus-visible { outline: 3px solid var(--accent); outline-offset: -
   .mc-page .mc .pp-dl select { appearance: auto; -webkit-appearance: auto; background-image: none; padding-right: 8px; }
 }
 @media print {                                                   /* both parts, whichever one is on the screen */
-  .mc-page .pp-appbar, .mc :is(button, .mc-dock, .mc-switch, .mc-bulk) { display: none !important; }
+  .mc-page .pp-appbar, .mc :is(button:not(.sc-name), .mc-dock, .mc-switch, .mc-bulk) { display: none !important; }   /* "Condition by Area": an area's name is a button (blind QA #26) */
+  .mc button.sc-name { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; }
+  /* on paper the choices stand one under the other, which leaves the Notes column its room (row 65) */
+  .mc-t .c1 { width: 25%; } .mc-t .c2 { width: 19%; } .mc-t .c3 { width: 170px; }
+  .mc-choices { flex-direction: column; } .mc-choices label { min-height: 24px; } .mc-choices label + label { margin: -1px 0 0; } .mc-choices.mc-choices label { border-radius: 0; }
   .js .mcfull { display: block; } .mc .mc-t tr { break-inside: avoid; } .mc .mc-grid h4 { break-after: avoid; } .mc-card, .mc-grid { overflow: visible; }
 }

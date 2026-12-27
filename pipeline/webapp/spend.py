@@ -125,6 +125,8 @@ CREDIT_WHY = {
     'refused': 'OpenRouter refused the app\'s key, so the credit can\'t be checked (the key may have been revoked or replaced). '
                'Whoever looks after the app can check the key, then select "Check credit again".',
     'unreachable': 'OpenRouter couldn\'t be reached. Check this computer\'s connection, then select "Check credit again".',
+    'no_limit': 'The app\'s key is billed to an AI provider\'s own account and has no spending limit, so OpenRouter can\'t say how much is left. '
+                'Whoever looks after the app can set a limit for the key at OpenRouter, then select "Check credit again".',
     'error': 'OpenRouter didn\'t give the credit. Select "Check credit again" in a moment.'}
 
 def _credit_p(s): return os.path.join(s['jobs'], 'credit.json')

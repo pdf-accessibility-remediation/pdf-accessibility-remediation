@@ -69,13 +69,13 @@ Nothing here writes a PDF.
 """
 import datetime, hashlib, json, os, sys, unicodedata
 from . import core, editedocr
-from lib import cjkocr, ocrfix, ocrpages as OP, ocrtext
-from lib.glance import READ_OK, READ_LEFT, READ_HISTORY, SINCE, UNSURE, ended_approval, readings_gone
+from lib import cjkocr, ocrfix, ocrpages as OP, ocrtext, prepinput
+from lib.glance import restored_pages as G_restored, READ_OK, READ_LEFT, READ_HISTORY, SINCE, UNSURE, ended_approval, readings_gone
 
 COVERS, NOTE, REPLACED, TEXT_CHANGED, LEFT_OUT = 'covers', 'covers_note', 'replaced_since', 'text changed', 'left out'
 HERE = core.HERE
 # the code that decides and writes OCR text; a change in any of it can place the same reading differently
-CODE_FILES = ('apply.py',) + tuple(f'lib/{n}.py' for n in ('cjkocr', 'gaptext', 'hidfont', 'ocrfix', 'ocrgap', 'ocrwords', 'opwords', 'pagereads', 'langcands', 'tagfix'))
+CODE_FILES = ('apply.py',) + tuple(f'lib/{n}.py' for n in ('cjkocr', 'gaptext', 'hidfont', 'ocrfix', 'ocrgap', 'ocrwords', 'opwords', 'pagereads', 'langcands', 'tagfix', 'prepinput'))
 
 def _sha(x): return hashlib.sha256(x.encode('utf-8') if isinstance(x, str) else x).hexdigest()
 def file_sha(path):
@@ -101,7 +101,11 @@ def inputs(wo, intake, digest=None):
     ids = {w.get('id'): w.get('text') for w in (digest or {}).get('ocr_words') or [] if isinstance(w, dict)}
     rd = {str(x['page']): text_sha(x.get('text')) for x in (wo or {}).get('page_readings') or [] if isinstance(x, dict) and isinstance(x.get('page'), int)}
     words = {w.get('text') or ids.get(w.get('id')): text_sha(w.get('reads')) for w in (wo or {}).get('ocr_words') or [] if isinstance(w, dict)}
-    return {'readings': rd, 'corrections': {str(c['page']): ocrfix.sha(c['text'])[:16] for c in O.corrections(intake)}, 'words': {k: v for k, v in words.items() if k}}
+    back = {str(p): text_sha(ocrtext.norm(prepinput.saved(intake, p).get('text'))) for p in OP.with_choice(intake, OP.TEXT)}      # B1.1: the text put back on a page that intake left without
+    return {'readings': rd, 'corrections': {str(c['page']): ocrfix.sha(c['text'])[:16] for c in O.corrections(intake)}, 'words': {k: v for k, v in words.items() if k}, **({'restored': back} if back else {})}
+def restored_in(rec):
+    """The same of the pages a finished result holds such text on."""
+    return {'restored': {str(p): text_sha(ocrtext.norm(r.get('text'))) for p, r in G_restored(rec).items()}}
 
 def _folder(R, rec):
     from . import sessions as S
@@ -186,13 +190,21 @@ def carry(R, intake, rec, v, now):
 def _same(R, rec, c, now, pages):
     """Those of the pages for which an approval (c: its covers) was given for the text that is attached now, by the same code or in the current PDF."""
     from . import ocr as O
-    parts = ('readings', 'corrections', 'words'); digest = current_order(R, rec)[1]
+    parts = ('readings', 'corrections', 'words', 'restored'); digest = current_order(R, rec)[1]
     if all((c.get(k) or {}) == (now.get(k) or {}) for k in parts) and c.get('code') == now.get('code'): return pages
-    has = {**inputs((rec or {}).get('workorder'), None, digest), 'corrections': {str(p): s[:16] for p, s in O.attached(rec).items() if s}}
+    has = {**inputs((rec or {}).get('workorder'), None, digest), 'corrections': {str(p): s[:16] for p, s in O.attached(rec).items() if s}, **restored_in(rec)}
     try:
-        with ocrtext.Reader(source_of(R)) as src:
+        with _input(R) as src:
             return {p for p in pages if p <= len(src) for m in [_on(now, src, p)] if m == _on(c, src, p) and (c.get('code') == now.get('code') or m == _on(has, src, p))}
     except Exception as e: print(f'note: the pages approved earlier could not be compared ({type(e).__name__}: {e})', file=sys.stderr); return set()
+
+def _input(R):
+    """A reader of the run's input as apply.py reads it: with the text back on the pages where a person asked for it (lib/prepinput.py)."""
+    p = source_of(R); got = prepinput.prepare(p) if os.path.isfile(p) else None
+    if not got: return ocrtext.Reader(p)
+    r = ocrtext.Reader(got.path); shut = r.close
+    def close(): shut(); got.close()
+    r.close = close; return r
 
 def _unattached(log, ok):
     """{'unattached': pages} of apply.py's log: a reading that only waited there, and that no one approved. {} without one."""
@@ -773,7 +785,7 @@ def _approved_reading(c, k, text):
 def _on(x, source, p):
     """What order x (inputs, or an approval's covers) attaches to page p of the run's input: its reading, its correction and the words that the page holds."""
     k, text = str(p), source.page(p)['show']
-    return {**{a: (x.get(a) or {}).get(k) for a in ('readings', 'corrections')}, **{w: s for w, s in (x.get('words') or {}).items() if w in text}}
+    return {**{a: (x.get(a) or {}).get(k) for a in ('readings', 'corrections', 'restored')}, **{w: s for w, s in (x.get('words') or {}).items() if w in text}}
 
 def missing(c, now, pages, source, named):
     """The pages on which a word, reading or correction that an approval names isn't what the order just applied attaches: the text it was given for is
@@ -842,12 +854,12 @@ def settle(intake, wo, new_pdf, R, digest=None, session=None, now=None, log=None
     bare = {r['page'] for r in (log or {}).get('page_readings') or [] if isinstance(r, dict) and r.get('not_attached')}
     note = why = c = None; changed, under, back, again = [], [], [], []
     def against(v, pages, path, base, c):                          # judge, and which of the pages hold the text v's approval was given for, whatever happened between
-        was = {**inputs(base.order, None, digest), 'corrections': {str(p): s[:16] for p, s in (base.fixes or {}).items() if s}} if base else None   # corrections it holds, not those saved since
+        was = {**inputs(base.order, None, digest), 'corrections': {str(p): s[:16] for p, s in (base.fixes or {}).items() if s}, **restored_in(base.rec)} if base else None   # corrections it holds, not those saved since
         old = read(path); no, yes = judge(v, pages, new, old, src, x, was, c, code, held, bare); since = str(v.get('recorded') or ''); fixes = c.get('corrections') or {}
         lost = {r.get('page') for r in rv.get(READ_HISTORY) or [] if isinstance(r, dict) and str(r.get('ended') or '') >= since}
         return no, yes, [p for p in pages if p not in no and p not in lost and p <= min(len(new), len(old)) and x['corrections'].get(str(p)) == fixes.get(str(p))]
     try:
-        src, new = read(source), read(new_pdf)
+        src, new = _input(R), read(new_pdf); readers.append(src)
         for e in ends:                                                 # an approval of some pages that ended beside another verdict: is its text there again?
             path, base, c = base_of(R, e)
             if path:
@@ -903,7 +915,7 @@ def settle(intake, wo, new_pdf, R, digest=None, session=None, now=None, log=None
     gone = _replaced(R, v, c or {}, under, wo, log) if log is not None else None
     if gone: v[REPLACED] = gone
     was = (c or {}).get('drafts') or {}                               # a wording noted in the old way is kept as it was: the page's own text was compared
-    v[COVERS] = {'input': file_sha(source), 'result': file_sha(new_pdf), 'code': code, **{k: x[k] for k in ('readings', 'corrections', 'words')}, **({'drafts': was} if was else {}),
+    v[COVERS] = {'input': file_sha(source), 'result': file_sha(new_pdf), 'code': code, **{k: x[k] for k in ('readings', 'corrections', 'words', 'restored') if k in x}, **({'drafts': was} if was else {}),
                  **({'replaced': c['replaced']} if 'replaced' in (c or {}) else {}), **_unattached(log, was)}
     if note: v[NOTE] = when
     return 'returned' if over or again and not changed else 'ended' if changed else 'kept'

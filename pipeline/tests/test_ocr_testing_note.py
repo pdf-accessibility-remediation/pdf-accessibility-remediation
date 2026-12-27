@@ -3,7 +3,7 @@ the older "(In testing, not a fully working feature yet)" went in #223 07), on t
 OCR-only page (review/page.html's fixNote draws it for both, the mode read from OCR_ONLY), after the button and in the open box.
 The note is plain text, not part of the button's name. The "i" after it opens "Details", with the pop-up "Languages" has; what a
 person must act on stays in view in the box."""
-import os, re, subprocess
+import json, os, re, subprocess
 import pytest
 from test_dates import js_file_cmd, js_runner
 
@@ -22,7 +22,7 @@ def fix_block(tmp_path, ocr_only, corrected, is_open=False, verdict=False):
              'const approvalOn = n => !!OCR.current;\n'
              'const fixOf = n => %s;\n') % ('true' if ocr_only else 'false', '{verdict: "approved"}' if verdict else 'null', '{7: {text: "x", start: "x"}}' if is_open else '{}',
                                            '({text: "x", reviewer: "Kim", date: "2026-12-13"})' if corrected else 'null')
-    code = stubs + t[c:d] + t[a:b] + '\n(typeof print === "function" ? print : console.log)(fixBlock({page: 7}));'
+    code = stubs + t[c:d] + t[a:b] + '\n(typeof print === "function" ? print : console.log)(fixEditor({page: 7}) + fixBlock({page: 7}));'
     cmd = js_file_cmd(code, tmp_path)
     return subprocess.run(cmd, capture_output=True, text=True, timeout=60, check=True).stdout
 
@@ -63,3 +63,17 @@ def test_the_i_works_as_the_one_in_languages():
     assert "infoPop('lang-pop-' + " in t and "infoPop('ocr-pop-' + " in t and t.count('function langPopOpen(') == 1
     assert "if (infoClick(e, b)) return;" in t and "ocrBox.addEventListener('click', e => infoClick(" in t
     assert ".card:not([data-status]):not(.ocr-card) { opacity: .92; }" in t             # a faded card draws its pop-up under the next one
+
+
+def test_the_open_box_stands_beside_the_page_image(tmp_path):
+    """#227 (audit, 7): the box stood under the image, so a person scrolled between the scan and the text for every word."""
+    with open(os.path.join(HERE, 'review', 'page.html'), encoding='utf-8') as f: t = f.read()
+    a = t.index('function fixNote(p) {'); b = t.index('// #227: the text the finished PDF holds on a page', a); c = t.index('function infoPop(id, name, lines) {'); d = t.index('\n}\n', c) + 3
+    code = ('const OCR_ONLY = false, OCR_FIXED = {}, OCR_TEXT = {7: "tbe garden"}, OCR = {limits: {text: 9}}, ocrEdits = {};\n'
+            'const esc = s => String(s), tc = s => s, upper = s => s, ocrLang = () => "", fixFrom = () => "", fixOf = () => null, approvalOn = () => false, scanned = () => "<img>", ocrFin = () => "", ocrLab = () => "Text in the PDF", ocrSince = () => "";\n'
+            + t[c:d] + t[a:b] + '\nconst out = [ocrCard({page: 7})]; ocrEdits[7] = {text: "x"}; out.push(ocrCard({page: 7}));\n(typeof print === "function" ? print : console.log)(JSON.stringify(out));')
+    shut, opened = json.loads(subprocess.run(js_file_cmd(code, tmp_path), capture_output=True, text=True, timeout=60, check=True).stdout)
+    pair = opened[opened.index('<div class="ocr-pair">'):opened.index('<div class="ocr-since">')]
+    assert re.search(r'<div class="ocr-pair"><div><img></div><div><div class="ocr-editor"><label for="ocrFix-7">', pair) and pair.index('</textarea>') < pair.index('>Save correction<') < pair.index('id="ocrFixMsg-7"') < pair.index('id="ocrFix-7-help"')
+    assert re.search(r'<details class="ocr-was"><summary>Text Before This Correction</summary><div>.*<pre class="ocrtext" data-page="7">tbe garden</pre></div></details>', pair)
+    assert 'fixing' in opened and 'fixing' not in shut and 'textarea' not in shut and shut.count('id="ocrFixMsg-7"') == opened.count('id="ocrFixMsg-7"') == 1

@@ -37,6 +37,7 @@ def test_the_value_and_its_reason_without_the_outer_parentheses():
     ({'ocr': 'Waiting for a Language Reader (sent by Kim on 2 December 2026)'}, {}, 'ocr:reader', 'A person who reads the language'),
     ({'lang': 'Not Reviewed (4 word forms to decide on the review page)'}, {}, 'lang:review', '"Languages" section'),
     ({'lang': 'Not Done (the language step was turned off)'}, {}, 'lang:notdone', 'language step turned on'),
+    ({'lang': 'Not Done (the language step was turned off)'}, {'hand_edit': {'to': 'review'}}, 'lang:notdone-edit', 'This book requires a new full run from its original.'),
     ({'eval': 'Not Completed'}, {}, 'eval:do', 'record PAC 2026 and the screen-reader test'),
 ])
 def test_each_requirements_step(ship, record, key, words):

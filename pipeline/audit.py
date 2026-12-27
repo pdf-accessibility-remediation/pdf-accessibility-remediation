@@ -28,7 +28,7 @@ from lib import plumb_fix, listrule, gaptext, support, plpages, readorder, scrip
 from lib import peak  # noqa: F401  #167: this step's peak memory, written at exit when run_api.sh asks (PEAK_FILE)
 from lib import pdfium_fix  # noqa: F401  #227: PDFium's pages close in the thread that used them
 from lib import pagefig  # #223 A2: the one test of whether a page with no tags is a drawing
-from lib import captions, colorder, digestcover, digestfit, edgelines, hanreading, headfilter, headgroups, oddlines, plainheads, runheads, scanpics, scantables, topheads  # #227: whole captions, what a long list leaves out, page numbers, back matter, headings at the top of a page; on scans: running heads, tables, photographs
+from lib import captions, colorder, digestcover, digestfit, edgelines, hanreading, headfilter, headgroups, oddlines, plainheads, printedlook, runheads, scanpics, scantables, topheads  # #227: whole captions, what a long list leaves out, page numbers, back matter, headings at the top of a page; on scans: running heads, tables, photographs
 from lib import tablereview, textpages  # #227: what a person may approve beside the page: a table read from a scan, a page picture that is only text
 import pikepdf, pdfplumber, pypdfium2 as pdfium
 from PIL import Image
@@ -392,14 +392,14 @@ for e in elems:
     if re.fullmatch(r'H[1-6]?', m):
         size, bold = font_of(e); _, nxt = siblings(e); FULL['elements'][ref(e['el'])] = full(t)
         headings.append({'obj': ref(e['el']), 'style': e['style'], 'level': m, 'page': first_page(e), 'label': labels.get(first_page(e)),
-                         'text': clip(t, 110), 'size': size, 'bold': bold,
+                         'text': clip(t, 110), 'size': size, 'bold': bold, **printedlook.look(chars_of(e), t),
                          'next': None if nxt is None else f'{nxt["style"]}: {clip(text_of(nxt), 50)}'})
     elif m == 'P' and 2 <= len(tr) <= 90:
         size, bold = font_of(e)
-        if size and (size >= BODY * 1.15 or (size >= BODY + 0.5 and len(tr) <= 40) or (bold >= 0.9 and len(tr) <= 70 and not tr.endswith('.'))):
+        if size and (size >= BODY * 1.15 or (size >= BODY + 0.5 and len(tr) <= 40) or (bold >= 0.9 and not tr.endswith('.'))):
             FULL['elements'][ref(e['el'])] = full(t)
             candidates.append({'obj': ref(e['el']), 'style': e['style'], 'page': first_page(e), 'label': labels.get(first_page(e)),
-                               'text': clip(t, 90), 'size': size, 'bold': bold}); candidate_els[candidates[-1]['obj']] = e
+                               'text': clip(t, 90), 'size': size, 'bold': bold, **printedlook.look(chars_of(e), t)}); candidate_els[candidates[-1]['obj']] = e
             # a large line in the top band is a chapter opener's title (running heads are body size or smaller); any other there may be either
             if size < BODY * 1.3 and in_band(e): at_edge[candidates[-1]['obj']] = band(e['page'] or first_page(e) or 1, min(c['top'] for c in chars_of(e)))
 all_candidates = every_candidate = sorted(candidates, key=lambda c: c['page'] or 0)
@@ -465,7 +465,25 @@ def within(e, types):
         if mapped(e['style']) in types: return True
         e = None if e['par'] is None else info[e['par'].objgen]
     return False
-def is_italic(c): return bool(re.search(r'Ital|Obliq', c.get('fontname', ''), re.I))
+def is_italic(c): return printedlook.is_italic(c.get('fontname'))          # the one rule for italics: "MinionPro-It" is one too
+def in_part(e):                                  # what the tag stands in, where no heading can stand (lib/headgroups.py PLACES), or None
+    e = None if e['par'] is None else info[e['par'].objgen]
+    while e is not None:
+        if w := headgroups.PLACES.get(mapped(e['style'])): return w
+        e = None if e['par'] is None else info[e['par'].objgen]
+def parts_of(e):                                 # the characters of each of the tag's own parts, in its order: a run of text, or a tag inside it
+    out = []
+    for k in kids(e['el']):
+        if is_elem(k): cs = chars_of(info[k.objgen])
+        elif isinstance(k, int): cs = mc_chars.get((e['page'], None, k), [])
+        else: cs = mc_chars.get((page_at(k) if '/Pg' in k else e['page'], k.Stm.objgen[0] if isinstance(k.get('/Stm'), pikepdf.Stream) else None, int(k.MCID)), []) if '/MCID' in k else []
+        out.append(cs)
+    return out
+def apart(parts, head):                          # can the heading be separated from the text of its paragraph; the text after it (lib/headgroups.py cut)
+    parts = [[c for c in p if c['text'].strip()] for p in parts]
+    what, at = headgroups.cut(parts, head); mine = {id(c) for c in head}
+    before = [c for p in parts[:at] for c in p] if at else head; after = [c for p in (parts[at:] if at else parts) for c in p if id(c) not in mine]
+    return what, GT(before), clip(GT(after[:3 * headgroups.AFTER]), headgroups.AFTER)
 def lines_alike():
     first = {ref(x['el']): x for x in candidate_els.values()}; level = {h['obj']: h['level'] for h in headings}
     for e in elems:
@@ -474,14 +492,17 @@ def lines_alike():
         p = first_page(e) or 1; joined = False
         if o in level or o in first: cs = printed_on(e, p)
         elif len(raw_text(e).strip()) <= 90: cs = printed_on(e, p)
-        else: cs = headgroups.head_part([x for x in chars_of(e)[:400] if x['text'].strip() and x['pg'] == p], is_bold); joined = True
+        else: ps = parts_of(e); cs = headgroups.head_part([x for x in [c for q in ps for c in q][:400] if x['text'].strip() and x['pg'] == p], is_bold); joined = True
         if not cs: continue
         italic = round(sum(map(is_italic, cs)) / len(cs), 2); text = GT(cs) if joined else text_of(e)
+        if joined: what, text, after = apart(ps, cs)
         if o not in level and o not in first and not headgroups.kind(text, italic): continue
         x = {'obj': o, 'style': e['style'], 'page': p, 'text': text, 'size': collections.Counter(round(c['size'] * 2) / 2 for c in cs).most_common(1)[0][0],
              'bold': round(sum(map(is_bold, cs)) / len(cs), 2), 'italic': italic, 'lines': len(headgroups.rows(cs)), **on_the_page(e, p, cs), **headgroups.spot(text, cs, PL.pages[p - 1]), 'possible': o in first, 'level': level.get(o)}
         cx, cy = (x['box'][0] + x['box'][2]) / 2, (x['box'][1] + x['box'][3]) / 2
-        if joined: x['joined'] = True
+        if joined:
+            x.update(joined=True, cut=what, after=after, **({'runs_on': True} if headgroups.runs_on(text, after) else {}))
+            if w := in_part(e): x['place'] = w
         if within(e, ('Table',)): x['table'] = True
         if within(e, ('Figure',)) or any(b[0] <= cx <= b[2] and b[1] <= cy <= b[3] for b in picture_areas(p)): x['picture'] = True
         yield {**x, 'box': [round(v, 1) for v in x['box']]}
@@ -596,15 +617,8 @@ for pno, p in enumerate(PL.pages, 1):
 
 # ---- scan and OCR signals
 full_page_imgs = sum(1 for n, p in enumerate(PL.pages, 1) if any(vis_part(n, i['x0'], i['top'], i['x1'], i['bottom']) > 0.8 * vis_area(n) for i in p.images))
-tok_bad = tok_all = 0; worst = []
-for pno, p in enumerate(PL.pages, 1):
-    toks = re.findall(r'\S+', ''.join(c['text'] if c['text'] != '\n' else ' ' for c in p.chars).replace('  ', ' '))
-    bad = sum(1 for t in toks if (len(t) == 1 and t.isalpha() and t not in 'aAI') or re.search(r'[A-Za-z][^A-Za-z\s\'’\-.,;:!?)\]”"]+[A-Za-z]', t))
-    tok_bad += bad; tok_all += len(toks)
-    if toks: worst.append((round(1000 * bad / len(toks)), pno))
 text_quality = {'producer_says_ocr': 'Paper Capture' in str(pdf.docinfo.get('/Producer', '')) or 'OCR' in str(pdf.docinfo.get('/Producer', '')),
-                'pages_with_full_page_image': full_page_imgs, 'suspect_tokens_per_1000': round(1000 * tok_bad / max(1, tok_all), 1),
-                'worst_pages': [p for _, p in sorted(worst, reverse=True)[:8]]}
+                'pages_with_full_page_image': full_page_imgs}
 
 # ---- OCR words that look misread (scanned books only). OCR engines read letters they don't know as look-alikes:
 #      ā / ū → "ii" (nibbāna → "nibbiina", rūpa → "riipa"), ṇḍ → "t;l¢". Each distinct word form is cropped once from the
@@ -616,6 +630,22 @@ CJK_READ_SIDE = 2000            # a CJK page's (#119): dense characters need the
 CJK_READ_MIN = 20               # CJK characters a scanned page's OCR text needs before the page is read whole (#119)
 ocr_words, ocr_word_sheets = [], []
 is_scan = text_quality['producer_says_ocr'] or full_page_imgs > 0.5 * len(pages)
+src_sha = hashlib.sha256(open(SRC, 'rb').read()).hexdigest()
+intake_ = tablereview.intake_record(SRC, src_sha); told_by_intake = intake_ or {}
+# sent only when some of the text comes from OCR: without that the AI took clean pages with unusual words for badly recognized ones (blind QA #12)
+ocr_pages_ = (told_by_intake.get('ocr') or {}).get('pages_with_ocr_text')
+if is_scan or ocr_pages_ or told_by_intake.get('ocr_layer_test'):
+    counted = None if is_scan or told_by_intake.get('ocr_layer_test') else set(ocr_pages_)      # only these pages' text is OCR's: a typeset book with a scanned cover is no badly read one, and its other pages aren't read here
+    worst = []
+    for pno, p in enumerate(PL.pages, 1):
+        if counted is not None and pno not in counted: continue
+        toks = re.findall(r'\S+', ''.join(c['text'] if c['text'] != '\n' else ' ' for c in p.chars).replace('  ', ' '))
+        ink = sum(1 for c in p.chars if c['text'].strip())
+        if ink >= 40 and 20 * sum(1 for c in p.chars if c['text'] == ' ') < ink: toks = GT(p.chars).split()      # words set apart by gaps, not by space characters: such a page counted as one bad word
+        bad = sum(1 for t in toks if (len(t) == 1 and t.isalpha() and t not in 'aAI') or re.search(r'[A-Za-z][^A-Za-z\s\'’\-.,;:!?)\]”"]+[A-Za-z]', t))
+        if toks: worst.append((bad, len(toks), pno))
+    text_quality.update(suspect_tokens_per_1000=round(1000 * sum(b for b, _, _ in worst) / max(1, sum(n for _, n, _ in worst)), 1),
+                        worst_pages=[p for _, p in sorted(((round(1000 * b / n), p) for b, n, p in worst), reverse=True)[:8]])
 
 # ---- printed tables and running heads on a scan, read from where its OCR words sit (#227; lib/scantables.py, lib/runheads.py).
 #      They only tell: nothing is tagged, retyped or hidden because of them. A page whose table is already tagged is left out.
@@ -623,7 +653,7 @@ scan_tables, running_heads = [], []
 if is_scan:
     page_words = {n: (scantables.page_words(p.chars, p.vis), p.height) for n, p in enumerate(PL.pages, 1)}
     has_table = {n for t in tables if t['pages'] for n in range(t['pages'][0], t['pages'][1] + 1)}
-    scan_tables = scantables.book([(n, labels.get(n), scantables.find(ws, PL.pages[n - 1].width, h), h) for n, (ws, h) in page_words.items() if n not in has_table])
+    scan_tables = scantables.book([(n, labels.get(n), scantables.says_continued(scantables.find(ws, PL.pages[n - 1].width, h), PL.pages[n - 1].chars, PL.pages[n - 1].vis), h) for n, (ws, h) in page_words.items() if n not in has_table])
     tops_ = runheads.without_numbers(runheads.top_lines(page_words)); running_heads = runheads.heads(tops_)
     marks_ = runheads.mark(headings, tops_)
     for h in headings:
@@ -785,7 +815,7 @@ if plain_:
     for e in elems:
         if (o := ref(e['el'])) not in plain_: continue
         size, bold = font_of(e); FULL['elements'][o] = full(text_of(e).strip())
-        more_.append({'obj': o, 'style': e['style'], 'page': first_page(e), 'label': labels.get(first_page(e)), 'text': clip(text_of(e).strip(), 90), 'size': size, 'bold': bold, 'plain': plain_[o]})
+        more_.append({'obj': o, 'style': e['style'], 'page': first_page(e), 'label': labels.get(first_page(e)), 'text': clip(text_of(e).strip(), 90), 'size': size, 'bold': bold, **printedlook.look(chars_of(e), text_of(e)), 'plain': plain_[o]})
     candidates, every_candidate = (sorted(xs + more_, key=lambda c: (c['page'] or 0, place_[c['obj']])) for xs in (candidates, every_candidate))
 left_out = {k: n for k, n in (('heading_candidates', digestcover.note(every_candidate, candidates)), ('tables', digestcover.note(tables, tables_sent))) if n}
 shown_lines = {c['obj'] for c in candidates}; lines_left = [c for c in every_candidate if c['obj'] not in shown_lines]; why_left = {**not_likely, **edge_left}
@@ -797,11 +827,11 @@ if not_likely: FULL['heading_candidates_unlikely_shown'] = [{'obj': c['obj'], 'p
 
 af = pdf.Root.get('/AcroForm')
 with pdf.open_metadata(set_pikepdf_as_editor=False, update_docinfo=False) as meta: xmp_title = meta.get('dc:title')
-src_sha = hashlib.sha256(open(SRC, 'rb').read()).hexdigest()
 digest = {
     'schema': 'digest/0.2',
     'source': {'file': os.path.basename(SRC), 'sha256': src_sha, 'pages': len(pages),
-               'creator': str(pdf.docinfo.get('/Creator', '')), 'producer': str(pdf.docinfo.get('/Producer', ''))},
+               'creator': str(pdf.docinfo.get('/Creator', '')), 'producer': str(pdf.docinfo.get('/Producer', '')),
+               **({'original_producer': made} if (made := (told_by_intake.get('original') or {}).get('producer')) and made != str(pdf.docinfo.get('/Producer', '')) else {})},   # intake's own OCR pass writes its name over the original's
     'document': {'title': str(pdf.docinfo.get('/Title', '')), 'xmp_title': str(xmp_title) if xmp_title else None,
                  'lang': str(pdf.Root.get('/Lang', '')),
                  'display_doc_title': bool(pdf.Root.ViewerPreferences.get('/DisplayDocTitle')) if '/ViewerPreferences' in pdf.Root else False,
@@ -819,12 +849,13 @@ digest = {
     **({'left_out_format': digestfit.left_out_words(left_out), 'left_out': left_out} if left_out else {}),
     **({'bookmarks_format': digestcover.bookmarks_format(len(bookmarks_sent), bookmarks_all),
         'bookmarks': [[v, clip(t, 80), p] for v, t, p in bookmarks_sent]} if bookmarks_sent else {}),
+    **({'headings_format': 'every element tagged as a heading now' + printedlook.FORMAT} if headings else {}),
     'headings': headings,
     **({'running_heads_format': 'scanned book: whole lines that come back at the top of nearby pages, their own page numbers left out. A heading marked '
                                 'running_head "likely" is such a line, not a heading of the text; "unclear" may be the real heading that the running '
                                 'head repeats. Nothing was changed because of the marks: decide each one from its page, its size and its neighbors',
         'running_heads': running_heads} if running_heads else {}),
-    'heading_candidates_format': 'body-tagged lines whose size or weight looks like a heading' + (topheads.FORMAT if any('edge' in c for c in candidates) else '')
+    'heading_candidates_format': 'body-tagged lines whose size or weight looks like a heading' + (printedlook.FORMAT if candidates else '') + (topheads.FORMAT if any('edge' in c for c in candidates) else '')
                                  + (plainheads.FORMAT if plain_ else ''),
     'heading_candidates': candidates,
     'lists_format': (f'the lists that need a decision. {len(settled)} more lists of one item whose label is not a list marker (a paragraph\'s first '
@@ -892,7 +923,7 @@ digest = {
     **({'probable_running_heads_format': edgelines.PROBABLE_FORMAT, 'probable_running_heads': probable_heads} if is_scan and probable_heads else {}),
     'page_map_format': 'page|printed label|first tagged line',
     'page_map': page_map,
-    **colorder.for_digest((tablereview.intake_record(SRC, src_sha) or {}).get('column_order'), readorder.in_order(jump_seq, jump_apart)[0]),   # #227
+    **colorder.for_digest(told_by_intake.get('column_order'), readorder.in_order(jump_seq, jump_apart)[0]),   # #227
     'front_matter': front,
     # only when a figure is flagged: a PDF with none keeps the digest it had before #97, so its older runs still pin (review/sessions.py)
     **({'low_resolution_rule': f'figures whose images are drawn below {lowres.LOW_PPI} ppi (stored pixels over drawn inches); '
@@ -909,7 +940,6 @@ json.dump(FULL, open(os.path.join(OUT, 'fulltext.json'), 'w', encoding='utf-8'),
 # what a person may decide beside the page (#227): tables read from where a scan's words stand, page scans that look like plain text. Local files of
 # their own, never in the digest: the AI doesn't see them, and nothing is tagged or hidden without that person's decision
 ask_text = [f for f in figures if f.get('looks_like_text')]; offered, offered_text = {}, {}
-if scan_tables or ask_text: intake_ = tablereview.intake_record(SRC, digest['source']['sha256'])
 if scan_tables: offered = tablereview.offers(SRC, digest, intake_, OUT, PL)
 if ask_text:
     told_ = collections.defaultdict(set)

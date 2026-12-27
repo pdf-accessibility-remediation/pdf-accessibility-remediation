@@ -21,11 +21,12 @@ in this folder or any folder above it. It is never printed or written.
     python decide.py --credit [record.json]   # prints the credit left in dollars (blank if it can't be checked)
 The model's reply is only parsed as JSON data; nothing in it is ever executed.
 """
-import sys, os, re, json, time, math, copy, socket, base64, hashlib, argparse, datetime, urllib.request, urllib.error
+import sys, os, re, json, time, math, copy, socket, base64, hashlib, argparse, datetime, http.client, urllib.request, urllib.error
 
 # The model used when no --model / MODEL= is given. Any OpenRouter model id (https://openrouter.ai/models).
 DEFAULT_MODEL = 'anthropic/claude-sonnet-5.6'
-API_TIMEOUT = 1800        # seconds to wait for the reply: 48,000 output tokens at ~40 tokens/s is ~20 minutes
+API_TIMEOUT = 1800        # seconds to wait for the reply, at least: 48,000 output tokens at ~40 tokens/s is ~20 minutes
+def wait_for(body): return max(API_TIMEOUT, math.ceil((body.get('max_tokens') or 0) / 40))      # a longer answer (long books, a cut-off request's second try) gets the time it takes
 
 from lib.models import TEMPERATURE, OMIT_TEMPERATURE   # shared with the language step's requests (lib/langreq.py)
 from lib import peak  # noqa: F401  #167: this step's peak memory, written at exit when run_api.sh asks (PEAK_FILE)
@@ -57,35 +58,40 @@ KEY_IN_ENV = bool(os.environ.get('OPENROUTER_API_KEY'))   # for --check-key: set
 ENV_FILE = load_env()
 
 def available_credit():
-    """Smallest of: the key's remaining limit and the account balance. None if it can't be checked. OpenRouter gives the balance
-    only to some keys: key_limit_only says that the figure is the key's limit alone, so the account may hold less."""
+    """Smallest of: the key's remaining limit and the account balance (lib/costs.py credit_left). None if it can't be checked.
+    key_limit_only says that the figure is the key's limit alone, so the account may hold less: OpenRouter gives the balance to
+    some keys only, and a key that bills a provider's own account (BYOK) isn't paid from it."""
     global key_limit_only
+    from lib import costs
     key = os.environ.get('OPENROUTER_API_KEY')
     if not key: return None
-    vals = {}
+    vals, data = {}, {}
     for url, pick in (('https://openrouter.ai/api/v1/key', lambda d: d.get('limit_remaining')),
                       ('https://openrouter.ai/api/v1/credits', lambda d: (d['total_credits'] - d['total_usage']) if 'total_credits' in d else None)):
         try:
             req = urllib.request.Request(url, headers={'Authorization': f'Bearer {key}', 'User-Agent': 'pdfremproto1'})
-            with urllib.request.urlopen(req, timeout=30) as r: v = pick(json.load(r).get('data', {}))
-            if v is not None: vals[url.rsplit('/', 1)[1]] = float(v)
+            with urllib.request.urlopen(req, timeout=30) as r: d = json.load(r).get('data', {})
+            name = url.rsplit('/', 1)[1]; data[name] = d; v = pick(d)      # kept without a limit too: it says who is billed
+            if v is not None: vals[name] = float(v)
         except Exception: pass
-    key_limit_only = list(vals) == ['key']
-    return min(vals.values()) if vals else None
+    left = costs.credit_left(vals, data); key_limit_only = isinstance(left, costs.KeyLimit)
+    return left
 key_limit_only = False
 if sys.argv[1:2] == ['--credit']:                # credit left, for the end of a run; costs nothing
     # With a record.json, also works it out from the credit seen before the call minus what the call cost, and
     # prints the lower of that and OpenRouter's figure: OpenRouter's balance can lag a minute behind new calls.
-    c = available_credit()
+    c = available_credit(); note = ''
+    if key_limit_only: from lib import costs; note = f'  ({costs.KEY_LIMIT_NOTE})'
     if len(sys.argv) > 2 and os.path.exists(sys.argv[2]):
         whole = json.load(open(sys.argv[2], encoding='utf-8')); r = whole.get('run', whole)
         start = (r.get('estimate') or {}).get('credit_available_usd')
         spent = (0 if r.get('response_from') else ((r.get('usage') or {}).get('cost_usd') or 0)) + ((whole.get('page_reads') or {}).get('cost_usd') or 0)
         if start is not None:
-            worked = start - spent
+            worked = max(start - spent, 0.0) + 0.0         # never "-0.00"
             if c is None or worked < c - 0.005:
-                print(f'{worked:.2f}' + ('' if c is None else f'  (OpenRouter still shows ${c:.2f}; it catches up within a minute or so)')); sys.exit(0)
-    print('' if c is None else f'{c:.2f}'); sys.exit(0)
+                if not note and (r.get('estimate') or {}).get('credit_is_key_limit'): from lib import costs; note = f'  ({costs.KEY_LIMIT_NOTE})'
+                print(f'{worked:.2f}' + ('' if c is None else f'  (OpenRouter still shows ${c:.2f}; it catches up within a minute or so)') + note); sys.exit(0)
+    print('' if c is None else f'{c:.2f}{note}'); sys.exit(0)
 if sys.argv[1:] == ['--check-key']:
     key = os.environ.get('OPENROUTER_API_KEY', '')
     if not key: sys.exit('no OPENROUTER_API_KEY found (environment or .env)')
@@ -103,7 +109,7 @@ sys.path.insert(0, HERE); from lib import costs, costhistory       # the dollar 
 ap = argparse.ArgumentParser()
 ap.add_argument('audit_dir'); ap.add_argument('run_dir')
 ap.add_argument('--model', default=DEFAULT_MODEL, help=f'OpenRouter model id (default {DEFAULT_MODEL}); auto:sonnet / auto:opus / auto:haiku pick the newest Claude of that family')
-PROMPT_NAME = 'workorder_v17.md'
+PROMPT_NAME = 'workorder_v19.md'
 DEFAULT_PROMPT = next((p for p in (os.path.join(HERE, 'prompts', PROMPT_NAME),                    # pipeline/prompts/
                                    os.path.join(os.path.dirname(HERE), 'prompts', PROMPT_NAME))   # prompts/ next to pipeline
                        if os.path.isfile(p)), os.path.join(HERE, 'prompts', PROMPT_NAME))
@@ -204,9 +210,13 @@ if args.no_model:
         carried = [k for k in CARRY if pwo.get(k)]
         for k in carried: wo[k] = pwo[k]
         if carried: run['carried_from_parent'] = carried
+    if he and he.get('base') != 'original' and os.path.exists(pr):
+        from lib import carryover                         # the title a person approved, when the edited PDF still has it: a card, not a question
+        part, carry = carryover.title_part(he, json.load(open(pr, encoding='utf-8')), digest, args.run_dir)
+        wo.update(part)
     dropped = workorder_check.check(wo, digest, set(), set(), person=lambda w, drop: [m.check_carried(w, digest['source']['pages'], drop) for m in (keeplines, morenumbers)])      # #227: a person's choices for hidden lines and page numbers come with the edited PDF
     if carry and not carry.get('why'): carryover.apply_dropped(carry, dropped)
-    if carry: run['carry'] = {'from': 'original', **carry}
+    if carry: run['carry'] = {'from': 'original' if he.get('base') == 'original' else 'output', **carry}
     wo['source'] = {'file': digest['source']['file'], 'sha256': digest['source']['sha256']}
     wo['decided_by'] = NO_MODEL
     for k in ('prompt_file', 'prompt_sha256'): run.pop(k)
@@ -677,7 +687,7 @@ if not args.response_file:                            # the lines a person reads
     else:
         print(f'Max Estimated Cost: about ${total:.2f}, approximate and not a limit: the dollar limits apply to Claude models only. The OpenRouter bill is the real cost')
 if credit is None:
-    if args.response_file: print('credit: could not check (no key, or OpenRouter unreachable)')
+    if args.response_file: print('credit: could not check (no key, OpenRouter unreachable, or no limit on a key billed to a provider account)')
 elif credit < total or args.response_file:
     print(f'credit available: ${credit:.2f}' + ('' if credit >= total else
           (f'  ⚠ less than the ${total:.2f} this run could cost: OpenRouter will refuse with HTTP 402. Add credit'
@@ -729,7 +739,7 @@ else:
                                           'X-Title': 'UH PDF remediation prototype'})
     def openrouter_error(code, message, usage=None):
         """Stop with OpenRouter's own message; record it in run.json so the batch summary can show it."""
-        cost = (usage or {}).get('cost') or 0
+        cost = costs.reply_cost(usage) or 0
         run['error'] = {'code': code, 'message': (message or '')[:500]}
         if cost: run['usage'] = {'prompt_tokens': usage.get('prompt_tokens'), 'completion_tokens': usage.get('completion_tokens'), 'cost_usd': cost}
         save('run.json', run)
@@ -739,10 +749,18 @@ else:
             hint = (' The model is rate-limited: wait a few minutes and run the same command again'
                     ' (in a batch: RETRY=1 JOBS=1 … so the books go one at a time).')
         sys.exit(f'OpenRouter error {code}: {message or "(no message)"}. {charged}.{hint} See response.json / error.txt')
+    def not_known(why):
+        run['error'] = {'code': 'timeout', 'message': f'{why}; any charge is not known'}; save('run.json', run)
+        sys.exit(f'the AI request got no usable reply: {why}. It is not known whether it was charged: up to ${costs.up(worst):.2f} counts toward this PDF\'s limit. '
+                 'Run the same command again to send a new request')
+    # until a reply says what it cost, the request counts at its worst case, like a figure request in flight (run_api.sh log_attempt reads this, also after a stop)
+    run['charge_not_known'] = {'worst_usd': round(worst, 4)}; save('run.json', run)
     t0 = time.time()
     try:
-        with urllib.request.urlopen(req, timeout=API_TIMEOUT) as r: resp = json.load(r)
+        with urllib.request.urlopen(req, timeout=wait_for(body)) as r: resp = json.load(r)
+        if not isinstance(resp, dict): raise ValueError('not a reply')
     except urllib.error.HTTPError as e:
+        del run['charge_not_known']; save('run.json', run)
         err = e.read().decode('utf-8', 'replace'); save('error.txt', err)
         if 'data policy' in err.lower() or 'data_collection' in err.lower():
             sys.exit(f'OpenRouter error {e.code}: no provider of {model} accepts our "don\'t keep or train on the data" setting '
@@ -753,7 +771,13 @@ else:
         try: msg = (json.loads(err).get('error') or {}).get('message')
         except Exception: msg = err[:300]
         openrouter_error(e.code, msg)
-    run['seconds'] = round(time.time() - t0, 1)
+    except (OSError, http.client.HTTPException, ValueError, RecursionError) as e:
+        why = getattr(e, 'reason', e)
+        if isinstance(why, TimeoutError): not_known('no reply in time')
+        if not isinstance(e, urllib.error.URLError): not_known(f'the reply broke off or could not be read ({type(e).__name__})')
+        del run['charge_not_known']; run['error'] = {'code': 'network', 'message': str(why)[:500]}; save('run.json', run)      # as for the later requests: it never went out
+        sys.exit(f'could not reach OpenRouter to send the AI request ({why}). Nothing was charged. Run the same command again')
+    del run['charge_not_known']; run['seconds'] = round(time.time() - t0, 1)
 save('response.json', resp)
 if 'choices' not in resp:                         # OpenRouter can send an error (e.g. 429) inside a normal response
     er = resp.get('error') or {}
@@ -762,20 +786,21 @@ reply = resp['choices'][0]['message'].get('content') or ''
 if isinstance(reply, list): reply = ''.join(p.get('text', '') for p in reply)
 save('reply.txt', reply)
 u = resp.get('usage') or {}
-run['usage'] = {'prompt_tokens': u.get('prompt_tokens'), 'completion_tokens': u.get('completion_tokens'), 'cost_usd': u.get('cost')}
+run['usage'] = {'prompt_tokens': u.get('prompt_tokens'), 'completion_tokens': u.get('completion_tokens'), 'cost_usd': costs.reply_cost(u)}
 _rt = (u.get('completion_tokens_details') or {}).get('reasoning_tokens')      # OpenRouter's split of the output tokens
 if _rt is not None and u.get('completion_tokens') is not None:
     run['usage'].update(reasoning_tokens=_rt, visible_tokens=u['completion_tokens'] - _rt)
 run['finish_reason'] = resp['choices'][0].get('finish_reason')
-def note_call(kind, pass_, attempt, input_est, n_images, forms, usage, prompt_file):
+def note_call(kind, pass_, attempt, input_est, n_images, forms, usage, prompt_file, max_tokens, rows=0):
     """One finished paid call into the local cost history (never on a saved reply; a cut-off call teaches nothing)."""
     try:
         if usage.get('prompt_tokens') and usage.get('completion_tokens'):
             costhistory.append({'kind': kind, 'model': model, 'prompt': prompt_file, 'input_est': input_est, 'input_billed': usage['prompt_tokens'], 'output': usage['completion_tokens'],
-                                'images': n_images, 'forms': forms, 'date': run['started'], 'book': costhistory.book_id(args.run_dir, digest), 'pass': pass_, 'attempt': attempt})
+                                'images': n_images, 'forms': forms, 'date': run['started'], 'book': costhistory.book_id(args.run_dir, digest), 'pass': pass_, 'attempt': attempt,
+                                'max_tokens': max_tokens, 'rows': rows})      # the room this request had, and the rows that added to it: tools/cost_backtest.py
     except Exception: pass                            # a paid run is never stopped by the history
 if not args.response_file and run['finish_reason'] == 'stop':
-    note_call('workorder', '1', 1, round(text_tokens + image_tokens), len(images), len(words_sent), run['usage'], run['prompt_file'])
+    note_call('workorder', '1', 1, round(text_tokens + image_tokens), len(images), len(words_sent), run['usage'], run['prompt_file'], args.max_tokens, digestfit.rows_over(digest))
 
 # ------------------------------------------------------------------ parse and validate
 # One fenced JSON block is the normal reply. A model sometimes writes a work order, then a sentence such as "Correction: …"
@@ -908,7 +933,7 @@ if reqs and not args.response_file:
                                     headers={'Authorization': f'Bearer {key}', 'Content-Type': 'application/json', 'X-Title': 'UH PDF remediation prototype'})
         t0 = time.time()
         try:
-            with urllib.request.urlopen(rq, timeout=API_TIMEOUT) as r_: return {'resp': json.load(r_), 'seconds': round(time.time() - t0, 1)}
+            with urllib.request.urlopen(rq, timeout=wait_for(body)) as r_: return {'resp': json.load(r_), 'seconds': round(time.time() - t0, 1)}
         except urllib.error.HTTPError as e:
             err = e.read().decode('utf-8', 'replace')
             try: msg = (json.loads(err).get('error') or {}).get('message')
@@ -947,7 +972,7 @@ if reqs and not args.response_file:
         if req['pass'] != 'probe' and call.get('finish_reason') == 'stop':
             k = req.get('kind')
             note_call('additional' if k else 'figure', req['pass'], call['attempt'], req['input_tokens'], req['sheets'] if k else len(req['items']),
-                      len(req['items']) if k == 'ocr_words' else 0, call.get('usage') or {}, run['prompt_file'] if k else FIGURE_PROMPT_NAME)
+                      len(req['items']) if k == 'ocr_words' else 0, call.get('usage') or {}, run['prompt_file'] if k else FIGURE_PROMPT_NAME, call['max_tokens'])
     for r in reqs: r.update(on_retry=on_retry, on_call=on_call)
     def call_of(x):
         return {'model': model, **({'prompt_file': run['prompt_file'], 'prompt_sha256': run['prompt_sha256']} if x.get('kind') else {'prompt_file': FIGURE_PROMPT_NAME, 'prompt_sha256': fig_sha}),

@@ -30,7 +30,8 @@ def find(e, kind): return [x for k in kids(e) if is_el(k) for x in ([k] if str(k
 
 def add_links(path, links, pages=3, note=None):
     """links: dicts: over (the MCIDs its area covers; share: the part of their width; tall: points added above and below; up: above), to (its target, or several with
-    one area each), into (the tag's path from the Document, by position), at (its place there; None: last), alt, kids (a figure's alt text)."""
+    one area each), into (the tag's path from the Document, by position), at (its place there; None: last), alt, kids (a figure's alt text), says (the area's own
+    description), words (the runs under the area go into the link's tag, after the area)."""
     with pdfplumber.open(path) as pl:
         cs = pl.pages[0].chars; H = float(pl.pages[0].height)
         def rect(ms, share=1.0, tall=0, up=0):
@@ -49,7 +50,11 @@ def add_links(path, links, pages=3, note=None):
             to = l.get('to') or page(2); to = to if isinstance(to, list) else [to] * len(l['rects'])
             for r, t in zip(l['rects'], to):
                 a = pdf.make_indirect(pikepdf.Dictionary(Type=N.Annot, Subtype=N.Link, Rect=r, Border=[0, 0, 0], StructParent=key, **t(pdf))); annots.append(a)
+                if l.get('says'): a.Contents = pikepdf.String(l['says'])
                 nums.append(key); nums.append(ln); key += 1; ks.append(pikepdf.Dictionary(Type=N.OBJR, Obj=a, Pg=pg))
+            if l.get('words'):
+                e.K = pikepdf.Array([k for k in kids(e) if k not in l['over']]); ks += l['over']; runs = next(nums[i + 1] for i in range(0, len(nums), 2) if int(nums[i]) == int(pg.StructParents))
+                for m in l['over']: runs[m] = ln
             ln.K = pikepdf.Array(ks); own = kids(e); own.insert(len(own) if l.get('at') is None else l['at'], ln); e.K = pikepdf.Array(own)
         st.ParentTreeNextKey = key; pg.Annots = pikepdf.Array(annots); pdf.save(path)
     return path
