@@ -2136,7 +2136,17 @@ if lp_:
     n += 1; L += [f'### {n}. Links that say their printed text again ({lp_["count"]:,})', '',
                   f'{"This link has" if one else "These links have"} printed text, but the file gave {"it" if one else "them"} the alt text "link object", which a screen reader '
                   f'would have said instead. It was taken away, so the printed text is read'
-                  + (f': {page_ranges(lp_["pages"])}' if lp_['pages'] else '') + '. A link without printed text keeps it.', '']
+                  + (f': {page_ranges(lp_["pages"])}' if lp_['pages'] else '') + '.', '']
+ln_, lu_ = log.get('links_named') or [], log.get('links_unnamed') or []
+if ln_ or lu_:
+    HOW_NAMED = {'words': '', 'target': ' (from its description)', 'picture': 'the alt text of its picture'}
+    n += 1; L += [f'### {n}. Links Given a Name ({len(ln_):,})' if ln_ else f'### {n}. Links Without a Name ({len(lu_):,})', '',
+                  'The file gives each of these links only the alt text "link object", which a screen reader would say. '
+                  + ('Where printed words stood beside a link, they are now part of it, so they are read once, as the link. '
+                     'Another link is named by its description, or by the alt text of the picture in it. The pages look the same.' if ln_ else ''), '']
+    for p_, xs in itertools.groupby(by_page(ln_), key=lambda x: x.get('page')):
+        L.append(xl(lambda X, p_=p_, xs=list(xs): f'- {pg(p_)}: ' + '; '.join((f'"{X(x["name"])}"' if x.get('name') else '') + HOW_NAMED[x['from']] for x in xs)))
+    L += [f'- {pg(x["page"])}: This link has no name, because its target could not be read.' for x in by_page(lu_)] + ['']
 if et.get('removed') or et.get('kept'):
     n += 1; rm_ = et.get('removed') or []
     L += [f'### {n}. Empty tags ({len(rm_)} removed, {len(et.get("kept") or [])} kept)', '',

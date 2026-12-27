@@ -29,7 +29,6 @@ out['pixel_pages_differing'] = [n for n, same in enumerate(pagework.each(VP.same
 tdiff, untag, art, offp = [], 0, 0, {}
 _alog = json.load(open(B + '.log.json')) if os.path.exists(B + '.log.json') else {}   # apply.py's log: font-map corrections
 FONTMAP = {(x['font'], x['old']): x['new'] for x in (_alog.get('font_maps') or {}).get('for_verify') or []}
-def _as_fixed(c): return FONTMAP.get((c.get('fontname'), c['text']), c['text'])     # the original's text with those corrections
 REWRITES = {int(k): v for k, v in (_alog.get('ocr_text_rewritten') or {}).items()}   # OCR words apply.py rewrote to their printed spelling (#49)
 REWRITE_AT = {int(k): v for k, v in (_alog.get('ocr_text_rewritten_at') or {}).items()}   # review 10 F10: per pair, [stream, MCID] of the run it was written in
 ADDED = {int(k): v for k, v in (_alog.get('ocr_text_added') or {}).items()}   # #215: words the OCR missed, written in the gap after an OCR word;

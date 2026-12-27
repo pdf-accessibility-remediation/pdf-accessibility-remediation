@@ -288,7 +288,9 @@ def find(pages, owner_of, chain_of, page_types, skip=frozenset(), ink=None):
     def own_chain(page, runs):
         for s, m, a in runs:
             o = None if m is None or a else owner_of(page, s, m)
-            if o is not None: return list(chain_of(o) or [])
+            if o is not None:
+                c = list(chain_of(o) or [])
+                return c[1:] if c[0:1] == ['Link'] and HEADING.fullmatch(c[1] if c[1:] else '') else c      # #227: a heading that is a link is read as the heading
         return []
     def own_type(page, runs): return (own_chain(page, runs) or [None])[0]
     def types(x):

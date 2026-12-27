@@ -2850,12 +2850,40 @@ def find_placeholder_links():
             PLACEHOLDER_LINKS[e.objgen] = (e, min(pages_of(e, eff_pg.get(e.objgen)) - {None}, default=None))
 def drop_link_placeholders():
     """#227: the producer's "link object" on a link with printed text, which a reader would say instead of the text. It is taken away; a
-    link without text keeps it, as it has no other name, and no other alt text of a link is touched. Last, so that no step sees a change."""
-    n, pgs_ = 0, set()
+    link without text gets a name from name_links(), and no other alt text of a link is touched. Last, so that no step sees a change."""
+    reindex(); n, pgs_ = 0, set()
     for og, (e, p) in PLACEHOLDER_LINKS.items():
         if og not in parent_of or '/Alt' not in e or not is_placeholder(str(e.Alt)) or not desc_runs(e, eff_pg.get(og)): continue      # its text may be hidden by now
         del e['/Alt']; n += 1; pgs_.add(p)
     if n: log['link_placeholders'] = {'count': n, 'pages': sorted(pgs_ - {None})}; ok('link: placeholder alt text taken away', n)
+def link_target(a):
+    """Where a link leads: its web address, its page in the book, or None: missing, outside the book, a script or a file, or two places."""
+    act = a.get('/A'); uri = str(act.get('/URI', '')).strip() if act is not None and str(act.get('/S')) == '/URI' else ''
+    try:
+        dp = dest_page(a)
+        if act is None or '/Dest' not in a: return uri or dp
+        d = dest_page(pikepdf.Dictionary(Dest=a.Dest)); return dp if dp == d and not uri else None
+    except Exception: return None                            # a target written in a way that can't be read
+def name_links():
+    """#227, levels 2 and 3: a link that still says "link object" has no printed words. A picture in it with an alt text of its own names
+    it; else its description does, where the link leads somewhere that can be read. The other links stay as they are and are listed."""
+    now, unnamed, on_page = live_types(), [], {}
+    def told(e): return any(is_elem(k) and (any(names_a_link(str(k[x])) for x in ('/Alt', '/ActualText') if x in k) or told(k)) for k in kids(e))
+    for og in [og for og, (e, _) in NAMED_LINKS.items() if og not in parent_of]: del NAMED_LINKS[og]                 # its page part was hidden or taken out since
+    for e, _ in all_elems():
+        lost = e.objgen in NAMED_LINKS and not desc_runs(e, eff_pg.get(e.objgen))                                     # its words were hidden since
+        if not lost and not ('/Alt' in e and now(S(e)) == 'Link' and is_placeholder(str(e.Alt))): continue
+        NAMED_LINKS.pop(e.objgen, None); on = [k.Obj for k in kids(e) if is_objr(k)]
+        if not on_page: on_page.update({a.objgen: q for q, pg in enumerate(pages, 1) for a in pg.obj.get('/Annots') or []})
+        p = on and on_page.get(on[0].objgen) or eff_pg.get(e.objgen)
+        if told(e): del e['/Alt']; NAMED_LINKS[e.objgen] = (e, {'page': p, 'name': None, 'from': 'picture'}); continue
+        to = {link_target(a) for a in on}; to = to.pop() if len(to) == 1 else None
+        if to is None: unnamed.append({'page': p}); continue
+        name = ' '.join(dict.fromkeys(re.sub(r'\s+', ' ', str(a.get('/Contents', ''))).strip() for a in on))
+        if not names_a_link(name): name = f'Go to page {labels.get(to, to)}' if isinstance(to, int) else to
+        e.Alt = pikepdf.String(name); NAMED_LINKS[e.objgen] = (e, {'page': p, 'name': name, 'from': 'target'})
+    if NAMED_LINKS: log['links_named'] = sorted((r for _, r in NAMED_LINKS.values()), key=lambda r: r['page'] or 0); ok('link: given a name', len(NAMED_LINKS))
+    if unnamed: log['links_unnamed'] = unnamed
 
 # ================================================================== 3. headings
 STD_HEADINGS = {'H', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'P', 'Span', 'Caption', 'Note', 'Div'}
@@ -4345,6 +4373,20 @@ def rect_chars(pno, a):
     H = float(PL.pages[pno - 1].height); r = [float(v) for v in a.Rect]
     x0, x1 = sorted((r[0], r[2])); y0, y1 = sorted((r[1], r[3]))
     return [c for c in PL.pages[pno - 1].chars if x0 <= (c['x0'] + c['x1']) / 2 <= x1 and y0 <= H - (c['top'] + c['bottom']) / 2 <= y1]
+def side_by_side(o, pno, runs):
+    """({each run (stream, MCID): its form or None}, its index in o's /K, True when they stand side by side there and can all go
+    into a link: a run in a form only when the form's own tag entry can be written)."""
+    fm = {r: (form_of(pno, r[0]) if r[0] is not None else None) for r in runs}
+    idxs = [mc_entry_index(o, pno, r[1], fm[r].objgen if fm[r] is not None else None) for r in runs]
+    movable = all(r[0] is None or (fm[r] is not None and not form_slot_why(kid_for(pno, r[1], fm[r], None))) for r in runs)
+    return fm, idxs, movable and None not in idxs and sorted(idxs) == list(range(min(idxs), min(idxs) + len(idxs)))
+def runs_into(W, o, pno, runs, fm, idxs):
+    """The runs of o as children for link W (the caller writes W's /K and o's), with the tag index naming W."""
+    ks = kids(o); out = [mcr(pno, r[1]) if fm[r] is None else kid_for(pno, r[1], fm[r], ks[i]) for r, i in zip(runs, idxs)]
+    for r in runs:
+        if fm[r] is None: pt_set_mcid(pno, r[1], W); owner[(pno, r[1])] = W
+        else: pt_set(pno, r[1], W, fm[r]); index_set(pno, r[1], W, fm[r])     # #166: the form's own entry
+    return out
 LINK_SAID = []                                   # each link with the words its description was made from (_nl_links)
 def contents_for(pno, a, text, fix, notes=NOTES):
     t = re.sub(r'\s+', ' ', text).strip(); act = a.get('/A')
@@ -4381,6 +4423,67 @@ def contents_for(pno, a, text, fix, notes=NOTES):
     t = re.sub(r'^((?:figure|chapter) \d+)\)$', r'\1', t)
     if t: return t
     return f'Go to page {labels.get(dp, dp)}' if dp else 'Link'
+
+NAMED_LINKS = {}                                 # {a link that said "link object": (its tag, what review.md lists about its new name)}
+NOTE_MARK = re.compile(r'\W?(?:\d{1,4}|[*†‡§¶#]+)\W?')
+def _printed_run(k, o, pno):
+    """(run, k when k is a Span around it and nothing else) for a child k of o that is one whole run on page pno, or None."""
+    if not is_elem(k): r = run_of(k, eff_pg.get(o.objgen)); return (r, None) if r and r[0] == pno else None
+    if mapped(S(k)) != 'Span' or '/Alt' in k or '/ActualText' in k or len(kids(k)) != 1 or is_elem(kids(k)[0]): return None
+    r = run_of(kids(k)[0], eff_pg.get(k.objgen)); return (r, k) if r and r[0] == pno else None
+def _own_spoken(r):
+    """Why the marks of run r = (page, stream, MCID) can't be read or carry a spoken text of their own, or None."""
+    n = len(RI.chars_at(*r)); f = form_of(r[0], r[1]) if r[1] is not None else None
+    if r[1] is not None and f is None: return 'the text is drawn inside a nested form'
+    return (drawn_here(r[0], r[2], n) if f is None else _form_check(r[0], r[2], f, n)) or run_spoken(r[0], r[2], f) or None
+def op_link_text(_=None):
+    """#227, level 1: a link that holds nothing but its area and says "link object", with its printed words right beside it. The words
+    go into the link, in their order, and the placeholder goes at once: before the language step, which passes over text under a
+    tag with an alt text, and before every step that plans a change by the tag a run is in."""
+    reindex(); now = live_types()
+    empty = [e for e, _ in all_elems() if '/Alt' in e and now(S(e)) == 'Link' and is_placeholder(str(e.Alt)) and kids(e) and all(map(is_objr, kids(e)))]
+    if not empty: return
+    on = {a.objgen: (pno, a) for pno, p in enumerate(pages, 1) for a in (p.obj.get('/Annots') or []) if str(a.get('/Subtype')) == '/Link' and '/Rect' in a}
+    @guarded('link')
+    def fill(L):
+        o = parent_of.get(L.objgen); mine = [on.get(k.Obj.objgen) for k in kids(L)]
+        if o is None or None in mine or len({p for p, _ in mine}) != 1: return
+        pno = mine[0][0]; n, why = o, unspoken_owner(o)
+        while n is not None and not why: why = n.objgen in _SP_PENDING; n = parent_of.get(n.objgen)      # its spoken text is placed later
+        if why: return
+        letters = lambda cs: {id(c) for c in cs if c['text'].strip() and c.get('tag') != 'Artifact'}
+        area = set().union(*(letters(rect_chars(pno, a)) for _, a in mine)); ks = kids(o); at = next(i for i, k in enumerate(ks) if same(k, L)); units = {}
+        for step in (-1, 1):
+            blank, i = [], at + step
+            while 0 <= i < len(ks):
+                u = _printed_run(ks[i], o, pno)
+                if u is None or _own_spoken(u[0]): break
+                cs = RI.chars_at(*u[0]); own = letters(cs)
+                if not own and cs and not any(c['text'].strip() for c in cs): blank.append((i, u))      # a space between two of its words
+                elif own and len(own & area) >= 0.9 * len(own): units.update(blank); units[i] = u; blank = []
+                else: break
+                i += step
+        words = {c for r, _ in units.values() for c in letters(RI.chars_at(*r))}
+        if not words or area - words: return
+        if any(letters(rect_chars(pno, a)) & words for q, a in on.values() if q == pno and a.objgen not in {x.objgen for _, x in mine}): return      # another link's words too
+        order = sorted(units); mc = [units[i][0][1:] for i in order if units[i][1] is None]
+        fm = {r: side_by_side(o, pno, [r]) for r in mc}
+        if not all(t[2] for t in fm.values()): return
+        text = re.sub(r'\s+', ' ', GT([c for i in order for c in RI.chars_at(*units[i][0])])).strip()
+        if not names_a_link(text): return
+        dp = dest_page(mine[0][1]); into = dict(zip(mc, runs_into(L, o, pno, mc, {r: t[0][r] for r, t in fm.items()}, [t[1][0] for t in fm.values()])))
+        for i in order:
+            sp = units[i][1]
+            if sp is None: continue
+            if '/Pg' not in sp: tree_set(sp, '/Pg', pages[pno - 1].obj)      # it had its page from o
+            tree_set(sp, '/P', L); parent_of[sp.objgen] = L
+        set_kids(L, [units[i][1] if units[i][1] is not None else into[units[i][0][1:]] for i in order] + kids(L)); del L['/Alt']
+        ks = [k for i, k in enumerate(ks) if i not in units]
+        if dp in NOTES and pno not in NOTES and pno not in TOC_PAGES and S(o) != 'Reference' and NOTE_MARK.fullmatch(text):      # as op_links ties a new link to a note
+            R = new_elem('Reference', o, [L], pg=pno); tree_set(L, '/P', R); parent_of[L.objgen] = R; parent_of[R.objgen] = o; ks = [R if same(k, L) else k for k in ks]
+        set_kids(o, ks); NAMED_LINKS[L.objgen] = (L, {'page': pno, 'name': text, 'from': 'words'})
+    for L in empty: fill(L)
+    reindex()
 
 def op_links(spec):
     reindex()
@@ -4461,15 +4564,10 @@ def op_links(spec):
             o = run_owner(pno, under[-1])
             if o is None: raise ValueError('no owner for MCID under link')
             same_owner = all(same(run_owner(pno, r), o) for r in under)
-            fm = {r: (form_of(pno, r[0]) if r[0] is not None else None) for r in under}
-            idxs = [mc_entry_index(o, pno, r[1], fm[r].objgen if fm[r] is not None else None) for r in under]
-            movable = all(r[0] is None or (fm[r] is not None and not form_slot_why(kid_for(pno, r[1], fm[r], None))) for r in under)
-            if whole and same_owner and movable and None not in idxs and sorted(idxs) == list(range(min(idxs), min(idxs) + len(idxs))):
+            fm, idxs, together = side_by_side(o, pno, under)
+            if whole and same_owner and together:
                 ks = kids(o); lo, hi = min(idxs), max(idxs)
-                tree_set(W, '/K', pikepdf.Array([mcr(pno, r[1]) if fm[r] is None else kid_for(pno, r[1], fm[r], ks[i_]) for r, i_ in zip(under, idxs)] + [objr]))
-                for r in under:
-                    if fm[r] is None: pt_set_mcid(pno, r[1], W); owner[(pno, r[1])] = W
-                    else: pt_set(pno, r[1], W, fm[r]); index_set(pno, r[1], W, fm[r])     # #166: the form's own entry
+                tree_set(W, '/K', pikepdf.Array(runs_into(W, o, pno, under, fm, idxs) + [objr]))
                 dp = dest_page(a)
                 if dp in NOTES and pno not in NOTES and S(o) != 'Reference':
                     R = new_elem('Reference', o, [W], pg=pno); tree_set(W, '/P', R); ks[lo:hi + 1] = [R]; ok('links: note reference wrapped')
@@ -4656,15 +4754,6 @@ def _move_sections(ms):
                 'before_page': min(pp(hk[j])), 'after_page': prev}
         log.setdefault('section_moves', []).append(done)
         log.setdefault('section_move', done)
-def walk_blocks():
-    out, stack = [], [(DOC, None)]
-    while stack:
-        n, par = stack.pop()
-        if not is_elem(n): continue
-        if S(n) == 'Document' or is_container(n):
-            for k in reversed(kids(n)): stack.append((k, n))
-        else: out.append((n, par))
-    return out
 def _figure_div(n): return 'Div' in (S(n), mapped(S(n))) and any(is_elem(k) and mapped(S(k)) in ('Figure', 'Table', 'Caption') for k in kids(n))
 def _boxes(n): return not _figure_div(n) and (S(n) == 'Document' or readorder.is_container(S(n), mapped(S(n))))
 def _holds(el, types): return any(is_elem(k) and (mapped(S(k)) in types or _holds(k, types)) for k in kids(el))
@@ -7777,20 +7866,6 @@ PAIR_SPANS = set()        # objgens of the pair Spans written
 HY_CAND = {}              # hid -> (page, the finder's pair): what a second pass plans again
 HY_WAIT = []              # hids waiting for #172's second pass: kept apart from what that pass clears (review 03 L2)
 _HY_INVIS = {}
-HY_LEFT_WORDS = {'mid_line': 'a hyphen then a gap inside its line', 'same_line_next': 'the next word on the same line',
-                 'not_line_end': 'not a line end', 'page_break': 'at a page break', 'up': 'the next word above (a column break)',
-                 'far': 'the next word too far below', 'not_below': "the next word not under the hyphen's line",
-                 'between': 'something drawn between the halves', 'cut_short': 'a half cut short by a space inside the word',
-                 'keep': 'a hyphen the word keeps', 'unsure': 'the word list and the book cannot tell', 'no_second_half': 'no second half',
-                 'halves': 'the halves could not be found', 'untagged': 'untagged text', 'rotated': 'rotated or vertical text',
-                 'ocr_rewritten': 'page text rewritten from OCR', 'ocr_invisible': 'invisible OCR text',
-                 'over_picture': 'printed over a page picture', 'url': 'a URL',
-                 'halves_runs': 'the halves sit in runs of another shape', 'not_placeable': 'the text is not placeable',
-                 'streams': 'the halves sit in different content streams', 'different_elements': 'the halves sit under different tags',
-                 'hyphen_tag': "the hyphen's own tag cannot move", 'spoken_owner': 'under an element with its own spoken or alt text',
-                 'link': 'inside a link', 'not_next': 'the halves are not next to each other in the tag tree',
-                 'text_between': 'other text sits between the halves', 'language_whole_run': 'a half is a whole run tagged with a language',
-                 'language_part_of_word': 'a language tag covers part of the word', 'rule1': "the spoken text would not match the print"}
 
 
 def hy_left(pno, why, r=None, detail=None):
@@ -7918,7 +7993,7 @@ def plan_spoken_span(pno, hid, o, segkeys, cs, fx, sk, wrapped, children, e, lef
     n_ = o
     for _ in range(200):
         if n_ is None or not is_elem(n_): break
-        if mapped(S(n_)) == 'Link' and not (kind == 'heading' and same(n_, o)): return left('link')   # step 6: a heading group in its own Link
+        if mapped(S(n_)) == 'Link' and not (same(n_, o) and (kind == 'heading' or n_.objgen in NAMED_LINKS)): return left('link')   # step 6: a heading group in its own Link; #227: words op_link_text put there
         n_ = parent_of.get(n_.objgen)
     ks = kids(o)
     def elem_at(el): return next((j for j, k in enumerate(ks) if is_elem(k) and same(k, el)), None)
@@ -8376,15 +8451,6 @@ def plan_heading_spoken(og):
 SW_STEP = os.environ.get('APPLY_SPLITWORDS', '') != 'off'
 SPLITR = log['split_words'] = {'found': 0, 'found_compounds': 0, 'marks': collections.Counter(), 'planned': 0, 'joined': 0, 'case_a': 0, 'case_b': 0, 'left': collections.Counter(),
                                'refused': collections.Counter(), 'written': [], 'left_examples': []}
-SW_LEFT_WORDS = {'form_twice': 'drawn in a form the page draws more than once', 'glyphs': 'the characters do not line up with the content',
-                 'untagged': 'untagged text', 'rotated': 'rotated or vertical text', 'ocr_rewritten': 'page text rewritten from OCR',
-                 'pair': 'a line-end pair covers the word', 'heading': "a heading's spoken text covers the word",
-                 'runs': 'its pieces sit in runs of another shape', 'not_placeable': 'the text is not placeable',
-                 'streams': 'its pieces sit in different content streams', 'different_elements': 'its pieces sit under different tags',
-                 'language_whole_run': 'a piece is a whole run tagged with a language', 'rule1': 'the spoken text would not match the print',
-                 'spoken_owner': 'under an element with its own spoken or alt text', 'link': 'inside a link',
-                 'not_next': 'its pieces are not next to each other in the tag tree', 'text_between': 'other text sits between its pieces',
-                 'halves_runs': 'its pieces sit in runs of another shape', 'language_part_of_word': 'a language tag covers part of the word'}
 
 
 def sw_left(pno, why, word=''):
@@ -9164,7 +9230,7 @@ def _fix_language_pass():
                 n_ = o                                 #   heading group planned in its own Link is the one exception
                 for _ in range(200):
                     if n_ is None or not is_elem(n_): break
-                    if mapped(S(n_)) == 'Link' and not (ph.get('kind') == 'heading' and same(n_, o)): LINK_LOST.add((pno, g)); return False
+                    if mapped(S(n_)) == 'Link' and not (same(n_, o) and (ph.get('kind') == 'heading' or n_.objgen in NAMED_LINKS)): LINK_LOST.add((pno, g)); return False
                     n_ = parent_of.get(n_.objgen)
         return True
     def without_pairs(pno, act, old, why):
@@ -10735,7 +10801,7 @@ STEPS = [('leftover_text', op_leftover_text), ('artifacts', op_artifacts), ('off
          ('ocr_corrections', op_ocr_corrections), ('actual_text', op_actual_text), ('page_readings', op_page_readings), ('ocr_words', op_ocr_words),
          ('tables_from_scans', op_tables_from_scans), ('text_pages', op_text_pages), ('rolemap', op_rolemap_standard), ('retype', op_retype), ('heading_groups', op_heading_groups), ('missed_h1', op_missed_h1), ('list_rule', op_list_rule), ('flatten', op_flatten), ('tables', op_tables), ('alt', op_alt),
          ('move_to_document_start', op_move_to_document_start), ('captions', op_captions), ('lists', op_lists),
-         ('toc', op_toc), ('notes', op_notes), ('drop_caps', op_drop_caps), ('language', op_language), ('hyphens', op_hyphens), ('split_words', op_split_words), ('links', op_links), ('spoken_words', op_spoken_words),
+         ('toc', op_toc), ('notes', op_notes), ('drop_caps', op_drop_caps), ('link_text', op_link_text), ('language', op_language), ('hyphens', op_hyphens), ('split_words', op_split_words), ('links', op_links), ('spoken_words', op_spoken_words),
          ('move_section', op_move_section), ('fix_figure_order', op_fix_figure_order),
          ('toc', op_toc_finalize), ('remove_empty_containers', op_remove_empty_containers)]
 wo.setdefault('links', {})                 # links are always tied to their text and described
@@ -10746,7 +10812,7 @@ for fn in (fix_root, fix_flags):
     except Exception as e: log['failed'].append({'op': fn.__name__, 'error': f'{type(e).__name__}: {e}'[:300]})
 try: prove_numbers()
 except Exception as e: log['failed'].append({'op': 'prove_numbers', 'error': f'{type(e).__name__}: {e}'[:300]})
-ALWAYS = {'leftover_text', 'offpage', 'missed_h1', 'list_rule', 'drop_caps', 'language', 'hyphens', 'spoken_words', 'split_words', 'ocr_corrections'}    # mechanical: run whether or not the work order asks (#176: hyphens; #210: a person's corrections, from APPLY_OCR_CORRECTIONS)
+ALWAYS = {'leftover_text', 'offpage', 'missed_h1', 'list_rule', 'drop_caps', 'link_text', 'language', 'hyphens', 'spoken_words', 'split_words', 'ocr_corrections'}    # mechanical: run whether or not the work order asks (#176: hyphens; #210: a person's corrections, from APPLY_OCR_CORRECTIONS)
 ON_UNLESS_FALSE = {'fix_figure_order'}            # runs unless the work order turns it off for this book (false)
 if wo.get('fix_figure_order') is False: log['figure_order_off'] = True
 def trial_stop(mode):
@@ -10805,8 +10871,9 @@ try: fix_backmatter()                     # #209: after every Span is written (r
 except Exception as e: log['failed'].append({'op': 'fix_backmatter', 'error': f'{type(e).__name__}: {e}'[:300]})
 try: fix_table_kids()                     # #227: after the last step that changes a tag's type
 except Exception as e: log['failed'].append({'op': 'fix_table_kids', 'error': f'{type(e).__name__}: {e}'[:300]})
-try: drop_link_placeholders()
-except Exception as e: log['failed'].append({'op': 'drop_link_placeholders', 'error': f'{type(e).__name__}: {e}'[:300]})
+for fn in (drop_link_placeholders, name_links):
+    try: fn()
+    except Exception as e: log['failed'].append({'op': fn.__name__, 'error': f'{type(e).__name__}: {e}'[:300]})
 if TREE_CHECK and BM_KEPT:                 # #220: what the check compared, for the tests and regression.py (stderr, check mode only)
     print('tree check: back-matter kept answers compared: ' + ', '.join(f'{k} {v}' for k, v in sorted(BM_KEPT.items())), file=sys.stderr, flush=True)
 try: fix_parenttree()

@@ -600,7 +600,7 @@ def untagged_entry(e, record, labels=None):
 GATE_ROWS = {'OCR text reviewed by a person', 'Work order reviewed by a person before it was applied'}
 META = {'schema', 'source', 'decided_by', 'notes_for_reviewer', 'deferrals', 'reviewed_by'}
 # the executor's own fixes (applied whatever the work order says): change-label prefix → what the dashboard calls it
-EXECUTOR = [('links: /Contents set', 'links tied and described'), ('links: URL-only description replaced', 'link descriptions that were only a URL'),
+EXECUTOR = [('links: /Contents set', 'links tied and described'), ('links: URL-only description replaced', 'link descriptions that were only a URL'), ('link: given a name', 'links given a name'),
             ('notes: Note with /ID', 'note IDs'), ('notes: empty Note tag removed', 'empty notes removed'),
             ('tag tree index:', 'tag-tree index entries'), ('role map: standard tag', 'standard tags un-remapped (7.1-7)'),
             ('structure: empty', 'empty tags removed'), ('artifact: untagged path', 'decorative lines marked'),

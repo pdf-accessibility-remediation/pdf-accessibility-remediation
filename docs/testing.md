@@ -87,6 +87,7 @@ The tests in `pipeline/tests/` call one function at a time with hand-made inputs
   read; a spoken text the run itself wrote; a new alt text over an equal and over a different spoken text; the alt text "link object"
   on links with printed text, without it, with invisible, hidden or blank text, and beside a real alt text; the lines in review.md,
   only when it happened.
+- `test_link_names.py` (#227): links that say only "link object", on made-up pages: the words beside a link go into it (on the page, in a form, two runs, a Span, two lines, a heading, a note number), with their language, joined hyphens and bookmark kept; words that also belong to something else stay outside; names from the description or a picture; targets that can't be read; links left alone; a table built from a scan; a second run; the list in review.md.
 - `test_contents_in_lists.py` (#227, contents entries that stand in a list): the whole list, a part of it, lists inside lists,
   captions; the ID, numbering, language, spoken text and references afterwards; links; the list that is refused; the pages named in review.md. Each result is
   checked against the rules on what a list and a contents list may hold.

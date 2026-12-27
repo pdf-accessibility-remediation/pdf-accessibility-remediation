@@ -186,6 +186,7 @@ def test_review_md_says_what_was_taken_away_and_only_then(tmp_path):
     assert 'taken away' not in md
     assert 'link object' not in md
     md = report(tmp_path / 'd', [tree[0], link('12', 'link object'), link('13', 'link object', 140, 2), link('drawn arrow', 'link object', 180, 3)], lambda at: {})
-    assert ('Links That Say Their Printed Text Again (2)' in md and 'It was taken away, so the printed text is read: PDF 1–2. A link without printed text keeps it.' in md)
+    assert ('Links That Say Their Printed Text Again (2)' in md and 'It was taken away, so the printed text is read: PDF 1–2.' in md)
+    assert 'Links Without a Name (1)' in md and '- PDF 3: This link has no name, because its target could not be read.' in md          # it has no clickable area at all
     md = report(tmp_path / 'c', [tree[0], fig('one', S='Figure')],lambda at: {'rolemap': {'Figure': 'P'}})
     assert '1 tag that is text now was a figure with a text of its own' in md and '"Old words" (PDF 1).' in md

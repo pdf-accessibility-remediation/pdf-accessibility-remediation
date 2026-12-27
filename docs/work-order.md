@@ -1069,7 +1069,22 @@ The executor (`apply.py`):
 
 ### Links that say "link object"
 
-Some publishing programs give every link the alt text "link object". A screen reader then says those two words instead of the printed text, such as each page number in an index (#227). On every PDF, this alt text is taken away from a link that has readable printed text: at least one letter, digit or note mark such as "*". A link without such text keeps it, so that it has a name. That covers a picture, spaces, invisible characters, a lone dot or dash, text that is hidden as a page number, and text with a blank spoken text over it. Any other alt text of a link stays as it is. `review.md` gives the number and the pages, only when it happened.
+Some publishing programs give every link the alt text "link object". A screen reader then says those two words instead of the printed text, such as each page number in an index (#227). On every PDF, this alt text is taken away from a link that has readable printed text: at least one letter, digit or note mark such as "*". Any other alt text of a link stays as it is. `review.md` gives the number and the pages, only when it happened.
+
+A link without such text (none, spaces, invisible characters, a lone dot or dash, text hidden as a page number, or a blank spoken text over it) gets a name of its own:
+
+1. **Its printed words, when they stand right beside it.** Some files keep the words of a contents entry or a heading next to the link and leave only the clickable area inside it. Those words are put into the link, in the same order, and the tag index names the link for them. All of this must hold:
+   - the link holds nothing but its area;
+   - the words are whole runs beside it in the same tag, or a Span around one such run (a space between two of them goes along);
+   - at least 90% of each run's letters lie in the link's area, and no other letters do;
+   - no other link lies over them, and neither they nor a tag above them has a spoken text or alt text.
+
+   This runs before the language step (`link_text` in `STEPS`), so language tags, line-end hyphens and split words are planned with the words already in the link. A note number that leads to the notes also gets a Reference tag around its link.
+2. **The alt text of the picture in it**, when that has one: the placeholder is taken away, so the picture's own text is read.
+3. **Its description** (`/Contents`, see [Links and tab order](#links-and-tab-order)), such as "Go to page 12" or "Note 17", so that the name and the description agree.
+4. **Nothing, when its target can't be read:** a named place that doesn't exist, a page outside the book, a script or a file, or two areas that lead to different places. The link stays as it was.
+
+Steps 2 to 4 run at the end, when every tag is final. `review.md` lists each link under "Links Given a Name" with its page and its name, and each link of the last kind with "This link has no name, because its target could not be read." (`links_named` and `links_unnamed` in the log). A second run finds nothing to change.
 
 ### Captions and figure order
 
